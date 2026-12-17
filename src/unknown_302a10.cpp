@@ -130,7 +130,7 @@ struct c_transformed_point
 	void transform(const void *matrix, const __m128 *point);
 };
 
-static __declspec(align(16)) const float g_ones_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+extern __declspec(align(16)) const float g_412420[4];
 
 // where a body sits: two vectors, then its transform
 struct placement_302c70
@@ -223,7 +223,7 @@ void __cdecl function_302c70(void const *a, void const *b, void const *input, ca
 	__m128 const scale = _mm_set_ss(fraction);
 	__m128 const splat = _mm_shuffle_ps(scale, scale, 0);
 	contact_302a10 contact;
-	contact.position = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_ones_412420, splat), on_b.value), _mm_mul_ps(splat, on_a.value));
+	contact.position = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, splat), on_b.value), _mm_mul_ps(splat, on_a.value));
 	contact.position.m128_f32[3] = slot->field_20.m128_f32[3];
 	contact.normal = slot->field_20;
 	unsigned short const id = owner->add_contact(a, b, input, &contact);

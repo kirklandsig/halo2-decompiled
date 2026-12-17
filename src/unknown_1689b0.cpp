@@ -2952,6 +2952,443 @@ real magnitude3d(vector3f const *v);
 // prism loop's top 343 (NOT kept: order, 18 under but not a match); both averages through a named reciprocal 640 (2921 B,
 // frame moves); with the reset form 639; the reset form plus the middle written positive first 204 (2864 B; both are
 // order leads, held). Body unchanged.
+// M3 lane 15 r217 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at
+// 2896 B). Retail's prologue stores the tallies edge count, edge radius, face count, face radius, and the nearest
+// reset right after the plane distance. Forms: the tallies per kind (count then radius) with the reset right after the
+// plane distance 326; that with `inside = true` ahead of the projection 323; with `inside = true` at the prism loop's
+// top 321 (the prism loop's opening exact); the middle computed in place of the negative end 616 on that form, 617 on
+// main (2917 B); the 321 form with the middle's sums written positive first 200 (2864 B; arms, middle, half and
+// tallies exact; left: the vertex-loop cursor in EBX against retail's EBP with its cross and candidate XMM colours, and
+// the exits' reciprocal products load the reciprocal first where retail loads the sum first); that with both exits
+// through vector3f_scale by the reciprocal of the count 579 (2877 B). A forced-ranking search on the 321 form (16
+// single decisions of 2837) found none under 321. The 321 and 200 forms are order and operand-order leads (not a
+// match), so not kept. Body unchanged.
+// M3 lane 13 r224 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at
+// 2896 B). The radius test as an early return ahead of the tallies (the point and radius stored, false returned) 648
+// (2899 B, first difference +0x13); both average arms storing the radius ahead of the three components 343 (2896 B,
+// first difference unchanged); each component multiplied by an inline reciprocal of the count 611 (2909 B); the
+// normal flag assigned from the direction's magnitude compare 617 (2918 B); the negative end set to the point ahead
+// of the arm test (the normal arm without its copy) 465 (2903 B). Body unchanged.
+// M3 lane 16 r263 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at 2896 B,
+// register-masked aligned 75). Lead rebuilt on today's body: the tallies count then radius per kind, the nearest reset
+// right after the plane distance and `inside` at the prism loop's top 321 (2896 B, masked 65); with the middle written by
+// hand positive first (no real_point3d_set) 124 (2876 B, masked 31); with the direction normalized through a local copy
+// of normalize_inline that scales through vector3f_scale 117 (2875 B, masked 28; everything but the vertex loop and its
+// exit reloads byte for byte). On 124: the normalize through normalize3d 576 (2889 B). On 117: a one-use pointer to the
+// vertex's point 474 (2883 B, the cursor still in EBX); pointers to both points 567 (2855 B); a normal pointer for the
+// side dot and the perpendicular 584 (2894 B); the side dot's arguments swapped 117 (same code); the side dot written
+// out 609 (2907 B). Unused initialised locals at the top (diagnostic), 1 to 8: on 343 longs 524, 524, 526, 525, 527,
+// 542, 541, 344 (9 to 16: 630, 631, 631, 528, 529, 523, 527, 344); on 124 longs 402, 402, 474, 475, 473, 475, 475,
+// 175; on 117 reals 390, 390, 475, 476, 474, 476, 476, 168. A forced-ranking search on 117: the vertex cursor in EBP
+// (ours EBX; the coordinate load takes EBP because EBX carries a 2600 neighbour score) gives 97; the rest is the vertex
+// loop's XMM colours. Not kept (declaration and statement orders, a sum's operand order, a hand-written middle and a
+// one-caller normalize copy, all match-only); held as a patch. Body unchanged.
+// M3 lane 1 r238 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at 2896 B).
+// Lane 16 r263's 117 lead rebuilt 117 (2875 B). Allocator reading on it: the vertex cursor is coloured in a second
+// pass after the reconstruction candidates, with EBX and EBP both free and unscored, so it takes EBX by register
+// order; retail's EBX goes to the coordinate copy (a scratch temporary coloured later). Forms on main: `edge_sum`
+// declared ahead of `face_sum` 343 (same code); the middle through the existing vector3f_add of negative and positive
+// and then vector3f_scale by 0.5 464 (2872 B); the two sums set by one chained copy (`edge_sum = face_sum = *g`) 612
+// (2909 B), the other way round 606 (2909 B); `nearest_squared_local` declared ahead of the sums 343 (same code). Body
+// unchanged.
+// M3 lane 5 r320 (fast screen with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH each run; control 343 at
+// 2896 B, aligned 147, masked 75; lane 16 r263's held 117 lead rebuilt 117 at 2875 B, aligned 93, masked 28, all left in
+// the vertex loop's cross and dot registers). On main: both averages through vector3f_scale by `1.0f / count` 611
+// (2909 B); the radius square named before the prism loop and read by the radius test 663 (2938 B, first +0x1); the
+// negative ray as the positive ray scaled in place by -1 603 (2905 B). On the 117 lead: the averages through
+// vector3f_scale 580 (2876 B); the radius square named before the loop 625 (2909 B); the negative ray scaled in place
+// 573 (2884 B). Body unchanged.
+// M3 lane 1 r240 (H2M_FAST with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at 2896 B).
+// Forms on main: the edge rays written inside the normalize test (`use_normal = false;` then both rays there, the
+// normal rays under `if (use_normal)` after the block) 383 (2884 B); the tally arms as `if (!use_normal)` edge first
+// 343; the nearest test written `separation < nearest_squared_local` 343 (both the same code); the clamped end chosen
+// as a pointer to first, second or candidate 645 (2833 B, first +0x1); the available span as distance3d of the
+// positive end and the middle 520 (2904 B). A forced-ranking search on main (12 single decisions) found nothing
+// under 343. Body unchanged.
+// M3 lane 6 r316 (fast screens with 0x120790, 0x2469b0, 0x16a440 and 0x17a380; control 343). Forms: the separation
+// assigned in each arm of the inside test (zero inside, the nearest value outside, the closest copy in the inside arm)
+// 338 (2896 B: the inside test now sits ahead of the radius reload at the loop exit; an initialiser moved into a
+// branch and under the bar, so not kept); both averages through the existing point-set helper 343 (same code); the
+// separation started at the nearest value and zeroed in the inside arm 355 (2897 B); the separation as a conditional
+// on `inside` with the closest copy in its own test 347. On lane 16 r263's 117 lead the both-arm separation gives 112
+// (2875 B; all left in the vertex loop's cursor and XMM colours). Body unchanged.
+// M3 lane 1 r241 (fast screen with 0x16a440, 0x120790, 0x2469b0 and 0x17a380, all MATCH each run; control 343 at 2896 B).
+// Prism-loop head on main: the nearest reset right after the plane distance (ahead of the projection) 328; `inside`
+// declared ahead of the plane distance 340; both (inside first, then the distance and the nearest reset, then the
+// projection) 323 (2896 B, first +0x2e); the clamped count ahead of the nearest reset and `inside` 350; the projection
+// through the existing vector3f_scale and vector3f_add 646 (2923 B, first +0x1). The 323 and 328 forms are statement
+// and declaration moves (match-only): leads, not kept. Body unchanged.
+// M3 lane GB r120 (11 untried compiled fast trials with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH, 0 caveats; control 343 at 2896/2882 B, +0x2e, 635/629 insns, aligned 162, masked 90; body
+// unchanged): on main, placing the two edge rays inside the normalize test with `use_normal = false` after both rays
+// 397 (2893 B, 635/629, aligned 262); existing `cross3f_staged` on `perpendicular` 343 (same code) and on both `side`
+// and `perpendicular` 352; swapped `dot3f(&side, &prism->plane.n)` 343 (same code); nested `if (along > 0.0f)` clamp
+// 606 (2909 B); existing `vector3f_negate_ab(&ray, &ray)` for the negative edge ray 583 (2892 B); `if (!inside)` first
+// 352; existing `vector3f_assign` for `relative` and `edge` 542 (2915 B). On the held 112 match-pursuit lead (count
+// then radius per kind, `inside` before `distance`, early `nearest_squared_local`, both-arm `separation`, a file-local
+// vector-scaling normalizer and hand-written positive-first `middle`): edge rays inside the normalize test (`use_normal
+// = false` before rays) 350 (2884 B, 632/629, aligned 230, confirming retail's separate `if (use_normal)` / `else`
+// raycast arms); `if (!inside)` first 121 (2875 B, 629/629); existing `vector3f_assign` for `relative` and `edge` 482
+// (2883 B, 631/629). Body unchanged.
+// M3 lane 5 r323 (fast screen with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH each run; control 343 at
+// 2896 B; lane 16 r263's held 117 lead rebuilt 117 at 2875 B, its first difference the vertex cursor in EBX for
+// retail's EBP, then the side cross's operand order and XMM colours). Declaration and loop forms on the 117 lead, aimed
+// at the order the vertex loop's candidates are created: `second` declared ahead of `first` 117; `edge` declared ahead
+// of `relative` (computed in the same order) 117; `side` declared at the loop body's top 117; the successor index
+// declared after the two points 117; the vertex loop as a `while` with the counter declared ahead of it and stepped at
+// the body's end 117 (the 117s the same code: the cursor and the coordinate copy keep their registers). Body unchanged.
+// M3 lane GD r65 (18 compiled untried fast trials plus 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH, 0 caveats; control 343 at 2896/2882 B, +0x2e, frame 0xb964,
+// 635/629 insns, aligned 141, masked 68; body unchanged): standalone on main: file-local `a->j*b->k - a->k*b->j`
+// cross helper at `side` and `perpendicular` 343 (same code); existing `basis_dot_xzy` at `amount`, `along` and
+// `separation` 628 (2908 B, frame 0xb958; with the cross helper 628); `edge` computed ahead of `relative` 525 (2894 B);
+// `next` computed after the first `function_120790` call 581 (2900 B, shifts vertex cursor out of EBX into EDI). On
+// the held `112` lead (repro 112 at 2875 B, 629/629 insns, aligned 84, masked 24, 78 differing rows all inside the
+// vertex loop): `a->j*b->k - a->k*b->j` cross helper at `side` or both 112 each (same code); `edge` computed ahead of
+// `relative` 504 (2873 B; with cross helper 504); `basis_dot_xzy` at all three sites 604 (frame 0xb958; + `edge` first
+// 625 at 2860 B); `point2f const *` base pointer for `prism->points` 584 (2885 B, frame 0xb958); `next` computed after
+// the first `function_120790` call 588 (2879 B, vertex cursor in EDI); hand-written plane-first `perpendicular` 620
+// (2907 B, frame 0xb968); `cross3f(&relative, &edge, &side)` with `> 0.0f` 115 (2875 B, 629/629 insns, masked 22);
+// direct component-wise `relative`/`edge` 628 (2909 B, frame 0xb968); `vector3d_from_points3d` + `dot3f` for `along`
+// 621 (2862 B, frame 0xb958); a pointer to the first vertex formed ahead of `next` 474 (2883 B, cursor stays in EBX). Body
+// unchanged at 343.
+// M3 lane GB r127 (18 compiled untried fast trials plus 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH, 0 caveats; control 343 at 2896/2882 B, +0x2e, frame 0xb964,
+// 635/629 insns, aligned 151, masked 79; body unchanged): standalone on main: `if (dot < 0.0f) { inside = false;
+// continue; }` 343, plain `(i, k, j)` dot/squared-length at `amount`, `edge` and `difference` 343, file-local `b`-first
+// cross helper at `side` and `perpendicular` 343, `&prism->plane.i` and `&prism->points[...].x` at `function_120790`
+// 343, and existing `vector3f_add_scaled` on `projected` and `candidate` 343 (all same code); inline squared-distance
+// helper dropping `difference` 534 (2916 B, 639/629 insns). On the held 112 lead (repro 112 at 2875 B, 629/629 insns,
+// aligned 93, masked 28): `continue` instead of `else` 112, plain `(i, k, j)` dot/squared-length 112, and `const &`
+// prism reference 112 (all same code); `relative` computed in `(k, j, i)` order 642 (2920 B, frame 0xb95c); unstaged
+// `side` cross in `(k, j, i)` order 493 (2892 B) or `(j, i, k)` order 494 (2892 B, matches `amount`/`edge` dot schedule
+// by spilling both `side.j` and `side.i`, confirming `side` stays `(i, j, k)`); force-inline helper for the edge-closest
+// `else` arm 635 (2916 B, frame 0xb968), for the edge test from `relative`/`edge` 600 (2901 B), and for the whole vertex
+// step 471 (2868 B, 628/629 insns, vertex cursor stays in EBX and `relative.i` still spills); ternary `clamped` 601
+// (2885 B, frame 0xb95c); `along` in `(i, j, k)` order 472 (2878 B); `if (count > 8) count = 8;` 591 (2896 B). Body
+// unchanged at 343.
+// M3 lane GD r68 (17 compiled untried fast trials plus 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH, 0 caveats; control 343 at 2896/2882 B, +0x2e, 635/629 insns;
+// body unchanged): on main (8 trials), `relative` computed ahead of the second `function_120790` call (or using its
+// return value directly) 623 each (`2903 B, +0x1`), inlining `amount` into `point_offset_along_vector` 520 (`2904 B`),
+// stepping a `point2f const *` pointer after the first reconstruction 602 (`2901 B, +0x13`), reordering `0x120790`
+// parameters to `(point, plane, axis, side, out)` across both callers 520 (`2904 B`, `0x120790` stays MATCH and
+// `0x17dd80` unchanged at `403`); swapped `dot3f(&relative, &perpendicular)`, `dot3f` for `length_sq3f` on `edge` and
+// `difference`, and prism-scope vector declarations all tie 343 (same code). On the held 112 lead (repro 112 at
+// `2875 B, 629/629 insns, al=82, mk=27`; 9 trials): `relative` ahead of second reconstruction (direct or via return
+// value) 349 each (`2886 B, +0x1`), inlining `amount` 474 (`2883 B`), stepping `point2f const *` 511 (`2876 B, +0x13`),
+// reordering `0x120790` parameters 474 (`2883 B`), `(j, i, k)` `edge` squared length + swapped `amount` dot 575
+// (`2888 B`), while swapped `amount` dot, `dot3f` for `length_sq3f`, and prism-scope vector declarations all tie 112
+// (same code). Body unchanged at 343.
+// M3 lane 3 r384 (H2M_FAST with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, all MATCH each run; control 343 at 2896 B).
+// Allocator reading on main: the vertex cursor (7 references) is coloured after the costs are recomputed, once the
+// second reconstruction's coordinate copy has taken EBP (EBX carries a 2600 score for it), so the cursor takes EBX.
+// Forms: the separation's difference taken from the clamped end to the projected point 350 (2894 B); the edge arm's
+// negative ray cast ahead of the positive one 580 (2885 B); the perpendicular as cross3f of the plane normal and the edge
+// (the same candidate) 544 (2904 B); the radius test written `separation < radius * radius` 343 (same code); the
+// closest copy stored ahead of the nearest distance 347. Body unchanged.
+// M3 lane GA r132 (62 untried compiled fast trials + 1 repro across 3 batches with 0x16a440, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH, full 8-peer control 343 at 2896/2882 B, +0x2e, 0 caveats; body unchanged). On HEAD (343):
+// `cross3f_staged` on `side`, `vector3f_add_scaled` on `candidate` or `projected`, alphabetical local renames, and
+// a pointer-arg i/j/k dot helper on `amount` all tie 343 (same code); `middle` via `vector3f_add` + `vector3f_scale`
+// 464 (2872 B), + `distance3d` 455, `distance3d` alone 520, `normalize3d` 606, `radius_squared` / `point_count` /
+// `edge_len_sq` / dropping `prism` 663/663/663/684, inline i/j/k dot 618 (all three 649), `basis_dot_xzy` 605,
+// `vector3d_from_points3d` + `dot3f` on `along` 618. On the held 112 lead (re-measured 112 at 2875/2882 B, +0x2e,
+// 629/629 insns, masked 16): `vector3f_add_scaled` on `candidate` or `projected`, reverse renames, plain casts,
+// swapped `dot3f`, and pointer-arg i/j/k, i/k/j, or j/i/k dot and swapped-operand cross helpers all tie 112 (same
+// code); `cross3f_staged` on `side` or `perpendicular` 189 (2863 B), swapped `cross3f(&plane.n, &edge)` 502 (both
+// 503), `middle` via `vector3f_add` + `vector3f_scale` 446, `distance3d` 474, `edge` before `relative` 504 (628/629),
+// pointer cursor 511, `endpoints[2]` / inline `next` / `<`/`>` `along` 588/588/593, `edge_len_sq` / `point_count` /
+// `radius_squared` / no `prism` 620/620/625/647, inline i/j/k or i/k/j `amount` drops `relative`'s 12-byte home to
+// frame 0xb958 (609/625, + j/i/k `edge` 314). `basis_dot_xzy(&perpendicular, &relative)` keeps retail's exact 0xb964
+// frame and reproduces retail's `[esp+0xec]` `relative.j` spill and `dot3f`/`amount` schedule verbatim (574 at 2876 B
+// across cross/dot variants; 540 with `edge` first), leaving only the `perpendicular` i/j register swap and cursor
+// `EBX`/`EBP` swap. Body unchanged at 343.
+// M3 lane GC r70 (30 untried compiled fast trials + 1 repro across 2 batches with 0x16a440, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH, full 8-peer control 343 at 2896/2882 B, +0x2e, fr=0xb964, 0 caveats; body unchanged): on HEAD
+// (343): `vector3f_assign` on `middle` ties 343 (same code); `i,j,k` `along` 475 (`2899 B`); a file-local 3-statement
+// `i,k,j` `amount` dot helper 605 (`2909 B, fr=0xb964, rel=0xec`); a file-local 3-statement `k,j,i` `side` dot helper
+// 623 (`2921 B, fr=0xb964`); `point2f const &` references for both vertices 576 (`2898 B, fr=0xb960`, cursor in `ebp`);
+// by-value `point2f` vertex copies 750 (`2997 B, fr=0xb970`, cursor in `edi`). On the rebuilt 112 lead (`2875/2882 B,
+// +0x2e, fr=0xb964, cur=ebx, rel=0xe8`): `(real *)&first` and `(real const *)&prism->plane` casts tie 112 (same code);
+// `vector3f_assign` positive-first `middle` 189 (`2863 B`); `point2f const &` for vertex 0 only 474 (`2883 B, fr=0xb964,
+// cur=ebx`) and for both vertices 567 (`2855 B, fr=0xb960, cur=ebp`); by-value `point2f` copies 714 (`735` with
+// `basis_dot_xzy`, `fr=0xb970`); `basis_dot_xzy` variants (`a->k*b->k`, 3-statement `i,k,j`, unary `-`, `a`-first or
+// `b`-first perpendicular cross) all stay 574 (`2876 B, fr=0xb964, rel=0xec`; + `vector3d_from_points3d`/`basis_dot_xzy`
+// `along` 602 at `fr=0xb958`); pairing a file-local 3-statement `k,j,i` `side` dot helper with `basis_dot_xzy` on
+// `amount` keeps exact `fr=0xb964`, `2875/2882 B` and `[esp+0xec]` `relative.j` spill while flipping all six
+// `perpendicular` cross products to `[normal]`-first (`466`, same with swapped dot args, `a->k*b->k`, or
+// `cross3f_staged` on `perpendicular`; + `edge` first `494`, + vertex-0 reference `498`, + both vertex references `581`
+// at `fr=0xb960, cur=ebp`, + 3-statement `j,i,k` `edge` squared length `580`); 3-statement `k,j,i` `side` dot alone
+// `581` (`590` with 3-statement `i,k,j` `amount` or `j,i,k` `edge` squared length). Body unchanged at 343.
+// M3 lane GD r75 (34 untried compiled fast trials + 1 repro across 2 batches with 0x16a440, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH every run, 0 caveats; 8-peer control 343 at 2896/2882 B, +0x2e, fr=0xb964, all 7 peers MATCH;
+// body unchanged): on main (7 trials), `s_prism const *` ties 343 (same code); `point2f const &` for vertex 1 only 525
+// (2908 B, fr=0xb964, cur=ebx); 3-statement `j,k,i` `side` dot 623; 1-expression `k,j,i` or `j,k,i` `side` dot 610
+// each; `z,x,y` `difference` with `(i,k,j)` squared length 618; unstaged `j,i,k` `perpendicular` cross 505. On the
+// rebuilt 112 lead (repro 112 at 2875 B, 629/629, al=148, mk=24; 6 trials): `point2f const &` for vertex 1 only 474
+// (fr=0xb964, cur=ebx); 3-statement `j,k,i` `side` dot 581 (+ `basis_dot_xzy` 466 at 2875 B, rel=0xec); `z,x,y`
+// `difference` 588; unstaged `j,i,k` `perpendicular` cross 495 (2882 B, +0x103; + `basis_dot_xzy` 571 at rel=0xec). On
+// the `T13` lead (3-statement `k,j,i` `side` dot + `basis_dot_xzy` `amount`, 466 at 2875 B, fr=0xb964, rel=0xec; 21
+// trials): unstaged `j,i,k` `perpendicular` cross (standard or `b`-first, or with `a`-first `side` cross) drops 466 ->
+// **164** (2867 B, fr=0xb964, cur=ebx, rel=0xec, al=137 < 112's 148, mk=35), matching lines 170..186 (`first.x` in
+// `xmm0`), `[esp+0xec]` `relative.j` spill, and lines 202..217 (`edge.k` in `xmm0`) verbatim while swapping `perp.j`
+// into `xmm1` and `perp.i` into `xmm2` (+ 3-statement `j,i,k` `edge` squared length 569; + 3-statement `i,k,j` `along`
+// 583); `i,k,j` / `k,j,i` / `j,k,i` / `k,i,j` `perpendicular` cross 577/605/608/578 (frames 0xb958..0xb968); staged
+// `i,j,k` or `j,i,k` `perpendicular`, `b`-first `i,j,k` `perpendicular`, `a`-first `side`, and `cross3f_staged` `side`
+// all tie 466 (`edge.k` in `xmm2`); vertex-1 ref 498; `i,k,j` `candidate` 607 (`fr=0xb950`); `j,i,k`/`j,k,i` `relative`
+// + `edge` 494/641; 3-statement `i,k,j` `along` 590. Body unchanged at 343.
+// M3 lane GA r137 (28 untried compiled fast trials + 2 repros across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964,
+// cur=ebx, rel=0xe8; body unchanged): on HEAD (343, 11 trials): block-scoped `face_hit`/`hit` and `if (face_count)` /
+// `else if (edge_count)` tie 343 (same code); De Morgan `fabs(distance) >= 0.01f || !inside` 408 (`2898 B`); `short
+// vertex` 589 (`2908 B`); 1-expression parenthesized `(i+k)+j` `amount` (or all 3 dots, inline or force-inline) 606
+// (`2909 B, fr=0xb964, rel=0xec`); `(j*j+i*i)+k*k` `edge` squared length 606 (`2909 B`); shared `if (!result)` failure
+// output 620 (`2870 B`); `real_point3d_set` for `projected` 646 (`2925 B, fr=0xb958`); single shared `hit` 655
+// (`2935 B, fr=0xb934`). On held 112 lead (repro 112, `2875 B, al=90, mk=25`) and the `164` lead (repro 164, `2867 B,
+// fr=0xb964, cur=ebx, rel=0xec, al=79, mk=36`): on `164`, swapped `basis_dot_xzy(&relative, &perpendicular)` ties 164,
+// `x,z,y` `candidate` offset 165 (`al=80`), all five remaining `side` cross orders (`i,k,j` 172, `k,i,j` 184, `k,j,i`
+// 454 at `2882 B`, `j,i,k` 456 at `2882 B`, `j,k,i` 464), `(j*j+i*i)+k*k` `edge` squared length 568 (`2880 B, 630/630`;
+// + parenthesized `along` 583), single `hit` 599 (`fr=0xb934`); on `112`, 1-expression parenthesized `(i+k)+j` `amount`
+// or `(j*j+i*i)+k*k` `edge` squared length 575 each, 1-expression `(k+j)+i` `side` dot + `basis_dot_xzy` 583 (`586` with
+// `j,i,k` `perpendicular`), + 1-expression `(i+k)+j` `amount` 597 (`600` with `j,i,k` `perpendicular`, hoisting
+// preheader loads while cursor stays `EBX`). Body unchanged at 343.
+// M3 lane GD r78 (15 untried compiled fast trials with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0, 0x1696d0
+// and 0x1697c0 all MATCH throughout, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964, cur=ebx, rel=0xe8,
+// 635/629 insns, aligned 205, masked 75; body unchanged): on main (6 trials): `real_point3d_set` on both `face_sum`
+// and `edge_sum` tallies 337 (`2884/2882 B, fr=0xb964, cur=ebx, rel=0xe0, 632/629 insns, al=251, mk=86`, -6 under
+// keep bar and worsens aligned/masked diffs); dropping the `count` local 606 (`2898 B, fr=0xb964, cur=ebx`); a
+// file-local four-statement `k,j,i` `side` dot + `basis_dot_xzy` `amount` 617 (`2917 B, rel=0xec`), + unstaged
+// `j,i,k` `perpendicular` cross 566 (`2901 B, rel=0xe4`); `real_point3d_set` on `candidate` 594 (`fr=0xb94c,
+// rel=0xec`); `basis_dot_xzy(&difference, &difference)` ties 343 (same code). On the held `112` base with the
+// four-statement `k,j,i` `side` dot + `basis_dot_xzy` `amount` (9 trials): unstaged `j,i,k` `perpendicular` cross
+// 556 (`2872 B, fr=0xb964, cur=ebx, rel=0xe4, 629/629 insns, mk=100`; `vector3f_add_scaled` on `candidate`,
+// `basis_dot_xzy` on `difference`, and retail's 5-plane-first + 1-edge-first `j,i,k` `perpendicular` operands all
+// tie 556); `i,j,k` `perpendicular` with retail's exact operand order 554 (`2874 B, mk=94`); dropping `count` local
+// 616 (`2854 B, rel=0xec`); two-statement `(k+j)+i` `side` dot + `basis_dot_xzy` `amount` gives 343 with `j,i,k`
+// `perpendicular` (`2871 B, fr=0xb964, cur=ebx, rel=0xe4`) and 581 with `cross3f` (`2888 B, fr=0xb964, cur=ebx,
+// rel=0xec, mk=53`); `point3f const *clamped` shifts cursor to `ebp` at 697 (`2788 B, fr=0xb958`). Body unchanged
+// at 343.
+// M3 lane GC r79 (14 untried compiled fast trials + 1 repro with 0x120790, 0x2469b0, 0x16a440, 0x17a380, 0x1689b0,
+// 0x1696d0 and 0x1697c0 all MATCH throughout, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964, cur=ebx,
+// rel=0xe8, 635/629 insns; body unchanged): on main (5 trials): pointer-returning copies of the four inline vector/point
+// writers (un-chained, chained at `side`/`perpendicular`/`difference`, or with `t`-first offset multiply) all tie 343
+// (same code); prism-scope shared `real separation` 520 (`2904 B, fr=0xb964, cur=ebx, rel=0xe8`); `bool side` + named
+// `prism_count` 524 (`2925 B, fr=0xb95c, cur=ebx, rel=0xec`). On the held `112` lead (repro 112 at `2875/2882 B,
+// fr=0xb964, cur=ebx, rel=0xe8, 629/629 insns, al=105, mk=25`; 9 trials): pointer-returning copies of the four inline
+// writers (un-chained or chained) and block-scoped `hit`/`face_hit` inside the ray arms all tie 112 (same code);
+// prism-scope shared `real separation` 474 (`2883 B, fr=0xb964, cur=ebx, rel=0xe8`); `bool side` + named `prism_count`
+// 388 (`2892 B, fr=0xb95c, cur=ebx, rel=0xec`); a file-local inline prism-vertex reconstruction wrapper around
+// `function_120790` 369 (`2891 B, fr=0xb95c, cur=ebx, rel=0xec`); `j,k,i` `relative` alone (`edge` still `i,j,k`) 548
+// (`2884 B, fr=0xb964, cur=ebx, rel=0xe8`); 3-statement `k,j,i` `side` dot + 3-statement `i,k,j` `amount` (with
+// `cross3f` or `a`-first `i,j,k` `perpendicular`) 590 each (`2893 B, fr=0xb964, cur=ebx, rel=0xec`). Body unchanged
+// at 343.
+// M3 lane GA r143 (18 untried compiled fast trials + 2 repros with same-file peers 0x16a440, 0x1689b0, 0x1696d0 and
+// 0x1697c0 all MATCH every run, 8-peer control 343 at 2896/2882 B, +0x2e, fr=0xb964, cur=ebx, rel=0xe8, al=205, mk=75,
+// 0 caveats; body unchanged): on HEAD (6 trials): unary `-` on `distance`/`amount`/`radius` and declaring `face_hit`
+// ahead of `hit` both tie 343 (same code); flipped `vector3d_from_points3d(&middle, &positive, &half)` 331 (`2887 B`,
+// NOT kept: against retail's `middle - positive` and worsens `al=221, mk=94`); `vector3f_add` for `face_sum` and
+// `edge_sum` tallies 490 (`2880 B, rel=0xec`); shared `vector3f ray` 640 (`2919 B, fr=0xb958`); `short index` outer
+// prism loop 646 (`2933 B, +0x13`). On held `112` (repro 112 at `2875/2882 B, al=148, mk=24`), `T13`, and `164` (repro
+// 164 at `2867/2882 B, fr=0xb964, rel=0xec, ek=xmm0, al=137, mk=35`; 12 trials): on `112`, `vector3f_add` tallies 191
+// (`2863 B`), shared `ray` 601 (`fr=0xb958`), `short index` 614 (`+0x13`); on `T13`, retail-operand `i,j,k`
+// `perpendicular` ties 466 (`2875 B, ek=xmm2`), pre-evaluating `n.j * edge.k` (alone `580`, or with `edge.k * n.i`
+// `590`, also `590` with 3-statement `j,k,i` `side` dot) still keeps `ek=xmm2`; on `164`, unary `-basis_dot_xzy` ties
+// 164, 3-statement `j,k,i` `side` dot 172 (`al=145`), `cross3f(&relative, &edge, &side)` with `> 0.0f` 177 (`al=153`),
+// 2-statement `along` 568 (`2880 B, ek=xmm0`), and both `point2f const &` vertex refs 593 (`2843 B, fr=0xb960, cur=ebp`).
+// Body unchanged at 343.
+// M3 lane GB r146 (15 valid untried compiled fast trials + 1 repro with all 7 matched peers 0x120790, 0x2469b0,
+// 0x16a440, 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 MATCH throughout, plus 0x17dd80 / 0x195070 / 0x4f7e0 on their
+// trials, 0 caveats on 0x16a8e0; control 343 at 2896/2882 B, +0x2e, fr=0xb964, cur=ebx, rel=0xe8, 635/629 insns; body
+// unchanged): positive-first `(positive + negative) * 0.5f` (or `0.5f * (positive + negative)`) inside existing
+// `real_point3d_set(&middle, ...)` drops 343 -> **222** (`2864/2882 B, +0x2e, fr=0xb964, cur=ebx, rel=0xe8, 627/629
+// insns, al=204, mk=114`, matching all 124 ray, `negative.z`, `middle`, `half` and tally instructions verbatim while
+// retaining `real_point3d_set`; held as a patch, NOT kept: sum operand order is match-only); reordering `function_120790`
+// parameters to `(point, plane, axis, side, out)` keeps `0x120790` MATCH (`0x17dd80` `403`) and scores 520 on HEAD
+// (`2904 B, cur=ebx`) / 474 on the rebuilt `112` lead (`2883 B, cur=ebx`, repro 112 at `2875 B, al=105, mk=27`), and
+// typing its parameters `(point2f const *, plane3f const *, short, bool, point3f *)` keeps `0x120790` MATCH (`0x17dd80`
+// `402`) at 663 HEAD / 637 `112` (`fr=0xb968, cur=ebx, rel=0xec`); `normalize_inline` with `v->j * inv` or `s * v->*`
+// keeps `0x195070` MATCH (`0x4f7e0` `317`) and ties 343 (same code); `if (count > 8) count = 8;` 615 HEAD / 591 `112`;
+// flipped `else if (along < length_sq3f(&edge))` 606 HEAD / 575 `112`; explicit `(real)` casts on average divisions tie
+// 343; `bool side` in `s_prism` ties 343 HEAD / 112 `112` (same code). Body unchanged at 343.
+// M3 lane GC r85 (16 untried compiled fast trials + 1 repro across 2 batches with 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 all MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e,
+// fr=0xb964, cur=ebx, rel=0xe8; body unchanged): on HEAD, explicit `real inverse = 1.0f / (real)count` average
+// multiplies 640 (`2921 B, fr=0xb958`); `vector3f const *normal = &prism->plane.n` across all six uses 633 (`2936 B`);
+// direct negative-first `middle` without `real_point3d_set` 357 (`2908 B, al=123, mk=56`); file-local `magnitude3d` +
+// `vector3f_scale` normalizer alone 605 (`2908 B`). On the `112` lead with that `magnitude3d` normalizer (`575` at
+// `2888 B`; with 3-statement `k,j,i` `side` dot + `basis_dot_xzy` + unstaged `j,i,k` `perpendicular` `568` at
+// `ek=xmm0`): `use_normal` false-initialized 193 (`2868 B, 629/629 insns, cur=ebx`); `long use_normal` 577 (`2887 B,
+// cur=ebx`, removing the `BL` constraint still keeps cursor in `EBX`); explicit inverse-count average multiplies 615
+// (`2901 B, fr=0xb95c`); staged `j,i,k` `perpendicular` written `i,j,k` 581 (`ek=xmm2`); pre-computed `n.j * edge.k` +
+// `j`-first `perpendicular` 466 (`2875 B, 629/629 insns, mk=37, ek=xmm2`, and `581` with plain `dot3f` `amount`). On
+// the exact `112` lead (repro 112 at `2875/2882 B, 629/629 insns, al=84, mk=24`): `use_normal` false-initialized 570
+// (`2882 B, cur=ebx`); on `164`, staged `j,i,k` `perpendicular` written `i,j,k` 466 (`2875 B, mk=37, rel=0xec,
+// ek=xmm2`), pre-computed `n.j * edge.k` `perpendicular` 581 (`2888 B, ek=xmm2`, and `467` on `112` with plain `dot3f`
+// `amount` at `2875 B, rel=0xe8`), and `vector3f const *normal = &prism->plane.n` 551 (`2883 B, ek=xmm2`). Body
+// unchanged at 343.
+// M3 lane 2 r231 (343, body unchanged; 0x16a440, 0x1689b0, 0x1696d0, 0x1697c0, 0x120790, 0x2469b0 and 0x17a380
+// MATCH in every run; control 343 at 2896/2882 B). The scheduler emits stores of equal priority in source order,
+// and that explains the head of the function. On HEAD:
+// the four tally initialisers as edge count, edge radius, face count, face radius (declared in that order, or
+// declared in main's order and assigned in that order) 341: the four stores before the query then match retail's
+// count, radius, count, radius, and the homes do not move. Face pair first 345, main's order written as
+// assignments 343, radii crossed 343.
+// With that tally order: the nearest reset and `inside` ahead of the distance 336 (either order, or ahead of the
+// prism pointer), the reset alone there 341, `inside` alone there 338, both plus the count ahead of the distance
+// 357; reset and `inside` ahead of the distance with main's tally order 338.
+// `inside`, then the distance, then the nearest reset, then the projection 321 (2896 B): the head matches retail
+// down to the edge loop (retail stores `inside` before the distance and loads the reset constant into XMM0 after
+// the plane dot's last add, before the plane offset is subtracted). Distance, reset, `inside`, projection 323
+// (`inside` stored after the distance); distance, reset, projection, `inside` 326; distance, `inside`, reset,
+// projection 323; distance, reset, `inside`, count, projection 352; the 323 order with main's tallies 325.
+// NOT kept: declaration and statement order, and the function does not match with them. They are worth 22 on
+// HEAD and touch only the prism head, apart from the regions of the held 112, 164 and 222 forms.
+// Two ranking searches on HEAD (20 single decisions nearest the first difference) changed nothing or lost points.
+// M3 lane GB r153 (16 compiled untried fast trials + 1 repro with all 7 matched peers 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964,
+// cur=ebx; body unchanged): on HEAD (343, 8 trials): replacing `counts[3]` with `s_shape_counts`, post-increment on
+// both loops and tallies, and declaring only `first` and `second` at prism scope all tie 343 (`2896 B`, same code);
+// `dot3f(&prism->plane.n, (vector3f const *)point) - prism->plane.d` in place of `plane_distance_to_point` scores 375
+// (`2896 B`, shifting the prism anchor off `plane.j`); swapped `!(inside && fabs(distance) < 0.01f)` 606 (`2909 B`);
+// single-pointer outer prism loop 644 (`2903 B`); pre-storing default `*out`/`*out_radius` at entry 649 (`2864 B`);
+// single-exit `result_point`/`result_radius` locals 660 (`2915 B`). On the held `112` lead (repro 112 at `2875/2882 B,
+// +0x2e, fr=0xb964`; 6 trials): post-increment loops/tallies and prism-scope `first`/`second` tie 112 (`2875 B`, same
+// code); `dot3f - plane.d` scores 152 (`2875 B, fr=0xb964`, shifting anchor to `[esi+0x14]`, cursor still `ebx`);
+// swapped `!(inside && fabs(distance) < 0.01f)` 575 (`2888 B`); single-pointer outer prism loop 615 (`2882 B,
+// fr=0xb964, cur=ebx`); single-exit locals 633 (`2889 B`). On GD r75's `164` lead (2 trials): `dot3f - plane.d`
+// scores 207 (`2867 B, fr=0xb964, rel=0xec, cur=ebx`); `y,x,z` `candidate` offset order scores 613 (`2869 B, fr=0xb950,
+// cur=ebx`). Body unchanged at 343.
+// M3 lane GB r156 (16 compiled untried fast trials + 2 repros with all 7 matched peers 0x120790, 0x2469b0, 0x16a440,
+// 0x17a380, 0x1689b0, 0x1696d0 and 0x1697c0 MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964,
+// cur=ebx; body unchanged): on HEAD (12 trials): calling existing `vector3f_scale` inside a file-local normalizer copy
+// drops 343 -> 335 (`2895/2882 B, fr=0xb964, al=322`, matching all 14 direction-normalization insns verbatim; NOT kept:
+// one-caller normalizer copy is match-only and matched `0x28f0e0` relies on shared `normalize_inline`'s `v->k * inv`);
+// edge-first `(i, k, j)` `along` and a cast-free union `points[8]` member tie 343 (`2896 B`, same code); edge-first
+// `(i, j, k)` `along` 475 (`2899 B`); symmetric unstaged `(j, i, k)` or `(i, k, j)` cross helper at both `side` and
+// `perpendicular` 561 (`2917 B`) / 387 (`2896 B`); `(i, k, j)` `relative` and `edge` 661 (`fr=0xb968`); `dot >= 0.0f`
+// arm flip 607 (`2910 B`); explicit `if (shapes.counts[2] > 0)` guard 615 (`2909 B, ek=xmm0`); `middle` via
+// positive-first `vector3f_add` + `vector3f_scale` or through a separate sum local 464 each (`2872 B, 629/629`);
+// negative-first `middle` `+=` / `*= 0.5f` 677 (`fr=0xb970`). On rebuilt `112` lead (repro 112 at `2875 B, 629/629`;
+// 2 trials): `(i, k, j)` `relative`+`edge` 634 (`fr=0xb968`), symmetric `(j, i, k)` cross 519 (`2896 B`). On rebuilt
+// `164` lead (repro 164 at `2867 B, fr=0xb964, rel=0xec, ek=xmm0`; 2 trials): retail 5-plane-first + 1-edge-first
+// `(j, i, k)` `perpendicular` + edge-first `along` ties 164; adding inline edge-first `side` cross gives 465
+// (`2882/2882 B, +0x1a3, fr=0xb964, rel=0xec, ek=xmm0`). Body unchanged at 343.
+// M3 lane GB r158 (14 untried compiled fast trials with all 7 matched peers 0x120790, 0x2469b0, 0x16a440, 0x17a380,
+// 0x1689b0, 0x1696d0 and 0x1697c0 MATCH every run, plus 0xc2d00 MATCH in control, 0 caveats; control 343 at
+// 2896/2882 B, +0x2e, fr=0xb964, cur=ebx; body unchanged): on HEAD (9 trials): loop indices declared ahead of both
+// `for` loops, existing `point_along_vector_1696d0` on `projected`/`candidate`, plain `real points[8][2]` in `s_prism`,
+// and two-statement `next` modulo all tie `343` (`2896 B`, same code); copy-initialized sums and an outer
+// `face_count > 0 || edge_count > 0` exit both score `349` (`2896`/`2900 B`); separate `positive_hit`/`negative_hit`
+// ray results `567` (`2921 B, fr=0xb994`, confirming the two non-normal casts share one result); chained sum zero init
+// `606` (`2909 B`); uninitialized `use_normal` set in both arms `611` (`2909 B`). On the held match-only leads (5
+// trials): on the 3-statement `k,j,i` `side` dot + `basis_dot_xzy` base, inline direct or brace-initialized retail-operand
+// `i,j,k` `perpendicular` scores `376` (`2870 B, fr=0xb964, rel=0xe4, ek=xmm5`), and `vector3f_assign` `perpendicular`
+// scores `590` (`2893 B, rel=0xec, ek=xmm2`); on `164`, pre-declared loop indices + `real points[8][2]` + two-statement
+// `next` ties `164` (`cur=ebx, rel=0xec, ek=xmm0`); on `112`, both-arm `use_normal` + outer-or exit scores `599`
+// (`2900 B`). Body unchanged at 343.
+// M3 lane GA r157 (18 untried compiled fast trials + 1 repro checking same-file matched peers 0x16a440, 0x1689b0,
+// 0x1696d0 and 0x1697c0 MATCH every run, 8-peer control with 0x120790, 0x2469b0, 0xc2d00 and 0x17a380 MATCH and 0
+// caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964, cur=ebx, rel=0xe8, ek=xmm1; body unchanged): on HEAD (12
+// trials): real `s_shapes` replacing `s_camera_shapes_16a8e0` (dropping the four pointer casts), outer `while` prism
+// loop, reverse-order `k,j,i` `side` dot, a file-local `b`-first cross helper on `side` and `perpendicular`, and late
+// `positive`/`negative` with block-scoped `hit`/`face_hit` all tie `343` (`2896 B`, same code); `k,j,i` `along` `357`
+// (`2896 B`); `copy_vector` on point copies `487` (`2902 B, rel=0xec`) and on sum init `590` (`2903 B, rel=0xe0,
+// ek=xmm2`); dropping `separation` local into an inline ternary `522` (`2904 B`); false-initialized `use_normal` `599`
+// (`2902 B`); `clamped` pre-initialized to `candidate` `624` (`2925 B`); ternary `clamped` `637` (`2914 B, fr=0xb95c`).
+// On the held match-only leads (repro `112` at `2875 B, cur=ebx, rel=0xe8, ek=xmm1`; 6 trials): on `112`, real
+// `s_shapes` and the `b`-first cross helper tie `112` (`2875 B`), ternary `clamped` `601` (`2885 B, fr=0xb95c`); on
+// the 3-statement `k,j,i` `side` dot + `basis_dot_xzy` base, `b`-first `perpendicular` `466` (`2875 B, rel=0xec,
+// ek=xmm2`) and a file-local `edge.k`-first `perpendicular` cross helper `590` (`2893 B, rel=0xec, ek=xmm2`); on `164`,
+// `b`-first `side` cross ties `164` (`2867 B, rel=0xec, ek=xmm0`). Body unchanged at 343.
+// M3 lane GC r98 (16 compiled untried fast trials with all 8 matched peers 0x120790, 0x2469b0, 0x16a440, 0x17a380,
+// 0x1689b0, 0x1696d0, 0x1697c0 and 0xc2d00 MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964;
+// body unchanged): on HEAD (12 trials), empty `if` + `else` for `fabs(distance) < 0.01f && inside` and `s_prism const
+// &prism` tie 343 (`2896 B`, same code); existing `particle_vector_squared_2b` or `particle_direction_squared_2b` on
+// `edge` 606 each (`2909 B`), `particle_vector_squared_2b` on `difference` 610 (`2909 B`); `real_point3d_set(out, ...)`
+// with inline `1.0f / count` 611 (`2909 B`); `point2f const *points = prism->points` 621 (`2918 B, +0x1`); existing
+// `dot3f_kij` on `side` (either arg order) 632 (`2935 B`), paired with `basis_dot_xzy` on `amount` 563 (`2922 B`);
+// in-place `/=` or `*=` (`1.0f / count`) on `face_sum`/`edge_sum` followed by `*out = sum` 675 each (`2957 B`). On
+// the rebuilt held `112` lead (4 trials): `particle_vector_squared_2b` on `edge` 575 (`2876 B`), `dot3f_kij` on `side`
+// 592 (`2902 B`), paired with `basis_dot_xzy` 507 (`2889 B`), plus unstaged `j,i,k` `perpendicular` 603 (`2860 B`).
+// Body unchanged at 343.
+// M3 lane GA r161 (18 untried compiled fast trials + 2 repros checking same-file matched peers 0x16a440, 0x1689b0,
+// 0x1696d0 and 0x1697c0 MATCH every run, plus 8-peer control with 0x120790, 0x2469b0, 0xc2d00 and 0x17a380 MATCH and
+// 0 caveats on 0x16a8e0; control 343 at 2896/2882 B, +0x2e, fr=0xb964, cur=ebx, rel=0xe8; body unchanged): on HEAD
+// (10 trials): `vector3f` `face_sum`/`edge_sum`, `(real const *)&prism->plane` on both `function_120790` calls,
+// `/ 2.0f` inside `real_point3d_set(&middle, ...)`, and chaining `vector3f_scale(..., &ray)` directly into all three
+// `function_2469b0` calls all tie 343 (`2896 B`, same code); `prism->point_count < 8 ? prism->point_count : 8` 346
+// (`2896 B`); `vertex <= count - 1` 585 (`2882/2882 B, fr=0xb964, ek=xmm0, cur=ebx`); both exits via `vector3f_scale`
+// or inline `sum * (1.0f / count)` 611 each (`2909 B, fr=0xb964`); nested `else` block-scoped `length_sq3f(&edge)`
+// local 663 (`2938 B, fr=0xb95c, rel=0xec`); named `normalize_inline` result local 525 (`2926 B, fr=0xb95c, rel=0xec`).
+// On held leads (repros `117` at `2875 B, 629/629, fr=0xb964, cur=ebx, rel=0xe8` and `168` at `2867 B, fr=0xb964,
+// cur=ebx, rel=0xec, ek=xmm0`; 8 trials): on `117`, chaining `vector3f_scale` and `vector3f` sums tie `117`, inline
+// `sum * (1.0f / count)` exits 580 (`2876 B`), named normalize result local 356 (`2898 B, fr=0xb95c, rel=0xec`), nested
+// `else` `length_sq3f(&edge)` local 620 (`2905 B, fr=0xb95c, rel=0xec`); on `168`, chaining `vector3f_scale` ties `168`,
+// nested `else` `length_sq3f(&edge)` local 596 (`2876 B, fr=0xb958, rel=0xec`), `vertex <= count - 1` 602 (`2853 B,
+// fr=0xb964, cur=ebx`). Body unchanged at 343.
+// M3 lane 16 r276 (reduced-image screens with 0x120790, 0x2469b0, 0x16a440 and 0x17a380, plus 0x1689b0, 0x1696d0 and
+// 0x1697c0 for the first four, all MATCH each run; control 343 at 2896 B). The side test's dot as `dot3f(&side,
+// &prism->plane.n)` 343 (same code); the side cross as relative x edge with the test `> 0.0f` 346; the two ray results
+// named the other way round 343 (same code); the direction arm's negative cast tested `!hit` with the fallback first 348
+// (2885 B: the normal arm's `*point` load is shared, the stores of the negative hit come out y first and the tail still
+// does not merge); the middle's arguments positive first re-measured 222 (2864 B); that with the tallies interleaved
+// (edge count, edge radius, face count, face radius) and the prism head as `inside`, distance, nearest reset, projection
+// 200 (2864 B, a lead of order forms only; with these the average exits flip to the reciprocal first, retail's are sum
+// first, about forty rows). Body unchanged.
+// M3 lane 6 r327 (fast, control 343): the separation through the existing distance_sq3f(&projected, &clamped) 611
+// (2914 B); `fabsf(distance)` in the use-normal test 606 (2909 B); both averages through real_point3d_set(out,
+// sum.x / count, ...) 343 (same code); `s_prism const *prism` 343 (same code); direct `return true`/`return false`
+// exits in place of the result flag 658 (2917 B, +0x13). Body unchanged at 343.
+// M3 lane GB r167 (14 untried compiled fast trials across 2 batches with 0x120790, 0x2469b0, 0x1689b0, 0x1696d0 and
+// 0x1697c0 MATCH every run, plus 8-peer control with 0x16a440, 0x17a380 and 0xc2d00 MATCH and 0 caveats; control 343
+// at 2896/2882 B, +0x2e, fr=0xb964; body unchanged): uninitialized `real separation;` set to `0.0f` inside `if
+// (inside)` (either order with `closest = projected`) drops 343 -> 338 (2896 B, matching all 5 post-loop
+// `inside`/`radius` reload instructions verbatim; -5 under keep bar, NOT kept; reversed `if (!inside)` 347); `0.5f *
+// (negative + positive)`, `vector3f_add(&ray, point)` in all three fallbacks, reversed `<` min-radius comparisons, and
+// declaring `negative` ahead of `positive` all tie 343 (2896 B, same code); split add-then-multiply `middle` 363
+// (2908 B); a 3-site file-local ray-cast-or-add helper sharing `hit` 549 (2909 B) or with a local `hit` 649 (2933 B);
+// `point_offset_along_vector` ray fallbacks 569 (2978 B); false-initialized `use_normal` set `true` in both arms 599
+// (2902 B); `radius <= 0.0f` early return keeping `result` for the rest 646 (2899 B); 3-component `for` loop on both
+// average exits 658 (2934 B). Body unchanged at 343.
+// M3 lane 15 r237 (H2M_FAST with 0x120790, 0x2469b0, 0x1689b0, 0x1696d0, 0x1697c0, 0x16a440 and 0x17a380, all
+// MATCH; control 343): one `vector3f ray` declared ahead of the normal test for both arms 640 (2919 B, +0x1); the
+// normal arm's negative end through `real_point3d_set(&negative, point->x, point->y, point->z)` 629 (2919 B); `hit`
+// and `face_hit` declared the other way round 343 (same score); `middle` declared with the two ends 343 (same score);
+// the half vector reversed (`vector3d_from_points3d(&middle, &positive, &half)`, positive - middle) 331 (2887 B; a
+// lead only: retail computes middle - positive, `movaps xmm5, xmm0; subss xmm5, xmm3`, and the length is the same
+// either way). Then: `point3f negative = *point;` at its declaration with the normal arm's copy removed 465 (2893 B),
+// with `negative` declared ahead of `positive` 465 (2893 B), with the edge arm's negative fallback added onto
+// `negative` itself 602 (2902 B); `half` declared with `middle` 343 (same score); the projection offset written
+// `-distance` 343 (same score). Body unchanged at 343.
+// M3 lane GA r169 (14 untried compiled fast trials with all 8 matched peers 0x120790, 0x2469b0, 0x1689b0, 0x1696d0,
+// 0x1697c0, 0x16a440, 0x17a380 and 0xc2d00 MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964,
+// cur=ebx; body unchanged): on HEAD (10 clean trials), `(real)sqrt(length_sq3f(&half))` and
+// `(real)sqrt(basis_dot_xzy(&half, &half))` for `available` both tie 343 (`2896 B`, same code); named `prism_count`
+// field in `s_camera_shapes_16a8e0` 524 (`2925 B, fr=0xb95c, +0x1`); `vector3f_negate_ab(&direction, ...)` before
+// `vector3f_scale` 529 (`2928 B, fr=0xb95c, +0x1`); `basis_dot_xzy(&edge, &edge)` 604 (`2909 B`);
+// `edge.j * edge.j + (edge.i * edge.i + edge.k * edge.k)`, `dot3f_kij` on `amount`, and `dot3f_kij(&edge, &edge)`
+// 606 each (`2909 B`); reciprocal-first inline `(1.0f / count) * sum` exits 611 (`2909 B`); `vector3d_from_points3d`
+// + `basis_dot_xzy` for `along` 617 (`2895 B, fr=0xb958`). On match-only / `112` lead probes (4 trials): direct
+// component-wise positive-first `middle` alone on HEAD drops 343 -> 143 (`2876/2882 B, 629/629 insns, fr=0xb964,
+// al=101, mk=39`, NOT kept: hand-written middle and sum operand order are match-only); on `112`, `basis_dot_xzy`
+// `amount` + unparenthesized `j,i,k` `edge` squared length 574 (`2876 B`); adding 3-statement `k,j,i` `side` dot +
+// retail-operand `i,j,k` `perpendicular` cross (with `cross3f` or retail-operand `side` cross) 466 each (`2875 B,
+// 629/629 insns, mk=32`). Body unchanged at 343.
+// M3 lane GB r174 (13 untried compiled fast trials across 2 batches with all 8 matched peers 0x120790, 0x2469b0,
+// 0x1689b0, 0x1696d0, 0x1697c0, 0x16a440, 0x17a380 and 0xc2d00 MATCH every run except the double-scale exit trial,
+// 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964, al=147; body unchanged): non-compound `face_sum`/`edge_sum`
+// and count additions 328 (`2884/2882 B, 632/629 insns, al=153`, NOT kept: commutes `face_sum` into `addss` onto
+// `middle` where retail loads `face_sum` first, positional resync only); `<`-ordered min macro on `count`,
+// `face_radius` and `edge_radius` 336 (`2888/2882 B, al=154`, NOT kept: under bar and against retail's `jg`/`jbe`
+// compares); `>`-ordered min macro on both radii ties 343 (same code); two-sided `distance > -0.01f && distance <
+// 0.01f` 427 (`2906 B`); 3-component `for` loops on `face_sum` and `edge_sum` tallies 491 (`2880/2882 B`); existing
+// `vector3f_assign` on `difference`, `direction` and `half` 526 (`2915 B, al=144`); `dot3f_kij(&difference,
+// &difference)` and nested `along > 0.0f` `<` clamp 610 each (`2909`/`2910 B`); `(real)sqrt(dot3f_kij(&half, &half))`
+// 611 (`2909 B`); existing `real_point3d_set` on all three ray-miss fallbacks 631 (`2908 B, fr=0xb958`); existing
+// `scaled_difference3f` for `half` 636 (`2915 B, fr=0xb958`); existing `scale_vector_by_double` on both average exits
+// 642 (`2872 B, fr=0xb968`, breaks `0x17a380` and `0xc2d00`); `vector3d_from_points3d` + `dot3f_kij` on `along` 665
+// (`2938 B, fr=0xb95c`). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

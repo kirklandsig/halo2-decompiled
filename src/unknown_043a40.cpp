@@ -41,7 +41,8 @@ bool function_1ccf0(D3DPIXELSHADERDEF const *program);
 dword function_1cc30(long index);
 void function_1c620(s_shader_cache *state, long a, long b, long c, byte const *descriptor);
 void __stdcall function_1c710(void *state);
-byte const g_43f7b9[6] = { 0x2d, 0, 2, 3, 0x10, 0xff };
+extern byte const g_43f408[63][21];
+#define g_43f7b9 (g_43f408[45])
 
 // @retail 0x43a40
 void __stdcall function_43a40(long mode)

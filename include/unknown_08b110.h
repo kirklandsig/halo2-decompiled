@@ -1,6 +1,6 @@
-/* UNKNOWN_08B110.H: the classes whose vtables are at 0x450c94..0x450d4c (batch 19-2).
+/* UNKNOWN_08B110.H: the classes whose vtables are at 0x450c94..0x450d5c (batch 19-2).
    The table holds seven vtables: 0x450c94 (9 slots), 0x450cb8 (6), 0x450cd0 (9),
-   0x450cf4 (8), 0x450d14 (2), 0x450d1c (9) and 0x450d40 (3). The ones at 0x450c94
+   0x450cf4 (8), 0x450d14 (2), 0x450d1c (9) and 0x450d40 (8). The ones at 0x450c94
    and 0x450d1c share the same interface (c_interface_450c94, which supplies slots 2 and 4). */
 
 #ifndef UNKNOWN_08B110_H
@@ -53,8 +53,8 @@ public:
 	virtual void v4(long a1, s_counter_450c94 *a2);
 	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_block_450c94 *blocks, long *count) { return 0; }
 	virtual void v6(s_block_450c94 *block) {}
-	virtual void v7() {}
-	virtual void v8() {}
+	virtual void v7(void *a1) {}
+	virtual void v8(long a1, bool a2) {}
 };
 
 /* the entries v1 of the 0x450c94 class writes (20 bytes) */
@@ -351,6 +351,13 @@ public:
 
 /* ---- the 0x450d40 base and the 0x450cf4 class (an aggregate of three children) ---- */
 
+struct s_request;
+
+/* a connection's client, the eight slots the link connection calls
+   (c_connection_client in src/link_connection.cpp). The vtable at 0x450d40
+   is a link connection's own client (s_link_connection::own_client,
+   include/unknown_0820f0.h; 0x81390 stores it); 0x450cf4 overrides slots 2
+   to 7 */
 class c_base_450d40
 {
 public:
@@ -359,10 +366,21 @@ public:
 	// Trivial folded default; canonical 0x2bcc80 is marked in src/unknown_09fe30.cpp.
 	virtual bool v1(long) { return false; }
 	virtual bool v2(bool *a1) { return false; }
+	// 0x450d4c: 0x2d9840, folded (`mov eax, 1; ret 8`): the bits reserved
+	// for the client in each packet
+	virtual long v3(long a1, long a2) { return 1; }
+	// 0x450d50: 0x89340 (src/unknown_08ad30.cpp), ret 0x10
+	virtual bool v4(long a1, s_bitstream *out, long a3, long reserved_bits);
+	// 0x450d54: 0x89390 (src/unknown_08ad30.cpp), ret 8
+	virtual long v5(dword *source, s_request *request);
+	// 0x450d58 and 0x450d5c: 0x1edf40, folded (one `int 3`); the own client
+	// is added for packets only (src/link_connection.cpp), so the delivered
+	// and lost slots are never called on it
+	virtual void v6(void *a) {}
+	virtual void v7(long a, long b) {}
 };
 
 class c_vtable_450d14;
-struct s_request;
 
 class c_vtable_450cf4 : public c_base_450d40
 {

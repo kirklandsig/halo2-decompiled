@@ -85,8 +85,6 @@ struct s_simulation_view_establishment
 	long id;
 };
 
-byte g_510ca2;
-
 /* the next handle of a handle table (unknown_096ed0.cpp) */
 class c_handle_table_450cd0;
 long function_98480(long handle, c_handle_table_450cd0 *self);

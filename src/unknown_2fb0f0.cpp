@@ -12,6 +12,32 @@ class bounded_2fb0f0 : public bounded_2e9530
 {
 public:
 	bounded_2fb0f0(long value_) : bounded_2e9530(value_) {}
+
+#if GAME_BUILD
+	// The game build's table: retail's table for this object (0x412fb0)
+	// holds, after the destructor, 0x2fab30, 0x2fabb0, 0x2f9740, 0x2fb150,
+	// 0x2e90b0, 0x2fe820 and 0x2fac30. The fifth and sixth are the base's.
+	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
+	{
+		((class_2eab70 *)this)->function_2fab30(a, b, input, collector);
+	}
+	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector)
+	{
+		((class_2ea830 *)this)->function_2fabb0(a, b, input, collector);
+	}
+	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start)
+	{
+		((class_2ea530 *)this)->function_2f9740(a, b, input, collector, start);
+	}
+	virtual void process_collision(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+	{
+		((class_2fb150 *)this)->function_2fb150(a, b, input, collector);
+	}
+	virtual void update_filter(description_2e9210 const *a, typed_2e9210 **b, context_2e9210 const *context)
+	{
+		function_2fac30((typed_2e9210 **)a, (description_2e9210 const *)b, context);
+	}
+#endif
 };
 
 // @retail 0x2fb0f0

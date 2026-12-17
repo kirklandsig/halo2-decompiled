@@ -1,4 +1,7 @@
 #include <string.h>
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include "material_records_storage.h"
 #include "visibility_storage.h"
 #include "unknown_11c920.h"
@@ -716,7 +719,9 @@ void __stdcall function_2acab4(long a, long user_flags, long string_handle, bool
 void function_120d50(bool volatile *done, bool idle);
 long __stdcall function_2b186e(c_campaign_options_list *list, long unused, real *fraction, long *error);
 
+#if !GAME_BUILD
 extern bool g_54e7cc;
+#endif
 
 // @retail 0x2b14dc
 c_campaign_options_list::c_campaign_options_list(word user_flags) :
@@ -2049,7 +2054,8 @@ struct _XUID;
 void online_feedback_send(const _XUID *xuid, unsigned long controller_index, long kind);
 void function_14800c(long channel, long index);
 
-extern byte g_4771c8[0x2580];
+struct s_presence_name_cache;
+extern s_presence_name_cache g_4771c8; /* online_presence_cache.h */
 
 /* the list waiting for the dialog's answer */
 c_feedback_list *g_51ecbc;
@@ -2076,7 +2082,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	this->mode = mode;
 	function_14887e((s_screen_settings_54dc6c *)&scratch.target);
 	xuid = feedback_target_xuid(&scratch.target);
-	if (function_8c150(g_4771c8, 0, xuid, scratch.buffer, &scratch.clan_id) && scratch.clan_id)
+	if (function_8c150(&g_4771c8, 0, xuid, scratch.buffer, &scratch.clan_id) && scratch.clan_id)
 	{
 		in_clan = true;
 	}
@@ -6125,7 +6131,9 @@ void c_widget_45adf0::v4(long frame)
 }
 
 
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 // @retail 0x2b0328
 void c_class_2b01eb::v3()

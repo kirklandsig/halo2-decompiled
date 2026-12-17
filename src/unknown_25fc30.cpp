@@ -32,7 +32,7 @@ struct firing_position_post_evaluator
 
 s_type_b36ac5 *g_51eca0;
 extern firing_position_pre_evaluator g_44ad90[12];
-extern firing_position_post_evaluator g_44adf0[12];
+extern firing_position_post_evaluator g_44adf0[];
 
 void __stdcall function_25dd50(long actor_index, s_type_967e20 *context, short count, s_type_b36ac5 *positions);
 void __stdcall function_25eea0(long actor_index, s_type_967e20 *context, short count, s_type_b36ac5 *positions);
@@ -1700,7 +1700,7 @@ firing_position_pre_evaluator g_44ad90[12] =
 	{0xd, function_25e430},
 };
 
-firing_position_post_evaluator g_44adf0[12] =
+firing_position_post_evaluator g_44adf0[] =
 {
 	{0x41, function_25ff90},
 	{0x8, function_25fee0},
@@ -1708,6 +1708,7 @@ firing_position_post_evaluator g_44adf0[12] =
 	{0x20, function_25fc30},
 	{0x80, function_25fe50},
 	{-1, function_25fb60},
+	{0, NULL},
 };
 
 bool (__stdcall *g_comparator)(long, long, void *) = function_2600e0;

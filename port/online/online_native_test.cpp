@@ -1,0 +1,1947 @@
+/* port: checks the native networking (online_native.cpp) on the loopback
+   interface, calling it the way the game's callers do: start-up as
+   function_8d840 0x8d840 makes it, the transport's datagram endpoints (UDP
+   and the voice-and-data kind), a TCP connection made without blocking and
+   watched with select as transport_endpoint_test_connection 0xb52b0
+   watches it, the reasons WSAGetLastError gives, the key, address and
+   connection calls, a peer's datagrams between two processes (a session's
+   host and a client joining it, each with its own port base) with the
+   host finding the client's console address and key as function_07ab60
+   0x7ab60 does, quality-of-service probes (in one process and between
+   the two) read as network_qos.cpp reads them, the link going down, and
+   the voice engine driven as network_voice.cpp drives it, with the
+   scripted headset at both ends of one process. Built as a game file is built,
+   so every call goes through the decorated name a game object uses;
+   online_native_test_host.c plays the far end of the TCP connection and
+   sets the port's settings. build_test.py --native builds, links and runs
+   it; it prints one line per failed check and exits nonzero on any. */
+
+#ifdef PORT_ONLINE_NATIVE
+
+#include "xhv.h"   /* xonline.h comes with it */
+#include "online_host.h"   /* the headset's push to talk and what was heard */
+#include <stdio.h>
+#include <string.h>
+
+extern "C" {
+int __attribute__((cdecl)) port_test_free_udp_port(unsigned short *port);
+int __attribute__((cdecl)) port_test_listen(unsigned short *port);
+int __attribute__((cdecl)) port_test_accept(int listener);
+int __attribute__((cdecl)) port_test_echo(int s);
+int __attribute__((cdecl)) port_test_close(int s);
+int __attribute__((cdecl)) port_test_send_raw(unsigned short port, const void *data, int length);
+int __attribute__((cdecl)) port_test_setenv(const char *name, const char *value);
+int __attribute__((cdecl)) port_test_second(const void *state, int size);
+int __attribute__((cdecl)) port_test_is_second(void *state, int size);
+int __attribute__((cdecl)) port_test_wait_child(int child, int milliseconds);
+void __attribute__((cdecl)) port_test_sleep(int milliseconds);
+int __attribute__((cdecl)) port_test_free_base(unsigned int *base);
+void __attribute__((cdecl)) port_test_exit(int code);
+int __attribute__((cdecl)) port_test_speech(const char *name, int rate);
+int __attribute__((cdecl)) port_test_heard(const char *spoken, const char *heard, int skip, int word, int *later, int *alike, int *loud);
+int __attribute__((cdecl)) port_test_sound_size(const char *name, int skip, int *sounding);
+void __attribute__((cdecl)) port_test_remove(const char *name);
+/* the tests' stand-in for the sound device's voice source
+   (voice_speakers_test_stand_in.c, round 250): what the host side asked
+   of the speakers */
+struct port_test_speakers
+{
+	unsigned int routes;
+	unsigned int route_talker;
+	const void *route_bins;
+	unsigned int enables;
+	int on[20];
+	unsigned int fed[20];       /* samples fed to each talker while it was on */
+	unsigned int feeds;
+	unsigned int last_count;
+};
+void PORT_NET_CALL port_test_speakers_reset(void);
+const port_test_speakers *PORT_NET_CALL port_test_speakers_get(void);
+}
+
+static int failures;
+static int checks;
+static const char *who = "";               /* "(client) " in the second process */
+
+static void check(bool ok, const char *what)
+{
+	checks++;
+	if (!ok)
+	{
+		failures++;
+		printf("FAIL: %s%s\n", who, what);
+	}
+}
+
+/* the game's socket address (unknown_0b4da0.cpp's s_socket_address) */
+struct test_socket_address
+{
+	short family;
+	WORD port;
+	DWORD ipv4_address;
+	WORD ipv6_address[8];
+	DWORD scope;
+};
+
+/* as transport_address_to_socket_address 0xb5470 builds an IPv4 one */
+static test_socket_address test_ipv4(DWORD address, WORD port)
+{
+	test_socket_address result;
+	memset(&result, 0, sizeof(result));
+	result.family = AF_INET;
+	result.port = htons(port);
+	result.ipv4_address = htonl(address);
+	return result;
+}
+
+static const DWORD test_loopback = 0x7f000001UL;
+
+/* neither of the two reasons the game tests, and not 0 */
+static bool other_reason(void)
+{
+	int reason = WSAGetLastError();
+	return reason != 0 && reason != WSAEWOULDBLOCK && reason != WSAEHOSTUNREACH;
+}
+
+/* waits up to about milliseconds for s to be readable; select's first
+   argument is 0, as the game passes it */
+static bool wait_readable(long s, int milliseconds)
+{
+	fd_set read_set;
+	memset(&read_set, 0, sizeof(read_set));
+	FD_SET(s, &read_set);
+	timeval timeout = { milliseconds / 1000, (milliseconds % 1000) * 1000 };
+	return select(0, &read_set, NULL, NULL, &timeout) == 1 && FD_ISSET(s, &read_set);
+}
+
+/* transport_endpoint_test_connection 0xb52b0's test, as it makes it, but
+   waiting up to milliseconds between looks: 1 when the connection is
+   made, -1 when it failed, 0 when it is still being made */
+static int test_connection(long s, int milliseconds)
+{
+	for (int waited = 0; waited <= milliseconds; waited += 10)
+	{
+		fd_set write_set;
+		fd_set error_set;
+		memset(&write_set, 0, sizeof(write_set));
+		memset(&error_set, 0, sizeof(error_set));
+		timeval timeout = { 0, 10000 };
+		FD_SET(s, &write_set);
+		FD_SET(s, &error_set);
+		if (select(0, NULL, &write_set, &error_set, &timeout) == -1)
+			return -1;
+		if (FD_ISSET(s, &error_set))
+			return -1;
+		if (FD_ISSET(s, &write_set))
+			return 1;
+	}
+	return 0;
+}
+
+static long nonblocking_socket(int family, int type, int protocol)
+{
+	long s = socket(family, type, protocol);
+	DWORD argument = 1;
+	if (s != -1 && ioctlsocket(s, FIONBIO, &argument) != 0)
+	{
+		closesocket(s);
+		s = -1;
+	}
+	return s;
+}
+
+static void datagrams(void)
+{
+	/* network_link_open_endpoint 0x92ae0: bind to a port on any address,
+	   no blocking, broadcast on */
+	unsigned short port_a = 0, port_b = 0;
+	check(port_test_free_udp_port(&port_a) == 0 && port_test_free_udp_port(&port_b) == 0, "free UDP ports");
+	long a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	long b = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	check(a != -1, "UDP socket, non-blocking");
+	check(b != -1, "voice-and-data socket (UDP), non-blocking");
+	LONG one = 1;
+	check(setsockopt(a, SOL_SOCKET, SO_BROADCAST, (const char *)&one, sizeof(one)) == 0, "SO_BROADCAST set");
+	LONG value = 0;
+	int length = sizeof(value);
+	check(getsockopt(a, SOL_SOCKET, SO_BROADCAST, (char *)&value, &length) == 0 && value != 0 && length == 4, "SO_BROADCAST reads back");
+	value = 0;
+	length = sizeof(value);
+	check(getsockopt(a, SOL_SOCKET, SO_RCVBUF, (char *)&value, &length) == 0 && value > 0 && length == 4, "SO_RCVBUF is not 0");
+	check(setsockopt(a, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof(one)) == 0, "SO_REUSEADDR set");
+	check(setsockopt(a, SOL_SOCKET, 0x4001, (const char *)&value, sizeof(value)) == -1 && other_reason(), "option 0x4001: no host counterpart");
+	check(setsockopt(a, SOL_SOCKET, SO_LINGER, (const char *)&one, sizeof(one)) == -1 && other_reason(), "SO_LINGER is not taken");
+	check(setsockopt(a, 0, SO_BROADCAST, (const char *)&one, sizeof(one)) == -1 && other_reason(), "only SOL_SOCKET");
+
+	test_socket_address any = test_ipv4(0, port_a);
+	test_socket_address here_b = test_ipv4(test_loopback, port_b);
+	test_socket_address to_a = test_ipv4(test_loopback, port_a);
+	check(bind(a, (const sockaddr *)&any, 0x10) == 0, "bind to any address");
+	check(bind(b, (const sockaddr *)&here_b, 0x10) == 0, "bind to the loopback address");
+
+	/* function_b5060 0xb5060: nothing there yet is "try again" (-2) */
+	char buffer[64];
+	union { char bytes[0x1c]; test_socket_address address; } from;
+	memset(&from, 0, sizeof(from));
+	int from_length = sizeof(from);
+	check(recvfrom(a, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 &&
+		WSAGetLastError() == WSAEWOULDBLOCK, "recvfrom with nothing there: WSAEWOULDBLOCK");
+
+	/* function_b5110 0xb5110 sends; function_b5060 reads and keeps the sender */
+	static const char message[] = "system link";
+	check(sendto(b, message, 11, 0, (const sockaddr *)&to_a, 0x10) == 11, "sendto: all 11 bytes");
+	check(wait_readable(a, 2000), "select: the datagram is there");
+	memset(buffer, 0, sizeof(buffer));
+	memset(&from, 0xcc, sizeof(from));
+	from_length = sizeof(from);
+	int read = recvfrom(a, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length);
+	check(read == 11 && memcmp(buffer, message, 11) == 0, "recvfrom: the datagram");
+	check(from_length == 0x10 && from.address.family == AF_INET && from.address.port == htons(port_b) &&
+		from.address.ipv4_address == htonl(test_loopback), "recvfrom: the sender, as the console writes it");
+	check(recv(a, buffer, sizeof(buffer), 0) == -1 && WSAGetLastError() == WSAEWOULDBLOCK, "recv: nothing more");
+
+	/* the other way, from the socket bound to any address */
+	test_socket_address to_b = test_ipv4(test_loopback, port_b);
+	check(sendto(a, message, 6, 0, (const sockaddr *)&to_b, 0x10) == 6 && wait_readable(b, 2000) &&
+		recvfrom(b, buffer, sizeof(buffer), 0, NULL, NULL) == 6, "sendto and recvfrom with no sender asked for");
+
+	/* a datagram longer than the room for it: the room is filled and the
+	   rest is gone, on every host (online_host.h) */
+	check(sendto(b, message, 11, 0, (const sockaddr *)&to_a, 0x10) == 11 && wait_readable(a, 2000), "a datagram of 11 bytes, for a room of 4");
+	memset(buffer, 0, sizeof(buffer));
+	memset(&from, 0xcc, sizeof(from));
+	from_length = sizeof(from);
+	read = recvfrom(a, buffer, 4, 0, (sockaddr *)&from, &from_length);
+	check(read == 4 && memcmp(buffer, message, 4) == 0 && buffer[4] == 0, "recvfrom: the first 4 bytes, and no more written");
+	check(from_length == 0x10 && from.address.port == htons(port_b) && from.address.ipv4_address == htonl(test_loopback),
+		"recvfrom: the sender of the datagram that was cut off");
+	check(recv(a, buffer, sizeof(buffer), 0) == -1 && WSAGetLastError() == WSAEWOULDBLOCK, "recv: the rest of it is gone");
+
+	/* a datagram to a port nobody holds: it is sent, and the socket's
+	   next read finds nothing (a Windows host would fail that read with a
+	   notice of its own, which the host side keeps from the game); a
+	   datagram after it arrives as ever */
+	unsigned short port_c = 0;
+	check(port_test_free_udp_port(&port_c) == 0 && port_c != port_a && port_c != port_b, "a port nobody holds");
+	test_socket_address to_nobody = test_ipv4(test_loopback, port_c);
+	check(sendto(a, message, 6, 0, (const sockaddr *)&to_nobody, 0x10) == 6, "sendto a port nobody holds: sent");
+	port_test_sleep(50);
+	check(recvfrom(a, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 &&
+		WSAGetLastError() == WSAEWOULDBLOCK, "the next read finds nothing, and fails no other way");
+	check(sendto(b, message, 11, 0, (const sockaddr *)&to_a, 0x10) == 11 && wait_readable(a, 2000) &&
+		recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 11, "and the next datagram arrives");
+
+	check(sendto(b, message, 4, 1, (const sockaddr *)&to_a, 0x10) == -1 && other_reason(), "flags other than 0 are not taken");
+	check(sendto(b, message, 4, 0, (const sockaddr *)&to_a, 8) == -1 && other_reason(), "a short address is not taken");
+	check(closesocket(a) == 0 && closesocket(b) == 0, "closesocket");
+	check(closesocket(a) == -1 && other_reason(), "closesocket on a closed socket fails");
+	check(socket(AF_INET, SOCK_STREAM, IPPROTO_UDP) == -1 && other_reason(), "a kind the game never asks for");
+	check(socket(-1, SOCK_DGRAM, IPPROTO_UDP) == -1 && other_reason(), "family NONE (function_b53e0) fails");
+
+	/* IPv6 (0x17, 0x1c bytes), when the host has the loopback address */
+	long v6 = nonblocking_socket(0x17, SOCK_DGRAM, IPPROTO_UDP);
+	if (v6 == -1)
+	{
+		printf("note: no IPv6 sockets on this host; IPv6 checks skipped\n");
+		return;
+	}
+	test_socket_address six;
+	memset(&six, 0, sizeof(six));
+	six.family = 0x17;
+	six.ipv6_address[7] = htons(1);
+	if (bind(v6, (const sockaddr *)&six, 0x1c) != 0)
+	{
+		printf("note: no IPv6 loopback address on this host; IPv6 checks skipped\n");
+		closesocket(v6);
+		return;
+	}
+	/* the port the host chose is not known to the game's calls, so send to
+	   a second socket on a free port */
+	long v6b = nonblocking_socket(0x17, SOCK_DGRAM, IPPROTO_UDP);
+	unsigned short port_6 = 0;
+	check(port_test_free_udp_port(&port_6) == 0, "free port for IPv6");
+	six.port = htons(port_6);
+	check(v6b != -1 && bind(v6b, (const sockaddr *)&six, 0x1c) == 0, "IPv6 bind");
+	check(sendto(v6, message, 5, 0, (const sockaddr *)&six, 0x1c) == 5 && wait_readable(v6b, 2000), "IPv6 sendto");
+	memset(&from, 0, sizeof(from));
+	from_length = sizeof(from);
+	check(recvfrom(v6b, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == 5 &&
+		from_length == 0x1c && from.address.family == 0x17 && from.address.ipv6_address[7] == htons(1),
+		"IPv6 recvfrom: 0x1c bytes, family 0x17");
+	from_length = 0x10;
+	check(sendto(v6, message, 5, 0, (const sockaddr *)&six, 0x1c) == 5 && wait_readable(v6b, 2000) &&
+		recvfrom(v6b, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 && other_reason(),
+		"IPv6 sender in a 0x10-byte buffer fails");
+	closesocket(v6b);
+	closesocket(v6);
+}
+
+static void streams(void)
+{
+	/* function_b51b0 0xb51b0: non-blocking, then connect; 0 is made at
+	   once, WSAEWOULDBLOCK is still being made, anything else failed */
+	unsigned short port = 0;
+	int listener = port_test_listen(&port);
+	check(listener >= 0, "a listener on the loopback interface");
+	long s = nonblocking_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+	check(s != -1, "TCP socket, non-blocking");
+	test_socket_address to = test_ipv4(test_loopback, port);
+	int result = connect(s, (const sockaddr *)&to, 0x10);
+	check(result == 0 || WSAGetLastError() == WSAEWOULDBLOCK, "connect: made, or being made");
+	check(test_connection(s, 2000) == 1, "select: in the write set, not the error set");
+	int far = port_test_accept(listener);
+	check(far >= 0, "the far end accepts");
+
+	char buffer[16];
+	check(recv(s, buffer, sizeof(buffer), 0) == -1 && WSAGetLastError() == WSAEWOULDBLOCK, "recv with nothing there: WSAEWOULDBLOCK");
+	check(send(s, "hello", 5, 0) == 5, "send");
+	check(port_test_echo(far) == 5, "the far end echoes");
+	memset(buffer, 0, sizeof(buffer));
+	check(wait_readable(s, 2000) && recv(s, buffer, sizeof(buffer), 0) == 5 && memcmp(buffer, "hello", 5) == 0, "recv the echo");
+	check(shutdown(s, 1) == -1 && other_reason(), "shutdown takes only 2 (both directions)");
+	check(shutdown(s, 2) == 0, "shutdown, both directions");
+	check(closesocket(s) == 0, "closesocket");
+	port_test_close(far);
+
+	/* the far end goes away: function_b4fa0 0xb4fa0 reads 0, and writing
+	   fails without stopping the program */
+	s = nonblocking_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+	result = connect(s, (const sockaddr *)&to, 0x10);
+	check(test_connection(s, 2000) == 1, "second connection made");
+	far = port_test_accept(listener);
+	port_test_close(far);
+	check(wait_readable(s, 2000) && recv(s, buffer, sizeof(buffer), 0) == 0, "recv after the far end closed: 0");
+	int sent = 0;
+	for (int i = 0; i < 50 && sent != -1; i++)
+	{
+		sent = send(s, "x", 1, 0);
+		wait_readable(s, 20);
+	}
+	check(sent == -1 && other_reason(), "send to a closed connection fails (and the program goes on)");
+	closesocket(s);
+
+	/* nothing listening: the connection fails at once, or select puts it
+	   in the error set */
+	port_test_close(listener);
+	s = nonblocking_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+	result = connect(s, (const sockaddr *)&to, 0x10);
+	bool refused;
+	if (result == 0)
+		refused = false;
+	else if (WSAGetLastError() == WSAEWOULDBLOCK)
+		refused = test_connection(s, 2000) == -1;
+	else
+		refused = true;
+	check(refused, "a refused connection is never reported made");
+	closesocket(s);
+}
+
+static void keys(void)
+{
+	XNKID kid, kid2;
+	XNKEY key, key2;
+	memset(&kid, 0, sizeof(kid));
+	memset(&key, 0, sizeof(key));
+	check(XNetCreateKey(&kid, &key) == 0, "XNetCreateKey");
+	check(XNetCreateKey(&kid2, &key2) == 0, "XNetCreateKey again");
+	BYTE any = 0;
+	for (int i = 0; i < 8; i++) any |= kid.ab[i];
+	for (int i = 0; i < 16; i++) any |= key.ab[i];
+	check(any != 0, "a key is not all zero");
+	check(memcmp(&kid, &kid2, sizeof(kid)) != 0 && memcmp(&key, &key2, sizeof(key)) != 0, "two keys differ");
+
+	/* transport_security_create_key 0x7a8a0 marks a system link key */
+	kid.ab[0] = (BYTE)((kid.ab[0] & 0xf) | XNET_XNKID_SYSTEM_LINK);
+	check(XNetRegisterKey(&kid, &key) == 0, "XNetRegisterKey");
+	check(XNetRegisterKey(&kid, &key) == 0, "the same key twice (two of the game's entries)");
+	check(XNetUnregisterKey(&kid) == 0, "XNetUnregisterKey, first");
+	check(XNetUnregisterKey(&kid) == 0, "XNetUnregisterKey, second");
+	check(XNetUnregisterKey(&kid) != 0, "XNetUnregisterKey of a key not registered");
+
+	/* 8 keys (function_8d840's count), not 9 */
+	XNKID kids[9];
+	XNKEY keys9[9];
+	bool all = true;
+	for (int i = 0; i < 9; i++)
+	{
+		memset(&kids[i], i + 1, sizeof(kids[i]));
+		memset(&keys9[i], i + 1, sizeof(keys9[i]));
+	}
+	for (int i = 0; i < 8; i++)
+		all = all && XNetRegisterKey(&kids[i], &keys9[i]) == 0;
+	check(all, "8 keys registered");
+	check(XNetRegisterKey(&kids[8], &keys9[8]) != 0, "a 9th is refused");
+	check(XNetUnregisterKey(&kids[3]) == 0 && XNetRegisterKey(&kids[8], &keys9[8]) == 0, "released room is reused");
+	all = true;
+	for (int i = 0; i < 9; i++)
+		if (i != 3)
+			all = all && XNetUnregisterKey(&kids[i]) == 0;
+	check(all, "every key released");
+	check(XNetRegisterKey(NULL, &key) != 0 && XNetUnregisterKey(NULL) != 0 && XNetCreateKey(NULL, NULL) != 0, "no key: fails");
+}
+
+static void connections(void)
+{
+	/* the machine itself connects; an address that is not a peer's secure
+	   one does not, and is not "connected" to function_0785d0 */
+	IN_ADDR in;
+	in.s_addr = htonl(test_loopback);
+	check(XNetConnect(in) == 0 && XNetGetConnectStatus(in) == 2, "127.0.0.1 (the machine itself): connected");
+	in.s_addr = htonl(0xc0000201UL);
+	check(XNetConnect(in) != 0 && XNetGetConnectStatus(in) != 2, "a host address: not a peer's, not connected");
+	in.s_addr = htonl(0x00010203UL);
+	check(XNetConnect(in) != 0 && XNetGetConnectStatus(in) != 2, "an unknown secure address: not connected");
+}
+
+/* function_8d840 0x8d840's start-up parameters */
+static XNetStartupParams test_parameters(void)
+{
+	XNetStartupParams parameters;
+	memset(&parameters, 0, sizeof(parameters));
+	parameters.cfgSizeOfStruct = sizeof(parameters);
+	parameters.cfgFlags = 0;
+	parameters.cfgPrivatePoolSizeInPages = 12;
+	parameters.cfgEnetReceiveQueueLength = 8;
+	parameters.cfgIpFragMaxSimultaneous = 4;
+	parameters.cfgIpFragMaxPacketDiv256 = 8;
+	parameters.cfgSockMaxSockets = 24;
+	parameters.cfgSockDefaultRecvBufsizeInK = 8;
+	parameters.cfgSockDefaultSendBufsizeInK = 8;
+	parameters.cfgKeyRegMax = 8;
+	parameters.cfgSecRegMax = 40;
+	parameters.cfgQosDataLimitDiv4 = 0xff;
+	return parameters;
+}
+
+/* the console address the port gives a machine (online_native.cpp,
+   port_own_address): its host address, the base in wPortOnline, and the
+   two again as abEnet */
+static XNADDR test_console_address(DWORD host, unsigned base)
+{
+	XNADDR address;
+	BYTE *bytes = (BYTE *)&address;
+	memset(&address, 0, sizeof(address));
+	const BYTE parts[6] = { (BYTE)(host >> 24), (BYTE)(host >> 16), (BYTE)(host >> 8), (BYTE)host,
+		(BYTE)(base >> 8), (BYTE)base };
+	memcpy(bytes, parts, 4);
+	memcpy(bytes + 8, parts + 4, 2);
+	memcpy(bytes + 0xa, parts, 6);
+	return address;
+}
+
+/* the game's byte swap (function_07a9b0, function_07aec0) */
+static DWORD byte_swap(DWORD v)
+{
+	return (((v & 0xff0000) | (v >> 16)) >> 8) | (((v << 16) | (v & 0xff00)) << 8);
+}
+
+/* function_07aec0 0x7aec0's test of a secure address, as the game holds it
+   (byte-swapped): not 0 (function_7af40), and its low byte, once swapped
+   back, 0 */
+static bool test_secure(IN_ADDR in)
+{
+	DWORD held = byte_swap(in.s_addr);
+	return held != 0 && (BYTE)byte_swap(held) == 0;
+}
+
+static bool all_zero(const void *data, unsigned size)
+{
+	BYTE any = 0;
+	for (unsigned i = 0; i < size; i++)
+		any |= ((const BYTE *)data)[i];
+	return any == 0;
+}
+
+static void startup(void)
+{
+	/* function_8d840: link, then the three start-up calls, each 0 */
+	XNetStartupParams parameters = test_parameters();
+	check((XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) != 0, "the link is up (PORT_ONLINE_ADDRESS set)");
+	check(XNetStartup(&parameters) == 0, "XNetStartup with function_8d840's parameters: 0");
+	WSADATA data;
+	memset(&data, 0xab, sizeof(data));
+	check(WSAStartup(MAKEWORD(2, 0), &data) == 0 && data.port_unused00 == 0, "WSAStartup: 0, data cleared");
+	DWORD online_parameters = 0;
+	check(XOnlineStartup((XONLINE_STARTUP_PARAMS *)&online_parameters) == S_OK, "XOnlineStartup with a zeroed dword: 0");
+	check(XOnlineGetLogonUsers() == NULL, "past its start-up the online service still answers offline");
+}
+
+/* the accounts and sign-in (round 247): PORT_ONLINE_ACCOUNTS, the account
+   list as online_get_users 0x6c800 reads it, and a sign-in task as
+   function_6c8b0 0x6c8b0 starts it and function_6c2a0 0x6c2a0 drives it */
+static void accounts(void)
+{
+	port_test_setenv("PORT_ONLINE_ACCOUNTS", NULL);
+	static XONLINE_USER users[16];     /* static: main's frame stays small */
+	memset(users, 0xab, sizeof(users));
+	DWORD count = 7;
+	check(XOnlineGetUsers(users, &count) == S_OK && count == 0 && users[0].hr == (HRESULT)0xabababab,
+		"accounts: none without the setting (S_OK, 0), nothing written");
+	static XONLINE_USER four[XONLINE_MAX_LOGON_USERS];
+	memset(four, 0, sizeof(four));
+	XONLINETASK_HANDLE task = (XONLINETASK_HANDLE)-1;
+	check(FAILED(XOnlineLogon(four, NULL, 0, NULL, &task)) && task == NULL, "sign-in with no accounts: a failure, no task");
+
+	/* names that do not read whole are left out: a symbol, an empty one, 16 characters */
+	port_test_setenv("PORT_ONLINE_ACCOUNTS", "Player One,bad*name,,Sixteen chars xx,P2");
+	memset(users, 0xab, sizeof(users));
+	check(XOnlineGetUsers(users, &count) == S_OK && count == 2, "accounts: the two names that read whole");
+	check(strcmp(users[0].szGamertag, "Player One") == 0 && strcmp(users[1].szGamertag, "P2") == 0,
+		"their gamertags at +0xc, in the setting's order");
+	check(users[0].xuid.qwUserID != 0 && users[1].xuid.qwUserID != 0 && users[0].xuid.qwUserID != users[1].xuid.qwUserID,
+		"each id is not 0 (xuid_valid) and is its own");
+	check((users[0].xuid.dwUserFlags & 3) == 0 && (users[0].dwUserOptions & XONLINE_USER_OPTION_REQUIRE_PASSCODE) == 0 &&
+		users[0].hr == S_OK && all_zero(users[0].passcode, sizeof(users[0].passcode)),
+		"no guest number, no pass code, S_OK at +0x6c");
+	check(users[2].hr == (HRESULT)0xabababab, "nothing written past the accounts");
+	static XONLINE_USER again[16];
+	DWORD count_again = 0;
+	check(XOnlineGetUsers(again, &count_again) == S_OK && count_again == 2 && again[0].xuid.qwUserID == users[0].xuid.qwUserID,
+		"an account keeps its id");
+
+	/* a user the machine does not have */
+	memcpy(&four[1], &users[0], sizeof(four[1]));
+	four[1].xuid.qwUserID ^= 1;
+	check(FAILED(XOnlineLogon(four, NULL, 0, NULL, &task)) && task == NULL, "sign-in with a user not on the machine: a failure, no task");
+
+	/* an account at controller 1's place, the others cleared, as function_6c8b0 passes them */
+	memset(four, 0, sizeof(four));
+	memcpy(&four[1], &users[1], sizeof(four[1]));
+	DWORD services[2] = { 6, 0x14 };
+	check(XOnlineLogon(four, services, 2, NULL, &task) == S_OK && task != NULL, "sign-in with an account: S_OK and a task");
+	check(XOnlineTaskContinue(task) == XONLINETASK_S_RUNNING && XOnlineLogonTaskGetResults(task) == XONLINETASK_S_RUNNING,
+		"at first the task runs (status 0: the online task screen waits)");
+	port_test_sleep(1100);
+	check(XOnlineLogonTaskGetResults(task) == XONLINETASK_S_RUNNING, "the results do not end it");
+	check(XOnlineTaskContinue(task) == XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE,
+		"the first continue after the attempt's second ends it: no service");
+	check(XOnlineLogonTaskGetResults(task) == XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE,
+		"the results then say the same (online_task_get_logon_status: status 4)");
+	check(XOnlineGetLogonUsers() == NULL, "nobody is signed in");
+	check(XOnlineTaskClose(task) == S_OK && FAILED(XOnlineTaskContinue(task)) && FAILED(XOnlineLogonTaskGetResults(task)),
+		"closed (function_6b640): the task is gone");
+	port_test_setenv("PORT_ONLINE_ACCOUNTS", NULL);
+	check(XOnlineGetUsers(users, &count) == S_OK && count == 0, "the setting removed: no accounts again");
+}
+
+static void addresses(void)
+{
+	/* function_07a9b0 0x7a9b0 and function_07ae70 0x7ae70 */
+	XNADDR own;
+	memset(&own, 0xcc, sizeof(own));
+	DWORD flags = XNetGetTitleXnAddr(&own);
+	check(flags != XNET_GET_XNADDR_PENDING && flags != XNET_GET_XNADDR_NONE && (flags & 0x1c) != 0,
+		"title address: there, with the bits function_07a9b0 tests");
+	check(byte_swap(own.ina.s_addr) == test_loopback, "its host address is the one set, byte-swapped as the game keeps it");
+	XNADDR expected = test_console_address(test_loopback, 0);
+	check(memcmp(&own, &expected, sizeof(own)) == 0, "the rest: no online address, the base (0 here), abEnet from both");
+	check(!all_zero(own.abEnet, sizeof(own.abEnet)), "abEnet, the machine's name to the game, is not zero");
+
+	XNKID kid;
+	XNKEY key;
+	check(XNetCreateKey(&kid, &key) == 0, "a session's key");
+	kid.ab[0] = (BYTE)((kid.ab[0] & 0xf) | XNET_XNKID_SYSTEM_LINK);
+	check(XNetRegisterKey(&kid, &key) == 0, "registered");
+
+	/* transport_security_get_address 0x7adf0 */
+	IN_ADDR in;
+	check(XNetXnAddrToInAddr(&own, &kid, &in) == 0 && byte_swap(in.s_addr) == 0x7f000001UL,
+		"the machine's own console address: 127.0.0.1 (function_59e50 joins nothing there)");
+	XNKID stranger;
+	memset(&stranger, 0x77, sizeof(stranger));
+	in.s_addr = 0xffffffffUL;
+	check(XNetXnAddrToInAddr(&own, &stranger, &in) != 0 && in.s_addr == 0, "a key not registered: fails, clears");
+	XNADDR peer = test_console_address(0x0a000002UL, 1234);
+	check(XNetXnAddrToInAddr(&peer, &kid, &in) == 0 && test_secure(in), "a peer: a secure address function_07aec0 takes");
+	IN_ADDR again;
+	check(XNetXnAddrToInAddr(&peer, &kid, &again) == 0 && again.s_addr == in.s_addr, "the same peer: the same address");
+	XNADDR none;
+	memset(&none, 0, sizeof(none));
+	check(XNetXnAddrToInAddr(&none, &kid, &again) != 0 && again.s_addr == 0, "no host address: fails, clears");
+
+	/* function_07ab60 0x7ab60 */
+	XNADDR back;
+	XNKID back_kid;
+	check(XNetInAddrToXnAddr(in, &back, &back_kid) == 0 && memcmp(&back, &peer, sizeof(peer)) == 0 &&
+		memcmp(&back_kid, &kid, sizeof(kid)) == 0, "back: the peer's console address, whole, and the key");
+	check(XNetConnect(in) == 0 && XNetGetConnectStatus(in) == 2, "a peer's secure address: connected at once");
+	IN_ADDR unknown;
+	unknown.s_addr = htonl(0x007f7f7fUL);
+	memset(&back, 0xff, sizeof(back));
+	memset(&back_kid, 0xff, sizeof(back_kid));
+	check(XNetInAddrToXnAddr(unknown, &back, &back_kid) != 0 && all_zero(&back, sizeof(back)) &&
+		all_zero(&back_kid, sizeof(back_kid)), "an unknown secure address: fails, clears");
+	IN_ADDR loopback;
+	loopback.s_addr = htonl(test_loopback);
+	check(XNetInAddrToXnAddr(loopback, &back, &back_kid) != 0, "127.0.0.1 is not a secure address (function_07aec0 never asks)");
+
+	/* a datagram to an unknown secure address has no route (function_b5110) */
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	test_socket_address to_unknown = test_ipv4(byte_swap(unknown.s_addr), 1000);
+	check(sendto(s, "x", 1, 0, (const sockaddr *)&to_unknown, 0x10) == -1 && WSAGetLastError() == WSAEHOSTUNREACH,
+		"sendto an unknown secure address: WSAEHOSTUNREACH");
+	closesocket(s);
+
+	/* 40 peers (cfgSecRegMax), not 41 */
+	int made = 1;
+	for (int i = 0; i < 64; i++)
+	{
+		XNADDR other = test_console_address(0x0a010000UL + (DWORD)i, 1234);
+		IN_ADDR result;
+		if (XNetXnAddrToInAddr(&other, &kid, &result) == 0)
+			made++;
+	}
+	check(made == 40, "40 peers (function_8d840's cfgSecRegMax), not 41");
+
+	/* releasing the key drops its peers */
+	check(XNetUnregisterKey(&kid) == 0, "the key released");
+	check(XNetInAddrToXnAddr(in, &back, &back_kid) != 0 && XNetGetConnectStatus(in) != 2,
+		"its peers go with it");
+	check(XNetRegisterKey(&kid, &key) == 0 && XNetCleanup() == 0 && XNetUnregisterKey(&kid) != 0,
+		"XNetCleanup drops every key");
+	XNetStartupParams parameters = test_parameters();
+	XNetStartup(&parameters);
+}
+
+/* qos_target_status 0x7b720: 0 nothing sent, 1 probing, 2 partial,
+   3 complete (or unknown), 4 disabled, 5 contacted */
+static long qos_status(const XNQOS *qos, long index)
+{
+	const XNQOSINFO *info = &qos->axnqosinfo[index];
+	if (info->bFlags & XNET_XNQOSINFO_COMPLETE)
+	{
+		if (info->bFlags & XNET_XNQOSINFO_TARGET_DISABLED)
+			return 4;
+		return (info->bFlags & XNET_XNQOSINFO_TARGET_CONTACTED) ? 5 : 3;
+	}
+	if (info->bFlags & XNET_XNQOSINFO_PARTIAL_COMPLETE)
+		return 2;
+	return info->cProbesXmit > 0;
+}
+
+/* polls the link once a frame (as transport_update does) until nothing is
+   pending (qos_is_complete 0x7b6c0) or the time is up */
+static bool qos_wait(const XNQOS *qos, int milliseconds)
+{
+	for (int waited = 0; qos && waited <= milliseconds; waited += 10)
+	{
+		XNetGetEthernetLinkStatus();
+		if (qos->cxnqosPending == 0)
+			return true;
+		port_test_sleep(10);
+	}
+	return false;
+}
+
+static const char test_description[] = "a session's description";
+
+static void set_base(unsigned base);
+
+static void qos(void)
+{
+	/* the QoS port is the game's 1002 plus the base, so not base 0 */
+	unsigned base = 0;
+	check(port_test_free_base(&base) == 0, "QoS: a base with game ports 1000 and 1002 free");
+	set_base(base);
+	XNKID kid, stranger;
+	XNKEY key;
+	check(XNetCreateKey(&kid, &key) == 0 && XNetRegisterKey(&kid, &key) == 0, "QoS: a session's key");
+	memset(&stranger, 0x5a, sizeof(stranger));
+	XNADDR own;
+	XNetGetTitleXnAddr(&own);
+
+	/* network_session_set_key 0x5fb00, then function_731d0 0x731d0 */
+	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0, "listen under the key (1)");
+	check(XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data to answer with (5)");
+	check(XNetQosListen(&kid, NULL, 0, 20000, 9) == 0, "the rate (9)");
+	static BYTE big[0x3fd];
+	check(XNetQosListen(&kid, big, 0x3fc, 0, 5) == 0 && XNetQosListen(&kid, big, sizeof(big), 0, 5) != 0,
+		"0x3fc bytes of data (cfgQosDataLimitDiv4 0xff), not 0x3fd");
+	check(XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data again");
+	check(XNetQosListen(&stranger, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) != 0, "no listener to stop for a key not listened under");
+
+	/* network_observer_channel_probe 0x77480: 8 probes, 16384 bits a
+	   second (qos_lookup's rate for NONE); one target answers, one (a key
+	   not listened under) does not and completes when its time is up */
+	const XNADDR *addresses[2] = { &own, &own };
+	const XNKID *kids[2] = { &kid, &stranger };
+	const XNKEY *keys[2] = { &key, &key };
+	XNQOS *probe = NULL;
+	check(XNetQosLookup(2, addresses, kids, keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && probe &&
+		probe->cxnqos == 2, "a lookup of two targets: 0, a result");
+	check(qos_wait(probe, 4000), "it completes (qos_is_complete), the unanswered target too");
+	if (probe && probe->cxnqosPending == 0)
+	{
+		const XNQOSINFO *info = &probe->axnqosinfo[0];
+		check(qos_status(probe, 0) == 5 && qos_status(probe, 1) == 3, "contacted (5); the other complete, not contacted (3)");
+		check(info->cProbesXmit == 8 && info->cProbesRecv == 8, "8 probes sent, 8 answered");
+		check((info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED) && info->cbData == sizeof(test_description) &&
+			info->pbData && memcmp(info->pbData, test_description, sizeof(test_description)) == 0,
+			"the listener's data (qos_target_result)");
+		check(info->wRttMinInMsecs <= info->wRttMedInMsecs && info->wRttMedInMsecs < 2000, "round trips: minimum, median");
+		check(info->dwUpBitsPerSec == 16384 && info->dwDnBitsPerSec == 20000, "rates: the lookup's up, the listener's down");
+		check(probe->axnqosinfo[1].cProbesRecv == 0 && !(probe->axnqosinfo[1].bFlags & XNET_XNQOSINFO_DATA_RECEIVED),
+			"nothing from the other");
+	}
+
+	/* function_06f4b0 0x6f4b0: no probes, only the data */
+	XNQOS *data_only = NULL;
+	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 0, 4096, 0, 0, &data_only) == 0 && qos_wait(data_only, 3000) &&
+		qos_status(data_only, 0) == 5 && data_only->axnqosinfo[0].cbData == sizeof(test_description),
+		"a lookup with no probes: the data");
+
+	/* network_session_release_key 0x5fb60 */
+	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) == 0, "listening stops (0x10)");
+	check(XNetQosRelease(probe) == 0 && XNetQosRelease(data_only) == 0, "XNetQosRelease: 0 (qos_release forgets them)");
+	check(XNetQosRelease(probe) != 0, "a result released twice: 1");
+
+	/* the online service's probe (qos_service_lookup 0x7b5e0, which
+	   function_2bb04e 0x2bb04e starts while a sign-in task's status is 1):
+	   no service, so a result complete at once, its one target not
+	   contacted; the game counts it as done, takes no measurement from it
+	   and releases it (function_2bb0e9 0x2bb0e9), so it does not start a
+	   new probe the next frame */
+	XNQOS *service = NULL, *service_again = NULL;
+	check(XNetQosServiceLookup(0, 0, &service) == 0 && service && service->cxnqos == 1 && service->cxnqosPending == 0,
+		"the service's probe: 0, a result with nothing pending (qos_is_complete)");
+	check(service && qos_status(service, 0) == 3 && !(service->axnqosinfo[0].bFlags & XNET_XNQOSINFO_TARGET_CONTACTED) &&
+		service->axnqosinfo[0].cProbesXmit == 0 && service->axnqosinfo[0].cbData == 0,
+		"its target complete, not contacted (3): no measurement (qos_target_result)");
+	check(XNetQosServiceLookup(0, 0, &service_again) == 0 && service_again && service_again != service,
+		"a second call: a result of its own");
+	check(XNetQosRelease(service) == 0 && XNetQosRelease(service_again) == 0 && XNetQosRelease(service) != 0,
+		"both released, each once");
+
+	/* clean-up completes what is pending */
+	XNQOS *pending = NULL;
+	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 8, 16384, 0, 0, &pending) == 0 && pending &&
+		pending->cxnqosPending == 1, "a lookup nobody answers now");
+	check(XNetCleanup() == 0 && pending && pending->cxnqosPending == 0 && qos_status(pending, 0) == 3,
+		"XNetCleanup completes it, not contacted");
+	check(XNetQosRelease(pending) == 0, "and it is released after");
+	set_base(0);
+}
+
+/* waits for a datagram on s and reads it (the port drops one that is not
+   its own and goes on); its size, or -1 */
+static int receive_one(long s, char *buffer, int size, test_socket_address *from)
+{
+	for (int waited = 0; waited < 5000; waited += 20)
+	{
+		XNetGetEthernetLinkStatus();           /* transport_update polls it every frame */
+		if (!wait_readable(s, 20))
+			continue;
+		int from_length = sizeof(*from);
+		int read = recvfrom(s, buffer, size, 0, (sockaddr *)from, &from_length);
+		if (read >= 0)
+			return from_length == 0x10 ? read : -1;
+		if (WSAGetLastError() != WSAEWOULDBLOCK)
+			return -1;
+	}
+	return -1;
+}
+
+static void set_base(unsigned base)
+{
+	char text[16];
+	sprintf(text, "%u", base);
+	port_test_setenv("PORT_ONLINE_PORT_BASE", text);
+	XNetStartupParams parameters = test_parameters();
+	XNetStartup(&parameters);
+}
+
+/* what the client's process needs of the host's: all a host that splits a
+   process in two has to hand over is already there, and a host that
+   starts the program again hands this over (online_native_test_host.c) */
+struct test_second
+{
+	XNADDR host;
+	XNKID kid;
+	XNKEY key;
+	unsigned base;
+};
+
+/* the client: joins the host's session as function_59e50 0x59e50 does,
+   once under a key the host never registered (dropped there), then
+   under the session's; and reads the host's answer */
+static void client(const XNADDR *host, const XNKID *kid, const XNKEY *key, unsigned base)
+{
+	failures = 0;
+	who = "(client) ";
+	XNetCleanup();
+	set_base(base);
+	XNADDR own;
+	check(XNetGetTitleXnAddr(&own) != XNET_GET_XNADDR_NONE && memcmp(&own, host, sizeof(own)) != 0,
+		"a console address of its own");
+	XNKID other;
+	XNKEY other_key;
+	check(XNetCreateKey(&other, &other_key) == 0 && XNetRegisterKey(&other, &other_key) == 0 &&
+		XNetRegisterKey(kid, key) == 0, "the session's key, and another the host lacks");
+	long c = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	test_socket_address any = test_ipv4(0, 1000);
+	check(c != -1 && bind(c, (const sockaddr *)&any, 0x10) == 0, "port 1000 on any address");
+	IN_ADDR to_host, again;
+	check(XNetXnAddrToInAddr(host, &other, &to_host) == 0 && test_secure(to_host), "the host's secure address");
+	test_socket_address to = test_ipv4(byte_swap(to_host.s_addr), 1000);
+	check(sendto(c, "lost", 4, 0, (const sockaddr *)&to, 0x10) == 4, "a datagram under the other key");
+	check(XNetXnAddrToInAddr(host, kid, &again) == 0 && again.s_addr == to_host.s_addr, "the same address, now under the session's key");
+	check(sendto(c, "join", 4, 0, (const sockaddr *)&to, 0x10) == 4, "the join");
+	char buffer[32];
+	test_socket_address from;
+	memset(buffer, 0, sizeof(buffer));
+	int read = receive_one(c, buffer, sizeof(buffer), &from);
+	check(read == 7 && memcmp(buffer, "welcome", 7) == 0, "the host's answer");
+	check(from.family == AF_INET && from.ipv4_address == to_host.s_addr && from.port == htons(1000),
+		"from the host's secure address and port 1000");
+
+	/* network_observer_channel_probe: the host, under the session's key */
+	const XNADDR *addresses[1] = { host };
+	const XNKID *kids[1] = { kid };
+	const XNKEY *keys[1] = { key };
+	XNQOS *probe = NULL;
+	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && qos_wait(probe, 4000),
+		"a QoS lookup of the host completes");
+	check(probe && qos_status(probe, 0) == 5 && probe->axnqosinfo[0].cProbesRecv == 8, "the host answers all 8 probes");
+	check(probe && probe->axnqosinfo[0].cbData == sizeof(test_description) && probe->axnqosinfo[0].pbData &&
+		memcmp(probe->axnqosinfo[0].pbData, test_description, sizeof(test_description)) == 0, "with its session's data");
+	check(XNetQosRelease(probe) == 0, "released");
+	closesocket(c);
+	port_test_exit(failures ? 1 : 0);
+}
+
+static void peers(void)
+{
+	/* each process's game ports 1000 and 1002 land on free host ports */
+	unsigned host_base = 0, client_base = 0;
+	check(port_test_free_base(&host_base) == 0 && port_test_free_base(&client_base) == 0 &&
+		host_base != client_base && (host_base > client_base ? host_base - client_base : client_base - host_base) > 2,
+		"two bases with free ports");
+	unsigned short host_port = (unsigned short)(host_base + 1000u);
+	set_base(host_base);
+	XNADDR host;
+	XNetGetTitleXnAddr(&host);
+	XNKID kid;
+	XNKEY key;
+	check(XNetCreateKey(&kid, &key) == 0 && XNetRegisterKey(&kid, &key) == 0, "the host's session key");
+	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
+		XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0,
+		"the host listens for QoS probes, with its session's data");
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	test_socket_address any = test_ipv4(0, 1000);
+	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0, "the host's port 1000");
+
+	/* a port another socket holds (lane 3's round 391: a copy that got only
+	   some of its ports printed nothing): the bind fails with the host's own
+	   reason, which function_b4ed0 0xb4ed0 reads and drops, and the port
+	   prints one error line for it */
+	long taken = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
+	unsigned long reports = port_net_bind_reports();
+	int reason = 0;
+	check(taken != -1 && bind(taken, (const sockaddr *)&any, 0x10) == -1 && (reason = WSAGetLastError()) != 0 &&
+		reason != WSAEWOULDBLOCK && reason != WSAEHOSTUNREACH, "port 1000 again: the bind fails, with the host's reason");
+	check(port_net_bind_reports() == reports + 1, "and one error line is printed for it");
+	closesocket(taken);
+
+	/* a datagram without the port's header is not the port's */
+	char buffer[32];
+	check(port_test_send_raw(host_port, "stray", 5) == 0, "a datagram that is not the port's");
+	int from_length = 0x10;
+	test_socket_address from;
+	bool dropped = wait_readable(s, 2000);
+	dropped = dropped && recvfrom(s, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 &&
+		WSAGetLastError() == WSAEWOULDBLOCK;
+	check(dropped, "it is dropped: WSAEWOULDBLOCK");
+
+	test_second second;
+	memset(&second, 0, sizeof(second));
+	second.host = host;
+	second.kid = kid;
+	second.key = key;
+	second.base = client_base;
+	int child = port_test_second(&second, sizeof(second));
+	if (child == 0)
+	{
+		closesocket(s);
+		client(&host, &kid, &key, client_base);
+	}
+	check(child > 0, "the client's process");
+	memset(buffer, 0, sizeof(buffer));
+	int read = receive_one(s, buffer, sizeof(buffer), &from);
+	check(read == 4 && memcmp(buffer, "join", 4) == 0, "the join (the datagram under a key not registered here was dropped)");
+	IN_ADDR in;
+	in.s_addr = from.ipv4_address;
+	check(from.family == AF_INET && test_secure(in) && from.port == htons(1000),
+		"from a secure address, and the client's own game port 1000");
+
+	/* function_07ab60 */
+	XNADDR remote;
+	XNKID remote_kid;
+	XNADDR expected = test_console_address(test_loopback, client_base);
+	check(XNetInAddrToXnAddr(in, &remote, &remote_kid) == 0, "function_07ab60: the address goes back");
+	check(memcmp(&remote, &expected, sizeof(remote)) == 0, "to the client's console address, whole (as its channel holds it)");
+	check(memcmp(&remote_kid, &kid, sizeof(kid)) == 0, "and the session's key (in the game's registry)");
+	check(XNetGetConnectStatus(in) == 2 && XNetConnect(in) == 0, "connected: function_0785d0 lets the request through");
+	check(sendto(s, "welcome", 7, 0, (const sockaddr *)&from, 0x10) == 7, "the answer, to the client's secure address");
+	/* the host goes on with its frames (answering the client's probes)
+	   until the client is done */
+	int status = -1;
+	if (child > 0)
+	{
+		status = -2;
+		for (int waited = 0; status == -2 && waited < 15000; waited += 10)
+		{
+			XNetGetEthernetLinkStatus();
+			status = port_test_wait_child(child, 10);
+		}
+		if (status == -2)
+			status = port_test_wait_child(child, -1);
+	}
+	check(status == 0, "every check in the client passes");
+	XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE);
+	closesocket(s);
+	XNetUnregisterKey(&kid);
+	set_base(0);
+}
+
+/* the link's broadcast endpoint as network_link_open_endpoint 0x92ae0
+   opens it (any address, the game's port 1001, no blocking, broadcast on)
+   under the base set now; -1 when it cannot be */
+static long broadcast_endpoint(bool broadcast)
+{
+	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	LONG one = 1;
+	test_socket_address any = test_ipv4(0, 1001);
+	if (s != -1 && ((broadcast && setsockopt(s, SOL_SOCKET, SO_BROADCAST, (const char *)&one, sizeof(one)) != 0) ||
+		bind(s, (const sockaddr *)&any, 0x10) != 0))
+	{
+		closesocket(s);
+		s = -1;
+	}
+	return s;
+}
+
+/* a base whose game port 1001 is free on this machine */
+static bool free_link_base(unsigned *base)
+{
+	unsigned short port = 0;
+	for (int tries = 0; tries < 20; tries++)
+		if (port_test_free_udp_port(&port) == 0 && port > 1001)
+		{
+			*base = port - 1001u;
+			return true;
+		}
+	return false;
+}
+
+/* The system link broadcasts: function_b2ea0 0xb2ea0 sends its session
+   query, and function_093fa0 0x93fa0 the answer, to 255.255.255.255 on
+   the game's port 1001. Natively a broadcast goes to the host's broadcast
+   address for the port's network (127.255.255.255 for 127.0.0.1), at this
+   copy's base and each base PORT_ONLINE_LINK_BASES names. Three copies'
+   endpoints in one process: this one's, a listed copy's and an unlisted
+   one's. (system_link_test.py runs the game's own query and answer
+   between two processes.) */
+static void broadcasts(void)
+{
+	unsigned own = 0, listed = 0, unlisted = 0;
+	check(free_link_base(&own) && free_link_base(&listed) && free_link_base(&unlisted) &&
+		own != listed && own != unlisted && listed != unlisted, "broadcasts: three bases with port 1001 free");
+	set_base(listed);
+	long s_listed = broadcast_endpoint(true);
+	set_base(unlisted);
+	long s_unlisted = broadcast_endpoint(true);
+	char list[64];
+	sprintf(list, "x,%u,70000,%u", listed, listed);
+	port_test_setenv("PORT_ONLINE_LINK_BASES", list);
+	set_base(own);
+	long s_own = broadcast_endpoint(true);
+	check(s_own != -1 && s_listed != -1 && s_unlisted != -1, "broadcasts: three endpoints on port 1001, one per base");
+
+	static const char query[] = "session query";
+	test_socket_address everyone = test_ipv4(0xffffffffUL, 1001);
+	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == (int)sizeof(query),
+		"sendto 255.255.255.255:1001: all the bytes");
+	char buffer[64];
+	test_socket_address from;
+	memset(buffer, 0, sizeof(buffer));
+	check(receive_one(s_listed, buffer, sizeof(buffer), &from) == (int)sizeof(query) &&
+		memcmp(buffer, query, sizeof(query)) == 0, "a listed copy's base gets it (PORT_ONLINE_LINK_BASES; junk entries skipped)");
+	check(from.port == htons(1001) && from.ipv4_address == htonl(test_loopback),
+		"from the sender's game port 1001 (less the sender's base) at 127.0.0.1");
+	check(receive_one(s_own, buffer, sizeof(buffer), &from) == (int)sizeof(query),
+		"this copy's own base gets it too, as a console hears its own broadcast");
+	check(!wait_readable(s_listed, 50), "the listed base gets it once (a base listed twice is sent once)");
+	check(!wait_readable(s_unlisted, 300), "a base not listed does not get it");
+
+	/* PORT_ONLINE_BROADCAST names the address; one that does not read is
+	   left out */
+	port_test_setenv("PORT_ONLINE_BROADCAST", "127.0.0.1");
+	set_base(own);
+	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == (int)sizeof(query) &&
+		receive_one(s_listed, buffer, sizeof(buffer), &from) == (int)sizeof(query) &&
+		receive_one(s_own, buffer, sizeof(buffer), &from) == (int)sizeof(query),
+		"PORT_ONLINE_BROADCAST=127.0.0.1: sent there, to both bases");
+	port_test_setenv("PORT_ONLINE_BROADCAST", "next door");
+	set_base(own);
+	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == (int)sizeof(query) &&
+		receive_one(s_listed, buffer, sizeof(buffer), &from) == (int)sizeof(query) &&
+		receive_one(s_own, buffer, sizeof(buffer), &from) == (int)sizeof(query),
+		"an unreadable PORT_ONLINE_BROADCAST is left out (127.255.255.255 again)");
+	port_test_setenv("PORT_ONLINE_BROADCAST", NULL);
+
+	/* without the broadcast option the host refuses (the game always sets
+	   it, 0x92ae0) */
+	port_test_setenv("PORT_ONLINE_LINK_BASES", NULL);
+	set_base(own);
+	long quiet = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	test_socket_address any = test_ipv4(0, 0);
+	check(quiet != -1 && bind(quiet, (const sockaddr *)&any, 0x10) == 0 &&
+		sendto(quiet, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == -1 && other_reason(),
+		"without SO_BROADCAST a broadcast fails with the host's own reason");
+	closesocket(quiet);
+
+	/* with the link down there is nowhere to send it */
+	port_test_setenv("PORT_ONLINE_ADDRESS", "off");
+	set_base(own);
+	check(sendto(s_own, query, sizeof(query), 0, (const sockaddr *)&everyone, 0x10) == -1 &&
+		WSAGetLastError() == WSAEHOSTUNREACH, "with the link down a broadcast has no route (WSAEHOSTUNREACH)");
+	port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
+	closesocket(s_own);
+	closesocket(s_listed);
+	closesocket(s_unlisted);
+	set_base(0);
+}
+
+/* ---- voice ---- */
+
+/* the game's side of the engine, as c_voice_xhv is (network_voice.cpp):
+   it keeps what the callbacks tell it */
+class c_test_voice : public ITitleXHV
+{
+public:
+	HRESULT __stdcall LocalChatDataReady(DWORD port, DWORD size, void *data)
+	{
+		if (size != 10 || port > 3)
+			bad_frames++;
+		else if (frames[port] < 64)
+			memcpy(kept[port][frames[port]], data, 10);
+		if (port <= 3)
+			frames[port]++;
+		if (size == 10 && relayed < 256)
+			memcpy(relay[relayed++], data, 10);
+		return S_OK;
+	}
+	HRESULT __stdcall CommunicatorStatusUpdate(DWORD port, XHV_VOICE_COMMUNICATOR_STATUS status)
+	{
+		updates++;
+		last_port = port;
+		last_status = status;
+		return S_OK;
+	}
+	HRESULT __stdcall SpeechRecognized(DWORD port, XHV_SR_ITEM *items, DWORD item_count) { (void)port; (void)items; (void)item_count; return E_NOTIMPL; }
+	HRESULT __stdcall MicrophoneRawDataReady(DWORD port, DWORD size, void *data, BOOL *voice_detected) { (void)port; (void)size; (void)data; (void)voice_detected; return E_NOTIMPL; }
+	/* as c_voice_xhv's (0x55640, 0x55680): what was recorded, and the flag
+	   the game sets when a play or a recording begins goes clear */
+	HRESULT __stdcall VoiceMailDataReady(DWORD port, DWORD duration, DWORD size)
+	{
+		mail++;
+		ready++;
+		mail_port = port;
+		mail_duration = duration;
+		mail_size = size;
+		if (port <= 3)
+			mail_active[port] = false;
+		return S_OK;
+	}
+	HRESULT __stdcall VoiceMailStopped(DWORD port)
+	{
+		mail++;
+		stopped++;
+		mail_port = port;
+		if (port <= 3)
+			mail_active[port] = false;
+		return S_OK;
+	}
+
+	DWORD frames[4];
+	BYTE kept[4][64][10];
+	BYTE relay[256][10];   /* every frame, until voice_sound's loop takes it */
+	DWORD relayed;
+	DWORD bad_frames;
+	DWORD updates;
+	DWORD last_port;
+	XHV_VOICE_COMMUNICATOR_STATUS last_status;
+	DWORD mail;
+	DWORD ready;
+	DWORD stopped;
+	DWORD mail_port;
+	DWORD mail_duration;
+	DWORD mail_size;
+	bool mail_active[4];
+};
+
+static c_test_voice test_voice;
+
+static XUID test_talker(DWORD id)
+{
+	/* as voice_xuid builds it: a player's index, the rest clear */
+	XUID xuid;
+	memset(&xuid, 0, sizeof(xuid));
+	xuid.qwUserID = id;
+	return xuid;
+}
+
+/* the engine made and set up as voice_xhv_create 0x55810 does it */
+static XHVEngine *test_voice_create(DWORD remote_talkers)
+{
+	XHV_RUNTIME_PARAMS parameters;
+	XHVEngine *engine = NULL;
+	memset(&parameters, 0, sizeof(parameters));
+	parameters.dwMaxRemoteTalkers = remote_talkers;
+	parameters.dwMaxLocalTalkers = 4;
+	parameters.dwMaxCompressedBuffers = 5;
+	parameters.dwEffectsStartIndex = 11;
+	parameters.dwOutOfSyncThreshold = 32;
+	memset(&test_voice.frames, 0, sizeof(c_test_voice) - ((char *)&test_voice.frames - (char *)&test_voice));
+	if (FAILED(XHVEngineCreate(&parameters, &engine)) || !engine)
+		return NULL;
+	for (DWORD mode = 0; mode < 4; mode++)
+		engine->EnableProcessingMode(NULL);   /* the game's table holds no values in the port */
+	engine->SetCallbackInterface(&test_voice);
+	engine->SetMaxPlaybackStreamsCount(15);
+	for (DWORD port = 0; port < 4; port++)
+	{
+		engine->RegisterLocalTalker(port);
+		engine->SetProcessingMode(port, NULL);
+	}
+	return engine;
+}
+
+static bool test_headset(XHVEngine *engine, DWORD port)
+{
+	XHV_LOCAL_TALKER_STATUS status;
+	status.communicatorStatus = XHV_VOICE_COMMUNICATOR_STATUS_REMOVED;
+	engine->GetLocalTalkerStatus(port, &status);
+	return status.communicatorStatus == XHV_VOICE_COMMUNICATOR_STATUS_INSERTED;
+}
+
+/* a frame as the far end's game hands it over: the engine's number, then
+   the nine bytes of the headset's frame kept at payload (the scripted
+   numbers in those tell the headset's ear the talker's order) */
+static bool test_send(XHVEngine *engine, XUID talker, unsigned int number, DWORD payload)
+{
+	BYTE frame[10];
+	frame[0] = (BYTE)number;
+	memcpy(frame + 1, test_voice.kept[0][payload] + 1, PORT_VOICE_HEADSET_SIZE);
+	return SUCCEEDED(engine->SubmitIncomingVoicePacket(talker, frame, 10));
+}
+
+/* frames of a talker in the order given: number base + payload */
+static bool test_send_all(XHVEngine *engine, XUID talker, unsigned int base, const DWORD *order, DWORD count)
+{
+	bool taken = true;
+	for (DWORD i = 0; i < count; i++)
+		taken = test_send(engine, talker, base + order[i], order[i]) && taken;
+	return taken;
+}
+
+static port_voice_order test_order(DWORD talker)
+{
+	port_voice_order order;
+	memset(&order, 0xff, sizeof(order));
+	if (port_voice_order_of(talker, &order) != 0)
+		memset(&order, 0xff, sizeof(order));
+	return order;
+}
+
+static port_voice_heard test_ear(DWORD talker)
+{
+	port_voice_heard heard;
+	memset(&heard, 0, sizeof(heard));
+	port_voice_heard_from(talker, &heard);
+	return heard;
+}
+
+/* the talker afresh: the engine forgets its order and the ear its run */
+static void test_anew(XHVEngine *engine, XUID talker)
+{
+	engine->UnregisterRemoteTalker(talker);
+	engine->RegisterRemoteTalker(talker);
+	port_voice_heard_anew((unsigned int)talker.qwUserID);
+}
+
+/* voice mail, driven as the voice message screen drives it (record
+   0x2c9532, stop_recording 0x2c95ac, play 0x2c961d, stop_playing 0x2c9677,
+   through voice_xhv_record_voice_mail 0x55520 and
+   voice_xhv_play_voice_mail 0x554c0): ports 0 and 2 have a headset */
+static void voice_mail(XHVEngine *engine)
+{
+	static BYTE message[0x499a];   /* the message's buffer, g_voice_message_data */
+	DWORD calls = test_voice.mail;
+	check(FAILED(engine->VoiceMailRecord(1, 15000, sizeof(message), message)) && FAILED(engine->VoiceMailRecord(4, 15000, sizeof(message), message)) &&
+		FAILED(engine->VoiceMailRecord(0, 15000, 44, message)) && test_voice.mail == calls,
+		"voice mail: no recording without a headset, past port 3, or without room for a frame");
+
+	/* record: the frames go to the message, not to chat */
+	memset(message, 0, sizeof(message));
+	DWORD chat = test_voice.frames[0], captured = port_voice_captured(0);
+	check(SUCCEEDED(engine->VoiceMailRecord(0, 15000, sizeof(message), message)) && test_voice.mail == calls,
+		"voice mail: VoiceMailRecord succeeds on a port with a headset, and no callback comes from it");
+	test_voice.mail_active[0] = true;
+	check(FAILED(engine->VoiceMailRecord(0, 15000, sizeof(message), message)) && FAILED(engine->VoiceMailPlay(0, sizeof(message), message, TRUE)),
+		"voice mail: while it records, neither a second recording nor a play begins");
+	port_voice_talk(0, 1);
+	for (int i = 0; i < 19; i++)
+	{
+		port_test_sleep(16);
+		engine->DoWork();
+	}
+	port_voice_talk(0, 0);
+	DWORD recorded = port_voice_captured(0) - captured;
+	check(test_voice.frames[0] == chat && test_voice.mail_active[0] && recorded >= 10 && recorded <= 19,
+		"voice mail: about 300 ms of talk go to the message, none to chat, and it still records");
+	check(SUCCEEDED(engine->VoiceMailStop(0)) && test_voice.ready == 1 && test_voice.mail_port == 0 && !test_voice.mail_active[0],
+		"voice mail: VoiceMailStop ends it and makes VoiceMailDataReady at once (the game waits for nothing after its stop)");
+	DWORD size = test_voice.mail_size, time = test_voice.mail_duration;
+	check(time == recorded * 20 && size == 44 + recorded * 9,
+		"voice mail: the time is 20 ms a frame, the size a 44-byte header and 9 bytes a frame");
+	check(!memcmp(message, "RIFF", 4) && !memcmp(message + 8, "WAVE", 4) && !memcmp(message + 12, "fmt ", 4) &&
+		(DWORD)(message[4] | message[5] << 8 | message[6] << 16 | message[7] << 24) == size - 8,
+		"voice mail: the message is a RIFF file the game takes as one (voice_data_is_wave 0x53db0)");
+	calls = test_voice.mail;
+	check(SUCCEEDED(engine->VoiceMailStop(0)) && SUCCEEDED(engine->VoiceMailStop(1)) && SUCCEEDED(engine->VoiceMailStop(7)) &&
+		test_voice.mail == calls, "voice mail: a stop with nothing under way succeeds and makes no callback");
+	engine->DoWork();
+	check(test_voice.frames[0] == chat, "voice mail: and a port that stopped recording, silent, gives chat nothing");
+
+	/* play it back on the headset */
+	port_voice_heard_anew(PORT_VOICE_MAIL_EAR);
+	port_voice_heard before = test_ear(PORT_VOICE_MAIL_EAR);
+	DWORD stopped = test_voice.stopped;
+	check(SUCCEEDED(engine->VoiceMailPlay(0, size, message, FALSE)), "voice mail: VoiceMailPlay takes the recording");
+	test_voice.mail_active[0] = true;
+	unsigned int began = port_net_milliseconds();
+	for (int i = 0; i < 300 && test_voice.mail_active[0]; i++)
+	{
+		port_test_sleep(10);
+		engine->DoWork();
+	}
+	unsigned int took = port_net_milliseconds() - began;
+	port_voice_heard after = test_ear(PORT_VOICE_MAIL_EAR);
+	check(after.frames - before.frames == recorded && after.lost == before.lost && after.out_of_order == before.out_of_order &&
+		after.unknown == before.unknown && after.speakers == before.speakers && after.port == 0,
+		"voice mail: the headset of port 0 plays every frame of it, in order, none changed");
+	check(test_voice.stopped == stopped + 1 && !test_voice.mail_active[0] && took + 20 >= time && took <= time + 200,
+		"voice mail: VoiceMailStopped comes once, at the end, about as long after as the recording took");
+
+	/* a port with no headset plays only when the game forces it, on the speakers */
+	check(FAILED(engine->VoiceMailPlay(1, size, message, FALSE)), "voice mail: no play on a port with no headset, unforced");
+	before = test_ear(PORT_VOICE_MAIL_EAR + 1);
+	stopped = test_voice.stopped;
+	check(SUCCEEDED(engine->VoiceMailPlay(1, size, message, TRUE)), "voice mail: forced, it plays (voice_play_voice_mail 0x538e0 forces a port that cannot talk)");
+	for (int i = 0; i < 5; i++)
+	{
+		port_test_sleep(16);
+		engine->DoWork();
+	}
+	check(SUCCEEDED(engine->VoiceMailStop(1)) && test_voice.stopped == stopped + 1 && test_voice.mail_port == 1,
+		"voice mail: VoiceMailStop ends a play and makes VoiceMailStopped");
+	after = test_ear(PORT_VOICE_MAIL_EAR + 1);
+	DWORD played = after.frames - before.frames;
+	engine->DoWork();
+	check(played >= 2 && played < recorded && after.speakers - before.speakers == played && test_ear(PORT_VOICE_MAIL_EAR + 1).frames == after.frames,
+		"voice mail: the part played went to the speakers, and nothing after the stop");
+
+	/* on the speakers, a message's frames go to the speakers' voice as the
+	   talker PORT_VOICE_MAIL_EAR + the port, which starts on (round 250):
+	   the scripted headset's frames carry no speech and are not fed; a
+	   message of speech is, decoded */
+	{
+		static BYTE speech[sizeof(message)];
+		const port_test_speakers *speakers = port_test_speakers_get();
+		unsigned int talker = PORT_VOICE_MAIL_EAR + 1;
+		unsigned int frames = port_voice_speakers_fed(talker), fed = speakers->fed[talker];
+		check(frames == 0, "speakers: the message of the scripted headset's frames fed the speakers nothing");
+		/* the recorded message's header, and speech in place of its frames
+		   (a loop: the compiler layer sends a copy of a size not known
+		   here to the runtime, which this test does not link) */
+		for (DWORD i = 0; i < size; i++)
+			speech[i] = i < 44 ? message[i] : 0x37;
+		check(SUCCEEDED(engine->VoiceMailPlay(1, size, speech, TRUE)), "speakers: a message of speech sent to the speakers plays");
+		for (int i = 0; i < 5; i++)
+		{
+			port_test_sleep(16);
+			engine->DoWork();
+		}
+		engine->VoiceMailStop(1);
+		frames = port_voice_speakers_fed(talker) - frames;
+		check(frames >= 2 && speakers->fed[talker] == fed + frames * 160 && speakers->on[talker],
+			"speakers: its frames are fed, decoded, as the talker 16 plus the port, which is on from the start (sound_voice_feed)");
+	}
+	stopped = test_voice.stopped;
+	check(SUCCEEDED(engine->VoiceMailPlay(0, size, message, FALSE)) && SUCCEEDED(engine->VoiceMailPlay(0, size, message, FALSE)) &&
+		test_voice.stopped == stopped + 1 && SUCCEEDED(engine->VoiceMailStop(0)) && test_voice.stopped == stopped + 2,
+		"voice mail: a second play ends the first one (VoiceMailStopped) and begins anew");
+
+	/* a buffer in any other format is not played */
+	BYTE other[64];
+	memcpy(other, message, sizeof(other));
+	other[20] = 1;
+	other[21] = 0;
+	calls = test_voice.mail;
+	BYTE empty[64];
+	memset(empty, 0, sizeof(empty));
+	check(FAILED(engine->VoiceMailPlay(0, sizeof(other), other, TRUE)) && FAILED(engine->VoiceMailPlay(0, sizeof(empty), empty, TRUE)) &&
+		FAILED(engine->VoiceMailPlay(0, 40, message, TRUE)) && test_voice.mail == calls,
+		"voice mail: a message in another format, or too short, fails as offline and makes no callback");
+
+	/* the longest time the game gives, and the buffer's end */
+	DWORD ready = test_voice.ready;
+	memset(message, 0, sizeof(message));
+	check(SUCCEEDED(engine->VoiceMailRecord(0, 200, sizeof(message), message)), "voice mail: a recording of at most 200 ms");
+	port_voice_talk(0, 1);
+	for (int i = 0; i < 60 && test_voice.ready == ready; i++)
+	{
+		port_test_sleep(16);
+		engine->DoWork();
+	}
+	port_voice_talk(0, 0);
+	check(test_voice.ready == ready + 1 && test_voice.mail_duration == 200 && test_voice.mail_size == 44 + 10 * 9,
+		"voice mail: ends by itself after 10 frames, with VoiceMailDataReady from DoWork");
+	BYTE small[44 + 5 * 9];
+	ready = test_voice.ready;
+	check(SUCCEEDED(engine->VoiceMailRecord(2, 15000, sizeof(small), small)), "voice mail: a recording into room for 5 frames, on port 2");
+	port_voice_talk(2, 1);
+	for (int i = 0; i < 60 && test_voice.ready == ready; i++)
+	{
+		port_test_sleep(16);
+		engine->DoWork();
+	}
+	port_voice_talk(2, 0);
+	check(test_voice.ready == ready + 1 && test_voice.mail_port == 2 && test_voice.mail_duration == 100 && test_voice.mail_size == sizeof(small),
+		"voice mail: ends by itself when the buffer is full");
+	ready = test_voice.ready;
+	unsigned int begun = port_net_milliseconds();
+	check(SUCCEEDED(engine->VoiceMailRecord(0, 100, sizeof(message), message)), "voice mail: a recording of at most 100 ms that nobody talks into");
+	for (int i = 0; i < 60 && test_voice.ready == ready; i++)
+	{
+		port_test_sleep(16);
+		engine->DoWork();
+	}
+	unsigned int lasted = port_net_milliseconds() - begun;
+	check(test_voice.ready == ready + 1 && test_voice.mail_duration == 0 && test_voice.mail_size == 44 && lasted >= 350 && lasted <= 600,
+		"voice mail: ends by itself a quarter of a second after its longest time, empty");
+	check(SUCCEEDED(engine->VoiceMailRecord(0, 15000, sizeof(message), message)), "voice mail: a recording under way when the engine goes");
+}
+
+static void voice(void)
+{
+	XNetStartupParams parameters = test_parameters();
+	DWORD count;
+	XUID talkers[30];
+
+	/* no headset in the settings: as offline */
+	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
+	port_test_setenv("PORT_ONLINE_HEADSET_TALK", NULL);
+	XNetStartup(&parameters);
+	XHVEngine *engine = test_voice_create(15);
+	check(engine != NULL, "voice: the engine is created");
+	if (!engine)
+		return;
+	check(!test_headset(engine, 0) && !test_headset(engine, 1) && !test_headset(engine, 2) && !test_headset(engine, 3),
+		"voice: without PORT_ONLINE_HEADSET no port has a headset");
+	port_voice_talk(0, 1);
+	port_test_sleep(60);
+	engine->DoWork();
+	check(test_voice.frames[0] == 0 && test_voice.updates == 0, "voice: and the engine makes no callback");
+	port_voice_talk(0, 0);
+	count = 30;
+	check(SUCCEEDED(engine->GetRemoteTalkers(&count, talkers)) && count == 0, "voice: no remote talkers yet");
+	check(engine->Release() == 0, "voice: release");
+
+	/* a headset on port 0 */
+	port_test_setenv("PORT_ONLINE_HEADSET", "0");
+	XNetStartup(&parameters);
+	engine = test_voice_create(15);
+	check(engine && test_headset(engine, 0) && !test_headset(engine, 1) && !test_headset(engine, 2) && !test_headset(engine, 3),
+		"voice: PORT_ONLINE_HEADSET=0 gives port 0 a headset and no other (voice_xhv_create 0x55810)");
+	if (!engine)
+		return;
+	port_test_sleep(60);
+	engine->DoWork();
+	check(test_voice.frames[0] == 0 && test_voice.updates == 0, "voice: a headset that does not talk gives no frame");
+
+	/* it talks for 400 ms, with the engine run every 16 ms as a frame does */
+	port_voice_talk(0, 1);
+	DWORD most = 0;
+	for (int i = 0; i < 25; i++)
+	{
+		DWORD before = test_voice.frames[0];
+		port_test_sleep(16);
+		engine->DoWork();
+		if (test_voice.frames[0] - before > most)
+			most = test_voice.frames[0] - before;
+	}
+	port_voice_talk(0, 0);
+	engine->DoWork();
+	DWORD given = test_voice.frames[0];
+	check(given >= 15 && given <= 24 && test_voice.bad_frames == 0,
+		"voice: 400 ms of talk are about 20 frames of 10 bytes (LocalChatDataReady 0x555f0)");
+	bool numbered = true;
+	for (DWORD i = 0; i < given && i < 64; i++)
+		numbered = numbered && test_voice.kept[0][i][0] == (BYTE)i;
+	check(numbered, "voice: each frame begins with the engine's running number for the port, from 0");
+	check(most >= 1 && most <= 8, "voice: no more than 8 frames in one DoWork");
+	check(port_voice_captured(0) == given && test_voice.frames[1] + test_voice.frames[2] + test_voice.frames[3] == 0,
+		"voice: every frame the headset gave reached the callback, for port 0 only");
+	port_test_sleep(60);
+	engine->DoWork();
+	check(test_voice.frames[0] == given, "voice: and none once the talk stops");
+
+	/* the same frames come back as a remote talker's, as the far end's game
+	   hands them over (voice_update_remote_talker 0x54410, then
+	   voice_xhv_submit_packet 0x553b0) */
+	XUID five = test_talker(5), six = test_talker(6);
+	check(!engine->IsTalking(five), "voice: a talker not registered is not talking");
+	check(FAILED(engine->SubmitIncomingVoicePacket(five, test_voice.kept[0][0], 10)), "voice: nor are its frames taken");
+	check(SUCCEEDED(engine->RegisterRemoteTalker(five)), "voice: RegisterRemoteTalker");
+	count = 30;
+	memset(talkers, 0xff, sizeof(talkers));
+	check(SUCCEEDED(engine->GetRemoteTalkers(&count, talkers)) && count == 1 && XOnlineAreUsersIdentical(&talkers[0], &five),
+		"voice: GetRemoteTalkers lists it, the id whole (voice_xhv_has_remote_talker 0x55130)");
+	check(!engine->IsTalking(five), "voice: registered and silent: not talking");
+	bool taken = true;
+	DWORD sent = given < 64 ? given : 64;
+	for (DWORD i = 0; i < sent; i++)
+		taken = taken && SUCCEEDED(engine->SubmitIncomingVoicePacket(five, test_voice.kept[0][i], 10));
+	check(taken, "voice: SubmitIncomingVoicePacket takes each 10-byte frame");
+	check(engine->IsTalking(five) != FALSE && !engine->IsTalking(six), "voice: IsTalking is true for that talker alone (voice_xhv_is_talking 0x551c0)");
+	port_voice_heard heard;
+	memset(&heard, 0, sizeof(heard));
+	check(port_voice_heard_from(5, &heard) == 0 && heard.frames == sent && heard.lost == 0 && heard.out_of_order == 0 &&
+		heard.unknown == 0 && heard.port == 0 && heard.last - heard.first == sent - 1,
+		"voice: the headset heard every frame, in order, none changed");
+	check(FAILED(engine->SubmitIncomingVoicePacket(five, test_voice.kept[0][0], 9)), "voice: a frame of another size is refused");
+	BYTE noise[10];
+	memset(noise, 0x55, sizeof(noise));
+	check(SUCCEEDED(engine->SubmitIncomingVoicePacket(five, noise, 10)) && port_voice_heard_from(5, &heard) == 0 &&
+		heard.unknown == 1 && heard.frames == sent, "voice: a frame that is not the scripted headset's is taken and counted apart");
+	port_test_sleep(320);
+	check(!engine->IsTalking(five), "voice: 320 ms after its last frame the talker is no longer talking");
+	XHV_VOICE_MASK mask = XHV_VOICE_MASK_ANONYMOUS;
+	check(SUCCEEDED(engine->SetVoiceMask(0, &mask)) && SUCCEEDED(engine->SetMixBinMapping(five, 0, NULL)) &&
+		SUCCEEDED(engine->SetPlaybackPriority(five, 0, 0)), "voice: mask, mix bins and priority are taken");
+
+	/* the speakers, port 4 (round 250): the game turns a talker on them
+	   with priority 0 and off with -1, and gives the talker's mix bins for
+	   them (function_57eb0 0x57eb0, function_58590 0x58590); the host side
+	   passes both on to the sound device's voice source and feeds it the
+	   talker's frames of speech, decoded (here the tests' stand-in for the
+	   voice source records the calls) */
+	{
+		XUID twelve = test_talker(12);
+		const port_test_speakers *speakers = port_test_speakers_get();
+		DWORD pairs[6] = {0, 0, 1, (DWORD)-600, 2, 0};
+		struct
+		{
+			DWORD count;
+			const void *pairs;
+		} bins = {3, pairs};
+		unsigned int routes = speakers->routes, enables = speakers->enables;
+		check(SUCCEEDED(engine->SetMixBinMapping(twelve, PORT_VOICE_SPEAKERS, &bins)) && speakers->routes == routes + 1 &&
+			speakers->route_talker == 12 && speakers->route_bins == (const void *)&bins &&
+			SUCCEEDED(engine->SetMixBinMapping(twelve, 0, &bins)) && speakers->routes == routes + 1,
+			"speakers: SetMixBinMapping on port 4 hands the talker's bins to the speakers' voice (sound_voice_route); on a headset's port it does not");
+		unsigned int seen_bins[PORT_VOICE_SPEAKER_BINS] = {0};
+		int seen_volumes[PORT_VOICE_SPEAKER_BINS] = {0};
+		check(port_voice_speakers_bins(12, seen_bins, seen_volumes) == 3 && seen_bins[0] == 0 && seen_bins[1] == 1 &&
+			seen_bins[2] == 2 && seen_volumes[0] == 0 && seen_volumes[1] == -600 && seen_volumes[2] == 0 &&
+			port_voice_speakers_bins(11, NULL, NULL) == 0,
+			"speakers: the host side keeps the last bins and volumes the game gave a talker for the speakers, for the tests");
+		check(SUCCEEDED(engine->SetPlaybackPriority(twelve, 0, 0)) && speakers->enables == enables && !speakers->on[12] &&
+			!port_voice_speakers_on(12) &&
+			SUCCEEDED(engine->SetPlaybackPriority(twelve, PORT_VOICE_SPEAKERS, 0)) && speakers->enables == enables + 1 &&
+			speakers->on[12] && port_voice_speakers_on(12),
+			"speakers: priority 0 on port 4 turns the talker on (sound_voice_enable); on a headset's port it leaves the speakers alone");
+		check(SUCCEEDED(engine->RegisterRemoteTalker(twelve)), "speakers: the talker is registered");
+		BYTE speech[10], scripted[10];
+		memset(speech, 0x37, sizeof(speech));
+		speech[0] = 0;
+		memcpy(scripted, test_voice.kept[0][0], sizeof(scripted));
+		scripted[0] = 1;
+		unsigned int fed = speakers->fed[12], frames = port_voice_speakers_fed(12);
+		check(SUCCEEDED(engine->SubmitIncomingVoicePacket(twelve, speech, 10)) && speakers->fed[12] == fed + 160 &&
+			speakers->last_count == 160 && port_voice_speakers_fed(12) == frames + 1,
+			"speakers: a frame of speech from a talker that is on is fed, decoded: 160 samples, 20 ms at 8,000 a second (sound_voice_feed)");
+		check(port_voice_speakers_held(12) == (speakers->fed[12] < 8000 ? speakers->fed[12] : 8000) && port_voice_speakers_held(12) >= 160 &&
+			port_voice_speakers_held(20) == 0,
+			"speakers: what the voice source holds of the talker and has not played is the host side's to read (sound_voice_held; the stand-in has no mixer)");
+		check(SUCCEEDED(engine->SubmitIncomingVoicePacket(twelve, scripted, 10)) && speakers->fed[12] == fed + 160 &&
+			port_voice_speakers_fed(12) == frames + 1,
+			"speakers: a frame of the scripted headset carries no speech and is not fed");
+		check(SUCCEEDED(engine->SetPlaybackPriority(twelve, PORT_VOICE_SPEAKERS, (XHV_PLAYBACK_PRIORITY)-1)) &&
+			speakers->enables == enables + 2 && !speakers->on[12] && !port_voice_speakers_on(12) &&
+			port_voice_speakers_on(PORT_VOICE_MAIL_EAR + 1),
+			"speakers: priority -1 on port 4 turns the talker off (a voice mail talker is always on)");
+		speech[0] = 2;
+		check(SUCCEEDED(engine->SubmitIncomingVoicePacket(twelve, speech, 10)) && port_voice_speakers_fed(12) == frames + 2 &&
+			speakers->fed[12] == fed + 160,
+			"speakers: the frames still go to the voice source, which takes none while the talker is off");
+		check(SUCCEEDED(engine->UnregisterRemoteTalker(twelve)), "speakers: the talker is unregistered");
+	}
+	check(SUCCEEDED(engine->UnregisterRemoteTalker(five)) && SUCCEEDED(engine->UnregisterRemoteTalker(six)),
+		"voice: UnregisterRemoteTalker succeeds, registered or not");
+	count = 30;
+	check(SUCCEEDED(engine->GetRemoteTalkers(&count, talkers)) && count == 0 &&
+		FAILED(engine->SubmitIncomingVoicePacket(five, test_voice.kept[0][0], 10)), "voice: and the talker is gone");
+
+	/* the order: frames handed over shuffled, as the game's relay through
+	   the host hands some of them over (up to 7 numbers and 84 ms late
+	   with three and four machines); the headset must hear them in the
+	   talker's order */
+	XUID seven = test_talker(7);
+	check(SUCCEEDED(engine->RegisterRemoteTalker(seven)) && test_order(7).runs == 0 && test_order(8).runs == 0xffffffffu,
+		"voice order: a registered talker has counts, nothing yet; any other has none");
+	{
+		/* two frames of a later packet first, then a block reversed */
+		static const DWORD relay[12] = { 0, 1, 6, 7, 2, 3, 4, 5, 8, 11, 10, 9 };
+		port_voice_heard before = test_ear(7);
+		check(test_send_all(engine, seven, 0, relay, 12), "voice order: twelve frames out of order are taken");
+		port_voice_heard after = test_ear(7);
+		port_voice_order order = test_order(7);
+		check(after.frames - before.frames == 12 && after.out_of_order == before.out_of_order && after.lost == before.lost &&
+			after.unknown == before.unknown && after.last - after.first == 11,
+			"voice order: the headset hears all twelve in the talker's order, none lost");
+		check(order.held == 4 && order.late == 0 && order.given_up == 0 && order.runs == 1,
+			"voice order: four of them waited for an earlier one, none dropped, one run");
+	}
+	{
+		/* a frame missing: the ones after it wait, then go out without it */
+		static const DWORD first[5] = { 0, 1, 2, 3, 4 }, rest[4] = { 6, 7, 8, 9 };
+		test_anew(engine, seven);
+		port_voice_heard before = test_ear(7);
+		test_send_all(engine, seven, 0, first, 5);
+		test_send_all(engine, seven, 0, rest, 4);
+		port_voice_heard waiting = test_ear(7);
+		check(waiting.frames - before.frames == 5 && test_order(7).held == 4 && engine->IsTalking(seven) != FALSE,
+			"voice order: with frame 5 missing, the four after it wait; the talker is talking");
+		port_test_sleep(250);
+		engine->DoWork();
+		port_voice_heard after = test_ear(7);
+		port_voice_order order = test_order(7);
+		check(after.frames - before.frames == 9 && after.lost - before.lost == 1 && after.out_of_order == before.out_of_order &&
+			order.given_up == 1, "voice order: after 200 ms DoWork gives frame 5 up and the four go out in order");
+		check(test_send(engine, seven, 5, 5) && test_ear(7).frames == after.frames && test_ear(7).out_of_order == after.out_of_order &&
+			test_order(7).late == 1, "voice order: frame 5 coming after that is dropped, not played out of order");
+		check(test_send(engine, seven, 9, 9) && test_order(7).late == 2 && test_ear(7).frames == after.frames,
+			"voice order: and so is a number that came before");
+	}
+	{
+		/* a frame too far ahead to wait: the oldest places go first */
+		test_anew(engine, seven);
+		port_voice_heard before = test_ear(7);
+		test_send(engine, seven, 0, 0);
+		test_send(engine, seven, 2, 2);
+		test_send(engine, seven, 18, 3);
+		port_voice_heard after = test_ear(7);
+		port_voice_order order = test_order(7);
+		check(after.frames - before.frames == 2 && order.given_up == 1 && order.held == 2,
+			"voice order: a frame 17 ahead plays frame 2 and gives frame 1 up (room for 15 waiting)");
+		port_test_sleep(250);
+		engine->DoWork();
+		check(test_ear(7).frames - before.frames == 3 && test_order(7).given_up == 16 && test_ear(7).out_of_order == before.out_of_order,
+			"voice order: after the wait it goes out too, 3 to 17 given up");
+	}
+	{
+		/* a jump of 32 or more begins a new run (the game's out-of-sync
+		   distance); what waited goes out first */
+		test_anew(engine, seven);
+		port_voice_heard before = test_ear(7);
+		test_send(engine, seven, 0, 0);
+		test_send(engine, seven, 1, 1);
+		test_send(engine, seven, 3, 3);
+		test_send(engine, seven, 40, 4);
+		port_voice_heard after = test_ear(7);
+		port_voice_order order = test_order(7);
+		check(after.frames - before.frames == 4 && after.lost - before.lost == 1 && after.out_of_order == before.out_of_order &&
+			order.runs == 2 && order.given_up == 1, "voice order: a jump of 39 begins a new run after the frame that waited");
+		check(test_send(engine, seven, 41, 5) && test_ear(7).frames - before.frames == 5,
+			"voice order: and the new run goes on from there");
+	}
+	{
+		/* the numbers wrap at 256 */
+		static const DWORD wrap[12] = { 0, 1, 4, 5, 2, 3, 6, 8, 7, 9, 11, 10 };
+		test_anew(engine, seven);
+		port_voice_heard before = test_ear(7);
+		check(test_send_all(engine, seven, 250, wrap, 12), "voice order: frames numbered 250 to 255 and 0 to 5, shuffled, are taken");
+		port_voice_heard after = test_ear(7);
+		port_voice_order order = test_order(7);
+		check(after.frames - before.frames == 12 && after.lost == before.lost && after.out_of_order == before.out_of_order &&
+			order.runs == 1 && order.given_up == 0 && order.late == 0, "voice order: and heard in order across the wrap");
+	}
+	{
+		/* after a silence, a run begins wherever the numbers are */
+		test_anew(engine, seven);
+		port_voice_heard before = test_ear(7);
+		test_send(engine, seven, 10, 0);
+		test_send(engine, seven, 11, 1);
+		test_send(engine, seven, 12, 2);
+		port_test_sleep(600);
+		check(test_send(engine, seven, 8, 3) && test_ear(7).frames - before.frames == 4 && test_order(7).runs == 2 &&
+			test_order(7).late == 0, "voice order: after 600 ms without a frame, a lower number begins a new run and plays");
+	}
+	check(SUCCEEDED(engine->UnregisterRemoteTalker(seven)) && port_voice_order_of(7, NULL) == -1,
+		"voice order: an unregistered talker has no counts");
+
+	/* the headset pulled out and put back while the engine runs */
+	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
+	XNetStartup(&parameters);
+	engine->DoWork();
+	check(test_voice.updates == 1 && test_voice.last_port == 0 && test_voice.last_status == XHV_VOICE_COMMUNICATOR_STATUS_REMOVED,
+		"voice: a headset taken away is reported once (CommunicatorStatusUpdate 0x555b0)");
+	engine->DoWork();
+	port_test_setenv("PORT_ONLINE_HEADSET", "0,2");
+	XNetStartup(&parameters);
+	engine->DoWork();
+	check(test_voice.updates == 3 && test_headset(engine, 0) && test_headset(engine, 2) && !test_headset(engine, 1),
+		"voice: and two put in are reported, one update each");
+
+	voice_mail(engine);
+	check(engine->Release() == 0, "voice: release");
+
+	/* the list is as long as the game asked for */
+	engine = test_voice_create(2);
+	check(engine && SUCCEEDED(engine->RegisterRemoteTalker(test_talker(1))) && SUCCEEDED(engine->RegisterRemoteTalker(test_talker(2))) &&
+		SUCCEEDED(engine->RegisterRemoteTalker(test_talker(2))) && FAILED(engine->RegisterRemoteTalker(test_talker(3))),
+		"voice: with room for 2 remote talkers the third is refused (and one registered twice is one)");
+	if (engine)
+		engine->Release();
+	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
+	XNetStartup(&parameters);
+}
+
+/* ---- the sound headset ---- */
+
+/* what a run of the sound headset did */
+struct s_sound_run
+{
+	DWORD given;      /* frames the microphone gave */
+	DWORD most;       /* the most handed to the far end at once */
+	bool talking;     /* the far end took the talker as talking meanwhile */
+};
+
+/* the engine as two machines' at once: what its microphone gives comes
+   back as the far talker's, every 83 ms together, as the game's sends
+   bring it; frames whose number is in lost (a place in the order they
+   were given) are left out */
+static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int milliseconds, unsigned int talk_for, DWORD lost_from, DWORD lost_to)
+{
+	s_sound_run run;
+	memset(&run, 0, sizeof(run));
+	test_voice.relayed = 0;
+	unsigned int start = port_net_milliseconds(), sent = start, now;
+	port_voice_talk(0, 1);
+	while ((now = port_net_milliseconds()) - start < milliseconds)
+	{
+		if (now - start >= talk_for)
+			port_voice_talk(0, 0);
+		engine->DoWork();
+		if (now - sent >= 83)
+		{
+			sent = now;
+			for (DWORD i = 0; i < test_voice.relayed; i++)
+			{
+				DWORD place = run.given + i;
+				if (place < lost_from || place >= lost_to)
+					engine->SubmitIncomingVoicePacket(talker, test_voice.relay[i], 10);
+			}
+			if (test_voice.relayed > run.most)
+				run.most = test_voice.relayed;
+			run.given += test_voice.relayed;
+			test_voice.relayed = 0;
+			run.talking = run.talking || engine->IsTalking(talker);
+		}
+		port_test_sleep(16);
+	}
+	port_voice_talk(0, 0);
+	return run;
+}
+
+static void sound_word(const char *spoken, const char *heard, int skip, int word, int alike_least, const char *what)
+{
+	int later = -1, alike = 0, loud = 0;
+	bool read = port_test_heard(spoken, heard, skip, word, &later, &alike, &loud) == 0;
+	check(read && alike >= alike_least && loud >= 60 && loud <= 140 && later >= 60 && later <= 500, what);
+	if (!read || alike < alike_least || loud < 60 || loud > 140 || later < 60 || later > 500)
+		printf("note: word %d: %d ms later, %d of 100 alike, %d of 100 as loud\n", word, later, alike, loud);
+}
+
+/* the sound headset's two settings, read at once (the port reads them at
+   the next call after the secure layer starts) */
+static void sound_settings(XHVEngine *engine, const char *microphone, const char *earpiece)
+{
+	XNetStartupParams parameters = test_parameters();
+	port_test_setenv("PORT_ONLINE_HEADSET_MICROPHONE", microphone);
+	port_test_setenv("PORT_ONLINE_HEADSET_EARPIECE", earpiece);
+	XNetStartup(&parameters);
+	if (engine)
+		test_headset(engine, 0);
+}
+
+static void voice_sound(void)
+{
+	static const char spoken[] = "voice-spoken.wav", heard[] = "voice-heard.wav", wrong[] = "voice-wrong.wav", played[] = "voice-played.raw";
+	check(port_test_speech(spoken, 8000) == 0 && port_test_speech(wrong, 11025) == 0, "sound: two sound files to speak");
+	XUID five = test_talker(5);
+	int sounding = 0;
+
+	/* files at both ends */
+	sound_settings(NULL, spoken, heard);
+	XHVEngine *engine = test_voice_create(15);
+	check(engine != NULL, "sound: the engine");
+	if (!engine)
+		return;
+	engine->RegisterRemoteTalker(five);
+	check(test_headset(engine, 0) && !test_headset(engine, 1), "sound: a microphone alone gives port 0 its headset");
+	s_sound_run run = sound_run(engine, five, 4200, 3700, 0, 0);
+	/* the two words are 1,700 ms of 3,600: 85 frames, and up to 15 after
+	   and 2 before each */
+	check(run.given >= 85 && run.given <= 125 && test_voice.bad_frames == 0, "sound: only the words are sent, not the pauses");
+	check(run.talking && run.most <= 8, "sound: the far end takes the talker as talking");
+	if (run.given < 85 || run.given > 125 || run.most > 8)
+		printf("note: %lu frames given, at most %lu together\n", (unsigned long)run.given, (unsigned long)run.most);
+	sound_settings(engine, spoken, NULL);
+	int size = port_test_sound_size(heard, 44, &sounding);
+	check(size >= 4100 * 8 && size <= 4400 * 8 && sounding >= 1600 * 8 && sounding <= 2600 * 8,
+		"sound: the earpiece's file is as long as the run, and silent but for the words");
+	if (size < 4100 * 8 || size > 4400 * 8 || sounding < 1600 * 8 || sounding > 2600 * 8)
+		printf("note: %d samples, %d of them sound\n", size, sounding);
+	sound_word(spoken, heard, 44, 0, 80, "sound: the first word is heard, its wave like the one spoken");
+	sound_word(spoken, heard, 44, 1, 80, "sound: and the second");
+
+	/* three frames in a row lost in the first word */
+	sound_settings(engine, spoken, heard);
+	engine->UnregisterRemoteTalker(five);
+	engine->RegisterRemoteTalker(five);
+	run = sound_run(engine, five, 4200, 3700, 20, 23);
+	sound_settings(engine, spoken, NULL);
+	check(test_order(5).given_up == 3, "sound: three lost frames are given up");
+	sound_word(spoken, heard, 44, 1, 80, "sound: and the next word is heard whole");
+
+	/* voice mail with the sound headset */
+	sound_settings(engine, spoken, heard);
+	static BYTE message[0x499a];
+	DWORD ready = test_voice.ready;
+	check(SUCCEEDED(engine->VoiceMailRecord(0, 15000, sizeof(message), message)), "sound: a voice message records");
+	port_voice_talk(0, 1);
+	unsigned int start = port_net_milliseconds();
+	while (port_net_milliseconds() - start < 1800)
+	{
+		engine->DoWork();
+		port_test_sleep(16);
+	}
+	engine->VoiceMailStop(0);
+	port_voice_talk(0, 0);
+	check(test_voice.ready == ready + 1 && test_voice.mail_duration >= 900 && test_voice.mail_duration <= 1300,
+		"sound: it holds the first word");
+	sound_settings(engine, spoken, NULL);
+	sound_settings(engine, spoken, heard);
+	test_voice.mail_active[0] = SUCCEEDED(engine->VoiceMailPlay(0, test_voice.mail_size, message, FALSE));
+	start = port_net_milliseconds();
+	while (port_net_milliseconds() - start < 1800)
+	{
+		engine->DoWork();
+		port_test_sleep(16);
+	}
+	sound_settings(engine, spoken, NULL);
+	port_test_sound_size(heard, 44, &sounding);
+	check(!test_voice.mail_active[0] && sounding >= 800 * 8 && sounding <= 1400 * 8, "sound: and plays on the earpiece");
+	if (sounding < 800 * 8 || sounding > 1400 * 8)
+		printf("note: %d samples of sound for %lu ms of message\n", sounding, (unsigned long)test_voice.mail_duration);
+
+	/* a file that is not such a sound file: a silent microphone */
+	sound_settings(engine, wrong, NULL);
+	run = sound_run(engine, five, 1000, 1000, 0, 0);
+	check(test_headset(engine, 0) && run.given == 0, "sound: a file at another rate is not spoken (it says so); the headset stays");
+
+	/* the host's sound server: the test's stand-in for it */
+	port_test_setenv("PORT_TEST_SERVER_SPOKEN", spoken);
+	port_test_setenv("PORT_TEST_SERVER_HEARD", played);
+	sound_settings(engine, "pulse", "pulse");
+	engine->UnregisterRemoteTalker(five);
+	engine->RegisterRemoteTalker(five);
+	run = sound_run(engine, five, 4200, 0, 0, 0);
+	sound_settings(engine, NULL, NULL);
+	check(run.given >= 85 && run.given <= 125, "sound: the server's microphone speaks without a push to talk, the words only");
+	sound_word(spoken, played, 0, 0, 80, "sound: through the server the first word is heard");
+	sound_word(spoken, played, 0, 1, 80, "sound: and the second one");
+
+	/* no server */
+	port_test_setenv("PORT_TEST_SERVER_SPOKEN", NULL);
+	port_test_setenv("PORT_TEST_SERVER_HEARD", NULL);
+	sound_settings(engine, "pulse", "pulse");
+	run = sound_run(engine, five, 300, 300, 0, 0);
+	check(test_headset(engine, 0) && run.given == 0, "sound: with no server the headset is silent (it says so)");
+	sound_settings(engine, NULL, NULL);
+	check(!test_headset(engine, 0), "sound: without the settings there is no headset again");
+	engine->Release();
+	port_test_remove(spoken);
+	port_test_remove(heard);
+	port_test_remove(wrong);
+	port_test_remove(played);
+}
+
+/* the worse link (PORT_ONLINE_LAG, online_host.h): the same calls as
+   datagrams(), with every datagram kept back, some overtaking others, or
+   some dropped */
+static void lag(void)
+{
+	XNetStartupParams parameters = test_parameters();
+	unsigned short port_a = 0, port_b = 0;
+	port_test_free_udp_port(&port_a);
+	port_test_free_udp_port(&port_b);
+	long a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP), b = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	test_socket_address to_a = test_ipv4(test_loopback, port_a), here_b = test_ipv4(test_loopback, port_b);
+	check(bind(a, (const sockaddr *)&to_a, 0x10) == 0 && bind(b, (const sockaddr *)&here_b, 0x10) == 0, "lag: two datagram sockets");
+	port_net_lag before, after;
+	char buffer[64];
+
+	/* a delay alone: nothing before it, everything in order after it */
+	port_test_setenv("PORT_ONLINE_LAG", "60");
+	XNetStartup(&parameters);
+	port_net_lag_counts(&before);
+	unsigned int sent = port_net_milliseconds();
+	for (int i = 0; i < 5; i++)
+	{
+		buffer[0] = (char)i;
+		sendto(b, buffer, 8 + i, 0, (const sockaddr *)&to_a, 0x10);
+	}
+	port_test_sleep(10);
+	check(recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == -1 && WSAGetLastError() == WSAEWOULDBLOCK, "lag: a datagram that came is not there before its delay (WSAEWOULDBLOCK)");
+	bool waited = wait_readable(a, 2000);
+	unsigned int took = port_net_milliseconds() - sent;
+	check(waited && took >= 60 && took <= 160, "lag: select waits for the delay");
+	bool order = true;
+	for (int i = 0; i < 5; i++)
+		order = recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 8 + i && buffer[0] == (char)i && order;
+	port_net_lag_counts(&after);
+	check(order && recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == -1, "lag: then all five come whole and in order");
+	check(after.read - before.read == 5 && after.dropped == before.dropped && after.overtaken == before.overtaken, "lag: and are counted");
+
+	/* jitter: some overtake, none is lost */
+	port_test_setenv("PORT_ONLINE_LAG", "5,40");
+	XNetStartup(&parameters);
+	port_net_lag_counts(&before);
+	int seen = 0, behind = 0, last = -1;
+	unsigned int mask = 0;
+	for (int i = 0; i < 30; i++)
+	{
+		buffer[0] = (char)i;
+		sendto(b, buffer, 1, 0, (const sockaddr *)&to_a, 0x10);
+	}
+	for (int i = 0; i < 100 && seen < 30; i++)
+	{
+		port_test_sleep(2);
+		while (recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 1)
+		{
+			behind += buffer[0] < last;
+			last = buffer[0];
+			mask |= 1u << buffer[0];
+			seen++;
+		}
+	}
+	port_net_lag_counts(&after);
+	check(seen == 30 && mask == 0x3fffffff && after.dropped == before.dropped, "lag: with jitter every datagram comes, once");
+	check(behind > 0 && after.overtaken > before.overtaken, "lag: and some overtake earlier ones");
+
+	/* loss: about the part asked for; a closed socket keeps nothing */
+	port_test_setenv("PORT_ONLINE_LAG", "0,0,300");
+	XNetStartup(&parameters);
+	port_net_lag_counts(&before);
+	seen = 0;
+	for (int i = 0; i < 1000; i++)
+	{
+		sendto(b, buffer, 1, 0, (const sockaddr *)&to_a, 0x10);
+		while (recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 1)
+			seen++;
+	}
+	port_net_lag_counts(&after);
+	check(after.read - before.read == 1000 && seen == (int)(1000 - (after.dropped - before.dropped)) && seen > 600 && seen < 800,
+		"lag: 300 in a thousand are dropped, the rest come");
+	port_test_setenv("PORT_ONLINE_LAG", "20");
+	XNetStartup(&parameters);
+	sendto(b, buffer, 1, 0, (const sockaddr *)&to_a, 0x10);
+	recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL);
+	closesocket(a);
+	a = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	check(bind(a, (const sockaddr *)&to_a, 0x10) == 0 && !wait_readable(a, 60), "lag: what a closed socket had kept is gone");
+
+	/* a setting that does not read whole, and none */
+	static const char *const bad[4] = { "a", "20,", "20,10,2000", "1,2,3,4" };
+	bool plain = true;
+	for (int i = 0; i < 5; i++)
+	{
+		port_test_setenv("PORT_ONLINE_LAG", i < 4 ? bad[i] : NULL);
+		XNetStartup(&parameters);
+		port_net_lag_counts(&before);
+		sendto(b, buffer, 3, 0, (const sockaddr *)&to_a, 0x10);
+		plain = wait_readable(a, 2000) && recvfrom(a, buffer, sizeof(buffer), 0, NULL, NULL) == 3 && plain;
+		port_net_lag_counts(&after);
+		plain = after.read == before.read && plain;
+	}
+	check(plain, "lag: without the setting, or with one that does not read, the link is the host's own");
+	closesocket(a);
+	closesocket(b);
+}
+
+static void link_down(void)
+{
+	XNADDR address;
+	port_test_setenv("PORT_ONLINE_ADDRESS", "off");
+	XNetStartupParams parameters = test_parameters();
+	XNetStartup(&parameters);
+	check(XNetGetEthernetLinkStatus() == 0, "PORT_ONLINE_ADDRESS=off: the link is down (the game stays offline)");
+	memset(&address, 0xff, sizeof(address));
+	check(XNetGetTitleXnAddr(&address) == XNET_GET_XNADDR_NONE && all_zero(&address, sizeof(address)), "and there is no title address");
+	port_test_setenv("PORT_ONLINE_ADDRESS", NULL);
+	XNetStartup(&parameters);
+	bool up = (XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) != 0;
+	DWORD flags = XNetGetTitleXnAddr(&address);
+	check(up == (flags != XNET_GET_XNADDR_NONE), "from the host's interfaces: the link is up exactly when there is a title address");
+	printf("note: the host %s a running interface other than the loopback one\n", up ? "has" : "has no");
+}
+
+int __cdecl main(void)
+{
+	test_second second;
+	if (port_test_is_second(&second, sizeof(second)))
+	{
+		/* the client's process, on a host that starts the program again
+		   for it: the start-up the first process had done, then its part
+		   (the settings came with the environment) */
+		who = "(client) ";
+		startup();
+		client(&second.host, &second.kid, &second.key, second.base);
+	}
+	port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
+	port_test_setenv("PORT_ONLINE_PORT_BASE", "0");
+	startup();
+	accounts();
+	datagrams();
+	streams();
+	keys();
+	connections();
+	addresses();
+	qos();
+	peers();
+	broadcasts();
+	voice();
+	voice_sound();
+	lag();
+	link_down();
+	check(XOnlineCleanup() == S_OK && WSACleanup() == 0 && XNetCleanup() == 0, "the three clean-up calls (transport_shutdown 0x8d970)");
+	printf("%d of %d checks pass\n", checks - failures, checks);
+	return failures != 0;
+}
+
+#endif

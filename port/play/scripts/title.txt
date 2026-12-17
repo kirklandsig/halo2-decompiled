@@ -1,0 +1,5 @@
+# port/play/scripts/title.txt: a scripted gamepad (port/runtime's format)
+# for a short run: start-up to the title screen, one start press, and the
+# profile choice that follows it. Times are seconds after the game's input
+# start-up.
+8     press start-button 3    # title screen: start

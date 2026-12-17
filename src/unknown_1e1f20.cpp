@@ -1669,6 +1669,373 @@ void swarm_leader_detach(long actor_index);
 // `slot_index <= 3` 6 (`cmp si, 3; setg`); the counted flag declared ahead of the definition lookup 4 and the actor
 // pointer declared const 4 (same code). On main's body the slot pointer after the stop read 289 (990 B). Body
 // unchanged (59).
+// M3 lane 6 r312 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B, aligned 13; the listed 4 form rebuilt 4 at 980 B, aligned 6).
+// Question: do the counts block or the memory walk's per-entry release, written as routines with the plain
+// arguments they need, change the code? The counts block as a file-local `__forceinline` routine taking (actor index,
+// value), called under main's `&&` test 59; the memory walk's release as a file-local `__forceinline` routine taking
+// (actor index, entry index), called under the walk's type test 59; both together 59 (all 974 B, the same code as
+// main's body); on the 4 form, the counts routine under the false-then-set flag 4, the release routine 4 (980 B, the
+// same code). So neither routine boundary is a lever: both expand to the statements written here. Body unchanged (59).
+// M3 lane 8 r305 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, MATCH each run; control 59 at
+// 974/980 B). Tail forms: the group index (+0x7c) named for its test and call 59; the unit object index (+0x18) named
+// for its test and lookup 59; the walked prop index named per iteration 59 (all the same code); the closing release
+// reading the cached actor in place of a fresh lookup 276 (984 B); the memory entry's record index named for its two
+// stores 108 (958 B). Body unchanged (59).
+// M3 lane 6 r314 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B). Reading of the slot loop's head
+// (instruction order before and after scheduling): ours generates the address `lea` first and the type load reads
+// through it, so the offset in EDX dies at the `lea`, the handler takes EDX, and the handler load can then not move
+// above the `lea` (it overwrites the register the `lea` reads); retail's handler reuses ECX, which leaves the `lea` free
+// to fall after the test. On the 4 form: the stop pointer declared ahead of the loop 4; the handler as a const
+// pointer local with its stop tested and called 297 (996 B); the slot index declared ahead of the loop 4; the slot
+// pointer named first and the type read through it (0x1a80e0's spelling) 297 (996 B); the call written twice, the
+// slot in one arm and NULL in the other, 282 (964 B). A forced-ranking search over the head's scheduling decisions
+// ended on a link hang. Body unchanged (59).
+// M3 lane 2 r225 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH each run; control 59).
+// Reading: the counted-bit byte is stored into the dead actor-index home; the counts block is a separate routine
+// taking (actor index, value) that retail expands here. The listed 4 form rebuilt: 4 at 980 B (match-only forms, only the slot
+// loop's `lea` left). Ranking searches on it over the slot loop's 12 scheduling decisions and 12 register picks found
+// nothing below 4 (the `lea` order is a register dependency, not a priority). On the 4 form: the increment as
+// `slot_index++` 4; the loop written with the sibling functions' names 4; the slot loop as a `while` with the
+// increment at the end 4; `if (stop != NULL)` 4 (all four the same code). Body unchanged (59).
+// M3 lane 11 r238 (H2M_FAST with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and
+// 0x26be30, all MATCH each run; control 59 at 974/980 B). Listing as before: the slot loop's `lea` ahead of the handler
+// loads, the iterator compare's operand order, retail's stored definition bit (and the `+0x54` address row). Forms on
+// main's body: the counts record through the state type 0x295970 uses for the same global (`--counts->field06`,
+// `counts->indices[i]`, `counts->counts[i]`) 59 (same code); the slot loop's bound read once into a short before the
+// loop 298 (958 B); the slot loop as a do-while guarded by `actor->current >= 0` 274 (974 B); the iterator's actor
+// declared in the `while` condition 59 (same code); the counts loop as `for (long i = 0; i < 3; i++)` 58 (974 B).
+// Body unchanged (59).
+// M3 lane GC r59 (12 untried compiled fast trials + 2 repros with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0,
+// 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH throughout, 0 caveats; control 59 at 974/980 B, +0x40; 4-form 4 at
+// 980 B; handler-named H 297 at 996 B, fr=0x24; body unchanged): on H, a participant pointer local in the memory walk
+// 264 (980 B, fr=0x24) and a short participant index local 281 (980 B, fr=0x24); a unit-type local inside the unit-detach
+// block, combined `&&` unit test with fresh lookup, a 3-argument file-local prop-release helper taking `(NONE, NONE,
+// index)`, `other_index` inside `if (actor != other)`, direct `g_4e0300` header lookup in unit detach, combined inner-if
+// locals, `if (actor->current != NONE)` around a slot `do...while`, and a `stop` local inside `if (h->stop != NULL)` all
+// tie 297 (996 B, fr=0x24). On the 4-form, pointer-arithmetic table indexing ties 4 (980 B). On main's body, `(bool)`
+// shift bit test with `for (long i = 0; i < 3; i++)` 54 (976 B, under bar). Body unchanged (59).
+// M3 lane GC r62 (22 untried compiled fast trials + 2 repros across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980
+// B, +0x40; 4-form rebuilt 4 at 980 B; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on the 4-form
+// (5), byte-offset shift call arg, direct table lookup with byte-offset shift arg, raw type + stop offset lookup, a
+// file-local inline stop-callback getter called twice, and a file-local inline slot-argument selector all tie 4 (980 B,
+// `lea` still ahead of `test`). On handler-named H (17): initializing `byte *result = 0;` at declaration inside a
+// file-local inline copy of `data_iterator_next_inlined` (tested alone, with `__forceinline`, with `data_find_index`,
+// with `data_datum_index`, with a salt re-read, and with `index == NONE` first) flips the entire function back to
+// retail's `fr=0x20` layout and places `lea` after `test ecx, ecx` (`196`, 964/980 B, +0x19a, al=54, mk=42: all 111
+// prefix insns through `0x1e1b99` and all 138 suffix insns from `0x1e1bdf` through `ret 8` match retail byte-for-byte,
+// because `result = 0;` stops jump-threading of `data_next_absolute_index_inlined`'s `NONE` exits and adds a live
+// value in the weight-4 inner bit loop, dropping `actor` below `15` while spilling `g_50241c` inside the scan);
+// `participant` pointer local + `value ? true : false` 267 (980 B, fr=0x24); a file-local inline prop-walk next helper
+// 299 (996 B, fr=0x28); `stop`+`slot` locals inside `if (handler->stop)`, a 3-argument file-local prop-release helper
+// with folded unlink checks, inline actor-iterator init, inline unit detach with `s_object_position_view`,
+// `data_datum_index` without `result = 0;`, early-return iterator step (`!= NONE` or `== NONE` first), and dropping
+// the `data` local inside the iterator step all tie 297 (996 B, fr=0x24). Body unchanged (59).
+// M3 lane GB r127 (30 compiled untried fast trials + 2 repros across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at
+// 974/980 B, +0x40; 4-form rebuilt 4 at 980 B; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on the
+// 4-form (3 trials), file-local force-inline slot-stop helper taking the slots array and `slot_index = slot_index + 1`
+// both tie 4 (980 B, same code), while `unsigned short slot_index` scores 259 (964 B, fr=0x20, emits `movzx`/`sbb`).
+// On handler-named H (27 trials): `unsigned short slot_index` and `(unsigned short)slot_index < 4` alone each score
+// 100 (980/980 B, 283/283 insns, fr=0x24, masked 16/15: dropping `xor edx, edx` keeps `actor_index` in `EDI` and puts
+// `lea` after `test`, though emitting `sbb` and still spilling the walk pointer); `long` byte-offset memory walk 283
+// (964 B, fr=0x1c, folds walk pointer); file-local force-inline slot-argument helper taking a `long` index 293 (996 B,
+// 287/283 insns); flipped `!actor->unknown007` with `else if` 298 (996 B); two-call `for` on `prop_iterator` 405
+// (1078 B, fr=0x20); `s_data_datum_iterator` passed to `data_iterator_next_inlined` (directly or with `prop` copy,
+// alone or combined with `void *other` and `actor_query_object`), `short` byte-offset memory walk (`for` or `do-while`),
+// `(long)` memory-type cast, empty-`if`/`else` on `actor == other`, `prop_iterator` and `!handler->stop`, pointer-arith
+// and `(long)`-index handler lookup, `data`/`index`/`datum_index` init order, `void *other`, explicit `!= 0` on
+// `unknown00a`/`unknown007`/`unknown009`, existing `actor_query_object` in unit detach, one-call `for` and in-condition
+// `prop`/`other` declarations, `s_slot_memory_entry &` reference in memory body, and file-local force-inline prop-release
+// helper taking one or two pool pointers all tie 297 (996 B, fr=0x24). Body unchanged at 59.
+// M3 lane GD r68 (17 compiled untried fast trials + 2 repros across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at
+// 974/980 B, +0x40; 4-form rebuilt 4 at 980 B; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on
+// main, a 1-bit bitfield struct view with `TEST_FIELD_BIT` on bit 3 scores 54 (`976 B, 283/283 insns`, -5 under bar,
+// emits `shr`/`test` without the dead-slot byte store). On the 4-form, `s_slot_handler const &handler` with a `stop`
+// local ties 4 (`980 B`, same code). On handler-named H (15 trials): outer `node` assigned from `function_26be30`,
+// 3-use `prop_index` and 2-use `g_502418` pool locals in the prop walk, 2-use `owner_ref` pointer in the prop scan,
+// `unsigned short memory_index`, `s_slot *slots` for both slot accesses, `s_slot_handler const &handler`, combined
+// walk/scan locals with a `for` counts loop, peeled `function_1e46c0` actor walk, a file-local step using existing
+// `data_find_index` (without `result = 0`), `slot_index <= 3`, `(long)slot_index < 4`, and `memory_index <= 3` all
+// tie 297 (`996 B, fr=0x24`); dropping `owner` in the memory loop (`memory->type = NONE`) 304 (`998 B, fr=0x28`);
+// direct `data_next_absolute_index_inlined` scan loop 400 (`1060 B, fr=0x28`). Body unchanged at 59.
+// M3 lane GD r70 (16 compiled untried fast trials + 2 repros with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0,
+// 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980 B, +0x40; 4-form
+// rebuilt 4 at 980 B; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on the 4-form (3), a `handlers`
+// table pointer with direct `handlers[...]->stop` (no `stop` local), `g_46eeb8[...][0].stop` directly, and
+// `((long)slot_index << 6)` byte-offset type and call arg all tie 4 (`980 B, +0x40`, same code). On handler-named H
+// (13): `value != false` at `0x203ed0` 298 (`996 B, fr=0x24`); a file-local iterator step with `byte *result = 0;` and
+// no `result = 0;` in `else` flips back to retail's `fr=0x20` layout and places `lea` after `test ecx, ecx` (`196`,
+// `964/980 B, +0x19a`, matching all 111 prefix and 138 suffix insns while reloading `g_50241c` inside the scan);
+// file-local iterator steps using `bit_vector_test`, early-return `index < 0` or found index, `iterator->index` before
+// `result` with a `salt` local, `while`-loop bit scan, or a file-local iterator init helper, plus a typed prop-owner
+// struct, inlined `g_4f55d0->active` init, `object_get` typed `unit->type == 0`, `s_slot_header` cast, and `for`-loop
+// prop scan all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane GC r69 (14 compiled untried single-file fast trials with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0,
+// 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 all MATCH every run, 0 caveats; control 59 at 974/980 B, +0x40; body
+// unchanged): on the 4-form, mismatched `((short *)((byte *)actor + 0x90))[slot_index * 32]` slot-type addressing
+// ties 4 (`980 B, +0x40`, same code), while an indirect handler-table pointer `s_slot_handler **entry` flips to 296
+// (`996 B, fr=0x24`). On handler-named H (12 trials): combining a participant pointer local in the memory walk with
+// `prop_node_get` inside the view-release `if` scores 263 (`980 B, fr=0x24`, keeping `actor_index` in `EDI` across
+// the slot loop); declaring `bool counted = false` at function top, existing `element_502424_get` in the memory walk,
+// a `short` `do...while` memory walk, naming the squad/firing/unit locals, a typed counts struct, early `continue`
+// guards in the slot, memory, prop-scan, or all four loops, a file-local forced-inline counts-release helper, and
+// existing `s_clump_node` in the prop walk all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane 8 r315 (fast screen with 0xf0fd0 and 0x1fb360, MATCH each run; control 59; the listed 4 form rebuilt, 4 at 980 B;
+// the handler-named form rebuilt, 297 at 996 B). On the handler-named form: the actor iterator's result declared in the
+// `while` condition 297; the memory walk's type test as `if (... == NONE) continue;` 297; the prop-walk and actor
+// iterators declared at the top beside the actor 297; the prop scan's owner test with the actor index first 297. On the
+// 4 form: that owner test 5. None moves the actor below the memory walk's stepped pointer. Body unchanged (59).
+// M3 lane GB r136 (26 untried compiled fast trials + 3 controls across 2 batches with 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 checked every run, 0 caveats; control 59 at 974/980 B,
+// +0x40; 4-form rebuilt 4 at 980/980 B, +0x40; handler-named H rebuilt 297 at 996/980 B, fr=0x24; body unchanged): on
+// the 4-form (6 trials), reassociated byte-offset slot call arg or type load, `!(slot_index > actor->current)`, `slots`
+// local inside `if (stop)`, and shifted byte-offset arg local inside `if (stop)` all tie 4 (980 B, +0x40, same code);
+// `slots` local before the slot loop used only for the call arg flips to 264 (980 B, fr=0x24, +0x2). On handler-named
+// H (20 trials): ignoring `data_iterator_next_inlined`'s return pointer and re-deriving `prop` via `g_50241c->data +
+// (prop_iterator.index & 0xffff) * 0xc4` (180 at 1006 B, +0x19a, mk=25), via `g_50241c->data +
+// prop_iterator.data->size * prop_iterator.index` (166 at 998 B, +0x19a, mk=19), or via `datum_get_absolute_inlined`
+// (322 at 1022 B, +0x30) each flip the entire function back to retail's `fr=0x20` layout (180 and 166 matching all 111
+// prefix insns including slot `lea` after `test ecx, ecx`, and all 138 suffix insns verbatim, while adding scan-loop
+// address arithmetic); `g_50241c->data + g_50241c->size * prop_iterator.index` (in `prop`, directly at both uses, or in
+// the clear only) 319 each (1012 B, fr=0x24); copying `g_470fa0` into a local 299 (996 B, fr=0x24); `4 > slot_index`,
+// `!(slot_index >= 4)`, `(slot_index - 4) < 0`, shifted byte-offset slot arg or type load, `!(slot_index >
+// actor->current)`, `!(memory_index >= 4)`, a file-local inline iterator step taking a reference parameter, a local bool
+// for `actor->unknown00a[0]` or `function_x66da2b`'s second argument, `prop_iterator.data->data +
+// prop_iterator.data->size * prop_iterator.index`, `slots` local inside `if (handler->stop)`, and raw offset memory
+// clear all tie 297 (996 B, fr=0x24). Body unchanged at 59.
+// M3 lane GC r74 (18 untried compiled fast trials + 2 controls with all 9 matched peers 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats; control 59 at 974/980 B,
+// +0x40; 4-form rebuilt 4 at 980 B, fr=0x20; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on the
+// 4-form (6 trials), `s_slot (&slots)[4]` array reference and `if ((stop = ...) != NULL)` assignment tie 4 (`980 B,
+// fr=0x20, +0x40`); testing `g_46eeb8[actor->slots[slot_index].type]->stop` then naming `handler` inside `if` 22
+// (`980 B, fr=0x20, +0x31`, `call dword ptr [ecx+0x1c]`, `lea` still ahead of `test`); `t_slot_proc const *` and
+// `t_slot_proc const &` to the `stop` field flip to 299 (`996 B, fr=0x24`, materializing `add eax, 0x1c`); naming
+// `short type` then `handler` inside `if` 300 (`996 B, fr=0x24`). On handler-named H (12 trials): testing
+// `handler->stop` while calling `g_46eeb8[actor->slots[slot_index].type]->stop(...)` snaps back to the 4-form (`4` at
+// `980 B, fr=0x20, +0x40`, proving the second slot-type read makes CSE hoist the slot `lea` before the handler loads);
+// combining `clump_index`, `unit_index`, `other_index` and `view_index` 295 (`996 B, fr=0x24`); `t_slot_proc const *`
+// to `handler->stop` 299 (`996 B, fr=0x24`); combining all five actor-field locals (`unknown00a`, `unknown07c`,
+// `+0x3f4`, `+0x1c`, `unknown018`), `short type` with direct table lookup plus `clump_index`/`unit_index`,
+// `if ((handler = ...)->stop)`, a file-local inline `s_data_datum_iterator` step using
+// `data_next_absolute_index_inlined` (with or without a `prop` local), a typed 12-byte participant array inside the
+// `0xbc`-byte joint entry, `s_slot (&slots)[4]` with `s_actor_view &owner`, `long const &` to `prop_walk.index` with
+// `clump_index`/`unit_index`, and copying `value` into a bool local for both uses all tie 297 (`996 B, fr=0x24`). Body
+// unchanged at 59.
+// M3 lane GA r138 (36 untried compiled fast trials + 2 repros across 3 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats;
+// control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980 B, fr=0x20; handler-named H rebuilt 297 at 996 B, fr=0x24;
+// body unchanged): on H, initializing `prop_iterator.index = NONE` right ahead of `prop_walk` (alone, with
+// `s_data_datum_iterator` + `data_datum_iterator_next_inlined`, or with `prop_iterator.data = g_50241c` ahead of
+// `actor->first_prop_index = NONE`) flips the entire function back to retail's `fr=0x20` layout and places `lea` after
+// `test ecx, ecx`, scoring 137 each (`990/980 B, +0x142, 284/284 insns, al=9, mk=9`: all 84 prefix insns and every
+// insn outside `prop_iterator.index`'s stack spill match retail verbatim); initializing `prop_iterator.data = g_50241c`
+// alone before `prop_walk` flips to 204 (`980/980 B, +0x131, fr=0x20, al=23, mk=12`), and both together to 223 (`996 B,
+// +0x132, fr=0x20, al=20, mk=12`), while moving `prop_iterator.index = NONE` earlier ahead of `unknown07c`,
+// `unknown00a`, or at function top keeps `prop_iterator.index` live across `actor`-using blocks and reverts to
+// `fr=0x24` (`309`/`309`/`321`). Direct `data_next_absolute_index_inlined` with two index locals and no null check
+// scores 298 (`996 B, fr=0x24`); `do...while (--remaining)` memory countdown 296 (`996 B, fr=0x24`); initializing
+// `prop_iterator` or `s_data_datum_iterator` right ahead of `actor->first_prop_index = NONE`, declaring `prop_iterator`
+// or all three iterators (either order) at top, `bool counted = false` ahead of `prop_walk`/`prop_iterator`/actor
+// iterator, combined live-unused inner-block locals across all seven blocks, existing `props.h` types (`s_prop_datum`/
+// `prop_ref_get`, `s_type_76cf92`, `element_502424_get`), `s_slot_target_list` owner/memory references, `handlers`
+// ahead of `actor`, inline `function_x66da2b` pointer, `unit_index` + `actor_query_object` + `actor->unknown01c`,
+// bitfield `counted` local, `iterator` declared ahead of `prop_iterator`, `for`-init `function_26be00` or
+// `function_x66da2b`, `actor_pool` local for the memory walk, `for (;;)` slot loop with `break`, `while (true)` actor
+// scan, and four file-local inline iterator-step diagnostics (separate loop index, reversed `datum_index`/`index`
+// stores, `bitmap`/`high_water_index` locals, or early return) all stay 297 (`996 B, fr=0x24`). On main, a bitfield
+// struct with `bool counted` inside `if (definition)` scores 54 (`976 B`, -5 under bar, no byte store). Body unchanged
+// at 59.
+// M3 lane GA r140 (23 untried compiled fast trials + 2 repros across 2 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run; control 59 at
+// 974/980 B, +0x40; 4-form rebuilt 4 at 980 B, +0x40; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged):
+// on the 4-form (4 trials), `0x1e22d0`/`0x1e23c0`'s sibling `s_slot *slot` local with `&actor->slots[slot_index]` in
+// the call, `for` slot loop with body increment, `for` counts loop, and `s_slot_owner_entry` type cast all tie 4
+// (`980 B, +0x40`, same code). On handler-named H (19 trials): replacing `function_26be00`/`function_26be30` with a
+// direct `prop_index`/`next_prop` walk (`while` / `for` 289 at `996 B, al=29, mk=21`; with `view_index` local 269 at
+// `980 B, al=32`; from cached `actor->first_prop_index` 270 at `980 B`) drops `actor` below `walk_ptr`, placing `lea`
+// after `test ecx, ecx` and matching the entire prologue, slot loop, memory walk, and `0x203fb0`/`0x2694d0` blocks
+// verbatim while spilling `actor` across the manual walk (`fr=0x24`); `prop_index` + `view_index` without `node`
+// scores 295 (`996 B`); `if (actor->unknown007 && ...)` with `else if (!actor->unknown007)` 299; `(1 << unit[0xaa]) &
+// 1` 300 (`998 B`); outer `ref_pool = g_502418` ahead of `prop_walk` 316 (`1012 B`); sibling `s_slot *slot` local,
+// NULL-first slot select, `actor->slots + slot_index`, body-increment `for` on slot and memory loops, Yoda `(short)NONE
+// !=`, outer `node` local, braced `prop_iterator` aggregate init, `char_index` read ahead of `ai_object_get`,
+// `s_slot_owner_entry`/`s_joint_invitation` in the memory walk, and a bitfield struct view for `counted` all tie 297
+// (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane GA r142 (19 untried compiled fast trials + 3 repros/overlaps with all 9 matched peers 0xf0fd0, 0x1fb360,
+// 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats; control 59 at
+// 974/980 B, +0x40; 4-form rebuilt 4 at 980 B, +0x40; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged):
+// on handler-named H, dropping `node` to call `prop_node_get(prop_walk.index)->view_index` directly at both uses
+// (alone or with `views = g_502414` inside `if`) scores 295 (`996 B, fr=0x24`); `while (remaining-- > 0)` memory
+// countdown with separate `memory_index` 296 (`996 B, fr=0x24`); file-local plain-`inline` iterator step with inner
+// bit-mask or word-shift locals (alone or combined with memory/prop/unit locals) outlines at 304 (`932 B, fr=0x24`);
+// `short memory_type`, `memory_index != 4`, stepped `mem` pointer in the memory walk (comma or body step),
+// `ref_idx`/`refs`/`ref_data` and `abs_idx`/`byte_off` prop-walk locals, file-local inline iterator step naming
+// `next_idx`/`stride`/`base`, `prop_pool = g_50241c`, `owner_idx` in prop scan, `objs = g_4e0300` in unit detach, late
+// `actor` alias `a`, `aidx` local, and `actors = g_4f55f0` in release all tie 297 (`996 B, fr=0x24`). Body unchanged
+// at 59.
+// M3 lane GD r86 (14 untried compiled fast trials + 2 repros with all 9 matched peers 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats; control 59 at 974/980 B,
+// +0x40; 4-form rebuilt 4 at 980/980 B, +0x40, fr=0x20; handler-named H rebuilt 297 at 996/980 B, +0x2, fr=0x24; body
+// unchanged): on handler-named H, dropping one `actor` reference via `actor_get(actor_index)` on `unknown00a[0]`
+// (`219`, `980/980 B, +0xfe, fr=0x20, ins=284/283, al=11`), `unknown07c` (`210`, `980/980 B, +0x11b, fr=0x20,
+// ins=285/283, al=10`), or `first_prop_index` (`173`, `980/980 B, +0x19a, fr=0x20, ins=284/283, al=7`, matching all
+// 111 prefix insns including slot-loop `lea` after `test ecx, ecx` verbatim) each lowers `actor` below the memory-walk
+// pointer and recovers retail's `fr=0x20` layout (though retail reads all three through `ebp`); `long participant` in
+// the memory walk `281` (`980/980 B, fr=0x24`); pointer-bounded `m != actor->memory + 4` memory walk `273` (`996/980 B,
+// fr=0x1c`); `mem_pool` before the memory loop, `while` memory loop, `slot_arg` inside `if (handler->stop)`, raw
+// byte-offset call arg, `s_actor_view &owner`, `for (short i = 0; i < 3; ++i)` counts loop, and `char_index` ahead of
+// `function_1e4990` all tie `297` (`996/980 B, fr=0x24`). On the 4-form, loop-local `table = g_46eeb8` and `long type`
+// both tie `4` (`980/980 B, +0x40, fr=0x20`). Body unchanged at 59.
+// M3 lane GD r89 (18 untried compiled fast trials + 2 repros across 2 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats;
+// control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980 B, fr=0x20; handler-named H rebuilt 297 at 996 B, fr=0x24;
+// body unchanged): on the 4-form (5 trials), direct table lookup without a `stop` local plus a ternary slot-arg local
+// inside `if` and `stop` local plus the ternary slot-arg local inside `if (stop)` both tie 4 (`980 B, fr=0x20`);
+// guarded `do...while` slot loop 269 (`980 B, fr=0x20, +0x23`); a file-local inline stop-dispatch helper taking
+// `s_slot_handler *` and an inline stop-dispatch member method on a derived `s_slot_handler` view both snap to H-form's
+// 297 (`996 B, fr=0x24`). On handler-named H (13 trials): existing `data_datum_iterator_next_inlined` (using
+// `prop_iterator.datum` directly or through a `prop` local), `data_iterator_next_inlined` with `prop_iterator.data =
+// g_50241c` inside the `while` condition, a file-local two-argument pool-iterator step in 0x1fb760's shape taking
+// `g_50241c` or `prop_iterator.data`, an indexed `s_slot_memory_entry *` in the memory loop (with `!= NONE` or early
+// `continue`), `actor != iterator.actor` without `other`, reading `g_502424->data` ahead of `actor_get` in the memory
+// loop, typed `s_clump_prop`/`s_ai_object` pointers, and inlining 0x1e1250's body all tie 297 (`996 B, fr=0x24`);
+// existing `data_datum_iterator_next_called` 324 (`916 B, fr=0x24`); catching `function_26be30`'s return with direct
+// `prop_node_get` at both uses 295 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane GD r91 (28 untried compiled fast trials + 1 H repro across 2 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats;
+// control 59 at 974/980 B, +0x40; handler-named H rebuilt 297 at 996 B, fr=0x24; body unchanged): on main, existing
+// `bit_vector_test` on definition bit 3 scores 54 (`976 B, al=112, mk=41`, -5 under keep bar), and existing
+// `s_object_position_view` for `unit->type == 0` ties 59. On handler-named H (26 trials): wrapping the slot loop in
+// `if (actor->current >= 0)` (`272`, `980 B, +0x23, fr=0x20`; diagnostic guarded `do...while` `270`, `980 B`) or using
+// `(word)actor_index` in a file-local actor lookup (`230`, `980 B, +0x14, fr=0x20`) stops `offset` from stealing `EBX`
+// and shrink-wrapping `EDI` past the slot loop, matching all 265 instructions from the slot loop body (`test ecx, ecx;
+// lea eax, [edx+ebp+0x90]; je`) through the epilogue verbatim including unmodified `data_iterator_next_inlined`;
+// `handler` + `stop` local snaps back to the 4-form (`4` at `980 B, +0x40, fr=0x20`); a file-local iterator step
+// reading `iterator->data` directly without a `data` local ties 297 (`fr=0x24`, with early return 297, with
+// `s_data_datum_iterator` 298), while initializing `byte *result = 0;` at its top hits 196 (`964 B, +0x19a, fr=0x20`);
+// dropping the `memory` pointer local 281 (`964 B, fr=0x20`); `long do...while` memory loop 236 (`964 B, fr=0x1c`);
+// `long slot_index` 294 (`964 B, fr=0x20`); `if/else` stop call 282 (`964 B, fr=0x20`); `if (actor->current != NONE)`
+// 322 (`1012 B`); `slot_index < actor->current + 1` 295; `actor->current >= slot_index` and swapped `!actor->unknown007`
+// 298 each; file-local `static inline` memory release, `for`-init `prop_iterator`, scoped iterator blocks, `while` slot
+// loop, `slot_index++`, `slot_index` declared before `for`, `slot_index >= 4 ? NULL : ...`, direct `g_5047f4`,
+// `bit_vector_test`, and `s_object_position_view` all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane 2 r232 (fast screen with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, MATCH each run; control 59;
+// the 4 form rebuilt 4 at 980 B). On the 4 form the actor totals 14 (+184 where referenced, -170 live and unused over
+// 31 blocks; the -1 blocks are the 0x203fb0 call, the prop walk's entry, the prop scan's entry and the actor scan's
+// exit) against the memory walk pointer's 15. Forms on the 4 form: the prop scan's iterator index set before its data
+// 4 (same code); `first_prop_index = NONE` stored after the prop scan, ahead of the actor scan, 191 (964 B); the actor
+// scan as `if (actor == other) continue;` 4 (same code); the leader index at +0x7c named for its test and the
+// 0x2694d0 call 4 (same code); the node's view index read through `prop_node_get` at both uses 295 (996 B). Body
+// unchanged at 59.
+// M3 lane GC r92 (14 untried compiled single-file fast trials + 2 repros with all 9 matched peers 0xf0fd0, 0x1fb360,
+// 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats on 0x1e1a00;
+// control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980/980 B, +0x40, fr=0x20; handler-named H rebuilt 297 at
+// 996/980 B, +0x2, fr=0x24; body unchanged): on handler-named H (12 trials), mixing `memory` and `owner->memory`
+// across `unknown4` and the participant index folds the stepped walk pointer into `[edx+ebp+0x194]` at 281/278
+// (`964 B, +0x3, fr=0x20`); guarded `while` slot loop under `if (actor->current >= 0)` hits 272 (`980/980 B, +0x23,
+// fr=0x20, mk=11`, matching all instructions after the slot head); nested `bool counted` inside `if (definition != NULL)`
+// 292 (`992 B, fr=0x24`); a typed actor/unit view struct, file-local `__forceinline` prop-release and prop-walk helpers
+// taking `(node, prop_index)` or `(actor_index, &prop_walk)`, `s_actor_view &actor` reference for the whole body,
+// nesting `function_1e1250` under `actor->unknown018 != NONE`, a scoped `while` memory loop, guarding the whole actor
+// scan under `g_4f55d0->active`, and inlining `prop_walk.next = actor_get(actor_index)->first_prop_index` all tie 297
+// (`996 B, fr=0x24`). On the 4-form, an outer `g_46eeb8` table pointer ahead of the slot loop ties 4 (`980 B, +0x40`).
+// On main, a typed actor/unit view + bitfield `TEST_FIELD_BIT` + `for` counts loop scores 54 (`976 B`, -5 under keep
+// bar). Body unchanged at 59.
+// With actor first in the comparison and a stored definition bit, releasing the node in the loop step
+// scores 4 (held as a patch, NOT kept: comparison order and flag, slot address still early). With the
+// handler named, the step after an optional view release or a continue scores 297 each. Starting the slot
+// or memory index at NONE 297 each. Taking the next ordinal at entry 239, consuming it in the type read
+// 257 (both pointers step too early), byte extent 264, postincrement against the last ordinal 271,
+// occupancy predicate 297. Clearing the head from the exhausted iterator or with the scan index 297 each,
+// actor_prop_view_get for both prop fields 275. Unit handle before the kind test 22 at 980 bytes (held as
+// a patch, NOT kept: early read, flag and comparison order), link before kind or character before unit 297.
+// Searching for owned props through the record or datum iterator 271 each, filtering out self in the actor
+// search 308. Selecting the link by kind 115 (extra load at +0x25c), sharing the link test 172, separating
+// unit cleanup 297, naming both unit inputs 297, character after lookup 297. Selecting link presence,
+// the applicable unit or both status and unit 310/80/310. Common presence guard 296, selecting
+// the link field 297, selecting the unit in the other arm before a separate update 297. The 80 compares
+// the field directly but moves the branch to the tail. Unit first in the conditional 80, guarded unit read
+// 80, leader only 297, selecting the unit before grouped cleanup 297, separate links 115.
+// M3 lane GD r95 (23 untried compiled single-file fast trials + 2 controls across 2 batches with all 9 matched peers
+// 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats
+// on 0x1e1a00; control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980/980 B, +0x40, fr=0x20; handler-named H rebuilt
+// 297 at 996/980 B, +0x2, fr=0x24; body unchanged): on handler-named H, a file-local inline prop-release helper with an
+// extra `prop_index != NONE` guard drops `actor` below `walk_ptr` and recovers retail's exact `0x20` frame and every
+// instruction verbatim except the two guard instructions (`189` at `980/980 B, +0x146`); a `while`-condition bit search
+// followed by an explicit `index < high_water_index` check in the prop iterator also flips the allocation back to
+// retail's `0x20` frame (`178` at `958/980 B, +0x1b2`, matching head, slot loop `lea` after `test`, memory walk and prop
+// walk verbatim, with the prop-found block left inline); `signed char` `slot_index` scores 301 on H (`996 B, fr=0x24`)
+// and 279 on the 4-form (`980 B, +0x3, fr=0x20`). Tying 297 on H (`996 B, fr=0x24`): `do/while` bit search with cached
+// `high_water`/`bitmap` (with or without early `return 0` or inline counted-bit helper), `for`-loop `high_water` local,
+// existing `data_find_index` (`data_array.h`), cached bitmap word local, shared pool-iterator init helper, `signed char`
+// and `byte` `memory_index`, `thiscall` member methods for the slot loop, memory walk and handler lookup, `for`-loop
+// prop/actor walks, inline prop-clear/actor-notify body helpers, a file-local inline three-argument prop-release helper
+// called with `(NONE, NONE, prop_walk.index)`, `memory[memory_index].type > NONE`, a file-local inline counts-decrement
+// helper, and all three inline helpers combined. On the 4-form, reading `g_46eeb8[type] + 0x1c` through a table pointer
+// local ties 4 (`980 B, +0x40`). Body unchanged at 59.
+// M3 lane GB r162 (19 untried compiled fast trials + 2 repros across 2 batches with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats on
+// 0x1e1a00; control 59 at 974/980 B, +0x40; 4-form rebuilt 4 at 980/980 B, +0x40, fr=0x20; handler-named H rebuilt 297
+// at 996/980 B, +0x2, fr=0x24; body unchanged): on main, a bit-testing member method on the definition flags and a
+// nested `if (definition)` with a bool-converted shift test each score 54 (`976 B`, -5 under bar, no dead-slot byte
+// store). On the 4-form, a pointer-to-member for `s_slot_handler::stop` ties 4 (`980 B, +0x40`). On handler-named H
+// (16 trials): `4 - memory_index > 0` stops strength reduction and drops `fr=0x20` (`277`, `980/980 B, +0x3`, still
+// keeping `actor_offset` in `EBX`); `for (short memory_index = -4; memory_index < 0; memory_index++)` indexing `+ 4`
+// scores 296 (`996 B, fr=0x24`); a function-wide `g_4f55f0` pool local 302 (`995 B, fr=0x28`); an entry `actor_slot`
+// masked local 341 (`1028 B, fr=0x28`); and a `{ prop; s_record_pool_iterator }` struct (assigning `prop` in the
+// `while` or re-indexing from the iterator), a shared pool-iterator initializer helper for both scans, `thiscall`
+// iterator wrapper structs for the prop walk and both pool scans, combined call-block locals inside `if
+// (handler->stop)`, an `actor_offset` local (0x1dfb90 idiom), a pointer-to-member for `handler->stop`, existing
+// `s_slot_target_list` in the memory walk, an unsigned `0xffffu` entry mask, a raw byte actor view for the tail
+// offsets, and a raw byte-cast memory array all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane 15 r232 (fast screens with 0xf0fd0, 0x1fb360, 0x1e22d0, 0x1e2150 and 0x1e23c0, all MATCH; control 59 at
+// 974/980 B): on main's body, the definition looked up from the cached actor's +0x54 in place of a fresh lookup 89
+// (962 B); the closing view block on the cached actor 276 (984 B); the definition bit tested as `& 8` 59 (same code); a
+// `long` memory index 486 (1166 B: the walk is no longer strength-reduced); a `long` slot index 297 (958 B). The match
+// still needs the held parts listed above. Body unchanged.
+// andrewnakas lanes HL and HM (reduced image; forced builds with the setter gate opened at the previous function).
+// The held 4-form (`actor != other` plus the false-then-set `bool counted` flag, still match-only under the
+// coordinator's ruling) gets +0x316's base/index order right only through its symbol load: the index temp is a
+// value-table temp, and those take a fresh 32-symbol block above the peak symbol count, so the 4-form's block 0x200
+// (main 0x1e0, 15 symbols short) ranks it under the pool deref; blocks 0x220-0x280 give 8 (the walk's four
+// base/index orders at +0xaa..+0xe3 flip). Its last 4 does not depend on the block: the back end hands scratch temps
+// to eax, ecx, edx in turn (one cursor per function, a busy register is skipped); the type load finds eax taken by
+// the slot-address lea and takes ecx, so the handler load starts at edx and gets it, and the lea must then precede
+// `mov edx`. Setting the cursor to ecx at the handler pick alone gives a byte MATCH. Retail needs one more scratch
+// value between the type and handler loads, or a preference pick there. Same code (4): pointer-arithmetic or
+// `(long)` table index, `[0].stop`, `4 > slot_index`, `(*stop)(..)`, `if (!stop) continue;`, a byte-offset stop
+// read, `(*(actor-> slots + i)).type`, type as short/long/int local, handler local, both, const handler; a
+// `t_slot_proc const &stop` 299, the slot pointer named before the stop read 297; h2m legalise with the cursor
+// decision as target (154 mutations) none below 4. Named one-use locals and casts never add a cursor step (copies
+// are propagated before registers are picked). Body unchanged.
+// M3 lane 15 r235 (H2M_FAST with 0x1e22d0, 0x1e2150, 0x1e23c0, 0xf0fd0 and 0x1fb360, all MATCH each run; control 59 at
+// 974/980 B, +0x40). The block under the definition test (live count down, lost count and time when `value` is set,
+// the three entry slots cleared) moved into a new file-local static inline helper taking the actor index and the
+// flag: on main 59 (974 B, same rows); on the listed 4 form 4 (980 B, the slot loop's `lea` still ahead of the handler
+// loads); on the 4 form with the handler named and its stop tested and called through it 297 (996 B, +0x2), also with
+// the helper __forceinline 297; the 4 form with the helper __forceinline 4. The handler-named 4 form without the
+// helper re-measured 297. The helper is expanded in every case and changes no row. Body unchanged.
+// M3 lane 16 r280 (fast and plain with 0x1e1a00's file and its callers, all MATCH; control 59 at 974/980 B, +0x40):
+// the three-entry clear loop as a plain `for` in place of `do ... while (++i < 3)` 58 (a loop-shape change, match-only, so not kept; on the listed 4 form
+// still 4). The memory walk's release through the named entry pointer (`memory->type = NONE`) 294 (990 B), on the
+// 4 form 304. With the for loop at 58: `actor != other` 57 (a compare order, match-only); the definition bit in a named bool 58; the
+// unit byte tested as `!*(byte *)(unit + 0xaa)` 58; the slot loop's handler in a const pointer local 58 (on the 4
+// form 4). The 4 form still has only the slot loop's `lea` ahead of the handler loads.
+// M3 lane GA r171 (10 untried compiled single-file fast trials + 4-form repro with all 9 matched peers 0xf0fd0,
+// 0x1fb360, 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats on
+// 0x1e1a00; control 59 at 974/980 B, +0x40, fr=0x20, al=82, mk=5; 4-form repro 4 at 980/980 B, +0x40, al=76, mk=1;
+// body unchanged): on the 4-form, direct entry pool lookup without `actor_get`, post-increment `slot_index++`, a
+// `while` slot loop, mismatched base-plus-0x90 slot call-arg addressing, raw byte-offset slot type load, and direct
+// table lookup without `stop` plus base-plus-0x90 arg addressing all tie 4 (`980/980 B, +0x40`, same `lea` ahead of
+// handler loads); `if`/`else` split `stop` call 282 (`964 B, +0x31, fr=0x20`, still hoists `lea` ahead of handler);
+// fresh `actor_get(actor_index)` in the slot call arg 273 (`980 B, +0x3, fr=0x20`, avoids early `lea` yet still picks
+// `edx` for the handler load). On main, a file-local inline bit-3 predicate on `definition` and existing
+// `bit_vector_test` paired with a `for` counts-clear loop each score 54 (`976 B, fr=0x20, al=79, mk=3`, -5 under keep
+// bar, dropping retail's dead-slot byte store). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

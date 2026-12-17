@@ -1529,7 +1529,7 @@ bool function_299460(long arg_0, s_298c46 *arg_1, s_298c30 const *arg_2,
 }
 union vector2f;
 real function_11cc90(vector2f const *a, vector2f const *b);
-extern point2f *g_468778;
+extern vector2f *g_468778;
 real function_30bf0(vector3f *arg_0);
 real normalize2d(point2f *arg_0);
 point3f *function_b9dd0(long arg_0, point3f *arg_1);
@@ -1578,7 +1578,7 @@ void function_29a190(long arg_0, long arg_1, vector3f const *arg_2, vector3f *ar
 	bool *local_turning = (bool *)(local_0 + 0x6d1);
 	*local_turning = false;
 	function_29a20e(&local_5);
-	point2f const *axis = g_468778;
+	point2f const *axis = (point2f const *)g_468778;
 	real local_6 = function_11cc90((vector2f const *)axis, (vector2f const *)&local_5);
 	if (!*(bool *)(local_0 + 0x5d0) || *(bool *)(local_0 + 0x5d2) || !local_2)
 	{

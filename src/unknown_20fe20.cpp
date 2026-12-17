@@ -719,7 +719,7 @@ extern short const g_440bb8[6][3] =
 };
 
 // @retail 0x210d10
-point3f *function_210d10(short a, byte b, real *in, point3f *out)
+inline point3f *function_210d10(short a, byte b, real *in, point3f *out)
 {
 	long index = a * 2 + b;
 	real z = in[g_440b94[index][2]];

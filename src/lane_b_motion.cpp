@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+#define MOTION_STEP_LOCAL_MASK
 #include "motion_31ad80.h"
 #include <string.h>
 inline void lane_b_clear_w(__m128 &value)

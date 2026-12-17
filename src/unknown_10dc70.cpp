@@ -5,6 +5,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "unknown_0259d0.h"
+#include "unknown_1dacb0.h"
 #include <math.h>
 #include <string.h>
 
@@ -485,35 +486,21 @@ bool function_10edd0(long object_index)
 	return result;
 }
 
-struct s_bit_layout
-{
-	signed char b0;
-	byte unknown01[5];
-	short w6;
-	byte unknown08[4];
-	long d0c;
-};
-
-struct s_bit_owner
-{
-	byte *data;
-	s_bit_layout *layout;
-	byte bit_count;
-};
-
+/* members of the animation data record: their one caller, 0x111650, forms the
+   record's address afresh for each of the two calls */
 // @retail 0x10ee70
-byte *function_10ee70(s_bit_owner *owner)
+byte *s_animation_data::function_10ee70()
 {
-	s_bit_layout *layout = owner->layout;
-	return owner->data + (((owner->bit_count + 0x1F) >> 3) & ~3) + layout->w6 + layout->d0c + layout->b0;
+	s_animation_data_sizes *layout = sizes;
+	return data + (((node_count + 0x1F) >> 3) & ~3) + layout->static_data_size + layout->animated_data_size + layout->static_node_flags_size;
 }
 
 // @retail 0x10eea0
-bool function_10eea0(s_bit_owner *owner, short bit)
+bool s_animation_data::function_10eea0(short bit)
 {
-	s_bit_layout *layout = owner->layout;
-	long offset = (((owner->bit_count + 0x1F) >> 3) & ~3) + (bit >> 5) * 4 + layout->w6 + layout->d0c + layout->b0;
-	return (*(dword *)(owner->data + offset) & (1 << (bit & 0x1F))) != 0;
+	s_animation_data_sizes *layout = sizes;
+	long offset = (((node_count + 0x1F) >> 3) & ~3) + (bit >> 5) * 4 + layout->static_data_size + layout->animated_data_size + layout->static_node_flags_size;
+	return (*(dword *)(data + offset) & (1 << (bit & 0x1F))) != 0;
 }
 
 struct s_trigger_state

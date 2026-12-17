@@ -1,0 +1,5931 @@
+/* port/graphics/graphics_pixel.c: the pixel stage of the software
+   rasteriser (no game name of its own): the textures set on the four
+   stages read at a pixel's texture coordinates, the game's pixel program
+   (the register combiners its D3DDevice_SetPixelShaderProgram words
+   describe), the alpha test, the depth test's state and compare (the
+   rasteriser weighs the depth, graphics_raster.c) and the blend with the
+   target's pixel. The
+   headless device draws every pixel through here when the draw needs it;
+   the drawing backend hands such draws to this path as well, until it has
+   its own (graphics_target.c).
+
+   What the game's code shows:
+   - The loading text (function_1f070 through function_35b90) sets its font
+     on stage 0: the 256 x 256 bitmap function_1eff0 makes (bitmap format 9,
+     flags 0x810: linear), which g_450768 makes device format 0x1d, 16 bits
+     a pixel (g_453550). function_1f5c0 writes each glyph into it through
+     the lock, row after row at the pitch the lock gives, with a border of
+     0x0fff words around it: a transparent white, so the top four bits are
+     the alpha and the other three groups of four the colour.
+   - A linear texture's coordinates are in texels and a swizzled one's in
+     fractions of its size: function_35b90 scales the vertex program's
+     texture coordinates by 1 when the bitmap's flags have 0x10 (linear)
+     and by one over the width and height when not (function_1f070's
+     material +0x40 and +0x44; the program's register 85).
+   - A swizzled texture's texels are in the order function_358d0 gives: the
+     column's bits on the even bits of the offset, the row's on the odd
+     ones, as far as the shorter side's bits go, then the longer side's
+     remaining bits above them.
+   - The stage states the game sets (function_35b90): the address modes
+     1 (wrap) or 3 (clamp), the filters 1 (point) or 2 (linear).
+   - The pixel program: function_35b90's words for the text (two stages:
+     the texture times a constant, then times the vertex colour; the final
+     combiner takes the result), with its constants packed by
+     pack_color4f (alpha in the top byte, then red, green, blue).
+     PSTextureModes holds 5 bits a stage (function_35b90 builds it), 1 for
+     a stage that reads a 2D texture.
+   - Blending: function_142f0's tables give the source factor (g_450718),
+     the destination factor (g_4506e8) and the operation (g_4506b8) of
+     each blend mode; mode 0, the text's, is the source alpha, one minus
+     the source alpha, added. The values are the public OpenGL
+     specification's numbers for those factors and operations, which the
+     graphics unit takes as they are.
+
+   - The texture modes: function_023540's own program (PSTextureModes
+     0x2621, PSDotMapping 0x11) reads a flat texture on stage 0, takes a
+     dot product on stage 1 (mode 17) and reads stage 2 at two dot
+     products (mode 9), both mapping the texel as signed values (mapping
+     1: the flat normal the game clears a normal map's target to,
+     0x8080ff, is then 0, 0, 1). So the modes are 5 bits a stage and the
+     mappings 4 bits a stage from stage 1. The game's map programs use
+     the cube map mode (3) and the reflection modes (11 and 12) with it.
+   - A cube map's header has bit 2 of the format word set
+     (texture_cache_bitmap_build_texture: 0xd for bitmap type 2); the
+     game makes its own cube maps with function_0159b0 and locks a face
+     and a level (function_1d7d0). In the whole game a few draws have a
+     cube map on a stage whose mode reads a flat texture, with a program
+     that takes the stage's texel: read as the first face (a choice,
+     port_sampler_setup).
+   - The stencil test: function_15370's modes (always or equal or not
+     equal to a reference through a mask, keep or replace, a write mask)
+     and unknown_03bcb0.cpp's (always, replace).
+   - The mip levels: texture_cache_bitmap_build_texture gives a map's
+     texture one level more than bitmap_get_mipmap_count's number, over
+     the map's pixel data, where the levels follow one another with
+     nothing between (function_135a30 finds a level's pixel by adding up
+     the levels before it, each half the size of the one before and never
+     below one texel, or one block of four for a compressed bitmap).
+     function_47ea0 sets the mip filter with the other two (1 point or 2
+     linear), function_21a80 and function_023540's draws set it to 0 (no
+     levels), and the level bias and the largest level are 0 wherever the
+     code gives a value (function_189a0 passes a material's own).
+
+   The meaning of the format codes (which channels a texel holds), the
+   pixel program's words (inputs, mappings, outputs, the final combiner,
+   the texture modes and dot mappings), the register combiners'
+   arithmetic, a cube map's faces and the reflection modes' arithmetic
+   follow the public, open-source descriptions of the graphics unit and
+   the public register combiner, texture shader and cube map
+   specifications, said here in the port's own words; every value above
+   agrees with them. */
+
+#define _GNU_SOURCE
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "graphics.h"
+
+struct port_pixel_counts port_pixel_counts;
+struct port_pixel_unread port_pixel_unread;
+
+/* ---- speed (round 236 of lane 2): the same numbers, fewer steps ---- */
+
+/* the largest whole number not above x, as the C library's floorf gives
+   it, without the call (the host's floorf is a library call on the
+   32-bit host; it took a quarter of the software stage's time): a
+   float of 2^23 or more (or not a number, or infinite) is whole already;
+   below, the truncation is exact, one less when it went up, and x itself
+   when x is whole (so -0 stays -0) */
+static inline float port_floor(float x)
+{
+	float f;
+	if (!(fabsf(x) < 8388608.0f))
+		return x;
+	f = (float)(long)x;
+	if (f == x)
+		return x;
+	return f > x ? f - 1.0f : f;
+}
+
+/* a channel of n + 1 steps to its value: the division by n, once for
+   each step (the same single-precision division, so the same values) */
+static float port_over_255[256], port_over_63[64], port_over_31[32], port_over_15[16];
+
+__attribute__((constructor)) static void port_pixel_tables(void)
+{
+	int i;
+	for (i = 0; i < 256; i++)
+		port_over_255[i] = (float)i / 255.0f;
+	for (i = 0; i < 64; i++)
+		port_over_63[i] = (float)i / 63.0f;
+	for (i = 0; i < 32; i++)
+		port_over_31[i] = (float)i / 31.0f;
+	for (i = 0; i < 16; i++)
+		port_over_15[i] = (float)i / 15.0f;
+}
+
+/* ---- texture formats ---- */
+
+/* how a format's texel is read: the bytes it takes (or the block kind) and
+   its channels */
+enum port_texel_kind
+{
+	PORT_TEXEL_NONE,
+	PORT_TEXEL_ARGB8888,   /* 0x06, 0x12: a word, alpha on top */
+	PORT_TEXEL_XRGB8888,   /* 0x07, 0x1e: the same, alpha 1 */
+	PORT_TEXEL_ARGB4444,   /* 0x04, 0x1d (the font) */
+	PORT_TEXEL_ARGB1555,   /* 0x02, 0x10 */
+	PORT_TEXEL_XRGB1555,   /* 0x03, 0x1c */
+	PORT_TEXEL_RGB565,     /* 0x05, 0x11 */
+	PORT_TEXEL_Y8,         /* 0x00, 0x13: a grey, alpha 1 */
+	PORT_TEXEL_AY8,        /* 0x01, 0x1b: a grey that is the alpha too */
+	PORT_TEXEL_A8,         /* 0x19, 0x1f: an alpha alone (white) */
+	PORT_TEXEL_A8Y8,       /* 0x1a, 0x20: alpha above a grey */
+	PORT_TEXEL_P8,         /* 0x0b: an index into the stage's palette */
+	PORT_TEXEL_DEPTH24,    /* 0x2e (round 344): a 24-bit depth above the stencil byte, read through the
+	                          shadow compare (port_shadow_test) */
+	PORT_TEXEL_DXT1,       /* 0x0c: 4 x 4 blocks of 8 bytes */
+	PORT_TEXEL_DXT3,       /* 0x0e: 4 x 4 blocks of 16 bytes, explicit alpha */
+	PORT_TEXEL_DXT5        /* 0x0f: 4 x 4 blocks of 16 bytes, interpolated alpha */
+};
+
+static enum port_texel_kind port_texel_kind(DWORD format)
+{
+	switch (format)
+	{
+	case 0x06: case 0x12: return PORT_TEXEL_ARGB8888;
+	case 0x07: case 0x1e: return PORT_TEXEL_XRGB8888;
+	case 0x04: case 0x1d: return PORT_TEXEL_ARGB4444;
+	case 0x02: case 0x10: return PORT_TEXEL_ARGB1555;
+	case 0x03: case 0x1c: return PORT_TEXEL_XRGB1555;
+	case 0x05: case 0x11: return PORT_TEXEL_RGB565;
+	case 0x00: case 0x13: return PORT_TEXEL_Y8;
+	case 0x01: case 0x1b: return PORT_TEXEL_AY8;
+	case 0x19: case 0x1f: return PORT_TEXEL_A8;
+	case 0x1a: case 0x20: return PORT_TEXEL_A8Y8;
+	case 0x0b: return PORT_TEXEL_P8;
+	case PORT_SHADOW_FORMAT: return PORT_TEXEL_DEPTH24;
+	case 0x0c: return PORT_TEXEL_DXT1;
+	case 0x0e: return PORT_TEXEL_DXT3;
+	case 0x0f: return PORT_TEXEL_DXT5;
+	}
+	return PORT_TEXEL_NONE;
+}
+
+/* the offset of a texel in a swizzled level (function_358d0's order; since
+   round 346 graphics_target.c's swizzled targets use it too) */
+/* round 236 (speed): a number's low 16 bits spread to the even bits */
+static inline DWORD port_spread_bits(DWORD v)
+{
+	v &= 0xffffu;
+	v = (v | (v << 8)) & 0x00ff00ffu;
+	v = (v | (v << 4)) & 0x0f0f0f0fu;
+	v = (v | (v << 2)) & 0x33333333u;
+	v = (v | (v << 1)) & 0x55555555u;
+	return v;
+}
+
+/* the bits a size needs: the smallest b with 1 << b at or above it */
+static inline DWORD port_size_bits(DWORD size)
+{
+	return size <= 1 ? 0 : 32 - (DWORD)__builtin_clz(size - 1);
+}
+
+DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height)
+{
+	DWORD offset, out;
+	DWORD wbits = port_size_bits(width), hbits = port_size_bits(height), common;
+	common = wbits < hbits ? wbits : hbits;
+	/* the shorter side's bits from each, x on the even bits and y on the
+	   odd ones (round 236: spread at once rather than bit by bit; the
+	   same offset) */
+	if (common <= 16)
+	{
+		DWORD mask = (1u << common) - 1u;
+		offset = port_spread_bits(x & mask) | (port_spread_bits(y & mask) << 1);
+		out = 2 * common;
+	}
+	else
+	{
+		DWORD bit;
+		offset = 0;
+		out = 0;
+		for (bit = 0; bit < common; bit++)
+		{
+			offset |= ((x >> bit) & 1u) << out++;
+			offset |= ((y >> bit) & 1u) << out++;
+		}
+	}
+	if (wbits > common)
+		offset |= (x >> common) << out;
+	else if (hbits > common)
+		offset |= (y >> common) << out;
+	return offset;
+}
+
+/* the offset of a texel in a swizzled volume level (round 343), as the
+   public descriptions of the graphics unit's texture layout give it: the
+   bits of x, y and z dealt in turn from the lowest, each dimension
+   dropping out when its bits run out (so a volume one slice deep is
+   port_swizzle's order). The game's own volumes are swizzled in its maps'
+   data; the one it makes itself (function_1d0e0's 4 x 4 x 4) it fills
+   word by word with two colours in turn. */
+static DWORD port_swizzle3(DWORD x, DWORD y, DWORD z, DWORD width, DWORD height, DWORD depth)
+{
+	DWORD offset = 0, bit, out = 0, wbits = 0, hbits = 0, dbits = 0;
+	while ((1u << wbits) < width)
+		wbits++;
+	while ((1u << hbits) < height)
+		hbits++;
+	while ((1u << dbits) < depth)
+		dbits++;
+	for (bit = 0; bit < wbits || bit < hbits || bit < dbits; bit++)
+	{
+		if (bit < wbits)
+			offset |= ((x >> bit) & 1u) << out++;
+		if (bit < hbits)
+			offset |= ((y >> bit) & 1u) << out++;
+		if (bit < dbits)
+			offset |= ((z >> bit) & 1u) << out++;
+	}
+	return offset;
+}
+
+/* a colour word (alpha, red, green, blue from the top byte) to the four
+   parts, red first */
+static inline __attribute__((always_inline)) void port_word_color(DWORD word, float out[4])
+{
+	out[0] = port_over_255[(word >> 16) & 0xff];
+	out[1] = port_over_255[(word >> 8) & 0xff];
+	out[2] = port_over_255[word & 0xff];
+	out[3] = port_over_255[word >> 24];
+}
+
+/* a 16-bit 5-6-5 colour to 8-bit parts (the top bits repeated below) */
+static void port_565(unsigned value, unsigned rgb[3])
+{
+	unsigned r = (value >> 11) & 31, g = (value >> 5) & 63, b = value & 31;
+	rgb[0] = (r << 3) | (r >> 2);
+	rgb[1] = (g << 2) | (g >> 4);
+	rgb[2] = (b << 3) | (b >> 2);
+}
+
+/* a texel of a compressed level: the 4 x 4 block holding it, decoded as the
+   public block formats give it */
+static void port_block_texel(struct port_sampler const *s, DWORD x, DWORD y, float out[4])
+{
+	DWORD blocks_across = (s->width + 3) / 4;
+	DWORD block_bytes = s->kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	BYTE const *block = s->bits + (y / 4) * s->pitch + (x / 4) * block_bytes;
+	BYTE const *colors = s->kind == PORT_TEXEL_DXT1 ? block : block + 8;
+	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
+	unsigned index = (colors[4 + (y & 3)] >> (2 * (x & 3))) & 3;
+	unsigned a[3], b[3], rgb[3], alpha = 255, i;
+	(void)blocks_across;
+	port_565(c0, a);
+	port_565(c1, b);
+	for (i = 0; i < 3; i++)
+	{
+		if (index == 0)
+			rgb[i] = a[i];
+		else if (index == 1)
+			rgb[i] = b[i];
+		else if (s->kind != PORT_TEXEL_DXT1 || c0 > c1)
+			rgb[i] = index == 2 ? (2 * a[i] + b[i]) / 3 : (a[i] + 2 * b[i]) / 3;
+		else
+			rgb[i] = index == 2 ? (a[i] + b[i]) / 2 : 0;
+	}
+	if (s->kind == PORT_TEXEL_DXT1 && c0 <= c1 && index == 3)
+		alpha = 0;
+	else if (s->kind == PORT_TEXEL_DXT3)
+	{
+		unsigned nibble = (block[(y & 3) * 2 + (x & 3) / 2] >> (4 * (x & 1))) & 15;
+		alpha = nibble * 17;
+	}
+	else if (s->kind == PORT_TEXEL_DXT5)
+	{
+		unsigned a0 = block[0], a1 = block[1], bitpos = 3 * ((y & 3) * 4 + (x & 3));
+		unsigned long long bits = 0;
+		unsigned code;
+		for (i = 0; i < 6; i++)
+			bits |= (unsigned long long)block[2 + i] << (8 * i);
+		code = (unsigned)(bits >> bitpos) & 7;
+		if (code == 0)
+			alpha = a0;
+		else if (code == 1)
+			alpha = a1;
+		else if (a0 > a1)
+			alpha = ((8 - code) * a0 + (code - 1) * a1) / 7;
+		else if (code == 6)
+			alpha = 0;
+		else if (code == 7)
+			alpha = 255;
+		else
+			alpha = ((6 - code) * a0 + (code - 1) * a1) / 5;
+	}
+	out[0] = port_over_255[rgb[0] & 255];
+	out[1] = port_over_255[rgb[1] & 255];
+	out[2] = port_over_255[rgb[2] & 255];
+	out[3] = port_over_255[alpha & 255];
+}
+
+/* the shadow compare of a depth texel (round 344): the texel's 24-bit
+   depth against the read's reference, under D3DRS_SHADOWFUNC's function
+   (the public OpenGL numbers, as the game's other compare states: 0x200
+   never to 0x207 always; any other value never), 1 where it holds. The
+   texel's depth is on the left: the game draws its shadow map with the
+   depth cleared to 1.0, the largest depth, and a depth offset of 550 and
+   a slope of 2 (function_0495e0), and reads it in the light's pass
+   (render mode 11, which adds the light) under 0x204, greater: so a place
+   nothing stands in front of, where the texel holds the clear or the
+   offset depth of the place itself, gives 1, lit (a choice the game's
+   own passes support; see the README) */
+static int port_shadow_test(DWORD function, DWORD depth, float reference)
+{
+	float d = (float)depth;
+	switch (function)
+	{
+	case 0x201: return d < reference;
+	case 0x202: return d == reference;
+	case 0x203: return d <= reference;
+	case 0x204: return d > reference;
+	case 0x205: return d != reference;
+	case 0x206: return d >= reference;
+	case 0x207: return 1;
+	}
+	return 0;
+}
+
+/* one texel's bytes at p (a format that is not compressed) */
+static void port_texel_bytes(struct port_sampler const *s, BYTE const *p, float out[4])
+{
+	unsigned v;
+	switch (s->kind)
+	{
+	case PORT_TEXEL_ARGB8888:
+	case PORT_TEXEL_XRGB8888:
+		v = p[0] | (p[1] << 8) | (p[2] << 16) | ((unsigned)p[3] << 24);
+		port_word_color(v, out);
+		if (s->kind == PORT_TEXEL_XRGB8888)
+			out[3] = 1.0f;
+		break;
+	case PORT_TEXEL_ARGB4444:
+		v = p[0] | (p[1] << 8);
+		out[0] = port_over_15[(v >> 8) & 15];
+		out[1] = port_over_15[(v >> 4) & 15];
+		out[2] = port_over_15[v & 15];
+		out[3] = port_over_15[(v >> 12) & 15];
+		break;
+	case PORT_TEXEL_ARGB1555:
+	case PORT_TEXEL_XRGB1555:
+		v = p[0] | (p[1] << 8);
+		out[0] = port_over_31[(v >> 10) & 31];
+		out[1] = port_over_31[(v >> 5) & 31];
+		out[2] = port_over_31[v & 31];
+		out[3] = s->kind == PORT_TEXEL_XRGB1555 || (v & 0x8000) ? 1.0f : 0.0f;
+		break;
+	case PORT_TEXEL_RGB565:
+		v = p[0] | (p[1] << 8);
+		out[0] = port_over_31[(v >> 11) & 31];
+		out[1] = port_over_63[(v >> 5) & 63];
+		out[2] = port_over_31[v & 31];
+		out[3] = 1.0f;
+		break;
+	case PORT_TEXEL_Y8:
+		out[0] = out[1] = out[2] = port_over_255[p[0]];
+		out[3] = 1.0f;
+		break;
+	case PORT_TEXEL_AY8:
+		out[0] = out[1] = out[2] = out[3] = port_over_255[p[0]];
+		break;
+	case PORT_TEXEL_A8:
+		out[0] = out[1] = out[2] = 1.0f;
+		out[3] = port_over_255[p[0]];
+		break;
+	case PORT_TEXEL_A8Y8:
+		out[0] = out[1] = out[2] = port_over_255[p[0]];
+		out[3] = port_over_255[p[1]];
+		break;
+	case PORT_TEXEL_DEPTH24:
+		v = p[0] | (p[1] << 8) | (p[2] << 16) | ((unsigned)p[3] << 24);
+		/* the drawing backend's image: the depth itself (24 bits: a float
+		   holds it whole), which its shaders compare */
+		if (s->shadow_function == PORT_SHADOW_RAW)
+			out[0] = out[1] = out[2] = out[3] = (float)(v >> 8);
+		else
+			out[0] = out[1] = out[2] = out[3] = port_shadow_test(s->shadow_function, v >> 8, s->shadow_reference) ?
+				1.0f : 0.0f;
+		break;
+	case PORT_TEXEL_P8:
+		if (s->palette)
+			port_word_color(s->palette[p[0]], out);
+		else
+			out[0] = out[1] = out[2] = out[3] = 0.0f;
+		break;
+	default:
+		out[0] = out[1] = out[2] = out[3] = 0.0f;
+		break;
+	}
+}
+
+/* one texel, at whole texel x and y (already inside the level) */
+static inline __attribute__((always_inline)) void port_texel(struct port_sampler const *s, DWORD x, DWORD y,
+	float out[4])
+{
+	if (s->kind >= PORT_TEXEL_DXT1)
+	{
+		port_block_texel(s, x, y, out);
+		return;
+	}
+	/* a swizzled volume read as a flat texture: its first slice, in the
+	   volume's order */
+	port_texel_bytes(s, s->bits + (s->swizzled ? (s->depth > 1 ? port_swizzle3(x, y, 0, s->width, s->height,
+		s->depth) : port_swizzle(x, y, s->width, s->height)) * s->bytes : y * s->pitch + x * s->bytes), out);
+}
+
+/* one texel of a volume, at whole texel x, y and slice z (already inside
+   the level): a swizzled level in port_swizzle3's order, a compressed one
+   as slices of blocks one after the other (graphics_memory.c's shape) */
+static void port_texel3(struct port_sampler const *s, DWORD x, DWORD y, DWORD z, float out[4])
+{
+	if (s->kind >= PORT_TEXEL_DXT1 || !s->swizzled)
+	{
+		struct port_sampler slice;
+		memcpy(&slice, s, offsetof(struct port_sampler, mips));
+		slice.bits += (size_t)z * s->slice;
+		port_texel(&slice, x, y, out);
+		return;
+	}
+	port_texel_bytes(s, s->bits + port_swizzle3(x, y, z, s->width, s->height, s->depth) * s->bytes, out);
+}
+
+/* a whole texel coordinate through the stage's address mode; 0 when it
+   lands on the border */
+static int port_address(DWORD mode, long i, DWORD size, DWORD *out)
+{
+	long n = (long)size;
+	/* round 236 (speed): a coordinate inside the level is itself in every
+	   mode below (wrap's remainder, mirror's, the border's and the clamp's
+	   all leave it); wrap on a size that is a power of two keeps the low
+	   bits (the same as the remainder made positive) */
+	if (i >= 0 && i < n)
+	{
+		*out = (DWORD)i;
+		return 1;
+	}
+	if (mode == 1 && n > 0 && (n & (n - 1)) == 0)
+	{
+		*out = (DWORD)(i & (n - 1));
+		return 1;
+	}
+	switch (mode)
+	{
+	case 1: /* wrap */
+		i %= n;
+		if (i < 0)
+			i += n;
+		break;
+	case 2: /* mirror */
+	{
+		long period = 2 * n;
+		i %= period;
+		if (i < 0)
+			i += period;
+		if (i >= n)
+			i = period - 1 - i;
+		break;
+	}
+	case 4: /* border */
+		if (i < 0 || i >= n)
+			return 0;
+		break;
+	default: /* clamp (3), and any other */
+		if (i < 0)
+			i = 0;
+		if (i >= n)
+			i = n - 1;
+		break;
+	}
+	*out = (DWORD)i;
+	return 1;
+}
+
+static inline __attribute__((always_inline)) void port_texel_at(struct port_sampler const *s, long i, long j,
+	float out[4])
+{
+	DWORD x, y;
+	if (!port_address(s->address_u, i, s->width, &x) || !port_address(s->address_v, j, s->height, &y))
+	{
+		port_word_color(s->border, out);
+		return;
+	}
+	port_texel(s, x, y, out);
+}
+
+/* round 236 (speed): four floats as one vector (the colour's parts, or
+   the colour's three and a fourth worked out and never kept); each part
+   goes through the same single-precision steps as one float would */
+typedef float port_vec __attribute__((vector_size(16)));
+typedef int port_ivec __attribute__((vector_size(16)));
+
+static inline __attribute__((always_inline)) port_vec port_vsplat(float x)
+{
+	port_vec v = { x, x, x, x };
+	return v;
+}
+
+static inline __attribute__((always_inline)) port_vec port_vload(float const *p)
+{
+	port_vec v;
+	memcpy(&v, p, sizeof(v));
+	return v;
+}
+
+/* the texture at a coordinate in texels (u, v): the nearest texel (point)
+   or the four around it weighed (linear), texel centres at the half */
+static void port_sample(struct port_sampler const *s, float u, float v, int linear, float out[4])
+{
+	if (!linear)
+	{
+		port_texel_at(s, (long)port_floor(u), (long)port_floor(v), out);
+		return;
+	}
+	{
+		float fu = u - 0.5f, fv = v - 0.5f;
+		float iu = port_floor(fu), iv = port_floor(fv);
+		float a = fu - iu, b = fv - iv;
+		float t00[4], t10[4], t01[4], t11[4];
+		long i = (long)iu, j = (long)iv;
+		port_vec top, bottom, weighed;
+		port_texel_at(s, i, j, t00);
+		port_texel_at(s, i + 1, j, t10);
+		port_texel_at(s, i, j + 1, t01);
+		port_texel_at(s, i + 1, j + 1, t11);
+		/* round 236 (speed): the four parts at once, each as before:
+		   top = t00 + (t10 - t00) * a, bottom the same below, then
+		   top + (bottom - top) * b */
+		top = port_vload(t00) + (port_vload(t10) - port_vload(t00)) * port_vsplat(a);
+		bottom = port_vload(t01) + (port_vload(t11) - port_vload(t01)) * port_vsplat(a);
+		weighed = top + (bottom - top) * port_vsplat(b);
+		memcpy(out, &weighed, sizeof(weighed));
+	}
+}
+
+static void port_texel3_at(struct port_sampler const *s, long i, long j, long k, float out[4])
+{
+	DWORD x, y, z;
+	if (!port_address(s->address_u, i, s->width, &x) || !port_address(s->address_v, j, s->height, &y) ||
+		!port_address(s->address_w, k, s->depth, &z))
+	{
+		port_word_color(s->border, out);
+		return;
+	}
+	port_texel3(s, x, y, z, out);
+}
+
+/* a volume at a coordinate in texels (u, v, w): the nearest texel
+   (point), or the eight around it weighed (linear): in each of the two
+   slices as port_sample weighs four, then the two slices by the third
+   part (round 343) */
+static void port_sample3(struct port_sampler const *s, float u, float v, float w, int linear, float out[4])
+{
+	if (!linear)
+	{
+		port_texel3_at(s, (long)port_floor(u), (long)port_floor(v), (long)port_floor(w), out);
+		return;
+	}
+	{
+		float fu = u - 0.5f, fv = v - 0.5f, fw = w - 0.5f;
+		float iu = port_floor(fu), iv = port_floor(fv), iw = port_floor(fw);
+		float a = fu - iu, b = fv - iv, d = fw - iw;
+		float slices[2][4];
+		long i = (long)iu, j = (long)iv, k = (long)iw;
+		int c, n;
+		for (n = 0; n < 2; n++)
+		{
+			float t00[4], t10[4], t01[4], t11[4];
+			port_texel3_at(s, i, j, k + n, t00);
+			port_texel3_at(s, i + 1, j, k + n, t10);
+			port_texel3_at(s, i, j + 1, k + n, t01);
+			port_texel3_at(s, i + 1, j + 1, k + n, t11);
+			for (c = 0; c < 4; c++)
+			{
+				float top = t00[c] + (t10[c] - t00[c]) * a;
+				float bottom = t01[c] + (t11[c] - t01[c]) * a;
+				slices[n][c] = top + (bottom - top) * b;
+			}
+		}
+		for (c = 0; c < 4; c++)
+			out[c] = slices[0][c] + (slices[1][c] - slices[0][c]) * d;
+	}
+}
+
+/* from one face of a cube map to the next. A cube map the device made
+   has the device's own layout (graphics_memory.c). One the game made over
+   its map's pixel data (texture_cache_bitmap_build_texture) has the
+   graphics unit's, as the public descriptions of it give it: a face's
+   levels one after the other with nothing between, the face rounded up
+   to 128 bytes. */
+static DWORD port_face_bytes(struct D3DPixelContainer const *texture)
+{
+	struct port_level level;
+	DWORD levels = (texture->Format >> 16) & 0xf, bytes = 0, i;
+	if (port_resource_lookup(texture))
+		return port_container_level(texture, 1, 0, &level) ? level.offset : 0;
+	if (levels == 0)
+		levels = 1;
+	for (i = 0; i < levels; i++)
+		if (port_container_level(texture, 0, i, &level))
+			bytes += level.size;
+	return (bytes + 127u) & ~127u;
+}
+
+/* the sampler of a stage: the texture set on it, its levels, the
+   stage's address modes and filters; kind: what the mode reads, 0 a flat
+   texture, 1 a cube map, 2 a volume (round 343) */
+static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
+{
+	struct D3DPixelContainer const *texture = (struct D3DPixelContainer const *)port_graphics.textures[stage];
+	struct port_level level;
+	int cube = kind == 1, volume_texture, flat_as_cube = 0;
+	DWORD format, faces = cube ? 6 : 1;
+	memset(s, 0, sizeof(*s));
+	if (!texture || !texture->Data)
+		return;
+	format = (texture->Format >> 8) & 0xff;
+	s->kind = port_texel_kind(format);
+	if (s->kind == PORT_TEXEL_NONE)
+	{
+		port_pixel_counts.formats_unknown++;
+		port_pixel_unread.formats[format]++;
+		port_graphics_note("graphics: a texture format the pixel stage does not read yet: counted, read as 0");
+		return;
+	}
+	/* the header's dimensions: 3 a volume (graphics_resources.c's
+	   creation, the game's bitmaps of type 1) */
+	volume_texture = ((texture->Format >> 4) & 0xf) == 3;
+	/* a cube map on a stage whose mode reads a flat texture (the whole
+	   game draws so, with a program whose combiners take the stage's
+	   texel): read as the flat texture its header describes without the
+	   cube bit, which is its first face and that face's levels. A choice:
+	   the game's code shows no value for it. Since round 343 the same
+	   rule the other ways round, choices too: a flat texture where the
+	   mode reads a cube map is every face of it (the faces no bytes
+	   apart); a volume where the mode reads a flat texture is its first
+	   slice, with each level's first slice; a flat texture where the mode
+	   reads a volume is a volume one slice deep (a cube map there: its
+	   first face so). Since round 344 the last of them, a choice too: a
+	   volume where the mode reads a cube map is its first slice on every
+	   face (the two rules above together; each level's first slice). */
+	if (kind != 1 && (texture->Format & PORT_FORMAT_CUBEMAP))
+		port_pixel_counts.cube_faces_flat++;
+	if (cube && volume_texture)
+	{
+		flat_as_cube = 1;
+		port_pixel_counts.volume_as_cube++;
+	}
+	else if (cube && !(texture->Format & PORT_FORMAT_CUBEMAP))
+	{
+		flat_as_cube = 1;
+		port_pixel_counts.flat_as_cube++;
+	}
+	if (kind == 0 && volume_texture)
+		port_pixel_counts.volume_as_flat++;
+	if (kind == 2 && !volume_texture && ((texture->Format >> 8) & 0xff) != PORT_SHADOW_FORMAT)
+		port_pixel_counts.flat_as_volume++;
+	if (!port_container_level(texture, 0, 0, &level) || !level.width || !level.height)
+		return;
+	/* a volume's depth, also where its first slice is read as a flat
+	   texture: a swizzled volume's slices are interleaved in its order
+	   (port_texel reads slice 0 in it), so its whole bytes are read */
+	s->depth = volume_texture ? level.depth : 1;
+	s->slice = level.slice;
+	/* a depth texture under mode 2 (round 344) is the shadow compare's
+	   flat read, not a volume (port_sample_shadow) */
+	if (kind == 2 && format != PORT_SHADOW_FORMAT)
+	{
+		s->volume = 1;
+		s->address_w = D3D__TextureState[stage][D3DTSS_ADDRESSW];
+		if (!volume_texture)
+			level.size = level.slice;
+	}
+	if (cube)
+	{
+		s->cube = 1;
+		s->face_bytes = flat_as_cube ? 0 : port_face_bytes(texture);
+		if (!flat_as_cube && s->face_bytes < level.size)
+			return;
+	}
+	/* the data word is a physical address: the device's own memory or
+	   the game's (0x61000 up, function_12b400), both read at | 0x80000000
+	   (the end worked out in 64 bits, so a stray word cannot wrap round) */
+	if (texture->Data < 0x61000u || (unsigned long long)texture->Data + level.offset +
+		(unsigned long long)(faces - 1) * s->face_bytes + level.size > PORT_VIDEO_PHYSICAL_END)
+		return;
+	/* a texture the device draws into as well (a render target the game
+	   reads back as a texture): with the drawing backend on, its image
+	   holds the pixels; the backend reads that image as it is, and the
+	   software path brings it to the memory first (graphics_target.c) */
+	s->physical = texture->Data + level.offset;
+	s->bits = (BYTE const *)port_video_pointer(texture->Data + level.offset);
+	s->format = format;
+	s->width = level.width;
+	s->height = level.height;
+	s->pitch = level.pitch;
+	s->bytes = (DWORD)port_format_bits(format) / 8;
+	s->size = level.size;
+	s->levels = (texture->Format >> 16) & 0xf;
+	s->linear = port_format_linear(format);
+	/* a depth texture (round 344): linear where its header has a size
+	   word, as entry 9's (function_1df20 sets it for a linear surface
+	   alone; function_1d6f0 gives the format to both kinds); its
+	   coordinates are then in texels (the light's vertex constants scale
+	   them by the map's 512, function_0494b0). One level, and the shadow
+	   function the stage reads it under */
+	if (s->kind == PORT_TEXEL_DEPTH24)
+	{
+		s->linear = texture->Size != 0;
+		s->levels = 1;
+		s->shadow_function = D3D__RenderState[D3DRS_SHADOWFUNC];
+		port_pixel_counts.shadow_draws++;
+	}
+	s->swizzled = !s->linear && s->kind < PORT_TEXEL_DXT1;
+	s->address_u = D3D__TextureState[stage][D3DTSS_ADDRESSU];
+	s->address_v = D3D__TextureState[stage][D3DTSS_ADDRESSV];
+	s->mag_filter = D3D__TextureState[stage][D3DTSS_MAGFILTER];
+	s->min_filter = D3D__TextureState[stage][D3DTSS_MINFILTER];
+	s->border = D3D__TextureState[stage][D3DTSS_BORDERCOLOR];
+	if (s->kind == PORT_TEXEL_P8)
+	{
+		struct D3DPalette const *palette = port_graphics.palettes[stage];
+		if (palette && palette->Data >= 0x61000u && (unsigned long long)palette->Data + 1024 <= PORT_VIDEO_PHYSICAL_END)
+			s->palette = (DWORD const *)port_video_pointer(palette->Data);
+	}
+	/* the levels after level 0, for a texture whose format word gives
+	   more than one (a linear texture has one): in a texture the device
+	   made at the device's own places (graphics_memory.c), in one the game
+	   made over its map's pixel data one after the other with nothing
+	   between (function_135a30's sum); as far as the memory goes and down
+	   to one texel. A cube map's levels lie so within each of its faces
+	   (port_face_bytes), so a level starts the same number of bytes after
+	   its face's first byte in all six. */
+	s->mips[0].width = level.width;
+	s->mips[0].height = level.height;
+	s->mips[0].pitch = level.pitch;
+	s->mips[0].size = level.size;
+	s->mips[0].depth = s->depth;
+	s->mips[0].slice = level.slice;
+	s->mip_levels = 1;
+	if (!texture->Size)
+	{
+		int own = port_resource_lookup(texture) != NULL;
+		DWORD after = level.size, i;
+		for (i = 1; i < s->levels && i < PORT_SAMPLER_LEVELS; i++)
+		{
+			struct port_level next;
+			DWORD at;
+			if (s->mips[i - 1].width == 1 && s->mips[i - 1].height == 1 && s->mips[i - 1].depth <= 1)
+				break;
+			if (!port_container_level(texture, 0, i, &next) || !next.width || !next.height)
+				break;
+			at = own ? next.offset - level.offset : after;
+			/* a volume's whole level comes before the next */
+			after += next.size;
+			if ((unsigned long long)texture->Data + level.offset + (unsigned long long)(faces - 1) * s->face_bytes +
+				at + next.size > PORT_VIDEO_PHYSICAL_END)
+				break;
+			if (cube && !flat_as_cube && (unsigned long long)at + next.size > s->face_bytes)
+				break;
+			s->mips[i].offset = at;
+			s->mips[i].width = next.width;
+			s->mips[i].height = next.height;
+			s->mips[i].pitch = next.pitch;
+			s->mips[i].size = next.size;
+			s->mips[i].depth = volume_texture ? next.depth : 1;
+			s->mips[i].slice = next.slice;
+			s->mip_levels = i + 1;
+		}
+	}
+	s->mip_filter = D3D__TextureState[stage][D3DTSS_MIPFILTER];
+	s->max_level = D3D__TextureState[stage][D3DTSS_MAXMIPLEVEL];
+	/* the level bias: a float's bits in the state's word, as the public
+	   description of that state gives it (0 is 0 either way) */
+	memcpy(&s->lod_bias, &D3D__TextureState[stage][D3DTSS_MIPMAPLODBIAS], sizeof(float));
+	if (!(fabsf(s->lod_bias) < 16.0f))
+	{
+		s->lod_bias = 0.0f;
+		port_pixel_counts.lod_biases_unknown++;
+	}
+	s->mip_reads = s->mip_levels > 1 && s->mip_filter != D3DTEXF_NONE;
+	s->on = 1;
+}
+
+/* one level of a sampler's texture as a sampler of its own (the level
+   table left out: nothing that reads a texel needs it) */
+static void port_sampler_level_of(struct port_sampler const *sampler, DWORD level, struct port_sampler *out)
+{
+	memcpy(out, sampler, offsetof(struct port_sampler, mips));
+	if (level && level < sampler->mip_levels)
+	{
+		out->bits += sampler->mips[level].offset;
+		out->width = sampler->mips[level].width;
+		out->height = sampler->mips[level].height;
+		out->pitch = sampler->mips[level].pitch;
+		out->size = sampler->mips[level].size;
+		out->depth = sampler->mips[level].depth;
+		out->slice = sampler->mips[level].slice;
+	}
+}
+
+void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD face, float *out)
+{
+	struct port_sampler s;
+	DWORD x, y;
+	port_sampler_level_of(sampler, level, &s);
+	if (s.volume)
+	{
+		/* a volume's slice face of the level */
+		for (y = 0; y < s.height; y++)
+			for (x = 0; x < s.width; x++, out += 4)
+				port_texel3(&s, x, y, face, out);
+		return;
+	}
+	s.bits += (size_t)face * s.face_bytes;
+	for (y = 0; y < s.height; y++)
+		for (x = 0; x < s.width; x++, out += 4)
+			port_texel(&s, x, y, out);
+}
+
+/* ---- a cube map's faces, and the level of detail of the reads whose
+   place is worked out at the pixel: graphics_lod.h's steps as
+   single-precision C arithmetic, each kept as written (no multiply joined
+   with an add: the shader's NoContraction decoration is the same rule) ---- */
+
+#pragma STDC FP_CONTRACT OFF
+#define LOD_T float
+#define LOD_B int
+#define LOD_PARAM
+#define LOD_ARG
+#define LOD_FN(name) port_lodc_##name
+#define LOD_CONST(x) (x)
+#define LOD_ADD(a, b) ((a) + (b))
+#define LOD_SUB(a, b) ((a) - (b))
+#define LOD_MUL(a, b) ((a) * (b))
+#define LOD_DIV(a, b) ((a) / (b))
+#define LOD_NEG(a) (-(a))
+#define LOD_ABS(a) fabsf(a)
+#define LOD_GT(a, b) ((a) > (b))
+#define LOD_GE(a, b) ((a) >= (b))
+#define LOD_AND(a, b) ((a) && (b))
+#define LOD_SEL(condition, a, b) ((condition) ? (a) : (b))
+#include "graphics_lod.h"
+#pragma STDC FP_CONTRACT DEFAULT
+
+/* the counts of the texture kinds read as another kind and of the
+   volume reads (round 343), for the tests: flat as a cube map, a volume
+   as flat, flat as a volume, pixels read from a volume; and a volume as
+   a cube map, and the draws and pixels that read a depth texture through
+   the shadow compare (round 344) */
+void port_pixel_kind_counts(unsigned long counts[7])
+{
+	counts[0] = port_pixel_counts.flat_as_cube;
+	counts[1] = port_pixel_counts.volume_as_flat;
+	counts[2] = port_pixel_counts.flat_as_volume;
+	counts[3] = port_pixel_counts.volume_lookups;
+	counts[4] = port_pixel_counts.volume_as_cube;
+	counts[5] = port_pixel_counts.shadow_draws;
+	counts[6] = port_pixel_counts.shadow_lookups;
+}
+
+int port_pixel_mode_looks_up(DWORD mode)
+{
+	return mode == 3 || mode == 9 || mode == 11 || mode == 12;
+}
+
+DWORD port_pixel_lookup_needs(DWORD const modes[PORT_TEXTURE_STAGES], DWORD reads)
+{
+	DWORD needs = 0, stage;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		if (!(reads & (1u << stage)))
+			continue;
+		switch (modes[stage])
+		{
+		case 3: needs |= 1u << stage; break;
+		case 9: needs |= 6u; break;
+		case 11: case 12: needs |= 14u; break;
+		default: break;
+		}
+	}
+	return needs;
+}
+
+/* ---- the draw's state ---- */
+
+int port_pixel_begin(struct port_pixel_state *state)
+{
+	DWORD stage;
+	memset(state, 0, sizeof(*state));
+	state->counts = &port_pixel_counts;
+	state->blend = D3D__RenderState[D3DRS_ALPHABLENDENABLE] != 0;
+	state->source_factor = D3D__RenderState[D3DRS_SRCBLEND];
+	state->destination_factor = D3D__RenderState[D3DRS_DESTBLEND];
+	state->operation = D3D__RenderState[D3DRS_BLENDOP];
+	state->blend_color = D3D__RenderState[D3DRS_BLENDCOLOR];
+	state->alpha_test = D3D__RenderState[D3DRS_ALPHATESTENABLE] != 0;
+	state->alpha_function = D3D__RenderState[D3DRS_ALPHAFUNC];
+	state->alpha_reference = D3D__RenderState[D3DRS_ALPHAREF] & 0xff;
+	state->program = port_graphics.has_pixel_shader_program;
+	if (state->program)
+	{
+		state->definition = port_graphics.pixel_shader_program;
+		state->final_constants[0] = port_graphics.final_constants[0];
+		state->final_constants[1] = port_graphics.final_constants[1];
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		{
+			DWORD mode = (state->definition.PSTextureModes >> (5 * stage)) & 31;
+			int known = 1;
+			state->texture_modes[stage] = mode;
+			/* the mapping of the texel a dot-product mode reads: 4 bits a
+			   stage from stage 1 (function_023540's 0x11: stages 1 and 2);
+			   the stage it reads: stage 2's choice in bits 16 to 19 and
+			   stage 3's in bits 20 to 23 of PSInputTexture, stage 1 always
+			   stage 0 */
+			state->dot_mappings[stage] = stage ? (state->definition.PSDotMapping >> (4 * (stage - 1))) & 7 : 0;
+			state->input_textures[stage] = stage == 2 ? (state->definition.PSInputTexture >> 16) & 15 :
+				stage == 3 ? (state->definition.PSInputTexture >> 20) & 15 : 0;
+			if (state->input_textures[stage] >= stage)
+				state->input_textures[stage] = 0;
+			switch (mode)
+			{
+			case 0: case 4:
+				break;
+			case 1:
+				port_sampler_setup(stage, &state->samplers[stage], 0);
+				break;
+			case 2:
+				/* a volume at the stage's three coordinates (round 343):
+				   the public descriptions of the graphics unit's texture
+				   modes give 2 for it, between the flat texture's 1 and
+				   the cube map's 3 */
+				port_sampler_setup(stage, &state->samplers[stage], 2);
+				break;
+			case 3:
+				port_sampler_setup(stage, &state->samplers[stage], 1);
+				break;
+			case 17:
+				/* a dot product alone: stages 1 and 2 */
+				known = stage == 1 || stage == 2;
+				break;
+			case 9:
+				/* a flat texture at two dot products: stage 2 after a dot
+				   product on stage 1 (function_023540's 0x2621) */
+				known = stage == 2 && state->texture_modes[1] == 17;
+				if (known)
+					port_sampler_setup(stage, &state->samplers[stage], 0);
+				break;
+			case 11:
+				/* a cube map at three dot products: stage 2, between a dot
+				   product on stage 1 and stage 3's */
+				known = stage == 2 && state->texture_modes[1] == 17;
+				if (known)
+					port_sampler_setup(stage, &state->samplers[stage], 1);
+				break;
+			case 12:
+				/* a cube map at the reflection of the eye: stage 3 after
+				   dot products on stages 1 and 2 */
+				known = stage == 3 && state->texture_modes[1] == 17 &&
+					(state->texture_modes[2] == 17 || state->texture_modes[2] == 11);
+				if (known)
+					port_sampler_setup(stage, &state->samplers[stage], 1);
+				break;
+			default:
+				known = 0;
+				break;
+			}
+			if (!known)
+			{
+				port_pixel_unread.modes[mode]++;
+				state->texture_modes[stage] = 0;
+				port_pixel_counts.texture_modes_unknown++;
+				port_graphics_note("graphics: a pixel program's texture mode the pixel stage does not run yet: "
+					"counted, read as 0");
+			}
+		}
+		/* the fog register (3) as an input of a general stage's halves or
+		   of the final combiner, with fog on (the game turns it on at
+		   start-up, unknown_01cf50.cpp, and sets no fog table mode, range
+		   or density anywhere: the factor is the vertex program's own fog
+		   output): the register's alpha is then that factor weighed across
+		   the triangle, kept within 0 to 1; counted */
+		if (D3D__RenderState[D3DRS_FOGENABLE])
+		{
+			DWORD count = state->definition.PSCombinerCount & 0xff, i, shift;
+			int fog = 0;
+			for (i = 0; i < count && i < 8; i++)
+				for (shift = 0; shift < 32; shift += 8)
+					if (((state->definition.PSRGBInputs[i] >> shift) & 15) == 3 ||
+						((state->definition.PSAlphaInputs[i] >> shift) & 15) == 3)
+						fog = 1;
+			for (shift = 0; shift < 32; shift += 8)
+				if (((state->definition.PSFinalCombinerInputsABCD >> shift) & 15) == 3 ||
+					(shift && ((state->definition.PSFinalCombinerInputsEFG >> shift) & 15) == 3))
+					fog = 1;
+			if (fog)
+			{
+				state->fog = 1;
+				port_pixel_counts.fog_reads++;
+			}
+		}
+		/* stage 2's cube map at three dot products needs stage 3's */
+		if (state->texture_modes[2] == 11 && state->texture_modes[3] != 12 && state->texture_modes[3] != 17)
+		{
+			state->texture_modes[2] = 0;
+			port_pixel_counts.texture_modes_unknown++;
+			port_pixel_unread.modes[11]++;
+		}
+	}
+	if (state->blend && state->operation != 0x8006 && state->operation != 0x8007 && state->operation != 0x8008 &&
+		state->operation != 0x800a && state->operation != 0x800b)
+		port_graphics_note("graphics: a blend operation the pixel stage does not know: taken as adding");
+	/* the depth test: D3DRS_ZENABLE 1 tests the window z, 2 (what the
+	   game sets for its 3D draws: function_043a40, function_02b400,
+	   function_023540) tests w. The game scales its projection so w is
+	   in 24-bit depth units: function_13450 sets the far clip plane to
+	   16777215 and the near one to near over far times 16777215, so w at
+	   the far plane is the largest depth word; the word holds w as it is.
+	   On a depth target the device can read (the 0x2a format, 24 bits of
+	   depth above the stencil byte). The stencil test works on that byte:
+	   the reference and the byte go through D3DRS_STENCILMASK and are
+	   compared (the reference on the left: function_15370's modes 3 and 4
+	   ask for a byte equal or not equal to 0 under the mask), and one of
+	   three operations follows (function_15370: keep, or replace with the
+	   reference), within D3DRS_STENCILWRITEMASK */
+	if (D3D__RenderState[D3DRS_ZENABLE] == 1 || D3D__RenderState[D3DRS_ZENABLE] == 2 ||
+		D3D__RenderState[D3DRS_STENCILENABLE])
+	{
+		struct port_target depth;
+		if (port_graphics.depth_target &&
+			port_depth_describe((struct D3DPixelContainer const *)port_graphics.depth_target, &depth))
+		{
+			state->depth_bits = depth.bits;
+			state->depth_physical = depth.physical;
+			state->depth_pitch = depth.pitch;
+			state->depth_width = depth.width;
+			state->depth_height = depth.height;
+			if (D3D__RenderState[D3DRS_ZENABLE] == 1 || D3D__RenderState[D3DRS_ZENABLE] == 2)
+			{
+				state->depth = (int)D3D__RenderState[D3DRS_ZENABLE];
+				state->depth_function = D3D__RenderState[D3DRS_ZFUNC];
+				state->writes_depth = D3D__RenderState[D3DRS_ZWRITEENABLE] != 0;
+				state->depth_near = 0.0f;
+				state->depth_near_test = 0.0f;
+				state->depth_far = 16777215.0f;
+				if (port_graphics.device)
+				{
+					float near_plane, far_plane;
+					memcpy(&near_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_NEAR,
+						sizeof(float));
+					memcpy(&far_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_FAR, sizeof(float));
+					if (far_plane > near_plane && near_plane >= 0.0f)
+					{
+						state->depth_near = near_plane;
+						state->depth_far = far_plane;
+						/* the triangles are cut at the near plane before
+						   they are drawn (port_clip_near), so no pixel of
+						   theirs lies before it; but a pixel's own w, from
+						   the triangle's plane, can come out a last bit
+						   before it right at the cut, and not the same bit
+						   in both paths. The pixels are tested against a
+						   plane a 1024th nearer, which none of them reaches
+						   either way (the far plane, where nothing is cut,
+						   is tested as it is) */
+						state->depth_near_test = near_plane - near_plane * (1.0f / 1024.0f);
+					}
+				}
+				/* round 345: the depth offset. The light passes that draw
+				   the casters into the shadow map turn it on with the depth
+				   test on z (function_0495e0: D3DRS_SOLIDOFFSETENABLE 1, the
+				   offset 550.0 and the slope 2.0, both floats in the state's
+				   word) and off after them (function_0496a0). Each
+				   triangle's depth moves by the offset plus the slope times
+				   the largest change of its depth across one pixel, in the
+				   depth word's steps, before it is tested and written: the
+				   casters' depths lie a little further from the light than
+				   the surfaces themselves, so a surface that reads the map
+				   is not in its own shadow. Not on w (no pass of the game's
+				   sets it there) */
+				if (state->depth == 1 && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE])
+				{
+					float units, slope;
+					memcpy(&units, &D3D__RenderState[D3DRS_POLYGONOFFSETZOFFSET], sizeof(units));
+					memcpy(&slope, &D3D__RenderState[D3DRS_POLYGONOFFSETZSLOPESCALE], sizeof(slope));
+					if (isfinite(units) && isfinite(slope))
+					{
+						state->depth_offset = 1;
+						state->depth_offset_units = units;
+						state->depth_offset_slope = slope;
+					}
+				}
+			}
+			if (D3D__RenderState[D3DRS_STENCILENABLE])
+			{
+				state->stencil = 1;
+				state->stencil_function = D3D__RenderState[D3DRS_STENCILFUNC];
+				state->stencil_reference = D3D__RenderState[D3DRS_STENCILREF] & 0xff;
+				state->stencil_mask = D3D__RenderState[D3DRS_STENCILMASK] & 0xff;
+				state->stencil_write_mask = D3D__RenderState[D3DRS_STENCILWRITEMASK] & 0xff;
+				state->stencil_fail = D3D__RenderState[D3DRS_STENCILFAIL];
+				state->stencil_depth_fail = D3D__RenderState[D3DRS_STENCILZFAIL];
+				state->stencil_pass = D3D__RenderState[D3DRS_STENCILPASS];
+				state->stencil_late = state->alpha_test && (state->stencil_fail != D3DSTENCILOP_KEEP ||
+					state->stencil_depth_fail != D3DSTENCILOP_KEEP);
+				port_pixel_counts.stencil_draws++;
+			}
+		}
+	}
+	state->on = state->program || state->blend || state->alpha_test || state->depth || state->stencil;
+	return state->on;
+}
+
+
+
+/* ---- the pixel program: the register combiners ---- */
+
+/* the registers a program reads and writes, four parts each (red, green,
+   blue, alpha); the numbers are the input bytes' low four bits */
+enum
+{
+	PORT_REG_ZERO = 0, PORT_REG_C0 = 1, PORT_REG_C1 = 2, PORT_REG_FOG = 3, PORT_REG_V0 = 4, PORT_REG_V1 = 5,
+	PORT_REG_T0 = 8, PORT_REG_R0 = 12, PORT_REG_R1 = 13, PORT_REG_V1R0 = 14, PORT_REG_EF = 15
+};
+
+/* below LOW gives LOW, else above HIGH gives HIGH, else the value (a
+   not-a-number stays as it is). Round 236 (speed): as two steps, each a
+   single minimum or maximum on the host (HIGH where it is below the
+   value, else the value; then LOW where it is above that): for LOW at or
+   below HIGH, as every caller passes, the same value for every input,
+   not-a-number and either zero included */
+static inline __attribute__((always_inline)) float port_clamp(float value, float low, float high)
+{
+	float kept = high < value ? high : value;
+	return low > kept ? low : kept;
+}
+
+/* an input's mapping (the input byte's bits 5 to 7) */
+static inline __attribute__((always_inline)) float port_map(float value, unsigned mapping)
+{
+	switch (mapping & 7)
+	{
+	case 0: return port_clamp(value, 0.0f, 1.0f);                  /* unsigned */
+	case 1: return 1.0f - port_clamp(value, 0.0f, 1.0f);           /* unsigned, inverted */
+	case 2: return 2.0f * port_clamp(value, 0.0f, 1.0f) - 1.0f;    /* expanded */
+	case 3: return -2.0f * port_clamp(value, 0.0f, 1.0f) + 1.0f;   /* expanded, negated */
+	case 4: return port_clamp(value, 0.0f, 1.0f) - 0.5f;           /* half bias */
+	case 5: return -port_clamp(value, 0.0f, 1.0f) + 0.5f;          /* half bias, negated */
+	case 6: return value;                                           /* signed */
+	default: return -value;                                         /* signed, negated */
+	}
+}
+
+/* one input byte, for the colour part (three values: the register's
+   colour, or its alpha three times when bit 4 is set) or the alpha part
+   (one value: the alpha, or the blue when bit 4 is clear) */
+static inline __attribute__((always_inline)) void port_input(float const registers[16][4], unsigned byte,
+	int alpha_portion, float out[3])
+{
+	unsigned reg = byte & 15, use_alpha = (byte >> 4) & 1, mapping = (byte >> 5) & 7;
+	int i;
+	if (alpha_portion)
+	{
+		out[0] = port_map(registers[reg][use_alpha ? 3 : 2], mapping);
+		return;
+	}
+	for (i = 0; i < 3; i++)
+		out[i] = port_map(registers[reg][use_alpha ? 3 : i], mapping);
+}
+
+/* an output's scale and bias (the output word's bits 15 to 17): 1 bias,
+   2 shift left 1, 3 bias and shift left 1, 4 shift left 2, 6 shift right
+   1, the others none. Round 236 (speed): as a bias taken off and a factor
+   (no branch), the same value in each (taking off 0 and multiplying by 1
+   leave a value as it is) */
+static const float port_scale_bias[8] = { 0.0f, 0.5f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f };
+static const float port_scale_factor[8] = { 1.0f, 1.0f, 2.0f, 2.0f, 4.0f, 1.0f, 0.5f, 1.0f };
+
+static inline __attribute__((always_inline)) float port_scale(float value, unsigned mapping)
+{
+	return (value - port_scale_bias[mapping & 7]) * port_scale_factor[mapping & 7];
+}
+
+/* one general combiner stage's half (colour or alpha): the inputs word,
+   the outputs word; the results kept in OUT for port_combiner_write (the
+   stage reads every register as it was before the stage: both halves are
+   worked out first, then written in the order the stage writes them) */
+struct port_half_out
+{
+	float ab[3], cd[3], sum[3];
+	unsigned ab_out, cd_out, sum_out;
+	DWORD outputs;
+	int alpha_portion;
+};
+
+static void port_combiner_half(float const registers[16][4], DWORD inputs, DWORD outputs, int alpha_portion,
+	int mux_msb, struct port_half_out *out)
+{
+	int n = alpha_portion ? 1 : 3, i;
+	float a[3], b[3], c[3], d[3];
+	float *ab = out->ab, *cd = out->cd, *sum = out->sum;
+	unsigned mapping = (outputs >> 15) & 7;
+	int ab_dot = !alpha_portion && (outputs & 0x2000), cd_dot = !alpha_portion && (outputs & 0x1000);
+	int mux = (outputs & 0x4000) != 0;
+	out->ab_out = (outputs >> 4) & 15;
+	out->cd_out = outputs & 15;
+	out->sum_out = (outputs >> 8) & 15;
+	out->outputs = outputs;
+	out->alpha_portion = alpha_portion;
+	/* round 236 (speed): only what an output keeps is worked out (a
+	   product no output and no sum takes, a sum no output takes, a half
+	   with every output discarded: nothing); the values kept are the same */
+	int need_ab = out->ab_out || out->sum_out, need_cd = out->cd_out || out->sum_out;
+	if (need_ab)
+	{
+		port_input(registers, (inputs >> 24) & 0xff, alpha_portion, a);
+		port_input(registers, (inputs >> 16) & 0xff, alpha_portion, b);
+		if (ab_dot)
+			ab[0] = ab[1] = ab[2] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+		else
+			for (i = 0; i < n; i++)
+				ab[i] = a[i] * b[i];
+	}
+	if (need_cd)
+	{
+		port_input(registers, (inputs >> 8) & 0xff, alpha_portion, c);
+		port_input(registers, inputs & 0xff, alpha_portion, d);
+		if (cd_dot)
+			cd[0] = cd[1] = cd[2] = c[0] * d[0] + c[1] * d[1] + c[2] * d[2];
+		else
+			for (i = 0; i < n; i++)
+				cd[i] = c[i] * d[i];
+	}
+	for (i = 0; i < n; i++)
+	{
+		if (out->sum_out)
+		{
+			if (mux)
+			{
+				/* R0's alpha chooses: its top bit (mux_msb) or its low bit */
+				unsigned r0a = (unsigned)lrintf(port_clamp(registers[PORT_REG_R0][3], 0.0f, 1.0f) * 255.0f);
+				int choose_cd = mux_msb ? (r0a & 0x80) != 0 : (r0a & 1) != 0;
+				sum[i] = choose_cd ? cd[i] : ab[i];
+			}
+			else
+				sum[i] = ab[i] + cd[i];
+			sum[i] = port_clamp(port_scale(sum[i], mapping), -1.0f, 1.0f);
+		}
+		if (need_ab)
+			ab[i] = port_clamp(port_scale(ab[i], mapping), -1.0f, 1.0f);
+		if (need_cd)
+			cd[i] = port_clamp(port_scale(cd[i], mapping), -1.0f, 1.0f);
+	}
+}
+
+/* round 236 (speed): the colour half on four-wide vectors (the colour's
+   three parts in the first three; the fourth is worked out and never
+   kept). Each part goes through the same single-precision steps in the
+   same order as port_combiner_half's (no step joins two, none is
+   reordered), so the values are the same */
+/* port_clamp on each part, in its two steps (each a choice by one
+   comparison, which the compiler can make one packed minimum or maximum
+   where the host has them; plain vector code, so no instruction set is
+   asked for) */
+static inline __attribute__((always_inline)) port_vec port_vclamp(port_vec v, float low, float high)
+{
+	port_vec lo = port_vsplat(low), hi = port_vsplat(high), kept;
+	port_ivec take = hi < v;
+	kept = (port_vec)((take & (port_ivec)hi) | (~take & (port_ivec)v));
+	take = lo > kept;
+	return (port_vec)((take & (port_ivec)lo) | (~take & (port_ivec)kept));
+}
+
+static inline __attribute__((always_inline)) port_vec port_vmap(port_vec value, unsigned mapping)
+{
+	switch (mapping & 7)
+	{
+	case 0: return port_vclamp(value, 0.0f, 1.0f);
+	case 1: return port_vsplat(1.0f) - port_vclamp(value, 0.0f, 1.0f);
+	case 2: return port_vsplat(2.0f) * port_vclamp(value, 0.0f, 1.0f) - port_vsplat(1.0f);
+	case 3: return port_vsplat(-2.0f) * port_vclamp(value, 0.0f, 1.0f) + port_vsplat(1.0f);
+	case 4: return port_vclamp(value, 0.0f, 1.0f) - port_vsplat(0.5f);
+	case 5: return -port_vclamp(value, 0.0f, 1.0f) + port_vsplat(0.5f);
+	case 6: return value;
+	default: return -value;
+	}
+}
+
+/* port_input's colour part: the register's colour, or its alpha in every
+   part when bit 4 is set */
+static inline __attribute__((always_inline)) port_vec port_vinput(float const registers[16][4], unsigned byte)
+{
+	unsigned reg = byte & 15;
+	port_vec v;
+	if ((byte >> 4) & 1)
+		v = port_vsplat(registers[reg][3]);
+	else
+		memcpy(&v, registers[reg], sizeof(v));
+	return port_vmap(v, (byte >> 5) & 7);
+}
+
+struct port_rgb_out
+{
+	port_vec ab, cd, sum;
+	unsigned ab_out, cd_out, sum_out;
+	DWORD outputs;
+};
+
+static void port_combiner_rgb(float const registers[16][4], DWORD inputs, DWORD outputs, int mux_msb,
+	struct port_rgb_out *out)
+{
+	unsigned mapping = (outputs >> 15) & 7;
+	int ab_dot = (outputs & 0x2000) != 0, cd_dot = (outputs & 0x1000) != 0, mux = (outputs & 0x4000) != 0;
+	int need_ab, need_cd;
+	port_vec bias = port_vsplat(port_scale_bias[mapping]), factor = port_vsplat(port_scale_factor[mapping]);
+	out->ab_out = (outputs >> 4) & 15;
+	out->cd_out = outputs & 15;
+	out->sum_out = (outputs >> 8) & 15;
+	out->outputs = outputs;
+	need_ab = out->ab_out || out->sum_out;
+	need_cd = out->cd_out || out->sum_out;
+	if (need_ab)
+	{
+		port_vec p = port_vinput(registers, (inputs >> 24) & 0xff) * port_vinput(registers, (inputs >> 16) & 0xff);
+		out->ab = ab_dot ? port_vsplat(p[0] + p[1] + p[2]) : p;
+	}
+	if (need_cd)
+	{
+		port_vec p = port_vinput(registers, (inputs >> 8) & 0xff) * port_vinput(registers, inputs & 0xff);
+		out->cd = cd_dot ? port_vsplat(p[0] + p[1] + p[2]) : p;
+	}
+	if (out->sum_out)
+	{
+		port_vec sum;
+		if (mux)
+		{
+			/* R0's alpha chooses: its top bit (mux_msb) or its low bit */
+			unsigned r0a = (unsigned)lrintf(port_clamp(registers[PORT_REG_R0][3], 0.0f, 1.0f) * 255.0f);
+			int choose_cd = mux_msb ? (r0a & 0x80) != 0 : (r0a & 1) != 0;
+			sum = choose_cd ? out->cd : out->ab;
+		}
+		else
+			sum = out->ab + out->cd;
+		out->sum = port_vclamp((sum - bias) * factor, -1.0f, 1.0f);
+	}
+	if (need_ab)
+		out->ab = port_vclamp((out->ab - bias) * factor, -1.0f, 1.0f);
+	if (need_cd)
+		out->cd = port_vclamp((out->cd - bias) * factor, -1.0f, 1.0f);
+}
+
+/* the colour half's results into the registers: each output's three
+   parts (for each part the same write is the last as in
+   port_combiner_write's order), then a dot product's blue into the alpha */
+static inline __attribute__((always_inline)) void port_combiner_write_rgb(float next[16][4],
+	struct port_rgb_out const *out)
+{
+	int i;
+	if (out->ab_out)
+		for (i = 0; i < 3; i++)
+			next[out->ab_out][i] = out->ab[i];
+	if (out->cd_out)
+		for (i = 0; i < 3; i++)
+			next[out->cd_out][i] = out->cd[i];
+	if (out->sum_out)
+		for (i = 0; i < 3; i++)
+			next[out->sum_out][i] = out->sum[i];
+	if ((out->outputs & 0x40000) && out->ab_out)
+		next[out->ab_out][3] = out->ab[2];
+	if ((out->outputs & 0x80000) && out->cd_out)
+		next[out->cd_out][3] = out->cd[2];
+}
+
+/* a half's results into the registers, in the order the stage writes
+   them */
+static void port_combiner_write(float next[16][4], struct port_half_out const *out)
+{
+	int i;
+	if (out->alpha_portion)
+	{
+		if (out->ab_out)
+			next[out->ab_out][3] = out->ab[0];
+		if (out->cd_out)
+			next[out->cd_out][3] = out->cd[0];
+		if (out->sum_out)
+			next[out->sum_out][3] = out->sum[0];
+		return;
+	}
+	for (i = 0; i < 3; i++)
+	{
+		if (out->ab_out)
+			next[out->ab_out][i] = out->ab[i];
+		if (out->cd_out)
+			next[out->cd_out][i] = out->cd[i];
+		if (out->sum_out)
+			next[out->sum_out][i] = out->sum[i];
+	}
+	/* the blue of a dot product into the alpha as well (bits 18 and 19) */
+	if ((out->outputs & 0x40000) && out->ab_out)
+		next[out->ab_out][3] = out->ab[2];
+	if ((out->outputs & 0x80000) && out->cd_out)
+		next[out->cd_out][3] = out->cd[2];
+}
+
+/* the final combiner's input: a register's colour (or alpha) mapped as
+   unsigned or unsigned inverted (bit 5), with its two registers of its own
+   (14: V1 + R0, 15: E times F) */
+static inline __attribute__((always_inline)) void port_final_input(float const registers[16][4],
+	unsigned byte, float const sum[3], float const ef[3],
+	int alpha_portion, float out[3])
+{
+	unsigned reg = byte & 15, use_alpha = (byte >> 4) & 1, invert = (byte >> 5) & 1;
+	int i;
+	for (i = 0; i < (alpha_portion ? 1 : 3); i++)
+	{
+		float value;
+		if (reg == PORT_REG_V1R0 && !alpha_portion)
+			value = use_alpha ? 0.0f : sum[i];
+		else if (reg == PORT_REG_EF && !alpha_portion)
+			value = use_alpha ? 0.0f : ef[i];
+		else if (alpha_portion)
+			value = registers[reg][use_alpha ? 3 : 2];
+		else
+			value = registers[reg][use_alpha ? 3 : i];
+		value = port_clamp(value, 0.0f, 1.0f);
+		out[i] = invert ? 1.0f - value : value;
+	}
+}
+
+/* port_final_input's colour part on a vector (round 236, speed): the
+   same value in each of the three parts */
+static inline __attribute__((always_inline)) port_vec port_vfinal_input(float const registers[16][4],
+	unsigned byte, port_vec sum, port_vec ef)
+{
+	unsigned reg = byte & 15, use_alpha = (byte >> 4) & 1, invert = (byte >> 5) & 1;
+	port_vec value;
+	if (reg == PORT_REG_V1R0)
+		value = use_alpha ? port_vsplat(0.0f) : sum;
+	else if (reg == PORT_REG_EF)
+		value = use_alpha ? port_vsplat(0.0f) : ef;
+	else
+		value = use_alpha ? port_vsplat(registers[reg][3]) : port_vload(registers[reg]);
+	value = port_vclamp(value, 0.0f, 1.0f);
+	return invert ? port_vsplat(1.0f) - value : value;
+}
+
+/* whether any of an inputs word's four bytes names the register */
+static inline __attribute__((always_inline)) int port_inputs_name(DWORD inputs, unsigned reg)
+{
+	return (inputs & 15) == reg || ((inputs >> 8) & 15) == reg || ((inputs >> 16) & 15) == reg ||
+		((inputs >> 24) & 15) == reg;
+}
+
+static void port_combine(struct port_pixel_state const *state, float registers[16][4], float out[4])
+{
+	D3DPIXELSHADERDEF const *def = &state->definition;
+	DWORD count = def->PSCombinerCount & 0xff, i;
+	int mux_msb = (def->PSCombinerCount & 0x100) != 0;
+	int unique_c0 = (def->PSCombinerCount & 0x1000) != 0, unique_c1 = (def->PSCombinerCount & 0x10000) != 0;
+	float g[3];
+	port_vec e, f, ef = port_vsplat(0.0f), sum = port_vsplat(0.0f), v1, r0, a, b, c, d, rgb_out;
+	unsigned flags = def->PSFinalCombinerInputsEFG & 0xff;
+	if (count > 8)
+		count = 8;
+	for (i = 0; i < count; i++)
+	{
+		struct port_rgb_out rgb;
+		struct port_half_out alpha;
+		/* round 236 (speed): a stage's two constants only where one of its
+		   eight inputs names them (only a stage's inputs read them, and
+		   each stage and the final combiner set their own first) */
+		DWORD rgb_in = def->PSRGBInputs[i], alpha_in = def->PSAlphaInputs[i];
+		if (port_inputs_name(rgb_in, PORT_REG_C0) || port_inputs_name(alpha_in, PORT_REG_C0))
+			port_word_color(def->PSConstant0[unique_c0 ? i : 0], registers[PORT_REG_C0]);
+		if (port_inputs_name(rgb_in, PORT_REG_C1) || port_inputs_name(alpha_in, PORT_REG_C1))
+			port_word_color(def->PSConstant1[unique_c1 ? i : 0], registers[PORT_REG_C1]);
+		port_combiner_rgb((float const (*)[4])registers, rgb_in, def->PSRGBOutputs[i], mux_msb, &rgb);
+		port_combiner_half((float const (*)[4])registers, alpha_in, def->PSAlphaOutputs[i], 1, mux_msb, &alpha);
+		port_combiner_write_rgb(registers, &rgb);
+		port_combiner_write(registers, &alpha);
+	}
+	/* the final combiner: its own two constants */
+	port_word_color(state->final_constants[0], registers[PORT_REG_C0]);
+	port_word_color(state->final_constants[1], registers[PORT_REG_C1]);
+	/* round 236 (speed): the colour's three parts on vectors, each part
+	   through the same steps as before (E and F read V1 + R0 and E times F
+	   as zero, as before: they are worked out after) */
+	e = port_vfinal_input((float const (*)[4])registers, (def->PSFinalCombinerInputsEFG >> 24) & 0xff, sum, ef);
+	f = port_vfinal_input((float const (*)[4])registers, (def->PSFinalCombinerInputsEFG >> 16) & 0xff, sum, ef);
+	v1 = port_vclamp(port_vload(registers[PORT_REG_V1]), 0.0f, 1.0f);
+	r0 = port_vclamp(port_vload(registers[PORT_REG_R0]), 0.0f, 1.0f);
+	if (flags & 0x40)
+		v1 = port_vsplat(1.0f) - v1;
+	if (flags & 0x20)
+		r0 = port_vsplat(1.0f) - r0;
+	sum = v1 + r0;
+	if (flags & 0x80)
+		sum = port_vclamp(sum, 0.0f, 1.0f);
+	ef = e * f;
+	a = port_vfinal_input((float const (*)[4])registers, (def->PSFinalCombinerInputsABCD >> 24) & 0xff, sum, ef);
+	b = port_vfinal_input((float const (*)[4])registers, (def->PSFinalCombinerInputsABCD >> 16) & 0xff, sum, ef);
+	c = port_vfinal_input((float const (*)[4])registers, (def->PSFinalCombinerInputsABCD >> 8) & 0xff, sum, ef);
+	d = port_vfinal_input((float const (*)[4])registers, def->PSFinalCombinerInputsABCD & 0xff, sum, ef);
+	port_final_input(registers, (def->PSFinalCombinerInputsEFG >> 8) & 0xff, NULL, NULL, 1, g);
+	rgb_out = port_vclamp(a * b + (port_vsplat(1.0f) - a) * c + d, 0.0f, 1.0f);
+	for (i = 0; i < 3; i++)
+		out[i] = rgb_out[i];
+	out[3] = port_clamp(g[0], 0.0f, 1.0f);
+}
+
+/* ---- the texture stages ---- */
+
+/* one level of a sampler's texture, or of one face of a cube map
+   (face_offset bytes after the first face, its edges clamped), as a
+   sampler of its own */
+static void port_sampler_face_level(struct port_sampler const *s, DWORD level, size_t face_offset,
+	struct port_sampler *out)
+{
+	port_sampler_level_of(s, level, out);
+	if (s->cube)
+	{
+		out->bits += face_offset;
+		out->address_u = out->address_v = D3DTADDRESS_CLAMP;
+	}
+}
+
+/* a texture at u, v through a level of detail: a flat texture, or one
+   face of a cube map. u and v are in texels for a linear texture and in
+   fractions of the size otherwise. The level of detail (a triangle's or a
+   pixel's on the stage: port_pixel_lods, port_pixel_lods_at,
+   port_lookup_lod) says how: 0 the magnifying filter on level 0; above 0
+   the minifying filter, on the level the whole part names and, with the
+   linear mip filter and a part left over, on the level after it too, the
+   two weighed by that part */
+static void port_sample_lod(struct port_pixel_state const *state, struct port_sampler const *s, size_t face_offset,
+	float u, float v, float lod, float out[4])
+{
+	struct port_sampler level;
+	struct port_sampler const *from = s;
+	if (!(lod > 0.0f))
+	{
+		if (s->cube)
+		{
+			port_sampler_face_level(s, 0, face_offset, &level);
+			from = &level;
+		}
+		if (!s->linear)
+		{
+			u *= (float)s->width;
+			v *= (float)s->height;
+		}
+		port_sample(from, u, v, s->mag_filter == D3DTEXF_LINEAR, out);
+		return;
+	}
+	{
+		int linear = s->min_filter == D3DTEXF_LINEAR;
+		DWORD first = (DWORD)lod;
+		float part = lod - (float)first;
+		if (first >= s->mip_levels)
+		{
+			first = s->mip_levels - 1;
+			part = 0.0f;
+		}
+		if (s->mip_filter != D3DTEXF_LINEAR || first + 1 >= s->mip_levels)
+			part = 0.0f;
+		if (first || s->cube)
+		{
+			port_sampler_face_level(s, first, face_offset, &level);
+			from = &level;
+		}
+		if (s->linear)
+			port_sample(from, u, v, linear, out);
+		else
+			port_sample(from, u * (float)from->width, v * (float)from->height, linear, out);
+		if (part > 0.0f)
+		{
+			float next[4];
+			int c;
+			port_sampler_face_level(s, first + 1, face_offset, &level);
+			port_sample(&level, u * (float)level.width, v * (float)level.height, linear, next);
+			for (c = 0; c < 4; c++)
+				out[c] = out[c] + (next[c] - out[c]) * part;
+			state->counts->mip_weighed++;
+		}
+	}
+}
+
+/* a depth texture read through the shadow compare (round 344): at the
+   first two coordinates over q (in texels for a linear map, as entry 9
+   is) through the stage's filter and address modes, each texel compared
+   with the third coordinate over q (port_shadow_test), on a copy of the
+   sampler that carries it (one level). The game reads its maps so under
+   mode 2 (its light passes' programs, PSTextureModes 0x22); mode 1 reads
+   them the same */
+static void port_sample_shadow(struct port_pixel_state const *state, struct port_sampler const *s,
+	float const coordinates[4], float lod, float out[4])
+{
+	struct port_sampler compare;
+	float q = coordinates[3] != 0.0f ? coordinates[3] : 1.0f;
+	memcpy(&compare, s, offsetof(struct port_sampler, mips));
+	compare.mip_levels = 1;
+	compare.shadow_reference = coordinates[2] / q;
+	port_sample_lod(state, &compare, 0, coordinates[0] / q, coordinates[1] / q, lod, out);
+	state->counts->shadow_lookups++;
+}
+
+/* a volume at u, v, w (fractions of its size; u and v in texels for a
+   linear texture) through the stage's level of detail, as port_sample_lod
+   reads a flat texture: the level of detail is the flat texture's, from
+   the changes of the first two coordinates alone (a choice: the game's
+   code shows no rule for a volume's level), and each level is its own
+   depth deep (half the one before, one slice at least) */
+static void port_sample_volume(struct port_pixel_state const *state, struct port_sampler const *s, float u, float v,
+	float w, float lod, float out[4])
+{
+	struct port_sampler level;
+	DWORD first = 0;
+	float part = 0.0f;
+	int linear = s->mag_filter == D3DTEXF_LINEAR, c;
+	if (lod > 0.0f)
+	{
+		linear = s->min_filter == D3DTEXF_LINEAR;
+		first = (DWORD)lod;
+		part = lod - (float)first;
+		if (first >= s->mip_levels)
+		{
+			first = s->mip_levels - 1;
+			part = 0.0f;
+		}
+		if (s->mip_filter != D3DTEXF_LINEAR || first + 1 >= s->mip_levels)
+			part = 0.0f;
+	}
+	port_sampler_level_of(s, first, &level);
+	port_sample3(&level, s->linear ? u : u * (float)level.width, s->linear ? v : v * (float)level.height,
+		w * (float)level.depth, linear, out);
+	if (part > 0.0f)
+	{
+		float next[4];
+		port_sampler_level_of(s, first + 1, &level);
+		port_sample3(&level, u * (float)level.width, v * (float)level.height, w * (float)level.depth, linear, next);
+		for (c = 0; c < 4; c++)
+			out[c] = out[c] + (next[c] - out[c]) * part;
+		state->counts->mip_weighed++;
+	}
+	state->counts->volume_lookups++;
+}
+
+/* a cube map at a direction, as the public cube map rules give it: the
+   face is the direction's largest part and its sign (the faces in the
+   order +x, -x, +y, -y, +z, -z, D3DCUBEMAP_FACES' numbers 0 to 5:
+   function_1d7d0's face loop locks them in that order); the other two
+   parts over the largest give the place on the face, from -1 to 1, which
+   becomes 0 to 1 across the face (graphics_lod.h's cube_place, which the
+   drawing backend's shader takes too). Within a face the texels are read
+   as a flat texture's with the edges clamped, at the read's level of
+   detail. */
+static void port_sample_cube(struct port_pixel_state const *state, DWORD stage, float const direction[3], float lod,
+	float out[4])
+{
+	struct port_sampler const *s = &state->samplers[stage];
+	float index, u, v;
+	int valid;
+	port_lodc_cube_place(direction, &index, &u, &v, &valid);
+	if (!valid)
+	{
+		out[0] = out[1] = out[2] = out[3] = 0.0f;
+		return;
+	}
+	port_sample_lod(state, s, (size_t)(DWORD)index * s->face_bytes, u, v, lod, out);
+	state->counts->cube_lookups++;
+}
+
+/* the level of detail of a read whose place is worked out at the pixel
+   (a cube map, the dot-product reads), from the stages' coordinates and
+   their changes there (the state's point) and the dot products' vectors:
+   graphics_lod.h's rho, then the stage's rule as for any other read. 0
+   (the magnifying filter, level 0) for a triangle without planes. */
+/* round 240 (speed): with the stage's numbers given (the plan's, made
+   once a draw by port_stage_lod_numbers from the same sampler) */
+static float port_lookup_lod_with(struct port_pixel_state const *state, DWORD stage, DWORD mode,
+	float const vectors[PORT_TEXTURE_STAGES][3], float const numbers[8])
+{
+	float rho, lod;
+	if (!state->point_set)
+		return 0.0f;
+	rho = port_lodc_lookup_rho(stage, mode, (float const (*)[3][4])state->point, vectors, numbers[0], numbers[1]);
+	lod = port_stage_lod(rho, 0.5f * port_log2(rho), numbers);
+	if (lod > 0.0f)
+	{
+		state->counts->lookups_minified++;
+		if (lod > 0.25f)
+			state->counts->lookups_past_level0++;
+	}
+	return lod;
+}
+
+static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, DWORD mode,
+	float const vectors[PORT_TEXTURE_STAGES][3])
+{
+	float numbers[8];
+	if (!state->point_set)
+		return 0.0f;
+	port_stage_lod_numbers(&state->samplers[stage], numbers);
+	return port_lookup_lod_with(state, stage, mode, vectors, numbers);
+}
+
+/* the vector a dot-product mode makes of the texel it reads (red, green,
+   blue as x, y, z), by the stage's mapping: 0 the parts as they are (0 to
+   1); 1 each byte as a signed value about 128 (128 is 0, 255 is 1: the
+   mapping function_023540's program asks for, under which the flat normal
+   0x8080ff is 0, 0, 1); 2 and 3 the byte as a two's complement number,
+   over 127.5 with a half added, or over 127; 4 two 16-bit values (alpha
+   above red, green above blue) as fractions with a third part of 1; 5 to
+   7 the same two as signed values with the third part making the length
+   1 */
+static float port_signed_byte(float value, DWORD mapping)
+{
+	float byte = port_floor(port_clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
+	switch (mapping)
+	{
+	case 1: return (byte - 128.0f) / 127.0f;
+	case 2: return byte >= 128.0f ? (byte - 255.5f) / 127.5f : (byte + 0.5f) / 127.5f;
+	default: return byte >= 128.0f ? (byte - 256.0f) / 127.0f : byte / 127.0f;
+	}
+}
+
+static void port_dot_vector(float const texel[4], DWORD mapping, float out[3])
+{
+	int c;
+	if (mapping == 0)
+	{
+		for (c = 0; c < 3; c++)
+			out[c] = texel[c];
+		return;
+	}
+	if (mapping < 4)
+	{
+		for (c = 0; c < 3; c++)
+			out[c] = port_signed_byte(texel[c], mapping);
+		return;
+	}
+	{
+		float high = port_floor(port_clamp(texel[3], 0.0f, 1.0f) * 255.0f + 0.5f) * 256.0f +
+			port_floor(port_clamp(texel[0], 0.0f, 1.0f) * 255.0f + 0.5f);
+		float low = port_floor(port_clamp(texel[1], 0.0f, 1.0f) * 255.0f + 0.5f) * 256.0f +
+			port_floor(port_clamp(texel[2], 0.0f, 1.0f) * 255.0f + 0.5f);
+		if (mapping == 4)
+		{
+			out[0] = high / 65535.0f;
+			out[1] = low / 65535.0f;
+			out[2] = 1.0f;
+			return;
+		}
+		/* signed 16-bit values, the third part completing the length */
+		out[0] = (high >= 32768.0f ? high - 65536.0f : high) / 32767.0f;
+		out[1] = (low >= 32768.0f ? low - 65536.0f : low) / 32767.0f;
+		{
+			float rest = 1.0f - out[0] * out[0] - out[1] * out[1];
+			out[2] = rest > 0.0f ? sqrtf(rest) : 0.0f;
+		}
+	}
+}
+
+int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
+	float const texture[4][4], float fog, float out[4])
+{
+	float registers[16][4], dots[PORT_TEXTURE_STAGES] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	/* the vector each dot-product stage made of the texel it read */
+	float vectors[PORT_TEXTURE_STAGES][3];
+	DWORD stage;
+	int c;
+	if (!state->program)
+	{
+		/* no program: the vertex colour, as before the pixel stage */
+		memcpy(out, diffuse, 4 * sizeof(float));
+		return 1;
+	}
+	memset(registers, 0, sizeof(registers));
+	memset(vectors, 0, sizeof(vectors));
+	for (c = 0; c < 4; c++)
+	{
+		registers[PORT_REG_V0][c] = port_clamp(diffuse[c], 0.0f, 1.0f);
+		registers[PORT_REG_V1][c] = port_clamp(specular[c], 0.0f, 1.0f);
+	}
+	/* the fog register: the fog colour (D3DRS_FOGCOLOR: unknown_03bcb0.cpp
+	   sets it from the scene's fog) and, in its alpha, the fog factor: the
+	   vertex program's fog output weighed across the triangle, within 0 to
+	   1, where 1 leaves the pixel as it is (the program's final combiner
+	   mixes by it); 1 without fog */
+	port_word_color(D3D__RenderState[D3DRS_FOGCOLOR] | 0xff000000u, registers[PORT_REG_FOG]);
+	if (state->fog)
+		registers[PORT_REG_FOG][3] = port_clamp(fog, 0.0f, 1.0f);
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		float *t = registers[PORT_REG_T0 + stage];
+		struct port_sampler const *s = &state->samplers[stage];
+		DWORD mode = state->texture_modes[stage];
+		switch (mode)
+		{
+		case 1:
+			if (s->on)
+			{
+				/* a 2D texture: the coordinates over q (a depth texture:
+				   the shadow compare, round 344) */
+				float q = texture[stage][3] != 0.0f ? texture[stage][3] : 1.0f;
+				if (s->kind == PORT_TEXEL_DEPTH24)
+					port_sample_shadow(state, s, texture[stage], state->lods[stage], t);
+				else
+					port_sample_lod(state, s, 0, texture[stage][0] / q, texture[stage][1] / q, state->lods[stage], t);
+			}
+			break;
+		case 2:
+			if (s->on)
+			{
+				/* a volume (round 343): the three coordinates over q; a
+				   depth texture (round 344): the shadow compare, as the
+				   game's light passes read their map (PSTextureModes 0x22:
+				   the map on stage 0 under this mode) */
+				float q = texture[stage][3] != 0.0f ? texture[stage][3] : 1.0f;
+				if (s->kind == PORT_TEXEL_DEPTH24)
+					port_sample_shadow(state, s, texture[stage], state->lods[stage], t);
+				else
+					port_sample_volume(state, s, texture[stage][0] / q, texture[stage][1] / q, texture[stage][2] / q,
+						state->lods[stage], t);
+			}
+			break;
+		case 3:
+			/* a cube map at the direction the coordinates give */
+			if (s->on)
+				port_sample_cube(state, stage, texture[stage],
+					port_lookup_lod(state, stage, mode, (float const (*)[3])vectors), t);
+			break;
+		case 4:
+			/* the coordinates themselves, as a colour */
+			for (c = 0; c < 4; c++)
+				t[c] = port_clamp(texture[stage][c], 0.0f, 1.0f);
+			break;
+		case 17: case 9: case 11: case 12:
+		{
+			/* the dot-product modes: the stage's first three coordinates
+			   times the vector an earlier stage's texel maps to. Mode 17
+			   keeps the product for the stages after it and gives no colour
+			   (the register stays 0); mode 9 reads a flat texture at stage
+			   1's and its own product; mode 11 reads a cube map at the
+			   three products of stages 1, 2 and 3; mode 12 reads one at the
+			   eye's reflection about that vector, the eye being the fourth
+			   coordinates of the three stages: twice the vector times its
+			   product with the eye over its own length squared, less the
+			   eye. Each read is at its own level of detail at the pixel
+			   (port_lookup_lod) */
+			float *vector = vectors[stage];
+			port_dot_vector(registers[PORT_REG_T0 + state->input_textures[stage]], state->dot_mappings[stage], vector);
+			dots[stage] = texture[stage][0] * vector[0] + texture[stage][1] * vector[1] + texture[stage][2] * vector[2];
+			if (mode == 9 && s->on)
+				port_sample_lod(state, s, 0, dots[1], dots[2],
+					port_lookup_lod(state, stage, mode, (float const (*)[3])vectors), t);
+			else if (mode == 11 && s->on)
+			{
+				/* stage 3's product ahead of its turn */
+				float normal[3];
+				vector = vectors[3];
+				port_dot_vector(registers[PORT_REG_T0 + state->input_textures[3]], state->dot_mappings[3], vector);
+				normal[0] = dots[1];
+				normal[1] = dots[2];
+				normal[2] = texture[3][0] * vector[0] + texture[3][1] * vector[1] + texture[3][2] * vector[2];
+				port_sample_cube(state, stage, normal, port_lookup_lod(state, stage, mode, (float const (*)[3])vectors), t);
+			}
+			else if (mode == 12 && s->on)
+			{
+				float normal[3], eye[3], reflection[3], length, along;
+				normal[0] = dots[1];
+				normal[1] = dots[2];
+				normal[2] = dots[3];
+				eye[0] = texture[1][3];
+				eye[1] = texture[2][3];
+				eye[2] = texture[3][3];
+				length = normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2];
+				along = normal[0] * eye[0] + normal[1] * eye[1] + normal[2] * eye[2];
+				along = length > 0.0f ? 2.0f * along / length : 0.0f;
+				for (c = 0; c < 3; c++)
+					reflection[c] = normal[c] * along - eye[c];
+				port_sample_cube(state, stage, reflection,
+					port_lookup_lod(state, stage, mode, (float const (*)[3])vectors), t);
+			}
+			if (mode != 17)
+				state->counts->dot_lookups++;
+			break;
+		}
+		default:
+			break;
+		}
+	}
+	/* R0 starts with stage 0's alpha */
+	registers[PORT_REG_R0][3] = registers[PORT_REG_T0][3];
+	port_combine(state, registers, out);
+	state->counts->shaded++;
+	return 1;
+}
+
+/* ---- the alpha test and the blend ---- */
+
+static int port_compare(DWORD function, DWORD value, DWORD reference)
+{
+	switch (function)
+	{
+	case 0x200: return 0;                       /* never */
+	case 0x201: return value < reference;       /* less */
+	case D3DCMP_EQUAL: return value == reference;
+	case D3DCMP_LESSEQUAL: return value <= reference;
+	case D3DCMP_GREATER: return value > reference;
+	case D3DCMP_NOTEQUAL: return value != reference;
+	case D3DCMP_GREATEREQUAL: return value >= reference;
+	default: return 1;                          /* always (0x207) */
+	}
+}
+
+/* a blend factor's four parts, from the source colour, the destination's
+   and the blend colour */
+static void port_factor(DWORD factor, float const s[4], float const d[4], float const k[4], float out[4])
+{
+	int c;
+	for (c = 0; c < 4; c++)
+	{
+		float v;
+		switch (factor)
+		{
+		case 0: v = 0.0f; break;
+		case 1: v = 1.0f; break;
+		case 0x300: v = s[c]; break;
+		case 0x301: v = 1.0f - s[c]; break;
+		case 0x302: v = s[3]; break;
+		case 0x303: v = 1.0f - s[3]; break;
+		case 0x304: v = d[3]; break;
+		case 0x305: v = 1.0f - d[3]; break;
+		case 0x306: v = d[c]; break;
+		case 0x307: v = 1.0f - d[c]; break;
+		case 0x308: v = c == 3 ? 1.0f : (s[3] < 1.0f - d[3] ? s[3] : 1.0f - d[3]); break;
+		case 0x8001: v = k[c]; break;
+		case 0x8002: v = 1.0f - k[c]; break;
+		case 0x8003: v = k[3]; break;
+		case 0x8004: v = 1.0f - k[3]; break;
+		default: v = 1.0f; break;
+		}
+		out[c] = v;
+	}
+}
+
+unsigned port_pixel_alpha_close(struct port_pixel_state const *state, float const color[4])
+{
+	long apart;
+	if (!state->alpha_test)
+		return 0;
+	apart = lrintf(port_clamp(color[3], 0.0f, 1.0f) * 255.0f) - (long)state->alpha_reference;
+	if (apart < 0)
+		apart = -apart;
+	return apart <= 1 ? PORT_CLOSE_ALPHA : apart <= 4 ? PORT_CLOSE_ALPHA_FOUR : 0;
+}
+
+int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination)
+{
+	if (state->alpha_test)
+	{
+		DWORD alpha = (DWORD)lrintf(port_clamp(color[3], 0.0f, 1.0f) * 255.0f);
+		if (!port_compare(state->alpha_function, alpha, state->alpha_reference))
+		{
+			state->counts->alpha_tested_out++;
+			return 0;
+		}
+	}
+	if (state->blend)
+	{
+		float d[4], k[4], sf[4], df[4];
+		int c;
+		port_word_color(destination, d);
+		port_word_color(state->blend_color, k);
+		port_factor(state->source_factor, color, d, k, sf);
+		port_factor(state->destination_factor, color, d, k, df);
+		for (c = 0; c < 4; c++)
+		{
+			float s = color[c] * sf[c], t = d[c] * df[c], v;
+			switch (state->operation)
+			{
+			case 0x8007: v = color[c] < d[c] ? color[c] : d[c]; break;   /* min */
+			case 0x8008: v = color[c] > d[c] ? color[c] : d[c]; break;   /* max */
+			case 0x800a: v = s - t; break;                                /* subtract */
+			case 0x800b: v = t - s; break;                                /* reverse subtract */
+			default: v = s + t; break;                                    /* add (0x8006) */
+			}
+			color[c] = port_clamp(v, 0.0f, 1.0f);
+		}
+		state->counts->blended++;
+	}
+	return 1;
+}
+
+/* a triangle's level of detail on each stage. The texture coordinate
+   change across one pixel (the larger of the two directions' lengths, in
+   texels of level 0) decides: at most one texel a pixel is magnified (0:
+   the magnifying filter, level 0); more is minified, and its base 2
+   logarithm plus the stage's level bias is how many levels down the texels
+   are a pixel large. A stage that reads its levels (more than one level
+   and a mip filter; a cube map's and a dot-product read's too, whose
+   change comes from port_lookup_lod) takes that number,
+   not below the stage's largest level (which, past level 0, is read
+   under the minifying filter always) nor past the last one: as it is
+   for the linear mip filter (two levels weighed), to the nearest level
+   for the point one; level 0 under the minifying filter is 0.25, which
+   both of them read as level 0 alone. 1 when a stage reads past level 0. */
+void port_stage_lod_numbers(struct port_sampler const *s, float numbers[8])
+{
+	int mip_reads = s->on && s->mip_reads;
+	float last = (float)(s->mip_levels - 1);
+	numbers[0] = s->linear ? 1.0f : (float)s->width;
+	numbers[1] = s->linear ? 1.0f : (float)s->height;
+	numbers[2] = s->on ? s->lod_bias : 0.0f;
+	numbers[3] = last;
+	numbers[4] = s->max_level < s->mip_levels ? (float)s->max_level : last;
+	numbers[5] = mip_reads ? 1.0f : 0.0f;
+	numbers[6] = mip_reads && s->max_level > 0 ? 1.0f : 0.0f;
+	numbers[7] = s->mip_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
+}
+
+/* a stage whose largest level is past level 0 reads no level before it:
+   under the minifying filter always (numbers[6]) */
+float port_stage_lod(float rho, float half_log, float const numbers[8])
+{
+	float exact = half_log + numbers[2], nearest;
+	int minified = numbers[6] > 0.5f || (numbers[2] != 0.0f ? exact > 0.0f : rho > 1.0f);
+	if (!minified)
+		return 0.0f;
+	if (!(numbers[5] > 0.5f))
+		return 0.25f;
+	if (!(exact < numbers[3]))
+		exact = numbers[3];
+	if (exact < numbers[4])
+		exact = numbers[4];
+	if (numbers[7] > 0.5f)
+		return exact;
+	nearest = port_floor(exact + 0.5f);
+	return nearest >= 1.0f ? nearest : 0.25f;
+}
+
+/* round 245 (speed): HALO2_PORT_RASTER_SETUP (graphics_raster.c's part
+   headed "round 245"): unset or 1, a triangle's levels take the base 2
+   logarithm only where the stage's rule reads it (port_stage_lod reads
+   half_log where the level bias is not 0, for the minifying test, and
+   where a stage that reads its levels is minified; for any other stage,
+   a stage that is off among them, the level is 0 or 0.25 whatever it is);
+   0, at every stage, as before; check, both, compared (the counts on the
+   error output, "graphics: triangle levels check: ...") */
+static int port_lods_mode_value = -1;
+static unsigned long port_lods_counts[3];   /* triangles compared, different, logs left out */
+
+static __attribute__((noinline)) int port_lods_mode_read(void)
+{
+	char const *asked = getenv("HALO2_PORT_RASTER_SETUP");
+	int mode = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
+	port_lods_mode_value = mode;
+	return mode;
+}
+
+static inline __attribute__((always_inline)) int port_lods_mode(void)
+{
+	int mode = port_lods_mode_value;
+	return mode >= 0 ? mode : port_lods_mode_read();
+}
+
+static void port_lods_report(char const *when)
+{
+	fprintf(stderr, "graphics: triangle levels check: %s%lu triangles' levels worked out both ways, %lu different; "
+		"%lu stages' logarithms left out\n", when, port_lods_counts[0], port_lods_counts[1], port_lods_counts[2]);
+}
+
+__attribute__((destructor)) static void port_lods_last_report(void)
+{
+	if (port_lods_mode_value == 2 && port_lods_counts[0])
+		port_lods_report("at the end, ");
+}
+
+static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
+	float lods[PORT_TEXTURE_STAGES]);
+
+/* the levels with the logarithm only where it is read; *skipped counts
+   the stages left without it */
+static inline __attribute__((always_inline)) int port_pixel_lods_read(struct port_pixel_state const *state,
+	float const dtdx[4][4], float const dtdy[4][4], float lods[PORT_TEXTURE_STAGES], unsigned *skipped)
+{
+	DWORD stage;
+	int past = 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		float numbers[8], ux, vx, uy, vy, rho, half_log = 0.0f;
+		if (port_pixel_mode_looks_up(state->texture_modes[stage]))
+		{
+			lods[stage] = 0.0f;
+			continue;
+		}
+		port_stage_lod_numbers(&state->samplers[stage], numbers);
+		ux = dtdx[stage][0] * numbers[0];
+		vx = dtdx[stage][1] * numbers[1];
+		uy = dtdy[stage][0] * numbers[0];
+		vy = dtdy[stage][1] * numbers[1];
+		rho = ux * ux + vx * vx > uy * uy + vy * vy ? ux * ux + vx * vx : uy * uy + vy * vy;
+		/* port_stage_lod's reads of half_log: the bias's test, then the
+		   level of a minified stage that reads its levels */
+		if (numbers[2] != 0.0f || (numbers[5] > 0.5f && (numbers[6] > 0.5f || rho > 1.0f)))
+			half_log = rho == 0.0f ? -INFINITY : 0.5f * log2f(rho);
+		else
+			++*skipped;
+		lods[stage] = port_stage_lod(rho, half_log, numbers);
+		if (lods[stage] > 0.25f)
+			past = 1;
+	}
+	return past;
+}
+
+/* the form before round 245, and the check of both (mode 0 or 2), out
+   of the default's way */
+static __attribute__((noinline)) int port_pixel_lods_other(int mode, struct port_pixel_state const *state,
+	float const dtdx[4][4], float const dtdy[4][4], float lods[PORT_TEXTURE_STAGES])
+{
+	int past = port_pixel_lods_one(state, dtdx, dtdy, lods);
+	if (mode == 2)
+	{
+		unsigned skipped = 0;
+		float read[PORT_TEXTURE_STAGES];
+		int past_read = port_pixel_lods_read(state, dtdx, dtdy, read, &skipped);
+		unsigned long compared = __atomic_add_fetch(&port_lods_counts[0], 1, __ATOMIC_RELAXED), different = 0;
+		__atomic_add_fetch(&port_lods_counts[2], skipped, __ATOMIC_RELAXED);
+		if (past_read != past || memcmp(read, lods, sizeof(read)) != 0)
+			different = __atomic_add_fetch(&port_lods_counts[1], 1, __ATOMIC_RELAXED);
+		if ((different && different <= 20) || (compared & 0xfffffu) == 0)
+			port_lods_report("");
+	}
+	return past;
+}
+
+int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
+	float lods[PORT_TEXTURE_STAGES])
+{
+	int mode = port_lods_mode();
+	unsigned skipped = 0;
+	if (mode == 1)
+		return port_pixel_lods_read(state, dtdx, dtdy, lods, &skipped);
+	return port_pixel_lods_other(mode, state, dtdx, dtdy, lods);
+}
+
+/* the form before round 245 */
+static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
+	float lods[PORT_TEXTURE_STAGES])
+{
+	DWORD stage;
+	int past = 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		float numbers[8], ux, vx, uy, vy, rho;
+		/* a cube map or a dot-product read has its level at each pixel
+		   (port_lookup_lod) */
+		if (port_pixel_mode_looks_up(state->texture_modes[stage]))
+		{
+			lods[stage] = 0.0f;
+			continue;
+		}
+		port_stage_lod_numbers(&state->samplers[stage], numbers);
+		ux = dtdx[stage][0] * numbers[0];
+		vx = dtdx[stage][1] * numbers[1];
+		uy = dtdy[stage][0] * numbers[0];
+		vy = dtdy[stage][1] * numbers[1];
+		rho = ux * ux + vx * vx > uy * uy + vy * vy ? ux * ux + vx * vx : uy * uy + vy * vy;
+		/* round 239 (speed): log2f of 0 is minus infinity, the same
+		   number given at once (the library's way to it is a slow path
+		   that sets the error flags; rho is never -0, a sum of squares) */
+		lods[stage] = port_stage_lod(rho, rho == 0.0f ? -INFINITY : 0.5f * log2f(rho), numbers);
+		if (lods[stage] > 0.25f)
+			past = 1;
+	}
+	return past;
+}
+
+/* the steps are kept as written: no multiply joined with an add (the
+   shader's NoContraction decoration is the same rule) */
+#pragma STDC FP_CONTRACT OFF
+
+float port_log2(float x)
+{
+	uint32_t bits, mantissa_bits;
+	float exponent, m, s, s2, p;
+	memcpy(&bits, &x, sizeof(bits));
+	exponent = (float)((int32_t)((bits >> 23) & 0xffu) - 127);
+	mantissa_bits = (bits & 0x7fffffu) | 0x3f800000u;
+	memcpy(&m, &mantissa_bits, sizeof(m));
+	/* log2(m) for m in [1, 2): 2 / ln 2 times atanh(s), s = (m - 1) / (m +
+	   1), whose series is s + s^3 / 3 + s^5 / 5 + ...; s is below 1/3, so
+	   five terms leave less than 2e-6 */
+	s = (m - 1.0f) / (m + 1.0f);
+	s2 = s * s;
+	p = PORT_LOG2_C9;
+	p = p * s2 + PORT_LOG2_C7;
+	p = p * s2 + PORT_LOG2_C5;
+	p = p * s2 + PORT_LOG2_C3;
+	p = p * s2 + 1.0f;
+	return exponent + (s * p) * PORT_LOG2_SCALE;
+}
+
+void port_pixel_lods_at(struct port_pixel_state *state, struct port_lod_planes const *planes, float column,
+	float row, float lods[PORT_TEXTURE_STAGES])
+{
+	float across = column - planes->q[3], down = row - planes->q[4];
+	float q = (planes->q[0] + planes->q[1] * across) + planes->q[2] * down;
+	DWORD stage;
+	/* the coordinates a cube map or a dot-product read needs at the pixel,
+	   with their changes (graphics_lod.h's value: the steps below) */
+	state->point_set = 0;
+	if (planes->needs)
+	{
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		{
+			int c;
+			if (!(planes->needs & (1u << stage)))
+				continue;
+			for (c = 0; c < 4; c++)
+			{
+				float value[3];
+				port_lodc_value(planes->p[stage][c], across, down, q, planes->q[1], planes->q[2], value);
+				state->point[stage][0][c] = value[0];
+				state->point[stage][1][c] = value[1];
+				state->point[stage][2][c] = value[2];
+			}
+		}
+		state->point_set = 1;
+	}
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		float numbers[8], change[2][2], ux, vx, uy, vy, a, b, rho;
+		int k;
+		if (!(planes->stages & (1u << stage)))
+			continue;
+		port_stage_lod_numbers(&state->samplers[stage], numbers);
+		for (k = 0; k < 2; k++)
+		{
+			float const *plane = planes->p[stage][k];
+			float p = (plane[0] + plane[1] * across) + plane[2] * down;
+			float t = p / q;
+			change[k][0] = (plane[1] - t * planes->q[1]) / q;
+			change[k][1] = (plane[2] - t * planes->q[2]) / q;
+		}
+		ux = change[0][0] * numbers[0];
+		vx = change[1][0] * numbers[1];
+		uy = change[0][1] * numbers[0];
+		vy = change[1][1] * numbers[1];
+		a = ux * ux + vx * vx;
+		b = uy * uy + vy * vy;
+		rho = a > b ? a : b;
+		lods[stage] = port_stage_lod(rho, 0.5f * port_log2(rho), numbers);
+	}
+}
+
+#pragma STDC FP_CONTRACT DEFAULT
+
+int port_pixel_triangle(struct port_pixel_state *state, float const dtdx[4][4], float const dtdy[4][4])
+{
+	state->point_set = 0;
+	return port_pixel_lods(state, dtdx, dtdy, state->lods);
+}
+
+/* the depth test: the compare functions the alpha test has, the pixel's
+   depth against the 24 bits above the stencil byte */
+int port_pixel_depth_passes(struct port_pixel_state const *state, DWORD depth, DWORD word)
+{
+	return port_compare(state->depth_function, depth, word >> 8);
+}
+
+/* the stencil test: the reference against the word's low byte, both
+   through the mask, the reference on the compare's left */
+int port_pixel_stencil_passes(struct port_pixel_state const *state, DWORD word)
+{
+	return port_compare(state->stencil_function, state->stencil_reference & state->stencil_mask,
+		word & state->stencil_mask);
+}
+
+/* a stencil operation: the game's two (function_15370: keep, 0x1e00, and
+   replace with the reference, 0x1e01) and the others of the public OpenGL
+   numbers the graphics unit takes as they are (zero; one more or less,
+   stopping at the ends or going round; every bit turned) */
+DWORD port_pixel_stencil_word(struct port_pixel_state const *state, DWORD operation, DWORD word)
+{
+	DWORD old = word & 0xff, value;
+	switch (operation)
+	{
+	case D3DSTENCILOP_REPLACE: value = state->stencil_reference; break;
+	case 0: value = 0; break;
+	case 0x1e02: value = old < 255 ? old + 1 : 255; break;
+	case 0x1e03: value = old > 0 ? old - 1 : 0; break;
+	case 0x150a: value = ~old; break;
+	case 0x8507: value = old + 1; break;
+	case 0x8508: value = old - 1; break;
+	default: return word;                       /* keep (D3DSTENCILOP_KEEP), and any other */
+	}
+	return (word & ~state->stencil_write_mask) | (value & state->stencil_write_mask);
+}
+
+/* ---- round 237 (speed): the draw's pixel program, compiled once a draw ----
+
+   port_pixel_shade above interprets the draw's program at every pixel: it
+   decodes each combiner stage's input and output words, converts the
+   stage's constants, the fog colour and the blend colour from their words,
+   works out the stages' level-of-detail numbers from their samplers and
+   copies a sampler for each texture level it reads, pixel after pixel. A
+   plan does all of that once a draw (port_pixel_plan_begin, from
+   graphics_raster.c's port_raster):
+
+   - each general stage's eight inputs as the register (or the stage's own
+     constant, held in a slot of its own) each part reads and the input's
+     mapping as three lane steps; the colour half and the alpha half side
+     by side, the colour in the first three lanes of one vector and the
+     alpha in the fourth, so a stage's products, sums, choices, scales and
+     clamps are one step for both; its writes as lane masks, in the order
+     the stage writes them;
+   - the final combiner's seven inputs, decoded;
+   - the stages' constants, the final combiner's, the fog colour and the
+     blend colour as floats;
+   - each stage's level-of-detail numbers (port_stage_lod_numbers');
+   - each level of a flat texture as a sampler of its own, with its swizzle's
+     masks and how its texels are read.
+
+   A pixel then goes through the same single-precision steps on the same
+   values in the same order as the interpreter's, so every value it keeps is
+   the interpreter's, bit for bit. The input mappings, the one place the
+   steps are written another way (a lane step for each of the eight
+   mappings), are exact case by case:
+
+     mapping       interpreter          plan: kept, sign, times, plus
+     0 unsigned    c                    c, -, 1, -0
+     1 inverted    1 - c                c, -, -1, 1
+     2 expanded    2 * c - 1            c, -, 2, -1
+     3 negated     -2 * c + 1           c, -, -2, 1
+     4 half bias   c - 0.5              c, -, 1, -0.5
+     5 negated     -c + 0.5             c, flipped, 1, 0.5
+     6 signed      v                    v, -, 1, -0
+     7 negated     -v                   v, flipped, 1, -0
+
+   (c the value clamped to 0 to 1, v the value as it is). Multiplying by 1,
+   -1, 2 or -2 is exact; x - y is x + (-y) by the rules of the arithmetic,
+   zeros' signs included; adding -0 leaves any value as it is; a sign
+   flipped is a sign flipped (not-a-number included, as the interpreter's
+   unary minus), and a product with a not-a-number gives that not-a-number
+   back as the interpreter's subtraction does.
+
+   HALO2_PORT_PIXEL_PLAN: unset or 1, the plan (the default); 0, the
+   interpreter alone (the reference); check, both at every pixel, compared
+   bit for bit (the level of detail at the pixel, the colour, the alpha
+   test's and the blend's result, the bytes written), the plan's kept, the
+   counts on the error output ("graphics: pixel plan check: ..."). */
+
+/* graphics_raster.c calls these (graphics.h, lane 4's, does not declare
+   them) */
+struct port_pixel_plan;
+int port_pixel_plan_mode(void);
+struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state);
+void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state);
+void port_pixel_plan_end(struct port_pixel_plan *plan);
+int port_pixel_plan_checking(struct port_pixel_plan const *plan);
+int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	float const diffuse[4], float const specular[4], float const texture[4][4], float fog, float out[4]);
+void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
+	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES]);
+int port_pixel_plan_finish(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	float color[4], DWORD destination);
+void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same);
+int port_pixel_rounds_nearest(void);
+/* round 238: the spans (the part headed "round 238" below) */
+int port_pixel_span_mode(void);
+int port_pixel_plan_spans(struct port_pixel_plan const *plan);
+void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, unsigned lane,
+	struct port_pixel_state const *state, float const diffuse[4], float const specular[4], float const texture[4][4],
+	float fog);
+void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
+	struct port_pixel_state const *state, float out[][4]);
+
+#define PORT_PLAN_BANDS 64          /* graphics_raster.c's PORT_RASTER_BANDS (round 239: was its threads, 8) */
+#define PORT_PLAN_C0(stage) (16 + 2 * (stage))
+#define PORT_PLAN_C1(stage) (17 + 2 * (stage))
+#define PORT_PLAN_FINAL_C0 32
+#define PORT_PLAN_FINAL_C1 33
+#define PORT_PLAN_SLOTS 34
+
+/* the results a stage's write takes: its products, its sum, or a
+   product's blue in every lane (a dot product's blue into the alpha) */
+enum { PORT_PLAN_AB, PORT_PLAN_CD, PORT_PLAN_SUM, PORT_PLAN_AB_BLUE, PORT_PLAN_CD_BLUE };
+
+/* an input: the slot whose colour (or alpha in each part) the colour lanes
+   read, and the slot and lane (the alpha, 3, or the blue, 2) the alpha
+   lane reads */
+struct port_plan_input
+{
+	unsigned char color_slot, color_alpha, alpha_slot, alpha_lane;
+	/* the same read in fewer steps (each the same bits): 1 when the colour
+	   lanes and the alpha lane read one register's colour and alpha (the
+	   register as it is), 2 when they read one register's alpha (it in
+	   every lane), else 0; and whether every lane, or none, is clamped,
+	   and whether no lane's sign is flipped */
+	unsigned char whole, clamp_all, clamp_none, negate_none;
+};
+
+struct port_plan_write
+{
+	port_ivec lanes;
+	unsigned slot, source;
+};
+
+/* round 238: an input's part as a span reads it (port_plan_read's steps
+   for one lane): the slot and part it reads, whether it is clamped and
+   its sign flipped (its factor and addend: the stage's span_factor and
+   span_bias) */
+struct port_span_part
+{
+	unsigned char slot, part, clamp, negate;
+};
+
+struct port_plan_stage
+{
+	/* the four inputs' mappings lane by lane: clamped or not, the sign
+	   flipped or not, then a factor and an addend */
+	port_ivec clamp[4], negate[4];
+	port_vec factor[4], bias[4];
+	/* the outputs' scale (port_scale_bias, port_scale_factor) lane by
+	   lane, and the lanes whose sum is the multiplexer's choice */
+	port_vec scale_bias, scale_factor;
+	port_ivec mux;
+	struct port_plan_write write[8];
+	struct port_plan_input input[4];
+	int need_ab, need_cd, need_sum, ab_dot, cd_dot, muxes, writes;
+	/* round 241 (speed): a write takes the stage's AB (or its blue), its
+	   CD: the products scaled for the writes only when one does */
+	int keep_ab, keep_cd;
+	/* the inputs that read constants alone (the zero register, the stage's
+	   constants) as they come out of their mappings, and the products of
+	   two such: worked out once a draw, by the same steps on the same
+	   values, on the thread whose floating-point environment the drawing
+	   threads take */
+	port_vec known_value[4], ab_value, cd_value;
+	int known[4], ab_known, cd_known;
+	/* round 238: each input's four parts as a span reads them; the
+	   numbers a span takes, each in every lane (an input's factor and
+	   addend, the outputs' scale, the known inputs and products) */
+	struct port_span_part span[4][4];
+	port_vec span_factor[4][4], span_bias[4][4], span_scale_bias[4], span_scale_factor[4];
+	port_vec span_known[4][4], span_ab[4], span_cd[4];
+};
+
+/* a final combiner input: a slot's colour (or alpha in each part), zero,
+   V1 + R0 or E times F; inverted or not */
+enum { PORT_PLAN_FINAL_SLOT, PORT_PLAN_FINAL_ZERO, PORT_PLAN_FINAL_SUM, PORT_PLAN_FINAL_EF };
+
+struct port_plan_final_input
+{
+	unsigned char kind, slot, alpha, invert;
+};
+
+/* how a level's texel is read: port_texel itself, rows at the pitch, the
+   swizzled order with the masks below, compressed blocks */
+enum { PORT_PLAN_READ_TEXEL, PORT_PLAN_READ_ROWS, PORT_PLAN_READ_SWIZZLED, PORT_PLAN_READ_BLOCKS };
+
+struct port_plan_band;
+struct port_plan_level;
+
+/* a level's read at u, v in texels (port_sample's: the nearest texel, or
+   the four around it weighed), made for the level's way of reading and
+   its texel format, so neither is decided again at each texel */
+typedef port_vec (*port_plan_reader)(struct port_plan_level const *l, float u, float v, struct port_plan_band *b,
+	DWORD stage);
+
+struct port_plan_level
+{
+	struct port_sampler s;           /* port_sampler_level_of's copy (its level table is not filled) */
+	port_vec border;                 /* the border colour's four parts */
+	float width, height;             /* the level's size as floats */
+	int read;
+	DWORD swizzle_mask, swizzle_common, swizzle_out, swizzle_extra;
+	port_plan_reader point, bilinear;
+};
+
+struct port_plan_texture
+{
+	/* the stage's flat reads (mode 1 or 9 on a texture that is no cube
+	   map and no depth texture) go through the levels below */
+	int fast;
+	float numbers[8];                /* port_stage_lod_numbers' */
+	struct port_plan_level level[PORT_SAMPLER_LEVELS];
+	/* round 238: a cube map's reads (modes 3, 11 and 12) through each
+	   face's levels (port_sampler_face_level's: the face's bytes, the
+	   edges clamped) */
+	int cube_fast;
+	struct port_plan_level faces[6][PORT_SAMPLER_LEVELS];
+};
+
+/* a compressed block's palette (port_block_texel's values): its four
+   colours (the fourth part 1, or 0 for a 1-bit format's transparent
+   entry), kept with the two end colours' bytes it comes from; and an
+   interpolated alpha's eight values with its two end bytes. A drawing
+   thread keeps four of each a stage (by the block's column and row, odd
+   or even), and works one out again whenever a block's end bytes are not
+   the kept ones, so what it gives is always what those bytes give */
+struct port_plan_palette
+{
+	port_vec colors[4];
+	DWORD ends;
+	int valid;
+};
+
+struct port_plan_alphas
+{
+	float values[8];
+	DWORD ends;
+	int valid;
+};
+
+/* a drawing thread's own (on cache lines of its own): the registers
+   (with the draw's constants in their slots), the blocks' palettes and,
+   under the check, the interpreter's copy of the state and what the check
+   found */
+#define PORT_SPAN 4                  /* round 238: the pixels a span shades together */
+#define PORT_SPAN_INPUTS 7           /* V0, V1, the fog register, T0 to T3 */
+
+struct __attribute__((aligned(64))) port_plan_band
+{
+	port_vec r[PORT_PLAN_SLOTS];
+	struct port_plan_palette palettes[PORT_TEXTURE_STAGES][4];
+	struct port_plan_alphas alphas[PORT_TEXTURE_STAGES][4];
+	struct port_pixel_state shadow;
+	struct port_pixel_counts shadow_counts;
+	unsigned long compared, colour_different, lod_different, finish_different, bytes_compared, bytes_different;
+	/* round 238: the span's registers, each part of each a vector of
+	   the span's pixels (s[slot][part][pixel]), with the draw's constants
+	   in their slots; each pixel's inputs as port_pixel_plan_span_pixel
+	   left them (V0, V1, the fog register, T0 to T3: four parts each);
+	   and, under the check, each pixel's colour from the interpreter */
+	port_vec s[PORT_PLAN_SLOTS][4];
+	/* round 243: the machine code's working values, right after the
+	   span's registers (the code reaches both from one address): AB, CD
+	   and the sum's four parts, then the final combiner's four parts; and,
+	   under the code's check, the registers as the span found them and
+	   what the check found */
+	port_vec span_work[16];
+	port_vec span_saved[PORT_PLAN_SLOTS][4];
+	unsigned long code_compared, code_different;
+	port_vec span_in[PORT_SPAN_INPUTS][PORT_SPAN];
+	float span_reference[PORT_SPAN][4];
+	/* round 240: the triangle's planes as port_pixel_plan_lods_at reads
+	   them, set out once a triangle by port_pixel_plan_lods_triangle: a
+	   stage a lane (its planes of u and v over w, 0 for a stage with no
+	   planes, and its texel scale), and for each stage whose coordinates
+	   a cube map or dot-product read needs, each plane number of its four
+	   coordinates side by side (a coordinate a lane) */
+	port_vec lod_p0[2], lod_p1[2], lod_p2[2], lod_n0, lod_n1;
+	port_vec need_p[PORT_TEXTURE_STAGES][3];
+	/* round 241: each cube map stage's (mode 3) rho and half its base 2
+	   logarithm at the pixel, as port_pixel_plan_lods_at left them */
+	float cube_rho[PORT_TEXTURE_STAGES], cube_half[PORT_TEXTURE_STAGES];
+};
+
+/* round 244: a band's span of pixels waiting for their levels of detail
+   (port_pixel_plan_span_wait keeps each pixel's inputs; then
+   port_pixel_plan_span_lods works out the span's levels at once, a pixel
+   a lane): each pixel's inputs, and its coordinates for the reads that
+   need them (as port_pixel_plan_lods_at sets the point). Kept beside the
+   bands, not in them, so the band's layout (and the code the earlier
+   steps compile to) stays as it was. */
+struct __attribute__((aligned(64))) port_plan_wait
+{
+	port_vec point[PORT_SPAN][PORT_TEXTURE_STAGES][3];
+	float diffuse[PORT_SPAN][4], specular[PORT_SPAN][4], texture[PORT_SPAN][4][4];
+	float fog[PORT_SPAN];
+	unsigned long spans, redone;      /* the spans worked out at once; those redone pixel by pixel */
+};
+
+struct port_pixel_plan
+{
+	int check, nearest, program, fog, looks_up, mux_msb;
+	DWORD count;
+	/* round 241: the stages that read a cube map at their own coordinates
+	   (mode 3, the sampler on): port_pixel_plan_lods_at works out their
+	   level of detail's numbers */
+	DWORD cube_lods;
+	/* the texture stages whose mode reads or sets anything, in order */
+	DWORD used[PORT_TEXTURE_STAGES], used_count;
+	port_vec fog_color, blend_color;
+	struct port_plan_stage stages[8];
+	struct port_plan_final_input final[6];   /* E, F, A, B, C, D */
+	unsigned g_slot, g_lane, g_invert;
+	int v1_invert, r0_invert, sum_clamp;
+	/* the final combiner's inputs that read constants alone, worked out
+	   once a draw (as port_plan_known_of's), A times B plus (1 - A) times C
+	   when all three are such, and whether any input reads V1 + R0 or E
+	   times F */
+	port_vec final_value[6], abc_value;
+	int final_known[6], abc_known, needs_sum, needs_ef;
+	struct port_plan_texture textures[PORT_TEXTURE_STAGES];
+	struct port_plan_band bands[PORT_PLAN_BANDS];
+	/* round 239: the draw's constants in their slots (the slots from
+	   PORT_PLAN_C0(0) on), which each band copies into its own */
+	port_vec constants[PORT_PLAN_SLOTS];
+	int busy;
+	unsigned long draws;
+	/* round 238: the draw's pixels go through the combiners a span at a
+	   time (a pixel program, and HALO2_PORT_PIXEL_SPAN not 0); the
+	   registers below 16 a span sets to 0 first (a bit each: those the
+	   program reads, but not V0, V1, the fog register and T0 to T3, which
+	   the span's inputs set whole; R0 always, whose alpha alone they set) */
+	int spans;
+	unsigned span_zero;
+	port_vec span_final[6][4], span_abc[4];
+	/* round 244: a span's levels of detail are worked out for its pixels
+	   at once (HALO2_PORT_PIXEL_SPAN_LODS not 0, and the draw's pixels go
+	   a span at a time) */
+	int span_lods;
+	/* round 243: the draw's combiners as machine code (NULL: none, the
+	   span's combiners run port_span_combine), and whether each span runs
+	   both and compares them (HALO2_PORT_PIXEL_CODE=check) */
+	void (*code)(port_vec (*s)[4]);
+	int code_check;
+	unsigned long code_draws, code_refused;
+};
+
+/* one plan: a draw inside a draw (or a draw on another thread at the same
+   time) finds it busy and is interpreted */
+static struct port_pixel_plan port_plan;
+/* round 244: its bands' waiting spans */
+static struct port_plan_wait port_plan_waits[PORT_PLAN_BANDS];
+
+/* a number's low 8 bits spread to the even bits (port_spread_bits' value) */
+static unsigned short port_plan_spread8[256];
+
+__attribute__((constructor)) static void port_plan_tables(void)
+{
+	DWORD i;
+	for (i = 0; i < 256; i++)
+		port_plan_spread8[i] = (unsigned short)port_spread_bits(i);
+}
+
+/* port_spread_bits for a number below 65536 */
+static inline __attribute__((always_inline)) DWORD port_plan_spread(DWORD v)
+{
+	return (DWORD)port_plan_spread8[v & 0xff] | ((DWORD)port_plan_spread8[(v >> 8) & 0xff] << 16);
+}
+
+int port_pixel_plan_mode(void)
+{
+	static int mode = -1;
+	if (mode < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_PLAN");
+		mode = !asked || strcmp(asked, "0") != 0 ? 1 : 0;
+		if (asked && strcmp(asked, "check") == 0)
+			mode = 2;
+	}
+	return mode;
+}
+
+/* round 238: HALO2_PORT_PIXEL_SPAN: unset or 1, a draw's pixels go
+   through the plan's combiners a span (PORT_SPAN pixels of a row) at a
+   time; 0, one pixel at a time (round 237's) */
+int port_pixel_span_mode(void)
+{
+	static int mode = -1;
+	if (mode < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_SPAN");
+		mode = asked && strcmp(asked, "0") == 0 ? 0 : 1;
+	}
+	return mode;
+}
+
+/* round 244: HALO2_PORT_PIXEL_SPAN_LODS: unset or 1, a span's levels of
+   detail are worked out for its pixels at once when its last pixel has
+   come, and its textures read then (port_pixel_plan_span_lods); 0, each
+   pixel's level as it comes, its textures right after (round 243's) */
+static int port_pixel_span_lods_mode(void)
+{
+	static int mode = -1;
+	if (mode < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_SPAN_LODS");
+		mode = asked && strcmp(asked, "0") == 0 ? 0 : 1;
+	}
+	return mode;
+}
+
+/* round 245 (speed): HALO2_PORT_PIXEL_WRAP: unset or 1, the bilinear
+   readers bring a coordinate the wrap mode takes back into a level whose
+   size is a power of two there before they choose how to read the four
+   texels (port_plan_bilinear_of); 0, as before. Set when a draw's plan
+   begins (port_pixel_plan_begin) */
+static int port_plan_wrap_value = -1;
+
+static int port_pixel_wrap_mode(void)
+{
+	if (port_plan_wrap_value < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_WRAP");
+		port_plan_wrap_value = asked && strcmp(asked, "0") == 0 ? 0 : 1;
+	}
+	return port_plan_wrap_value;
+}
+
+/* 1 when lrintf (the x87 unit's rounding on the 32-bit host) and a float
+   added to 2^23 (the unit floats are added in) both round to the nearest,
+   ties to even: the start-up's rounding, which the game keeps */
+int port_pixel_rounds_nearest(void)
+{
+	volatile float half = 2.5f, odd = 3.5f, big = 8388608.0f;
+	float a = half, b = odd, c = big;
+	return lrintf(a) == 2 && lrintf(b) == 4 && (a + c) - c == 2.0f && (b + c) - c == 4.0f;
+}
+
+/* lrintf of a value from 0 to 255 or not a number: with both units
+   rounding to the nearest, the value added to 2^23 and taken off again is
+   the nearest whole number, ties to even, as lrintf gives it, and a
+   not-a-number converts to the same 0x80000000 */
+static inline __attribute__((always_inline)) long port_plan_lrint(struct port_pixel_plan const *plan, float x)
+{
+	if (plan->nearest)
+		return (long)((x + 8388608.0f) - 8388608.0f);
+	return lrintf(x);
+}
+
+static inline __attribute__((always_inline)) port_vec port_vselect(port_ivec take, port_vec a, port_vec b)
+{
+	return (port_vec)((take & (port_ivec)a) | (~take & (port_ivec)b));
+}
+
+static unsigned port_plan_slot(unsigned reg, DWORD stage)
+{
+	return reg == PORT_REG_C0 ? PORT_PLAN_C0(stage) : reg == PORT_REG_C1 ? PORT_PLAN_C1(stage) : reg;
+}
+
+/* an input's mapping on one lane (the table at the head of this part) */
+static void port_plan_mapping(struct port_plan_stage *st, int k, int lane, unsigned mapping)
+{
+	static const float factors[8] = { 1.0f, -1.0f, 2.0f, -2.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+	static const float addends[8] = { -0.0f, 1.0f, -1.0f, 1.0f, -0.5f, 0.5f, -0.0f, -0.0f };
+	mapping &= 7;
+	st->clamp[k][lane] = mapping < 6 ? -1 : 0;
+	st->negate[k][lane] = mapping == 5 || mapping == 7 ? (int)0x80000000u : 0;
+	st->factor[k][lane] = factors[mapping];
+	st->bias[k][lane] = addends[mapping];
+}
+
+/* a general stage's words to its plan */
+static void port_plan_stage_of(struct port_plan_stage *st, D3DPIXELSHADERDEF const *def, DWORD i)
+{
+	DWORD rgb_in = def->PSRGBInputs[i], alpha_in = def->PSAlphaInputs[i];
+	DWORD rgb_out = def->PSRGBOutputs[i], alpha_out = def->PSAlphaOutputs[i];
+	unsigned c_ab = (rgb_out >> 4) & 15, c_cd = rgb_out & 15, c_sum = (rgb_out >> 8) & 15;
+	unsigned a_ab = (alpha_out >> 4) & 15, a_cd = alpha_out & 15, a_sum = (alpha_out >> 8) & 15;
+	unsigned c_map = (rgb_out >> 15) & 7, a_map = (alpha_out >> 15) & 7, slot, source;
+	signed char from[16][4];
+	int k, lane;
+	memset(st, 0, sizeof(*st));
+	for (k = 0; k < 4; k++)
+	{
+		unsigned cb = (rgb_in >> (24 - 8 * k)) & 0xff, ab = (alpha_in >> (24 - 8 * k)) & 0xff;
+		st->input[k].color_slot = (unsigned char)port_plan_slot(cb & 15, i);
+		st->input[k].color_alpha = (unsigned char)((cb >> 4) & 1);
+		st->input[k].alpha_slot = (unsigned char)port_plan_slot(ab & 15, i);
+		st->input[k].alpha_lane = (unsigned char)((ab >> 4) & 1 ? 3 : 2);
+		for (lane = 0; lane < 3; lane++)
+			port_plan_mapping(st, k, lane, cb >> 5);
+		port_plan_mapping(st, k, 3, ab >> 5);
+		{
+			struct port_plan_input *in = &st->input[k];
+			in->whole = (unsigned char)(in->alpha_slot == in->color_slot && in->alpha_lane == 3 ?
+				(in->color_alpha ? 2 : 1) : 0);
+			in->clamp_all = (unsigned char)(st->clamp[k][0] && st->clamp[k][1] && st->clamp[k][2] && st->clamp[k][3]);
+			in->clamp_none = (unsigned char)(!st->clamp[k][0] && !st->clamp[k][1] && !st->clamp[k][2] &&
+				!st->clamp[k][3]);
+			in->negate_none = (unsigned char)(!st->negate[k][0] && !st->negate[k][1] && !st->negate[k][2] &&
+				!st->negate[k][3]);
+			/* round 238: the same reads part by part, for the spans */
+			for (lane = 0; lane < 4; lane++)
+			{
+				struct port_span_part *part = &st->span[k][lane];
+				part->slot = lane < 3 ? in->color_slot : in->alpha_slot;
+				part->part = (unsigned char)(lane < 3 ? (in->color_alpha ? 3 : lane) : in->alpha_lane);
+				part->clamp = (unsigned char)(st->clamp[k][lane] != 0);
+				part->negate = (unsigned char)(st->negate[k][lane] != 0);
+				st->span_factor[k][lane] = port_vsplat(st->factor[k][lane]);
+				st->span_bias[k][lane] = port_vsplat(st->bias[k][lane]);
+			}
+		}
+	}
+	/* each half works out a product its outputs or its sum keep; the
+	   lanes of the half that keeps none are worked out and never kept */
+	st->need_ab = c_ab || c_sum || a_ab || a_sum;
+	st->need_cd = c_cd || c_sum || a_cd || a_sum;
+	st->need_sum = c_sum || a_sum;
+	st->ab_dot = (rgb_out & 0x2000) != 0;
+	st->cd_dot = (rgb_out & 0x1000) != 0;
+	for (lane = 0; lane < 4; lane++)
+	{
+		DWORD out = lane < 3 ? rgb_out : alpha_out;
+		unsigned mapping = lane < 3 ? c_map : a_map;
+		st->mux[lane] = (out & 0x4000) ? -1 : 0;
+		st->scale_bias[lane] = port_scale_bias[mapping];
+		st->scale_factor[lane] = port_scale_factor[mapping];
+		st->span_scale_bias[lane] = port_vsplat(port_scale_bias[mapping]);
+		st->span_scale_factor[lane] = port_vsplat(port_scale_factor[mapping]);
+	}
+	st->muxes = ((rgb_out & 0x4000) && c_sum) || ((alpha_out & 0x4000) && a_sum);
+	/* the writes in the stage's order (port_combiner_write_rgb, then
+	   port_combiner_write's alpha): the last write of each lane of each
+	   register decides, then one masked write for each register and
+	   result */
+	memset(from, -1, sizeof(from));
+	if (c_ab)
+		for (lane = 0; lane < 3; lane++)
+			from[c_ab][lane] = PORT_PLAN_AB;
+	if (c_cd)
+		for (lane = 0; lane < 3; lane++)
+			from[c_cd][lane] = PORT_PLAN_CD;
+	if (c_sum)
+		for (lane = 0; lane < 3; lane++)
+			from[c_sum][lane] = PORT_PLAN_SUM;
+	if ((rgb_out & 0x40000) && c_ab)
+		from[c_ab][3] = PORT_PLAN_AB_BLUE;
+	if ((rgb_out & 0x80000) && c_cd)
+		from[c_cd][3] = PORT_PLAN_CD_BLUE;
+	if (a_ab)
+		from[a_ab][3] = PORT_PLAN_AB;
+	if (a_cd)
+		from[a_cd][3] = PORT_PLAN_CD;
+	if (a_sum)
+		from[a_sum][3] = PORT_PLAN_SUM;
+	for (slot = 1; slot < 16; slot++)
+		for (source = PORT_PLAN_AB; source <= PORT_PLAN_CD_BLUE; source++)
+		{
+			struct port_plan_write w;
+			int any = 0;
+			for (lane = 0; lane < 4; lane++)
+			{
+				w.lanes[lane] = from[slot][lane] == (signed char)source ? -1 : 0;
+				any |= w.lanes[lane] != 0;
+			}
+			if (!any || st->writes >= 8)
+				continue;
+			w.slot = slot;
+			w.source = source;
+			st->write[st->writes++] = w;
+		}
+	/* round 241 (speed): the scaled products a write keeps */
+	st->keep_ab = st->keep_cd = 0;
+	for (lane = 0; lane < st->writes; lane++)
+	{
+		if (st->write[lane].source == PORT_PLAN_AB || st->write[lane].source == PORT_PLAN_AB_BLUE)
+			st->keep_ab = 1;
+		if (st->write[lane].source == PORT_PLAN_CD || st->write[lane].source == PORT_PLAN_CD_BLUE)
+			st->keep_cd = 1;
+	}
+}
+
+static void port_plan_final_of(struct port_plan_final_input *in, unsigned byte)
+{
+	unsigned reg = byte & 15, alpha = (byte >> 4) & 1;
+	in->alpha = (unsigned char)alpha;
+	in->invert = (unsigned char)((byte >> 5) & 1);
+	in->slot = (unsigned char)(reg == PORT_REG_C0 ? PORT_PLAN_FINAL_C0 : reg == PORT_REG_C1 ? PORT_PLAN_FINAL_C1 : reg);
+	in->kind = reg == PORT_REG_V1R0 ? (alpha ? PORT_PLAN_FINAL_ZERO : PORT_PLAN_FINAL_SUM) :
+		reg == PORT_REG_EF ? (alpha ? PORT_PLAN_FINAL_ZERO : PORT_PLAN_FINAL_EF) : PORT_PLAN_FINAL_SLOT;
+}
+
+static void port_plan_readers_of(struct port_plan_level *l);
+static void port_plan_code_of(struct port_pixel_plan *plan);
+static void port_plan_known_of(struct port_plan_stage *st, port_vec const *r);
+static void port_plan_final_known_of(struct port_pixel_plan *plan, port_vec const *r);
+
+/* one level of a stage's texture as the plan reads it, its sampler copy
+   made (port_plan_level_of, port_plan_face_level_of) */
+static void port_plan_level_finish(struct port_plan_level *l)
+{
+	float border[4];
+	port_word_color(l->s.border, border);
+	l->border = port_vload(border);
+	l->width = (float)l->s.width;
+	l->height = (float)l->s.height;
+	l->swizzle_mask = l->swizzle_common = l->swizzle_out = l->swizzle_extra = 0;
+	if (l->s.kind >= PORT_TEXEL_DXT1)
+		l->read = PORT_PLAN_READ_BLOCKS;
+	else if (!l->s.swizzled)
+		l->read = PORT_PLAN_READ_ROWS;
+	else if (l->s.depth > 1)
+		l->read = PORT_PLAN_READ_TEXEL;
+	else
+	{
+		/* port_swizzle's numbers for the level's size */
+		DWORD wbits = port_size_bits(l->s.width), hbits = port_size_bits(l->s.height);
+		DWORD common = wbits < hbits ? wbits : hbits;
+		if (common > 16)
+			l->read = PORT_PLAN_READ_TEXEL;
+		else
+		{
+			l->read = PORT_PLAN_READ_SWIZZLED;
+			l->swizzle_mask = (1u << common) - 1u;
+			l->swizzle_common = common;
+			l->swizzle_out = 2 * common;
+			l->swizzle_extra = wbits > common ? 1 : hbits > common ? 2 : 0;
+		}
+	}
+	port_plan_readers_of(l);
+}
+
+static void port_plan_level_of(struct port_plan_level *l, struct port_sampler const *s, DWORD level)
+{
+	port_sampler_level_of(s, level, &l->s);
+	port_plan_level_finish(l);
+}
+
+/* round 238: one level of one face of a cube map */
+static void port_plan_face_level_of(struct port_plan_level *l, struct port_sampler const *s, DWORD level,
+	size_t face_offset)
+{
+	port_sampler_face_level(s, level, face_offset, &l->s);
+	port_plan_level_finish(l);
+}
+
+struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state)
+{
+	struct port_pixel_plan *plan = &port_plan;
+	int mode = port_pixel_plan_mode();
+	DWORD i, stage;
+	float k[4];
+	if (!mode || __sync_lock_test_and_set(&plan->busy, 1))
+		return NULL;
+	plan->check = mode == 2;
+	plan->nearest = port_pixel_rounds_nearest();
+	port_pixel_wrap_mode();
+	plan->program = state->program;
+	plan->fog = state->fog;
+	plan->looks_up = 0;
+	plan->used_count = 0;
+	plan->cube_lods = 0;
+	port_word_color(state->blend_color, k);
+	plan->blend_color = port_vload(k);
+	plan->count = 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		struct port_plan_texture *t = &plan->textures[stage];
+		struct port_sampler const *s = &state->samplers[stage];
+		DWORD mode_of = state->texture_modes[stage], level;
+		port_stage_lod_numbers(s, t->numbers);
+		if (mode_of == 3 || mode_of == 9 || mode_of == 11 || mode_of == 12 || mode_of == 17)
+			plan->looks_up = 1;
+		if (mode_of == 3 && s->on)
+			plan->cube_lods |= 1u << stage;
+		/* port_plan_textures' cases (any other mode leaves the stage's
+		   register as it is) */
+		if ((mode_of >= 1 && mode_of <= 4) || mode_of == 9 || mode_of == 11 || mode_of == 12 || mode_of == 17)
+			plan->used[plan->used_count++] = stage;
+		t->fast = state->program && (mode_of == 1 || mode_of == 9) && s->on && !s->cube &&
+			s->kind != PORT_TEXEL_DEPTH24 && s->mip_levels >= 1;
+		if (t->fast)
+			for (level = 0; level < s->mip_levels && level < PORT_SAMPLER_LEVELS; level++)
+				port_plan_level_of(&t->level[level], s, level);
+		/* round 238: a cube map's faces */
+		t->cube_fast = state->program && (mode_of == 3 || mode_of == 11 || mode_of == 12) && s->on && s->cube &&
+			s->kind != PORT_TEXEL_DEPTH24 && s->mip_levels >= 1;
+		if (t->cube_fast)
+		{
+			DWORD face;
+			for (face = 0; face < 6; face++)
+				for (level = 0; level < s->mip_levels && level < PORT_SAMPLER_LEVELS; level++)
+					port_plan_face_level_of(&t->faces[face][level], s, level, (size_t)face * s->face_bytes);
+		}
+	}
+	if (state->program)
+	{
+		D3DPIXELSHADERDEF const *def = &state->definition;
+		int unique_c0 = (def->PSCombinerCount & 0x1000) != 0, unique_c1 = (def->PSCombinerCount & 0x10000) != 0;
+		unsigned flags = def->PSFinalCombinerInputsEFG & 0xff;
+		plan->count = def->PSCombinerCount & 0xff;
+		if (plan->count > 8)
+			plan->count = 8;
+		plan->mux_msb = (def->PSCombinerCount & 0x100) != 0;
+		for (i = 0; i < plan->count; i++)
+			port_plan_stage_of(&plan->stages[i], def, i);
+		port_plan_final_of(&plan->final[0], (def->PSFinalCombinerInputsEFG >> 24) & 0xff);
+		port_plan_final_of(&plan->final[1], (def->PSFinalCombinerInputsEFG >> 16) & 0xff);
+		port_plan_final_of(&plan->final[2], (def->PSFinalCombinerInputsABCD >> 24) & 0xff);
+		port_plan_final_of(&plan->final[3], (def->PSFinalCombinerInputsABCD >> 16) & 0xff);
+		port_plan_final_of(&plan->final[4], (def->PSFinalCombinerInputsABCD >> 8) & 0xff);
+		port_plan_final_of(&plan->final[5], def->PSFinalCombinerInputsABCD & 0xff);
+		{
+			unsigned g = (def->PSFinalCombinerInputsEFG >> 8) & 0xff, reg = g & 15;
+			plan->g_slot = reg == PORT_REG_C0 ? PORT_PLAN_FINAL_C0 : reg == PORT_REG_C1 ? PORT_PLAN_FINAL_C1 : reg;
+			plan->g_lane = (g >> 4) & 1 ? 3 : 2;
+			plan->g_invert = (g >> 5) & 1;
+		}
+		plan->v1_invert = (flags & 0x40) != 0;
+		plan->r0_invert = (flags & 0x20) != 0;
+		plan->sum_clamp = (flags & 0x80) != 0;
+		/* the fog register's colour (port_pixel_shade reads the state at
+		   each pixel; nothing sets it while a draw is drawn) */
+		port_word_color(D3D__RenderState[D3DRS_FOGCOLOR] | 0xff000000u, k);
+		plan->fog_color = port_vload(k);
+		/* the constants, worked out once here; round 239 (speed): each
+		   band copies them into its slots when it starts on the draw
+		   (port_pixel_plan_band), so a draw drawn by one thread sets one
+		   band's (before, every band's slots were set here) */
+		{
+			port_vec *r = plan->constants;
+			for (i = 0; i < plan->count; i++)
+			{
+				port_word_color(def->PSConstant0[unique_c0 ? i : 0], k);
+				r[PORT_PLAN_C0(i)] = port_vload(k);
+				port_word_color(def->PSConstant1[unique_c1 ? i : 0], k);
+				r[PORT_PLAN_C1(i)] = port_vload(k);
+			}
+			port_word_color(state->final_constants[0], k);
+			r[PORT_PLAN_FINAL_C0] = port_vload(k);
+			port_word_color(state->final_constants[1], k);
+			r[PORT_PLAN_FINAL_C1] = port_vload(k);
+		}
+		{
+			port_vec known[PORT_PLAN_SLOTS];
+			memcpy(known, plan->constants, sizeof(known));
+			known[PORT_REG_ZERO] = port_vsplat(0.0f);
+			for (i = 0; i < plan->count; i++)
+				port_plan_known_of(&plan->stages[i], known);
+			port_plan_final_known_of(plan, known);
+		}
+		/* round 238: the registers a span sets to 0 */
+		{
+			unsigned zero = 1u << PORT_REG_R0;
+			int k, part;
+			for (i = 0; i < plan->count; i++)
+				for (k = 0; k < 4; k++)
+					for (part = 0; part < 4; part++)
+						if (plan->stages[i].span[k][part].slot < 16)
+							zero |= 1u << plan->stages[i].span[k][part].slot;
+			for (k = 0; k < 6; k++)
+				if (plan->final[k].kind == PORT_PLAN_FINAL_SLOT && plan->final[k].slot < 16)
+					zero |= 1u << plan->final[k].slot;
+			if (plan->g_slot < 16)
+				zero |= 1u << plan->g_slot;
+			zero &= ~((1u << PORT_REG_V0) | (1u << PORT_REG_V1) | (1u << PORT_REG_FOG) | (0xfu << PORT_REG_T0));
+			plan->span_zero = zero;
+		}
+	}
+	plan->spans = state->program && port_pixel_span_mode();
+	plan->span_lods = plan->spans && port_pixel_span_lods_mode();
+	/* round 243 (speed): the combiners as machine code */
+	port_plan_code_of(plan);
+	plan->draws++;
+	return plan;
+}
+
+/* a drawing thread starts on the draw with its own state */
+void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state)
+{
+	struct port_plan_band *b = &plan->bands[band];
+	DWORD stage, k;
+	/* the palettes are worked out again for each draw (a draw's level may
+	   be another format: DXT1's colours depend on its kind) */
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		for (k = 0; k < 4; k++)
+		{
+			b->palettes[stage][k].valid = 0;
+			b->alphas[stage][k].valid = 0;
+		}
+	/* round 239 (speed): the draw's constants in the band's slots, and
+	   (round 238) in the span's slots, each part in every pixel's lane */
+	if (plan->program)
+	{
+		unsigned i;
+		int part;
+		for (i = PORT_PLAN_C0(0); i < PORT_PLAN_SLOTS; i++)
+		{
+			b->r[i] = plan->constants[i];
+			for (part = 0; part < 4; part++)
+				b->s[i][part] = port_vsplat(plan->constants[i][part]);
+		}
+	}
+	if (plan->check)
+	{
+		b->shadow = *state;
+		memset(&b->shadow_counts, 0, sizeof(b->shadow_counts));
+		b->shadow.counts = &b->shadow_counts;
+	}
+}
+
+int port_pixel_plan_checking(struct port_pixel_plan const *plan)
+{
+	return plan->check;
+}
+
+/* ---- the plan's texture reads: port_sample_lod's for a flat texture ---- */
+
+/* port_texel_bytes' values, as a vector */
+static inline __attribute__((always_inline)) port_vec port_plan_texel_bytes(struct port_sampler const *s, int kind,
+	BYTE const *p)
+{
+	unsigned v;
+	float g;
+	switch (kind)
+	{
+	case PORT_TEXEL_ARGB8888:
+	case PORT_TEXEL_XRGB8888:
+	{
+		port_vec out;
+		v = p[0] | (p[1] << 8) | (p[2] << 16) | ((unsigned)p[3] << 24);
+		out[0] = port_over_255[(v >> 16) & 0xff];
+		out[1] = port_over_255[(v >> 8) & 0xff];
+		out[2] = port_over_255[v & 0xff];
+		out[3] = kind == PORT_TEXEL_XRGB8888 ? 1.0f : port_over_255[v >> 24];
+		return out;
+	}
+	case PORT_TEXEL_ARGB4444:
+	{
+		port_vec out;
+		v = p[0] | (p[1] << 8);
+		out[0] = port_over_15[(v >> 8) & 15];
+		out[1] = port_over_15[(v >> 4) & 15];
+		out[2] = port_over_15[v & 15];
+		out[3] = port_over_15[(v >> 12) & 15];
+		return out;
+	}
+	case PORT_TEXEL_ARGB1555:
+	case PORT_TEXEL_XRGB1555:
+	{
+		port_vec out;
+		v = p[0] | (p[1] << 8);
+		out[0] = port_over_31[(v >> 10) & 31];
+		out[1] = port_over_31[(v >> 5) & 31];
+		out[2] = port_over_31[v & 31];
+		out[3] = kind == PORT_TEXEL_XRGB1555 || (v & 0x8000) ? 1.0f : 0.0f;
+		return out;
+	}
+	case PORT_TEXEL_RGB565:
+	{
+		port_vec out;
+		v = p[0] | (p[1] << 8);
+		out[0] = port_over_31[(v >> 11) & 31];
+		out[1] = port_over_63[(v >> 5) & 63];
+		out[2] = port_over_31[v & 31];
+		out[3] = 1.0f;
+		return out;
+	}
+	case PORT_TEXEL_Y8:
+	{
+		port_vec out;
+		g = port_over_255[p[0]];
+		out[0] = out[1] = out[2] = g;
+		out[3] = 1.0f;
+		return out;
+	}
+	case PORT_TEXEL_AY8:
+		return port_vsplat(port_over_255[p[0]]);
+	case PORT_TEXEL_A8:
+	{
+		port_vec out = port_vsplat(1.0f);
+		out[3] = port_over_255[p[0]];
+		return out;
+	}
+	case PORT_TEXEL_A8Y8:
+	{
+		port_vec out;
+		g = port_over_255[p[0]];
+		out[0] = out[1] = out[2] = g;
+		out[3] = port_over_255[p[1]];
+		return out;
+	}
+	default:
+	{
+		float out[4];
+		port_texel_bytes(s, p, out);
+		return port_vload(out);
+	}
+	}
+}
+
+/* a block's palette from its two end colours (port_block_texel's
+   arithmetic for each of the four indices) */
+static void port_plan_palette_of(struct port_plan_palette *p, int kind, unsigned c0, unsigned c1)
+{
+	unsigned a[3], b[3], index, i;
+	port_565(c0, a);
+	port_565(c1, b);
+	for (index = 0; index < 4; index++)
+	{
+		unsigned rgb[3], alpha = 255;
+		for (i = 0; i < 3; i++)
+		{
+			if (index == 0)
+				rgb[i] = a[i];
+			else if (index == 1)
+				rgb[i] = b[i];
+			else if (kind != PORT_TEXEL_DXT1 || c0 > c1)
+				rgb[i] = index == 2 ? (2 * a[i] + b[i]) / 3 : (a[i] + 2 * b[i]) / 3;
+			else
+				rgb[i] = index == 2 ? (a[i] + b[i]) / 2 : 0;
+		}
+		if (kind == PORT_TEXEL_DXT1 && c0 <= c1 && index == 3)
+			alpha = 0;
+		p->colors[index][0] = port_over_255[rgb[0] & 255];
+		p->colors[index][1] = port_over_255[rgb[1] & 255];
+		p->colors[index][2] = port_over_255[rgb[2] & 255];
+		p->colors[index][3] = port_over_255[alpha & 255];
+	}
+	p->ends = c0 | (c1 << 16);
+	p->valid = 1;
+}
+
+/* an interpolated alpha's eight values from its two end bytes */
+static void port_plan_alphas_of(struct port_plan_alphas *p, unsigned a0, unsigned a1)
+{
+	unsigned code;
+	for (code = 0; code < 8; code++)
+	{
+		unsigned alpha;
+		if (code == 0)
+			alpha = a0;
+		else if (code == 1)
+			alpha = a1;
+		else if (a0 > a1)
+			alpha = ((8 - code) * a0 + (code - 1) * a1) / 7;
+		else if (code == 6)
+			alpha = 0;
+		else if (code == 7)
+			alpha = 255;
+		else
+			alpha = ((6 - code) * a0 + (code - 1) * a1) / 5;
+		p->values[code] = port_over_255[alpha & 255];
+	}
+	p->ends = a0 | (a1 << 8);
+	p->valid = 1;
+}
+
+/* port_block_texel's values, as a vector, with the block's palette kept
+   by the drawing thread (b: the thread's, stage: the stage read) */
+static inline __attribute__((always_inline)) port_vec port_plan_block_texel(struct port_sampler const *s, int kind,
+	DWORD x, DWORD y, struct port_plan_band *b, DWORD stage)
+{
+	DWORD block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	BYTE const *block = s->bits + (y / 4) * s->pitch + (x / 4) * block_bytes;
+	BYTE const *colors = kind == PORT_TEXEL_DXT1 ? block : block + 8;
+	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
+	unsigned index = (colors[4 + (y & 3)] >> (2 * (x & 3))) & 3, slot = ((x >> 2) & 1) | (((y >> 2) & 1) << 1);
+	struct port_plan_palette *p = &b->palettes[stage][slot];
+	port_vec out;
+	if (!p->valid || p->ends != (c0 | (c1 << 16)))
+		port_plan_palette_of(p, kind, c0, c1);
+	out = p->colors[index];
+	if (kind == PORT_TEXEL_DXT3)
+	{
+		unsigned nibble = (block[(y & 3) * 2 + (x & 3) / 2] >> (4 * (x & 1))) & 15;
+		out[3] = port_over_255[(nibble * 17) & 255];
+	}
+	else if (kind == PORT_TEXEL_DXT5)
+	{
+		/* round 240 (speed): the texel's three bits from the two bytes
+		   they lie in (bit 3k of the six index bytes; the byte after the
+		   last is the block's own, read and masked off) */
+		unsigned a0 = block[0], a1 = block[1], bitpos = 3 * ((y & 3) * 4 + (x & 3));
+		unsigned pair = block[2 + (bitpos >> 3)] | ((unsigned)block[3 + (bitpos >> 3)] << 8);
+		struct port_plan_alphas *alphas = &b->alphas[stage][slot];
+		if (!alphas->valid || alphas->ends != (a0 | (a1 << 8)))
+			port_plan_alphas_of(alphas, a0, a1);
+		out[3] = alphas->values[(pair >> (bitpos & 7)) & 7];
+	}
+	return out;
+}
+
+/* round 240 (speed): port_plan_block_texel's values at x, y and its three
+   neighbours across and down (x + 1, y + 1) where all four lie in the
+   same block (x and y not the last of their four): the block's ends, its
+   palette and its alpha values looked at once, each texel's index and
+   alpha read as port_plan_block_texel reads them */
+static inline __attribute__((always_inline)) void port_plan_block_quad(struct port_sampler const *s, int kind,
+	DWORD x, DWORD y, struct port_plan_band *b, DWORD stage, port_vec out[4])
+{
+	DWORD block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	BYTE const *block = s->bits + (y / 4) * s->pitch + (x / 4) * block_bytes;
+	BYTE const *colors = kind == PORT_TEXEL_DXT1 ? block : block + 8;
+	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
+	unsigned shift = 2 * (x & 3), row0 = colors[4 + (y & 3)], row1 = colors[5 + (y & 3)];
+	unsigned slot = ((x >> 2) & 1) | (((y >> 2) & 1) << 1);
+	struct port_plan_palette *p = &b->palettes[stage][slot];
+	if (!p->valid || p->ends != (c0 | (c1 << 16)))
+		port_plan_palette_of(p, kind, c0, c1);
+	out[0] = p->colors[(row0 >> shift) & 3];
+	out[1] = p->colors[(row0 >> (shift + 2)) & 3];
+	out[2] = p->colors[(row1 >> shift) & 3];
+	out[3] = p->colors[(row1 >> (shift + 2)) & 3];
+	if (kind == PORT_TEXEL_DXT3)
+	{
+		unsigned k;
+		for (k = 0; k < 4; k++)
+		{
+			DWORD tx = x + (k & 1), ty = y + (k >> 1);
+			unsigned nibble = (block[(ty & 3) * 2 + (tx & 3) / 2] >> (4 * (tx & 1))) & 15;
+			out[k][3] = port_over_255[(nibble * 17) & 255];
+		}
+	}
+	else if (kind == PORT_TEXEL_DXT5)
+	{
+		/* round 245 (speed): the two rows' 24 bits of the index bytes
+		   from one 32-bit word (row r's 12 bits start at bit 12r: byte
+		   3r / 2, less a half byte on an odd row; the word ends by the
+		   block's ninth byte at most), not a 64-bit number from the six
+		   bytes, which the 32-bit host shifts in pieces: the same bits */
+		unsigned a0 = block[0], a1 = block[1], row = y & 3, shift = 3 * (x & 3);
+		uint32_t word;
+		struct port_plan_alphas *alphas = &b->alphas[stage][slot];
+		memcpy(&word, block + 2 + ((3 * row) >> 1), sizeof(word));
+		word >>= 4 * (row & 1);
+		if (!alphas->valid || alphas->ends != (a0 | (a1 << 8)))
+			port_plan_alphas_of(alphas, a0, a1);
+		out[0][3] = alphas->values[(word >> shift) & 7];
+		out[1][3] = alphas->values[(word >> (shift + 3)) & 7];
+		out[2][3] = alphas->values[(word >> (shift + 12)) & 7];
+		out[3][3] = alphas->values[(word >> (shift + 15)) & 7];
+	}
+}
+
+/* round 241 (speed): port_plan_block_texel's values at x0 and x1 on rows
+   y0 and y1 (out: x0 y0, x1 y0, x0 y1, x1 y1), all four in one block (a
+   level's edge, where the address modes bring them together): the block's
+   ends, palette and alpha values looked at once, each texel's index and
+   alpha read as port_plan_block_texel reads them */
+static inline __attribute__((always_inline)) void port_plan_block_four(struct port_sampler const *s, int kind,
+	DWORD x0, DWORD x1, DWORD y0, DWORD y1, struct port_plan_band *b, DWORD stage, port_vec out[4])
+{
+	DWORD block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	BYTE const *block = s->bits + (y0 / 4) * s->pitch + (x0 / 4) * block_bytes;
+	BYTE const *colors = kind == PORT_TEXEL_DXT1 ? block : block + 8;
+	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
+	DWORD tx[4], ty[4];
+	unsigned slot = ((x0 >> 2) & 1) | (((y0 >> 2) & 1) << 1), k;
+	struct port_plan_palette *p = &b->palettes[stage][slot];
+	tx[0] = tx[2] = x0;
+	tx[1] = tx[3] = x1;
+	ty[0] = ty[1] = y0;
+	ty[2] = ty[3] = y1;
+	if (!p->valid || p->ends != (c0 | (c1 << 16)))
+		port_plan_palette_of(p, kind, c0, c1);
+	for (k = 0; k < 4; k++)
+		out[k] = p->colors[(colors[4 + (ty[k] & 3)] >> (2 * (tx[k] & 3))) & 3];
+	if (kind == PORT_TEXEL_DXT3)
+	{
+		for (k = 0; k < 4; k++)
+		{
+			unsigned nibble = (block[(ty[k] & 3) * 2 + (tx[k] & 3) / 2] >> (4 * (tx[k] & 1))) & 15;
+			out[k][3] = port_over_255[(nibble * 17) & 255];
+		}
+	}
+	else if (kind == PORT_TEXEL_DXT5)
+	{
+		unsigned a0 = block[0], a1 = block[1];
+		struct port_plan_alphas *alphas = &b->alphas[stage][slot];
+		if (!alphas->valid || alphas->ends != (a0 | (a1 << 8)))
+			port_plan_alphas_of(alphas, a0, a1);
+		for (k = 0; k < 4; k++)
+		{
+			unsigned bitpos = 3 * ((ty[k] & 3) * 4 + (tx[k] & 3));
+			unsigned pair = block[2 + (bitpos >> 3)] | ((unsigned)block[3 + (bitpos >> 3)] << 8);
+			out[k][3] = alphas->values[(pair >> (bitpos & 7)) & 7];
+		}
+	}
+}
+
+/* round 241 (speed): port_plan_block_texel's values at x, y and at its
+   neighbour across (down 0: x + 1, y) or down (down 1: x, y + 1), where
+   both lie in the same block: the block's ends, its palette and its alpha
+   values looked at once, each texel's index and alpha read as
+   port_plan_block_texel reads them */
+static inline __attribute__((always_inline)) void port_plan_block_pair(struct port_sampler const *s, int kind,
+	DWORD x, DWORD y, int down, struct port_plan_band *b, DWORD stage, port_vec out[2])
+{
+	DWORD block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	BYTE const *block = s->bits + (y / 4) * s->pitch + (x / 4) * block_bytes;
+	BYTE const *colors = kind == PORT_TEXEL_DXT1 ? block : block + 8;
+	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
+	DWORD tx[2], ty[2];
+	unsigned slot = ((x >> 2) & 1) | (((y >> 2) & 1) << 1), k;
+	struct port_plan_palette *p = &b->palettes[stage][slot];
+	tx[0] = x;
+	ty[0] = y;
+	tx[1] = x + (down ? 0 : 1);
+	ty[1] = y + (down ? 1 : 0);
+	if (!p->valid || p->ends != (c0 | (c1 << 16)))
+		port_plan_palette_of(p, kind, c0, c1);
+	for (k = 0; k < 2; k++)
+		out[k] = p->colors[(colors[4 + (ty[k] & 3)] >> (2 * (tx[k] & 3))) & 3];
+	if (kind == PORT_TEXEL_DXT3)
+	{
+		for (k = 0; k < 2; k++)
+		{
+			unsigned nibble = (block[(ty[k] & 3) * 2 + (tx[k] & 3) / 2] >> (4 * (tx[k] & 1))) & 15;
+			out[k][3] = port_over_255[(nibble * 17) & 255];
+		}
+	}
+	else if (kind == PORT_TEXEL_DXT5)
+	{
+		unsigned a0 = block[0], a1 = block[1];
+		struct port_plan_alphas *alphas = &b->alphas[stage][slot];
+		if (!alphas->valid || alphas->ends != (a0 | (a1 << 8)))
+			port_plan_alphas_of(alphas, a0, a1);
+		for (k = 0; k < 2; k++)
+		{
+			unsigned bitpos = 3 * ((ty[k] & 3) * 4 + (tx[k] & 3));
+			unsigned pair = block[2 + (bitpos >> 3)] | ((unsigned)block[3 + (bitpos >> 3)] << 8);
+			out[k][3] = alphas->values[(pair >> (bitpos & 7)) & 7];
+		}
+	}
+}
+
+/* port_texel's values for a level of the plan's, its way of reading and
+   its format given (constants in each reader below: a format of -1 is
+   read by port_texel_bytes' own switch) */
+static inline __attribute__((always_inline)) port_vec port_plan_fetch(struct port_plan_level const *l, int read,
+	int kind, DWORD x, DWORD y, struct port_plan_band *b, DWORD stage)
+{
+	switch (read)
+	{
+	case PORT_PLAN_READ_ROWS:
+		return port_plan_texel_bytes(&l->s, kind < 0 ? l->s.kind : kind, l->s.bits + (y * l->s.pitch + x * l->s.bytes));
+	case PORT_PLAN_READ_SWIZZLED:
+	{
+		DWORD offset = port_plan_spread(x & l->swizzle_mask) | (port_plan_spread(y & l->swizzle_mask) << 1);
+		if (l->swizzle_extra == 1)
+			offset |= (x >> l->swizzle_common) << l->swizzle_out;
+		else if (l->swizzle_extra == 2)
+			offset |= (y >> l->swizzle_common) << l->swizzle_out;
+		return port_plan_texel_bytes(&l->s, kind < 0 ? l->s.kind : kind, l->s.bits + offset * l->s.bytes);
+	}
+	case PORT_PLAN_READ_BLOCKS:
+		return port_plan_block_texel(&l->s, kind < 0 ? l->s.kind : kind, x, y, b, stage);
+	default:
+	{
+		float out[4];
+		port_texel(&l->s, x, y, out);
+		return port_vload(out);
+	}
+	}
+}
+
+/* port_texel_at's */
+static inline __attribute__((always_inline)) port_vec port_plan_texel_at(struct port_plan_level const *l, int read,
+	int kind, long i, long j, struct port_plan_band *b, DWORD stage)
+{
+	DWORD x, y;
+	if (!port_address(l->s.address_u, i, l->s.width, &x) || !port_address(l->s.address_v, j, l->s.height, &y))
+		return l->border;
+	return port_plan_fetch(l, read, kind, x, y, b, stage);
+}
+
+/* port_sample's nearest texel */
+static inline __attribute__((always_inline)) port_vec port_plan_point_of(struct port_plan_level const *l, float u,
+	float v, struct port_plan_band *b, DWORD stage, int read, int kind)
+{
+	/* round 238 (speed): as in port_plan_bilinear_of, above 0 the
+	   truncation is the floor */
+	long i = u > 0.0f && u < 8388608.0f ? (long)u : (long)port_floor(u);
+	long j = v > 0.0f && v < 8388608.0f ? (long)v : (long)port_floor(v);
+	return port_plan_texel_at(l, read, kind, i, j, b, stage);
+}
+
+/* port_sample's four texels weighed. Where all four lie inside the level
+   (i and i + 1 below the width, j and j + 1 below the height) the address
+   modes give each coordinate back as it is (port_address' first step), so
+   they are read without them */
+static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(struct port_plan_level const *l, float u,
+	float v, struct port_plan_band *bb, DWORD stage, int read, int kind)
+{
+	float fu = u - 0.5f, fv = v - 0.5f, iu, iv, a, b;
+	long i, j;
+	port_vec t00, t10, t01, t11, top, bottom;
+	/* round 238 (speed): above 0 and below 2^23 port_floor gives the
+	   truncation, so the whole number comes from the one conversion (the
+	   same number port_floor's float converts back to), and the texel's
+	   place need not wait for the float */
+	if (fu > 0.0f && fu < 8388608.0f)
+	{
+		i = (long)fu;
+		iu = (float)i;
+	}
+	else
+	{
+		iu = port_floor(fu);
+		i = (long)iu;
+	}
+	if (fv > 0.0f && fv < 8388608.0f)
+	{
+		j = (long)fv;
+		iv = (float)j;
+	}
+	else
+	{
+		iv = port_floor(fv);
+		j = (long)iv;
+	}
+	a = fu - iu;
+	b = fv - iv;
+	/* round 245 (speed): a coordinate the wrap mode brings back into a
+	   level whose size is a power of two (port_address: its low bits) with
+	   its neighbour after it (not the level's last texel), for weights
+	   that are numbers: the four texels are side by side there, and are
+	   read as inside the level (below), not each through the address
+	   modes as at the edge. They are the same four texels, weighed with
+	   the same steps: the edge's sums and the lines below' are one, the
+	   texel values finite and never -0 (round 238), and with the weights
+	   numbers every step has numbers. HALO2_PORT_PIXEL_WRAP=0: at the
+	   edge as before */
+	if (port_plan_wrap_value == 1 && a == a && b == b)
+	{
+		if (l->s.address_u == 1 && !(l->s.width & (l->s.width - 1)))
+			i = (long)((DWORD)i & (l->s.width - 1));
+		if (l->s.address_v == 1 && !(l->s.height & (l->s.height - 1)))
+			j = (long)((DWORD)j & (l->s.height - 1));
+	}
+	if ((unsigned long)i < l->s.width - 1 && (unsigned long)j < l->s.height - 1)
+	{
+		DWORD x = (DWORD)i, y = (DWORD)j;
+		/* round 240 (speed): four texels of one block read together */
+		if (read == PORT_PLAN_READ_BLOCKS && kind >= 0 && (x & 3) != 3 && (y & 3) != 3)
+		{
+			port_vec quad[4];
+			port_plan_block_quad(&l->s, kind, x, y, bb, stage, quad);
+			t00 = quad[0];
+			if (a == 0.0f || b == 0.0f)
+			{
+				if (a == 0.0f)
+				{
+					if (b == 0.0f)
+						return t00;
+					return t00 + (quad[2] - t00) * port_vsplat(b);
+				}
+				return t00 + (quad[1] - t00) * port_vsplat(a);
+			}
+			top = t00 + (quad[1] - t00) * port_vsplat(a);
+			bottom = quad[2] + (quad[3] - quad[2]) * port_vsplat(a);
+			return top + (bottom - top) * port_vsplat(b);
+		}
+		/* round 241 (speed): four texels across two blocks (x or y, not
+		   both, the last of its four) read as two pairs, each pair in one
+		   block; the texels the weights leave out are not read, and the
+		   sums are the lines below' own (the same values, the same steps) */
+		if (read == PORT_PLAN_READ_BLOCKS && kind >= 0 && ((x & 3) != 3 || (y & 3) != 3))
+		{
+			port_vec pair[2];
+			if ((x & 3) != 3)
+			{
+				/* y the last of its four: each row's two texels in one block */
+				port_plan_block_pair(&l->s, kind, x, y, 0, bb, stage, pair);
+				t00 = pair[0];
+				t10 = pair[1];
+				if (b == 0.0f)
+					return a == 0.0f ? t00 : t00 + (t10 - t00) * port_vsplat(a);
+				port_plan_block_pair(&l->s, kind, x, y + 1, 0, bb, stage, pair);
+				t01 = pair[0];
+				t11 = pair[1];
+				if (a == 0.0f)
+					return t00 + (t01 - t00) * port_vsplat(b);
+			}
+			else
+			{
+				/* x the last of its four: each column's two texels in one block */
+				port_plan_block_pair(&l->s, kind, x, y, 1, bb, stage, pair);
+				t00 = pair[0];
+				t01 = pair[1];
+				if (a == 0.0f)
+					return b == 0.0f ? t00 : t00 + (t01 - t00) * port_vsplat(b);
+				port_plan_block_pair(&l->s, kind, x + 1, y, 1, bb, stage, pair);
+				t10 = pair[0];
+				t11 = pair[1];
+				if (b == 0.0f)
+					return t00 + (t10 - t00) * port_vsplat(a);
+			}
+			top = t00 + (t10 - t00) * port_vsplat(a);
+			bottom = t01 + (t11 - t01) * port_vsplat(a);
+			return top + (bottom - top) * port_vsplat(b);
+		}
+		/* round 241 (speed): a swizzled level's four offsets from each
+		   column's and each row's spread bits, made once (port_plan_fetch
+		   made both for each texel): the same offsets, the same texels and
+		   the same steps as the lines below */
+		if (read == PORT_PLAN_READ_SWIZZLED && kind >= 0)
+		{
+			DWORD mask = l->swizzle_mask, bytes = l->s.bytes;
+			DWORD sx0 = port_plan_spread(x & mask), sx1 = port_plan_spread((x + 1) & mask);
+			DWORD sy0 = port_plan_spread(y & mask) << 1, sy1 = port_plan_spread((y + 1) & mask) << 1;
+			BYTE const *bits = l->s.bits;
+			if (l->swizzle_extra == 1)
+			{
+				sx0 |= (x >> l->swizzle_common) << l->swizzle_out;
+				sx1 |= ((x + 1) >> l->swizzle_common) << l->swizzle_out;
+			}
+			else if (l->swizzle_extra == 2)
+			{
+				sy0 |= (y >> l->swizzle_common) << l->swizzle_out;
+				sy1 |= ((y + 1) >> l->swizzle_common) << l->swizzle_out;
+			}
+			t00 = port_plan_texel_bytes(&l->s, kind, bits + (sx0 | sy0) * bytes);
+			if (a == 0.0f || b == 0.0f)
+			{
+				if (a == 0.0f)
+				{
+					if (b == 0.0f)
+						return t00;
+					t01 = port_plan_texel_bytes(&l->s, kind, bits + (sx0 | sy1) * bytes);
+					return t00 + (t01 - t00) * port_vsplat(b);
+				}
+				t10 = port_plan_texel_bytes(&l->s, kind, bits + (sx1 | sy0) * bytes);
+				return t00 + (t10 - t00) * port_vsplat(a);
+			}
+			t10 = port_plan_texel_bytes(&l->s, kind, bits + (sx1 | sy0) * bytes);
+			t01 = port_plan_texel_bytes(&l->s, kind, bits + (sx0 | sy1) * bytes);
+			t11 = port_plan_texel_bytes(&l->s, kind, bits + (sx1 | sy1) * bytes);
+			top = t00 + (t10 - t00) * port_vsplat(a);
+			bottom = t01 + (t11 - t01) * port_vsplat(a);
+			return top + (bottom - top) * port_vsplat(b);
+		}
+		t00 = port_plan_fetch(l, read, kind, x, y, bb, stage);
+		/* round 238: a weight of 0 on a coordinate that falls on a texel.
+		   The byte and block readers give finite values, so (t10 - t00) * 0
+		   is a zero and t00 plus a zero is t00 (t00 is never -0): the
+		   texels the weight leaves out change nothing */
+		if (read != PORT_PLAN_READ_TEXEL && kind >= 0 && (a == 0.0f || b == 0.0f))
+		{
+			if (a == 0.0f)
+			{
+				if (b == 0.0f)
+					return t00;
+				t01 = port_plan_fetch(l, read, kind, x, y + 1, bb, stage);
+				return t00 + (t01 - t00) * port_vsplat(b);
+			}
+			t10 = port_plan_fetch(l, read, kind, x + 1, y, bb, stage);
+			return t00 + (t10 - t00) * port_vsplat(a);
+		}
+		t10 = port_plan_fetch(l, read, kind, x + 1, y, bb, stage);
+		t01 = port_plan_fetch(l, read, kind, x, y + 1, bb, stage);
+		t11 = port_plan_fetch(l, read, kind, x + 1, y + 1, bb, stage);
+	}
+	else
+	{
+		/* round 241 (speed): at a level's edge each column's and each
+		   row's address taken once (port_plan_texel_at took both for each
+		   texel), a texel whose column or row the border mode leaves out
+		   being the border colour as there; four texels the modes bring
+		   into one block read together. The same texels, weighed below */
+		DWORD x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+		int in_x0 = port_address(l->s.address_u, i, l->s.width, &x0);
+		int in_x1 = port_address(l->s.address_u, i + 1, l->s.width, &x1);
+		int in_y0 = port_address(l->s.address_v, j, l->s.height, &y0);
+		int in_y1 = port_address(l->s.address_v, j + 1, l->s.height, &y1);
+		if (read == PORT_PLAN_READ_BLOCKS && kind >= 0 && in_x0 && in_x1 && in_y0 && in_y1 &&
+			(x0 >> 2) == (x1 >> 2) && (y0 >> 2) == (y1 >> 2))
+		{
+			port_vec four[4];
+			port_plan_block_four(&l->s, kind, x0, x1, y0, y1, bb, stage, four);
+			t00 = four[0];
+			t10 = four[1];
+			t01 = four[2];
+			t11 = four[3];
+		}
+		else
+		{
+			t00 = in_x0 && in_y0 ? port_plan_fetch(l, read, kind, x0, y0, bb, stage) : l->border;
+			t10 = in_x1 && in_y0 ? port_plan_fetch(l, read, kind, x1, y0, bb, stage) : l->border;
+			t01 = in_x0 && in_y1 ? port_plan_fetch(l, read, kind, x0, y1, bb, stage) : l->border;
+			t11 = in_x1 && in_y1 ? port_plan_fetch(l, read, kind, x1, y1, bb, stage) : l->border;
+		}
+	}
+	top = t00 + (t10 - t00) * port_vsplat(a);
+	bottom = t01 + (t11 - t01) * port_vsplat(a);
+	return top + (bottom - top) * port_vsplat(b);
+}
+
+#define PORT_PLAN_READERS(name, read, kind) \
+	static port_vec port_plan_point_##name(struct port_plan_level const *l, float u, float v, struct port_plan_band *b, \
+		DWORD stage) \
+	{ \
+		return port_plan_point_of(l, u, v, b, stage, read, kind); \
+	} \
+	static port_vec port_plan_bilinear_##name(struct port_plan_level const *l, float u, float v, \
+		struct port_plan_band *b, DWORD stage) \
+	{ \
+		return port_plan_bilinear_of(l, u, v, b, stage, read, kind); \
+	}
+
+PORT_PLAN_READERS(rows_argb8888, PORT_PLAN_READ_ROWS, PORT_TEXEL_ARGB8888)
+PORT_PLAN_READERS(rows_xrgb8888, PORT_PLAN_READ_ROWS, PORT_TEXEL_XRGB8888)
+PORT_PLAN_READERS(rows_argb4444, PORT_PLAN_READ_ROWS, PORT_TEXEL_ARGB4444)
+PORT_PLAN_READERS(rows_argb1555, PORT_PLAN_READ_ROWS, PORT_TEXEL_ARGB1555)
+PORT_PLAN_READERS(rows_xrgb1555, PORT_PLAN_READ_ROWS, PORT_TEXEL_XRGB1555)
+PORT_PLAN_READERS(rows_rgb565, PORT_PLAN_READ_ROWS, PORT_TEXEL_RGB565)
+PORT_PLAN_READERS(rows_y8, PORT_PLAN_READ_ROWS, PORT_TEXEL_Y8)
+PORT_PLAN_READERS(rows_ay8, PORT_PLAN_READ_ROWS, PORT_TEXEL_AY8)
+PORT_PLAN_READERS(rows_a8, PORT_PLAN_READ_ROWS, PORT_TEXEL_A8)
+PORT_PLAN_READERS(rows_a8y8, PORT_PLAN_READ_ROWS, PORT_TEXEL_A8Y8)
+PORT_PLAN_READERS(rows_other, PORT_PLAN_READ_ROWS, -1)
+PORT_PLAN_READERS(swizzled_argb8888, PORT_PLAN_READ_SWIZZLED, PORT_TEXEL_ARGB8888)
+PORT_PLAN_READERS(swizzled_xrgb8888, PORT_PLAN_READ_SWIZZLED, PORT_TEXEL_XRGB8888)
+PORT_PLAN_READERS(swizzled_argb4444, PORT_PLAN_READ_SWIZZLED, PORT_TEXEL_ARGB4444)
+PORT_PLAN_READERS(swizzled_argb1555, PORT_PLAN_READ_SWIZZLED, PORT_TEXEL_ARGB1555)
+PORT_PLAN_READERS(swizzled_xrgb1555, PORT_PLAN_READ_SWIZZLED, PORT_TEXEL_XRGB1555)
+PORT_PLAN_READERS(swizzled_rgb565, PORT_PLAN_READ_SWIZZLED, PORT_TEXEL_RGB565)
+PORT_PLAN_READERS(swizzled_y8, PORT_PLAN_READ_SWIZZLED, PORT_TEXEL_Y8)
+PORT_PLAN_READERS(swizzled_ay8, PORT_PLAN_READ_SWIZZLED, PORT_TEXEL_AY8)
+PORT_PLAN_READERS(swizzled_a8, PORT_PLAN_READ_SWIZZLED, PORT_TEXEL_A8)
+PORT_PLAN_READERS(swizzled_a8y8, PORT_PLAN_READ_SWIZZLED, PORT_TEXEL_A8Y8)
+PORT_PLAN_READERS(swizzled_other, PORT_PLAN_READ_SWIZZLED, -1)
+PORT_PLAN_READERS(blocks_dxt1, PORT_PLAN_READ_BLOCKS, PORT_TEXEL_DXT1)
+PORT_PLAN_READERS(blocks_dxt3, PORT_PLAN_READ_BLOCKS, PORT_TEXEL_DXT3)
+PORT_PLAN_READERS(blocks_dxt5, PORT_PLAN_READ_BLOCKS, PORT_TEXEL_DXT5)
+PORT_PLAN_READERS(texel, PORT_PLAN_READ_TEXEL, -1)
+
+/* the level's two readers (port_texel_kind's kinds below the blocks, in
+   their order; the palette and depth kinds through port_texel_bytes'
+   switch) */
+static void port_plan_readers_of(struct port_plan_level *l)
+{
+	static port_plan_reader const rows[2][PORT_TEXEL_DXT1] = {
+		{ port_plan_point_rows_other, port_plan_point_rows_argb8888, port_plan_point_rows_xrgb8888,
+		  port_plan_point_rows_argb4444, port_plan_point_rows_argb1555, port_plan_point_rows_xrgb1555,
+		  port_plan_point_rows_rgb565, port_plan_point_rows_y8, port_plan_point_rows_ay8, port_plan_point_rows_a8,
+		  port_plan_point_rows_a8y8, port_plan_point_rows_other, port_plan_point_rows_other },
+		{ port_plan_bilinear_rows_other, port_plan_bilinear_rows_argb8888, port_plan_bilinear_rows_xrgb8888,
+		  port_plan_bilinear_rows_argb4444, port_plan_bilinear_rows_argb1555, port_plan_bilinear_rows_xrgb1555,
+		  port_plan_bilinear_rows_rgb565, port_plan_bilinear_rows_y8, port_plan_bilinear_rows_ay8,
+		  port_plan_bilinear_rows_a8, port_plan_bilinear_rows_a8y8, port_plan_bilinear_rows_other,
+		  port_plan_bilinear_rows_other } };
+	static port_plan_reader const swizzled[2][PORT_TEXEL_DXT1] = {
+		{ port_plan_point_swizzled_other, port_plan_point_swizzled_argb8888, port_plan_point_swizzled_xrgb8888,
+		  port_plan_point_swizzled_argb4444, port_plan_point_swizzled_argb1555, port_plan_point_swizzled_xrgb1555,
+		  port_plan_point_swizzled_rgb565, port_plan_point_swizzled_y8, port_plan_point_swizzled_ay8,
+		  port_plan_point_swizzled_a8, port_plan_point_swizzled_a8y8, port_plan_point_swizzled_other,
+		  port_plan_point_swizzled_other },
+		{ port_plan_bilinear_swizzled_other, port_plan_bilinear_swizzled_argb8888,
+		  port_plan_bilinear_swizzled_xrgb8888, port_plan_bilinear_swizzled_argb4444,
+		  port_plan_bilinear_swizzled_argb1555, port_plan_bilinear_swizzled_xrgb1555,
+		  port_plan_bilinear_swizzled_rgb565, port_plan_bilinear_swizzled_y8, port_plan_bilinear_swizzled_ay8,
+		  port_plan_bilinear_swizzled_a8, port_plan_bilinear_swizzled_a8y8, port_plan_bilinear_swizzled_other,
+		  port_plan_bilinear_swizzled_other } };
+	int kind = l->s.kind;
+	switch (l->read)
+	{
+	case PORT_PLAN_READ_ROWS:
+	case PORT_PLAN_READ_SWIZZLED:
+	{
+		port_plan_reader const (*table)[PORT_TEXEL_DXT1] = l->read == PORT_PLAN_READ_ROWS ? rows : swizzled;
+		int at = kind > 0 && kind < PORT_TEXEL_P8 ? kind : 0;
+		l->point = table[0][at];
+		l->bilinear = table[1][at];
+		return;
+	}
+	case PORT_PLAN_READ_BLOCKS:
+		l->point = kind == PORT_TEXEL_DXT1 ? port_plan_point_blocks_dxt1 : kind == PORT_TEXEL_DXT3 ?
+			port_plan_point_blocks_dxt3 : port_plan_point_blocks_dxt5;
+		l->bilinear = kind == PORT_TEXEL_DXT1 ? port_plan_bilinear_blocks_dxt1 : kind == PORT_TEXEL_DXT3 ?
+			port_plan_bilinear_blocks_dxt3 : port_plan_bilinear_blocks_dxt5;
+		return;
+	default:
+		l->point = port_plan_point_texel;
+		l->bilinear = port_plan_bilinear_texel;
+		return;
+	}
+}
+
+/* port_sample's */
+static inline __attribute__((always_inline)) port_vec port_plan_sample(struct port_plan_level const *l, float u,
+	float v, int linear, struct port_plan_band *bb, DWORD stage)
+{
+	return linear ? l->bilinear(l, u, v, bb, stage) : l->point(l, u, v, bb, stage);
+}
+
+/* port_sample_lod's for a flat texture (no cube map: the first face, no
+   face offset) */
+static inline __attribute__((always_inline)) port_vec port_plan_sample_levels(struct port_pixel_state const *state,
+	struct port_plan_level const *levels, float u, float v, float lod, struct port_plan_band *bb, DWORD stage)
+{
+	struct port_plan_level const *l = &levels[0];
+	struct port_sampler const *s = &l->s;
+	if (!(lod > 0.0f))
+	{
+		if (!s->linear)
+		{
+			u *= l->width;
+			v *= l->height;
+		}
+		return port_plan_sample(l, u, v, s->mag_filter == D3DTEXF_LINEAR, bb, stage);
+	}
+	{
+		int linear = s->min_filter == D3DTEXF_LINEAR;
+		DWORD first = (DWORD)lod;
+		float part = lod - (float)first;
+		port_vec out;
+		if (first >= s->mip_levels)
+		{
+			first = s->mip_levels - 1;
+			part = 0.0f;
+		}
+		if (s->mip_filter != D3DTEXF_LINEAR || first + 1 >= s->mip_levels)
+			part = 0.0f;
+		l = &levels[first];
+		if (s->linear)
+			out = port_plan_sample(l, u, v, linear, bb, stage);
+		else
+			out = port_plan_sample(l, u * l->width, v * l->height, linear, bb, stage);
+		if (part > 0.0f)
+		{
+			struct port_plan_level const *n = &levels[first + 1];
+			port_vec next = port_plan_sample(n, u * n->width, v * n->height, linear, bb, stage);
+			out = out + (next - out) * port_vsplat(part);
+			state->counts->mip_weighed++;
+		}
+		return out;
+	}
+}
+
+static inline __attribute__((always_inline)) port_vec port_plan_sample_lod(struct port_pixel_state const *state,
+	struct port_plan_texture const *t, float u, float v, float lod, struct port_plan_band *bb, DWORD stage)
+{
+	return port_plan_sample_levels(state, t->level, u, v, lod, bb, stage);
+}
+
+/* ---- round 241 (speed): a cube map's place and level of detail in the
+   plan, graphics_lod.h's cube_place and cube_rho with their divisions
+   side by side, a quotient a lane: each lane takes the steps the scalar
+   code takes, on the same numbers in the same order (a lane that repeats
+   another's quotient gives the same bits) ---- */
+
+#pragma STDC FP_CONTRACT OFF
+
+/* port_lodc_cube_place's: the two quotients in one division */
+static inline __attribute__((always_inline)) void port_plan_cube_place(float const d[3], float *index, float *u,
+	float *v, int *valid)
+{
+	struct port_lodc_face face;
+	float parts[3];
+	port_vec place;
+	port_lodc_face_of(d, &face);
+	port_lodc_face_parts(&face, d, parts);
+	*index = face.is_x ? (face.plus_x ? 0.0f : 1.0f) : face.is_y ? (face.plus_y ? 2.0f : 3.0f) :
+		(face.plus_z ? 4.0f : 5.0f);
+	place = ((port_vec){ parts[0], parts[1], parts[0], parts[1] } / port_vsplat(face.safe) + port_vsplat(1.0f)) *
+		port_vsplat(0.5f);
+	*u = place[0];
+	*v = place[1];
+	*valid = face.valid;
+}
+
+/* port_lodc_cube_rho's (point: the stage's coordinates at the pixel and
+   their changes in x and in y, as port_lodc_lookup_rho's mode 3 reads
+   them): the place's two quotients in one division, the four changes in
+   texels (x's across and down, then y's) in one more */
+static float port_plan_cube_rho(float const point[3][4], float width, float height)
+{
+	struct port_lodc_face face;
+	float parts[3], change[2][3];
+	port_vec safe, place, across, along, half, texels;
+	port_lodc_face_of(point[0], &face);
+	port_lodc_face_parts(&face, point[0], parts);
+	port_lodc_face_parts(&face, point[1], change[0]);
+	port_lodc_face_parts(&face, point[2], change[1]);
+	safe = port_vsplat(face.safe);
+	place = (port_vec){ parts[0], parts[1], parts[0], parts[1] } / safe;
+	across = (port_vec){ change[0][0], change[0][1], change[1][0], change[1][1] };
+	along = (port_vec){ change[0][2], change[0][2], change[1][2], change[1][2] };
+	half = (port_vec){ width * 0.5f, height * 0.5f, width * 0.5f, height * 0.5f };
+	texels = ((across - place * along) / safe) * half;
+	return port_lodc_rho(texels[0], texels[1], texels[2], texels[3]);
+}
+
+/* port_lookup_lod_with's for mode 3 (its counts too), from the rho and
+   the half logarithm port_pixel_plan_lods_at left at the pixel (it works
+   them out whenever it sets the point) */
+static float port_plan_cube_lod(struct port_pixel_state const *state, struct port_plan_band const *bb, DWORD stage,
+	float const numbers[8])
+{
+	float lod;
+	if (!state->point_set)
+		return 0.0f;
+	lod = port_stage_lod(bb->cube_rho[stage], bb->cube_half[stage], numbers);
+	if (lod > 0.0f)
+	{
+		state->counts->lookups_minified++;
+		if (lod > 0.25f)
+			state->counts->lookups_past_level0++;
+	}
+	return lod;
+}
+
+#pragma STDC FP_CONTRACT DEFAULT
+
+/* round 238: port_sample_cube's, through the face's levels (a face number
+   past the sixth, which the place never gives, through port_sample_cube
+   itself) */
+static void port_plan_cube(struct port_pixel_state const *state, struct port_plan_texture const *pt, DWORD stage,
+	float const direction[3], float lod, struct port_plan_band *bb, float out[4])
+{
+	float index, u, v;
+	int valid;
+	port_vec got;
+	/* round 241 (speed): port_lodc_cube_place's steps, its divisions side
+	   by side */
+	port_plan_cube_place(direction, &index, &u, &v, &valid);
+	if (!valid)
+	{
+		out[0] = out[1] = out[2] = out[3] = 0.0f;
+		return;
+	}
+	if ((DWORD)index >= 6)
+	{
+		port_sample_cube(state, stage, direction, lod, out);
+		return;
+	}
+	got = port_plan_sample_levels(state, pt->faces[(DWORD)index], u, v, lod, bb, stage);
+	memcpy(out, &got, 4 * sizeof(float));
+	state->counts->cube_lookups++;
+}
+
+/* the texture stages (port_pixel_shade's), into the registers */
+static void port_plan_textures(struct port_pixel_plan const *plan, struct port_plan_band *bb,
+	struct port_pixel_state const *state, float const texture[4][4], port_vec *r)
+{
+	float dots[PORT_TEXTURE_STAGES] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float vectors[PORT_TEXTURE_STAGES][3];
+	DWORD stage, u;
+	int c;
+	if (plan->looks_up)
+		memset(vectors, 0, sizeof(vectors));
+	for (u = 0; u < plan->used_count; u++)
+	{
+		struct port_sampler const *s;
+		stage = plan->used[u];
+		s = &state->samplers[stage];
+		struct port_plan_texture const *pt = &plan->textures[stage];
+		DWORD mode = state->texture_modes[stage];
+		float t[4];
+		memcpy(t, &r[PORT_REG_T0 + stage], sizeof(t));
+		switch (mode)
+		{
+		case 1:
+			if (s->on)
+			{
+				float q = texture[stage][3] != 0.0f ? texture[stage][3] : 1.0f;
+				if (s->kind == PORT_TEXEL_DEPTH24)
+					port_sample_shadow(state, s, texture[stage], state->lods[stage], t);
+				else if (pt->fast)
+				{
+					/* round 238 (speed): a division by 1 gives back what it
+					   divides, whatever its value, so a q of 1 skips it */
+					float tu = texture[stage][0], tv = texture[stage][1];
+					if (q != 1.0f)
+					{
+						tu /= q;
+						tv /= q;
+					}
+					r[PORT_REG_T0 + stage] = port_plan_sample_lod(state, pt, tu, tv, state->lods[stage], bb, stage);
+					continue;
+				}
+				else
+					port_sample_lod(state, s, 0, texture[stage][0] / q, texture[stage][1] / q, state->lods[stage], t);
+			}
+			break;
+		case 2:
+			if (s->on)
+			{
+				float q = texture[stage][3] != 0.0f ? texture[stage][3] : 1.0f;
+				if (s->kind == PORT_TEXEL_DEPTH24)
+					port_sample_shadow(state, s, texture[stage], state->lods[stage], t);
+				else
+					port_sample_volume(state, s, texture[stage][0] / q, texture[stage][1] / q, texture[stage][2] / q,
+						state->lods[stage], t);
+			}
+			break;
+		case 3:
+			if (s->on)
+			{
+				/* round 241 (speed): port_lookup_lod_with's steps for mode 3,
+				   rho and its logarithm from port_pixel_plan_lods_at */
+				float lod = port_plan_cube_lod(state, bb, stage, pt->numbers);
+				if (pt->cube_fast)
+					port_plan_cube(state, pt, stage, texture[stage], lod, bb, t);
+				else
+					port_sample_cube(state, stage, texture[stage], lod, t);
+			}
+			break;
+		case 4:
+			for (c = 0; c < 4; c++)
+				t[c] = port_clamp(texture[stage][c], 0.0f, 1.0f);
+			break;
+		case 17: case 9: case 11: case 12:
+		{
+			float *vector = vectors[stage];
+			float source[4];
+			memcpy(source, &r[PORT_REG_T0 + state->input_textures[stage]], sizeof(source));
+			port_dot_vector(source, state->dot_mappings[stage], vector);
+			dots[stage] = texture[stage][0] * vector[0] + texture[stage][1] * vector[1] + texture[stage][2] * vector[2];
+			if (mode == 9 && s->on)
+			{
+				float lod = port_lookup_lod_with(state, stage, mode, (float const (*)[3])vectors, pt->numbers);
+				if (pt->fast)
+				{
+					r[PORT_REG_T0 + stage] = port_plan_sample_lod(state, pt, dots[1], dots[2], lod, bb, stage);
+					state->counts->dot_lookups++;
+					continue;
+				}
+				port_sample_lod(state, s, 0, dots[1], dots[2], lod, t);
+			}
+			else if (mode == 11 && s->on)
+			{
+				float normal[3];
+				memcpy(source, &r[PORT_REG_T0 + state->input_textures[3]], sizeof(source));
+				vector = vectors[3];
+				port_dot_vector(source, state->dot_mappings[3], vector);
+				normal[0] = dots[1];
+				normal[1] = dots[2];
+				normal[2] = texture[3][0] * vector[0] + texture[3][1] * vector[1] + texture[3][2] * vector[2];
+				{
+					float lod = port_lookup_lod_with(state, stage, mode, (float const (*)[3])vectors, pt->numbers);
+					if (pt->cube_fast)
+						port_plan_cube(state, pt, stage, normal, lod, bb, t);
+					else
+						port_sample_cube(state, stage, normal, lod, t);
+				}
+			}
+			else if (mode == 12 && s->on)
+			{
+				float normal[3], eye[3], reflection[3], length, along;
+				normal[0] = dots[1];
+				normal[1] = dots[2];
+				normal[2] = dots[3];
+				eye[0] = texture[1][3];
+				eye[1] = texture[2][3];
+				eye[2] = texture[3][3];
+				length = normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2];
+				along = normal[0] * eye[0] + normal[1] * eye[1] + normal[2] * eye[2];
+				along = length > 0.0f ? 2.0f * along / length : 0.0f;
+				for (c = 0; c < 3; c++)
+					reflection[c] = normal[c] * along - eye[c];
+				{
+					float lod = port_lookup_lod_with(state, stage, mode, (float const (*)[3])vectors, pt->numbers);
+					if (pt->cube_fast)
+						port_plan_cube(state, pt, stage, reflection, lod, bb, t);
+					else
+						port_sample_cube(state, stage, reflection, lod, t);
+				}
+			}
+			if (mode != 17)
+				state->counts->dot_lookups++;
+			break;
+		}
+		default:
+			continue;
+		}
+		r[PORT_REG_T0 + stage] = port_vload(t);
+	}
+}
+
+/* ---- the plan's combiners ---- */
+
+static inline __attribute__((always_inline)) port_vec port_plan_read(port_vec const *r,
+	struct port_plan_stage const *st, int k)
+{
+	struct port_plan_input in = st->input[k];
+	port_vec v;
+	if (in.whole == 1)
+		v = r[in.color_slot];
+	else if (in.whole == 2)
+		v = port_vsplat(r[in.color_slot][3]);
+	else
+	{
+		v = in.color_alpha ? port_vsplat(r[in.color_slot][3]) : r[in.color_slot];
+		v[3] = r[in.alpha_slot][in.alpha_lane];
+	}
+	if (in.clamp_all)
+		v = port_vclamp(v, 0.0f, 1.0f);
+	else if (!in.clamp_none)
+		v = port_vselect(st->clamp[k], port_vclamp(v, 0.0f, 1.0f), v);
+	if (!in.negate_none)
+		v = (port_vec)((port_ivec)v ^ st->negate[k]);
+	return v * st->factor[k] + st->bias[k];
+}
+
+/* a slot no pixel writes: the zero register, a constant's */
+static int port_plan_constant_slot(unsigned slot)
+{
+	return slot == PORT_REG_ZERO || slot >= PORT_PLAN_C0(0);
+}
+
+static inline __attribute__((always_inline)) port_vec port_plan_input_of(port_vec const *r,
+	struct port_plan_stage const *st, int k)
+{
+	return st->known[k] ? st->known_value[k] : port_plan_read(r, st, k);
+}
+
+/* a product of two inputs, a dot product's sum in the colour lanes */
+static inline __attribute__((always_inline)) port_vec port_plan_product(port_vec x, port_vec y, int dot)
+{
+	port_vec p = x * y;
+	if (dot)
+	{
+		float sum = p[0] + p[1] + p[2];
+		p[0] = p[1] = p[2] = sum;
+	}
+	return p;
+}
+
+static void port_plan_known_of(struct port_plan_stage *st, port_vec const *r)
+{
+	int k;
+	for (k = 0; k < 4; k++)
+	{
+		st->known[k] = port_plan_constant_slot(st->input[k].color_slot) &&
+			port_plan_constant_slot(st->input[k].alpha_slot);
+		if (st->known[k])
+			st->known_value[k] = port_plan_read(r, st, k);
+	}
+	st->ab_known = st->known[0] && st->known[1];
+	st->cd_known = st->known[2] && st->known[3];
+	if (st->ab_known)
+		st->ab_value = port_plan_product(st->known_value[0], st->known_value[1], st->ab_dot);
+	if (st->cd_known)
+		st->cd_value = port_plan_product(st->known_value[2], st->known_value[3], st->cd_dot);
+	/* round 238: the same values in every lane, for the spans */
+	for (k = 0; k < 4; k++)
+	{
+		int part;
+		for (part = 0; part < 4; part++)
+			st->span_known[k][part] = port_vsplat(st->known[k] ? st->known_value[k][part] : 0.0f);
+		st->span_ab[k] = port_vsplat(st->ab_known ? st->ab_value[k] : 0.0f);
+		st->span_cd[k] = port_vsplat(st->cd_known ? st->cd_value[k] : 0.0f);
+	}
+}
+
+static inline __attribute__((always_inline)) void port_plan_stage_run(struct port_pixel_plan const *plan,
+	struct port_plan_stage const *st, port_vec *r)
+{
+	port_vec ab = port_vsplat(0.0f), cd = port_vsplat(0.0f), sum = port_vsplat(0.0f), value;
+	int w;
+	if (st->need_ab)
+		ab = st->ab_known ? st->ab_value :
+			port_plan_product(port_plan_input_of(r, st, 0), port_plan_input_of(r, st, 1), st->ab_dot);
+	if (st->need_cd)
+		cd = st->cd_known ? st->cd_value :
+			port_plan_product(port_plan_input_of(r, st, 2), port_plan_input_of(r, st, 3), st->cd_dot);
+	if (st->need_sum)
+	{
+		sum = ab + cd;
+		if (st->muxes)
+		{
+			/* R0's alpha chooses (as the stage found it): its top bit or
+			   its low bit */
+			unsigned r0a = (unsigned)port_plan_lrint(plan, port_clamp(r[PORT_REG_R0][3], 0.0f, 1.0f) * 255.0f);
+			int choose_cd = plan->mux_msb ? (r0a & 0x80) != 0 : (r0a & 1) != 0;
+			sum = port_vselect(st->mux, choose_cd ? cd : ab, sum);
+		}
+		sum = port_vclamp((sum - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+	}
+	/* round 241 (speed): AB and CD scaled when a write keeps them (the
+	   values no write reads are not worked out) */
+	if (st->need_ab && st->keep_ab)
+		ab = port_vclamp((ab - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+	if (st->need_cd && st->keep_cd)
+		cd = port_vclamp((cd - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+	for (w = 0; w < st->writes; w++)
+	{
+		struct port_plan_write const *write = &st->write[w];
+		switch (write->source)
+		{
+		case PORT_PLAN_AB: value = ab; break;
+		case PORT_PLAN_CD: value = cd; break;
+		case PORT_PLAN_SUM: value = sum; break;
+		case PORT_PLAN_AB_BLUE: value = port_vsplat(ab[2]); break;
+		default: value = port_vsplat(cd[2]); break;
+		}
+		r[write->slot] = port_vselect(write->lanes, value, r[write->slot]);
+	}
+}
+
+/* port_vfinal_input's */
+static inline __attribute__((always_inline)) port_vec port_plan_final_read(port_vec const *r,
+	struct port_plan_final_input in, port_vec sum, port_vec ef)
+{
+	port_vec value;
+	switch (in.kind)
+	{
+	case PORT_PLAN_FINAL_SUM: value = sum; break;
+	case PORT_PLAN_FINAL_EF: value = ef; break;
+	case PORT_PLAN_FINAL_ZERO: value = port_vsplat(0.0f); break;
+	default: value = in.alpha ? port_vsplat(r[in.slot][3]) : r[in.slot]; break;
+	}
+	value = port_vclamp(value, 0.0f, 1.0f);
+	return in.invert ? port_vsplat(1.0f) - value : value;
+}
+
+/* a final input that reads a constant alone (the zero register, a final
+   constant) or nothing (zero) */
+static int port_plan_final_constant(struct port_plan_final_input in)
+{
+	return in.kind == PORT_PLAN_FINAL_ZERO || (in.kind == PORT_PLAN_FINAL_SLOT && port_plan_constant_slot(in.slot));
+}
+
+static void port_plan_final_known_of(struct port_pixel_plan *plan, port_vec const *r)
+{
+	port_vec zero = port_vsplat(0.0f);
+	int k;
+	plan->needs_sum = plan->needs_ef = 0;
+	for (k = 0; k < 6; k++)
+	{
+		plan->final_known[k] = port_plan_final_constant(plan->final[k]);
+		if (plan->final_known[k])
+			plan->final_value[k] = port_plan_final_read(r, plan->final[k], zero, zero);
+		if (k >= 2 && plan->final[k].kind == PORT_PLAN_FINAL_SUM)
+			plan->needs_sum = 1;
+		if (k >= 2 && plan->final[k].kind == PORT_PLAN_FINAL_EF)
+			plan->needs_ef = 1;
+	}
+	plan->abc_known = plan->final_known[2] && plan->final_known[3] && plan->final_known[4];
+	if (plan->abc_known)
+	{
+		port_vec a = plan->final_value[2], b = plan->final_value[3], c = plan->final_value[4];
+		plan->abc_value = a * b + (port_vsplat(1.0f) - a) * c;
+	}
+	/* round 238: the same values in every lane, for the spans */
+	for (k = 0; k < 6; k++)
+	{
+		int part;
+		for (part = 0; part < 4; part++)
+			plan->span_final[k][part] = port_vsplat(plan->final_known[k] ? plan->final_value[k][part] : 0.0f);
+	}
+	for (k = 0; k < 4; k++)
+		plan->span_abc[k] = port_vsplat(plan->abc_known ? plan->abc_value[k] : 0.0f);
+}
+
+static inline __attribute__((always_inline)) port_vec port_plan_final_input(struct port_pixel_plan const *plan,
+	port_vec const *r, int k, port_vec sum, port_vec ef)
+{
+	return plan->final_known[k] ? plan->final_value[k] : port_plan_final_read(r, plan->final[k], sum, ef);
+}
+
+static void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float out[4])
+{
+	port_vec zero = port_vsplat(0.0f), e, f, v1, r0, sum = zero, ef = zero, a, b, c, d, rgb;
+	float g;
+	DWORD i;
+	for (i = 0; i < plan->count; i++)
+		port_plan_stage_run(plan, &plan->stages[i], r);
+	/* V1 + R0 and E times F where an input reads them (an input reads
+	   either or neither) */
+	if (plan->needs_ef)
+	{
+		e = port_plan_final_input(plan, r, 0, zero, zero);
+		f = port_plan_final_input(plan, r, 1, zero, zero);
+		ef = e * f;
+	}
+	if (plan->needs_sum)
+	{
+		v1 = port_vclamp(r[PORT_REG_V1], 0.0f, 1.0f);
+		r0 = port_vclamp(r[PORT_REG_R0], 0.0f, 1.0f);
+		if (plan->v1_invert)
+			v1 = port_vsplat(1.0f) - v1;
+		if (plan->r0_invert)
+			r0 = port_vsplat(1.0f) - r0;
+		sum = v1 + r0;
+		if (plan->sum_clamp)
+			sum = port_vclamp(sum, 0.0f, 1.0f);
+	}
+	d = port_plan_final_input(plan, r, 5, sum, ef);
+	g = port_clamp(r[plan->g_slot][plan->g_lane], 0.0f, 1.0f);
+	if (plan->g_invert)
+		g = 1.0f - g;
+	if (plan->abc_known)
+		rgb = port_vclamp(plan->abc_value + d, 0.0f, 1.0f);
+	else
+	{
+		a = port_plan_final_input(plan, r, 2, sum, ef);
+		b = port_plan_final_input(plan, r, 3, sum, ef);
+		c = port_plan_final_input(plan, r, 4, sum, ef);
+		rgb = port_vclamp(a * b + (port_vsplat(1.0f) - a) * c + d, 0.0f, 1.0f);
+	}
+	out[0] = rgb[0];
+	out[1] = rgb[1];
+	out[2] = rgb[2];
+	out[3] = port_clamp(g, 0.0f, 1.0f);
+}
+
+/* ---- the check's reports ---- */
+
+static unsigned long port_code_totals[2];   /* round 243: spans run both ways, different */
+static int port_pixel_code_mode(void);
+static unsigned long port_plan_totals[6];   /* compared, colour, level of detail, alpha test and blend, bytes, bytes compared */
+static unsigned port_plan_reported;
+
+static void port_plan_report_difference(char const *what, struct port_pixel_state const *state, float const plan_value[4],
+	float const reference[4])
+{
+	unsigned a[4], b[4];
+	if (__sync_fetch_and_add(&port_plan_reported, 1) >= 20)
+		return;
+	memcpy(a, plan_value, sizeof(a));
+	memcpy(b, reference, sizeof(b));
+	fprintf(stderr, "graphics: pixel plan check: %s differs: plan %08x %08x %08x %08x, interpreter %08x %08x %08x %08x "
+		"(program %d, stages %u, modes %u %u %u %u)\n", what, a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3], state->program,
+		(unsigned)(state->definition.PSCombinerCount & 0xff), (unsigned)state->texture_modes[0],
+		(unsigned)state->texture_modes[1], (unsigned)state->texture_modes[2], (unsigned)state->texture_modes[3]);
+}
+
+/* round 244: under the plan's check, the spans whose levels of detail
+   were worked out at once, and those handed back to be worked out pixel
+   by pixel (a value that was not a number: port_pixel_plan_span_lods) */
+static void port_plan_span_lods_report(char const *when)
+{
+	unsigned long spans = 0, redone = 0;
+	DWORD band;
+	for (band = 0; band < PORT_PLAN_BANDS; band++)
+	{
+		spans += port_plan_waits[band].spans;
+		redone += port_plan_waits[band].redone;
+	}
+	fprintf(stderr, "graphics: pixel span levels: %s%lu spans worked out at once, %lu of them redone pixel by pixel\n",
+		when, spans, redone);
+}
+
+void port_pixel_plan_end(struct port_pixel_plan *plan)
+{
+	if (!plan)
+		return;
+	if (plan->check)
+	{
+		static unsigned long last_different, printed_draws;
+		unsigned long different;
+		DWORD band;
+		for (band = 0; band < PORT_PLAN_BANDS; band++)
+		{
+			struct port_plan_band *b = &plan->bands[band];
+			port_plan_totals[0] += b->compared;
+			port_plan_totals[1] += b->colour_different;
+			port_plan_totals[2] += b->lod_different;
+			port_plan_totals[3] += b->finish_different;
+			port_plan_totals[4] += b->bytes_different;
+			port_plan_totals[5] += b->bytes_compared;
+			b->compared = b->colour_different = b->lod_different = b->finish_different = 0;
+			b->bytes_compared = b->bytes_different = 0;
+		}
+		different = port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3] + port_plan_totals[4];
+		if (different != last_different || plan->draws - printed_draws >= 500 || printed_draws == 0)
+		{
+			fprintf(stderr, "graphics: pixel plan check: %lu draws, %lu pixels shaded both ways, %lu different "
+				"(colour %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
+				plan->draws, port_plan_totals[0], port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3],
+				port_plan_totals[1], port_plan_totals[2], port_plan_totals[3], port_plan_totals[5], port_plan_totals[4]);
+			port_plan_span_lods_report("");
+			last_different = different;
+			printed_draws = plan->draws;
+		}
+	}
+	/* round 243: the machine code's check */
+	if (plan->code_check)
+	{
+		static unsigned long last_different, printed_draws;
+		DWORD band;
+		for (band = 0; band < PORT_PLAN_BANDS; band++)
+		{
+			port_code_totals[0] += plan->bands[band].code_compared;
+			port_code_totals[1] += plan->bands[band].code_different;
+			plan->bands[band].code_compared = plan->bands[band].code_different = 0;
+		}
+		if (port_code_totals[1] != last_different || plan->code_draws - printed_draws >= 500 || printed_draws == 0)
+		{
+			fprintf(stderr, "graphics: pixel code check: %lu draws with code (%lu left to the combiners), "
+				"%lu spans run both ways, %lu different\n", plan->code_draws, plan->code_refused, port_code_totals[0],
+				port_code_totals[1]);
+			last_different = port_code_totals[1];
+			printed_draws = plan->code_draws;
+		}
+	}
+	__sync_lock_release(&plan->busy);
+}
+
+/* the check's last counts when the program ends normally (a run stopped
+   at its time limit ends without them: the lines above every 500 draws
+   and at each difference stand) */
+__attribute__((destructor)) static void port_plan_last_report(void)
+{
+	if (port_plan.check && port_plan.draws)
+		fprintf(stderr, "graphics: pixel plan check: at the end, %lu draws, %lu pixels shaded both ways, %lu different "
+			"(colour %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
+			port_plan.draws, port_plan_totals[0], port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3],
+			port_plan_totals[1], port_plan_totals[2], port_plan_totals[3], port_plan_totals[5], port_plan_totals[4]);
+	if (port_plan.check && port_plan.draws)
+		port_plan_span_lods_report("at the end, ");
+	if (port_pixel_code_mode() == 2 && port_plan.draws)
+		fprintf(stderr, "graphics: pixel code check: at the end, %lu draws with code (%lu left to the combiners), "
+			"%lu spans run both ways, %lu different\n", port_plan.code_draws, port_plan.code_refused, port_code_totals[0],
+			port_code_totals[1]);
+}
+
+void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same)
+{
+	plan->bands[band].bytes_compared++;
+	if (!same)
+		plan->bands[band].bytes_different++;
+}
+
+/* ---- the plan's pixel: port_pixel_shade's steps ---- */
+
+int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	float const diffuse[4], float const specular[4], float const texture[4][4], float fog, float out[4])
+{
+	struct port_plan_band *b = &plan->bands[band];
+	port_vec *r = b->r;
+	DWORD i;
+	if (!plan->program)
+		memcpy(out, diffuse, 4 * sizeof(float));
+	else
+	{
+		for (i = 0; i < 16; i++)
+			r[i] = port_vsplat(0.0f);
+		r[PORT_REG_V0] = port_vclamp(port_vload(diffuse), 0.0f, 1.0f);
+		r[PORT_REG_V1] = port_vclamp(port_vload(specular), 0.0f, 1.0f);
+		r[PORT_REG_FOG] = plan->fog_color;
+		if (plan->fog)
+			r[PORT_REG_FOG][3] = port_clamp(fog, 0.0f, 1.0f);
+		port_plan_textures(plan, b, state, texture, r);
+		/* R0 starts with stage 0's alpha */
+		r[PORT_REG_R0][3] = r[PORT_REG_T0][3];
+		port_plan_combine(plan, r, out);
+		state->counts->shaded++;
+	}
+	if (plan->check)
+	{
+		float reference[4];
+		memcpy(b->shadow.lods, state->lods, sizeof(b->shadow.lods));
+		memcpy(b->shadow.point, state->point, sizeof(b->shadow.point));
+		b->shadow.point_set = state->point_set;
+		port_pixel_shade(&b->shadow, diffuse, specular, texture, fog, reference);
+		b->compared++;
+		if (memcmp(reference, out, sizeof(reference)) != 0)
+		{
+			b->colour_different++;
+			port_plan_report_difference("a colour", state, out, reference);
+		}
+	}
+	return 1;
+}
+
+/* ---- round 238 (speed): spans, PORT_SPAN pixels through the combiners
+   together ----
+
+   port_pixel_plan_shade takes a pixel through the combiners with the four
+   parts of a register (red, green, blue, alpha) in the four lanes of a
+   vector, and decides each of the plan's choices (which slot and part an
+   input reads, a clamp, a sign, a write's lanes) again at every pixel. A
+   span turns that round: the four lanes are four pixels of a row, a
+   register is four vectors (its parts), and each choice is made once for
+   the span's pixels. Each pixel's value in each lane goes through exactly
+   the steps port_plan_stage_run and port_plan_combine give it, on the
+   same values, in the same order (a lane step of the plan is the same
+   step on the part's vector of pixels; a dot product's sum is the red
+   plus the green, plus the blue, as there), so every pixel's colour is
+   the plan's, bit for bit, which the check compares with the
+   interpreter's at every pixel.
+
+   graphics_raster.c gives each pixel of a span to
+   port_pixel_plan_span_pixel right after the pixel's level of detail, in
+   the pixel's turn: its textures are read and its inputs kept (the
+   textures read the level of detail and the places the raster stage set
+   for that pixel). After the span's last pixel, or at the end of a row,
+   port_pixel_plan_span_shade runs the combiners on the span and gives
+   each pixel's colour back; the raster stage then finishes the pixels in
+   their order (the alpha test, the blend, the tests and writes after:
+   the span's pixels are different pixels of one triangle, so none of
+   these reads what another of them writes). A span of fewer pixels fills
+   its other lanes with its first pixel's inputs, worked out and never
+   kept. */
+
+int port_pixel_plan_spans(struct port_pixel_plan const *plan)
+{
+	return plan->spans;
+}
+
+void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, unsigned lane,
+	struct port_pixel_state const *state, float const diffuse[4], float const specular[4], float const texture[4][4],
+	float fog)
+{
+	struct port_plan_band *b = &plan->bands[band];
+	port_vec t[16], fog_register;
+	DWORD stage;
+	/* port_pixel_shade's registers before the combiners: the texture
+	   stages read and set only T0 to T3, which start at 0 */
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		t[PORT_REG_T0 + stage] = port_vsplat(0.0f);
+	b->span_in[0][lane] = port_vclamp(port_vload(diffuse), 0.0f, 1.0f);
+	b->span_in[1][lane] = port_vclamp(port_vload(specular), 0.0f, 1.0f);
+	fog_register = plan->fog_color;
+	if (plan->fog)
+		fog_register[3] = port_clamp(fog, 0.0f, 1.0f);
+	b->span_in[2][lane] = fog_register;
+	port_plan_textures(plan, b, state, texture, t);
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		b->span_in[3 + stage][lane] = t[PORT_REG_T0 + stage];
+	state->counts->shaded++;
+	if (plan->check)
+	{
+		/* the interpreter at the pixel's own level of detail and places */
+		memcpy(b->shadow.lods, state->lods, sizeof(b->shadow.lods));
+		memcpy(b->shadow.point, state->point, sizeof(b->shadow.point));
+		b->shadow.point_set = state->point_set;
+		port_pixel_shade(&b->shadow, diffuse, specular, texture, fog, b->span_reference[lane]);
+	}
+}
+
+/* four pixels' four parts (a vector a pixel) as four parts' pixels (a
+   vector a part), and back: moves only */
+static inline __attribute__((always_inline)) void port_span_turn(port_vec const in[4], port_vec out[4])
+{
+	port_vec t0 = __builtin_shufflevector(in[0], in[1], 0, 4, 1, 5);
+	port_vec t1 = __builtin_shufflevector(in[2], in[3], 0, 4, 1, 5);
+	port_vec t2 = __builtin_shufflevector(in[0], in[1], 2, 6, 3, 7);
+	port_vec t3 = __builtin_shufflevector(in[2], in[3], 2, 6, 3, 7);
+	out[0] = __builtin_shufflevector(t0, t1, 0, 1, 4, 5);
+	out[1] = __builtin_shufflevector(t0, t1, 2, 3, 6, 7);
+	out[2] = __builtin_shufflevector(t2, t3, 0, 1, 4, 5);
+	out[3] = __builtin_shufflevector(t2, t3, 2, 3, 6, 7);
+}
+
+/* port_plan_read's steps on one part (its lane) for the span's pixels */
+static inline __attribute__((always_inline)) port_vec port_span_read(port_vec (*s)[4], struct port_plan_stage const *st,
+	int k, int lane)
+{
+	struct port_span_part part = st->span[k][lane];
+	port_vec v = s[part.slot][part.part];
+	if (part.clamp)
+		v = port_vclamp(v, 0.0f, 1.0f);
+	if (part.negate)
+		v = (port_vec)((port_ivec)v ^ (port_ivec){ (int)0x80000000u, (int)0x80000000u, (int)0x80000000u,
+			(int)0x80000000u });
+	return v * st->span_factor[k][lane] + st->span_bias[k][lane];
+}
+
+/* port_plan_input_of's: an input's four parts */
+static inline __attribute__((always_inline)) void port_span_input(port_vec (*s)[4], struct port_plan_stage const *st,
+	int k, port_vec out[4])
+{
+	int part;
+	if (st->known[k])
+		for (part = 0; part < 4; part++)
+			out[part] = st->span_known[k][part];
+	else
+		for (part = 0; part < 4; part++)
+			out[part] = port_span_read(s, st, k, part);
+}
+
+/* port_plan_product's: the parts' products, a dot product's sum (red
+   plus green, plus blue) in the colour parts */
+static inline __attribute__((always_inline)) void port_span_product(port_vec const x[4], port_vec const y[4], int dot,
+	port_vec out[4])
+{
+	int part;
+	for (part = 0; part < 4; part++)
+		out[part] = x[part] * y[part];
+	if (dot)
+	{
+		port_vec sum = out[0] + out[1] + out[2];
+		out[0] = out[1] = out[2] = sum;
+	}
+}
+
+/* port_plan_stage_run's steps, part by part */
+static inline __attribute__((always_inline)) void port_span_stage_run(struct port_pixel_plan const *plan,
+	struct port_plan_stage const *st, port_vec (*s)[4])
+{
+	port_vec ab[4], cd[4], sum[4], x[4], y[4];
+	int part, w;
+	if (st->need_ab)
+	{
+		if (st->ab_known)
+			for (part = 0; part < 4; part++)
+				ab[part] = st->span_ab[part];
+		else
+		{
+			port_span_input(s, st, 0, x);
+			port_span_input(s, st, 1, y);
+			port_span_product(x, y, st->ab_dot, ab);
+		}
+	}
+	if (st->need_cd)
+	{
+		if (st->cd_known)
+			for (part = 0; part < 4; part++)
+				cd[part] = st->span_cd[part];
+		else
+		{
+			port_span_input(s, st, 2, x);
+			port_span_input(s, st, 3, y);
+			port_span_product(x, y, st->cd_dot, cd);
+		}
+	}
+	if (st->need_sum)
+	{
+		for (part = 0; part < 4; part++)
+			sum[part] = ab[part] + cd[part];
+		if (st->muxes)
+		{
+			/* each pixel's R0 alpha chooses, as the stage found it */
+			port_ivec choose;
+			int pixel;
+			for (pixel = 0; pixel < PORT_SPAN; pixel++)
+			{
+				unsigned r0a = (unsigned)port_plan_lrint(plan, port_clamp(s[PORT_REG_R0][3][pixel], 0.0f, 1.0f) * 255.0f);
+				int choose_cd = plan->mux_msb ? (r0a & 0x80) != 0 : (r0a & 1) != 0;
+				choose[pixel] = choose_cd ? -1 : 0;
+			}
+			for (part = 0; part < 4; part++)
+				if (st->mux[part])
+					sum[part] = port_vselect(choose, cd[part], ab[part]);
+		}
+		for (part = 0; part < 4; part++)
+			sum[part] = port_vclamp((sum[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+	}
+	/* round 241 (speed): as port_plan_stage_run, AB and CD scaled when a
+	   write keeps them */
+	if (st->need_ab && st->keep_ab)
+		for (part = 0; part < 4; part++)
+			ab[part] = port_vclamp((ab[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+	if (st->need_cd && st->keep_cd)
+		for (part = 0; part < 4; part++)
+			cd[part] = port_vclamp((cd[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+	for (w = 0; w < st->writes; w++)
+	{
+		struct port_plan_write const *write = &st->write[w];
+		for (part = 0; part < 4; part++)
+		{
+			port_vec value;
+			if (!write->lanes[part])
+				continue;
+			switch (write->source)
+			{
+			case PORT_PLAN_AB: value = ab[part]; break;
+			case PORT_PLAN_CD: value = cd[part]; break;
+			case PORT_PLAN_SUM: value = sum[part]; break;
+			case PORT_PLAN_AB_BLUE: value = ab[2]; break;
+			default: value = cd[2]; break;
+			}
+			s[write->slot][part] = value;
+		}
+	}
+}
+
+/* port_plan_final_read's and port_plan_final_input's, on one part */
+static inline __attribute__((always_inline)) port_vec port_span_final_input(struct port_pixel_plan const *plan,
+	port_vec (*s)[4], int k, int part, port_vec sum, port_vec ef)
+{
+	struct port_plan_final_input in = plan->final[k];
+	port_vec value;
+	if (plan->final_known[k])
+		return plan->span_final[k][part];
+	switch (in.kind)
+	{
+	case PORT_PLAN_FINAL_SUM: value = sum; break;
+	case PORT_PLAN_FINAL_EF: value = ef; break;
+	case PORT_PLAN_FINAL_ZERO: value = port_vsplat(0.0f); break;
+	default: value = s[in.slot][in.alpha ? 3 : part]; break;
+	}
+	value = port_vclamp(value, 0.0f, 1.0f);
+	return in.invert ? port_vsplat(1.0f) - value : value;
+}
+
+/* port_plan_combine's steps, part by part: the colour's three parts and
+   the alpha */
+static void port_span_combine(struct port_pixel_plan const *plan, port_vec (*s)[4], port_vec out[4])
+{
+	port_vec zero = port_vsplat(0.0f), g;
+	DWORD i;
+	int part;
+	for (i = 0; i < plan->count; i++)
+		port_span_stage_run(plan, &plan->stages[i], s);
+	for (part = 0; part < 3; part++)
+	{
+		port_vec sum = zero, ef = zero, d;
+		if (plan->needs_ef)
+		{
+			port_vec e = port_span_final_input(plan, s, 0, part, zero, zero);
+			port_vec f = port_span_final_input(plan, s, 1, part, zero, zero);
+			ef = e * f;
+		}
+		if (plan->needs_sum)
+		{
+			port_vec v1 = port_vclamp(s[PORT_REG_V1][part], 0.0f, 1.0f);
+			port_vec r0 = port_vclamp(s[PORT_REG_R0][part], 0.0f, 1.0f);
+			if (plan->v1_invert)
+				v1 = port_vsplat(1.0f) - v1;
+			if (plan->r0_invert)
+				r0 = port_vsplat(1.0f) - r0;
+			sum = v1 + r0;
+			if (plan->sum_clamp)
+				sum = port_vclamp(sum, 0.0f, 1.0f);
+		}
+		d = port_span_final_input(plan, s, 5, part, sum, ef);
+		if (plan->abc_known)
+			out[part] = port_vclamp(plan->span_abc[part] + d, 0.0f, 1.0f);
+		else
+		{
+			port_vec a = port_span_final_input(plan, s, 2, part, sum, ef);
+			port_vec b = port_span_final_input(plan, s, 3, part, sum, ef);
+			port_vec c = port_span_final_input(plan, s, 4, part, sum, ef);
+			out[part] = port_vclamp(a * b + (port_vsplat(1.0f) - a) * c + d, 0.0f, 1.0f);
+		}
+	}
+	g = port_vclamp(s[plan->g_slot][plan->g_lane], 0.0f, 1.0f);
+	if (plan->g_invert)
+		g = port_vsplat(1.0f) - g;
+	out[3] = port_vclamp(g, 0.0f, 1.0f);
+}
+
+/* ---- round 243 (speed): the plan's combiners as machine code ----
+
+   port_span_combine reads each stage's description at every span: each
+   input part's slot, part, clamp and sign, which products, sums and
+   writes the stage has, each a test. A draw's description does not
+   change while it is drawn, so port_plan_code_of writes, once a draw,
+   the host's own instructions for port_span_combine's steps with every
+   one of those decided: straight-line code that does only the
+   arithmetic. Each step is the same operation on the same values in the
+   same order as port_span_combine's (the packed SSE operations a vector
+   expression compiles to: multiply, add, subtract, exclusive or for the
+   sign, and port_vclamp's two choices, which are exactly the packed
+   minimum with the bound first and then the packed maximum with the
+   bound first, the not-a-number and zero cases included), so the parts
+   it gives are the same bits.
+
+   The code works on the span's registers (b->s) and keeps its working
+   values right after them (b->span_work), both from the one address it
+   is given; it reads the stage's numbers (factors, addends, scales,
+   known values) where the plan keeps them, at their own addresses (the
+   plan is one static object). Only on the 32-bit x86 host (the port's
+   Linux image): elsewhere, or where the host gives no memory to run, or
+   for a draw whose stages choose by R0's alpha (the multiplexer) when the
+   plan does not round to the nearest (its lrintf then rounds through the
+   x87 unit's mode), the span runs port_span_combine as before.
+
+   The code for a draw goes into the next of PORT_CODE_REGIONS regions of
+   one mapping, so a region is written again only after that many more
+   draws (each draw's bands have all finished before the plan is given to
+   the next draw: port_pixel_plan_end).
+
+   HALO2_PORT_PIXEL_CODE: unset or 1, the code runs; 0, never (every span
+   through port_span_combine); check, each span runs both, from the same
+   registers, takes port_span_combine's parts and counts the spans whose
+   parts differ (a line on the error output at a difference and every
+   500 draws, like the plan's check). */
+
+static int port_pixel_code_mode(void)
+{
+	static int mode = -1;
+	if (mode < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_CODE");
+		mode = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
+	}
+	return mode;
+}
+
+#if defined(__i386__) && !defined(_WIN32)
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#define PORT_CODE_HOST 1
+#else
+#define PORT_CODE_HOST 0
+#endif
+
+#define PORT_CODE_REGION_BYTES 32768
+#define PORT_CODE_REGIONS 64
+
+#if PORT_CODE_HOST
+
+/* the numbers the code reads that are no stage's: each in every lane */
+static port_vec const port_code_zero = { 0.0f, 0.0f, 0.0f, 0.0f };
+static port_vec const port_code_one = { 1.0f, 1.0f, 1.0f, 1.0f };
+static port_vec const port_code_minus_one = { -1.0f, -1.0f, -1.0f, -1.0f };
+static port_ivec const port_code_sign = { (int)0x80000000u, (int)0x80000000u, (int)0x80000000u, (int)0x80000000u };
+static port_vec const port_code_255 = { 255.0f, 255.0f, 255.0f, 255.0f };
+static port_vec const port_code_2_23 = { 8388608.0f, 8388608.0f, 8388608.0f, 8388608.0f };
+static port_ivec const port_code_bit_msb = { 0x80, 0x80, 0x80, 0x80 };
+static port_ivec const port_code_bit_lsb = { 1, 1, 1, 1 };
+static port_ivec const port_code_int_zero = { 0, 0, 0, 0 };
+
+/* the packed operations (the second byte after 0x0f) */
+enum
+{
+	PORT_CODE_LOAD = 0x28, PORT_CODE_STORE = 0x29, PORT_CODE_ADD = 0x58, PORT_CODE_MUL = 0x59, PORT_CODE_SUB = 0x5c,
+	PORT_CODE_MIN = 0x5d, PORT_CODE_MAX = 0x5f, PORT_CODE_XOR = 0x57, PORT_CODE_AND = 0x54, PORT_CODE_AND_NOT = 0x55,
+	PORT_CODE_OR = 0x56,
+	/* with a prefix byte (the second byte below; 0 for none): the
+	   truncating conversion to whole numbers (f3), and the whole numbers'
+	   and and equality (66) */
+	PORT_CODE_TRUNCATE = 0xf35b, PORT_CODE_INT_AND = 0x66db, PORT_CODE_INT_EQUAL = 0x6676
+};
+
+/* where a value is: at an address of its own (a constant, a number of
+   the plan's), or at an offset from the span's registers (a register's
+   part, a working value) */
+struct port_code_place
+{
+	void const *address;
+	long offset;
+};
+
+struct port_code
+{
+	unsigned char *at, *end;
+	int failed;
+};
+
+static inline void port_code_byte(struct port_code *c, unsigned value)
+{
+	if (c->at < c->end)
+		*c->at++ = (unsigned char)value;
+	else
+		c->failed = 1;
+}
+
+static void port_code_word(struct port_code *c, uint32_t value)
+{
+	port_code_byte(c, value & 0xff);
+	port_code_byte(c, (value >> 8) & 0xff);
+	port_code_byte(c, (value >> 16) & 0xff);
+	port_code_byte(c, (value >> 24) & 0xff);
+}
+
+/* operation xmm, place (a store: place, xmm). An address of its own is
+   given whole (mod 00, r/m 101); an offset is from eax (mod 10, r/m 000) */
+static void port_code_op(struct port_code *c, unsigned op, unsigned xmm, struct port_code_place place)
+{
+	if (op > 0xff)
+		port_code_byte(c, op >> 8);
+	port_code_byte(c, 0x0f);
+	port_code_byte(c, op & 0xff);
+	if (place.address)
+	{
+		port_code_byte(c, 0x05 | (xmm << 3));
+		port_code_word(c, (uint32_t)(uintptr_t)place.address);
+	}
+	else
+	{
+		port_code_byte(c, 0x80 | (xmm << 3));
+		port_code_word(c, (uint32_t)place.offset);
+	}
+}
+
+/* operation xmm, from (two registers) */
+static void port_code_ops(struct port_code *c, unsigned op, unsigned xmm, unsigned from)
+{
+	if (op > 0xff)
+		port_code_byte(c, op >> 8);
+	port_code_byte(c, 0x0f);
+	port_code_byte(c, op & 0xff);
+	port_code_byte(c, 0xc0 | (xmm << 3) | from);
+}
+
+static struct port_code_place port_code_at(void const *address)
+{
+	struct port_code_place place;
+	place.address = address;
+	place.offset = 0;
+	return place;
+}
+
+/* a slot's part of the span's registers, and a working value */
+static struct port_code_place port_code_slot(unsigned slot, unsigned part)
+{
+	struct port_code_place place;
+	place.address = NULL;
+	place.offset = (long)((slot * 4 + part) * sizeof(port_vec));
+	return place;
+}
+
+static struct port_code_place port_code_work(unsigned index)
+{
+	struct port_code_place place;
+	place.address = NULL;
+	place.offset = (long)(offsetof(struct port_plan_band, span_work) - offsetof(struct port_plan_band, s) +
+		index * sizeof(port_vec));
+	return place;
+}
+
+/* port_vclamp(xmm, low, high), through spare: high < v ? high : v is the
+   packed minimum with high first; low > kept ? low : kept the packed
+   maximum with low first (each takes its second operand on a not-a-number
+   or two equal values, as the choice does) */
+static void port_code_clamp(struct port_code *c, unsigned xmm, unsigned spare, void const *low, void const *high)
+{
+	port_code_op(c, PORT_CODE_LOAD, spare, port_code_at(high));
+	port_code_ops(c, PORT_CODE_MIN, spare, xmm);
+	port_code_op(c, PORT_CODE_LOAD, xmm, port_code_at(low));
+	port_code_ops(c, PORT_CODE_MAX, xmm, spare);
+}
+
+/* 1 - xmm, through spare (the result back in xmm) */
+static void port_code_invert(struct port_code *c, unsigned xmm, unsigned spare)
+{
+	port_code_op(c, PORT_CODE_LOAD, spare, port_code_at(&port_code_one));
+	port_code_ops(c, PORT_CODE_SUB, spare, xmm);
+	port_code_ops(c, PORT_CODE_LOAD, xmm, spare);
+}
+
+/* port_span_input's part into xmm (spare: a register it may use) */
+static void port_code_input(struct port_code *c, struct port_plan_stage const *st, int k, int part, unsigned xmm,
+	unsigned spare)
+{
+	struct port_span_part sp;
+	if (st->known[k])
+	{
+		port_code_op(c, PORT_CODE_LOAD, xmm, port_code_at(&st->span_known[k][part]));
+		return;
+	}
+	sp = st->span[k][part];
+	port_code_op(c, PORT_CODE_LOAD, xmm, port_code_slot(sp.slot, sp.part));
+	if (sp.clamp)
+		port_code_clamp(c, xmm, spare, &port_code_zero, &port_code_one);
+	if (sp.negate)
+		port_code_op(c, PORT_CODE_XOR, xmm, port_code_at(&port_code_sign));
+	port_code_op(c, PORT_CODE_MUL, xmm, port_code_at(&st->span_factor[k][part]));
+	port_code_op(c, PORT_CODE_ADD, xmm, port_code_at(&st->span_bias[k][part]));
+}
+
+/* port_span_input twice and port_span_product, into the working values
+   from first on (four parts) */
+static void port_code_product(struct port_code *c, struct port_plan_stage const *st, int k, int dot, unsigned first)
+{
+	int part;
+	for (part = 0; part < 4; part++)
+	{
+		port_code_input(c, st, k, part, 0, 1);
+		port_code_input(c, st, k + 1, part, 2, 3);
+		port_code_ops(c, PORT_CODE_MUL, 0, 2);
+		port_code_ops(c, PORT_CODE_LOAD, 4 + part, 0);
+	}
+	if (dot)
+	{
+		/* (red + green) + blue, in the three colour parts */
+		port_code_ops(c, PORT_CODE_ADD, 4, 5);
+		port_code_ops(c, PORT_CODE_ADD, 4, 6);
+		port_code_ops(c, PORT_CODE_LOAD, 5, 4);
+		port_code_ops(c, PORT_CODE_LOAD, 6, 4);
+	}
+	for (part = 0; part < 4; part++)
+		port_code_op(c, PORT_CODE_STORE, 4 + part, port_code_work(first + part));
+}
+
+/* the outputs' scale on a working value's four parts:
+   clamp((value - scale_bias) * scale_factor, -1, 1) */
+static void port_code_scale(struct port_code *c, struct port_plan_stage const *st, unsigned first)
+{
+	int part;
+	for (part = 0; part < 4; part++)
+	{
+		port_code_op(c, PORT_CODE_LOAD, 0, port_code_work(first + part));
+		port_code_op(c, PORT_CODE_SUB, 0, port_code_at(&st->span_scale_bias[part]));
+		port_code_op(c, PORT_CODE_MUL, 0, port_code_at(&st->span_scale_factor[part]));
+		port_code_clamp(c, 0, 1, &port_code_minus_one, &port_code_one);
+		port_code_op(c, PORT_CODE_STORE, 0, port_code_work(first + part));
+	}
+}
+
+/* port_span_stage_run's steps; 0 for a stage the code leaves to
+   port_span_combine */
+static int port_code_stage(struct port_code *c, struct port_pixel_plan const *plan, struct port_plan_stage const *st)
+{
+	enum { AB = 0, CD = 4, SUM = 8 };
+	int part, w;
+	if (st->need_sum && (!st->need_ab || !st->need_cd || (st->muxes && !plan->nearest)))
+		return 0;
+	for (w = 0; w < st->writes; w++)
+	{
+		unsigned source = st->write[w].source;
+		if (st->write[w].slot >= PORT_PLAN_SLOTS)
+			return 0;
+		if (((source == PORT_PLAN_AB || source == PORT_PLAN_AB_BLUE) && !st->need_ab) ||
+			((source == PORT_PLAN_CD || source == PORT_PLAN_CD_BLUE) && !st->need_cd) ||
+			(source == PORT_PLAN_SUM && !st->need_sum))
+			return 0;
+	}
+	for (w = 0; w < 4; w++)
+		for (part = 0; part < 4; part++)
+			if (!st->known[w] && st->span[w][part].slot >= PORT_PLAN_SLOTS)
+				return 0;
+	if (st->need_ab)
+	{
+		if (st->ab_known)
+			for (part = 0; part < 4; part++)
+			{
+				port_code_op(c, PORT_CODE_LOAD, 0, port_code_at(&st->span_ab[part]));
+				port_code_op(c, PORT_CODE_STORE, 0, port_code_work(AB + part));
+			}
+		else
+			port_code_product(c, st, 0, st->ab_dot, AB);
+	}
+	if (st->need_cd)
+	{
+		if (st->cd_known)
+			for (part = 0; part < 4; part++)
+			{
+				port_code_op(c, PORT_CODE_LOAD, 0, port_code_at(&st->span_cd[part]));
+				port_code_op(c, PORT_CODE_STORE, 0, port_code_work(CD + part));
+			}
+		else
+			port_code_product(c, st, 2, st->cd_dot, CD);
+	}
+	if (st->need_sum)
+	{
+		for (part = 0; part < 4; part++)
+		{
+			port_code_op(c, PORT_CODE_LOAD, 0, port_code_work(AB + part));
+			port_code_op(c, PORT_CODE_ADD, 0, port_code_work(CD + part));
+			port_code_op(c, PORT_CODE_STORE, 0, port_code_work(SUM + part));
+		}
+		if (st->muxes)
+		{
+			/* each pixel's R0 alpha chooses (port_span_stage_run's
+			   steps, with the plan rounding to the nearest: the clamped
+			   alpha times 255, added to 2^23 and taken off again, then
+			   truncated, the same whole number; a not-a-number truncates
+			   to 0x80000000 both ways). xmm0 is all ones where the bit is
+			   clear (AB kept) and 0 where it is set (CD) */
+			port_code_op(c, PORT_CODE_LOAD, 0, port_code_slot(PORT_REG_R0, 3));
+			port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
+			port_code_op(c, PORT_CODE_MUL, 0, port_code_at(&port_code_255));
+			port_code_op(c, PORT_CODE_ADD, 0, port_code_at(&port_code_2_23));
+			port_code_op(c, PORT_CODE_SUB, 0, port_code_at(&port_code_2_23));
+			port_code_ops(c, PORT_CODE_TRUNCATE, 0, 0);
+			port_code_op(c, PORT_CODE_INT_AND, 0, port_code_at(plan->mux_msb ? &port_code_bit_msb : &port_code_bit_lsb));
+			port_code_op(c, PORT_CODE_INT_EQUAL, 0, port_code_at(&port_code_int_zero));
+			for (part = 0; part < 4; part++)
+			{
+				if (!st->mux[part])
+					continue;
+				port_code_ops(c, PORT_CODE_LOAD, 1, 0);
+				port_code_op(c, PORT_CODE_AND, 1, port_code_work(AB + part));
+				port_code_ops(c, PORT_CODE_LOAD, 2, 0);
+				port_code_op(c, PORT_CODE_AND_NOT, 2, port_code_work(CD + part));
+				port_code_ops(c, PORT_CODE_OR, 1, 2);
+				port_code_op(c, PORT_CODE_STORE, 1, port_code_work(SUM + part));
+			}
+		}
+		port_code_scale(c, st, SUM);
+	}
+	if (st->need_ab && st->keep_ab)
+		port_code_scale(c, st, AB);
+	if (st->need_cd && st->keep_cd)
+		port_code_scale(c, st, CD);
+	for (w = 0; w < st->writes; w++)
+	{
+		struct port_plan_write const *write = &st->write[w];
+		for (part = 0; part < 4; part++)
+		{
+			unsigned from;
+			if (!write->lanes[part])
+				continue;
+			switch (write->source)
+			{
+			case PORT_PLAN_AB: from = AB + part; break;
+			case PORT_PLAN_CD: from = CD + part; break;
+			case PORT_PLAN_SUM: from = SUM + part; break;
+			case PORT_PLAN_AB_BLUE: from = AB + 2; break;
+			default: from = CD + 2; break;
+			}
+			port_code_op(c, PORT_CODE_LOAD, 0, port_code_work(from));
+			port_code_op(c, PORT_CODE_STORE, 0, port_code_slot(write->slot, part));
+		}
+	}
+	return 1;
+}
+
+/* port_span_final_input's part into xmm (spare: a register it may use;
+   sum and ef: where V1 + R0 and E times F are) */
+static void port_code_final_input(struct port_code *c, struct port_pixel_plan const *plan, int k, int part,
+	struct port_code_place sum, struct port_code_place ef, unsigned xmm, unsigned spare)
+{
+	struct port_plan_final_input in = plan->final[k];
+	if (plan->final_known[k])
+	{
+		port_code_op(c, PORT_CODE_LOAD, xmm, port_code_at(&plan->span_final[k][part]));
+		return;
+	}
+	switch (in.kind)
+	{
+	case PORT_PLAN_FINAL_SUM: port_code_op(c, PORT_CODE_LOAD, xmm, sum); break;
+	case PORT_PLAN_FINAL_EF: port_code_op(c, PORT_CODE_LOAD, xmm, ef); break;
+	case PORT_PLAN_FINAL_ZERO: port_code_op(c, PORT_CODE_LOAD, xmm, port_code_at(&port_code_zero)); break;
+	default: port_code_op(c, PORT_CODE_LOAD, xmm, port_code_slot(in.slot, in.alpha ? 3 : (unsigned)part)); break;
+	}
+	port_code_clamp(c, xmm, spare, &port_code_zero, &port_code_one);
+	if (in.invert)
+		port_code_invert(c, xmm, spare);
+}
+
+/* port_span_combine's final combiner, its parts into the working values
+   12 to 15 */
+static int port_code_final(struct port_code *c, struct port_pixel_plan const *plan)
+{
+	enum { SUM = 0, EF = 1, OUT = 12 };
+	int part;
+	if (plan->g_slot >= PORT_PLAN_SLOTS || plan->g_lane > 3)
+		return 0;
+	for (part = 0; part < 6; part++)
+		if (!plan->final_known[part] && plan->final[part].kind == PORT_PLAN_FINAL_SLOT &&
+			plan->final[part].slot >= PORT_PLAN_SLOTS)
+			return 0;
+	for (part = 0; part < 3; part++)
+	{
+		struct port_code_place zero = port_code_at(&port_code_zero), sum = zero, ef = zero;
+		if (plan->needs_ef)
+		{
+			port_code_final_input(c, plan, 0, part, zero, zero, 0, 1);
+			port_code_final_input(c, plan, 1, part, zero, zero, 2, 3);
+			port_code_ops(c, PORT_CODE_MUL, 0, 2);
+			ef = port_code_work(EF);
+			port_code_op(c, PORT_CODE_STORE, 0, ef);
+		}
+		if (plan->needs_sum)
+		{
+			port_code_op(c, PORT_CODE_LOAD, 0, port_code_slot(PORT_REG_V1, part));
+			port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
+			port_code_op(c, PORT_CODE_LOAD, 2, port_code_slot(PORT_REG_R0, part));
+			port_code_clamp(c, 2, 3, &port_code_zero, &port_code_one);
+			if (plan->v1_invert)
+				port_code_invert(c, 0, 1);
+			if (plan->r0_invert)
+				port_code_invert(c, 2, 3);
+			port_code_ops(c, PORT_CODE_ADD, 0, 2);
+			if (plan->sum_clamp)
+				port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
+			sum = port_code_work(SUM);
+			port_code_op(c, PORT_CODE_STORE, 0, sum);
+		}
+		/* d in xmm6, then a, b and c in xmm0, xmm2 and xmm4; each sum and
+		   product with its operands in the order the C build (clang -O1)
+		   gives them, d + (b * a + (1 - a) * c) and d + abc, since when
+		   both operands are NaNs the first one's sign and payload are
+		   the result's */
+		port_code_final_input(c, plan, 5, part, sum, ef, 6, 7);
+		if (plan->abc_known)
+		{
+			port_code_op(c, PORT_CODE_LOAD, 0, port_code_at(&plan->span_abc[part]));
+			port_code_ops(c, PORT_CODE_ADD, 6, 0);
+		}
+		else
+		{
+			port_code_final_input(c, plan, 2, part, sum, ef, 0, 1);
+			port_code_final_input(c, plan, 3, part, sum, ef, 2, 3);
+			port_code_final_input(c, plan, 4, part, sum, ef, 4, 5);
+			port_code_op(c, PORT_CODE_LOAD, 1, port_code_at(&port_code_one));
+			port_code_ops(c, PORT_CODE_SUB, 1, 0);
+			port_code_ops(c, PORT_CODE_MUL, 1, 4);
+			port_code_ops(c, PORT_CODE_MUL, 2, 0);
+			port_code_ops(c, PORT_CODE_ADD, 2, 1);
+			port_code_ops(c, PORT_CODE_ADD, 6, 2);
+		}
+		port_code_clamp(c, 6, 7, &port_code_zero, &port_code_one);
+		port_code_op(c, PORT_CODE_STORE, 6, port_code_work(OUT + part));
+	}
+	port_code_op(c, PORT_CODE_LOAD, 0, port_code_slot(plan->g_slot, plan->g_lane));
+	port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
+	if (plan->g_invert)
+		port_code_invert(c, 0, 1);
+	port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
+	port_code_op(c, PORT_CODE_STORE, 0, port_code_work(OUT + 3));
+	return 1;
+}
+
+#endif
+
+/* the draw's code (plan->code), or none */
+static void port_plan_code_of(struct port_pixel_plan *plan)
+{
+	plan->code = NULL;
+	plan->code_check = 0;
+#if PORT_CODE_HOST
+	{
+		static unsigned char *memory;
+		static int failed;
+		static unsigned next;
+		struct port_code c;
+		DWORD i;
+		int mode = port_pixel_code_mode();
+		if (!mode || !plan->spans || failed)
+			return;
+		if (!memory)
+		{
+			void *mapped = mmap(NULL, (size_t)PORT_CODE_REGION_BYTES * PORT_CODE_REGIONS,
+				PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+			if (mapped == MAP_FAILED)
+			{
+				failed = 1;
+				return;
+			}
+			memory = (unsigned char *)mapped;
+#ifdef PR_SET_VMA
+			/* the mapping's name in the process's map, so a profile tells
+			   this code from the host device's (port/speed) */
+			prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)mapped,
+				(unsigned long)PORT_CODE_REGION_BYTES * PORT_CODE_REGIONS, (unsigned long)"port pixel code");
+#endif
+		}
+		c.at = memory + (size_t)next * PORT_CODE_REGION_BYTES;
+		c.end = c.at + PORT_CODE_REGION_BYTES;
+		c.failed = 0;
+		next = (next + 1) % PORT_CODE_REGIONS;
+		{
+			unsigned char *start = c.at;
+			/* mov eax, [esp + 4]: the span's registers */
+			port_code_byte(&c, 0x8b);
+			port_code_byte(&c, 0x44);
+			port_code_byte(&c, 0x24);
+			port_code_byte(&c, 0x04);
+			for (i = 0; i < plan->count; i++)
+				if (!port_code_stage(&c, plan, &plan->stages[i]))
+				{
+					plan->code_refused++;
+					return;
+				}
+			if (!port_code_final(&c, plan))
+			{
+				plan->code_refused++;
+				return;
+			}
+			port_code_byte(&c, 0xc3);
+			if (c.failed)
+			{
+				plan->code_refused++;
+				return;
+			}
+			plan->code = (void (*)(port_vec (*)[4]))(void *)start;
+			plan->code_check = mode == 2;
+			plan->code_draws++;
+		}
+	}
+#endif
+}
+
+void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
+	struct port_pixel_state const *state, float out[][4])
+{
+	struct port_plan_band *b = &plan->bands[band];
+	port_vec (*s)[4] = b->s, parts[4], pixels[4];
+	unsigned k, lane;
+	int part;
+	(void)state;
+	/* the lanes past the span's pixels take its first pixel's inputs */
+	for (lane = lanes; lane < PORT_SPAN; lane++)
+		for (k = 0; k < PORT_SPAN_INPUTS; k++)
+			b->span_in[k][lane] = b->span_in[k][0];
+	/* port_pixel_plan_shade's registers: 0 (those the program reads
+	   before the inputs set them: the plan's span_zero), then the inputs */
+	for (k = 0; k < 16; k++)
+		if (plan->span_zero & (1u << k))
+			for (part = 0; part < 4; part++)
+				s[k][part] = port_vsplat(0.0f);
+	port_span_turn(b->span_in[0], s[PORT_REG_V0]);
+	port_span_turn(b->span_in[1], s[PORT_REG_V1]);
+	port_span_turn(b->span_in[2], s[PORT_REG_FOG]);
+	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
+		port_span_turn(b->span_in[3 + k], s[PORT_REG_T0 + k]);
+	/* R0 starts with stage 0's alpha */
+	s[PORT_REG_R0][3] = s[PORT_REG_T0][3];
+	/* round 243 (speed): the draw's machine code, when it has one; under
+	   its check both, from the same registers, port_span_combine's parts
+	   kept */
+	if (!plan->code)
+		port_span_combine(plan, s, parts);
+	else if (!plan->code_check)
+	{
+		plan->code(s);
+		memcpy(parts, &b->span_work[12], sizeof(parts));
+	}
+	else
+	{
+		memcpy(b->span_saved, s, sizeof(b->span_saved));
+		plan->code(s);
+		memcpy(pixels, &b->span_work[12], sizeof(pixels));
+		memcpy(s, b->span_saved, sizeof(b->span_saved));
+		port_span_combine(plan, s, parts);
+		b->code_compared++;
+		if (memcmp(pixels, parts, sizeof(parts)) != 0)
+			b->code_different++;
+	}
+	port_span_turn(parts, pixels);
+	/* all four rows (the caller's array has four and reads LANES of
+	   them): a copy of a known size, made in line */
+	memcpy(out, pixels, sizeof(pixels));
+	if (plan->check)
+		for (lane = 0; lane < lanes; lane++)
+		{
+			b->compared++;
+			if (memcmp(b->span_reference[lane], out[lane], 4 * sizeof(float)) != 0)
+			{
+				b->colour_different++;
+				port_plan_report_difference("a colour (span)", state, out[lane], b->span_reference[lane]);
+			}
+		}
+}
+
+/* ---- the plan's alpha test and blend: port_pixel_finish's steps, the
+   blend colour converted once ---- */
+
+/* round 241 (speed): port_factor's four parts at once, a part a lane
+   (each lane the value port_factor gives that part: the same steps on
+   the same numbers; a value of one part, as the source's alpha, worked
+   out once and given to every lane) */
+static inline __attribute__((always_inline)) port_vec port_plan_factor(DWORD factor, port_vec s, port_vec d, port_vec k)
+{
+	port_vec one = port_vsplat(1.0f);
+	switch (factor)
+	{
+	case 0: return port_vsplat(0.0f);
+	case 1: return one;
+	case 0x300: return s;
+	case 0x301: return one - s;
+	case 0x302: return port_vsplat(s[3]);
+	case 0x303: return port_vsplat(1.0f - s[3]);
+	case 0x304: return port_vsplat(d[3]);
+	case 0x305: return port_vsplat(1.0f - d[3]);
+	case 0x306: return d;
+	case 0x307: return one - d;
+	case 0x308:
+	{
+		float rest = 1.0f - d[3], v = s[3] < rest ? s[3] : rest;
+		return (port_vec){ v, v, v, 1.0f };
+	}
+	case 0x8001: return k;
+	case 0x8002: return one - k;
+	case 0x8003: return port_vsplat(k[3]);
+	case 0x8004: return port_vsplat(1.0f - k[3]);
+	default: return one;
+	}
+}
+
+static int port_plan_finish_run(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
+	float color[4], DWORD destination)
+{
+	if (state->alpha_test)
+	{
+		DWORD alpha = (DWORD)port_plan_lrint(plan, port_clamp(color[3], 0.0f, 1.0f) * 255.0f);
+		if (!port_compare(state->alpha_function, alpha, state->alpha_reference))
+		{
+			state->counts->alpha_tested_out++;
+			return 0;
+		}
+	}
+	/* round 241 (speed): the blend's four parts at once, each part the
+	   steps port_pixel_finish takes on it (the products, the operation,
+	   port_clamp's two choices), where before each part took them alone
+	   and each factor came from port_factor's call */
+	if (state->blend)
+	{
+		float d[4];
+		port_vec c, dv, v;
+		port_word_color(destination, d);
+		c = port_vload(color);
+		dv = port_vload(d);
+		switch (state->operation)
+		{
+		case 0x8007: v = port_vselect(c < dv, c, dv); break;
+		case 0x8008: v = port_vselect(c > dv, c, dv); break;
+		default:
+		{
+			port_vec s = c * port_plan_factor(state->source_factor, c, dv, plan->blend_color);
+			port_vec t = dv * port_plan_factor(state->destination_factor, c, dv, plan->blend_color);
+			v = state->operation == 0x800a ? s - t : state->operation == 0x800b ? t - s : s + t;
+			break;
+		}
+		}
+		v = port_vclamp(v, 0.0f, 1.0f);
+		memcpy(color, &v, sizeof(v));
+		state->counts->blended++;
+	}
+	return 1;
+}
+
+int port_pixel_plan_finish(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	float color[4], DWORD destination)
+{
+	float before[4];
+	int kept;
+	if (plan->check)
+		memcpy(before, color, sizeof(before));
+	kept = port_plan_finish_run(plan, state, color, destination);
+	if (plan->check)
+	{
+		struct port_plan_band *b = &plan->bands[band];
+		int reference_kept = port_pixel_finish(&b->shadow, before, destination);
+		if (reference_kept != kept || memcmp(before, color, sizeof(before)) != 0)
+		{
+			b->finish_different++;
+			port_plan_report_difference("an alpha test or blend", state, color, before);
+		}
+	}
+	return kept;
+}
+
+/* ---- the plan's level of detail at a pixel: port_pixel_lods_at's steps,
+   each stage's numbers worked out once a draw ---- */
+
+#pragma STDC FP_CONTRACT OFF
+
+/* round 238 (speed): port_log2 on each lane (the same steps: the
+   exponent's bits as a whole number converted exactly, the mantissa's
+   series) */
+static inline __attribute__((always_inline)) port_vec port_vlog2(port_vec x)
+{
+	port_ivec bits = (port_ivec)x, mantissa_bits;
+	port_vec exponent, m, s, s2, p;
+	exponent = __builtin_convertvector(((bits >> 23) & 0xff) - 127, port_vec);
+	mantissa_bits = (bits & 0x7fffff) | 0x3f800000;
+	m = (port_vec)mantissa_bits;
+	s = (m - port_vsplat(1.0f)) / (m + port_vsplat(1.0f));
+	s2 = s * s;
+	p = port_vsplat(PORT_LOG2_C9);
+	p = p * s2 + port_vsplat(PORT_LOG2_C7);
+	p = p * s2 + port_vsplat(PORT_LOG2_C5);
+	p = p * s2 + port_vsplat(PORT_LOG2_C3);
+	p = p * s2 + port_vsplat(1.0f);
+	return exponent + (s * p) * port_vsplat(PORT_LOG2_SCALE);
+}
+
+/* round 244: the plan's check of a pixel's levels of detail and places
+   for a span's pixels (port_pixel_plan_lods_at's own, which it keeps
+   written out): the interpreter's steps (port_pixel_lods_at) on its own
+   copy of the state, compared bit for bit with what the plan left */
+static void port_plan_lods_check(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	struct port_lod_planes const *planes, float column, float row, float const lods[PORT_TEXTURE_STAGES])
+{
+	struct port_plan_band *bb = &plan->bands[band];
+	DWORD stage;
+	int differs = 0;
+	port_pixel_lods_at(&bb->shadow, planes, column, row, bb->shadow.lods);
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if ((planes->stages & (1u << stage)) && memcmp(&bb->shadow.lods[stage], &lods[stage], sizeof(float)) != 0)
+			differs = 1;
+	if (bb->shadow.point_set != state->point_set)
+		differs = 1;
+	if (planes->needs)
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if ((planes->needs & (1u << stage)) &&
+				memcmp(bb->shadow.point[stage], state->point[stage], sizeof(state->point[stage])) != 0)
+				differs = 1;
+	if (differs)
+	{
+		bb->lod_different++;
+		port_plan_report_difference("a level of detail", state, lods, bb->shadow.lods);
+	}
+}
+
+/* round 240 (speed): the triangle's planes set out for
+   port_pixel_plan_lods_at once a triangle (graphics_raster.c calls it
+   where it takes the triangle's planes), where before they were gathered
+   into the vectors at every pixel: the same numbers in the same lanes */
+void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes)
+{
+	struct port_plan_band *b = &plan->bands[band];
+	DWORD stage;
+	int k, c;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		int on = (planes->stages >> stage) & 1;
+		for (k = 0; k < 2; k++)
+		{
+			b->lod_p0[k][stage] = on ? planes->p[stage][k][0] : 0.0f;
+			b->lod_p1[k][stage] = on ? planes->p[stage][k][1] : 0.0f;
+			b->lod_p2[k][stage] = on ? planes->p[stage][k][2] : 0.0f;
+		}
+		b->lod_n0[stage] = plan->textures[stage].numbers[0];
+		b->lod_n1[stage] = plan->textures[stage].numbers[1];
+		if (planes->needs & (1u << stage))
+			for (k = 0; k < 3; k++)
+				for (c = 0; c < 4; c++)
+					b->need_p[stage][k][c] = planes->p[stage][c][k];
+	}
+}
+
+void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
+	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES])
+{
+	float across = column - planes->q[3], down = row - planes->q[4];
+	float q = (planes->q[0] + planes->q[1] * across) + planes->q[2] * down;
+	struct port_plan_band *b = &plan->bands[band];
+	DWORD stage, cubes = plan->cube_lods & planes->needs;
+	state->point_set = 0;
+	/* round 240 (speed): port_lodc_value's steps on a stage's four
+	   coordinates at once, a coordinate a lane (each lane the same steps
+	   on the same numbers in the same order: the value, then its changes
+	   in x and in y), where before each coordinate took them alone */
+	if (planes->needs)
+	{
+		port_vec va = port_vsplat(across), vd = port_vsplat(down), vq = port_vsplat(q);
+		port_vec vqx = port_vsplat(planes->q[1]), vqy = port_vsplat(planes->q[2]);
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		{
+			port_vec p, v0, v1, v2;
+			if (!(planes->needs & (1u << stage)))
+				continue;
+			p = (b->need_p[stage][0] + b->need_p[stage][1] * va) + b->need_p[stage][2] * vd;
+			v0 = p / vq;
+			v1 = (b->need_p[stage][1] - v0 * vqx) / vq;
+			v2 = (b->need_p[stage][2] - v0 * vqy) / vq;
+			memcpy(state->point[stage][0], &v0, sizeof(v0));
+			memcpy(state->point[stage][1], &v1, sizeof(v1));
+			memcpy(state->point[stage][2], &v2, sizeof(v2));
+		}
+		state->point_set = 1;
+		/* round 241 (speed): each cube map stage's rho from those
+		   coordinates (port_plan_cube_rho: port_lookup_lod_with's for mode
+		   3), worked out here so that its logarithm takes the stage's own
+		   lane below, which no flat stage uses */
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if (cubes & (1u << stage))
+				b->cube_rho[stage] = port_plan_cube_rho((float const (*)[4])state->point[stage],
+					plan->textures[stage].numbers[0], plan->textures[stage].numbers[1]);
+	}
+	/* round 238 (speed): the stages side by side, a stage a lane: each
+	   lane takes the steps the stage took alone (port_pixel_lods_at's), on
+	   the same values in the same order; a stage the triangle has no
+	   planes for reads planes of 0 and is not kept */
+	if (planes->stages)
+	{
+		port_vec change[2][2], ux, vx, uy, vy, a, b2, rho, half;
+		port_vec vq = port_vsplat(q), vq1 = port_vsplat(planes->q[1]), vq2 = port_vsplat(planes->q[2]);
+		port_vec va = port_vsplat(across), vd = port_vsplat(down);
+		int k;
+		/* round 240 (speed): the planes as the triangle's setting out
+		   left them (port_pixel_plan_lods_triangle) */
+		for (k = 0; k < 2; k++)
+		{
+			port_vec p = (b->lod_p0[k] + b->lod_p1[k] * va) + b->lod_p2[k] * vd;
+			port_vec t = p / vq;
+			change[k][0] = (b->lod_p1[k] - t * vq1) / vq;
+			change[k][1] = (b->lod_p2[k] - t * vq2) / vq;
+		}
+		ux = change[0][0] * b->lod_n0;
+		vx = change[1][0] * b->lod_n1;
+		uy = change[0][1] * b->lod_n0;
+		vy = change[1][1] * b->lod_n1;
+		a = ux * ux + vx * vx;
+		b2 = uy * uy + vy * vy;
+		rho = port_vselect(a > b2, a, b2);
+		/* round 241 (speed): a cube map stage's rho in its own lane (a
+		   stage that looks up has no flat planes: planes->stages leaves it
+		   out), so one logarithm serves both; each lane's steps are
+		   port_log2's */
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if (cubes & (1u << stage))
+				rho[stage] = b->cube_rho[stage];
+		half = port_vsplat(0.5f) * port_vlog2(rho);
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if (planes->stages & (1u << stage))
+				lods[stage] = port_stage_lod(rho[stage], half[stage], plan->textures[stage].numbers);
+			else if (cubes & (1u << stage))
+				b->cube_half[stage] = half[stage];
+	}
+	else
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if (cubes & (1u << stage))
+				b->cube_half[stage] = 0.5f * port_log2(b->cube_rho[stage]);
+	if (plan->check)
+	{
+		struct port_plan_band *bb = &plan->bands[band];
+		int differs = 0;
+		/* the interpreter's steps on its own copy of the state */
+		port_pixel_lods_at(&bb->shadow, planes, column, row, bb->shadow.lods);
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if ((planes->stages & (1u << stage)) && memcmp(&bb->shadow.lods[stage], &lods[stage], sizeof(float)) != 0)
+				differs = 1;
+		if (bb->shadow.point_set != state->point_set)
+			differs = 1;
+		if (planes->needs)
+			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+				if ((planes->needs & (1u << stage)) &&
+					memcmp(bb->shadow.point[stage], state->point[stage], sizeof(state->point[stage])) != 0)
+					differs = 1;
+		if (differs)
+		{
+			bb->lod_different++;
+			port_plan_report_difference("a level of detail", state, lods, bb->shadow.lods);
+		}
+	}
+}
+
+#pragma STDC FP_CONTRACT DEFAULT
+
+/* ---- round 244 (speed): a span's levels of detail at once, a pixel a
+   lane.
+
+   port_pixel_plan_lods_at works out one pixel's levels with its stages
+   side by side (a stage a lane), and the pixel's textures are read right
+   after. Here graphics_raster.c gives each pixel of a span to
+   port_pixel_plan_span_wait, which keeps its inputs and reads nothing;
+   when the span's last pixel has come, or its row ends,
+   port_pixel_plan_span_lods works out the levels of all its pixels at
+   once, a pixel a lane:
+     - each flat stage: its planes over w, rho, the logarithm and the
+       stage's rule (port_stage_lod's steps on each lane);
+     - each cube map stage that reads at its own coordinates (mode 3): its
+       rho (graphics_lod.h's cube_rho, compiled once more with each step
+       on four pixels) and the logarithm;
+     - the coordinates the dot-product and cube map reads need, pixel by
+       pixel as port_pixel_plan_lods_at works them out.
+   Each lane takes the steps its pixel took alone, on the same numbers in
+   the same order, so each level is the same number. Then each pixel's
+   textures are read in the pixel's turn (port_pixel_plan_span_pixel),
+   with its own levels and places, and the span goes on to its
+   combiners. A span of fewer pixels fills its other lanes with its first
+   pixel's, worked out and never kept. A draw with only one stage pays a
+   quarter of the divisions and logarithms a pixel; one with four, the
+   same, without the per-pixel rule's branches. ---- */
+
+#pragma STDC FP_CONTRACT OFF
+
+/* graphics_lod.h's steps with each value a vector of four pixels and
+   each condition a vector of lane masks (all bits set where it holds);
+   port_lodv_cube_rho is the one taken here */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#undef LOD_T
+#undef LOD_B
+#undef LOD_PARAM
+#undef LOD_ARG
+#undef LOD_FN
+#undef LOD_CONST
+#undef LOD_ADD
+#undef LOD_SUB
+#undef LOD_MUL
+#undef LOD_DIV
+#undef LOD_NEG
+#undef LOD_ABS
+#undef LOD_GT
+#undef LOD_GE
+#undef LOD_AND
+#undef LOD_SEL
+#define LOD_T port_vec
+#define LOD_B port_ivec
+#define LOD_PARAM
+#define LOD_ARG
+#define LOD_FN(name) port_lodv_##name
+#define LOD_CONST(x) port_vsplat(x)
+#define LOD_ADD(a, b) ((a) + (b))
+#define LOD_SUB(a, b) ((a) - (b))
+#define LOD_MUL(a, b) ((a) * (b))
+#define LOD_DIV(a, b) ((a) / (b))
+#define LOD_NEG(a) (-(a))
+#define LOD_ABS(a) ((port_vec)((port_ivec)(a) & 0x7fffffff))
+#define LOD_GT(a, b) ((a) > (b))
+#define LOD_GE(a, b) ((a) >= (b))
+#define LOD_AND(a, b) ((a) & (b))
+#define LOD_SEL(condition, a, b) port_vselect((condition), (a), (b))
+#include "graphics_lod.h"
+#pragma GCC diagnostic pop
+
+/* port_stage_lod's steps on four pixels of one stage: the stage's numbers
+   choose the same branch for every lane, and each pixel's own values
+   choose among the outcomes lane by lane */
+static inline __attribute__((always_inline)) port_vec port_stage_vlod(port_vec rho, port_vec half,
+	float const numbers[8])
+{
+	port_vec zero = port_vsplat(0.0f), quarter = port_vsplat(0.25f), exact = half + port_vsplat(numbers[2]);
+	port_vec last, largest, x, whole, nearest;
+	port_ivec minified, small;
+	if (numbers[6] > 0.5f)
+		minified = (port_ivec){ -1, -1, -1, -1 };
+	else if (numbers[2] != 0.0f)
+		minified = exact > zero;
+	else
+		minified = rho > port_vsplat(1.0f);
+	if (!(numbers[5] > 0.5f))
+		return port_vselect(minified, quarter, zero);
+	last = port_vsplat(numbers[3]);
+	largest = port_vsplat(numbers[4]);
+	exact = port_vselect(exact < last, exact, last);
+	exact = port_vselect(exact < largest, largest, exact);
+	if (numbers[7] > 0.5f)
+		return port_vselect(minified, exact, zero);
+	/* port_floor's value wherever it can be 1 or more: within 2^23 of 0
+	   the truncation (the same whole number for 1 or more, and below 1
+	   for anything below 1), the number itself elsewhere (whole already,
+	   or not a number, which is not 1 or more either way); the lanes
+	   outside are converted as 0, never as themselves */
+	x = exact + port_vsplat(0.5f);
+	small = (x < port_vsplat(8388608.0f)) & (x > port_vsplat(-8388608.0f));
+	whole = __builtin_convertvector(__builtin_convertvector(port_vselect(small, x, zero), port_ivec), port_vec);
+	nearest = port_vselect(small, whole, x);
+	return port_vselect(minified, port_vselect(nearest >= port_vsplat(1.0f), nearest, quarter), zero);
+}
+
+int port_pixel_plan_span_waits(struct port_pixel_plan const *plan)
+{
+	return plan->span_lods;
+}
+
+void port_pixel_plan_span_wait(struct port_pixel_plan *plan, unsigned band, unsigned lane, float const diffuse[4],
+	float const specular[4], float const texture[4][4], float fog)
+{
+	struct port_plan_wait *w = &port_plan_waits[band];
+	memcpy(w->diffuse[lane], diffuse, sizeof(w->diffuse[lane]));
+	memcpy(w->specular[lane], specular, sizeof(w->specular[lane]));
+	memcpy(w->texture[lane], texture, sizeof(w->texture[lane]));
+	w->fog[lane] = fog;
+}
+
+/* the span's levels: lods[stage] for each flat stage, cube_rho[stage]
+   and cube_half[stage] for each cube map stage, a pixel a lane; and
+   each pixel's coordinates for the reads that need them, into the band's
+   waiting span. 1 when every rho and every coordinate of the span's
+   pixels is a number; 0 when one is not.
+
+   Why that test makes the span exact: a sum or a product of two numbers
+   is the same number whichever operand comes first, and each lane takes
+   its pixel's steps on its pixel's numbers. Only where both operands are
+   not numbers does the order count (the first one's is kept), and the
+   port's C build orders each function's operands its own way. A value
+   that is not a number in any step reaches the rho or the coordinate it
+   goes into (a select between the two directions' sizes keeps the larger
+   by a test, and the test is the same in both), so when none of them is
+   not a number, none of the steps had one either way, and every kept
+   value is the same bits as port_pixel_plan_lods_at's. When one is not,
+   port_pixel_plan_span_lods does the span pixel by pixel with
+   port_pixel_plan_lods_at itself. */
+static int port_plan_span_levels(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
+	struct port_lod_planes const *planes, long const columns[], long row, float lods[][PORT_SPAN],
+	float cube_rho[][PORT_SPAN], float cube_half[][PORT_SPAN])
+{
+	struct port_plan_band *b = &plan->bands[band];
+	struct port_plan_wait *w = &port_plan_waits[band];
+	DWORD stage, cubes = plan->cube_lods & planes->needs;
+	float down = (float)row - planes->q[4];
+	port_ivec column_bits, odd = { 0, 0, 0, 0 }, live;
+	port_vec across, vd = port_vsplat(down), vq, vq1 = port_vsplat(planes->q[1]), vq2 = port_vsplat(planes->q[2]);
+	unsigned lane;
+	/* each lane's column (the first pixel's in a lane past the span's
+	   end), as the raster stage hands a column over: a float of it */
+	for (lane = 0; lane < PORT_SPAN; lane++)
+		column_bits[lane] = (int)columns[lane < lanes ? lane : 0];
+	across = __builtin_convertvector(column_bits, port_vec) - port_vsplat(planes->q[3]);
+	live = (port_ivec){ 0, lanes > 1 ? -1 : 0, lanes > 2 ? -1 : 0, lanes > 3 ? -1 : 0 };
+	live[0] = -1;
+	vq = (port_vsplat(planes->q[0]) + vq1 * across) + vq2 * vd;
+	/* the coordinates the dot-product and cube map reads need, pixel by
+	   pixel: port_pixel_plan_lods_at's steps, a coordinate a lane */
+	if (planes->needs)
+		for (lane = 0; lane < lanes; lane++)
+		{
+			port_vec va = port_vsplat(across[lane]), q = port_vsplat(vq[lane]);
+			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			{
+				port_vec p, v0;
+				if (!(planes->needs & (1u << stage)))
+					continue;
+				port_vec v1, v2;
+				p = (b->need_p[stage][0] + b->need_p[stage][1] * va) + b->need_p[stage][2] * vd;
+				v0 = p / q;
+				v1 = (b->need_p[stage][1] - v0 * vq1) / q;
+				v2 = (b->need_p[stage][2] - v0 * vq2) / q;
+				w->point[lane][stage][0] = v0;
+				w->point[lane][stage][1] = v1;
+				w->point[lane][stage][2] = v2;
+				odd |= (v0 != v0) | (v1 != v1) | (v2 != v2);
+			}
+		}
+	/* each cube map stage's rho and its logarithm at the four pixels:
+	   the coordinates turned to a coordinate a vector (the lanes past the
+	   span's end as its first pixel's) */
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		port_vec in[4], d[3][4], rho, half;
+		int k;
+		if (!(cubes & (1u << stage)))
+			continue;
+		for (k = 0; k < 3; k++)
+		{
+			for (lane = 0; lane < PORT_SPAN; lane++)
+				in[lane] = w->point[lane < lanes ? lane : 0][stage][k];
+			port_span_turn(in, d[k]);
+		}
+		{
+			port_vec dd[3][3];
+			int c;
+			for (k = 0; k < 3; k++)
+				for (c = 0; c < 3; c++)
+					dd[k][c] = d[k][c];
+			rho = port_lodv_cube_rho((port_vec const (*)[3])dd, port_vsplat(plan->textures[stage].numbers[0]),
+				port_vsplat(plan->textures[stage].numbers[1]));
+		}
+		odd |= (rho != rho) & live;
+		half = port_vsplat(0.5f) * port_vlog2(rho);
+		memcpy(cube_rho[stage], &rho, sizeof(rho));
+		memcpy(cube_half[stage], &half, sizeof(half));
+	}
+	/* each flat stage's level at the four pixels: port_pixel_plan_lods_at's
+	   steps for its lane, in each of the four */
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		port_vec change[2][2], ux, vx, uy, vy, a, b2, rho, half, lod;
+		int k;
+		if (!(planes->stages & (1u << stage)))
+			continue;
+		for (k = 0; k < 2; k++)
+		{
+			port_vec p0 = port_vsplat(planes->p[stage][k][0]), p1 = port_vsplat(planes->p[stage][k][1]);
+			port_vec p2 = port_vsplat(planes->p[stage][k][2]);
+			port_vec p = (p0 + p1 * across) + p2 * vd;
+			port_vec t = p / vq;
+			change[k][0] = (p1 - t * vq1) / vq;
+			change[k][1] = (p2 - t * vq2) / vq;
+		}
+		ux = change[0][0] * port_vsplat(plan->textures[stage].numbers[0]);
+		vx = change[1][0] * port_vsplat(plan->textures[stage].numbers[1]);
+		uy = change[0][1] * port_vsplat(plan->textures[stage].numbers[0]);
+		vy = change[1][1] * port_vsplat(plan->textures[stage].numbers[1]);
+		a = ux * ux + vx * vx;
+		b2 = uy * uy + vy * vy;
+		rho = port_vselect(a > b2, a, b2);
+		odd |= (rho != rho) & live;
+		/* the logarithm only where the stage's rule reads it: a stage
+		   that reads its levels, or one that has a bias and is not
+		   minified always (otherwise port_stage_lod's value comes from
+		   rho alone, and the half it is given goes unread) */
+		{
+			float const *n = plan->textures[stage].numbers;
+			if (n[5] > 0.5f || (!(n[6] > 0.5f) && n[2] != 0.0f))
+				half = port_vsplat(0.5f) * port_vlog2(rho);
+			else
+				half = port_vsplat(0.0f);
+		}
+		lod = port_stage_vlod(rho, half, plan->textures[stage].numbers);
+		memcpy(lods[stage], &lod, sizeof(lod));
+	}
+	return !(odd[0] | odd[1] | odd[2] | odd[3]);
+}
+
+void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
+	struct port_pixel_state *state, struct port_lod_planes const *planes, long const columns[], long row)
+{
+	struct port_plan_band *b = &plan->bands[band];
+	DWORD stage, cubes = plan->cube_lods & planes->needs;
+	float lods[PORT_TEXTURE_STAGES][PORT_SPAN], cube_rho[PORT_TEXTURE_STAGES][PORT_SPAN];
+	float cube_half[PORT_TEXTURE_STAGES][PORT_SPAN];
+	struct port_plan_wait *w = &port_plan_waits[band];
+	unsigned lane;
+	w->spans++;
+	if (!port_plan_span_levels(plan, band, lanes, planes, columns, row, lods, cube_rho, cube_half))
+	{
+		/* a value that is not a number: pixel by pixel, as before */
+		w->redone++;
+		for (lane = 0; lane < lanes; lane++)
+		{
+			port_pixel_plan_lods_at(plan, band, state, planes, (float)columns[lane], (float)row, state->lods);
+			port_pixel_plan_span_pixel(plan, band, lane, state, w->diffuse[lane], w->specular[lane],
+				(float const (*)[4])w->texture[lane], w->fog[lane]);
+		}
+		return;
+	}
+	/* each pixel in its turn: its levels and places where
+	   port_pixel_plan_lods_at leaves them, then its textures */
+	for (lane = 0; lane < lanes; lane++)
+	{
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		{
+			if (planes->stages & (1u << stage))
+				state->lods[stage] = lods[stage][lane];
+			if (cubes & (1u << stage))
+			{
+				b->cube_rho[stage] = cube_rho[stage][lane];
+				b->cube_half[stage] = cube_half[stage][lane];
+			}
+		}
+		state->point_set = 0;
+		if (planes->needs)
+		{
+			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+				if (planes->needs & (1u << stage))
+					memcpy(state->point[stage], w->point[lane][stage], sizeof(state->point[stage]));
+			state->point_set = 1;
+		}
+		if (plan->check)
+			port_plan_lods_check(plan, band, state, planes, (float)columns[lane], (float)row, state->lods);
+		port_pixel_plan_span_pixel(plan, band, lane, state, w->diffuse[lane], w->specular[lane],
+			(float const (*)[4])w->texture[lane], w->fog[lane]);
+	}
+}
+
+#pragma STDC FP_CONTRACT DEFAULT

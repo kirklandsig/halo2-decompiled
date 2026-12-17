@@ -266,7 +266,7 @@ void function_277210(bool enable, long point_index)
 }
 
 /* the names of something the command script being run does */
-long const g_46fca8[7] = { 0x06000085, 0x06000084, 0x06000086, 0x04000089, 0x07000039, 0x070000c9, 0x0700002c };
+long g_46fca8[7] = { 0x06000085, 0x06000084, 0x06000086, 0x04000089, 0x07000039, 0x070000c9, 0x0700002c };
 
 // @retail 0x2775d0
 void function_2775d0(short index)

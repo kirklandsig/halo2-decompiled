@@ -199,7 +199,7 @@ struct s_ai_impulse_unit
 void function_1e28b0(long actor_index, vector3f const *direction, real magnitude);
 
 // @retail 0x1c9e10
-void function_1c9e10(long unit_index, vector3f const *direction, real shake)
+void function_1c9e10(long unit_index, real shake, vector3f const *direction)
 {
 	if (g_4f55d0->active)
 	{
@@ -537,7 +537,7 @@ struct s_ai_rider_actor
 };
 
 long function_baf80(long object_index);
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 
 /* when the player's unit rides a biped or vehicle, sends request 0x1e to
    each rider whose actor's value at +0x3e differs */
@@ -561,7 +561,7 @@ void function_1c7e70(long player_index, short value)
 
 				if (actor_index != NONE && ((s_ai_rider_actor *)actor_get(actor_index))->unknown03e != value)
 				{
-					function_e68c0(0x1e, iterator.child_index);
+					function_e68c0(iterator.child_index, 0x1e);
 				}
 			}
 		}

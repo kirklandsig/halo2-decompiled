@@ -6,7 +6,7 @@
 // interface: the destructor and the five virtuals below, in this order) and
 // 0x414fc4 (the second interface, at +0x1c). Its constructor (0x3171a0) is
 // in unknown_3171a0.cpp.
-#include "reference_counted_2d88a0.h"
+#include "holder_30dc80.h"
 #include <stddef.h>
 
 class entity_316000;
@@ -157,13 +157,7 @@ public:
 	long field_18;
 };
 
-class second_base_317280
-{
-public:
-	virtual ~second_base_317280() {}
-};
-
-class owner_317280 : public first_base_317280, public second_base_317280
+class owner_317280 : public first_base_317280, public pair_handler_30dc80
 {
 public:
 	REFERENCED_NEW_WITH_RELEASE(0x2d, s_30c110, function_30c110)
@@ -175,6 +169,9 @@ public:
 	virtual void remove(entity_316000 *entity, const s_315f60 *amount);
 	virtual void add_14(long amount);
 	virtual void remove_14(long amount);
+
+	virtual void slot_1(void const *pair);
+	virtual void slot_2(void const *pair);
 
 	long field_20;
 	long field_24;

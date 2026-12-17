@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "unknown_146a20.h"
+#include "game_havok_memory.h"
 
 /* Havok's memory instance; 0x2d6fe0 installs it. Defined in this /GL- library file: code built with
    link-time generation may read it ahead of pointer stores, as 0x1d5ec0 does. */

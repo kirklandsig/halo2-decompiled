@@ -500,6 +500,374 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // (same code: their bytes do not follow declaration order); `in_range_check` declared at its 0x1e2030 call 1102 (same
 // code); the cluster flag as `cluster == NONE || (active bits & mask) == 0` 1270 (5136 B); `evaluated = true;` once
 // ahead of the two target arms 1285 (5144 B). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
+// M3 lane 6 r312 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1102 at 5112/5128 B, aligned 372). Retail expands 0x1e4220 at the three constant-flag sites of the alert
+// chain (the third tail-merged into the first) and calls it at the fourth (`alert_state < 6`); ours makes one merged
+// call, since 0x1e4220's file is built /Ob1. `inline` on 0x1e4220's definition expands all four sites 1361 (5228 B),
+// so the decision is the file flag's, not the keyword's. Forms: the entry lookup ahead of the 0x1fe0e0 call 1094
+// (5116 B, aligned 400: a call-order swap picked by score, not kept); the unit pointer's null initialiser after the
+// grenade lookup 1105; the entry and tag-data pointers cleared in an else arm of the weapon test 1266 (5140 B); the
+// seat test's last bit read through `unit` instead of a second lookup 1263 (5088 B; retail looks the unit up again).
+// Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged.
+// M3 lane 1 r237 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1102; screened alone the reduced image builds this function differently, 1148 at 5172 B: list those peers).
+// 0x1fe0e0's table read through a file-local inline accessor (one more inline level in the callee; diagnostic) 1102,
+// still expanded here; an always-expand declaration of 0x1e4220 in this file 1102 (no expansion: the callee's file
+// decides across files); the 0x73b store as an if/else 1115; the 0x738 test as one unsigned compare 1126 (5100 B); the
+// target arm's two lookups declared first and assigned after 1102 (same code). Still BLOCKED-BY 0x1fe0e0, 0x1e4220
+// (its file's /Ob1) and 0x200110. Body unchanged.
+// M3 lane 1 r239 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1101 at 5112/5128 B). Forms: the projectile radius test and its proximity call as two nested ifs 1101 (same
+// code); the blocked-tick bound written `60 * rate` 1101 (same code); the squared distance summed x, y, z 1101 (same
+// code); the ramp chosen by an if/else-if chain in place of the switch 1120 (5104 B); the transition switch and the
+// ramp test reading the state field at each use (no state local) 1105 (5108 B). Body unchanged; still BLOCKED-BY
+// 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110.
+// Reusing the evaluated point for the base or the second prop sample shrinks the frame to 0xa0, both
+// 1109, also with the aim vector for both directions. All adjustments in that vector 1118. A separate
+// prop output copied to the evaluated point 1021 at 5136 B, NOT kept: extra copy absent in retail.
+// With the countdown resetting only the state, either reuse gives retail's 0xa4 and 5128 B, 1249
+// at +0xb, also with the shared direction or movement and unit getters. The copied output then 1243.
+// Clearing both pointers on the absent path 1184 at +0x15. A private entry and flag lookup with
+// the presence test outside or inside 1165/1258. The actor offset still dies before the alert cases.
+// M3 lane GB r121 (10 untried single-file fast trials with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and
+// 0x1fdbf0 MATCH each run; control 1101 at 5112/5128 B, +0x2, fr=0xac, al=572, mk=211; body unchanged):
+// `switch (type)` for target-change and target stores 1122 (5104 B, al=584, mk=224); `switch (actor->target_type)` for
+// target evaluation 1281 (5152 B, fr=0xb0); `long type` 1110 (5116 B, al=609, mk=200); structured `if/else` removing
+// `goto proximity` 1101 (same code); `vector3f_add` on `aim_offset_step` + `aim_offset` alone 1101 (al=570, mk=209);
+// `if/else if` in place of `switch (state)` 1076 (5103 B, al=605, mk=225, NOT kept: drops retail's jump table);
+// second `switch (entry->special_mode)` `case 2:` first 1101 (same code); ternary `flags810` bit updates 1124 (5092 B);
+// direct `actor->first_scale` without `scale` local 1099 (5116 B, al=594, mk=235, -2 under bar); combined false alert
+// arms `unknown488 || (!unknown4a1 && unknown4a2)` 1102. Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
+// M3 lane 13 r231 (fast screens with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each
+// run; control 1101 at 5112/5128 B, +0x2, aligned 566; body unchanged). Head reading: retail zeroes the entry and
+// tag-data homes from EAX between the 0x1e1fd0 and 0x1e5380 calls, clears the unit home with an immediate after
+// 0x1e5380 and makes a fresh zero for the 0x6fc/0x720 clears; ours keeps one zero in ESI from the first clear to the
+// 0x720 store. Forms: the unit pointer declared ahead of the grenade lookup 1104; the entry and tag-data pointers
+// declared after it 1110 (5104 B, aligned 587); the 0x6fc clear ahead of the unit lookup 1096 (one row moved ahead of
+// the first branch, aligned 566 as control; not kept); the unit pointer cleared in an else arm 1264; the 0x720 clear
+// ahead of the 0x714 store 1101; the blend record declared first, and aim_position ahead of origin, 1101 each (same
+// code); `long old_type` 1122 (5120 B). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110.
+// M3 lane GB r125 (12 compiled untried clean single-file fast trials with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220,
+// 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=364, mk=185;
+// body unchanged): `adjust * direction.{i,j,k}`, `vector3f_assign` for `lead`, flipped `<` blend clamp, `next_state`
+// `case 3:` before `case 2:`, and State 2 `s_prop_datum *datum` local all tie 1101 (identical code); first
+// `switch (entry->special_mode)` as `if/else if` 1102 (`al=385, mk=204`); `vector3d_from_points3d` + `length_sq3f`
+// for `distance_squared` 1108 (`5104 B, al=352, mk=173`); `vector3f_add_scaled` on `min_range` adjust 1113 (`5100 B,
+// al=360, mk=181`); `real_point3d_set` for `aim_point` 1127 (`5092 B, al=356, mk=175`); `type == 2` ahead of `type == 1`
+// in target update 1135 (`al=404, mk=215`); `else if (actor->target_type == 2)` 1078 (`5128 B, al=367, mk=190`, NOT
+// kept: retail at 0x1fcfe9 is a plain `else` with no `cmp 2`, positional length-shift only and worsens `al`/`mk`);
+// flipped `!function_1c8d20` arms 1093 (`5128 B, al=455, mk=269`, NOT kept: swapped `if/else` and worsens `al`/`mk`).
+// Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r129 (16 compiled untried clean single-file fast trials with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220,
+// 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=489, mk=292;
+// body unchanged): `actor->state != 4` in `special_mode > 0`, `special_delay` first, `1.0f + unknown_radius`,
+// `ramp->seconds` first, negated-nonzero cluster bool, and `actor->state != 0` in blend failure all tie 1101
+// (identical 5112 B code); `real delta = ramp->end - ramp->start` 1101 (`al=490, mk=294`); `if (!linear)` skipping
+// false `unknown7a8` store 1106 (`5108 B, al=491, mk=295`); `word_flags_set` for `unknown6fc |= 1` 1107 (`5108 B,
+// al=446, mk=289`); `in_range_check && !actor->unknown48b` 1117 (`5100 B, fr=0xb0`); explicit `+=` `aim_offset` alone
+// (and with `actor->state != 4`) 1123 (`5096 B, al=492, mk=291`); calling `function_1469f0(0.33f)` for `period` 1132
+// (`5096 B, fr=0xb0`, stays a call); bitfield union for tail `flags810` 1161 (`5056 B, fr=0xb0`); `aim_point_base` +
+// `aim_point` pointers in State 2 1175 (`5044 B, fr=0xb4, mk=218`); nested ternary `function_1e4220` 1276 (`5112 B,
+// al=486`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GC r65 (20 compiled untried single-file fast trials across 2 batches with 0x1c8df0, 0x200110, 0x1fe0e0,
+// 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=456,
+// mk=396; body unchanged): `1.0f <= x || x > 0.0f` and `(1.0f < x ? 1.0f : x) > 0.0f` on follow/lead, `dot3f` facing
+// test (`al=454, mk=394`), `short cluster` local, and `unknown6fc` bitfield union all tie 1101 (`5112 B, fr=0xac`);
+// `scale = 1.0f` inside each fire branch 1097 (`5140 B, al=444, mk=390`, -4 under bar); `aim_point_base` pointer alone
+// in State 2 1108 (`5104 B, fr=0xac, al=420, mk=340`); `vector3d_from_points3d` on `aim` 1109 (`5104 B, al=448`);
+// `point_offset_along_vector` on min-range adjust or all three State-2 offsets 1113 (`5100 B, al=452`); `vector3f_add`
+// on `aim_point` alone 1117 (`5096 B, al=432, mk=371`); `fire`/`second_barrel` declared at Outputs (`t09` 1127 at `5092
+// B, fr=0xb0, al=428`, + `scale = 1.0f` in arms 1119 at `5104 B, fr=0xac, al=423`); `aim_point` pointer alone 1182
+// (`5040 B, fr=0xac`); `[0,1]` clamp ternaries (`lo`-first or `hi`-first) 1087 (`5120 B, fr=0xb4, al=443-447, mk=421`)
+// and a 3-site file-local inline clamp helper (blend/follow/lead) `lo`-first 1099 / `hi`-first 1031 (`5108 B, fr=0xb4,
+// al=460, mk=434`, NOT kept: grows frame away from retail's `0xa4`, emits an extra 3rd `comiss`, and worsens `al`/`mk`;
+// `hi`-first ternary + `vector3f_add` + `scale` in arms 1101 at `fr=0xb0, al=407, mk=323`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r70 (17 compiled untried clean single-file fast trials with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220,
+// 0x113da0 and 0x1fdbf0 all MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=364,
+// mk=190; body unchanged): direct `actor->unit_index` in the grenade block while keeping `short grenade_type` 1098
+// (`5108 B, al=353, mk=187`, -3 under keep bar, NOT kept); direct `grenade_entry->grenade_type` while keeping
+// `unit_index` 1105 (`5108 B, al=360, mk=188`); `long unit_index = actor->unit_index` at function top reused across
+// unit lookup, seat test, `0x113da0` and `0xe4020` 1256 (`5116 B, fr=0xb0, al=354, mk=181`); `actor->target.prop_reference`
+// direct with `prop_ref_get` 1105 (`5108 B, al=360`); swapped `actor->target.prop_reference != actor->prop_index` 1103;
+// ternary target-type select 1150 (`5128 B, al=418`); `byte` bitfield at weapon `+0x16c` 1274 (`5108 B, al=388`);
+// typed barrel struct, gate-local `unit_index` for `0x113da0`/`0xe4020`, passing actor cluster at `+0x254` to
+// `0x1c8df0`, nested proximity `if`, `facing`-first dot products, explicit `actor->blend = actor->blend + ...`,
+// `dy*dy + dz*dz + dx*dx`, `sqrtf(distance_squared)`, and nested `else` arms in the tail firing logic all tie 1101
+// (`5112 B, fr=0xac, al=364, mk=190`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body
+// unchanged at 1101.
+// M3 lane GC r69 (14 compiled single-file fast trials, 10 untried, with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac,
+// ins=1277/1284, al=866, mk=181; body unchanged): clamping `actor->blend` in place without `factor` 1094 (`5112 B,
+// al=792, mk=177`, -7 under keep bar and replaces retail's `factor` register clamp); delayed `fire`/`second_barrel`/
+// `scale` declarations with `scale = 1.0f` in each fire arm re-measured 1092 (`5128/5128 B, al=815, mk=153`: matches
+// the entire 60-insn tail fire/scale block verbatim, NOT kept: declaration move and moved statement); `!(1.0f > x) ||
+// x > 0.0f` at both follow/lead guards 1102 (`5120 B, al=866, mk=175`, same as `(1.0f > x ? x : 1.0f) > 0.0f`
+// re-measured 1102, matching retail's `movss [1.0f]; comiss; jbe`); combining that guard with `vector3f_add` on
+// `aim_offset` (step first) and `aim_point` 1117 (`5104 B, al=836, mk=147`, matching retail's 13-insn `aim_point`
+// addition verbatim); `shot_delay` `if (ticks < 2)` clamp 1120 (`5096 B`); `special_mode` case 1 `allowed =
+// barrel_count > 0` 1129 (`5100 B`); direct prop velocity without local, existing `prop_node_get` at both sites,
+// nested `type == 1`/`2` changed checks, split reset guards, and split proximity barrel guards all tie 1101 (re-measured
+// step-first `aim_offset` and ternary blend clamp also tie 1101). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's
+// /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r74 (13 untried compiled single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110, 0x1fe0e0,
+// 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=866,
+// mk=185; body unchanged): existing `prop_ref_get` at both `target_type == 1` sites, typed `s_unit_definition` seat
+// lookup, existing `basis_dot_xzy` facing dot (either argument order, `mk=187`), existing `point_offset_along_vector`
+// on follow and lead, scoped `old_type` inside `else if (actor->state != 2)` (`al=864, mk=183`), and `word flags16c`
+// shift-and-test all tie 1101 (`5112 B, fr=0xac`); existing `distance_sq3f` for min-range 1112 (`5100 B, mk=183`);
+// `state == 0` in blend failure 1112 (`5108 B`); `factor = actor->blend` before clamp 1113 (`5100 B`); step-first
+// `vector3f_add` `aim_offset` + `vector3f_add` `aim_point` 1117 (`5096 B, al=836, mk=157`); direct `actor->state = 0;
+// goto transition;` on countdown 1254 (`5132 B, fr=0xb0, al=813, mk=178`); direct inline follow difference-scale
+// dropping `delta` 1089 (`5132 B, al=833, mk=204`, NOT kept: writes out `vector3d_from_points3d` + `vector3f_add_scaled`
+// by hand, drops retail's `[edi+4]/[edi+8]` addressing, and worsens `mk`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
+// file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane 2 r230 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1101 at 5112/5128 B, aligned 566, masked 194; body unchanged). The facing vector declared ahead of the
+// threshold 1101, at the top with the other points 1101, and the facing dot's i product written aim member first
+// 1101 (the same code each: the sum and its products keep their emitted order whatever the declarations); the advance
+// flag renamed 1101 (same code); the facing threshold as one conditional expression 1101 (re-measured, same code);
+// the grenade block's type local declared ahead of the unit index 1094 (aligned 559: the block's EDI/ESI pair becomes
+// retail's, a declaration order, so a lead under the bar, not kept). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 and 0x200110.
+// M3 lane GC r74 (15 untried compiled clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run, 0 caveats; control 1101 at 5112/5128 B, +0x2, fr=0xac,
+// ins=1277/1284, al=901, mk=396; body unchanged): named `parent`/`seat` pointers with a seat-blocked bool, const-first
+// facing threshold with facing-first `i, j, k` dot, typed barrel and projectile structs with `0.0f < unknown_radius`,
+// separate `case 1:`/`case 3:` with named ramp `duration`, and nested `if` in `next_state` `case 1:` with `default:
+// break;` all tie 1101 (`5112 B, fr=0xac`); combined `&&` grenade check with direct `actor->unit_index` and
+// `grenade_entry->grenade_type` 1098 (`5108 B`, -3 under bar); 3-use `min_range` local 1098 (`5120 B`, -3 under bar);
+// bitfield struct on `entry->flags` (`TEST_FIELD_BIT` bit 1) 1040 (`5128 B, al=929, mk=417`, NOT kept: replaces
+// retail's `test byte ptr [edi], 2` with `mov/shr/test` and worsens aligned/masked counts); computing `period` inside
+// each target arm 1085 (`5140 B, fr=0xb0, al=915, mk=462`, NOT kept: duplicates retail's single `period` computation,
+// grows frame away from retail's `0xa4`, and worsens aligned/masked counts); flipped `!special_pending` with `short
+// max_blocked` 1109 (`5104 B`); inlining `seconds` into `function_1469f0` with `default: break;` 1124 (`5104 B`);
+// uninitialized target `type` with explicit `else` arms 1150 (`5128 B`); `aim_offset`/`aim_point` references in State
+// 2 1182 (`5040 B`); `if/else` cluster test with existing `bit_vector_test` 1262 (`5128 B, fr=0xb0`); plain word `& 2`
+// on weapon `+0x16c` 1274 (`5108 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body
+// unchanged at 1101.
+// M3 lane GD r77 (12 compiled untried clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac,
+// ins=1277/1284, al=866, mk=185; body unchanged): direct pool indexing for `weapon`, `memcpy` for `target.point`/
+// `aim_position`, `word grenade_type`, `else if` gate chain, negated `!(a < b)` range checks (`al=912, mk=187`), and
+// 3-use `aim_dir` pointer (`al=868, mk=183`) all tie 1101 (`5112 B, fr=0xac`); 2-use `dword *seed` in special mode
+// 1098 (`5112 B, al=876`, -3 under bar); 3-use `special_type` 1032 (`5120 B, fr=0xb4, al=873, mk=225`), 3-use
+// `special_mode` 1036 (`5128 B, fr=0xb0, al=891, mk=198`), and `real_truncate` for `period` 1036 (`5116 B, fr=0xb0,
+// al=826, mk=188`, NOT kept: all three grow frame away from retail's `0xa4`, worsen `mk`, and cache fields or add a
+// stack spill absent in retail); State 2 `is_second` bool 1121 (`5096 B, fr=0xb4`); nested `!actor->unknown488` alert
+// chain 1263 (`5112 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r139 (15 untried compiled clean single-file fast trials + 1 pragma diagnostic with all 6 matched peers
+// 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run, 1 reduced-image global caveat;
+// control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284; body unchanged): `if (linear) actor->unknown7a8 = false;
+// else { actor->unknown7a8 = true; actor->unknown7ac = speed; }` gives 1096 (`5116 B`, -5 under keep bar, worsens
+// masked diff); `vector3f_scale` twice + `vector3f_add` on lead gives 1102 (`5120 B`); swapping `0.0001f > rate` to
+// `rate >= 0.0001f` gives 1105 (`5108 B`); existing `scaled_difference3f` + `vector3f_add` on follow gives 1108
+// (`5112 B, fr=0xb8`); existing `particle_direction_squared_2b` for min-range gives 1108 (`5104 B`, improves masked
+// diff); explicit `offset + step` `aim_offset` gives 1123 (`5096 B`); caching `actor->flags810` in a local across
+// primary and secondary tail updates gives 1142 (`5072 B`); sharing one `direction` difference vector across min-range
+// `length_sq3f` and `function_30bf0` gives 1151 (`5068 B`); statement-by-statement `+=` facing dot, reordered facing
+// threshold (`dist < 1.5f` and `0.70710677f + 0.17526217f * dist`), reversed blocked-ticks compare, nested enemy-rate
+// `2.0f * rate`, ramp `ticks` local, nested `special_mode > 0` with `chance < special_chance`, `!function_cdff0` with
+// pre-decrement `unknown7c4`, and `#pragma inline_depth(1)` (diagnostic; `0x1fe0e0` still inlines) all tie 1101
+// (`5112 B, fr=0xac`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r81 (12 untried compiled clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1279,
+// al=866, mk=173; body unchanged): existing `vector3f_scale` for `lead` (keeping `vector3f_add_scaled`), that plus
+// existing `point_offset_along_vector` on follow and lead, and reordered `state == 0 || state == 1 || state == 4 ||
+// changed` ramp-reset test all tie 1101 (`5112 B, fr=0xac`); existing `bit_vector_set` for the four tail `flags810`
+// updates 1102 (`5112 B`); direct `actor->target.prop_reference` with raw pool lookup (no `prop_reference` local) 1105
+// (`5108 B, mk=171`); plain `(long)` cast for `period` 1106 (`5108 B, fr=0xb0`); explicit `if (ticks < 2)` / `else`
+// `shot_delay` store 1113 (`5100 B`), and combined with delayed `fire`/`second_barrel`/`scale` declarations and
+// per-arm `scale = 1.0f` 1104 (`5116 B, al=824, mk=149`); `aim_point_base` pointer with `vector3f_scale` + step-first
+// `vector3f_add` + `aim_point` `vector3f_add` 1117 (`5096 B, al=821, mk=165`); existing `bit_vector_test` in place for
+// `active_clusters` 1124 (`5096 B`); combined State-2 helpers (`vector3f_scale` + `!(1.0f > x) || x > 0.0f` + step-first
+// `vector3f_add` + `aim_point` `vector3f_add` + min-range `vector3f_add_scaled` + `vector3d_from_points3d` for `aim`)
+// 1137 (`5084 B, ins=1279/1279, al=830, mk=140`); `aim_point` pointer with `vector3f_add` + `vector3d_from_points3d`
+// 1186 (`5036 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r83 (14 untried compiled clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run; control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1279,
+// al=866, mk=173; body unchanged): 3-use `aim_offset` pointer in State 2 gives 1100 (`5112 B, al=854, mk=170`, -1 under
+// keep bar); `(x < 1.0f ? x : 1.0f) > 0.0f` on follow and lead gives 1102 (`5120 B, ins=1279/1279, mk=167`); existing
+// `moving_object_get` for the three unit lookups, commuted `blend.field_4 + function_1e9700(15)`, `(j + k) + i` and
+// `i + (j + k)` facing dot parenthesizations, `in_range_check = false` at declaration, `else` removing `goto
+// transition` in State 2, `!(actor->target_ticks % period)` modulo test, `else` countdown decrements, follow-only
+// `point_offset_along_vector`, and uncast `sqrt` `adjust` all tie 1101 (`5112 B, fr=0xac`); ternary `rate` doubling
+// 1117 (`5096 B`); uninitialized `allowed` with `default: allowed = true;` in `special_mode` switch 1129 (`5100 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220
+// (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r86 (16 untried compiled clean single-file fast trials with all 6 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0 MATCH every run, 1 reduced-image global caveat; control 1101 at 5112/5128
+// B, +0x2, fr=0xac, ins=1277/1284, al=456, mk=396; body unchanged): `switch (actor->state)` for the State 4 / State 2
+// aim block 1083 (`5128/5128 B, fr=0xb4, ins=1285/1284, al=458, mk=432`, NOT kept: grows frame away from retail's
+// `0xa4`, replaces retail's `cmp 4 / cmp 2` chain, and worsens aligned/masked counts); both `special_mode` switches as
+// `if/else if` 1098 (`5116 B, al=483, mk=421`, -3 under bar and worsens `al`/`mk`); named `span`/`denom` in ramp
+// update 1100 (`5112 B, al=446, mk=386`, -1 under bar and one-use locals); `visibility == 1 || visibility == 0`,
+// `target_type != 0` at both sites, `unit->unknown2c4 < 1.0f`, split 6-way entry gate `if`s, combined entry/unit gate,
+// split post-eval guards, reversed `<=` range bounds, `if`-initialized `difficulty`, `shot_delay <= 0` with `2 > ticks`,
+// and `flags810 |=` before `scale = 1.0f` with `second_scale = first_scale` all tie 1101 (`5112 B, fr=0xac`); combined
+// `aim_point_base` + `aim_offset` pointers in State 2 1108 (`5104 B, al=420, mk=340`); `long next_state` 1112 (`5108
+// B`); flat `if/else if` target `type` selection 1119 (`5116 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's
+// /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 F610 (body unchanged at 1101): every timed transition written as a state or NONE scored 1088 (5128 B), NOT kept
+// at review: next_state is already NONE there, so each NONE arm is a dead store that only shapes the code, and
+// cases 2 and 4 then use SETE/LEA and NEG/SBB where retail branches and stores constants. Other trials from 1101:
+// One target_type read 1039 (NOT kept: AX replaces two memory compares), evaluated point pointer 1068 (NOT kept:
+// replaces a byte flag, frame 0xb4), real_pin on both weights 1087 (NOT kept: third compare, frame 0xb4).
+// State 4/2 test results for may_advance 1094, once after proximity 1117, from range 1122, eligibility 1113,
+// proximity result 1221, allowed by default 1270. evaluated from positive type 1237, from 0x1ffbd0 1164,
+// direct reset on failure 1099, changed from type inequality 1176. Both clear results 1105, fire from pending
+// 1096, from rate 1099, second barrel from pending 1104, unit_flags_set 1102. real_pin on ramp 1111, positive
+// weights alone 1131. ai_distance_squared3d, shape_dot or shape_dot_reverse on separation, and carrying the
+// 0x210850 base result each 1108. Both facing dot helpers, vector3f_assign on aim, game_seconds_to_ticks_round,
+// shared grenade settings, actor_get, named parent tag, dword object flags, byte entry mask, one gate state read,
+// typed prop state, typed 0x1fe0e0 result and bool first on 0x1e4220 each 1101.
+// M3 lane 6 r322 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1101 at 5112/5128 B, +0x2). Forms: the third-kind cooldown store after the pending-flag switch 1101 (same
+// code); the cluster index read once into a local ahead of the 0x739 store 1120 (5108 B); the 0x73a clear after the
+// 0x73b store 1102; the 0x73c store ahead of the 0x739 store 1101 (same code); the projectile radius read through a
+// pointer to the field at both uses 1093 (5116 B, NOT kept: retail's radius block is the control's code row for row,
+// and the pointer adds an `add eax, 0xd0` retail does not have, so the gain is from the length alone); the point
+// arm's 0x739/0x73c clears as one chained assignment 1101 (same code). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
+// file's /Ob1) and 0x200110. Body unchanged.
+// M3 lane 16 r272 (H2M_FAST with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0 and 0x1fdbf0, all MATCH each run;
+// control 1101 at 5112/5128 B, +0x2; body unchanged). An empty statement standing for one the release build compiles
+// out, the form that matched 0x5e7f0, does nothing here: ahead of the special-mode block, under an
+// `if (actor->state != 0)` at the transition, as the default arm of the state switch, after the countdown decrement,
+// and ahead of the weapon test or of the 0x1fe0e0 call (which still expands) 1101 each (same code); one in its own
+// block at each of the eleven failure tests after the target block 1110 (5116 B). A `short` failure code set at those
+// tests and never read 1101: only the first aim-offset sum swaps its operands, to the order retail does not have. No
+// `__stdcall`, here and at the caller's declaration, 1101 (same code: the argument stays on the stack). On lane 12
+// r242's held lead (948 again, 5120 B; 218 aligned differences with stack offsets and addresses masked), diagnostics
+// only: the tail's two flags and the scale declared at their first use with `scale = 1.0f` in the three fire arms 981
+// (5136 B, 181 aligned), with the cluster index read at both uses as well 976 (175 aligned). The tail from the 0x1c8d20
+// result on then differs only in the scratch register at three loads, so judge this lead by aligned rows: its
+// positional count rises while the code gets closer. On that form the plain convention and one to three pairs of
+// parentheses on the first float test are the same code; the unread failure code 976 (173 aligned: there the swapped
+// sum is retail's); the empty blocks 975 (185 aligned); one to eight unused locals 972 to 976 (170 to 175 aligned, the
+// best at two to four), so the symbol count is not what is left. Allocation reading: the piece of actor_index that
+// reaches the transition counts only the 0x1fe120, 0x255d60, 0x1fe1e0, 0x1fee20 and 0x1fe620 argument reads and costs
+// -2, so it gets no register; the 0x1ffbd0, 0x1f50e0, 0x298b60 and 0x298bc0 reads, which retail serves from the same
+// ESI, fall outside it. What is missing is where the range is cut, not more reads. Still BLOCKED-BY 0x1fe0e0, 0x1e4220
+// (its file's /Ob1) and 0x200110.
+// AC758: 1101, frame 0xac vs 0xa4. The actor offset still dies before the alert calls.
+// moving_object_get and unit.seats.address 1101 (no gain, not kept). Current entry via 0x1e5240
+// 1270, ai_object_get throughout 1101, optional object guard 1209, typed barrel block 1101.
+// Follow via 0x25d670, prop_node_view and prop_view_fields_get each 1101, both queries
+// by index 1271, shared visibility 1494, optional prop 1119. Secondary presence bool 1251,
+// four-use distance 1123, uninitialized transition result assigned in every case 1298.
+// Delay before dispatch 1069 (5108 B), NOT kept: order, held as a patch. Moving 0x1fee20
+// outside case 1 is match-only. Retail dispatches first and keeps the state at ESP+0x28.
+// Local ramp through clamp 1141. One clearance or output enum 1129/1121, mirrored mask
+// 1192, scale without a separate fire flag 1099 (moved stores, match-only, held as a patch).
+// M3 lane GB r155 (16 genuinely untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0,
+// 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat;
+// control 1101 at 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=456, mk=330; body unchanged): `dword` bitfield at
+// weapon `+0x16c`, `!(actor->alert_state >= 6)`, `-= 1`/`+= 1` timers, `0.25f < function_210a30(...)`,
+// `!function_cdff0` with `unknown7c4 -= 1`, nested `special_mode` entry guard, nested `chance < special_chance`,
+// nested `switch (state)` `case 1/3`, and State 2 locals declared at first use all tie `1101` (`5112 B, fr=0xac`,
+// identical code); `!actor->unknown48c` first `1107` (`5112 B`); 3-use `prop_index` local in target selection `1119`
+// (`5116 B, fr=0xb0`); cluster shift-right mask `1124` (`5104 B`); 2-use `distance` local in facing threshold `1105`
+// (`5108 B`); existing `vector3f_add_scaled` on min-range adjust without `adjust` local `1113` (`5100 B, al=452,
+// mk=326`); `first_scale`/`second_scale` stored after `second_barrel` updates `1116` (`5100 B`); existing
+// `scale_vector_by_double` + `vector3f_add` on min-range adjust `1079` (`5116 B, fr=0xb0, ins=1281/1284, al=465,
+// mk=351`, `0x1e2f50` still `MATCH`, NOT kept: grows frame away from retail's `0xa4`, spills scaled `direction`
+// components where retail fuses `fmul`/`fadd`, and worsens `al`/`mk`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
+// file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GD r95 (14 untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101
+// at 5112/5128 B, +0x2, fr=0xac; body unchanged): `short period` scores 1066 (`5116 B, fr=0xac`, NOT kept: retail
+// divides directly by a 32-bit slot `idiv dword ptr [esp + 0x18]`, whereas `short` emits `movsx ecx, word ptr` and
+// shifts later rows into positional alignment); factoring `actor->special_pending` across `primary_clear ||
+// secondary_clear` scores 1094 (`5120 B, fr=0xac`, -7 under keep bar and restructures retail's `primary_clear` /
+// `secondary_clear` arms); existing `vector3d_from_points3d` + `dot3f` for min-range `distance_squared` 1108
+// (`5104 B`); 2-use `short barrel_index` in State 2 1111 (`5108 B`); 2-use `short special_type` inside `if (allowed)`
+// 1120 (`5108 B`); `long ticks` in `shot_delay` 1124 (`5092 B`); caching `g_510c54` or `g_4e6948` across their three
+// uses 1209 / 1213 (`5112 / 5144 B, fr=0xb0`); existing `function_2ac270_get(13)`, upper-bound-first blend clamp,
+// typed `s_unit_definition` seat + barrel/projectile/velocity views, `long max_blocked`, shift-and-mask `entry->flags`
+// bit 1, and existing `function_x82e52f` for `chance` all tie 1101 (`5112 B, fr=0xac`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// F635. Frame 0xac against 0xa4, ESI still holds zero instead of the actor offset. object_get and
+// unit.seats.address 1101, a tie (restored at review; a typed lead only). Folding the last two or three alert cases
+// into the computed call 1280 each. Countdown with evaluation in the else arm 1254, fourth byte
+// at +0x1b against +0x13. Shared timer result 1114, separate timed states 1128, readiness before
+// dispatch 1104, current state as the default destination 1321.
+// scale_vector_by_double on the velocity 1093 at 5116 B, held as a patch. NOT kept: x87 in place
+// of SSE and a larger 0xb0 frame. The vector3f_scale result passed to vector3f_add_scaled 1105.
+// real_point3d_set at minimum range 1100, direction from the three differences 1146, one vector
+// for shape_dot and normalization 1152. Primary clearance from state 4 1096. Pending before
+// secondary clearance 1105, both other outputs from one pending read 1120, delay result 1101,
+// rate limit shared with delay renewal 1096. Both outputs set on every path with one pending
+// read 1080, secondary admission before the primary rate test 1088. Both 5128 B, held as
+// patches. NOT kept: frames 0xb4 and 0xb0. The first restores two initial clearance bytes.
+// Explicit results in the original clearance arms 1107, primary alone 1090, secondary
+// alone 1088. All three grow the frame to 0xb0. Both gains held as patches.
+// Choosing both results by the pending test 1111.
+// M3 lane GB r160 (13 compiled untried clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, al=901, mk=396; body unchanged): replacing `switch (next_state)` with `if/else if` scores
+// 1059 (`5116 B, fr=0xac, al=902, mk=449`, NOT kept: replaces retail's `movsx/dec/je` switch chain at `0x1fd561` with
+// `cmp si, 1/2/3` and worsens both aligned and masked counts); `if/else if` on the second `special_mode` switch alone
+// 1097 (`5116 B`, -4 under bar); pre-decrement/increment on the six countdown/tick counters 1100 (`5112 B`, -1 under
+// bar); combining the `unknown223`/`!entry`/`unit` reset gates, nesting `if (allowed)` around `function_1fdbf0`, and
+// typed array indexing for `s_prop_datum` at both sites all tie 1101 (`5112 B, fr=0xac`); testing `!linear` directly
+// for `unknown7ac` 1102 (`5112 B`); `word_flags_set` on `unknown6fc` bit 0 (guarded or unconditional) 1107 / 1199
+// (`5108 / 5116 B`); `if/else if` on `difficulty` 1120 (`5104 B`); `switch (type)` for `changed` and target copy 1122
+// (`5104 B`); ternary `flags810` bit updates in the tail 1124 (`5092 B`); reusing `unit->flags_134.bit25` instead of
+// re-calling `combat_unit_get` in the seat check 1263 (`5088 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's
+// /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane 13 r237 (fast screen with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50, all MATCH
+// each run; control 1101 at 5112/5128 B): the range flag declared where 0x1e2030's result is stored 1101; `old_type`
+// declared at its read 1101; `origin` declared just ahead of 0x1fc710's call 1101; the target ticks' test on the field
+// instead of `old_type` 1101; the unit pointer declared just ahead of its lookup 1101 (all the same code). Body
+// unchanged; still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110.
+// M3 lane GB r164 (12 untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=456, mk=398; body unchanged): existing `dot3f_kij` facing dot (either
+// argument order), reversed `switch (state)` case order, and explicit `second_barrel ? 1 : 0` at both barrel calls all
+// tie 1101 (`5112 B, fr=0xac`); `actor->alert_state <= 5` 1102 (`5112 B`); folding `secondary_weapon_index != NONE`
+// into the `fire`/`second_barrel` tail arms 1102 (`5116 B, fr=0xb0`); 2-use `in_vehicle` bool in target evaluation
+// 1098 (`5108 B, fr=0xb4`, -3 under bar); single-dispatch target-update `if/else if` 1219 (`5092 B`); `bool visible`
+// cluster flag 1264 (`5132 B, fr=0xb0`); 2-use `short team` local in `special_mode` 1040 (`5112 B, fr=0xac, al=484,
+// mk=398`, NOT kept: retail reads `actor->team` at both calls and `al` worsens); 3-use `look_position` pointer local
+// 1050 (`5128 B, fr=0xb0, al=471, mk=396`, NOT kept: steering pointer local that grows frame away from retail's `0xa4`
+// and worsens `al`); extracting `next_state == 1` ahead of `switch (next_state)` 1069 (`5108 B, fr=0xac, al=388,
+// mk=450`, NOT kept: replaces retail's single `dec eax` switch dispatch with `cmp si, 1` and worsens `mk`). Still
+// BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r165 (16 untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=566, mk=196; body unchanged): reading `actor->unit_index` and
+// `grenade_entry->grenade_type` directly without locals in the grenade block scores 1098 (`5108 B, al=560, mk=195`, -3
+// under keep bar); reloading `blend.field_0 * 2.0f`, `1.0f <=` lead/follow compares, `short cluster`, and reversed
+// `vector3f_add(&actor->aim_offset_step, &actor->aim_offset, ...)` all tie 1101 (`5112 B, fr=0xac`; reversed add
+// `al=564, mk=194`); dropping `old_type`, dropping `state`, dropping both, in-place ternary ramp clamp without `factor`,
+// and a 2-use `gate_unit_index` local all score 1105 (`5108..5112 B`); existing `vector3d_from_points3d` on `aim` 1109
+// (`5104 B`); default-initialized `ramp` switch 1112 (`5108 B`); existing `vector3f_add` on `aim_point` 1117 (`5096 B,
+// al=538, mk=168`, cuts masked diff by 28 via base-register addressing), and combined with the state-2 step-first and
+// compare edits 1117 (`5096 B, al=536, mk=166`); reading `state->location.cluster_index` directly without `cluster` 1120
+// (`5108 B, mk=190`); all clean retail-shape edits combined 1133 (`5088 B, al=531, mk=166`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r167 (12 untried compiled fast trials on the 1101 base with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, eq=199, al=1007, mk=964; body unchanged): default `0.97f` `threshold`
+// with single-branch override 1096 (`5116 B, eq=200`, -5 under keep bar, pre-branch store away from retail's `if/else`,
+// NOT kept); `0.0f < entry->unknown1c`, explicit `case 0:` in `switch (next_state)`, lead-only
+// `point_offset_along_vector`, `i, k, j` facing dot with `facing.i * actor->aim_direction.i` (emits retail's `j, k, i`
+// sum order), `unknown7c4` countdown `threw` flag with `goto reset`, and negated `> 0` cooldown/`unknown70a` guards all
+// tie 1101 (`5112 B`); 2-use `can_see` bool for `unknown738` 1105 (`5108 B`); existing `point_offset_along_vector` with
+// inline minimum-range `sqrt` adjustment 1113 (`5100 B`, matches retail's base-register addressing without breaking
+// `0x1e2f50`); existing `byte_flags_set` on `unknown6fc` bit 0 1118 (`5108 B`, recovers retail's `or byte ptr [ebp +
+// 0x6fc], 1` while `0x1fe0e0` expands inline); direct `short` conversion on `second_barrel` at both barrel calls 1120
+// (`5100 B`, drops retail's `setne`); single-store blend via `factor` 1140 (`5080 B`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r171 (12 untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, al=714, mk=126; body unchanged): existing `prop_node_get`/`prop_node_state`/
+// `prop_node_view` at both target-type 1 sites, De Morgan on the `unknown738` gate, structured `else` in the grenade
+// block without the inner `goto reset`, initializing `blocker = NONE`, unsigned `1u` cluster bit shift, existing
+// `s_unit_definition` seat array lookup, and setting `actor->flags810 |= 0x10000` ahead of `scale = 1.0f` all tie 1101
+// (`5112 B, fr=0xac`, `al=714, mk=126..127`); `actor->state` stored inside each `switch (next_state)` case 1120
+// (`5192 B`); separate `switch (type)` for target copy only 1170 (`5108 B`) and for `changed` only 1179 (`5108 B`);
+// dropping `TEST_FIELD_BIT` on seat bit 12 and unit `flags_134` bit 25 1226 (`5112 B`); dropping `TEST_FIELD_BIT` on
+// `weapon->bit1` 1274 (`5108 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at
+// 1101.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

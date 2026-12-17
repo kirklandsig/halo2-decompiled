@@ -1,0 +1,3781 @@
+#!/usr/bin/env python3
+"""port/winplay/test.py: checks port/winplay's run harness with no game
+data, no Windows image and no Wine.
+
+    python3 port/winplay/test.py            # every check
+    python3 port/winplay/test.py -k stop    # the checks whose name has 'stop'
+
+The checks: what the harness knows of the Windows start-up's lines and
+exit statuses is what port/runtime/windows/start.c writes, and its crash
+line's pattern is port/link.py's (skipped when a file is not there); the
+dry run's commands and environment (no display, the harness's own prefix,
+the data only when asked, every host path spelled for Wine's Z: drive);
+a script run later (--script-delay) with port/play's file left as it is;
+the title screen's time read from a run's frame notes, the table of
+measured times and the delay made of them, and a run whose first press
+began before its title screen started again; the player's executable
+passed to the run and never named in a report, or put beside the data as
+a link for the loader's own search; a prefix inside the checkout, Wine's
+default one and a folder the harness did not make are refused, and only
+the harness's own prefix is deleted; whole harness runs against stand-ins
+for port/link.py and for Wine that write what a build and a run write
+(the image built once and used again, frames kept, the stop's function,
+offset and source file by the image's map with the stack's words that do
+not follow a call left out, the gamepad's steps with their screens, the
+files by game path with map files by letter and never by name, the scratch
+folders deleted, the data folder found unchanged, both C libraries'
+images and their comparison); a program that outlives its limit stopped
+by the harness, and the harness stopped from outside; the file trace's
+reader on lines of Wine's file channel; --watch's parts and a whole run
+whose stand-in Wine holds the image's file mapped and writes the camera's
+values into it, read by the harness from outside; --pad live's parts
+(port/runtime's stand-in gamepad library: its table entry, its record's
+layout, the steps on the record, its records found by its export table)
+and two whole runs whose stand-in Wine maps a stand-in library's file and
+plays a level whose look tests the harness answers from the camera, once
+with the look stick inverted; the device answer (--answer-device) against
+a stand-in level whose control the harness walks to, faces and uses; the
+follow answer (--answer-follow) after a stand-in guide; the volume answer
+(--answer-volume) back along the player's path into a stand-in trigger
+volume; and the comparison of two runs' frames. Nothing here reads the game's data: every HALO2_PORT_*
+setting is cleared first. Python 3, standard library only; scratch files
+go to a temporary folder under build/winplay, and the stand-in Wine's
+prefix (a few empty entries: a prefix may not be inside the checkout) to
+one in the system's temporary folder; both are deleted as a check ends.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True  # no __pycache__ left in port/winplay
+import run  # noqa: E402  (port/winplay/run.py)
+
+for _name in list(os.environ):
+    if _name.startswith("HALO2_PORT_"):
+        del os.environ[_name]
+
+CHECKS = []
+
+
+def check(fn):
+    CHECKS.append(fn)
+    return fn
+
+
+class Skip(Exception):
+    pass
+
+
+def scratch():
+    base = os.path.join(ROOT, "build", "winplay")
+    os.makedirs(base, exist_ok=True)
+    return tempfile.mkdtemp(prefix="test-", dir=base)
+
+
+def capture(argv, env=None):
+    """run.py as a command: (exit status, standard output, standard error)."""
+    p = subprocess.run([sys.executable, os.path.join(HERE, "run.py")] + argv, capture_output=True, text=True,
+                       env=env, cwd=ROOT)
+    return p.returncode, p.stdout, p.stderr
+
+
+# ---------------------------------------------------------------- stand-ins
+
+# a stand-in for port/link.py --windows: it empties the tag's windows
+# folder, as the link does, and writes an image and a map for each C
+# library DLL (the image a small file with a program's section table, so
+# the harness can read the bytes before a return address)
+FAKE_LINK = r'''#!/usr/bin/env python3
+import os, shutil, struct, sys
+args = sys.argv[1:]
+tag = args[args.index("--tag") + 1]
+win = os.path.join(os.environ["FAKE_PORT_OUT"], tag, "windows")
+shutil.rmtree(win, ignore_errors=True)
+os.makedirs(win)
+with open(os.environ["FAKE_LINK_CALLS"], "a") as f:
+    f.write(" ".join(args) + "\n")
+if "--fail" in args:
+    sys.exit(1)
+# the link's list of port files; FAKE_LEFT_OUT names one that does not
+# compile for Windows: lane 7's link then makes no image without the flag
+left = os.environ.get("FAKE_LEFT_OUT")
+with open(os.path.join(win, "port-files.tsv"), "w") as f:
+    f.write("file\tWindows build\tnote\nport/runtime/files.c\tbuilt\tC\n"
+            "port/runtime/gamepad_evdev.c\tnone\ta Linux backend (not in the runtime's Windows list)\n")
+    if left:
+        f.write("%s\tnone\tdoes not compile: use of undeclared identifier 'X'\n" % left)
+if left and "--allow-left-out" not in args:
+    print("windows link: failed, not linked: 1 port file does not compile for Windows and would be left out of "
+          "the image: %s (--allow-left-out links the image without it)" % left)
+    sys.exit(3)
+# one section of code at 0x401000, 0x3000 bytes, kept at file offset 0x400,
+# and one of data with nothing kept in the file at 0x404000, 0x2000 bytes
+code = bytearray(0x3000)
+code[0x200b:0x2010] = b"\xe8\0\0\0\0"          # a call that returns to 0x403010
+head = bytearray(0x400)
+head[0:2] = b"MZ"
+struct.pack_into("<I", head, 0x3c, 0x80)
+head[0x80:0x84] = b"PE\0\0"
+struct.pack_into("<HH", head, 0x84, 0x14c, 2)   # the machine, two sections
+struct.pack_into("<H", head, 0x80 + 20, 0xe0)   # the optional header's size
+struct.pack_into("<I", head, 0x80 + 24 + 28, 0x400000)
+struct.pack_into("<IIII", head, 0x80 + 24 + 0xe0 + 8, 0x3000, 0x1000, 0x3000, 0x400)
+struct.pack_into("<I", head, 0x80 + 24 + 0xe0 + 36, 0x60000020)           # code, run and read
+struct.pack_into("<IIII", head, 0x80 + 24 + 0xe0 + 40 + 8, 0x2000, 0x4000, 0, 0)
+struct.pack_into("<I", head, 0x80 + 24 + 0xe0 + 40 + 36, 0xc0000080)      # data with no bytes in the file
+source = os.environ.get("FAKE_SOURCE", "unknown_example")
+for library in ("msvcrt", "ucrtbase"):
+    with open(os.path.join(win, "image-%s.exe" % library), "wb") as f:
+        f.write(bytes(head) + bytes(code))
+    with open(os.path.join(win, "image-%s.map" % library), "w") as f:
+        f.write(" image-%s\n\n Preferred load address is 0000000000400000\n\n" % library)
+        f.write(" 0001:00000000       _main                      0000000000401000     port__link__start.obj\n")
+        f.write(" 0001:00000200       ?function_example@@YAXXZ   0000000000401200     %s.obj\n" % source)
+        f.write(" 0001:00002000       ?caller_example@@YAXXZ     0000000000403000     %s.obj\n" % source)
+        f.write(" 0001:00002100       ?g_render_view_storage@@3Us_render_view_storage@@A 0000000000403100     "
+                "%s.obj\n" % source)
+        f.write(" 0002:00000000       ?g_example@@3HA            0000000000404000     %s.obj\n" % source)
+    print("  %s.dll: image-%s.exe linked, 13312 bytes; 0 names missing (none)" % (library, library))
+'''
+
+# a stand-in for wine: it makes a prefix when asked for a command that
+# does nothing, and for an image it plays a run: the start-up's line, the
+# scripted gamepad's lines, three frames with their notes, files on the
+# writable drives, and an end by FAKE_MODE (the time limit, a crash, a
+# missing function, or no end at all)
+FAKE_WINE = r'''#!/usr/bin/env python3
+import json, os, struct, sys, time
+args = sys.argv[1:]
+if args[:1] == ["--version"]:
+    print("wine-stand-in 1.0")
+    sys.exit(0)
+prefix = os.environ.get("WINEPREFIX", "")
+d_folder, d_entries = os.environ.get("HALO2_PORT_DRIVE_D", ""), {}
+if d_folder[:2] == "Z:" and os.path.isdir(d_folder[2:]):
+    for n in sorted(os.listdir(d_folder[2:])):
+        q = os.path.join(d_folder[2:], n)
+        d_entries[n] = os.readlink(q) if os.path.islink(q) else None
+with open(os.environ["FAKE_SEEN"], "a") as f:
+    f.write(json.dumps({"argv": args, "cwd": os.getcwd(), "env": dict(os.environ), "d": d_entries}) + "\n")
+if args[:1] == ["cmd"]:
+    os.makedirs(os.path.join(prefix, "drive_c"), exist_ok=True)
+    os.makedirs(os.path.join(prefix, "dosdevices"), exist_ok=True)
+    open(os.path.join(prefix, "system.reg"), "w").close()
+    sys.exit(0)
+def host(path):
+    assert path[:2] == "Z:", path
+    return path[2:]
+mode = os.environ.get("FAKE_MODE", "limit")
+if mode == "no-values":
+    # port/library's loader found no start-up values, and a layer that names a file it was given
+    sys.stderr.write("Physics library start-up values were not found. Set HALO2_PORT_XBE.\n")
+    sys.stderr.write("port example: could not read %s\n" % os.environ.get("HALO2_PORT_XBE", "nothing"))
+if mode == "no-start":
+    sys.stderr.write("port windows: crash: exception 0xc0000005 at 0x7bc01234 (image base 0x00400000); "
+                     "reading 0x00000004\n")
+    sys.exit(3)
+root = host(os.environ["HALO2_PORT_ROOT"])
+for drive, name, size in (("z", "cache000.map", 4096), ("n", "savegame0.bin", 100), ("u", "profile.bin", 10)):
+    os.makedirs(os.path.join(root, drive), exist_ok=True)
+    with open(os.path.join(root, drive, name), "wb") as f:
+        f.write(b"\0" * size)
+sys.stderr.write("port windows: start-up done; calling main\r\n")
+sys.stderr.flush()
+data = os.environ.get("HALO2_PORT_DRIVE_D")
+if data:
+    open(os.path.join(host(data), "maps", "example_level.map"), "rb").close()
+    sys.stderr.write("graphics: read d:\\maps\\example_level.map and z:\\cache000.map\n")
+script = os.environ.get("HALO2_PORT_GAMEPAD_SCRIPT")
+if script and mode != "follow":
+    sys.stderr.write("port runtime: gamepad script: %s: 3 lines, 2 steps; a gamepad in the first port\n" % script)
+frame = os.environ.get("HALO2_PORT_FRAME_FILE")
+line = os.environ.get("FAKE_PAD_LINE", "1")
+def picture(number):
+    width, height = 8, 4
+    body = bytes([number * 20 % 256, 0, 0, 255]) * (width * height)
+    head = b"BM" + struct.pack("<IHHI", 54 + len(body), 0, 0, 54) + struct.pack(
+        "<IiiHHIIiiII", 40, width, height, 1, 32, 0, len(body), 2835, 2835, 0, 0)
+    path = host(frame)
+    with open(path + ".tmp", "wb") as f:
+        f.write(head + body)
+    os.replace(path + ".tmp", path)
+    with open(path + ".txt.tmp", "w") as f:
+        f.write("backend\tstand-in\r\nframe\t%d\r\nsize\t8 x 4\r\n" % number)
+    os.replace(path + ".txt.tmp", path + ".txt")
+if mode == "title":
+    # a start of 25 quick frames, a pause, then the title screen's frames;
+    # the script's first step comes at its own time, read from the script
+    # (FAKE_LATE_PAUSE: no pause at the start, frames every 0.2 s to 6 s,
+    # and the first pause later, from 6 to 9 s, as in the port pull
+    # request's images, round 333); every press of the script is played
+    pads = []
+    with open(host(script)) as f:
+        for n, text in enumerate(f, 1):
+            words = text.split("#")[0].split()
+            if words:
+                hold = float(words[3]) if len(words) > 3 else 0.5
+                pads += [(float(words[0]), "pad", (n, "down")), (float(words[0]) + hold, "pad", (n, "up"))]
+    began = time.time()
+    if os.environ.get("FAKE_LATE_PAUSE"):
+        plan = [(0.2 * n, "frame", n) for n in range(1, 31)] + [(9.0 + 0.5 * n, "frame", 31 + n) for n in range(40)]
+    else:
+        plan = [(0.04 * n, "frame", n) for n in range(1, 26)] + [(5.0 + 0.5 * n, "frame", 26 + n) for n in range(40)]
+    plan += pads
+    limit = float(os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    for at, kind, what in sorted(plan):
+        if at >= limit:
+            break
+        time.sleep(max(0.0, began + at - time.time()))
+        if kind == "frame":
+            picture(what)
+        else:
+            sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): start-button %s\n" % (at, what[0],
+                                                                                              what[1]))
+            sys.stderr.flush()
+    time.sleep(max(0.0, began + limit - time.time()))
+    sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
+                     % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    sys.exit(5)
+if mode == "steps" and script:
+    # every step of the script the run was given, as the runtime notes them
+    at = 0.0
+    with open(host(script)) as f:
+        for n, text in enumerate(f, 1):
+            words = text.split("#")[0].split()
+            if len(words) < 2:
+                continue
+            at = at + float(words[0][1:]) if words[0][0] == "+" else float(words[0])
+            if words[1] == "press":
+                hold = float(words[3]) if len(words) > 3 else 0.5
+                sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): %s down\n" % (at, n, words[2]))
+                sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): %s up\n" % (at + hold, n, words[2]))
+            else:
+                sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): %s\n" % (
+                    at, n, " ".join(words[1:])))
+    script = None
+if mode == "watch" and script:
+    # the image's file mapped as a program's copy of it (the harness finds
+    # its header there), and the camera's two values at the map's address
+    # of g_render_view_storage written as the script's sticks play: the
+    # left stick moves the point, the right stick's up turns the direction
+    # up; held at the idle values until the first step
+    import math, mmap
+    image = open(args[0], "rb")
+    view = mmap.mmap(image.fileno(), 0, access=mmap.ACCESS_COPY)
+    at = 0x3100
+    steps = []
+    with open(host(script)) as f:
+        for n, text in enumerate(f, 1):
+            words = text.split("#")[0].split()
+            if len(words) >= 2 and words[0][0] != "+":
+                steps.append((float(words[0]), n, words[1:]))
+    began = last = time.time()
+    limit = float(os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    x, up, left, right, i = 1.0, 0.0, 0.0, 0.0, 0
+    struct.pack_into("<6f", view, at, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    while time.time() - began < limit:
+        now = time.time()
+        x, up, last = x + left * (now - last), up + right * 30.0 * (now - last), now
+        while i < len(steps) and steps[i][0] <= now - began:
+            t, n, words = steps[i]
+            if words[0] == "stick" and len(words) == 4:
+                if words[1] == "left":
+                    left = float(words[3])
+                else:
+                    right = float(words[3])
+            elif words[0] == "release":
+                left = right = 0.0
+            sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): %s\n" % (t, n, " ".join(words)))
+            sys.stderr.flush()
+            i += 1
+        if i:
+            r = math.radians(up)
+            struct.pack_into("<6f", view, at, x, 2.0, 3.0, math.cos(r), 0.0, math.sin(r))
+        time.sleep(0.05)
+    sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
+                     % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    sys.exit(5)
+if mode == "follow":
+    # port/runtime's script reader as it follows its file: the lines there
+    # at the start, then every 50 ms the whole lines added (a +TIME on the
+    # first of them counts from that read, on the others from the line
+    # before), each step made and noted when due; and the level of the live
+    # mode (three look tests, the view down, up, down; then the move stick
+    # walks), played from the script's sticks. FAKE_PAD_SEEN gets the steps
+    # made, the tests passed, the point and the lines read
+    import math, mmap
+    image = open(args[0], "rb")
+    view = mmap.mmap(image.fileno(), 0, access=mmap.ACCESS_COPY)
+    at_view = 0x3100
+    path = host(script)
+    followed = os.environ.get("HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW") == "1"
+    began = last = time.time()
+    limit = float(os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    level_at = float(os.environ.get("FAKE_LEVEL_AT", "3"))
+    steps, offset, lines_read, previous = [], 0, 0, 0.0
+    def take(text, base):
+        global lines_read, previous
+        first = True
+        for raw in text.split("\n"):
+            lines_read += 1
+            words = raw.split("#")[0].split()
+            if not words:
+                continue
+            if words[0].startswith("+"):
+                t = (base if first and base is not None else previous) + float(words[0][1:])
+            else:
+                t = float(words[0])
+            first, previous = False, t
+            if words[1] == "press":
+                hold = float(words[3]) if len(words) > 3 else 0.5
+                steps.append([t, lines_read, "%s down" % words[2], None])
+                steps.append([t + hold, lines_read, "%s up" % words[2], None])
+            elif words[1] == "stick":
+                steps.append([t, lines_read, "%s stick %.2f %.2f" % (words[2], float(words[3]), float(words[4])),
+                              (words[2], float(words[3]), float(words[4]))])
+            else:
+                steps.append([t, lines_read, words[1], ("release",)])
+    with open(path) as f:
+        data = f.read()
+    whole = data[:data.rindex("\n") + 1] if "\n" in data else ""
+    offset = len(whole)
+    take(whole[:-1] if whole else "", None)
+    sys.stderr.write("port runtime: gamepad script: %s: %d lines, %d steps; a gamepad in the first port%s\n" % (
+        script, lines_read, len(steps), "; the file is followed" if followed else ""))
+    sys.stderr.flush()
+    made, sticks, next_read = [], {"left": (0.0, 0.0), "right": (0.0, 0.0)}, 0.0
+    pitch, x, test, still_until, passed = 0.0, 5.0, 0, 0.0, False
+    struct.pack_into("<6f", view, at_view, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    while time.time() - began < limit:
+        now = time.time()
+        dt, last, t = now - last, now, now - began
+        if followed and t >= next_read:
+            next_read = t + 0.05
+            with open(path) as f:
+                f.seek(offset)
+                data = f.read()
+            if "\n" in data:
+                whole = data[:data.rindex("\n") + 1]
+                offset += len(whole)
+                before = len(steps)
+                take(whole[:-1], t)
+                sys.stderr.write("port runtime: gamepad script: %.2f s: %d more steps read (up to line %d)\n" % (
+                    t, len(steps) - before, lines_read))
+        for step in sorted((s for s in steps if s[0] <= t and s not in made), key=lambda s: (s[0], s[1])):
+            made.append(step)
+            if step[3] and step[3][0] == "release":
+                sticks = {"left": (0.0, 0.0), "right": (0.0, 0.0)}
+            elif step[3]:
+                sticks[step[3][0]] = (step[3][1], step[3][2])
+            sys.stderr.write("port runtime: gamepad script: %.2f s (line %d): %s\n" % (t, step[1], step[2]))
+        sys.stderr.flush()
+        ry, ly = sticks["right"][1], sticks["left"][1]
+        if t >= level_at:
+            if now >= still_until:
+                pitch = max(-85.0, min(85.0, pitch + ry * 300.0 * dt))
+                if test < 3 and pitch * (-1, 1, -1)[test] > 30:
+                    test, passed = test + 1, True
+                if passed and ry == 0:
+                    still_until, passed = now + 1.0, False
+            if test >= 3:
+                x += ly * 2.0 * dt
+            r = math.radians(pitch)
+            struct.pack_into("<6f", view, at_view, x, 2.0, 3.0, math.cos(r), 0.0, math.sin(r))
+        time.sleep(0.02)
+    with open(os.environ["FAKE_PAD_SEEN"], "w") as f:
+        json.dump({"made": [[round(s[0], 2), s[1], s[2]] for s in made], "tests": test, "x": x,
+                   "lines read": lines_read}, f)
+    sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
+                     % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    sys.exit(5)
+if mode == "live":
+    # the live pad: the image's file mapped (the harness finds the process
+    # by its header) and the stand-in gamepad library's file mapped as a
+    # program's private copy, whose first record the harness writes. A
+    # level comes at FAKE_LEVEL_AT: three look tests (the view down, up,
+    # down), each passed by the view going 30 degrees that way, the view
+    # held still for a second once the stick is let go after each, a pushed
+    # look stick moving it
+    # 300 degrees a second (FAKE_INVERTED: the other way); then the look
+    # is free and the move stick moves the point. Every change of the buttons is noted in
+    # FAKE_PAD_SEEN, and the tests passed at the end
+    import math, mmap
+    image = open(args[0], "rb")
+    view = mmap.mmap(image.fileno(), 0, access=mmap.ACCESS_COPY)
+    library = open(host(os.environ["HALO2_PORT_GAMEPAD_LIBRARY"]), "rb")
+    pad = mmap.mmap(library.fileno(), 0, access=mmap.ACCESS_COPY)
+    at, record = 0x3100, 0x400
+    began = last = time.time()
+    limit = float(os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    level_at = float(os.environ.get("FAKE_LEVEL_AT", "3"))
+    sign = -1.0 if os.environ.get("FAKE_INVERTED") else 1.0
+    pitch, x, test, still_until, passed, seen, buttons_before = 0.0, 5.0, 0, 0.0, False, [], None
+    struct.pack_into("<6f", view, at, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+    while time.time() - began < limit:
+        now = time.time()
+        dt, last, t = now - last, now, now - began
+        plugged, buttons, lt, rt, lx, ly, rx, ry = struct.unpack_from("<iHBBhhhh", pad, record)
+        if (plugged, buttons) != buttons_before:
+            seen.append([round(t, 2), plugged, buttons])
+            buttons_before = (plugged, buttons)
+        if t >= level_at:
+            if now >= still_until:
+                pitch = max(-85.0, min(85.0, pitch + sign * ry / 32767.0 * 300.0 * dt))
+                if test < 3 and pitch * (-1, 1, -1)[test] > 30:
+                    test, passed = test + 1, True
+                if passed and ry == 0:
+                    still_until, passed = now + 1.0, False
+            if test >= 3:
+                x += ly / 32767.0 * 2.0 * dt
+            r = math.radians(pitch)
+            struct.pack_into("<6f", view, at, x, 2.0, 3.0, math.cos(r), 0.0, math.sin(r))
+        time.sleep(0.02)
+    with open(os.environ["FAKE_PAD_SEEN"], "w") as f:
+        json.dump({"seen": seen, "tests": test, "x": x}, f)
+    sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
+                     % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+    sys.exit(5)
+for i, number in enumerate((1, 5, 9)):
+    if frame:
+        picture(number)
+    if script and i < 2:
+        sys.stderr.write("port runtime: gamepad script: %.2f s (line %s): start-button %s\n" % (
+            0.5 * i, line, "down" if i == 0 else "up"))
+    sys.stderr.flush()
+    time.sleep(0.7)
+if mode == "traced" and "+file" in os.environ.get("WINEDEBUG", ""):
+    def name(path):
+        return 'L"Z:%s"' % path.replace("/", "\\\\")
+    sys.stderr.write("0024:trace:file:OpenFile %s GENERIC_READ  creation 3 attributes 0x80\n"
+                     % name(host(data) + "/maps/example_level.map"))
+    sys.stderr.write("0024:trace:file:OpenFile returning 00000058\n")
+    sys.stderr.write("0024:trace:file:OpenFile %s GENERIC_READ GENERIC_WRITE  creation 4 attributes 0x80\n"
+                     % name(root + "/z/cache000.map"))
+    sys.stderr.write("0024:trace:file:OpenFile returning 0000005C\n")
+print("port link: stand-in: g_example points at a zero-filled record")
+sys.stdout.flush()
+if mode == "crash":
+    sys.stderr.write("port windows: crash: exception 0xc0000005 at 0x00401263 (image base 0x00400000); writing "
+                     "0x00000010; stack: 0x00404010 0x00403010 0x00402001 0x00401105\n")
+    sys.exit(3)
+if mode == "missing":
+    sys.stderr.write("port link: missing platform: void example_call(void) [?example_call@@YAXXZ]\n"
+                     "port link: called from 0x00403010 (image base 0x00400000)\n")
+    sys.exit(86)
+if mode == "hang":
+    time.sleep(600)
+sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
+                 % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
+sys.exit(5)
+'''
+
+
+class Stage:
+    """A scratch folder with the stand-ins, a data folder with one file in
+    its maps folder (a file of the test's own), and what a harness run
+    needs to be pointed at them."""
+
+    def __init__(self):
+        self.dir = scratch()
+        self.out = os.path.join(self.dir, "winplay")
+        self.port_out = os.path.join(self.dir, "port")
+        self.link = os.path.join(self.dir, "fake_link.py")
+        self.wine = os.path.join(self.dir, "fake-wine")
+        self.data = os.path.join(self.dir, "data")
+        self.seen = os.path.join(self.dir, "seen.jsonl")
+        self.calls = os.path.join(self.dir, "link-calls.txt")
+        # the stand-in prefix: outside the checkout, as the harness asks
+        self.prefix_home = tempfile.mkdtemp(prefix="winplay-test-prefix-")
+        self.prefix = os.path.join(self.prefix_home, "prefix")
+        os.makedirs(os.path.join(self.data, "maps"))
+        with open(os.path.join(self.data, "maps", "example_level.map"), "wb") as f:
+            f.write(b"not a map: a file of port/winplay/test.py's own\n")
+        for path, text in ((self.link, FAKE_LINK), (self.wine, FAKE_WINE)):
+            with open(path, "w") as f:
+                f.write(text)
+            os.chmod(path, 0o755)
+        self.source = sorted(n for n in os.listdir(os.path.join(ROOT, "src")) if n.endswith(".cpp"))[0][:-4]
+
+    def env(self, mode="limit", pad_line="1"):
+        env = dict(os.environ, FAKE_PORT_OUT=self.port_out, FAKE_LINK_CALLS=self.calls, FAKE_SEEN=self.seen,
+                   FAKE_MODE=mode, FAKE_PAD_LINE=str(pad_line), FAKE_SOURCE=self.source,
+                   DISPLAY=":99", WAYLAND_DISPLAY="wayland-99", HALO2_PORT_WINDOW="1",
+                   HALO2_PORT_SOUND_OUTPUT="pulse")
+        return env
+
+    def argv(self, *more):
+        return ["--link", self.link, "--wine", self.wine, "--out", self.out, "--port-out", self.port_out,
+                "--prefix", self.prefix, "--letters", os.path.join(self.dir, "letters.tsv"),
+                "--seconds", "2", "--grace", "30"] + list(more)
+
+    def seen_runs(self):
+        with open(self.seen) as f:
+            return [json.loads(line) for line in f if line.strip()]
+
+    def report(self, name):
+        with open(os.path.join(self.out, name, "report.json")) as f:
+            return json.load(f)
+
+    def text(self, name):
+        with open(os.path.join(self.out, name, "report.txt")) as f:
+            return f.read()
+
+    def close(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+        shutil.rmtree(self.prefix_home, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- the checks
+
+@check
+def start_up_lines():
+    """The harness's copies of the Windows start-up's lines and statuses
+    are what port/runtime/windows/start.c writes."""
+    path = os.path.join(ROOT, "port", "runtime", "windows", "start.c")
+    if not os.path.isfile(path):
+        raise Skip("port/runtime/windows/start.c is not there")
+    with open(path) as f:
+        text = f.read()
+    assert '"%s\\n"' % run.STARTED_TEXT in text, "the start-up no longer says: %s" % run.STARTED_TEXT
+    pieces = ["port windows: crash: exception ", " at ", " (image base ", "; writing ", "; reading ", "; stack: ",
+              "port windows: still running after "]
+    for piece in pieces:
+        assert '"%s"' % piece in text, "the start-up no longer writes %r" % piece
+    # a crash line put together from the start-up's own pieces
+    line = pieces[0] + "0xc0000005" + pieces[1] + "0x00b1e3d3" + pieces[2] + "0x00400000)" + pieces[4] + \
+        "0x00000000" + pieces[5] + "0x00b1e638 0x006f0001"
+    m = run.CRASH_RE.search(line)
+    assert m and m.group(1) == "c0000005" and m.group(2) == "00b1e3d3" and m.group(4) == "reading" and \
+        m.group(6).split() == ["0x00b1e638", "0x006f0001"], "the crash line's pattern does not read %r" % line
+    assert run.TIME_RE.search(pieces[6] + "420 s; the program ends itself").group(1) == "420"
+    # each ends the program with its own status: the last call of its function
+    def ends_with_status(body, status):
+        # the status written as its number or as a name the start-up defines to it
+        names = [str(status)] + re.findall(r"^#define (\w+) %d\b" % status, text, re.M)
+        return any(re.search(r"\b\w+\(%s\);\s*\}\s*$" % re.escape(name), body) for name in names)
+    def own_body(name, end):
+        # the function's own body, up to its closing brace at a line's
+        # start: a function the start-up adds after it, before the next
+        # section, is not part of it
+        body = text[text.index(name):text.index(end)]
+        return body[:body.index("\n}\n") + 2] if "\n}\n" in body else body
+    crash_body = own_body("port_crashed(", "/* ---- exit and on_exit")
+    assert ends_with_status(crash_body, run.CRASH_STATUS), "the crash report's exit status changed"
+    watchdog = own_body("port_watchdog(", "/* ---- the entry point")
+    assert ends_with_status(watchdog, run.TIME_STATUS), "the time limit's exit status changed"
+    assert "HALO2_PORT_WINDOWS_SECONDS" in text
+    return "the start-up's line before main, its crash line's pieces, the time limit's line and both statuses"
+
+
+@check
+def link_patterns():
+    """The crash and missing-function patterns are port/link.py's own, and
+    the options the harness passes are ones the link has."""
+    path = os.path.join(ROOT, "port", "link.py")
+    if not os.path.isfile(path):
+        raise Skip("port/link.py is not there")
+    with open(path) as f:
+        text = f.read()
+
+    def literal(name):
+        m = re.search(r"^%s = re\.compile\(((?:\s*r\"(?:[^\"\\]|\\.)*\"\s*)+)\)" % name, text, re.M)
+        assert m, "port/link.py has no %s" % name
+        return "".join(re.findall(r'r"((?:[^"\\]|\\.)*)"', m.group(1)))
+    assert literal("WINDOWS_CRASH_RE") == run.CRASH_RE.pattern, "the link reads another crash line"
+    assert literal("WINDOWS_MISSING_RE") == run.MISSING_RE.pattern, "the link reads another missing line"
+    for name, value in (("WINDOWS_TIME_STATUS", run.TIME_STATUS), ("WINDOWS_CRASH_STATUS", run.CRASH_STATUS),
+                        ("WINDOWS_BASE", run.IMAGE_BASE)):
+        m = re.search(r"^%s = (\w+)" % name, text, re.M)
+        assert m and int(m.group(1), 0) == value, "port/link.py's %s is not %s" % (name, value)
+    for option in ("--windows", "--stand-in", "--define", "--port-opt", "--reuse", "--tag", "--jobs", "--compiler"):
+        assert '"%s"' % option in text, "port/link.py has no %s" % option
+    for library in run.LIBRARIES:
+        assert "image-%s.exe" in text or library in text
+    return "2 patterns, 3 numbers and 8 options"
+
+
+@check
+def dry_run():
+    """The commands and the environment of a run, with nothing built or
+    started: no display, the harness's own prefix, the data only when
+    asked, host paths spelled for Wine's Z: drive."""
+    stage = Stage()
+    try:
+        status, out, err = capture(stage.argv("--dry-run", "--script", "title", "--stand-in", "g_484b38",
+                                              "--define", "A=1", "--every", "5", "--name", "dry", "--data",
+                                              stage.data, "--env", "HALO2_PORT_LANGUAGE=1", "--script-delay", "0"),
+                                   stage.env())
+        assert status == 0, err
+        lines = dict(l.split(": ", 1) for l in out.splitlines() if ": " in l)
+        assert "--windows" in lines["build (no image yet)"] and "--stand-in g_484b38" in lines["build (no image yet)"] \
+            and "--define A=1" in lines["build (no image yet)"] and "--port-opt 3" in lines["build (no image yet)"], out
+        assert "--run" not in lines["build (no image yet)"] and "--windows-run" not in lines["build (no image yet)"]
+        assert lines["run"].endswith("image-msvcrt.exe"), lines["run"]
+        env = dict(e.split("=", 1) for e in lines["run environment"].split(", "))
+        assert env["HALO2_PORT_DRIVE_D"] == "(the data folder)"
+        assert env["HALO2_PORT_GAMEPAD_SCRIPT"] == "port/play/scripts/title.txt", env
+        assert env["HALO2_PORT_WINDOWS_SECONDS"] == "2" and env["HALO2_PORT_GRAPHICS"] == "vulkan"
+        assert env["HALO2_PORT_LANGUAGE"] == "1" and env["WINEDEBUG"] == "-all"
+        assert "HALO2_PORT_WINDOW" not in env and "HALO2_PORT_SOUND_OUTPUT" not in env, \
+            "a window or sound setting of the caller's reached the run"
+        assert lines["no display"] == "yes" and lines["script delay"] == "0 s", lines
+        assert not os.path.exists(stage.out) and not os.path.exists(stage.calls), "the dry run made something"
+        # the delay left to the harness: nothing measured in this scratch
+        # folder yet, so the fallback; the run would read a copy
+        status, out, err = capture(stage.argv("--dry-run", "--script", "title", "--name", "dry", "--data",
+                                              stage.data), stage.env())
+        assert status == 0, err
+        lines = dict(l.split(": ", 1) for l in out.splitlines() if ": " in l)
+        play = run.load_play()
+        first = run.first_press(play.read_script(play.find_script("title"))[0])
+        want = run.auto_delay(first, [])[0]
+        assert want > 0 and lines["script delay"].startswith("%g s (auto: no title time measured here yet" % want), lines
+        assert "gamepad-script.txt" in lines["run environment"], lines
+        assert not os.path.exists(stage.out), "the dry run made something"
+        # no data unless asked; both libraries; software graphics
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--library", "both", "--graphics",
+                                              "software"), stage.env())
+        assert status == 0, err
+        runs = [l for l in out.splitlines() if l.startswith("run: ")]
+        assert len(runs) == 2 and runs[0].endswith("image-msvcrt.exe") and runs[1].endswith("image-ucrtbase.exe")
+        assert "HALO2_PORT_DRIVE_D" not in out and "HALO2_PORT_GRAPHICS" not in out
+        # the Z: spelling of a host path
+        assert run.wine_path("/a/b") == "Z:/a/b"
+    finally:
+        stage.close()
+    return "3 dry runs"
+
+
+@check
+def prefix_rules():
+    """The harness's Wine prefix is outside the checkout (a prefix links a
+    drive to the whole disk) and is its own: a folder inside the checkout,
+    Wine's default prefix, the home folder and a folder with things in it
+    that the harness did not mark are refused before anything runs. Only
+    a marked prefix is deleted, and never while a Wine server runs in it."""
+    stage = Stage()
+    try:
+        foreign = os.path.join(stage.prefix_home, "someone-elses")
+        os.makedirs(os.path.join(foreign, "drive_c"))
+        open(os.path.join(foreign, "system.reg"), "w").close()
+        inside = (os.path.join(ROOT, "build", "winplay", "prefix"), os.path.join(ROOT, "port", "prefix"), ROOT)
+        others = (os.path.expanduser("~/.wine"), os.path.expanduser("~"), foreign)
+        for bad in inside + others:
+            assert run.prefix_problem(bad), bad
+            argv = stage.argv("--no-data")
+            argv[argv.index("--prefix") + 1] = bad
+            status, out, err = capture(argv, stage.env())
+            assert status != 0 and "Wine prefix" in err, (bad, err)
+            assert ("outside the checkout" in err) == (bad in inside), (bad, err)
+        assert not os.path.exists(stage.calls) and not os.path.exists(stage.seen), "something ran"
+        assert os.listdir(foreign) == ["drive_c", "system.reg"] or sorted(os.listdir(foreign)) == \
+            ["drive_c", "system.reg"], "a refused folder was written to"
+        # a work tree's main checkout counts as the checkout too
+        tree = os.path.join(stage.dir, "tree")
+        os.makedirs(tree)
+        with open(os.path.join(tree, ".git"), "w") as f:
+            f.write("gitdir: %s\n" % os.path.join(stage.dir, "main", ".git", "worktrees", "tree"))
+        assert run.checkout_folders(tree) == [os.path.realpath(tree), os.path.realpath(os.path.join(stage.dir, "main"))]
+        assert run.prefix_problem(os.path.join(stage.dir, "main", "build", "prefix"), tree)
+        # the harness's own: a folder not there yet, an empty one, a marked one
+        assert run.prefix_problem(stage.prefix) is None
+        os.makedirs(stage.prefix)
+        assert run.prefix_problem(stage.prefix) is None
+        run.mark_prefix(stage.prefix)
+        os.makedirs(os.path.join(stage.prefix, "drive_c"))
+        assert run.prefix_problem(stage.prefix) is None
+        # the default: the setting's folder, or one in the user's cache folder; never in the checkout
+        saved = dict((k, os.environ.get(k)) for k in (run.PREFIX_SETTING, "XDG_CACHE_HOME"))
+        try:
+            os.environ.pop(run.PREFIX_SETTING, None)
+            os.environ["XDG_CACHE_HOME"] = os.path.join(stage.prefix_home, "cache")
+            assert run.default_prefix() == os.path.join(stage.prefix_home, "cache", "halo2-port-winplay", "prefix")
+            os.environ.pop("XDG_CACHE_HOME")
+            assert run.default_prefix().startswith(os.path.expanduser("~") + os.sep)
+            assert not (os.path.realpath(run.default_prefix()) + os.sep).startswith(os.path.realpath(ROOT) + os.sep)
+            os.environ[run.PREFIX_SETTING] = stage.prefix
+            assert run.default_prefix() == stage.prefix
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        env = run.wine_environment(stage.prefix)
+        assert env["WINEPREFIX"] == stage.prefix
+        assert "DISPLAY" not in env and "WAYLAND_DISPLAY" not in env
+        assert "winemenubuilder.exe=d" in env["WINEDLLOVERRIDES"]
+        # deleting: not a foreign folder, not while a server runs, then the marked one
+        done, why = run.delete_prefix(foreign)
+        assert not done and os.path.isdir(os.path.join(foreign, "drive_c")), why
+        status, out, err = capture(["--prefix", foreign, "--delete-prefix"], stage.env())
+        assert status != 0 and "the prefix is kept" in err and os.path.isdir(os.path.join(foreign, "drive_c")), err
+        folder = run.server_folder(stage.prefix)
+        assert folder and os.path.basename(folder).startswith("server-") and not run.server_running(stage.prefix)
+        real_running = run.server_running
+        try:
+            run.server_running = lambda prefix: True
+            done, why = run.delete_prefix(stage.prefix, wait=0)
+            assert not done and "server" in why and os.path.isdir(stage.prefix), why
+        finally:
+            run.server_running = real_running
+        status, out, err = capture(["--prefix", stage.prefix, "--delete-prefix"], stage.env())
+        assert status == 0 and "is deleted" in out and not os.path.exists(stage.prefix), out + err
+        status, out, err = capture(["--prefix", stage.prefix, "--delete-prefix"], stage.env())
+        assert status == 0 and "no Wine prefix to delete" in out, out + err
+        assert not os.path.exists(stage.seen), "Wine was started"
+    finally:
+        stage.close()
+    return "6 prefixes refused, 1 deleted"
+
+
+@check
+def whole_run_to_the_limit():
+    """A whole run against the stand-ins: the image built once and used
+    again, the prefix made in the scratch folder, no display, the frames
+    kept, the gamepad's steps with their screens, the report and what is
+    deleted."""
+    stage = Stage()
+    try:
+        play = run.load_play()
+        script = play.find_script("title")
+        steps, problems = play.read_script(script)
+        assert steps and not problems
+        argv = stage.argv("--script", "title", "--data", stage.data, "--every", "0.5", "--frames", "5", "--png",
+                          "--stand-in", "g_484b38", "--name", "one", "--script-delay", "0")
+        status, out, err = capture(argv, stage.env(pad_line=steps[0]["line"]))
+        assert status == 0, err + out
+        report = stage.report("one")
+        text = stage.text("one")
+        with open(stage.calls) as f:
+            calls = f.read().splitlines()
+        assert len(calls) == 1 and "--windows" in calls[0] and "--stand-in g_484b38" in calls[0], calls
+        seen = stage.seen_runs()
+        assert [s["argv"][0] for s in seen] == ["cmd", os.path.join(stage.port_out, "winplay", "windows",
+                                                                    "image-msvcrt.exe")], seen
+        for s in seen:
+            assert "DISPLAY" not in s["env"] and "WAYLAND_DISPLAY" not in s["env"], "Wine was given a display"
+            assert s["env"]["WINEPREFIX"] == stage.prefix
+            assert "HALO2_PORT_WINDOW" not in s["env"] and "HALO2_PORT_SOUND_OUTPUT" not in s["env"]
+        env = seen[1]["env"]
+        assert env["HALO2_PORT_ROOT"] == "Z:" + os.path.join(stage.out, "one", "root")
+        assert env["HALO2_PORT_DRIVE_D"] == "Z:" + stage.data and env["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + script
+        assert env["HALO2_PORT_FRAME_FILE"] == "Z:" + os.path.join(stage.out, "one", "live", "frame.bmp")
+        assert env["HALO2_PORT_WINDOWS_SECONDS"] == "2" and env["WINEDEBUG"] == "-all"
+        # what it reached and where it stopped
+        stop = report["summary"]["stop"]
+        assert stop["kind"] == "time limit" and stop["status"] == 5 and stop["started"], stop
+        assert report["summary"]["reached"]["frames"] == 9, report["summary"]["reached"]
+        assert "still going at the time limit of 2 s" in text
+        numbers = [f["number"] for f in report["frames"]]
+        assert 5 in numbers and numbers == sorted(numbers) and len(numbers) >= 2, numbers
+        five = next(f for f in report["frames"] if f["number"] == 5)
+        # each kept frame against the one before: the stand-in's pictures are one colour each
+        assert report["frames"][0]["changed"] is None, report["frames"][0]
+        for before, f in zip(report["frames"], report["frames"][1:]):
+            assert f["changed"] == (0 if f["crc"] == before["crc"] else 32), (before, f)
+        assert "pixels that differ from the kept frame before" in stage.text("one")
+        row, other = bytes([1, 2, 3, 255] * 4), bytes([1, 2, 3, 0, 9, 2, 3, 255, 1, 2, 3, 255, 1, 2, 4, 255])
+        assert run.pixels_changed([row, row], [row, row]) == 0
+        assert run.pixels_changed([row, row], [row, other]) == 2, "the fourth byte counted, or a pixel missed"
+        assert run.pixels_changed([row], [row, row]) is None and run.pixels_changed([row], [row[:8]]) is None
+        # colour values far apart: 16 levels or more always, 8 or fewer never, the fourth byte never
+        def one(blue, green, red, fourth=255):
+            return bytes([blue, green, red, fourth])
+        near, far = [one(10, 10, 10) + one(100, 100, 100)], [one(18, 2, 10, 0) + one(116, 84, 100)]
+        assert run.values_far(near, near) == 0 and run.values_far(near, far) == 2, run.values_far(near, far)
+        assert run.pixels_changed(near, far) == 2
+        assert run.values_far([one(0, 0, 0)], [one(255, 255, 255, 0)]) == 3
+        assert run.values_far([one(40, 40, 40)], [one(47, 33, 44)]) == 0
+        assert run.values_far([row], [row, row]) is None
+        for before, f in zip(report["frames"], report["frames"][1:]):
+            assert f["far"] == (0 if f["crc"] == before["crc"] else 32), (before, f)
+        assert report["frames"][0]["far"] is None
+        assert five["size"] == "8 x 4" and five["lit"] == 32 and five["colours"] == 1 and "frame 5 asked" in five["why"]
+        assert os.path.exists(os.path.join(ROOT, five["file"])) and os.path.exists(
+            os.path.join(ROOT, five["file"][:-4] + ".png"))
+        pad = [p for p in report["summary"]["gamepad"] if "line" in p]
+        assert len(pad) == 2 and pad[0]["note"] == steps[0]["note"] and pad[0]["what"] == "start-button down", pad
+        assert pad[0]["run second"] <= pad[1]["run second"]
+        assert any("stand-in: g_example" in s["text"] for s in report["summary"]["said"])
+        # the drives' counts, then the scratch folders gone
+        drives = dict((d["drive"], d) for d in report["summary"]["drives"])
+        assert drives["z"]["files"] == 1 and drives["z"]["bytes"] == 4096 and drives["n"]["bytes"] == 100, drives
+        for sub in ("root", "live", "work"):
+            assert not os.path.exists(os.path.join(stage.out, "one", sub)), "%s was left" % sub
+        assert report["summary"]["data"] == {"files": 1, "unchanged": True}
+        assert "the data folder: 1 files, not changed by the run" in text
+        # no map file's name, and no path of this checkout, in the report
+        whole = text + json.dumps(report)
+        assert "example_level" not in whole, "a map file's name is in the report"
+        assert "[map A]" in whole and "cache000.map" in whole
+        assert ROOT not in text, "a local path is in the report"
+        # a second run uses the image again; another setting builds anew
+        status, out, err = capture(stage.argv("--no-data", "--stand-in", "g_484b38", "--name", "two"), stage.env())
+        assert status == 0, err
+        with open(stage.calls) as f:
+            assert len(f.read().splitlines()) == 1, "the image was built again"
+        assert "built before with these settings" in stage.text("two")
+        assert stage.report("two")["summary"].get("data") is None and not stage.report("two")["frames"]
+        status, out, err = capture(stage.argv("--no-data", "--name", "three"), stage.env())
+        assert status == 0, err
+        with open(stage.calls) as f:
+            assert len(f.read().splitlines()) == 2, "other settings did not build anew"
+        # --clean deletes the kept frames and keeps the reports and the prefix
+        status, out, err = capture(["--out", stage.out, "--clean"], stage.env())
+        assert status == 0 and not os.path.exists(os.path.join(stage.out, "one", "frames")), out + err
+        assert os.path.exists(os.path.join(stage.out, "one", "report.txt"))
+        assert os.path.isdir(os.path.join(stage.prefix, "drive_c"))
+        assert os.path.isfile(os.path.join(stage.prefix, run.PREFIX_MARK)), "the new prefix has no mark"
+    finally:
+        stage.close()
+    return "3 runs, 1 clean"
+
+
+@check
+def script_delay():
+    """--script-delay: the run reads a copy of lane 3's script with every
+    step later, each line under its own number with its comment, and the
+    report's notes still fit; port/play's file is not touched."""
+    stage = Stage()
+    try:
+        play = run.load_play()
+        script = play.find_script("campaign")
+        with open(script) as f:
+            before = f.read()
+        steps, _ = play.read_script(script)
+        status, out, err = capture(stage.argv("--no-data", "--script", "campaign", "--script-delay", "12.5",
+                                              "--name", "late"), stage.env(pad_line=steps[1]["line"]))
+        assert status == 0, err + out
+        copy = os.path.join(stage.out, "late", "gamepad-script.txt")
+        assert stage.seen_runs()[-1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
+        later, problems = play.read_script(copy)
+        assert not problems and len(later) == len(steps), problems
+        for a, b in zip(steps, later):
+            assert b["line"] == a["line"] and b["note"] == a["note"] and b["action"] == a["action"] and \
+                b["words"] == a["words"] and abs(b["time"] - a["time"] - 12.5) < 1e-6, (a, b)
+        with open(script) as f:
+            assert f.read() == before, "port/play's script was changed"
+        report = stage.report("late")
+        assert report["settings"]["script_delay"] == 12.5 and "every step 12.5 s later" in stage.text("late")
+        pad = [p for p in report["summary"]["gamepad"] if "line" in p]
+        assert pad and pad[0]["note"] == steps[1]["note"], pad
+        # a script with times counted from the step before: only the first moves
+        d = scratch()
+        try:
+            with open(os.path.join(d, "s.txt"), "w") as f:
+                f.write("# a test script\n2 press start-button 1 # first\n+3 press a-button 1 # second\n")
+            run.delayed_script(os.path.join(d, "s.txt"), 5, os.path.join(d, "t.txt"))
+            got, problems = play.read_script(os.path.join(d, "t.txt"))
+            assert not problems and [g["time"] for g in got] == [7.0, 10.0] and got[1]["note"] == "second", got
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        status, out, err = capture(stage.argv("--no-data", "--script", "title", "--script-delay", "-1"), stage.env())
+        assert status != 0 and "--script-delay" in err
+        # --script-hold: every press held that long or longer, the times as
+        # they were; a press with no hold of its own gets one, a longer
+        # hold stays, other steps are left alone
+        d = scratch()
+        try:
+            with open(os.path.join(d, "s.txt"), "w") as f:
+                f.write("1 press start-button 3 # a\n5 press a-button # b\n9 press a-button 12 # c\n"
+                        "30 down x-button # d\n31 up x-button\n")
+            run.delayed_script(os.path.join(d, "s.txt"), 0, os.path.join(d, "t.txt"), 8)
+            got, problems = play.read_script(os.path.join(d, "t.txt"))
+            assert not problems and [g["time"] for g in got] == [1.0, 5.0, 9.0, 30.0, 31.0], got
+            assert [g["words"] for g in got[:3]] == [["start-button", "8"], ["a-button", "8"], ["a-button", "12"]], got
+            assert got[3]["words"] == ["x-button"] and [g["note"] for g in got[:4]] == ["a", "b", "c", "d"], got
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        status, out, err = capture(stage.argv("--no-data", "--script", "campaign", "--script-delay", "0",
+                                              "--script-hold", "7.5", "--name", "held"),
+                                   stage.env(pad_line=steps[0]["line"]))
+        assert status == 0, err + out
+        copy = os.path.join(stage.out, "held", "gamepad-script.txt")
+        assert stage.seen_runs()[-1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
+        held, problems = play.read_script(copy)
+        assert not problems and [h["time"] for h in held] == [s["time"] for s in steps]
+        assert all(h["words"][1] == ("7.5" if len(s["words"]) < 2 or float(s["words"][1]) < 7.5 else s["words"][1])
+                   for h, s in zip(held, steps) if h["action"] == "press"), held
+        assert stage.report("held")["settings"]["script_hold"] == 7.5
+        assert "every press held 7.5 s or longer" in stage.text("held")
+        with open(script) as f:
+            assert f.read() == before, "port/play's script was changed"
+    finally:
+        stage.close()
+    return "%d steps, each 12.5 s later; presses held 8 and 7.5 s or longer" % len(steps)
+
+
+@check
+def second_script():
+    """--then: a second script's steps follow the first's in the run's
+    copy, from --then-at or a gap after the first script's last step, and
+    with --then-repeat round after round to the time limit; the first
+    script's lines keep their numbers; the report lists the first round
+    and counts the later ones, and the second script's presses are not
+    counted among the menus' presses. The harness's own scripts read
+    clean and press no button."""
+    stage = Stage()
+    try:
+        play = run.load_play()
+        campaign = play.find_script("campaign")
+        steps, _ = play.read_script(campaign)
+        with open(campaign) as f:
+            first_lines = sum(1 for _ in f)
+        d = stage.dir
+        second = os.path.join(d, "second.txt")
+        with open(second, "w") as f:
+            f.write("# a test's second script\n0 stick left 0 1 # forward\n+1 press a-button 0.5 # a tap\n"
+                    "\n3 release # the round's end\n")
+        tsteps, problems = play.read_script(second)
+        assert not problems and run.script_end(tsteps) == 3.0, (problems, run.script_end(tsteps))
+        assert run.script_end(steps, 8) == max(s["time"] for s in steps) + 8
+        assert run.script_end([]) == 0.0
+        # the copy: the first script's lines as they were, then the rounds
+        then = {"path": second, "at": 100.0, "length": 3.0, "rounds": 3}
+        out = os.path.join(d, "copy.txt")
+        run.delayed_script(campaign, 5, out, 0, then)
+        got, problems = play.read_script(out)
+        assert not problems and then["first_line"] == first_lines + 1, (problems, then)
+        head = [g for g in got if g["line"] <= first_lines]
+        assert [(g["line"], g["time"] - 5, g["note"]) for g in head] == [(x["line"], x["time"], x["note"])
+                                                                         for x in steps], head
+        tail = [g for g in got if g["line"] > first_lines]
+        assert [g["time"] for g in tail] == [105.0, 106.0, 108.0, 108.0, 109.0, 111.0, 111.0, 112.0, 114.0], tail
+        assert [g["note"] for g in tail[:3]] == ["forward", "a tap", "the round's end"], tail[:3]
+        assert tail[1]["words"] == ["a-button", "0.5"], "a second script's press was held longer"
+        with open(out) as f:
+            assert f.read().count("a test's second script") == 1, "a comment line repeated in every round"
+        # by name: the harness's own scripts; a name that is none; options without --then
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--script", "campaign", "--script-delay", "0",
+                                            "--then", "walk", "--then-repeat", "--seconds", "400"), stage.env())
+        walk, problems = play.read_script(os.path.join(HERE, "scripts", "walk.txt"))
+        assert status == 0 and "second script: port/winplay/scripts/walk.txt (%d steps) from script second %g, " \
+            "repeated every %g s" % (len(walk), run.script_end(steps) + run.THEN_GAP, run.script_end(walk)) in o, o + err
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--then", "no-such-script"), stage.env())
+        assert status != 0 and "no second script" in err and "walk" in err, err
+        for bad in (["--then-repeat"], ["--then-at", "5"]):
+            status, o, err = capture(stage.argv("--dry-run", "--no-data", *bad), stage.env())
+            assert status != 0 and "need --then" in err, err
+        broken = os.path.join(d, "broken.txt")
+        with open(broken, "w") as f:
+            f.write("1 press no-such-button\n")
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--then", broken), stage.env())
+        assert status != 0 and "broken.txt: line 1" in err, err
+        assert not os.path.exists(stage.seen), "something ran"
+        # a whole run: the stand-in notes every step of the copy it was given
+        status, o, err = capture(stage.argv("--no-data", "--script", "campaign", "--script-delay", "0", "--then",
+                                            second, "--then-at", "300", "--then-repeat", "--seconds", "310",
+                                            "--name", "then"), dict(stage.env("steps"), HALO2_PORT_WINDOWS_SECONDS="1"))
+        assert status == 0, err + o
+        report, text = stage.report("then"), stage.text("then")
+        t = report["settings"]["then"]
+        assert t["at"] == 300 and t["length"] == 3 and t["rounds"] == 4 and t["first_line"] == first_lines + 1 \
+            and t["steps"] == 3 and t["path"].endswith("second.txt") and t["later_line"] == first_lines + 7, t
+        copy = os.path.join(stage.out, "then", "gamepad-script.txt")
+        assert stage.seen_runs()[-1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
+        pad = [p for p in report["summary"]["gamepad"] if "line" in p]
+        mine = [p for p in pad if p["line"] > first_lines]
+        assert len(mine) == 4 * 4 and [p["note"] for p in mine[:4]] == ["forward", "a tap", "a tap",
+                                                                        "the round's end"], mine[:4]
+        assert [p["note"] for p in pad if p["line"] <= first_lines][0] == steps[0]["note"]
+        assert "then %s (3 steps) from script second 300, repeated every 3 s, 4 rounds" % t["path"] in text, text
+        assert "and 12 steps of the second script's later rounds" in text, text
+        assert text.count("the round's end") == 1, "the later rounds' steps are listed"
+        # the menus' presses are the first script's alone
+        assert all(p["line"] <= first_lines for p in report["summary"].get("presses", [])), report["summary"]["presses"]
+        # a second script with no first one
+        status, o, err = capture(stage.argv("--no-data", "--then", second, "--name", "alone"), stage.env("steps"))
+        assert status == 0, err + o
+        t = stage.report("alone")["settings"]["then"]
+        assert t["at"] == 0 and t["rounds"] == 1 and t["first_line"] == 1, t
+        got, problems = play.read_script(os.path.join(stage.out, "alone", "gamepad-script.txt"))
+        assert not problems and [g["time"] for g in got] == [0.0, 1.0, 3.0], got
+        # the harness's own scripts: readable, a header, sticks and releases only, no map named
+        names = sorted(n for n in os.listdir(os.path.join(HERE, "scripts")) if n.endswith(".txt"))
+        assert "walk.txt" in names
+        for n in names:
+            path = os.path.join(HERE, "scripts", n)
+            own, problems = play.read_script(path)
+            assert own and not problems, (n, problems)
+            assert all(x["action"] in ("stick", "release") for x in own), "%s presses a button" % n
+            with open(path) as f:
+                body = f.read()
+            assert body.startswith("# port/winplay/scripts/%s:" % n) and ".map" not in body, n
+            assert run.script_end(own) >= 1, "%s is too short a round to repeat" % n
+    finally:
+        stage.close()
+    return "3 rounds in a copy, 2 runs, %d of the harness's scripts" % len(names)
+
+
+@check
+def left_out_images():
+    """A port file that does not compile for Windows: a link that refuses
+    the image without --allow-left-out stops the harness with the link's
+    own line and the flag named, before Wine runs; with the flag the link
+    is asked for the image, the build's note keeps it (an image built
+    without it is built anew), and the report calls the image a scratch
+    one and names the file, not a file left out by rule; an older link
+    that knows no such flag is not given it; an image with no list says
+    nothing of it."""
+    stage = Stage()
+    try:
+        env = dict(stage.env(), FAKE_LEFT_OUT="port/library/example.c")
+        status, o, err = capture(stage.argv("--no-data", "--name", "refused"), env)
+        assert status != 0 and "the link made no msvcrt image (exit 3" in err and \
+            "windows link: failed, not linked: 1 port file" in err and "with --allow-left-out the harness" in err, err
+        assert not os.path.exists(stage.seen), "Wine ran without an image"
+        status, o, err = capture(stage.argv("--no-data", "--allow-left-out", "--name", "allowed"), env)
+        assert status == 0, err + o
+        with open(stage.calls) as f:
+            calls = f.read().splitlines()
+        assert "--allow-left-out" not in calls[0].split() and "--allow-left-out" in calls[1].split(), calls
+        report, text = stage.report("allowed"), stage.text("allowed")
+        assert report["settings"]["left_out"] == [{"file": "port/library/example.c", "why": "left out: does not "
+                                                   "compile: use of undeclared identifier 'X'"}], report["settings"]
+        assert "a scratch image: port files left out of it or built from a scratch form: port/library/example.c" \
+            in text and "gamepad_evdev" not in text, text
+        note = os.path.join(stage.port_out, "winplay", "windows", "winplay-build.json")
+        with open(note) as f:
+            assert json.load(f).get("allow_left_out") is True
+        status, o, err = capture(stage.argv("--no-data", "--name", "plain"), stage.env())
+        assert status == 0, err + o
+        with open(stage.calls) as f:
+            assert len(f.read().splitlines()) == 3, "an image built with --allow-left-out was used without it"
+        report, text = stage.report("plain"), stage.text("plain")
+        assert report["settings"]["left_out"] == [] and "a scratch image" not in text, text
+        # an older link: no such flag in its text, the file left out by itself
+        old_link = os.path.join(stage.dir, "old_link.py")
+        with open(stage.link) as f:
+            body = f.read().replace('if left and "--allow-left-out" not in args:', "if False:").replace(
+                "--allow-left-out", "the flag")
+        assert "--allow-left-out" not in body
+        with open(old_link, "w") as f:
+            f.write(body)
+        os.chmod(old_link, 0o755)
+        status, o, err = capture(stage.argv("--no-data", "--allow-left-out", "--link", old_link, "--tag", "old",
+                                            "--name", "older"), env)
+        assert status == 0, err + o
+        with open(stage.calls) as f:
+            last = f.read().splitlines()[-1].split()
+        assert "--allow-left-out" not in last and "old" in last, last
+        assert stage.report("older")["settings"]["left_out"][0]["file"] == "port/library/example.c"
+        # a scratch form built in a file's place counts too; a list's absence says nothing
+        d = os.path.join(stage.dir, "img")
+        os.makedirs(d)
+        with open(os.path.join(d, run.PORT_FILES_NAME), "w") as f:
+            f.write("file\tWindows build\tnote\nport/library/a.c\tbuilt\tfrom x.c in its place "
+                    "(--windows-source); C\nport/library/b.c\tnone\tneeds <x.h>\n")
+        got = run.image_left_out(os.path.join(d, "image-msvcrt.exe"))
+        assert got == [("port/library/a.c", "built from a scratch form: from x.c in its place (--windows-source)"),
+                       ("port/library/b.c", "left out: needs <x.h>")], got
+        assert run.image_left_out(os.path.join(stage.dir, "nowhere", "image-msvcrt.exe")) == []
+    finally:
+        stage.close()
+    return "a refusal, 3 links, 1 older link"
+
+
+@check
+def watch_pieces():
+    """--watch's parts: its specs (the camera's name for two, the sound
+    work count's for one, the first player's unit for one, a bad kind or
+    form refused), a unit's centre read through the object headers from
+    its handle (none for no unit or an object not there), a global's address in the map by its C++ or C name
+    and never a longer name's, a program's header read from its file, the
+    second script's steps found in a run's script copy (numbered in each
+    round, steps at the same second with no span but the last), and what
+    a run's values did in each step's span: a point's path inside it, a
+    direction's turn, the idle reads apart and a jump left out."""
+    got, bad = run.watch_specs(["camera", "g_x->0x44+8:u16", "g_x:f64", "g x"])
+    assert [g[0] for g in got] == ["g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3",
+                                   "g_x->0x44+8:u16"] and bad == ["g_x:f64", "g x"], (got, bad)
+    assert got[2][2] == [(True, 0x44), (False, 8)] and got[2][3] == "u16", got[2]
+    rows = [(0x401000, "?g_xy@@3HA"), (0x402000, "?g_x@@3Us_x@@A"), (0x403000, "_g_c"), (0x404000, "?g_x2@@3HA")]
+    assert run.symbol_address(rows, "g_x") == 0x402000 and run.symbol_address(rows, "g_c") == 0x403000
+    assert run.symbol_address(rows, "g_y") is None
+    # the first player's unit (round 338): its handle in the players' data,
+    # its centre through the object headers, at the image's base
+    got, bad = run.watch_specs(["player"])
+    assert [g[0] for g in got] == ["g_4e8c24->0x44->0x2c:unit"] and not bad, got
+    w = run.Watcher.__new__(run.Watcher)
+    mem = ScriptMemory()
+    w.mem, w.base = mem, 0x10000000
+    d = w.base - run.IMAGE_BASE
+    w.addresses = {"g_4e8c24": 0x410000, run.UNIT_HEADERS: 0x410010}
+    mem.word(0x410000 + d, 0x600000)            # the players' pool
+    mem.word(0x600000 + 0x44, 0x610000)         # its data: the first player
+    mem.word(0x410010 + d, 0x620000)            # the object headers' pool
+    mem.word(0x620000 + 0x44, 0x630000)
+    mem.put(0x640000 + 0x30, struct.pack("<3f", 1.5, -2.0, 3.25))
+    spec = got[0]
+    for handle, want in ((0x12ab00cd, None), (0x7fff00cd, [1.5, -2.0, 3.25]), (-1, None)):
+        mem.word(0x610000 + 0x2c, handle)
+        if want:
+            mem.word(0x630000 + 12 * 0xcd + 8, 0x640000)
+        assert w.value(spec) == want, (hex(handle & 0xffffffff), w.value(spec))
+    # lane 7's count of the game's sound work calls: a C name in the map
+    got, bad = run.watch_specs(["sound-work"])
+    assert [g[0] for g in got] == ["port_link_work_calls:u32"] and not bad, got
+    assert run.symbol_address([(0x405000, "_port_link_work_calls")], "port_link_work_calls") == 0x405000
+    d = scratch()
+    try:
+        exe = os.path.join(d, "a.exe")
+        head = bytearray(0x200)
+        head[0:2] = b"MZ"
+        struct.pack_into("<I", head, 0x3c, 0x80)
+        head[0x80:0x84] = b"PE\0\0"
+        head[0x84:0x86] = b"\x4c\x01"
+        with open(exe, "wb") as f:
+            f.write(bytes(head))
+        at, sig = run.image_header(exe)
+        assert at == 0x80 and sig[:6] == b"PE\0\0\x4c\x01" and len(sig) == 60, (at, sig)
+        with open(exe, "wb") as f:
+            f.write(b"not a program")
+        assert run.image_header(exe) == (None, None)
+        # the steps of a copy with a second script of two rounds
+        second = os.path.join(d, "second.txt")
+        with open(second, "w") as f:
+            f.write("# a comment\n0 stick left 0 1 # forward\n\n4 stick left 0 0\n4 stick right 0 1 # up\n"
+                    "8 release\n")
+        then = {"path": second, "at": 10.0, "length": 10.0, "rounds": 2}
+        copy = os.path.join(d, "copy.txt")
+        run.delayed_script(None, 0, copy, 0, then)
+        own = run.then_steps(copy)
+        assert sorted(own.values()) == [(r, k, t) for r in (1, 2) for k, t in
+                                        ((1, "stick left 0 1 # forward"), (2, "stick left 0 0"),
+                                         (3, "stick right 0 1 # up"), (4, "release"))], own
+        with open(copy) as f:
+            lines = f.read().splitlines()
+        for n, (r, k, t) in own.items():
+            assert lines[n - 1].split(None, 1)[1] == t, (n, lines[n - 1], t)
+        line_of = dict(((r, k), n) for n, (r, k, _) in own.items())
+        pad = []
+        for r in (1, 2):
+            base = 10.0 * r
+            pad += [{"run second": base, "line": line_of[(r, 1)], "what": "left stick 0.00 1.00"},
+                    {"run second": base + 4, "line": line_of[(r, 2)], "what": "left stick 0.00 0.00"},
+                    {"run second": base + 4, "line": line_of[(r, 3)], "what": "right stick 0.00 1.00"},
+                    {"run second": base + 8, "line": line_of[(r, 4)], "what": "release"}]
+        pad.insert(0, {"what": "a line of the runtime's own"})
+        spans = run.pad_spans(pad, copy)
+        assert [(a, b, o[:2]) for a, b, _, _, o in spans][:4] == [(10.0, 14.0, (1, 1)), (14.0, 14.0, (1, 2)),
+                                                                  (14.0, 18.0, (1, 3)), (18.0, 20.0, (1, 4))], spans
+        # the values: idle to 10 s, the point moves 0.5 a second while the
+        # left stick is forward (one jump of 50 in round 2), the direction
+        # turns up 5 degrees a second while the right stick is up
+        import math
+        samples, x, up = [], 1.0, 0.0
+        for t in range(0, 30):
+            sec = t + 0.5
+            if sec < 10:
+                samples.append((sec, [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 7]))
+                continue
+            phase = sec % 10
+            if phase < 4:
+                x += 0.5 + (50.0 if sec == 22.5 else 0.0)
+            elif phase < 8:
+                up += 5.0
+            r = math.radians(up)
+            samples.append((sec, [[x, 2.0, 3.0], [math.cos(r), 0.0, math.sin(r)], 7]))
+        w = run.watch_summary(["p:f32x3", "d:f32x3", "n:u32"], samples, spans, 2, {"image base": "0x400000"})
+        p, dr, n = w["specs"]
+        assert p["kind"] == "point" and dr["kind"] == "direction" and "kind" not in n, w["specs"]
+        assert p["idle"] == 10 and p["read"] == 20 and n["read"] == 30 and n["distinct"] == 1, (p, n)
+        assert p["jumps"] == 1 and abs(p["path"] - 0.5 * 6) < 1e-6 and p["moving reads"] == 6, p
+        by = dict((e["step"], e) for e in w["second script steps"])
+        assert sorted(by) == [1, 3, 4], by
+        fwd, look = by[1]["per spec"], by[3]["per spec"]
+        assert fwd["p:f32x3"]["moved"] == 2 and fwd["p:f32x3"]["jumps"] == 1 and fwd["d:f32x3"]["turned"] == 0, fwd
+        assert look["p:f32x3"]["moved"] == 0 and look["d:f32x3"]["up"] == 2 and \
+            abs(look["d:f32x3"]["up-down change, median"] - 15.0) < 0.1, look
+        assert by[1]["line"] == "stick left 0 1 # forward", by[1]
+        text = "\n".join(run.watch_text(w))
+        assert "| 1 | `stick left 0 1 # forward` | 2 | moved in 2 of 2" in text and "1 jumps left out" in text, text
+        assert "(10 of them idle" in text, text
+        # watch.tsv read back as it was written
+        table = os.path.join(d, "watch.tsv")
+        run.write_watch_table(table, [("p:f32x3",), ("d:f32x3",), ("n:u32",)], samples[:12] + [(40.0, [None] * 3)])
+        specs, back = run.read_watch_table(table)
+        assert specs == ["p:f32x3", "d:f32x3", "n:u32"] and len(back) == 13 and back[-1] == (40.0, [None] * 3)
+        assert back[11][1][0] == [round(samples[11][1][0][0], 4), 2.0, 3.0] and back[11][1][2] == 7, back[11]
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return "4 specs, 3 steps with spans, 13 rows read back"
+
+
+class ScriptMemory:
+    """A made-up process memory for script_reader: bytes at addresses,
+    read through a file-like object as the watcher's /proc memory is
+    (seek, then read; short where nothing was put)."""
+
+    def __init__(self):
+        self.bytes, self.at, self.fail = {}, 0, False
+
+    def put(self, addr, data):
+        for i, b in enumerate(data):
+            self.bytes[addr + i] = b
+
+    def word(self, addr, value):
+        self.put(addr, struct.pack("<I", value & 0xffffffff))
+
+    def seek(self, addr):
+        if self.fail:
+            raise RuntimeError("a made-up fault")
+        self.at = addr
+
+    def read(self, n):
+        got = bytearray()
+        for i in range(n):
+            b = self.bytes.get(self.at + i)
+            if b is None:
+                break
+            got.append(b)
+        return bytes(got)
+
+
+SCRIPT_MAP = """ image
+
+ Start         Length     Name                   Class
+ 0001:00000000 00001000H .text                   CODE
+ 0003:00000000 00010000H .data                   DATA
+
+  Address         Publics by Value              Rva+Base               Lib:Object
+
+ 0001:00000100       ?function_test_inside@@YAXXZ 0000000000401100     a.obj
+ 0001:00000200       ?function_test_sleep@@YAXXZ 0000000000401200     a.obj
+ 0003:00000000       ?g_4f9384@@3PAUs_record_pool@@A 0000000000410000     a.obj
+ 0003:00000004       ?g_4f9394@@3PAUs_record_pool@@A 0000000000410004     a.obj
+ 0003:00000008       ?g_510c54@@3PAUs_game_time_globals@@A 0000000000410008     a.obj
+ 0003:00000010       ?g_4e0350@@3PAUs_scenario@@A 0000000000410010     a.obj
+ 0003:00000100       ?g_4744e0@@3PAPAUs_function@@A 0000000000410100     a.obj
+"""
+
+
+def script_world(link, mem, base, waiting=True, scenario=True):
+    """The script runtime of a made-up level at image base BASE (the
+    map's addresses moved there), laid out as include/hs_scheduler.h and
+    port/link.py's reader say: the game time, the threads' pool with one
+    thread (script 7, a script thread) whose innermost frame is a call of
+    function 34 (its evaluator function_test_inside) on a short 3 and
+    global 5 (WAITING), or of function 12 (function_test_sleep) on a long
+    60; the nodes' pool; the function table; the scenario's two scripts."""
+    d = base - 0x400000
+    g = dict((n, a + d) for n, a in (("g_4f9384", 0x410000), ("g_4f9394", 0x410004), ("g_510c54", 0x410008),
+                                     (link.SCENARIO_GLOBAL, 0x410010), ("g_4744e0", 0x410100)))
+    mem.word(g["g_510c54"], 0x500000)
+    mem.word(0x500000 + link.GAME_TIME_OFFSET, 900)
+    # the nodes: 0 the call (name node 1); 1 the name, its next the first
+    # argument; 2 and 3 the arguments; 4 to 7 the same for function 12
+    nodes = [(34, 0, -1, 1), (34, 0, 2, 0), (7, 1, 3, 3), (0, 5, -1, 5),
+             (12, 0, -1, 5), (12, 0, 6, 0), (8, 1, -1, 60), (0, 1, -1, 0)]
+    mem.word(g["g_4f9394"], 0x510000)
+    mem.word(0x510000 + link.POOL_SIZE, link.HS_NODE_SIZE)
+    mem.word(0x510000 + link.POOL_HIGH_WATER, len(nodes))
+    mem.word(0x510000 + link.POOL_DATA, 0x520000)
+    for i, (fi, flags, nxt, value) in enumerate(nodes):
+        mem.put(0x520000 + i * link.HS_NODE_SIZE, struct.pack("<hhhBBiii", i, fi, 0, flags, 0, nxt, 0, value))
+    # the threads: one, its bottom frame at the stack's start
+    mem.word(g["g_4f9384"], 0x530000)
+    mem.word(0x530000 + link.POOL_SIZE, link.HS_THREAD_SIZE)
+    mem.word(0x530000 + link.POOL_HIGH_WATER, 1)
+    mem.word(0x530000 + link.POOL_DATA, 0x540000)
+    frame = 0x540000 + link.HS_THREAD_STACK
+    thread = bytearray(link.HS_THREAD_SIZE)
+    struct.pack_into("<hBBiiiI", thread, 0, 0x1234, 0, 0, 7, 0 if waiting else 960, 0, frame)
+    struct.pack_into("<Ii", thread, link.HS_THREAD_STACK, 0, 0 if waiting else 4)
+    mem.put(0x540000, bytes(thread))
+    # the function table: the global itself, each entry's evaluator at +4
+    for fi, entry, evaluator in ((34, 0x550000, 0x401100 + d), (12, 0x550010, 0x401200 + d)):
+        mem.word(g["g_4744e0"] + 4 * fi, entry)
+        mem.word(entry + 4, evaluator)
+    if scenario:
+        mem.word(g[link.SCENARIO_GLOBAL], 0x560000)
+        mem.word(0x560000 + link.HS_SCENARIO_SCRIPT_COUNT, 2)
+        mem.word(0x560000 + link.HS_SCENARIO_SCRIPTS, 0x570000)
+        for i, root in enumerate((0, 4)):
+            mem.put(0x570000 + i * link.HS_SCRIPT_SIZE, bytes(link.HS_SCRIPT_TYPE) + struct.pack("<hhi", 1, 0, root))
+    else:
+        mem.word(g[link.SCENARIO_GLOBAL], 0)
+
+
+@check
+def script_reader():
+    """--scripts' reader (port/link.py's WindowsSampler through the
+    watcher's open memory; skipped when link.py lacks it): the script
+    runtime's globals found in a made-up image map and moved to where the
+    image is; a waiting thread's script, sleep and innermost expression
+    read, by its evaluator's name and function index with its arguments;
+    the reads paced by --scripts' seconds; a thread's change (a sleep on
+    another call) and its span; scripts-live.tsv's rows as the run goes
+    (an earlier attempt's dropped); scripts.tsv and samples.tsv written, with
+    script-bodies.txt (--script-bodies: both of the scenario's scripts,
+    once); the report's lines, with the game time's steps back (a level's
+    start, a scene's end or a revert); a map without the globals refused
+    in words;
+    the reader's own faults counted and its reading stopped, the run going
+    on; and the option's refusals."""
+    link = run.load_link()
+    if link is None:
+        raise Skip("port/link.py is not there, or lacks the Windows run's script reader")
+    d = scratch()
+    try:
+        map_file = os.path.join(d, "image.map")
+        with open(map_file, "w") as f:
+            f.write(SCRIPT_MAP)
+        base = 0x10000000
+        mem = ScriptMemory()
+        script_world(link, mem, base)
+        live = os.path.join(d, "scripts-live.tsv")
+        with open(live, "w") as f:
+            f.write("an earlier attempt's rows\n")
+        reader = run.ScriptReader(link, map_file, 2.0, True, live)
+        assert not os.path.exists(live), "an earlier attempt's live rows kept"
+        assert reader.problem is None and sorted(reader.sampler.script_addrs) == sorted(
+            list(link.SCRIPT_GLOBALS) + [link.SCENARIO_GLOBAL]), reader.sampler.script_addrs
+
+        class Watched:
+            pass
+        w = Watched()
+        w.mem, w.base = None, base
+        now = 1000.0
+        reader.poll(w, now, 1.0)        # no process yet: nothing read
+        assert not reader.sampler.samples
+        w.mem = mem
+        real = time.time
+        try:
+            clock = [now]
+            run.time.time = lambda: clock[0]
+            for second in (1.0, 1.5, 2.0, 3.0, 4.0):
+                clock[0] = now + second
+                reader.poll(w, clock[0], second)
+            assert [s[0] for s in reader.sampler.samples] == [1.0, 3.0], [s[0] for s in reader.sampler.samples]
+            # the thread now sleeps on another call
+            script_world(link, mem, base, waiting=False)
+            clock[0] = now + 5.0
+            reader.poll(w, clock[0], 5.0)
+            # another reader: the level sets its time again between two
+            # reads (a level's start, a scene's end or a revert), kept as a
+            # step back with the read's second
+            again = run.ScriptReader(link, map_file, 2.0)
+            for second, tick in ((11.0, 900), (13.0, 2), (15.0, 40)):
+                mem.word(0x500000 + link.GAME_TIME_OFFSET, tick)
+                clock[0] = now + second
+                again.poll(w, clock[0], second)
+            mem.word(0x500000 + link.GAME_TIME_OFFSET, 900)
+        finally:
+            run.time.time = real
+        d2 = os.path.join(d, "again")
+        os.mkdir(d2)
+        g2 = again.write(d2)
+        assert g2["reads"] == 3 and g2["game time back"] == [[13.0, 900, 2]], g2
+        assert "the game time went back (a level's start, a scene's end or a revert): at 13.0 s, tick 900 to 2" in \
+            "\n".join(run.scripts_text(g2)), run.scripts_text(g2)
+        got = reader.write(d)
+        assert got["reads"] == 3 and got["faults"] == 0 and got["bodies"], got
+        idx, kind, script, sleep, frames, expr = got["last"][0]
+        assert (idx, kind, script) == ("0x12340000", "script", 7) and sleep.startswith("until tick 960"), got["last"]
+        assert "function_test_sleep" in frames and "(function 12)" in frames and \
+            re.search(r"function_test_sleep\S* \(function 12\)\[0x3c\]$", expr), (frames, expr)
+        assert got["spans"] == [[7, "script", 1.0, 5.0, 3]], got["spans"]
+        rows = open(os.path.join(d, "scripts.tsv")).read().splitlines()
+        assert len(rows) == 3 and re.search(r"function_test_inside\S* \(function 34\)\[0x3, global 5\]", rows[1]) \
+            and "due" in rows[1] and "until tick 960" in rows[2], rows
+        assert os.path.isfile(os.path.join(d, "samples.tsv"))
+        # the live rows: the thread's first read and its change, not the
+        # read between them that saw the same
+        lrows = open(live).read().splitlines()
+        assert len(lrows) == 3 and lrows[1].startswith("1.0\t900\t0x12340000\tscript\t7\tdue\t") and \
+            "(function 34)[0x3, global 5]" in lrows[1] and lrows[2].startswith("5.0\t900\t0x12340000") and \
+            "until tick 960" in lrows[2], lrows
+        bodies = open(os.path.join(d, "script-bodies.txt")).read()
+        assert bodies.count("== script ") == 2 and "short_integer 3" in bodies and "global 0x5" in bodies and \
+            "long_integer 60" in bodies, bodies
+        text = "\n".join(run.scripts_text(got))
+        assert "3 reads" in text and "script 7, script: 1.0 to 5.0 s, 3 reads" in text and \
+            "0x12340000 script, script 7, until tick 960" in text, text
+        # a map without the runtime's globals
+        bare = os.path.join(d, "bare.map")
+        with open(bare, "w") as f:
+            f.write(SCRIPT_MAP.replace("g_4f9384", "g_0f9384"))
+        none = run.ScriptReader(link, bare, 2.0)
+        w2 = Watched()
+        w2.mem, w2.base = mem, base
+        none.poll(w2, now, 1.0)
+        assert none.problem and "g_4f9384" in none.problem and not none.sampler.samples, none.problem
+        assert "lacks the script runtime's globals" in "\n".join(run.scripts_text(none.write(d)))
+        # the reader's own faults: counted, then no more reads
+        faulty = run.ScriptReader(link, map_file, 0.2)
+        bad = ScriptMemory()
+        bad.fail = True
+        w3 = Watched()
+        w3.mem, w3.base = bad, base
+        for i in range(run.SCRIPT_FAULTS_MOST + 5):
+            faulty.sampler.last = 0.0
+            faulty.poll(w3, 1e9 + i, float(i))
+        assert faulty.faults == run.SCRIPT_FAULTS_MOST and "made-up fault" in faulty.fault, faulty.fault
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    stage = Stage()
+    try:
+        for argv, want in ((("--script-bodies",), "--script-bodies needs --scripts"),
+                           (("--scripts", "0.1"), "--scripts is 0.2 seconds or more")):
+            status, o, err = capture(stage.argv("--dry-run", "--no-data", *argv), stage.env())
+            assert status != 0 and want in err, (argv, err)
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--scripts", "--script-bodies"), stage.env())
+        assert status == 0 and "script threads: read every 2 s with port/link.py's reader, with every script's " \
+            "body" in o and '"scripts": {"bodies": true, "every": 2.0}' in o, err + o
+        assert not os.path.exists(stage.seen), "something ran"
+    finally:
+        stage.close()
+    return "3 reads, a thread's wait and its change, 2 bodies, a bare map and %d faults" % run.SCRIPT_FAULTS_MOST
+
+
+@check
+def watched_run():
+    """A whole run with --watch camera: the stand-in Wine maps the image's
+    file as a program would and writes the camera's values at the map's
+    address as the second script's sticks play; the harness finds the
+    process by the image's header, reads the values from outside while
+    the run goes, writes watch.tsv, and the report gives the forward
+    step a path and the view-up step a turn up; --report-only gives the
+    same; a bad spec stops the harness before anything runs."""
+    stage = Stage()
+    try:
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--watch", "camera", "--watch", "g_x:f64"),
+                                 stage.env())
+        assert status != 0 and "--watch g_x:f64" in err, err
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--watch", "camera", "--watch-every", "0"),
+                                 stage.env())
+        assert status != 0 and "--watch-every" in err, err
+        assert not os.path.exists(stage.seen), "something ran"
+        second = os.path.join(stage.dir, "second.txt")
+        with open(second, "w") as f:
+            f.write("0 stick left 0 1 # forward\n1.5 stick left 0 0\n1.5 stick right 0 1 # the view up\n"
+                    "3 release\n")
+        status, o, err = capture(stage.argv("--no-data", "--then", second, "--then-at", "0.5", "--watch", "camera",
+                                            "--watch", "g_example", "--watch", "g_no_such_global", "--watch-every",
+                                            "0.1", "--seconds", "5", "--name", "watched"),
+                                 dict(stage.env("watch"), HALO2_PORT_WINDOWS_SECONDS="4.5"))
+        assert status == 0, err + o
+        report, text = stage.report("watched"), stage.text("watched")
+        w = report["summary"]["watch"]
+        assert w["where"]["pid found"] and w["where"]["image base"] and w["missing"] == ["g_no_such_global"], w
+        assert report["settings"]["watch"] == ["camera", "g_example", "g_no_such_global"], report["settings"]
+        point, direction, example, nothing = w["specs"]
+        assert point["kind"] == "point" and direction["kind"] == "direction" and point["read"] >= 4, w["specs"]
+        assert example["read"] >= 4 and nothing["read"] == 0, (example, nothing)
+        by = dict((e["step"], e) for e in w["second script steps"])
+        fwd, look = by[1]["per spec"], by[3]["per spec"]
+        assert fwd["g_render_view_storage:f32x3"]["moved"] == 1 and \
+            0.5 < fwd["g_render_view_storage:f32x3"]["median"] < 2.0, fwd
+        assert look["g_render_view_storage:f32x3"]["moved"] == 0 and \
+            look["g_render_view_storage+0xc:f32x3"]["up"] == 1, look
+        assert "Watched values" in text and "not in the image's map: g_no_such_global" in text, text
+        table = os.path.join(stage.out, "watched", "watch.tsv")
+        specs, samples = run.read_watch_table(table)
+        assert specs == ["g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3", "g_example",
+                         "g_no_such_global"] and len(samples) >= 8, (specs, len(samples))
+        status, o, err = capture(stage.argv("--no-data", "--report-only", "--name", "watched"), stage.env())
+        assert status == 0, err + o
+        again = stage.report("watched")["summary"]["watch"]
+        def counts(steps):
+            return [(e["step"], e["line"], e["spans"], sorted((k, c.get("moved"), c.get("up"), c["spans read"])
+                                                              for k, c in e["per spec"].items())) for e in steps]
+        assert counts(again["second script steps"]) == counts(w["second script steps"]) and \
+            again["missing"] == w["missing"] and again["where"] == w["where"], \
+            "--report-only sums the reads up otherwise: %r against the run's %r" % (
+                [counts(again["second script steps"]), again["missing"], again["where"]],
+                [counts(w["second script steps"]), w["missing"], w["where"]])
+    finally:
+        stage.close()
+    return "%d reads, the forward step moved %.2f, the view-up step turned %+.1f degrees" % (
+        len(samples), fwd["g_render_view_storage:f32x3"]["median"],
+        look["g_render_view_storage+0xc:f32x3"]["up-down change, median"])
+
+
+def fake_pad_library(path):
+    """A file laid out as the stand-in gamepad library is in memory (each
+    place in the file at its address from the start): a PE header whose
+    export table names the four gamepad records at 0x400."""
+    b = bytearray(0x1000)
+    b[0:2] = b"MZ"
+    struct.pack_into("<I", b, 0x3c, 0x80)
+    b[0x80:0x84] = b"PE\0\0"
+    struct.pack_into("<HH", b, 0x84, 0x14c, 0)
+    struct.pack_into("<H", b, 0x98, 0x10b)                  # the optional header's kind: 32-bit
+    struct.pack_into("<II", b, 0x98 + 0x60, 0x200, 0x100)    # the export table's place and size
+    struct.pack_into("<IIIIIII", b, 0x200 + 12, 0x300, 1, 2, 2, 0x240, 0x250, 0x260)   # the export directory
+    struct.pack_into("<II", b, 0x240, 0x400, 0x500)          # the records, the hook
+    struct.pack_into("<II", b, 0x250, 0x320, 0x340)
+    struct.pack_into("<HH", b, 0x260, 0, 1)
+    b[0x300:0x316] = b"port_fake_gamepads.dll"
+    b[0x320:0x332] = b"port_fake_gamepads"
+    b[0x340:0x354] = b"port_fake_motor_hook"
+    with open(path, "wb") as f:
+        f.write(bytes(b))
+    return path
+
+
+@check
+def live_pad_pieces():
+    """--pad live's parts: port/runtime/test.py's table entry for the
+    stand-in library (read, not run), the gamepad record's layout and the
+    button bits from the stand-in's source (and a source without a field
+    refused), a script's steps in the runtime's order (a press as a down
+    and an up), each step on the record as gamepad_script.c makes it, with
+    the runtime's own note, and the records' address from a PE export
+    table in memory."""
+    if not os.path.isfile(run.PAD_SOURCE) or not os.path.isfile(run.RUNTIME_TEST):
+        raise Skip("port/runtime's stand-in gamepad library or its test is not here")
+    entry = run.pad_library_table()
+    assert entry and entry[0].endswith(".dll") and run.PAD_RECORDS in entry[2], entry
+    with open(run.PAD_SOURCE) as f:
+        layout = run.pad_layout(f.read())
+    fields = layout["fields"]
+    assert fields["plugged_in"][0] == 0 and fields["buttons"] == (4, "<H") and fields["right_y"] == (14, "<h"), \
+        fields
+    assert layout["size"] == 28 and layout["bits"]["START"] == 0x10 and layout["bits"]["A"] == 0x1000, layout
+    try:
+        run.pad_layout("struct fake_gamepad\n{\n\tvolatile long plugged_in;\n};\n")
+        raise AssertionError("a record with no buttons was taken")
+    except ValueError as e:
+        assert "buttons" in str(e), e
+    d = scratch()
+    try:
+        table = os.path.join(d, "table.py")
+        with open(table, "w") as f:
+            f.write("X = 1\nWINDOWS_TEST_LIBRARIES = {\"other_test.cpp\": (\"o.dll\", \"-DO\", {})}\n")
+        assert run.pad_library_table(table) is None
+        with open(table, "w") as f:
+            f.write("import os\nWINDOWS_TEST_LIBRARIES = {\"gamepad_windows_test.cpp\": (\"p.dll\", \"-DP\", "
+                    "{\"port_fake_gamepads\": \"port_fake_gamepads,DATA\"})}\nos.exit(1)\n")
+        assert run.pad_library_table(table) == ("p.dll", "-DP", {"port_fake_gamepads": "port_fake_gamepads,DATA"})
+        script = os.path.join(d, "s.txt")
+        with open(script, "w") as f:
+            f.write("1 press start-button\n1 stick right 0 1\n2 press a-button 3\n2 down left-trigger 0.5\n"
+                    "3 release\n")
+        play = run.load_play()
+        events = run.pad_events(play.read_script(script)[0])
+        assert [(e[0], e[3], e[4][:1]) for e in events] == [
+            (1.0, "down", ["start-button"]), (1.0, "stick", ["right"]), (1.5, "up", ["start-button"]),
+            (2.0, "down", ["a-button"]), (2.0, "down", ["left-trigger"]), (3.0, "release", []),
+            (5.0, "up", ["a-button"])], events
+        lines = []
+        pad = run.LivePad(layout, events, lines)
+        notes = [pad.apply(e[3], e[4]) for e in events[:5]]
+        assert notes == ["start-button down", "right stick 0.00 1.00", "start-button up", "a-button down",
+                         "left-trigger down 0.50"], notes
+        assert pad.buttons == 0x1000 and pad.triggers == [128, 0] and pad.sticks == [0, 0, 0, 32767], \
+            (pad.buttons, pad.triggers, pad.sticks)
+        assert pad.apply("down", ["white-button"]) == "white-button down" and pad.buttons == 0x1100
+        assert pad.apply("stick", ["left", "-1", "0.5"]) == "left stick -1.00 0.50" and \
+            pad.sticks[:2] == [-32767, 16384], pad.sticks
+        assert pad.apply("release", []) == "release" and pad.buttons == 0 and pad.sticks == [0, 0, 0, 0]
+        image = fake_pad_library(os.path.join(d, "pad.dll"))
+        with open(image, "rb") as f:
+            memory = b"\0" * 0x10000 + f.read()
+        def read(address, size):
+            return memory[address:address + size] if 0 <= address and address + size <= len(memory) else None
+        got = run.pe_exports(read, 0x10000)
+        assert got == {"port_fake_gamepads": 0x10400, "port_fake_motor_hook": 0x10500}, got
+        assert run.pe_exports(read, 0) == {} and run.pe_exports(read, 0x10400) == {}
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return "the record of %d bytes; %d steps in the runtime's order; the records at 0x10400" % (
+        layout["size"], len(events))
+
+
+class StillPad:
+    """A pad that keeps the steps it is given (for the view answer's rules
+    without a run)."""
+
+    def __init__(self):
+        self.ready, self.steps = True, []
+
+    def second(self, now=None):
+        return now
+
+    def play(self, now, steps):
+        self.steps += steps
+        return [step[0] for step in steps]
+
+
+def still_camera_answer(seen):
+    """The view answer polled 20 s over a camera held still 70 degrees
+    down, its point fixed: (answers, rows). SEEN: a push has tilted the
+    view before."""
+    import math
+    a = run.ViewAnswer(0.0, pace=0.2, camera=(1, 0))
+    a.view_seen = seen
+    r = math.radians(-70.0)
+    samples, t = [], 0.0
+    while t < 20.0:
+        samples.append((t, [[math.cos(r), 0.0, math.sin(r)], [4.0, 2.0, 3.0]]))
+        a.poll(StillPad(), t, t, samples)
+        t = round(t + 0.1, 1)
+    return a.answers, a.rows
+
+
+@check
+def view_answer_rules():
+    """The view answer's rule for a view already there: a camera held
+    still and steep (a menu's, in round 332's runs) is not the first look
+    test met until a push has tilted the view; after one it is."""
+    answers, rows = still_camera_answer(False)
+    assert answers == 0 and len(rows) >= 3 and not any(r["answered"] for r in rows), rows
+    answers, rows = still_camera_answer(True)
+    assert answers >= 1 and rows[1]["way"] == "already there", rows
+    return "%d pushes unanswered before the view tilted; met on the second push after" % len(
+        still_camera_answer(False)[1])
+
+class DeviceWorld:
+    """A stand-in level for the device answer: a player whose eyes, turn
+    and up-down angle the right stick moves and whose place the left stick
+    moves, one step for each of the game's reads (a frame every FRAME
+    seconds); a control with a bounding sphere, whose front faces the
+    flag, 0.49 from it; and the action button setting the device group
+    when the game would take the control as its target (a segment one
+    unit long from the eyes along the view meets the sphere, from the
+    front). The pad reads the lines the harness adds as port/runtime does:
+    "+0" at the next read, "+Nr" N reads after the line before was made,
+    a press held its reads; each step made is noted by its line. TURN is
+    the turn angle a read of the stick fully right makes (negative: the
+    stick turns the other way); PITCH as much up for the stick up."""
+
+    FRAME = 0.2
+
+    def __init__(self, start, turn=-6.0, pitch=4.0, kind=8, walk=0.06, yaw=0.0, position=1.0, switched_at=None,
+                 flag_side=0.0, forward=True, switch_within=None):
+        import math
+        self.math = math
+        self.centre, self.radius = [10.0, 5.0, 1.0], 0.3
+        self.front = 200.0      # the control's front faces this turn angle; the flag is 0.49 from it, FLAG_SIDE
+                                # degrees round from the front
+        self.forward = forward  # the control's forward vector is read
+        a = math.radians(self.front + flag_side)
+        self.flag = [self.centre[0] + 0.49 * math.cos(a), self.centre[1] + 0.49 * math.sin(a), 0.4]
+        self.eye, self.yaw, self.pitch = list(start), yaw, 0.0
+        self.turn, self.pitch_read, self.kind, self.walk = turn, pitch, kind, walk
+        self.sticks = {"left": (0.0, 0.0), "right": (0.0, 0.0)}
+        self.queue = []         # [(line, action, words, reads after the line before)]
+        self.wait = 0           # reads before the queue's first step is made
+        self.made_lines, self.ready = {}, True
+        self.held, self.held_line = 0, None
+        self.group, self.uses = 0.0, 0
+        self.position = position    # the control's position group's value: usable only at 1.0
+        self.switched_at = switched_at  # and set to 1.0 at this second (the level's script switches it on)
+        self.switch_within = switch_within  # or once the player stands this near its centre, on its front
+        self.reads, self.t = 0, 0.0
+
+    def second(self, now=None):
+        return now
+
+    def play(self, now, steps):
+        for step in steps:
+            when = step[4] if len(step) > 4 and step[4] else "+0"
+            n = int(when[1:-1]) if when.endswith("r") else 0
+            if not self.queue:
+                self.wait = n
+            self.queue.append((step[0], step[1], step[2], n))
+        return [step[0] for step in steps]
+
+    def direction(self):
+        m = self.math
+        p, y = m.radians(self.pitch), m.radians(self.yaw)
+        return [m.cos(p) * m.cos(y), m.cos(p) * m.sin(y), m.sin(p)]
+
+    def _note(self, line):
+        self.made_lines[line] = (self.t, self.made_lines.get(line, (0, 0))[1] + 1)
+
+    def target_taken(self):
+        """function_11e5e0 and function_1078f0's tests, as the game makes
+        them for the action button's target."""
+        d = self.direction()
+        delta = [e - c for e, c in zip(self.eye, self.centre)]
+        c = sum(x * x for x in delta) - self.radius ** 2
+        if c >= 0:
+            b = sum(x * y for x, y in zip(delta, d))
+            if b >= 0:
+                return False
+            disc = b * b - c
+            e = -1.0 - b
+            if disc <= 0 or (e >= 0 and disc <= e * e):
+                return False
+        a = self.math.radians(self.front)
+        return d[0] * self.math.cos(a) + d[1] * self.math.sin(a) <= 0.0
+
+    def read(self):
+        """One of the game's reads: the steps due are made, then the
+        sticks and the action button act for a frame."""
+        self.reads += 1
+        self.t = round(self.t + self.FRAME, 3)
+        if self.switched_at is not None and self.t >= self.switched_at:
+            self.position = 1.0
+        if self.switch_within is not None:
+            m = self.math
+            dx, dy = self.eye[0] - self.centre[0], self.eye[1] - self.centre[1]
+            side = (m.degrees(m.atan2(dy, dx)) - self.front + 180.0) % 360.0 - 180.0
+            if m.hypot(dx, dy) <= self.switch_within and abs(side) <= 30.0:
+                self.position = 1.0
+        while self.queue:
+            if self.wait > 0:
+                self.wait -= 1
+                if self.wait > 0:
+                    break
+            line, action, words, _ = self.queue.pop(0)
+            if action == "stick":
+                self.sticks[words[0]] = (float(words[1]), float(words[2]))
+            elif action == "press":
+                self.held, self.held_line = int(words[1].rstrip("r")), line
+            self._note(line)
+            if self.queue:
+                self.wait = self.queue[0][3]
+                if self.wait:
+                    break
+        rx, ry = self.sticks["right"]
+        lx, ly = self.sticks["left"]
+        dead = lambda v: 0.0 if abs(v) < 0.3 else v
+        self.yaw = (self.yaw + dead(rx) * self.turn + 180.0) % 360.0 - 180.0
+        self.pitch = max(-85.0, min(85.0, self.pitch + dead(ry) * self.pitch_read))
+        m = self.math
+        y = m.radians(self.yaw)
+        step = [dead(ly) * m.cos(y) + dead(lx) * m.sin(y), dead(ly) * m.sin(y) - dead(lx) * m.cos(y)]
+        moved = [self.eye[0] + step[0] * self.walk, self.eye[1] + step[1] * self.walk]
+        # the control's body stops the player 0.4 from its centre
+        if ((moved[0] - self.centre[0]) ** 2 + (moved[1] - self.centre[1]) ** 2) ** 0.5 >= 0.4:
+            self.eye[0], self.eye[1] = moved
+        if self.held:
+            if self.target_taken() and self.kind == 8 and self.position == 1.0:
+                self.group = 1.0
+                self.uses += 1
+            self.held -= 1
+            if not self.held:
+                self._note(self.held_line)
+
+    def values(self):
+        # by device_specs()'s roles: point, direction, flag, type, centre,
+        # radius, place, forward, device flags, position group (a handle:
+        # group 151 with a salt), power group, control flags, group flags,
+        # group
+        a = self.math.radians(self.front)
+        # (the level's control's forward tilts down: laid flat it is 0.71
+        # long)
+        forward = [0.71 * self.math.cos(a), 0.71 * self.math.sin(a), -0.71] if self.forward else None
+        return [list(self.eye), self.direction(), list(self.flag), self.kind, list(self.centre), self.radius,
+                [self.centre[0], self.centre[1], 0.4], forward, 0,
+                0x5a5a0000 + 151, 0x5a5b0000 + 6, 0, 0, self.group]
+
+
+class DeviceWatcher:
+    """The run's watcher as the device answer reads a group through it:
+    the world's position group's value and flags."""
+
+    def __init__(self, world, gone_at=None):
+        self.world, self.mem, self.asked = world, True, []
+        self.gone_at = gone_at      # from this second every read fails, as at a run's end
+
+    def value(self, spec):
+        self.asked.append(spec[0])
+        if self.gone_at is not None and self.world.t >= self.gone_at:
+            return None
+        return self.world.position if spec[3] == "f32" else 0
+
+
+DEVICE_COLS = {"point": 0, "direction": 1, "flag": 2, "type": 3, "centre": 4, "radius": 5, "place": 6,
+               "forward": 7, "device flags": 8, "position group": 9, "power group": 10, "control flags": 11,
+               "group flags": 12, "group": 13}
+
+
+def device_answer_world(limit=400.0, inverted=False, gone_at=None, **world):
+    """The view answer in its walk, with the device answer, polled against
+    a DeviceWorld that starts the player 1.8 from the flag: (world,
+    answer)."""
+    w = DeviceWorld([8.0, 4.0, 1.6], **world)
+    # the player 1.75 from the flag, from the same side whichever side of
+    # the control the flag is on
+    import math
+    dx, dy = 8.0 - w.flag[0], 4.0 - w.flag[1]
+    n = math.hypot(dx, dy)
+    w.eye = [w.flag[0] + 1.75 * dx / n, w.flag[1] + 1.75 * dy / n, 1.6]
+    d = run.DeviceAnswer(dict(DEVICE_COLS))
+    d.watcher = DeviceWatcher(w, gone_at)
+    a = run.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a.phase, a.inverted, a.next_at = "walk", inverted, 1e9
+    a.frame_time = DeviceWorld.FRAME
+    samples, t, next_read = [], 0.0, 0.0
+    while t < limit and d.state != "done":
+        w.read()
+        t = w.t
+        if t >= next_read:
+            samples.append((t, w.values()))
+            next_read = round(t + 0.5, 3)
+        a.poll(w, t, t, samples)
+    return w, a
+
+
+@check
+def device_answer():
+    """The device answer (--answer-device) against a stand-in level: the
+    spiral stops near the flag, the player walks to the control's front,
+    turns the view onto it and presses the action button until the group
+    reads 1.0; the stick's turn way and the reads' sizes are learnt (a turn
+    stick that turns the other way, a look inverted, a slower walk), and an
+    object that is not a control is left alone (back to the spiral). The
+    pushes are timed in reads ("+Nr") and judged once their end is noted."""
+    import math
+    notes = []
+    for name, kw in (("normal", {}), ("the turn stick the other way", {"turn": 6.0}),
+                     ("the look inverted", {"pitch": -4.0, "inverted": True}),
+                     ("a slow walk, the view turned away", {"walk": 0.02, "yaw": 150.0}),
+                     ("the flag 128 degrees off the front", {"flag_side": 128.0}),
+                     ("no forward read, the flag in front", {"forward": False})):
+        inverted = kw.pop("inverted", False)
+        w, a = device_answer_world(inverted=inverted, **kw)
+        d = a.device
+        assert d.state == "done" and w.group == 1.0, (name, d.state, d.rows[-6:])
+        assert a.phase == "device" and d.set_at is not None and d.presses >= 1, (name, d.summary())
+        assert w.uses >= 1 and math.hypot(w.eye[0] - w.centre[0], w.eye[1] - w.centre[1]) < 1.3, name
+        assert any(r["what"].startswith("forward") for r in d.rows), name
+        assert all(r["phase"] == "device" for r in d.rows), name
+        notes.append("%s: set at %.0f s, %d pushes" % (name, d.set_at, len(d.rows)))
+        s = d.summary()
+        assert s["group first read"] == 0.0 and s["group highest"] == 1.0 and s["group indices"] == (151, 6), s
+        assert s["position group value"] == 1.0 and s["usable from run second"] is not None, s
+        assert d.watcher.asked[:2] == ["g_4e0328->0x44->0x718:f32", "g_4e0328->0x44->0x716:u16"], d.watcher.asked[:2]
+        text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+        assert "the group set at run second" in text and "| Run second | What | Answered | Turned |" in text, text
+        assert "The device answer (--answer-device, object 79, group 6)" in text, text
+    # with no forward read and the flag off the front, the flag's side
+    # fails the facing test and the stand points turn about the control
+    # until one is in front
+    w, a = device_answer_world(limit=900.0, flag_side=128.0, forward=False)
+    assert a.device.state == "done" and a.device.stand >= 3, (a.device.state, a.device.stand)
+    # a control whose position group is not 1.0 cannot be used: the player
+    # waits in front of it, facing it, with no press, then tries the next
+    # stand point, nearer, and the report says so
+    w, a = device_answer_world(limit=200.0, position=0.0)
+    d = a.device
+    assert d.state in ("face", "go") and w.group == 0.0 and d.presses == 0 and d.usable_at is None, d.summary()
+    assert d.stand >= 1 and any(r["what"].startswith("waiting: the control's position group reads 0") for r in d.rows)
+    assert any(r["what"].startswith("not usable after 6") for r in d.rows), [r["what"] for r in d.rows]
+    assert d.summary()["seconds waited"] > 100, d.summary()["seconds waited"]
+    text = "\n".join(run.answer_text(a.summary()))
+    assert "never usable by the reads" in text and "value 0.0" in text, text
+    # switched on only nearer than the first stand point (round 334's last
+    # batch): the next stand point after the wait, then one press
+    w, a = device_answer_world(limit=400.0, position=0.0, switch_within=0.65)
+    d = a.device
+    assert d.state == "done" and w.group == 1.0 and d.stand >= 1 and d.presses == 1, d.summary()
+    assert d.usable_at > 60.0 and any(r["what"].startswith("not usable after") for r in d.rows), d.summary()
+    # the reads failing at the run's end are never taken for usable: no
+    # press, no "usable" row, the last value kept
+    w, a = device_answer_world(limit=150.0, position=0.0, gone_at=40.0)
+    d = a.device
+    assert d.presses == 0 and d.usable_at is None and d.summary()["position group value"] == 0.0, d.summary()
+    assert not any(r["what"].startswith("the control usable") for r in d.rows), [r["what"] for r in d.rows]
+    # switched on later (round 334's runs: 332 to 540 s after the place
+    # test): the first press after it sets the group
+    w, a = device_answer_world(limit=300.0, position=0.0, switched_at=120.0)
+    d = a.device
+    assert d.state == "done" and w.group == 1.0 and d.presses == 1 and d.usable_at >= 119.0, d.summary()
+    assert d.set_at - d.usable_at < 5.0 and any(r["what"].startswith("the control usable after") for r in d.rows)
+    # --device-near: a hand-over from farther (the player starts 1.75 from
+    # the flag; a 1.0 hand-over waits, a 6.0 one takes over at once)
+    w = DeviceWorld([0.0, 0.0, 1.6])
+    d = run.DeviceAnswer(dict(DEVICE_COLS), near_flag=1.0)
+    w.eye = [w.flag[0] + 1.75, w.flag[1], 1.6]
+    samples = [(0.5, w.values())]
+    assert not d.near(samples, 0.5) and run.DeviceAnswer(dict(DEVICE_COLS), near_flag=6.0).near(samples, 0.5)
+    # an object that is not a control: the device answer stops, the spiral
+    # goes on
+    w, a = device_answer_world(limit=30.0, kind=5)
+    assert a.device.state == "not a control" and a.phase == "walk" and w.group == 0.0, a.device.rows
+    assert "type 5" in a.device.problem
+    # the pushes the pad was given are timed in reads, each with a note
+    w, a = device_answer_world()
+    timed = [line for line, n in a.notes.items() if n.startswith("the device:")]
+    assert timed and all(line in w.made_lines for line in timed), "a step not made"
+    # the watches the answer adds: lane 3's chains for object 79, group 6
+    # and flag 1
+    specs = run.device_specs()
+    assert specs["flag"] == "g_4e0350->0x1e4->0x5c:f32x3" and specs["group"] == "g_4e0328->0x44->0x4c:f32", specs
+    assert specs["centre"] == "g_4e0300->0x44->0x3bc->0x30:f32x3" and specs["type"] == "g_4e0300->0x44->0x3b7:u8"
+    got, bad = run.watch_specs(list(specs.values()))
+    assert not bad and len(got) == len(specs), bad
+    return "; ".join(notes)
+
+
+class FollowWorld(DeviceWorld):
+    """DeviceWorld with the level's guide (round 336): it stands at its
+    first place, then from LEAVES seconds walks the way's corners at SPEED
+    a second; its place reads at the origin while GONE (no object yet).
+    BOX: [x0, y0, x1, y1], a block the player cannot walk into."""
+
+    def __init__(self, start, guide=(12.0, 2.0), way=(), leaves=1e9, speed=0.4, box=None, gone=False, **world):
+        DeviceWorld.__init__(self, start, **world)
+        self.guide = [guide[0], guide[1], 1.0]
+        self.way, self.leaves, self.speed, self.box, self.gone = [list(p) for p in way], leaves, speed, box, gone
+
+    def read(self):
+        before = list(self.eye)
+        DeviceWorld.read(self)
+        b = self.box
+        if b and b[0] <= self.eye[0] <= b[2] and b[1] <= self.eye[1] <= b[3]:
+            self.eye = before
+        if self.t >= self.leaves and self.way:
+            left = self.speed * DeviceWorld.FRAME
+            while left > 0 and self.way:
+                tx, ty = self.way[0]
+                dx, dy = tx - self.guide[0], ty - self.guide[1]
+                n = (dx * dx + dy * dy) ** 0.5
+                if n <= left:
+                    self.guide[0], self.guide[1] = tx, ty
+                    self.way.pop(0)
+                    left -= n
+                else:
+                    self.guide[0] += dx / n * left
+                    self.guide[1] += dy / n * left
+                    left = 0
+
+    def values(self):
+        return DeviceWorld.values(self) + [[0.0, 0.0, 0.0] if self.gone else list(self.guide), 0]
+
+    def to_guide(self):
+        return ((self.eye[0] - self.guide[0]) ** 2 + (self.eye[1] - self.guide[1]) ** 2) ** 0.5
+
+
+FOLLOW_COLS = {"point": 0, "direction": 1, "guide": 14, "guide type": 15}
+
+
+def follow_world_run(limit=300.0, near=None, press=False, buttons=("x-button",), every=None, **world):
+    """The view answer with its device answer done (the group set), and
+    the follow answer, polled against a FollowWorld that starts the player
+    at the origin facing turn angle 0: (world, answer)."""
+    w = FollowWorld([0.0, 0.0, 1.6], **world)
+    d = run.DeviceAnswer(dict(DEVICE_COLS))
+    d.state, d.set_at = "done", 0.0
+    f = run.FollowAnswer(dict(FOLLOW_COLS), near=near or run.FOLLOW_NEAR, press=press, buttons=buttons,
+                         every=every or run.FOLLOW_PRESS_EVERY)
+    a = run.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a.follow = f
+    a.phase, a.next_at = "device", 1e9
+    a.frame_time = DeviceWorld.FRAME
+    samples, t, next_read = [], 0.0, 0.0
+    while t < limit:
+        w.read()
+        t = w.t
+        if t >= next_read:
+            samples.append((t, w.values()))
+            next_read = round(t + 0.5, 3)
+        a.poll(w, t, t, samples)
+    return w, a
+
+
+@check
+def follow_answer():
+    """--answer-follow (round 336): once the device answer is done, the
+    player walks after the guide while it is farther than 1.5 (flat) and
+    turns the view onto it when near; the turn stick's way and the reads'
+    sizes are learnt as in the device answer, two blocked walks make a step
+    aside, and a guide whose place reads at the origin is not followed.
+    The option needs --answer-device, adds the guide's watches and is kept
+    in the settings."""
+    import math
+    notes = []
+    for name, kw in (("standing 4 away, to the right", {"guide": (2.0, -3.5)}),
+                     ("standing behind", {"guide": (-4.0, 0.5)}),
+                     ("the turn stick the other way", {"guide": (3.0, 3.0), "turn": 6.0}),
+                     ("walking off along two legs", {"guide": (3.0, 0.0), "way": [(8.0, 0.0), (8.0, 6.0)],
+                                                     "leaves": 40.0}),
+                     ("a slow walk", {"guide": (0.0, 5.0), "walk": 0.02}),
+                     ("a block on the way", {"guide": (6.0, 0.0), "box": [2.5, -0.5, 3.0, 0.5]})):
+        w, a = follow_world_run(**kw)
+        f = a.follow
+        s = f.summary()
+        assert f.state == "near" and w.to_guide() <= run.FOLLOW_FAR, (name, f.state, w.to_guide(), f.rows[-6:])
+        yaw = math.degrees(math.atan2(w.guide[1] - w.eye[1], w.guide[0] - w.eye[0]))
+        assert abs(run.off(w.yaw, yaw)) <= run.FOLLOW_FACE + 6.0, (name, w.yaw, yaw)
+        assert s["walks"] >= 1 and s["guide read"] and s["began at run second"] is not None, (name, s)
+        assert all(r["phase"] == "follow" for r in f.rows) and a.device.state == "done", name
+        notes.append("%s: near at %.0f s, %d walks, %d turns, %d aside" % (
+            name, next(r["run second"] for r in f.rows if r["what"] == "near the guide"), s["walks"], s["turns"],
+            s["steps aside"]))
+        if "way" in kw:
+            assert s["guide path"] > 9.0 and len(s["guide moves"]) > 5 and s["times near"] >= 2, s
+        if "box" in kw:
+            assert s["steps aside"] >= 1, s
+    # the pushes the pad was given are timed in reads, each with a note
+    timed = [line for line, n in a.notes.items() if n.startswith("the follow:")]
+    assert timed and all(line in w.made_lines for line in timed), "a step not made"
+    # no guide read (its place at the origin): no push at all
+    w, a = follow_world_run(limit=60.0, guide=(3.0, 0.0), gone=True)
+    s = a.follow.summary()
+    assert not a.follow.rows and not s["guide read"] and s["walks"] == 0 and w.to_guide() > 2.9, s
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "The follow answer (--answer-follow, object 168): began at run second" in text, text
+    assert "The guide's place was never read" in text, text
+    # a fault of the follow answer's ends the follow, not the run
+    w, a = follow_world_run(limit=20.0, guide=(3.0, 0.0))
+    a.follow.act = None
+    a.follow.push = None
+    a.poll(w, 21.0, 21.0, [(21.0, w.values())])
+    assert a.follow.problem and "TypeError" in a.follow.problem, a.follow.problem
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "the follow answer stopped at run second 21: TypeError" in text, text
+    # --follow-press: the action button every 10 s once near and facing
+    # it, never while walking
+    w, a = follow_world_run(limit=120.0, guide=(3.0, 2.0), press=True)
+    f = a.follow
+    presses = [r for r in f.rows if r["what"].startswith("the action button")]
+    near_at = next(r["run second"] for r in f.rows if r["what"] == "near the guide")
+    # (the last press may not be judged yet at the limit)
+    assert len(presses) >= 5 and len(presses) <= f.summary()["presses"] <= len(presses) + 1, f.summary()
+    assert all(r["run second"] >= near_at for r in presses), (near_at, presses[:2])
+    assert all(b["run second"] - a_["run second"] >= run.FOLLOW_PRESS_EVERY - 0.5
+               for a_, b in zip(presses, presses[1:])), presses
+    assert w.held_line is not None and w.held_line in w.made_lines, "a press not made"
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "%d presses of the action button" % f.summary()["presses"] in text, text
+    # an object under the player (nearer than 0.3): no turn or tilt onto
+    # it, the presses still come
+    w, a = follow_world_run(limit=60.0, guide=(0.1, 0.1), press=True)
+    s = a.follow.summary()
+    assert s["turns"] == 0 and not any(r["what"].startswith(("a turn", "the view")) for r in a.follow.rows), \
+        a.follow.rows[:4]
+    assert s["presses"] >= 5 and a.follow.state == "near", s
+    # --follow-buttons: the buttons in turn, at --follow-press-every
+    w, a = follow_world_run(limit=80.0, guide=(2.0, 0.0), press=True, buttons=("a-button", "left-thumb"), every=5.0)
+    got = a.follow.summary()["pressed"]
+    assert len(got) >= 8 and [b for _, b in got[:4]] == ["a-button", "left-thumb"] * 2, got
+    assert all(t2 - t1 >= 4.5 for (t1, _), (t2, _) in zip(got, got[1:])), got
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "presses of the buttons a-button left-thumb in turn" in text, text
+    # a farther --follow-near stops sooner
+    w, a = follow_world_run(guide=(6.0, 0.0), near=4.0)
+    assert a.follow.state == "near" and 3.0 < w.to_guide() <= 4.5, w.to_guide()
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "| Run second | What | Turned | Up-down | Moved | To the guide | Guide moved |" in text, text
+    # the watches: the guide's place and type by its header (12 bytes
+    # each, the object at +8, the type at +3)
+    specs = run.follow_specs()
+    assert specs == {"guide": "g_4e0300->0x44->0x7e8->0x64:f32x3", "guide type": "g_4e0300->0x44->0x7e3:u8"}, specs
+    got, bad = run.watch_specs(list(specs.values()))
+    assert not bad and len(got) == 2, bad
+    stage = Stage()
+    try:
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-near", "2.5"),
+                                   stage.env())
+        assert status == 0 and "then the follow answer's (object 168, near 2.5)" in out, out + err
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert settings["answer_follow"] == {"object": 168, "near": 2.5, "press": False, "buttons": ["x-button"],
+                                             "every": 10.0}, settings["answer_follow"]
+        assert all(spec in settings["watch"] for spec in specs.values()), settings["watch"]
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-follow"), stage.env())
+        assert status != 0 and "--answer-follow needs --answer-device" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-object", "68",
+                                              "--follow-press"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_follow"] == {"object": 68, "near": 1.5, "press": True,
+                                                             "buttons": ["x-button"], "every": 10.0}, out + err
+        assert "g_4e0300->0x44->0x338->0x64:f32x3" in settings["watch"] and "the action button)" in out, out
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--follow-press"), stage.env())
+        assert status != 0 and "--follow-press needs --answer-follow" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-press",
+                                              "--follow-buttons", "a-button,left-thumb", "--follow-press-every", "20"),
+                                   stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_follow"]["buttons"] == ["a-button", "left-thumb"] and \
+            settings["answer_follow"]["every"] == 20.0 and "the buttons a-button left-thumb in turn" in out, out + err
+        for bad in (["--follow-buttons", "start-button"], ["--follow-buttons", ","], ["--follow-press-every", "1"]):
+            status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                                  "--answer-device", "--answer-follow", "--follow-press", *bad),
+                                       stage.env())
+            assert status != 0 and ("--follow-buttons names" in err or "--follow-press-every is" in err), (bad, err)
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--answer-follow", "--follow-near", "0.1"),
+                                   stage.env())
+        assert status != 0 and "--follow-near is a distance" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_follow"] is None, settings
+    finally:
+        stage.close()
+    return "; ".join(notes)
+
+
+def volume_box(centre, turn, extents):
+    """A trigger volume's position, forward and up for a box of EXTENTS
+    whose middle is CENTRE, its forward turned TURN degrees (flat, up the
+    world's up)."""
+    import math
+    a = math.radians(turn)
+    forward, up = [math.cos(a), math.sin(a), 0.0], [0.0, 0.0, 1.0]
+    left = run.cross(up, forward)
+    position = [centre[i] - 0.5 * (extents[0] * forward[i] + extents[1] * left[i] + extents[2] * up[i])
+                for i in range(3)]
+    return position, forward, up
+
+
+class VolumeWorld(FollowWorld):
+    """FollowWorld with one of the level's trigger volumes (a box turned
+    TURN degrees, its middle at CENTRE) and the script global that begins
+    the walk (0 until CHANGES_AT, then a countdown). The unit's centre is
+    0.6 below the eyes. COUNT volumes in the level; the volume on an object
+    when OBJECT is not 0xffff."""
+
+    def __init__(self, start, centre=(0.3, 0.0, 0.8), turn=45.0, extents=(0.8, 0.8, 2.0), changes_at=None,
+                 count=6, object_name=0xffff, lift_after=None, carry_after=None, more=(), **world):
+        FollowWorld.__init__(self, start, guide=(40.0, 40.0), **world)
+        self.extents = list(extents)
+        self.position, self.vforward, self.vup = volume_box(list(centre), turn, self.extents)
+        self.changes_at, self.count, self.object_name = changes_at, count, object_name
+        # LIFT_AFTER: once the unit has been inside this long, the floor
+        # under the box rises 4.0 at 0.4 a second, the player on it;
+        # MORE: the level's other volumes, (centre, turn, extents, object)
+        self.lift_after, self.inside_since, self.lifted = lift_after, None, 0.0
+        # CARRY_AFTER: once the unit has been inside this long, the floor
+        # carries the player 20.0 along x at 0.4 a second (a ride)
+        self.carry_after, self.carried = carry_after, 0.0
+        self.more = [(volume_box(list(c), t, list(e)), list(e), o) for c, t, e, o in more]
+
+    def read(self):
+        FollowWorld.read(self)
+        if self.lift_after is None and self.carry_after is None:
+            return
+        if self.inside_since is None and self.inside():
+            self.inside_since = self.t
+        if self.inside_since is None:
+            return
+        if self.lift_after is not None and self.t - self.inside_since >= self.lift_after and self.lifted < 4.0:
+            step = min(0.4 * DeviceWorld.FRAME, 4.0 - self.lifted)
+            self.lifted += step
+            self.eye[2] += step
+        if self.carry_after is not None and self.t - self.inside_since >= self.carry_after and self.carried < 20.0:
+            step = min(0.4 * DeviceWorld.FRAME, 20.0 - self.carried)
+            self.carried += step
+            self.eye[0] += step
+
+    def unit(self):
+        return [self.eye[0], self.eye[1], self.eye[2] - 0.6]
+
+    def inside(self):
+        return run.volume_inside(self.unit(), self.position, self.vforward, self.vup, self.extents)[0]
+
+    def values(self):
+        g = 0 if self.changes_at is None or self.t < self.changes_at else max(0, 300 - int(self.t - self.changes_at))
+        others = []
+        for (position, forward, up), extents, o in self.more:
+            others += [o, list(forward), list(up), list(position), list(extents)]
+        return FollowWorld.values(self) + [self.count, self.object_name, list(self.vforward), list(self.vup),
+                                           list(self.position), list(self.extents), self.unit(), g] + others
+
+
+VOLUME_COLS = {"point": 0, "direction": 1, "flag": 2, "volume count": 16, "volume object": 17, "volume forward": 18,
+               "volume up": 19, "volume position": 20, "volume extents": 21, "unit centre": 22, "hint global": 23}
+
+
+def volume_others(n):
+    """--volume-next's columns for a VolumeWorld with N more volumes: volume
+    0 the main one, volume K its (K-1)th more."""
+    got = {0: dict((role, VOLUME_COLS[role]) for role in ("volume object", "volume forward", "volume up",
+                                                         "volume position", "volume extents"))}
+    for k in range(1, n + 1):
+        at = 24 + 5 * (k - 1)
+        got[k] = {"volume object": at, "volume forward": at + 1, "volume up": at + 2, "volume position": at + 3,
+                  "volume extents": at + 4}
+    return got
+
+
+def volume_world_run(limit=400.0, path=((0.0, 0.0), (5.0, 0.0), (5.0, 5.0)), before=((50.0, 50.0),),
+                     global_index=43, wait_most=600.0, walked=True, next_=False, **world):
+    """The view answer with its device answer done, and the volume answer,
+    polled against a VolumeWorld. First the player walks PATH (0.3 a
+    second, a read every 0.5 s) after standing at the places BEFORE (read
+    before the walk test, not part of its path); then the device test is
+    answered and the volume answer takes over: (world, answer)."""
+    import math
+    w = VolumeWorld([path[0][0], path[0][1], 1.6], **world)
+    samples, t = [], 0.0
+    for q in before:
+        w.eye = [q[0], q[1], 1.6]
+        t += 0.5
+        samples.append((t, w.values()))
+    walked_at = t + 0.5
+    for a_, b in zip(path, path[1:]):
+        n = max(1, int(math.ceil(math.hypot(b[0] - a_[0], b[1] - a_[1]) / 0.15)))
+        for i in range(1, n + 1):
+            w.eye = [a_[0] + (b[0] - a_[0]) * i / n, a_[1] + (b[1] - a_[1]) * i / n, 1.6]
+            t += 0.5
+            samples.append((t, w.values()))
+    w.t = t
+    w.yaw = math.degrees(math.atan2(path[-1][1] - path[-2][1], path[-1][0] - path[-2][0]))
+    d = run.DeviceAnswer(dict(DEVICE_COLS))
+    d.state, d.set_at = "done", t
+    v = run.VolumeAnswer(dict(VOLUME_COLS), global_index=global_index, wait_most=wait_most,
+                         others=volume_others(len(w.more)) if next_ else None)
+    a = run.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a.volume = v
+    a.phase, a.next_at = "device", 1e9
+    a.walked_at = walked_at if walked else None
+    a.frame_time = DeviceWorld.FRAME
+    next_read = round(t + 0.5, 3)
+    end = t + limit
+    while w.t < end:
+        w.read()
+        if w.t >= next_read:
+            samples.append((w.t, w.values()))
+            next_read = round(w.t + 0.5, 3)
+        a.poll(w, w.t, w.t, samples)
+    return w, a
+
+
+@check
+def volume_answer():
+    """--answer-volume (round 337): once the device answer is done and the
+    level's next wait begins (a script global changes, or at most a set
+    time after), the player walks back along its own path (the camera's
+    reads since the walk test) into a trigger volume, a box as the game
+    tests it (function_11c470: the unit's centre in the box's frame), and
+    stands there; a loop of the path is left out, two blocked walks make a
+    step aside, a box on an object or not among the level's volumes is
+    left alone. The option needs --answer-device, not with --answer-follow,
+    adds the volume's watches and is kept in the settings."""
+    import math
+    notes = []
+    # the box test: a box turned 45 degrees, 0.8 by 0.8 by 2.0, its middle
+    # at (0.3, 0, 0.8): its middle and a point 0.5 along its forward are
+    # inside, a point 0.5 along the world's x (past its corner's side) and
+    # one above it are not
+    position, forward, up = volume_box([0.3, 0.0, 0.8], 45.0, [0.8, 0.8, 2.0])
+    inside = lambda p: run.volume_inside(p, position, forward, up, [0.8, 0.8, 2.0])[0]
+    assert inside([0.3, 0.0, 0.8]) and inside([0.3 + 0.35 * 0.7071, 0.35 * 0.7071, 0.8])
+    assert not inside([0.9, 0.0, 0.8]) and not inside([0.3, 0.0, 1.9]), "the box test"
+    c = run.volume_centre(position, forward, up, [0.8, 0.8, 2.0])
+    assert max(abs(x - y) for x, y in zip(c, [0.3, 0.0, 0.8])) < 1e-9, c
+    # the walk back along an L round a block (the straight way is blocked)
+    for name, kw in (("an L round a block, the wait's global changing at 40 s",
+                      {"changes_at": "+40", "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("the turn stick the other way", {"changes_at": "+20", "turn": 6.0,
+                                                       "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("a slow walk", {"changes_at": "+20", "walk": 0.03, "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("a loop in the path", {"changes_at": "+10", "path": ((0.0, 0.0), (4.0, 0.0), (4.0, 2.0),
+                                                                          (2.0, 2.0), (2.0, -2.0), (5.0, -2.0))}),
+                     ("--volume-global -1: at once", {"global_index": -1, "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("the global never changing: at the wait's end", {"wait_most": 30.0,
+                                                                      "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("no path read: straight to the box", {"walked": False, "path": ((3.0, 3.0), (3.0, 3.1)),
+                                                            "before": (), "global_index": -1})):
+        kw = dict(kw)
+        if isinstance(kw.get("changes_at"), str):
+            # seconds after the device test (the end of the path's walk)
+            path = kw.get("path", ((0.0, 0.0), (5.0, 0.0), (5.0, 5.0)))
+            walk = sum(math.hypot(b[0] - a_[0], b[1] - a_[1]) for a_, b in zip(path, path[1:]))
+            kw["changes_at"] = 0.5 * (1 + int(math.ceil(walk / 0.15)) + 2) + float(kw["changes_at"][1:])
+        w, a = volume_world_run(**kw)
+        v = a.volume
+        s = v.summary()
+        assert v.state == "inside" and w.inside(), (name, v.state, w.eye, v.rows[-6:])
+        assert s["began at run second"] is not None and s["inside at run second"] is not None, (name, s)
+        assert all(r["phase"] == "volume" for r in v.rows) and a.device.state == "done", name
+        assert s["volume"]["extents"] == [0.8, 0.8, 2.0] and s["volume"]["count"] == 6, s["volume"]
+        if "box" in kw:
+            b = kw["box"]
+            assert not (b[0] <= w.eye[0] <= b[2] and b[1] <= w.eye[1] <= b[3]), name
+            assert s["way points"] >= 5 and s["path points"] >= 10, (name, s)
+        if kw.get("changes_at") is not None:
+            assert s["began at run second"] >= kw["changes_at"] - 0.6 and "global 43 changed from 0" in \
+                s["began why"], (name, kw["changes_at"], s["began at run second"], s["began why"])
+        if kw.get("global_index") == -1:
+            assert s["began why"] == "at once" and s["began at run second"] - s["device answered at run second"] < 1
+        if kw.get("wait_most"):
+            assert "after the device test, global 43 unchanged" in s["began why"] and \
+                29.0 <= s["began at run second"] - s["device answered at run second"] <= 31.0, s["began why"]
+        if "loop" in name:
+            assert s["loops cut"] >= 1, s
+        if not kw.get("walked", True):
+            assert s["way points"] <= 2 and s["walks"] >= 1, s
+        notes.append("%s: inside at %.0f s, %d way points, %d walks, %d turns, %d aside" % (
+            name, s["inside at run second"] - s["device answered at run second"], s["way points"], s["walks"],
+            s["turns"], s["steps aside"]))
+    # the pushes the pad was given are timed in reads, each with a note
+    timed = [line for line, n in a.notes.items() if n.startswith("the volume:")]
+    assert timed and all(line in w.made_lines for line in timed), "a step not made"
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "The volume answer (--answer-volume 0): the walk began at run second" in text and \
+        "| Run second | What | Turned | Moved | To the way point |" in text and "its box 0.80 by 0.80 by 2.00" in text, text
+    # waiting: no push before the global changes
+    w, a = volume_world_run(limit=60.0, changes_at=1e9)
+    assert a.volume.state == "waiting" and not a.volume.rows and a.volume.push is None, a.volume.rows[:3]
+    # a box on an object, and a volume the level does not have: left alone
+    w, a = volume_world_run(limit=30.0, object_name=7, global_index=-1)
+    assert a.volume.state == "on an object" and "object name 7" in a.volume.problem and len(a.volume.rows) == 1
+    w, a = volume_world_run(limit=30.0, count=0, global_index=-1)
+    assert a.volume.state == "no such volume" and "not one of the level's 0" in a.volume.problem
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "no walk (the state at the end: no such volume)" in text, text
+    # a fault of the volume answer's ends it, not the run
+    w, a = volume_world_run(limit=10.0, global_index=-1)
+    a.volume.act = None
+    a.volume.push = None
+    a.poll(w, w.t + 1.0, w.t + 1.0, [(w.t + 1.0, w.values())])
+    assert a.volume.problem and "the volume answer stopped at run second" in a.volume.problem and \
+        "TypeError" in a.volume.problem, a.volume.problem
+    # the level lifts the player out of the box's top (round 337): it
+    # stands, with no push after the lift began
+    w, a = volume_world_run(limit=300.0, global_index=-1, lift_after=20.0, box=[1.0, 1.0, 4.5, 4.4])
+    v = a.volume
+    s = v.summary()
+    assert v.state == "lifted" and w.lifted >= 4.0 and s["lift top"] >= 3.9 and s["lifted at run second"], s
+    lift_row = next(i for i, r in enumerate(v.rows) if r["what"].startswith("carried up out of volume 0"))
+    assert not any(r["what"].startswith(("forward", "a turn", "a step")) for r in v.rows[lift_row:]), \
+        v.rows[lift_row:][:4]
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "Carried up out of the box's top at run second" in text, text
+    # the level carries the player out of the box along the floor (round
+    # 337's ride from the second level's volume 3): it stands, no push
+    # after it; out of the box while a push of ours is under way: back in
+    w, a = volume_world_run(limit=300.0, global_index=-1, carry_after=20.0)
+    v = a.volume
+    s = v.summary()
+    assert v.state == "carried" and w.carried >= 20.0 and s["carried at run second"] and \
+        s["carried most"] >= 19.0 and s["lifted at run second"] is None, (v.state, w.carried, s)
+    carry_row = next(i for i, r in enumerate(v.rows) if r["what"].startswith("carried out of volume 0"))
+    assert "after our last push ended: standing" in v.rows[carry_row]["what"], v.rows[carry_row]
+    assert not any(r["what"].startswith(("forward", "a turn", "a step")) for r in v.rows[carry_row:]), \
+        v.rows[carry_row:][:4]
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "Carried out of the box with no push of ours at run second" in text, text
+    w, a = volume_world_run(limit=200.0, global_index=-1)
+    v = a.volume
+    assert v.state == "inside" and v.push is None, v.state
+    v.push = {"kind": "walk", "began": w.t, "ended": None, "line": -1, "notes": 1}
+    w.eye[0] += 3.0
+    v.poll(a, None, w.t + 0.5, w.t + 0.5, [(w.t + 0.5, w.values())])
+    assert v.state == "walk" and v.carried_at is None and v.rows[-1]["what"] == "out of volume 0 again", \
+        (v.state, v.rows[-1:])
+    notes.append("carried along the floor: stands")
+    # --volume-next: after the lift, into the nearest volume on the new
+    # floor (a nearer one on the old floor and one on an object left out)
+    more = [((0.5, 1.6, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),      # 1: the old floor, nearer
+            ((3.0, 2.0, 4.8), 30.0, (1.0, 1.2, 2.0), 0xffff),     # 2: the new floor
+            ((1.0, -1.0, 4.8), 0.0, (1.0, 1.0, 2.0), 5)]          # 3: on an object
+    w, a = volume_world_run(limit=400.0, global_index=-1, lift_after=20.0, more=more, next_=True)
+    v = a.volume
+    s = v.summary()
+    assert v.state == "inside" and v.index == 2 and s["hops"] and s["hops"][0]["index"] == 2 and \
+        s["hops"][0]["inside at"] is not None and v.visited == [0, 2], (v.state, v.index, s["hops"], v.rows[-4:])
+    pos, fwd, up = w.more[1][0]
+    assert run.volume_inside(w.unit(), pos, fwd, up, w.more[1][1])[0], w.eye
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "--volume-next: volume 2 (its box 1.00 by 1.20 by 2.00)" in text and "inside at run second" in text, text
+    notes.append("lifted: stands; --volume-next: volume 2 at %.0f s" % (s["hops"][0]["inside at"] -
+                                                                        s["device answered at run second"]))
+    # the next level loads (another volume count): the answer stops
+    w, a = volume_world_run(limit=300.0, global_index=-1, lift_after=20.0, more=more, next_=True)
+    t0 = w.t
+    w.count = 52
+    w.eye = [40.0, 40.0, 1.6]
+    for i in range(100):
+        w.read()
+        a.poll(w, w.t, w.t, [(w.t, w.values())])
+    v = a.volume
+    assert v.state == "another level" and v.summary()["another level at run second"] >= t0, v.summary()
+    assert v.push is None or v.push["began"] < t0 + 1.0, v.push
+    text = "\n".join(run.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+    assert "Another level from run second" in text, text
+    # no other volume on the new floor: the player stands
+    w, a = volume_world_run(limit=300.0, global_index=-1, lift_after=20.0, more=more[:1], next_=True)
+    assert a.volume.state == "lifted" and any("no other volume on this floor" in r["what"] for r in a.volume.rows)
+    # the watches: the scenario's trigger volumes (0x44 bytes each, at
+    # +0x10c; their count at +0x108), the unit's centre and the global
+    specs = run.volume_specs()
+    assert specs == {"volume count": "g_4e0350->0x108:i32", "volume object": "g_4e0350->0x10c->0x4:u16",
+                     "volume forward": "g_4e0350->0x10c->0xc:f32x3", "volume up": "g_4e0350->0x10c->0x18:f32x3",
+                     "volume position": "g_4e0350->0x10c->0x24:f32x3",
+                     "volume extents": "g_4e0350->0x10c->0x30:f32x3",
+                     "unit centre": "g_4e0300->0x44->0x7d0->0x30:f32x3",
+                     "hint global": "g_4f9380->0x44->0x2244:i32"}, specs
+    assert run.volume_specs(5, 166, -1)["volume extents"] == "g_4e0350->0x10c->0x184:f32x3" and \
+        "hint global" not in run.volume_specs(5, 166, -1)
+    got, bad = run.watch_specs(list(specs.values()))
+    assert not bad and len(got) == len(specs), bad
+    stage = Stage()
+    try:
+        base = ("--dry-run", "--no-data", "--pad", "follow", "--answer-view", "--answer-device")
+        status, out, err = capture(stage.argv(*(base + ("--answer-volume",))), stage.env())
+        assert status == 0 and "then the volume answer's (trigger volume 0, once global 43 changes, 600 s at most)" \
+            in out, out + err
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert settings["answer_volume"] == {"index": 0, "player": 166, "global": 43, "wait": 600.0,
+                                             "next": False}, settings
+        assert all(spec in settings["watch"] for spec in specs.values()), settings["watch"]
+        status, out, err = capture(stage.argv(*(base + ("--answer-volume", "2", "--volume-global", "-1"))),
+                                   stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_volume"]["index"] == 2 and "(trigger volume 2, at once)" in out, out
+        assert "g_4e0350->0x10c->0xb8:f32x3" in settings["watch"], settings["watch"]
+        status, out, err = capture(stage.argv(*(base + ("--answer-volume", "--volume-next"))), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_volume"]["next"] and "the nearest volume on the new floor" in out, \
+            out + err
+        assert "g_4e0350->0x10c->0x%x:f32x3" % (0x44 * 15 + 0x30) in settings["watch"], settings["watch"]
+        for bad, why in ((("--dry-run", "--no-data", "--pad", "follow", "--answer-view", "--answer-volume"),
+                          "--answer-volume needs --answer-device"),
+                         (base + ("--volume-next",), "--volume-next needs --answer-volume"),
+                         (base + ("--answer-volume", "--answer-follow"), "name one"),
+                         (base + ("--answer-volume", "--volume-global", "-2"), "--volume-global is"),
+                         (base + ("--answer-volume", "--volume-wait", "-1"), "--volume-wait is")):
+            status, out, err = capture(stage.argv(*bad), stage.env())
+            assert status != 0 and why in err, (bad, err)
+        status, out, err = capture(stage.argv(*base), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_volume"] is None, settings
+    finally:
+        stage.close()
+    return "; ".join(notes)
+
+
+class LevelScripts:
+    """A stand-in for the ScriptReader of a LevelWorld: newest() gives the
+    level's threads as port/link.py's reader reads them, read every
+    EVERY seconds of the world's clock."""
+
+    class Code:
+        def function(self, address):
+            return None
+
+    def __init__(self, world, every=2.0):
+        self.world, self.every = world, every
+        self.sampler = type("Sampler", (), {"code": LevelScripts.Code()})()
+        self.read_at, self.threads = None, []
+
+    def newest(self):
+        w = self.world
+        if self.read_at is None or w.t - self.read_at >= self.every:
+            self.read_at, self.threads = w.t, w.threads()
+        return self.threads, self.read_at
+
+
+class LevelWatcher:
+    """A stand-in watcher for a LevelWorld's trigger volumes: value(spec)
+    gives a volume's field by the spec volume_specs() makes for it."""
+
+    def __init__(self, world):
+        self.world, self.mem = world, object()
+        self.reads = 0
+
+    def value(self, spec):
+        self.reads += 1
+        for k, (position, forward, up, extents, obj) in self.world.boxes.items():
+            specs = run.volume_specs(k, run.VOLUME_PLAYER, -1)
+            got = {specs["volume count"]: self.world.count, specs["volume object"]: obj,
+                   specs["volume forward"]: list(forward), specs["volume up"]: list(up),
+                   specs["volume position"]: list(position), specs["volume extents"]: list(extents)}
+            if spec[0] in got:
+                return got[spec[0]]
+        return None
+
+
+class LevelWorld(VolumeWorld):
+    """VolumeWorld as another level: its trigger volumes BOXES ({index:
+    (centre, turn, extents, object name)}), an opening scene whose camera
+    is 30 away from the player until SCENE_END, and a script (40) that
+    waits on the volumes of WAITS in turn (each a test of function 34 on
+    the volume's index, inside a wait of function 20), each passed once
+    the unit has been inside its box 2 s; a thread of another script (41)
+    sleeps all the while."""
+
+    def __init__(self, start, boxes, waits, scene_end=20.0, also=None, **world):
+        VolumeWorld.__init__(self, start, count=30, **world)
+        self.also = also            # (script, volume): another wait all the while, never passed
+        self.boxes = dict((k, volume_box(list(c), t, list(e)) + (list(e), o)) for k, (c, t, e, o) in boxes.items())
+        self.waits, self.scene_end = list(waits), scene_end
+        self.since, self.passed = None, []
+
+    def inside_box(self, k):
+        if k not in self.boxes:
+            return False
+        position, forward, up, extents, _ = self.boxes[k]
+        return run.volume_inside(self.unit(), position, forward, up, extents)[0]
+
+    def read(self):
+        VolumeWorld.read(self)
+        if not self.waits:
+            return
+        if self.inside_box(self.waits[0]):
+            self.since = self.t if self.since is None else self.since
+            if self.t - self.since >= 2.0:
+                self.passed.append((self.waits.pop(0), round(self.t, 1)))
+                self.since = None
+        else:
+            self.since = None
+
+    def threads(self):
+        # script 41 sleeps in its block, whose statements test volume 12 and
+        # 9 later on: no wait (no sleep until among its frames)
+        got = [(0x00290001, 41, 0, ("call", 0, None, [
+            ("call", 19, None, [("value", 6, 900)]),
+            ("call", 21, None, [("call", 34, None, [("value", 5, 12), ("call", 500, None, [])])]),
+            ("call", 21, None, [("call", 33, None, [("value", 5, 9), ("call", 500, None, [])])])]), 5000, [0])]
+        if self.also:
+            got.insert(0, (0x002a0002, self.also[0], 33, ("call", 33, None, [
+                ("value", 5, self.also[1]), ("call", 28, None, [])]), 0, [33, 21, 0]))
+        if self.waits:
+            k = self.waits[0]
+            got.insert(0, (0x00280000, 40, 2, ("call", 2, None, [
+                ("call", 34, None, [("value", 5, k), ("call", 500, None, [])]),
+                ("call", 7, None, [])]), 0, [2, 21, 0]))
+        return got
+
+    def values(self):
+        v = VolumeWorld.values(self)
+        if self.t < self.scene_end:
+            v[0] = [self.eye[0] + 30.0, self.eye[1], self.eye[2] + 5.0]
+        return v
+
+
+def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, scripts_every=2.0, also=None,
+                    **world):
+    """The view answer with its device answer done and its volume answer at
+    another level, and the level answer, polled against a LevelWorld:
+    (world, answer)."""
+    import math
+    boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+                      12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    w = LevelWorld([0.0, 0.0, 1.6], boxes, waits, scene_end, also, **world)
+    w.yaw = 0.0
+    d = run.DeviceAnswer(dict(DEVICE_COLS))
+    d.state, d.set_at = "done", 0.0
+    v = run.VolumeAnswer(dict(VOLUME_COLS))
+    v.state = "another level"
+    watcher = LevelWatcher(w)
+    lv = run.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, LevelScripts(w, scripts_every), watcher)
+    a = run.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a.volume, a.level = v, lv
+    a.phase, a.next_at = "device", 1e9
+    a.frame_time = DeviceWorld.FRAME
+    samples, next_read, end = [], 0.0, limit
+    while w.t < end:
+        w.read()
+        if w.t >= next_read:
+            samples.append((w.t, w.values()))
+            next_read = round(w.t + 0.5, 3)
+        a.poll(w, w.t, w.t, samples)
+    return w, a
+
+
+@check
+def level_answer():
+    """--answer-level (round 338): once the volume answer has seen another
+    level, the level's waits are read from its script threads (a test of
+    function 34 on a constant volume, inside the innermost frame's
+    expression of a thread with a sleep until among its frames; a thread
+    sleeping in a block whose later statements test volumes is no wait);
+    the answer waits out the opening scene (the camera far
+    from the player's unit), takes the nearest of the waited volumes (a
+    far one waits all the while), reads its box once through the watcher,
+    walks straight into it and stands there until no thread tests it,
+    then answers the next wait the same way; a volume on an object or
+    one the level lacks is left alone; no wait, no push; a fault of its
+    own ends it, not the run; the watches, the settings and the refusals."""
+    import math
+    w, a = level_world_run(boxes={9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+                                  12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff),
+                                  14: ((40.0, 40.0, 0.8), 0.0, (2.0, 2.0, 2.0), 0xffff)}, also=(42, 14))
+    lv = a.level.summary()
+    assert [p[0] for p in w.passed] == [9, 12], (w.passed, lv["hops"], a.level.rows[-8:])
+    hops = lv["hops"]
+    assert [(h["script"], h["index"]) for h in hops][:2] == [(40, 9), (40, 12)] and \
+        all(h["passed at"] is not None and h["inside at"] is not None for h in hops[:2]), hops
+    assert [42, 14, 56.57] in lv["distances"] and [40, 9, 3.61] in lv["distances"], lv["distances"]
+    assert hops[0]["view at"] >= 20.0 and hops[0]["read at"] >= 20.0, hops[0]
+    first_push = min(r["run second"] for r in a.level.rows if r.get("moved") is not None or
+                     r.get("turned") is not None)
+    assert first_push >= 20.0, "a push before the player's view: %r" % first_push
+    assert lv["passed"] == [[40, 9], [40, 12]], lv
+    waits = dict(((x["script"], tuple(x["volumes"])), x) for x in lv["waits"])
+    assert sorted(waits) == [(40, (9,)), (40, (12,)), (42, (14,))] and \
+        "(function 34)[0x9, ? (function 500)]" in waits[(40, (9,))]["expression"], lv["waits"]
+    text = "\n".join(run.level_text(dict(lv, rows=a.level.rows)))
+    assert "Script 40's wait for volume 9" in text and "passed at" in text and "script 40, function 2 (volume 9)" \
+        in text, text
+    # the nearest the unit came to each box's middle: within the box for
+    # the two passed; a wait never got into gives it in the report
+    assert all(h["nearest"] is not None and h["nearest"] <= 1.0 for h in hops[:2]), hops
+    blocked = dict(hops[0], **{"inside at": None, "passed at": None, "nearest": 4.21})
+    assert "never inside (the unit's centre 4.21 from its middle at the nearest); not passed" in \
+        "\n".join(run.level_text(dict(lv, hops=[blocked]))), blocked
+    walks = lv["walks"]
+    # a box on an object and one the level lacks: left alone, no push
+    w2, a2 = level_world_run(limit=120.0, boxes={9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 7)}, waits=(9, 33))
+    l2 = a2.level.summary()
+    assert l2["left alone"] == [[40, 9]] and not l2["hops"] and l2["walks"] == 0, l2
+    w3, a3 = level_world_run(limit=120.0, waits=(33,))
+    l3 = a3.level.summary()
+    assert l3["left alone"] == [[40, 33]] and l3["walks"] == 0, l3
+    # no wait at all: no push
+    w4, a4 = level_world_run(limit=120.0, waits=())
+    l4 = a4.level.summary()
+    assert l4["walks"] == 0 and l4["turns"] == 0 and not l4["hops"] and l4["state at the end"] == "reading", l4
+    # a fault of its own ends it, not the run
+    w5b = LevelWorld([0.0, 0.0, 1.6], {}, (9,))
+
+    def broken(*args):
+        raise RuntimeError("a made-up fault")
+    d = run.DeviceAnswer(dict(DEVICE_COLS))
+    d.state = "done"
+    v = run.VolumeAnswer(dict(VOLUME_COLS))
+    v.state = "another level"
+    lv5 = run.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, LevelScripts(w5b), LevelWatcher(w5b))
+    lv5.read = broken
+    a6 = run.ViewAnswer(0.0, camera=(0, 1), device=d)
+    a6.volume, a6.level, a6.phase, a6.frame_time = v, lv5, "device", DeviceWorld.FRAME
+    w5b.read()
+    a6.poll(w5b, 1.0, 1.0, [(1.0, w5b.values())])
+    assert lv5.problem and "made-up fault" in lv5.problem, lv5.problem
+    # the option: its watches and settings, and its refusals
+    stage = Stage()
+    try:
+        base = ("--dry-run", "--no-data", "--pad", "follow", "--answer-view", "--answer-device")
+        status, o, err = capture(stage.argv(*(base + ("--answer-volume", "--scripts", "--answer-level",
+                                                      "--level-tests", "34,0x30"))), stage.env())
+        assert status == 0 and '"answer_level": {"tests": [34, 48]}' in o and \
+            "g_4e8c24->0x44->0x2c:unit" in o and "then, in another level, the level answer's" in o, err + o
+        for argv, want in (((base + ("--answer-level", "--scripts")), "--answer-level needs --answer-volume"),
+                           ((base + ("--answer-volume", "--answer-level")), "--answer-level needs --answer-volume"),
+                           (("--dry-run", "--no-data", "--answer-level"), "--answer-level needs --answer-view"),
+                           ((base + ("--answer-volume", "--scripts", "--answer-level", "--level-tests", "x")),
+                            "--level-tests is a comma list")):
+            status, o, err = capture(stage.argv(*argv), stage.env())
+            assert status != 0 and want in err, (argv, err)
+        assert not os.path.exists(stage.seen), "something ran"
+    finally:
+        stage.close()
+    return "two waits passed in turn (at %s s), %d walks; a box on an object, a missing one, no wait, a fault" % (
+        " and ".join("%.0f" % p[1] for p in w.passed), walks)
+
+
+@check
+def pad_step_forms():
+    """The runtime's step notes in each form the harness reads (round
+    336, lane 12's relay): a step timed in seconds, one timed in reads, and
+    the two forms of a step timed in the level's ticks; a line that is not
+    a step note is not taken for one."""
+    head = "port runtime: gamepad script: 12.50 s "
+    for extra in ("", ", read 40", ", tick 300 of level 2", ", level 2, its tick 300"):
+        m = run.PAD_STEP_RE.match(head + "(line 7%s): a-button down" % extra)
+        assert m and m.group(1) == "12.50" and m.group(2) == "7" and m.group(3) == "a-button down", extra
+    for text in (head + "(line x): a-button down", "port runtime: gamepad script: 3.00 s: the script ended (4 steps)",
+                 head + "(line 7, read 4: a-button down"):
+        assert not run.PAD_STEP_RE.match(text), text
+    lines = [(10.0, head + "(line 7, tick 300 of level 2): a-button down"),
+             (11.0, head + "(line 7, level 2, its tick 300): a-button up")]
+    assert run.presses(lines, 5.0) == [(5.0, 6.0, 7)] and run.first_down(lines, 5.0) == 5.0
+    return "4 forms read, 3 other lines left"
+
+
+class LookWorld(DeviceWorld):
+    """DeviceWorld with the second level's four look tests (round 335):
+    from TESTS_FROM seconds, test k waits for the pitch at or past 15
+    degrees its way (up, down, up, down), GAP reads after the one before
+    passed. Global 17 counts an answer made with the look stick let go or
+    held the asked way, global 18 one made with the stick held against the
+    waiting test (a push run on into the next test), each setting the
+    other to 0; their slots read with other bits above the count, as the
+    level's do. WALL: the move stick does nothing while the player faces
+    within 45 degrees of turn angle 0. SECOND_VIEW: every third read of
+    the camera is a view 57 away, turned. SCENE_UNTIL: a scene's camera
+    until then; SKIPPABLE_FROM: an A press from then ends the scene."""
+
+    def __init__(self, start, tests_from=10.0, gap=3, wall=False, second_view=False, pitch_at=0.0, scene_until=0.0,
+                 skippable_from=None, **world):
+        DeviceWorld.__init__(self, start, **world)
+        self.pitch = pitch_at
+        self.scene_until = scene_until     # until then the camera is a scene's, its point still, tilting on its own
+        self.skippable_from = skippable_from    # and from then an A press ends the scene (the tests 2 s later)
+        self.a_lines, self.skipped_at = set(), None
+        self.tests_from, self.gap, self.wall, self.second_view = tests_from, gap, wall, second_view
+        self.test, self.g17, self.g18, self.wait_reads = 0, 0, 0, 0
+        self.passes = []
+
+    def play(self, now, steps):
+        for step in steps:
+            if step[1] == "press" and step[2][0] == "a-button":
+                self.a_lines.add(step[0])
+        return DeviceWorld.play(self, now, steps)
+
+    def read(self):
+        before = list(self.eye)
+        DeviceWorld.read(self)
+        if self.wall and abs(self.yaw) <= 45.0:
+            self.eye = before
+        if self.skippable_from is not None and self.skippable_from <= self.t < self.scene_until and \
+                any(line in self.made_lines for line in self.a_lines):
+            self.skipped_at, self.scene_until, self.tests_from = self.t, self.t, self.t + 2.0
+        self.a_lines -= set(self.made_lines)
+        if self.t < self.tests_from or self.test >= 4:
+            return
+        if self.wait_reads > 0:
+            self.wait_reads -= 1
+            return
+        want = (1, -1, 1, -1)[self.test]
+        if self.sticks["right"][1] * want <= -0.3:
+            self.g17, self.g18, way = 0, self.g18 + 1, "inverted"
+        elif self.pitch * want >= 15.0:
+            self.g17, self.g18, way = self.g17 + 1, 0, "normal"
+        else:
+            return
+        self.passes.append((self.t, way))
+        self.test += 1
+        self.wait_reads = self.gap
+
+    def values(self):
+        v = DeviceWorld.values(self)
+        self.calls = getattr(self, "calls", 0) + 1
+        if self.t < self.scene_until:
+            p = self.math.radians(-((self.t * 7.0) % 50.0))
+            v[0], v[1] = [3.0, 3.0, 3.0], [self.math.cos(p), 0.0, self.math.sin(p)]
+        if self.second_view and self.calls % 3 == 0:
+            v[0], v[1] = [self.eye[0] + 57.0, self.eye[1] + 3.0, self.eye[2] + 9.0], [0.0, 0.8, -0.6]
+        return v + [-0x10000 + self.g17, 0x3f800000 + self.g18 if self.g18 else -0x10000]
+
+
+def look_world_run(limit=300.0, skip=False, **world):
+    """The view answer by the counts against a LookWorld, from its look
+    phase to its first walk of the spiral: (world, answer)."""
+    w = LookWorld([0.0, 0.0, 1.6], **world)
+    a = run.ViewAnswer(0.0, camera=(0, 1), counts=(14, 15))
+    a.skip = skip
+    a.frame_time = DeviceWorld.FRAME
+    a.phase, a.next_at = "look", 0.0
+    samples, t, next_read = [], 0.0, 0.0
+    while t < limit and a.phase != "walk":
+        w.read()
+        t = w.t
+        if t >= next_read:
+            samples.append((t, w.values()))
+            next_read = round(t + 0.5, 3)
+        a.poll(w, t, t, samples)
+    return w, a
+
+
+@check
+def look_counts():
+    """--look-by counts (round 335): the four look tests answered by taps
+    of a few reads, each judged by the level's globals 17 and 18, never
+    held on into the next test; the normal path, then walk tries with a
+    turn between two that did not walk; the render view's second view
+    dropped; the counts' watches added, and refused with --pad live."""
+    notes = []
+    for case in ({}, {"pitch": 20.0, "gap": 1}, {"pitch": 1.5}, {"pitch_at": 40.0}, {"tests_from": 60.0},
+                 {"second_view": True}, {"wall": True}, {"pitch": -4.0}, {"scene_until": 40.0, "tests_from": 42.0},
+                 {"skip": True, "scene_until": 250.0, "tests_from": 252.0, "skippable_from": 20.0}):
+        w, a = look_world_run(**case)
+        s = a.summary()
+        # (an inverted look's stick: each answer fits the inverted look,
+        # and the level sets it so)
+        way = "inverted" if case.get("pitch", 4.0) < 0 else "normal"
+        assert [p[1] for p in w.passes] == [way] * 4, (case, w.passes, a.rows[-6:])
+        assert s["branch"] == way and s["look answers"] == 4 and a.phase == "walk", (case, s)
+        assert [p["way"] for p in s["passes"]] == [way] * 4 and \
+            [p["asked"] for p in s["passes"]] == ["up", "down", "up", "down"], (case, s["passes"])
+        assert s["walks from run second"] is not None and w.passes[-1][0] <= s["walks from run second"] + 1.0, case
+        taps = [r for r in a.rows if r["phase"] == "look" and r.get("stick") is not None]
+        assert taps and max(int(r["what"].split(", ")[1].split()[0]) for r in taps) <= run.LOOK_TAP_MOST, case
+        if case.get("pitch_at"):
+            assert w.passes[0][0] <= 10.5, w.passes      # met as it began: no tap needed
+        if case.get("tests_from") and not case.get("scene_until"):
+            held = [r for r in a.rows if "held for the count" in (r.get("what") or "")]
+            assert held and held[0]["run second"] < 60.0, a.rows[:6]
+        if case.get("second_view"):
+            assert s["second-view reads dropped"] >= 10, s["second-view reads dropped"]
+        if case.get("wall"):
+            turns = [r for r in a.rows if r["phase"] == "turn"]
+            tries = [r for r in a.rows if r["phase"] == "try"]
+            assert turns and tries[0]["answered"] is False and tries[-1]["answered"] is True, a.rows[-6:]
+        if case.get("pitch", 4.0) < 0:
+            assert a.inverted, "the stick's way not learnt"
+        if case.get("scene_until"):
+            # a scene's camera tilting on its own as the taps come does not
+            # turn the stick's way over (round 335's first batch)
+            assert not a.inverted and not any("the stick's way" in (r.get("way") or "") for r in a.rows), a.rows[:8]
+        if case.get("skip"):
+            # --skip-scenes: an A press ends a long scene soon after it can,
+            # and the presses stop once a tap moves the view
+            assert w.skipped_at is not None and w.skipped_at <= 26.0 and w.passes[0][0] < 60.0, (w.skipped_at, w.passes)
+            assert s["skip presses"] >= 4 and a.control_seen and \
+                not [line for line in w.made_lines if line in w.a_lines], s["skip presses"]
+            assert s["skip presses"] <= 2 + int(w.passes[0][0] / run.SKIP_EVERY), s["skip presses"]
+        notes.append("%s: %d taps" % (",".join("%s=%s" % kv for kv in sorted(case.items())) or "plain", len(taps)))
+    # the slots' other bits: the count is the low 16 bits, signed
+    assert run.short16(-0x10000 + 2) == 2 and run.short16(0x40400003) == 3 and run.short16(0xffff) == -1 and \
+        run.short16(None) is None
+    # a count set back and counted again is one pass
+    a = run.ViewAnswer(0.0, camera=(0, 1), counts=(0, 1))
+    for g17, g18 in ((0, 0), (1, 0), (2, 0), (0, 1), (1, 0)):
+        a.note_counts([(1.0, [g17, g18])])
+    assert [p["way"] for p in a.passes] == ["normal", "normal", "inverted", "normal"], a.passes
+    # the keeper: a cut to a new place is kept once four reads agree on it
+    k = run.ViewKeeper((0, 1))
+    seq = [[1.0, 1.0, 1.0]] * 3 + [[58.0, 1.0, 1.0], [1.1, 1.0, 1.0]] + [[200.0, 1.0, 1.0]] * 5
+    k.update([(i, [p, [0.0, 1.0, 0.0]]) for i, p in enumerate(seq)])
+    assert k.kept == [True] * 3 + [False, True] + [True] * 5 and k.dropped == 1, k.kept
+    # the watches added with --pad follow; refused with --pad live
+    stage = Stage()
+    try:
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view"),
+                                   stage.env())
+        assert status == 0 and "the look tests by the level's counts" in out, out + err
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert all(spec in settings["watch"] for spec in run.LOOK_COUNTS) and settings["look_by"] == "counts", \
+            settings
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "live", "--answer-view",
+                                              "--look-by", "counts"), stage.env())
+        assert status != 0 and "--look-by counts needs --pad follow" in err, err
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--look-by", "camera", "--skip-scenes"), stage.env())
+        assert status != 0 and "--skip-scenes needs --look-by counts" in err, err
+        # --device-near: how near the flag the spiral hands over, kept in
+        # the settings; a distance under 0.5 refused
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--device-near", "6"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_device"]["near"] == 6.0, settings["answer_device"]
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device", "--device-near", "0.1"), stage.env())
+        assert status != 0 and "--device-near is a distance" in err, err
+        # (6 is the default since round 336: the device answer takes over
+        # as the walk begins)
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--answer-device"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and settings["answer_device"]["near"] == 6.0 == run.DEVICE_NEAR, settings["answer_device"]
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
+                                              "--look-by", "camera"), stage.env())
+        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        assert status == 0 and not any(spec in settings["watch"] for spec in run.LOOK_COUNTS), settings
+    finally:
+        stage.close()
+    return "; ".join(notes)
+
+
+@check
+def live_run():
+    """A whole run with --pad live --answer-view against a stand-in Wine
+    that maps the image's file and the stand-in library's file and plays a
+    level whose three look tests want the view down, up and down: the run
+    gets the library and no script, the harness finds the library in the
+    process and plays the first script's press on its record, then answers
+    the three tests from the camera (a test inverted the other way round
+    too, with another value watched before the camera) and walks; the
+    report has the steps, the answer's rows and the walk; --answer-view
+    without --pad live, or with --then, is refused."""
+    stage = Stage()
+    try:
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--answer-view"), stage.env())
+        assert status != 0 and "--answer-view needs --pad follow or --pad live" in err, err
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "live", "--answer-view", "--then",
+                                            "walk"), stage.env())
+        assert status != 0 and "no --then" in err, err
+        library = fake_pad_library(os.path.join(stage.dir, "port_fake_gamepads.dll"))
+        script = os.path.join(stage.dir, "first.txt")
+        with open(script, "w") as f:
+            f.write("0.5 press start-button 0.5 # title screen: start\n")
+        results = []
+        for name, inverted in (("live", ""), ("live-inverted", "1")):
+            seen = os.path.join(stage.dir, name + "-seen.json")
+            # the inverted run watches another value first: the answer finds the camera by its name
+            more = ["--watch", "g_example"] if inverted else []
+            status, o, err = capture(stage.argv("--no-data", "--pad", "live", "--pad-library", library, "--answer-view",
+                                                "--answer-pace", "0.2", "--watch-every", "0.1", "--script", script,
+                                                "--script-delay", "0", "--seconds", "18", "--name", name, *more),
+                                     dict(stage.env("live"), FAKE_PAD_SEEN=seen, FAKE_LEVEL_AT="3",
+                                          FAKE_INVERTED=inverted))
+            assert status == 0, err + o
+            run_env = stage.seen_runs()[-1]["env"]
+            assert "HALO2_PORT_GAMEPAD_SCRIPT" not in run_env and \
+                run_env["HALO2_PORT_GAMEPAD_LIBRARY"] == "Z:" + library, run_env
+            with open(seen) as f:
+                game = json.load(f)
+            report, text = stage.report(name), stage.text(name)
+            lp, a = report["summary"]["live pad"], report["summary"]["answer"]
+            # (a write may fail as the program ends: it unmaps the library)
+            assert lp["found at run second"] is not None and lp["steps made"] == 2 and lp["writes"] >= 10 and \
+                lp["failed writes"] <= 2, lp
+            assert [1, 0x10] in [s[1:] for s in game["seen"]] and game["seen"][-1][1:] == [1, 0], game
+            pads = [(g["what"], g.get("note")) for g in report["summary"]["gamepad"] if "line" in g]
+            assert pads[:2] == [("start-button down", "title screen: start"), ("start-button up", "title screen: start")], \
+                pads[:3]
+            assert game["tests"] == 3 and a["look answers"] == 3 and a["walks from run second"] is not None, (game, a)
+            looks = [r for r in a["rows"] if r["phase"] == "look" and r["answered"]]
+            assert [r["what"] for r in looks[:3]] == ["the view down", "the view up", "the view down"], looks
+            assert game["x"] > 5.5 and a["spiral walks"] >= 1, (game["x"], a)
+            assert ("look test 1: the view down" in [p[1] for p in pads]) and "The view answer" in text and \
+                "gamepad: played by the harness" in text, text
+            if inverted:
+                assert a["inverted at the end"] and any(r.get("way") == "inverted" for r in looks), looks
+            else:
+                assert not a["inverted at the end"] and looks[0]["stick"] == -1, looks
+            with open(os.path.join(stage.out, name, "answer.tsv")) as f:
+                assert f.readline().startswith("run second\tphase\twhat") and len(f.readlines()) == len(a["rows"])
+            results.append("%s: %d pushes, walking from %.1f s" % (name, a["look pushes"], a["walks from run second"]))
+    finally:
+        stage.close()
+    return "; ".join(results)
+
+
+@check
+def followed_pieces():
+    """--pad follow's parts: the runtime's source is read for the setting;
+    a round of a second script moved to its start on the script's clock
+    with its heading, its comments in the first round only and its +TIME
+    lines kept; the pad
+    adds the view answer's steps as lines made at once and gives their
+    lines back; it is ready once the runtime says it reads the copy, and
+    says so when the runtime does not follow it."""
+    d = scratch()
+    try:
+        source = os.path.join(d, "gamepad_script.c")
+        with open(source, "w") as f:
+            f.write("/* reads HALO2_PORT_GAMEPAD_SCRIPT */\n")
+        assert not run.follow_known(source) and not run.follow_known(os.path.join(d, "none.c"))
+        with open(source, "a") as f:
+            f.write('/* getenv("%s") */\n' % run.FOLLOW_SETTING)
+        assert run.follow_known(source)
+        raws = ["# a walk", "0 stick left 0 1 # forward", "+2 stick left 0 0", "3.5 press a-button 0.5", ""]
+        one = run.follow_round(raws, 42.0, 1, 3)
+        assert one == ["# the second script, round 1, from script second 42", "# a walk",
+                       "42 stick left 0 1 # forward", "+2 stick left 0 0", "45.5 press a-button 0.5", ""], one
+        two = run.follow_round(raws, 46.0, 2, 3)
+        assert two == ["# the second script, round 2, from script second 46", "46 stick left 0 1 # forward",
+                       "+2 stick left 0 0", "49.5 press a-button 0.5"], two
+        assert run.THEN_HEAD_RE.match(one[0]) and run.THEN_HEAD_RE.match(two[0]).group(1) == "2"
+        copy = os.path.join(d, "copy.txt")
+        with open(copy, "w") as f:
+            f.write("0.5 press start-button 8\n")
+        lines = []
+        pad = run.FollowPad(copy, lines, run.pad_events([{"time": 0.5, "line": 1, "action": "press",
+                                                          "words": ["start-button", "8"]}]))
+        assert not pad.ready and not pad.attach(None, 10.0, 1.0)
+        lines.append((10.0, "port runtime: gamepad script: Z:%s: 1 lines, 1 steps; a gamepad in the first port; "
+                            "the file is followed" % copy))
+        assert pad.attach(None, 10.5, 1.5) and pad.ready and pad.followed and pad.found_at == 1.0
+        got = pad.play(11.0, [(100001, "stick", ["right", "0", "-1"], "look test 1: the view down"),
+                              (100002, "stick", ["left", "0", "0"], "look test 1: the view down")])
+        assert got == [2, 3] and pad.where()["lines added"] == 2, (got, pad.where())
+        with open(copy) as f:
+            text = f.read().splitlines()
+        assert text[1:] == ["+0 stick right 0 -1  # look test 1: the view down",
+                            "+0 stick left 0 0  # look test 1: the view down"], text
+        other = run.FollowPad(copy, [(1.0, "port runtime: gamepad script: Z:x: 1 lines, 1 steps; a gamepad in "
+                                           "the first port")], [])
+        assert other.attach(None, 2.0, 1.0) and other.followed is False and "does not say it follows" in \
+            other.problem, other.where()
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return "2 rounds on the script's clock, 2 answer lines added, a reader that does not follow it named"
+
+
+@check
+def follow_run():
+    """Whole runs with --pad follow against a stand-in Wine whose script
+    reader follows the run's copy: the first script's press read from the
+    copy, then the three look tests answered by lines added to it and the
+    walk (the same level as live_run's); and a repeated second script added
+    a round at a time, each once the round before was made. --pad follow is
+    refused when port/runtime's reader does not follow its file."""
+    stage = Stage()
+    try:
+        plain = os.path.join(stage.dir, "plain.c")
+        with open(plain, "w") as f:
+            f.write("/* no following */\n")
+        source = os.path.join(stage.dir, "gamepad_script.c")
+        with open(source, "w") as f:
+            f.write('/* getenv("%s") */\n' % run.FOLLOW_SETTING)
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--script-source", plain),
+                                 stage.env())
+        assert status != 0 and "does not follow its file" in err, err
+        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--script-source", source),
+                                 stage.env())
+        assert status == 0 and "follows the run's copy" in o, o + err
+        script = os.path.join(stage.dir, "first.txt")
+        with open(script, "w") as f:
+            f.write("0.5 press start-button 0.5 # title screen: start\n")
+        seen = os.path.join(stage.dir, "follow-seen.json")
+        # (a slower pace than live_run's: the gaps then outlast the level's
+        # still second after each test by more on a busy machine)
+        status, o, err = capture(stage.argv("--no-data", "--pad", "follow", "--script-source", source,
+                                            "--answer-view", "--answer-pace", "0.3", "--watch-every", "0.1",
+                                            "--script", script, "--script-delay", "0", "--seconds", "18",
+                                            "--name", "follow"),
+                                 dict(stage.env("follow"), FAKE_PAD_SEEN=seen, FAKE_LEVEL_AT="3"))
+        assert status == 0, err + o
+        run_env = stage.seen_runs()[-1]["env"]
+        copy = os.path.join(stage.out, "follow", "gamepad-script.txt")
+        assert run_env["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy and run_env[run.FOLLOW_SETTING] == "1" and \
+            "HALO2_PORT_GAMEPAD_LIBRARY" not in run_env, run_env
+        with open(seen) as f:
+            game = json.load(f)
+        report, text = stage.report("follow"), stage.text("follow")
+        fp, a = report["summary"]["followed script"], report["summary"]["answer"]
+        assert fp["followed"] and fp["lines added"] >= 6 and fp["steps made"] >= 8, fp
+        # (on a busy machine a walk try can come out short: one more look
+        # push then comes between two tries, and is answered too)
+        assert game["tests"] == 3 and a["look answers"] >= 3 and a["walks from run second"] is not None, (game, a)
+        # (--look-by counts is the default with --pad follow; the stand-in's
+        # map has no script globals, so the camera judges)
+        assert report["settings"]["look_by"] == "counts" and a["look by"] == "camera", (report["settings"], a)
+        looks = [r for r in a["rows"] if r["phase"] == "look" and r["answered"]]
+        assert [r["what"] for r in looks[:3]] == ["the view down", "the view up", "the view down"], looks
+        assert game["x"] > 5.5 and a["spiral walks"] >= 1, (game["x"], a)
+        pads = [(g["what"], g.get("note")) for g in report["summary"]["gamepad"] if "line" in g]
+        assert pads[:2] == [("start-button down", "title screen: start"), ("start-button up", "title screen: start")], \
+            pads[:3]
+        assert "look test 1: the view down" in [p[1] for p in pads], pads
+        with open(copy) as f:
+            added = f.read().splitlines()[1:]
+        assert added[0].startswith("+0 stick right 0 -1") and "# look test 1: the view down" in added[0], added[:2]
+        assert "which it follows" in text and "and said it follows it" in text and "The view answer" in text, text
+        # the menus' presses are the first script's: the lines the answer
+        # adds (after the copy's first line here) are not counted there
+        assert report["settings"]["script_lines"] == 1, report["settings"].get("script_lines")
+        # the second script, a round at a time
+        second = os.path.join(stage.dir, "second.txt")
+        with open(second, "w") as f:
+            f.write("# a step forward\n0 stick left 0 1 # forward\n1 stick left 0 0 # stop\n")
+        seen = os.path.join(stage.dir, "rounds-seen.json")
+        status, o, err = capture(stage.argv("--no-data", "--pad", "follow", "--script-source", source,
+                                            "--script", script, "--script-delay", "0", "--then", second,
+                                            "--then-at", "2", "--then-repeat", "--seconds", "9", "--name", "rounds"),
+                                 dict(stage.env("follow"), FAKE_PAD_SEEN=seen, FAKE_LEVEL_AT="100"))
+        assert status == 0, err + o
+        report, text = stage.report("rounds"), stage.text("rounds")
+        fp, then = report["summary"]["followed script"], report["settings"]["then"]
+        with open(seen) as f:
+            game = json.load(f)
+        firsts = [m[0] for m in game["made"] if m[2] == "left stick 0.00 1.00"]
+        assert fp["rounds added"] >= 3 and then["rounds added"] == fp["rounds added"] and then["later_line"], (fp, then)
+        assert len(firsts) >= 3 and all(0.8 <= b - a <= 1.6 for a, b in zip(firsts, firsts[1:])), firsts
+        # on the runtime's clock: the rounds do not drift (each a script
+        # length after the one before, however late a round was added)
+        assert all(abs(f - firsts[0] - k) <= 0.6 for k, f in enumerate(firsts)), firsts
+        # the first round at --then-at: 1 s after the first script's press came up
+        assert 1.8 <= firsts[0] <= 2.8, firsts
+        with open(os.path.join(stage.out, "rounds", "gamepad-script.txt")) as f:
+            copy_text = f.read()
+        assert copy_text.count("# the second script, round ") == fp["rounds added"] and \
+            copy_text.count("# a step forward") == 1, copy_text
+        steps = report["summary"]["watch"]["second script steps"] if report["summary"].get("watch") else None
+        assert steps is None and "a round at a time" in text, text
+    finally:
+        stage.close()
+    return "the answer by %d lines added (%d look pushes, walking from %.1f s); %d rounds a round at a time" % (
+        len(added), a["look pushes"], a["walks from run second"], fp["rounds added"])
+
+
+@check
+def title_times():
+    """The title screen's time from a run's frame notes, the table of
+    measured times, and the delay --script-delay auto makes of them."""
+    start = [(0.25 * i, 6 * i) for i in range(1, 6)]            # the start: frames 6 to 30 in 1.25 s
+    notes = start + [(4.0, 31), (6.5, 32), (9.0, 33)]
+    assert run.title_frame(notes) == (4.0, 31, 1.25), run.title_frame(notes)
+    assert run.title_frame(start) is None, "a run with no pause has no title time"
+    assert run.title_frame([(0.5, 1), (3.0, 2), (5.5, 3)]) is None, "a pause in the start's first frames counted"
+    assert run.title_frame(start + [(4.0, 60)]) is None, "many frames across a gap is no pause"
+    assert run.title_frame(start + [(1.25 + run.TITLE_PAUSE - 0.1, 31)]) is None, "a short gap is no pause"
+    assert run.title_frame(start + [(1.25 + run.TITLE_PAUSE, 32)]) == (1.25 + run.TITLE_PAUSE, 32, 1.25)
+    # a few slow frames before the pause are not the pause (a busy
+    # machine's start: 1 to 2 s apart, then the pause of seconds)
+    slow = start + [(2.9, 31), (4.7, 32), (10.7, 33), (14.2, 34)]
+    assert run.title_frame(slow) == (10.7, 33, 4.7), run.title_frame(slow)
+    # a pause that begins after the second press went down is not the
+    # title screen's (the menus took that press; round 333's images drew
+    # their start with no pause, and the first came in the level's load)
+    assert run.title_frame(slow, before=5.0) == (10.7, 33, 4.7)
+    assert run.title_frame(slow, before=4.7) is None and run.title_frame(slow, before=1.0) is None
+    assert run.second_down([(30.0, 38.0, 16)]) is None and run.second_down([(30.0, 38.0, 16), (55.0, None, 17)]) == 55.0
+    play = run.load_play()
+    steps, _ = play.read_script(play.find_script("campaign"))
+    first = run.first_press(steps)
+    assert first == min(s["time"] for s in steps) and run.first_press([]) is None
+    # the delay: whole seconds, the first press MARGIN after the latest
+    # time measured, never before the script's own time
+    delay, why = run.auto_delay(8.0, [11.0, 17.4, 12.3])
+    assert delay == 15.0 and "11.0 to 17.4 s in the 3 runs" in why, (delay, why)
+    assert run.auto_delay(8.0, [11.0], margin=1.0)[0] == 4.0
+    assert run.auto_delay(8.0, [1.0])[0] == 0.0 and run.auto_delay(None, [30.0])[0] == 0.0
+    delay, why = run.auto_delay(8.0, [])
+    assert delay == float(-int(-(run.TITLE_FALLBACK + run.TITLE_MARGIN - 8.0) // 1)) and "no title time" in why
+    # the table: only runs with the same graphics backend and trace
+    # setting count, and only the newest of them
+    d = scratch()
+    try:
+        table = os.path.join(d, "sub", run.TITLE_TIMES_NAME)
+        assert run.read_title_times(table, "vulkan", False) == []
+        for i in range(run.TITLE_SAMPLE + 3):
+            run.note_title_time(table, "run%d" % i, "msvcrt", "vulkan", False, (10.0 + i, 137), 20.5, 12)
+        run.note_title_time(table, "soft", "msvcrt", "software", False, (99.0, 137), None, 0)
+        run.note_title_time(table, "traced", "ucrtbase", "vulkan", True, (77.5, 138), 80.0, 0)
+        got = run.read_title_times(table, "vulkan", False)
+        assert got == [13.0 + i for i in range(run.TITLE_SAMPLE)], got
+        assert run.read_title_times(table, "software", False) == [99.0]
+        assert run.read_title_times(table, "vulkan", True) == [77.5]
+        with open(table) as f:
+            rows = f.read().splitlines()
+        assert rows[0].split("\t") == list(run.TITLE_TIMES_HEAD) and len(rows) == run.TITLE_SAMPLE + 6
+        assert all(len(r.split("\t")) == len(run.TITLE_TIMES_HEAD) for r in rows)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    # the scripted gamepad's first button down among a run's lines
+    lines = [(100.0, "port windows: start-up done; calling main"),
+             (120.5, "port runtime: gamepad script: 20.00 s (line 9): start-button down"),
+             (123.5, "port runtime: gamepad script: 23.00 s (line 9): start-button up")]
+    assert run.first_down(lines, 100.0) == 20.5 and run.first_down(lines[:1], 100.0) is None
+    assert run.first_down([(5.0, "port runtime: gamepad script: 1.00 s (line 2): left-trigger down 0.50")], 1.0) == 4.0
+    assert run.first_down(lines[2:], 100.0) is None
+    # the presses of a run's lines (a button's down with its next up; one
+    # still down at the end has no up), and the frames drawn while one
+    # was down
+    lines += [(130.0, "port runtime: gamepad script: 30.00 s (line 10): a-button down"),
+              (131.0, "port runtime: gamepad script: 31.00 s (line 11): left-trigger down 0.50"),
+              (133.0, "port runtime: gamepad script: 33.00 s (line 10): a-button up"),
+              (140.0, "port runtime: gamepad script: 40.00 s (line 12): start-button down")]
+    assert run.presses(lines, 100.0) == [(20.5, 23.5, 9), (30.0, 33.0, 10), (31.0, None, 11), (40.0, None, 12)], \
+        run.presses(lines, 100.0)
+    notes = [(19.0, 136), (21.0, 137), (23.6, 138), (26.0, 139), (34.0, 140)]
+    assert run.frames_while_down(notes, 20.5, 23.5) == 2, "a frame noted just after the release counts"
+    assert run.frames_while_down(notes, 20.5, 23.5, not_before=23.0) == 1
+    assert run.frames_while_down(notes, 20.5, 23.5, not_before=24.0) == 0
+    assert run.frames_while_down(notes, 30.0, 33.0) == 0, "no frame while the press was down"
+    # the first press and the title screen: the game takes a press as it
+    # goes down, at the first frame drawn while it is down; the title
+    # screen is ready from the frame before its pause
+    title = run.title_frame(slow)
+    assert run.first_press_lost(slow, 11.0, 14.0, title) is None, "a press after the title's first frame"
+    assert run.first_press_lost(slow, 5.0, 11.0, title) is None, "a press that went down in the pause"
+    assert run.first_press_lost(slow, 4.0, 7.0, title) is None, "first seen at the frame before the pause"
+    assert "no frame" in run.first_press_lost(slow, 5.0, 8.0, title), "a press over within the pause"
+    assert "before the title screen was ready" in run.first_press_lost(slow, 2.0, 12.0, title), \
+        "a press that went down before the title was ready, held across its first frame"
+    assert "before the title screen was ready" in run.first_press_lost(slow, 0.9, 2.0, title)
+    return "6 note lists, 4 delays, a table of %d rows, 4 presses, 6 first presses" % (run.TITLE_SAMPLE + 5)
+
+
+@check
+def early_press_started_again():
+    """--script-delay auto against a stand-in whose title screen comes at
+    5 s: a run whose first press was over before it (no frame drawn while
+    it was down) is stopped and started again with the delay its own
+    title time gives, and so is one whose press went down before the
+    title screen was ready and was held across its first frame; a delay
+    given as a number is run as it is; a press that goes down in the
+    pause and is still down at the title's first frame is not started
+    again; the report counts the frames drawn under each press."""
+    stage = Stage()
+    try:
+        script = os.path.join(stage.dir, "press.txt")
+        with open(script, "w") as f:
+            f.write("# a test script\n1 press start-button 0.5   # the title: start\n")
+        table = os.path.join(stage.out, run.TITLE_TIMES_NAME)
+        # an earlier run on a quiet machine: the title at 0.6 s
+        run.note_title_time(table, "earlier", "msvcrt", "vulkan", False, (0.6, 26), 2.0, 0)
+        argv = stage.argv("--script", script, "--data", stage.data, "--every", "0.5", "--title-margin", "1",
+                          "--name", "auto")
+        argv[argv.index("--seconds") + 1] = "10"
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        report, text = stage.report("auto"), stage.text("auto")
+        runs = [s for s in stage.seen_runs() if s["argv"][0] != "cmd"]
+        assert len(runs) == 2, "the run was not started again: %d runs" % len(runs)
+        again = report["settings"]["restarts"]
+        assert len(again) == 1 and again[0]["script delay"] == 1.0 and again[0]["frame"] == 26, again
+        assert 4.5 <= again[0]["title second"] <= 6.5 and again[0]["first press began"] < again[0]["title second"], again
+        assert again[0]["why"] == "no frame was drawn while it was down", again
+        # the second run: the delay from the first one's own title time
+        want = run.auto_delay(1.0, [0.6, round(again[0]["title second"], 1)], margin=1.0)[0]
+        assert report["settings"]["script_delay"] == want and want >= 4.0, (report["settings"], want)
+        copy = os.path.join(stage.out, "auto", "gamepad-script.txt")
+        assert runs[1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
+        play = run.load_play()
+        later, problems = play.read_script(copy)
+        assert not problems and later[0]["time"] == 1.0 + want and later[0]["note"] == "the title: start", later
+        title = report["summary"]["title"]
+        assert title["frame"] == 26 and title["after the title"] > 0, title
+        assert "started again: the title screen's first frame (frame 26)" in text and "before it" in text, text
+        assert "and no frame was drawn while it was down: the game cannot have taken it" in text, text
+        assert "the first press began" in text and "after it" in text and "BEFORE" not in text, text
+        assert "the title screen can have taken it" in text and "NOT taken" not in text, text
+        assert title["lost"] is None and 0.75 <= title["ready"] <= 1.5, title
+        # the press of the second run was down while a frame was drawn
+        done = report["summary"]["presses"]
+        assert len(done) == 1 and done[0]["line"] == 2 and done[0]["frames while down"] >= 1, done
+        assert "presses the game cannot have taken (it reads the gamepad once a frame and takes a press as it " \
+            "goes down" in text and "title screen was ready): 0 of 1" in text, text
+        assert report["summary"]["stop"]["kind"] == "time limit", report["summary"]["stop"]
+        assert report["summary"]["data"] == {"files": 1, "unchanged": True}
+        for sub in ("root", "live", "work"):
+            assert not os.path.exists(os.path.join(stage.out, "auto", sub)), "%s was left" % sub
+        # the frames kept are the second run's own
+        assert report["frames"] and all(f["second"] <= 10.5 for f in report["frames"]), report["frames"]
+        with open(table) as f:
+            rows = [r.split("\t") for r in f.read().splitlines()[1:]]
+        assert [r[1] for r in rows] == ["earlier", "auto", "auto"] and rows[1][8] == "1" and rows[2][8] == "%g" % want
+        # a delay given as a number: run as it is, and the report says the
+        # press came before its screen
+        argv = stage.argv("--script", script, "--data", stage.data, "--every", "0.5", "--script-delay", "1",
+                          "--name", "fixed")
+        argv[argv.index("--seconds") + 1] = "7"
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        assert len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"]) == 3
+        report, text = stage.report("fixed"), stage.text("fixed")
+        assert report["settings"]["restarts"] == [] and report["settings"]["script_delay"] == 1.0
+        assert report["summary"]["title"]["after the title"] < 0 and "BEFORE it" in text, text
+        assert report["summary"]["presses"][0]["frames while down"] == 0, report["summary"]["presses"]
+        assert "title screen was ready): 1 of 1 (script lines 2)" in text, text
+        assert "BEFORE it: NOT taken (no frame was drawn while it was down)" in text, text
+        # a press that goes down in the pause before the title screen and
+        # is still down when that screen's first frame is drawn: its first
+        # frame is the title's, so it is not started again
+        held = os.path.join(stage.dir, "held.txt")
+        with open(held, "w") as f:
+            f.write("2.2 press start-button 4.0   # the title: start, held across its first frame\n")
+        argv = stage.argv("--script", held, "--data", stage.data, "--every", "0.5", "--title-margin", "1",
+                          "--name", "held")
+        argv[argv.index("--seconds") + 1] = "8"
+        before = len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"])
+        os.unlink(table)
+        run.note_title_time(table, "earlier", "msvcrt", "vulkan", False, (0.6, 26), 2.0, 0)
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        assert len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"]) == before + 1, "started again"
+        report = stage.report("held")
+        assert report["settings"]["restarts"] == [] and report["settings"]["script_delay"] == 0.0, report["settings"]
+        assert report["summary"]["title"]["after the title"] < 0, report["summary"]["title"]
+        assert report["summary"]["title"]["lost"] is None, report["summary"]["title"]
+        assert report["summary"]["presses"][0]["frames while down"] >= 1, report["summary"]["presses"]
+        assert "BEFORE it, and the title screen can have taken it" in stage.text("held"), stage.text("held")
+        # a press that goes down among the start's frames, before the
+        # title screen is ready, and is held across its first frame: the
+        # game takes a press as it goes down, so this one is lost. Run as
+        # it is, the report says so; with auto the run is started again
+        early = os.path.join(stage.dir, "early.txt")
+        with open(early, "w") as f:
+            f.write("0.4 press start-button 6.0   # the title: start, down too early and held\n")
+        argv = stage.argv("--script", early, "--data", stage.data, "--every", "0.5", "--script-delay", "0",
+                          "--name", "early")
+        argv[argv.index("--seconds") + 1] = "8"
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        report, text = stage.report("early"), stage.text("early")
+        assert report["settings"]["restarts"] == [], report["settings"]
+        assert "before the title screen was ready" in report["summary"]["title"]["lost"], report["summary"]["title"]
+        done = report["summary"]["presses"]
+        assert done[0]["frames while down"] >= 2 and done[0]["lost"], done
+        assert ", not taken]" in text and "title screen was ready): 1 of 1 (script lines 1)" in text, text
+        assert "NOT taken (it went down before the title screen was ready" in text, text
+        assert "--script-hold" not in text.split("the longest time between two frames")[1].split("\n")[0], text
+        os.unlink(table)
+        run.note_title_time(table, "earlier", "msvcrt", "vulkan", False, (0.1, 26), 2.0, 0)
+        argv = stage.argv("--script", early, "--data", stage.data, "--every", "0.5", "--title-margin", "0",
+                          "--name", "early-auto")
+        argv[argv.index("--seconds") + 1] = "7"
+        before = len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"])
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        assert len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"]) == before + 2, "not started again"
+        again = stage.report("early-auto")["settings"]["restarts"]
+        assert len(again) == 1 and again[0]["script delay"] == 0.0, again
+        assert "before the title screen was ready" in again[0]["why"], again
+        assert "it went down before the title screen was ready" in stage.text("early-auto")
+        assert stage.report("early-auto")["settings"]["script_delay"] >= 4.0
+        # the first pause comes after the second press went down (the
+        # menus took both): no title screen is taken from it, and the run is
+        # not started again (round 333: three runs were started again 200 s
+        # on, from a pause in the level's load)
+        two = os.path.join(stage.dir, "two.txt")
+        with open(two, "w") as f:
+            f.write("1 press start-button 0.5 # the title: start\n3 press start-button 0.5 # a menu\n")
+        os.unlink(table)
+        run.note_title_time(table, "earlier", "msvcrt", "vulkan", False, (0.1, 26), 2.0, 0)
+        argv = stage.argv("--script", two, "--data", stage.data, "--every", "0.5", "--title-margin", "0",
+                          "--name", "late-pause")
+        argv[argv.index("--seconds") + 1] = "11"
+        before = len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"])
+        status, out, err = capture(argv, dict(stage.env("title"), FAKE_LATE_PAUSE="1"))
+        assert status == 0, err + out
+        assert len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"]) == before + 1, "started again"
+        report = stage.report("late-pause")
+        assert report["settings"]["restarts"] == [] and "title" not in report["summary"] or \
+            not report["summary"].get("title", {}).get("frame"), report["summary"].get("title")
+        # started again with a followed script: the run started again reads
+        # the new copy and still follows it (round 333: a run started again
+        # lost the live pad's library)
+        source = os.path.join(stage.dir, "gamepad_script.c")
+        with open(source, "w") as f:
+            f.write('/* getenv("%s") */\n' % run.FOLLOW_SETTING)
+        os.unlink(table)
+        run.note_title_time(table, "earlier", "msvcrt", "vulkan", False, (0.1, 26), 2.0, 0)
+        argv = stage.argv("--script", early, "--data", stage.data, "--every", "0.5", "--title-margin", "0",
+                          "--pad", "follow", "--script-source", source, "--name", "early-follow")
+        argv[argv.index("--seconds") + 1] = "7"
+        before = len([s for s in stage.seen_runs() if s["argv"][0] != "cmd"])
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        runs = [s for s in stage.seen_runs() if s["argv"][0] != "cmd"][before:]
+        copy = os.path.join(stage.out, "early-follow", "gamepad-script.txt")
+        assert len(runs) == 2 and all(r["env"].get(run.FOLLOW_SETTING) == "1" and
+                                      r["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy for r in runs), \
+            [dict((k, v) for k, v in r["env"].items() if k.startswith("HALO2_PORT_GAMEPAD")) for r in runs]
+        # no frame asked: nothing times the title, and the report says so
+        argv = stage.argv("--script", script, "--data", stage.data, "--name", "blind")
+        argv[argv.index("--seconds") + 1] = "6"
+        status, out, err = capture(argv, stage.env("title"))
+        assert status == 0, err + out
+        assert "the title screen: not timed (the run asked for no frame" in stage.text("blind")
+        assert "title" not in stage.report("blind")["summary"]
+    finally:
+        stage.close()
+    return "a run started again once, with its first press %g s later" % want
+
+
+@check
+def player_executable():
+    """--xbe (or HALO2_PORT_XBE): the player's own executable reaches the
+    run spelled for Wine's Z: drive, is found unchanged after it, and is
+    never named in a report; the loader's line when it found no start-up
+    values is read."""
+    path = os.path.join(ROOT, "port", "library", "startup.c")
+    lines = 0
+    if os.path.isfile(path):
+        with open(path) as f:
+            text = f.read()
+        assert run.LOADER_MISSING_TEXT in text and 'getenv("%s")' % run.LOADER_SETTING in text, \
+            "port/library/startup.c no longer writes the line or reads the setting the harness knows"
+        lines = 1
+    stage = Stage()
+    try:
+        xbe = os.path.join(stage.dir, "players-own-program.bin")
+        with open(xbe, "wb") as f:
+            f.write(b"not an executable: a file of port/winplay/test.py's own\n")
+        status, out, err = capture(stage.argv("--dry-run", "--no-data", "--xbe", xbe), stage.env())
+        assert status == 0, err
+        assert "%s=(the player's executable)" % run.LOADER_SETTING in out and "players-own-program" not in out, out
+        status, out, err = capture(stage.argv("--no-data", "--xbe", xbe, "--name", "with"), stage.env())
+        assert status == 0, err + out
+        seen = stage.seen_runs()[-1]["env"]
+        assert seen[run.LOADER_SETTING] == "Z:" + xbe, seen.get(run.LOADER_SETTING)
+        report, text = stage.report("with"), stage.text("with")
+        assert report["settings"]["xbe"] is True and report["summary"]["start-up values"] == "asked for"
+        assert report["summary"]["executable"] == {"unchanged": True}
+        assert "the player's executable: not changed by the run" in text
+        assert "the player's executable was named and the port's loader did not say it found none" in text
+        assert "players-own-program" not in text + json.dumps(report) + out, "the executable is named in the report"
+        # the setting from the caller's environment, as the data folder's is
+        status, out, err = capture(stage.argv("--no-data", "--name", "env"),
+                                   dict(stage.env("no-values"), HALO2_PORT_XBE=xbe))
+        assert status == 0, err + out
+        assert stage.seen_runs()[-1]["env"][run.LOADER_SETTING] == "Z:" + xbe
+        report, text = stage.report("env"), stage.text("env")
+        assert report["summary"]["start-up values"] == "not found", report["summary"]["start-up values"]
+        assert "start-up values: NOT loaded" in text and "the player's executable was named" in text
+        # a layer's line that names the file: the report does not
+        assert "port example: could not read (the player's executable)" in text, text
+        assert "players-own-program" not in text + json.dumps(report), "the executable is named in the report"
+        # without it: nothing passed, and the loader's line still read
+        status, out, err = capture(stage.argv("--no-data", "--name", "without"), stage.env("no-values"))
+        assert status == 0, err + out
+        assert run.LOADER_SETTING not in stage.seen_runs()[-1]["env"]
+        report, text = stage.report("without"), stage.text("without")
+        assert report["settings"]["xbe"] is False and "executable" not in report["summary"]
+        assert "start-up values: NOT loaded" in text and "name the player's executable with --xbe" in text
+        status, out, err = capture(stage.argv("--no-data", "--name", "plain"), stage.env())
+        assert status == 0 and stage.report("plain")["summary"]["start-up values"] == "not asked for"
+        assert "start-up values" not in stage.text("plain")
+        status, out, err = capture(stage.argv("--no-data", "--xbe", os.path.join(stage.dir, "none")), stage.env())
+        assert status != 0 and "--xbe names no file" in err and "none" not in err.replace("names no", ""), err
+    finally:
+        stage.close()
+    return "4 runs, 1 dry run%s" % (", the loader's own line" if lines else " (port/library has no loader here: "
+                                                                     "its line not compared)")
+
+
+@check
+def executable_beside_the_data():
+    """--xbe-beside: the run's d: is a folder of two links, the data's
+    maps folder and the executable under its own name; the loader's
+    setting is not passed; the folder is gone after the run, the data and
+    the executable are as they were, and no report names the executable."""
+    stage = Stage()
+    try:
+        xbe = os.path.join(stage.dir, "players-own-program.bin")
+        with open(xbe, "wb") as f:
+            f.write(b"not an executable: a file of port/winplay/test.py's own\n")
+        status, out, err = capture(stage.argv("--no-data", "--xbe", xbe, "--xbe-beside"), stage.env())
+        assert status != 0 and "--xbe-beside needs the data" in err, err
+        status, out, err = capture(stage.argv("--data", stage.data, "--xbe-beside"), stage.env())
+        assert status != 0 and "--xbe-beside needs the data" in err, err
+        assert not os.path.exists(stage.seen), "something ran"
+        status, out, err = capture(stage.argv("--dry-run", "--data", stage.data, "--xbe", xbe, "--xbe-beside"),
+                                   stage.env())
+        assert status == 0 and run.LOADER_SETTING + "=" not in out and "a folder of two links" in out, out + err
+        assert "players-own-program" not in out, out
+        for mode, values in (("limit", "asked for"), ("no-values", "not found")):
+            name = "beside-" + mode
+            status, out, err = capture(stage.argv("--data", stage.data, "--xbe", xbe, "--xbe-beside", "--trace-files",
+                                                  "--name", name), stage.env(mode))
+            assert status == 0, err + out
+            seen = stage.seen_runs()[-1]
+            side = os.path.join(stage.out, name, "side")
+            assert run.LOADER_SETTING not in seen["env"], "the executable was named to the run"
+            assert seen["env"]["HALO2_PORT_DRIVE_D"] == "Z:" + side, seen["env"]["HALO2_PORT_DRIVE_D"]
+            assert seen["d"] == {"maps": os.path.join(stage.data, "maps"), "players-own-program.bin": xbe}, seen["d"]
+            assert not os.path.lexists(side), "the folder of links was left behind"
+            assert os.path.isfile(xbe) and os.path.isfile(os.path.join(stage.data, "maps", "example_level.map"))
+            report, text = stage.report(name), stage.text(name)
+            assert report["settings"]["xbe_beside"] is True and report["summary"]["start-up values"] == values
+            assert report["summary"]["executable"] == {"unchanged": True}
+            assert report["summary"]["data"]["unchanged"] is True
+            assert "the player's executable beside it" in text, text
+            assert ("beside the data, not named, and the port's loader did not say" in text) == (mode == "limit")
+            assert ("found none; the player's executable was beside the data, not named)" in text) == \
+                (mode == "no-values")
+            assert "players-own-program" not in text + json.dumps(report) + out, "the executable is named"
+        # a kept side folder (a run stopped hard) goes with --clean; what its links point at stays
+        side = os.path.join(stage.out, "beside-limit", "side")
+        run.make_side(side, stage.data, xbe)
+        status, out, err = capture(["--out", stage.out, "--clean"], stage.env())
+        assert status == 0 and not os.path.lexists(side), out + err
+        assert os.path.isfile(xbe) and os.path.isfile(os.path.join(stage.data, "maps", "example_level.map"))
+    finally:
+        stage.close()
+    return "2 runs, 1 dry run, 2 refusals"
+
+
+@check
+def stop_at_a_crash():
+    """A crash report read by the image's map: the faulting function, its
+    offset and source file, the access, and of the stack's words only
+    those that follow a call instruction."""
+    stage = Stage()
+    try:
+        status, out, err = capture(stage.argv("--no-data", "--name", "crash"), stage.env("crash"))
+        assert status == 0, err + out
+        stop = stage.report("crash")["summary"]["stop"]
+        assert stop["kind"] == "crash" and stop["status"] == 3 and stop["exception"] == "0xc0000005", stop
+        assert stop["at"]["offset"] == "0x63" and "function_example" in stop["at"]["function"], stop["at"]
+        assert stop["at"]["source"] == "src/%s.cpp" % stage.source, stop["at"]
+        assert stop["access"] == "writing 0x00000010"
+        # four words point into the image: one into its data, three into
+        # its code, and one of those follows a call
+        assert stop["stack words"] == 4 and stop["not after a call"] == 3 and len(stop["stack"]) == 1, stop
+        assert "g_example" not in json.dumps(stop["stack"]), "a word that points into the image's data was listed"
+        assert "caller_example" in stop["stack"][0]["function"] and stop["stack"][0]["offset"] == "0xf"
+        text = stage.text("crash")
+        assert "an access violation (0xc0000005) at" in text and "writing 0x00000010" in text
+        # the report written again from the run's folder says the same
+        status, out, err = capture(stage.argv("--report-only", "--name", "crash"), stage.env("crash"))
+        assert status == 0 and stage.report("crash")["summary"]["stop"] == stop, err
+        # a crash before the game's main, outside the image
+        status, out, err = capture(stage.argv("--no-data", "--name", "early"), stage.env("no-start"))
+        assert status == 0, err
+        stop = stage.report("early")["summary"]["stop"]
+        assert stop["kind"] == "crash" and not stop["started"] and "outside the image" in stop["at"]["text"], stop
+        assert "the start-up did not reach the game's main" in stage.text("early")
+        # a missing function of an image built with the link's stand-ins
+        status, out, err = capture(stage.argv("--no-data", "--name", "missing"), stage.env("missing"))
+        assert status == 0, err
+        stop = stage.report("missing")["summary"]["stop"]
+        assert stop["kind"] == "missing" and "example_call" in stop["missing"] and \
+            "caller_example" in stop["called from"]["function"], stop
+    finally:
+        stage.close()
+    return "a crash, a crash before main and a missing function"
+
+
+@check
+def both_libraries():
+    """--library both: one run for each C library DLL's image and their
+    frames compared."""
+    stage = Stage()
+    try:
+        status, out, err = capture(stage.argv("--no-data", "--library", "both", "--frames", "1,5,9", "--name",
+                                              "pair"), stage.env())
+        assert status == 0, err + out
+        a, b = stage.report("pair-msvcrt"), stage.report("pair-ucrtbase")
+        assert a["settings"]["library"] == "msvcrt" and b["settings"]["library"] == "ucrtbase"
+        images = [s["argv"][0] for s in stage.seen_runs() if s["argv"][0] != "cmd"]
+        assert [os.path.basename(i) for i in images] == ["image-msvcrt.exe", "image-ucrtbase.exe"], images
+        with open(os.path.join(stage.out, "pair-msvcrt", "compare.txt")) as f:
+            text = f.read()
+        kept = len(set(f["number"] for f in a["frames"]) & set(f["number"] for f in b["frames"]))
+        assert kept >= 1 and "kept under the same number in both: %d, of them the same picture (size and checksum): %d" \
+            % (kept, kept) in text, text
+        with open(stage.calls) as f:
+            assert len(f.read().splitlines()) == 1, "one build makes both images"
+    finally:
+        stage.close()
+    return "2 runs and their comparison"
+
+
+@check
+def outlives_its_limit():
+    """A program that does not end itself is stopped by the harness, by
+    its own process group, and the report says so."""
+    stage = Stage()
+    try:
+        argv = stage.argv("--no-data", "--name", "hang")
+        argv[argv.index("--grace") + 1] = "2"
+        t0 = time.time()
+        status, out, err = capture(argv, stage.env("hang"))
+        assert status == 0, err
+        assert time.time() - t0 < 60, "the harness waited for a program that never ends"
+        stop = stage.report("hang")["summary"]["stop"]
+        assert stop["kind"] == "stopped by the harness" and "after its time limit" in stop["why"], stop
+        assert not os.path.exists(os.path.join(stage.out, "hang", "root"))
+        assert subprocess.run(["pgrep", "-f", stage.wine], capture_output=True).returncode != 0, \
+            "the stand-in program is still there"
+    finally:
+        stage.close()
+    return "stopped 2 s after its limit"
+
+
+@check
+def stopped_from_outside():
+    """The harness stopped (SIGTERM) while a run goes: the program is
+    gone, and the scratch folders with it."""
+    stage = Stage()
+    try:
+        argv = [sys.executable, os.path.join(HERE, "run.py")] + stage.argv("--no-data", "--name", "stopped")
+        argv[argv.index("--seconds") + 1] = "300"
+        proc = subprocess.Popen(argv, env=stage.env("hang"), cwd=ROOT, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                                preexec_fn=lambda: signal.signal(signal.SIGTERM, signal.SIG_DFL))
+        root = os.path.join(stage.out, "stopped", "root")
+        limit = time.time() + 60
+        while time.time() < limit and not os.path.isdir(os.path.join(root, "z")):
+            time.sleep(0.1)
+        assert os.path.isdir(os.path.join(root, "z")), "the run did not start"
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(60)
+        assert not os.path.exists(root), "the scratch root was left"
+        assert subprocess.run(["pgrep", "-f", stage.wine], capture_output=True).returncode != 0, \
+            "the stand-in program is still there"
+    finally:
+        stage.close()
+    return "the run and its scratch root gone"
+
+
+@check
+def files_trace():
+    """The file trace's reader on lines of Wine's file channel (the channel
+    names the system's open call where these lines say OpenFile; the
+    reader takes any name): opens by
+    drive (Z: the host's root, another drive by the prefix's link), an
+    open and its answer with another thread's lines between, failed opens
+    and opens for writing; the system's own files only counted."""
+    d = scratch()
+    try:
+        root, data, prefix = os.path.join(d, "root"), os.path.join(d, "data"), os.path.join(d, "prefix")
+        os.makedirs(os.path.join(root, "z"))
+        os.makedirs(os.path.join(data, "maps"))
+        os.makedirs(os.path.join(prefix, "dosdevices"))
+        os.makedirs(os.path.join(prefix, "drive_c", "windows"))
+        os.symlink("../drive_c", os.path.join(prefix, "dosdevices", "c:"))
+        for path in (os.path.join(data, "maps", "example_level.map"), os.path.join(root, "z", "cache000.map"),
+                     os.path.join(data, "maps", "CAPITALS-1")):
+            open(path, "wb").close()
+
+        def name(path):
+            return 'L"Z:%s"' % path.replace("/", "\\\\")
+        lines = [
+            "0024:trace:file:OpenFile %s GENERIC_READ  creation 3 attributes 0x80"
+            % name(data + "/maps/example_level.map"),
+            "0030:trace:file:OpenFile %s GENERIC_READ GENERIC_WRITE  creation 4 attributes 0x80"
+            % name(root + "/z/cache000.map"),
+            "0024:trace:file:OtherCall handle=0x1234",
+            "0024:trace:file:OpenFile returning 00000058",
+            "0030:trace:file:OpenFile returning 0000005C",
+            'port runtime: a line of the game\'s own between them',
+            "0024:trace:file:OpenFile %s GENERIC_READ  creation 3 attributes 0x80"
+            % name(root + "/z/missing.bin"),
+            "0024:warn:file:OpenFile Unable to create file %s (status c0000034)" % name(root + "/z/missing.bin"),
+            "0024:trace:file:OpenFile returning FFFFFFFF",
+            # the same file in other letters: Windows names are not held to their case
+            "0024:trace:file:OpenFile %s GENERIC_READ  creation 3 attributes 0x80"
+            % name(data + "/MAPS/EXAMPLE_LEVEL.MAP"),
+            "0024:trace:file:OpenFile returning 00000060",
+            # a file the host holds in capital letters, asked for in small ones
+            "0024:trace:file:OpenFile %s GENERIC_READ  creation 3 attributes 0x80"
+            % name(data + "/maps/capitals-1"),
+            "0024:trace:file:OpenFile returning 00000070",
+            '0024:trace:file:OpenFile L"C:\\\\windows\\\\system.ini" GENERIC_READ  creation 3 attributes 0x80',
+            "0024:trace:file:OpenFile returning 00000064",
+            '0024:trace:file:OpenFile L"\\\\\\\\.\\\\pipe\\\\example" GENERIC_READ  creation 3 attributes 0x0',
+            "0024:trace:file:OpenFile returning 00000068",
+            "0024:trace:file:OpenFile %s GENERIC_READ  creation 3 attributes 0x80"
+            % name(root + "/z/cache000.map"),
+            "0024:trace:file:OpenFile returning 0000006C",
+        ]
+        drives = dict((chr(ord("a") + i), os.path.join(root, chr(ord("a") + i))) for i in range(26))
+        drives["d"] = data
+        rows, other = run.traced_files(lines, drives, prefix)
+        got = dict(((r["drive"], r["path"].lower()), r) for r in rows)
+        level = got[("d", "maps/example_level.map")]
+        assert level["opens"] == 2 and level["failed"] == 0 and level["writes"] == 0 and level["kind"] == "file", level
+        cache = got[("z", "cache000.map")]
+        assert cache["opens"] == 2 and cache["writes"] == 1, cache
+        capitals = got[("d", "maps/capitals-1")]
+        assert capitals["opens"] == 1 and capitals["failed"] == 0 and capitals["kind"] == "file", capitals
+        assert run.any_case(data, "MAPS/Capitals-1") == os.path.join(data, "maps", "CAPITALS-1")
+        assert run.any_case(data, "maps/none") is None and run.any_case(data, ".") == data
+        gone = got[("z", "missing.bin")]
+        assert gone["failed"] == 1 and gone["first failure"] == "no such file" and gone["kind"] == "missing", gone
+        assert other == 2 and rows[0]["path"] == "maps/example_level.map", (other, rows[0])
+        assert run.host_path("C:\\\\windows\\\\system.ini", prefix) == os.path.join(
+            os.path.realpath(prefix), "drive_c", "windows", "system.ini")
+        assert run.host_path("\\\\\\\\.\\\\pipe\\\\example", prefix) is None
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return "4 paths in 2 drives, 2 others"
+
+
+@check
+def traced_run():
+    """A run with the file trace: Wine's file channel is asked for, the
+    table is kept with map files by letter, and the channel's lines are
+    taken out of the kept standard error."""
+    stage = Stage()
+    try:
+        status, out, err = capture(stage.argv("--data", stage.data, "--trace-files", "--name", "traced"),
+                                   stage.env("traced"))
+        assert status == 0, err + out
+        assert stage.seen_runs()[-1]["env"]["WINEDEBUG"] == "-all,+file"
+        report, text = stage.report("traced"), stage.text("traced")
+        paths = [(f["drive"], f["path"]) for f in report["files"]]
+        assert paths == [("d", "maps/[map A]"), ("z", "cache000.map")], paths
+        assert "d:\\maps\\[map A]: opened 1 time" in text and "z:\\cache000.map: opened 1 time, 1 for writing" in text
+        assert "example_level" not in text + json.dumps(report)
+        with open(os.path.join(stage.out, "traced", "files.tsv")) as f:
+            assert "example_level" not in f.read()
+        with open(os.path.join(stage.out, "traced", "stderr.txt")) as f:
+            kept = f.read()
+        assert "trace:file" not in kept and "port windows: start-up done" in kept, kept
+        assert report["summary"]["output"]["Wine channel lines left out of stderr.txt"] == 4
+        # channels asked for by name stay in the kept output
+        status, out, err = capture(stage.argv("--data", stage.data, "--wine-debug=-all,+file", "--name", "raw"),
+                                   stage.env("traced"))
+        assert status == 0, err
+        with open(os.path.join(stage.out, "raw", "stderr.txt")) as f:
+            assert "trace:file:OpenFile" in f.read()
+        assert stage.report("raw")["files"] is None
+    finally:
+        stage.close()
+    return "2 files by game path"
+
+
+@check
+def comparison():
+    """Two runs' frames side by side, a port/play run's report among
+    them: the same number and the same picture, and a picture both saw
+    under different numbers; a run's stop line at the time limit, its own
+    end and a signal's."""
+    def frame(number, crc, lit=10, second=1.0):
+        return {"number": number, "second": second, "size": "8 x 4", "lit": lit, "pixels": 32, "colours": 2,
+                "crc": crc, "why": "test"}
+    windows = {"settings": {"name": "w"}, "frames": [frame(1, "aa"), frame(5, "bb"), frame(9, "cc")],
+               "summary": {"reached": {"frames": 9, "frames_last_changed": 2.0},
+                           "stop": {"kind": "time limit", "seconds": 2, "status": 5, "started": True}}}
+    linux = {"settings": {"name": "l"}, "frames": [frame(1, "aa"), frame(5, "xx", 11), frame(12, "cc")],
+             "summary": {"reached": {"frames": 12, "frames_last_changed": 3.0, "seconds": 3.0},
+                         "stop": {"signal": 11, "at": {"text": "function_example+0x63 (src/example.cpp)"},
+                                  "what": "a read at address 0x0"}}}
+    text = run.compare_text(windows, linux, "w", "l")
+    assert "kept under the same number in both: 2, of them the same picture (size and checksum): 1" in text, text
+    assert "frame      1: the same picture" in text and "frame      5: differs" in text
+    assert "pictures both runs kept, under any number: 2" in text and "frame 9 of w is frame 12 of l" in text
+    assert "screens by their count of pixels not black: 1 counts in w, 2 in l, 1 in both; of those, 1 with a " \
+        "picture of the same checksum in both" in text, text
+    assert "     10 pixels: frames 1,5,9 | 1,12: the same picture (colours 2,2,2 | 2,2)" in text, text
+    assert "l: frame 12 (last change at 3.0 s); stopped: signal 11 at function_example+0x63" in text
+    assert "w: frame 9 (last change at 2.0 s); stopped: still going at the time limit of 2 s" in text
+    # the time limit's own end, and one a signal ended after the runtime's
+    # lines (round 338: once in 13 runs)
+    limit = windows["summary"]["stop"]
+    assert run.stop_text(limit) == ["stopped: still going at the time limit of 2 s (the program ended itself, "
+                                    "exit status 5)"], run.stop_text(limit)
+    assert run.stop_text(dict(limit, status=-9)) == [
+        "stopped: still going at the time limit of 2 s (the runtime said so, then the process was ended by signal 9, "
+        "not by its own exit)"], run.stop_text(dict(limit, status=-9))
+    d = scratch()
+    try:
+        for name, report in (("w", windows), ("l", linux)):
+            os.makedirs(os.path.join(d, name))
+            with open(os.path.join(d, name, "report.json"), "w") as f:
+                json.dump(report, f)
+        status, out, err = capture(["--out", d, "--compare", "w", os.path.join(d, "l", "report.json")])
+        assert status == 0 and out == text, err + out
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+    return "2 reports, by name and by path"
+
+
+@check
+def play_is_only_read():
+    """port/play's files are used as they are: loading them leaves nothing
+    behind in port/play, and the scripts the harness names are there."""
+    cache = os.path.join(ROOT, "port", "play", "__pycache__")
+    before = sorted(os.listdir(cache)) if os.path.isdir(cache) else None
+    play = run.load_play()
+    for name in ("read_script", "find_script", "FrameKeeper", "frame_numbers", "frame_note_number", "MapLetters",
+                 "game_path", "file_result"):
+        assert hasattr(play, name), "port/play/run.py has no %s" % name
+    assert (sorted(os.listdir(cache)) if os.path.isdir(cache) else None) == before, "loading it wrote into port/play"
+    for script in ("campaign", "campaign-slow", "title"):
+        assert os.path.isfile(play.find_script(script)), script
+    return "8 names, 3 scripts"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("-k", help="only the checks whose name has this text")
+    args = ap.parse_args()
+    failed = 0
+    for fn in CHECKS:
+        if args.k and args.k not in fn.__name__:
+            continue
+        try:
+            note = fn()
+            print("PASS  %s%s" % (fn.__name__, ": " + note if note else ""))
+        except Skip as e:
+            print("SKIP  %s: %s" % (fn.__name__, e))
+        except AssertionError as e:
+            failed += 1
+            print("FAIL  %s: %s" % (fn.__name__, str(e)[:1500] or "an assertion"))
+    print("port/winplay/test.py: %s" % ("%d check%s failed" % (failed, "" if failed == 1 else "s") if failed
+                                        else "every check passed"))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

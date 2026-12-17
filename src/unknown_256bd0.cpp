@@ -33,7 +33,7 @@ typedef char assert_256bd0_placement_field2e[(offsetof(s_actor_position_state, f
 struct s_28dab2;
 struct s_203780;
 extern short g_470c40, g_470c44;
-extern point2f *g_468778;
+extern vector2f *g_468778;
 real function_30bf0(vector3f *vector);
 real function_11cc90(vector2f const *a, vector2f const *b);
 long function_1e4990(long index);

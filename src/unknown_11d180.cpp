@@ -7,7 +7,12 @@
 #include <math.h>
 #include "vector_products.h"
 
-real g_5476c8;
+extern real const g_43f17c, g_45dddc;
+
+// retail sets this at start-up (0x376f54) from the constant at 0x43f17c
+real g_5476c8 = g_43f17c;
+// retail sets this at start-up (0x376f74) from the constant at 0x45dddc
+real g_5476c4 = g_45dddc;
 vector3f *g_4687bc = (vector3f *)&g_440b60.up;
 
 real function_30bf0(vector3f *v);

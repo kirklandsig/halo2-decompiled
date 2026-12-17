@@ -60,6 +60,9 @@ public:
 struct typed_2e9210;
 struct description_2e9210;
 struct context_2e9210;
+#if GAME_BUILD
+struct hit_collector_2f88a0;
+#endif
 
 class bounded_2e9530 : public counted_2e9530
 {
@@ -82,6 +85,18 @@ public:
 	// 0x2fac30)
 	void function_2f9e40(description_2e9210 const *description, typed_2e9210 **other, context_2e9210 const *context);
 	void function_2fac30(typed_2e9210 **other, description_2e9210 const *description, context_2e9210 const *context);
+
+#if GAME_BUILD
+	// The game build's table: the seven entries retail's table 0x412a98 has
+	// after the destructor (defined in unknown_2e9530.cpp).
+	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
+	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
+	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start);
+	virtual void process_collision(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector);
+	virtual void cleanup();
+	virtual void is_symmetric(bool *result);
+	virtual void update_filter(description_2e9210 const *a, typed_2e9210 **b, context_2e9210 const *context);
+#endif
 };
 
 #endif

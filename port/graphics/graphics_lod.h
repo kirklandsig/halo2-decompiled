@@ -1,0 +1,220 @@
+/* port/graphics/graphics_lod.h: a cube map's face and place, and the level
+   of detail of the texture reads whose place is worked out at the pixel
+   (a cube map at a direction, a flat texture or a cube map at dot
+   products, a cube map at a reflection). Written once and compiled
+   twice: graphics_pixel.c includes it with each step as single-precision
+   C arithmetic (the software path), graphics_shader.c with each step as
+   a SPIR-V instruction marked NoContraction (the drawing backend's
+   fragment shader). So both take the same steps in the same order, and
+   choose the same face, the same filter and the same level.
+
+   The includer defines, before the include:
+     LOD_T                a value: a float, or an instruction's id
+     LOD_B                a condition: an int, or an id
+     LOD_PARAM, LOD_ARG   the functions' leading parameter and argument
+                          (nothing; the words being written)
+     LOD_FN(name)         the functions' names
+     LOD_CONST(x)         a float constant
+     LOD_ADD LOD_SUB LOD_MUL LOD_DIV (a, b); LOD_NEG LOD_ABS (a)
+     LOD_GT LOD_GE (a, b); LOD_AND (a, b) of two conditions
+     LOD_SEL(condition, a, b)   a when the condition holds, else b
+   It has no include guard: each of the two files includes it once. No
+   name here may be s: that is the leading parameter's name in the shader.
+
+   What the game's code shows is in graphics_pixel.c (the texture modes its
+   programs use, the order of a cube map's faces); the rules here are the
+   port's own choices where it shows no value (port/graphics/README.md):
+   the vector a dot-product mode reads from an earlier stage's texel is
+   taken as the same at the pixel's neighbours, so a lookup's place changes
+   across a pixel only as the stage's own coordinates change. */
+
+/* a coordinate at the pixel from its plane over w (at the first corner,
+   its change a pixel in x, in y): out[0] its value there, out[1] and
+   out[2] its change across one pixel in x and in y. q is one over w at
+   the pixel, qx and qy its changes; across and down the pixel's distance
+   from the first corner. The steps are port_pixel_lods_at's. */
+static void LOD_FN(value)(LOD_PARAM LOD_T const plane[3], LOD_T across, LOD_T down, LOD_T q, LOD_T qx, LOD_T qy,
+	LOD_T out[3])
+{
+	LOD_T p = LOD_ADD(LOD_ADD(plane[0], LOD_MUL(plane[1], across)), LOD_MUL(plane[2], down));
+	out[0] = LOD_DIV(p, q);
+	out[1] = LOD_DIV(LOD_SUB(plane[1], LOD_MUL(out[0], qx)), q);
+	out[2] = LOD_DIV(LOD_SUB(plane[2], LOD_MUL(out[0], qy)), q);
+}
+
+/* the product of two vectors of three, summed in port_pixel_shade's order */
+static LOD_T LOD_FN(dot3)(LOD_PARAM LOD_T const a[3], LOD_T const b[3])
+{
+	return LOD_ADD(LOD_ADD(LOD_MUL(a[0], b[0]), LOD_MUL(a[1], b[1])), LOD_MUL(a[2], b[2]));
+}
+
+/* the larger of the two directions' squared changes (texels of level 0
+   a pixel, squared): what port_stage_lod takes */
+static LOD_T LOD_FN(rho)(LOD_PARAM LOD_T ux, LOD_T vx, LOD_T uy, LOD_T vy)
+{
+	LOD_T a = LOD_ADD(LOD_MUL(ux, ux), LOD_MUL(vx, vx));
+	LOD_T b = LOD_ADD(LOD_MUL(uy, uy), LOD_MUL(vy, vy));
+	return LOD_SEL(LOD_GT(a, b), a, b);
+}
+
+/* which face of a cube map a direction reads: the largest part and its
+   sign, x before y before z where two are equally large */
+struct LOD_FN(face)
+{
+	LOD_B is_x, is_y;            /* the x faces; else the y faces; else the z faces */
+	LOD_B plus_x, plus_y, plus_z;
+	LOD_T major;                 /* the largest part's size */
+	LOD_B valid;                 /* it is above 0 */
+	LOD_T safe;                  /* the same, or 1 where it is not above 0 */
+};
+
+static void LOD_FN(face_of)(LOD_PARAM LOD_T const d[3], struct LOD_FN(face) *face)
+{
+	LOD_T zero = LOD_CONST(0.0f);
+	LOD_T ax = LOD_ABS(d[0]), ay = LOD_ABS(d[1]), az = LOD_ABS(d[2]);
+	face->is_x = LOD_AND(LOD_GE(ax, ay), LOD_GE(ax, az));
+	face->is_y = LOD_GE(ay, az);
+	face->plus_x = LOD_GE(d[0], zero);
+	face->plus_y = LOD_GE(d[1], zero);
+	face->plus_z = LOD_GE(d[2], zero);
+	face->major = LOD_SEL(face->is_x, ax, LOD_SEL(face->is_y, ay, az));
+	face->valid = LOD_GT(face->major, zero);
+	face->safe = LOD_SEL(face->valid, face->major, LOD_CONST(1.0f));
+}
+
+/* on that face, a vector's three parts as the public cube map rules lay
+   them out: the part across the face, the part down it, and the part
+   along the face's own axis (out[0..2]). Given the direction itself they
+   are its place before the division; given its change across a pixel,
+   the change of each. */
+static void LOD_FN(face_parts)(LOD_PARAM struct LOD_FN(face) const *face, LOD_T const g[3], LOD_T out[3])
+{
+	LOD_T nx = LOD_NEG(g[0]), ny = LOD_NEG(g[1]), nz = LOD_NEG(g[2]);
+	out[0] = LOD_SEL(face->is_x, LOD_SEL(face->plus_x, nz, g[2]),
+		LOD_SEL(face->is_y, g[0], LOD_SEL(face->plus_z, g[0], nx)));
+	out[1] = LOD_SEL(face->is_x, ny, LOD_SEL(face->is_y, LOD_SEL(face->plus_y, g[2], nz), ny));
+	out[2] = LOD_SEL(face->is_x, LOD_SEL(face->plus_x, g[0], nx),
+		LOD_SEL(face->is_y, LOD_SEL(face->plus_y, g[1], ny), LOD_SEL(face->plus_z, g[2], nz)));
+}
+
+/* a direction's face (0 to 5: +x, -x, +y, -y, +z, -z) and its place on
+   it, 0 to 1 across and down; *valid: the direction has a size */
+static void LOD_FN(cube_place)(LOD_PARAM LOD_T const d[3], LOD_T *index, LOD_T *u, LOD_T *v, LOD_B *valid)
+{
+	struct LOD_FN(face) face;
+	LOD_T parts[3], one = LOD_CONST(1.0f), half = LOD_CONST(0.5f);
+	LOD_FN(face_of)(LOD_ARG d, &face);
+	LOD_FN(face_parts)(LOD_ARG &face, d, parts);
+	*index = LOD_SEL(face.is_x, LOD_SEL(face.plus_x, LOD_CONST(0.0f), one),
+		LOD_SEL(face.is_y, LOD_SEL(face.plus_y, LOD_CONST(2.0f), LOD_CONST(3.0f)),
+			LOD_SEL(face.plus_z, LOD_CONST(4.0f), LOD_CONST(5.0f))));
+	*u = LOD_MUL(LOD_ADD(LOD_DIV(parts[0], face.safe), one), half);
+	*v = LOD_MUL(LOD_ADD(LOD_DIV(parts[1], face.safe), one), half);
+	*valid = face.valid;
+}
+
+/* a cube map read at a direction: d[0] the direction, d[1] and d[2] its
+   change across one pixel in x and in y. The place on the face is the
+   part across (or down) over the part along the axis, so its change is
+   the first's change less the place times the second's change, over the
+   part along the axis; half the face's size makes it texels. */
+static LOD_T LOD_FN(cube_rho)(LOD_PARAM LOD_T const d[3][3], LOD_T width, LOD_T height)
+{
+	struct LOD_FN(face) face;
+	LOD_T parts[3], change[2][3], place_u, place_v, half_width, half_height, texels[2][2];
+	int k;
+	LOD_FN(face_of)(LOD_ARG d[0], &face);
+	LOD_FN(face_parts)(LOD_ARG &face, d[0], parts);
+	place_u = LOD_DIV(parts[0], face.safe);
+	place_v = LOD_DIV(parts[1], face.safe);
+	half_width = LOD_MUL(width, LOD_CONST(0.5f));
+	half_height = LOD_MUL(height, LOD_CONST(0.5f));
+	for (k = 0; k < 2; k++)
+	{
+		LOD_FN(face_parts)(LOD_ARG &face, d[1 + k], change[k]);
+		texels[k][0] = LOD_MUL(LOD_DIV(LOD_SUB(change[k][0], LOD_MUL(place_u, change[k][2])), face.safe), half_width);
+		texels[k][1] = LOD_MUL(LOD_DIV(LOD_SUB(change[k][1], LOD_MUL(place_v, change[k][2])), face.safe), half_height);
+	}
+	return LOD_FN(rho)(LOD_ARG texels[0][0], texels[0][1], texels[1][0], texels[1][1]);
+}
+
+/* the eye's reflection about a vector (port_pixel_shade's mode 12: twice
+   the vector times its product with the eye over its own length squared,
+   less the eye), with its changes: n and e are the vector and the eye,
+   each with its change across one pixel in x and in y; out the same
+   three of the reflection */
+static void LOD_FN(reflection)(LOD_PARAM LOD_T const n[3][3], LOD_T const e[3][3], LOD_T out[3][3])
+{
+	LOD_T zero = LOD_CONST(0.0f), two = LOD_CONST(2.0f);
+	LOD_T length = LOD_FN(dot3)(LOD_ARG n[0], n[0]);
+	LOD_T product = LOD_FN(dot3)(LOD_ARG n[0], e[0]);
+	LOD_B has_length = LOD_GT(length, zero);
+	LOD_T safe = LOD_SEL(has_length, length, LOD_CONST(1.0f));
+	LOD_T along = LOD_SEL(has_length, LOD_DIV(LOD_MUL(two, product), safe), zero);
+	int k, c;
+	for (c = 0; c < 3; c++)
+		out[0][c] = LOD_SUB(LOD_MUL(n[0][c], along), e[0][c]);
+	for (k = 1; k < 3; k++)
+	{
+		/* the change of twice the product over the length: twice the
+		   product's change, less that quotient times the length's change,
+		   over the length */
+		LOD_T product_change = LOD_ADD(LOD_FN(dot3)(LOD_ARG n[k], e[0]), LOD_FN(dot3)(LOD_ARG n[0], e[k]));
+		LOD_T length_change = LOD_MUL(two, LOD_FN(dot3)(LOD_ARG n[0], n[k]));
+		LOD_T along_change = LOD_SEL(has_length,
+			LOD_DIV(LOD_SUB(LOD_MUL(two, product_change), LOD_MUL(along, length_change)), safe), zero);
+		for (c = 0; c < 3; c++)
+			out[k][c] = LOD_SUB(LOD_ADD(LOD_MUL(n[k][c], along), LOD_MUL(n[0][c], along_change)), e[k][c]);
+	}
+}
+
+/* rho of a stage's read in a texture mode that works its place out at
+   the pixel. point[stage][k][c]: each stage's four coordinates at the
+   pixel (k 0) and their changes across one pixel in x and in y (k 1 and
+   2), from the triangle's planes; vectors[stage]: the vector each
+   dot-product stage made of the texel it read (held still across the
+   pixel); width and height: the texture's size in texels (1 and 1 for a
+   flat texture whose coordinates are in texels).
+     mode 3: a cube map at the stage's own first three coordinates;
+     mode 9: a flat texture at stage 1's and stage 2's dot products;
+     mode 11: a cube map at the dot products of stages 1, 2 and 3;
+     mode 12: a cube map at the eye's reflection about those three, the
+              eye being the three stages' fourth coordinates. */
+static LOD_T LOD_FN(lookup_rho)(LOD_PARAM DWORD stage, DWORD mode, LOD_T const point[PORT_TEXTURE_STAGES][3][4],
+	LOD_T const vectors[PORT_TEXTURE_STAGES][3], LOD_T width, LOD_T height)
+{
+	LOD_T d[3][3], n[3][3], e[3][3];
+	int k, c;
+	switch (mode)
+	{
+	case 3:
+		for (k = 0; k < 3; k++)
+			for (c = 0; c < 3; c++)
+				d[k][c] = point[stage][k][c];
+		return LOD_FN(cube_rho)(LOD_ARG (LOD_T const (*)[3])d, width, height);
+	case 9:
+	{
+		LOD_T u[3], v[3];
+		for (k = 1; k < 3; k++)
+		{
+			u[k] = LOD_MUL(LOD_FN(dot3)(LOD_ARG point[1][k], vectors[1]), width);
+			v[k] = LOD_MUL(LOD_FN(dot3)(LOD_ARG point[2][k], vectors[2]), height);
+		}
+		return LOD_FN(rho)(LOD_ARG u[1], v[1], u[2], v[2]);
+	}
+	case 11:
+	case 12:
+		for (k = 0; k < 3; k++)
+			for (c = 0; c < 3; c++)
+			{
+				n[k][c] = LOD_FN(dot3)(LOD_ARG point[1 + c][k], vectors[1 + c]);
+				e[k][c] = point[1 + c][k][3];
+			}
+		if (mode == 11)
+			return LOD_FN(cube_rho)(LOD_ARG (LOD_T const (*)[3])n, width, height);
+		LOD_FN(reflection)(LOD_ARG (LOD_T const (*)[3])n, (LOD_T const (*)[3])e, d);
+		return LOD_FN(cube_rho)(LOD_ARG (LOD_T const (*)[3])d, width, height);
+	default:
+		return LOD_CONST(0.0f);
+	}
+}

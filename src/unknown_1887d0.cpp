@@ -125,7 +125,7 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 PRIVATE real const volatile g_45dc5c = 0.2f;
-PRIVATE real const volatile g_45dbc0 = 1.0f;
+extern real const g_45dbc0;
 
 // @retail 0x188cd0
 void function_188cd0(void)

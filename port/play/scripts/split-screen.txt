@@ -1,0 +1,16 @@
+# port/play/scripts/split-screen.txt: a scripted gamepad (port/runtime's format)
+# that takes the game from start-up through the main menu's split-screen
+# entry to its pregame lobby and starts the game there, with the offline
+# build. The lobby then waits until the game has copied the maps it needs
+# into its cache partition, one step a frame (README, "The other menu
+# paths"), so give the run a long limit. Timing as main-menu.txt: start and
+# A held 5 s, 35 to 40 s apart; the d-pad steps are held 3 s (each moved the
+# focus one entry in round 389's runs).
+20    press start-button 5    # title screen: start
+55    press a-button 5        # choose profile: A on the new profile (the first entry)
+90    press start-button 5    # profile name keyboard: start (ends it with the offered name); the main menu follows
+130   press dpad-down 3       # main menu: down one entry (to the second)
+165   press dpad-down 3       # main menu: down one more (to the third, split screen)
+200   press a-button 5        # main menu: A on the third entry
+240   press a-button 5        # split screen's profile choice: A (the first player joins)
+280   press a-button 5        # pregame lobby: A on the first tab (start the game); then the wait for the map copies

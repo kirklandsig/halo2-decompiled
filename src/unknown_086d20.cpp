@@ -40,7 +40,7 @@ const real_bounds g_440214[3] = { { -10.0f, 10.0f }, { -10.0f, 10.0f }, { -10.0f
 
 /* the steps tried, one quantum each way, when a quantized position falls
    outside the world */
-const long g_47fe88[14][3] =
+long g_47fe88[14][3] =
 {
 	{ 0, 0, 1 },
 	{ 1, 1, 1 },

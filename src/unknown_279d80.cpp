@@ -440,7 +440,8 @@ __forceinline void quantized_transform_decompress(s_quantized_transform const *i
 }
 
 /* the transforms of the nodes the object-space parent nodes set */
-real_quaternion_transform g_502430[255];
+/* 16-byte aligned, as retail places it (0x502430): the animation pass reads it with aligned SSE loads */
+__declspec(align(16)) real_quaternion_transform g_502430[255];
 
 /* the transform helpers (unknown_11cb00.cpp) */
 void function_11dbb0(real_quaternion_transform const *a, real_quaternion_transform *out,
@@ -2672,6 +2673,193 @@ void function_27dd10(void)
 // g_5044b4 : (arg_4 == 1 ? g_5044b8 : g_5044bc))++` 2 / 2 (0x288570 120; the pair unchanged, so the counters stay
 // candidates); the output-cursor steps as conditional lvalues `(local_0 ? g_5044c0 : local_1)++` and `+= 8` 365 / 352
 // (every walk user regresses). Body unchanged.
+// M3 lane 16 r259 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0;
+// control 2). Allocator view: the walk's count is candidate 25 (ECX) and pass 0's bit flags a split piece numbered 53
+// (EBX; pass 1's piece is 14, pass 2's 7); the counter block's reloads go out in ascending candidate number, so the
+// count reloads first, and retail's order needs pass 0's flags piece numbered below the count's. Forms:
+// root_offset_scale's test as `node_index == 0 && node_kind != 0 && component == 1` 2; its product as `*=` 2;
+// function_288572's in-place flag `bool const` 2; the interpolation's three frame-state saves as const locals 2;
+// function_288571's clamp as `1 < local_2` 2 (the five the same code; 0x281b60 2 throughout); the method-1 rotation
+// blend through a named `quaternionf *` destination 2 (eleven matched method-1 samplers regress, 0x27f530 361 at
+// 1757 B). All restored.
+// M3 lane 1 r236 (reduced-image screen with 0x281b60 and the matched
+// 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0; control 2). Forms: orientation_vector_blend and
+// orientation_scale_blend taking the fraction as `real const *` (every call passing the settings member's address) 2;
+// orientation_vector_blend's three rows written fraction first (`fraction * (source - destination) + destination`) 2;
+// both 2 (the three the same code); the output-cursor steps as ternary statements (`local_0 ? (g_5044c0 += 8) :
+// (local_1 += 8);` and `local_0 ? g_5044c0++ : local_1++;`) 2; the group end from the remaining count (`arg_7 - arg_5 <
+// 8 ? arg_7 : arg_5 + 8`) 390 (1742 B; 0x285750 407, 0x288570 377, 0x289580 236, 0x28aaa0 278); function_288572's index
+// and bit-flags cursor parameters swapped in its list, every call with it, 2 (the six matched users MATCH in each 2).
+// Re-measured: the scratch-output store ahead of the three frame-state saves 15; the saves `const` 2. Body unchanged.
+// M3 lane 8 r306 (reduced-image screen with 0x281b60 and the five matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0 and 0x2898b0, all MATCH unless noted; control 2): the scale blend as `destination->scale += (source - destination)
+// * fraction` 2; the vector blend's three rows so 2; interpolate_real returning `a + (b - a) * fraction` 2; the root
+// scaling as `g_504430.vector.k *= root_z_offset` 2 (the four the same code); the group end as `__min(arg_5 + 8, arg_7)`
+// 53 (0x281b60 53, 0x285750 53, 0x288570 9, 0x289580 9, 0x28aaa0 9). Re-measured: the saved fraction `const` 2,
+// orientation_scale_blend's fraction by value 2 (0x288570 120). Body unchanged.
+// M3 lane 8 r307 (reduced-image screen with 0x281b60 and the five matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0 and 0x2898b0, all MATCH unless noted; control 2 / 2). Scores here / 0x281b60: quaternion_blend's parameters
+// as (source, destination, fraction), definition and all three calls, 2 / 2; as (destination, fraction, source) 2 / 2;
+// orientation_vector_blend's parameters as (source, destination, fraction), definition and both calls, 2 / 2;
+// function_288573's method-1 arms with the vector arm tested first 2 / 2 (the four the same code everywhere);
+// orientation_scale_blend's destination scale read once into a `real const` 42 (1729 B) / 2 (0x288570 120). Body
+// unchanged.
+// M3 lane 11 r236 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/
+// 0x2898b0; control 2 / 2; scores here / 0x281b60): node_destination_get written with early returns for the unmapped bit
+// and the out-of-range index 2 / 2 (same code everywhere); the mask and interpolation flags of function_288571 and
+// function_288572 typed `long` 2 / 2 (0x288570 120); the output target stored as `&g_504430`, then overridden by the
+// output for the in-place methods, 2 / 2 (0x288570 3, 0x289580 78); the early-return lookup with that output target
+// 2 / 2 (0x288570 3, 0x289580 78); the early-return lookup with the `long` flags 2 / 2 (0x288570 120). Body unchanged.
+// M3 lane 16 r266 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/
+// 0x2898b0, all MATCH each run; control 2 / 2). Scores here / 0x281b60: in function_288572 the channel-counter step as
+// three separate ifs on the component (no else) 2 / 2; the destination lookup and the mask test as two nested ifs 2 / 2;
+// the destination cursor as `&outputs[index]` 2 / 2; node_destination_get's range test as `0 <= index && index < count`
+// 2 / 2; the separate counter ifs with the nested tests 2 / 2 (all the same code everywhere). Body unchanged.
+// With checked transform and decoder layouts, blending position by axis directly,
+// with interpolate_real or with the scale blend scored 370 each. The same loop for
+// both translation stages scored 374/414/374. Scalar accumulation on position and
+// scale 370, also on the decoded vector 374. Scalar interpolation 368/412.
+// Double precision for the saved, incoming or both frame fractions 304/268/254.
+// The rotation join still needs the packet in EBX before the count in ECX.
+// NOT kept: changed mask registers and lost sampler matches.
+// M3 lane 3 r382 (H2M_FAST with 0x281b60 and the six matched walk users, all MATCH each run; control 2 / 2): the same
+// five parameter-order forms on the shared walk as 0x281b60's r382 entry, each 2 / 2 (the count reload still ahead of
+// the flags reload). Body unchanged.
+// M3 lane 11 r238 (H2M_FAST with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x2898b0/0x27f530,
+// all MATCH unless noted; control 2 / 2; scores here / 0x281b60): in function_288572 the node index copied into a
+// per-iteration local at the bit-set arm's top for the lookup, both root scales and both applies 2 / 2 (0x288570 120);
+// the interpolation's three saves and three sets through a pointer to the settings global 2 / 2 (0x285750 37, 0x288570
+// 120, 0x289580 78), with the three restores through it too 2 / 2 (0x285750 37, 0x289580 78); the inner loop on its own
+// node index with the shared index set to the group end after it 391 / 394 (1735 B, every walk user regresses); the
+// destination mask read once into a local at the helper's top 414 / 403 (1745 B, every walk user regresses). Body
+// unchanged.
+// M3 lane 11 r239 (fast screen with 0x27dff0, 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0, 0x27f530 and 0x2898b0, all MATCH every run; control 2 / 2): the split numbering re-read: the count is
+// piece #24 (of #16) and pass 0's flags piece #52 (of #29), handed out in the 11th split pass from the free list 25,
+// 24, 17, 55, 52, 44, 42, 15, 12. Named copies no earlier note covers: node_destination_get's destination count read
+// into a local at its top 2 / 2; the same local declared in the map arm just ahead of the range test 2 / 2;
+// node_flags_test's bit `1 << (index & 31)` named 2 / 2; node_destination_get's map bit named ahead of its test
+// 2 / 2; both bits named 2 / 2. The same code each time (the copies fold before numbering). Body unchanged.
+// M3 lane 6 r319 (reduced-image screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/
+// 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): the wrapper's three counter resets as one
+// chained assignment, last counter first, 2 / 2 (0x288570 120); in function_288572 the flags word in a named local read
+// through a `long &` bound to it 2 / 2 (0x289580 78); the walk's count parameter renamed and read through a `long &`
+// bound to it 2 / 39 (0x288570 120, 0x289580 2); both references 2 / 2 (0x288570 120, 0x289580 2); the destination
+// index read through a `long &` bound to a named local 2 / 2 (0x288570 120). Body unchanged.
+// M3 lane 8 r315 (fast screen with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x27f530/0x2898b0,
+// all MATCH unless noted; control 2 / 2; scores here / 0x281b60), aimed at one more float value numbered and dropped
+// ahead of the integer splits: method 2's scale arm reading the source scale into a named `real` first 2 / 2;
+// orientation_scale_blend with the difference in a named `real` 2 / 2; orientation_vector_blend copying its fraction
+// into a `real` read by the three rows 147 / 2 (0x27f530 138 at 1741 B); orientation_scale_blend so 2 / 2 (0x288570
+// 120); the bit test as `local_2 & 1u` 2 / 2 (same code); re-measured the frame fraction saved ahead of the two frame
+// indices 2 / 2. The split trace still hands pass 0's count and flags pieces their numbers from the same free list.
+// Body unchanged.
+// M3 lane 6 r320 (h2m fast with 0x281b60 and the five matched walk users, all MATCH each run; control 2 / 2): the
+// method chain of function_288573 ending in `else { __assume(0); }` 2 / 2; the flags shift as `local_2 = local_2 >> 1`
+// 2 / 2; the channel counter increments tested scale first 2 / 2; component_decompress tested scale first 2 / 2; the
+// walk's bit-flags cursor typed `byte *` like its settings field 2 / 2 (the same code each time). Re-measured: the node
+// lookup's result in a named bool 2 / 2; the output pointer as an array element address 2 / 2. Reading: the three
+// passes' interpolation blocks are numbered ahead of the entry block, so pass 0's walk values number above the count
+// and its reload goes out second. Body unchanged.
+// AC732: the rotation count still reloads before the packet flags. Signed word
+// shifts with bit positions modulo the element width for the map, output mask,
+// both or both through node_flags_test scored 2 each. Bounding the packet by
+// its last bit, testing that bit for a short packet, or testing room for eight
+// scored 389/390/297. Scalar SSE for the decoded translation difference, weight,
+// final add, weighted difference or multiply and add in interpolate_real scored
+// 225/212/226/227/226. The bounds lost four matches and the blends 29 or 30.
+// M3 lane 15 r226 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): interpolate_real as `a + (b -
+// a) * fraction` 2 / 2; orientation_vector_blend's rows with the fraction first in each product 2 / 2; node_flags_test's
+// bit as `1u << (index & 31)` 2 / 2 (0x289580 78); function_288572's bit-flags cursor passed by pointer, the wrapper
+// passing its local's address, 2 / 2; the interpolation's output reset ahead of the three frame-state restores 13 / 13
+// (0x285750 11, 0x288570 98). Body unchanged.
+// M3 lane 6 r321 (h2m fast with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x2898b0 and 0x27f530, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): root_offset_scale's guard as
+// nested ifs with the component test outside 2 / 2; node_destination_get with one destination store (the index starts
+// as the node index, the map arm overrides it or returns false) 2 / 2; blend method 1's three arms reading the weight
+// through one `real const &` bound at the arm's top 2 / 2; the group loop's test written `local_3 > arg_5` 10 / 10
+// (0x285750 8, 0x288570 124, 0x289580 6, 0x28aaa0 6); quaternion_multiply's sign mask local `dword const` 2 / 2 (the
+// 2s the same code). Body unchanged.
+// M3 lane 8 r319 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): component_decompress calling
+// the three decoders through an explicit dereference of the pointer 2 / 2; function_288571's kind-2 clamp as two
+// nested ifs 2 / 2; interpolate_real's product with the fraction first 2 / 2; node_destination_get's mapped-index test
+// as `index > NONE` 145 / 139 (1732 B; 0x27f530 126, 0x285750 134, 0x2898b0 191, 0x28aaa0 77); function_288571's
+// bit-flags cursor declared ahead of the node index 2 / 2 (the 2s the same code everywhere). Body unchanged.
+// M3 lane 11 r242 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH every run; control 2 / 2; scores here / 0x281b60): in function_288572 the apply's
+// node index named once ahead of the interpolation test (`arg_1 == 0 ? arg_5 : local_4`, used by both applies) 2 / 2;
+// the node index parameter as `long *` (the wrapper passing its local's address) 2 / 2; the node index and the bit-flags
+// cursor both as pointers 2 / 2; `if (arg_0 == 0) __assume(0);` ahead of the interpolation arm's apply, as the matched
+// 0x2898b0 walk has it, 2 / 2; the four together 2 / 2 (all the same code everywhere). Body unchanged.
+// M3 lane 13 r236 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): node_destination_get's mapped
+// index typed `short` 382 / 367 (1753 B; every walk user but 0x288570 and 0x289580 regresses); the mapped output
+// pointer formed in two steps (the output base, then `+= local_4`) 2 / 2 (same code); the output-cursor start read
+// from the settings field instead of the local copy 2 / 2 (0x288570 120); node_flags_test's bit as `(flags[index >>
+// 5] >> (index & 31)) & 1` 385 / 388 (every walk user regresses); the bit-flags cursor chosen in function_288571 ahead
+// of each pass instead of inside the walk 2 / 2 (same code). Body unchanged.
+// M3 lane 6 r325 (one-object link screen, exact for both functions, with the six matched users of the shared helpers,
+// all MATCH unless noted; numbers are differing instructions here / in 0x281b60; control 2 / 2): the saved frame
+// fraction read through a file-local inline getter 2 / 2; the restores through an inline setter 2 / 2; the sets and the
+// restores through it 2 / 2; only the sets 2 / 2; that setter taking the fraction by const reference 2 / 2; the frame
+// state held in a constructor-built local with a restore member 55 / 59 (0x285750 63, 0x288570 8); the scale blend
+// returning its value 31 / 2; the blend weight defaulted to 1.0f for method 2 at the top of 0x288573 2 / 2 (0x289580
+// 64); the group end through an inline helper 124 / 161 (every user regresses); the interpolation's scale arm through
+// interpolate_real 2 / 2 (0x285750 17); method 2's scale named first 2 / 2; the interpolation fraction bound by const
+// reference for the rotation arm 2 / 2. An annealing rewrite search over the shared helpers (over 1,300 distinct
+// variants) found none below 2 / 2. Body unchanged.
+// M3 lane 5 r328 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): component_interpolate's
+// translation arm with the blend fraction named once for its three interpolate_real calls 2 / 2 (0x288570 120); its
+// scale arm with the fraction named for orientation_scale_blend 2 / 2 (0x288570 120); both 2 / 2 (0x288570 120);
+// root_offset_scale with the inherited offset named ahead of the product 2 / 62; the saved frame index typed `long`
+// 2 / 2 (same code). Body unchanged.
+// M3 lane 16 r276 (reduced-image screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0, 0x27f530 and 0x2898b0, all MATCH each run; control 2 / 2; scores here / 0x281b60): method 2's translation
+// add through the existing vector3f_add (header included) 2 / 4; method 1's translation and scale arms through
+// interpolate_real 159 / 2 (the older 159 re-measured); method 1's rotation weight in a named `real` passed to
+// quaternion_blend 2 / 2 (same code); the sampler through compute_orientations_split_index_last 29 (first +0x1f) and
+// through compute_orientations_component_count 4. Body unchanged.
+// F645. Restoring the current frame, next frame or next with fraction after decode
+// 116/403/403, after interpolation 83/83/91. Using compute_component_orientations
+// only for rotation, translation or scale 4/2/2, for both later passes 2, for rotation
+// with either later pass 4. The common rotation walk also reverses the translation
+// reloads. Applying a negative weight to the current error in scale, destination
+// translation or decoded translation 54/166/49, both translations 185, all 194.
+// Giving rotation its own index, flag cursor or both across the count clamp 20/37/41.
+// andrewnakas lane HO (reduced image, control 2 at +0x276; forced builds with the setter gate opened at the previous
+// function). The two swapped stack reloads sit in pass 0's counter block (g_5044b4 load, inc, store; scheduler
+// region 47 here, 48 in 0x281b60): `mov ecx <- [count home]` and `mov ebx <- [flags home]` both have height 2, one
+// successor and the load bonus (priority 35), and the tie goes to code-generation order, which is the allocator's
+// reload insertion order (ascending candidate id: count piece 24, flags piece 52). Setting the flags reload's height
+// 2 -> 3 (node word 0x50002 -> 0x50003) gives a byte MATCH here and in 0x281b60; lowering the count reload's height
+// leaves 2. So the decision is the allocator's numbering, not the scheduler: retail numbers pass 0's flags piece
+// below the count's (matched 0x285750 gets that because a float value in its rotation arm is numbered and dropped
+// before the first integer split). Same code (2): the method-1 rotation fraction in a named real, the counter as `=
+// g_5044b4 + 1`, `local_2 = local_2 >> 1`, `!arg_4`, the method-2 vector `+=`; worse: the bit test as `% 2` 438, the
+// group end as an if 208, the inner bound compare reversed 10, the outer 8. Body unchanged.
+// M3 lane 1 r255 (reduced-image screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0, 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): quaternion_blend's
+// final store through a `quaternionf *` local copy of the destination 370 / 336 (1747 B; every walk user but 0x289580
+// and 0x28aaa0 regresses); function_288572 choosing the bit-flags cursor ahead of the output target 2 / 2 (0x288570 3,
+// 0x289580 78); node_flags_test as an expression macro 2 / 2 (0x28aaa0 97); component_decompress as an expression macro
+// 2 / 2 (0x289580 78); root_offset_scale as a statement macro 2 / 2 (same code). Body unchanged.
+// M3 lane 5 r339 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): node_destination_get's map-flag
+// test through the existing node_flags_test (defined ahead of it) 2 / 2 (0x289580 78); function_288573's node argument
+// as the destination index alone in both arms (the lookup already sets it to the node index for node kind 0) 2 / 2
+// (0x288570 3); node_destination_get's range test with the upper bound first 16 / 16 (0x285750, 0x27f530, 0x2898b0 and
+// 0x28aaa0 12); the saved next frame index typed `dword` like the saved frame index 2 / 2 (same code); the range test as
+// two nested ifs 2 / 2 (same code). Body unchanged.
+// M3 lane 16 r284 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): function_288573's method-1
+// weight named once by value (`real const weight`) at the method-1 block's top for its three arms 147 / 2 (1726 B, the
+// pair stays and the translation arm keeps the weight in a register); method 2's rotation multiply through one named
+// rotation pointer for its source and result 2 / 352 (1685 B); the wrapper's three passes as a plain loop over the
+// component with the clamp after each pass 963 / 954 (1152 B, not unrolled; every walk user but 0x27f530 and 0x2898b0
+// regresses); re-measured: the walk's flags held as a `short` 341 / 375. Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
@@ -3353,6 +3541,139 @@ void function_2818e0(void)
 // M3 lane 5 r314: the five shared-walk forms listed above 0x27dff0 this round, measured here: 62, 2, 2, 2, 2. Body unchanged.
 // M3 lane 2 r218: the five shared-walk forms listed above 0x27dff0 this round, measured here: 419, 16, 2, 2, 352.
 // Body unchanged.
+// M3 lane 16 r259: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2. The
+// method-2 rotation apply through a named `quaternionf *rotation = &destination->rotation` passed as both operands 2
+// (eleven matched method-2 samplers regress: 0x280ac0 114, 0x281090 200, 0x2821f0 266 at 978 B). Restored.
+// M3 lane 1 r236: the six shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 384 (1685 B),
+// 2. Body unchanged.
+// M3 lane 8 r306 (reduced-image screen with 0x27dff0 and the five matched walk users; control 2): the shared-walk forms
+// listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 53. In function_288573's method-2 arms: the scale as
+// `g_504430.scale * arg_2->scale` 2; the translation rows source first 2 (both the same code); the translation through
+// the existing vector3f_assign 121 (1660 B); through a named `vector3f const *offset = &g_504430.vector` 2 (0x289580 78);
+// the rows k, j, i 170 (1674 B). Body unchanged.
+// M3 lane 8 r307 (reduced-image screen with 0x27dff0 and the five matched walk users, all MATCH unless noted; control
+// 2 / 2; the five method-1 forms listed above 0x27dff0 this round, 2 each here). Scores here / 0x27dff0:
+// quaternion_multiply's parameters as (b, a, result), definition and all six calls, 2 / 2 (0x288570 217, 0x289580 2,
+// 0x2898b0 4); as (a, result, b) 2 / 2 (0x288570, 0x289580, 0x2898b0 and 0x28aaa0 2 each); function_288573's method-2
+// arms with the vector arm tested first 2 / 2; the method-2 arm tested ahead of method 1 2 / 2; the method-2
+// translation rows through a `vector3f &` bound to the destination's vector 2 / 2 (the last three the same code
+// everywhere). Body unchanged.
+// M3 lane 11 r236: the five shared forms of this round are listed above 0x27dff0, each 2 here. Body unchanged.
+// M3 lane 16 r266: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2.
+// Body unchanged.
+// A checked 5-bit selector and signed 27-bit word index for the inherited map,
+// destination or both 2 each, likewise with only the selector or word as a field.
+// These cost 3/4/7 matches. Product mask with integer lanes and a scalar sign field 2.
+// Real lanes or vector with scalar mask or sign field 256 each. These restore both
+// reloads but use XORPS and MOVSS in place of EAX, adding 16 bytes. Empty lane or
+// vector initializer 6 each, one explicit zero 298 each, value-initialized vector
+// 283. NOT kept: peer losses or the same count-first rotation reload.
+// M3 lane 3 r382 (H2M_FAST with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH each run; control 2 / 2). Parameter orders on the shared walk, each changed in the
+// definition and at every call: function_288572's count first 2 / 2; its component first 2 / 2; function_288573's
+// output pointer first 2 / 2; node_destination_get's out-parameter first 2 / 2; node_flags_test's index taken by
+// `long const &` 2 / 2 (all five leave pass 0's count reload ahead of the flags reload). Body unchanged.
+// M3 lane 11 r238 (H2M_FAST with 0x281b60 and the matched 0x285750/0x288570/0x289580/0x28aaa0/0x2898b0/0x27f530,
+// all MATCH unless noted; control 2 / 2; scores here / 0x281b60): in function_288572 the node index copied into a
+// per-iteration local at the bit-set arm's top for the lookup, both root scales and both applies 2 / 2 (0x288570 120);
+// the interpolation's three saves and three sets through a pointer to the settings global 2 / 2 (0x285750 37, 0x288570
+// 120, 0x289580 78), with the three restores through it too 2 / 2 (0x285750 37, 0x289580 78); the inner loop on its own
+// node index with the shared index set to the group end after it 391 / 394 (1735 B, every walk user regresses); the
+// destination mask read once into a local at the helper's top 414 / 403 (1745 B, every walk user regresses). Body
+// unchanged.
+// M3 lane 11 r239 (fast screen with 0x27dff0, 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580,
+// 0x28aaa0, 0x27f530 and 0x2898b0, all MATCH every run; control 2 / 2): the split numbering re-read: the count is
+// piece #24 (of #16) and pass 0's flags piece #52 (of #29), handed out in the 11th split pass from the free list 25,
+// 24, 17, 55, 52, 44, 42, 15, 12. Named copies no earlier note covers: node_destination_get's destination count read
+// into a local at its top 2 / 2; the same local declared in the map arm just ahead of the range test 2 / 2;
+// node_flags_test's bit `1 << (index & 31)` named 2 / 2; node_destination_get's map bit named ahead of its test
+// 2 / 2; both bits named 2 / 2. The same code each time (the copies fold before numbering). Body unchanged.
+// M3 lane 6 r319: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 39, 2, 2. Body unchanged.
+// M3 lane 8 r315: the six shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2, 2. Body unchanged.
+// M3 lane 6 r320: the seven shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2, 2, 2. Body
+// unchanged.
+// AC732: the rotation count still reloads before the packet flags. Signed word
+// shifts with bit positions modulo the element width for the map, output mask,
+// both or both through node_flags_test scored 2 each. Bounding the packet by
+// its last bit, testing that bit for a short packet, or testing room for eight
+// scored 380/384/267. Scalar SSE for the decoded translation difference, weight,
+// final add, weighted difference or multiply and add in interpolate_real scored
+// 218/202/208/220/214. The bounds lost four matches and the blends 29 or 30.
+// M3 lane 15 r226: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 13. Body
+// unchanged.
+// M3 lane 6 r321: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 10, 2. Body
+// unchanged.
+// M3 lane 8 r319: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 139, 2. Body
+// unchanged.
+// M3 lane 11 r242: the five shared-walk forms listed above 0x27dff0 this round, measured here: 2, 2, 2, 2, 2. Body
+// unchanged.
+// AC753: the rotation counter still reloads ECX before EBX. A common overlay
+// using vector3f_add_scaled or selecting the plain sum for full weight scored
+// 4 each. Frame displacement via vector3f_assign and a scaled add or separate
+// scale and add 135 each. Scalar SSE overlay by axis with a destination load
+// or value 365/360, named axes with lane stores or lane adds 389/415. Shared
+// packet end for empty and occupied groups 380, clipped for both 87, shortened
+// in place 384. Typed short map, dword flags or both on s_graph_inheritance 2 each.
+// Moving a transform position with point_offset_along_vector at unit distance,
+// in both overlay arms or with one selected distance scored 4/61/4.
+// M3 lane 6 r325 (one-object link screen, exact for both functions, with the six matched users of the shared helpers,
+// all MATCH unless noted; numbers are differing instructions in 0x27dff0 / here; control 2 / 2): the saved frame
+// fraction read through a file-local inline getter 2 / 2; the restores through an inline setter 2 / 2; the sets and the
+// restores through it 2 / 2; only the sets 2 / 2; that setter taking the fraction by const reference 2 / 2; the frame
+// state held in a constructor-built local with a restore member 55 / 59 (0x285750 63, 0x288570 8); the scale blend
+// returning its value 31 / 2; the blend weight defaulted to 1.0f for method 2 at the top of 0x288573 2 / 2 (0x289580
+// 64); the group end through an inline helper 124 / 161 (every user regresses); the interpolation's scale arm through
+// interpolate_real 2 / 2 (0x285750 17); method 2's scale named first 2 / 2; the interpolation fraction bound by const
+// reference for the rotation arm 2 / 2. An annealing rewrite search over the shared helpers (over 1,300 distinct
+// variants) found none below 2 / 2. Body unchanged.
+// M3 lane 5 r328 (fast screen with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x27dff0): component_interpolate's
+// translation arm with the blend fraction named once for its three interpolate_real calls 2 / 2 (0x288570 120); its
+// scale arm with the fraction named for orientation_scale_blend 2 / 2 (0x288570 120); both 2 / 2 (0x288570 120);
+// root_offset_scale with the inherited offset named ahead of the product 62 / 2; the saved frame index typed `long`
+// 2 / 2 (same code). Body unchanged.
+// AC780. Count still reloads before the rotation bits. Low-lane weights for rotation
+// direct or stored scored 318/326, translation or all channels 171/351, setting the
+// second fraction or saving the first 357/328. Returning the first fraction after
+// decoding, with key outputs or after interpolation scored 2 each but lost 0x288570.
+// Key pairs initialized, returned, exchanged or returned after decoding scored
+// 48/345/360/394. Unit height scale selected or overridden scored 149/153. A saved
+// height, optional factor output or corrected height output with either input scored
+// 62 each. A factor pointer fixed the rotation loads but added a test at the height
+// store, scoring 137 and losing 27 matches.
+// M3 lane 5 r330 (fast screen with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x27dff0): the pass counter chain tested
+// from the scale pass down (`arg_4 == 2` first, the rotation pass last) 2 / 2; function_288573's blend-2 arm with the
+// scale case first and the rotation case last 2 / 2; the blend-method chain tested from 4 down to 1 2 / 2 (0x285750 17);
+// the bit test written `(local_2 & 1) == 1` 2 / 2 (0x288570 3, 0x289580 78); the in-place flag `bool const` 2 / 2 (the
+// 2s the same code). Body unchanged.
+// M3 lane 1 r254 (fast screen with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x27dff0): the sampler's body opened with
+// `__assume`s that its three decoders are non-null 39 / 2 (the pair stays; the scale pass's stores move); that the
+// inheritance and the output array are non-null 2 / 2 (same code); that the node count is positive 62 / 2; that the
+// destination mask is non-null 62 / 2; the rotation decoder's non-null `__assume` at the top of component_decompress
+// 357 / 355 (1690 B, every walk user regresses). Re-measured: the three frame-state sets fraction first 11 / 11. Body
+// unchanged.
+// andrewnakas lane HO: the same counter-block tie as 0x27dff0 (see the lane HO paragraph above 0x27dff0); here
+// region 48, and the same flags-reload height setting (skip 3) gives a byte MATCH. The method-1 fraction in a named
+// real, `!arg_4` and the method-2 vector `+=` keep 2. Body unchanged.
+// M3 lane 16 r281 (fast screen with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x27dff0): function_288572's three
+// frame-state saves taken once at the walk helper's top (per pass) instead of per node 381 / 386 (1648 B; 0x285750 413,
+// 0x288570 371); only the saved fraction there 352 / 371 (1660 B; 0x285750 423, 0x288570 278); only the two saved frame
+// indices there 377 / 394 (0x285750 402, 0x288570 344); the blend frame's index, next index and fraction read into named
+// locals at the helper's top and stored from them per node 478 / 501 (1749 B; 0x285750 513, 0x288570 463); both together
+// 467 / 476 (1736 B; 0x285750 477, 0x288570 448). Body unchanged.
+// M3 lane 5 r339 (fast screen with 0x27dff0 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores in 0x27dff0 / here): node_destination_get's map-flag
+// test through the existing node_flags_test (defined ahead of it) 2 / 2 (0x289580 78); function_288573's node argument
+// as the destination index alone in both arms (the lookup already sets it to the node index for node kind 0) 2 / 2
+// (0x288570 3); node_destination_get's range test with the upper bound first 16 / 16 (0x285750, 0x27f530, 0x2898b0 and
+// 0x28aaa0 12); the saved next frame index typed `dword` like the saved frame index 2 / 2 (same code); the range test as
+// two nested ifs 2 / 2 (same code). Body unchanged.
+// M3 lane 16 r284 (the same screens; scores in 0x27dff0 / here): see the r284 paragraph above 0x27dff0: the method-1
+// weight named once by value 147 / 2; method 2's rotation multiply through one named rotation pointer 2 / 352 (1685 B);
+// the wrapper's passes as a plain loop 963 / 954; re-measured the walk's flags as a `short` 341 / 375. Body unchanged.
 // @retail 0x281b60
 void function_281b60(void)
 {

@@ -5,7 +5,7 @@
 // value is copied; and the same for a hit cast along a direction.
 #include "lane_b_flip_collectors.h"
 
-static __declspec(align(16)) const unsigned long g_4124a0[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 static inline __m128 splat_3018f0(float value)
 {

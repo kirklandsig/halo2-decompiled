@@ -1,9 +1,7 @@
 #include "unknown_4cf790.h"
 #include "unknown_11c920.h"
 #include "globals.h"
-#if GAME_BUILD
-#include "game_results_object.h"
-#endif
+#include "input_record.h"
 
 /* Read-only paths used by the network and map loaders. */
 extern wchar_t const g_450ab0[] = L"network_configuration.dat";
@@ -16,11 +14,20 @@ extern real const g_43f17c = 6.28318548f;
 extern real const g_4408a4 = 0.075f;
 extern real const g_4409d4 = -3.402823466e+38f;
 extern real const g_44aed4 = 3.402823466e+38f;
+extern real const g_45dbb4 = 0.00392156886f;
+extern real const g_45dc10 = 4.0f;
+extern real const g_45dc54 = 0.0174532924f;
+extern real const g_45dc98 = 40.0f;
 extern real const g_45dca8 = 0.166666672f;
 extern real const g_45dcd4 = 0.52359879f;
+extern real const g_45dcdc = 0.261799395f;
 extern real const g_45dddc = 3.14159274f;
 extern real const g_45df64 = 0.0078125f;
 extern real const g_45df78 = 0.0625f;
+extern real const g_45e098 = 1.91986215f;
+extern real const g_45e628 = 1.22173047f;
+extern real const g_45e634 = 8.96470642f;
+extern real const g_45e638 = 0.0349065848f;
 extern real const g_45e64c = 0.052359879f;
 extern real const g_45e650 = 0.959931076f;
 
@@ -44,7 +51,6 @@ transform4x3f const g_440b60 = { 1.0f, { { { -1.0f, 0.0f, 0.0f }, { 0.0f, -1.0f,
 point3f *g_468788 = (point3f *)g_440af4;
 s_tag_header_globals *g_4e034c;
 vector3f *g_4687a4 = (vector3f *)g_440af4;
-dword g_4ba014;
 long g_5044b4;
 long g_5044b8;
 long g_5044bc;
@@ -100,7 +106,6 @@ vector3f *g_4687ac = (vector3f *)&g_440b2c.left;
 vector3f *g_4687b0 = (vector3f *)&g_440b2c.up;
 extern const void *g_479864;
 c_data_allocator *g_46875c = (c_data_allocator *)&g_479864;
-real g_5476c4;
 s_record_pool *g_4cf78c;
 s_record_pool *g_4e8c24;
 s_mp_globals *g_4e9ae8;
@@ -133,27 +138,10 @@ s_palette_source_globals *g_4e0350;
 s_match_globals *g_4e0348;
 s_range g_485ad4;
 s_player_4e9bd4 g_4e9bd4[4];
-byte g_510ca0;
-#if GAME_BUILD
-/* the game results object as one global; the names below are its fields
-   (include/game_results_object.h) */
+/* the game results object as one global; the names of its pieces are macros (include/game_results_object.h); g_511000 is
+   its `input` field in the game build and its own symbol in the check build */
 s_game_results g_game_results;
-byte &g_510cb0 = g_game_results.valid;
-byte &g_510cb1 = g_game_results.final;
-dword &g_510e2c = g_game_results.game_type;
-dword &g_510e30 = g_game_results.unknown0180;
-s_input_counters &g_511bf4 = g_game_results.counters;
-s_input_device_globals &g_511000 = g_game_results.input;
-byte &g_510cb2 = g_game_results.unknown02;
-byte &g_510ddb = g_game_results.team_mode;
-long &g_510de0 = g_game_results.unknown0130;
-long &g_510de4 = g_game_results.unknown0134;
-#else
-byte g_510cb0;
-byte g_510cb1;
-dword g_510e2c;
-dword g_510e30;
-s_input_counters g_511bf4;
+#if !GAME_BUILD
 s_input_device_globals g_511000;
 #endif
 s_sound_globals *g_51ebd4;

@@ -141,6 +141,10 @@ struct s_animation_data
 	short frame_count;
 
 	s_animation_data() : data(NULL), sizes(NULL), node_count(0), frame_info_type(0) {}
+
+	/* unknown_10dc70.cpp */
+	byte *function_10ee70();
+	bool function_10eea0(short bit);
 };
 
 /* a sound or effect the graph's animations play (12 bytes): the graph's blocks at +0x14 and +0x1c */

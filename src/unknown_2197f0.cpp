@@ -111,9 +111,6 @@ long function_219650(long curve, real lower, real upper, real t)
 	return result;
 }
 
-/* silence, in decibels */
-extern s_decibels const g_44a0b4 = -64.0f;
-
 /* a gain in decibels from silence (-64 dB) to the gain, along a curve.
    Retail keeps all three arguments on the stack, and this body keeps them
    there without any escape. */

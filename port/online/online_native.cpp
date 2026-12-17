@@ -1,0 +1,2434 @@
+/* port: native networking for the families done so far: start-up and the
+   link, the title address, the socket calls, the secure network layer's
+   keys, addresses and connections, and the quality-of-service probes
+   between machines, plus the online service's start-up, the accounts
+   and sign-in (round 247), and the voice engine with its voice mail (at
+   the end of the file). The game side of
+   the port's own networking: built as a game file is built, so each
+   definition has the declaration and decorated name the game's objects
+   use (port/platform/xtl_net.h, xonline.h); the host's sockets and
+   settings are reached through online_host.h, carried out by
+   online_host.c.
+
+   Built only when PORT_ONLINE_NATIVE is defined. online_offline.cpp then
+   leaves these families out and still answers every other call (the
+   online service past its start-up, including its own probe) the
+   offline way. With the switch on, the link is up whenever the host
+   has an address, so the game starts its transport and system link play
+   reaches this code; without it, the port starts offline. The test
+   (online_native_test.cpp) drives these calls the way the game's callers
+   do, on the loopback interface, between two processes.
+
+   The secure layer natively. The game registers a key for each session
+   (transport_security_create_key 0x7a8a0, transport_security_register_key
+   0x7a920), turns a peer's console address and key into the address it
+   sends to (transport_security_get_address 0x7adf0), asks for a connection
+   to that address before using it (function_07acc0 0x7acc0), and turns the
+   address a packet came from back into the peer's console address and key
+   (function_07ab60 0x7ab60). The game takes only an address whose first
+   byte is 0 as a peer's (function_07aec0 0x7aec0), and treats 127.0.0.1
+   as its own (function_59e50 0x59e50 joins nothing there; function_0785d0
+   0x785d0 refuses a request from it). So the port hands out its own
+   secure addresses, 0.x.y.z, one for each peer it knows (an
+   "association": the peer's console address and the key it was made
+   under), and sends every datagram with a header (online_host.h) that
+   names the sender's console address and that key. The far end checks the
+   key is registered there, makes its own association for the sender, and
+   hands the game that association's address as the sender's. A machine's
+   console address natively is its host address with the port base: see
+   port_own_address below. */
+
+#ifdef PORT_ONLINE_NATIVE
+
+#include "xhv.h"       /* xonline.h, xtl_net.h and xtl.h come with it */
+#include "online_host.h"
+#include <stdlib.h>
+#include <string.h>
+
+namespace
+{
+
+/* The console's socket addresses, as the game builds them
+   (transport_address_to_socket_address 0xb5470) and reads them
+   (socket_address_to_transport_address 0xb5560): a 2-byte family, the port
+   in network order at +2, then for IPv4 the address at +4 (0x10 bytes in
+   all), and for IPv6 a dword at +4, the address at +8 and a dword at +0x18
+   (0x1c bytes). The game writes AF_INET for IPv4 and 0x17 for IPv6, and
+   never fills IPv6's two dwords, so they go to the host as zero. */
+const int port_console_ipv6 = 0x17;
+const int port_console_ipv4_size = 0x10;
+const int port_console_ipv6_size = 0x1c;
+
+bool port_address_in(const struct sockaddr *address, int length, port_net_address *plain)
+{
+	const BYTE *bytes = (const BYTE *)address;
+	memset(plain, 0, sizeof(*plain));
+	if (!bytes)
+		return false;
+	int family = bytes[0] | (bytes[1] << 8);
+	if (family == AF_INET && length >= port_console_ipv4_size)
+	{
+		plain->family = PORT_NET_FAMILY_IPV4;
+		memcpy(plain->port, bytes + 2, 2);
+		memcpy(plain->address, bytes + 4, 4);
+		return true;
+	}
+	if (family == port_console_ipv6 && length >= port_console_ipv6_size)
+	{
+		plain->family = PORT_NET_FAMILY_IPV6;
+		memcpy(plain->port, bytes + 2, 2);
+		memcpy(plain->address, bytes + 8, 16);
+		return true;
+	}
+	return false;
+}
+
+/* the console's form of an address the host gave, in room bytes; its
+   size, or 0 when it does not fit */
+int port_address_out(const port_net_address *plain, struct sockaddr *address, int room)
+{
+	BYTE *bytes = (BYTE *)address;
+	if (plain->family == PORT_NET_FAMILY_IPV4 && room >= port_console_ipv4_size)
+	{
+		memset(bytes, 0, port_console_ipv4_size);
+		bytes[0] = AF_INET;
+		memcpy(bytes + 2, plain->port, 2);
+		memcpy(bytes + 4, plain->address, 4);
+		return port_console_ipv4_size;
+	}
+	if (plain->family == PORT_NET_FAMILY_IPV6 && room >= port_console_ipv6_size)
+	{
+		memset(bytes, 0, port_console_ipv6_size);
+		bytes[0] = (BYTE)port_console_ipv6;
+		memcpy(bytes + 2, plain->port, 2);
+		memcpy(bytes + 4, &plain->flow, 4);
+		memcpy(bytes + 8, plain->address, 16);
+		memcpy(bytes + 0x18, &plain->scope, 4);
+		return port_console_ipv6_size;
+	}
+	return 0;
+}
+
+/* the socket options the game names (transport_endpoint_option_name
+   0xb4da0), always at SOL_SOCKET and as one 4-byte number; 0 for the two
+   the host is not asked for: SO_LINGER, which no caller sets or reads, and
+   0x4001, which has no host counterpart and whose one caller
+   (function_b51b0 0xb51b0) ignores the result */
+int port_option(int level, int name)
+{
+	if (level != SOL_SOCKET)
+		return 0;
+	switch (name)
+	{
+	case SO_REUSEADDR: return PORT_NET_OPTION_REUSE_ADDRESS;
+	case SO_BROADCAST: return PORT_NET_OPTION_BROADCAST;
+	case SO_SNDBUF: return PORT_NET_OPTION_SEND_BUFFER;
+	case SO_RCVBUF: return PORT_NET_OPTION_RECEIVE_BUFFER;
+	default: return 0;
+	}
+}
+
+/* The key registry. function_8d840 0x8d840 asks the console's library for
+   8 keys (cfgKeyRegMax), and the game's own registry (g_4cf7d4) has 8
+   entries, each released (XNetUnregisterKey) before it is reused or
+   cleared. Two of the game's entries may hold the same key identifier
+   (a session's and a helper's), so a key is counted: it stays until each
+   registration of it is released. A key's identifier goes in the header
+   of every datagram sent to a peer's secure address, and a datagram whose
+   key is not registered here is dropped; the key's 16 bytes are kept but
+   not used. All callers run on the game's main loop. */
+const int port_key_room = 8;
+const int port_key_default = 8;            /* function_8d840's cfgKeyRegMax */
+int port_key_capacity = port_key_default;
+
+struct port_key
+{
+	DWORD uses;
+	XNKID kid;
+	XNKEY key;
+};
+
+port_key port_keys[port_key_room];
+
+port_key *port_find_key(const XNKID *kid)
+{
+	for (int i = 0; i < port_key_room; i++)
+		if (port_keys[i].uses && memcmp(&port_keys[i].kid, kid, sizeof(*kid)) == 0)
+			return &port_keys[i];
+	return NULL;
+}
+
+/* the state that lets a peer's request through (function_0785d0 0x785d0;
+   function_07acf0 0x7acf0 hands the game 0 to 3 as they come); any other
+   value is "not connected" to it */
+const DWORD port_connected = 2;
+const DWORD port_not_connected = 0;
+
+/* ---- ports: game port p is host port p + base (online_host.h) ---- */
+
+unsigned port_port_get(const unsigned char *bytes) { return (unsigned)((bytes[0] << 8) | bytes[1]); }
+
+void port_port_set(unsigned char *bytes, unsigned port)
+{
+	bytes[0] = (unsigned char)(port >> 8);
+	bytes[1] = (unsigned char)port;
+}
+
+/* port 0 (any port) stays 0; false when the sum is not a port */
+bool port_add_base(port_net_address *plain, unsigned base)
+{
+	unsigned port = port_port_get(plain->port);
+	if (!port)
+		return true;
+	port += base;
+	if (port > 0xffff)
+		return false;
+	port_port_set(plain->port, port);
+	return true;
+}
+
+/* ---- console addresses ---- */
+
+/* XNADDR is 0x24 bytes (xtl_net.h); the code below reads it by offset */
+typedef char port_xnaddr_size[sizeof(XNADDR) == 0x24 ? 1 : -1];
+
+/* A machine's console address natively, filled from the port's settings
+   (online_host.h): ina (+0) is the host address, inaOnline (+4) is 0 (no
+   online service), wPortOnline (+8) is the port base in network order,
+   so that a peer reaches the game's ports at the right host ports, abEnet
+   (+0xa) is the host address followed by the base, and abOnline (+0x10)
+   is zero. abEnet is the game's own name for the machine (function_07ae70
+   0x7ae70 keeps it; the game builds identifiers from it and finds itself
+   in session lists by it), so it must differ between any two copies of
+   the port that can reach each other; two such copies cannot have both
+   the same address and the same base, since their ports would be the
+   same. Returns false (and a zero address) when the port has no host
+   address; base_out gets the base either way. */
+bool port_own_address(XNADDR *address, unsigned *base_out)
+{
+	unsigned char host[4];
+	unsigned base = 0;
+	int found = port_net_title(host, &base);
+	BYTE *bytes = (BYTE *)address;
+	memset(address, 0, sizeof(*address));
+	if (base_out)
+		*base_out = base;
+	if (found)
+		return false;
+	memcpy(bytes, host, 4);
+	port_port_set(bytes + 8, base);
+	memcpy(bytes + 0xa, host, 4);
+	port_port_set(bytes + 0xe, base);
+	return true;
+}
+
+unsigned port_address_base(const XNADDR *address) { return port_port_get((const BYTE *)address + 8); }
+
+/* 127.0.0.1, the address the game treats as its own (see the top) */
+DWORD port_loopback(void)
+{
+	const BYTE bytes[4] = { 127, 0, 0, 1 };
+	DWORD address;
+	memcpy(&address, bytes, 4);
+	return address;
+}
+
+/* ---- associations: the port's secure addresses ----
+   One for each peer the port knows: the peer's console address, the key
+   it was last used with, and the secure address the game sees for it,
+   0.x.y.z with x.y.z a counter that never hands out 0 and is not reused
+   while the port runs. function_8d840 asks the console's library for 40
+   (cfgSecRegMax); a peer past that cannot be reached and its datagrams
+   are dropped. An association goes when the last registration of its key
+   is released, or at XNetCleanup. */
+const int port_association_room = 64;
+const int port_association_default = 40;   /* function_8d840's cfgSecRegMax */
+int port_association_capacity = port_association_default;
+
+struct port_association
+{
+	DWORD secure;                          /* 0 when the entry is free */
+	XNADDR address;
+	XNKID kid;
+};
+
+port_association port_associations[port_association_room];
+DWORD port_last_secure;
+
+/* whether an address (as the game stores it) is one of the port's secure
+   ones: first byte 0, not all zero (function_07aec0's and function_7af40
+   0x7af40's tests) */
+bool port_is_secure(DWORD address)
+{
+	return address != 0 && ((const BYTE *)&address)[0] == 0;
+}
+
+port_association *port_find_secure(DWORD address)
+{
+	if (!port_is_secure(address))
+		return NULL;
+	for (int i = 0; i < port_association_room; i++)
+		if (port_associations[i].secure == address)
+			return &port_associations[i];
+	return NULL;
+}
+
+port_association *port_find_peer(const XNADDR *address)
+{
+	for (int i = 0; i < port_association_room; i++)
+		if (port_associations[i].secure &&
+			memcmp(&port_associations[i].address, address, sizeof(*address)) == 0)
+			return &port_associations[i];
+	return NULL;
+}
+
+/* the peer's association, made if there is none, with kid as its key;
+   NULL when there is no room */
+port_association *port_associate(const XNADDR *address, const XNKID *kid)
+{
+	port_association *entry = port_find_peer(address);
+	if (entry)
+	{
+		entry->kid = *kid;
+		return entry;
+	}
+	int used = 0;
+	for (int i = 0; i < port_association_room; i++)
+	{
+		if (port_associations[i].secure)
+			used++;
+		else if (!entry)
+			entry = &port_associations[i];
+	}
+	if (!entry || used >= port_association_capacity)
+		return NULL;
+	DWORD secure;
+	do
+	{
+		port_last_secure = (port_last_secure + 1) & 0xffffff;
+		const BYTE bytes[4] = { 0, (BYTE)(port_last_secure >> 16), (BYTE)(port_last_secure >> 8),
+			(BYTE)port_last_secure };
+		memcpy(&secure, bytes, 4);
+	}
+	while (!port_last_secure || port_find_secure(secure));
+	entry->secure = secure;
+	entry->address = *address;
+	entry->kid = *kid;
+	return entry;
+}
+
+/* drops every association made under kid */
+void port_forget_kid(const XNKID *kid)
+{
+	for (int i = 0; i < port_association_room; i++)
+		if (port_associations[i].secure && memcmp(&port_associations[i].kid, kid, sizeof(*kid)) == 0)
+			memset(&port_associations[i], 0, sizeof(port_associations[i]));
+}
+
+/* ---- the datagram header ---- */
+
+const unsigned char port_frame_magic[4] = { 'p', 'o', 'r', 't' };
+
+/* ---- broadcasts ---- */
+
+/* the game's broadcast address, 255.255.255.255: function_b2ea0 0xb2ea0
+   writes 0xffffffff and function_093fa0 0x93fa0 NONE, the same bytes */
+bool port_is_broadcast(const port_net_address *plain)
+{
+	static const unsigned char all[4] = { 0xff, 0xff, 0xff, 0xff };
+	return plain->family == PORT_NET_FAMILY_IPV4 && memcmp(plain->address, all, 4) == 0;
+}
+
+/* sends one plain datagram to the host's broadcast address at the game's
+   port plus each base (port_net_broadcast): the byte count when one is
+   sent, or the last failure. Without a host address there is no route. */
+int port_send_broadcast(int s, const port_net_frame *frame, const char *buffer, int length,
+	const port_net_address *to)
+{
+	unsigned char host[4];
+	unsigned int bases[PORT_NET_LINK_BASES_MAX];
+	int count = port_net_broadcast(host, bases, PORT_NET_LINK_BASES_MAX);
+	if (count < 0)
+		return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
+	int sent = -1;
+	int reason = PORT_NET_ERROR_OTHER, detail = 0;
+	for (int i = 0; i < count; i++)
+	{
+		port_net_address one = *to;
+		memcpy(one.address, host, 4);
+		if (!port_add_base(&one, bases[i]))
+			continue;
+		int result = port_net_send_frame(s, frame, buffer, length, &one);
+		if (result >= 0)
+			sent = result;
+		else
+		{
+			reason = port_net_last_reason();
+			detail = port_net_last_detail();
+		}
+	}
+	if (sent < 0)
+	{
+		if (detail)
+			port_net_set_last(reason, detail);
+		else
+			port_net_fail(reason);
+	}
+	return sent;
+}
+
+}
+
+/* ---- sockets ------------------------------------------------------------
+   The callers (unknown_0b4da0.cpp, transport.cpp, include/unknown_0b4da0.h):
+   - function_8d840 0x8d840 starts the sockets with WSAStartup(2.0) and
+     goes on only on 0; it reads nothing back.
+   - function_b53e0 0xb53e0 asks for three kinds: datagrams over UDP,
+     datagrams over the console's voice-and-data protocol (plain UDP here),
+     and TCP streams, for IPv4 (AF_INET) or IPv6 (0x17); it keeps -1 as
+     "no socket".
+   - Every call fails with -1 (send and receive calls too) and the reason
+     comes from WSAGetLastError: WSAEWOULDBLOCK means try again
+     (function_b4fa0, function_b5060: -2), and also a connection still
+     being made (function_b51b0 then waits for it); WSAEHOSTUNREACH means
+     no route (function_b5000, function_b5110: -1); anything else is -3.
+     The other reasons are the host's own error numbers, which can equal
+     neither.
+   - transport_endpoint_set_nonblocking (include/unknown_0b4da0.h) passes
+     FIONBIO and 1; network_link_open_endpoint 0x92ae0 needs SO_BROADCAST
+     to be set; function_b53e0 reads SO_RCVBUF and only tests it for 0.
+   - The flags of every send and receive are 0, and shutdown's argument is
+     2 (both directions); nothing else is asked, so nothing else is taken.
+   - transport_endpoint_test_connection 0xb52b0 looks without waiting
+     (a time limit of {0, 0}) at one socket in the write and error sets: in
+     the error set the connection failed, in the write set it is made. */
+
+int __stdcall WSAStartup(WORD version, WSADATA *data)
+{
+	(void)version;
+	if (data)
+		memset(data, 0, sizeof(*data));
+	return 0;
+}
+
+int __stdcall WSACleanup(void) { return 0; }
+
+int __stdcall WSAGetLastError(void)
+{
+	switch (port_net_last_reason())
+	{
+	case PORT_NET_ERROR_NONE: return 0;
+	case PORT_NET_ERROR_WOULD_BLOCK: return WSAEWOULDBLOCK;
+	case PORT_NET_ERROR_UNREACHABLE: return WSAEHOSTUNREACH;
+	default: return port_net_last_detail();
+	}
+}
+
+int __stdcall ioctlsocket(long s, long command, DWORD *argument)
+{
+	if (command != FIONBIO || !argument)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return port_net_set_nonblocking((int)s, *argument != 0);
+}
+
+int __stdcall closesocket(long s) { return port_net_close((int)s); }
+
+long __stdcall socket(int family, int type, int protocol)
+{
+	int plain_family = family == AF_INET ? PORT_NET_FAMILY_IPV4 :
+		family == port_console_ipv6 ? PORT_NET_FAMILY_IPV6 : 0;
+	int kind = 0;
+	if (type == SOCK_DGRAM && (protocol == IPPROTO_UDP || protocol == IPPROTO_VDP))
+		kind = PORT_NET_DATAGRAM;
+	else if (type == SOCK_STREAM && protocol == IPPROTO_TCP)
+		kind = PORT_NET_STREAM;
+	if (!plain_family || !kind)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return port_net_socket(plain_family, kind);
+}
+
+/* the game binds its datagram ports on any address
+   (network_link_open_endpoint 0x92ae0: ports 1000, 1001, 1005 and 1006);
+   the host port is the game's plus the base. A port the host will not
+   give (another program holds it) fails as the host says, and the port
+   prints it (port_net_report_bind): the game reads no reason
+   (function_b4ed0 0xb4ed0) and shows nothing, and network_link_open
+   0x92bf0 closes the ports it had and leaves the link closed, so such a
+   copy can neither host nor see a system link game. */
+int __stdcall bind(long s, const struct sockaddr *address, int length)
+{
+	port_net_address plain;
+	unsigned base = 0;
+	if (!port_address_in(address, length, &plain))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	unsigned game_port = (unsigned)plain.port[0] << 8 | plain.port[1];
+	port_net_title(NULL, &base);
+	if (!port_add_base(&plain, base))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	if (port_net_bind((int)s, &plain) == 0)
+		return 0;
+	port_net_report_bind(game_port, &plain);
+	return -1;
+}
+
+/* streams (function_b51b0 0xb51b0) carry no header and take the port as
+   it is; a peer's secure address goes to the peer's host address, and an
+   unknown one has no route */
+int __stdcall connect(long s, const struct sockaddr *address, int length)
+{
+	port_net_address plain;
+	if (!port_address_in(address, length, &plain))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	if (plain.family == PORT_NET_FAMILY_IPV4 && plain.address[0] == 0)
+	{
+		DWORD secure;
+		memcpy(&secure, plain.address, 4);
+		port_association *entry = port_find_secure(secure);
+		if (!entry)
+			return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
+		memcpy(plain.address, &entry->address.ina, 4);
+	}
+	return port_net_connect((int)s, &plain);
+}
+
+int __stdcall send(long s, const char *buffer, int length, int flags)
+{
+	if (flags)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return port_net_send((int)s, buffer, length);
+}
+
+int __stdcall recv(long s, char *buffer, int length, int flags)
+{
+	if (flags)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return port_net_receive((int)s, buffer, length);
+}
+
+/* Every datagram goes with the port's header, which names this machine's
+   console address. To a peer's secure address (first byte 0): the
+   peer's host address and ports, the header marked secure with the
+   association's key; an unknown secure address has no route
+   (WSAEHOSTUNREACH: function_b5110 0xb5110 gives -1). To the broadcast
+   address 255.255.255.255 (the system link query of function_b2ea0
+   0xb2ea0 and the answer of function_093fa0 0x93fa0, both on the game's
+   port 1001): to the host's broadcast address for the port's network
+   (online_host.h, port_net_broadcast), once for this machine's base and
+   once for each other copy's base the settings name, marked plain; it
+   succeeds when one of them is sent. To any other address (a host address
+   or 127.0.0.1): as it is, with this machine's base, marked plain. */
+int __stdcall sendto(long s, const char *buffer, int length, int flags, const struct sockaddr *to, int to_length)
+{
+	port_net_address plain;
+	if (flags || !port_address_in(to, to_length, &plain))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	port_net_frame frame;
+	XNADDR own;
+	unsigned base = 0;
+	memset(&frame, 0, sizeof(frame));
+	memcpy(frame.magic, port_frame_magic, sizeof(frame.magic));
+	port_own_address(&own, &base);
+	memcpy(frame.sender, &own, sizeof(frame.sender));
+	frame.kind = PORT_NET_FRAME_PLAIN;
+	if (plain.family == PORT_NET_FAMILY_IPV4 && plain.address[0] == 0)
+	{
+		DWORD secure;
+		memcpy(&secure, plain.address, 4);
+		port_association *entry = port_find_secure(secure);
+		if (!entry)
+			return port_net_fail(PORT_NET_ERROR_UNREACHABLE);
+		memcpy(plain.address, &entry->address.ina, 4);
+		base = port_address_base(&entry->address);
+		frame.kind = PORT_NET_FRAME_SECURE;
+		memcpy(frame.kid, &entry->kid, sizeof(frame.kid));
+	}
+	else if (port_is_broadcast(&plain))
+		return port_send_broadcast((int)s, &frame, buffer, length, &plain);
+	if (!port_add_base(&plain, base))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return port_net_send_frame((int)s, &frame, buffer, length, &plain);
+}
+
+/* function_b5060 0xb5060 passes a 0x1c-byte buffer and its size, and
+   reads the size back to tell IPv4 (0x10) from IPv6 (0x1c). A datagram
+   without the port's header is dropped, and so is a secure one whose key
+   is not registered here or for whose sender there is no room; the call
+   then goes on to the next datagram (on the game's non-blocking sockets,
+   WSAEWOULDBLOCK when there is none). The sender's port is given less the
+   sender's base. A secure datagram's sender is given as the sender's
+   secure address here, made if there was none (function_07ab60 0x7ab60
+   then finds its console address and key); a plain one's as its host
+   address. */
+int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct sockaddr *from, int *from_length)
+{
+	if (flags || (from && !from_length))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	for (;;)
+	{
+		port_net_frame frame;
+		port_net_address plain;
+		int read = port_net_receive_frame((int)s, &frame, buffer, length, &plain);
+		if (read < 0)
+			return read;
+		if (memcmp(frame.magic, port_frame_magic, sizeof(frame.magic)) != 0)
+		{
+			port_net_trace_packet(PORT_NET_TRACE_DROP_HEADER, (int)s, &frame, buffer, read, &plain, read);
+			continue;
+		}
+		XNADDR sender;
+		memcpy(&sender, frame.sender, sizeof(sender));
+		port_net_address seen = plain;    /* as it came, for the datagram trace */
+		port_port_set(plain.port, (port_port_get(plain.port) - port_address_base(&sender)) & 0xffff);
+		if (frame.kind == PORT_NET_FRAME_SECURE)
+		{
+			XNKID kid;
+			memcpy(&kid, frame.kid, sizeof(kid));
+			if (plain.family != PORT_NET_FAMILY_IPV4 || !sender.ina.s_addr || !port_find_key(&kid))
+			{
+				port_net_trace_packet(PORT_NET_TRACE_DROP_KEY, (int)s, &frame, buffer, read, &seen, read);
+				continue;
+			}
+			port_association *entry = port_associate(&sender, &kid);
+			if (!entry)
+			{
+				port_net_trace_packet(PORT_NET_TRACE_DROP_ROOM, (int)s, &frame, buffer, read, &seen, read);
+				continue;
+			}
+			memcpy(plain.address, &entry->secure, 4);
+		}
+		else if (frame.kind != PORT_NET_FRAME_PLAIN)
+		{
+			port_net_trace_packet(PORT_NET_TRACE_DROP_KIND, (int)s, &frame, buffer, read, &seen, read);
+			continue;
+		}
+		if (!from)
+			return read;
+		int size = port_address_out(&plain, from, *from_length);
+		if (!size)
+			return port_net_fail(PORT_NET_ERROR_OTHER);
+		*from_length = size;
+		return read;
+	}
+}
+
+int __stdcall setsockopt(long s, int level, int name, const char *value, int length)
+{
+	int option = port_option(level, name);
+	LONG number;
+	if (!option || !value || length < (int)sizeof(number))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	memcpy(&number, value, sizeof(number));
+	return port_net_set_option((int)s, option, (int)number);
+}
+
+int __stdcall getsockopt(long s, int level, int name, char *value, int *length)
+{
+	int option = port_option(level, name);
+	int number = 0;
+	LONG result;
+	if (!option || !value || !length || *length < (int)sizeof(result))
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	if (port_net_get_option((int)s, option, &number))
+		return -1;
+	result = number;
+	memcpy(value, &result, sizeof(result));
+	*length = sizeof(result);
+	return 0;
+}
+
+int __stdcall shutdown(long s, int how)
+{
+	if (how != 2)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	return port_net_shutdown((int)s);
+}
+
+namespace
+{
+
+/* the milliseconds a wait may take: -1 for no limit, or the time limit
+   rounded up; -2 for a limit that is not one */
+int port_milliseconds(long seconds, long microseconds)
+{
+	if (seconds < 0 || microseconds < 0)
+		return -2;
+	if (seconds > 2000000)
+		return 2000000000;
+	return (int)(seconds * 1000 + (microseconds + 999) / 1000);
+}
+
+const BYTE port_set_bits[3] = { PORT_NET_READ, PORT_NET_WRITE, PORT_NET_ERROR };
+
+}
+
+#ifdef PORT_CONSOLE_SELECT
+/* the console's sets (xtl_net.h) */
+int __stdcall port_fd_isset(long s, fd_set *set)
+{
+	for (DWORD i = 0; i < set->port_count; i++)
+		if (set->port_sockets[i] == s)
+			return 1;
+	return 0;
+}
+
+/* each set keeps only its ready sockets; the result is how many are left
+   in all three, or -1 */
+int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout)
+{
+	(void)ignored;
+	fd_set *sets[3] = { read_set, write_set, error_set };
+	const BYTE *bits = port_set_bits;
+	int sockets[3 * 64];
+	BYTE wanted[3 * 64];
+	BYTE ready[3 * 64];
+	int count = 0;
+	for (int k = 0; k < 3; k++)
+	{
+		if (!sets[k])
+			continue;
+		DWORD members = sets[k]->port_count < 64 ? sets[k]->port_count : 64;
+		for (DWORD i = 0; i < members; i++)
+		{
+			int s = (int)sets[k]->port_sockets[i];
+			int j = 0;
+			while (j < count && sockets[j] != s)
+				j++;
+			if (j == count)
+			{
+				sockets[count] = s;
+				wanted[count++] = 0;
+			}
+			wanted[j] |= bits[k];
+		}
+	}
+	int milliseconds = timeout ? port_milliseconds(timeout->port_seconds, timeout->port_microseconds) : -1;
+	if (milliseconds == -2)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	if (port_net_wait(count, sockets, wanted, ready, milliseconds) < 0)
+		return -1;
+	int total = 0;
+	for (int k = 0; k < 3; k++)
+	{
+		if (!sets[k])
+			continue;
+		DWORD members = sets[k]->port_count < 64 ? sets[k]->port_count : 64;
+		DWORD kept = 0;
+		for (DWORD i = 0; i < members; i++)
+		{
+			int s = (int)sets[k]->port_sockets[i];
+			int j = 0;
+			while (sockets[j] != s)
+				j++;
+			if (ready[j] & bits[k])
+				sets[k]->port_sockets[kept++] = s;
+		}
+		sets[k]->port_count = kept;
+		total += (int)kept;
+	}
+	return total;
+}
+#endif
+
+#ifdef PORT_HOST_SELECT
+/* The host's sets (a compiler layer whose C headers are the host's): the
+   game's call comes here (xtl_net.h). The sockets are found by testing
+   every number a set can hold, since the game's first argument is 0; at
+   most as many as the console's three sets hold (3 x 64). Each set then
+   keeps only its ready sockets, and the result is how many are left in
+   all three, or -1. */
+int __stdcall port_select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout)
+{
+	(void)ignored;
+	fd_set *sets[3] = { read_set, write_set, error_set };
+	int sockets[3 * 64];
+	BYTE wanted[3 * 64];
+	BYTE ready[3 * 64];
+	int count = 0;
+	for (int s = 0; s < FD_SETSIZE; s++)
+	{
+		BYTE want = 0;
+		for (int k = 0; k < 3; k++)
+			if (sets[k] && FD_ISSET(s, sets[k]))
+				want |= port_set_bits[k];
+		if (!want)
+			continue;
+		if (count == 3 * 64)
+			return port_net_fail(PORT_NET_ERROR_OTHER);
+		sockets[count] = s;
+		wanted[count++] = want;
+	}
+	int milliseconds = timeout ? port_milliseconds(timeout->tv_sec, timeout->tv_usec) : -1;
+	if (milliseconds == -2)
+		return port_net_fail(PORT_NET_ERROR_OTHER);
+	if (port_net_wait(count, sockets, wanted, ready, milliseconds) < 0)
+		return -1;
+	int total = 0;
+	for (int k = 0; k < 3; k++)
+		if (sets[k])
+			FD_ZERO(sets[k]);
+	for (int j = 0; j < count; j++)
+	{
+		for (int k = 0; k < 3; k++)
+		{
+			if (sets[k] && (ready[j] & port_set_bits[k]))
+			{
+				FD_SET(sockets[j], sets[k]);
+				total++;
+			}
+		}
+	}
+	return total;
+}
+#endif
+
+/* ---- keys ---------------------------------------------------------------
+   transport_security_create_key 0x7a8a0 creates a key for a session it
+   hosts (not testing the result, so a failure clears both) and sets the
+   identifier's top four bits itself; transport_security_register_key
+   0x7a920 registers it, or a peer's, and keeps it only on 0;
+   online_result_register 0xb3a70 does the same. No caller reads
+   XNetUnregisterKey's result. The three go to the online service trace
+   (online_host.h, PORT_ONLINE_TRACE): a key created is a session this
+   copy hosts, so a run through the menus tells a game made from a game
+   joined. */
+
+namespace
+{
+unsigned long port_keys_created;
+unsigned long port_keys_registered;
+unsigned long port_keys_unregistered;
+unsigned long port_peer_addresses;
+}
+
+int __stdcall XNetCreateKey(XNKID *kid, XNKEY *key)
+{
+	port_net_trace("XNetCreateKey", __builtin_frame_address(0), ++port_keys_created);
+	if (!kid || !key)
+		return 1;
+	if (port_net_random(kid, sizeof(*kid)) == 0 && port_net_random(key, sizeof(*key)) == 0)
+		return 0;
+	memset(kid, 0, sizeof(*kid));
+	memset(key, 0, sizeof(*key));
+	return 1;
+}
+
+int __stdcall XNetRegisterKey(const XNKID *kid, const XNKEY *key)
+{
+	port_net_trace("XNetRegisterKey", __builtin_frame_address(0), ++port_keys_registered);
+	if (!kid || !key)
+		return 1;
+	port_key *entry = port_find_key(kid);
+	if (entry)
+	{
+		entry->uses++;
+		return 0;
+	}
+	int used = 0;
+	for (int i = 0; i < port_key_room; i++)
+	{
+		if (port_keys[i].uses)
+			used++;
+		else if (!entry)
+			entry = &port_keys[i];
+	}
+	if (!entry || used >= port_key_capacity)
+		return 1;                      /* all 8 in use */
+	entry->uses = 1;
+	entry->kid = *kid;
+	entry->key = *key;
+	return 0;
+}
+
+/* the last release of a key also drops the associations made under it */
+int __stdcall XNetUnregisterKey(const XNKID *kid)
+{
+	port_net_trace("XNetUnregisterKey", __builtin_frame_address(0), ++port_keys_unregistered);
+	port_key *entry = kid ? port_find_key(kid) : NULL;
+	if (!entry)
+		return 1;
+	if (--entry->uses == 0)
+	{
+		port_forget_kid(kid);
+		memset(entry, 0, sizeof(*entry));
+	}
+	return 0;
+}
+
+/* ---- connections --------------------------------------------------------
+   function_07acc0 0x7acc0 asks for a connection to a peer's secure address
+   and goes on only on 0; network_observer_channel_forget_address 0x784a0
+   makes the same call when it forgets an address and ignores the result.
+   The port's associations need nothing set up: a peer's secure address is
+   connected as long as its association is there, and so is 127.0.0.1, the
+   machine itself. Any other address cannot be connected, and its status
+   is 0 (function_0785d0 0x785d0 lets a request through only on 2). */
+
+namespace
+{
+bool port_connectable(IN_ADDR address)
+{
+	return address.s_addr == port_loopback() || port_find_secure(address.s_addr) != NULL;
+}
+}
+
+int __stdcall XNetConnect(IN_ADDR address) { return port_connectable(address) ? 0 : 1; }
+
+DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
+{
+	return port_connectable(address) ? port_connected : port_not_connected;
+}
+
+/* ---- quality-of-service probes ------------------------------------------
+   The callers (network_qos.cpp, and the users named in xtl_net.h):
+   - network_session_set_key 0x5fb00 starts listening under a session's key
+     (flag 1) and network_session_release_key 0x5fb60 stops (0x10), reading
+     neither result. function_731d0 0x731d0 starts (1, and goes on only on
+     0), then hands over the data to answer with (5: up to 0x3fc bytes, its
+     buffer, which is also function_8d840's cfgQosDataLimitDiv4 of 0xff
+     times 4) and the rate (9), so 4 marks the data and 8 the rate.
+   - qos_lookup 0x7b4c0 probes up to 64 machines (console address, key
+     identifier, key): 8 probes each for a channel's machine
+     (network_observer_channel_probe 0x77480), none for a session's data
+     (function_06f4b0 0x6f4b0); it keeps the result only on 0. The game then
+     reads the result itself, with no call: the count still pending
+     (qos_is_complete 0x7b6c0), then each target's flags, probe counts,
+     round trips, rates and data (qos_target_status 0x7b720,
+     qos_target_result 0x7b7b0). It never waits for one without a limit of
+     its own except function_06f4b0, which waits for the pending count to
+     reach 0, so every target must complete. qos_release 0x7b650 releases
+     a result and forgets it on 0.
+   Natively the port answers probes itself: one host socket per process,
+   on the game port 1002 (one the game does not use) plus the base, both
+   sends the probes and answers them, with the port's header (kinds
+   QOS_PROBE and QOS_REPLY; the key identifier says whose listener is
+   asked). A machine answers a probe when it listens under that key, with
+   the data and rate it was given. The results are filled in as the
+   answers are read, which happens whenever the game polls the link
+   (transport_update 0x8d7e0 does so every frame) or starts a probe; a
+   target completes when every probe is answered, or 2 seconds after the
+   lookup, contacted or not. The round trips are measured from the lookup
+   to the frame each answer is read in, so they include up to a frame at
+   each end (the one user of the median, function_64480, clamps it to 50
+   to 2000 ms). The port measures no bandwidth: a result gives the
+   lookup's own rate upstream and the rate the target set downstream (the
+   game only shows them, parse_qos 0x22d85f). XNetQosServiceLookup, the
+   online service's probe, reaches no one: its result is complete at once,
+   with its one target not contacted (round 249; see the function). */
+
+namespace
+{
+
+const unsigned port_qos_game_port = 1002;
+const DWORD port_qos_data_room = 0xff * 4;     /* the most cfgQosDataLimitDiv4 can ask for */
+DWORD port_qos_data_limit = 0xff * 4;          /* function_8d840's 0xff, times 4 */
+const unsigned port_qos_wait = 2000;           /* milliseconds a target has to answer */
+const DWORD port_qos_listen_data = 4;
+const DWORD port_qos_listen_rate = 8;
+const int port_qos_probe_room = 16;
+const int port_qos_target_room = 64;           /* qos_lookup's most */
+const int port_qos_lookup_room = 32;           /* the game's handle pool (function_07b3e0 0x7b3e0) */
+
+struct port_listener
+{
+	bool used;
+	XNKID kid;
+	DWORD rate;
+	DWORD size;
+	BYTE data[port_qos_data_room];
+};
+
+port_listener port_listeners[port_key_room];
+
+struct port_lookup
+{
+	DWORD id;
+	XNQOS *qos;
+	BYTE *data;                                /* count slots of limit bytes */
+	DWORD limit;                               /* the data limit when it was made */
+	int count;
+	int sends;                                 /* probes sent to each target */
+	DWORD rate;
+	unsigned start;
+	bool done[port_qos_target_room];
+	BYTE answered[port_qos_target_room][port_qos_probe_room];
+	unsigned short trips[port_qos_target_room][port_qos_probe_room];
+};
+
+port_lookup *port_lookups[port_qos_lookup_room];
+DWORD port_last_lookup;
+int port_qos_socket = -1;
+unsigned long port_service_probes;   /* XNetQosServiceLookup's calls, for the trace */
+bool port_qos_bind_reported;      /* its port's bind failure printed, since start-up */
+
+/* a probe: the lookup (4 bytes), the target and the probe; an answer adds
+   whether data follows, the rate (4) and the data's size (2) */
+const int port_probe_size = 8;
+const int port_reply_size = 14;
+
+/* (copies of a size known only when the code runs use memmove: the
+   compiler layer may route memcpy to the port's runtime) */
+
+void port_put32(BYTE *bytes, DWORD value)
+{
+	bytes[0] = (BYTE)value;
+	bytes[1] = (BYTE)(value >> 8);
+	bytes[2] = (BYTE)(value >> 16);
+	bytes[3] = (BYTE)(value >> 24);
+}
+
+DWORD port_get32(const BYTE *bytes)
+{
+	return (DWORD)bytes[0] | ((DWORD)bytes[1] << 8) | ((DWORD)bytes[2] << 16) | ((DWORD)bytes[3] << 24);
+}
+
+port_listener *port_find_listener(const XNKID *kid)
+{
+	for (int i = 0; i < port_key_room; i++)
+		if (port_listeners[i].used && memcmp(&port_listeners[i].kid, kid, sizeof(*kid)) == 0)
+			return &port_listeners[i];
+	return NULL;
+}
+
+/* the QoS socket, opened when first needed; false when it cannot be */
+bool port_qos_open(void)
+{
+	if (port_qos_socket >= 0)
+		return true;
+	unsigned base = 0;
+	port_net_title(NULL, &base);
+	port_net_address any;
+	memset(&any, 0, sizeof(any));
+	any.family = PORT_NET_FAMILY_IPV4;
+	port_port_set(any.port, port_qos_game_port);
+	if (!port_add_base(&any, base))
+		return false;
+	int s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
+	if (s < 0)
+		return false;
+	if (port_net_set_nonblocking(s, 1) == 0)
+	{
+		if (port_net_bind(s, &any) == 0)
+		{
+			port_qos_socket = s;
+			return true;
+		}
+		if (!port_qos_bind_reported)
+		{
+			/* printed once; the next probe or listen tries the port again */
+			port_net_report_bind(port_qos_game_port, &any);
+			port_qos_bind_reported = true;
+		}
+	}
+	port_net_close(s);
+	return false;
+}
+
+void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid)
+{
+	XNADDR own;
+	memset(frame, 0, sizeof(*frame));
+	memcpy(frame->magic, port_frame_magic, sizeof(frame->magic));
+	frame->kind = (unsigned char)kind;
+	port_own_address(&own, NULL);
+	memcpy(frame->sender, &own, sizeof(frame->sender));
+	memcpy(frame->kid, kid, sizeof(frame->kid));
+}
+
+/* answers a probe when this machine listens under its key */
+void port_qos_answer(const port_net_frame *probe, const BYTE *body, const port_net_address *from)
+{
+	XNKID kid;
+	memcpy(&kid, probe->kid, sizeof(kid));
+	port_listener *listener = port_find_listener(&kid);
+	if (!listener)
+		return;
+	static BYTE reply[port_reply_size + port_qos_data_room];
+	bool with_data = body[5] == 0 && listener->size > 0;
+	memcpy(reply, body, 6);
+	reply[6] = with_data;
+	reply[7] = 0;
+	port_put32(reply + 8, listener->rate);
+	DWORD size = with_data ? listener->size : 0;
+	reply[12] = (BYTE)size;
+	reply[13] = (BYTE)(size >> 8);
+	memmove(reply + port_reply_size, listener->data, size);
+	port_net_frame frame;
+	port_frame_start(&frame, PORT_NET_FRAME_QOS_REPLY, &kid);
+	port_net_send_frame(port_qos_socket, &frame, reply, port_reply_size + (int)size, from);
+}
+
+port_lookup *port_find_lookup(DWORD id)
+{
+	for (int i = 0; i < port_qos_lookup_room; i++)
+		if (port_lookups[i] && port_lookups[i]->id == id)
+			return port_lookups[i];
+	return NULL;
+}
+
+void port_qos_record(const BYTE *body, int size, unsigned now)
+{
+	port_lookup *lookup = port_find_lookup(port_get32(body));
+	int target = body[4], probe = body[5];
+	if (!lookup || target >= lookup->count || probe >= lookup->sends || lookup->done[target] ||
+		lookup->answered[target][probe])
+		return;
+	XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
+	unsigned trip = now - lookup->start;
+	lookup->answered[target][probe] = 1;
+	lookup->trips[target][probe] = (unsigned short)(trip > 0xffff ? 0xffff : trip);
+	info->cProbesRecv++;
+	info->bFlags |= XNET_XNQOSINFO_TARGET_CONTACTED | XNET_XNQOSINFO_PARTIAL_COMPLETE;
+	DWORD rate = port_get32(body + 8);
+	info->dwDnBitsPerSec = rate ? rate : lookup->rate;
+	DWORD data_size = body[12] | (body[13] << 8);
+	if (body[6] && data_size <= lookup->limit && (int)(port_reply_size + data_size) <= size &&
+		!(info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED))
+	{
+		BYTE *slot = lookup->data + (DWORD)target * lookup->limit;
+		memmove(slot, body + port_reply_size, data_size);
+		info->pbData = slot;
+		info->cbData = (WORD)data_size;
+		info->bFlags |= XNET_XNQOSINFO_DATA_RECEIVED;
+	}
+}
+
+/* a target is done: its round trips, and one fewer pending */
+void port_qos_finish(port_lookup *lookup, int target)
+{
+	XNQOSINFO *info = &lookup->qos->axnqosinfo[target];
+	unsigned short trips[port_qos_probe_room];
+	int count = 0;
+	for (int probe = 0; probe < lookup->sends; probe++)
+		if (lookup->answered[target][probe])
+			trips[count++] = lookup->trips[target][probe];
+	for (int i = 1; i < count; i++)
+		for (int j = i; j > 0 && trips[j - 1] > trips[j]; j--)
+		{
+			unsigned short swap = trips[j];
+			trips[j] = trips[j - 1];
+			trips[j - 1] = swap;
+		}
+	if (count)
+	{
+		info->wRttMinInMsecs = trips[0];
+		info->wRttMedInMsecs = trips[(count - 1) / 2];
+	}
+	info->bFlags = (BYTE)((info->bFlags & ~XNET_XNQOSINFO_PARTIAL_COMPLETE) | XNET_XNQOSINFO_COMPLETE);
+	lookup->done[target] = true;
+	lookup->qos->cxnqosPending--;
+}
+
+/* reads every waiting probe and answer, then completes the targets whose
+   probes are all answered or whose time is up; the calling thread's last
+   socket error is left as it was */
+void port_qos_pump(void)
+{
+	if (port_qos_socket < 0)
+		return;
+	int reason = port_net_last_reason(), detail = port_net_last_detail();
+	unsigned now = port_net_milliseconds();
+	static BYTE body[port_reply_size + port_qos_data_room];
+	for (;;)
+	{
+		port_net_frame frame;
+		port_net_address from;
+		int read = port_net_receive_frame(port_qos_socket, &frame, body, sizeof(body), &from);
+		if (read < 0)
+			break;
+		if (memcmp(frame.magic, port_frame_magic, sizeof(frame.magic)) != 0)
+			continue;
+		if (frame.kind == PORT_NET_FRAME_QOS_PROBE && read >= port_probe_size)
+			port_qos_answer(&frame, body, &from);
+		else if (frame.kind == PORT_NET_FRAME_QOS_REPLY && read >= port_reply_size)
+			port_qos_record(body, read, now);
+	}
+	for (int i = 0; i < port_qos_lookup_room; i++)
+	{
+		port_lookup *lookup = port_lookups[i];
+		if (!lookup)
+			continue;
+		for (int target = 0; target < lookup->count; target++)
+		{
+			if (lookup->done[target])
+				continue;
+			if ((int)lookup->qos->axnqosinfo[target].cProbesRecv >= lookup->sends ||
+				now - lookup->start >= port_qos_wait)
+				port_qos_finish(lookup, target);
+		}
+	}
+	port_net_set_last(reason, detail);
+}
+
+/* every pending target completes now, uncontacted if unanswered */
+void port_qos_finish_all(void)
+{
+	for (int i = 0; i < port_qos_lookup_room; i++)
+		if (port_lookups[i])
+			for (int target = 0; target < port_lookups[i]->count; target++)
+				if (!port_lookups[i]->done[target])
+					port_qos_finish(port_lookups[i], target);
+}
+
+}
+
+int __stdcall XNetQosListen(const XNKID *kid, const BYTE *data, DWORD size, DWORD bits_per_second, DWORD flags)
+{
+	if (!kid)
+		return 1;
+	port_listener *listener = port_find_listener(kid);
+	if (flags & XNET_QOS_LISTEN_RELEASE)
+	{
+		if (!listener)
+			return 1;
+		memset(listener, 0, sizeof(*listener));
+		return 0;
+	}
+	if (!listener && (flags & XNET_QOS_LISTEN_ENABLE))
+	{
+		if (!port_qos_open())
+			return 1;
+		for (int i = 0; i < port_key_room && !listener; i++)
+			if (!port_listeners[i].used)
+				listener = &port_listeners[i];
+		if (!listener)
+			return 1;
+		listener->used = true;
+		listener->kid = *kid;
+	}
+	if (!listener)
+		return 1;
+	if (flags & port_qos_listen_data)
+	{
+		if (size > port_qos_data_limit || (size && !data))
+			return 1;
+		memmove(listener->data, data, size);
+		listener->size = size;
+	}
+	if (flags & port_qos_listen_rate)
+		listener->rate = bits_per_second;
+	port_qos_pump();
+	return 0;
+}
+
+int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID **kids, const XNKEY **keys,
+	DWORD zero4, DWORD zero5, DWORD zero6, DWORD probes, DWORD bits_per_second, DWORD zero9,
+	DWORD zero10, XNQOS **result)
+{
+	(void)keys; (void)zero4; (void)zero5; (void)zero6; (void)zero9; (void)zero10;
+	if (result)
+		*result = NULL;
+	if (!result || !count || count > (DWORD)port_qos_target_room || !addresses || !kids || !port_qos_open())
+		return 1;
+	int slot = 0;
+	while (slot < port_qos_lookup_room && port_lookups[slot])
+		slot++;
+	if (slot == port_qos_lookup_room)
+		return 1;
+	port_lookup *lookup = (port_lookup *)calloc(1, sizeof(port_lookup));
+	XNQOS *qos = (XNQOS *)calloc(1, sizeof(XNQOS) + (count - 1) * sizeof(XNQOSINFO) + count * port_qos_data_limit);
+	if (!lookup || !qos)
+	{
+		free(lookup);
+		free(qos);
+		return 1;
+	}
+	do
+		port_last_lookup++;
+	while (!port_last_lookup || port_find_lookup(port_last_lookup));
+	lookup->id = port_last_lookup;
+	lookup->qos = qos;
+	lookup->data = (BYTE *)&qos->axnqosinfo[count];
+	lookup->limit = port_qos_data_limit;
+	lookup->count = (int)count;
+	lookup->sends = probes < 1 ? 1 : probes > (DWORD)port_qos_probe_room ? port_qos_probe_room : (int)probes;
+	lookup->rate = bits_per_second;
+	lookup->start = port_net_milliseconds();
+	qos->cxnqos = count;
+	qos->cxnqosPending = count;
+	port_lookups[slot] = lookup;
+	XNADDR own;
+	unsigned own_base = 0;
+	bool have_own = port_own_address(&own, &own_base);
+	for (int target = 0; target < lookup->count; target++)
+	{
+		XNQOSINFO *info = &qos->axnqosinfo[target];
+		info->dwUpBitsPerSec = bits_per_second;
+		const XNADDR *address = addresses[target];
+		port_net_address to;
+		memset(&to, 0, sizeof(to));
+		to.family = PORT_NET_FAMILY_IPV4;
+		port_port_set(to.port, port_qos_game_port);
+		bool sendable = address && kids[target] && address->ina.s_addr;
+		if (sendable && have_own && memcmp(address, &own, sizeof(own)) == 0)
+		{
+			DWORD loopback = port_loopback();
+			memcpy(to.address, &loopback, 4);
+			sendable = port_add_base(&to, own_base);
+		}
+		else if (sendable)
+		{
+			memcpy(to.address, &address->ina, 4);
+			sendable = port_add_base(&to, port_address_base(address));
+		}
+		for (int probe = 0; sendable && probe < lookup->sends; probe++)
+		{
+			BYTE body[port_probe_size];
+			port_net_frame frame;
+			port_put32(body, lookup->id);
+			body[4] = (BYTE)target;
+			body[5] = (BYTE)probe;
+			body[6] = body[7] = 0;
+			port_frame_start(&frame, PORT_NET_FRAME_QOS_PROBE, kids[target]);
+			if (port_net_send_frame(port_qos_socket, &frame, body, sizeof(body), &to) < 0)
+				break;
+			info->cProbesXmit++;
+		}
+		if (!info->cProbesXmit)
+			port_qos_finish(lookup, target);
+	}
+	*result = qos;
+	port_qos_pump();
+	return 0;
+}
+
+/* The online service's probe. qos_service_lookup 0x7b5e0 is its one
+   caller, and function_2bb04e 0x2bb04e is that one's: while a Live
+   sign-in task's status is 1 (connected) and the game's handle (g_475338)
+   is NONE, it starts the probe, and it reports the task as still running
+   until the probe has no target pending (qos_is_complete 0x7b6c0). The
+   port has no online service, so nothing can answer the probe. A failed
+   call would leave the handle at NONE, and function_2bb04e would start
+   the probe again the next frame, every frame: nothing in the game counts
+   the tries or limits their time, so the sign-in screen would wait for
+   good (round 248's run S5). So the port answers the way a probe that
+   reached no one ends: a result for one target, complete and not
+   contacted, nothing pending. The game then counts the probe as done,
+   finds no measurement in it (qos_target_result 0x7b7b0 needs the
+   contacted flag, so function_2bb0e9 0x2bb0e9 passes nothing on and asks
+   for no NAT type) and releases it (XNetQosRelease below); the sign-in
+   task's own status and users decide the rest (function_24b869
+   0x24b869). One call a sign-in. No sign-in in the port reaches status 1
+   today (the sign-in task below ends in status 4; offline none starts),
+   so the game does not call this yet; online_native_test.cpp checks the
+   answer, and round 249's scratch runs (port/online/README.md) show the
+   game going on with it.
+   Without a free result slot the call fails (1), as XNetQosLookup's
+   does. */
+int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
+{
+	(void)zero0; (void)zero1;
+	port_net_trace("XNetQosServiceLookup", __builtin_frame_address(0), ++port_service_probes);
+	if (!result)
+		return 1;
+	*result = NULL;
+	int slot = 0;
+	while (slot < port_qos_lookup_room && port_lookups[slot])
+		slot++;
+	if (slot == port_qos_lookup_room)
+		return 1;
+	port_lookup *lookup = (port_lookup *)calloc(1, sizeof(port_lookup));
+	XNQOS *qos = (XNQOS *)calloc(1, sizeof(XNQOS));
+	if (!lookup || !qos)
+	{
+		free(lookup);
+		free(qos);
+		return 1;
+	}
+	do
+		port_last_lookup++;
+	while (!port_last_lookup || port_find_lookup(port_last_lookup));
+	lookup->id = port_last_lookup;
+	lookup->qos = qos;
+	lookup->count = 1;
+	lookup->start = port_net_milliseconds();
+	lookup->done[0] = true;                         /* no probe goes out, and none is waited for */
+	qos->cxnqos = 1;
+	qos->cxnqosPending = 0;
+	qos->axnqosinfo[0].bFlags = XNET_XNQOSINFO_COMPLETE;
+	port_lookups[slot] = lookup;
+	*result = qos;
+	return 0;
+}
+
+/* frees a result; 1 for one the port did not hand out */
+int __stdcall XNetQosRelease(XNQOS *qos)
+{
+	for (int i = 0; i < port_qos_lookup_room; i++)
+	{
+		if (port_lookups[i] && port_lookups[i]->qos == qos)
+		{
+			free(port_lookups[i]->qos);
+			free(port_lookups[i]);
+			port_lookups[i] = NULL;
+			return 0;
+		}
+	}
+	return 1;
+}
+
+/* ---- start-up and the link ----------------------------------------------
+   The callers (transport.cpp):
+   - transport_update 0x8d7e0 (and function_8d690 0x8d690 at start-up)
+     polls XNetGetEthernetLinkStatus every frame and tests only bit 0
+     (XNET_ETHERNET_LINK_ACTIVE). When it comes on, function_8d840 0x8d840
+     calls XNetStartup with its parameters (12 bytes), WSAStartup(2.0) and
+     XOnlineStartup with a zeroed dword, in that order, and starts the
+     transport only when all three return 0; it cleans up what started
+     when one fails. When the bit goes off, transport_shutdown 0x8d970
+     releases the game's keys and calls XOnlineCleanup, WSACleanup and
+     XNetCleanup; no caller reads their results.
+   Natively the link is up whenever the port has a host address (its
+   settings, online_host.h): with none (no running interface, or
+   PORT_ONLINE_ADDRESS=off) it is down, and the game stays offline as the
+   stand-ins leave it. XNetStartup takes the two counts the port keeps
+   (cfgKeyRegMax keys and cfgSecRegMax associations; 0 keeps the game's 8
+   and 40) and the QoS data limit (cfgQosDataLimitDiv4, times 4), reads
+   the settings again and returns 0. XNetCleanup drops every key and
+   association. */
+
+int __stdcall XNetStartup(const XNetStartupParams *parameters)
+{
+	port_key_capacity = port_key_default;
+	port_association_capacity = port_association_default;
+	port_qos_data_limit = port_qos_data_room;
+	if (parameters)
+	{
+		if (parameters->cfgQosDataLimitDiv4)
+			port_qos_data_limit = parameters->cfgQosDataLimitDiv4 * 4u;
+		if (parameters->cfgKeyRegMax)
+			port_key_capacity = parameters->cfgKeyRegMax < port_key_room ? parameters->cfgKeyRegMax : port_key_room;
+		if (parameters->cfgSecRegMax)
+			port_association_capacity = parameters->cfgSecRegMax < port_association_room ?
+				parameters->cfgSecRegMax : port_association_room;
+	}
+	port_net_reload();
+	return 0;
+}
+
+/* XNetCleanup also completes every QoS result still pending (the game has
+   released them all by then, function_07b430 0x7b430) and closes the QoS
+   socket */
+int __stdcall XNetCleanup(void)
+{
+	memset(port_keys, 0, sizeof(port_keys));
+	memset(port_associations, 0, sizeof(port_associations));
+	memset(port_listeners, 0, sizeof(port_listeners));
+	port_qos_finish_all();
+	if (port_qos_socket >= 0)
+		port_net_close(port_qos_socket);
+	port_qos_socket = -1;
+	port_qos_bind_reported = false;
+	return 0;
+}
+
+/* polled every frame: it also reads the QoS probes and answers waiting */
+DWORD __stdcall XNetGetEthernetLinkStatus(void)
+{
+	port_qos_pump();
+	return port_net_title(NULL, NULL) == 0 ? XNET_ETHERNET_LINK_ACTIVE : 0;
+}
+
+/* The online service's start-up and clean-up (xonline.h): the service has
+   nothing to start natively, so XOnlineStartup returns S_OK and
+   function_8d840 can start the transport. Every call past it still
+   answers offline (online_offline.cpp): sign-in fails, and the game frees
+   the sign-in task (function_6c8b0 0x6c8b0). Both go to the online
+   service trace (online_host.h, PORT_ONLINE_TRACE) as the stand-ins'
+   recorded calls do. */
+namespace
+{
+unsigned long port_online_startups;
+unsigned long port_online_cleanups;
+}
+
+HRESULT __stdcall XOnlineStartup(const XONLINE_STARTUP_PARAMS *parameters)
+{
+	(void)parameters;
+	port_net_trace("XOnlineStartup", __builtin_frame_address(0), ++port_online_startups);
+	return S_OK;
+}
+
+HRESULT __stdcall XOnlineCleanup(void)
+{
+	port_net_trace("XOnlineCleanup", __builtin_frame_address(0), ++port_online_cleanups);
+	return S_OK;
+}
+
+/* ---- accounts and sign-in (round 247) -----------------------------------
+   The machine's accounts are the port's setting (PORT_ONLINE_ACCOUNTS,
+   online_host.h); without it there are none and every answer here is the
+   offline one (online_offline.cpp's, which leaves these five out with the
+   switch on). There is no service behind them: a sign-in with one of the
+   accounts starts a task that ends as an attempt to reach a service that
+   does not answer ends, and nobody is ever signed in.
+   - XOnlineGetUsers (online_get_users 0x6c800, from the gamertag select
+     screen 0x24ae45 and function_24ab0c 0x24ab0c, each with an array of 16
+     users): S_OK and the accounts, each a user record with its gamertag at
+     +0xc, an id that is not 0 (xuid_valid, src/unknown_24b5bc.cpp: the
+     slot profile signs in to the service only with one), no guest number
+     and no options (no pass code: online_user_requires_passcode 0x6c830)
+     and S_OK at +0x6c. The id is the gamertag's own hash, so an account
+     keeps its id from run to run. With no accounts: S_OK and 0.
+   - XOnlineLogon (function_6c8b0 0x6c8b0, from the slot profile's
+     sign_in_live 0x24b824, with four users, the signing-in one at its
+     controller's place): when one of the four is an account of this
+     machine's (its id and gamertag), S_OK and a sign-in task, which
+     function_6c8b0 keeps as g_467214 (type 0) and the online task screen
+     (function_1487c3 0x1487c3) waits for. Otherwise (no accounts, or a
+     user the machine does not have) the offline answer: a failure and no
+     task, so sign_in_live runs sign_in_failed 0x24ba33 at once.
+   - The task, each frame (function_6b4a0 0x6b4a0 -> function_6c560 ->
+     function_6c2a0 0x6c2a0): XOnlineTaskContinue (online_task_continue
+     0x6c670; its result is not read for a sign-in task), then
+     XOnlineLogonTaskGetResults (online_task_get_logon_status 0x6cd50).
+     For PORT_LOGON_ATTEMPT_MS after XOnlineLogon the task runs: both give
+     XONLINETASK_S_RUNNING (0, which online_task_get_logon_status maps to
+     status 0: still going, and the screen keeps waiting). The first
+     XOnlineTaskContinue after that ends it with
+     XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE, which both then give: status 4.
+     function_6c2a0 marks the task finished and failed with that status
+     (online_task_logon_failed), the screen's wait ends
+     (function_2bb04e 0x2bb04e: not status 1, so no service lookup), and
+     its callback function_24b869 0x24b869 runs sign_in_failed: the profile
+     stays off the service. A status of 1 (connected) is never given, so
+     the service lookup, XOnlineGetLogonUsers' users and everything behind
+     online_logon_connected() stay as they are offline.
+   - XOnlineTaskClose (function_6b640 0x6b640, as the game frees the task
+     slot): frees the sign-in task. Any other handle (none ever starts)
+     gets S_OK and XOnlineTaskContinue's offline failure. */
+
+/* the online service record and trace (online_offline.cpp), so these calls
+   show in both as the stand-ins' do */
+extern "C" void __cdecl port_online_note_call(const void *function, const char *name, const void *frame);
+#define PORT_NATIVE_CALLED(function) \
+	port_online_note_call((const void *)&function, #function, __builtin_frame_address(0))
+
+/* a sign-in task (XONLINETASK_HANDLE points at one) */
+struct port_xonlinetask
+{
+	bool used;
+	bool ended;
+	unsigned started;          /* port_net_milliseconds at XOnlineLogon */
+	HRESULT result;            /* once ended */
+};
+
+namespace
+{
+/* long enough for the online task screen to show the attempt */
+const unsigned PORT_LOGON_ATTEMPT_MS = 1000;
+const int port_logon_task_room = 4;
+port_xonlinetask port_logon_tasks[port_logon_task_room];
+
+port_xonlinetask *port_logon_task(XONLINETASK_HANDLE task)
+{
+	for (int i = 0; i < port_logon_task_room; i++)
+		if (task == &port_logon_tasks[i] && port_logon_tasks[i].used)
+			return &port_logon_tasks[i];
+	return NULL;
+}
+
+/* FNV-1a over the gamertag; never 0 */
+ULONGLONG port_account_id(const char *name)
+{
+	ULONGLONG hash = 0xcbf29ce484222325ull;
+	for (; *name; name++)
+		hash = (hash ^ (unsigned char)*name) * 0x100000001b3ull;
+	return hash ? hash : 1;
+}
+
+/* the index-th account's user record; false when there are not that many */
+bool port_account_user(int index, XONLINE_USER *user)
+{
+	char name[PORT_ONLINE_GAMERTAG_ROOM];
+	memset(name, 0, sizeof(name));
+	if (!port_online_account(index, name))
+		return false;
+	memset(user, 0, sizeof(*user));
+	user->xuid.qwUserID = port_account_id(name);
+	user->xuid.dwUserFlags = 0;
+	memcpy(user->szGamertag, name, sizeof(user->szGamertag));
+	user->dwUserOptions = 0;
+	user->hr = S_OK;
+	return true;
+}
+
+/* whether the user is one of this machine's accounts */
+bool port_is_account(const XONLINE_USER *user)
+{
+	XONLINE_USER account;
+	if (!user->xuid.qwUserID)
+		return false;
+	for (int i = 0; port_account_user(i, &account); i++)
+		if (account.xuid.qwUserID == user->xuid.qwUserID &&
+			strncmp(account.szGamertag, user->szGamertag, XONLINE_GAMERTAG_SIZE) == 0)
+			return true;
+	return false;
+}
+}
+
+HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
+{
+	PORT_NATIVE_CALLED(XOnlineGetUsers);
+	DWORD found = 0;
+	XONLINE_USER user;
+	while (found < PORT_ONLINE_ACCOUNTS_MAX && port_account_user((int)found, &user))
+	{
+		if (users)
+			memcpy(&users[found], &user, sizeof(user));   /* a constant size: no library call */
+		found++;
+	}
+	if (count)
+		*count = found;
+	return S_OK;
+}
+
+HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services, DWORD service_count, HANDLE event, PXONLINETASK_HANDLE task)
+{
+	PORT_NATIVE_CALLED(XOnlineLogon);
+	(void)services; (void)service_count; (void)event;
+	if (task)
+		*task = NULL;
+	bool known = false;
+	for (int i = 0; users && i < XONLINE_MAX_LOGON_USERS; i++)
+		known = known || port_is_account(&users[i]);
+	if (!known || !task)
+		return E_FAIL;
+	for (int i = 0; i < port_logon_task_room; i++)
+	{
+		port_xonlinetask *entry = &port_logon_tasks[i];
+		if (!entry->used)
+		{
+			entry->used = true;
+			entry->ended = false;
+			entry->started = port_net_milliseconds();
+			entry->result = XONLINETASK_S_RUNNING;
+			*task = entry;
+			return S_OK;
+		}
+	}
+	return E_FAIL;
+}
+
+HRESULT __stdcall XOnlineTaskContinue(XONLINETASK_HANDLE task)
+{
+	PORT_NATIVE_CALLED(XOnlineTaskContinue);
+	port_xonlinetask *entry = port_logon_task(task);
+	if (!entry)
+		return E_FAIL;
+	if (!entry->ended && port_net_milliseconds() - entry->started >= PORT_LOGON_ATTEMPT_MS)
+	{
+		entry->ended = true;
+		entry->result = XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE;
+	}
+	return entry->result;
+}
+
+HRESULT __stdcall XOnlineLogonTaskGetResults(XONLINETASK_HANDLE task)
+{
+	PORT_NATIVE_CALLED(XOnlineLogonTaskGetResults);
+	port_xonlinetask *entry = port_logon_task(task);
+	return entry ? entry->result : E_FAIL;
+}
+
+HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task)
+{
+	PORT_NATIVE_CALLED(XOnlineTaskClose);
+	port_xonlinetask *entry = port_logon_task(task);
+	if (entry)
+		memset(entry, 0, sizeof(*entry));
+	return S_OK;
+}
+
+/* ---- addresses ----------------------------------------------------------
+   - function_07a9b0 0x7a9b0 asks for the title address until it gets one
+     (0 is "pending", 1 "none"), keeps it whole (g_4cf793) and, when the
+     result has any of the bits 0x1c, keeps its host address byte-swapped
+     as the transport's own address; function_07ae70 0x7ae70 keeps abEnet.
+     The port's title address is its own console address (port_own_address)
+     with XNET_GET_XNADDR_STATIC (0x1c, the union the game tests), or none.
+   - transport_security_get_address 0x7adf0 turns a peer's console address
+     and a registered key into the address it sends to, and function_59e50
+     0x59e50 takes 127.0.0.1 from it as its own session: the machine's own
+     console address gives 127.0.0.1, any other gives the peer's secure
+     address (its association, made if there is none, now under this key).
+     It fails for a key not registered, an address with no host address,
+     and when there is no room for another peer.
+   - function_07ab60 0x7ab60 turns a sender's secure address back into the
+     console address and key identifier (then looks for that key in the
+     game's registry, and compares the console address whole with the one
+     the peer's channel holds): the association's. It fails, clearing
+     both, for any address that is not a known secure one. */
+
+DWORD __stdcall XNetGetTitleXnAddr(XNADDR *address)
+{
+	XNADDR own;
+	bool found = port_own_address(&own, NULL);
+	if (address)
+		*address = own;
+	return found ? XNET_GET_XNADDR_STATIC : XNET_GET_XNADDR_NONE;
+}
+
+int __stdcall XNetXnAddrToInAddr(const XNADDR *address, const XNKID *kid, IN_ADDR *result)
+{
+	if (result)
+		result->s_addr = 0;
+	if (!address || !kid || !result || !port_find_key(kid))
+		return 1;
+	XNADDR own;
+	if (port_own_address(&own, NULL) && memcmp(&own, address, sizeof(own)) == 0)
+	{
+		result->s_addr = port_loopback();
+		return 0;
+	}
+	if (!address->ina.s_addr)
+		return 1;
+	/* only another console's address goes to the trace (a peer's, as a
+	   joined game's host is) */
+	port_net_trace("XNetXnAddrToInAddr", __builtin_frame_address(0), ++port_peer_addresses);
+	port_association *entry = port_associate(address, kid);
+	if (!entry)
+		return 1;
+	result->s_addr = entry->secure;
+	return 0;
+}
+
+int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
+{
+	port_association *entry = port_find_secure(address.s_addr);
+	if (result)
+	{
+		if (entry)
+			*result = entry->address;
+		else
+			memset(result, 0, sizeof(*result));
+	}
+	if (kid)
+	{
+		if (entry)
+			*kid = entry->kid;
+		else
+			memset(kid, 0, sizeof(*kid));
+	}
+	return entry ? 0 : 1;
+}
+
+/* ---- voice: the engine ------------------------------------------------
+
+   The game creates one engine (voice_xhv_create 0x55810) once the sound
+   layer has its effects image, and from then on runs it every frame
+   (voice_do_work 0x53580, from the voice update function_53610 0x53610).
+   Natively the engine keeps what the game tells it and makes the game's
+   callbacks; the headset itself is the host side's (online_host.h). What
+   the callers named here need, and get:
+
+   - A port with a headset reports "inserted" (voice_xhv_create reads it
+     once into communicator_present; a later change comes through the
+     game's CommunicatorStatusUpdate callback, 0x555b0, made from DoWork).
+     The game then marks its player as one that can talk
+     (voice_port_can_talk 0x536b0, function_541a0 0x541a0) and publishes
+     that with the player's properties; without a headset nothing below
+     happens, as offline.
+   - Every other machine then registers that player as a remote talker
+     (voice_update_remote_talker 0x54410, by the player's index as the id)
+     after asking for the list (voice_xhv_has_remote_talker 0x55130: up to
+     30 ids, compared with XOnlineAreUsersIdentical). The list is what was
+     registered, whole ids. Registering fails when the list is full (the
+     count the game gave at creation, 15, or 30); unregistering never
+     fails.
+   - DoWork hands the game each frame the headset has ready, one call of
+     LocalChatDataReady (0x555f0) a frame, 10 bytes each: the game takes no
+     other size (voice_channels_add_packet 0x56130). The game routes it to
+     the members its player talks to and queues it on the player's channel
+     (function_53a20 0x53a20); its own network sends it. At most
+     port_voice_frames_a_call frames go in one DoWork, since the game's
+     queue for a channel holds 15 between two sends and empties itself at
+     the 16th (voice_channel_add_packet 0x55b40).
+   - The 10 bytes are the engine's own: the game copies them whole and
+     sends nothing with them that counts (a packet holds, for each frame,
+     one byte of the game's, a two-byte mask on the way to the host, and
+     the 10 bytes: function_55c40 0x55c40). The first byte is the engine's
+     running number for the port (it wraps at 256); the other nine are the
+     headset's (PORT_VOICE_HEADSET_SIZE).
+   - The far end's game hands each frame to SubmitIncomingVoicePacket
+     (voice_xhv_submit_packet 0x553b0, from function_55e10 0x55e10), only
+     for a registered talker. The engine passes the headset's nine bytes
+     on in the talker's order and succeeds; for an unknown talker or
+     another size it fails, which the game only notes.
+   - The order. With three machines or more the game sends some members'
+     frames itself and leaves others to the host to relay, and a few of a
+     talker's frames come after later ones (measured with three and four
+     machines: up to 7 numbers and 84 ms behind, the time of one of the
+     game's sends, about 12 a second). So the engine keeps, for each remote
+     talker, the number the headset plays next. A frame that comes early
+     waits, at most port_voice_hold - 1 of them (room for a whole queue of
+     the game's), until the ones before it have come, or until one of them
+     has waited port_voice_wait_milliseconds (about two sends) or the
+     headset has less than port_voice_left_least milliseconds of the talk
+     left to play; then the missing numbers are given up, and the headset
+     is told of each. Frames that come in order never wait.
+     A frame whose place has gone is dropped. The first frame, the first
+     after port_voice_silence_milliseconds without one, and a frame the
+     game's out-of-sync distance or more away from the expected number
+     (dwOutOfSyncThreshold, 32 from voice_xhv_get_runtime_parameters
+     0x55780; the port's reading of it) begin a new run: a talker's game
+     sends a listener only the frames meant for it, in a game only while
+     the listener is in reach, so the numbers jump.
+   - IsTalking (voice_xhv_is_talking 0x551c0, behind the game's talker
+     marks, function_53750 0x53750) is true while a talker's last frame
+     came no more than port_voice_talking_milliseconds ago.
+   - The speakers are port 4 (round 250): the game turns a talker on them
+     with playback priority 0 and off with -1, and gives the talker's mix
+     bins for them (function_57eb0 0x57eb0, function_58590 0x58590). The
+     engine passes both to the host side (port_voice_speakers_enable,
+     port_voice_speakers_route), which feeds every frame of speech it is
+     handed (port_voice_play) to the sound device's voice source; that
+     plays a talker only while it is on.
+   - The processing modes are the game's own table (g_52731c), four
+     pointers the engine only gets back. Nothing in the game source gives
+     that table values, so in the port all four are null and the engine
+     cannot tell the modes apart: it takes every mode as given, succeeds,
+     and leaves the decision to the game, which drops a port's frames
+     itself when the port is off or not allowed (function_53a20 tests the
+     player's flags before it routes).
+   - Voice mail, for the voice message screen (record 0x2c9532,
+     stop_recording 0x2c95ac, play 0x2c961d). VoiceMailRecord takes the
+     port's headset frames into the game's buffer (0x499a bytes, the
+     message's) in place of chat, up to the longest time the game gives
+     (15000 ms) of frames or the buffer's end, or until that time and
+     port_voice_mail_grace_milliseconds more have gone by (a headset that
+     gives nothing while nobody talks). Then, or at VoiceMailStop, it writes
+     the buffer's header and makes VoiceMailDataReady (0x55640) with the
+     time recorded in milliseconds (the screen's bar is that time over
+     15000, update_progress 0x2c9482) and the size; that clears
+     voice_mail_active. The game sets the pointers that callback writes
+     through only after VoiceMailRecord returns
+     (voice_xhv_record_voice_mail 0x55520), so the callback never comes
+     from VoiceMailRecord itself. At a stop the game clears the flag
+     itself before it waits (voice_mail_stop_if_present 0x539e0) and then
+     plays the size the callback wrote, so that callback comes from
+     within VoiceMailStop.
+     The buffer is a RIFF file, since the game checks "RIFF", "WAVE" and
+     "fmt " at 0, 8 and 12 before it plays or sends one
+     (voice_data_is_wave 0x53db0, voice_xhv_play_voice_mail 0x554c0): a
+     fmt chunk that names the port's own frame format, then a data chunk
+     of the headset's nine-byte frames, one for every 20 ms.
+     VoiceMailPlay hands such a buffer's frames to the host side, one for
+     every 20 ms from DoWork, on the port's headset or, when the game
+     forces it (a port that cannot talk, voice_play_voice_mail 0x538e0),
+     on the speakers, and makes VoiceMailStopped (0x55680) at the end or
+     at VoiceMailStop. A buffer in any other format (a message made
+     elsewhere) fails, as offline, and the game then never marks the port
+     as playing. */
+
+namespace
+{
+
+const int port_voice_remote_room = 30;
+const unsigned int port_voice_talking_milliseconds = 250;
+const int port_voice_frames_a_call = 8;
+const int port_voice_hold = 16;
+const unsigned int port_voice_wait_milliseconds = 200;
+const int port_voice_left_least = 60;
+const unsigned int port_voice_silence_milliseconds = 500;
+const int port_voice_sync_default = 32;
+
+/* the voice mail buffer: a RIFF file of PORT_VOICE_HEADSET_SIZE-byte
+   frames, one for every PORT_VOICE_FRAME_MILLISECONDS; the format word
+   is the port's own and names that frame format */
+const unsigned int port_voice_mail_format = 0x7076;
+const DWORD port_voice_mail_header = 44;
+/* a recording also ends when its longest time and this much more have
+   gone by, with what it has: a headset gives frames only while someone
+   talks */
+const unsigned int port_voice_mail_grace_milliseconds = 250;
+
+enum port_voice_mail_state
+{
+	port_voice_mail_none,
+	port_voice_mail_recording,
+	port_voice_mail_playing
+};
+
+struct port_voice_mail
+{
+	port_voice_mail_state state;
+	BYTE *buffer;              /* recording: the game's buffer */
+	DWORD buffer_size;
+	DWORD limit;               /* recording: the most frames it may take */
+	DWORD longest;             /* recording: the longest time, in milliseconds */
+	const BYTE *frames;        /* playing: the first frame of the buffer */
+	DWORD count;               /* frames recorded, or frames to play */
+	DWORD played;
+	unsigned int start;        /* the host's clock when it began */
+	int speakers;
+};
+
+struct port_voice_local
+{
+	bool registered;
+	bool headset;              /* what the game was last told */
+	unsigned char number;      /* the running number of the port's next frame */
+	XHV_PROCESSING_MODE mode;
+	XHV_VOICE_MASK mask;
+	port_voice_mail mail;
+};
+
+struct port_voice_remote
+{
+	bool used;
+	bool heard;                /* a frame has come since it was registered */
+	bool running;              /* next is the number the headset plays next */
+	unsigned char next;
+	XUID xuid;
+	unsigned int last_frame;   /* the host's clock at its last frame */
+	DWORD priority;
+	int held;                  /* frames that wait for an earlier one */
+	bool waiting[port_voice_hold];   /* by number, modulo port_voice_hold */
+	unsigned char number[port_voice_hold];
+	unsigned int since[port_voice_hold];
+	unsigned char frame[port_voice_hold][PORT_VOICE_HEADSET_SIZE];
+	port_voice_order order;
+};
+
+struct port_voice_state
+{
+	ITitleXHV *callback;
+	DWORD remote_room;
+	DWORD streams;
+	int sync;
+	port_voice_local local[PORT_VOICE_PORTS];
+	port_voice_remote remote[port_voice_remote_room];
+};
+
+port_voice_state port_voice;
+XHVEngine port_voice_engine;
+
+port_voice_remote *port_voice_find(const XUID *xuid)
+{
+	for (int i = 0; i < port_voice_remote_room; i++)
+	{
+		if (port_voice.remote[i].used && XOnlineAreUsersIdentical(&port_voice.remote[i].xuid, xuid))
+			return &port_voice.remote[i];
+	}
+	return NULL;
+}
+
+/* ---- the order of a remote talker's frames ---- */
+
+/* frame NULL: the number was given up */
+void port_voice_out(port_voice_remote *entry, const unsigned char *frame)
+{
+	port_voice_play((unsigned int)entry->xuid.qwUserID, frame);
+}
+
+/* the frames that wait from the next number on go out while they follow
+   each other */
+void port_voice_follow(port_voice_remote *entry)
+{
+	for (;;)
+	{
+		int slot = entry->next % port_voice_hold;
+		if (!entry->waiting[slot] || entry->number[slot] != entry->next)
+			return;
+		entry->waiting[slot] = false;
+		entry->held--;
+		port_voice_out(entry, entry->frame[slot]);
+		entry->next++;
+	}
+}
+
+/* the numbers missing before the first frame that waits are given up, and
+   the frames from there go out while they follow each other */
+void port_voice_skip(port_voice_remote *entry)
+{
+	for (int i = 0; entry->held > 0 && i < port_voice_hold; i++)
+	{
+		int slot = entry->next % port_voice_hold;
+		if (entry->waiting[slot] && entry->number[slot] == entry->next)
+			break;
+		entry->order.given_up++;
+		port_voice_out(entry, NULL);
+		entry->next++;
+	}
+	port_voice_follow(entry);
+}
+
+/* everything that waits goes out in order (before a new run) */
+void port_voice_drain(port_voice_remote *entry)
+{
+	for (int i = 0; entry->held > 0 && i < port_voice_hold; i++)
+		port_voice_skip(entry);
+}
+
+/* frames that have waited long enough for a missing one stop waiting: when
+   the headset is about to run out of the talk's sound, so a lost frame
+   makes no pause, or, when it plays none, after the fixed time */
+void port_voice_wait_out(port_voice_remote *entry, unsigned int now)
+{
+	while (entry->held > 0)
+	{
+		int left = port_voice_left((unsigned int)entry->xuid.qwUserID);
+		if (left >= 0 && left < port_voice_left_least)
+		{
+			port_voice_skip(entry);
+			continue;
+		}
+		unsigned int longest = 0;
+		for (int slot = 0; slot < port_voice_hold; slot++)
+		{
+			if (entry->waiting[slot] && now - entry->since[slot] > longest)
+				longest = now - entry->since[slot];
+		}
+		if (longest < port_voice_wait_milliseconds)
+			return;
+		port_voice_skip(entry);
+	}
+}
+
+void port_voice_take(port_voice_remote *entry, unsigned char number, const unsigned char *frame, unsigned int now)
+{
+	int distance = (signed char)(unsigned char)(number - entry->next);
+	if (!entry->running || now - entry->last_frame > port_voice_silence_milliseconds ||
+		distance >= port_voice.sync || -distance >= port_voice.sync)
+	{
+		port_voice_drain(entry);
+		entry->running = true;
+		entry->next = number;
+		entry->order.runs++;
+		distance = 0;
+	}
+	if (distance < 0)
+	{
+		/* its place has gone */
+		entry->order.late++;
+		return;
+	}
+	while (distance >= port_voice_hold)
+	{
+		/* too early to wait: the oldest place goes, played or given up */
+		int slot = entry->next % port_voice_hold;
+		if (entry->waiting[slot] && entry->number[slot] == entry->next)
+		{
+			entry->waiting[slot] = false;
+			entry->held--;
+			port_voice_out(entry, entry->frame[slot]);
+		}
+		else
+		{
+			entry->order.given_up++;
+			port_voice_out(entry, NULL);
+		}
+		entry->next++;
+		distance--;
+	}
+	if (distance == 0)
+	{
+		port_voice_out(entry, frame);
+		entry->next++;
+		port_voice_follow(entry);
+		return;
+	}
+	int slot = number % port_voice_hold;
+	if (entry->waiting[slot])
+	{
+		/* the same number again */
+		entry->order.late++;
+		return;
+	}
+	entry->waiting[slot] = true;
+	entry->number[slot] = number;
+	entry->since[slot] = now;
+	memcpy(entry->frame[slot], frame, PORT_VOICE_HEADSET_SIZE);
+	entry->held++;
+	entry->order.held++;
+	port_voice_follow(entry);
+}
+
+/* ---- voice mail ---- */
+
+void port_voice_put16(BYTE *out, unsigned int value)
+{
+	out[0] = (BYTE)value;
+	out[1] = (BYTE)(value >> 8);
+}
+
+void port_voice_put32(BYTE *out, unsigned int value)
+{
+	port_voice_put16(out, value);
+	port_voice_put16(out + 2, value >> 16);
+}
+
+unsigned int port_voice_get16(const BYTE *in)
+{
+	return in[0] | (unsigned int)in[1] << 8;
+}
+
+unsigned int port_voice_get32(const BYTE *in)
+{
+	return port_voice_get16(in) | port_voice_get16(in + 2) << 16;
+}
+
+/* the recording ends: the header goes in and the game hears how long and
+   how big it is */
+void port_voice_mail_finish(DWORD port)
+{
+	port_voice_mail *mail = &port_voice.local[port].mail;
+	BYTE *out = mail->buffer;
+	DWORD data = mail->count * PORT_VOICE_HEADSET_SIZE;
+	memcpy(out, "RIFF", 4);
+	port_voice_put32(out + 4, port_voice_mail_header - 8 + data);
+	memcpy(out + 8, "WAVE", 4);
+	memcpy(out + 12, "fmt ", 4);
+	port_voice_put32(out + 16, 16);
+	port_voice_put16(out + 20, port_voice_mail_format);
+	port_voice_put16(out + 22, 1);
+	port_voice_put32(out + 24, 1000 / PORT_VOICE_FRAME_MILLISECONDS);
+	port_voice_put32(out + 28, PORT_VOICE_HEADSET_SIZE * (1000 / PORT_VOICE_FRAME_MILLISECONDS));
+	port_voice_put16(out + 32, PORT_VOICE_HEADSET_SIZE);
+	port_voice_put16(out + 34, 0);
+	memcpy(out + 36, "data", 4);
+	port_voice_put32(out + 40, data);
+	DWORD count = mail->count;
+	memset(mail, 0, sizeof(*mail));
+	if (port_voice.callback)
+		port_voice.callback->VoiceMailDataReady(port, count * PORT_VOICE_FRAME_MILLISECONDS, port_voice_mail_header + data);
+}
+
+/* the frames of a buffer in the port's own format: false for any other */
+bool port_voice_mail_read(const BYTE *data, DWORD size, const BYTE **frames, DWORD *count)
+{
+	if (size < port_voice_mail_header || memcmp(data, "RIFF", 4) || memcmp(data + 8, "WAVE", 4) || memcmp(data + 12, "fmt ", 4))
+		return false;
+	DWORD format_size = port_voice_get32(data + 16);
+	if (format_size < 16 || format_size > size - 20 ||
+		port_voice_get16(data + 20) != port_voice_mail_format || port_voice_get16(data + 32) != PORT_VOICE_HEADSET_SIZE)
+		return false;
+	DWORD at = 20 + format_size + (format_size & 1);
+	while (at <= size - 8 && size >= 8)
+	{
+		DWORD chunk = port_voice_get32(data + at + 4);
+		if (!memcmp(data + at, "data", 4))
+		{
+			if (chunk > size - at - 8)
+				chunk = size - at - 8;
+			*frames = data + at + 8;
+			*count = chunk / PORT_VOICE_HEADSET_SIZE;
+			return true;
+		}
+		if (chunk > size - at - 8)
+			return false;
+		at += 8 + chunk + (chunk & 1);
+	}
+	return false;
+}
+
+/* the frames of a playback that are due go out; at the end the game hears
+   that it stopped */
+void port_voice_mail_play(DWORD port, unsigned int now)
+{
+	port_voice_mail *mail = &port_voice.local[port].mail;
+	unsigned int elapsed = now - mail->start;
+	while (mail->played < mail->count && elapsed >= mail->played * PORT_VOICE_FRAME_MILLISECONDS)
+	{
+		port_voice_play_mail((int)port, mail->speakers, mail->frames + mail->played * PORT_VOICE_HEADSET_SIZE);
+		mail->played++;
+	}
+	if (mail->played >= mail->count && elapsed >= mail->count * PORT_VOICE_FRAME_MILLISECONDS)
+	{
+		memset(mail, 0, sizeof(*mail));
+		if (port_voice.callback)
+			port_voice.callback->VoiceMailStopped(port);
+	}
+}
+
+}
+
+extern "C" int PORT_NET_CALL port_voice_order_of(unsigned int talker, port_voice_order *order)
+{
+	XUID xuid;
+	memset(&xuid, 0, sizeof(xuid));
+	xuid.qwUserID = talker;
+	port_voice_remote *entry = port_voice_find(&xuid);
+	if (!entry)
+		return -1;
+	*order = entry->order;
+	return 0;
+}
+
+HRESULT __stdcall XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **engine)
+{
+	memset(&port_voice, 0, sizeof(port_voice));
+	port_voice.sync = port_voice_sync_default;
+	if (parameters)
+	{
+		port_voice.remote_room = parameters->dwMaxRemoteTalkers;
+		if (parameters->dwOutOfSyncThreshold >= (DWORD)port_voice_hold && parameters->dwOutOfSyncThreshold <= 128)
+			port_voice.sync = (int)parameters->dwOutOfSyncThreshold;
+	}
+	if (port_voice.remote_room > (DWORD)port_voice_remote_room)
+		port_voice.remote_room = port_voice_remote_room;
+	*engine = &port_voice_engine;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::EnableProcessingMode(XHV_PROCESSING_MODE mode) { (void)mode; return S_OK; }
+
+HRESULT __stdcall XHVEngine::SetCallbackInterface(ITitleXHV *callback)
+{
+	port_voice.callback = callback;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::SetMaxPlaybackStreamsCount(DWORD count)
+{
+	port_voice.streams = count;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::RegisterLocalTalker(DWORD port)
+{
+	if (port >= PORT_VOICE_PORTS)
+		return E_FAIL;
+	port_voice.local[port].registered = true;
+	port_voice.local[port].headset = port_voice_headset((int)port) != 0;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::UnregisterLocalTalker(DWORD port)
+{
+	if (port >= PORT_VOICE_PORTS)
+		return E_FAIL;
+	port_voice.local[port].registered = false;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::SetProcessingMode(DWORD port, XHV_PROCESSING_MODE mode)
+{
+	if (port >= PORT_VOICE_PORTS)
+		return E_FAIL;
+	port_voice.local[port].mode = mode;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::GetLocalTalkerStatus(DWORD port, XHV_LOCAL_TALKER_STATUS *status)
+{
+	bool headset = port < PORT_VOICE_PORTS && port_voice_headset((int)port) != 0;
+	if (port < PORT_VOICE_PORTS)
+		port_voice.local[port].headset = headset;
+	status->communicatorStatus = headset ? XHV_VOICE_COMMUNICATOR_STATUS_INSERTED : XHV_VOICE_COMMUNICATOR_STATUS_REMOVED;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::GetRemoteTalkers(DWORD *count, XUID *talkers)
+{
+	DWORD found = 0;
+	for (int i = 0; i < port_voice_remote_room; i++)
+	{
+		if (port_voice.remote[i].used)
+			talkers[found++] = port_voice.remote[i].xuid;
+	}
+	*count = found;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::RegisterRemoteTalker(XUID xuid)
+{
+	if (port_voice_find(&xuid))
+		return S_OK;
+	DWORD used = 0;
+	port_voice_remote *free_entry = NULL;
+	for (int i = 0; i < port_voice_remote_room; i++)
+	{
+		if (port_voice.remote[i].used)
+			used++;
+		else if (!free_entry)
+			free_entry = &port_voice.remote[i];
+	}
+	if (!free_entry || used >= port_voice.remote_room)
+		return E_FAIL;
+	memset(free_entry, 0, sizeof(*free_entry));
+	free_entry->used = true;
+	free_entry->xuid = xuid;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::UnregisterRemoteTalker(XUID xuid)
+{
+	/* what still waits is not played */
+	port_voice_remote *entry = port_voice_find(&xuid);
+	if (entry)
+		entry->used = false;
+	return S_OK;
+}
+
+BOOL __stdcall XHVEngine::IsTalking(XUID xuid)
+{
+	port_voice_remote *entry = port_voice_find(&xuid);
+	return entry && entry->heard &&
+		port_net_milliseconds() - entry->last_frame <= port_voice_talking_milliseconds;
+}
+
+HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask)
+{
+	if (port >= PORT_VOICE_PORTS || !mask)
+		return E_FAIL;
+	port_voice.local[port].mask = *mask;
+	return S_OK;
+}
+
+/* the speakers are port 4 (PORT_VOICE_SPEAKERS): the game gives a
+   talker's mix bins for them (function_57eb0 0x57eb0, function_58590
+   0x58590, function_583c0), and the host side passes them on to the
+   sound device's voice source; a headset's port has no bins of its own.
+   The talker is the id's low dword, the player's index (voice_xuid) */
+HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins)
+{
+	if (port == PORT_VOICE_SPEAKERS)
+		port_voice_speakers_route((unsigned int)xuid.qwUserID, bins);
+	return S_OK;
+}
+
+/* the game turns a talker on with priority 0 and off with -1, on a
+   headset's port or on the speakers (port 4); the speakers' word goes to
+   the sound device's voice source, which plays the talker only while it
+   is on */
+HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority)
+{
+	port_voice_remote *entry = port_voice_find(&xuid);
+	if (entry)
+		entry->priority = priority;
+	if (port == PORT_VOICE_SPEAKERS)
+		port_voice_speakers_enable((unsigned int)xuid.qwUserID, priority != (XHV_PLAYBACK_PRIORITY)-1);
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::SubmitIncomingVoicePacket(XUID xuid, void *data, DWORD size)
+{
+	port_voice_remote *entry = port_voice_find(&xuid);
+	if (!entry || !data || size != PORT_VOICE_FRAME_SIZE)
+		return E_FAIL;
+	unsigned int now = port_net_milliseconds();
+	const unsigned char *frame = (const unsigned char *)data;
+	port_voice_wait_out(entry, now);
+	port_voice_take(entry, frame[0], frame + 1, now);
+	entry->heard = true;
+	entry->last_frame = now;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::VoiceMailPlay(DWORD port, DWORD size, const BYTE *data, BOOL force)
+{
+	const BYTE *frames;
+	DWORD count;
+	if (port >= PORT_VOICE_PORTS || !data || (!force && !port_voice_headset((int)port)) ||
+		!port_voice_mail_read(data, size, &frames, &count))
+		return E_FAIL;
+	port_voice_mail *mail = &port_voice.local[port].mail;
+	if (mail->state == port_voice_mail_recording)
+		return E_FAIL;
+	if (mail->state == port_voice_mail_playing)
+	{
+		/* a new playback ends the one under way */
+		memset(mail, 0, sizeof(*mail));
+		if (port_voice.callback)
+			port_voice.callback->VoiceMailStopped(port);
+	}
+	mail->state = port_voice_mail_playing;
+	mail->frames = frames;
+	mail->count = count;
+	mail->played = 0;
+	mail->start = port_net_milliseconds();
+	mail->speakers = force != FALSE;
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::VoiceMailRecord(DWORD port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer)
+{
+	if (port >= PORT_VOICE_PORTS || !buffer || buffer_size < port_voice_mail_header + PORT_VOICE_HEADSET_SIZE ||
+		!port_voice_headset((int)port) || port_voice.local[port].mail.state != port_voice_mail_none)
+		return E_FAIL;
+	port_voice_mail *mail = &port_voice.local[port].mail;
+	DWORD room = (buffer_size - port_voice_mail_header) / PORT_VOICE_HEADSET_SIZE;
+	memset(mail, 0, sizeof(*mail));
+	mail->state = port_voice_mail_recording;
+	mail->buffer = buffer;
+	mail->buffer_size = buffer_size;
+	mail->limit = maximum_time / PORT_VOICE_FRAME_MILLISECONDS;
+	if (mail->limit > room)
+		mail->limit = room;
+	mail->longest = maximum_time;
+	mail->start = port_net_milliseconds();
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::VoiceMailStop(DWORD port)
+{
+	if (port >= PORT_VOICE_PORTS)
+		return S_OK;
+	port_voice_mail *mail = &port_voice.local[port].mail;
+	if (mail->state == port_voice_mail_recording)
+		port_voice_mail_finish(port);
+	else if (mail->state == port_voice_mail_playing)
+	{
+		memset(mail, 0, sizeof(*mail));
+		if (port_voice.callback)
+			port_voice.callback->VoiceMailStopped(port);
+	}
+	return S_OK;
+}
+
+HRESULT __stdcall XHVEngine::DoWork(void)
+{
+	unsigned int now = port_net_milliseconds();
+	for (int port = 0; port < PORT_VOICE_PORTS; port++)
+	{
+		port_voice_local *local = &port_voice.local[port];
+		if (local->registered)
+		{
+			bool headset = port_voice_headset(port) != 0;
+			if (headset != local->headset)
+			{
+				local->headset = headset;
+				if (port_voice.callback)
+					port_voice.callback->CommunicatorStatusUpdate(port, headset ?
+						XHV_VOICE_COMMUNICATOR_STATUS_INSERTED : XHV_VOICE_COMMUNICATOR_STATUS_REMOVED);
+			}
+			unsigned char frame[PORT_VOICE_FRAME_SIZE];
+			for (int i = 0; headset && i < port_voice_frames_a_call && port_voice_capture(port, frame + 1); i++)
+			{
+				port_voice_mail *mail = &local->mail;
+				if (mail->state == port_voice_mail_recording)
+				{
+					/* a message being recorded is not chat */
+					memcpy(mail->buffer + port_voice_mail_header + mail->count * PORT_VOICE_HEADSET_SIZE, frame + 1, PORT_VOICE_HEADSET_SIZE);
+					mail->count++;
+					if (mail->count >= mail->limit)
+						port_voice_mail_finish((DWORD)port);
+					continue;
+				}
+				frame[0] = local->number++;
+				if (port_voice.callback)
+					port_voice.callback->LocalChatDataReady(port, PORT_VOICE_FRAME_SIZE, frame);
+			}
+		}
+		if (local->mail.state == port_voice_mail_recording && (local->mail.count >= local->mail.limit ||
+			now - local->mail.start >= local->mail.longest + port_voice_mail_grace_milliseconds))
+			port_voice_mail_finish((DWORD)port);
+		if (local->mail.state == port_voice_mail_playing)
+			port_voice_mail_play((DWORD)port, now);
+	}
+	for (int i = 0; i < port_voice_remote_room; i++)
+	{
+		if (port_voice.remote[i].used)
+			port_voice_wait_out(&port_voice.remote[i], now);
+	}
+	return S_OK;
+}
+
+unsigned long __stdcall XHVEngine::Release(void)
+{
+	memset(&port_voice, 0, sizeof(port_voice));
+	return 0;
+}
+
+#endif

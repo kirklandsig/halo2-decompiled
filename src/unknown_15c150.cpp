@@ -1,5 +1,6 @@
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "input_record.h"
 #include "engine_peer.h"
 #include "unknown_157450.h"
 #include "game_engine_events.h"
@@ -28,7 +29,6 @@ void function_15c6f0();
 void function_196430();
 void function_196390();
 void function_19eb90(s_event *event);
-extern byte g_510ca1;
 long function_158e90(long team);
 bool function_158eb0();
 bool function_158f50();

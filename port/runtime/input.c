@@ -1,0 +1,388 @@
+/* port/runtime/input.c: the input device calls (XInitDevices,
+   XGetDeviceChanges, XInputOpen, XInputClose, XInputGetCapabilities,
+   XInputGetState, XInputSetState) over four gamepad slots that a host
+   input backend fills (port_gamepad_* below, declared in host_input.h).
+   The runtime's own backends start with XInitDevices: on Linux the one
+   that reads the kernel's event devices (gamepad_evdev.c), on Windows the
+   one that asks the system's gamepad library (gamepad_windows.c); with no
+   gamepad found the runtime reports none, which is how the game starts
+   with none plugged in. A run with no input device can replay a script
+   into the first port instead (gamepad_script.c,
+   HALO2_PORT_GAMEPAD_SCRIPT).
+
+   What the callers rely on (unknown_1248b0.cpp):
+   - XGetDeviceChanges returns nonzero when gamepads came or went since the
+     last call, with one bit per port in the insertion and removal masks
+     (input_update_device_changes); for memory units only the result is
+     used (the game keeps no memory units on the port: always none).
+   - XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL) returns a
+     handle or NULL; XInputGetCapabilities returns ERROR_SUCCESS with
+     SubType XINPUT_DEVSUBTYPE_GC_GAMEPAD (1) or _ALT (2).
+   - function_124c00 tests XInputGetState with SUCCEEDED, so a failure must
+     have the top bit set: the port returns E_FAIL then.
+   - function_124ee0 sends rumble again only when the request's status is
+     ERROR_SUCCESS and waits while it is ERROR_IO_PENDING; the port takes a
+     request at once and marks it ERROR_SUCCESS. */
+
+#ifdef _WIN32
+#include "host_windows.h" /* the same calls on Windows */
+#else
+#define _GNU_SOURCE
+#include <pthread.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#endif
+
+#include "runtime.h"
+
+/* the device types the game names (system_input.h): the port's own objects,
+   told apart by address */
+struct port_xdevice_type
+{
+	int port_kind;
+};
+struct port_xdevice_type port_xdevice_gamepad = {1};
+struct port_xdevice_type port_xdevice_memory_unit = {2};
+struct port_xdevice_type port_xdevice_voice_microphone = {3};
+struct port_xdevice_type port_xdevice_voice_headphone = {4};
+
+#define PORT_GAMEPAD_PORTS 4
+
+struct port_gamepad
+{
+	int connected;
+	XINPUT_STATE state;
+	WORD rumble_left;
+	WORD rumble_right;
+};
+
+static struct port_gamepad port_gamepads[PORT_GAMEPAD_PORTS];
+static DWORD port_gamepad_insertions;
+static DWORD port_gamepad_removals;
+static pthread_mutex_t port_input_lock = PTHREAD_MUTEX_INITIALIZER;
+/* the calls of a backend that reads its devices when asked
+   (port_gamepad_backend_calls); set once, before the backend plugs a
+   gamepad in */
+static void (PORT_HOST_CALL *port_gamepad_before_read)(int port);
+static void (PORT_HOST_CALL *port_gamepad_send_rumble)(void);
+/* the call before a read kept for each port (port_gamepad_port_calls);
+   lock held */
+static void (PORT_HOST_CALL *port_gamepad_port_before_read[PORT_GAMEPAD_PORTS])(int port);
+/* each port's changes of state (port_gamepad_set_state) since the program
+   started, and the change the game's last read of the port gave it: the
+   scripted gamepad's tap waits for a read of its press
+   (port_gamepad_state_read). Kept apart from the slots, which a plug-in
+   clears, so the numbers only grow; lock held */
+static unsigned long port_gamepad_changes[PORT_GAMEPAD_PORTS];
+static unsigned long port_gamepad_read_change[PORT_GAMEPAD_PORTS];
+
+/* ---- the backend's side ---- */
+
+void PORT_HOST_CALL port_gamepad_connect(int port)
+{
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return;
+	pthread_mutex_lock(&port_input_lock);
+	if (!port_gamepads[port].connected)
+	{
+		memset(&port_gamepads[port], 0, sizeof(port_gamepads[port]));
+		port_gamepads[port].connected = 1;
+		port_gamepad_insertions |= 1u << port;
+	}
+	pthread_mutex_unlock(&port_input_lock);
+}
+
+void PORT_HOST_CALL port_gamepad_disconnect(int port)
+{
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return;
+	pthread_mutex_lock(&port_input_lock);
+	if (port_gamepads[port].connected)
+	{
+		port_gamepads[port].connected = 0;
+		port_gamepad_removals |= 1u << port;
+		port_gamepad_insertions &= ~(1u << port);
+	}
+	port_gamepad_port_before_read[port] = NULL;
+	pthread_mutex_unlock(&port_input_lock);
+}
+
+int PORT_HOST_CALL port_gamepad_claim(void)
+{
+	int port, result = -1;
+	/* the scripted gamepads' ports stay theirs (host_input.h): the first,
+	   and each pad the script's file names */
+	unsigned script_ports = port_gamepad_script_ports();
+	pthread_mutex_lock(&port_input_lock);
+	for (port = 0; port < PORT_GAMEPAD_PORTS; port++)
+	{
+		if (!port_gamepads[port].connected && !(script_ports & (1u << port)))
+		{
+			memset(&port_gamepads[port], 0, sizeof(port_gamepads[port]));
+			port_gamepads[port].connected = 1;
+			port_gamepad_insertions |= 1u << port;
+			result = port;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&port_input_lock);
+	return result;
+}
+
+void PORT_HOST_CALL port_gamepad_set_state(int port, WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
+{
+	struct port_input_gamepad *pad;
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return;
+	pthread_mutex_lock(&port_input_lock);
+	pad = &port_gamepads[port].state.Gamepad;
+	pad->wButtons = buttons;
+	memcpy(pad->bAnalogButtons, analog, sizeof(pad->bAnalogButtons));
+	pad->sThumbLX = left_x;
+	pad->sThumbLY = left_y;
+	pad->sThumbRX = right_x;
+	pad->sThumbRY = right_y;
+	/* the first word counts the changes (the port's choice; the game does
+	   not read it) */
+	port_gamepads[port].state.port_unknown00++;
+	port_gamepad_changes[port]++;
+	pthread_mutex_unlock(&port_input_lock);
+}
+
+int port_gamepad_connected(int port)
+{
+	int connected;
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return 0;
+	pthread_mutex_lock(&port_input_lock);
+	connected = port_gamepads[port].connected;
+	pthread_mutex_unlock(&port_input_lock);
+	return connected;
+}
+
+int port_gamepad_state_read(int port)
+{
+	int read;
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return 0;
+	pthread_mutex_lock(&port_input_lock);
+	read = port_gamepad_read_change[port] == port_gamepad_changes[port];
+	pthread_mutex_unlock(&port_input_lock);
+	return read;
+}
+
+void PORT_HOST_CALL port_gamepad_rumble(int port, WORD *left, WORD *right)
+{
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return;
+	pthread_mutex_lock(&port_input_lock);
+	*left = port_gamepads[port].rumble_left;
+	*right = port_gamepads[port].rumble_right;
+	pthread_mutex_unlock(&port_input_lock);
+}
+
+void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
+	void (PORT_HOST_CALL *send_rumble)(void))
+{
+	port_gamepad_before_read = before_read;
+	port_gamepad_send_rumble = send_rumble;
+}
+
+void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port))
+{
+	if (port < 0 || port >= PORT_GAMEPAD_PORTS)
+		return;
+	pthread_mutex_lock(&port_input_lock);
+	port_gamepad_port_before_read[port] = before_read;
+	pthread_mutex_unlock(&port_input_lock);
+}
+
+void PORT_HOST_CALL port_gamepad_stop_rumble(void)
+{
+	int port;
+	pthread_mutex_lock(&port_input_lock);
+	for (port = 0; port < PORT_GAMEPAD_PORTS; port++)
+	{
+		port_gamepads[port].rumble_left = 0;
+		port_gamepads[port].rumble_right = 0;
+	}
+	pthread_mutex_unlock(&port_input_lock);
+	/* outside the lock: the backend reads the speeds back through
+	   port_gamepad_rumble */
+	if (port_gamepad_send_rumble)
+		port_gamepad_send_rumble();
+}
+
+/* the way out: every motor stopped when the program ends through exit (a
+   host may leave a gamepad's motors running after the program that
+   started them has ended, where the console stops them with its power).
+   Registered by the first XInitDevices, so it runs before every exit-time
+   function registered earlier: the port's end of a run (port/link/
+   start.cpp's on_exit, registered before the game's main function runs)
+   ends the process at once, and would otherwise come first.
+
+   From here on the motors stay stopped (port_input_ending): the thread
+   that runs the exit-time functions need not be the game's. After Ctrl+C
+   on Windows it is one the start-up made, and the game's own thread goes
+   on with its frames until the process ends; a speed it asked for after
+   this stop would be sent by the backend and left running. */
+static int port_input_ending;
+
+static void port_input_at_exit(void)
+{
+	pthread_mutex_lock(&port_input_lock);
+	port_input_ending = 1;
+	pthread_mutex_unlock(&port_input_lock);
+	port_gamepad_stop_rumble();
+}
+
+static pthread_once_t port_input_exit_once = PTHREAD_ONCE_INIT;
+
+static void port_input_register_exit(void)
+{
+	atexit(port_input_at_exit);
+}
+
+/* ---- the game's side ---- */
+
+/* the game asks for four gamepads and voice devices at startup
+   (function_1248b0); the slots are fixed, so nothing is set aside. The
+   event-device backend starts here, so gamepads already plugged in show as
+   insertions at the game's first XGetDeviceChanges after it finds them;
+   with HALO2_PORT_GAMEPAD_SCRIPT set, the scripted gamepad starts instead
+   (gamepad_script.c), in the first port. A Windows build has no event
+   devices: its backend asks the system's gamepad library
+   (gamepad_windows.c), and the script takes its place the same way. The
+   first call also registers the stop of every motor at exit (above). */
+PORT_EXPORT(XInitDevices, "_XInitDevices@8");
+void WINAPI port_XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types)
+{
+	(void)count;
+	(void)types;
+	pthread_once(&port_input_exit_once, port_input_register_exit);
+	if (port_gamepad_script_start())
+		return;
+#ifdef _WIN32
+	port_windows_gamepads_start();
+#else
+	port_evdev_start();
+#endif
+}
+
+PORT_EXPORT(XGetDeviceChanges, "_XGetDeviceChanges@12");
+BOOL WINAPI port_XGetDeviceChanges(struct port_xdevice_type *type, DWORD *insertions, DWORD *removals)
+{
+	BOOL changed = FALSE;
+	*insertions = 0;
+	*removals = 0;
+	if (type != &port_xdevice_gamepad)
+		return FALSE;
+	pthread_mutex_lock(&port_input_lock);
+	*insertions = port_gamepad_insertions;
+	*removals = port_gamepad_removals;
+	port_gamepad_insertions = 0;
+	port_gamepad_removals = 0;
+	changed = *insertions != 0 || *removals != 0;
+	pthread_mutex_unlock(&port_input_lock);
+	return changed;
+}
+
+/* a device handle's object is its port plus one */
+static int port_device_port(HANDLE device)
+{
+	void *object = port_handle_object(device, PORT_HANDLE_DEVICE);
+	return object ? (int)(uintptr_t)object - 1 : -1;
+}
+
+PORT_EXPORT(XInputOpen, "_XInputOpen@16");
+HANDLE WINAPI port_XInputOpen(struct port_xdevice_type *type, DWORD port, DWORD slot, void *parameters)
+{
+	int connected;
+	(void)slot;
+	(void)parameters;
+	if (type != &port_xdevice_gamepad || port >= PORT_GAMEPAD_PORTS)
+	{
+		port_set_error(PORT_ERROR_INVALID_PARAMETER);
+		return NULL;
+	}
+	pthread_mutex_lock(&port_input_lock);
+	connected = port_gamepads[port].connected;
+	pthread_mutex_unlock(&port_input_lock);
+	if (!connected)
+	{
+		port_set_error(PORT_ERROR_HOST(19)); /* ENODEV */
+		return NULL;
+	}
+	return port_handle_new(PORT_HANDLE_DEVICE, (void *)(uintptr_t)(port + 1), NULL);
+}
+
+PORT_EXPORT(XInputClose, "_XInputClose@4");
+void WINAPI port_XInputClose(HANDLE device)
+{
+	port_handle_close_kind(device, PORT_HANDLE_DEVICE);
+}
+
+PORT_EXPORT(XInputGetCapabilities, "_XInputGetCapabilities@8");
+DWORD WINAPI port_XInputGetCapabilities(HANDLE device, XINPUT_CAPABILITIES *capabilities)
+{
+	int port = port_device_port(device);
+	int connected;
+	if (port < 0)
+		return PORT_ERROR_INVALID_HANDLE;
+	pthread_mutex_lock(&port_input_lock);
+	connected = port_gamepads[port].connected;
+	pthread_mutex_unlock(&port_input_lock);
+	if (!connected)
+		return PORT_ERROR_HOST(19);
+	capabilities->SubType = XINPUT_DEVSUBTYPE_GC_GAMEPAD;
+	return ERROR_SUCCESS;
+}
+
+PORT_EXPORT(XInputGetState, "_XInputGetState@8");
+DWORD WINAPI port_XInputGetState(HANDLE device, XINPUT_STATE *state)
+{
+	int port = port_device_port(device);
+	DWORD result = (DWORD)E_FAIL;
+	void (PORT_HOST_CALL *port_call)(int port);
+	if (port < 0)
+		return result;
+	/* the port's own call first (port_gamepad_port_calls), then the
+	   backend's: each brings the port up to date (the backend may also find
+	   the gamepad gone and take it out). Both are made outside the lock,
+	   since they set the state through it */
+	pthread_mutex_lock(&port_input_lock);
+	port_call = port_gamepad_port_before_read[port];
+	pthread_mutex_unlock(&port_input_lock);
+	if (port_call)
+		port_call(port);
+	if (port_gamepad_before_read)
+		port_gamepad_before_read(port);
+	pthread_mutex_lock(&port_input_lock);
+	if (port_gamepads[port].connected)
+	{
+		*state = port_gamepads[port].state;
+		port_gamepad_read_change[port] = port_gamepad_changes[port];
+		result = ERROR_SUCCESS;
+	}
+	pthread_mutex_unlock(&port_input_lock);
+	return result;
+}
+
+PORT_EXPORT(XInputSetState, "_XInputSetState@8");
+void WINAPI port_XInputSetState(HANDLE device, XINPUT_FEEDBACK *feedback)
+{
+	int port = port_device_port(device);
+	if (port < 0)
+		return;
+	pthread_mutex_lock(&port_input_lock);
+	/* once the program is on its way out the motors stay stopped (see
+	   port_input_at_exit); the game is still told the speeds were taken */
+	if (!port_input_ending)
+	{
+		port_gamepads[port].rumble_left = feedback->Rumble.wLeftMotorSpeed;
+		port_gamepads[port].rumble_right = feedback->Rumble.wRightMotorSpeed;
+	}
+	pthread_mutex_unlock(&port_input_lock);
+	feedback->Header.dwStatus = ERROR_SUCCESS;
+}

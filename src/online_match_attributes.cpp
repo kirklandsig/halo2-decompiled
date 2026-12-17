@@ -10,6 +10,18 @@
 #include <xonline.h>
 #include <string.h>
 
+/* the attributes of a search result: seven integers */
+const XONLINE_ATTRIBUTE_SPEC g_44050c[7] =
+{
+	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
+	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
+	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
+	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
+	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
+	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
+	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
+};
+
 /* the seven integer properties of a search result, as longs */
 struct s_long7
 {

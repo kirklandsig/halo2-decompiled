@@ -298,21 +298,12 @@ void __stdcall function_1fbe00(long clump_index, long source_index, long object_
 	}
 }
 
-// BLOCKED-BY the full check (#578, batch r294): enabling 0x1fbac0 loses 25 matched functions under
-// whole-program optimisation (0x1acfd0..0x1b6930, 0x1bf4e0, 0x1c9500, 0x1fb7e0, 0x20ba60, 0x25ac00..0x25d420,
-// 0x266540); it does not byte-match yet. fecheck: behaves like retail on its in-game snapshots with every
-// argument on the stack (retail's callers push all five; ret 0x14). Enabling it also needs the signature
-// retail reads: (long actor_index, long unit_index, short mode, bool filter, event), in the declarations in
-// unknown_1c95d0.cpp, 1ca130, 1ca690, 1fb7e0 and 20d570. The lane_b stub stays.
-#if GAME_BUILD // r182, with the stub's signature kept: costs matched 0x1c9500, 0x1ca130, 0x1fb7e0 and 0x20ba60 (fast check; 842 bytes, score 263)
-// r184 (fast check): the cost is a call cycle this body closes, 0x1fb7e0 -> 0x1fbac0 -> 0x1fbff0 -> 0x1fc160 -> 0x25d020 ->
-// 0x25b620 -> 0x1fb7e0. The link's walk enters it at 0x1fb7e0, so 0x1fb7e0 takes /Gr's default convention (ecx, edx, ret 0xc;
-// retail: eax, ecx, edx, ret 8) and its callers follow (0xe3380, 0x1acfd0, 0x1b6930, 0x1bf4e0, 0x25ac00, 0x266540, 0x25c050,
-// whose change costs 0x1c9500; 0x20ba60 also differs). Without the 0x1fbff0 and 0x1fbe00 calls (a probe only) all of them
-// match. Retail must have entered the cycle downstream of 0x1fb7e0: the fix is walk order outside this body. Separately,
-// 0x1ca130 (4: one event-block store scheduled later) stays with the cycle broken; not found. Tried without change: the
-// filter test at its uses (kept below, 831 bytes, 242), a plain bool read for the mode, an opaque call (probe), no
-// 0x1df560 call, no 0x295320 call (probes).
+// 0x1fbac0 (below) is live in every build with the signature retail reads, (long actor_index, long unit_index, short mode,
+// bool filter, event), in all declarations (unknown_1c95d0.cpp, 1ca130, 1ca690, 1fb7e0, 20d570); its callers no longer cast.
+// The body closes the call cycle 0x1fb7e0 -> 0x1fbac0 -> 0x1fbff0 -> 0x1fc160 -> 0x25d020 -> 0x25b620 -> 0x1fb7e0; the link's
+// walk entered it at 0x1fb7e0, which then took /Gr's default convention and cost its callers (#578, r182/r184). It is now
+// listed first in tools/build.py's ENTRY_FIRST, so the walk enters the cycle here. MATCH: plain forms of mode 1's second
+// read of the actor's clump (separate ifs, a local, a bool, a ternary, a switch, casts, helpers) all keep the tested value.
 #include "player_queries.h"
 #include "object_queries.h"
 #include <math.h>
@@ -356,17 +347,14 @@ static inline s_502420_element *clump_walk_step(s_clump_walk *iterator)
    every clump within reach (30 units, 40 for events other than type 0, plus
    6), skipping clumps of other teams below mode 3. With filter set, only
    actors that can perceive the event from where they are hear it. */
-// @retail 0x1fbac0 disabled
-void __stdcall function_1fbac0(long actor_index, long unit_index, bool mode_argument, long filter_argument,
+// @retail 0x1fbac0
+void __stdcall function_1fbac0(long actor_index, long unit_index, short mode, bool filter,
 	s_1fbac0_event *event)
 {
-	/* the callers' shared declaration types the mode bool, and the callers that pass mode 2 or 3 cast the call;
-	   the argument's stack slot holds the whole mode (retail reads it as a short) */
-	short mode = *(byte const *)&mode_argument;
 	s_object_header_view *headers = (s_object_header_view *)g_4e0300->data;
 	s_slot_object_view *unit = (s_slot_object_view *)headers[unit_index & 0xffff].object;
-	s_actor_view *actor = NULL;
 	short team = NONE;
+	s_actor_view *actor = NULL;
 	point3f position;
 
 	function_b9dd0(unit_index, &position);
@@ -393,10 +381,10 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, bool mode_argu
 	}
 
 	dword const *clusters = NULL;
-	if (filter_argument != 0 && location->cluster_index != NONE)
+	if (filter && location->cluster_index != NONE)
 		clusters = function_1fb940(location->cluster_index);
 
-	real radius = event->unknown00 != 0 ? 40.0f : 30.0f;
+	real radius = event->unknown00 == 0 ? 30.0f : 40.0f;
 
 	if (mode == 0)
 	{
@@ -404,15 +392,18 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, bool mode_argu
 		for (long i = 0; i < 10; i++)
 		{
 			s_slot_target_entry *entry = &joint->entries[i];
-			if (entry->actor_index != NONE && entry->type == 0 &&
-				(filter_argument == 0 || function_1fba10(entry->actor_index, actor_index, location, event, clusters, &position)))
-				function_1fbff0(entry->actor_index, actor_index, unit_index, NONE, event);
+			long member_index = entry->actor_index;
+			if (member_index != NONE && entry->type == 0 &&
+				(!filter || function_1fba10(member_index, actor_index, location, event, clusters, &position)))
+				function_1fbff0(member_index, actor_index, unit_index, NONE, event);
 		}
 	}
 	else if (mode == 1)
 	{
+		/* retail reads the actor's clump again for the call (volatile read); with the test's value
+		   kept instead, the actor pointer loses its register to the headers */
 		if (actor && actor->unknown07c != NONE)
-			function_1fbe00(actor->unknown07c, actor_index, unit_index, filter_argument != 0, clusters, event);
+			function_1fbe00(*(long volatile *)&actor->unknown07c, actor_index, unit_index, filter, clusters, event);
 	}
 	else if (mode >= 2)
 	{
@@ -422,8 +413,8 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, bool mode_argu
 		clump_walk_begin(&iterator);
 		while ((clump = clump_walk_step(&iterator)) != NULL)
 		{
-			short clump_team = *(short *)((byte *)clump + 0x12);
-			if (actor_index != NONE && mode < 3 && team != clump_team && function_1df560(team, clump_team))
+			if (actor_index != NONE && mode < 3 && team != *(short *)((byte *)clump + 0x12) &&
+				function_1df560(team, *(short *)((byte *)clump + 0x12)))
 				continue;
 
 			point3f const *center = (point3f const *)((byte *)clump + 4);
@@ -431,7 +422,7 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, bool mode_argu
 			real dy = position.y - center->y;
 			real dz = position.z - center->z;
 			if (sqrt(dx * dx + dy * dy + dz * dz) < radius + 6.0)
-				function_1fbe00(iterator.clump_index, actor_index, unit_index, filter_argument != 0, clusters, event);
+				function_1fbe00(iterator.clump_index, actor_index, unit_index, filter, clusters, event);
 		}
 	}
 
@@ -440,4 +431,3 @@ void __stdcall function_1fbac0(long actor_index, long unit_index, bool mode_argu
 	else if (event->unknown00 == 1 && ((1 << unit->type) & 3) && unit->player_index != NONE)
 		g_4f55d0->unknown36c = g_510c54->game_time;
 }
-#endif

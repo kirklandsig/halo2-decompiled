@@ -72,6 +72,6 @@ struct s_unit_request
 
 bool function_e6900(long unit_index, s_unit_request *request);
 /* a request with no arguments */
-bool function_e68c0(long type, long unit_index);
+bool function_e68c0(long unit_index, long type);
 
 #endif

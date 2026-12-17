@@ -1,5 +1,6 @@
 // @flags /O2 /Op /arch:SSE /Gr
 #include "render_source_storage.h"
+#include "render_state_cache.h"
 /* UNKNOWN_0494B0.CPP: rasterizer render state helpers */
 
 #include "unknown_11c920.h"
@@ -18,14 +19,18 @@ extern dword g_4b81fc[];
 #define g_4b8464 (g_4b81fc[D3DRS_MULTISAMPLEMODE])
 #define g_4b846c (g_4b81fc[D3DRS_SHADOWFUNC])
 
+#if !GAME_BUILD
 dword g_4b8344;
 dword g_4b8340;
 dword g_4b8450;
 dword g_4b8448;
 dword g_4b8308;
+#endif
 dword g_5093b4;
 byte g_47fe84 = 1;
+#if !GAME_BUILD
 dword g_4b8348;
+#endif
 long g_4c1a14;
 byte g_509416;
 /* the cache-flush request flag: byte +0x27038 of the arena g_487b10 (src/unknown_023540.cpp), inside the 0x20 bytes
@@ -52,7 +57,9 @@ void function_35aa0(void)
     D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 1);
 }
 
+#if !GAME_BUILD
 dword g_4b82e8, g_4b82f4, g_4b82f8, g_4b8324;
+#endif
 dword const g_4506b8[12] = {32774,32774,32774,32774,32779,32775,32776,32774,32774,32774,0xffffffff,0xffffffff};
 dword const g_4506e8[12] = {771,0,768,1,1,1,1,771,32770,32769,0xffffffff,0xffffffff};
 dword const g_450718[12] = {770,774,774,1,1,1,1,1,32769,32770,0xffffffff,0xffffffff};
@@ -86,8 +93,10 @@ void function_48010(real const *color)
 #pragma auto_inline(on)
 
 
+#if !GAME_BUILD
 dword g_4b8334;
 dword g_4b8330;
+#endif
 
 
 real g_4c9798[36];

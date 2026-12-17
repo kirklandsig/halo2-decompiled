@@ -8,10 +8,16 @@
 #include "unknown_0259d0.h"
 #include "normalize3d.h"
 #include "vector_products.h"
+#include "axis_rotation.h"
 #include "data_array.h"
 #include <math.h>
 #include "object_list.h"
+#include "object_tag_definitions.h"
 #include "unknown_1efac0.h"
+#include "point2f_normalize.h"
+#include "vector2f_products.h"
+real magnitude3d(vector3f const *v);
+long function_146650(void);
 
 struct s_table;
 struct s_iterator
@@ -466,426 +472,50 @@ PRIVATE __forceinline byte function_1f1462(dword arg_0)
 
 PRIVATE inline real shape_dot(vector3f const &a, vector3f const &b);
 
-// score 232 (was 235; w4d: rotation dot through dot3f, rows stored i, j, k; earlier 163; 163 at r76; 162 with the one-use settings copy dropped, not kept): 1242 bytes (retail 1229), frame 0x28 and the EDI/EBX convention agree; left are up's registers (XMM4-6, retail XMM5-7) from the state dot on and the rotation's schedule.
-// MiniMax H (11-11): no new form, no lower score (163); the state dot still takes its registers from XMM4-6 where retail uses
-// XMM5-7, and the rotation block still schedules its products differently.
-// Earlier 163 (was 163; 162 with the one-use settings copy dropped, not kept): 1229 bytes, frame 0x28 and the EDI/EBX convention agree; left are up's registers (XMM4-6, retail XMM5-7) from the state dot on and the rotation's schedule.
-// MiniMax R (11-06): no new form, no lower score (163); a compile-only probe of the same three-term float sum
-// gives retail's (k + j) + i order when the three products have fresh component nodes, so the
-// state dot's shared ground-normal loads cannot reach that order from the forms the note below records.
-// MiniMax R (11-06): the state dot written i, j, k reaches 162 (the products pair old_up->x with up->x as retail's
-// do); the parenthesized (k + j) + i form of the same dot 176, the parenthesized rotation dot 235, the parenthesized
-// final test dot 235; the one point is below this round's eight-point bar, so the original body was restored.
-// Round 219 (lane 3, fast, 0x1e5af0 listed; the arm-order and staged-cross levers that took 0x1f2a80 to 43): `if (!(dot > 0.0f)) axis = *old_up;
-// else rotate = false;` 163; the same as `dot <= 0.0f` 164; fallback stores forward first 186 (1230); up result stored first 196; inactive
-// arm's up store first 183 (1230); all five crosses through cross3f_staged or cross3f, the first only, the two rotation crosses only, the
-// four final ones only 163 each; the outer test inverted with the inactive arm first 302 (0x1e5af0 36).
-// Lane 9 r89: named old-up pointer with the parameters as retail's call sets them (forward at entry, up pushed, ground last) and state last 163 with 0x1e5af0 still matched;
-// that pointer with state first in six orders 196 (0x1e5af0 20-22), other orders 163 (g,f,s,u; g,f,u,s; f,s,g,u; f,g,s,u; f,g,u,s) with 0x1e5af0 2 for u,g,f,s; u,f,s,g; u,f,g,s; f,s,u,g; f,u,s,g; f,u,g,s.
-// On it: state dot written i + j + k 162 (retail's instruction order; one point, not kept), other term orders 163-165, through dot3f 253 (1242); rotation rows and dot orders, 18 forms, 228-248 [73-103];
-// rotation cross components and rows, 36 orders, 162-250 [76-]; identity locals 1-7 163/302/173/162/162/162/162; no angle local 175; settings alias removed 162, old-forward alias removed 163, both 162;
-// old-forward pointer beside old-up 310, in the other arm 217 (0x1e5af0 20); named axis length 176.
-// Earlier: retail keeps the state in EDI and the two result pointers in EBP and EBX and never saves EBX, ours keeps the state in EBX and the results in EDI and EBP, so the prologue and every stack-relative access differ; a named pointer to the state+0x100 vector reproduces the length (1229) and the retail addressing but moves the state to EBX (196) and was dropped.
-// frame 0x28 and state/output registers agree; the initial state-dot
-// displacement bytes (retail reads the old up through the ESI address it keeps, ours folds
-// [EDI+0x108]/[EDI+0x104]: the six extra bytes) and the rotation SSE schedule remain.
-// Tried: the state dot through dot3f 262 / through a branch-local pointer 206 (both break caller
-// 0x1e5af0); the rotation dot through shape_dot 182 (same code), through dot3f 248; the plain mode
-// bit test for the one-caller bit helper 299 (breaks 0x1e5af0); the file's contact_cross for the
-// duplicate cross helper 182 (same code; kept, the duplicate removed); repeated up-field reads 182;
-// native old-up 325; function-scope workspaces 195; vector names 195; shared dot helper 248; plain
-// parameters 182; branch-local up pointer 195; cross before trig 247; late limited snapshot 190;
-// cosine first 183; shared cosine scale 241; native settings mask 303; initial-phase up pointer 309;
-// between-trig snapshot 190; early alignment 192; rotation-only snapshot crosses 182; native j/k
-// rotation loop 240; frame pointer 312; depth zero 654; global optimization off 623; trig scalar
-// names 182; shared final normalization length 180 (two-point gain rejected); scaled cross 264;
-// scaled limited input 241; scaled axis projection 267; full component rotation 239; accumulated
-// alignment 245; normalization decision 183; scaled-cross scalars 186; projected-plus-cosine sums
-// 186; ground memcpy 182; limited memcpy 182; separate real components 182; cosine complement 180;
-// separate cross workspaces 182; cosine/complement before sine 181; explicit alignment with
-// complement 182; initial j/k/i products 179/180/179; first-plane subtotal 180; rotation k/j/i
-// products 242/183/237; turn alignment 180; paired jk/ki/ji/all initial products 186/186/187/186;
-// word/long rotation decision 182/182; shared entry cross 182; all shared crosses 182; vector home
-// names on recovered state base 182; rotation publication ijk/ikj/jik/jki/kji 242/241/244/247/244;
-// cross between trig 247; accepted-up library copy 182; deferred k/i results 247; native
-// state/workspace/both array views 182/182/182; native dot/up/orientation/full input fields
-// 182/182/182/182; test-produced rotation 183; inactive/active/both forward output library copies
-// 182/182/182; initial/all snapshot-safe crosses 182/182; ordinary cross inlining 182; both one-use
-// aliases removed 180; fallback axis/default library copies 182/182; initial snapshot with aliases
-// removed 182; all snapshots with fallback copies 182; settings-only/forward-only alias removal
-// 291/291; up-field reference on combined alias removal 195; complementary skip decision
-// bool/byte/short/long 182 each, each with consistent old-up field pointer 309 (losing the caller
-// match); shared initial/rotation alignment workspace 288, with cosine complement, both one-use
-// input aliases removed, or both 183/183/180; common normalization result alone, with complement,
-// with alias removal, or all 183/180/180/288; consistent repeated original-up field
-// pointer/reference before or after settings 309/309 each; active-entry or after ground-up
-// initialization 196/196 each at retail length (the pointer takes a fourth register: state moves
-// to EBX); existing flag predicate forced bool shift/mask, ordinary byte, ordinary bool
-// shift/mask, forced word/long/signed byte 182/182/182/182/182/182/299/182; whole-dot
-// multiplication operands commuted at initial, rotation and limit sites independently, in pairs,
-// all three, then with every rotation product 182/183/182/183/182/183/183/183; the state dot
-// through the file's shape_dot (state vector first or up first) 262/262 (1244 bytes: ESI loads as
-// retail, but j*j comes before k*k and the forward result leaves EBX); the rotation dot as
-// i + j + k with limited first 259 (1249 bytes), with axis first 261 (limited first in each
-// product and k + j + i as retail, but k is computed before j).
-// frame 0x28 agrees; initial state-dot displacement bytes and rotation registers differ.
-// Round 90: the state dot through dot3f 262 / through a branch-local pointer 206 (both break caller 0x1e5af0);
-// the rotation dot through shape_dot 182 (same code), through dot3f 248; the plain mode bit test for the
-// one-caller bit helper 299 (breaks 0x1e5af0); the file's contact_cross for the duplicate cross helper 182
-// (same code; kept, the duplicate removed).
-// Earlier 182 (was 195): state/forward registers agree; rotation scheduling differs.
-// Repeated up-field reads 182; native old-up 325; function-scope workspaces 195;
-// vector names 195; shared dot helper 248; plain parameters 182; branch-local up pointer 195.
-// Direct state dot loads still cost six bytes; cross before trig 247; late limited snapshot 190;
-// cosine first 183; shared cosine scale 241; native settings mask 303.
-// Initial-phase up pointer 309; between-trig snapshot 190; early alignment 192;
-// rotation-only snapshot crosses 182; native j/k rotation loop 240.
-// Frame pointer 312; depth zero 654; global optimization off 623; trig scalar names 182; shared final normalization length 180 (two-point gain rejected).
-// Earlier 182 (was 182): direct-dot displacement bytes and rotation scalar lifetimes remain;
-// scaled cross 264; scaled limited input 241; scaled axis projection 267;
-// full component rotation 239; accumulated alignment 245; normalization decision 183;
-// scaled-cross scalars 186; projected-plus-cosine sums 186.
-// Frame 0x28 and state/output registers agree; six direct-dot displacement
-// bytes and rotation scheduling remain. Ground memcpy 182; limited memcpy 182; separate real
-// components 182; cosine complement 180 (two-point gain dropped); separate cross workspaces 182;
-// cosine/complement before sine 181; explicit alignment with complement 182 (fast).
-// direct state dot loads and rotation carriers remain;
-// initial j/k/i products 179/180/179; first-plane subtotal 180; rotation
-// k/j/i products 242/183/237; turn alignment 180; paired jk/ki/ji/all
-// initial products 186/186/187/186. Three-point best rejected.
-// Frame 0x28 and state/output registers agree; direct dot displacement bytes
-// and rotation scheduling differ. Word rotation decision 182; long rotation decision 182; shared
-// entry cross 182; all shared crosses 182; vector home names on recovered state base 182.
-// Frame 0x28 and state/output homes agree; state-dot displacement and rotation schedule remain.
-// Rotation publication ijk/ikj/jik/jki/kji 242/241/244/247/244; cross between trig 247;
-// accepted-up library copy 182; deferred k/i results 247; native state/workspace/both
-// array views 182/182/182. Original scalar expressions, shared helpers and outputs restored.
-// Native dot/up/orientation/full input fields 182/182/182/182; test-produced rotation 183;
-// inactive forward/active forward/both active output library copies 182/182/182.
-// Initial/all snapshot-safe crosses 182/182; ordinary cross inlining 182; both one-use aliases removed 180;
-// fallback axis/default library copies 182/182; initial snapshot with aliases removed 182;
-// all snapshots with fallback copies 182; settings-only/forward-only alias removal 291/291;
-// up-field reference on combined alias removal 195. Two-point gain rejected; original body/helper restored.
-// Round 183 complementary skip decision bool/byte/short/long 182 each; each with consistent
-// old-up field pointer 309 (fast), losing the caller match. All restored; initial dot
-// displacement bytes and rotation schedule remain with EDI state/EBX forward preserved.
-// Round 245 (fast): Shared initial/rotation alignment workspace 288; with cosine complement,
-// both one-use input aliases removed, or both 183/183/180; common normalization result alone,
-// with complement, with alias removal, or all 183/180/180/288. Two-point best rejected;
-// matched caller preserved. Direct-dot displacement bytes and rotation SIMD lifetimes remain.
-// Round 204: Consistent repeated original-up field pointer/reference before settings
-// or after settings 309/309 each; active-entry or after ground-up initialization 196/196 each
-// at retail length. Original field reads restored; direct-dot displacement and SIMD schedule remain.
-// Round 155: Existing flag predicate: forced bool shift/mask, ordinary byte, ordinary bool
-// shift/mask, forced word/long/signed byte: 182/182/182/182/182/182/299/182. Original byte predicate and complete vector body restored.
-// Round 257: Complete rotation/limit/both projection products and each with complete initial
-// products 186 each; all three with their native first subtotal 239; all three native subtotals
-// alone 245. Original expressions restored; matched caller preserved in every preview.
-// Round 158: Whole-dot multiplication operands commuted at initial, rotation and limit sites independently,
-// in pairs, all three, then with every rotation product. Scores [182, 183, 182, 183, 182, 183, 183, 183].
-// Original executable body restored.
-// Round 178: complete accepted-up conditional 287; immutable ground-normal input
-// 311; active-entry forward workspace 182; conditional plus ground input 334;
-// conditional plus forward 287; ground input plus forward 311; all three 334;
-// all with forward declared first 334. Input-split forms lose the matched caller;
-// original body and its 182 score retained.
-// Round 170: complete three-row axial/retained/swept product groups in three schedules
-// 180/180/180; row schedule 181; coordinate schedule 180; complete initial products 180;
-// cosine complement 183; both 182. Two-point gains rejected; original full body restored.
-// Round 188: Branch-owned original-up/input-setter/output-setter subsets 1-7 score 296/297/306/362/384/352/365; all with named cosine complement 362. Every form loses the matched caller in the reduced image and is rejected; original whole body restored.
-// Round 229: completed normalized/fallback axis handed to native mutable/const rotation input,
-// geometry-join/rotation-owned lifetime and original/staged initial cross: 355/355/279/279/355/355/279/279.
-// Original axis ownership, helpers and full body restored.
-// Round 174: the rotation through existing helpers with the same formula: rotate_direction (forced
-// inline, sine/cosine arguments) 308 (1277 bytes: it re-reads the vector after each store),
-// rotate_vector_170d70 441, weapon_emission_rotate with the angle 495 (both out of line); `axis`
-// declared before `up` 182, `rotate` declared first 182 (same code). 0x1e5af0 matched in each.
-// Round 48 (lane 9): contact_cross as a function-like macro 342; the state dot through dot3f, either argument
-// order, 262/262 (ESI loads and up in XMM5/6/7 as retail, but state moves from EDI to EBX and caller 0x1e5af0
-// drops to 20); the state dot accumulated j, k, i 185; as k + (j + i) 184.
-// Round 462: One complete original-up value for all active consumers, native/library copies
-// after/before ground normal, original/removed one-use aliases: 314/314/325/325/314/314/325/325.
-// Frames 0x38 or 0x34 versus 0x28; original observations, aliases, helper graph and full body
-// restored.
-// Round 481: Complete fallback plane/forward candidate with publication after normalization,
-// eight independent fallback/forward-phase/active-entry declaration pairs 247 each (1243 bytes).
-// Original in-place fallback and full body restored.
-// Round 191 (lane 3, fast): `vector3f up;` then `up = ground->normal;` 182 (same code); up copied
-// component by component 293 (breaks 0x1e5af0); the old-forward pointer declared before `up` 297 (1229
-// bytes: the first cross then reads the old up through ESI with up as the destination, the state dot
-// keeps [edi+0x104/0x108]), declared after `up` 297 (1229), declared at function scope 288 (breaks
-// 0x1e5af0). Retail keeps up in XMM5-7 through the state dot and the forward cross and multiplies the
-// forward from memory into its own registers; ours keeps up in XMM4-6 as the destinations.
-// Round 232: Angle initialized before limited copy, declared before up/beside axis/
-// at entry 190/182/182/182; those four with named cosine complement 188/180/180/180.
-// Two-count best rejected; original angle lifetime, expressions and complete body restored.
-// Round 235: shared initial dot with settings/forward/both receiver removal, then
-// each cosine-complement interaction and two dot declaration-scope combinations:
-// 262/262/266/262/262/262/266/262. All lose the caller match; original dot,
-// receivers, scalar graph, helper declaration state and complete body restored.
-// Round 481: Complete fallback plane/forward candidate with publication after normalization,
-// eight independent fallback/forward-phase/active-entry declaration pairs 247 each (1243 bytes).
-// Original in-place fallback and full body restored.
-// M3 lane 8 r135 (fast; aligned in brackets, base 182 [214]): diagnostic tuple phases 183/186/186 [200/207/207]; rotation rows
-// and cross components written out, 108 orders compile-only, best real rows j,k,i with cross j,i,k 242 [184], cross k,i,j 260
-// [192]. The first cross's `state + 0x100` temp is retail's ESI; retail keeps it across the first call for the state dot,
-// but every form that does (dot3f in both argument orders 262 [196], a named pointer at each use 265 [203], each with the
-// phases 264-268 [188-203]) colours the state EBX and the forward result EDI (retail EDI/EBX) and drops 0x1e5af0 to 20. On
-// dot3f: settings or old-forward alias removed, result stores swapped in either arm, all 16 subsets 260-267, caller still 20.
-// Lane 9 r98 (fast, 0x1e5af0 matched in each): the state dot with `up` first in each product 163 (same code); the rotation dot
-// with axis first in each product 164; the rotation test dot through dot3f(&cross, &axis) 163; the rotation rows written cosine
-// term first (`limited.k * cosine + axis.k * dot - ...`) 163; the final crosses' workspace renamed `side` 163. Body restored.
-// Lane 1 r83 (fast, 0x1e5af0 matched in each; al = aligned lines left / the same with registers masked, control 163, al 134/55): sinf and
-// cosf for the rotation, either or both 176 (1233 bytes, al 131/49); the three dots parenthesized (k + j) + i, state/rotation/final-test
-// subsets 1-7 176/236/236/176/176/236/236 (al 131-133/48-50; the state dot's loads still start at j; the three single ones re-measure
-// the 11-06 forms at 176/235/235, the pairs and the triple are new). Retail's forward cross and its
-// fallback cross both multiply in the helper's written order (first argument's component first: memory times up's register in the first,
-// up's register times memory in the second); ours has the second argument's component first in both. contact_cross with its parameters
-// as (out, a, b), (b, a, out), (out, b, a), (a, out, b), (b, out, a) 163 each (identical code, diagnostic through a macro); every
-// product commuted in the helper 163 (identical code, 0x1f2a80 43); the helper staged through three locals 163 (0x1f2a80 47, 0x1f0870
-// 562, 0x1f2250 418); the helper reading through two references 174 (1231, al 133/52). Body unchanged.
-// Round 226 (lane 3, fast, 0x1e5af0 matched in each): `up` renamed ground_up, new_up or normal, `limited` renamed rotated, `axis`
-// renamed rotation_axis: 163 each, identical code (names do not move up from XMM4-6 to retail's XMM5-7).
-// Lane 10 r91 (fast, plain for the kept form; masked = aligned lines with registers masked, control 163 [85]): the one-use
-// `settings` copy of the state's settings pointer dropped (read in the bit test) 162 [82], plain-confirmed, 0x1e5af0 matched; not kept (1 point, under the keep bar).
-// Before that, on 163: the rotation dot named as `projection` and scaled by `1.0f - cosine` after the angle or after the sine
-// 184/184 (1232 B), after the cosine 163 [82]; on that, the state dot written i + j + k 162 [79] (retail's instruction order; up
-// then sits in XMM6/5/4 for k/j/i where retail has XMM7/6/5, so something else holds XMM7 across that block), with the projection
-// written i + j + k 232, with the rotation's cross reading old_up for the still-equal `limited` 247, with the settings copy dropped
-// 162, the old-forward pointer dropped 173, both 162.
-// R229 (lane 3, fast, 0x1e5af0 matched unless noted): re-measure of lane 9 r89's state dot written
-// `old_up->i * up.i + old_up->j * up.j + old_up->k * up.k` on the current body 162 (that block is then retail's instruction
-// for instruction, loads k, j, i and (k + j) + i; only up's XMM4-6 against XMM5-7 is left there; one point, not kept); on
-// it the rotation dot written i + j + k 248 (1243 bytes: (k + j) + i as retail but limited.i folded from memory; aligned
-// 212 -> 194, register-masked 82 -> 71), the rotation test dot written i + j + k 162 (same code), both dots 248, and
-// (re-measure of round 232's angle before the limited copy, 190 then) `angle` declared before `limited` 172. On the
-// original body: the double fallback writing both outputs and returning 271 (1254 bytes, 0x1e5af0 20); the forward cross
-// computed straight into `forward_result` (no `forward` local) 315 (0x1e5af0 20). Diagnostic, removed: 1-16 unused locals
-// before `old_forward`'s initialisation change the code only at 3 and 11 (174) and never turn the forward cross's folded
-// [edi+0xf4..0xfc] operands into retail's separate loads.
-// Lane 4 r186 (fast, 0x1e5af0 matched in each; control 163 [134/55]): `double angle` 163 (the rotation schedule moves, same count); the
-// rotation dot scaled in a second statement `dot *= 1.0f - cosine` 176 (1233 B); the rotation cross computed before the rotation dot 237
-// (1239 B); the rotation as axis x vector added (`contact_cross(&axis, &limited, &cross)`, `+ cross * sine`) 234 (1233 B); the acceptance
-// test as `contact_cross(&up, &limited, &cross)` with `< 0.0f` 231. Same code: the angle as `5.235987663269043f * rate`; the rotation dot as
-// `(1.0f - cosine) * (...)`.
-// M3 lane 15 r76 (fast, 0x1e5af0 listed; aligned/masked in brackets, control 163 [222/85]): the state dot reading ground->normal
-// directly instead of the up copy 304 (1236 bytes, 0x1e5af0 36); the rotation angle computed at the top of the active arm 314 (1249,
-// 0x1e5af0 36); the rotation written from old_up into an uninitialised `limited` (dot, cross and rows read old_up) 250;
-// `rotate = !(dot > 0.0f); if (rotate) axis = *old_up;` 163 and `bool rotate = true;` before the axis cross 163 (both the same
-// code). Re-measured: `angle` declared before `limited` 173. Also: the inactive arm's forward built in a local and stored once
-// with the up store after it 311 (1242 bytes, 0x1e5af0 43); the state test as `0.0f < dot` 163 (same code).
-// b8G (11-17) walk against retail, fast build on r836: every block agrees with retail (flag test 0x1f146b-0x1f1476,
-// first cross, the == 0 test 0x1f151e, the > 0 state test and axis = old up fallback 0x1f1557-0x1f156f, sin/cos of
-// the unrounded angle 0x1f157b-0x1f15f3, rotation rows, acceptance test 0x1f16f7 with jbe so NaN skips, forward
-// crosses, both == 0 tests, the g_4687b0/g_4687a8 fallbacks, result store order 0x1f18a7-0x1f18bb, flag-clear arm
-// 0x1f18c5-0x1f1925) except the sum order of three dots. Retail sums each (k + j) + i: state dot 0x1f1544/0x1f1550,
-// rotation dot 0x1f15ce/0x1f15d9, acceptance dot 0x1f16ef/0x1f16f3. The old source compiled the state dot (i + k) + j
-// and the other two (i + j) + k, so the last bit could differ and flip the dot > 0 or the acceptance test. Retail's
-// evaluation order, now kept: state dot written i, j, k (retail's tree, 162 alone), rotation and acceptance dots
-// parenthesized (k + j) + i: 235 with all three (1242 B; 0x1e5af0 and 0x30bf0 MATCH), +72 points and 13 bytes, the
-// rotation dot's limited.i folds from memory. With the state fix: rotation only 235, acceptance only 175; axis-first
-// products 236, dot scaled in a second statement 235, (1.0f - cosine) first 235. Left: up in XMM4-6, retail XMM5-7.
-// Round 140 (m3 lane 12, fast, 0x1e5af0 and 0x30bf0 MATCH in each; control 235): in the rotation dot retail copies the
-// `limited` components and multiplies by axis, ours copies axis (the copied operand ranks later). The axis fallback
-// written per component (axis named before limited) 307 (1270 B); `limited` declared, then assigned 235; the rotation's
-// cross declared at the top of its block 235; the outer cross declared ahead of the old-forward pointer 235 (all three the
-// same code); the rotation dot through the file's `shape_dot(limited, axis)` (forward-declared) 239 (1243 B).
-// M3 lane 16 r144 (fast, 0x1e5af0 matched in each): `state` typed as the file's carrier-contact record (0x1e67a0's
-// caller hands the same record to 0x1f0450 under that type and reads +0xf4/+0x100 there; the +0xf4 vector named
-// `forward`) 235 (same code; kept). Unused initialised locals at the top (diagnostic only) 1-7: 236/285 (1229 B: the
-// rotation dot's fold goes, the first cross recolours)/232 (1240 B)/235/235/235/235. The settings alias dropped 235;
-// the old-forward alias dropped 235; both 235; the rotation and acceptance dots unparenthesized i, j, k 248 (1243 B).
-// M3 lane 16 r146 (fast, 0x1e5af0 and 0x30bf0 matched in each): `limited` declared ahead of `axis` and assigned in the
-// rotation block 235; `limited` copied from `state->up` 235; `axis` declared ahead of `up` 235; one cross vector for the
-// rotation block and the outer crosses 235; `limited` ahead of `axis` with the shared cross 235 (all the same code).
-// Diagnostic, unused initialised locals at the top, K = 0-3 and 8-16: 235/236/285 (1229 B)/232 (1240 B), then
-// 235/236/285/232/235/235/235/235/235: the pattern repeats every eight, so no symbol count reaches below 232.
-// M3 lane 1 r140 (fast, 0x1e5af0 and 0x30bf0 matched in each; control 235, aligned 209 lines, 62 with registers and offsets masked).
-// Reading: retail multiplies every cross with the first argument's component as the destination (axis and forward cross: the
-// pointer's component loaded, times up's register; fallback cross: up's register copied, times the old up from memory); ours agrees
-// where the first argument is the pointer and commutes the fallback cross (old up loaded, times up's register). In the second
-// forward cross retail overwrites up's k and j registers for the two products with the first cross's i and copies the cross's j and
-// k for the others, so it needs XMM0-4 as temporaries and up sits in XMM5-7; ours copies the cross's i instead, needs four
-// temporaries and a late XMM7, and up sits in XMM4-6: the first difference follows from that cross. Tried: unused initialised locals
-// 1-3 (diagnostic) 236/285/232 with masked aligned counts 65/74/67 (no phase is nearer); the three dots through dot3f in every
-// combination of argument orders, 26 forms: acceptance alone 235 (same code), rotation alone 236 (1239 B), state alone 247 (1249 B,
-// 0x1e5af0 still matched), the rest 239-252; the four final crosses through cross3f, cross3f_staged or 0x1f087b (second crosses
-// only, fallback crosses only, all four), the fallback cross reading `&state->up`, no old-forward pointer: 235 each (same code).
-// Diagnostics: the fallback without its second cross 226 (1229 B), its second cross on the old up 258, its first cross into
-// `forward` and the second back 265: the fallback cross loads the old up first in all three; up handed to the four final crosses
-// through a pointer local or a reference local 235 (same code).
-// M3 lane 3 r297 (H2M fast with 0x1e5af0, MATCH each run; control 235, aligned [exact, stack masked, registers masked]
-// 209/186/62; body unchanged). Reading: up's XMM5-7 at the join are the three registers the rotation block frees last
-// (retail computes the rows i, j, k and stores k, i, j, so cosine, sine and limited.k die last and up.k, up.j, up.i take
-// their XMM7, XMM6, XMM5); ours computes k, i, j, so cosine is still live when up.k is loaded and up lands in XMM4-6.
-// Retail's two second forward crosses also hold all three results to the end (one store group after the `lea`) and
-// multiply up.k and up.j in place by the first cross's i. Forms: the rotation through include/axis_rotation.h's helper
-// 301 (1275 B); the cross terms named j, k with i at its row and rows i, j, k 237 (1240 B), named k, j 235, all three
-// named 232 (1238 B), the j, k form with the shared helper's `v * cosine + dot * axis` row order 237; the new i and j held
-// in locals with k stored first 235 (same code as the body), with the cross call ahead of the dot 239, with every cross
-// term written at its row 239 [214/220/117: the rows then run i, j, k with stores k, i, j as retail, up in XMM4/7/5]; on
-// that, the dot through shape_dot 232 (1238 B) [215/174/79], through dot3f 238, written i, j, k 234 (1239 B), axis first
-// 239; rows i, j, k after the cross call 233 (1239 B), with the cross call first 238. Both forward pairs computed in
-// place (`contact_cross(old_forward, &up, &forward); cross3f_staged(&up, &forward, &forward);`) 235 [207/186/59: the
-// second cross's stores then sit after the `lea` as retail, up still XMM4-6], through this file's 0x1f087b 235
-// [202/183/70], the fallback pair only 236. Diagnostics, removed: 1-8 unused initialised longs after the axis
-// declaration, ahead of `limited`, or ahead of the old-forward pointer 235 each, 232 at three (no state at any anchor);
-// a one-caller inline rotation taking (vector, axis, sine, cosine), 21 bodies (dot through dot3f either way, written
-// i, j, k or k, j, i, or grouped; cross through contact_cross, named, or at each row; rows direct or with i and j held)
-// 249-301 (1242-1288 B: the dot then copies the vector's components as retail does, but the vector and axis homes swap).
-// M3 lane 4 r247 (fast, 0x1e5af0 matched in each): the rotation written into a new `rotated` vector 239 (frame grows),
-// with rows i, j, k 238; the old-up pointer dropped (state->up at each use) 246, with the old-forward pointer dropped too
-// 294; the rotation rows in i, j, k order 233 (1239 B: limited.i then loads into a register as retail), orders ikj 233,
-// jki 236, kji 236, jik 238 (row spellings commuted change nothing); on rows i, j, k: the rotation dot through the existing
-// dot3f(&limited, &axis) or (&axis, &limited) 232 (1234 B, same (k + j) + i tree, limited's components copied as retail,
-// sine and cosine slots swap), with `(1.0f - cosine)` first 232, the acceptance dot through dot3f either order 234,
-// cosine before sine 234; `limited` copied right after old_up 290. Three points at best: body unchanged.
-// M3 lane 12 r177 (H2M_FAST with 0x1e5af0/0x30bf0, both MATCH; control 235): kept, the acceptance dot through the file's
-// shape_dot(cross, axis) (declared ahead of this function; the dot was that helper's body written out) 235 (the same code,
-// all 303 instructions). On it: the rotation dot through shape_dot(limited, axis) too 239 (1243 B), with every rotation
-// row written `axis.x * dot` first 239; on the body, the rows written `axis.x * dot` alone 235, the old up bound as a
-// `vector3f const &` instead of a pointer 235 (both the same code). Body otherwise unchanged.
-// M3 lane 15 r135 (the coordinator's rotation-family screen, h2m fast): the limit rotation through include/axis_rotation.h's helper 301 (1275 B). Restored.
-// M3 lane 12 r179 (H2M_FAST with 0x1e5af0/0x30bf0, both MATCH; control 235): the acceptance dot as shape_dot(axis, cross)
-// 235 (same code); the rotation dot as `shape_dot(axis, limited) * (1.0f - cosine)` 239 (1243 B) and as `(1.0f - cosine) *
-// shape_dot(limited, axis)` 239 (1243 B); the zero-axis dot through shape_dot(*old_up, up) 244 (1249 B) and shape_dot(up,
-// *old_up) 244 (1249 B). The fallback cross still loads the old up first where retail copies up's register and multiplies
-// from memory (one byte longer per product).
-// M3 lane 2 r143 (h2m fast with 0x1e5af0/0x30bf0, both MATCH; control 235): zero compares written zero-first:
-// `0.0f == function_30bf0(&axis)` 236; the acceptance test as `0.0f < shape_dot(cross, axis)` 235 (same code); both
-// forward tests as `0.0f == function_30bf0(&forward)` 238 (1240 B); all four 239 (1240 B); the inactive arm's `0.0f ==
-// function_30bf0(forward_result)` 235 (1241 B). Body unchanged.
-// M3 lane 2 r145 (H2M_FAST with 0x1e5af0/0x30bf0, both MATCH in every run; control 235, aligned 132, 38 with registers
-// masked; body unchanged). Retail's rotation block read instruction by instruction: it forms the cross's j and k terms
-// right after the dot, then row i with the cross's i term computed inside it (limited.j loaded again, times axis.k from
-// memory), then rows j and k, and stores k, i, j; row i's first product copies the dot and multiplies by axis.i, row j
-// multiplies axis.j in place by the dot and row k loads axis.k again. LEAD, not kept (the cross helper's j and k terms
-// written out as two named reals with the i term in its row; build/r145/lead-1f1460-inplace-170.patch): with the dot as
-// the bare sum `axis.i * limited.i + axis.j * limited.j + axis.k * limited.k` (the compiler reverses it to retail's
-// (k + j) + i and copies limited's components as retail does) 170 at 1235 B (aligned 122, masked 28), sine and cosine in
-// retail's cells, the dot's three products and rows j and k retail's instructions; with rows j and k grouped
-// `(axis.j * dot + limited.j * cosine) - cross_j * sine` 166 at 1231 B (lead-1f1460-inplace-166.patch). On that form:
-// the dot limited-first 175, through dot3f either way 175, through shape_dot either way 173, parenthesized (k + j) + i
-// limited-first 237 or axis-first 237, bare k, j, i 239; row i's products spelled either way (four forms) the same
-// code; row i's terms reordered 170 (same code) or 237/239 (three orders); rows j and k's terms reordered 229, 285, 281,
-// 227, or all three rows `limited * cosine` first 281; the two cross terms declared ahead of the dot 238; the factor
-// `1.0f - cosine` in a named real 170 (same code); row i's result in a named real stored after rows j and k 235; one
-// `dot` real declared ahead of axis for both dots 282 (1259 B), the rotation's alone 170 (same code); `limited`
-// declared ahead of axis 175/170 (same code as its base); the block as a file-local inline taking (vector, axis, sine,
-// cosine) with three dot spellings 271 each (1250 B). With the cross helper kept: rows i, j, k 233, with dot3f 232, the
-// axis-first grouped dot 232, shape_dot(axis, limited) 234, the bare axis-first dot 234, bare limited-first 232; main's
-// rows with the bare axis-first dot 253 (1248 B). Diagnostics on the lead, removed (unused initialised longs: at the
-// function top 1-7 give 171, 294 at retail's 1229 B, 167, 170, 170, 234, 235; ahead of `limited` or ahead of axis 1-4
-// give 170, 167, 167, 170; redundant parentheses around the angle product 1-3 give 171, 167 at 1231 B, 171; a 64-form
-// grid of four dot forms by those two paddings, best 167): no phase matches. Left on the lead: row i still multiplies
-// axis.i in place by the dot where retail copies the dot, the row-i cross term loads axis.k and multiplies by limited.j
-// from memory where retail loads limited.j, and the allocator still ranks the row-i result first (it takes XMM0 where
-// retail has the row-k result, the dot in XMM1 and the row-i result in XMM4), so up stays in XMM4-6.
-// M3 lane 15 r148 (h2m fast with 0x30bf0 and 0x1e5af0, both MATCH; control 235). Reading: up's three components (live
-// from the copy to the forward crosses) colour after every rotation-block value and take XMM4-6 from the free list. The
-// rotation dot unparenthesized: i, j, k 251 (1247 B); k, j, i 175 (1233 B, but it compiles to (i + j) + k, not retail's
-// (k + j) + i, so the parenthesized form stays for the sum order); axis-first i, j, k 253 (1248 B). `angle` declared
-// ahead of `limited` 245; the rows stored i, j, k 233 (1239 B, under the bar). Lane 2 r145's 166 lead (cross terms in
-// the rows) re-measured 166 at 1231 B. Body unchanged.
-// M3 lane 5 r260 (reduced-image screen with 0x1e5af0 and 0x30bf0, both MATCH; control 235). Byte walk against retail: the 13
-// extra bytes come from the final crosses (each second cross stores one component early and copies it, 13 B twice)
-// and the fallback cross loading the old up where retail copies up's register and multiplies from memory. A
-// forced-ranking search (40 single decisions) finds none that lowers the count. Forms: `axis` declared ahead of `up`
-// 235; the zero-axis dot tested in place without its named real 235; the rotation's cross declared ahead of its dot
-// 235 (all the same code); the angle computed ahead of the `limited` copy 245; the double fallback storing forward
-// before up 236 (1243 B).
-// M3 lane 7 r247 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH each run; control 235, aligned 209). The CC0 Halo CE text
-// of the engine's routine that turns a vector about a unit axis (projection = dot(axis, vector) * (1 - cosine); three
-// named cross terms `n.k * v.j - v.k * n.j`, ...; rows i, j, k written `cosine * v + projection * n - sine * cross`): as a
-// forceinline file-local helper called (&limited, &axis, sine, cosine) with the projection through dot3f(n, v),
-// dot3f(v, n), shape_dot(*n, *v) or shape_dot(*v, *n) 271 each (1250 B, the same code); its statements written in place
-// with the projection through dot3f(&axis, &limited) 237 (1243 B, aligned 186), through shape_dot either way 234 (1243 B,
-// aligned 187). Body unchanged.
-// M3 lane 16 r213 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH; control 235 at 1242 B, aligned 209). Allocator reading:
-// up's three components are one candidate each, live from the copy to the forward crosses, and colour after every value of
-// the rotation block (priority 152 against 264-440 there); when they colour, XMM0-3 are held by values that overlap them
-// and XMM4 is not, so up takes XMM4-6 (retail XMM5-7). Forms: the rotation's cross through the existing cross3f_staged 235
-// (same code); that with the rows written i, j, k 233 (1239 B); through cross3f with rows i, j, k 233 (1239 B); the
-// staged rotation cross with the first forward pair's second cross through cross3f_staged 235 (same code); rows i, j, k
-// with that forward cross 233 (1239 B). Body unchanged.
-// M3 lane 6 r275 (h2m fast with 0x1e5af0, 0x30bf0, 0x146320 and 0x1f19c0 MATCH; control 235 at 1242 B). The limit
-// rotation through the existing rotate_vector_146320 (declared here as 0x296e60's file does) with the sine and cosine
-// locals 271 (1250 B), with the trig passed straight 233 (1240 B: up then takes XMM4, XMM7, XMM6; two points, under the
-// bar); the three rows computed into named values i, j, k and stored k, i, j 232 (1240 B), stored i, j, k 229 (1237 B,
-// lead: named one-use parts, match-only), on that the trig ahead of the `limited` copy 238, the rotation dot through
-// dot3f(&limited, &axis) 230 (1232 B). Body unchanged.
-// M3 lane 5 r291 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH; control 235 at 1242 B, aligned 132/122/38 exact,
-// stack-masked, fully masked). The rotation rows through the existing helpers with the same arithmetic
-// (`vector3f_scale(&limited, cosine, &limited); vector3f_add_scaled(&limited, &axis, dot, &limited);
-// vector3f_add_scaled(&limited, &cross, -sine, &limited);`) 252 at 1233 B (first difference +0x2: the entry's
-// registers change); the same summed into a new vector from `axis * dot` 276 (1251 B); the first with both forward
-// pairs computed in place (`contact_cross(old_forward, &up, &forward); cross3f_staged(&up, &forward, &forward);`,
-// the fallback pair likewise) 252; the in-place forward pairs alone 235 (re-measure of lane 3 r297's form, same
-// count); those with the rows held in three named reals stored i, j, k 232 (1237 B; named one-use parts, match-only).
-// M3 lane 13 r197 (H2M_FAST with 0x1e5af0 and 0x30bf0, both MATCH each run; control 235 at 1242 B; body unchanged).
-// Operand-order reading: the rotation dot's six members are sorted by the order they are first read in the dot, so
-// main's limited-first k, j, i spelling copies axis in each product and adds the j product first. Spelled
-// `(axis.j * limited.j + axis.k * limited.k) + axis.i * limited.i` (the same (k + j) + i value) it copies limited
-// and adds k first as retail, but 239 (1243 B: limited.i then folds from memory and the cross terms take the other
-// operand sides). Retail's cross and row sides need both i components sorted below the dot and the j and k
-// components above it, which no in-place spelling of the dot gives. Forms: that dot 239; with the rows i, j, k 243
-// (1248 B); with the rotation cross through cross3f_staged 239 (same code); with `(1.0f - cosine)` as the first
-// factor 239 (same code); the dot as `axis.i * limited.i + (axis.j * limited.j + axis.k * limited.k)` 253 (1248 B).
-// M3 lane 13 r203 (H2M_FAST with 0x1e5af0 and 0x30bf0; control 235, aligned 122). `up` is still the ground normal until
-// the acceptance store, so its rotation-block references were moved to the ground normal: the acceptance cross reading
-// `&ground->normal` 344 (1265 B, 0x1e5af0 42), the axis cross reading it 297 (1229 B, 0x1e5af0 36), both 292 (1240 B,
-// 0x1e5af0 42); lane 2 r145's 166 lead re-measured 166 (1231 B), with the acceptance cross so 333, with both 294 (each
-// 0x1e5af0 42). A forced-ranking search on the 166 lead (30 single decisions) is best at 148 (an XMM pick for the row-i
-// result). Body unchanged.
-// w4d r1322 (fast with 0x1e5af0 and 0x30bf0, both MATCH; control 235 at 1242 B): adopted rows i, j, k with the dot through
-// the file's dot3f(&limited, &axis) 232 (1234 B; dot3f compiles retail's (k + j) + i, so the hand-parenthesized sum is gone).
-// Lane 2 r145's 166 lead (1231 B) rebuilt 166, but all of its gain is the rotation cross written out in place (j and k
-// terms as named reals, the i term in row i): a hand-expanded contact_cross, "not kept". Its other parts do not help on
-// the helper form: the bare dot sum 251 (rows k, i, j), the rows' grouping is already how `a + b - c` parses.
-// M3 lane 13 r216 (H2M_FAST with 0x1e5af0 and 0x30bf0; control 232 at 1234 B; 0x1e5af0 reads 41 in this reduced
-// image unless 0x1faa20's file is in it). Allocator reading: up's three components (rank 152, B2..B6) colour after
-// every rotation value above them; one with 144 that takes XMM5 later would need to colour first for up to land in
-// XMM5-7. A forced-ranking search (20 single decisions) is best at 193-195 with the instruction distance unchanged.
-// Forms: `up` copied ahead of the settings test 260; the old-up pointer ahead of the settings test 300 (1229 B); the
-// rotation's cross ahead of its dot 238 (1241 B); `forward` declared ahead of the outer cross 232 (same code); the
-// rotation dot as dot3f(&axis, &limited) 232 (same code). Body unchanged.
-// M3 lane 6 r306 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH; control 232 at 1234 B, aligned 140). Frame
-// reading: retail stores the sine at the frame's lowest cell and the cosine in the up-result argument's dead home; ours
-// the reverse. The packer gives the argument home to the 4-byte value with more references: ours has the sine at 4
-// (its three row products read it from memory) and the cosine at 3 (one load serves the rows), retail the cosine at 4
-// (1 - cosine and one row from memory, one load) and the sine at 3, so the homes follow the rotation's schedule. Forms:
-// the sine and cosine as `long double` 313 (1177 B); the settings pointer dropped (read at the test) 232 (same code);
-// the sine and cosine declared `const` 232 (same code); both declared bare at the top of the arm and assigned at the
-// trig 232 (same code); the angle computed ahead of the `limited` copy 242. Body unchanged.
-// M3 lane 7 r291 (fast screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B). The
-// rotation through the existing in-place helpers with the sine and cosine as arguments, on this body: function_x84d9e8
-// (include/axis_rotation.h) 233 (1240 B), rotate_vector_170d70 233 (1240 B), the cross-file rotate_direction 233 (1240 B,
-// the same code all three); function_x84d9e8 with the sine and cosine named first 271 (1250 B). Allocator reading: up's
-// three components (priority 152) colour after thirteen rotation-block values (176-440) and take XMM4-6; the forward
-// crosses then multiply up's registers by the forward fields from memory where retail loads the forward fields and
-// multiplies by up. Diagnostic (restored): the settings test inverted with the plain-copy arm first 299 (1229 B,
-// 0x1e5af0 36). Body unchanged.
-// M3 lane 12 r249 (fast screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B):
-// `up` copied after the axis cross, the cross reading the ground normal 313 (1216 B, 0x1e5af0 36); the acceptance test
-// through dot3f 234 (1238 B); the state dot through the file's shape_dot(*old_up, up) 244 (1244 B); the forward cross
-// built straight into the forward result, no forward local 310 (1229 B, 0x1e5af0 20); the axis length named for its
-// zero test 234 (1238 B). Body unchanged.
-// M3 lane 3 r374 (H2M_FAST with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH unless noted; control 232 at 1234 B). Rank
-// reading of the forward crosses: retail multiplies the old-forward fields from memory by up's registers and up's
-// registers by the old-up fields, so it ranks the old-forward loads above up and the old-up loads below it; ours ranks
-// the old-up loads highest, then old forward's i, then up, then old forward's j and k. 1-8 unused initialised locals
-// at the top (diagnostic) 233/294 (1229 B)/230/228/232/232/232/232, the forward crosses unchanged in each, so it is not
-// a symbol-count phase. Forms: the forward pair as the negated pair (`contact_cross(&up, old_forward, &cross);
-// contact_cross(&cross, &up, &forward);`, the same values) 232; the fallback pair negated likewise 233; both 233; the
-// old forward as a const reference to the state's field 232 (same code); as a value copy, const or not, 314 (1237 B,
-// 0x1e5af0 43). Body unchanged.
-// M3 lane 16 r258 (fast screen with 0x1e5af0, 0x30bf0 and 0x1faa20, all MATCH; control 232 at 1234 B). The pre-r837 dot
-// spellings re-measured on the typed state: the state dot written j, k, i with the rotation and acceptance dots inline
-// k, j, i and the k row first 163 (1229 B), and with the state dot as now 162 (1229 B, first +0xc8); not kept: the
-// listing shows the rotation dot summed (i + j) + k there (and the j, k, i state dot (i + k) + j) where retail sums
-// (k + j) + i, so those forms change the rounding. Faithful forms: the k row first with the rotation dot through dot3f
-// 236 (1239 B); the acceptance dot inline k, j, i 234 (1238 B); the rotation dot parenthesised ((k + j) + i) 233 (1239
-// B); the acceptance dot parenthesised 232 (same code). Body unchanged.
+PRIVATE __forceinline bool contact_prepare_turn(vector3f const *old_up, vector3f const *normal,
+    vector3f *up, vector3f *axis)
+{
+    *up = *normal;
+    contact_cross(old_up, up, axis);
+    if (function_30bf0(axis) == 0.0f)
+    {
+        if (shape_dot(*old_up, *up) > 0.0f)
+            return false;
+        *axis = *old_up;
+    }
+    return true;
+}
+
+PRIVATE __forceinline bool contact_project_forward(s_shape_carrier_contact const *state,
+    vector3f const *normal, vector3f *forward)
+{
+    vector3f side;
+    contact_cross(&state->forward, normal, &side);
+    contact_cross(normal, &side, forward);
+    if (function_30bf0(forward) != 0.0f)
+        return true;
+    contact_cross(normal, &state->up, &side);
+    contact_cross(normal, &side, forward);
+    return function_30bf0(forward) != 0.0f;
+}
+
+PRIVATE __forceinline void contact_limit_up(s_shape_carrier_contact const *state, vector3f const *normal,
+    vector3f *up)
+{
+    vector3f const *old_up = &state->up;
+    vector3f axis;
+    if (contact_prepare_turn(old_up, normal, up, &axis))
+    {
+        vector3f limited = *old_up;
+        real angle = g_510c54->rate * 5.235987663269043f;
+        function_x84d9e8(&limited, &axis, (real)sin(angle), (real)cos(angle));
+        vector3f cross;
+        contact_cross(&limited, up, &cross);
+        if (dot3f(&cross, &axis) > 0.0f)
+            *up = limited;
+    }
+}
+
 // @retail 0x1f1460
 void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f *forward_result,
     s_shape_carrier_contact const *state)
@@ -893,52 +523,13 @@ void function_1f1460(s_shape_state const *ground, vector3f *up_result, vector3f 
     byte *settings = state->settings;
     if (function_1f1462(*(dword *)settings))
     {
-        vector3f const *old_up = &state->up;
-        vector3f up = ground->normal;
-        vector3f axis;
-        contact_cross(old_up, &up, &axis);
-        bool rotate = true;
-        if (function_30bf0(&axis) == 0.0f)
-        {
-            // retail sums this dot (k + j) + i (0x1f1544, 0x1f1550); written i, j, k it compiles to that tree
-            real dot = old_up->i * up.i +
-                old_up->j * up.j +
-                old_up->k * up.k;
-            if (dot > 0.0f)
-                rotate = false;
-            else
-                axis = *old_up;
-        }
-        if (rotate)
-        {
-            vector3f limited = *old_up;
-            real angle = g_510c54->rate * 5.235987663269043f;
-            real sine = (real)sin(angle);
-            real cosine = (real)cos(angle);
-            real dot = dot3f(&limited, &axis) * (1.0f - cosine);
-            vector3f cross;
-            contact_cross(&limited, &axis, &cross);
-            limited.i = dot * axis.i + limited.i * cosine - cross.i * sine;
-            limited.j = axis.j * dot + limited.j * cosine - cross.j * sine;
-            limited.k = axis.k * dot + limited.k * cosine - cross.k * sine;
-            contact_cross(&limited, &up, &cross);
-            if (shape_dot(cross, axis) > 0.0f)
-                up = limited;
-        }
-        vector3f const *old_forward = &state->forward;
-        vector3f cross;
-        contact_cross(old_forward, &up, &cross);
+        vector3f up;
+        contact_limit_up(state, &ground->normal, &up);
         vector3f forward;
-        contact_cross(&up, &cross, &forward);
-        if (function_30bf0(&forward) == 0.0f)
+        if (!contact_project_forward(state, &up, &forward))
         {
-            contact_cross(&up, old_up, &cross);
-            contact_cross(&up, &cross, &forward);
-            if (function_30bf0(&forward) == 0.0f)
-            {
-                up = *g_4687b0;
-                forward = *g_4687a8;
-            }
+            up = *g_4687b0;
+            forward = *g_4687a8;
         }
         *forward_result = forward;
         *up_result = up;
@@ -980,7 +571,7 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 
 
 
-// score 198 (was 234): symmetric low-normal projection (`projected = normal * d1 + forward`, `desired = input.j * side + projected * input.i`) matches desired and both speed-band lerps at 3047/3047 B. Declaring `direct` ahead of `damping` then gives 194 (damping in EDX, as retail) but is declaration order, kept only with a byte match, so it is held as a patch. Left: damping's first extraction register, gravity store before input lea, first/flying cross operand sides, delta/limited homes, and vertical store sharing.
+// score 110 (was 198): plain-verified real-forms-only gain at 3047/3047 B (626/626 insns, aligned 60, masked 46) using uniform state->input and state->normal reads, component_time_step() at all four rate reads, function_146650() at both history tick reads, magnitude3d at both lengths, planar_scale in the direct arm, uniform contact_cross, dot_product2d in high-normal, dot3f with in-place vector3f_add_scaled in low-normal, three-object limiting with vector3f_scale/vector3f_add in the general arm, and vector3d_from_points3d/vector3f_add in history; Arm 1, input length, general arm (including vertical store tail-sharing), history and tail now match retail byte-for-byte. Left: damping extraction register (ECX vs EDX), direct arm step/direction schedule, flying cross/projection operand orders and speed-band scheduling. Earlier 198 (was 234): symmetric low-normal projection (`projected = normal * d1 + forward`, `desired = input.j * side + projected * input.i`) matches desired and both speed-band lerps at 3047/3047 B. Declaring `direct` ahead of `damping` then gives 194 (damping in EDX, as retail) but is declaration order, kept only with a byte match, so it is held as a patch. Left: damping's first extraction register, gravity store before input lea, first/flying cross operand sides, delta/limited homes, and vertical store sharing.
 // MiniMax D (11-20, round 132): no new form, no lower score (234): the body is unchanged. The first cross still
 // multiplies two of its six products with the arguments the other way round, and the shared cross helper compiles to the
 // same code for all sixty-four operand spellings and is used by nine matched functions in this file, so that product
@@ -2415,11 +2006,398 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // one two-element local (delta first) 560 (3039 B), the general arm's (bounded copy first) 400 (3049 B: the pair then
 // takes one 24-byte cell and every later home moves up), both 427 (3049 B); the general length through sqrtf 305
 // (3036 B), the history length through sqrtf 198 (same code), both 313 (3033 B). Body unchanged.
+// M3 lane 13 r222 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH;
+// control 198 at 3047 B, aligned 153). Retail's caller sets up the state pointer (ESI) ahead of its two pushes and the
+// output (EDI) after them; parameter orders on that reading, definition and call together: (out, history, current,
+// state) 198 and (history, current, out, state) 198 (both the same code: the output's place changes nothing); (out,
+// state, history, current) 401 and (history, out, state, current) 401 (aligned 157: the state ahead of the current
+// vector turns the products). The damping bit declared after the other two flag bits 197 (aligned 152; damping's
+// extraction moves to EDX but the gravity spill and the input address still change places; declaration order, under
+// the bar). Retail's first arm shares the general arm's out.k store (`jmp 0x1f0f58`), which needs that arm's k row to
+// end in XMM0 as its i and j rows do. Body unchanged.
+// M3 lane 11 r232 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH;
+// control 198 at 3047 B). The flag bits read as masks (`(state->flags & 0x10) != 0`) for damping, for damping and
+// direct, and for all three 198 each (same code: the mask folds to the shift form, so the expression count ahead of
+// the first cross does not move and its facing products keep the facing component first). Both speed-band products
+// with their factors written the other way round 198 (other code, same count), and 60 on lane 11 r219's held lead,
+// which re-measures 60 at 3048 B (was 52): retail puts the first factor of each band's product in XMM0, ours in
+// XMM2 whichever way it is written. Body unchanged.
+// M3 lane 13 r226 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH;
+// control 198 at 3047 B). Forms: the history's stored input copied from `state->input` 198 (same code); the first arm's
+// gravity clear ahead of its cross 197 (statement order, one point: not kept); the input pointer declared `const`
+// 198; the direct arm's gravity product written rate first 198 (same code); the result bit's test negated with its
+// arms swapped 200. Body unchanged.
+// M3 lane 5 r320 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH; control
+// 198 at 3047 B, aligned 153, masked 113). Lane 11 r219's held 52 lead rebuilt 52 (3048 B, 18 hunks left: the first arm's
+// speed load, the input length's x87 order, one product's sides, two loads' schedule, the low-normal products and the
+// speed bands' XMM0/XMM2); without its declaration moves 58, also without the first arm's speed local 63. On that 63 form
+// each of its pieces is load-bearing: both one-use length locals folded into their tests 539, the direct arm's alone 575,
+// the general arm's alone 261; the output rows through vector3f_assign 540; the direct arm's speed passed by value 71; the
+// input length written out again 71. Each piece alone on main: the low-normal arm reading the normal through the state
+// (no pointer local) 549; the general delta scaled into place and the current position subtracted in place 501 (3057 B);
+// the direct arm through vector2f and planar_scale 567 (3054 B); the general bound through a direction copy and
+// vector3f_scale 468; the last two together 505. The input length through length_sq3f or dot3f 297 (3036 B); the
+// history maximum through shape_dot 505, with the input length through shape_dot as well 497. The input length through
+// shape_dot alone re-measured 190 in the fast and the plain check (lane GA r27's form; not kept for its reason: it sums
+// (j2 + k2) + i2 where retail sums (i2 + j2) + k2). Body unchanged.
+// M3 lane 3 r381 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH each
+// run; control 198 at 3047 B). Lane 13 r174's held lead re-applied 67, with lane 3 r329's three steps 52 (3048 B; the
+// direct arm's speed must be named just ahead of its planar scale: named at the arm's top 541). On 52: the first arm's
+// speed named after its cross 55 (3048 B); the general input length through the existing magnitude3d 402 (3050 B);
+// the low-normal arm's basis copy declared after its cross and normalisation 236 (3068 B); the history offset computed
+// ahead of the maximum 52 (same code); the speed bands read through a `real const *` to the settings' band block
+// 390 (3040 B). Body unchanged.
+// M3 lane 11 r237 (reduced-image screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x2b400, all MATCH each
+// run; control 198 at 3047 B, aligned 153). The flag locals typed `byte` in place of bool: damping 592 (3025 B), direct
+// 597 (3023 B, first +0x6), gravity 592 (3025 B), flying taking the bit helper's byte result 198 (same code), all four
+// 196 (3050 B, aligned 192; two points, not kept). Body unchanged.
+// M3 lane GA r127 (fast screens with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80,
+// 0x1f19c0 and 0x146650, all MATCH each run; plain-verified 198 -> 110 at 3047/3047 B, 0x1f2250 unchanged at 410).
+// Kept real-forms-only body (110): existing component_time_step(), function_146650(), magnitude3d, planar_scale,
+// dot_product2d, dot3f, vector3f_add_scaled, vector3f_scale, vector3f_add, vector3d_from_points3d, uniform
+// contact_cross, three-object limiting and uniform state->input/state->normal reads (main flag order and direct-arm
+// step order preserved, no added one-use locals). Held leads (held as a patch, match-only parts named): declaring
+// direct-arm `direction` ahead of `step` gives 91 (3047 B, aligned 52, masked 42; Arm 2 exact; match-only: moved
+// declaration); adding one-use `length` locals in Arms 2 and 3 plus declaring `direct` ahead of `damping` gives 23
+// (3047 B, aligned 21, masked 16; 9 of 12 sections byte-exact, leaving only Arm 1 up.i*facing.k/facing.i*up.j,
+// high-normal facing.i*input.j and low-normal normal.i products; with main flag order 27, with direct-arm `speed`
+// local 23 masked 18; match-only: flag declaration order, Arm 2 step/direction order and one-use length locals).
+// Other trials on the 23 lead: function_146650() at push check 240; removing `limited_step` 321 (moves else block);
+// removing history `maximum` 41; two-object direct limiting 426; `settings` local at entry/ground/bands 610/258/258;
+// vector2d_from_points2d in Arm 2 414 (high-normal exact); Arm 3 `scaled` + vector3d_from_points3d 69; in-place
+// Arm 3 vector3d_from_points3d + vector2d_from_points2d + inlined low-normal dots + no `maximum` 199 (all 160
+// ground-branch insns byte-exact: high-normal, low-normal cross, low-normal projection and speed bands all 0 diffs,
+// leaving Arm 1/flying/history); inlined low-normal dots on 23 397/403, single reused low-normal dot local 41;
+// planar_scale for damping 41; dot_product2d_stepwise 251; Arm 2 vector3f_assign 330; manual Arm 2 rotation scale
+// 249/549; helper-based flying/low-normal desired 444/287; shape_dot in low-normal 60; point_offset_along_vector 23;
+// cross3f 23; Arm 1 function_1f087b/cross3f_staged 151/149; return-pointer inline helper signatures 23; void planar
+// scale (vector2f_normalize.h) 23; file-local projection/rotation helpers 384/486; 11 other parameter orders (history
+// before current) 23 (current before out) or 280 (out before current, Arm 3 +3); typed s_shape_state/output params 23;
+// region-local pointers (Arm 1 up/facing 106/80, flying/Arm 3 normal 417/493, history tick/carrier/velocity 267/297/267);
+// low-normal cross via &forward 72; manual Arm 1 scale 528; component_time_step() first 23.
+// M3 lane GD r67 (65 untried compiled fast trials + 5 repros across 5 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH except function-level output
+// pointer breaking 0x1f0450; control 110 at 3047/3047 B, +0xd, aligned 69, masked 40; body unchanged). On HEAD (110):
+// in-place Arm 2 direction 444 (both arms + split gravity 491, Arm 2 in-place + Arm 3 split gravity 510), dropping
+// high-normal `facing` pointer 437, entry flag order damping/flying/gravity/direct 124, typed settings fields 110,
+// file-local push-timer helper 110, damping `planar_scale` keeping `fraction` 110 (without `fraction` 422), Arm 3
+// `vector3d_from_points3d` 434 (with `planar_scale` 434), Arm 2 `vector2d_from_points2d` 413 (both 294). On the held
+// 23 lead (re-measured 23, 3047 B, +0x65, aligned 23, masked 13: 6 commutative `mulss` operand flips on `up.i`,
+// `facing.i` and `normal.i` across Arm 1, high-normal and low-normal): direct bit-3 `flying` (no `function_1f1462`),
+// `function_1f1462` for `gravity`, file-local push-timer helper, swapped `dot_product2d` args, damping `planar_scale`
+// keeping `fraction`, swapped `vector3f_add` args in Arm 3/history, and non-const `current`/`state` all tie 23;
+// Arm 3 `vector3d_from_points3d` alone 117 (3047 B, +0x2c0: clears Arm 1/2/3/input/bands to 0 diffs while shifting
+// history/high-normal; with `planar_scale` 117, + inlined Arm 3 add 144, + inlined history difference/offset/relative
+// 53/242/84, + `vector2d_from_points2d` 256); dropping only Arm 3 `length` 59 (only Arm 2 `length` 414); dropping
+// high-normal `facing` pointer 55 (with inlined low-normal dots 58 at 3048 B, high-normal and bands 0 diffs; with no
+// `maximum` 399; with Arm 3 `vector3d_from_points3d` 485; with inlined history difference 279); Arm 2 `facing` pointer
+// 246 (Arm 1 drops 4 -> 2); function-level `facing` / output-velocity pointers 627/652; Arm 1 without `scaled` 450,
+// inlined Arm 1 cross 567; Arm 2 `real_point3d_set` 330; Arm 3 push via `vector3f_add_scaled` 312 or `vector3f_scale`
+// + `vector3d_from_points3d` 310; inlined Arm 3 `vector3f_add` 60; no `fraction` 61; inlined `d1`/`d2` dots
+// (both/d1/d2) 65/62/84 (without `d1`/`d2` locals 397), inlined low-normal `vector3f_add_scaled` 65, flying+low-normal
+// `vector3f_scale`+`vector3f_add_scaled` desired 421; in-place Arm 2/3 direction + split gravity 374/343; file-local
+// 2-D rotation / speed-band interpolation / plane-projection helpers 313/250/377 (3024-3035 B). Body unchanged at 110.
+// M3 lane GD r69 (34 untried compiled fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at
+// 3047/3047 B, +0xd, aligned 110, masked 40; body unchanged). On HEAD (110): `function_30bf0(&desired)` in both
+// ground branches, history `offset`/`relative` before `maximum`, `cross3f` at all six crosses, and
+// `point_offset_along_vector` in Arm 1, low-normal, or both all tie 110 (same code); `point_offset_along_vector` in
+// the Arm 3 push 350 (3039 B); history `offset`/`relative` without `maximum` 422 (3050 B); dropping `limited`
+// (`direction = delta` in `else`) in Arm 3 / Arm 2 / both / with split gravity / full combo 446/446/447/447/453;
+// `(bool)((state->flags >> N) & 1)` or 1-bit `s_shape_carrier_contact` bitfields via `TEST_FIELD_BIT` for all three
+// flags 97 (3048 B, masked 32; NOT kept: length 3048 B moves away from retail 3047 B and regresses the held 23 lead
+// to 60; damping-only 511, direct-only 370). On the held 23 lead (re-measured 23 at 3047 B, +0x65, masked 13):
+// `function_30bf0(&desired)` in both ground branches, history `offset`/`relative` before `maximum` (alone or with
+// both `function_30bf0`), and `point_offset_along_vector` in Arm 1 / low-normal / both all tie 23; `(bool)` cast or
+// 1-bit bitfields on all three flags 60 (3047 B); history `offset`/`relative` without `maximum` 41 (3048 B); dropping
+// `limited` (`direction = delta` in `else`) in Arm 2 / Arm 3 / both 428/83/265; Arm 1 `scaled` before cross 205;
+// flying / low-normal `desired` via `vector3f_scale` + `vector3f_add_scaled` 438/279; `point_offset_along_vector` in
+// the Arm 3 push 312. Body unchanged at 110.
+// M3 lane GA r132 (39 untried compiled fast trials + 1 repro + 16 tail symbol-phase diagnostics across 2 batches;
+// control 110 at 3047/3047 B, +0xd, aligned 68, masked 37, 0 caveats, all 10 matched peers MATCH except Arm 1
+// `vector3f_rotate_into_axes` breaking 0x1f0450 to 41; body unchanged). On HEAD (110): `sqrt(length_sq3f(...))` on
+// input or history change and alphabetical local renames tie 110 (same code); manual Arm 2 scale/add-scaled
+// 547/416/549, parenthesized `sqrt` 447, manual Arm 3 scale/add-scaled 129/413, Arm 1 `matrix3x3` +
+// `vector3f_rotate_into_axes` 759, Arm 1 chained `vector3f_scale` + `vector3f_add_scaled` 497, typed pointers for
+// settings/history/out/g_51e9c4 366, `game_time >= push_tick` 360, history `!direct` 622, Arm 2 2-use
+// `component_time_step()` local 573. On the held 23 lead (re-measured 23 at 3047 B, +0x65, aligned 18, masked 10):
+// `sqrt(length_sq3f(...))` on input, history change, or both, and alphabetical / z-prefix local renames tie 23 (same
+// code); manual Arm 2 scale/mul-assign/add-scaled/both 249/561/468/429 (with Arm 2 add-scaled clearing Arm 1 to
+// +0x16d), parenthesized `sqrt` 416, manual Arm 3 scale/add-scaled 96/266, manual history add/final add 496/482,
+// Arm 1 `vector3f_rotate_into_axes` 757, `game_time >= push_tick` 325, `.n[0..2]` dot indexing 477, 2-use
+// `component_time_step()` local in Arm 2 / Arm 3 / top 550/356/612, `basis_dot_xzy` in low-normal 240. Diagnostic
+// tail symbol-count shift k=1..16 cycles period-8 (23, 246, 478, 117, 267, 60, 414, 41, 23, ...), proving no uniform
+// symbol-order shift aligns all six remaining `mulss` operand flips simultaneously on the held 23 form. Body unchanged
+// at 110.
+// M3 lane GC r70 (37 untried compiled fast trials across 3 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0,
+// 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at 3047/3047 B, +0xd; body
+// unchanged). On HEAD (110): bitmask flag tests `(flags & N) != 0` (3 or all 4), Arm 2 `vector2f`, unary `-dot3f` in
+// low-normal, typed `g_51e9c4->unknown18` and a typed output struct parameter all tie 110 (same code); flag order
+// `damping, gravity, flying, direct` 125 (`+0x5`), low-normal cross with `&forward` 133 (`3049 B`), 2-site inline 2-D
+// rotation helper 441, dropping high-normal `facing` + `damping/gravity/flying/direct` 452 or + Arm 3
+// `vector3d_from_points3d` 446, direct `state->` fields at all 3 sites 572, and `const &` reference helpers at all 3
+// sites 437. On the held 23 lead: bitmask flags (3 or all 4), typed output struct, and unary `-dot3f` tie 23 (same
+// code); `damping, gravity, flying, direct` 42 (`+0x5`); 2-site 2-D rotation helper 315; dropping high-normal `facing`
+// + typed output / bitmask flags / `const &` reference helpers 55 (`3048 B`, clearing high-normal, Arm 1
+// `facing.i * up.j`, and low-normal `normal.i * d1` to 0 diffs), + 2-site plane-projection helper 202, all 3 sites
+// direct 318 (306 with `(k+j)+i` dots). Replacing high-normal `facing` with a multi-use local elsewhere: Arm 2 `facing`
+// pointer 25 (`3047 B, +0x65`, keeping flying, low-normal cross and speed bands at 0 diffs while moving the `facing->i`
+// flip from high-normal into Arm 2); Arm 2 velocity / push normal / history velocity / history carrier / history
+// previous-tick locals 43 each (`3047 B`); speed-bands settings 95; Arm 2 input 184; low-normal normal 248; Arm 1
+// facing/up/velocity 420/440/526. Body unchanged at 110.
+// M3 lane GD r75 (41 untried compiled fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH except the two Arm 3 `normal`
+// pointer trials breaking 0x1f0450, 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged). On HEAD (110):
+// `forward` before `left`, `dot3f` argument swaps (d2 or both), symmetric speed-band lerps, nested
+// `s_shape_carrier_contact` sub-struct, Arm 1 `scaled` before `left`, forward-first `desired` (flying, low-normal,
+// or both), `fraction * limited`, `component_time_step()`-first products, `magnitude *= state->speed`, and
+// `0.234f * state->normal` all tie 110 (same code); swapped history `==` 111; Arm 3 inner-else `gravity` 362;
+// removing `limited_step` 430; entry `input` pointer 473; entry `flags` local 635; Arm 3 `normal` pointer 757. On
+// the held 23 lead (re-measured 23 at 3047 B, +0x65): `forward` before `left` (low-normal or both), `dot3f` swaps,
+// nested `s_shape_carrier_contact`, Arm 1 `scaled` before `left`, forward-first `desired`, `fraction * limited`,
+// `component_time_step()`-first, `magnitude *= state->speed`, and Arm 1 `cross3f` alone all tie 23 (same code);
+// dropping high-normal `facing` + replacing with `desired.k`, Arm 3 `speed`, or Arm 2 output-velocity pointer all
+// give 43 (`3047 B`, high-normal 0 diffs); entry `flags` 626 (without `facing` 628), `input` 472, `settings` 304,
+// Arm 3 `normal` 756; Arm 1 written-out cross 567; Arm 3 inner-else `gravity` 316. Body unchanged at 110.
+// M3 lane GA r137 (22 untried compiled fast trials + 1 repro + 7 phase diagnostics across 2 batches with 0x1f0450,
+// 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats on
+// free-function trials; control 110 at 3047/3047 B, +0xd, aligned 63, masked 40; body unchanged): on HEAD (110, 18
+// trials): member function on `s_shape_state` (`(current, state, out)` or `(out, state, current)`), swapping both
+// speed-band products, direct bit-3 `flying` (no `function_1f1462`), `function_1f1462` for `gravity`, Arm 3 push via
+// `function_146650()`, swapped `vector3f_add` arguments in Arm 3 and history, typed `s_shape_state *history`, and
+// input-first Arm 2 rotation all tie 110 (same code); `direct` before `damping` 106 (`3047/3047 B, +0x16d`, aligned 59,
+// match-only declaration order, -4 under bar); `flying, damping, gravity, direct` 120; `damping, direct, gravity,
+// flying` 123; Arm 2 `real_point3d_set` 283 (`3047 B`); inline history all / difference / offset+relative 340/418/434;
+// Arm 3 push via `vector3f_add_scaled` 350 (`3039 B`); low-normal `vector3f_scale` + `vector3f_add` 383. On held 23
+// lead (repro 23, `3047 B, +0x65`, aligned 22, masked 11) and its no-`facing` form (55, `3048 B`): member function in
+// both orders ties 23 and 55 respectively; diagnostic tail-phase shifts on no-`facing` cycle period-4 (`55, 254, 135,
+// 78`, with `135` matching through `+0x2c0` while low-normal still hoists `normal.i` into `xmm6`). Body unchanged at 110.
+// M3 lane GC r77 (40 untried compiled fast trials + 2 repros + 2 tail diagnostics across 3 batches with 0x1f0450,
+// 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats;
+// control 110 at 3047/3047 B, +0xd; body unchanged). On HEAD (110): existing `shape_dot` in low-normal (either
+// argument order, or with `point_offset_along_vector`) 97 (`3048/3047 B`, `d1` or `d2` alone 91 at `3048 B`; NOT
+// kept: length 3048 B moves away from retail 3047 B and regresses held 23 to 60); settings 1-bit bitfields via
+// `TEST_FIELD_BIT` and `+ 1.0f` on RHS in speed bands tie 110 (same code); `dot_product2d_stepwise` 124; `function_1f087b`
+// on flying #4 / all 6 287/434; `cross3f_staged` all 6 431; flying / low-normal `vector3f_scale` + `vector3f_add_scaled`
+// 429/437; `shape_dot` without high-normal `facing` 425 / without `d1`/`d2` 437; Arm 3 `real_point3d_set` 568. On held
+// 23 (repro 23, `3047 B`) and no-`facing` 55 (repro 55, `3048 B`): settings bitfields tie 23/55; `shape_dot` reversed on
+// 23 scores 60 (`3047 B`, `d2` alone 68; `point_offset_along_vector` 60; without `d1`/`d2` 403; staged `left.i * normal.i`
+// 91); `shape_dot` reversed on no-`facing` 55 scores 51 (`3048 B, mk 38`, matching `L500..L541` -- `d1`, `normal.j` `xmm6`
+// hoist and `left.i * normal.i` -- verbatim for the first time; `dot3f` `d1` + `shape_dot` `d2` reaches 41 at `3048 B, mk
+// 26` with speed bands also verbatim; `d1` `shape_dot` + `d2` `dot3f` 49; forward `shape_dot` 59; without `d1`/`d2` 95;
+// multi-use local replacements on 51 score 43 Arm 2 output pointer, 56 Arm 3 push normal / history output / Arm 3 speed,
+// 62 Arm 2 `facing`, 270 history carrier; tail diagnostics +1/+2 score 253/139); no-`facing` 91 / Arm-2-length-only /
+// Arm-3-length-only score 426/403/81 (`81` + `shape_dot` 86); no-`facing` 55 + `function_1f087b` flying #4 246. Body
+// unchanged at 110.
+// M3 lane GA r141 (29 untried compiled fast trials across 2 batches with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0,
+// 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at 3047/3047 B,
+// +0xd, aligned 162, masked 37; body unchanged). On HEAD (110, 19 trials): `magnitude = (...) * magnitude` or
+// `magnitude = magnitude * (...)` at all four speed bands 93 (`3048/3047 B`, masked 37, same with `shape_dot` +
+// `-d1`/`-d2`; NOT kept: length 3048 B moves away from retail 3047 B and regresses held 23 to 64); low-normal
+// `-d1`/`-d2` or `0.0f - d1`/`0.0f - d2` passed into `vector3f_add_scaled` 97 (`3048/3047 B`, masked 37; NOT kept:
+// moves length to 3048 B and regresses held 23 to 238; combined with speed-band `* magnitude` 106 at `3047 B`, -4
+// under keep bar); `shape_dot` + `-d1`/`-d2` in `vector3f_add_scaled`, `5.0f * (...)`, high-normal input-first
+// rotation (alone or with Arm 2), `desired.k` LHS in bands 1-2, and flag order `flying, direct, gravity, damping`
+// (`+0x10`, masked 40) all tie 110 (`3047 B`); `damping, flying, direct, gravity` 114 (`+0x5`); Arm 2 `<= step`
+// 125; 1-statement Arm 3 `delta` (`desired * magnitude - current` or `magnitude * desired - current`) 129 (`3048 B`);
+// swapped `normal.k <= 0.001f` 194 (`3049 B`); Arm 3 `<= step` 375; Arm 3 push via `vector3f_scale` +
+// `vector3d_from_points3d` 418. On held 23 lead (6 trials): high-normal input-first ties 23 (`3047 B`, masked 9);
+// speed-band `magnitude = (...) * magnitude` or `magnitude * (...)` 64 (`3047 B`); 1-statement Arm 3 `delta` 96;
+// `-d1`/`-d2` in `vector3f_add_scaled` 238 (`3048 B`) / with `shape_dot` 242 (`3051 B`). On GC r77's 41 lead
+// (no-`facing` + `dot3f` `d1` + `shape_dot` `d2`, 4 trials): speed-band `* magnitude` 47 (`3047 B`, masked 12);
+// Arm 2 output pointer 48 (`3047 B`, masked 15); `-d1`/`-d2` in `vector3f_add_scaled` 239 (`3048 B`); history
+// carrier velocity pointer 265 (`3036 B`). Body unchanged at 110.
+// M3 lane GD r82 (18 untried compiled fast trials + 2 repros with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0,
+// 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH, 0 caveats; control 110 at 3047/3047 B, +0xd; body
+// unchanged). On HEAD (110, 11 trials): `dword` 1-bit flag bitfields directly on `s_shape_carrier_contact` tie 110
+// (`3047 B`); flag orders `damping, gravity, direct, flying` and `direct, gravity, damping, flying` 124 each (`+0x5`);
+// `vector3f_assign` on flying and low-normal `desired` 286; a grounded flag local 314; shared `left`+`forward` 343
+// (shared `left` alone 431); Arm 3 push `vector3f_add_scaled(..., -0.234f)` 350 (`3039 B`); reversed push-timer
+// subtraction (`game_time - tick >= 0`) 361; a speed-band ratio local 432; Arm 1 in-place `scaled` 625. On held
+// `23` / `55` / `51` leads (7 trials + 2 repros confirming `51`'s +1 B is `movss`/`mulss` vs `movaps`/`mulss` on
+// `normal.i * d2`): shared `left` 262 (`51`) / 485 (`23`); Arm 3 push `vector3f_add_scaled` 311 (`51`) / 312 (`23`);
+// a grounded flag local 603 (`23`) / 586 (`55`) / 599 (`51`). Body unchanged at 110.
+// M3 lane GD r85 (40 untried compiled fast trials + 2 repros across 3 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH except Arm 1 local velocity breaking
+// 0x1f0450, 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged). On HEAD (110, 22 trials): explicit
+// high-normal 2D dot (j-first or i-first, replacing `dot_product2d`) 107 (`3047 B`, -3 under bar, NOT kept); swapped
+// Arm 2/high-normal `+` terms, `desired.k *= 5.0f` separate store, `left` LHS in flying/low-normal `desired`, nested
+// `else` speed bands, brace-initialized Arm 2 `delta`, swapped `dot_product2d` args, and swapped Arm 2 output `+` all
+// tie 110 (`3047 B`); `input.k` first in flying/low-normal `desired.k` 112; both low-normal dots before projections
+// 194; inline `(k+j)+i` low-normal dots 282 (`3049 B`); explicit `d * normal` low-normal projection 296 (`3053 B`);
+// `((settings >> 2) & 1) == 0` 328 (`3040 B`); two separate `gravity` `if`s 374; pre-initialized `limited = delta` in
+// Arm 3 / Arm 2 383/545; in-place Arm 3 `vector3d_from_points3d` 434 (`3055 B`); combined no-`facing`/inner-gravity/
+// Arm-2-`direction`-first forms 451/433 (`3060 B`); explicit Arm 1 `scaled` 473 (`3058 B`); Arm 1 local `velocity` 641
+// (breaks `0x1f0450`). On held `23`/`55`/`41` leads (repros 23 / 41; 18 untried trials): explicit high-normal 2D dot
+// (j-first or i-first) reaches 31 on `41` (`3047/3047 B, +0x65`, same with forward `shape_dot` on `d2` or swapped
+// `dot3f` on `d1`; 53 with Arm 2 `facing` ptr; 54 with `shape_dot` on `d1`; 58 on `55`; 63 on `23`); on `41`, swapped
+// high-normal `+`, separate `*= 5.0f`, and `point_offset_along_vector` (left or both) tie 41 (`3048 B`); reversed
+// `shape_dot` on `d1` 51; explicit `d2 * normal` on `left` 51 (`3047 B`); Arm 2 `facing` ptr 70 (`3047 B`); both dots
+// before projections 139 (`3047 B`); in-place Arm 3 `vector3d_from_points3d` on `23` 117 (`+0x2c0`); inner-gravity on
+// `41` 400 (`3047 B`). Body unchanged at 110.
+// M3 lane GC r84 (36 untried compiled fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH every run, 0 caveats; control 110
+// at 3047/3047 B, +0xd; body unchanged). On HEAD (110, 25 untried): explicit high-normal 2D dot (j-first or i-first)
+// combined with `-d1`/`-d2` in `vector3f_add_scaled` reaches 83 (`3048/3047 B, +0xd`, clearing low-normal cross #1 and
+// both speed bands to 0 diffs; NOT kept: length 3048 B moves away from retail 3047 B and regresses held `23`/`31` to
+// 242/54; adding `shape_dot` on both gives 106 at `3047 B`, -4 under bar; `shape_dot` on `d1` or `d2` alone 112;
+// speed-band `* magnitude` or `magnitude *` 110; `-d1` or `-d2` alone 114/115); explicit high-normal 2D dot +
+// `shape_dot` on both 95 (`3049 B`), + speed-band `* magnitude` 99 (`3049 B`), + `shape_dot` on `d2` + `* magnitude`
+// 109 (`3047 B`), + `shape_dot` on `d2` (either arg order) 115 (`3047 B`); existing `bit_vector_test` on `state->flags`
+// and Arm 3 `function_146650()` tie 110 (`3047 B`); flag order `direct, flying, damping, gravity` 114 (`+0x5`); low-
+// normal `forward = state->basis` after `contact_cross` 270 (`3068 B`); Arm 2 `input` ptr 426; history `carrier`+`vel`
+// ptrs 432; flying+low-normal left-first `vector3f_scale`+`vector3f_add_scaled` `desired` 516; Arm 1+2 `out_vel` ptrs
+// 531 (Arm 1 alone 593); flipped top-level `if (state->flags & 1)` 622. On held `31`/`23` leads (repro `31` at
+// `3047/3047 B, +0x65`; 11 untried): flag order `flying, direct, gravity, damping` scores 27 on `23` and 35 on `31`
+// (`+0x10`); `damping, flying, direct, gravity` 39 on `31` (`+0x5`); `-d1`/`-d2` scores 54 (`dot3f`) / 64 (`shape_dot`
+// `d2`) on `31` and 242 on `23` (`3051 B`); Arm 2 `input` ptr 201 on `31`; low-normal `forward` after cross 230 (`31`) /
+// 226 (`23`); Arm 1 `out_vel` ptr 394 (`31`) / 409 (`23`). Body unchanged at 110.
+// M3 lane GB r149 (27 compiled untried fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH every run, 0 caveats; control 110
+// at 3047/3047 B, +0xd; body unchanged). On HEAD (110, 16 trials): existing `cross3f_staged` on low-normal cross
+// alone 287 (`3050 B`), on flying #2-#3 / #1-#3 / #2-#4 430 / 419 / 417 (`3051-3055 B`, with #2-#4 reaching `mk=29`);
+// `function_1f087b` on flying #1-#3 + low-normal 433; low-normal `normal` ptr 387 (`3048 B`); speed-band `settings`
+// ptr 415 (`3048 B`); inline Arm 2 / Arm 3 `limited` scale 416 / 413 (`3050/3047 B`, Arm 2 `mk=29`); history
+// `out_vel` ptr, speed-band `slope`, and history `prev_tick` locals 435 each (`3054 B, mk=33`); Arm 1 `facing` / `up`
+// ptrs 438 / 452; Arm 2 `facing` ptr 439; flying `normal` ptr 445. On held `23` lead (repro 23 at `3047 B, +0x65,
+// al=18, mk=10`, 11 trials): flag orders `direct, flying, damping, gravity` / `direct, damping, flying, gravity` /
+// `direct, damping, gravity, flying` 31 / 35 / 41 (`3047 B, +0x5`); `cross3f_staged` on low-normal cross 243 (`23`),
+// 246 (no-`facing`), 249 (`31` lead); inline Arm 3 `limited` scale 266; Arm 1 `facing` / `up` ptrs without high-normal
+// `facing` 420 / 440 (`3047 B, +0x3d`); inline Arm 2 `limited` / `rotated` scale 468 (`3047 B, +0x16d`, clearing Arm
+// 1 to 0 diffs) / 561 (`3061 B`). Body unchanged at 110.
+// M3 lane GA r149 (26 compiled untried fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH unless noted, 0 caveats; control
+// 110 at 3047/3047 B, +0xd; body unchanged). On HEAD (110, 12 trials): Arm 3 explicit `delta = delta - *current`
+// ties 110 (`3047 B`, same code); Arm 2 `delta.y` before `delta.x` 112 (`3047 B`); high-normal `desired.j` before
+// `desired.i` 123 (`3047 B`); Arm 2 `speed` + explicit 2D dot + `shape_dot` `d2` 123 (`3047 B`); history `settings &
+// 4` 325 (`3047 B`); single reused low-normal `d` local 422 (`3050 B`); Arm 3 push `vector3f_scale` 423 (`3049 B`);
+// `dword *out_flags` local 435 (`3054 B`); flying `0.0f == function_30bf0(&left)` 467 (`3047 B`); speed-band `scale`
+// local 469 (`3006 B`); Arm 2 `rotated.y` before `rotated.x` 555 (`3038 B`); Arm 1 local `result` 641 (`3059 B`,
+// breaking `0x1f0450` to 41). On held `23` lead (repro 23 at `3047 B, +0x65`, 14 trials): Arm 2 `delta.y` before
+// `delta.x` and high-normal `vector3f const &facing` tie 23 (`3047 B`); dropping high-normal `facing` + Arm 2 `speed`
+// + explicit 2D dot + `shape_dot` `d2` reaches 29 (`3047 B`, without explicit 2D/`shape_dot` 53 at `3048 B`); Arm 2
+// `facing` ptr + no high-normal `facing` + `shape_dot` `d1` & `d2` + explicit 2D dot 45 (`3048 B`), `d2` only 61
+// (`3047 B`, + Arm 2 `speed` 59, with `dot_product2d` 70); `23` + explicit 2D dot + `shape_dot` `d2` 59 (`3047 B`);
+// explicit `(k+j)+i` low-normal dots 79 (`3047 B`); history `settings & 4` 286 (`3039 B`); Arm 3 push `vector3f_scale`
+// 414 (`3047 B`); flying `0.0f == norm` 455 (`3047 B`); Arm 1 local `result` 648 (`3064 B`, breaking `0x1f0450` to
+// 41). Body unchanged at 110.
+// M3 lane GB r153 (21 compiled untried fast trials + 1 repro across 2 batches with 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 all MATCH unless noted, 0 caveats; control
+// 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 11 trials): `__stdcall`, `bool`-returning `function_1f1462`,
+// reversed `step < normalize2d/function_30bf0`, and `bool flag_a8` in `s_shape_carrier_contact` all tie 110 (`3047 B`,
+// same code); parameter orders `(current, history, state, out)` and `(state, current, history, out)` score 115 each
+// (`3047 B`, breaking caller `0x1f0450`); Arm 2 `bool limited_step = normalize2d(&direction) > step;` drops 110 -> 75
+// (`3047/3047 B, +0xd`, clearing flying cross #4, low-normal `basis` copy+cross, and both speed bands via a +1 symbol
+// shift; NOT kept: one-use local is match-only; + dropping high-normal `facing` ptr 422); removing history `(bool)`
+// cast 328 (`3040 B`), history `bit_vector_test` 327 (`3052 B`), and direct `g_510c54->rate` in place of
+// `component_time_step()` 565 (`3056 B`). On the held `23` lead (repro 23 at `3047 B, +0x65`; 10 trials): `__stdcall`,
+// `step < length`, and `vector2f const *facing` in high-normal all tie 23 (`3047 B, +0x65`); adding Arm 2
+// `limited_step` on `23` scores 338 (`3052 B`); `direct` before `damping` + Arm 2 `direction` before `step` + Arm 2
+// `limited_step` (no `length` locals) scores 41 (`3048 B, +0x65`; + Arm 3 `length` 60 at `3047 B`; + `31` ground
+// branch 394 at `+0x16d` / 64 with Arm 3 `length`); `23` + Arm 3 `vector3d_from_points3d` + inlined history
+// `difference` scores 53 (`3053 B, +0x65`; + `31` ground branch 256 at `3057 B`). Body unchanged at 110.
+// M3 lane GA r155 (15 untried compiled fast trials + 1 repro with all 10 matched peers 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410 unchanged every run, 0
+// caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 12 trials): existing `cross3f` on flying
+// #4 or flying #1-#4, reversed `0 >= push_tick - game_time`, and explicit `limited.i = limited.i * fraction` all tie
+// 110 (`3047 B`, same code); manual Arm 3 output `i/j/k` and ternary gravity bit store `*(dword *)out = gravity ? ...`
+// give 99 each (`3048/3047 B`, NOT kept: moves length away from retail `3047 B`, regresses held `23` to `60`, and
+// Arm 3 manual output writes out `vector3f_add` by hand); Arm 2 output `vector3f_assign` 283 (`3047 B`); existing
+// `copy_vector` on flying and low-normal `basis` 407 (`3078 B`); manual history `final add`, `relative`, and `change`
+// 434 / 434 / 438 (`3053-3057 B`); Arm 1 `up` row via `vector3f_scale` + `vector3f_add` 592 (`3061 B`). On the held
+// `23` lead (repro 23 at `3047 B, +0x65`; 3 trials): `cross3f` on flying #4 ties 23 (`3047 B`); ternary gravity bit
+// store scores 60 (`3047 B`); `copy_vector` on `basis` scores 493 (`3065 B`). Body unchanged at 110.
+// M3 lane GC r95 (30 untried compiled fast trials + 1 repro across 2 batches with all 10 matched peers 0x1f0450,
+// 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410
+// unchanged every run, 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 14 trials): entry
+// flag tests without `!= 0` score 97 (`3048/3047 B`, NOT kept: length 3048 B moves away from retail `3047 B` and
+// regresses held `23` to `60`); high-normal `vector2f const *facing`, Arm-3 push nested `if`, and outer/inner history
+// nested `if`s all tie 110 (`3047 B`, same code); inverted `if (!gravity)` bit store 112 (`3047 B`); damping
+// `limited -= limited * state->damping` 200 (`3049 B`); high-normal `point2f rotated` keeping `facing` 330 (`3048 B`)
+// or replacing `facing` 438 (`3055 B`); Arm-3 separate `scaled` + componentwise subtract 436 (`3053 B`); damping
+// without `fraction` 440 (`3053 B`); flying `<= 0.0f` fallback tests 473 (`3035 B`); flying cross #1 directly on
+// `&state->basis` 510 (`3028 B`); low-normal `d1` on `&state->basis` 599 (`3047 B`). On held `23` lead (repro 23 at
+// `3047 B, +0x65`, 8 trials): nested history `if`s tie 23 (`3047 B`); inverted `if (!gravity)` 26 (`3047 B`); entry
+// flags without `!= 0` 60 (`3047 B`); high-normal `point2f rotated` replacing `facing` 139 (`3047 B, +0x2c0`, clearing
+// entry, Arm 1, Arm 2 and input magnitude to 0 diffs); damping `limited -= limited * state->damping` 299 (`3047 B`);
+// Arm-3 separate `scaled` + subtract 414 (`3047 B, +0x3d`); flying cross #1 on `&state->basis` 489 (`3036 B`); low-
+// normal `d1` on `&state->basis` 544 (`3047 B, +0x26`). Follow-up batch (8 trials on `direct`-before-`damping` +
+// Arm-2 `direction`-before-`step` with high-normal `point2f rotated` replacing `facing`): both `length` locals +
+// explicit 2D dot + `shape_dot` `d2` 236 (`3048 B, +0x2c0`), Arm-3 `length` only 322 (`3052 B`) / 305 (explicit 2D dot
+// or + `shape_dot` `d2`), no `length` 417 / 413, Arm-2 `length` only 478 / 477. Body unchanged at 110.
+// M3 lane GC r97 (24 untried compiled fast trials + 1 repro across 2 batches with all 10 matched peers 0x1f0450,
+// 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410
+// unchanged every run, 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 15 trials):
+// dropping high-normal `facing` with a one-use `dot` or `projected` local 95 each (`3048/3047 B`, NOT kept: +1 B
+// longer and one-use local is match-only); existing `dot3f_kij` on `d2` alone 102 (`3049/3047 B`, NOT kept: +2 B
+// longer and regresses held `23` to `50`) and on both `d1`/`d2` 116 (`3049 B`); branch-assigned `limited_step` ties
+// 110 (`3047 B`); `j`-before-`i` damping 122 (`3047 B`); existing `basis_dot_xzy` on `d2` alone 126 (`3049 B`); 2-use
+// history previous-input pointer 296 (`3051 B`); a file-local bit-test helper at all 5 flag sites 338 (`3047 B`);
+// Arm-3 push via `vector3f_scale` + `vector3d_from_points3d` 418 (`3047 B`); in-place `vector3f_scale` +
+// `vector3f_add` `desired` in flying / low-normal / both 432 / 434 / 516 (`3033-3047 B`); Arm-3 `delta` via
+// `vector3f_negate_ab` + `vector3f_add_scaled` 463 (`3077 B`); Arm-1 `scaled` via `scale_particle_vector_2b` 625
+// (`3074 B`). On held `23` lead (repro 23 at `3047 B, +0x65`, 9 trials): `j`-before-`i` damping 35 (`3047 B`);
+// dropping `facing` with `dot3f_kij` on `d2` 50 (`3047 B`, hoisting `normal.j` to `xmm6`), with `dot` local 58
+// (`3047 B`), with explicit 2D dot + `dot3f_kij` on `d2`/`d1` 64 / 73 (`3047 B`), or with 2-use history previous-input
+// pointer 209 (`3047 B`); `dot3f_kij` on both `d1`/`d2` 239 (`3049 B`); a file-local bit-test helper on entry flags 267
+// (`3050 B`); low-normal in-place `vector3f_scale` + `vector3f_add` `desired` 328 (`3038 B`). Body unchanged at 110.
+// M3 lane GC r99 (19 untried compiled fast trials + 1 repro with all 10 matched peers 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH and 0x1f2250 410 unchanged every run, 0
+// caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on HEAD (110, 11 trials): typed `s_biped_movement` field
+// reads for `state->settings` tie 110 (`3047 B`, same code); explicit `j,i,k` low-normal `left` projection 103
+// (`3049/3047 B`, -7 under keep bar and +2 B longer, NOT kept); `function_146650() - prev == 1` 113 (`3050 B`);
+// explicit `k,j,i` Arm-3 push 114 (`3047 B`); swapped history guard `!(state->flags & 4) && ...` 116 (`3047 B`);
+// explicit `j,k,i` low-normal `d2` 130 (`3049 B`); masked exit bit store `(*(dword *)out & ~1) | (dword)gravity` 262
+// (`3029 B`); `cross3f_staged` on flying cross #4 alone 287 (`3050 B`); `gravity = gravity && limited_step && !flying`
+// 397 (`3067 B`); dropping `limited` in Arm 3 / Arm 2 465 / 500 (`3081 / 3035 B`). On held `23` lead (repro 23 at
+// `3047 B, +0x65`, 8 trials): typed `s_biped_movement` fields tie 23 (`3047 B`); explicit `j,k,i` `d2` + `j,i,k`
+// `left` projection 59 (`3047 B`; `j,i,k` projection alone 70, `j,k,i` `d2` alone 77, without high-normal `facing` 81);
+// `function_146650() - prev == 1` 68 (`3047 B`); `cross3f_staged` on flying #4 alone 243 (`3052 B`); dropping Arm-3
+// `limited` 496 (`3063 B`). Body unchanged at 110.
+// AC785: 110 at 3047 bytes with the movement fields at each read. Damping still uses
+// ECX and the direct step uses EAX for time. Planar cross and dot with exchanged
+// input components in direct, high-normal or both 513/445/563, exchanged facing
+// 578/436/582. Ground record pointer 410, falloff limits 404, speed factors 429.
+// Distinct planar target 336, through vector2d_from_points2d 118 (chained 118),
+// subtracting in place 110. Both ground projections with a horizontal dot 128,
+// stepwise 135. Last two components 102 (held as a patch, changes float grouping
+// and fixes only the speed bands), stepwise 133. Accumulating the interpolation
+// adjustment from the numerator or first factor 432/418.
+// M3 lane 5 r329 (about 60 fast trials with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460,
+// 0x1f2a80, 0x1f19c0 and 0x146650 MATCH every run; control 110 at 3047/3047 B, +0xd): the held 23 lead re-measures 23
+// (+0x65). Its six product flips follow the inline pointer symbols' phase: in Arm 1's cross, `a->i * b->k` and
+// `a->j * b->i` sort by symbol phase (a.i 1 below b.k 2; a.j and b.i both 0, stable). Unused padding locals on the
+// lead (diagnostic only, top or bottom alike) give K=1 246, 2 478, 3 117 (+0x2c0, the same block pattern as Arm 3
+// through vector3d_from_points3d), 4 267, 5 58, 6 414, 7 41; K=3 plus a five-local always-inline probe at Arm 3's head
+// 17 (+0x9c1, only the low-normal block left), at the ground branch's start 19, at the tail 168. On HEAD: the contact
+// flags as a bitfield record 99 (3048 B, the same code as the earlier form without `!= 0`); a two-site file-local
+// planar rotation helper 441 (313 on the lead); a low-normal `normal` pointer local 387 (3048 B); a low-normal `-d`
+// from a named dot 97 (3048 B, a sign flip where retail subtracts from 0.0f); swapped low-normal dot operands,
+// `-dot3f(...)`, `forward` before `left`, Arm 3 `desired` before `magnitude`, Arm 1 `scaled` before `left` and the
+// low-normal add through point_offset_along_vector all tie 110. Body unchanged at 110.
+// M3 lane 5 r333 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0 and 0xa75d0, all MATCH; control 110, the held
+// 23 lead re-measures 23): the 23 lead's Arm 1 and high-normal product flips come from its two `length` locals, not
+// from the flag order (direct ahead of damping alone 106, entry exact; the two length locals with main's flag order
+// 27). The direct arm's copy as chained stores (`direction.x = delta.x = rotated.x - current->i;`, no separate copy)
+// 539 (3047 B); with direct ahead of damping 535, plus the direct arm's length local 543 (3036 B), plus both length
+// locals 548 (3028 B); the chained direct arm plus Arm 3's copy as chained compound stores (`direction.i = delta.i -=
+// current->i;`) 565 (3040 B). On the 23 lead, natural locals that add symbols: a two-use time-step local in the
+// direct arm 550 (3060 B, +0x2), in Arm 3 356 (3051 B), in both 558 (3064 B), both plus a three-use `speed` local at
+// entry 575 (3063 B), the speed local alone 628 (3040 B). Body unchanged at 110.
+// M3 lane 16 r280 (fast screen; control 110 at 3047 B, +0xd; the 23 lead re-measures 23 with the direct arm's
+// direction copied ahead of its step). Multi-use locals declared at entry, on main / on the 23 lead: the contact
+// flags word for its five reads 573 / 502 (3068 / 3069 B), the movement settings pointer for its sixteen reads
+// 615 / 611 (3054 / 3049 B), the output velocity pointer for its eleven uses 591 / 563 (3053 / 3057 B), flags and
+// settings 626 / 567, flags and velocity 579 / 444, settings and velocity 527 / 631, all three 570 / 482: each
+// stays live from entry and moves the entry block's registers, so none is a symbol-only shift. Body unchanged at 110.
+// M3 lane 15 r241 (reduced-image screens with 0x1f0450 and 0x1f03e0 MATCH; control 110 at 3047 B, +0xd): the
+// low-normal arm's first cross on its `forward` copy 133 (3049 B); `magnitude` declared after `desired` 110 (same code);
+// the direct arm's `limited` declared ahead of `direction` 110 (same code); the history tick stored ahead of the input
+// copy 121 (3047 B); the flying arm's `forward` declared ahead of `left` 110 (same code). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
-    vector3f const *input = &state->input;
-    bool flying = function_1f1462(*(dword *)state->settings) != 0;
+    bool flying = function_1f1462(((s_biped_movement const *)state->settings)->flags) != 0;
     bool damping = ((state->flags >> 4) & 1) != 0;
     bool direct = ((state->flags >> 2) & 1) != 0;
     bool gravity = ((state->flags >> 3) & 1) != 0;
@@ -2428,7 +2406,7 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
         vector3f left;
         contact_cross(&state->up, &state->facing, &left);
         vector3f scaled;
-        vector3f_scale(input, state->speed, &scaled);
+        vector3f_scale(&state->input, state->speed, &scaled);
         vector3f_scale(&state->facing, scaled.i, (vector3f *)(out + 0xc));
         vector3f_add_scaled((vector3f *)(out + 0xc), &left, scaled.j, (vector3f *)(out + 0xc));
         vector3f_add_scaled((vector3f *)(out + 0xc), &state->up, scaled.k, (vector3f *)(out + 0xc));
@@ -2436,37 +2414,33 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
     }
     else if (direct)
     {
-        real speed = state->speed;
         point2f rotated;
         rotated.x = state->facing.i * state->input.i - state->facing.j * state->input.j;
         rotated.y = state->facing.j * state->input.i + state->facing.i * state->input.j;
+        planar_scale(&rotated, state->speed, &rotated);
         point2f delta;
-        delta.x = speed * rotated.x - current->i;
-        delta.y = speed * rotated.y - current->j;
-        real step = state->direct_acceleration * g_510c54->rate;
-        point2f limited = delta;
-        if (normalize2d(&limited) > step)
-        {
-            limited.x *= step;
-            limited.y *= step;
-        }
+        delta.x = rotated.x - current->i;
+        delta.y = rotated.y - current->j;
+        real step = state->direct_acceleration * component_time_step();
+        point2f direction = delta;
+        point2f limited;
+        if (normalize2d(&direction) > step)
+            planar_scale(&direction, step, &limited);
         else
-        {
             limited = delta;
-        }
-        vector3f_assign((vector3f *)(out + 0xc), current->i + limited.x, current->j + limited.y,
-            current->k - state->gravity * g_510c54->rate);
+        ((vector3f *)(out + 0xc))->i = current->i + limited.x;
+        ((vector3f *)(out + 0xc))->j = current->j + limited.y;
+        ((vector3f *)(out + 0xc))->k = current->k - state->gravity * component_time_step();
     }
     else
     {
-        // parentheses kept: retail sums (i2 + j2) + k2 here (0x1f0b07-0x1f0b22); VC re-associates a bare chain
-        real magnitude = (real)sqrt((input->i * input->i + input->j * input->j) + input->k * input->k);
+        real magnitude = magnitude3d(&state->input);
         vector3f desired;
         if (flying)
         {
             vector3f left;
             vector3f forward = state->basis;
-            function_1f087b(&state->normal, &forward, &left);
+            contact_cross(&state->normal, &forward, &left);
             if (function_30bf0(&left) == 0.0f)
             {
                 contact_cross(&state->normal, g_4687b0, &left);
@@ -2490,7 +2464,7 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
                 vector3f const *facing = &state->facing;
                 desired.i = facing->i * state->input.i - facing->j * state->input.j;
                 desired.j = facing->j * state->input.i + facing->i * state->input.j;
-                desired.k = state->input.k - (state->normal.j * desired.j + state->normal.i * desired.i) / state->normal.k;
+                desired.k = state->input.k - dot_product2d((vector2f const *)&state->normal, (vector2f const *)&desired) / state->normal.k;
             }
             else
             {
@@ -2498,49 +2472,44 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
                 vector3f forward = state->basis;
                 contact_cross(g_4687b0, &state->basis, &left);
                 function_30bf0(&left);
-                vector3f const *normal = &state->normal;
-                real d1 = 0.0f - shape_dot(*normal, forward);
-                vector3f projected;
-                projected.i = normal->i * d1 + forward.i;
-                projected.j = normal->j * d1 + forward.j;
-                projected.k = normal->k * d1 + forward.k;
-                real d2 = 0.0f - shape_dot(*normal, left);
-                vector3f side;
-                side.i = normal->i * d2 + left.i;
-                side.j = normal->j * d2 + left.j;
-                side.k = normal->k * d2 + left.k;
-                desired.i = state->input.j * side.i + projected.i * state->input.i;
-                desired.j = state->input.j * side.j + projected.j * state->input.i;
-                desired.k = (state->input.j * side.k + projected.k * state->input.i + state->input.k) * 5.0f;
+                real d1 = 0.0f - dot3f(&state->normal, &forward);
+                vector3f_add_scaled(&forward, &state->normal, d1, &forward);
+                real d2 = 0.0f - dot3f(&state->normal, &left);
+                vector3f_add_scaled(&left, &state->normal, d2, &left);
+                desired.i = state->input.j * left.i + forward.i * state->input.i;
+                desired.j = state->input.j * left.j + forward.j * state->input.i;
+                desired.k = (state->input.j * left.k + forward.k * state->input.i + state->input.k) * 5.0f;
             }
             function_30bf0(&desired);
-            if (*(real *)(state->settings + 0x58) >= desired.k)
-                magnitude *= *(real *)(state->settings + 0x4c);
-            else if (*(real *)(state->settings + 0x58) > desired.k)
-                magnitude *= 1.0f + (*(real *)(state->settings + 0x4c) - 1.0f) * (desired.k - *(real *)(state->settings + 0x58)) /
-                    (*(real *)(state->settings + 0x5c) - *(real *)(state->settings + 0x58));
-            else if (desired.k >= *(real *)(state->settings + 0x64))
-                magnitude *= *(real *)(state->settings + 0x50);
-            else if (desired.k > *(real *)(state->settings + 0x60))
-                magnitude *= 1.0f + (desired.k - *(real *)(state->settings + 0x60)) * (*(real *)(state->settings + 0x50) - 1.0f) /
-                    (*(real *)(state->settings + 0x64) - *(real *)(state->settings + 0x60));
+            if (((s_biped_movement const *)state->settings)->ground_physics.negative_sine_downhill_falloff_angle >= desired.k)
+                magnitude *= ((s_biped_movement const *)state->settings)->ground_physics.downhill_velocity_scale;
+            else if (((s_biped_movement const *)state->settings)->ground_physics.negative_sine_downhill_falloff_angle > desired.k)
+                magnitude *= 1.0f +
+                    (((s_biped_movement const *)state->settings)->ground_physics.downhill_velocity_scale - 1.0f) *
+                    (desired.k - ((s_biped_movement const *)state->settings)->ground_physics.negative_sine_downhill_falloff_angle) /
+                    (((s_biped_movement const *)state->settings)->ground_physics.negative_sine_downhill_cutoff_angle -
+                     ((s_biped_movement const *)state->settings)->ground_physics.negative_sine_downhill_falloff_angle);
+            else if (desired.k >= ((s_biped_movement const *)state->settings)->ground_physics.sine_uphill_cutoff_angle)
+                magnitude *= ((s_biped_movement const *)state->settings)->ground_physics.uphill_velocity_scale;
+            else if (desired.k > ((s_biped_movement const *)state->settings)->ground_physics.sine_uphill_falloff_angle)
+                magnitude *= 1.0f +
+                    (desired.k - ((s_biped_movement const *)state->settings)->ground_physics.sine_uphill_falloff_angle) *
+                    (((s_biped_movement const *)state->settings)->ground_physics.uphill_velocity_scale - 1.0f) /
+                    (((s_biped_movement const *)state->settings)->ground_physics.sine_uphill_cutoff_angle -
+                     ((s_biped_movement const *)state->settings)->ground_physics.sine_uphill_falloff_angle);
         }
         magnitude = state->speed * magnitude;
-        vector3f scaled;
-        vector3f_scale(&desired, magnitude, &scaled);
         vector3f delta;
-        delta.i = scaled.i - current->i;
-        delta.j = scaled.j - current->j;
-        delta.k = scaled.k - current->k;
-        vector3f limited = delta;
-        real step = state->acceleration * g_510c54->rate;
-        bool limited_step = function_30bf0(&limited) > step;
+        vector3f_scale(&desired, magnitude, &delta);
+        delta.i -= current->i;
+        delta.j -= current->j;
+        delta.k -= current->k;
+        vector3f direction = delta;
+        real step = state->acceleration * component_time_step();
+        bool limited_step = function_30bf0(&direction) > step;
+        vector3f limited;
         if (limited_step)
-        {
-            limited.i *= step;
-            limited.j *= step;
-            limited.k *= step;
-        }
+            vector3f_scale(&direction, step, &limited);
         else
             limited = delta;
         if (!limited_step || flying)
@@ -2558,36 +2527,27 @@ void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_con
             limited.j *= fraction;
         }
         if (gravity)
-            limited.k -= state->gravity * g_510c54->rate;
-        vector3f_assign((vector3f *)(out + 0xc), current->i + limited.i, current->j + limited.j, current->k + limited.k);
+            limited.k -= state->gravity * component_time_step();
+        vector3f_add(current, &limited, (vector3f *)(out + 0xc));
     }
-    if (!(bool)((*(dword *)state->settings >> 2) & 1) && !(state->flags & 4))
+    if (!(bool)((((s_biped_movement const *)state->settings)->flags >> 2) & 1) && !(state->flags & 4))
     {
-        if (*(long *)(history + 0xc) != NONE && g_510c54->game_time - 1 == *(long *)(history + 0xc))
+        if (*(long *)(history + 0xc) != NONE && function_146650() - 1 == *(long *)(history + 0xc))
         {
             vector3f difference;
-            difference.i = input->i - *(real *)(history + 0x10);
-            difference.j = input->j - *(real *)(history + 0x14);
-            difference.k = input->k - *(real *)(history + 0x18);
+            vector3d_from_points3d((point3f const *)(history + 0x10), (point3f const *)&state->input, &difference);
             vector3f change;
             vector3f_add((vector3f *)(out + 0x64), &difference, &change);
-            // retail sums (j2 + k2) + i2 (0x1f0fe1-0x1f1047); VC re-associates a bare chain
-            real maximum = (real)sqrt((change.j * change.j + change.k * change.k) + change.i * change.i) + g_47ffb0;
+            real maximum = magnitude3d(&change) + g_47ffb0;
             vector3f offset;
-            offset.i = state->velocity.i - *(real *)(out + 0x64);
-            offset.j = state->velocity.j - *(real *)(out + 0x68);
-            offset.k = state->velocity.k - *(real *)(out + 0x6c);
+            vector3d_from_points3d((point3f const *)(out + 0x64), (point3f const *)&state->velocity, &offset);
             vector3f relative;
-            relative.i = ((vector3f *)(out + 0xc))->i - offset.i;
-            relative.j = ((vector3f *)(out + 0xc))->j - offset.j;
-            relative.k = ((vector3f *)(out + 0xc))->k - offset.k;
+            vector3d_from_points3d((point3f const *)&offset, (point3f const *)(out + 0xc), &relative);
             function_a75d0(&relative, maximum);
-            ((vector3f *)(out + 0xc))->i = relative.i + offset.i;
-            ((vector3f *)(out + 0xc))->j = relative.j + offset.j;
-            ((vector3f *)(out + 0xc))->k = relative.k + offset.k;
+            vector3f_add(&relative, &offset, (vector3f *)(out + 0xc));
         }
-        *(vector3f *)(history + 0x10) = *input;
-        *(long *)(history + 0xc) = g_510c54->game_time;
+        *(vector3f *)(history + 0x10) = state->input;
+        *(long *)(history + 0xc) = function_146650();
     }
     if (gravity)
         *(dword *)out |= 1;
@@ -2682,395 +2642,68 @@ void __stdcall function_1f0450(s_shape_state *history, byte *out, s_shape_carrie
 extern vector3f *g_4687bc;
 bool function_109fd0(long object_index, vector3f *velocity);
 
+PRIVATE __forceinline real projection_sum(real i, real j, real k)
+{
+    return (j + i) + k;
+}
+
+PRIVATE __forceinline real approach_speed(s_havok_component_element48 const *contact, vector3f const *velocity)
+{
+    return 0.0f - shape_dot(contact->normal, *velocity);
+}
+
+PRIVATE __forceinline real contact_dot(vector3f const *a, vector3f const *b)
+{
+    real i = a->i * b->i;
+    real j = a->j * b->j;
+    real k = a->k * b->k;
+    return projection_sum(i, j, k);
+}
+
+PRIVATE __forceinline void project_on_plane(vector3f const *desired, vector3f const *normal,
+    real amount, vector3f *direction)
+{
+    vector3f along;
+    vector3f_scale(normal, amount, &along);
+    vector3d_from_points3d((point3f const *)&along, (point3f const *)desired, direction);
+}
+
+PRIVATE __forceinline void project_on_tangent(vector3f const *desired, vector3f const *a,
+    vector3f const *b, vector3f *direction)
+{
+    vector3f tangent;
+    function_1f087b(a, b, &tangent);
+    normalize3d(&tangent);
+    vector3f_scale(&tangent, contact_dot(&tangent, desired), direction);
+}
+
 PRIVATE inline real contact_normalize(vector3f *vector)
 {
     /* grouped (j + i) + k as retail's 0x1f2250 sum at 0x1f251b-0x1f2535 (the unparenthesized chain compiles (k + j) + i) */
-    real length = (real)sqrt((vector->j * vector->j + vector->i * vector->i) + vector->k * vector->k);
+    real length = (real)sqrt(contact_dot(vector, vector));
     if (fabs(length) < 0.0001f)
         return 0.0f;
-    real inverse = 1.0f / length;
-    vector->i *= inverse;
-    vector->j *= inverse;
-    vector->k *= inverse;
+    vector3f_scale(vector, 1.0f / length, vector);
     return length;
 }
 
-// MiniMax H (11-11): no new form, no lower score (413); retail keeps the entry zero in a persistent XMM6 and puts the accepted
-// count in the dead incoming request slot while ours does the opposite, and the direction components stay in different homes.
-// score 413 (was 413; earlier 418): Frame 0x64 agrees; persistent zero, count/component homes and direction residency remain.
-// Statement walk against retail (r721, b3B): every statement, offset, condition direction, callee, argument, loop and
-// switch shape agrees; the only behaviour differences were float sum groupings, which compile differently for an
-// unparenthesized chain (the compiler regroups it) than for a parenthesized one. Retail's groupings and ours now:
-// desired length 0x1f251b-0x1f2535 (j² + i²) + k², now explicit 418 -> 413; candidate dot 0x1f2651-0x1f2671 (j + i) + k,
-// now explicit (dot3f gave (k + j) + i) 413 -> 413; tangent length 0x1f2813-0x1f2823 (k² + j²) + i², by the existing
-// normalize3d (same as the file's helper) 413; final-loop dot 0x1f2981-0x1f29af (k + j) + i, shape_dot (now
-// parenthesized, same bytes here). NOT fixed: the tangent dot 0x1f2859-0x1f2879 is (j + i) + k in retail, dot3f gives
-// (k + j) + i; the written-out sum scores 434 (named `along`), 478 inline, k-first grouping 510. The other candidates
-// for a source-order fix, six term orders of the unparenthesized sums, change nothing (the compiler regroups them).
-// Round 219 (lane 3, fast, 0x1f2a80 and 0x1f19c0 listed): both negations through vector3f_scale(normal, -1.0f, &desired) 425, the first
-// loop's only 425, the fallback's only 418; the fallback's minimum/selected stores before the negation 418, its direction copy after
-// them 418; one inline helper for the 0x1f2e60 request call (base point, stepping bit, height) at the three calls here and 0x1f2a80's
-// loop, inline or forced inline, 425/425 (0x1f2a80 43 either way).
-// Retail keeps zero in XMM6 and count at the frame bottom, component in the dead request slot;
-// count initialization between the NONE stores 417, unqualified count 530; homes remain swapped.
-// Contact-dot order and material-call expansion still differ.
-// Frame 0x64 agrees; persistent zero and count/component homes remain.
-// Frame 0x64 agrees; persistent zero and count/component homes remain.
-// Frame 0x64 agrees; persistent zero, count/component homes and direction residency remain.
-// Earlier 428 from 489: frame now 0x64; count/component and vector homes still differ.
-// Frame 0x64 agrees; persistent zero, count/component homes and direction retention differ.
-// Earlier: frame now 0x64; count/component and vector homes still differ.
-// Three-pass countdown 490; preferred-contact cursor 527; search cursor 428;
-// inline depth one 489; existing snapshot cross helper 488.
-// Byte flag helper 471; shared adjustment join 437; final contact cursor 595;
-// accepted-count pass bound 492; result publication 431.
-// Ordinary count with search cursor 525; candidate countdown 474; fixed-pass do loop 427;
-// snapshot projection helper 428; native relative-velocity subtraction 642.
-// Frame pointer 692; depth zero 967; size preference 1011; moving arm first 449; native component subtraction loops 427 (one-point gain rejected).
-// Earlier 428 from 428: Frame 0x64 agrees; persistent zero and count/component homes remain. Cursor-context entry count 427; entry result 425; entry desired/direction 428; short pass counter 428; final speed eligibility 430 (fast).
-// Earlier 428 from 428: persistent zero and accepted-count/component homes still differ.
-// Entry count/result interaction 528; contact-base field reference 428; count-field references 428;
-// entry count/result plus base reference 528; entry count/result plus count references 528.
-// Earlier 428 from 428: Frame 0x64 agrees; zero/count/component homes remain. Native component 428; stepping
-// value subtraction 445; dual preferred/search cursors 434; response-scoped indices 428; native
-// component/scoped indices 428; dual cursors with projection helper 454; dual cursors with entry count 433
-// (fast).
-// Earlier 421 from 428: frame 0x64 agrees; persistent zero and count/component homes remain.
-// Two-contact response first 421 kept; entry index array 428; dynamic preferred bound 428;
-// fallback-only shared negative scale 428; byte pass ordinal 434 (fast).
-// Request flags once 494; flight once 531; preferred surface once 467; complete contact-base snapshot
-// 587; signed contact-bound snapshot 496; flags/flight 596; base/bound 651; flags/flight/preferred 659
-// (fast). All restored.
-// Round 361: native contact records in preferred/candidate/response/final scans 421/421/421/421;
-// preferred plus candidate, response plus final, all scans and all read-only records 421/421/421/421
-// (fast). Existing record layout and complete body restored.
-// Earlier: Frame 0x64 agrees; persistent zero and count/component homes remain. Cursor-context entry count 427; entry result 425; entry desired/direction 428; short pass counter 428; final speed eligibility 430 (fast).
-// Earlier: persistent zero and accepted-count/component homes still differ.
-// Earlier: Frame 0x64 agrees; zero/count/component homes remain. Native component 428; stepping
-// Earlier: frame 0x64 agrees; persistent zero and count/component homes remain.
-// Byte/unsigned-word accepted count 462/426; unsigned fixed pass 421; separate entry
-// desired/direction storage 421/421.
-// Round 163: Local speed/object/both/surface/speed+surface/object+surface/all
-// scalar outputs and complete output/Boolean join 554/499/554/570/621/622/613/547.
-// All regress; original direct publications, qualified count and cursor restored.
-// Round 166: Whole squared/absolute/both magnitude names in both normalizations
-// 421/422/422; desired-length result alone/with square/with absolute/with both
-// 421/421/422/422 (one-use return forms match-only); existing squared-length helper 421;
-// Boolean flight expressions at both tests 466. Original helper, expressions and body restored.
-// Existing selection/tangent/speed dot inputs reversed independently, in all seven combinations,
-// and together with the accepted-count lexical home: 421 each. Helpers and body restored.
-// Round 152: Eight relative/desired/direction library-copy forms 421 each; complete accepted-count producer shared by insertion, increment, store and both tests 419, with one-contact-first 419 (2089 bytes). Two-point forms rejected; original copies, qualified count, cursor and response order restored.
-// Round 225: actual accepted-index array traversal 423; response-scoped minimum/selected
-// 421; both 423; index-first selection publication 421, with array/scope/both 423/421/423;
-// all plus a final Boolean-result join 422 at retail length. Original body, qualified count,
-// candidate cursor and response order restored; zero and count/component homes remain.
-// Round 28: Existing query/support-output ordinary/inline/noinline declaration pairs:
-// inline query with each support contract 434; the other five pairs 421.
-// Original declarations, qualified count, candidate cursor and response order restored.
-// Round 179: retained selected record 433; initial speed zero after other outputs 453; both 458;
-// minimum-first acceptance 506; selected record/minimum 505; zero/minimum 490; all 498; all with
-// explicit final result 499. Original selected ordinal, publications, count and body restored.
-// Round 170: count initialized between surface/object publications 420; separate array store
-// and increment 421; both 420; one-based pass alone/with initialization/with split producer/all
-// 421/420/421/420; count initialized at the relative/desired boundary 520. One-point gains
-// rejected; original full body restored, with persistent zero and count/component homes unresolved.
-// Round 235: Existing vector setters for default/negated desired/projected direction/
-// default+negation/default+projection/negation+projection/all/all with test-produced result
-// 482/421/421/482/482/421/482/479; all restored; persistent zero and scalar homes remain.
-// Round 411: existing setters at input/relative, relative/desired, both and
-// desired/direction clones 584/511/615/428; input+direction/desired+direction/
-// all/all plus fallback direction clone 585/509/616/615. All restored; original
-// copies, qualified count, candidate cursor, outputs and arithmetic retained.
-// Round 188: Single-exit desired/tangent normalization and existing in-place difference producers in subsets 1-7 score 422/421/422/421/422/421/422; all with test-produced success 523. Original helpers, count qualification, cursor and full body restored.
-// N226: Complete preferred/fallback/one-contact normal snapshots, seven
-// subsets 465/533/571/483/571/533/621; all with native-size default output copy 621.
-// All regress; original complete body, qualified count and candidate cursor restored.
-// Round 174 (on 418): the file's bit helper 0x1f1462 for the shape's bit-3 test (retail's
-// `shr eax, 3; test al, 1`) at the first test 440, at both tests 464, also for 0x1f19c0's flying
-// flag 464; one inline helper for 0x1f2e60's request argument pack at all three calls and
-// 0x1f2a80's loop 425 (0x1f2a80 124); `count` without volatile 531; the stepping flag named before
-// the final loop and tested there (retail keeps `(flags >> 1) & 1` in a stack byte for that test)
-// 426, declared before the height 426 (the loop then lines up; retail hoists the zero for
-// `0.0f - dot` into XMM6 where ours hoists 0.001).
-// Round 48 (lane 9): ours already returns `ret 0x18` with velocity in EAX and input in ECX, as retail; input
-// declared last 418 (same code). Final loop: height summed settings-first 418 (same code); the projection as unary
-// minus 418 (same code: `xorps`/`subss` either way); the flag test as `((flags >> 1) & 1) != 0` 418; a named
-// `height - 0.001f` 419; the flag named before the loop in shift form 426; contact_cross as a macro 508; shape_dot
-// as a macro 418.
-// Round 248: coherent complete-state first parameter with initial-point helper views, repeated
-// normal observation and native request/tuning fields 418/418/460/460/418/418/460/460.
-// Caller stays 230; all seven matched file controls survive. Original contract and body restored.
-// Round 289: Response-only selected contact address, with preferred cursor/count-store phase/entry success
-// result interactions masks 0..7, 430/456/429/455/524/521/525/522. All restored; original
-// receiver, qualified count, copies, response order and arithmetic retained.
-// Round 481: Independent preferred/candidate/final scan-ordinal identities, all seven subsets
-// 418 each; all three with response-pass identity 418. Original full body and qualified count restored.
-// Round 235: existing normalizer complete native/scalar/native-scale/scalar-setter
-// input captures, original exits 555/425/555/419; single-result joins 555/567/555/567.
-// Candidate-dot admission bool/byte/short/long 419 each; rejection 420 each.
-// Original normalizer, comparisons and full body restored; zero/count homes remain.
-// Round 481: Independent preferred/candidate/final scan-ordinal identities, all seven subsets
-// 418 each; all three with response-pass identity 418. Original full body and qualified count restored.
-// Lane 9 r89 (fast; register-masked in brackets, base 163): count without volatile, a switch on it (retail's `dec eax; je; dec eax; jne`) and the bit helper at both flying tests give retail's homes,
-// count in the bottom slot and the component in the dead request slot, 433 [157]; each alone 531 [203] no volatile, 445 [173] switch, 464 [155] helper; switch and helper 425; switch without volatile 436 [160].
-// On that form: negation through vector3f_scale 423, count store between the NONE stores 421 [159], list and count read in the loop heads 421 [156], stepping flag named before the final loop 424-426 (2096 bytes, [132]).
-// What is left starts at one cause: the -1 constant is shared by both negation arms and held in XMM5 from the first loop, which recolours desired and pushes zero out of XMM6; distinct constants (diagnostic) 411 at
-// 2080 bytes [113], with direction copied by fields 392, written-out scale 399. Natural spellings keep it: fallback through minimum set first 423, written out 423, a negate local 424, negation after the first loop with a
-// found flag or match pointer 424-428; zero through a local 426; candidate from the list each iteration 519 (frame 0x60); shared velocity subtraction arm 455. None under 418, so the volatile stays.
-// Input parameter at all 7 positions 418, on the rewrite 421; 0x1f2e60's register parameters in 24 orders 421 and 0x1f2a80 144 (base before stepping decides). Identity locals 1-7 418-419.
-// Round 226 (lane 3, fast, base 413; aligned exact/stack/regs base 214/182/119): plain count, the bit helper at both flying tests and a
-// switch on count (retail's dec/je/dec/jne) re-measured on today's body 423 (retail's count/component homes); with count declared
-// between the surface and object NONE stores 421 (entry block exact but for the XMM6 zero); that with the flying test's arms swapped
-// 427 (the velocity subtraction still merges into the flying copy, retail merges into the non-flying one); with the fallback
-// negation through vector3f_scale 421 (aligned 203/176/110, -1 still in XMM5). Diagnostic: direction by fields with a named dot
-// in the count-2 arm 435 (direction stays memory-only, so its address is not why retail's XMM6/7 hold it).
-// On the 421 form: case 1 written before case 2 421 (same code), with the fallback helper 421; `selected` declared before `minimum` 421.
-// Lane 10 r91 (fast; masked = aligned lines with registers and stack offsets masked, base 413 [118]): retail forms the selected contact
-// from the list loaded before the `*surface` store (`lea edi, [edi + edx*8]`, edi = the inner loop's preheader load or the fallback's
-// reload) and case 2 reloads the list after the stores; ours reloads it after the stores and case 2 reuses it. Plain count + switch +
-// bit helper at both flying tests re-measured 423 [124]. New: non-flying defaults first and one stepping subtraction after both arms,
-// `else if (!flying && no input)` 469 (2057 B; the flying bit stays in AL and is retested); `contact` formed before the two stores
-// 437 (2057 B [117]: retail's contact base and case-2 reload appear), on the switch form 421 (2073 [114]); on that, the inner loop's
-// candidate as `list + i * 0x48` each iteration (listed 519, new base) 400 (2089 [99]), with count declared between the two NONE
-// stores 398 [97]: a lead, but it needs the moved `contact` declaration (the same body with `contact` after the stores 507 at
-// 2084 and 0x1f19c0 103). On 398: the helper only at the fallback's flying test 436 [88] (the stepping subtraction still merges
-// into the flying copy; the if-chain instead of the switch gets retail's merge but scores 498 and 0x1f19c0 11, so the switch
-// flips it); case 2's normals read through the list at each argument, no `contacts` local, 398 [84] (both address computations in
-// retail's order, three of the six x87 products load as retail); contact_cross with every product commuted 398 (identical code in
-// all callers); counts read in the loop heads (listed, new base) 397 [78]; an if-chain testing `count == 1` first 550; the
-// fallback reading the list at each use 507 (convention flip). Left on 397: the -1 constant held across the iteration loop
-// (retail reloads it in the fallback), zero in XMM6, direction in XMM6/7, the stepping subtraction's merge and the final loop's
-// stepping byte. Then on main's body: case 2's normals read through the list at each argument 435 (2105 B [102]), the bit
-// helper only at the fallback's flying test 417 [101], the tangent through cross3f 413 (same code), the inner loop's count read
-// in its head 413 [108].
-// Lane 4 r186 (fast, 0x1f19c0 matched in each; control 413 [185/117]; variants of the listed `candidate from the list each iteration`
-// 519 with the selected contact formed from the same base): one `list` base local for the inner loop's candidates (`list + i * 0x48`, no
-// cursor) and the selected contact 556 (2019 B: the base stays in a register and the frame shrinks), the fallback's first contact through
-// it too (same code), case 2's normals through it as well 557; plain count + switch + the bit helper at both flying tests re-measured 423
-// (case 1 or case 2 first, same code), the list base on it 551 (2035 B); the first loop's negation through a named normal pointer 413
-// (six lines move; the fallback's negation the same way is identical); the selected contact as a normal pointer for the one-contact arm 419.
-// m3 lane 5 r192 (fast with the file's functions and 0x1201a0/0x30bf0/0x109fd0/0x1e5af0/0x23de50; masked = aligned rows with
-// registers and esp offsets masked; control 413 [118]): retail's final loop saves `(flags >> 1) & 1` as a byte before the loop
-// (in the dead surface parameter slot) for the stepping test only, and recomputes the flag for 0x1f2e60's argument. A
-// `stepping` bool before the final loop used for both the call and the test 413 [126] (2088 B: the byte is stored as retail,
-// the call then reads it); plain count + switch + the bit helper at both flying tests re-measured 423 [124], with that bool
-// 422 [118]; on 422 count declared between the surface and object NONE stores 420 [116], the selected contact formed before
-// the surface/index stores 419 (2072 B) [107]; the tangent as contact_cross(second, first) (sign-free under the projection)
-// 413 [118]. Lead (match-only: the contact formed before the two stores is a statement move): lane 10 r91's 397 form (plain count,
-// switch, bit helper, contact before the stores, count between the NONE stores, the inner loop's candidate as
-// `list + i * 0x48`, counts read in the loop heads, case 2's normals through the list) plus the bool for call and test 384
-// (2088 B) [85]; with the bool for the test only (retail's call) 391 (2096 B) [71: left are the velocity subtraction merging
-// into the flying copy, the persistent zero, the fallback's -1 and the final loop's zero/0.001 hoisting]. Without the contact
-// move 483/481 (with the count move), without the count move 386; on 384 the height summed settings-first 384 (same code),
-// the flying arm second with the test inverted 388 [113]. Body unchanged.
-// Round 96 (m3 lane 2, fast with 0x1f19c0 (MATCH in each) and 0x1f2a80; control 413, register/stack/global-masked aligned
-// 118): on main's body (volatile count kept), the two flying tests through TEST_FIELD_BIT (retail's `shr eax, 3; test al, 1`)
-// 464 (2105 B) [108]; the first only 440 [109]; the count tests as `switch (count)` with case 2 then case 1 (retail's
-// `dec eax; je; dec eax; jne`) 439 [133]; switch + both bit tests 433 (2105 B) [119]; switch + the first bit test 448 [118].
-// Retail's 0x109fd0 uses no XMM register and 0x1f2e60 only XMM0-5 (neither makes calls), so retail's entry zero survives
-// both in XMM6 up to the normalize test and is materialised again after the 0x1f2a80 call for the final loop.
-// M3 lane 16 r144 (fast, 0x1f19c0 matched in each): unused initialised locals at the top (diagnostic only) 1-7
-// 413/413/413/412/412/412/413, so the homes are not a symbol-count phase. `count` and `indices` declared ahead of
-// `component` 412; the four output stores ahead of `component` and `relative` 473 (2073 B); both negations through
-// vector3f_scale(normal, -1.0f, &desired) 412 (425 on the 418 body); the preferred surface index named for the guard
-// and the loop compare 419; the normalize result named and tested 413 (same code).
-// M3 lane 1 r140 (fast with 0x1f19c0, 0x1f2a80, 0x1f2e60, all unchanged unless noted; control 413). Reading of retail's iteration
-// loop: the list load sits in the inner loop's preheader (after the zero-trip test) with EDI left at the base, the candidate cursor
-// and its +0x30 twin are stack induction variables, the fallback reloads the list (it is only partly available there) and the
-// selected contact is `lea edi, [edi + selected * 0x48]` on that register, so the contact's list read comes ahead of the surface and
-// index stores; direction.i/j live in XMM6/XMM7 across the inner loop's calls (the count-1 and count-2 arms assign them with no
-// store, k stays in its home), desired.i/j are reloaded into XMM4/XMM5 after the inner loop, the fallback's -1 is loaded there
-// (XMM3, which is also `minimum`, with an XMM1 copy for the j and k rows), and the entry zero is one value kept in XMM6 up to the
-// normalize test and set again after the 0x1f2a80 call for the final loop's `0 - dot`. Ours keeps the normalized desired.i/j in
-// XMM6/XMM7 across the whole loop, direction in memory, -1 in XMM5 from the first loop on and re-forms the zero at each use.
-// Re-measured: plain count + switch + bit helper 423; that with the inner candidate read from the list each iteration 507 (0x1f19c0
-// 103); with the contact formed ahead of the two stores, count between the NONE stores and case 2's normals through the list 398,
-// plus a stepping bool for call and test 388, for the test only 395 (all three match-only: the contact's move). On the 395 form:
-// the fallback's minimum and selected set ahead of the negation 395, its negation through vector3f_scale(normal, -1.0f, &desired)
-// 395, through vector3f_scale(normal, minimum, &desired) after `minimum = -1.0f` 395, rows times `minimum` 395 (all four the same
-// code: the constant propagates), the first loop's negation through vector3f_scale 396, both 396, the fallback writing direction
-// first and copying it to desired 417; the count-2 arm by fields with the dot named and grouped (j + i) + k as retail sums it 318
-// (2112 B, retail's 547 instructions; direction still read from memory in the inner loop), the same with dot3f 395, through
-// vector3f_scale with the grouped dot 491, with direction initialised by fields too 471. Body unchanged.
-// M3 lane 3 r297 (H2M fast with 0x1f19c0, MATCH unless noted; control 413, aligned [exact, stack masked, registers masked]
-// 213/181/118; body unchanged). Lane 10 r91's lead rebuilt step by step: plain count + switch + the bit helper at both
-// flying tests 423 [210/183/124]; with the selected contact formed ahead of the surface/index stores 421 (2073 B)
-// [196/170/114]; with the inner candidate as `list + i * 0x48` 400 [173/154/99]; count declared between the NONE stores
-// 398 [171/152/97]; case 2's normals through the list and the counts read in the loop heads 397 [162/140/78]; a stepping
-// bool before the final loop for call and test 384 (2088 B) [149/151/85]; the same with the contact after the stores 481
-// (2085 B); with an if-chain for the switch 510 (2110 B, 0x1f19c0 11). On the 384 form everything through the first loop
-// is retail's; left are who holds XMM6/XMM7 over the iteration loop (retail: direction.i/j, loaded after the aggregate
-// copy and assigned in the arms with no store, desired.i/j reloaded at the join; ours: the normalized desired.i/j,
-// direction in memory), the entry zero that retail keeps in XMM6 up to the normalize test, the -1 constant, the flying
-// arm's subtraction merge and the final loop. On 384: `direction` declared at the top, ahead of `desired` or after it
-// (assigned at the loop) 384 each (same code); direction copied by fields 444; the fallback's minimum set ahead of its
-// direction copy 384 (same code); the inner dot with direction first in each product 384 (same code), without the normal
-// pointer 533 (2053 B); the count-2 arm by fields with the dot named and grouped (j + i) + k 383 (2104 B) [174/168/107],
-// on the 397 form 401, through vector3f_scale with the grouped dot 485 (2124 B); the count-2 arm as a one-caller inline
-// helper (desired, two normals, direction) 747 (1880 B: it stays out of line and 0x1f19c0 drops to 11). Nothing kept:
-// the lead needs the contact's move ahead of the stores (retail's read order, but a statement move) and the switch.
-// M3 lane 4 r247 (fast; aligned = instructions left after a masked sequence alignment, base 185): retail tests bit 3 of the
-// settings word as `shr 3; test al, 1` at both sites (the file's forced-inline bit-3 helper gives that) and snapshots the
-// stepping bit as a byte before the final loop (`and al, 1; mov [esp+0x84], al`, tested in the loop while the call recomputes
-// its own); its count test after `indices[count++]` is a dec chain (switch lowering). Bit-3 helper at both tests 464 (aligned
-// 173), first only 440, second only 417; stepping bool before the final loop 421 (aligned 157); both 375 (aligned 148, a
-// one-use bool: match-only, not kept); on that, both negations through vector3f_scale 377, `-shape_dot` 375, height operands
-// swapped 375, direction rows written out 468, scaled in place then copied 501; `switch (count)` 439, on helper+bool 412;
-// count without volatile 531, on helper+bool 541, on helper+bool+switch 428 (aligned 136: count and component then in
-// retail's homes); switch+plain count 442, with the helper 423, with the bool 435; helper+switch 433. Body unchanged.
-// M3 lane 11 r156 (H2M fast with 0x1f19c0/0x1f2e60 MATCH, 0x1f2a80 31; control 413, aligned 213, masked 161): the count-2
-// arm by fields (`along = dot3f(&tangent, &desired)`, three products into direction) 435 (2105 B); scaled into a temporary
-// then copied to direction 481 (2112 B); scaled in place (`vector3f_scale(&tangent, ..., &tangent); direction = tangent;`)
-// 412 (2121 B, under the bar); direction with no aggregate use (field-wise init, fallback copy and count-2 arm) 421 (2073
-// B), the same on an unnamed three-real aggregate 421. Diagnostics (reverted): final loop removed 838, first contact loop
-// removed 721, desired read through a volatile view in both arms 435, direction as three scalar locals 453; in all of them
-// the inner loop still reads direction from the stack, so direction loses XMM6/7 to desired.i/j (and XMM5 to -1.0) across
-// the inner loop, not to its address, its copies or the function's size. Body unchanged.
-// M3 lane 2 r143 (h2m fast with 0x1f19c0/0x1f2e60 MATCH, 0x1f2a80 31; control 413): the zero compares retail makes
-// against XMM6 written zero-first: `0.0f != contact_normalize(&desired)` 424 (2073 B; the zero test moves after the
-// scale, aligned 213 -> 167), `0.0f > desired.k` 413 (same code), `0.0f == length_sq3f(...)` 448 (2073 B), all three 446
-// (2073 B); the final loop's `*speed < projection` 413 (same code). Body unchanged.
-// M3 lane 2 r145 (H2M_FAST with 0x1f19c0, 0x1f2e60 and 0x1f2a80, all MATCH unless noted; control 413 at 2089 B, aligned
-// 185, 78 with registers masked; body unchanged). Allocator reading: the entry zero is one float candidate live from the
-// entry to the final loop, ranked -100 (27 blocks crossed unreferenced), so it gets no register and is re-formed at each
-// use; retail keeps it in XMM6 to the normalize test. Diagnostics: the final loop's `0.0f - dot` as `-0.0f - dot` 413
-// (same code), as `1.0f - dot` (wrong code) 418, the zero still re-formed. Forms: the one-contact arm's scaled normal
-// named (`vector3f along; vector3f_scale(normal, minimum, &along);` then the three subtractions) 435 at 2109 B, through
-// vector3d_from_points3d 443. A 16-form grid on the named `along` of {`switch (count)` with case 1 first (retail's `dec
-// eax; je; dec eax; jne` chain), the file's bit-3 helper at both settings tests, the stepping bit held in a bool before the
-// final loop (retail's [esp+0x84] byte), `count` without volatile}: 414-575; on the 482 form (all four) the fallback
-// setting `minimum = -1.0f; selected = 0;` ahead of the negation 283 at retail's 2084 B (aligned 80, masked 36; the entry
-// zero then takes XMM6 as retail), the two stores after the negation and ahead of the copy 283, minimum used as the
-// negation's factor 281 (aligned 83), the negation through vector3f_scale(normal, -1.0f, &desired) 481 (2116 B); without
-// the named `along` (that 482 set and fallback order) 438-439 at 2077 B. LEAD, not kept (a switch for an if chain, a
-// one-use bool and a statement order, all match-only; build/r145/lead-1f2250-279.patch): that 283 form with `long count
-// = 0;` declared between the two NONE stores 281 and the first loop reading the contact count in its head 279 (aligned
-// 78, masked 33). Each part dropped from the 279 form: the declaration place 281, volatile count 367, the first loop's
-// local count 281, the bit-3 helper 420, the fallback order 477 (2116 B), the named `along` 423 (2096 B), the stepping
-// bool 375 (2077 B), the switch 548 (2103 B). On 279: the inner loop's candidate computed from the list base per index
-// 472 (2062 B, 0x1f19c0 lost, 103); unused initialised longs at the top (diagnostic) 1-7 give 279, 277, 279, 279, 279,
-// 279, 279. Left on 279: desired.j and desired.k in each other's XMM1/XMM2 from the first loop to the normalize test (the
-// k component ranks first, 72 against 61, from its `< 0` test and `*= 30` blocks; retail colours j first), the
-// normalize's three scalings, the inner loop's candidate pointer (retail keeps it in [esp+0x20] and steps it in EBX), the
-// dot's first product (retail's accumulator holds the j product), the count-2 arm's address forms and cross operand
-// sides, the final loop's height sum (retail loads the request height first) and its projection's first product.
-// M3 lane 15 r148 (h2m fast with 0x1f19c0, 0x1f2e60, 0x1f2a80, all MATCH unless noted; control 413). The keepable parts
-// of lane 2 r145's 279 lead alone on this body: the file's bit-3 helper at both settings tests 464 (2105 B); the
-// one-contact arm's scaled normal named through vector3f_scale 435 (2109 B, a re-measure); both 462; that arm as
-// vector3f_add_scaled(&desired, normal, -minimum, &direction) 475 (2109 B); a plain `long count = 0;` between the two
-// NONE stores 530 (2092 B; 0x1f19c0 drops to 11). Body unchanged.
-// M3 lane 3 r325 (h2m fast with 0x1f19c0, 0x1f2a80, 0x1f2e60, all MATCH unless noted; control 413, aligned 213; body
-// unchanged). Lane 2 r145's 279 lead re-measured on today's body: 279 at 2084 B (aligned 102). Reading of retail's inner
-// loop (0x1f25c0-0x1f26c2): the index is a stack cell ([esp+0x1c]) and there are two stack induction pointers, the
-// candidate for the 0x1f2e60 call ([esp+0x20]) and the candidate + 0x30 for the field reads at -0x1c, -8, -4 and 0
-// ([esp+0x14]); the request's flags word and its `>> 1` are read once in the preheader into stack cells ([esp+0x34],
-// [esp+0x30]) through EBX, and the component is reloaded from its home after the loop: the shape of a candidate indexed
-// from the list each iteration and strength-reduced, not of one stepped cursor. On the 279 lead that candidate form
-// 472 (2062 B; frame 0x60, velocity and input swap their EAX/ECX arrival registers, 0x1f19c0 103), with the normal's
-// fields read off the candidate (no normal pointer) 557 (2027 B), through a list base local 535 (2046 B), the cursor
-// kept with no normal pointer 529 (2046 B). Operand orders on the lead (same code, 279 each): the height summed
-// settings-first, the final projection as shape_dot(relative, normal), the inner dot with direction first in each
-// product; the inner dot with the i product written first 279 (aligned 98).
-// M3 lane 7 r247 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413, aligned 213).
-// Homes re-read: retail's count has the frame's bottom cell and the three indices its top 12 bytes (not one record), and
-// the component is spilled into the dead home of the request argument. A plain `long count = 0;` declared first (ahead of
-// the component lookup, the first read of `request`) 530 (2092 B; 0x1f19c0 drops to 11), with the index array first as
-// well or ahead of it 530 (same code), with the bit-3 helper at both settings tests 549 (2108 B; 0x1f19c0 11); the
-// volatile count declared first 412 (2089 B, aligned 212; one point, not kept). Every plain-count placement is coloured as
-// one candidate and costs the matched caller. Body unchanged.
-// M3 lane 16 r213 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH; control 413 at 2089 B). Lane 2 r145's 279 lead
-// rebuilt on today's body: 279 at 2084 B, first +0x195, aligned 102. Allocator reading on it: desired's k outranks j and
-// i (72 against 61 and 61) only through the `< 0` test and `*= 30` blocks (+4 each, and no unreferenced-live penalty
-// there), so k takes XMM1 where retail gives it to j. Forms on the lead: the k test through a named `vertical` copy 279
-// (it coalesces with k); `desired.k = desired.k * 30.0f` 279 and `30.0f * desired.k` 279 (same code); the first loop's
-// negation through vector3f_scale(normal, -1.0f, &desired) 279; that with the named copy 277. A forced-ranking search
-// (20 single decisions) finds none below 279; the nearest register picks move the contact pointer (EDX to EDI, 365).
-// Body unchanged.
-// M3 lane 6 r275 (h2m fast with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413 at 2089 B). Lane 2
-// r145's 279 lead re-measured 279 at 2084 B. Its parts without the switch and the one-use stepping bool (plain count
-// between the NONE stores, the contact count in the first loop's head, the bit-3 helper at both tests, the named `along`,
-// the fallback's minimum/selected set first with its rows times `minimum`) 524 (2096 B, 0x1f19c0 11); with the stepping
-// bool used for the final loop's call and test (two uses) 540 (2098 B); that with the switch 365 (2077 B), the same with
-// the rows times -1 365 (same code). Both stepping subtractions through the existing vector3d_from_points3d(velocity +
-// 0x64, desired, desired): on the lead 277 (2084 B; lead held as a patch, match-only as the lead is), on main 412 (one
-// point, under the bar), the flying arm's only 413, the other arm's only 413; with the two relative-velocity subtractions
-// the same way 412, those alone 413. On the 277 lead the first loop's negation through vector3f_scale(normal, -1.0f,
-// &desired) 279; on main with the subtractions 441 (2105 B). Body unchanged.
-// M3 lane 5 r291 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413, aligned 185/141/78
-// exact, stack-masked, fully masked). Frame reading: retail puts the count in the bottom cell (+0x10) and spills the
-// component into the request argument's dead home (+0x78 after the pushes); this body has them the other way round.
-// Lane 6 r275's 277 lead re-measured 277 at 2084 B (aligned 74/64/30). On main: the first loop reading the contact count
-// in its head (no `contacts` local) 413; the iteration loop and its fallback test reading it at each use 413; both 412
-// (one point, under the bar; aligned 177/131/66); both with `count` not volatile 532 (2092 B, 0x1f19c0 drops to 11);
-// both with the two stepping subtractions through vector3d_from_points3d 413. Body unchanged.
-// M3 lane 13 r203 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413, aligned 138, 118 with
-// registers masked). A forced-ranking search on this body (20 single decisions) gets no lower than 411. Forms: both
-// stepping subtractions through vector3d_from_points3d with the bit-3 helper at both settings tests 464 (2105 B); the
-// subtractions with the one-contact arm's scaled normal named (`along`) 444 (2109 B); all three 418 (2109 B, retail's
-// 547 instructions, aligned 114, masked 91); the non-flying arm without its repeated flag test (`if (flag) subtract;
-// else { the defaults; the input-length default; }`) 455 (2073 B), with the bit-3 helper at both tests 409 (2089 B, four
-// points, under the bar), that with `along` 475 (2109 B), with the subtractions through vector3d_from_points3d as well
-// 463 (2109 B). Body unchanged.
-// M3 lane 12 r238 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413, aligned
-// 213/181/118 exact, stack-masked, register-masked). The height computed ahead of the normalize block 521 (2105 B,
-// 0x1f19c0 drops to 11); the inner loop's admission test with the NONE test first 413 (aligned 216); the object velocity
-// declared at function scope 413 (identical code); the candidate test with `dot < minimum` first 505 (2055 B); the first
-// loop's list base read once ahead of the loop with the count read in the loop head 415. Body unchanged.
-// M3 lane 13 r216 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413). Frame reading:
-// the packer places 4-byte objects by reference count, and the first to try the argument homes takes the request's
-// dead home; here the count (9 references, each source read of the volatile is one) beats the component pointer (7),
-// where retail's count has 6 (it reads the count once at the increment, switches on that register through a dec chain
-// and stores it once), so retail's component takes that home and the count the bottom cell. Forms: `switch (count)`
-// (case 1 then 2, or 2 then 1) on the volatile count 439 and 439; with the bit-3 helper at both settings tests 433 (2105
-// B); with both stepping subtractions through vector3d_from_points3d as well 427 (2105 B); the helper and the first
-// loop's count read in its head 429 (2105 B); a plain count with the switch 442; a plain count with the switch, the
-// helper, the head count and the subtractions 423. Body unchanged.
-// M3 lane 4 r323 (fast screen with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH unless noted; control 413 at 2089 B,
-// masked aligned rows 118). A plain count with its address taken (`(void)&count;`) in place of the volatile one
-// compiles exactly as the plain count does: alone 531 (2092 B, 0x1f19c0 11), with `switch (count)` 442, with the
-// switch and the bit-3 helper at both settings tests 423, with the helper only 550 (2108 B, 0x1f19c0 11), declared
-// between the two NONE stores with the switch and the helper 421. Float ledger on main's body: the two candidates
-// that hold XMM6/XMM7 from the normalize to the end of the iteration loop (163 each, 8 references) are the
-// normalized desired.i/j, carried across the inner loop's calls; direction's components are not candidates there and
-// the entry zero's weighted cost is below zero. Diagnostics (not source forms): direction written by fields
-// everywhere (no aggregate copy, the count-2 arm through a named dot) 421 (2073 B, a re-measure: the inner dot
-// still reads direction from the stack); that with desired read through a volatile view in both count arms 468
-// (2061 B): the inner dot then multiplies by XMM6 and XMM7 as retail's does and the entry zero is held in a
-// register (XMM7); the fields form with an early call that takes &desired ahead of the iteration loop (wrong code)
-// 524 (2055 B): the entry zero then takes XMM6 as retail, the inner dot still reads the stack. So retail's
-// residency needs both at once: desired's components not carried in registers over the iteration loop, and
-// direction free of address uses. Body unchanged.
-// M3 lane 1 r229 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH; control 413 at 2089 B). A file-scope
-// `static real const` -1 for the first loop's negation, for the fallback's, for both, and for both with `minimum`
-// set from it: 413 each (identical code; the named value folds and stays one candidate held in XMM5); contact_normalize
-// declared `__forceinline` 413 (identical code). Allocator reading on main: the entry zero is referenced in three early
-// blocks and the final loop only (the `< 0` test takes a fresh `xorps`, the two `== 0` tests a memory operand), so it
-// spans 27 unreferenced blocks, ranks -105 and is not coloured. Body unchanged.
-// M3 lane 8 r301 (H2M_FAST with 0x1f19c0, 0x1f2a80 and 0x1f2e60, all MATCH each run; control 413 at 2089 B). The final
-// loop's height read at its use (no `height` local) 414 at retail's 2084 B: the sum then loads the request point's z
-// first, as retail's hoisted sum does, but it is computed in the loop and 0.001 takes XMM6 where retail hoists the
-// zero; with a stepping bool before the loop for its test (one use) 411 (2087 B). The admission's stepping test as
-// `!(flags & 2)` 413, the object index read from the contact at each use 413, the result's compare threshold-first
-// 413, the height sum split into `height = z; height += settings` 413, the height through the request point's z 413
-// (all the same code: the local's sum keeps the settings field first). Body unchanged.
-// M3 lane 5 r315 (reduced-image screens with 0x1f19c0, 0x1f2a80 and 0x1f2e60, MATCH each run; control 413 at 2089 B).
-// Lane 2 r145's lead (held as a patch) rebuilt on today's body: 277 at 2084 B (aligned 98, masked 51). Its count-2 arm's
-// cross: retail multiplies the first contact's j by the second's k in written order, ours loads the second's k first.
-// On the lead: the final loop's height summed at its use (no local) 347 (2087 B); the count-2 dot with its arguments
-// swapped 277 (same code); both 347; the two contacts' normals named as const pointers ahead of the cross 273 (2084 B,
-// aligned 112, masked 58: the cross rows move, others shift); that with the swapped dot 273. Body unchanged.
+/* picks the contacts that hold the shape up while it moves toward the requested direction: the preferred
+   contact or up to three supporting ones (the direction projected onto one contact's plane, then along the
+   crease of two), then the climbing speed against the contacts below the step height and the object touched.
+   The request is the first parameter: with the history pointer first, the final height sum and three contact
+   products load their operands the other way round (byte match). */
 // @retail 0x1f2250
-bool function_1f2250(vector3f const *velocity, byte const *request, vector3f const *input,
+bool function_1f2250(byte const *request, vector3f const *velocity, vector3f const *input,
     bool moving, vector3f *out, long *surface, real *speed, long *object_index)
 {
-    byte *component = g_51e9b8->data + (*(long *)(request + 0x40) & 0xffff) * 0xa0;
+    s_havok_component *component = havok_component_get(*(long *)(request + 0x40));
     vector3f relative = *input;
     *speed = 0.0f;
     *out = *g_4687b0;
     *surface = NONE;
+    long count = 0;
     *object_index = NONE;
-    /* retail keeps count in the bottom stack slot (0x1f22ce, 0x1f2791); a plain long scores 531 */
-    volatile long count = 0;
+    /* retail keeps count in the bottom stack slot (0x1f22ce, 0x1f2791) and reads it once per added contact */
     long indices[3];
     if (!moving)
     {
@@ -3094,29 +2727,24 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
     vector3f desired = relative;
     if (*(long *)(request + 0x44) != NONE)
     {
-        long contacts = *(long *)(component + 0x8c);
-        for (long i = 0; i < contacts; ++i)
+        for (long i = 0; i < component->unknown88.size; ++i)
         {
-            byte *contact = *(byte **)(component + 0x88) + i * 0x48;
-            if (*(long *)(request + 0x44) == *(long *)(contact + 0x14) &&
-                *(real *)(contact + 0x30) > *(real *)((*(byte **)request) + 0x54) &&
-                function_1f2e60((s_shape_ground *)contact, moving, velocity, (point3f const *)(request + 0x1c),
-                    (((*(dword *)(request + 0x18) >> 1) & 1) != 0), *(real *)((*(byte **)request) + 0xc)))
+            s_havok_component_element48 *contact = &component->unknown88.data[i];
+            if (*(long *)(request + 0x44) == contact->component_b &&
+                contact->normal.k > (*(s_biped_movement const *const *)request)->ground_physics.cosine_maximum_slope_angle &&
+                function_1f2e60((s_shape_ground const *)contact, moving, velocity, (point3f const *)(request + 0x1c),
+                    (((*(dword *)(request + 0x18) >> 1) & 1) != 0), (*(s_biped_movement const *const *)request)->radius))
             {
-                desired.i = *(real *)(contact + 0x28) * -1.0f;
-                desired.j = *(real *)(contact + 0x2c) * -1.0f;
-                desired.k = *(real *)(contact + 0x30) * -1.0f;
+                vector3f_scale(&contact->normal, -1.0f, &desired);
                 break;
             }
         }
     }
-    if ((*(dword *)(*(byte **)request) >> 3) & 1)
+    if (function_1f1462((*(s_biped_movement const *const *)request)->flags))
     {
         if (((*(dword *)(request + 0x18) & 2) != 0))
             {
-                desired.i -= *(real *)((byte *)velocity + 0x64);
-                desired.j -= *(real *)((byte *)velocity + 0x68);
-                desired.k -= *(real *)((byte *)velocity + 0x6c);
+                vector3d_from_points3d((point3f const *)((byte const *)velocity + 0x64), (point3f const *)&desired, &desired);
             }
     }
     else
@@ -3130,9 +2758,7 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
         }
         if (((*(dword *)(request + 0x18) & 2) != 0))
             {
-                desired.i -= *(real *)((byte *)velocity + 0x64);
-                desired.j -= *(real *)((byte *)velocity + 0x68);
-                desired.k -= *(real *)((byte *)velocity + 0x6c);
+                vector3d_from_points3d((point3f const *)((byte const *)velocity + 0x64), (point3f const *)&desired, &desired);
             }
         else if (length_sq3f((vector3f const *)(request + 0x34)) == 0.0f)
             desired = *g_4687bc;
@@ -3144,75 +2770,70 @@ bool function_1f2250(vector3f const *velocity, byte const *request, vector3f con
         {
             real minimum = 3.4028234663852886e+38f;
             long selected = NONE;
-            long contacts = *(long *)(component + 0x8c);
-            byte *candidate = *(byte **)(component + 0x88);
-            for (long i = 0; i < contacts; ++i)
+            for (long i = 0; i < component->unknown88.size; ++i)
             {
-                if (function_1f2e60((s_shape_ground *)candidate, moving, velocity, (point3f const *)(request + 0x1c),
-                    (((*(dword *)(request + 0x18) >> 1) & 1) != 0), *(real *)((*(byte **)request) + 0xc)) &&
-                    (!((*(dword *)(request + 0x18) & 2) != 0) || *(long *)(request + 0x44) == NONE || *(long *)(request + 0x44) == *(long *)(candidate + 0x14)))
+                s_havok_component_element48 *candidate = &component->unknown88.data[i];
+                if (function_1f2e60((s_shape_ground const *)candidate, moving, velocity, (point3f const *)(request + 0x1c),
+                    (((*(dword *)(request + 0x18) >> 1) & 1) != 0), (*(s_biped_movement const *const *)request)->radius) &&
+                    (!((*(dword *)(request + 0x18) & 2) != 0) || *(long *)(request + 0x44) == NONE || *(long *)(request + 0x44) == candidate->component_b))
                 {
                     /* retail sums this dot (j + i) + k (0x1f2651-0x1f2671); dot3f compiles (k + j) + i */
-                    vector3f const *candidate_normal = (vector3f *)(candidate + 0x28);
-                    real dot = (candidate_normal->j * direction.j + candidate_normal->i * direction.i) +
-                        candidate_normal->k * direction.k;
+                    vector3f const *candidate_normal = &candidate->normal;
+                    real dot = contact_dot(candidate_normal, &direction);
                     if (dot < -0.025f && dot < minimum)
                     {
                         minimum = dot;
                         selected = i;
                     }
                 }
-                candidate += 0x48;
             }
             if (selected == NONE)
             {
-                if (count || !((*(dword *)(*(byte **)request) >> 3) & 1) || !contacts)
+                if (count || !(function_1f1462((*(s_biped_movement const *const *)request)->flags)) || !component->unknown88.size)
                     break;
-                byte *first = *(byte **)(component + 0x88);
-                desired.i = *(real *)(first + 0x28) * -1.0f;
-                desired.j = *(real *)(first + 0x2c) * -1.0f;
-                desired.k = *(real *)(first + 0x30) * -1.0f;
-                direction = desired;
+                s_havok_component_element48 *first = component->unknown88.data;
                 minimum = -1.0f;
                 selected = 0;
+                vector3f_scale(&first->normal, minimum, &desired);
+                direction = desired;
             }
+            s_havok_component_element48 *contact = &component->unknown88.data[selected];
             *surface = selected;
             indices[count++] = selected;
-            byte *contact = *(byte **)(component + 0x88) + selected * 0x48;
-            if (count == 2)
+            switch (count)
             {
-                byte *contacts = *(byte **)(component + 0x88);
-                vector3f tangent;
-                contact_cross((vector3f *)(contacts + indices[0] * 0x48 + 0x28),
-                    (vector3f *)(contacts + indices[1] * 0x48 + 0x28), &tangent);
-                normalize3d(&tangent);
-                vector3f_scale(&tangent, dot3f(&tangent, &desired), &direction);
+            case 1:
+            {
+                project_on_plane(&desired, &contact->normal, minimum, &direction);
+                break;
             }
-            else if (count == 1)
+            case 2:
             {
-                direction.i = desired.i - *(real *)(contact + 0x28) * minimum;
-                direction.j = desired.j - *(real *)(contact + 0x2c) * minimum;
-                direction.k = desired.k - *(real *)(contact + 0x30) * minimum;
+                project_on_tangent(&desired, &component->unknown88.data[indices[0]].normal,
+                    &component->unknown88.data[indices[1]].normal, &direction);
+                break;
+            }
             }
         }
         function_1f2a80(request, moving, &desired, indices, count, out, velocity);
     }
-    real height = *(real *)(request + 0x24) + *(real *)((*(byte **)request) + 0xc);
-    for (long i = 0; i < *(long *)(component + 0x8c); ++i)
+    bool stepping = ((*(dword *)(request + 0x18) >> 1) & 1) != 0;
+    real height = *(real *)(request + 0x24) + (*(s_biped_movement const *const *)request)->radius;
+    for (long i = 0; i < component->unknown88.size; ++i)
     {
-        byte *contact = *(byte **)(component + 0x88) + i * 0x48;
-        if (function_1f2e60((s_shape_ground *)contact, moving, velocity, (point3f const *)(request + 0x1c),
-            (((*(dword *)(request + 0x18) >> 1) & 1) != 0), *(real *)((*(byte **)request) + 0xc)))
+        s_havok_component_element48 *contact = &component->unknown88.data[i];
+        if (function_1f2e60((s_shape_ground const *)contact, moving, velocity, (point3f const *)(request + 0x1c),
+            (((*(dword *)(request + 0x18) >> 1) & 1) != 0), (*(s_biped_movement const *const *)request)->radius))
         {
-            real projection = 0.0f - shape_dot(*(vector3f *)(contact + 0x28), relative);
-            if (((*(dword *)(request + 0x18) & 2) != 0) && height - 0.001f > *(real *)(contact + 0x24) && projection > *speed)
+            real projection = approach_speed(contact, &relative);
+            if (stepping && height - 0.001f > contact->position.z && projection > *speed)
                 *speed = projection;
         }
-        long object = *(long *)(contact + 0x18);
+        long object = contact->object_index_b;
         if (object != NONE && (*object_index == NONE || ((1 << g_4e0300->data[(object & 0xffff) * 12 + 3]) & 1)))
             *object_index = object;
     }
-    return count && out->k > *(real *)((*(byte **)request) + 0x54);
+    return count && out->k > (*(s_biped_movement const *const *)request)->ground_physics.cosine_maximum_slope_angle;
 }
 
 
@@ -3304,7 +2925,7 @@ void function_1f19c0(byte const *request, s_shape_state *history, byte *out)
         {
             vector3f normal;
             long surface;
-            if (function_1f2250((vector3f *)history, request, velocity, moving, &normal, &surface,
+            if (function_1f2250(request, (vector3f *)history, velocity, moving, &normal, &surface,
                 &history->unknown70, (long *)(out + 0xc)))
             {
                 function_1f1df0(history, *(long *)(request + 0x40), highest, &normal);

@@ -3,6 +3,9 @@
    its texts: bitmaps, models, and groups of widgets laid out on a grid */
 
 #include "unknown_11c920.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 #include <string.h>
 #include <stdlib.h>
 #include "globals.h"
@@ -21,7 +24,9 @@ long function_2b0a68(s_widget_view_2b0a *widget);
 bool function_2b0a48(s_widget_view_2b0a *widget);
 bool function_2b12ba(s_widget_view_2b0a *widget);
 
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 

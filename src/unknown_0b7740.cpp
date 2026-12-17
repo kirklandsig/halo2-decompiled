@@ -1697,6 +1697,33 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // through object_header_get(...)->object 18 (identical code each: the lookups still merge before allocation and the
 // index is masked in place in EAX); the index `long const` 18; the index read first, then both defaults at their
 // declarations ahead of the test (retail's instruction order) 20 (1399 B). Body unchanged.
+// M3 lane 3 r376 (fast with 0xb8bd0, 0xbdc40, 0xbc820, 0xbd020, 0xbee60, 0xbfa40 and 0xbdb60, MATCH each run;
+// control 18 at 1394 B, the only rows left the no-model arm's parent block). Forms in that arm: parent and flag as two
+// ternaries on the index test 45 (1391 B, first +0x94); the test inverted with the defaults in the then arm 25
+// (1395 B); one parent-object local for the matrix and the flag 45 (1391 B); the flag's default at its declaration
+// and only the pointer's in the else arm 32 (1395 B); the pointer's default at its declaration and only the flag's in
+// the else arm 290 (1404 B). Body unchanged; the held forms above still stand.
+// M3 F611 (control 18 at 1394 B). HELD (byte match, plain and full check: 0xbd090 gained, nothing lost; held as a
+// patch, code back to main, the user's decision like lane 13 r173's record above): the transform view's parent field as
+// a union with a pool key of a 16-bit slot and a signed 16-bit salt, read by value through a file-local inline accessor,
+// with the key's slot passed to both object_get calls, MATCH; the by-value copy is what keeps the tested index in ESI and
+// copies it to EAX, as the one-member record did. Read in place the key stays at 20: through the view for both header
+// subscripts 20, the slot passed to object_get 20, its slot and salt read through the attachment 20, a typed pool key
+// argument 25, the full datum for NONE with an unsigned slot 47 (1387 B), two 16-bit fields in a dword 44 (1390 B),
+// both halves tested for NONE 68 (1417 B), one long index decoded with the mask and arithmetic shift 20. Others: one
+// attachment pointer 20, the attachment by value 47, a pair returned from the view 380, that pair tested for NONE 126,
+// a matrix lookup returning the mirror flag 333, expanded 48 (a call absent in retail), bit_vector_test on the mirror
+// inputs 20, the typed view for the whole no-model transform 20, the shared s_object_definition fields for the type
+// tests and the model 18 (same code). Body unchanged.
+// M3 lane 1 r258 (fast screen with 0xb8bd0; control 18 at 1394 B). Reading: the no-model arm with both defaults at
+// their declarations and the matrix through the existing 0xb8bd0 call (the render arm's own form) gives retail's
+// instruction order up to the call, the index in ESI and its copy to EAX as the call's argument, 47 (1385 B): retail's
+// block is that call expanded in place (an expanded callee keeps its parameter copy), and the render arm's call to
+// the same function stays a call. Forms: that call through a block-scope `__forceinline` redeclaration 48 (1387 B, still
+// a call: a caller-side declaration does not expand it); with `inline` on 0xb8bd0's definition 394 (1373 B, both
+// arms expand; diagnostic, restored); defaults first with one parent-object local for the matrix and the flag 44
+// (1390 B); defaults first with the two object_get reads 20 (1399 B, re-measured). Still BLOCKED-BY 0xb8bd0 (a
+// per-site expansion); the held forms above stand.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {
@@ -1837,7 +1864,7 @@ void __stdcall function_bd090(long object_index)
 #endif
 
 
-s_orientations_storage g_orientations_storage;
+__declspec(align(16)) s_orientations_storage g_orientations_storage;
 
 s_matrices_storage g_matrices_storage;
 

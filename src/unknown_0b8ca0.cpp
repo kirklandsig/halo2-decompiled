@@ -1001,7 +1001,7 @@ struct s_event_a9260
     byte kind;
     byte unknown19[3];
 };
-long g_4cef30 = 0;
+#define g_4cef30 (g_network_configuration.entries_d20[23].value4)
 bool function_a76b0(long object_index, long flag);
 void __stdcall function_b5a70(long player, long type, long count, long objects, long size, void const *data, long timeout);
 

@@ -58,7 +58,9 @@ public:
 	virtual void support(__m128 const *direction, support_2fefd0 *out) const {}
 	virtual void slot_13() {}
 	virtual void centre(__m128 *out) const {}
-	virtual bool slot_15() const { return false; }
+	/* slot 15 answers the closest-point search's corner limit (-1 for no limit, 1 for a
+	   sphere, 2 for a capsule, 3 for a triangle), not a truth value */
+	virtual signed char slot_15() const { return 0; }
 };
 
 // a triangle: three corners after a 16-byte header
@@ -99,8 +101,8 @@ struct pair_state_2fefd0
 	unsigned short field_6;
 	bool field_8;
 	unsigned char field_9;
-	bool first_flag;
-	unsigned char second_flag;
+	signed char first_flag;   /* corner limits, read as signed counts by the search */
+	signed char second_flag;
 
 	void start(convex_2fefd0 const *first, convex_2fefd0 const *second, c_query_transform const *transform);
 	void function_2ff0c0(convex_2fefd0 const *first, triangle_2ff0c0 const *triangle, c_query_transform const *transform);

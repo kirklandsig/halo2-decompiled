@@ -1,4 +1,5 @@
 #include "unknown_11c920.h"
+#include "render_state_cache.h"
 #include "frame_storage.h"
 #include "globals.h"
 #include "effects.h"
@@ -39,7 +40,9 @@ struct s_shader_cache;
 struct s_cache_record;
 struct s_sort_record;
 
+#if !GAME_BUILD
 extern dword g_4b8348;
+#endif
 #define g_43f78f (g_43f408[43])
 
 real function_13b390(void const *function, real input, real range);

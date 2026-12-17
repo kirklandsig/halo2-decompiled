@@ -16,6 +16,10 @@
 #include "sweep_quantize_2e1090.h"
 #include "motion_step_319f70.h"
 
+extern __declspec(align(16)) const float g_4125c0[4] = {65536.0f, 65536.0f, 65536.0f, 65536.0f};
+extern __declspec(align(16)) const float g_4125d0[4] = {65532.0f, 65532.0f, 65532.0f, 65532.0f};
+extern __declspec(align(16)) const float g_4125e0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+
 #define ARRAY_2E1850(name, T) 	struct name 	{ 		T *data; 		long size; 		unsigned long capacity_and_flags; 		name() : data(0), size(0), capacity_and_flags(0x80000000) {} 		~name() 		{ 			if ((capacity_and_flags & 0x80000000) == 0) 			{ 				g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(T), 0x12); 			} 		} 	};
 
 #define STACK_ARRAY_2E1850(name, base, T) 	struct name : base 	{ 		T *stack_block; 		long stack_capacity; 		name(long capacity); 		~name(); 	};
@@ -109,7 +113,8 @@ bytes_2e1be0::~bytes_2e1be0()
 	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(char) + 15) & ~15);
 }
 
-static __declspec(align(16)) const unsigned long sign_mask_2e1d10[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
+#define sign_mask_2e1d10 g_4124a0
 
 // stores `value` after the axis's last endpoint, in room already made
 inline void push_endpoint_2e1d10(endpoints_2e0f80 *axis, endpoint_2e0f80 value)

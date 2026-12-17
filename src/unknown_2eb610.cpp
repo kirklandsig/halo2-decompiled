@@ -52,7 +52,7 @@ struct vector_2da6e0
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-static __declspec(align(16)) const float g_ones_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+extern __declspec(align(16)) const float g_412420[4];
 
 // a box given by its two corners
 struct bounds_2eb670
@@ -157,7 +157,7 @@ void __cdecl function_2eb670(void const *a, void const *b, void const *input, vo
 	path.inverse_rotate(&second->placement->transform, &cast->path);
 	input_3028c0 walk;
 	__m128 const half = splat_2eb670(0.5f);
-	walk.start = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_ones_412420, half), bounds.minimum), _mm_mul_ps(half, bounds.maximum));
+	walk.start = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, half), bounds.minimum), _mm_mul_ps(half, bounds.maximum));
 	walk.end = _mm_add_ps(walk.start, path.value);
 	walk.counted = (counted_3028c0 **)first;
 	walk.holder = (grid_holder_3028c0 **)second;

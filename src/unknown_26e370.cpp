@@ -645,7 +645,7 @@ bool __stdcall joint_initiate_b(long actor_index, s_slot *slot)
 }
 
 // @retail 0x26e8a0
-short __stdcall function_26e8a0(long actor_index, short slot_index, bool active)
+short __stdcall function_26e8a0(long actor_index, short slot_index, t_slot_choice_argument active)
 {
 	s_slot *slot = &ACTOR_ENTRY(actor_index)->slots[slot_index];
 	s_joint_behavior_definition_b *definition = JOINT_DEFINITION_B(slot->type);

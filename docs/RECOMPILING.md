@@ -23,18 +23,63 @@ Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-11)
+## Latest whole-game build (2026-12-17)
 
-`python tools/game_build.py` on `main` at `517220034` (after batch 581, #2011):
+`python tools/game_build.py` on `main` at `37b5aec25` (batch r1548: batch
+673, #2175, andrewnakas's #2173 and the port merge #2174). The 2026-12-17
+column is this measurement. Since the 2026-12-16 column, measured at batch
+r1538 (batch 665, #2150, and the port merge #2151), every row reads the same
+except the globals (see [The globals](#the-globals)): there are eight more
+named globals, and five more differ from retail's image. Batch 670 (#2167)
+gives nine globals the values retail's startup code stores in them, with
+seven new named constants to copy from, and batch 669 (#2164) does the same
+for the first-person view range with two more. Batch 672 (#2171) links the
+physics solver's registration record, one more named global. Batch 673
+(#2175) reads two globals as parts of the objects retail keeps them in: one
+as a field of the presence-name cache, one through the player slots. So
+there are ten named globals more and two fewer. On 2026-12-16, since the
+2026-12-15 column, measured at batch r1509 (batch 645,
+#2117), every row reads the same except the globals (see
+[The globals](#the-globals)): there are six named globals fewer, because
+Codex lane F round 623 and andrewnakas's #2126 and #2128 read them as fields
+of the two objects they belong to, and the physics library's allocator
+object no longer differs. On 2026-12-15, since the 2026-12-14 column,
+measured at batch r1501 (batch 638, #2106), every row read the same except
+the globals: Codex lane B round 630 (batch 644, #2116) defines the
+physics library's allocator object `g_4798b0` with its 16 KiB startup stack,
+so there is one more named global, and one word of it differs from retail's
+(see [The globals](#the-globals)). On 2026-12-14, since the 2026-12-13
+column, measured at batch r1485 (batch 622, #2085), one more object
+compiles: Codex lane P round 744 (batch 637, #2105) adds
+`src/view_limits.cpp`, where one startup object stores the four view limits
+as retail's startup code does, so they no longer differ (see
+[The globals](#the-globals)). At batch r1494 (batch 631, #2095) the column
+still read as the 2026-12-13 one. On
+2026-12-13, since batch r1474 (batch 612, #2071, and the port merge #2072),
+one more object compiles:
+#2063 by DigitalEpidemic moves 0x25dc0 unchanged into its own file, built
+with `/Ob1` as retail's two out-of-line calls to it show. Three more
+functions with source are reachable: batch 620 (#2083) gives the game build
+retail's slot tables for the capsule and four pair agents. And batch 622
+reads two separate globals as the fields of the texture table entry they
+are, so there are two named globals fewer (see the port's stops below). On
+2026-12-12, since batch r1446 (batch 587, #2036), one more object compiles,
+six more functions with source are reachable (retail method tables from
+Codex lane B round 628 and the batches since give them a place in the
+build), and the globals change as [The globals](#the-globals) says. After
+batch r1446 the column read 1887 objects, 17 unreachable functions, 3 of
+2741 globals that differ and 7 of 2741 zero ones; there the named globals
+went from 2732 to 2741 because Codex lane P's rounds 738 to 740 give shared
+strings and tables their own named globals at retail's addresses:
 
-| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile |
-| Link with the stub files | links | links | links | links | links | links | links | links |
-| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2752 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2752 |
+| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 | 2026-12-15 | 2026-12-16 | 2026-12-17 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1889 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile |
+| Link with the stub files | links | links | links | links | links | links | links | links | links | links | links | links | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 | 8 | 8 | 8 | 8 | 8 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2738 | 3 of 2739 | 4 of 2740 | 3 of 2734 (the check prints 8, see The globals) | 8 of 2742 (the check prints 13, see The globals) |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2738 | 7 of 2739 | 7 of 2740 | 7 of 2734 | 7 of 2742 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
@@ -48,7 +93,7 @@ All 17 are library code, which this project does not decompile (see
 | Count | What |
 | --- | --- |
 | 11 | the Bink video library |
-| 6 | other library code: the page allocator's constructor and destructor, a heap constructor, two decompression functions and one graphics helper |
+| 6 | other library code: the page allocator's constructor and destructor, the network heap's constructor, a compression writer and its checksum, and a block reader |
 
 No game function is unresolved any more. The 8 game functions that were
 missing on 2026-12-04 now have code in the game build (some as drafts, see
@@ -56,25 +101,94 @@ below), and `g_444ae0` is defined for the game build (#1845). The console
 build takes the library code from the SDK's libraries, and the native port
 replaces it.
 
-### The 17 unreachable functions
+### The 8 unreachable functions
 
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
-| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 |
-| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 |
-| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 |
-| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
-| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 |
+| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 | 2026-12-15 | 2026-12-16 | 2026-12-17 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 | 3 | 3 | 3 | 3 | 3 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 | 3 | 3 | 3 | 3 | 3 |
+| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 | 2 | 2 | 2 | 2 | 2 |
+| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### The globals
 
-Of the 2752 named `g_` globals in the game image, 2649 hold retail's starting
-value, 93 match except for a pointer value that is not verified yet, 3
-differ, and 7 are zero where retail's value is not (2026-12-11, after batch
-581, #2011). Its Claude lane 11 round 229 reaches 22 retail addresses through
+Of the 2742 named `g_` globals in the game image, 2637 hold retail's starting
+value, 90 match except for a pointer value that is not verified yet, 8
+differ, and 7 are zero where retail's value is not (2026-12-17, batch r1548).
+`tools/game_build.py` prints 2632 and 13 that differ, for the reason the next
+paragraph gives. The five that differ beyond the 2026-12-16 count are
+`g_5234c8`, `g_5234dc`, `g_525924`, `g_525930` and `g_5259b4`, of the same
+kind as the angle limits below: retail's image holds zero there and its
+startup code stores 1/255, 70 degrees, 4, 40 and 2 pi, while the game build
+gets the same values when it is built, since batch 670 (#2167) gives them
+their start-up values. The other four globals that batch 670 gives start-up
+values to, and the two of the first-person view range from batch 669 (#2164),
+hold zero in the game build's image as in retail's. The one more global with
+an unverified pointer is the physics solver's registration record that batch
+672 (#2171) links: its own two pointers are right, but it is followed by an
+object the link map does not name, so the check by content reads 8 bytes past
+its end and counts one pointer there wrong. The eight named globals more than
+on 2026-12-16 are the nine constants these start-up values copy from and the
+registration record, less two that batch 673 (#2175) reads as parts of their
+objects (a field of the presence-name cache, and the profile kept in the
+player slots).
+
+On 2026-12-16 (batch r1538 and #2151), of 2734 named globals, 2635 held
+retail's starting value, 89 matched except for a pointer value that was not
+verified yet, 3 differed, and 7 were zero where retail's value is not.
+`tools/game_build.py` printed 2630 and 8 that differ: five more
+globals (`g_43f408`, `g_43fa1c`, `g_4406f0`, `g_44aee8` and `g_44f6a4`) are
+each followed in the link by an object the link map does not name, so the
+check compares past their end into it. Their own bytes match retail's; the
+check takes each global's size from where the next named object starts, and
+in this link an unnamed one sits between. The six named globals fewer than
+at batch r1509 are `g_4ba014`, `g_4ba018`, `g_4ba019`, `g_510ca0`,
+`g_510ca1` and `g_510ca2`, now read as fields of the two objects they belong
+to (Codex lane F round 623, and andrewnakas's #2126 and #2128). The physics
+library's allocator object `g_4798b0` now counts with the 89: the check by
+content finds its pointer right. At batch r1509 the counts were 2641, 88, 4
+and 7 of 2740, and the fourth that differed was new: Codex lane B round 630 (batch 644, #2116)
+defines the physics library's allocator object `g_4798b0`, whose constructor
+gives it its 16 KiB startup stack. The one word of it that differs from
+retail's is its pointer to its table of virtual functions. At batch r1501
+the counts were 2640, 89, 3 and 7 of 2739; at batch r1494 (the same since
+batch r1485) they were 2635, 89, 7 and 7 of 2738.
+The two named globals fewer than at batch r1474 (2740, 2637 at retail's
+value) are the texture table entry's two fields that batch 622 (#2085) reads
+through the table.
+Batch 599 (#2054) answers two of the port's stops in the game source.
+`g_4e9c8c` becomes the local players' view state inside `g_4e9bd4`, where
+retail keeps it, so there is one named global fewer. The four view limits
+`g_54e854` to `g_54e860` get the values retail's startup code gives them: the
+default field of view of 70 degrees, its range of 1 to 110 degrees, and the
+largest scale. Retail's image holds zero there and its startup code stores
+the values; the game build stores them when it is built, so these four count
+as differing although the game sees the same values from its first frame.
+Since batch 637 (#2105) they no longer differ: Codex lane P round 744 moves
+them to `src/view_limits.cpp`, where one startup object stores the values
+when the game starts, as retail does, so the image holds zero there like
+retail's. The three that still differ, `g_55e5bc`, `g_55e5c8` and
+`g_55e5cc`, are angle limits of 10, 10 and 5 degrees of the same kind:
+retail's startup code stores them and the game build stores them when it is
+built.
+After batch r1446 the counts were 2642, 89, 3 and 7 of 2741.
+Codex lane P's rounds 738 to 740 (batch 587) give the matchmaking tables and
+shared strings their own named globals at retail's addresses, so the named
+globals go
+from 2732 to 2741, the bytes that hold retail's starting values go from
+437601 to 452761, and the 3 that differ and the 7 zero ones are the same as
+before. After batch r1439 (#2020, #2022 and #2024; the same after batch
+r1443), the counts were 2629, 93, 3 and 7 of 2732. The render-state cache's 20 entries (#2020) and the window manager's nine
+words (#2024) are now parts of their objects instead of separate globals, and
+Codex lane P's round 737 places nine retail tables as retail stores them. So
+the named globals go from 2752 to 2732, the bytes that hold retail's starting
+values go from 432677 to 437601, and the 3 that differ and the 7 zero ones are
+the same as before. After batch 581, #2011 (the same after #2014 and #2018),
+2649 of 2752 held retail's starting value. Batch 581's Claude lane 11 round 229 reaches 22 retail addresses through
 the objects that hold them (cast table slots, a count kept beside its table,
 an asynchronous task's field, the reset storage, the arena, and widget, HUD
 and video player views) instead of separate globals, so the named globals go
@@ -129,9 +243,13 @@ values and verified one more pointer. Of the 20 that stopped differing after
   point. They now count as unverified instead of differing.
 - **2 now hold retail's values:** `g_55c2d0` and `g_4f938c` (#1936).
 
-The 3 that still differ are `g_55e5bc`, `g_55e5c8` and `g_55e5cc`, which
-retail fills at startup from two angle constants while link-time code
-generation folds ours into fixed values (#1936 lists what was tried).
+The 8 that still differ (2026-12-17) are the angle limits `g_55e5bc`,
+`g_55e5c8` and `g_55e5cc`, which retail fills at startup from two angle
+constants while link-time code generation folds ours into fixed values
+(#1936 lists what was tried), and, since batch 670 (#2167), `g_5234c8`,
+`g_5234dc`, `g_525924`, `g_525930` and `g_5259b4`: retail fills them at
+startup from constants as well, and the game build's image already holds
+the values.
 `g_480bb8` no longer differs since #1992: retail's is zero in the image and
 built by a startup initializer that calls `0x3192c0`, and ours now is too,
 because it is defined in `src/unknown_311690.cpp` beside the function that
@@ -225,7 +343,8 @@ game build adds globals of its own, such as the static initializer in #1917.
   retail's base addresses, and names the hopper and saved-game file names
   and the pointers to them at retail's addresses (batch 562, #1969): the
   comparison covers 16 more globals and 4 more pointers verify, so 20 more
-  globals hold retail's values.
+  globals hold retail's values. Round 737 places nine retail tables as
+  retail stores them, so nine more globals hold retail's values.
 - **Claude lanes on the game build.** From 2026-12-10 machine 3's Claude lanes
   1, 7 and 11 work on game-build gaps. Lane 7 round 294 (batch 580, #2008)
   reaches ten retail addresses through the one object retail keeps there.
@@ -237,6 +356,8 @@ game build adds globals of its own, such as the static initializer in #1917.
   (batch 581) reaches 22 more retail addresses through the objects that hold
   them, so the named globals go from 2774 to 2752 with no compared value
   changed.
+  Lanes 1 and 11 went back to matching on 2026-12-11, and lanes 4, 7, 12
+  and 14 work on the [native port](#native-port).
 - **Contributors:**
   - @coldspear: the network lifecycle object at `0x528000` as one global
     (#1841), the network page heap as a real page heap (#1857), the item type
@@ -313,7 +434,19 @@ game build adds globals of its own, such as the static initializer in #1917.
     tables `0x45aea8` and `0x45ae38` have them (#1966). That brought eight
     functions into the image (46 to 38), among them `0x2c55c4`, the last one
     with no known caller.
-  - @andrewnakas: `0x2902b0` builds in every configuration (#1814).
+  - @andrewnakas: `0x2902b0` builds in every configuration (#1814), and the
+    drafts `0x2b5d0` (#2015) and `0x1fbac0` (#2022) match. `0x1fbac0` builds
+    in every configuration with retail's signature, and the link walk enters
+    its call cycle there.
+  - @Scarlet-Noble: retail's virtual tables for the game engine event
+    (#1983), `c_helper_b` (#1986) and the juggernaut engine (#1985), the
+    actor behaviour handler objects at retail's addresses (#1988), the
+    postgame results object at `0x510cb0` as one object in both builds
+    (#2018), the render-state cache at `0x4b81fc` with its 20 entries in its
+    one array (#2020), the window manager at `0x54d598` with its nine
+    words as its fields (#2024), and retail's store and load order in three
+    matched functions, `0x40e90` (#2025), `0x33980` (#2026) and `0x1c810`
+    (#2029), so that more of the globals they use sit where retail's do.
 
 ### Drafts in the game image
 
@@ -321,9 +454,9 @@ Since #1802, `tools/game_build.py` defines `GAME_BUILD=1` and the checker does
 not. A draft that compiles but does not match yet can go behind
 `#if GAME_BUILD`, with its stub in `src/stubs/` behind `#if !GAME_BUILD`. The
 game image then links the draft's code, and the match count is unchanged.
-Four unmatched drafts are in the image this way: `0x2b5d0`, `0x1fbac0`,
-`0xb7430` and `0x195a40` (#1871). Three earlier ones (`0x289e0`, `0xb8540`
-and `0x2902b0`) have matched since. So the counts above say which symbols the
+Two unmatched drafts are in the image this way: `0xb7430` and `0x195a40`
+(#1871). Five earlier ones have matched since: `0x289e0`, `0xb8540`,
+`0x2902b0`, `0x2b5d0` (#2015) and `0x1fbac0` (#2022). So the counts above say which symbols the
 image has, not that all the code behind them matches retail.
 
 ## What is needed now
@@ -335,8 +468,10 @@ Roughly in order of how much of the game each item brings into the image:
    yet, and most of the 5 functions called only by unreachable ones hang off
    them. Building a table means giving its class the members retail's table
    lists, in retail's order, so the compiler emits the same table at the same
-   size. Codex lane B works through the largest groups; a single table or
-   class is a good claim. The open tables, with their entries, class files and
+   size. Codex lane B finished its pass on 2026-12-11: the 9 left are in five
+   tables (four in the physics library, one game class) whose classes sit in
+   contributors' finished files or wait on a maintainer's decision, so each
+   needs its owner first; a single table or class is a good claim. The open tables, with their entries, class files and
    owners, are listed in
    [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9#issuecomment-7491882594);
    since that list, `0x4122f0` (#1943), `0x412d48` + `0x412d68` (#1945),
@@ -351,7 +486,8 @@ Roughly in order of how much of the game each item brings into the image:
    another global or function, or a structure with its fields in retail's
    order. The 93 that match except for a pointer need that pointer checked
    against retail's target; a check by content finds all of them right
-   (see [The globals](#the-globals)). Done so far: `g_47d8f0`, the
+   (see [The globals](#the-globals)). The 3 that differ are claimed on
+   [#9](https://github.com/kirklandsig/halo2-decompiled/issues/9). Done so far: `g_47d8f0`, the
    juggernaut engine's virtual table, slot for slot (#1985), `g_480bb8`,
    now zero in the image and built at startup (#1992), the
    six pointers to the animation table,
@@ -365,13 +501,16 @@ Roughly in order of how much of the game each item brings into the image:
    are separate in our source, so the image allocates them on their own.
    Moving each into its object at retail's offset makes reads and writes land
    where retail's do. Codex lane P works on these; claim a whole object, not
-   single fields.
+   single fields. The postgame results object at `0x510cb0` is one object in
+   both builds since #2018, and the render-state cache at `0x4b81fc` (#2020)
+   and the window manager at `0x54d598` (#2024) are one object each in the
+   game build.
 4. **Functions with no known caller.** None are left. The five referenced
    from initialised data are in the image since #1909, and `0x2c55c4` came in
    with @Roasted-Codes' F2 work (#1966). Every function still left out is
    held out by a read-only table or by other functions left out.
-5. **The drafts.** `0x2b5d0`, `0x1fbac0`, `0xb7430` and `0x195a40` are in the
-   image unmatched. Matching them is ordinary decompiling work, and it makes
+5. **The drafts.** `0xb7430` and `0x195a40` are in the image unmatched
+   (`0x2b5d0` matched in #2015 and `0x1fbac0` in #2022). Matching them is ordinary decompiling work, and it makes
    the image's code retail's.
 6. **Storage objects without a retail address.** Matched code refers to 85
    storage objects that our source names by what they hold rather than by
@@ -382,12 +521,32 @@ Roughly in order of how much of the game each item brings into the image:
    maintainer to decide. For the other 20 (487 references) the references
    disagree, which means the object's layout differs from retail's: that is
    layout work like item 3.
-7. **Reporting in the tools.** `tools/game_build.py` reports compile failures
-   and unresolved symbols. The reachability and starting-value numbers on this
-   page are measured by machine 3 for now and will move into the tool.
+7. **Game-build measurements.** Add `--data` to `python tools/game_build.py --stubs`
+   to write every named global to `build/game/data.tsv` after linking. The summary
+   counts each retail address once and gives both globals and bytes for `same`,
+   `differs`, `zero` (only retail has nonzero bytes) and `pointer unverified`
+   (the other bytes agree, but a pointer lacks a known retail address). Map
+   extents and known retail starts bound the comparison, with narrower bounds
+   for scalars. Pointer totals show right, wrong and unverified targets and the
+   globals holding wrong pointers. Named targets match by object and offset.
+   The `by content` subtotal checks unplaced targets against the full string
+   or each linked virtual-table slot. Reachability is still measured separately.
 
 Library code is not on this list: the 17 unresolved symbols are all library
 code, which the console build takes from the SDK and the native port replaces.
+
+### Where a shared object's fields disagree
+
+`python tools/address_fields.py g_frame_storage` reads the last full build and
+prints the retail base that the fields pointing into an object imply, how many
+agree on it, and the matching functions whose fields do not. It writes nothing.
+A disagreement in a matching function means the object's layout, or the order
+of the references, differs from retail's; those in unmatched functions are
+only counted, as their fields need not line up. Without a name it lists only
+the symbols with a disagreement in a matching function, leaving out those named
+for their address (`check.py` already verifies those). Symbols that share a
+name are listed apart, each with its object file. Check a line against retail first: the map gives no sizes, so a
+reference to unnamed data after a symbol also shows as a disagreement.
 
 ### Taking on game-build work
 
@@ -500,12 +659,14 @@ The game and Havok call about 432 SDK functions directly:
 
 The port replaces these with native code: Vulkan for graphics, a native audio
 backend for DirectSound, and the host system for files, threads and input,
-with Xbox Live and voice stubbed at first. The port will live in a `port/`
-folder in this repository. It does not change the decompiled game source,
-which stays byte-matched to retail.
+with Xbox Live and voice stubbed at first. The port lives in the
+[`port/`](../port/README.md) folder of this repository. It does not change the
+decompiled game source, which stays byte-matched to retail.
 
-A first measure of the distance to another compiler, taken on 2026-12-07:
-GCC in 32-bit mode, told to accept Microsoft's language extensions, with
+A first measure of the distance to another compiler, taken on 2026-12-07 on
+a copy of the source with Microsoft's inline assembly blocks emptied out
+(GCC cannot read them): GCC in 32-bit mode, told to accept Microsoft's
+language extensions, with
 Microsoft's calling-convention and declaration keywords defined away and
 Microsoft's wide-character and `double` alignment rules. That checks syntax
 and types only, not code generation.
@@ -537,3 +698,166 @@ Apart from the platform layer:
   so under GCC it grows by 4 bytes and the lobby screen's size checks fail.
   The port needs a 4-byte form for those callbacks, or a compiler that
   follows Microsoft's layout.
+
+### The `port/` folder (2026-12-12)
+
+The port's layers are in [`port/`](../port/README.md), each folder with a
+README:
+
+- `port/compat/` is the compiler layer: what another compiler needs to read
+  the source the way Microsoft's compiler does (keywords, `__declspec` forms,
+  the SSE vector type and its intrinsics, and the few C library calls the
+  source uses under Microsoft's names). Its `msvc_runtime.c` holds the
+  functions clang's code calls by itself (the stack probe, the 64-bit
+  division helpers, `operator new` and `delete`) and the C library's print
+  functions with Microsoft's rules.
+- `port/platform/` is the platform layer: the console's system services
+  (files, threads, memory, input, settings), graphics, sound, networking,
+  Xbox Live and voice, declared the way the game uses them. Every name in it
+  is one the game's source already uses, and its layouts and constants come
+  from the game's own matched functions, named beside each field. Nothing in
+  it comes from the console SDK's headers or documentation.
+- `port/runtime/` is native code behind the system services: the clock,
+  threads and waits, files, memory, the console's settings, saved games and
+  input, with a gamepad backend on the host's input devices.
+- `port/graphics/` is the graphics device, headless by default: it keeps
+  the device's state, its push buffer and its memory the way the game
+  expects, paces frames at the interval the game asks for, and draws the
+  clears and the game's first geometry (its vertex programs and immediate
+  triangles) with a software rasteriser. Behind a switch
+  (`HALO2_PORT_GRAPHICS=vulkan`) a Vulkan backend draws the same frames;
+  without the switch nothing of Vulkan is loaded. No window is opened.
+- `port/sound/` is the sound device and its mixer: silent by default, or
+  written to a WAV file or played through the host's sound server.
+- `port/library/` answers the other library calls: a movie never opens, the
+  compressed blocks are read and written from the public format
+  descriptions, and the network page heap has its own allocator.
+- `port/online/` answers every networking, Xbox Live and voice call the way
+  a console with no network cable would, and replaces those answers with
+  native networking one family at a time.
+- `port/probe.py` compiles every game source file for syntax and types
+  against these headers and groups the failures by their first error.
+- `port/link.py` compiles every file the probe accepts to an object, links
+  the objects with the port's own code into one image, lists every name the
+  image still lacks, and can run it (`port/link/start.cpp` is the port's
+  `main`).
+
+| Compiler | Game source files that compile (of 1,825) |
+| --- | --- |
+| clang 18, Microsoft's layout (`i686-pc-windows-msvc`, or `-msvc-elf` for ELF objects) | 1,825 |
+| clang 18, the host's layout (`i686-linux-gnu`) | 1,821 |
+| GCC 13, the source as it is | 338 |
+| GCC 13, Microsoft's assembly blocks removed first | 1,816 |
+
+The port will use clang with Microsoft's layout. It reads the game's
+assembly blocks, its jumps past initialisations and its other Microsoft forms
+as they are, and it keeps every class at the console build's size, so the
+game's own size and offset checks hold. On the host's layout a pointer to a
+member function takes 8 bytes, and four files fail their size checks for
+it. GCC cannot read the assembly blocks in 149 source files and 10 headers;
+rewriting them would change matched source, which the port does not do.
+
+Two files clang used to reject were questions about the game source
+itself: three `inline` declarations after their functions' definitions
+(`src/unknown_12a1b0.cpp`), and a `FILE *` compared with 0 by `>`
+(`src/unknown_2d7aa0.cpp`). Both are fixed in the source (2026-12-12), and
+every function in them still matches, so clang now takes every game file.
+They held the 17 game names the image lacked, among them the controllers the
+sound start-up needs.
+
+With clang and Microsoft's layout, the 1,825 objects link into one 9 MB image
+on the Linux host, with the host's C library. Every file that compiles also
+produces code. Since #2034 the port's own code defines every platform name
+the game's objects call, so the image lacks no platform name. Linked without
+the host's libraries, it lacks only the host's C and C++ library names (the
+host's libraries supply them) and a few small helpers; no game name is
+missing. Run, it creates the graphics device, runs the whole graphics and
+sound start-up, and runs its frame loop at 60 frames a second; it is still
+in the frame loop after 30 s. With the online switch (`--online-native`) the
+same run also starts the game's network transport on the host. To go
+further the game needs its own data files (its fonts and maps). They are
+not in this repository: the port reads them from a folder the user supplies
+from their own copy of the game (`HALO2_PORT_DRIVE_D`, see
+`port/link/README.md`).
+
+With the user's data files on `d:`, the run reads the fonts and the main
+menu's map and shows the loading screen at 60 frames a second. The stops
+after that are questions about the game source, and `port/link/README.md`
+lists each with its owner. The first was the loading text's vertex format:
+the shader program's field at 0x4670f8 was declared as its own global
+instead of a field of the table at 0x4670ec, so the selector read the row
+before its table. The game source declares it as that field since
+2026-12-12, with every function still matched. The furthest stop measured
+is in the Havok memory's restart when the map's physics starts. These
+are the numbers of 2026-12-12; `port/README.md` and `port/link/README.md`
+keep them current.
+
+Since #2058 (2026-12-12) the whole-game run goes further. Its pixel stage
+draws textures, the game's pixel programs, blending and the depth test, and
+the stream draws read the game's vertex streams. In a 30 s headless run with
+the user's data files the game reaches its title screen and waits for START:
+the logo, its text in the game's own font and the 3D scene behind them, about
+2,600 draws and 430,000 triangles by frame 147. The pixel stage still runs in
+software, so a title frame takes a few tenths of a second to seconds, and the
+stencil test, fog and two texture modes are not done yet;
+`port/graphics/README.md` keeps the list.
+
+Since #2072 (2026-12-13) the device also runs the stencil test, cube maps
+and the dot-product texture modes, draws into the game's own render
+targets, and shares large draws between drawing threads
+(`HALO2_PORT_RASTER_THREADS`; the frames are the same with one thread or
+four). In the same 30 s run it draws 167 frames instead of 147. The Vulkan
+backend builds the pixel stage's shaders but does not draw with them yet.
+A scripted gamepad (`link.py --press`, or `HALO2_PORT_GAMEPAD_SCRIPT` for
+unattended runs) presses the buttons, and the run goes from the title
+screen through the profile choice, the main menu and the campaign
+difficulty into the first level's load (86% at 478 s). The next two stops
+are in the game source, in run order: a light shape record passed with the
+wrong size, then the physics step's scratch block, which nothing in the
+source writes yet. The runtime's files, threads, timers
+and memory also build for Windows now, from the same source.
+
+Batch 622 (#2085, 2026-12-13) fixes one more game-source stop that Claude
+lane 7's whole-game run found. The timed effect's target is entry 18 of the
+texture table at 0x4b4b58 (0x98-byte entries), and retail reads that
+entry's data pointer and flag at 0x4b5690 and 0x4b569d. The source declared
+them as two separate globals, so in the game build the loop that releases
+the table's textures never saw the entry emptied and kept waiting. The four
+functions that read them (0x13b90, 0x141c0, 0x1fcd0 and 0x2ab370) now read
+the entry's fields and still match.
+
+Since #2088 (2026-12-13) every draw that needs the pixel stage goes to the
+Vulkan backend, and the pixel test's frame on Vulkan is byte for byte the
+software path's. In a 30 s whole-game run on Vulkan the game draws 182
+frames instead of 159. The opening of the first level plays to its end:
+the player's unit fell through the floor until two matched functions stopped
+keeping a signed corner limit in a bool, which the port's compiler reads by
+its lowest bit. The whole game also links for Windows and runs under Wine,
+and its frame 1,000 is byte for byte the Linux build's. The system link game
+test runs two to four machines through a whole game and back to the lobby.
+
+Since #2097 (2026-12-14) the Windows link misses no names (it missed 152
+before #2088) and has the port's own start-up, and the Windows image ran
+150 s under Wine with the game's data, step for step with the Linux build.
+The device counts the pixels of the game's visibility tests in all three
+modes, draws depth-only and stencil-only passes, and works out the texture
+level of detail at each pixel; the Vulkan backend draws every pixel-stage
+draw itself. Built at optimisation level 3 with the Vulkan backend, the
+second level starts at 376 s (was 571 s). `port/link/README.md` and
+`port/online/README.md` list the open stops; one of them, a shape built in
+a stack buffer that is not declared aligned, is a game-source fix held for
+its owner.
+
+Since #2101 (2026-12-14) the Vulkan backend's frames equal the software
+path's: in the 30 s whole-game check 140 frames are compared, and no pixel
+and no depth buffer is apart (before it, 66 of 146 frames were). The shader
+reads each texel, weighs each pixel's corners and blends in the software
+path's own steps. The online game test's host now does a misaligned
+aligned SSE move itself when one faults, so the held stop passes in the
+test without a game-source change (16 of 16 runs across 6 maps);
+`--no-sse-fixup` brings the fault back. Stop 13, a rare fault at the switch
+to the second level, is traced to the Vulkan backend writing a render
+surface's image back over memory the texture cache had already handed on;
+its fix is the next graphics round. `link.py --stand-in` lets a
+measurement pass one open game-source stop without changing the game
+file.

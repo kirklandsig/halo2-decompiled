@@ -20,6 +20,20 @@ Microsoft, Bungie or 343 Industries. **Read [LEGAL.md](LEGAL.md)** for the
 project's scope, what it does not contain, and its rules for contributions,
 and [PROVENANCE.md](PROVENANCE.md) for where its information comes from.
 
+**The recreated code already runs.** The project's native port builds the
+game from this repository's source for a PC and runs it on the game data from
+the player's own copy. These are its first frames: the game's own menus,
+drawn by the port on Linux through Vulkan (on a software device, off-screen).
+[Recompiling](#recompiling) has the progress.
+
+<p>
+<a href="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-main-menu.png"><img src="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-main-menu.png" width="400" alt="The game's main menu, drawn by the native port"></a>
+<a href="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-campaign-options.png"><img src="https://github.com/kirklandsig/halo2-decompiled/releases/download/port-screenshots-2026-12-15/port-campaign-options.png" width="400" alt="The campaign options menu, drawn by the native port"></a>
+</p>
+
+<sub>The pictures are files of the <a href="https://github.com/kirklandsig/halo2-decompiled/releases/tag/port-screenshots-2026-12-15">port screenshots release</a>
+(four screens), not part of the repository.</sub>
+
 **This is a community-driven decompilation.** It is built in the open by many
 people: contributors who claim a range and send pull requests, and maintainers
 who review, merge and keep the build honest. Many of the people working on it,
@@ -65,13 +79,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11167 retail functions now match byte for
+Decompilation is under way, and 11232 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11167 of 11326 game functions (2494814 of 2786206 bytes, 89.54%)
+matched 11232 of 11326 game functions (2581563 of 2786206 bytes, 92.66%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12636 of 17654 functions in scope (2789601 of 3904218 bytes, 71.45%)
+matched 12702 of 17654 functions in scope (2876404 of 3904218 bytes, 73.67%)
 ```
 
 Matched code so far includes:
@@ -91,10 +105,16 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-11 every object compiles and
-the game links with the stub files; 17 functions with source are not
-reachable yet, and 10 of 2752 named globals are not at retail's starting value
-yet (7 of them are the physics library's license data, left out on purpose). The table is under [Recompiling](#recompiling).
+The whole-game build is tracked too. On 2026-12-17, after batch 673, #2173
+and #2174, every object compiles and the game links with the stub files; 8
+functions with source are not reachable yet, and 15 of 2742 named globals are
+not at retail's starting value yet. Seven of them are the physics library's
+license data, left out on purpose. The other eight are start-up values:
+retail's image leaves them at zero and its startup code sets them, while the
+game build's image already holds the same values. Three are angle limits, and
+five more of this kind came with batch 670 (#2167), which gives nine globals
+the values retail's startup code stores in them. The table is under
+[Recompiling](#recompiling).
 
 ## Recompiling
 
@@ -129,16 +149,36 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-10, after batch 579 (#2006) | all 1887 | yes | 17 | 31 | 10 of 2783 |
 | 2026-12-10, after batch 580 (#2008) | all 1887 | yes | 17 | 31 | 10 of 2774 |
 | 2026-12-11, after batch 581 (#2011) | all 1887 | yes | 17 | 17 | 10 of 2752 |
+| 2026-12-11, after #2014 and #2018 (batch r1434) | all 1887 | yes | 17 | 17 | 10 of 2752 |
+| 2026-12-11, after #2020, #2022 and #2024 (batch r1439) | all 1887 | yes | 17 | 17 | 10 of 2732 |
+| 2026-12-11, after #2025, #2026, #2028 and #2029 (batch r1443) | all 1887 | yes | 17 | 17 | 10 of 2732 |
+| 2026-12-12, after batch 587 (#2036, r1446) | all 1887 | yes | 17 | 17 | 10 of 2741 |
+| 2026-12-12, after batch 602 (#2057, r1464) | all 1888 | yes | 17 | 11 | 14 of 2740 |
+| 2026-12-13, after batch 612 (#2071) and #2072 (r1474) | all 1888 | yes | 17 | 11 | 14 of 2740 |
+| 2026-12-13, after batch 622 (#2085, r1485) | all 1889 | yes | 17 | 8 | 14 of 2738 |
+| 2026-12-13, after batch 623 (#2086, r1486) | all 1889 | yes | 17 | 8 | 14 of 2738 |
+| 2026-12-14, after batch 631 (#2095, r1494) | all 1889 | yes | 17 | 8 | 14 of 2738 |
+| 2026-12-14, after batches 637 and 638 (#2105, #2106, r1501) | all 1890 | yes | 17 | 8 | 10 of 2739 |
+| 2026-12-15, after batch 645 (#2117, r1509) | all 1890 | yes | 17 | 8 | 11 of 2740 |
+| 2026-12-16, after batch 665 (#2150, r1538) and #2151 | all 1890 | yes | 17 | 8 | 10 of 2734 |
+| 2026-12-17, after batch 673 (#2175), #2173 and #2174 (r1548) | all 1890 | yes | 17 | 8 | 15 of 2742 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
 from the SDK and the native port replaces. A global counts as not at retail's
 value when its starting bytes differ from retail's or it is zero where
-retail's is not; 93 more match except for a pointer that is not verified
-yet, and a check by content finds every one of their pointers right since
-#1985. Since 2026-12-07 the comparison stops at the end of each
+retail's is not; 90 more match except for a pointer that is not verified
+yet, and a check by content finds every one of their own pointers right
+since #1985. Since 2026-12-07 the comparison stops at the end of each
 global's declared type and leaves out 13 references to other objects' fields;
-the earlier rows did neither. [docs/RECOMPILING.md](docs/RECOMPILING.md) has
+the earlier rows did neither. `tools/game_build.py` prints 20 for the
+2026-12-17 row and 15 for the 2026-12-16 row: five more globals are each
+followed by an object the link map does not name, so the check reads past
+their end into it. Their own bytes match retail's. For the same reason it
+counts one pointer wrong on 2026-12-17, in the 8 bytes after the physics
+solver's registration record that batch 672 (#2171) links; the record's own
+pointers are right (see
+[The globals](docs/RECOMPILING.md#the-globals)). [docs/RECOMPILING.md](docs/RECOMPILING.md) has
 the details, [what is needed now](docs/RECOMPILING.md#what-is-needed-now) and
 the plan for a native port.
 
@@ -194,8 +234,21 @@ So the work runs in stages:
    linked on its own, makes the complete game: every call, table and
    starting value comes from this repository.
    [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the gaps.
-7. **Native port.** The game and Havok code from stages 3 and 5, with the Xbox
-   SDK, Bink and the other libraries replaced.
+7. **Native port (started).** The game and Havok code from stages 3 and 5,
+   with the Xbox SDK, Bink and the other libraries replaced. Its layers are
+   in [port/](port/README.md): with them clang compiles all 1,825 game
+   files, and the objects link into one image that lacks no platform or game
+   name. The image starts, runs the whole graphics and sound start-up on
+   headless devices, and runs its frame loop at 60 frames a second. With the
+   game's own data files, which are not in this repository and come from the
+   user's own copy, it reaches the title screen and waits for START: the
+   logo, its text in the game's own font and the 3D scene behind them, drawn
+   headless (the pixel stage still runs in software). Since #2072 a
+   scripted gamepad presses the buttons: the run goes through the profile
+   choice, the main menu and the campaign difficulty into the first
+   level's load (86% at 478 s), where the next two stops are in the game
+   source
+   ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-12)).
 
 ## Build and check
 
@@ -332,7 +385,17 @@ Thank you to everyone who has contributed to this project so far:
   tables and the DSOUND, XNET and D3D section tails out of the function list;
   and dozens of fixes checked against retail in the render state, sound, AI
   and camera code, including disabled drafts brought to compile and behave as
-  retail.
+  retail; and the matches of 0x10cf80 (#2014), 0x2234e0 and the draft 0x2b5d0
+  (#2015), and the draft 0x1fbac0, which now builds in every configuration
+  with retail's signature (#2022), and of 0x10c880, the tag instances read
+  through one global at both lookups (#2028); and measured rules of the
+  compiler's operand order, register ties and stack frame slots, with the
+  open functions each one compiler decision from a match
+  (`docs/C2_ORDER_RULES.md`, #2075); and the matches of 0x508d0, the liquid
+  arc draw (#2124, after notes on its inline decisions in #2122), 0x195ed0,
+  which records through the results object (#2126), and 0x1ea5b0 (#2128);
+  and notes recording the trials on 0xe24f0 (#2135), 0x260670 and 0x21fa80
+  (#2140).
 - [@Roasted-Codes](https://github.com/Roasted-Codes): the first contributor
   matches in Havok, the physics library, and more than 200 of its functions in
   all: its collision-pair dispatch and collision agents, constraint
@@ -380,10 +443,22 @@ Thank you to everyone who has contributed to this project so far:
   differs in 0x185be0, and for the whole-game build retail's virtual tables
   for the game engine event (#1983), `c_helper_b` (#1986) and the juggernaut
   engine (#1985), and the actor behaviour handler objects at retail's
-  addresses (#1988).
-- [DigitalEpidemic](https://github.com/DigitalEpidemic): the match of
-  0xa5a60 (#1995), the last unmatched function in its file, and macOS
-  support (through Wine) in both Xbox SDK build launchers (#1979).
+  addresses (#1988); the postgame results object as one object in both
+  builds (#2018); and in the game build the render-state cache's 20 entries
+  in its one array (#2020) and the window manager's nine words as its fields
+  (#2024); and retail's store and load order in three matched functions,
+  0x40e90 (#2025), 0x33980 (#2026) and 0x1c810 (#2029), so that more of the
+  globals they use sit where retail's do; and tools that list where a shared
+  object's address fields disagree with retail, keeping same-named symbols
+  apart (`tools/address_fields.py`, #2114 and #2115).
+- [DigitalEpidemic](https://github.com/DigitalEpidemic): the matches of
+  0xa5a60 (#1995), the last unmatched function in its file, and 0x2bcd0
+  (#2063, with 0x25dc0 moved unchanged into its own file built with `/Ob1`,
+  as retail's out-of-line calls to it show), macOS
+  support (through Wine) in both Xbox SDK build launchers (#1979), notes
+  recording the trials on 0x8c5f0 (#1998), 0xb7430 built as retail with its
+  file's `/Ob1` flag and entry order (#2109), and `check.py --compare-reports`,
+  which compares two saved full-check reports by retail address (#2145).
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the

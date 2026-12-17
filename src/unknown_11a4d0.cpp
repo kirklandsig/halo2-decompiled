@@ -486,7 +486,7 @@ void function_11ade0(long unit_index, long vehicle_index, long label)
 		if (!TEST_FIELD_BIT(unit->flag10a_2))
 		{
 			if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
-				function_e68c0(0x1e, unit_index);
+				function_e68c0(unit_index, 0x1e);
 			if (unit->parent_index == NONE)
 			{
 				s_unit_definition_11a4d0 *definition = unit_definition_get_11a4d0(unit_get_11a4d0(vehicle_index));
@@ -528,7 +528,7 @@ void function_11af10(long unit_index, long label)
 				{
 					if (label == definition->seats[seat_index].label)
 					{
-						function_e68c0(0x1f, unit_index);
+						function_e68c0(unit_index, 0x1f);
 						break;
 					}
 				}
@@ -549,7 +549,7 @@ void function_11af90(long unit_index, short mode)
 			s_unit_request request;
 			if (mode == 0)
 			{
-				function_e68c0(0x1d, unit_index);
+				function_e68c0(unit_index, 0x1d);
 			}
 			else if (mode == 1)
 			{
@@ -605,7 +605,7 @@ short function_11b0c0(long vehicle_index, long filter_range, long volatile list_
 						{
 							s_unit_request request;
 							if (unit->parent_index != NONE)
-								function_e68c0(0x1e, object_index);
+								function_e68c0(object_index, 0x1e);
 							request.type = 0x1c;
 							request.type1c.object_index = seat->object_index;
 							request.type1c.seat_index = seat->seat_index;

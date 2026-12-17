@@ -1,3 +1,4 @@
+// Buffered output to another stream or to caller-owned memory.
 #ifndef BUFFERED_WRITER_2D9E40_H
 #define BUFFERED_WRITER_2D9E40_H
 #include "sized_reference_a9ef0.h"
@@ -35,6 +36,7 @@ public:
 	int capacity;
 	bool_2d9e40 owns_buffer;
 	buffered_writer_2d9e40(stream_writer_2d9e40 *stream_, long capacity_);
+	buffered_writer_2d9e40(char *storage, long length, bool zero);
 	virtual ~buffered_writer_2d9e40();
 	virtual bool_2d9e00 status();
 	virtual int write(const void *data, int count);

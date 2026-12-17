@@ -3104,6 +3104,27 @@ finish:
 // set to the zero identity and overridden by the player's in an if 147 (first +0xd); the zero identity cleared by a
 // chained assignment of its three words 24 (first +0x3c); the mask test held in a named bool 2 (the same pair); the
 // identity ternary written on the negated bit test with its arms swapped 5. Body unchanged.
+// M3 lane 5 r316 (plain checks, whole image; 0x53610 MATCH each run; control 2): the first test written mask first
+// (`mask != unknown20`) 3 (first +0x68); the scan's identity chosen by an if / else in place of the ternary 2; a named
+// player pointer for the ternary's player arm 2 (the two 2s the same code); the arms swapped on `== mask` with the scan
+// first 45 (first +0x79); a player pointer stepped beside the scan's index 8 (first +0x9d). Body unchanged.
+// M3 lane 16 r282 (plain checks, the whole image; 0x53610, 0xc2d00, 0x53de0, 0x55060 and 0x560e0 MATCH each run;
+// control 2, the same pair; the reduced image matches this body with a caveat, so it was not used): the scan's
+// counter declared ahead of the flag (`long i; bool changed = false; for (i = 0; ...)`) 2; the stored identity's
+// pointer declared after the chosen identity's 4 (the pair, and the scan's first two setup moves turn); both bit
+// tests written `(mask & (1 << i)) != 0` 2; the flag a `long` set to 1 2; the chosen identity typed `const dword *` 2.
+// Body unchanged.
+// M3 lane 5 r339 (plain checks, the whole image; the twelve users of the two lookups, 0x53610, 0x53de0, 0x55060,
+// 0x560e0 and 0xc2d00 MATCH each run; control 2): the body's two loop counters named `player_index` 2; the zero
+// identity named `empty_identity` 2; the players and mask locals named `session_players` and `player_mask` 2; the
+// stored and chosen identity pointers named `stored_identity` and `current_identity` 2; the stored identity addressed
+// as `g_4c9878.unknown24 + i * 3` 2 (all the same pair). Body unchanged.
+// M3 lane 16 r284 (plain checks, the whole image; 0x53610, 0xc2d00, 0x53de0, 0x55060 and 0x560e0 MATCH each run;
+// control 2, the same pair after the formatting call each time): the change message formatted inside the scan, just
+// ahead of the flag and the break, 2; one function-scope counter for both loops 2; a single exit with the flag started
+// true, cleared for the scan, and the publish and reset under `if (changed)` 2; the mask held as a `long` like the
+// stored field (no cast at the compare) 2; both lookups `__forceinline` (the eleven other users MATCH) 2. Body
+// unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

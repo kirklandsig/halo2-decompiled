@@ -1,0 +1,604 @@
+#!/usr/bin/env python3
+"""port/speed/test.py: checks port/speed's harness with no game data.
+
+    python3 port/speed/test.py
+
+Builds the sampler (port/speed/host/sampler.c) and a small 32-bit program
+of its own, runs the program under the sampler and checks what it wrote;
+then checks run.py's reading of a run (the windows between gamepad
+presses, frames a second, the stages) on a run folder it makes itself,
+and the command run.py gives port/play. Needs clang, nm and addr2line;
+no game data, no Wine. Exit 0 when every check passes. Everything it
+writes goes under build/speed/test/.
+"""
+
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import run  # noqa: E402
+
+OUT = os.path.join(ROOT, "build", "speed", "test")
+
+# the program the sampler is checked on: two functions of known work on the
+# main thread (three parts to one), one in a thread that starts with every
+# signal blocked (as the host Vulkan device's threads do), and a start that
+# runs the program again once, as the port's start-up can
+PROGRAM = r"""
+#define _GNU_SOURCE
+#include <pthread.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+volatile double sink;
+__attribute__((noinline)) void speed_test_three(long n) { double x = 0; long i; for (i = 0; i < n; i++) x += i * 0.5; sink = x; }
+__attribute__((noinline)) void speed_test_one(long n) { double x = 0; long i; for (i = 0; i < n; i++) x += i * 0.25; sink = x; }
+__attribute__((noinline)) void speed_test_blocked(long n) { double x = 0; long i; for (i = 0; i < n; i++) x += i * 0.125; sink = x; }
+static void *worker(void *argument) { (void)argument; speed_test_blocked(150000000); return NULL; }
+int main(int argc, char **argv, char **envp)
+{
+	pthread_t thread;
+	sigset_t all, old;
+	if (argc < 2) {
+		char *again[] = { argv[0], "again", NULL };
+		speed_test_one(20000000);
+		execve("/proc/self/exe", again, envp);
+		return 3;
+	}
+	sigfillset(&all);
+	pthread_sigmask(SIG_SETMASK, &all, &old);
+	pthread_create(&thread, NULL, worker, NULL);
+	pthread_sigmask(SIG_SETMASK, &old, NULL);
+	speed_test_three(300000000);
+	speed_test_one(100000000);
+	pthread_join(thread, NULL);
+	return 0;
+}
+"""
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append((name, bool(ok)))
+    print("%s: %s%s" % (name, "pass" if ok else "FAIL", (" (%s)" % detail) if detail else ""))
+
+
+def have(tool):
+    return shutil.which(tool) is not None
+
+
+def test_sampler():
+    lib_dir = os.path.join(OUT, "sampler")
+    shutil.rmtree(lib_dir, ignore_errors=True)
+    try:
+        preload = run.build_sampler(lib_dir)
+    except SystemExit as e:
+        check("the sampler builds for the 32-bit host (no warnings)", False, str(e)[:300])
+        return
+    check("the sampler builds for the 32-bit host (no warnings)",
+          os.path.exists(os.path.join(lib_dir, run.LIB_32, "sampler.so")))
+    # the 64-bit programs a run starts load the empty stand-in quietly
+    p = subprocess.run(["/bin/true"], env=dict(os.environ, LD_PRELOAD=preload), stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, universal_newlines=True)
+    check("a 64-bit program under the run's LD_PRELOAD: no loader message", p.returncode == 0 and not p.stderr,
+          p.stderr.strip()[:200])
+    src = os.path.join(OUT, "speed_program.c")
+    exe = os.path.join(OUT, "speed_program")
+    with open(src, "w") as f:
+        f.write(PROGRAM)
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-O1", "-g", "-no-pie", "-fno-pie", "-o", exe, src,
+                        "-lpthread"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    if p.returncode != 0:
+        check("the test program builds", False, p.stdout[-300:])
+        return
+    samples = os.path.join(OUT, "samples.bin")
+    for suffix in ("", ".maps", ".threads"):
+        if os.path.exists(samples + suffix):
+            os.unlink(samples + suffix)
+    env = dict(os.environ, LD_PRELOAD=preload, HALO2_SPEED_SAMPLES=samples, HALO2_SPEED_EXE="speed_program",
+               HALO2_SPEED_INTERVAL_US="1000")
+    p = subprocess.run([exe], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                       timeout=600)
+    check("the program runs itself again under the sampler and ends well", p.returncode == 0,
+          "exit %d %s" % (p.returncode, p.stdout.strip()[:200]))
+    # a program of another name is left alone
+    other = os.path.join(OUT, "samples-other.bin")
+    if os.path.exists(other):
+        os.unlink(other)
+    subprocess.run(["/bin/true"], env=dict(env, HALO2_SPEED_SAMPLES=other))
+    subprocess.run([exe, "again"], env=dict(env, HALO2_SPEED_SAMPLES=other, HALO2_SPEED_EXE="image-run.elf"),
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+    check("a program not named HALO2_SPEED_EXE is not sampled", not os.path.exists(other))
+    try:
+        header, rows = run.read_samples(samples)
+    except (OSError, ValueError) as e:
+        check("the samples file reads", False, str(e))
+        return
+    check("the samples file reads (the run after the restart)", rows and header["dropped"] == 0,
+          "%d samples, %d dropped" % (len(rows), header["dropped"]))
+    maps = run.read_maps(samples + ".maps")
+    check("the map of code files names the program", any(m[3].endswith("speed_program") for m in maps),
+          "%d code lines" % len(maps))
+    threads = run.read_threads(samples + ".threads")
+    check("the threads file has the program's threads", len(threads) >= 2, "%d threads" % len(threads))
+    namer = run.Namer(maps, exe)
+    names = namer.name_all(a for _, _, a in rows)
+    count = {}
+    by_thread = {}
+    for ms, tid, a in rows:
+        fn = names[a][1]
+        count[fn] = count.get(fn, 0) + 1
+        by_thread.setdefault(fn, set()).add(tid)
+    three, one, blocked = (count.get("speed_test_three", 0), count.get("speed_test_one", 0),
+                           count.get("speed_test_blocked", 0))
+    check("samples split by function as the work (three parts to one)", one and 2.0 <= three / float(one) <= 4.5,
+          "%d and %d samples" % (three, one))
+    check("a thread started with every signal blocked is sampled", blocked > 0 and
+          by_thread.get("speed_test_blocked", set()).isdisjoint(by_thread.get("speed_test_three", set())),
+          "%d samples" % blocked)
+    stage = names[rows[0][2]][0] if rows else ""
+    check("the program's code is named by its source file", all(
+        names[a][2].endswith("speed_program.c") for _, _, a in rows if names[a][1].startswith("speed_test_")),
+        stage)
+
+
+def write_samples(path, rows, pid):
+    with open(path, "wb") as f:
+        f.write(struct.pack("<16I", run.MAGIC, 2000, len(rows), 0, 65536, pid, 0, 0, *([0] * 8)))
+        for ms, tid, a in rows:
+            f.write(run.SAMPLE.pack(ms, tid, a, 0))
+
+
+def test_analysis():
+    d = os.path.join(OUT, "run")
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    exe = os.path.join(OUT, "speed_program")
+    syms = run.Symbols(exe) if os.path.exists(exe) else None
+    three = one = 0
+    if syms:
+        for a, n in zip(syms.addresses, syms.names):
+            if n == "speed_test_three":
+                three = a
+            elif n == "speed_test_one":
+                one = a
+    pid = 1000
+    # 0-10 s: 100 samples in speed_test_three on the main thread; 10-30 s: 50
+    # in speed_test_one on the main thread and 50 on thread 1001
+    rows = [(i * 100, pid, three + 4) for i in range(100)]
+    rows += [(10000 + i * 400, pid, one + 4) for i in range(50)]
+    rows += [(10000 + i * 400, 1001, one + 4) for i in range(50)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    with open(os.path.join(d, "samples.bin.maps"), "w") as f:
+        f.write("08048000-08100000 r-xp 00000000 00:00 0 %s\n" % exe)
+    with open(os.path.join(d, "samples.bin.threads"), "w") as f:
+        f.write("milliseconds\tthread\tuser ticks\tsystem ticks\tname\n")
+        f.write("0\t1000\t0\t0\tgame\n0\t1002\t0\t0\tllvmpipe-0\n")
+        f.write("30000\t1000\t300\t0\tgame\n30000\t1002\t1500\t0\tllvmpipe-0\n")
+    with open(os.path.join(d, "progress.tsv"), "w") as f:
+        f.write("seconds\tframes presented\tclears\timmediate primitives\tdraw calls\tmixer frame\n")
+        for s in range(0, 31):
+            frames = s * 10 if s <= 10 else 100 + (s - 10)
+            f.write("%d.00\t%d\t0\t0\t%d\t0\n" % (s, frames, frames * 3))
+    pad = [{"what": "a script: 2 lines"}, {"what": "start-button down", "run second": 10.0, "note": "title screen: start"},
+           {"what": "start-button up", "run second": 13.0, "note": "title screen: start"}]
+    with open(os.path.join(d, "report.json"), "w") as f:
+        json.dump({"settings": {"script": "title.txt", "graphics": "software", "seconds": 30},
+                   "summary": {"gamepad": pad}}, f)
+    text = run.analyse(d, exe if os.path.exists(exe) else None, top=5)
+    with open(os.path.join(d, "speed.json")) as f:
+        data = json.load(f)
+    w = data["windows"]
+    check("windows: one a press, releases left out", len(w) == 2 and w[0]["window"].startswith("title screen")
+          and w[1]["window"] == "after the last press", [x["window"] for x in w])
+    check("frames a second in each window", len(w) == 2 and abs(w[0]["fps"] - 10.0) < 0.01 and
+          abs(w[1]["fps"] - 1.0) < 0.01, [round(x["fps"], 2) for x in w])
+    check("draw calls a frame", len(w) == 2 and abs(w[0]["draws per frame"] - 3.0) < 0.01)
+    check("the main thread's busy share (samples of 2 ms)", len(w) == 2 and abs(w[0]["main busy"] - 0.02) < 0.001
+          and abs(w[1]["main busy"] - 0.005) < 0.001, [round(x["main busy"], 4) for x in w])
+    check("the host device's threads from their processor time", len(w) == 2 and
+          abs(w[0]["device"] + w[1]["device"] - 0.5) < 0.6 and abs(w[1]["device"] * 20 + w[0]["device"] * 10 - 15.0) < 0.01,
+          [round(x["device"], 3) for x in w])
+    if syms:
+        check("the table names the functions", "speed_test_three" in text and "speed_test_one" in text)
+    check("the table has its sections", all(h in text for h in (
+        "## Frames a second at each screen", "## Processor time by thread", "## Processor time by stage",
+        "## Functions")))
+    # the stages by source file and library
+    check("stages by source file", run.stage_of_file("/x/port/graphics/graphics_pixel.c").startswith(
+        "software pixel stage") and run.stage_of_file("src/foo.cpp") == "game code (src)" and
+        run.stage_of_file("/usr/include/stdio.h") is None)
+    check("stages by library", run.stage_of_library("/usr/lib/i386-linux-gnu/libvulkan_lvp.so") ==
+          "host Vulkan device (llvmpipe)" and run.stage_of_library("/lib/i386-linux-gnu/libm.so.6") ==
+          "host maths library")
+
+
+def test_by_time():
+    """Round 240: the frames a second by time, an image run's counts from
+    the device's notes (stream draws, triangles), and the processor time
+    tables of a part of the run (--span)."""
+    check("slices: every 30 s, the last one shorter; none for 0",
+          run.slices(65, 30) == [("0-30 s", 0.0, 30), ("30-60 s", 30.0, 60), ("60-65 s", 60.0, 65)] and
+          run.slices(65, 0) == [], run.slices(65, 30))
+    notes = "backend\theadless\nframe\t12\nsize\t640 x 480\ntriangles\t500\ndraws from vertex streams\t40\n" \
+            "triangles the cull mode dropped\t9\n"
+    check("the notes' counts: the frame, the stream draws, the triangles (not the other triangle lines)",
+          run.note_counts(notes) == (12, 40, 500) and run.note_counts("frame\t3\n") == (3, 0, 0) and
+          run.note_counts("size\t1 x 1\n") is None, str(run.note_counts(notes)))
+    d = os.path.join(OUT, "by-time")
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    pid = 1000
+    # 0-20 s: 100 samples on the main thread (speed_test_three's place);
+    # 20-40 s: 100 on thread 1001 (speed_test_one's): addresses with no
+    # program are named all the same, so the span is told by the threads
+    rows = [(i * 200, pid, 0x10) for i in range(100)] + [(20000 + i * 200, 1001, 0x20) for i in range(100)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    with open(os.path.join(d, "samples.bin.maps"), "w") as f:
+        f.write("")
+    with open(os.path.join(d, "progress.tsv"), "w") as f:
+        f.write("seconds\tframes presented\tdraw calls\ttriangles\n")
+        for sec in range(0, 41):
+            frames = sec * 2 if sec <= 20 else 40 + (sec - 20)
+            f.write("%d.00\t%d\t%d\t%d\n" % (sec, frames, frames * 5, frames * 100))
+    with open(os.path.join(d, "report.json"), "w") as f:
+        json.dump({"settings": {"script": "campaign.txt", "graphics": "vulkan", "seconds": 40},
+                   "summary": {"gamepad": []}}, f)
+    check("frames_at reads an image run's triangles column", run.frames_at(run.read_tsv(
+        os.path.join(d, "progress.tsv")))[2] == (2.0, 4, 20, 400))
+    text = run.analyse(d, None, top=5, every=10)
+    with open(os.path.join(d, "speed.json")) as f:
+        data = json.load(f)
+    sl = data.get("slices", [])
+    check("frames a second by time: a row every 10 s, the triangles and draws a frame",
+          "## Frames a second by time" in text and len(sl) == 4 and abs(sl[0]["fps"] - 2.0) < 0.01 and
+          abs(sl[3]["fps"] - 1.0) < 0.01 and abs(sl[0]["triangles per frame"] - 100) < 0.01 and
+          abs(sl[2]["draws per frame"] - 5) < 0.01, [(round(x["fps"], 2), x["triangles per frame"]) for x in sl])
+    check("the whole run's window has its triangles a frame", abs(data["windows"][0]["triangles per frame"] - 100)
+          < 0.01)
+    part = run.analyse(d, None, top=5, every=10, span=(20, 40))
+    check("--span: the tables of that part alone, into their own file, speed.json kept",
+          "of 20 to 40 s of the run alone (100 samples)" in part and "| thread ? | 100 |" in part and
+          "| main thread |" not in part.split("## Processor time by thread")[1] and
+          os.path.exists(os.path.join(d, "table-20-40.md")) and json.load(open(os.path.join(d, "speed.json"))) == data,
+          part.split("## Processor time by thread")[1][:200])
+    shutil.rmtree(d, ignore_errors=True)
+
+
+def test_command():
+    class A:
+        pass
+    a = A()
+    a.play, a.name, a.tag, a.seconds, a.graphics, a.port_opt = "play.py", "x", None, 60.0, "software", "3"
+    a.interval_us, a.script, a.no_data, a.data, a.stand_in, a.env = 2000, "title", False, "/data", ["g_1"], ["A=1"]
+    a.link_arg, a.define, a.notes = [], [], True
+    cmd = run.play_command(a, "/s/$LIB/sampler.so", "/r/samples.bin")
+    joined = " ".join(cmd)
+    check("port/play's command: no file trace, the sampler, the script, stand-ins and settings",
+          "--no-trace" in cmd and "LD_PRELOAD=/s/$LIB/sampler.so" in cmd and "HALO2_SPEED_SAMPLES=/r/samples.bin" in cmd
+          and "--script title" in joined and "--stand-in g_1" in joined and "--graphics software" in joined
+          and "--data /data" in joined and "A=1" in cmd and "HALO2_PORT_FRAME_FILE=/r/frame.bmp" in cmd, joined)
+
+
+def test_compare():
+    """--compare on two made-up kept runs: processor time a frame from the
+    sampled threads (the host device's counted among them, not twice), and
+    the compiled shaders' time a frame over the whole run."""
+    base = os.path.join(OUT, "compare")
+    shutil.rmtree(base, ignore_errors=True)
+    for name, busy, others, device, frames, shaders in (("a", 0.5, 1.5, 1.0, 10, 500), ("b", 0.5, 0.5, 0.5, 20, 250)):
+        os.makedirs(os.path.join(base, name))
+        data = {"header": {"interval_us": 2000}, "settings": {}, "groups": [], "stages": [],
+                "windows": [{"window": "after the last press", "from": 0.0, "to": 10.0, "frames": frames,
+                             "fps": frames / 10.0, "main busy": busy, "others": others, "device": device,
+                             "draws per frame": 0.0, "main stages": {}}],
+                "functions": [["host device threads (llvmpipe)", "(anonymous)", run.JIT, shaders],
+                              ["main thread", "f", "a stage", 7]]}
+        with open(os.path.join(base, name, "speed.json"), "w") as f:
+            json.dump(data, f)
+    text = run.compare(["a", "b"], base)
+    check("--compare: processor-seconds a frame, the host device's among them, not twice",
+          "| after the last press | a | 10 | 1.00 | 2.00 | 1.00 |" in text and
+          "| after the last press | b | 20 | 2.00 | 0.50 | 0.25 |" in text, text)
+    check("--compare: the compiled shaders' processor-seconds a frame",
+          "a: the host device's compiled shaders 0.100 processor-seconds a frame" in text and
+          "b: the host device's compiled shaders 0.025 processor-seconds a frame" in text, text)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_plan_check():
+    """The pixel plan's check read from a made-up run log: the last counts
+    (a periodic line, then the one at the end), the differences reported,
+    and none for a run without the check."""
+    base = os.path.join(OUT, "plan-check")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: pixel plan check: 1 draws, 10 pixels shaded both ways, 0 different (colour 0, level of detail 0, "
+                "alpha test and blend 0); 9 pixels' bytes compared, 0 different\n"
+                "graphics: pixel plan check: a colour differs: plan 00000000 00000000 00000000 00000000, interpreter "
+                "3f800000 00000000 00000000 00000000 (program 1, stages 1, modes 1 0 0 0)\n"
+                "other output\n"
+                "graphics: pixel plan check: at the end, 501 draws, 7000 pixels shaded both ways, 3 different (colour 1, "
+                "level of detail 2, alpha test and blend 0); 6500 pixels' bytes compared, 4 different\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: other lines only\n")
+    got = run.plan_check(os.path.join(base, "with"))
+    check("the pixel plan's check: the last counts and the differences reported",
+          got == {"draws": 501, "shaded": 7000, "different": 3, "colour": 1, "level of detail": 2,
+                  "alpha test and blend": 0, "bytes compared": 6500, "bytes different": 4, "reported": 1}, str(got))
+    check("the pixel plan's check: none in a run without it", run.plan_check(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_code_check():
+    """Round 243: the combiners' machine code's check read from a made-up
+    run log (the last counts, a periodic line then the one at the end),
+    none for a run without it, and its section in a table."""
+    base = os.path.join(OUT, "code-check")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: pixel code check: 1 draws with code (0 left to the combiners), 40 spans run both ways, "
+                "0 different\n"
+                "other output\n"
+                "graphics: pixel code check: at the end, 812 draws with code (3 left to the combiners), 90000 spans run "
+                "both ways, 2 different\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: pixel plan check: 1 draws, 10 pixels shaded both ways, 0 different (colour 0, level of "
+                "detail 0, alpha test and blend 0); 9 pixels' bytes compared, 0 different\n")
+    got = run.code_check(os.path.join(base, "with"))
+    check("the machine code's check (round 243): the last counts",
+          got == {"draws": 812, "left": 3, "spans": 90000, "different": 2}, str(got))
+    check("the machine code's check: none in a run without it", run.code_check(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_span_levels():
+    """Round 244: the spans' levels of detail at once read from a made-up
+    run log (the last counts, a periodic line then the one at the end),
+    none for a run without them, and their section in a table."""
+    base = os.path.join(OUT, "span-levels")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: pixel span levels: 40 spans worked out at once, 0 of them redone pixel by pixel\n"
+                "other output\n"
+                "graphics: pixel span levels: at the end, 7000 spans worked out at once, 3 of them redone pixel by "
+                "pixel\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: pixel code check: 1 draws with code (0 left to the combiners), 40 spans run both ways, "
+                "0 different\n")
+    got = run.span_levels(os.path.join(base, "with"))
+    check("the spans' levels at once (round 244): the last counts", got == {"spans": 7000, "redone": 3}, str(got))
+    check("the spans' levels at once: none in a run without them", run.span_levels(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_setup_check():
+    """Round 245: the triangles' setup check read from a made-up run log
+    in the stage's own wording (the last counts of each of its two lines,
+    a periodic line then the one at the end), none for a run without it."""
+    base = os.path.join(OUT, "setup-check")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: raster setup check: 600 steps (0 different), 100 texture planes (0 different, 1 redone one "
+                "at a time), 90 level-of-detail planes (0 different, 2 redone one at a time)\n"
+                "graphics: triangle levels check: 100 triangles' levels worked out both ways, 0 different; 250 "
+                "stages' logarithms left out\n"
+                "other output\n"
+                "graphics: raster setup check: at the end, 6000 steps (1 different), 1000 texture planes (2 "
+                "different, 3 redone one at a time), 900 level-of-detail planes (4 different, 5 redone one at a "
+                "time)\n"
+                "graphics: triangle levels check: at the end, 1000 triangles' levels worked out both ways, 6 "
+                "different; 2500 stages' logarithms left out\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: pixel span levels: 40 spans worked out at once, 0 of them redone pixel by pixel\n")
+    got = run.setup_check(os.path.join(base, "with"))
+    check("the triangles' setup check (round 245): the last counts of both lines",
+          got == {"steps": 6000, "steps different": 1, "texture planes": 1000, "texture planes different": 2,
+                  "texture planes redone": 3, "lod planes": 900, "lod planes different": 4, "lod planes redone": 5,
+                  "levels": 1000, "levels different": 6, "logarithms left out": 2500}, str(got))
+    check("the triangles' setup check: none in a run without it", run.setup_check(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_code_stage():
+    """Round 243: samples in the mapping graphics_pixel.c names for its
+    machine code are the software pixel stage's (lane 2's), apart from
+    other anonymous code (the host device's compiled shaders)."""
+    namer = run.Namer([(0x1000, 0x2000, 0, run.CODE_MAP), (0x3000, 0x4000, 0, "")])
+    got = namer.name_all([0x1800, 0x3800])
+    check("the machine code's mapping (round 243): its own stage, lane 2's; other anonymous code the host device's",
+          got[0x1800][0] == run.CODE and got[0x3800][0] == run.JIT and
+          run.owner_of(run.CODE) == "port, lane 2 (graphics_pixel.c, graphics_raster.c)" and
+          run.owner_of(run.JIT) == "host: the Vulkan device (llvmpipe)", str(got))
+
+
+def test_compare_span():
+    """Round 243: --compare with --span: each run's frames, frames a second
+    and processor-seconds a frame over the slices wholly inside the part
+    (a slice across its start or end left out)."""
+    base = os.path.join(OUT, "compare-span")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "a"))
+    slices = [{"window": "%d-%d s" % (a, a + 30), "from": float(a), "to": float(a + 30), "frames": n, "fps": n / 30.0,
+               "main busy": busy, "others": others, "device": 0.0, "draws per frame": 0.0, "main stages": {}}
+              for a, n, busy, others in ((0, 300, 0.5, 0.5), (30, 60, 0.5, 1.5), (60, 90, 1.0, 2.0), (90, 30, 0.2, 0.2))]
+    data = {"header": {"interval_us": 2000}, "settings": {}, "groups": [], "stages": [], "functions": [],
+            "windows": [{"window": "after the last press", "from": 0.0, "to": 120.0, "frames": 480, "fps": 4.0,
+                         "main busy": 0.5, "others": 1.0, "device": 0.0, "draws per frame": 0.0, "main stages": {}}],
+            "slices": slices}
+    with open(os.path.join(base, "a", "speed.json"), "w") as f:
+        json.dump(data, f)
+    text = run.compare(["a"], base, (30.0, 90.0))
+    got = run.span_summary(data, (40.0, 120.0))
+    check("--compare --span: the part's frames, frames a second and processor-seconds a frame",
+          "30 to 90 s" in text and "| a | 150 | 2.50 | 150.0 | 1.000 |" in text, text)
+    check("--compare --span: a slice across the part's start left out",
+          got["frames"] == 120 and abs(got["seconds"] - 60.0) < 1e-9 and abs(got["processor"] - 102.0) < 1e-9, str(got))
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_census():
+    """The draws' census read from a made-up census file (two shapes and a
+    line cut short), its table section and its groups; none for a run
+    without it."""
+    base = os.path.join(OUT, "census")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "census.tsv"), "w") as f:
+        f.write("# draws' census: header\n"
+                "# drawing threads: shared draws 40, drawn alone for their triangles' box 25, threads woken 280, "
+                "the drawing thread's wall ms in the bands it took 1500.5 and waiting for the others 750.0, "
+                "its processor ms in the draws drawn alone for their box 2250.0\n"
+                "300.0\t75.00%\t2\t4\t614400\t600000\t590000\t0\t0\t10000\t0\t0\t500\t310.0\t"
+                "target 640x480 mask ffffffff program 1 stages 8 t0 mode 1 kind 1 filter 022 layout 02\n"
+                "100.0\t25.00%\t10\t200\t3072000\t100000\t90000\t5000\t0\t0\t200\t100\t1000\t120.0\t"
+                "target 640x480 mask ffffffff program 1 stages 4 t0 mode 3 kind 13 filter 222 layout 14 depth 2 "
+                "function 515 write 1\n"
+                "50.0\t1.00%\t1\n")
+    rows = run.read_census(os.path.join(base, "with"))
+    check("the census: each shape's counts, a line cut short left out",
+          rows is not None and len(rows) == 2 and rows[0]["processor ms"] == 300.0 and rows[0]["shaded"] == 600000 and
+          rows[1]["through 1/w"] == 200 and rows[1]["depth out"] == 5000 and rows[1]["shape"].endswith("write 1"),
+          str(rows)[:300])
+    groups = run.census_groups(rows or [])
+    check("the census by stages and weighing, the costliest first",
+          [g[0] for g in groups] == [("8 stages", "flat"), ("4 stages", "through 1/w")] and
+          groups[0][1]["shaded"] == 600000, str(groups)[:300])
+    text = "\n".join(run.census_lines(rows or []))
+    check("the census's table section (totals, ns a shaded pixel)",
+          "## Draws by shape" in text and "2 shapes, 0.4 processor-seconds, 12 draws, 700000 pixels shaded (571 ns" in text
+          and "| 8 stages | flat | 0.30 | 75.0% |" in text, text[:300])
+    threads = run.census_threads(os.path.join(base, "with"))
+    check("the census's drawing threads line (round 239): draws shared and alone, threads woken, the wall times",
+          threads == {"shared": 40, "alone for the box": 25, "woken": 280, "own bands ms": 1500.5,
+                      "waiting ms": 750.0, "alone ms": 2250.0}, str(threads))
+    text = "\n".join(run.census_threads_lines(threads or {"shared": 0, "alone for the box": 0, "woken": 0,
+                                                          "own bands ms": 0.0, "waiting ms": 0.0}))
+    check("the drawing threads' line in the table (7.0 woken a draw, seconds)",
+          "40 draws shared, 25 drawn by the drawing thread alone" in text and "(7.0 a draw)" in text and
+          "the bands it took 1.5 s, waiting for the other threads after them 0.8 s" in text and
+          "drew alone for their box: 2.2 s" in text, text)
+    with open(os.path.join(base, "without", "census.tsv"), "w") as f:
+        f.write("# drawing threads: shared draws 9, drawn alone for their triangles' box 8, bands woken 7, "
+                "the drawing thread's wall ms in its own bands 6.0 and waiting for the others 5.0\n")
+    early = run.census_threads(os.path.join(base, "without"))
+    check("the drawing threads line as the round's first images wrote it (no processor time of the draws alone)",
+          early == {"shared": 9, "alone for the box": 8, "woken": 7, "own bands ms": 6.0, "waiting ms": 5.0,
+                    "alone ms": None}, str(early))
+    os.remove(os.path.join(base, "without", "census.tsv"))
+    check("the census: none in a run without it", run.read_census(os.path.join(base, "without")) is None)
+    check("the census's drawing threads line: none in a run without it",
+          run.census_threads(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_lines():
+    """Round 241: the samples by source line (run.py --lines) on a made-up
+    samples file at the test program's two functions: each function's
+    line named in its own source, the functions named alone, a span, and
+    samples outside the image's code left out."""
+    exe = os.path.join(OUT, "speed_program")
+    if not os.path.exists(exe) or not have("addr2line"):
+        print("lines: skipped (no test program)")
+        return
+    syms = run.Symbols(exe)
+    three = one = 0
+    for a, n in zip(syms.addresses, syms.names):
+        if n == "speed_test_three":
+            three = a
+        elif n == "speed_test_one":
+            one = a
+    d = os.path.join(OUT, "lines")
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    pid = 1000
+    # 0-10 s: 60 samples in speed_test_three; 10-20 s: 30 in speed_test_one
+    # and 10 in a library outside the image
+    rows = [(i * 100, pid, three + 4) for i in range(60)]
+    rows += [(10000 + i * 300, pid, one + 4) for i in range(30)]
+    rows += [(10000 + i * 900, pid, 0xef000010) for i in range(10)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    with open(os.path.join(d, "samples.bin.maps"), "w") as f:
+        f.write("08048000-08100000 r-xp 00000000 00:00 0 %s\n" % exe)
+        f.write("ef000000-ef100000 r-xp 00000000 00:00 0 /lib/libc.so.6\n")
+    text = run.line_table(d, exe)
+    rows_of = [l for l in text.splitlines() if l.startswith("| `speed_test_")]
+    check("lines: each function's samples on a line of its own source",
+          any("speed_test_three` | speed_program.c:" in l and "| 60 |" in l for l in rows_of) and
+          any("speed_test_one` | speed_program.c:" in l and "| 30 |" in l for l in rows_of), rows_of)
+    check("lines: samples outside the image's code are counted in all, not named",
+          "in the image's code: 90" in text and "Samples: 100" in text and "libc" not in text)
+    text = run.line_table(d, exe, span=(10.0, 20.0), functions=("speed_test_one",))
+    check("lines: a span and a function named alone", "Samples from 10 to 20 s: 40" in text and
+          "speed_test_three" not in text and "| `speed_test_one` | 30 | 75.0% |" in text and
+          os.path.exists(os.path.join(d, "lines-10-20.md")))
+    # round 242: one thread alone (main: the process's own id), with the
+    # thread's samples by owner and every code address named; the other
+    # thread's samples left out
+    rows += [(5000 + i * 100, pid + 1, three + 4) for i in range(20)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    text = run.line_table(d, exe, thread="main")
+    ok = ("Samples of the main thread: 100" in text and "in the image's code: 90" in text and
+          "## The thread's samples by owner" in text and
+          "| host: the C and maths libraries | 10 | 10.0% |" in text and
+          "| `speed_test_three` | 60 | 60.0% |" in text.split("## Functions")[1] and
+          os.path.exists(os.path.join(d, "lines-main.md")))
+    check("lines: the main thread alone, by owner and by function over all its code (round 242)", ok,
+          "" if ok else text.split("## Functions")[0][-600:])
+    text = run.line_table(d, exe, thread=str(pid + 1))
+    check("lines: another thread by its id", "Samples of the %d thread: 20" % (pid + 1) in text and
+          os.path.exists(os.path.join(d, "lines-%d.md" % (pid + 1))))
+    check("owners: the game's code, each lane's port files, the host",
+          run.owner_of("game code (src)") == "the game (src/, include/)" and
+          run.owner_of("image, no source line") == "the game (src/, include/)" and
+          run.owner_of("software raster stage (graphics_raster.c)").startswith("port, lane 2") and
+          run.owner_of("vertex stage (graphics_program.c)").startswith("port, lane 4") and
+          run.owner_of("host maths library").startswith("host:") and
+          run.owner_of("something new").startswith("other"))
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    for name in ("HALO2_PORT_DRIVE_D",):
+        os.environ.pop(name, None)
+    missing = [t for t in ("clang", "nm", "addr2line") if not have(t)]
+    if missing:
+        print("speed test: missing %s; the sampler's checks are skipped" % ", ".join(missing))
+    else:
+        test_sampler()
+    test_analysis()
+    test_by_time()
+    test_command()
+    test_compare()
+    test_plan_check()
+    test_code_check()
+    test_span_levels()
+    test_setup_check()
+    test_code_stage()
+    test_compare_span()
+    test_census()
+    test_lines()
+    failed = [n for n, ok in results if not ok]
+    print("speed test: %d checks, %d pass, %d fail" % (len(results), len(results) - len(failed), len(failed)))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -146,6 +146,32 @@ public:
 	pair_2ed810(collidable_2ed810 const *a, collidable_2ed810 const *b, long value);
 
 	REFERENCED_NEW_2D88A0(0x1a)
+
+#if GAME_BUILD
+	// The game build's table: retail's table for this object (0x412be4)
+	// holds, after the destructor, 0x2ed7b0, 0x2ed7f0, 0x2ed800, 0x2ed7f0
+	// again, 0x2ed770, 0x2fe820 and 0x2dae30 (which does nothing with its
+	// three arguments); each entry here hands the call to that function.
+	virtual void get_penetrations(long a, long b, long c, class_2ed7b0_listener *listener)
+	{
+		((class_2ed7b0 *)this)->class_2ed7b0::function_2ed7b0(a, b, c, listener);
+	}
+	virtual void get_closest_points(long a, long b, long c, long d)
+	{
+		((class_2ed7b0 *)this)->class_2ed7b0::function_2ed7f0(a, b, c, d);
+	}
+	virtual void linear_cast(long a, long b, long c, long d, long e)
+	{
+		((class_2ed7b0 *)this)->class_2ed7b0::function_2ed800(a, b, c, d, e);
+	}
+	virtual void process_collision(long a, long b, long c, long d)
+	{
+		((class_2ed7b0 *)this)->class_2ed7b0::function_2ed7f0(a, b, c, d);
+	}
+	virtual void cleanup() { ((class_2ed770 *)this)->function_2ed770(); }
+	virtual void is_symmetric(bool *result) { *result = false; }
+	virtual void update_filter(long a, long b, long c) {}
+#endif
 };
 
 // the outermost collidable a collidable hangs from

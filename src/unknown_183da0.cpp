@@ -3,13 +3,7 @@
    link-time code generation (this in ecx) */
 
 #include "unknown_11c920.h"
-
-struct s_node
-{
-	byte unknown00[0xc];
-	s_node *next;
-	s_node *get_last();
-};
+#include "query_node.h"
 
 // @retail 0x183da0
 s_node *s_node::get_last()

@@ -6,7 +6,7 @@
    allocator whose memory holds it (see unknown_146a20.cpp) */
 
 #include "unknown_11c920.h"
-#include "unknown_146a20.h"
+#include "game_havok_memory.h"
 
 extern long g_479890;
 extern c_havok_abstract_allocator *g_479894;
@@ -14,19 +14,6 @@ extern c_havok_abstract_allocator *g_479898;
 extern c_havok_fixed_memory *g_47989c;
 
 c_havok_abstract_allocator *function_146e30(void);
-
-class c_game_havok_memory : public c_havok_abstract_allocator
-{
-public:
-	virtual void *allocate(long size, long memory_class);
-	virtual void deallocate(void *address);
-	virtual void *allocate_aligned(long alignment, long size, long memory_class);
-	virtual void deallocate_aligned(void *address);
-	virtual void *allocate16(long size, long memory_class);
-	virtual void deallocate16(void *address, long size, long memory_class);
-	virtual void method6(long unknown) {}
-	virtual void method7(long unknown) {}
-};
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -172,9 +159,6 @@ void c_game_havok_memory::deallocate16(void *address, long size, long memory_cla
 		}
 	}
 }
-
-/* the game's c_havok_abstract_allocator, which Havok's code asks for */
-c_game_havok_memory g_4798b0;
 
 // @retail 0x1473b0
 c_havok_abstract_allocator *function_1473b0(void)

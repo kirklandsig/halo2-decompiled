@@ -666,7 +666,8 @@ long function_1896c0(real scale, long tag_index)
 	return function_189fe0(&request, local_0);
 }
 
-extern s_sound_source_callbacks const g_444b7c;
+void __stdcall function_23f120(long a, long b, long c);
+extern s_sound_source_callbacks const g_444b7c = { NULL, NULL, NULL, NULL, function_23f120, NULL, NULL, NULL };
 
 // @retail 0x189710
 long function_189710(real scale, long tag_index)

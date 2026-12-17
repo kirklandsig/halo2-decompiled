@@ -72,7 +72,7 @@ void __stdcall function_1b5790(long actor_index, s_slot *slot)
 }
 
 // @retail 0x1b57c0
-short __stdcall function_1b57c0(long actor_index, short level, bool active)
+short __stdcall function_1b57c0(long actor_index, short level, t_slot_choice_argument active)
 {
 	actor_get(actor_index)->unknown084 = 5;
 	return function_1a79e0(actor_index, level, active);

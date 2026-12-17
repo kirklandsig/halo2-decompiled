@@ -1,0 +1,82 @@
+/* port/runtime/times_test.cpp: tests of the system time, local time and
+   file time calls through the game's declarations: 100-nanosecond units
+   (start_prompt_screen.cpp), CompareFileTime's -1/0/1 (unknown_214c30.cpp,
+   unknown_234c64.cpp), the date fields function_139030 reads, and the
+   conversions unknown_2c4e9c.cpp makes to show a message's time. */
+
+#include "test.h"
+
+static unsigned __int64 value_of(const FILETIME &time)
+{
+	return ((unsigned __int64)time.dwHighDateTime << 32) | time.dwLowDateTime;
+}
+
+static FILETIME file_time(unsigned __int64 value)
+{
+	FILETIME time;
+	time.dwLowDateTime = (DWORD)value;
+	time.dwHighDateTime = (DWORD)(value >> 32);
+	return time;
+}
+
+int main()
+{
+	/* the system time moves forward in 100 ns units */
+	FILETIME first, second;
+	GetSystemTimeAsFileTime(&first);
+	Sleep(100);
+	GetSystemTimeAsFileTime(&second);
+	unsigned __int64 elapsed = value_of(second) - value_of(first);
+	TEST_CHECK("GetSystemTimeAsFileTime", "counts 100 ns units (100 ms sleep)", elapsed >= 990000 && elapsed < 20000000);
+	TEST_CHECK("GetSystemTimeAsFileTime", "fills both halves", first.dwHighDateTime != 0);
+
+	/* compares */
+	FILETIME a = file_time(0x0000000100000000ULL), b = file_time(0x00000000ffffffffULL), c = file_time(0x0000000100000000ULL);
+	TEST_CHECK("CompareFileTime", "later is exactly 1 (unknown_234c64.cpp)", CompareFileTime(&a, &b) == 1);
+	TEST_CHECK("CompareFileTime", "earlier is below 0", CompareFileTime(&b, &a) < 0);
+	TEST_CHECK("CompareFileTime", "equal is 0", CompareFileTime(&a, &c) == 0);
+	TEST_CHECK("CompareFileTime", "orders the system time", CompareFileTime(&second, &first) == 1);
+
+	/* a known date: 2000-01-01 00:00:01.234 UTC, in the port's count from 1601 */
+	{
+		FILETIME known = file_time((946684800ULL + 11644473600ULL) * 10000000ULL + 1234 * 10000ULL);
+		SYSTEMTIME parts;
+		test_fill(&parts, 0xff, sizeof(parts));
+		TEST_CHECK("FileTimeToSystemTime", "succeeds", FileTimeToSystemTime(&known, &parts) != 0);
+		TEST_CHECK("FileTimeToSystemTime", "gives year, month, day, hour, minute, second",
+			parts.wYear == 2000 && parts.wMonth == 1 && parts.wDay == 1 && parts.wHour == 0 && parts.wMinute == 0 && parts.wSecond == 1);
+		FILETIME later = file_time(value_of(known) + (unsigned __int64)(((31 + 28) * 24 + 13) * 3600 + 7 * 60 + 9) * 10000000ULL);
+		FileTimeToSystemTime(&later, &parts);
+		TEST_CHECK("FileTimeToSystemTime", "counts months from 1 (2000-02-29 13:07:10)",
+			parts.wYear == 2000 && parts.wMonth == 2 && parts.wDay == 29 && parts.wHour == 13 && parts.wMinute == 7 && parts.wSecond == 10);
+	}
+
+	/* local time: now, through both routes, agrees */
+	{
+		SYSTEMTIME local, converted;
+		FILETIME now, local_now;
+		GetLocalTime(&local);
+		GetSystemTimeAsFileTime(&now);
+		TEST_CHECK("GetLocalTime", "gives a date in range",
+			local.wYear >= 2025 && local.wMonth >= 1 && local.wMonth <= 12 && local.wDay >= 1 && local.wDay <= 31 &&
+			local.wHour < 24 && local.wMinute < 60 && local.wSecond < 61);
+		TEST_CHECK("FileTimeToLocalFileTime", "succeeds", FileTimeToLocalFileTime(&now, &local_now) != 0);
+		/* no 64-bit division or remainder: on the Microsoft target they call
+		   compiler helpers the runtime does not provide */
+		__int64 offset = (__int64)(value_of(local_now) - value_of(now));
+		SYSTEMTIME universal;
+		FileTimeToSystemTime(&now, &universal);
+		FileTimeToSystemTime(&local_now, &converted);
+		long minute_step = ((long)converted.wMinute - (long)universal.wMinute + 60) % 15;
+		TEST_CHECK("FileTimeToLocalFileTime", "moves by a whole quarter hour, at most 14 hours",
+			minute_step == 0 && converted.wSecond == universal.wSecond && offset <= 504000000000LL && offset >= -504000000000LL);
+		long minutes_local = ((long)local.wDay * 24 + local.wHour) * 60 + local.wMinute;
+		long minutes_converted = ((long)converted.wDay * 24 + converted.wHour) * 60 + converted.wMinute;
+		TEST_CHECK("GetLocalTime", "agrees with the converted system time",
+			local.wYear == converted.wYear && local.wMonth == converted.wMonth &&
+			minutes_converted - minutes_local >= 0 && minutes_converted - minutes_local <= 1);
+	}
+
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}

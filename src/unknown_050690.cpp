@@ -247,7 +247,7 @@ dword function_13bc00(s_tag_data const *function, real input);
 void function_13be80(s_tag_data const *function, real input, color3f *color);
 color3f *unpack_color3f(dword pixel, color3f *color);
 dword __cdecl pack_color4f(const color4f *color);
-bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, short bitmap,
+bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
 	real cosine, real sine, bool segments, bool perspective, bool filtered);
 void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 long __stdcall function_516d0(bool reduced, dword seed,
@@ -257,62 +257,12 @@ long __stdcall function_516d0(bool reduced, dword seed,
 /* draws one queued liquid record: up to eight copies of an arc of noise-displaced points
    for each element of the liquid definition, faded by the distance from the
    camera, each arc cut short where it hits something */
-// score 649 (was 736): M3 lane 4 r323. Retail expands existing functions here that main wrote out by hand: the
-// curve evaluator 0x13bb90 at seven sites (main had a file-local copy of its body), the colour-curve evaluator
-// 0x13be80 in the point loop (main tested the curve by hand through a bool) and the colour packer 0x131e50 in the
-// point loop (24 bytes of its locals make retail's frame 0x19a4; ours is 0x198c and calls it). Kept this round:
-// 0x13bb90 and 0x13be80 called; the two bases typed as the shared transform record; the up copy written in each arm
-// of the flag test, as retail has it (written once above the test: 829); the arc end and the three cone steps
-// through the shared point-offset helper, the cone reading the forward and left members directly. Other forms
-// measured on this body: the cone reading them through the setup's pointer locals 711; no pointer locals at all 724
-// (the cross product is then computed i, j, k with each store in place, where retail computes k, j, i and stores at
-// the end); only forward as a pointer 752; only up and left 733; the strip sequence parameter of 0x4f7e0 as a long
-// 652 (retail pushes it sign-extended; three lines better aligned, three points worse, 0x4f7e0 itself unchanged at
-// 317: not kept); the scale stored after the origin copy, same code. On an intermediate body the facing dot through
-// the shared dot helper gave 716 against 754, a positional gain only (an SSE sum where retail's is on the x87
-// stack): not kept. Still differs: the packer call and what its expansion moves (frame, EBX holding the 0xf0 mask
-// constant, which curve address stays in EBP across the point loop); the colour unpack 0x131bb0, which retail calls
-// from inside the expanded 0x13be80 and ours expands too; retail tests arc->flags, arc->length and the effect tag
-// ahead of the three-word copies that precede them in our source; the collision material word is stored before
-// the ray; the facing dot loads the camera vector first; the first cone step multiplies a copy of the length by
-// first->i from memory; the squares of the endpoint distance are summed in another order.
-// BLOCKED-BY 0x131e50: its declaration is noinline on main because 0x19ca0 and 0x224550 (both matched) expand it
-// without that where retail calls it. With the declaration removed this body is 560 at 3694 bytes (main's body:
-// 911) and those two lose their match (625 and 598), so the declaration stays; writing 0x19ca0's channel clamps
-// through its file's clamp helper does not stop the expansion there.
-// M3 lane 13 r218 (fast with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, all MATCH each run; control 649 at
-// 3565/3578 B, +0x1, aligned 137 with registers and slots masked): the material word stored ahead of the ray 649
-// (aligned 135), the effect tag read ahead of the fraction and end-point stores 649 (131), both together 649 (129:
-// retail's order at both places, no positional gain, so a lead only); the end-point distance with its points swapped
-// 649 (137); the facing dot through `payload->first` in place of the `first` pointer 653 (3562 B; the i term's load
-// order is a rank question: our first->i load is folded into the payload base, retail's goes through the pointer);
-// the `first` pointer declared first in the arc body 649 (same code). Body unchanged.
-// M3 lane 4 r325 (H2M_FAST with 0x516d0, 0x507e0, 0x50690, 0x13bb90, 0x131bb0, 0x13be80 and 0x13bc00, all MATCH;
-// control 649 at 3565/3578 B, 529 rows aligned with addresses masked). Diagnostic: the packer expanded through a
-// file-local always-inline copy of its asm body (the ribbon writer's file keeps such a copy) 560 at 3694 B, 678 rows
-// aligned, retail's 0x19a4 frame; a second copy of the helper, a lead only. On it what still differs is mostly slot
-// homes, plus the colour unpack 0x131bb0, which ours expands inside the expanded 0x13be80 (27 rows of x87 code) where
-// retail calls it, so this body is also BLOCKED-BY 0x131bb0's expansion here (every other caller calls it). Forms on
-// main: both crosses through cross3f 672; the arc length read once into a named local for the end point, the cone and
-// the kind-1 fraction 640 (3581 B, 564 aligned: the local's cell grows the frame toward retail's; on the expanded
-// packer form it gives 886 with 548 aligned, so a positional gain only, not kept); the first-direction pointer declared
-// ahead of the arc loop 649 (same code); the facing dot spelled direction-first 649 (same code). Body unchanged.
-// M3 lane 13 r220 (fast screen with 0x507e0, 0x50690 and 0x516d0, MATCH each run; control 649 at 3565/3578 B, 391
-// rows differ once aligned, nearly all of them stack offsets: retail's homes follow the slot order of a function
-// holding inline asm, which the expanded packer brings in). Forms: the copy count clamped by an if 735; the draw
-// chosen by a conditional 649 (same code); the arc skip test written as a block around the arc body 649 (same
-// code); the point time written `step * k` 649 (same code); the point fields stored through a pointer to the point
-// 649 (same code). Body unchanged; still BLOCKED-BY 0x131e50.
-// M3 lane AO r15 (fast with 0x507e0, 0x50690, 0x516d0, 0x13bb90 and 0x13be80, MATCH each run; control 649 at
-// 3565/3578 B). With stack offsets and addresses masked 527 rows still differ, most of them homes moved by the
-// packer's missing locals; the rest is order: retail tests the arc's flag bit ahead of the scale store, loads the arc
-// length ahead of the basis copy, and computes the in-loop first cone step j, k, then i (the i term from a copy of
-// the length times `first->i` in memory) where ours goes i, j, k. Kept: the collision's material typed as the short
-// it is read as (with its pad), cleared as `NONE` in place of a word cast (same code, 649). Forms: the copy clamp as
-// `copies < 8 ? copies : 8` 652; the fraction clamp tested `fraction < 0.0f` 649; the strip seed as `j * 256` 649;
-// the strip pointer dropped for `arc->strips[m]` at each use 871 (3492 B); the strip draw flag as `== 0` 649; the arc
-// skip test as two `if`s 649 (all three the same code); the 0x507e0 call moved into the default draw's arm 790.
-// Still BLOCKED-BY 0x131e50.
+// The inline decision for 0x131bb0 at the colour-curve site matches retail only with src/unknown_1317a0.cpp built
+// /Ob1. The bitmap argument of 0x4f7e0 is a long, as its callers push it. The two bases are scoped to the arc block:
+// declared above the loop, the escaped transform pins the arc reads behind the base stores. The cone's second and
+// third steps are written per component with the step scale in each row; the third step names the base's left k
+// component, which gives retail's operand order in the cross product and the cone rows. The kind-1 fraction
+// measures a delta vector of its own.
 // @retail 0x508d0
 void __stdcall function_508d0(void *payload_data)
 {
@@ -342,141 +292,151 @@ void __stdcall function_508d0(void *payload_data)
 		}
 	}
 
-	g_46713c = g_4670bc = true;
+	g_46713c = true;
+	g_4670bc = true;
 	function_16b10((s_render_reset_state *)g_485b48);
 
-	transform4x3f bases[2];
 	s_noise_point points[257];
 	s_liquid_collision collision;
 	s_sound_position sound_position;
 	long first_values[3];
 	long second_values[3];
-	vector3f ray;
 
 	for (long i = 0; i < definition->arc_count; i++)
 	{
 		s_liquid_arc *arc = &definition->arc_list[i];
-		if (arc->strip_count <= 0 || arc->copies <= 0)
-			continue;
-		s_random_draw *draw;
-		if (payload->liquid_index != NONE)
-			draw = (s_random_draw *)function_c4210(payload->liquid_index, i);
-		else
-			draw = &g_4c9828;
-		long copies = arc->copies > 8 ? 8 : arc->copies;
-		if (payload->liquid_index == NONE)
-			function_507e0(NULL, (const s_random_draw_definition *)arc, 1.0f / 30.0f);
+		if (arc->strip_count > 0 && arc->copies > 0)
+		{
+			transform4x3f bases[2];
+			s_random_draw *draw;
+			if (payload->liquid_index != NONE)
+				draw = (s_random_draw *)function_c4210(payload->liquid_index, i);
+			else
+				draw = &g_4c9828;
+			long copies = arc->copies > 8 ? 8 : arc->copies;
+			if (payload->liquid_index == NONE)
+				function_507e0(NULL, (const s_random_draw_definition *)arc, 1.0f / 30.0f);
 
-		bases[0].scale = 1.0f;
-		bases[0].position = payload->position;
-		vector3f *up = &bases[0].up;
-		vector3f *left = &bases[0].left;
-		vector3f *forward = &bases[0].forward;
-		vector3f const *first = &payload->first;
-		if (arc->flags & 1)
-		{
-			*up = *first;
-			*left = payload->second;
-			cross3f_staged(up, left, forward);
-		}
-		else
-		{
-			*up = *first;
-			*left = *g_4687b0;
-			cross3f_staged(up, left, forward);
-			if (function_30bf0(forward) < 0.0001f)
+			bases[0].position = payload->position;
+			bases[0].scale = 1.0f;
+			vector3f *up = &bases[0].up;
+			vector3f *left = &bases[0].left;
+			vector3f *forward = &bases[0].forward;
+			if (arc->flags & 1)
 			{
-				*forward = *g_4687a4;
-				*left = *g_4687a4;
+				*up = payload->first;
+				*left = payload->second;
+				cross3f_staged(up, left, &bases[0].forward);
 			}
-		}
-		bases[1] = bases[0];
-		point_offset_along_vector(&bases[0].position, first, arc->length, &bases[1].position);
-
-		for (long j = 0; j < copies; j++)
-		{
-			real fraction = 1.0f;
-			if (arc->cone_angle != 0.0f)
+			else
 			{
-				real angle = (real)j * 6.2831855f / (real)copies;
-				if (arc->period != 0.0f)
-					angle = draw->reals[0] * 6.2831855f + angle;
-				double radius = tan(arc->cone_angle) * arc->length;
-				point_offset_along_vector(&bases[0].position, first, arc->length, &bases[1].position);
-				point_offset_along_vector(&bases[1].position, &bases[0].forward, (real)(cos(angle) * radius), &bases[1].position);
-				point_offset_along_vector(&bases[1].position, &bases[0].left, (real)(-(sin(angle) * radius)), &bases[1].position);
-			}
-			if (definition->kind == 1)
-			{
-				bases[1].position = payload->endpoint;
-				if (arc->length > 0.0f)
-					fraction = distance3d(&bases[0].position, &bases[1].position) / arc->length;
-			}
-			else if (arc->flags & 4)
-			{
-				vector3d_from_points3d(&bases[0].position, &bases[1].position, &ray);
-				collision.material = NONE;
-				if (function_1697c0(0x680000d, &bases[0].position, &ray,
-					function_c4250(payload->liquid_index), NONE, (s_collision_result_1697c0 *)&collision))
+				*up = payload->first;
+				*left = *g_4687b0;
+				cross3f_staged(up, left, &bases[0].forward);
+				if (function_30bf0(forward) < 0.0001f)
 				{
-					fraction = collision.t;
-					bases[1].position = collision.point;
-					long effect_tag = arc->effect_tag_index;
-					if (effect_tag != NONE && function_30bf0(&ray) > 0.0001f)
+					*forward = *g_4687a4;
+					*left = *g_4687a4;
+				}
+			}
+			bases[1] = bases[0];
+			point_offset_along_vector(&bases[0].position, &payload->first, arc->length, &bases[1].position);
+
+			for (long j = 0; j < copies; j++)
+			{
+				vector3f const *first = &payload->first;
+				real fraction = 1.0f;
+				if (arc->cone_angle != 0.0f)
+				{
+					real angle = (real)j * 6.2831855f / (real)copies;
+					if (arc->period != 0.0f)
+						angle = draw->reals[0] * 6.2831855f + angle;
+					double radius = tan(arc->cone_angle) * arc->length;
+					point_offset_along_vector(&bases[0].position, first, arc->length, &bases[1].position);
+					bases[1].position.x = forward->i * (real)(cos(angle) * radius) + bases[1].position.x;
+					bases[1].position.y = forward->j * (real)(cos(angle) * radius) + bases[1].position.y;
+					bases[1].position.z = forward->k * (real)(cos(angle) * radius) + bases[1].position.z;
+					bases[1].position.x = left->i * (real)(-(sin(angle) * radius)) + bases[1].position.x;
+					bases[1].position.y = left->j * (real)(-(sin(angle) * radius)) + bases[1].position.y;
+					bases[1].position.z = bases[0].left.k * (real)(-(sin(angle) * radius)) + bases[1].position.z;
+				}
+				if (definition->kind == 1)
+				{
+					bases[1].position = payload->endpoint;
+					if (arc->length > 0.0f)
 					{
-						function_1883e0(effect_tag, false, &collision.point, c_type_47f957(g_47d8e0),
-							c_type_47f957(collision.material), 15, 0, &first_values[0], &second_values[0],
-							&first_values[1], &second_values[1], &first_values[2], &second_values[2]);
-						for (long n = 0; n < 3; n++)
+						vector3f delta;
+						vector3d_from_points3d(&bases[0].position, &bases[1].position, &delta);
+						fraction = magnitude3d(&delta) / arc->length;
+					}
+				}
+				else if (arc->flags & 4)
+				{
+					vector3f ray;
+					collision.material = NONE;
+					vector3d_from_points3d(&bases[0].position, &bases[1].position, &ray);
+					if (function_1697c0(0x680000d, &bases[0].position, &ray,
+						function_c4250(payload->liquid_index), NONE, (s_collision_result_1697c0 *)&collision))
+					{
+						long effect_tag = arc->effect_tag_index;
+						fraction = collision.t;
+						bases[1].position = collision.point;
+						if (effect_tag != NONE && function_30bf0(&ray) > 0.0001f)
 						{
-							if (second_values[n] != NONE)
-								function_1765e0(&collision.point, &ray, &collision.plane.n, second_values[n], 0, 0);
-							if (first_values[n] != NONE)
+							function_1883e0(effect_tag, false, &collision.point, c_type_47f957(g_47d8e0),
+								c_type_47f957(collision.material), 15, 0, &first_values[0], &second_values[0],
+								&first_values[1], &second_values[1], &first_values[2], &second_values[2]);
+							for (long n = 0; n < 3; n++)
 							{
-								memset(&sound_position, 0, sizeof(sound_position));
-								sound_position.position = collision.point;
-								sound_position.compressed_forward = vector3d_compress(&ray);
-								sound_position.velocity = *g_4687a4;
-								sound_position.location = collision.end_location;
-								function_1895f0(&sound_position, 1.0f, first_values[n]);
+								if (second_values[n] != NONE)
+									function_1765e0(&collision.point, &ray, &collision.plane.n, second_values[n], 0, 0);
+								if (first_values[n] != NONE)
+								{
+									memset(&sound_position, 0, sizeof(sound_position));
+									sound_position.position = collision.point;
+									sound_position.compressed_forward = vector3d_compress(&ray);
+									sound_position.velocity = *g_4687a4;
+									sound_position.location = collision.end_location;
+									function_1895f0(&sound_position, 1.0f, first_values[n]);
+								}
 							}
 						}
 					}
 				}
-			}
-			if (0.0f > fraction)
-				fraction = 0.0f;
-			else if (fraction > 1.0f)
-				fraction = 1.0f;
+				if (0.0f > fraction)
+					fraction = 0.0f;
+				else if (fraction > 1.0f)
+					fraction = 1.0f;
 
-			real amplitude = function_13bb90((s_tag_data const *)&arc->amplitude_curve, fraction, 0.0f);
-			real alpha_scale = function_13bb90((s_tag_data const *)&arc->alpha_curve, fraction, 0.0f);
-			long count = function_516d0(payload->type, j << 8, (const s_noise_draw_definition *)arc,
-				draw, (const s_noise_basis *)bases, amplitude, points);
-			if (count <= 1)
-				continue;
-			real step = 1.0f / (real)(count - 1);
-			for (long m = 0; m < arc->strip_count; m++)
-			{
-				s_liquid_strip *strip = &arc->strips[m];
-				real alpha = (real)payload->opacity * alpha_scale * fade * (1.0f / 255.0f);
-				alpha = function_13bb90((s_tag_data const *)&strip->index_curve, (real)m + draw->reals[1], 0.0f) * alpha;
-				real facing = (real)fabs((double)g_4b9dac.i * first->i + g_4b9dac.j * first->j +
-					g_4b9dac.k * first->k);
-				alpha = function_13bb90((s_tag_data const *)&strip->facing_curve, facing, 0.0f) * alpha;
-				for (long k = 0; k < count; k++)
+				real amplitude = function_13bb90((s_tag_data const *)&arc->amplitude_curve, fraction, 0.0f);
+				real alpha_scale = function_13bb90((s_tag_data const *)&arc->alpha_curve, fraction, 0.0f);
+				long count = function_516d0(payload->type, j << 8, (const s_noise_draw_definition *)arc,
+					draw, (const s_noise_basis *)bases, amplitude, points);
+				if (count <= 1)
+					continue;
+				real step = 1.0f / (real)(count - 1);
+				for (long m = 0; m < arc->strip_count; m++)
 				{
-					real t = (real)k * step;
-					color4f colour;
-					function_13be80((s_tag_data const *)&strip->colour_curve,
-						function_13b390(&strip->colour_curve, t, 0.0f), (color3f *)&colour.red);
-					colour.alpha = alpha;
-					points[k].flags = pack_color4f(&colour);
-					points[k].width = function_13bb90((s_tag_data const *)&strip->width_curve, t, 0.0f);
-					points[k].amount = function_13bb90((s_tag_data const *)&strip->amount_curve, t, 0.0f);
+					s_liquid_strip *strip = &arc->strips[m];
+					real alpha = (real)payload->opacity * alpha_scale * fade * (1.0f / 255.0f);
+					alpha = function_13bb90((s_tag_data const *)&strip->index_curve, (real)m + draw->reals[1], 0.0f) * alpha;
+					real facing = (real)fabs((double)g_4b9dac.i * first->i + g_4b9dac.j * first->j +
+						g_4b9dac.k * first->k);
+					alpha = function_13bb90((s_tag_data const *)&strip->facing_curve, facing, 0.0f) * alpha;
+					for (long k = 0; k < count; k++)
+					{
+						real t = (real)k * step;
+						color4f colour;
+						function_13be80((s_tag_data const *)&strip->colour_curve,
+							function_13b390(&strip->colour_curve, t, 0.0f), (color3f *)&colour.red);
+						colour.alpha = alpha;
+						points[k].flags = pack_color4f(&colour);
+						points[k].width = function_13bb90((s_tag_data const *)&strip->width_curve, t, 0.0f);
+						points[k].amount = function_13bb90((s_tag_data const *)&strip->amount_curve, t, 0.0f);
+					}
+					function_4f7e0(arc->bitmap_tag_index, (s_501e0 const *)points, count, strip->sequence,
+						1.0f, 0.0f, true, !(arc->flags & 8), false);
 				}
-				function_4f7e0(arc->bitmap_tag_index, (s_501e0 const *)points, count, strip->sequence,
-					1.0f, 0.0f, true, !(arc->flags & 8), false);
 			}
 		}
 	}

@@ -92,20 +92,6 @@ void function_1c2890(void)
 	g_47f048 = NULL;
 }
 
-class c_2de7b0
-{
-public:
-	virtual ~c_2de7b0();
-	byte field_4[0x4c];
-};
+#include "child_transform.h"
 
-class c_1c24a0 : public c_2de7b0
-{
-public:
-	static void operator delete(void *arg_0)
-	{
-		g_480118->allocate((long)arg_0, 0x50, 0x22);
-	}
-};
-
-// @retail 0x1c24a0 deleting c_1c24a0
+// @retail 0x1c24a0 deleting c_child_transform

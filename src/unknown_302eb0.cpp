@@ -7,7 +7,7 @@
 #include <xmmintrin.h>
 #include "growable_array_2d91d0.h"
 
-static __declspec(align(16)) const float g_ones_412420[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+extern __declspec(align(16)) const float g_412420[4];
 
 struct transform_302eb0
 {
@@ -136,7 +136,7 @@ void __cdecl function_302eb0(body_302eb0 const *a, body_302eb0 const *b, input_3
 		if (distance < input->distance && distance > minimum && slid < slide_squared)
 		{
 			__m128 const weight = _mm_set_ps1(contact->first.lanes.weight);
-			written->point.point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_ones_412420, weight), on_second), _mm_mul_ps(weight, on_first));
+			written->point.point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_412420, weight), on_second), _mm_mul_ps(weight, on_first));
 			written->normal = contact->normal;
 			written->point.lanes.weight = distance;
 			written->id = contact->second.lanes.id;

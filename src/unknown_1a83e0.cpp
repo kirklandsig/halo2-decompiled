@@ -5,7 +5,8 @@
 
 // @flags /O2 /arch:SSE /Gr
 
-extern point2f *g_468778;
+union vector2f;
+extern vector2f *g_468778;
 real normalize2d(point2f *arg_0);
 bool function_1f5110(long arg_0, point2f const *arg_1, real arg_2,
     real arg_3, bool *arg_4, s_path_trace_result *arg_5);
@@ -66,7 +67,7 @@ bool __stdcall function_1a83e0(long arg_0, short *arg_1, real *arg_2, point2f *a
             {
                 local_6 = *(point2f const *)&local_0->unknown290;
                 if (normalize2d(&local_6) == 0.0f)
-                    local_6 = *g_468778;
+                    local_6 = *(point2f const *)g_468778;
             }
         }
         vector3f local_7;

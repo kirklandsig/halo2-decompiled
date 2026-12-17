@@ -527,9 +527,6 @@ inline byte *global_material_get(short index)
 /* g_4687a4: a default vector, read by the camera (2-10) and animation code */
 extern vector3f *g_4687a4;
 
-/* the rasterizer state flags, shared by 030290 and 0494b0 */
-extern dword g_4ba014;
-
 /* the animation sampling state, shared by the samplers and the codecs' channel
    decoders (src/animation_channel_decoders.cpp, src/animation_keyframe_decoders.cpp; the
    data layouts are in animation_channel_decoders.h): g_5044b4, g_5044b8 and g_5044bc
@@ -786,19 +783,6 @@ struct s_input_device_view
 	short axis;
 };
 
-extern byte g_510ca0;
-#if GAME_BUILD
-/* fields of the game results object (include/game_results_object.h) */
-extern byte &g_510cb0;
-extern byte &g_510cb1;
-extern dword &g_510e2c;
-extern dword &g_510e30;
-#else
-extern byte g_510cb0;
-extern byte g_510cb1;
-extern dword g_510e2c;
-extern dword g_510e30;
-#endif
 /* g_511bf4: the input counters, 0x4040 bytes. The record of one tick
    (unknown_1967d0.cpp) copies it whole. g_511c4e and g_511c90 are the
    counters at +0x5a and +0x9c of its first group; g_515294 is the pair block
@@ -817,11 +801,6 @@ struct s_input_counters
 	};
 };
 
-#if GAME_BUILD
-extern s_input_counters &g_511bf4;
-#else
-extern s_input_counters g_511bf4;
-#endif
 #define g_511c4e (&g_511bf4.groups[0][0x2d])
 #define g_511c90 (&g_511bf4.groups[0][0x4e])
 #define g_515294 (&g_511bf4.pairs[0][0][0])
@@ -833,16 +812,7 @@ struct s_input_device_globals
 };
 typedef char assert_input_device_globals_size[(sizeof(s_input_device_globals) == 0xa74) ? 1 : -1];
 
-#if GAME_BUILD
-extern s_input_device_globals &g_511000;
-#else
-extern s_input_device_globals g_511000;
-#endif
-
-inline s_input_device_view *input_device(long index)
-{
-	return (s_input_device_view *)((byte *)g_511000.entries + 4) + index;
-}
+/* g_511000 and input_device() are in include/game_results_object.h */
 
 /* g_4cef68: the creation weights of the object types, 0x4c bytes per entry (turret and vehicle entity definitions) */
 #define g_4cef68 (g_network_configuration.creation_weights)

@@ -15,12 +15,22 @@ struct s_mixbin_settings
 	DSMIXBINS mixbins;
 };
 
+/* a constant level in decibels: a plain record, so it can sit in read-only data */
+struct s_decibel_constant
+{
+	real value;
+};
+
+/* silence, -64 dB (sound_level_constants.cpp) */
+extern s_decibel_constant const g_44a0b4;
+
 /* a level in decibels, passed and returned by value; constant levels are
    built from their bits (s_decibels(0ul), or 0xc2800000ul for -64) */
-struct s_decibels
+struct s_decibels : s_decibel_constant
 {
 	s_decibels() {}
-	s_decibels(real decibels) : value(decibels) {}
+	s_decibels(real decibels) { value = decibels; }
+	s_decibels(s_decibel_constant const &decibels) : s_decibel_constant(decibels) {}
 	explicit s_decibels(dword bits) { *(dword *)&value = bits; }
 
 	s_decibels operator+(s_decibels const &other) const
@@ -38,8 +48,6 @@ struct s_decibels
 	{
 		return value > other.value;
 	}
-
-	real value;
 };
 
 extern s_decibels const g_44f70c;

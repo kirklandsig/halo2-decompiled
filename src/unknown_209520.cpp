@@ -1418,7 +1418,7 @@ void __stdcall hs_string_format(long unused, char const *value, char *buffer, lo
 void __stdcall hs_enum_format(short table_index, short name_index, char *buffer, long maximum_count);
 
 // Retail's complete value formatter table, including the unsupported types.
-PRIVATE t_script_value_formatter const g_46fd70[62] =
+extern t_script_value_formatter const g_46fd70[62] =
 {
     0, 0, 0, 0, 0,
     (t_script_value_formatter)hs_boolean_format,

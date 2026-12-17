@@ -136,11 +136,6 @@ struct s_flagged_value
 #define g_511020 (*(s_flagged_value *)(g_511000.unknown00 + 0x20))
 #define g_511028 (*(s_flagged_value *)(g_511000.unknown00 + 0x28))
 
-extern byte g_510ca1;
-#if GAME_BUILD
-extern s_input_entry (&g_511a74)[16];
-#else
-extern s_input_entry g_511a74[16];
-#endif
+#include "game_results_object.h"
 
 #endif

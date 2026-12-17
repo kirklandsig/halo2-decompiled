@@ -292,6 +292,21 @@ typedef char assert_window_manager_size[(sizeof(c_window_manager) == 0x1268) ? 1
 
 extern c_window_manager g_54d598;
 #define g_54d5bc (g_54d598.last_input_time)
+
+/* The nine words below are fields of the window manager at 0x54d598 in retail. In the game build they are these
+   fields, so readers and writers share them; the check build keeps them as separate globals, named for their retail
+   addresses: folding them in moves its data and costs matches. */
+#if GAME_BUILD
+#define g_54d5a0 (g_54d598.value08)
+#define g_54d5a8 (g_54d598.shell_mode)
+#define g_54d5ac (g_54d598.color14.red)
+#define g_54d5b0 (g_54d598.color14.green)
+#define g_54d5b4 (g_54d598.color14.blue)
+#define g_54d5b8 (*(dword *)&g_54d598.m20)
+#define g_54e5d0 (g_54d598.profile_edit)
+#define g_54e7cc (g_54d598.m1234)
+#define g_54e7f8 (*(bool *)&g_54d598.unknown125c[4])
+#endif
 #define g_54e7fc (g_54d598.m1264)
 
 /* the session menu values at 0x54e7b8..0x54e7c8 are these window manager

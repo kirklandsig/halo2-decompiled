@@ -154,6 +154,19 @@ __inline point3f *real_point3d_set(point3f *point, real x, real y, real z)
 	return point;
 }
 
+/* a vector copied as three dwords (integer moves, not float loads), as retail copies it
+   in 0x33980 and at the start of 0xd37f0 */
+struct s_dwords3 { dword a, b, c; };
+
+inline void copy_vector(vector3f *dest, vector3f const *src)
+{
+	s_dwords3 *d = (s_dwords3 *)dest;
+	s_dwords3 const *s = (s_dwords3 const *)src;
+	d->a = s->a;
+	d->b = s->b;
+	d->c = s->c;
+}
+
 static inline void vector3f_assign(vector3f *vector, real i, real j, real k)
 {
 	vector->i = i;

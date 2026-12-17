@@ -41,8 +41,8 @@ struct pair_state_2fefd0
 	unsigned short field_6;
 	bool field_8;
 	unsigned char field_9;
-	bool first_flag;
-	unsigned char second_flag;
+	signed char first_flag;   /* corner limits (see src/unknown_2fefd0.cpp) */
+	signed char second_flag;
 
 	void start(convex_2fefd0 const *first, convex_2fefd0 const *second, c_query_transform const *transform);
 	void function_2ff0c0(convex_2fefd0 const *first, triangle_2ff0c0 const *triangle, c_query_transform const *transform);

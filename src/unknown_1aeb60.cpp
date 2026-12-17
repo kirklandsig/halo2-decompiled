@@ -50,7 +50,7 @@ struct s_prop_datum_0f
 bool function_1f8660(long index);
 void function_1f86a0(long index);
 bool function_1f4f40(long actor_index, short unknown, s_type_c3b527 const *point, bool face_prop, vector3f const *facing);
-short __stdcall function_1aec30(long actor_index, short level, bool active);
+short __stdcall function_1aec30(long actor_index, short level, t_slot_choice_argument active);
 bool __stdcall function_1af810(long actor_index, s_slot *slot);
 void __stdcall function_1afb30(long actor_index, s_slot *slot);
 void __stdcall function_1afcf0(long actor_index, s_slot *slot);
@@ -93,14 +93,14 @@ bool __stdcall function_1aebd0(long actor_index, s_slot *slot)
 	return true;
 }
 
-short __stdcall function_1a79e0(long actor_index, short level, bool active);
+short __stdcall function_1a79e0(long actor_index, short level, t_slot_choice_argument active);
 short actor_behavior_find_level(long owner_index, short type);
 real function_30bf0(vector3f *vector);
 struct s_clump_object_view;
 s_clump_object_view *function_26bdd0(s_iterator *iterator);
 
 // @retail 0x1aec30
-short __stdcall function_1aec30(long actor_index, short level, bool active)
+short __stdcall function_1aec30(long actor_index, short level, t_slot_choice_argument active)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = function_1a79e0(actor_index, level, active);

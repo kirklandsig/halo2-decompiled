@@ -6,12 +6,12 @@
 
 #include "unknown_11c920.h"
 #include "render_source_storage.h"
+#include "render_view_storage.h"
 #include "render_modes_storage.h"
 #include "timed_effect.h"
 
 extern byte g_485a75, g_485a76;
 extern bool g_485a74;
-extern dword g_4ba014;
 extern long g_467130, g_4858b4, g_4858b8;
 extern void *g_467134;
 extern s_record_sources *g_467138;

@@ -1,0 +1,222 @@
+/* port/graphics/test.h: what the headless graphics device's test programs
+   share. The tests are compiled the way the game's objects are (Microsoft
+   ABI, the platform layer's <xtl.h>), so every call goes through the
+   game's own declaration and symbol. Each check prints one line,
+   "PASS <call> <what>" or "FAIL <call> <what>", which
+   port/graphics/test.py counts per call. */
+#ifndef PORT_GRAPHICS_TEST_H
+#define PORT_GRAPHICS_TEST_H
+
+#include <xtl.h>
+
+extern "C" int __cdecl printf(const char *format, ...);
+extern "C" int __cdecl usleep(unsigned int microseconds);
+
+static int test_failures;
+
+#define TEST_CHECK(call, what, condition) \
+	do { \
+		if (condition) \
+			printf("PASS %s %s\n", call, what); \
+		else \
+		{ \
+			printf("FAIL %s %s (line %d)\n", call, what, __LINE__); \
+			test_failures++; \
+		} \
+	} while (0)
+
+/* writes a pattern over a block and reads it back (memory the game will
+   write must be real) */
+static inline bool test_writable(void *block, unsigned long size, unsigned char seed)
+{
+	unsigned char *bytes = (unsigned char *)block;
+	unsigned long i;
+	if (!block)
+		return false;
+	for (i = 0; i < size; i++)
+		bytes[i] = (unsigned char)(seed + i * 7);
+	for (i = 0; i < size; i++)
+		if (bytes[i] != (unsigned char)(seed + i * 7))
+			return false;
+	return true;
+}
+
+/* the namespace the game declares itself (unknown_015d00.cpp,
+   unknown_020560.cpp, unknown_01cf50.cpp, unknown_023540.cpp) */
+namespace D3D
+{
+	struct CDevice
+	{
+		void LazySetStateVB(DWORD value);
+		static DWORD m_PushSegmentSize;
+	};
+
+	DWORD WINAPI SetFence(DWORD flags);
+	DWORD volatile *WINAPI MakeRequestedSpace(DWORD fallback_size, DWORD requested_size);
+	void __stdcall BlockOnResource(D3DResource *resource);
+	namespace PixelJar
+	{
+		void __stdcall FindSurfaceWithinTexture(D3DPixelContainer *container, D3DCUBEMAP_FACES face, unsigned int level,
+			BYTE **bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice);
+	}
+}
+
+/* unknown_0158f0.cpp */
+extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
+
+/* the device's video memory in use (a host C call of the device's own) */
+extern "C" void __cdecl port_video_usage(unsigned int *used, unsigned int *free_bytes);
+extern "C" int __cdecl port_video_has_write_combined_view(void);
+/* a block of the device's video memory at its cached view, and the
+   physical address the game keeps for it (graphics.h) */
+extern "C" void *__cdecl port_video_alloc(unsigned int size, unsigned int alignment);
+extern "C" unsigned long __cdecl port_video_physical(void const *pointer);
+/* the draws from vertex streams: drawn, vertices read, not drawn */
+extern "C" void __cdecl port_stream_counts(unsigned long *drawn, unsigned long *vertices, unsigned long *undrawn);
+/* round 352: vertices of draws through indices taken from the draw's own
+   earlier run of the same index, those run again by the vertex plan's
+   check, those that differed */
+extern "C" void __cdecl port_stream_reuse_counts(unsigned long *reused, unsigned long *checked,
+	unsigned long *different);
+/* round 357: runs of four vertices at once, and the vertices they ran */
+extern "C" void __cdecl port_program_four_counts(unsigned long *runs, unsigned long *lanes);
+/* round 358: the four-lane runs' scalar steps on all lanes at once and
+   lane by lane; the stream draws whose reads were worked out once, the
+   vertices the stream plan's check read both ways, those that differed */
+extern "C" void __cdecl port_program_wide_counts(unsigned long *wide, unsigned long *lanes);
+extern "C" void __cdecl port_stream_plan_counts(unsigned long *draws, unsigned long *checked,
+	unsigned long *different);
+
+/* the frame's pixels (host C calls of the device's own, graphics.h):
+   "headless" or "vulkan: <host device>"; the back buffer's pixels as the
+   backend holds them (width * 4 bytes a row), returning the bytes written;
+   and the target layer's eight counts (clears in memory, clears by the
+   drawing backend, clears not drawn, copies to its image, copies back,
+   frame files written, frames checked against the memory, frames that
+   differed); the depth and stencil buffer's words as the backend holds
+   them (width words a row) and its five counts (clears in memory, by the
+   backend, not done, depth buffers checked against the memory, and
+   different); and the draws' seven counts (primitives drawn in memory,
+   by the backend, not drawn, triangles, pixels drawn in memory, vertices
+   through the vertex stage, program operations it did not know, frames
+   the check found one step apart in a few blended pixels, push words read
+   and passed over) */
+extern "C" char const *__cdecl port_backend_name(void);
+/* round 344: whether the device takes a surface's header as a depth target (1) and as a colour target (2) */
+extern "C" int __cdecl port_surface_taken(void const *surface);
+extern "C" unsigned int __cdecl port_backend_read_back_buffer(unsigned char *pixels, unsigned int room);
+extern "C" void __cdecl port_backend_counts(unsigned long counts[8]);
+extern "C" unsigned int __cdecl port_backend_read_depth_buffer(unsigned char *words, unsigned int room);
+extern "C" void __cdecl port_backend_depth_counts(unsigned long counts[5]);
+extern "C" void __cdecl port_backend_draw_counts(unsigned long counts[10]);
+/* the drawing backend's images dropped, their pixels not copied back,
+   when the game handed their memory on (the page-protection call;
+   graphics.h) */
+extern "C" unsigned long __cdecl port_vulkan_images_dropped(void);
+/* round 343: draws with a flat texture read as a cube map, a volume read
+   as flat, a flat texture read as a volume; pixels read from a volume (in
+   memory) */
+extern "C" void __cdecl port_pixel_kind_counts(unsigned long counts[7]);
+/* round 346: with no depth test, the triangles cut at the eye's plane,
+   and those left out with a corner of no finite place */
+extern "C" void __cdecl port_eye_counts(unsigned long counts[2]);
+/* round 347: the draws and clears on a swizzled target the notes count
+   under its shape (0 and 0 for a shape not met) */
+extern "C" void __cdecl port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[2]);
+/* round 348: primitives drawn and clears done on swizzled targets by the
+   drawing backend, by the software path alone; with the check, the
+   backend's images of them compared with the memory at a presented frame,
+   those that differed, those one step apart in a byte at most */
+extern "C" void __cdecl port_swizzled_counts(unsigned long counts[7]);
+/* the pixel stage shapes the drawing backend's host device took as
+   shaders, refused, and those past its room (graphics.h) */
+extern "C" void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
+/* whether the drawing backend is on and its pixel stage weighs a pixel's
+   colours in the software path's steps, so every draw goes through that
+   stage (graphics.h) */
+extern "C" int __cdecl port_vulkan_weighs(void);
+/* how many of those shapes blend a pixel with the target's themselves
+   (graphics_vulkan.c; 0 where the host device's blend unit blends) */
+extern "C" unsigned long __cdecl port_vulkan_blending_shapes(void);
+/* round 355: how many test the depth early, before the pixel's colours
+   (graphics_vulkan.c; 0 on the headless device and with
+   HALO2_PORT_VULKAN_DEPTH_READ=0) */
+extern "C" unsigned long __cdecl port_vulkan_depth_reading_shapes(void);
+/* the backend's pixel stage: its draws, those it left to the software
+   path (by reason), its textures, samplers and pipelines, and the check's
+   pixels and frames by how far apart (graphics.h; the same count) */
+#define PORT_VULKAN_PIXEL_COUNTS 31
+extern "C" void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
+/* round 351: the targets that share memory (graphics.h): images parked
+   with their pixels carried, images filled over carried bytes, times
+   carried bytes came to the memory, parked images taken up again, targets
+   not filled because their first use cleared all of them, copies of a
+   target made for a draw into it that reads it as a texture, times a
+   ring's part was used up and the commands went on without a wait */
+extern "C" void __cdecl port_vulkan_carry_counts(unsigned long counts[7]);
+/* round 352: depth buffers made colour bytes on the host device for a
+   draw that reads them as a texture, such reads left to the memory */
+extern "C" void __cdecl port_vulkan_depth_colour_counts(unsigned long counts[2]);
+/* round 353: shadow maps' raw depths made on the host device, such reads
+   left to the memory, raw depths and depth words read again unchanged */
+extern "C" void __cdecl port_vulkan_shadow_raw_counts(unsigned long counts[4]);
+extern "C" unsigned long __cdecl port_vulkan_depth_carried(void);
+/* round 352: textures compared with their kept copy at a draw, of them
+   found changed, textures with no copy (hashed), bytes kept */
+extern "C" void __cdecl port_vulkan_texture_compare_counts(unsigned long counts[4]);
+/* round 357: the textures' compares the memory's epoch left out, with its
+   check (HALO2_PORT_VULKAN_TEXTURE_EPOCH=check) those it would leave out
+   and of them with a change, and the epoch (graphics.h) */
+extern "C" void __cdecl port_vulkan_texture_epoch_counts(unsigned long long counts[4]);
+/* round 359: the triangles' levels of detail on the flat stages alone
+   (HALO2_PORT_VULKAN_FLAT_LODS) and with its check, compared */
+extern "C" void __cdecl port_vulkan_flat_lod_counts(unsigned long long counts[5]);
+extern "C" void __cdecl port_vulkan_texture_byte_counts(unsigned long long counts[4]);
+extern "C" int __cdecl port_vulkan_first_lane(void);
+extern "C" unsigned long __cdecl port_vulkan_subgroup_lanes(void);
+/* the visibility tests: ended, read, read with the check's two counts
+   apart, the largest difference, the backend's queries made, read and
+   lost, ended with no clear before (graphics.h; the same count) */
+#define PORT_VISIBILITY_COUNTS 8
+extern "C" void __cdecl port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS]);
+
+/* round 350: the window (port/window), which the device hands each
+   presented frame (graphics_target.c, port_window_frame). A frame test
+   prints its state at the end, before its "done" line: "window <state>
+   <frames shown> <width> <height> <scale> <loaded>" (state 0 off, 1
+   open, 2 failed, 3 closed; loaded 1 when the window library's file is
+   in the process's memory map); test.py checks that it is off with no
+   frame shown and nothing loaded in every run without the switch, and in
+   its window runs (the library's dummy driver, no display) that it
+   showed every presented frame */
+#include "../window/window.h"
+extern "C" void *__cdecl fopen(const char *path, const char *mode);
+extern "C" char *__cdecl fgets(char *line, int size, void *file);
+extern "C" int __cdecl fclose(void *file);
+static inline int test_window_library_loaded(void)
+{
+	char line[512];
+	int loaded = 0;
+	void *maps = fopen("/proc/self/maps", "r");
+	if (!maps)
+		return -1;
+	while (fgets(line, sizeof(line), maps))
+	{
+		const char *at;
+		for (at = line; *at; at++)
+			if (at[0] == 'l' && at[1] == 'i' && at[2] == 'b' && at[3] == 'S' && at[4] == 'D' && at[5] == 'L' &&
+				at[6] == '2')
+				loaded = 1;
+	}
+	fclose(maps);
+	return loaded;
+}
+static inline void test_window_line(void)
+{
+	struct port_window_status status;
+	port_window_read_status(&status);
+	printf("window %d %lu %u %u %u %d\n", status.state, status.frames, status.width, status.height, status.scale,
+		test_window_library_loaded());
+}
+
+#endif

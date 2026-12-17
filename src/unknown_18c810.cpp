@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* UNKNOWN_18C810.CPP: the sound source types (the callback tables at
-   0x444afc..0x444b9c) and their callbacks built without /arch:SSE
+   0x444afc..0x444b7c) and their callbacks built without /arch:SSE
    (unknown_18c250.cpp has the rest) */
 
 #include "unknown_11c920.h"
@@ -55,8 +55,6 @@ bool __stdcall function_18c980(long a, s_sound_source_state const *state_a, long
 	return state_a->value24 != NONE && state_b->value24 != NONE && state_a->value24 == state_b->value24;
 }
 
-void __stdcall function_23f120(long a, long b, long c);
-
 // @retail 0x18c810
 bool __stdcall function_18c810(long object_index, long tag_index, s_sound_source_view const *source, s_sound_spatialization_view *spatialization)
 {
@@ -98,4 +96,3 @@ extern s_sound_source_callbacks const g_444afc = { function_18c3b0, function_18c
 extern s_sound_source_callbacks const g_444b1c = { function_18c3b0, function_18c630, function_18c6a0, NULL, function_18c8c0, NULL, function_18c960, function_18c980 };
 extern s_sound_source_callbacks const g_444b3c = { function_18c250, function_18c630, function_18c6a0, function_18c810, function_18c910, NULL, NULL, NULL };
 extern s_sound_source_callbacks const g_444b5c = { function_18c250, function_18c630, function_18c6a0, function_18c810, function_18c8c0, NULL, NULL, NULL };
-extern s_sound_source_callbacks const g_444b7c = { NULL, NULL, NULL, NULL, function_23f120, NULL, NULL, NULL };

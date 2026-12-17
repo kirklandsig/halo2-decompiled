@@ -1,0 +1,45 @@
+# port/menus/scripts/join-guest-two.txt: a scripted gamepad in port/runtime's
+# format for a joining copy of a three-copy system link lobby, with two players
+# (run with join-host-squad.txt, which hosts, and join-guest-third.txt at the
+# same time; each copy's --online-loopback is its own base and the other two). Lane 3's
+# slow presses to the main menu (campaign-slow.txt's, at 60, 105 and 150 s,
+# once the title screen is up), a second gamepad plugged into port 2, the online
+# account choice and system link. On the sign-in screen the second gamepad's A
+# opens its own profile choice, a new profile and its name keyboard, after which
+# the game opens the new profile's edit menu (0x26: finish_profile_create) and
+# the second player's B closes it; the first gamepad's A goes on to the games
+# list, a move down to the host's game and A
+# joins it with two players (with the third copy in too, the host's B opens the
+# squad leader screen). The second player's B signs it out (two signed in
+# here: function_251242); once the host has handed the lead over and left and
+# the third copy has left too, the first player's B leaves (alone in the
+# session: no choice dialog); B back out of each screen to the main menu, B
+# there (the sign-out dialog) and B again (the profile stays signed in). A step for the
+# second gamepad has "pad 2" (lane 12's round 283; port/menus/README.md, "A
+# second player"). Times are seconds after the game's input start-up; each
+# step's comment names the screen the press is meant for and, in brackets, the
+# screen id the game source gives it (port/menus/README.md). A d-pad move is a
+# tap: down for exactly one of the game's reads, so it moves the focus once at
+# any frame rate.
+# menus: --seconds 1045 --tag menus-d --online-loopback 51600,51500,51700
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
+207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6]: A on system link
+294   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A signs it in: its own profile choice
+319   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the new profile (the first entry)
+344   pad 2 press start-button 8 # profile name keyboard [0xa7]: the second player's start (the offered name)
+369   pad 2 press b-button 8  # profile edit menu [0x26]: the second player's B closes its new profile's menu
+394   press a-button 8        # sign-in [0x1e]: A goes on (two controllers signed in)
+495   tap dpad-down           # system link games [0xd]: focus down to the second entry (the hosting copy's game)
+496   tap a-button            # system link games [0xd]: A joins it (made after the move's release is read)
+700   pad 2 press b-button 8  # system link lobby [0xe]: the second player's B signs it out (the lobby stays)
+920   press b-button 8        # system link lobby [0xe]: B leaves (the only copy left: no choice dialog)
+945   press b-button 8        # system link games [0xd]: B back to the sign-in
+970   press b-button 8        # sign-in [0x1e]: B back to the main menu
+995   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
+1020  press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in

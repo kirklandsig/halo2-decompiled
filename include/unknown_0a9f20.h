@@ -40,6 +40,19 @@ public:
     long field_8;
 };
 
+#if GAME_BUILD
+/* the types of the capsule's table slots, as physics_part_tables.h names
+   them */
+struct transform_2de0f0;
+struct bounds_2de0f0;
+struct answer_2deda0;
+struct segment_2deda0;
+struct hit_2deda0;
+struct body_2df110;
+class collector_2df110;
+struct descriptor_2ddca0;
+#endif
+
 /* a capsule between two points; destroying one runs only the reference
    object's destructor (0xdc370) */
 class __declspec(align(16)) c_z_capsule_temp : public c_valued_reference
@@ -51,4 +64,28 @@ public:
     /* the two points, the radius in the last lane of each */
     __m128 first_point;
     __m128 second_point;
+#if GAME_BUILD
+    /* retail's table 0x455458 has 16 slots: the destructor, the reference
+       object's v1, v2 and v4, and the twelve below, which are the tag-placed
+       segment's own (c_part_c, table 0x455500: the same entries in slots 1
+       to 15). unknown_2de0a0.cpp defines them. The checker's build leaves
+       them out, so nothing it compiles changes. */
+    virtual void *v3();
+    virtual long shape_kind() const { return 7; }
+    virtual void get_bounds(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const;
+    virtual float reach(__m128 const *direction) const;
+    virtual answer_2deda0 cast_ray(segment_2deda0 const *segment, hit_2deda0 *hit) const;
+    virtual void collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const;
+    virtual descriptor_2ddca0 get_descriptor() const;
+    virtual long *get_vertex_storage(long index);
+    virtual void get_support(__m128 const *direction, __m128 *out) const;
+    virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
+    virtual void get_first_vertex(__m128 *out) const;
+    virtual long vertex_count() const { return 2; }
+    /* retail's slot 0 (0x244930) frees with the shapes' tag, 0x22 */
+    static void operator delete(void *block)
+    {
+        g_480118->allocate((long)block, ((c_sized_reference *)block)->flags, 0x22);
+    }
+#endif
 };

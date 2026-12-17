@@ -1,0 +1,1561 @@
+#!/usr/bin/env python3
+"""port/play/test.py: checks port/play's run harness and gamepad scripts
+without the game's data.
+
+    python3 port/play/test.py            # every check
+    python3 port/play/test.py -k frames  # the checks whose name has 'frames'
+
+The checks: every script in port/play/scripts reads with no problem, its
+presses are the game's buttons in time order and each line says the
+screen it is for; the runtime's own reader (port/runtime/gamepad_script.c,
+built with clang for the 32-bit host when it is there) makes the same
+number of steps of each script; run.py's reader refuses what the runtime
+refuses; the harness's command and environment (no data unless asked, the
+scratch root under build/, the script and the settings passed on); a whole
+harness run against a stand-in for port/link.py that writes the files a
+run writes (frames kept at the numbers and seconds asked, the stop's
+function, offset, source file and call chain, the gamepad's steps with
+their screens, the files by game path with map files by letter and never
+by name, the scratch root deleted); the frame picture's counts and PNG
+copy; and the clean-up of kept frames. Nothing here reads the game's data:
+every HALO2_PORT_DRIVE_* setting is cleared first. Python 3, standard
+library only; scratch files go to a temporary folder under build/play.
+"""
+
+import argparse
+import itertools
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True  # no __pycache__ left in port/play
+import run  # noqa: E402  (port/play/run.py)
+
+for _name in list(os.environ):
+    if _name.startswith("HALO2_PORT_DRIVE_") or _name == run.XBE_SETTING:
+        del os.environ[_name]
+
+CHECKS = []
+
+
+def check(fn):
+    CHECKS.append(fn)
+    return fn
+
+
+class Skip(Exception):
+    pass
+
+
+def scripts():
+    names = sorted(n for n in os.listdir(run.SCRIPTS) if n.endswith(".txt"))
+    assert names, "port/play/scripts has no script"
+    return [os.path.join(run.SCRIPTS, n) for n in names]
+
+
+def write_bmp(path, width, height, pixel):
+    """A 32-bit bitmap picture as the graphics device writes it: rows from
+    the bottom up; pixel(x, y) gives (red, green, blue) for row y from the
+    top."""
+    rows = []
+    for y in range(height - 1, -1, -1):
+        row = bytearray()
+        for x in range(width):
+            r, g, b = pixel(x, y)
+            row += bytes((b, g, r, 0xff))
+        rows.append(bytes(row))
+    body = b"".join(rows)
+    head = b"BM" + struct.pack("<IHHI", 54 + len(body), 0, 0, 54) + struct.pack(
+        "<IiiHHIIiiII", 40, width, height, 1, 32, 0, len(body), 2835, 2835, 0, 0)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(head + body)
+    os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- the scripts
+
+@check
+def scripts_read():
+    for path in scripts():
+        steps, problems = run.read_script(path)
+        name = os.path.relpath(path, ROOT)
+        assert not problems, "%s: %s" % (name, problems)
+        assert steps, "%s has no step" % name
+        # each clock's own times in order (lane 12's round 280: a step on the
+        # other clock than the line before has a time only the run knows)
+        for clock in ("seconds", "reads"):
+            times = [s["time"] for s in steps if s["clock"] == clock and s["time"] is not None]
+            assert times == sorted(times), "%s: %s steps out of time order" % (name, clock)
+        for s in steps:
+            assert s["note"], "%s line %d: no comment naming the screen it is for" % (name, s["line"])
+            if s["action"] in ("press", "down", "up", "tap"):
+                assert s["words"][0] in run.BUTTONS
+        with open(path) as f:
+            first = f.readline()
+        assert first.startswith("# port/play/scripts/%s:" % os.path.basename(path)), \
+            "%s does not start with a comment saying what it is for" % name
+        assert all(ord(c) < 128 for c in open(path).read()), "%s is not plain ASCII" % name
+
+
+@check
+def scripts_campaign_order():
+    """The campaign script presses start on the title screen first, then
+    moves only forward: start on the title and on the name keyboard, A on
+    every other screen, at least 20 s apart (a menu frame takes up to a
+    second in software and a press during a screen's change is lost), and
+    nothing that goes back (B or back)."""
+    paths = [p for p in scripts() if os.path.basename(p).startswith("campaign")]
+    assert any(p.endswith("campaign.txt") for p in paths)
+    for path in paths:
+        campaign_order(path)
+
+
+def campaign_order(path):
+    steps, _ = run.read_script(path)
+    presses = [s for s in steps if s["action"] == "press"]
+    assert presses[0]["words"][0] == "start-button", "the title screen waits for start"
+    assert presses[0]["time"] >= 5, "the first press comes before the title screen can"
+    buttons = [p["words"][0] for p in presses]
+    assert set(buttons) <= {"start-button", "a-button"}, buttons
+    assert buttons.count("start-button") == 2, "start on the title and on the name keyboard"
+    assert buttons.index("start-button", 1) == 2, "the keyboard's start follows the profile's A"
+    assert buttons.count("a-button") >= 5, "A on the profile, the main menu, campaign options, level and difficulty"
+    for a, b in zip(presses, presses[1:]):
+        assert b["time"] - a["time"] >= 20, "presses at %g and %g s are too close" % (a["time"], b["time"])
+        assert a["time"] + float(a["words"][1] if len(a["words"]) > 1 else 0.5) < b["time"]
+    # round 391 (lanes 2 and 13): every press held long enough for a read of
+    # a slow frame to see it, at least 12 s up between two, and the first
+    # press after the title screen has drawn in every run so far (by 31 s
+    # with no file trace, main's device at a load of 90; by about 50 s
+    # under the trace, the slow script's case)
+    for p in presses:
+        hold = float(p["words"][1] if len(p["words"]) > 1 else 0.5)
+        assert hold >= 6, "line %d: a press held %g s can fall between two reads of a slow frame" % (p["line"], hold)
+    for a, b in zip(presses, presses[1:]):
+        assert b["time"] - a["time"] - float(a["words"][1]) >= 12, "too little time up between lines %d and %d" % (
+            a["line"], b["line"])
+    first = 55 if os.path.basename(path) == "campaign-slow.txt" else 28
+    assert presses[0]["time"] >= first, "%s: the first press at %g s can come before the title screen" % (
+        os.path.basename(path), presses[0]["time"])
+    assert buttons.count("a-button") >= 8, "the five forward A presses and three spares"
+
+
+@check
+def scripts_tutorial():
+    """Rounds 395 to 399: tutorial.txt has campaign.txt's presses at its
+    times first; nothing in the second level before 600 s (its first look
+    test begins at about its game tick 456, 322 to 566 s into round 396's
+    runs); four look pushes in seconds (the look turns by the run's
+    seconds, not by ticks), up, down, up and down (round 397: main starts
+    the look threshold at its retail value, so the first test, up, no longer
+    passes by itself), pitch only, full, 15 s apart or more, the first three
+    let go after 4 to 6 of the game's reads (round 398: a full push speeds
+    up by frames, and the next test begins 6 or more reads after a pass;
+    a push held on past its test's pass runs into the next test, which
+    wants the other way, and the tests count the look inverted or reset the
+    count: round 395's v4 and w4, round 397's c7 and i7, round 398's k8 and
+    l8, whose pushes in seconds ran on at a faster pace) and the fourth
+    held 3 s or more
+    (round 394's t8: a short last push at a slow pace left the view above
+    level); then the walk test's step forward and, from there on, every step
+    timed in the game's ticks (round 399: the player moves by the ticks, and
+    legs counted in reads went half as far at 25 ticks a second as at 10, so
+    round 399's a9 and b9 missed the place and device tests): a route of the
+    move stick (right, forward and back only), ending with a strafe right and a push forward
+    into the console (round 396: into trigger volume 5, which the device
+    test's loop wants the player in); a wait of 200 ticks or more for the
+    device test; only then the look stick, at half deflection or less and
+    timed in seconds (round 399: at half deflection the view turns by
+    seconds, not by the game's ticks), and
+    the action button (X), each press held 4 of the game's ticks or more
+    (round 397: the control takes a hold of several reads, not a tap), with
+    X pressed before any step; then steps along the console (across the
+    volume wherever the route ended), right and left, both ways, each
+    followed by a push forward into the console, every push stopped after
+    8 ticks or fewer; the look stick centred; then (round 397) a route to
+    trigger volume 0 (the next script's wait), begun with a step back off the
+    console, its moves left, forward and back and a last full push forward
+    and left (left at 0.6 or more), and, 2,500 ticks or more later, once the
+    lift is up, a step right of 4 to 12 ticks on its top and one back off it
+    of 45 to 70 ticks (into volume 3, stopping in it: its wait wants the
+    player and the second character in it at once; round 399), every stop
+    counted in ticks; both sticks centred at the end, nothing else pressed. Steps are taken in the file's order (the runtime's
+    order for lines chained by +TIME)."""
+    menu = run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0]
+    path = os.path.join(run.SCRIPTS, "tutorial.txt")
+    steps, problems = run.read_script(path)
+    assert not problems, problems
+    with open(path) as f:
+        lines = f.readlines()
+
+    def delay(s, clock="reads"):
+        """The +N of a step timed in reads (or ticks), as a whole number."""
+        text = lines[s["line"] - 1].split()[0]
+        assert s["clock"] == clock and text.startswith("+") and text.endswith(clock[0]), (s["line"], text)
+        return int(text[1:-1])
+    key = [(s["time"], s["action"], s["words"]) for s in steps[:len(menu)]]
+    assert key == [(s["time"], s["action"], s["words"]) for s in menu], "the menus' presses differ from campaign.txt"
+    level = steps[len(menu):]
+    assert level and level[0]["time"] is not None and level[0]["time"] >= 600, \
+        "a push in the second level before its look tests begin"
+    for s in level:
+        assert s["action"] in ("stick", "press"), s
+        if s["action"] == "press":
+            assert s["words"][0] == "x-button", s
+
+    def pushed(s):
+        return s["words"][1:] != ["0", "0"]
+
+    def stick(s, which):
+        return s["action"] == "stick" and s["words"][0] == which
+    left = [s for s in level if stick(s, "left")]
+    walk = left[0]
+    assert pushed(walk) and walk["words"][1:] == ["0", "1"], "the walk test's step is not forward"
+    looks = [s for s in level if stick(s, "right") and s["line"] < walk["line"]]
+    pushes = [s for s in looks if pushed(s)]
+    assert [float(s["words"][2]) > 0 for s in pushes] == [True, False, True, False], \
+        "the look tests want up, down, up, down"
+    assert all(s["words"][1] == "0" and abs(float(s["words"][2])) == 1 for s in pushes), "a look push not straight"
+    assert all(s["clock"] == "seconds" and s["time"] is not None for s in pushes), "look pushes begin at a second"
+    for a, b in zip(pushes, pushes[1:]):
+        assert b["time"] - a["time"] >= 15, "look pushes at %g and %g s are too close" % (a["time"], b["time"])
+    last_end = [s for s in looks if s["line"] > pushes[-1]["line"]][0]
+    assert last_end["clock"] == "seconds" and last_end["time"] - pushes[-1]["time"] >= 3, \
+        "the last look push held under 3 s"
+    for p in pushes[:-1]:
+        end = [s for s in looks if s["line"] > p["line"]][0]
+        assert end["line"] == p["line"] + 1 and end["clock"] == "reads", \
+            "line %d: a look push not let go a number of reads after it (round 398)" % p["line"]
+        assert 4 <= delay(end) <= 6, \
+            "line %d: a look push let go after under 4 reads (short of its test) or over 6 (the next test " \
+            "begins 6 or more reads after a pass and wants the other way)" % p["line"]
+    # the wait: the first centred look stick after the walk test, in reads
+    wait = [s for s in level if stick(s, "right") and s["line"] > walk["line"]][0]
+    assert wait["words"] == ["right", "0", "0"] and wait["clock"] == "ticks", wait
+    assert delay(wait, "ticks") >= 200, "the wait for the device test is under 200 ticks"
+    right = [s for s in level if stick(s, "right")]
+    assert right[-1]["words"][1:] == ["0", "0"], "the look stick left pushed"
+    route = [s for s in left if s["line"] < wait["line"]]
+    steps_after = [s for s in left if wait["line"] < s["line"] < right[-1]["line"]]
+    to_lift = [s for s in left if s["line"] > right[-1]["line"]]
+    assert steps_after, "no steps along the console after the wait (round 396)"
+    for moves in (route, steps_after, to_lift):
+        for a, b in zip(moves, moves[1:]):
+            assert pushed(a) != pushed(b), "line %d: a move not stopped before the next" % b["line"]
+        assert moves and not pushed(moves[-1]), "the move stick left pushed"
+        assert all(s["clock"] == "ticks" for s in moves[1:]), "a step after the walk test not timed in ticks (round 399)"
+    assert all(s["words"][1:] in (["1", "0"], ["0", "1"], ["0", "-1"]) for s in route if pushed(s)), \
+        "a move of the route that is not right, forward or back"
+    moved = [s for s in route if pushed(s)]
+    assert len(moved) >= 5, "no route after the walk test"
+    assert moved[-1]["words"][1:] == ["0", "1"] and moved[-2]["words"][1:] == ["1", "0"], \
+        "the route does not end with a strafe right and a push forward into the console (volume 5)"
+    stepped = [s for s in steps_after if pushed(s)]
+    assert all(s["words"][1:] in (["1", "0"], ["-1", "0"], ["0", "1"]) for s in stepped), \
+        "a step that is not right, left or forward"
+    side = [s for s in stepped if s["words"][2] == "0"]
+    assert set(s["words"][1] for s in side) == set(["1", "-1"]), "the steps do not cross back"
+    for a, b in zip(stepped, stepped[1:]):
+        assert (a["words"][2] == "0") != (b["words"][2] == "0"), \
+            "line %d: a step to the side not followed by a push forward into the console" % b["line"]
+    assert stepped[0]["words"][2] == "0", "the steps begin with a push forward"
+    assert all(delay(s, "ticks") <= 8 for s in steps_after if not pushed(s)), "a step longer than 8 ticks"
+    for s in level:
+        if s["action"] == "press" or (stick(s, "right") and s["line"] > walk["line"]):
+            assert s["line"] >= wait["line"], "line %d: the look or X before the route's end" % s["line"]
+        if stick(s, "right") and s["line"] > walk["line"]:
+            assert all(abs(float(v)) <= 0.5 for v in s["words"][1:]), "line %d: the look past half" % s["line"]
+        first_x = min(x["line"] for x in level if x["action"] == "press")
+        if stick(s, "right") and wait["line"] < s["line"] < first_x:
+            assert s["clock"] == "seconds", \
+                "line %d: the device test's look not timed in seconds (round 399's e9: at half deflection the " \
+                "view turns by seconds, and 155 ticks at 25 a second left it 40 degrees short)" % s["line"]
+    presses = [s for s in level if s["action"] == "press"]
+    assert presses, "no action press for the device test"
+    if stepped:
+        assert presses[0]["line"] < stepped[0]["line"], "no X while still, before the steps"
+    for p in presses:
+        held = p["words"][1]
+        assert held.endswith("t") and int(held[:-1]) >= 4, \
+            "line %d: X held under 4 of the game's ticks (the control wants a hold)" % p["line"]
+        assert p["clock"] == "ticks", "line %d: X not timed in ticks (round 399)" % p["line"]
+    # round 397: the route to volume 0 after the steps along the console, then the step off the lift
+    lift = [s for s in to_lift if pushed(s)]
+    diagonal = [i for i, s in enumerate(lift) if "0" not in s["words"][1:]]
+    assert len(diagonal) == 1 and diagonal[0] >= 2, \
+        "the route to volume 0 does not end with one push forward and left (round 397)"
+    to_volume, off_lift = lift[:diagonal[0] + 1], lift[diagonal[0] + 1:]
+    assert to_volume[0]["words"][1:] == ["0", "-1"], "the route to volume 0 does not begin with a step back"
+    assert all(s["words"][1:] in (["-1", "0"], ["0", "1"], ["0", "-1"]) for s in to_volume[:-1]), \
+        "a move of the route to volume 0 that is not left, forward or back"
+    x, y = [float(v) for v in to_volume[-1]["words"][1:]]
+    assert x <= -0.6 and y > 0 and abs(x * x + y * y - 1) < 0.05, \
+        "the last push is not a full one forward and left, left at 0.6 or more (round 397's f7 stalled beside the guide)"
+    assert [s["words"][1:] for s in off_lift] == [["1", "0"], ["0", "-1"]], \
+        "not a step right on the lift's top and then one back off it (into volume 3; round 398)"
+    assert delay(off_lift[0], "ticks") >= 2500, \
+        "the steps off the lift less than 2,500 ticks after the route: the lift is not up yet"
+    stops = [s for s in to_lift if s["line"] > off_lift[0]["line"] and not pushed(s)]
+    assert 4 <= delay(stops[0], "ticks") <= 12, \
+        "the step right on the lift's top not 4 to 12 ticks (round 398: about 0.5)"
+    assert 45 <= delay(stops[1], "ticks") <= 70, \
+        "the step back off the lift not 45 to 70 ticks (round 398's s8: 55 put the player 0.95 into volume 3's 1.74)"
+
+
+@check
+def scripts_main_menu():
+    """The main-menu script presses start on the title, A on the profile
+    choice and start on the name keyboard, each held longer than a slow
+    menu frame and 30 s apart or more, and nothing after that: the game
+    then waits on the main menu."""
+    path = os.path.join(run.SCRIPTS, "main-menu.txt")
+    steps, problems = run.read_script(path)
+    assert not problems, problems
+    presses = [s for s in steps if s["action"] == "press"]
+    assert [p["words"][0] for p in presses] == ["start-button", "a-button", "start-button"]
+    assert len(steps) == len(presses), "only presses: the gamepad is left with every button up"
+    assert presses[0]["time"] >= 15, "the title screen takes start only once it is up"
+    for p in presses:
+        assert float(p["words"][1]) >= 4, "a press held shorter than a slow menu frame can be missed"
+    for a, b in zip(presses, presses[1:]):
+        assert b["time"] - a["time"] >= 30, "presses at %g and %g s are too close" % (a["time"], b["time"])
+    assert "main menu" in presses[-1]["note"]
+
+
+@check
+def scripts_lobbies():
+    """The split-screen and system-link scripts begin with main-menu.txt's
+    three presses at its times, then move the focus with d-pad downs held
+    3 s or more and press A, 30 s apart or more, and end with A on the
+    pregame lobby's first tab; the system-link one answers the native
+    build's sign-in offer before its first d-pad step."""
+    first = run.read_script(os.path.join(run.SCRIPTS, "main-menu.txt"))[0]
+    for name, downs in (("split-screen", 2), ("system-link", 3)):
+        steps, problems = run.read_script(os.path.join(run.SCRIPTS, name + ".txt"))
+        assert not problems, (name, problems)
+        assert all(s["action"] == "press" for s in steps), name
+        head = [(s["time"], s["words"]) for s in steps[:3]]
+        assert head == [(s["time"], s["words"]) for s in first], (name, head)
+        rest = steps[3:]
+        buttons = [s["words"][0] for s in rest]
+        assert buttons.count("dpad-down") == downs, (name, buttons)
+        assert set(buttons) <= {"a-button", "dpad-down"}, (name, buttons)
+        for s in rest:
+            if s["words"][0] == "dpad-down":
+                assert float(s["words"][1]) >= 3, (name, s["time"])
+        for a, b in zip(steps, steps[1:]):
+            assert b["time"] - a["time"] >= 30, (name, a["time"], b["time"])
+        assert buttons[-1] == "a-button" and "pregame lobby" in rest[-1]["note"], name
+        if name == "system-link":
+            assert buttons[0] == "a-button" and "sign-in" in rest[0]["note"]
+
+
+@check
+def scripts_two_copies():
+    """The two-copy system link scripts: the same steps, at the same times,
+    up to the system-link profile choice (start, A, start, A on the native
+    build's sign-in offer, then the main menu's move: two short presses up,
+    since its list wraps round from the first entry to the last, each held
+    under 1 s so that no more than two of the game's reads see it, then A on
+    system link and A on its profile choice). Then the host makes a new game
+    (A on the list's first entry) and starts it from the lobby only after
+    the joining copy has pressed A on its game, which one push of the left
+    stick down, under 250 ms, has focused on the list (the new-game entry
+    is first, the games found after it; the menus repeat a stick's move
+    only after 250 ms). Presses 20 s apart or more."""
+    host = run.read_script(os.path.join(run.SCRIPTS, "system-link-host.txt"))
+    join = run.read_script(os.path.join(run.SCRIPTS, "system-link-join.txt"))
+    for steps, problems in (host, join):
+        assert not problems, problems
+        assert all(s["action"] in ("press", "stick") for s in steps)
+        presses = [s for s in steps if s["action"] == "press" or s["words"][1:] != ["0", "0"]]
+        for a, b in zip(presses, presses[1:]):
+            assert b["time"] - a["time"] >= 20, (a["time"], b["time"])
+    host, join = host[0], join[0]
+
+    def key(s):
+        return (s["time"], s["words"])
+    shared = [key(s) for s in host[:8]]
+    assert shared == [key(s) for s in join[:8]], "the two copies part before the list of games found"
+    assert [w[0] for _, w in shared] == ["start-button", "a-button", "start-button", "a-button",
+                                         "dpad-up", "dpad-up", "a-button", "a-button"], shared
+    assert "sign-in" in host[3]["note"]
+    for s in host[4:6]:
+        assert 0.3 <= float(s["words"][1]) < 1, "one move: one or two of the game's reads, not three"
+    assert "system link" in host[6]["note"]
+    # the host: A on the list's first entry (a new game), then the start in the lobby
+    assert [s["words"][0] for s in host[8:]] == ["a-button", "a-button"]
+    assert "new game" in host[8]["note"] and "pregame lobby" in host[9]["note"]
+    # the joining copy: the left stick down and back under 250 ms, then A on the game found
+    assert [(s["action"], s["words"]) for s in join[8:10]] == [("stick", ["left", "0", "-1"]),
+                                                              ("stick", ["left", "0", "0"])]
+    assert 0 < join[9]["time"] - join[8]["time"] < 0.25, "a longer push can move the focus twice"
+    assert join[10]["action"] == "press" and join[10]["words"][0] == "a-button" and "join" in join[10]["note"]
+    assert len(join) == 11
+    assert join[8]["time"] - host[8]["time"] >= 60, "the host's game needs time to answer the list's search"
+    assert host[9]["time"] - join[10]["time"] >= 60, "the host starts once the joining copy is in the lobby"
+
+
+@check
+def scripts_two_copies_slow():
+    """Round 392: the two-copy scripts paced for main's graphics device
+    (menu frames of 1 to 4 s with two copies at once): the same screens and
+    presses as the faster pair, the same steps at the same times to the
+    system-link profile choice, the first press at 55 s or later (after the
+    title on that device), presses 40 s apart or more, start and A held 6 s
+    or more, each of the main menu's two moves up a d-pad press of 2 to 4 s
+    (one or two of the game's reads at that pace), the joining copy's list
+    move one d-pad press down of 0.5 to 1.5 s (a stick push can fall
+    between two reads there) at least 45 s after the host's new game, its A
+    0.5 to 2 s after the move is let go (a later read than the move's, and
+    before the host's game can drop out of the list, which puts the focus
+    back on the first entry), and the host's start at least 90 s after the
+    joining copy's A."""
+    host = run.read_script(os.path.join(run.SCRIPTS, "system-link-host-slow.txt"))
+    join = run.read_script(os.path.join(run.SCRIPTS, "system-link-join-slow.txt"))
+    fast = run.read_script(os.path.join(run.SCRIPTS, "system-link-join.txt"))[0]
+    for steps, problems in (host, join):
+        assert not problems, problems
+        assert all(s["action"] == "press" for s in steps)
+        assert steps[0]["time"] >= 55, "the first press before the title on main's device is lost"
+        for a, b in zip(steps, steps[1:]):
+            if a["words"][0] == "dpad-down":
+                gap = b["time"] - a["time"] - float(a["words"][1])
+                assert 0.5 <= gap <= 2, "A on a later read than the move's, before the list changes again"
+            else:
+                assert b["time"] - a["time"] >= 40, (a["time"], b["time"])
+        for s in steps:
+            if s["words"][0] in ("start-button", "a-button"):
+                assert float(s["words"][1]) >= 6, s
+    host, join = host[0], join[0]
+
+    def key(s):
+        return (s["time"], s["words"])
+    shared = [key(s) for s in host[:8]]
+    assert shared == [key(s) for s in join[:8]], "the two copies part before the list of games found"
+    assert [w[0] for _, w in shared] == [s["words"][0] for s in fast[:8]], "not the faster pair's screens"
+    assert [s["note"] for s in host[:8]] == [s["note"] for s in fast[:8]]
+    for s in host[4:6]:
+        assert 2 <= float(s["words"][1]) <= 4, "one move: one or two of the game's reads at 1 to 4 s a frame"
+    assert [s["words"][0] for s in host[8:]] == ["a-button", "a-button"]
+    assert "new game" in host[8]["note"] and "pregame lobby" in host[9]["note"]
+    assert [s["words"][0] for s in join[8:]] == ["dpad-down", "a-button"] and len(join) == 10
+    assert 0.5 <= float(join[8]["words"][1]) <= 1.5, "one or two reads of the list's frames"
+    assert "join" in join[9]["note"]
+    assert join[8]["time"] - host[8]["time"] >= 45, "the host's game needs time to answer the list's search"
+    assert host[9]["time"] - join[9]["time"] >= 90, "the host starts once the joining copy is in the lobby"
+
+
+@check
+def online_loopback():
+    """--online-loopback: link.py's --online-native, the loopback address,
+    this copy's base and the other copies' bases; a later --env wins;
+    bad bases are refused."""
+    out = os.path.join(scratch(), "dry")
+    code, text = capture(["--script", "system-link-host", "--name", "host", "--online-loopback", "47300,47400",
+                          "--out", out, "--dry-run"])
+    assert code == 0
+    words = line(text, "command: ").split()
+    assert words.count("--online-native") == 1
+    env = line(text, "run environment: ")
+    for item in ("PORT_ONLINE_ADDRESS=127.0.0.1", "PORT_ONLINE_PORT_BASE=47300", "PORT_ONLINE_LINK_BASES=47400"):
+        assert item in env, (item, env)
+    settings = json.loads(line(text, "settings: "))
+    assert settings["online_loopback"] == [47300, 47400]
+    code, text = capture(["--name", "one", "--online-loopback", "47300", "--link-arg=--online-native",
+                          "--env", "PORT_ONLINE_PORT_BASE=47500", "--out", out, "--dry-run"])
+    assert line(text, "command: ").split().count("--online-native") == 1
+    ns = argparse.Namespace(data=None, graphics="vulkan", keep_display=False,
+                            env=json.loads(line(text, "settings: "))["env"])
+    env = run.run_environment(ns)
+    assert env["PORT_ONLINE_PORT_BASE"] == "47500" and "PORT_ONLINE_LINK_BASES" not in env
+    for bad in ("47300,47300", "x", "", "64530", "-1"):
+        try:
+            run.main(["--name", "bad", "--online-loopback", bad, "--out", out, "--dry-run"])
+            raise AssertionError("--online-loopback %r was taken" % bad)
+        except SystemExit:
+            pass
+    # round 391: a run's own base must have the game's seven ports free; one
+    # held by another process is named and the run refused before anything
+    # is built or started
+    import socket
+    base = next(b for b in range(52000, 60000, 10) if not run.ports_in_use(b))
+    held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        held.bind((run.GAME_PORTS_ADDRESS, base + 1003))
+        assert run.ports_in_use(base) == [base + 1003]
+        try:
+            run.main(["--name", "busy", "--no-data", "--online-loopback", "%d,%d" % (base, base + 100),
+                      "--out", out, "--port-out", os.path.join(out, "port")])
+            raise AssertionError("a run on a base whose port is held was started")
+        except SystemExit as e:
+            assert str(base + 1003) in str(e), e
+        assert not os.path.exists(os.path.join(out, "busy")), "the refused run made its folder"
+    finally:
+        held.close()
+    assert run.ports_in_use(base) == []
+
+
+@check
+def scripts_runtime_reader():
+    """The runtime's own reader makes as many steps of each script as
+    run.py counts (a press is two), and refuses what run.py refuses."""
+    clang = shutil.which("clang")
+    src = os.path.join(ROOT, "port", "runtime", "gamepad_script.c")
+    if not clang or not os.path.exists(src):
+        raise Skip("no clang or no port/runtime/gamepad_script.c")
+    work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
+    try:
+        cc = [clang, "--target=i686-linux-gnu", "-std=c99", "-O1", "-w", "-D_FILE_OFFSET_BITS=64",
+              "-Iport/platform", "-Iport/runtime"]
+        obj = os.path.join(work, "gamepad_script.o")
+        p = subprocess.run(cc + ["-c", src, "-o", obj], cwd=ROOT, capture_output=True, text=True)
+        if p.returncode:
+            raise Skip("the runtime's reader does not build here: %s" % p.stderr.strip()[-200:])
+        nm = subprocess.run(["nm", "-u", obj], capture_output=True, text=True).stdout.split()
+        stubs = sorted(n for n in nm if n.startswith("port_"))
+        with open(os.path.join(work, "check.c"), "w") as f:
+            f.write("/* the runtime's script reader on each file named; the gamepad calls the\n"
+                    "   reader never makes are empty */\n#include <stdio.h>\n"
+                    "int port_gamepad_script_check(const char *path);\n")
+            for n in stubs:
+                if n == "port_gamepad_script_check":
+                    continue
+                f.write("void %s(void) {}\n" % n)
+            f.write("int main(int argc, char **argv)\n{\n\tint i;\n\tfor (i = 1; i < argc; i++)\n"
+                    "\t\tprintf(\"%d\\n\", port_gamepad_script_check(argv[i]));\n\treturn 0;\n}\n")
+        exe = os.path.join(work, "check")
+        p = subprocess.run(cc + [os.path.join(work, "check.c"), obj, "-o", exe, "-pthread"], cwd=ROOT,
+                           capture_output=True, text=True)
+        if p.returncode:
+            raise Skip("the reader's check does not link here: %s" % p.stderr.strip()[-200:])
+        bad = os.path.join(work, "bad.txt")
+        with open(bad, "w") as f:
+            f.write("1 press a-button\n2 press z-button\nlater press a-button\n3 press a-button 0\n"
+                    "4 stick left 2 0\n5 jump\n6 down left-trigger 0.5\n+1 up left-trigger\n")
+        reads = os.path.join(work, "reads.txt")
+        with open(reads, "w") as f:
+            f.write(READ_FORMS_GOOD)
+        paths = scripts() + [bad, reads]
+        if '"mark"' in open(src).read():
+            # lane 12's round 283 forms, once the runtime reads them
+            pads = os.path.join(work, "pads.txt")
+            with open(pads, "w") as f:
+                f.write(PAD_FORMS_GOOD)
+            paths.append(pads)
+        p = subprocess.run([exe] + paths, capture_output=True, text=True)
+        counts = [int(x) for x in p.stdout.split()]
+        for path, count in zip(paths, counts):
+            steps, problems = run.read_script(path)
+            assert count == run.runtime_steps(steps), "%s: the runtime makes %d steps, run.py counts %d" % (
+                os.path.relpath(path, ROOT), count, run.runtime_steps(steps))
+        steps, problems = run.read_script(bad)
+        assert [n for n, _ in problems] == [2, 3, 4, 5, 6], problems
+    finally:
+        shutil.rmtree(work)
+
+
+@check
+def reader_refusals():
+    work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
+    try:
+        path = os.path.join(work, "s.txt")
+        with open(path, "w") as f:
+            f.write(textwrap.dedent("""\
+                # a comment line
+                8 press start-button 6   # title
+                +10 press a-button       # ten seconds later
+                20 down left-trigger 0.5 # half down
+                21 up left-trigger
+                22 stick right -1 1
+                23 release
+                24 unplug
+                25 plug
+                26 press a-button -1
+                27 down a-button 2
+                28 stick middle 0 0
+                29 release now
+                """))
+        steps, problems = run.read_script(path)
+        assert [s["time"] for s in steps] == [8, 18, 20, 21, 22, 23, 24, 25]
+        assert steps[0]["note"] == "title" and steps[1]["note"] == "ten seconds later"
+        assert run.runtime_steps(steps) == 10
+        assert [n for n, _ in problems] == [10, 11, 12, 13], problems
+        assert run.find_script("campaign") == os.path.join(run.SCRIPTS, "campaign.txt")
+        try:
+            run.find_script("no-such-script")
+            raise AssertionError("an unknown script was found")
+        except SystemExit:
+            pass
+    finally:
+        shutil.rmtree(work)
+
+
+# lane 12's round 280 forms: the lines both readers take, and the ones they refuse
+READ_FORMS_GOOD = textwrap.dedent("""\
+    8 press start-button 6     # seconds
+    600r tap start-button      # after the game's 600th read
+    +3r tap dpad-down          # 3 reads later
+    +2r press a-button 4r      # held 4 reads
+    +0.5 stick left 0 1        # seconds after a line in reads: known only in the run
+    +1 stick left 0 0          # the same clock as the line before, also known only in the run
+    20 release                 # seconds again
+    +2r tap x-button           # reads after a line in seconds
+    """)
+READ_FORMS_BAD = textwrap.dedent("""\
+    30r plug
+    31 press a-button 0r
+    32 press a-button 2.5r
+    33 tap a-button 2
+    34r press z-button 4r
+    """)
+
+
+@check
+def reader_reads():
+    """Lane 12's round 280 script forms in run.py's reader (its diff for
+    port/play, adapted): times and holds in the game's reads (600r, +3r,
+    press X 4r) and tap; a +TIME on the other clock than the line before
+    has no time before the run (None), nor has a +TIME after it on its
+    clock; plug in reads, a hold of 0r or 2.5r, a tap with a hold and an
+    unknown button are refused."""
+    work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
+    try:
+        path = os.path.join(work, "s.txt")
+        with open(path, "w") as f:
+            f.write(READ_FORMS_GOOD + READ_FORMS_BAD)
+        steps, problems = run.read_script(path)
+        assert [s["line"] for s in steps] == list(range(1, 9)), steps
+        assert [s["time"] for s in steps] == [8, 600, 603, 605, None, None, 20, None], [s["time"] for s in steps]
+        assert [s["clock"] for s in steps] == ["seconds", "reads", "reads", "reads", "seconds", "seconds",
+                                               "seconds", "reads"]
+        assert [s["action"] for s in steps] == ["press", "tap", "tap", "press", "stick", "stick", "release", "tap"]
+        assert steps[3]["words"] == ["a-button", "4r"]
+        assert run.runtime_steps(steps) == 10, "a press is two steps, a tap one"
+        assert [n for n, _ in problems] == [9, 10, 11, 12, 13], problems
+        assert "plug takes a time in seconds" in problems[0][1]
+    finally:
+        shutil.rmtree(work)
+
+
+# lane 12's round 283 forms (lane 13's round 246 and lane 12's round 284
+# requests): the lines run.py's reader takes, and the ones the runtime refuses
+PAD_FORMS_GOOD = textwrap.dedent("""\
+    300 pad 2 tap a-button     # the second pad
+    level mark                 # the next level's start
+    +525t tap a-button         # that level's tick 525
+    +30t press a-button 90t    # 30 ticks later, held 90 ticks
+    level3 mark                # the third level since the script started
+    +2r pad 4 plug             # the fourth pad's plug may be in reads
+    20 pad 1 release           # pad 1 is the first pad
+    """)
+PAD_FORMS_BAD = textwrap.dedent("""\
+    40 pad 5 tap a-button
+    41 pad tap a-button
+    level0 mark
+    +level mark
+    2.5t tap a-button
+    42 mark now
+    43r pad 1 plug
+    44 pad 2
+    """)
+
+
+@check
+def reader_pads_and_ticks():
+    """Round 397 (lane 13's round 246, lane 12's round 284): run.py's reader
+    takes lane 12's round 283 forms as the runtime on lane 12's branch
+    does: 'pad N' (1 to 4) before the action (the step keeps its pad), times
+    and holds on the game's ticks (525t, +30t, press X 90t), level and
+    levelN, and mark (an action with nothing after it); and refuses pad 5,
+    pad with no number, level0, +level, 2.5t, a mark with more words, the
+    first pad's plug in reads and a pad with no action. A level line's +Nt
+    after it has no time before the run."""
+    work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
+    try:
+        path = os.path.join(work, "s.txt")
+        with open(path, "w") as f:
+            f.write(PAD_FORMS_GOOD + PAD_FORMS_BAD)
+        steps, problems = run.read_script(path)
+        assert [s["line"] for s in steps] == list(range(1, 8)), steps
+        assert [s["pad"] for s in steps] == [2, 1, 1, 1, 1, 4, 1]
+        assert [s["clock"] for s in steps] == ["seconds", "levels", "ticks", "ticks", "levels", "reads", "seconds"]
+        assert [s["time"] for s in steps] == [300, None, None, None, 3, None, 20], [s["time"] for s in steps]
+        assert [s["action"] for s in steps] == ["tap", "mark", "tap", "press", "mark", "plug", "release"]
+        assert steps[3]["words"] == ["a-button", "90t"] and steps[0]["words"] == ["a-button"]
+        assert run.runtime_steps(steps) == 8, "a press is two steps, a mark one"
+        assert [n for n, _ in problems] == list(range(8, 16)), problems
+        assert problems[0][1] == problems[1][1] == "pad takes a number from 1 to 4"
+        assert "plug takes a time in seconds" in problems[6][1]
+        assert run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0][0]["pad"] == 1
+        # 'level' alone as the script's first line: the next level, the first after the start
+        with open(path, "w") as f:
+            f.write("level mark\n+3t tap a-button\n")
+        steps, problems = run.read_script(path)
+        assert not problems and [(s["time"], s["clock"]) for s in steps] == [(1, "levels"), (None, "ticks")]
+        # scripts_runtime_reader counts these lines with the runtime too once
+        # its reader knows them (lane 12's round 283 on main)
+    finally:
+        shutil.rmtree(work)
+
+
+@check
+def network_bases():
+    """Round 395 (lane 13's rounds 242 and 243): port/play names the
+    network port bases its runs take (PLAY_BASES) and those other lanes'
+    runs take (OTHER_LANE_BASES); no two clash (a base takes the game's
+    ports 1000 to 1006 above it), every base a command in the README or
+    run.py gives is one of port/play's, and the README's table lists
+    them all."""
+    assert run.bases_clash(48300, 48306) and not run.bases_clash(48300, 48307)
+    assert run.bases_clash(48306, 48300) and run.bases_clash(48300, 48300)
+    for a, b in itertools.combinations(list(run.PLAY_BASES) + list(run.OTHER_LANE_BASES), 2):
+        assert not run.bases_clash(a, b), "bases %d and %d share a game port" % (a, b)
+    for b in list(run.PLAY_BASES) + list(run.OTHER_LANE_BASES):
+        assert 0 <= b <= run.LOOPBACK_BASE_MAX, b
+    assert 48400 not in run.PLAY_BASES and 48300 not in run.PLAY_BASES
+    readme = open(os.path.join(HERE, "README.md")).read()
+    text = readme + open(os.path.join(HERE, "run.py")).read()
+    given = [int(b) for m in re.finditer(r"--online-loopback (\d+(?:,\d+)*)", text) for b in m.group(1).split(",")]
+    assert given, "no command with --online-loopback found"
+    for b in given:
+        assert b in run.PLAY_BASES, "a command on base %d, not one of port/play's (PLAY_BASES)" % b
+    table = readme[readme.index("**Network port bases**"):]
+    table = table[:table.index("\n\n", table.index("| Base |"))]
+    for b in list(run.PLAY_BASES) + list(run.OTHER_LANE_BASES):
+        assert str(b) in table, "the README's bases table leaves out %d" % b
+
+
+# ---------------------------------------------------------------- the harness
+
+_SCRATCH = []
+
+
+def scratch():
+    if not _SCRATCH:
+        base = os.path.join(ROOT, "build", "play")
+        os.makedirs(base, exist_ok=True)
+        _SCRATCH.append(tempfile.mkdtemp(prefix="test-", dir=base))
+    return _SCRATCH[0]
+
+
+def capture(argv):
+    import io
+    import contextlib
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = run.main(argv)
+    return code, out.getvalue()
+
+
+@check
+def harness_dry_run():
+    out = os.path.join(scratch(), "dry")
+    code, text = capture(["--script", "campaign", "--name", "dry", "--seconds", "90", "--every", "5",
+                          "--stand-in", "g_484b38", "--define", "X=1", "--out", out, "--dry-run"])
+    assert code == 0
+    cmd = text.splitlines()[0]
+    assert cmd.startswith("command: ")
+    words = cmd[len("command: "):].split()
+    assert os.path.samefile(words[1], os.path.join(ROOT, "port", "link.py"))
+    for a, b in (("--run", "90"), ("--tag", "play-dry"), ("--stand-in", "g_484b38"), ("--define", "X=1"),
+                 ("--compiler", "clang"), ("--port-opt", "3")):
+        assert words[words.index(a) + 1] == b, (a, words)
+    assert "--reuse" in words and "--frame" in words and "--trace-files" in words
+    script = words[words.index("--pad-script") + 1]
+    assert os.path.samefile(script, os.path.join(run.SCRIPTS, "campaign.txt"))
+    root = words[words.index("--port-root") + 1]
+    assert root == os.path.join(out, "dry", "root"), root
+    env = line(text, "run environment: ")
+    assert "HALO2_PORT_DRIVE_D" not in env, "a run with no data asked must not get a d: folder"
+    assert "HALO2_PORT_GRAPHICS=vulkan" in env
+    assert line(text, "display settings: ").startswith("taken out")
+    settings = json.loads(line(text, "settings: "))
+    assert settings["data"] is False and settings["steps"] == len(run.read_script(script)[0])
+    # data asked: d: is the folder; a folder without a maps folder is refused
+    data = os.path.join(scratch(), "data")
+    os.makedirs(os.path.join(data, "maps"), exist_ok=True)
+    code, text = capture(["--name", "dry", "--out", out, "--data", data, "--graphics", "software",
+                          "--no-trace", "--dry-run"])
+    env = line(text, "run environment: ")
+    assert "HALO2_PORT_DRIVE_D=(the data folder)" in env and "GRAPHICS" not in env
+    assert "--trace-files" not in text.splitlines()[0] and "--frame" not in text.splitlines()[0]
+    try:
+        run.main(["--name", "dry", "--out", out, "--data", scratch(), "--dry-run"])
+        raise AssertionError("a data folder without maps was taken")
+    except SystemExit:
+        pass
+    # no time limit: link.py's run gets one it never reaches
+    code, text = capture(["--script", "main-menu", "--name", "dry", "--seconds", "0", "--out", out, "--dry-run",
+                          "--env", "PORT_ONLINE_ADDRESS=127.0.0.1", "--link-arg=--online-native"])
+    words = line(text, "command: ").split()
+    assert int(words[words.index("--run") + 1]) == run.NO_LIMIT_SECONDS >= 10 ** 8
+    # a run setting and a link.py option given on the command line are shown and kept with the run
+    assert "--online-native" in words
+    assert "PORT_ONLINE_ADDRESS=127.0.0.1" in line(text, "run environment: ")
+    settings = json.loads(line(text, "settings: "))
+    assert settings["env"] == ["PORT_ONLINE_ADDRESS=127.0.0.1"] and settings["link_args"] == ["--online-native"]
+    report = run.report_text(settings, {}, [])
+    assert "run settings PORT_ONLINE_ADDRESS=127.0.0.1; link.py options --online-native" in report
+    try:
+        run.main(["--name", "dry", "--out", out, "--seconds", "-1", "--dry-run"])
+        raise AssertionError("a time limit below 0 was taken")
+    except SystemExit:
+        pass
+    # the display settings stay only when asked
+    saved = os.environ.get("DISPLAY")
+    os.environ["DISPLAY"] = ":99"
+    try:
+        ns = argparse.Namespace(data=None, graphics="vulkan", env=[], keep_display=False)
+        assert "DISPLAY" not in run.run_environment(ns)
+        ns.keep_display = True
+        assert run.run_environment(ns)["DISPLAY"] == ":99"
+    finally:
+        if saved is None:
+            del os.environ["DISPLAY"]
+        else:
+            os.environ["DISPLAY"] = saved
+
+
+def line(text, prefix):
+    """The dry run's line that starts with PREFIX, without it."""
+    found = [x[len(prefix):] for x in text.splitlines() if x.startswith(prefix)]
+    assert len(found) == 1, (prefix, text)
+    return found[0]
+
+
+FAKE_LINK = r'''
+# a stand-in for port/link.py in port/play/test.py: writes what a run writes
+import os, sys, time, struct, json
+args = sys.argv[1:]
+def opt(name):
+    return args[args.index(name) + 1] if name in args else None
+here = os.path.dirname(os.path.abspath(__file__))
+out = os.path.join(here, "port-out", opt("--tag"))
+rdir = os.path.join(out, "run")
+os.makedirs(out, exist_ok=True)
+kept = os.environ.get("HALO2_PORT_DRIVE_N")
+with open(os.path.join(here, "seen.json"), "w") as f:
+    json.dump({"args": args, "drive": os.environ.get("HALO2_PORT_DRIVE_D"),
+               "graphics": os.environ.get("HALO2_PORT_GRAPHICS"),
+               "cache": [os.environ.get("HALO2_PORT_DRIVE_Z"), kept],
+               "cached": sorted(os.listdir(kept)) if kept and os.path.isdir(kept) else None}, f)
+if kept:
+    with open(os.path.join(kept, "cache000.map"), "w") as f:   # a copy the game would make
+        f.write("x")
+time.sleep(0.6)                       # the link
+os.makedirs(rdir, exist_ok=True)
+root = opt("--port-root")
+for d in ("z", "n"):
+    os.makedirs(os.path.join(root, d), exist_ok=True)
+def write_bmp(path, n):
+    body = b"".join(bytes((y * 40, x * 30, n * 20 % 256, 255)) if x < n % 8 else bytes(4)
+                    for y in range(5, -1, -1) for x in range(8))
+    head = b"BM" + struct.pack("<IHHI", 54 + len(body), 0, 0, 54) + struct.pack(
+        "<IiiHHIIiiII", 40, 8, 6, 1, 32, 0, len(body), 2835, 2835, 0, 0)
+    with open(path + ".tmp", "wb") as f:
+        f.write(head + body)
+    os.replace(path + ".tmp", path)
+frame = os.path.join(rdir, "frame.bmp")
+for n in range(1, 13):                # a frame every 0.3 s, its number in the note
+    write_bmp(frame, n)
+    with open(frame + ".txt.tmp", "w") as f:
+        f.write("backend\tvulkan\nframe\t%d\nsize\t8 x 6\n" % n)
+    os.replace(frame + ".txt.tmp", frame + ".txt")
+    time.sleep(0.3)
+for d in ("z", "n"):
+    os.rmdir(os.path.join(root, d))
+with open(os.path.join(out, "run.txt"), "w") as f:
+    f.write("image-run.elf linked; the run stopped at signal 11 in function_31c100+0x2d "
+            "(src/unknown_31c100.cpp): a write at address 0x10; files the run opened: "
+            "d: 3 files (secret_name.map)\n")
+    f.write("pad\truntime\t8.00 s (line 6): start-button down (at 8.4 s of the run)\t\t\n")
+    f.write("pad\truntime\t11.00 s (line 6): start-button up (at 11.5 s of the run)\t\t\n")
+    f.write("pad\truntime\t12.00 s (line 7, read 61): dpad-down tap (at 12.5 s of the run)\t\t\n")
+    f.write("pad\truntime\t13.00 s (line 9, tick 525 of level 3): pad 2: a-button tap (at 13.5 s of the run)\t\t\n")
+    f.write("pad\truntime\t14.00 s (line 8, level 3, its tick 0): mark (at 14.5 s of the run)\t\t\n")
+    f.write("signal\t11\tfunction_31c100+0x2d (src/unknown_31c100.cpp)\ta write at address 0x10\t\n")
+    f.write("stack\t\tfunction_3193c0+0x88 (src/lane_a_motion_leaves.cpp)\t\t\n")
+    f.write("frame\t1\tfunction_3193c0+0x88 (src/lane_a_motion_leaves.cpp)\t\t\n")
+    f.write("frame\t2\tsimulation_316a20::function_316a20+0x1f1 (src/unknown_316a20.cpp)\t\t\n")
+with open(os.path.join(out, "script-bodies.txt"), "w") as f:
+    f.write("script 0 type 0 return 4\n")
+with open(os.path.join(out, "progress.tsv"), "w") as f:
+    f.write("seconds\tframes presented\tclears\timmediate primitives\tdraw calls\tmixer frame\n")
+    f.write("0.00\t0\t0\t0\t0\t0\n1.10\t5\t5\t0\t7\t3\n2.50\t12\t12\t0\t40\t9\n3.90\t12\t12\t0\t40\t9\n")
+with open(os.path.join(out, "files.tsv"), "w") as f:
+    f.write("drive\tpath in the drive's folder\topens\tfailed opens\topens for writing\tfirst failure\t"
+            "bytes now\tkind\n")
+    f.write("d\tmaps/secret_name.map\t2\t0\t0\t\t1000\tfile\n")
+    f.write("d\tmaps/other_secret.map\t1\t0\t0\t\t2000\tfile\n")
+    f.write("d\tmaps/missing.bin\t1\t1\t0\tENOENT\t\tfile\n")
+    f.write("u\tprofiles\t1\t0\t1\t\t\tfolder\n")
+    f.write("z\tcache000.map\t1\t0\t1\t\t\tfile\n")
+'''
+
+
+@check
+def harness_whole_run():
+    """run.py against a stand-in link: frames kept by number, by second and
+    every second; the report's stop, chain, gamepad, files and map
+    letters; the scratch root deleted; d: passed on."""
+    work = os.path.join(scratch(), "whole")
+    os.makedirs(work)
+    fake = os.path.join(work, "link.py")
+    with open(fake, "w") as f:
+        f.write(FAKE_LINK)
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "maps"))
+    script = os.path.join(work, "pad.txt")
+    with open(script, "w") as f:
+        f.write("# port/play/scripts/pad.txt: test\n\n\n\n\n8 press start-button 3  # title screen\n")
+    code, text = capture(["--name", "w", "--tag", "t", "--script", script, "--seconds", "5",
+                          "--frames", "3,7", "--at", "2.5", "--png", "--data", data, "--link", fake,
+                          "--out", os.path.join(work, "play"), "--port-out", os.path.join(work, "port-out")])
+    assert code == 0
+    seen = json.load(open(os.path.join(work, "seen.json")))
+    assert seen["drive"] == data and seen["graphics"] == "vulkan"
+    run_dir = os.path.join(work, "play", "w")
+    assert not os.path.exists(os.path.join(run_dir, "root")), "the scratch root was left"
+    rep = json.load(open(os.path.join(run_dir, "report.json")))
+    kept = [f["number"] for f in rep["frames"]]
+    assert kept and kept[0] >= 3 and any(n >= 7 for n in kept), kept
+    assert len(kept) <= 4, kept
+    for f in rep["frames"]:
+        assert f["size"] == "8 x 6" and f["pixels"] == 48
+        assert os.path.exists(os.path.join(ROOT, f["file"]))
+        png = os.path.join(ROOT, f["file"])[:-4] + ".png"
+        with open(png, "rb") as p:
+            head = p.read(24)
+        assert head[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", head[16:24]) == (8, 6)
+    s = rep["summary"]
+    assert s["reached"]["frames"] == 12 and s["reached"]["frames_last_changed"] == 2.5
+    assert s["reached"]["draw calls"] == 40
+    stop = s["stop"]
+    assert stop["signal"] == 11 and stop["what"] == "a write at address 0x10"
+    assert stop["at"]["function"] == "function_31c100" and stop["at"]["offset"] == "0x2d"
+    assert stop["at"]["source"] == "src/unknown_31c100.cpp"
+    assert [c["function"] for c in stop["chain"]] == ["function_3193c0", "simulation_316a20::function_316a20"]
+    assert s["gamepad"][0]["note"] == "title screen" and s["gamepad"][0]["run second"] == 8.4
+    # a step timed in the game's reads (lane 12's round 280 log form) keeps its read
+    assert "read" not in s["gamepad"][0]
+    assert s["gamepad"][2]["line"] == 7 and s["gamepad"][2]["read"] == 61 and s["gamepad"][2]["run second"] == 12.5
+    # lane 12's round 283 log forms: a step on the game's ticks or levels gives
+    # its tick and level, a step of another pad names it (round 397)
+    g = s["gamepad"][3]
+    assert (g["line"], g["tick"], g["level"], g["pad"], g["what"], g["run second"]) == (
+        9, 525, 3, 2, "a-button tap", 13.5), g
+    g = s["gamepad"][4]
+    assert (g["line"], g["tick"], g["level"], g["what"]) == (8, 0, 3, "mark") and "pad" not in g, g
+    # lane 7's round 329: the script bodies the link wrote are kept with the run
+    assert os.path.exists(os.path.join(run_dir, "script-bodies.txt")), "script-bodies.txt not kept"
+    paths = [run.game_path(f) for f in s["files"]]
+    assert paths[0] == "d:\\maps\\[map A]" and paths[1] == "d:\\maps\\[map B]", paths
+    assert run.file_result(s["files"][2]).startswith("opened 0, failed 1 (ENOENT)")
+    assert paths[4] == "z:\\cache000.map", "the game's own cache partition keeps its name"
+    report = open(os.path.join(run_dir, "report.txt")).read()
+    for secret in ("secret_name", "other_secret"):
+        assert secret not in report and secret not in json.dumps(rep), "a map file named in the report"
+    assert "function_31c100+0x2d (src/unknown_31c100.cpp)" in report
+    assert "pad 2: a-button tap" in report and "tick 525 of level 3" in report
+    # the letters stay with their maps from run to run
+    letters = run.MapLetters(os.path.join(work, "play", "map-letters.tsv"))
+    assert letters.letter("maps/other_secret.map") == "map B" and letters.letter("x/new.map") == "map C"
+    # the report again from the kept files
+    code, text = capture(["--name", "w", "--tag", "t", "--report-only", "--out", os.path.join(work, "play"),
+                          "--port-out", os.path.join(work, "port-out"), "--link", fake])
+    assert code == 0 and "function_31c100" in text
+    # the clean-up: frames and roots go, reports stay
+    assert run.clean(os.path.join(work, "play")) >= 1
+    assert not os.path.exists(os.path.join(run_dir, "frames"))
+    assert os.path.exists(os.path.join(run_dir, "report.txt"))
+
+
+@check
+def ended_row():
+    """Round 396 (lane 7's round 326): run.txt's `ended` row (its kind in
+    field 1, its words in field 2) gives the stop when no signal or missing
+    function row does, in place of the summary line's words; the summary
+    line's words stay the fallback for a run.txt without the row, and a
+    signal row's stop keeps the ended row beside it. The report shows it."""
+    work = os.path.join(scratch(), "ended")
+    letters = run.MapLetters(os.path.join(work, "letters.tsv"))
+
+    def stop_of(name, rows, note):
+        tag_dir = os.path.join(work, name)
+        os.makedirs(tag_dir)
+        with open(os.path.join(tag_dir, "run.txt"), "w") as f:
+            f.write(note + "\n" + "".join("\t".join(r) + "\n" for r in rows))
+        return run.summarise(tag_dir, letters)["stop"]
+    note = "image-run.elf linked; the run ended by itself with status 3 after 9 s; 2 threads"
+    s = stop_of("a", [("ended", "exit", "the program ended through exit with status 3 after 9 s")], note)
+    assert s["text"] == "the program ended through exit with status 3 after 9 s", s
+    assert s["ended"] == {"kind": "exit", "words": "the program ended through exit with status 3 after 9 s"}
+    s = stop_of("b", [], note)
+    assert s["text"] == "the run ended by itself with status 3 after 9 s" and "ended" not in s, s
+    s = stop_of("c", [("signal", "11", "function_31c100+0x2d (src/unknown_31c100.cpp)", "a fault"),
+                      ("ended", "signal", "signal 11 in the game's code")], note)
+    assert s["signal"] == 11 and s["at"]["function"] == "function_31c100", s
+    assert s["ended"]["kind"] == "signal", s
+    s = stop_of("d", [("ended", "time limit")], note)
+    assert s["text"] == "time limit" and s["ended"]["words"] == "", s
+    text = run.report_text({"name": "e", "script": None, "seconds": 9, "graphics": "software",
+                            "port_opt": "3", "data": False, "stand_ins": [], "defines": [], "trace": False},
+                           {"stop": stop_of("e", [("ended", "exit", "the words")], note)}, [])
+    assert "stopped: the words" in text and "ended (run.txt's ended row): exit: the words" in text, text
+
+
+HANGING_LINK = r'''
+# a stand-in for port/link.py in port/play/test.py: a run that never ends,
+# with a child of its own (as link.py runs the game's image)
+import os, subprocess, sys, time
+args = sys.argv[1:]
+root = args[args.index("--port-root") + 1]
+os.makedirs(os.path.join(root, "z"), exist_ok=True)
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"])
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "child.pid"), "w") as f:
+    f.write(str(child.pid))
+time.sleep(300)
+'''
+
+
+@check
+def kept_cache():
+    """Round 392: --cache NAME points the game's cache drives z: and n: at
+    build/play/cache/NAME (HALO2_PORT_DRIVE_Z and _N) and keeps them from
+    run to run (a second run finds what the first left there), takes a
+    lock no second live run can take (one a gone process left is taken
+    over), gives it back after the run, makes nothing in a dry run, refuses
+    a bad name, and --clean deletes the kept drives."""
+    work = os.path.join(scratch(), "cache")
+    os.makedirs(work)
+    fake = os.path.join(work, "link.py")
+    with open(fake, "w") as f:
+        f.write(FAKE_LINK)
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "maps"))
+    play = os.path.join(work, "play")
+    folder = os.path.join(play, "cache", "host")
+    common = ["--tag", "t", "--seconds", "3", "--data", data, "--link", fake, "--out", play,
+              "--port-out", os.path.join(work, "port-out"), "--cache", "host"]
+    code, text = capture(["--name", "dry", "--dry-run"] + common)
+    assert code == 0 and not os.path.exists(os.path.join(play, "cache")), "a dry run made the cache"
+    env = line(text, "run environment: ")
+    assert "HALO2_PORT_DRIVE_Z=%s" % os.path.join(folder, "z") in env, env
+    assert "HALO2_PORT_DRIVE_N=%s" % os.path.join(folder, "n") in env, env
+    assert json.loads(line(text, "settings: "))["cache"] == "host"
+    for bad in ("a/b", "..", "x y", ""):
+        try:
+            run.main(["--name", "bad", "--dry-run", "--out", play, "--cache", bad])
+            raise AssertionError("--cache %r was taken" % bad)
+        except SystemExit:
+            pass
+    for n, cached in ((1, []), (2, ["cache000.map"])):
+        code, text = capture(["--name", "c%d" % n] + common)
+        assert code == 0
+        seen = json.load(open(os.path.join(work, "seen.json")))
+        assert seen["cache"] == [os.path.join(folder, "z"), os.path.join(folder, "n")], seen
+        assert seen["cached"] == cached, (n, seen["cached"])
+        assert "the cache drives z: and n: kept in build/play/cache/host" in text
+        assert not os.path.exists(folder + ".lock"), "the lock was not given back"
+    # the lock: a live holder refuses, a gone one is taken over
+    lock = run.cache_lock(folder)
+    with open(os.path.join(lock, "pid"), "w") as f:
+        f.write("%d\n" % os.getppid())
+    try:
+        run.cache_lock(folder)
+        raise AssertionError("a cache held by a live process was taken")
+    except SystemExit as e:
+        assert "in use by process %d" % os.getppid() in str(e), e
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    with open(os.path.join(lock, "pid"), "w") as f:
+        f.write("%d\n" % gone.pid)
+    assert run.cache_lock(folder) == lock
+    run.cache_unlock(lock)
+    assert not os.path.exists(lock)
+    assert run.clean(play) >= 1 and not os.path.exists(os.path.join(play, "cache")), "--clean left the cache"
+    assert os.path.exists(os.path.join(play, "c2", "report.txt")), "--clean took a report"
+
+
+# added to FAKE_LINK for player_executable: what the run was given, and a
+# run.log and standard output that name the executable and hold raw fault
+# words, as link.py's do at a fault
+XBE_LINK_TAIL = r'''
+xbe = os.environ.get("HALO2_PORT_XBE")
+with open(os.path.join(here, "xbe.json"), "w") as f:
+    json.dump({"xbe": xbe}, f)
+with open(os.path.join(out, "run.log"), "w") as f:
+    f.write("image-run.elf, 3.9 s, exit 99\n# standard error\n")
+    f.write("port example: could not read %s\n" % xbe)
+    f.write("port link: signal 0x0000000b at 0x08714cb3, address 0x00000000\n")
+    f.write("port link: registers eax 0x51515151 ecx 0x52525252\n")
+    for w in range(5):
+        f.write("port link: stack 0x%08x\n" % (0x41414141 + w))
+    f.write("port link: frames by the frame pointers follow\n")
+print("stand-in link: the run had %s" % xbe)
+'''
+
+
+@check
+def player_executable():
+    """Round 393: --xbe FILE hands the player's own executable to the run
+    (HALO2_PORT_XBE, port/library's loader of the physics library's
+    start-up values) and never names it: not in the dry run's lines, the
+    settings, the report or the logs kept (link.py's own and the copies),
+    where link.py's raw register and stack words at a fault are taken out
+    too; --env cannot name it, a missing file is refused, and a run
+    without --xbe gets no HALO2_PORT_XBE, even one from the environment."""
+    work = os.path.join(scratch(), "xbe")
+    os.makedirs(work)
+    fake = os.path.join(work, "link.py")
+    with open(fake, "w") as f:
+        f.write(FAKE_LINK + XBE_LINK_TAIL)
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "maps"))
+    exe = os.path.join(work, "secret-folder", "player-executable.bin")
+    os.makedirs(os.path.dirname(exe))
+    with open(exe, "wb") as f:
+        f.write(b"\0" * 16)       # a made-up file: the harness only passes its path on
+    play = os.path.join(work, "play")
+    port_out = os.path.join(work, "port-out")
+    common = ["--tag", "t", "--seconds", "3", "--data", data, "--link", fake, "--out", play,
+              "--port-out", port_out]
+    code, text = capture(["--name", "dry", "--dry-run", "--xbe", exe] + common)
+    assert code == 0
+    assert "secret-folder" not in text, "the dry run named the executable"
+    assert "%s=%s" % (run.XBE_SETTING, run.XBE_SHOWN) in line(text, "run environment: ")
+    assert json.loads(line(text, "settings: "))["xbe"] is True
+    for bad in (["--env", "%s=%s" % (run.XBE_SETTING, exe)], ["--xbe", exe + ".gone"]):
+        try:
+            run.main(["--name", "bad", "--out", play, "--link", fake, "--port-out", port_out] + bad)
+            raise AssertionError("%s was taken" % bad)
+        except SystemExit:
+            pass
+    code, text = capture(["--name", "x", "--xbe", exe] + common)
+    assert code == 0
+    assert json.load(open(os.path.join(work, "xbe.json")))["xbe"] == exe, "the run did not get the executable"
+    assert "secret-folder" not in text
+    run_dir = os.path.join(play, "x")
+    kept = [os.path.join(run_dir, n) for n in os.listdir(run_dir) if os.path.isfile(os.path.join(run_dir, n))]
+    kept += [os.path.join(port_out, "t", n) for n in ("run.log", "run.txt")]
+    for p in kept:
+        body = open(p, errors="replace").read()
+        assert "secret-folder" not in body, "%s names the executable" % os.path.basename(p)
+        assert "0x41414141" not in body and "0x51515151" not in body, "%s keeps raw words" % os.path.basename(p)
+    log = open(os.path.join(run_dir, "run.log")).read()
+    assert "port play: 6 lines of raw register and stack words taken out" in log, log
+    assert "could not read %s" % run.XBE_SHOWN in log and "frames by the frame pointers follow" in log
+    assert "the player's executable named" in open(os.path.join(run_dir, "report.txt")).read()
+    assert "player-executable" not in open(os.path.join(run_dir, "settings.json")).read()
+    # without --xbe: nothing named, the raw words stay, a stray setting is not passed on
+    os.environ[run.XBE_SETTING] = exe
+    try:
+        code, text = capture(["--name", "y", "--xbe", ""] + common)
+    finally:
+        del os.environ[run.XBE_SETTING]
+    assert code == 0 and json.load(open(os.path.join(work, "xbe.json")))["xbe"] is None
+    assert "0x41414141" in open(os.path.join(play, "y", "run.log")).read()
+    assert "the player's executable" not in open(os.path.join(play, "y", "report.txt")).read()
+    assert run.hide_executable(os.path.join(play, "y", "run.log"), None) == 0
+    ns = argparse.Namespace(data=None, graphics="vulkan", env=[], keep_display=False, xbe=None)
+    os.environ[run.XBE_SETTING] = exe
+    try:
+        assert run.XBE_SETTING not in run.run_environment(ns)
+    finally:
+        del os.environ[run.XBE_SETTING]
+
+
+BIND_LINK_TAIL = r'''
+with open(os.path.join(out, "run.log"), "w") as f:
+    f.write("image-run.elf, 3.0 s, exit 0\n# standard error\n")
+    f.write("port online: ERROR: cannot bind the game's port 6000 (in use)\n")
+'''
+
+
+@check
+def bind_failure_line():
+    """Round 394 (lane 14's round 249): a run whose standard error has
+    port/online's bind-failure line is a failed run: run.py exits 1 and the
+    report says so on its own line, also when written again; a run without
+    the line exits 0, and a bind-failure line an earlier run on the tag
+    left (run-stderr.txt older than the run) does not count."""
+    work = os.path.join(scratch(), "bind")
+    os.makedirs(work)
+    fake, plain = os.path.join(work, "link.py"), os.path.join(work, "plain.py")
+    with open(fake, "w") as f:
+        f.write(FAKE_LINK + BIND_LINK_TAIL)
+    with open(plain, "w") as f:
+        f.write(FAKE_LINK)
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "maps"))
+    play, port_out = os.path.join(work, "play"), os.path.join(work, "port-out")
+    common = ["--tag", "t", "--seconds", "3", "--data", data, "--out", play, "--port-out", port_out]
+    code, text = capture(["--name", "b", "--link", fake] + common)
+    assert code == 1, code
+    assert "run.py: the run failed: the game's port could not be bound" in text
+    report = open(os.path.join(play, "b", "report.txt")).read()
+    assert "failed: the game's port could not be bound: port online: ERROR: cannot bind" in report
+    assert json.load(open(os.path.join(play, "b", "report.json")))["summary"]["failed"].startswith(run.BIND_FAILURE)
+    code, text = capture(["--name", "b", "--report-only", "--link", fake] + common)
+    assert code == 1 and "failed: the game's port could not be bound" in text
+    stale = os.path.join(port_out, "t", "run-stderr.txt")
+    with open(stale, "w") as f:
+        f.write(run.BIND_FAILURE + " 6000\n")
+    os.utime(stale, (time.time() - 600, time.time() - 600))
+    code, text = capture(["--name", "c", "--link", plain] + common)
+    assert code == 0 and "failed:" not in text, text[-400:]
+    assert "failed" not in json.load(open(os.path.join(play, "c", "report.json")))["summary"]
+
+
+@check
+def harness_stopped():
+    """run.py stopped from outside (SIGTERM) stops link.py and the run it
+    started, and deletes the scratch root with the drive folders in it."""
+    import signal
+    import time
+    work = os.path.join(scratch(), "stopped")
+    os.makedirs(work)
+    fake = os.path.join(work, "link.py")
+    with open(fake, "w") as f:
+        f.write(HANGING_LINK)
+    out = os.path.join(work, "play")
+    proc = subprocess.Popen([sys.executable, os.path.join(HERE, "run.py"), "--name", "s", "--tag", "s",
+                             "--no-data", "--seconds", "300", "--link", fake, "--out", out,
+                             "--port-out", os.path.join(work, "port-out")], stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+    pid_file = os.path.join(work, "child.pid")
+    for _ in range(200):
+        if os.path.exists(pid_file) and os.path.getsize(pid_file):
+            break
+        time.sleep(0.05)
+    child = int(open(pid_file).read())
+    assert os.path.isdir(os.path.join(out, "s", "root", "z"))
+    proc.send_signal(signal.SIGTERM)
+    proc.wait(60)
+    for _ in range(100):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        os.kill(child, signal.SIGKILL)
+        raise AssertionError("the run's child outlived the stopped harness")
+    assert not os.path.exists(os.path.join(out, "s", "root")), "the scratch root was left"
+
+
+@check
+def run_locks():
+    """Round 394 (lane 6's round 330): while a run goes, a second run with
+    its --name or its --tag is refused before anything is built or
+    written (two runs of one tag share link.py's folder, two of one name
+    the run's folder and scratch root); --clean leaves the live run's
+    scratch root; the locks are given back when the run is stopped; a
+    lock a gone process left is taken over; a dry run takes none."""
+    import signal
+    import time
+    work = os.path.join(scratch(), "locks")
+    os.makedirs(work)
+    fake = os.path.join(work, "link.py")
+    with open(fake, "w") as f:
+        f.write(HANGING_LINK)
+    out = os.path.join(work, "play")
+    port_out = os.path.join(work, "port-out")
+    common = ["--no-data", "--seconds", "300", "--link", fake, "--out", out, "--port-out", port_out]
+    code, _ = capture(["--name", "dry", "--tag", "tg", "--dry-run"] + common)
+    assert code == 0 and not os.path.exists(os.path.join(out, run.LOCKS)), "a dry run took a lock"
+    proc = subprocess.Popen([sys.executable, os.path.join(HERE, "run.py"), "--name", "first", "--tag", "tg"] +
+                            common, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    pid_file = os.path.join(work, "child.pid")
+    try:
+        for _ in range(200):
+            if os.path.exists(pid_file) and os.path.getsize(pid_file):
+                break
+            time.sleep(0.05)
+        child = int(open(pid_file).read())
+        name_lock, tag_lock = run.run_lock_paths(out, "first", "tg")
+        assert run.lock_holder(name_lock) == proc.pid and run.lock_holder(tag_lock) == proc.pid
+        for argv, words in ((["--name", "first", "--tag", "other"], "--name first is in use by process %d"),
+                            (["--name", "second", "--tag", "tg"], "--tag tg is in use by process %d")):
+            try:
+                run.main(argv + common)
+                raise AssertionError("a second run was taken: %s" % argv)
+            except SystemExit as e:
+                assert words % proc.pid in str(e), e
+        assert not os.path.exists(os.path.join(out, "second")), "the refused run wrote its folder"
+        assert not os.path.exists(run.run_lock_paths(out, "second", "tg")[0]), "the refused run kept its name lock"
+        assert os.path.getsize(pid_file) and int(open(pid_file).read()) == child, "the refused run started link.py"
+        run.clean(out)
+        assert os.path.isdir(os.path.join(out, "first", "root")), "--clean took a live run's scratch root"
+    finally:
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(60)
+    for _ in range(100):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    assert not os.path.exists(name_lock) and not os.path.exists(tag_lock), "the locks were not given back"
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    os.makedirs(tag_lock)
+    with open(os.path.join(tag_lock, "pid"), "w") as f:
+        f.write("%d\n" % gone.pid)
+    held = run.run_locks(out, "third", "tg")
+    assert held == list(run.run_lock_paths(out, "third", "tg")), held
+    for lock in held:
+        run.cache_unlock(lock)
+    assert not os.listdir(os.path.join(out, run.LOCKS)), os.listdir(os.path.join(out, run.LOCKS))
+
+
+@check
+def time_per_frame():
+    """The time per frame from link.py's samples: the window's frames from
+    progress.tsv, each group's share of the main thread's samples and its
+    milliseconds per frame, the game's call into the port, stale return
+    addresses ('?') left out, and the frame loop named once."""
+    key = "calls (innermost first; ? a return address that may be stale)"
+    loop = " <- function_2234e0+0x2a3 (src/a.cpp) <- function_12b450+0x31d (src/b.cpp) <- main+0x28 (port/link/start.cpp)"
+    flush = ("port_vk_flush+0x13 (port/graphics/graphics_vulkan.c) <- c_text_widget::v4+0x1a8 (src/c.cpp)" + loop)
+    draw = ("_D3DDevice_DrawIndexedVertices@12+0x2d (port/graphics/graphics_draw.c) <- "
+            "function_4daa0+0x2cd (src/d.cpp) <- old_function+0x10 (src/e.cpp)? <- function_2b790+0x1 (src/d.cpp)"
+            + loop)
+    game = "function_2b790+0x40 (src/d.cpp)" + loop
+    samples = []
+    for i in range(40):
+        t = 10 + i * 0.5
+        chain, at, doing = ((flush, "0xecdce1ec (outside the image's code)", "waiting (a futex)") if i % 4 < 2 else
+                            (draw, "port_stream_draw+0x4 (port/graphics/graphics_draw.c)", "running (stopped)")
+                            if i % 4 == 2 else (game, "function_9+0x1 (src/d.cpp)", "running (stopped)"))
+        samples.append({"seconds": "%.2f" % t, "thread": "100 (main)", "doing": doing, "at": at, key: chain})
+        samples.append({"seconds": "%.2f" % t, "thread": "101", "doing": "waiting (a futex)", "at": "", key: ""})
+    progress = [{"seconds": "0.00", "frames presented": "0"}, {"seconds": "10.00", "frames presented": "100"},
+                {"seconds": "29.50", "frames presented": "139"}, {"seconds": "40.00", "frames presented": "150"}]
+    ft = run.frame_time(samples, progress, 10.0, 29.5)
+    assert ft["frames"] == 39 and ft["samples"] == 40 and abs(ft["ms per frame"] - 500.0) < 0.1, ft
+    assert ft["in every sample"] == ["function_12b450", "function_2234e0"], ft["in every sample"]
+    calls = dict((t["name"], (t["share"], t["ms per frame"])) for t in ft["game call into the port"])
+    assert calls["c_text_widget::v4+0x1a8 -> port_vk_flush"] == (50.0, 250.0), calls
+    assert calls["function_4daa0+0x2cd -> _D3DDevice_DrawIndexedVertices@12"] == (25.0, 125.0), calls
+    assert calls["function_9+0x1 itself (game code)"] == (25.0, 125.0), calls
+    under = dict((t["name"], t["share"]) for t in ft["under game function"])
+    assert under["function_2b790"] == 50.0 and "old_function" not in under, under
+    doing = dict((t["name"], t["share"]) for t in ft["doing"])
+    assert doing == {"waiting": 50.0, "running": 50.0}, doing
+    text = "\n".join(run.frame_time_text(ft))
+    assert "39 frames in 19.5 s" in text and "250.0 ms  c_text_widget::v4+0x1a8 -> port_vk_flush" in text, text
+    assert run.frame_time(samples, progress, 50.0) is None, "a window with no sample gives nothing"
+    # the device's work per frame from two kept frames' notes
+    work = tempfile.mkdtemp(prefix="notes-", dir=scratch())
+    try:
+        notes = []
+        for second, frame, draws, copies in ((5.0, 90, 100, 3), (12.0, 100, 600, 3), (20.0, 104, 2600, 7),
+                                             (30.0, 110, 9000, 9)):
+            path = os.path.join(work, "frame-%06d.bmp.txt" % frame)
+            with open(path, "w") as f:
+                f.write("backend\tvulkan: a device\nframe\t%d\nsize\t640 x 480\ndraws\t%d\ncopies\t%d\n"
+                        "still\t5\nmixed\t1, 2\n" % (frame, draws, copies))
+            notes.append((second, path))
+        w = run.work_per_frame(notes, 10.0, 25.0)
+        assert (w["from frame"], w["to frame"], w["frames"]) == (100, 104, 4), w
+        assert w["counters"] == [{"name": "draws", "per frame": 500.0}, {"name": "copies", "per frame": 1.0}], w
+        assert run.work_per_frame(notes, 25.0, 40.0) is None, "one note gives no difference"
+    finally:
+        shutil.rmtree(work)
+
+
+@check
+def held_frames_and_pace():
+    """Round 392: each press's frames while held, from progress.tsv's count
+    of frames presented (several frames between two rows at that row's
+    second), with the pace around it; a button's down is paired with its
+    own up, a stick push with that stick's centring, a step with no up or
+    no run second is left out, and the report prints the section."""
+    progress = [{"seconds": "%.2f" % t, "frames presented": str(n)} for t, n in (
+        (0.0, 0), (98.0, 1), (100.5, 2), (101.5, 3), (103.5, 4), (104.5, 5), (106.0, 7), (108.0, 8),
+        (110.0, 8), (112.0, 9))]
+    assert run.frame_instants(progress) == [98.0, 100.5, 101.5, 103.5, 104.5, 106.0, 106.0, 108.0, 112.0]
+    pad = [{"line": 3, "what": "dpad-up down", "run second": 100.0, "note": "main menu: up one"},
+           {"line": 4, "what": "left stick 0.00 -1.00", "run second": 101.0, "note": "the list: down"},
+           {"line": 3, "what": "dpad-up up", "run second": 103.0, "note": "main menu: up one"},
+           {"line": 5, "what": "left stick 0.00 0.00", "run second": 101.2, "note": "the list: back"},
+           {"line": 6, "what": "a-button down", "run second": 105.0, "note": "A"},
+           {"line": 6, "what": "a-button up", "run second": None, "note": "A"},
+           {"line": 7, "what": "b-button down", "run second": 109.0, "note": "never let go"},
+           {"what": "the script ended"}]
+    for p in pad:
+        if "line" in p:
+            p["script second"] = (p["run second"] or 105.0) - 0.1
+    held = run.held_frames(pad, progress, around=5.0)
+    assert [(h["line"], h["press"], h["frames"]) for h in held] == [
+        (3, "dpad-up", 2), (4, "left stick 0.00 -1.00", 0)], held
+    d = held[0]
+    # instants from 95 to 108 s: 98, 100.5, 101.5, 103.5, 104.5, 106, 106, 108
+    assert (d["from"], d["to"], d["longest gap"], d["shortest two"]) == (100.0, 103.0, 2.5, 1.5), d
+    assert d["median gap"] == 1.5, d
+    text = "\n".join(run.held_text(held))
+    assert "line 3   dpad-up" in text and "2 frames; pace 1.50 / 2.50 / 1.50  main menu: up one" in text, text
+    summary = {"gamepad": pad, "held": held}
+    settings = {"name": "x", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": 3, "data": "",
+                "stand_ins": [], "defines": [], "trace": False}
+    assert "presses and the frames presented while each was held" in run.report_text(settings, summary, [])
+    assert run.held_frames(pad, []) == [
+        dict(h, **{"frames": 0, "median gap": None, "longest gap": None, "shortest two": None}) for h in held]
+
+
+@check
+def frames_counts_and_png():
+    work = tempfile.mkdtemp(prefix="frames-", dir=scratch())
+    try:
+        path = os.path.join(work, "f.bmp")
+        write_bmp(path, 4, 3, lambda x, y: (255, 0, 0) if (x, y) == (0, 0) else (0, 0, 0))
+        n = run.frame_numbers(path)
+        assert n["lit"] == 1 and n["colours"] == 2 and n["pixels"] == 12
+        width, height, rows = run.bmp_pixels(path)
+        assert (width, height) == (4, 3) and rows[0][:4] == bytes((0, 0, 255, 255)), "the top row comes first"
+        run.bmp_to_png(path, path + ".png")
+        data = open(path + ".png", "rb").read()
+        idat = data[data.index(b"IDAT") + 4:]
+        raw = zlib.decompress(idat[:struct.unpack(">I", data[data.index(b"IDAT") - 4:data.index(b"IDAT")])[0]])
+        assert raw[:4] == bytes((0, 255, 0, 0)), "the PNG's first pixel is the top left, red"
+        same = os.path.join(work, "g.bmp")
+        shutil.copyfile(path, same)
+        assert run.frame_numbers(same)["crc"] == n["crc"]
+        with open(path + ".bad", "wb") as f:
+            f.write(b"not a picture")
+        try:
+            run.bmp_pixels(path + ".bad")
+            raise AssertionError("a file that is no picture was read")
+        except ValueError:
+            pass
+    finally:
+        shutil.rmtree(work)
+
+
+@check
+def map_letters_text():
+    work = tempfile.mkdtemp(prefix="letters-", dir=scratch())
+    try:
+        letters = run.MapLetters(os.path.join(work, "k.tsv"))
+        assert letters.letter("maps/one.map") == "map A"
+        assert letters.text("read two.map and ONE.MAP") == "read [map B] and [map A]"
+        assert letters.text("copied to cache001.map") == "copied to cache001.map"
+        assert letters.path_of("cache002.map", "n") == "cache002.map"
+        assert letters.path_of("maps/two.map", "d:") == "maps/[map B]"
+        for i in range(30):
+            letters.letter("m%d.map" % i)
+        assert letters.letter("m29.map") == "map AF"
+        again = run.MapLetters(os.path.join(work, "k.tsv"))
+        assert again.letter("maps/two.map") == "map B"
+        assert [run.letter_label(n) for n in (0, 25, 26, 31, 701, 702)] == ["A", "Z", "AA", "AF", "ZZ", "AAA"]
+        assert all(run.label_index(run.letter_label(n)) == n for n in range(800))
+        assert run.label_index("a") == run.label_index("") == run.label_index("A1") == -1
+    finally:
+        shutil.rmtree(work)
+
+
+LETTERS_CHILD = r"""
+import json, os, random, sys, time
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import run
+key, go, seed = sys.argv[2], sys.argv[3], int(sys.argv[4])
+names = ["map%02d.map" % i for i in range(int(sys.argv[5]))]
+random.Random(seed).shuffle(names)
+while not os.path.exists(go):
+    time.sleep(0.001)
+letters = run.MapLetters(key)
+print(json.dumps(dict((n, letters.letter("maps/" + n)) for n in names)))
+"""
+
+
+@check
+def map_letters_side_by_side():
+    """Runs side by side share build/play's key (two copies of a system link
+    game start together and letter the same maps at once): eight processes
+    letter the same 40 names in eight orders at the same moment, and the
+    key ends with each name once, each letter once, and every process's
+    letter for a name the key's. A key from before (a name written twice
+    with two letters) keeps the first, the next letter follows the last in
+    use, and a lock left by a killed run is taken over."""
+    work = tempfile.mkdtemp(prefix="letters2-", dir=scratch())
+    try:
+        key = os.path.join(work, "k.tsv")
+        go = os.path.join(work, "go")
+        count = 40
+        procs = [subprocess.Popen([sys.executable, "-c", LETTERS_CHILD, HERE, key, go, str(seed), str(count)],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+                 for seed in range(8)]
+        open(go, "w").close()
+        views = []
+        for p in procs:
+            out, err = p.communicate(timeout=120)
+            assert p.returncode == 0, err
+            views.append(json.loads(out))
+        rows = [line.rstrip("\n").split("\t") for line in open(key)]
+        assert len(rows) == count, "%d lines in the key for %d maps" % (len(rows), count)
+        assert sorted(r[0] for r in rows) == sorted(run.letter_label(i) for i in range(count)), "a letter given twice"
+        assert len(set(r[1] for r in rows)) == count, "a map lettered twice"
+        file_key = dict((r[1], "map " + r[0]) for r in rows)
+        for view in views:
+            assert view == file_key, "a run's letters differ from the key's"
+        assert not os.path.exists(key + ".lock"), "the lock was left behind"
+
+        old = os.path.join(work, "old.tsv")
+        with open(old, "w") as f:
+            f.write("A\tone.map\nB\ttwo.map\nC\tone.map\n")
+        letters = run.MapLetters(old)
+        assert letters.letter("ONE.MAP") == "map A"
+        assert letters.letter("three.map") == "map D", "the next letter follows the last one in the file"
+
+        os.mkdir(old + ".lock")
+        past = time.time() - run.LETTERS_LOCK_STALE - 5
+        os.utime(old + ".lock", (past, past))
+        assert run.MapLetters(old).letter("four.map") == "map E"
+        assert not os.path.exists(old + ".lock")
+    finally:
+        shutil.rmtree(work)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("-k", default="", help="only the checks whose name has this")
+    args = ap.parse_args()
+    passed = failed = skipped = 0
+    try:
+        for fn in CHECKS:
+            if args.k not in fn.__name__:
+                continue
+            try:
+                fn()
+                print("pass  %s" % fn.__name__)
+                passed += 1
+            except Skip as e:
+                print("skip  %s: %s" % (fn.__name__, e))
+                skipped += 1
+            except Exception as e:  # report every check, then fail
+                print("FAIL  %s: %s: %s" % (fn.__name__, type(e).__name__, e))
+                failed += 1
+    finally:
+        if _SCRATCH:
+            shutil.rmtree(_SCRATCH[0], ignore_errors=True)
+    print("port/play test: %d passed, %d failed, %d skipped" % (passed, failed, skipped))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

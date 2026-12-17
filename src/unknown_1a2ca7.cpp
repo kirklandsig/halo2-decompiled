@@ -1,4 +1,7 @@
 #include "unknown_4cf790.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 // @flags /O1 /Ob1 /Oi /arch:SSE /Gr
 /* UNKNOWN_1A2CA7.CPP: the screen that waits for an online task (vtable
    0x4549c0: it shows the task's title and description and calls back when
@@ -22,6 +25,7 @@
 #include "globals.h"
 
 #include "online_task_screen.h"
+#include "unknown_24b5bc.h"
 
 /* the last friend request (0x6a2 bytes) */
 struct s_friend_request
@@ -123,7 +127,6 @@ s_online_player_data_globals g_global_4acf62 =
 {
 	NONE, NULL, NULL, NULL, NULL, NULL, NONE, NONE, NONE, 0, NONE, NONE, NONE
 };
-byte g_54eae8[4][0xc70];
 
 void function_18fe9e(long gamepad_index);
 void function_190728(long index);
@@ -308,7 +311,7 @@ c_online_task_screen::~c_online_task_screen()
 			long index = get_controller_index();
 
 			if (index >= 0 && index <= 3)
-				function_24bac5(g_54eae8[index]);
+				function_24bac5(player_slot_profile_get(index));
 		}
 	}
 	online_task_screen_dispose_task(this);
@@ -1079,7 +1082,9 @@ long online_friends_enumerate(DWORD controller_index);
 long online_team_members_enumerate(long controller_index, XUID const *team);
 long function_75870(void);
 bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 
 /* creates the lists of the controller's friends and team members and starts
@@ -1301,7 +1306,7 @@ void online_team_member_get_details(long task_index, XUID const *arg_9da427, XON
 
 /* the seconds between refreshes of the team members list (0x4cf76c, lane D's
    region; not decompiled yet) */
-long g_4cf76c;
+#define g_4cf76c (g_network_configuration.value172c)
 
 /* refills the team members list from the team members task (and the senders
    of the user's messages), or starts the task again */

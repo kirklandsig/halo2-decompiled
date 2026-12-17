@@ -21,7 +21,6 @@ struct s_2f970_view;
 struct short_rect { short v0, v1, v2, v3; };
 struct short_rect_pair { short_rect a, b; };
 
-extern bool g_4ba019;
 extern long g_4ba038;
 extern dword g_4ba034, g_467014, g_467018;
 extern point3f *g_468718;

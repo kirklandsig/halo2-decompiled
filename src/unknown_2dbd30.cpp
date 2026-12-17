@@ -20,11 +20,11 @@ struct target_2dbd30
     virtual void v11() = 0;
     virtual void v12() = 0;
     virtual void v13() = 0;
-    virtual long forwarded() = 0;
+    virtual void get_first_vertex(__m128 *out) const = 0;
 };
 
 // @retail 0x2dbd30
-long c_2dbfc0::vertex_count()
+void c_2dbfc0::get_first_vertex(__m128 *out) const
 {
-    return ((target_2dbd30 *)child)->forwarded();
+    ((target_2dbd30 const *)child)->get_first_vertex(out);
 }

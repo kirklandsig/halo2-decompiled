@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "render_view_storage.h"
 
 struct s_render_object_header
 {
@@ -25,7 +26,6 @@ struct s_object_word_flags_view_4bcc0
 struct s_geometry_block_info;
 #include "target_cache_storage.h"
 extern long g_4ba01c;
-extern bool g_4ba019;
 extern byte *g_485a80;
 bool object_or_parent_hidden(long object_index);
 short function_3d3e0(long object_index, bool cached);

@@ -1,4 +1,5 @@
 #include "render_source_storage.h"
+#include "render_state_cache.h"
 #include "timed_effect.h"
 // @flags /O2 /arch:SSE /Gr
 #include "material_records_storage.h"
@@ -126,7 +127,9 @@ struct s_light_shape_ab
 
 extern s_cache_record_state g_4b6280;
 extern s_record_pool *g_4e030c;
+#if !GAME_BUILD
 extern dword g_4b843c;
+#endif
 extern long g_50943c, g_509440;
 extern long g_467130, g_4858b4;
 extern void *g_467134;
@@ -135,7 +138,6 @@ extern byte g_485a75, g_485a76, g_4858bc;
 extern long g_4858b8;
 extern real g_485adc, g_485ae0;
 extern bool g_4ba022;
-byte g_4ba018;
 
 __declspec(noinline) void *function_449e0(short index, bool instance, bool load);
 bool function_45ce0(short index, byte *out, short part, short transform_index);

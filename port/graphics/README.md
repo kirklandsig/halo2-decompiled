@@ -1,0 +1,4840 @@
+<!-- port/graphics: notes for the port's graphics device: the headless
+     device (the default) and the Vulkan drawing backend behind a switch;
+     what each is, how they are built and tested, how the game's objects
+     find the device, its memory, the frame's pixels, the first geometry
+     (the vertex stage, the triangles, the pipeline), the pixel stage
+     (textures, the pixel program, the blend; in software and on the
+     backend), the draws from vertex
+     streams, the choices made where the game's code shows no value, and
+     what the game writes into the push buffer itself. -->
+
+# The port's graphics: the headless device and the Vulkan backend
+
+`port/graphics/` is native code behind every graphics call the game makes:
+91 names (85 calls and 6 data words) that the game's objects reference,
+from creating the device to presenting a frame. By default it is a
+**headless** device: it answers each call as a working device with no
+screen would, so the game's start-up and frames run. Since round 334 it
+does the clear in the target's own memory, and since round 335 the depth
+and stencil buffer's clear and the first geometry: the game's immediate
+primitives and the push words it writes itself go through the game's own
+vertex programs (run on the host's processor) and are drawn as
+triangles in the vertex colours by a software rasteriser, so the back
+buffer holds what a working device would show for them. Since round 336
+the rasteriser has a pixel stage: the textures on the four stages, the
+game's pixel programs (the register combiners), the alpha test, the
+blend and the cull mode, so the loading text is drawn in the game's
+font and the title screen in its pictures; and the draws from vertex
+streams read the game's vertex buffers, with the depth test the game's
+3D draws set.
+Each call is in its own function with what its callers rely on written
+above it, so the drawing backend can replace it call by call. Every call
+is written from what the game's own callers pass, test and read back;
+none is written from the console's library.
+
+With `HALO2_PORT_GRAPHICS=vulkan` the **Vulkan drawing backend** is on
+(below): the clears are done on images the backend keeps off screen (a
+colour image per target, a depth and stencil image), the triangles are
+drawn by a pipeline whose two shaders are SPIR-V words the port writes
+itself, and the pixels the game writes into the back buffer itself are
+copied into the image. Since round 338 it draws the pixel stage too: the
+textures as host images, the game's pixel programs as host shaders, the
+blend and the depth and stencil tests as pipeline state, the constants in
+a uniform buffer per draw; in the title's first 30 s every draw is the
+backend's. The headless device is its reference: with
+`HALO2_PORT_GRAPHICS_CHECK` both run side by side and every frame is
+compared. Without the switch nothing of Vulkan is loaded or touched. No
+window is opened: the frames go to a file when one is asked for.
+
+Since round 339 both paths read a texture's mip levels (one level of
+detail per triangle, the same number in both), run fog (the vertex
+program's fog output as the fog register's factor), and work out a
+pixel's depth from one plane per triangle in the same steps; and the
+backend reads a texture under any border colour. Since round 340 the
+level of detail is worked out at each pixel where a triangle goes into
+the depth, in the same steps in both paths, and the game's visibility
+tests count the pixels their draws pass (the backend through occlusion
+queries). Since round 341 cube maps and the textures read through the
+dot-product modes take their level at each pixel too (one piece of code
+compiled for both paths, `graphics_lod.h`), a cube map on a stage whose
+mode reads a flat texture is read as its first face, a triangle with a
+corner far outside the window is cut at guard lines for both paths (so
+the host device cuts none its own way), a pixel's depth is tested a
+1024th before the near plane's cut in both paths, the check notes what
+the software path decided on a close call where a depth is left apart,
+and the video memory is mapped through port/runtime's two calls for one
+block at two addresses, on Linux and on Windows.
+
+Since round 342 the backend's fragment shaders read textures as the
+software path does: each texel is fetched whole and the shader filters,
+addresses and gives the border colour itself, in the software path's
+steps (one sampler for every draw, which the host device reads nothing
+through); and where the host device has 64-bit floats in its shaders,
+the shader weighs each pixel's colours, texture coordinates and fog
+factor itself from the triangle's three corners, in the software
+rasteriser's steps (the edges on its 1/256 step, the shares through 1/w);
+and where the host device reads its colour attachment in the order the
+pixels are drawn (the public rasterization order attachment access
+extension), the shader blends the pixel with the target's itself, in
+the software path's steps, instead of the host device's blend unit,
+which rounds in its own. With the first two, every pixel the two paths
+left apart in the title's first 30 s was a blended one; with the third
+too, `pixel_test.cpp`'s blended frames are the same pixel for pixel.
+
+Since round 343 the backend drops its image of any memory the game hands
+on (its page-protection calls, which port/runtime passes to the device
+through `port_host_physical_protect_call`) without copying the image
+back, so a render surface the game lent from its texture cache's memory
+is no longer written over what the game puts there next (the next
+level's tag block: stop 13 of lane 7's runs); the first geometry's plain
+triangles go through the pixel stage's shaders too, so `draw_test.cpp`'s
+fifth frame is the same pixel for pixel; the shaders weigh each pixel
+in the software rasteriser's steps on any host device, with the edges
+in pairs of 32-bit integers instead of 64-bit floats; the test runs a
+fourth Vulkan way, with the host device's blend unit, as a host without
+ordered reads of its colour attachment has it; and both paths draw
+lines (each a parallelogram of two triangles) and points (each a square,
+the program's point size across, with the game's point sprite
+coordinates on stage 3).
+
+Since round 344 the device draws into the game's own depth surface
+(format 0x2e, the level's shadow map) and reads it back as a texture
+through the shadow compare, in both paths (the backend's shaders
+compare each texel as the software path does); a volume on a stage whose mode reads a cube map is
+read as its first slice on every face; and the notes list, by number,
+the texture modes and formats the pixel stage does not read yet. The
+whole game's runs now reach the second level (lane 7's two stand-ins,
+below), where the image drop of round 343 is shown in the game: no run
+with it stopped at stop 13.
+
+Since round 345 the light passes that draw the casters into the shadow
+map are drawn under the depth state the game sets for them: with the
+depth test on z and the depth clip control's lowest bit set, each
+triangle is cut at the depth range before the division, which also
+leaves out its parts at or behind the eye (the second level's maps had
+been filled by casters reaching behind the light, drawn through
+infinity), and the casters' depth moves by the game's offset and slope.
+
+Since round 346 the backend draws those casters itself, in a render pass
+of the depth buffer's image alone (no colour is written, so the colour
+target lying over the depth no longer matters), and every draw on z
+takes its depth from the same plane in both paths (the window z's plane
+through the corners, the offset in it), so the two agree word for word;
+in the whole game no draw is left to the software path. A draw with no
+depth test has its triangles with a corner of no finite place left out
+and the rest cut at the eye's plane, for both paths: the runs
+had 2.6 million such triangles in 600 s, all from the second level's
+start on, every one with a corner whose w is no number or infinite. And the device draws into a swizzled
+32-bit render target (`function_14850`'s 64 x 64 textures), in rows, by the
+software path. (The section on the casters on the backend, below.)
+
+Since round 347 the triangles of no finite place are traced to their
+source: they are the game's object shadow pass (`function_32350`), drawn
+from the second level's start on, and their corners are no number
+because the game source's light frame (`g_light_frame_storage`) has no
+starting values yet, its radius 0, which the pass multiplies its near
+and far distances by. That is the game source's to set, not the
+device's: with a scratch radius of 1.0 (never in the tree) every vertex
+of the pass was finite (14.7 million in a check run of 2,400 s) and the
+two paths agreed on every frame and depth buffer with the shadows drawn.
+The same round found why every run's view of the second level was one
+still, close view: the game source's limits for the first-person
+camera's field of view have no starting values either, so the level was
+drawn through a view under one degree across; with scratch limits the
+level's own first view is drawn (with both scratch values a check run
+compared 2,119 frames and 1,655 depth buffers, 0 differed). The notes list the
+swizzled targets drawn by their shape. (The sections on the object
+shadow pass and on the first-person view, below.)
+
+Since round 348 the backend draws and clears a swizzled 32-bit target
+itself, on an image of its own that holds the level in rows: its pixels
+are unswizzled on their way from the memory and swizzled on their way
+back, and a later draw that reads the level as its swizzled texture
+reads that image, so the pixels need not come to the memory at all
+between the draws and the read. The software path still works on a copy
+in rows for a draw the backend does not take and as the check's twin,
+and the check compares the backend's image of each swizzled target with
+the memory at every presented frame. The same round read retail's
+executable for the two sets of values round 347 found missing: retail's
+image holds the light frame's starting bytes (its radius 1.0 among
+them; no retail function writes the radius), and two of retail's
+start-up initialisers store the first-person limits (1 and 110
+degrees); the values round 347 measured with are retail's. (The
+sections on the swizzled target on the backend, the object shadow pass
+and the first-person view, below.)
+
+Since round 349 the device measures where a frame's time goes
+(`graphics_time.c`): the drawing thread's time split into the device's
+parts, the waits for the host device by the part that asked, and what
+the backend recorded, in the frame file's notes and, with
+`HALO2_PORT_GRAPHICS_TIMES`, a row per presented frame. On the second
+level, run with the software Vulkan device on a loaded host, four fifths
+of a frame was the wait for the host device, and the counts showed a
+render pass begun and ended for every draw, each loading and storing
+the whole target on that device. A draw's pass now stays open for the
+next draw into the same target: side by side, the second level went
+from 0.41 to 1.49 frames a second and the title menus from 2.58 to
+6.10; the backend's rings are larger (fewer flushes a frame) and the
+hash works four lanes at once (the section on where a frame's time
+goes, below). The same round made Swap flip the back and front
+buffers' memory, as the game's code shows the console does (the
+choices, below).
+
+Since round 350 the device hands each presented frame to the port's
+window (`port/window`, lane 8's), which is off unless `HALO2_PORT_WINDOW`
+is 1: without the switch the call does nothing more than ask, and no
+window library is loaded. And on the Vulkan backend the present gives
+the frame's commands to the host device without waiting for them: the
+next frame is recorded into a second command buffer while the host
+device works on the first, and only what needs the device finished (a
+copy back to the memory, a read of the image for the frame file, a ring
+full, a visibility result) waits; with the window on, the present's own
+commands copy the frame into host memory for it, and the window gets
+every frame in order, a frame behind while presents go without a wait,
+never waiting for the frame just given (the section on the window and
+the present without a wait, below).
+
+Since round 351 the backend keeps an image for each shape of target over
+a block of memory the game draws on in several shapes, and what one
+target drew goes on to the next on the host device, through a buffer
+that stands for the console's memory; and a target read as a texture by
+a draw into it is copied on the host device. On the second level the
+waits for the host device went from five a frame to one, and side by
+side it runs 12 to 28% faster. Behind a switch the backend's rings have
+a part for each command buffer, so a part used up in the middle of a
+frame hands the commands on without waiting for the host device (no
+gain measured on the round's software host device, so off by default).
+The frame file is written by a
+thread of its own, from pixels the present's own commands copied, so a
+frame no longer waits for the file. And `graphics_time.c` keeps its
+measured thread without a thread-local variable, which the port's
+Windows build could not provide (the section on targets that share
+memory, the rings in parts and the frame file, below).
+
+Since round 352 the vertex stage decodes each instruction once and
+fetches only the operands it reads, and a draw through indices runs
+each index's vertex once; the depth buffer read as a colour texture is
+turned into the console's words on the host device, with no wait; and
+a texture's bytes are compared at each draw with a copy kept from its
+last filling, in place of their hash (the section on round 352,
+below).
+
+Since round 353 a clear of some channels (the game clears the back
+buffer's alpha alone) is drawn on the host device through the drawing
+pipeline of those channels, and a shadow map read through the shadow
+compare has its raw depths made from the depth image on the host
+device, kept while the image is unchanged, and a depth image another
+target comes over has its words carried on the host device: none of
+them brings an image to the memory with a wait any more. The notes list the copies back left by
+kind. The title menus' frames were checked one by one (each holds the
+scene since round 349's flip), and the frame file can be written at
+every frame (the section on round 353, below).
+
+Since round 354 the corners' buffer holds a pixel stage triangle in 160
+floats, not 288: its three corners of 32 floats each, then a record of
+the triangle's own numbers, written once (before, every corner carried
+them). The vertex shader takes no vertex inputs: it reads its corner and
+its triangle's record from the buffer by the vertex's own number. The
+fragment shaders take one over the triangle's area and one over each
+corner's w as the software path works them out, once a triangle, where
+they worked them out again at every pixel. The device waits for the
+software path's queued draws (`port_raster_finish`, lane 2's) before
+anything reads or writes memory such a draw may still write, and
+`graphics.h` declares the rest of the plan's calls. The vertex programs' steps
+that take a whole number (the indexed constant's address, exp and log)
+use `port_floorf` (`graphics.h`), the software path's floor without the
+C library's call, with floorf's own results (the section on round 354,
+below).
+
+Since round 355 a shader that works out its own depth tests it early,
+before its weighing and its texture reads: it reads the depth buffer's
+stored word at its pixel (an input attachment read in the order the
+pixels are drawn) and leaves out a pixel that is sure to fail the
+draw's depth test, which the host device's own test after it fails as
+well, so no pixel changes. The pixel shaders also have lane 2's four
+speed changes of its round 240 (a wide edge to a float in six steps,
+the texel bytes' conversion behind a branch, the corners read four
+floats at a time, short paths for wrap and clamp). The section on round
+355, below.
+
+Since round 356 the test checks the frame file without a number as the
+frame its notes name, so a loaded host cannot fail it by timing. Every
+frame a test can leave there is known (step 27). The section on round
+356, below.
+
+Since round 357 every test passes with lane 2's draw queue on
+(`HALO2_PORT_RASTER_QUEUE`, its round 242): the test hooks wait for the
+queued draws, and the pixel test waits before it writes a texture again,
+as the game does. The Vulkan backend compares a texture's bytes with its
+kept copy once in each of the memory's epochs, not at every draw (on map
+C that was about 2,000 compares and 173 MB a frame). The epoch moves on
+wherever the game or the device may change the memory. It searches its
+shapes and pipelines by each key's hash first. The parts of a frame's
+time are timed only when something reads them. A draw from the vertex
+streams runs its vertices four at once through the vertex stage, each
+the same bit for bit as one vertex alone. The section on round 357,
+below.
+
+Since round 358 a draw from the vertex streams works out where each
+attribute is once, not at every vertex. The four-lane vertex stage does
+its reciprocals and square roots on all four lanes at once, reads a
+constant once for all four lanes and writes each vertex's result
+straight from the lanes. Its dot products keep the same NaN as one
+vertex alone. A new host test runs random vertex programs through the
+stage, four at once and one at a time, against the words' interpreter
+(step 31). The section on round 358, below.
+
+Since round 359 the Vulkan backend can work out a triangle's level of
+detail only on the stages that stay flat across it
+(`HALO2_PORT_VULKAN_FLAT_LODS=1`). A stage whose level the shader works
+out at each pixel then gets -1, and its logarithm is taken only where
+the count of triangles past level 0 still needs it, so the count stays
+the same. On map C that took more of the main thread than the old way,
+which stays the default. The pixel test checks the new way against the
+old on Vulkan, and a new host test does so on random triangles (step 32).
+The pixel stage's shaders take a float to a whole number in whole-number
+steps on its bits, where the host device made each such conversion a
+pixel at a time; the numbers are the same as the software path's. The
+section on round 359, below.
+
+Since round 360, on llvmpipe, the pixel stage's shaders read the
+triangle's flat numbers (its place in the corners' buffer among them)
+from their subgroup's first lane, so the host device reads the corners
+once for all its lanes where it gathered them lane by lane; on map C
+that cut the host device's time a frame by 17 to 21% in three pairs of
+runs (`HALO2_PORT_VULKAN_FIRST_LANE=0`: each lane's own, as before). With
+`HALO2_PORT_VULKAN_TEXTURE_BYTES=1` the backend also makes a texture's
+image of bytes, a quarter of the four floats, wherever each channel of
+every texel is a whole number over that channel's divisor (255, 63, 31
+or 15), which every format the game's bitmaps use gives. The shaders
+take each whole number back and divide it as the software path does,
+so every texel's value is the same. It is off by default: llvmpipe reads
+a byte texel through a gather instruction, and in four pairs of runs on
+map C the images of bytes changed the host device's time a frame by
+-3.5% to +13.2%. The pixel test has a frame of every such format, read
+through both filters, and runs once with each switch turned the other
+way (step 33).
+
+Since round 361 the first lane also needs the device's subgroup
+properties to give the basic and ballot operations in the fragment
+stage; the notes give the subgroup's lanes. Every run of the test
+outside the check must draw its own path's plain frames exactly (step
+34). On the main thread the device no longer copies a triangle's
+level-of-detail planes, the stream reads' float attributes, a cut's
+triangles back into the draw's list, or the triangles the near plane
+would keep as they are through the C library (three-quarters of its
+calls on map C, about 29 MB a frame), each giving the same bytes. The
+main thread's time a frame did not fall with them at the load measured.
+The section on
+rounds 360 and 361, below.
+
+The software rasteriser shares a large draw (a rectangle of 16,384 pixels
+or more) between threads by rows, since round 337 (`graphics_raster.c`):
+since lane 2's round 239 the draw's rows are fixed bands (four for each
+thread, or as many as `HALO2_PORT_RASTER_BANDS` asks, at most 64), which
+the threads take one at a time; each thread goes through every triangle
+of the draw for its band's rows, with the band's own copy of the draw's
+pixel state and counts and the drawing thread's floating-point
+environment, so every pixel is worked as by one thread and the bytes are
+the same. `HALO2_PORT_RASTER_THREADS` sets how many threads (1: the
+drawing thread alone); without it, one per host processor, at most 16
+(`PORT_RASTER_THREADS_AT_MOST` in `graphics_raster.c`, 16 since lane 2's
+round 241; 8 before). The notes count the draws shared. The test's 57
+frame, notes and output files are byte-identical with 8 threads and with
+1 (the test itself runs each frame test with 4 drawing threads and with
+1).
+
+Lane 2's switches for the software path (`graphics_raster.c` and
+`graphics_pixel.c` are lane 2's files; read from its code). Each picks
+between ways that give every pixel the same, so a frame is the same
+whichever is set:
+- `HALO2_PORT_PIXEL_CODE` (its round 243): unset or `1`, the pixel
+  stage's combiners run as machine code made once a draw; `0`, the
+  combiners interpreted, as before; `check`, both for every span, the
+  bits compared, a difference counted and told on the standard error;
+- `HALO2_PORT_PIXEL_SPAN_LODS` (its round 244): unset or `1`, a span's
+  levels of detail worked out for its four pixels at once where a stage
+  needs a level at each pixel; `0`, each pixel's as it comes; with the
+  pixel plan's check the check lines also count the spans worked out at
+  once and those redone pixel by pixel;
+- `HALO2_PORT_RASTER_SETUP` (its round 245): unset or `1`, the triangle
+  setup's new forms (a triangle's steps, texture planes and
+  level-of-detail planes worked four numbers at once, the base 2
+  logarithm only for the stages whose rule reads it); `0`, the forms
+  before; `check`, both at every triangle and compared bit for bit, the
+  old forms' numbers kept, with the counts on the standard error. The
+  Vulkan backend's triangles go through the same setup, so this switch
+  reaches it too;
+- `HALO2_PORT_PIXEL_WRAP` (its round 245): unset or `1`, a bilinear read
+  with the wrap address mode on a texture whose width or height is a
+  power of two has its place folded into the texture first, so the
+  reads at a tiled texture's edge go through the block reads; `0`,
+  through the texel reader, as before;
+- `HALO2_PORT_RASTER_BAND` (its round 246): unset or `1`, the band walk
+  in its round 246 forms (the triangles' corners kept in a list once a
+  draw, a band's row test as one test, the depth and stencil tests in
+  line, a row's columns trimmed to those the edges keep, the parts'
+  planes four at a time); `0`, the forms before; `check`, the new forms
+  with the old ones worked beside them and compared, the counts on the
+  standard error;
+- `HALO2_PORT_PIXEL_FLAT` (its round 246): unset or `1`, a draw whose
+  texture stages are all flat textures read through the plan's reads
+  takes the stages' loop's flat form; `0`, the loop alone;
+- `HALO2_PORT_PIXEL_LEVEL_SLOTS` (its round 246): unset or `1`, a
+  stage's odd levels keep their compressed blocks' palettes and alpha
+  values in slots of their own; `0`, all levels share four slots, as
+  before.
+
+Lane 2's rounds 243 to 245 are on main (the first four switches are in
+this tree); its round 246 (the last three) is on its branch until it
+reaches main. Lane 2's queue (`HALO2_PORT_RASTER_QUEUE`, its round 242)
+is described in the section on round 354, below.
+
+## Building and testing
+
+    python3 port/graphics/test.py                 # build, screen, test
+    python3 port/graphics/test.py --compat DIR    # with another compiler layer
+
+`test.py` (Python 3, standard library only, run from the worktree root):
+
+1. builds every `port/graphics/*.c` for the host (`RUNTIME_CC`: `clang
+   --target=i686-linux-gnu -std=c99 -O1 -mstackrealign -msse2
+   -mfpmath=sse -Iport/platform`, as port/runtime, with the floats in SSE
+   registers so the rasteriser rounds in single precision); and, since
+   round 341, the two files of port/runtime the device calls
+   (`memory.c` for the block at two addresses, `errors.c` for the error
+   word it sets), with port/runtime's own command, read out of its
+   test.py: every test program links them, and they are no part of the
+   name screens;
+2. screens the names: every name the device defines for the game is one the
+   game's source uses, and is the symbol a game object compiled with the
+   platform headers references (a generated file takes the address of each
+   through the game's declarations);
+3. builds `device_test.cpp` the way a game object is built (the port's
+   clang command, taken from `port/probe.py`'s own `command()` as
+   port/library/test.py and port/link.py take it: the msvc-elf target,
+   gnu++11, the fastcall default, the whole game's build, `<xtl.h>` from
+   `port/platform`, at -O1), links it with the device (`-no-pie`,
+   `-lpthread -ldl -lm`) and runs it;
+4. counts, per name, the checks that pass; a name is done when every check
+   of it passes. `build/port/graphics/summary.txt` holds the result;
+5. builds the game's own `src/unknown_0158f0.cpp` (texture, cube, volume
+   and palette creation, the map's palette headers, the palette lookups,
+   the releases) and `src/unknown_015d00.cpp` (the push buffer room the
+   game reserves itself) as game objects, links them with
+   `game_graphics_test.cpp` and the device and runs that, counting its
+   checks per game function. These files need the compiler layer's C
+   headers (`math.h` through `globals.h`): with a layer that has none,
+   test.py says it skipped them; `--compat` points it at one that has
+   them;
+6. builds and runs `record_test.cpp`, the push recorder's checks (below):
+   words written the way each of the game's five writers writes them,
+   over three frames, and the recorder's table read back;
+7. builds `frame_test.cpp`, the frame's pixels (below), and runs it seven
+   times: on the headless device (four drawing threads), on it with one
+   drawing thread, with the Vulkan backend on (on the
+   host's software Vulkan device, `llvmpipe`, unless
+   `HALO2_PORT_VULKAN_DEVICE` names another), with the backend and its
+   check on, with the check and the host device's blend unit
+   (`HALO2_PORT_VULKAN_HOST_BLEND`, since round 343: a host device
+   without ordered reads of its colour attachment, whose blended pixels
+   may be a step or a few apart), each writing its fourth frame to a
+   file; once more headless
+   with no frame number; and once with the switch on and a device name
+   no host device has, where one note must come and the headless device
+   must go on with every check passing. Each run's file must hold the
+   frame the test computed itself, byte for byte, and the headless, the
+   one-thread and the Vulkan files must be the same bytes (the one-thread
+   run's other frames too, by their checksums). On a host that gives no
+   Vulkan device the two Vulkan runs are reported as not made;
+   `--require-vulkan` makes that a failure; a Vulkan run that stops
+   early or exits with a failure is a failure whatever it printed (the
+   host's software driver takes the program down on a malformed shader
+   instead of refusing it, and the test's own output goes with it);
+8. runs `draw_test.cpp`, the first geometry (below), the same seven ways.
+   It draws through the game's own built-in vertex program, whose words
+   test.py copies out of the game's source (`g_43f2b0` in
+   `src/unknown_01cf50.cpp`) into `build/port/graphics/game_program.h`.
+   Its fourth frame (192 quads on whole pixels) must be the test's own
+   copy in every run; its fifth (300 triangles with corners anywhere,
+   blended polygons) has no copy: the run with the check compares the
+   Vulkan pipeline's frame with the software rasteriser's pixel by pixel,
+   and test.py prints both runs' checksums (since round 343 the same,
+   0 pixels apart, where the shaders weigh). Its sixth frame writes push
+   words as the game does, its seventh draws from vertex streams; its
+   second (since round 343) draws lines (lists and strips, flat and
+   slanted, one and four pixels wide) and points (one pixel, and the
+   sizes a vertex program writes), every pixel checked;
+9. runs `pixel_test.cpp`, the pixel stage (below), the same seven ways.
+   Its fourth frame (the game's font through its own pixel program,
+   with both filters; a swizzled, a palette and a compressed texture;
+   blend modes, the alpha test, the cull mode, the program's mappings and
+   final combiner) must be the test's own copy in every run; its fifth
+   (text off the pixel grid, partial alphas) must have the same checksum
+   in every headless run, and with the backend may be one step apart in
+   a byte in its filtered pixels (the run with the check compares them,
+   and test.py prints how many and how far); its sixth is the depth test
+   as the game's 3D draws set it, every pixel and the depth words
+   checked; its seventh has the 1/w weighing, the stencil test, cube maps
+   and the dot-product modes, the mip levels (the nearest level, two
+   levels weighed, no mip filter, the largest level, the level bias, a
+   texture laid out as the game's own), the levels of a cube map and of
+   the dot-product reads at each pixel, a cube map on a flat stage (and,
+   since round 343, a flat texture on a cube stage and volumes, and since
+   round 344 a volume on a cube stage and a shadow map: below),
+   triangles with corners far outside the window, border colours of the
+   stage's own and fog; its ninth (round 342) reads texels of random
+   bytes through both filters and the four address modes at places
+   where the filter's weights are sixty-fourths, magnified, minified
+   (two levels weighed), with and without the alpha test, and must be
+   the same pixel for pixel from both paths; its tenth (round 342)
+   blends random sources over random ground under every blend factor and
+   operation (the blend colour and a colour write mask among them), each
+   quad drawn twice, the second over half of the first, and must be the
+   same pixel for pixel where the backend's shaders blend themselves.
+   Its fourth frame has a point sprite too (round 343): a point 8 pixels
+   square, its size from the vertex program, with a 4 x 4 texture read
+   across it on stage 3 through the game's pixel program for points.
+   With the backend on,
+   every draw through the pixel stage must be the backend's, none left to
+   the software path;
+10. (round 349) in the headless and the Vulkan runs of the three frame
+   tests, writes the frame times' file (`HALO2_PORT_GRAPHICS_TIMES`) and
+   checks it: its header (the parts and counts in their order), one row
+   per presented frame numbered from 1, at least up to the frame the
+   file was asked for, each row's parts adding up to its time (within a
+   microsecond each), some time in the draws where there are draws; on
+   Vulkan waits for the host device and render passes, headless none of
+   either and the software rasteriser's time where there are draws. The
+   notes' time lines (all starting `time:`) are left out of the notes'
+   comparison between four drawing threads and one;
+11. (round 350) the window: every run above has no window switch, and
+   each frame test prints the window's state at its end (`test.h`,
+   `test_window_line`): off, no frame shown, nothing said, the window
+   library not in the process's memory map. Two more runs of each frame
+   test (headless and Vulkan) turn the window on, on the window library's
+   dummy video driver, with `DISPLAY`, `WAYLAND_DISPLAY` and
+   `WAYLAND_SOCKET` taken out of the environment and an empty runtime
+   folder, so nothing can reach a screen (test.py refuses any other
+   driver): the window must have shown every presented frame (as many as
+   the frame times' file has rows; on Vulkan a frame behind, so all but
+   the last one or two), every check of the test must pass, and the
+   frame the window was handed as the fourth (`HALO2_PORT_WINDOW_FRAME_FILE`,
+   in place of the frame file, whose read-back would wait) must be the
+   test's own fourth frame and the headless device's file, byte for
+   byte. A host without the library gets a line saying those two runs
+   were not made. The window's C files and the runtime's other
+   files (the gamepad the window plugs in, and what that calls) are built
+   into one archive linked after the device, so each test program takes
+   only the files its calls need;
+12. (round 350) the present without a wait: the frame notes count the
+   presents whose commands went to the host device without a wait and
+   the command buffers waited for before they were recorded into again;
+   on the headless device and with the check none, and summed over the
+   three frame tests on Vulkan more than none (`draw_test.cpp` reads its
+   frame back before each present, so nothing is left to give then);
+13. (round 351) targets that share memory: `pixel_test.cpp` draws on a
+   160 x 120 target and a 128 x 128 target over one block of memory, one
+   after the other, and reads the block through a lock: every word is
+   where the clear and the three draws put it, the second target's rows
+   over the first's bytes, in every run. On plain Vulkan the counts say
+   how: two images parked with their pixels carried on the host device,
+   two filled over carried bytes, the first target's image taken up
+   again, its first use (a clear of all of it) not filled from the
+   memory, and no image copied back to the memory before the lock;
+14. (round 351) a target read as a texture by a draw into it:
+   `pixel_test.cpp` draws a quad over the right half of a 64 x 32 target
+   that reads the target's own left half; drawn on the back buffer, both
+   halves hold the same pixels in every run, and on Vulkan the draw read
+   a copy made on the host device, with no image copied to the memory;
+15. (round 351) the frame file off the frame's path: two more runs of
+   `frame_test.cpp` (headless and Vulkan) with no frame number and no
+   interval between two files (`HALO2_PORT_FRAME_FILE_SECONDS=0`), so
+   every frame the writer's thread is free for is written. The file left
+   at the end must be the frame its notes name, byte for byte against the
+   checksum the test printed for that frame, a later frame than the
+   first, with more than one file written and no temporary file left;
+16. (round 351) the rings in parts: a run of each frame test on Vulkan
+   with the parts on (`HALO2_PORT_VULKAN_RING_PARTS=1`) and a part of
+   the corners' buffer made as small as the backend takes
+   (`HALO2_PORT_VULKAN_RING_ROOM=8192`, room for seven triangles), so a
+   part is used up every few triangles: every check passes, the frame
+   file is the headless device's byte for byte, the drawn frames'
+   checksums are the same, and the notes count the times a part was
+   used up (more than none over the three tests);
+17. (round 352) the vertex stage, two more runs of `draw_test.cpp` and
+   `pixel_test.cpp` on the headless device: with the words' interpreter
+   and every vertex run (`HALO2_PORT_VERTEX_PLAN=0`,
+   `HALO2_PORT_VERTEX_REUSE=0`), and with the plan's check
+   (`HALO2_PORT_VERTEX_PLAN=check`). Every check passes and the frame
+   file and the drawn frames' checksums are the headless device's; the
+   check's notes count vertices run both ways and none different, and
+   reused vertices run again and none different; the plain runs count
+   no vertex compared, the words' runs none reused. `draw_test.cpp`'s
+   six-index list (two indices drawn twice) reuses two vertices, none
+   with the switch off;
+18. (round 352) the frame notes alone: a run of `frame_test.cpp` on the
+   headless device with `HALO2_PORT_FRAME_NOTES=1` and no interval: no
+   picture is written, the notes left are the last frame's, one notes
+   file was written a frame, and no temporary file is left;
+19. (round 352) the depth buffer read as a colour texture:
+   `pixel_test.cpp` clears the depth and stencil to two values (all,
+   then a rectangle) and draws a 64 x 32 corner of a linear 32-bit
+   texture over the depth buffer's memory on whole pixels, point read:
+   each pixel holds the depth buffer's word there, as a lock gives it.
+   On Vulkan the words were made on the host device and no image came
+   to the memory for the read;
+20. (round 352) a texture written again between two draws of a frame:
+   `pixel_test.cpp` draws a 64 x 32 linear texture, writes a row of it
+   and its last texel through the pointer its lock gave, and draws it
+   again beside: each draw holds the bytes it was drawn with, and on
+   Vulkan its image was filled at both draws (the compare counted one
+   change). A run of `pixel_test.cpp` on Vulkan with the textures'
+   hash (`HALO2_PORT_VULKAN_TEXTURE_COMPARE=0`) passes too, its frames
+   the headless device's byte for byte. Since round 357 the test waits
+   until the device is done with the texture (its
+   wait-until-not-busy call) before the second write, as the
+   game waits before it writes over a texture's memory, so the check
+   holds with lane 2's queue on too (the section on round 357);
+21. (round 353) the frame file without a number: `test.py` takes the
+   frame left by a run with no frame number as the test's when it
+   holds, byte for byte, a frame the test kept or one whose checksum a
+   `drawn N` line printed (the once-a-second file can land on a drawn
+   frame, `draw_test.cpp`'s frame 5, which the test keeps no copy of),
+   and says which frame it was;
+22. (round 353) a clear of some channels: `frame_test.cpp`'s frame 3
+   clears one channel and then two in three rectangles: on Vulkan each
+   is drawn on the backend's image (counted as the backend's clears)
+   with no image copied to the memory, in memory too with the check, and
+   in memory alone on the headless device; the bytes are checked as
+   before;
+23. (round 353) a shadow map drawn again: `pixel_test.cpp` draws the
+   shadow map of round 344 a second time (cleared, then a quad at depth
+   6,000 over its left half, the colour writes off) and reads it through
+   the shadow compare in two draws with no lock between, at depths 5,000
+   and 7,000: lit in front of the quad, 0 behind it, as the software
+   path gives them. On Vulkan the raw depths were made on the host
+   device once for the two draws (the second took them as they were,
+   the map unchanged), none was left to the memory and no image was
+   copied to the memory; the depth buffer's pass alone now has twelve
+   draws;
+24. (round 353) a depth image parked: `pixel_test.cpp` clears a 64 x 32
+   depth target over a texture's memory to two values (all, then a
+   rectangle), locks it once for its words, clears it again the same way
+   and then draws a quad on a 64 x 16 colour target over the same memory
+   (no clear): a lock of the memory holds the quad where it drew and the
+   depth target's words everywhere else. On Vulkan (not with the check)
+   the depth image's words were carried on the host device and no image
+   came to the memory before the lock.
+25. (round 354) the waits for the software path's queued draws: in each
+   frame test's headless, Vulkan and checked runs, the frame file's notes
+   (taken at its frame's present, frame 4) count one wait at the top of
+   each present up to it (4) and more in all (the frame file's own and
+   the locks'). The same runs check the corners' buffer's new layout
+   (the pixel stage's triangles in 160 floats; the round 354 section):
+   their frames, checksums and depth words are the same as before.
+26. (round 355) the early depth test: `pixel_test.cpp` runs once more
+   on Vulkan with `HALO2_PORT_VULKAN_DEPTH_READ=0`, and prints at its
+   end how many shapes test the depth early (`early depth shapes N`):
+   some on Vulkan and with the check (frame 6's draws on w, less or
+   equal and equal, colour written: 2), none with the switch at 0. Its
+   frame file, drawn frames' checksums and depth words must be the
+   headless device's, as in every other run, and the run with the check
+   compares every frame and the depth buffer with the memory: the
+   early test changes no pixel.
+27. (round 356) the frame file without a number, under load (lane 8's
+   round 331 saw step 21 fail at loads of 113 and 160): the once-a-second
+   write can land on any frame, so the file is checked as the frame its
+   notes name (the notes and the picture are written together, one
+   frame's), by that frame's line or its `drawn N` line, with the notes'
+   size. `pixel_test.cpp`'s frame 5 has a drawn line and no frame line,
+   which step 21's rule (the size from the frame line) could not take.
+   And one more headless run of `draw_test.cpp` and `pixel_test.cpp`
+   writes, by number, the first frame each knows only by its drawn line
+   (frame 5 in both) and puts it through the same check, so that path is
+   tested on every run, not only when the timing lands on it.
+28. (round 357) the textures compared once in each of the memory's
+   epochs: `pixel_test.cpp` runs once more on Vulkan with the epoch's
+   check (`HALO2_PORT_VULKAN_TEXTURE_EPOCH=check`: every draw compares,
+   as before, and the compares the epoch would leave out are counted
+   with those that found a change). Its frames, drawn checksums and
+   depth words must be the headless device's, the plain Vulkan run must
+   leave some compares out, and the check must find none of the
+   compares it would leave out with a change (the test prints the counts
+   at its end). The texture written again between two draws (step 20)
+   now waits as the game does, so it passes with lane 2's queue on and
+   with the epoch; the test hooks wait for the queued draws too.
+29. (round 357) the vertices four at once: `draw_test.cpp`'s draws from
+   the vertex streams must run their vertices four at once with the
+   decoded program and with the vertex plan's check (which compares each
+   vertex with the words' interpreter, bit for bit), and none so with the
+   words' interpreter (the test prints the counts at its end).
+30. (round 358) the scalar steps on four lanes at once and the stream
+   reads worked out once a draw: `draw_test.cpp`'s runs of four (the
+   game's program takes the clamped reciprocal of w) must do their
+   scalar steps on all four lanes at once and none lane by lane, the
+   same with the vertex plan's check, which compares each vertex with
+   the words' interpreter; its draws from the streams must work out
+   their reads once a draw. The words' run also reads every vertex's
+   attributes at the vertex (`HALO2_PORT_STREAM_PLAN=0`) and must do
+   neither; the check's run also reads them both ways at every vertex
+   (`HALO2_PORT_STREAM_PLAN=check`) and must find no register different.
+   Every frame of those runs must be the headless device's, byte for
+   byte (the test prints the counts at its end).
+31. (round 358) the vertex stage on random programs:
+   `host/program_test.c` (host C, linked with the device's objects) loads
+   4,000 programs of random instruction words (every vector operation the
+   stage knows, every scalar operation, random operands, swizzles,
+   negations, masks, temporaries, outputs and indexed constants; outputs
+   to output registers only, so each runs four at once) with random
+   constants, and runs 16,000 runs of one to four vertices and 4,000
+   vertices alone, the values random with NaNs of both signs,
+   infinities, zeros of both signs and tiny values among them. With the
+   vertex plan's check on, the stage compares every vertex with the
+   words' interpreter, bit for bit: none may differ, and the four-lane
+   runs must have done scalar steps on all lanes at once and lane by
+   lane.
+32. (round 359) the levels of detail on the flat stages alone:
+   `pixel_test.cpp` runs once more on Vulkan with
+   `HALO2_PORT_VULKAN_FLAT_LODS=check`, which works out every triangle
+   both ways (the flat stages alone, and the old way on every stage with
+   -1 then put on the stages worked out at each pixel). It compares the
+   record's levels bit for bit and the answer for the count past level 0.
+   The plain Vulkan run (the default, the old way) must work out none the
+   new way. The check must work out every triangle both ways, with some
+   stages worked out at each pixel among them, and find none different.
+   Its frames, drawn checksums and depth words must be the headless
+   device's, as in every other run. And `host/lod_test.c` (host C, linked with the
+   device's objects) runs 400,000 random triangles through both ways:
+   four random stages each (on or off, every texture mode, sizes,
+   filters, level counts, largest levels and level biases, some of them
+   numbers no rule of the device's makes), a random set of the flat
+   texture stages worked out at each pixel, and random changes of the
+   coordinates across a pixel (NaNs of both signs, infinities, zeros of
+   both signs, tiny and huge values among them). No level may differ in
+   any bit, and no answer may differ. One more run of `pixel_test.cpp`
+   on Vulkan takes the shaders' whole numbers by the host device's
+   conversion (`HALO2_PORT_VULKAN_WHOLE_BITS=0`, as before round 359):
+   its frames, drawn checksums and depth words must be the headless
+   device's, as the plain run's (the new steps) must.
+33. (round 360) the textures' images of bytes: `pixel_test.cpp`'s
+   frame 11 draws a 16 x 16 texture of random bytes in each of the
+   device formats the game's bitmaps are made in (g_450768's, swizzled
+   and linear: the alpha alone, the greys, alpha above grey, 5-6-5,
+   1-5-5-5, 4-4-4-4, the words with and without alpha, the three block
+   formats and the palette, with a random palette), each through the
+   point filter four pixels a texel and through the linear filter off
+   its texel grid, wrapped. The frame the backend drew must be the
+   software path's pixel for pixel (with the check: none apart), and its
+   drawn checksum the headless device's in every run. The plain Vulkan
+   run must make no image of bytes; one more run of `pixel_test.cpp` on
+   Vulkan makes them (`HALO2_PORT_VULKAN_TEXTURE_BYTES=1`) and must fill
+   them, none made again of four floats, and its frames, drawn checksums
+   and depth words must be the headless device's too. On llvmpipe the
+   plain Vulkan run must read the triangle's flat numbers from the
+   subgroup's first lane; one more run reads each lane's own
+   (`HALO2_PORT_VULKAN_FIRST_LANE=0`, as before round 360), and its
+   frames, drawn checksums and depth words must be the headless device's
+   too.
+34. (round 361) the drawn checksums of the runs whose switch changes
+   only how a path works its pixels: each Vulkan run but the check's
+   must give the plain Vulkan run's checksums exactly, and each headless
+   run the headless device's. Before, a run whose checksums differed was
+   told ("differ from") but passed, the check's run being left to count
+   the pixels apart; a run outside the check (the textures' images of
+   bytes with a wrong divisor and the filling's check off) went through.
+   The plain run that reads the first lane must also tell the subgroup's
+   lanes (more than one), and the run with `HALO2_PORT_VULKAN_FIRST_LANE=0`
+   none.
+
+The test follows the game's start-up in lane 7's run order (create, first
+frame, release, push buffer size, create again, palette, start-up states,
+frame buffers, render textures, vertical blank, reset), then a frame's
+calls (push buffer, resources and locks, states, shaders, drawing,
+presenting) and the shutdown.
+
+Linking the game: build the `*.c` files as above (host code) and link
+their objects with the game's; leave the `*_test.cpp` files out. The
+device needs `-lpthread`, and `-ldl` on a host whose C library keeps the
+loading calls apart (the backend loads the Vulkan loader by name, as
+port/sound loads the sound server's library). Lane 7's `port/link.py`
+builds every port folder's C files with the folder's `RUNTIME_CC`, so the
+device, with the backend behind its switch, is in the whole-game link as
+it is.
+
+**For Windows** (round 340): the backend checks its Vulkan structures'
+sizes for each host's rule: on 32-bit Windows a 64-bit member sits on an
+8-byte boundary, so 11 of the 36 checked structures are larger there
+(each check gives both sizes, counted from the specification's member
+lists); every Vulkan call is standard-call there (`PORT_VKAPI` in
+`vulkan_api.h`, the specification's rule for 32-bit Windows); and the
+loader's file is `vulkan-1.dll`. The backend loads it through the two
+loading calls, which the host layer gives a Windows build since round
+341 (`port/runtime/host_windows.h`). `graphics_vulkan.c` compiles for
+`i686-pc-windows-msvc` with no size check failing (before: 11).
+
+Since round 341 the video memory is mapped through port/runtime's
+`port_host_map_twin` (`port/runtime/host_memory.h`: one block of memory
+seen at two addresses, on either host), and `graphics_memory.c` has no
+host call of its own for it. In lane 12's Windows link of the whole game
+(`port/probe.py --windows-link`) the device's two files had the 28 names
+that were missing; with the switch no name is missing: the game links
+for Windows against either C library DLL (msvcrt and ucrtbase), with 0
+names missing and 0 duplicate definitions. (The link is measured, not
+run: no Windows host ran the image this round.)
+
+## Files
+
+| File | Calls |
+| --- | --- |
+| `graphics.h` | what the device's files share: the export macro, the device's words, video memory, resources, the state; since round 352 the compiled pixel program's calls (`port_pixel_plan_*`, `graphics_pixel.c`) and `PORT_RASTER_THREADS` (dropped in round 356: nothing read it); since round 353 the backend's calls for a clear of some channels, the copies back by kind and the shadow maps' raw depths; since round 354 the pixel stage triangle's places in the corners' buffer (`PORT_PIXEL_TRIANGLE_FLOATS`: three corners and a record), the plan's span calls and `port_pixel_plan_lods_triangle` (lane 2's) and `port_raster_finish` and `port_raster_wait` (the waits for the software path's queued draws), and their counts; `port_floorf`, floorf without the library call; since round 355 the shader key's `depth_read` (the early depth test's compare function), `PORT_DEPTH_READ_MARGIN` and `port_vulkan_depth_reading_shapes`; since round 356 the span's width `PORT_RASTER_SPAN` and `port_pixel_span_mode` (lane 2's, so its two files need no declarations of their own); since round 357 the memory's epoch (`port_memory_epoch`, `port_memory_changes`), and the counts of the memory compared with the backend's kept copies, of the shapes' and pipelines' lookups and of the textures' compares the epoch left out, and the vertex stage's calls for four vertices at once (`port_program_four_ready`, `port_program_run_four`, `port_program_four_counts`); since round 360 the count of the textures' images of bytes (`port_vulkan_texture_byte_counts`), the shader key's `first_lane` and whether the shaders read the first lane (`port_vulkan_first_lane`); since round 361 the subgroup's lanes where the shaders read the first lane (`port_vulkan_subgroup_lanes`) |
+| `graphics_device.c` | 18 calls: create, reset and release, presenting a frame at the presentation interval's pace and flipping the back and front buffers' memory (round 349) and keeping the display (and the vertical blank thread and its callback), the display filters, back buffer scale, gamma ramp, back, front and depth buffers, render target, viewport and clear |
+| `graphics_target.c` | the pixels of the colour targets and the depth buffer (no game name of its own): which surfaces the device works on, the clears in memory, the draw's way to the rasteriser or the backend (a draw's lines and points made into triangles, round 343), keeping the backend's images and the memory in step, the frame file and its notes, and (round 350) each presented frame handed to the window (`port_window_frame`); since round 346 the cut at the eye's plane in the draws with no depth test, and the draws and clears of a swizzled 32-bit target (unswizzled into rows, drawn by the software path, swizzled back), which the notes list by the target's shape since round 347; since round 348 such a target's draws and clears go to the backend when it is on (`port_target_raster`: the software path's draws on a copy in rows), counted apart, and the check of its images at each frame; since round 351 the frame file's notes and picture are built in memory and written by a thread of the device's own (`port_frame_writer`), on Vulkan from the pixels the present's own commands copied; since round 353 a clear of some channels given to the backend to draw (`port_vulkan_clear_some`, the way through the memory only where it cannot), and three lines of notes: the copies back by kind, the clears of some channels drawn on the host device and the shadow maps' raw depths; since round 354 the weak `port_raster_finish` (nothing to wait for until lane 2's queue) and `port_raster_wait`, called before a software clear, around the swizzled copy in rows, at the top of a present and at the frame file, and the notes' line counting the waits; since round 355 the notes' line counting the shapes with the early depth test; since round 357 the test hooks (the back buffer's and the depth buffer's reads and the counts) wait for the software path's queued draws first, the memory's epoch moved on at a software draw or clear, the swizzled copy given back and a present, and three lines of notes (the memory compared with the backend's kept copies, the shapes' and pipelines' lookups, the textures' compares the epoch left out), and a fourth counting the vertices run four at once; since round 360 a line of notes counting the textures' images of bytes and of four floats; since round 361 a cut's triangles taken as the draw's list in place of a copy back (`port_target_swap`), the near plane's cut made only where a triangle has a corner short of it (`port_near_cut_needed`), and a line of notes telling whether the shaders read the first lane and the subgroup's lanes |
+| `graphics_program.c` | the vertex stage (no game name of its own): the program memory the game loads its vertex programs into, and a vertex run through the selected program, instruction by instruction, on the host's processor; the fog output and (round 343) the point size output it leaves for the pixel stage; since round 352 each instruction decoded once into a step that fetches only the operands it reads (`HALO2_PORT_VERTEX_PLAN`: 0 the words' interpreter as before, `check` both compared at every vertex); since round 354 the address, exp and log steps take their whole numbers through `port_floorf` (`graphics.h`), not the library's floorf; since round 357 four vertices at once, one a lane of the host's four-wide float registers, each the same steps in the same order as one vertex alone, for a program that writes no constant and knows all its operations (`HALO2_PORT_VERTEX_FOUR=0`: one at a time); since round 358 the four-lane run's scalar operations 1 to 4 (the move, the reciprocal, the clamped reciprocal, the reciprocal square root) on all four lanes at once, with the same bits (`HALO2_PORT_VERTEX_WIDE=0`: lane by lane), a constant read once for all four lanes where it is not indexed, and only the outputs a vertex's result reads turned back to one vertex a lane |
+| `graphics_raster.c` | the triangles (no game name of its own): a primitive's vertices to triangles (lines as parallelograms and points as squares since round 343, with the point sprite's coordinates), the near plane's cut, the cut at the depth range on z (round 345), the cut at the guard lines, the cull mode, and the software rasteriser (colours, texture coordinates and the fog factor weighed through 1/w; through the pixel stage and the depth and stencil tests when the draw needs them; a large draw shared between threads by rows); a triangle's texture coordinate planes, depth plane and planes of u/w and v/w for the level at each pixel, which the backend takes too; the window z's plane with the depth offset (round 346, `port_triangle_z_plane`, both paths' depth on z) and the cut at the eye's plane (`port_clip_eye`) |
+| `graphics_pixel.c` | the pixel stage (no game name of its own): texture formats and their texels (swizzled, linear, palette, compressed blocks), address modes and filters, the mip levels and the level of detail (a triangle's, or a pixel's where it goes into the depth, and always a pixel's for a cube map and the dot-product reads), cube maps, volumes and their swizzled order (round 343), the texture modes (2D, volume, cube, coordinates as colour, the dot-product modes), the pixel program's register combiners and final combiner, the fog register's factor, the alpha test, the depth and stencil tests' state and compares, the depth offset (round 345), the stencil operations, the blend; the texel decoder the backend's texture images are made with |
+| `graphics_vulkan.c` | the Vulkan drawing backend, off unless `HALO2_PORT_GRAPHICS=vulkan` (no game name of its own): the loader, the host device, an image per colour target and one for the depth and stencil buffer, the clears, the drawing pipeline and its SPIR-V shaders, the pixel stage's shaders made per shape and its draws (the textures as host images with their levels, samplers, a uniform buffer slot per draw, the blend, depth and stencil tests as pipeline state, a pass with the depth buffer), the copies to and from the memory, the images dropped when the game hands their memory on (round 343), a pass with the depth buffer's image alone for the draws that write no colour (round 346), an image of a swizzled target in rows, its pixels swizzled at the memory's side alone, and read as its own texture (round 348), the check; since round 349 a vertex ring of 32 MB and 4,096 uniform slots, the textures' hash in four lanes, a draw's render pass kept open for the next draw into the same target, and the counts of `graphics_time.c`; since round 350 two command buffers with a fence each, the present's commands given without a wait (`port_vk_submit`) and every other wait through `port_vk_flush`, which waits for them too; since round 351 an image kept for each shape of target over shared memory with the pixels carried from one to the next on the host device (the carry buffer), a target copied on the host device for a draw into it that reads it, and the rings in a part for each command buffer; since round 352 the depth buffer's words made on the host device for a draw that reads its memory as a colour texture (a compute shader), each texture's bytes compared at a draw with a copy kept from its last filling in place of their hash, the uniform buffer and the corners' buffer given to the vertex shader too, and the device's 64-bit integers in shaders turned on when it has them (`wide_integers` in the shader key); since round 353 a clear of some channels drawn through the drawing pipeline of its colour write mask, a shadow map's raw depths made from the depth image by the compute shader into a float image (`HALO2_PORT_VULKAN_SHADOW_RAW`, and `HALO2_PORT_VULKAN_CLEAR_SOME` for the clears: 0 the way through the memory), a change stamp for each image so that depths made at one draw serve the next while it is unchanged, the copies back counted by kind, and a parked depth image's words carried on the host device (`HALO2_PORT_VULKAN_DEPTH_CARRY`); since round 354 a pixel stage triangle written as three corners of 32 floats and a record of 64 (160 floats, was 288), with one over its area and one over each corner's w worked out once a triangle, its pipelines with no vertex input, and a wait for the software path's queued draws before the backend reads or writes the memory; since round 355 the depth attachment's read in order asked of the host device (`HALO2_PORT_VULKAN_DEPTH_READ=0`: not asked), the depth image's view of its depth part as binding 7, the pass with the colour image and the depth buffer's with the depth image as its second input attachment, and the shapes with the early depth test (`port_vk_depth_read_of`: on z or w, the pass with colour, the function, the stencil left as it was); since round 357 the shapes' and the pipelines' tables searched by each key's hash first (a key compared whole only with an entry of the same hash), the counts of the memory compared with the kept copies, and a texture's bytes compared once in each of the memory's epochs (`HALO2_PORT_VULKAN_TEXTURE_EPOCH`: 0 at every draw as before, `check` at every draw with the misses counted), the epoch moved on where the backend writes the memory; since round 359 a triangle's levels of detail on the flat stages alone behind a switch (`port_vulkan_flat_lods`; `HALO2_PORT_VULKAN_FLAT_LODS`: 1 so, unset or 0 on every stage as before, `check` both ways and compared); since round 360 a texture's image of bytes where each channel is a whole number over its divisor, every texel checked as it is written, with each stage's divisors in the uniforms (`port_vk_texture_divisors`, `port_vk_texels_to_bytes`), behind a switch (`HALO2_PORT_VULKAN_TEXTURE_BYTES=1`; unset or 0, four floats for every texture as before, the default), and on llvmpipe the instance at Vulkan 1.1 and the shaders' flat numbers from the subgroup's first lane (`port_vk_first_lane`, the shader key's `first_lane`; `HALO2_PORT_VULKAN_FIRST_LANE=0`: each lane's own, and the instance at 1.0, as before); since round 361 the first lane read only where the device's subgroup properties have the basic and ballot operations in the fragment stage (Vulkan 1.1's properties' second call, looked up by name), the subgroup's lanes kept for the notes, and the triangle loop's copy of the levels' planes made in line (`PORT_VK_COPY_INLINE`) |
+| `graphics_lod.h` | a cube map's face and place, and the level of detail of the reads whose place is worked out at the pixel (a cube map at a direction, a flat texture or a cube map at dot products, a cube map at a reflection): written once and compiled twice, as C arithmetic in `graphics_pixel.c` and as SPIR-V instructions in `graphics_shader.c` |
+| `graphics_shader.c` | the backend's pixel stage shaders (no game name of its own): SPIR-V words made from a pixel program's shape, the texture modes, the textures read at an explicit level of detail with the shader's own filter, address modes and border colour (round 342), the pixel's colours and coordinates weighed from the triangle's corners (round 342; since round 343 on any host, the edges in pairs of 32-bit integers) (worked out at the pixel where the corners' w differ, inside a branch, and always for a cube map and the dot-product reads), a cube map as six layers with the face chosen in the shader, a volume as layers with its eight texels weighed in the shader (round 343), a depth texture through the shadow compare at each texel (round 344), the combiners, the final combiner, the fog factor, the alpha test and the depth on w from the triangle's plane (on z too since round 346, from the z plane), step for step as `graphics_pixel.c` works them; since round 354 the vertex shader reads its corner and its triangle's record from the corners' buffer by the vertex's number (no vertex inputs), and the weighing through 1/w takes one over the area and one over each corner's w from the buffer instead of working them out at every pixel; since round 355 the depth word worked out first and the early depth test (`port_depth_whole_ids`, `port_depth_test_ids`), and lane 2's four speed changes of its round 240 (the wide edge to a float in six steps, the texel bytes' conversion behind a branch, the corners read four floats at a time, the short paths for wrap and clamp); since round 359 a float taken to a whole number in whole-number steps on its bits (`port_whole`; `HALO2_PORT_VULKAN_WHOLE_BITS=0`: the host device's conversion, as before); since round 360 an image of bytes' channels each divided by the stage's divisor (`port_tap_bytes_ids`, the uniforms' vectors 50 to 53), and a cube map's texels through the same step; with the key's `first_lane` the triangle's flat numbers (input 8) read from the subgroup's first lane (SPIR-V 1.3's broadcast of the first lane, the module at version 1.3 with its two capabilities) |
+| `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification (the host needs no Vulkan development package); the fence and its four calls since round 350; the image-to-image copy since round 351; the compute pipeline, its dispatch, push constants and the memory barrier since round 352; the 32-bit float format, the red part's swizzle and the buffer-to-buffer copy since round 353; since round 355 the extension's two flags for the depth read in order; since round 360 the 1.1 version and the image of bytes' format; since round 361 the properties' second call's structure with the subgroups' properties chained to it, and its constants |
+| `graphics_push.c` | 13 names: the push buffer size and segment size, the space requests, the start and end of a push, fences, the lazy vertex state, the kick, the busy test, the vertex cache flush and callbacks; since round 354 the busy test and a callback wait for the software path's queued draws first; since round 357 the busy test and a callback (after it runs) move the memory's epoch on |
+| `graphics_visibility.c` | 2 calls: ending a visibility test and reading its result; the pixel count the game's own push words clear and turn on, the draws' pixels added to it (the software path's, and the backend's occlusion queries'), the log of a run's tests; since round 354 a draw's count, while a test counts, waits for the software path's queued draws first |
+| `graphics_resources.c` | 22 calls: creating textures (2D, cube and volume; swizzled and linear) and palettes, the palette header, register and release, busy and block, the lock and unlock calls of textures, cubes, volumes, palettes and surfaces, surface levels, descriptions, and finding a surface within a texture; since round 354 the locks, the busy test and the waits wait for the software path's queued draws first; since round 357 the locks, the unlocks, the busy test and the waits move the memory's epoch on |
+| `graphics_state.c` | 27 calls: render and texture-stage states, the shader constant mode, pixel shaders, vertex constants and programs, stipple, scissors, depth clip planes, textures, palettes and indices |
+| `graphics_draw.c` | 9 calls: begin and end, the five vertex data forms (each vertex through the vertex stage, the primitive drawn at its end), and drawing vertices and indexed vertices from the vertex streams; and the reader of the push words the game writes itself; since round 352 a draw through indices runs each index's vertex once (`HALO2_PORT_VERTEX_REUSE=0`: every vertex run); since round 357 a draw from the streams gathers the vertices it runs four at a time for the vertex stage, and copies its reused vertices once all have run; since round 358 a draw from the streams works out where each attribute is once, and each vertex reads only its attributes (`HALO2_PORT_STREAM_PLAN`: 0 at every vertex as before, `check` both ways at every vertex, compared); since round 361 a stream's float attributes read a float at a time in line, where a copy of their count called the C library for every attribute of every vertex |
+| `graphics_memory.c` | the video memory window (mapped at its two addresses through port/runtime's calls), format sizes, face and level layout, the headers the device creates (no game name of its own) |
+| `graphics_record.c` | the push recorder: off unless `HALO2_PORT_PUSH_RECORD` names a file (no game name of its own) |
+| `graphics_time.c` | where a frame's time goes (round 349; no game name of its own): the drawing thread's time split into the device's parts (the game's own code being the time in none), the waits for the host device by the part that asked, and what the backend recorded (render passes, framebuffer switches, barriers, copies); totals in the frame file's notes, a row per presented frame with `HALO2_PORT_GRAPHICS_TIMES`; since round 351 the measured thread is kept by its id, with no thread-local variable; since round 357 the parts are timed only when the times' file or the frame file asks (no clock read otherwise) |
+| `device_test.cpp`, `test.h`, `test.py` | the test and its build (since round 346 `test.py` also wants `pixel_test.cpp`'s depth words, the checksums of the light passes' map after each of its checks, the same in every way; since round 350 the window's line at the end of each frame test, its runs on the dummy driver and the presents without a wait; since round 351 the frame file written off the frame's path with no interval, and a run of each frame test with the rings' parts used up every few triangles; since round 352 the draw and pixel tests' runs with the vertex stage as before and with its check, the frame test's run with the notes alone, and the pixel test's run on Vulkan with the textures' hash); since round 353 the frame file without a number found among the frames whose checksums the `drawn N` lines give too; since round 354 the waits for the software path's queued draws in each frame test's headless, Vulkan and checked runs (step 25); since round 355 the pixel test's run on Vulkan without the early depth test and the count of the shapes with it (step 26); since round 356 the frame file without a number checked as the frame its notes name, and the draw and pixel tests' runs at the frame each knows only by its drawn line (step 27); since round 357 the pixel test's run on Vulkan with the epoch's check, and the count of the compares the epoch left out (step 28), and the draw test's vertices four at once (step 29); since round 358 the draw test's scalar steps on four lanes at once and its stream reads worked out once a draw, with their checks (step 30); since round 359 the pixel test's run on Vulkan with the flat stages' levels of detail checked against the old way, and the host tests' lines by kind (step 32); since round 360 the pixel test's frame 11 (every format of the game's bitmaps through both filters), the count of the images of bytes and the pixel test's run on Vulkan with the textures' images of bytes, and its run with the flat numbers from each lane (step 33); since round 361 the drawn checksums of every run outside the check against its own path's plain run (a difference fails), and the subgroup's lanes where the first lane is read (step 34) |
+| `record_test.cpp` | the push recorder's test |
+| `host/program_test.c` | the vertex stage on random vertex programs (round 358): host C, built with the device's command and linked with its objects (one folder down, so the game's link never takes it): every operation, NaNs and infinities among the values, four vertices at once and one at a time, each vertex compared with the words' interpreter bit for bit by the vertex plan's check (step 31) |
+| `host/lod_test.c` | the Vulkan backend's levels of detail on the flat stages alone (round 359): host C, built and linked as `host/program_test.c` is: 400,000 random triangles (random stages, settings and coordinate changes, NaNs and infinities among them), each worked out both ways, the levels compared bit for bit and the answer past level 0 compared (step 32) |
+| `frame_test.cpp` | the frame's pixels, run on the headless device and on the Vulkan backend; the backend's image dropped when the game hands its memory on; since round 349 the flip (the test keeps a copy of each buffer and compares the frame presented through a lock of the front buffer; `draw_test.cpp` the same); since round 353 the clears of some channels drawn on the backend's image with no copy back |
+| `draw_test.cpp` | the first geometry: immediate primitives (lines and points among them), push words and draws from vertex streams through the game's built-in vertex program, run as `frame_test.cpp` is; since round 352 the vertices a draw through indices reuses; since round 357 the count of the vertices run four at once at its end; since round 358 the counts of the scalar steps on all four lanes at once and of the stream draws whose reads were worked out once |
+| `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the mip levels (a cube map's and the dot-product reads' too), a cube map on a flat stage, a flat texture on a cube stage, volumes, a volume on a cube stage and a shadow map (round 344), the light passes' depth range and depth offset (round 345), slanted casters, the eye's plane with no depth test and a swizzled render target (round 346), a swizzled target drawn by the backend and read back as a texture (round 348), triangles far outside the window, border colours and fog, a point sprite, the backend's host shaders and its pixel stage draws, run as `frame_test.cpp` is; since round 351 two targets of different shapes over one block of memory, and a target read as a texture by a draw into it; since round 352 the depth buffer's memory read as a 32-bit colour texture, and a texture written again between two draws of a frame; since round 353 a shadow map drawn again and read in two draws with no lock between, and a depth target's image parked for a colour target over its memory; since round 355 the count of the shapes with the early depth test at its end; since round 357 the wait before the texture written again (as the game waits), and the epoch's counts at its end; since round 360 frame 11, every format of the game's bitmaps (random texels, swizzled and linear, the blocks and the palette) through the point and the linear filter, and the count of the images of bytes at its end; since round 361 the subgroup's lanes printed beside the first lane |
+| `game_graphics_test.cpp` | the game's own graphics code (two `src/` files) on the device |
+
+## How the game's objects find the device
+
+As in port/runtime: a standard call (`_Name@N`) gets that spelling as the
+assembler name of a host `stdcall` function, declared with the type of the
+platform header's declaration (`PORT_GFX_EXPORT`), so a definition that
+disagrees with the header does not compile. The game declares a few names
+itself, in a namespace it declares locally (in unknown_015d00.cpp,
+unknown_020560.cpp, unknown_01cf50.cpp and unknown_023540.cpp; the palette
+header call in unknown_0158f0.cpp); the device
+defines those under their Microsoft names directly (`graphics.h`), with the
+convention each is called with (the lazy vertex state call is a member, a
+this-call).
+The data the game reads and writes by name (the device pointer, the state
+tables, the dirty flags, the simple render states' words) are plain C data.
+
+The platform headers' C++ parts (the resource classes' members, the
+device's static members) are inside `#ifdef __cplusplus`; C sees the same
+headers with the base's words spelled out at the same offsets, so the
+device is checked against the very declarations the game is compiled with.
+
+No graphics call goes through a table of functions: the game calls the
+device through plain functions (and member forms that forward to them,
+declared in the platform headers).
+
+## The device object and the push buffer
+
+The device pointer and the game's `g_5093b0` point at one block of 0x2000
+bytes. The game reads and writes three words of it itself: the push
+pointer (+0), the push limit (+4) and a flag word (+8) (function_1ef70,
+function_1ed70, function_015d00); the depth clip planes go at +0x1c10,
++0x1c14 and +0x1c18 as the game's build stores them (function_13450).
+
+The push buffer is host memory of the size the game's push
+buffer size call gave (0x100000, function_12560), with room past the limit: function_015d00
+writes up to 0x80 words beyond it. Every space request (`MakeSpace`,
+`MakeRequestedSpace`, `BeginPush`) returns room for what was asked; when
+the rest of the buffer is too short, the buffer starts again from the top
+and what the game wrote is dropped, as if the graphics unit had read it at
+once. A request larger than the whole buffer gets a larger buffer.
+
+## Video memory
+
+The game keeps a resource's data word as a **physical address**: it reads
+it at `data | 0x80000000` (function_439d0, function_015cd0), reads locked
+bits at `bits | 0xf0000000` (function_13f10, function_13d80) and stores its
+own data as `address & 0xfffffff` (texture_cache_bitmap_build_texture). Its
+own physical memory runs from 0x61000 to 0x3145000 (function_12b400, held
+by port/runtime from start-up). The device takes the rest of the console's
+64 MB, 0x3145000 to 0x4000000 (about 14.7 MB), for what it creates: one
+block of memory seen at 0x83145000 and again at 0xf3145000, mapped when
+the program starts (before the game's large allocations can take the
+addresses) through port/runtime's call for a block at two addresses
+(`port_host_map_twin`, since round 341; on Windows, where a view starts
+on a 64 KB boundary, the block starts 0x5000 lower and is that much
+longer). The device's start-up runs after the runtime's own (which holds
+the game's memory first). The host's address randomisation sometimes puts the C library
+or the loader inside the second range (a 32-bit process's libraries land
+anywhere from about 0xf0000000 up; one run in twenty here). The device
+then runs the program again once, at once and before anything is printed,
+with randomisation off for that run (the libraries then sit above
+0xf4000000); the process keeps its id, arguments and environment. Frame buffers, palettes and created textures come from there,
+so the game's conversions land on the same memory. The window holds the
+frame buffers (3 x 1.2 MB at 640 x 480), the palette and the render
+textures the start-up creates with room to spare.
+
+## Formats and sizes
+
+Sizes come from the game's own tables: `g_450768` maps the game's bitmap
+formats to the device's (row 0 swizzled, row 1 linear), `g_453550` gives
+each bitmap format's bits per pixel; function_1d4b0 lists the linear
+formats; the compressed ones (4 x 4 blocks) are those whose bitmaps the game
+rounds up to 4 (bitmap formats 14 to 16). Formats no table lists are taken
+as 32 bits (the game's other device formats, 0x33, 0x36, 0x3f and the depth
+formats 0x2a and 0x2b, are 32-bit).
+
+Headers follow the game's own: the common word holds a reference count
+(bits 0-15), the type (bits 16-18: 3 palette, 4 texture, 5 surface) and
+bit 24 for a resource the device created (0x1040001 for a created texture,
+as the game's inlined creation writes); the format word holds the
+dimensions, format, levels and log2 sizes
+(texture_cache_bitmap_build_texture); a linear header's size word holds
+the width - 1, height - 1 and pitch / 64 - 1 (function_12d6d0;
+function_14600's 0x271df27f is 640 x 480 at 2560 bytes a row).
+
+## Choices where the game's code shows no value
+
+- **The vertical blank:** a thread of the device's calls the game's
+  callback at the presentation block's rate (60, or the 50 the settings
+  give a 50 Hz standard), with +0 the blank's number and +4 the number of
+  frames presented. The game's main loop spins on the count the callback
+  keeps (main_time_wait_for_vblank), so the callback must run.
+- **Swap** paces the frames as a display would, from the presentation
+  block's interval: function_128c0 asks for one or two blanks a frame (its
+  modes 1 and 2, with 0x80000000 added when the settings let a late frame
+  show at once), 0 (its default mode: one blank), or the immediate value
+  alone (its mode 0, and function_12490's first device: no wait). A frame
+  is shown that many blanks after the one before it and Swap returns then;
+  a late frame does not wait. The game needs the pace: its loops
+  (function_12b6f0, loading_screen_idle, function_223240) call
+  main_time_wait_for_vblank, which waits only when the game is more than a
+  frame ahead, then present; without a pace the whole-game run presented
+  thousands of frames a second. Then Swap counts the frame and, since
+  round 349, flips: the back and front buffers exchange their memory (the
+  surfaces stay the headers the game holds; their data words and memory
+  change places). The game's code shows the flip: function_14600 makes a
+  texture view over each buffer's memory once (g_509354[0] over the back
+  buffer's, [1] over the front buffer's), and function_14f60 reads "the
+  back buffer" as g_509354[(g_485aa0 - 1) % 2] and "the last frame" as
+  g_509354[g_485aa0 % 2], g_485aa0 starting at 1 and counted up by
+  function_13f10 right after its Swap. Before round 349 the back buffer
+  stayed the same memory and the front buffer was memory nothing wrote, so
+  on every other frame the game's views read and wrote the wrong buffer
+  (lane 3's round 388 found every other menu frame black). The backend
+  keeps an image per memory, so each image goes with its memory.
+  Measured on the whole game's menus (the frame file sampled as the runs
+  went, its newest frame at most once a second): without the flip, 67
+  frames sampled, the odd-numbered ones 74% black pixels on average and
+  the even ones 3%; with it, 154 frames sampled in two runs (one with the
+  check), 0.2% for both.
+- **Reset** keeps the frame buffer surfaces the game holds; a new size gives
+  them new memory in place and keeps the old memory for the views the game
+  made of it.
+- **Release** of the device frees its buffers and stops the vertical blank;
+  the callback and the push buffer size stay for the next device (the game
+  creates one, releases it after the first frame, and creates another).
+- **Busy and fences:** nothing is ever busy; a fence is a growing number.
+- **The push buffer callback** (function_24970) runs at once, on the
+  caller's thread: the device has reached that point of the buffer.
+- **Visibility tests** (since round 340; "The visibility tests" below):
+  the end call stops counting as well (no caller draws for a test after
+  its end, and the next test clears the count first); a result is always
+  ready (the device finishes the backend's queries when the test still
+  waits for one); the timestamp is the frames presented when the test
+  ended (the callers read it into a local and use it no further); an
+  index never ended reads 0 pixels; an index of 2048 or more (no caller
+  passes one: function_20bb0's are below 1533) gets E_FAIL; a report
+  clear other than 1 (no writer in the game) is passed over and counted.
+- **The simple render states' words:** the game shows one entry (0x40300
+  for the alpha test, function_4fe20); the others are the port's own, one
+  word each, the method 4 bytes apart per state, so each names its state.
+- **The render state table** has 0x100 entries (the highest state the game
+  names is 0x9f), the texture state table 4 stages of 32 (function_1cf80
+  sets textures on stages 0 to 3); graphics_push.h declares both bounds
+  (`PORT_RENDER_STATE_COUNT`, `PORT_TEXTURE_STAGES`), so the definitions
+  and any stand-in for them have the same size.
+- **A created texture's layout:** levels one after the other from the
+  largest, each 128-byte aligned, a cube map's six faces one after the
+  other.
+- **References:** the frame buffers belong to the device (the game's
+  releases never free them); a level's surface holds a reference on its
+  texture; a header the game built itself only loses the reference.
+- **The light passes' depth state** (round 345; the section on the light
+  passes' depth range below): the depth clip control's lowest bit (the
+  game's 1, for the depth passes into the shadow map) leaves out the
+  depths outside 0 to the largest, as a cut of the triangle before the
+  division, which leaves out its parts at or behind the eye too; any
+  other value (the game's 0x10 and 0) holds a depth outside the range at
+  its end. The depth offset is the offset plus the slope times the
+  depth's largest change across one pixel, in x or in y, in steps of the
+  24-bit depth, with the depth test on z alone.
+- **The casters on the backend, the eye's plane and swizzled targets**
+  (round 346; the section below): a draw that writes no colour with
+  the depth or stencil test on is drawn in the depth buffer's pass alone;
+  with no alpha test its shape leaves out the program, fog and
+  textures, since nothing they give is written or tested. The depth on z
+  is the plane's, summed in the software path's order in both paths. A
+  draw with no depth test is cut where w reaches 1/65536
+  (`PORT_EYE_NEAR`), and a triangle with a corner whose x, y, z or w is
+  no finite number is left out. A swizzled 32-bit target (formats 0x06
+  and 0x07) is drawn and cleared by the software path, in rows (since
+  round 348 by the backend on its own image in rows when it is on).
+- **The swizzled target on the backend** (round 348; the section
+  below): the backend's image of a swizzled target is read as a
+  texture only where the read is of the target's whole level 0 in its
+  swizzled format and no level past 0 is read (a texture with more
+  levels is read from the memory, after the image's pixels come there);
+  the check counts an image of a swizzled target whose pixels are at
+  most one step apart in a byte from the memory's as near, not as
+  different, as it does a frame's blended pixels.
+- **The draws:** the immediate primitives and the game's own push words
+  are drawn (the first geometry, below); the draws from vertex streams
+  and index lists are counted. **The clear** is done, its depth and
+  stencil parts too (next section).
+
+## The frame's pixels: the clear, the viewport and the game's own writes
+
+Round 334's step, the first of the drawing backend, needs no shader.
+
+**What the game's code shows.** The clear covers the viewport, not the
+target: when the picture is letterboxed, function_14b60 first calls
+function_14ac0, which sets the viewport to the whole 640 x 480, clears,
+and puts the saved viewport back before the caller's own clear. All
+seven clear calls pass no rectangles. The flag word is built by
+function_14b60 from the game's own flags: its bit 0 gives 0xf0 (the
+colour), its bits 1 to 4 give 0x10, 0x20, 0x40 and 0x80 (one channel
+each), its bits 5 and 6 give 1 and 2 (depth and stencil). It is the
+graphics unit's clear word, whose channels the public register
+descriptions give as red 0x10, green 0x20, blue 0x40, alpha 0x80. The
+colour is a 32-bit word, alpha in the top byte, then red, green and blue
+(the game clears a normal map's target to 0x8080ff, the flat normal),
+and a 32-bit frame buffer pixel is the same word (function_13d80 writes
+one word a pixel). The game makes its own headers over the frame
+buffers' memory (function_14600: the back buffer's words over the depth
+buffer's data as a colour target, function_14bc0's case 3), so a target
+is known by where its pixels are, not by its header.
+
+**The target layer** (`graphics_target.c`) works on linear 32-bit colour
+surfaces in the device's video memory (formats 0x12 and 0x1e: the back
+buffer and the game's views). A clear of any other target (the 64 x 64
+render textures, 16-bit ones) is counted, as before.
+
+- **Headless:** the clear fills the viewport's rectangle (kept inside the
+  target) of the target's memory with the colour word, or only the bytes
+  of the channels asked for. The memory the game then locks holds the
+  clear, and what the game writes there (function_13d80, through the
+  0xf0000000 view) completes the frame.
+- **Vulkan on:** the backend keeps an image off screen for each target
+  (same size, a format whose four bytes are in the frame buffer's order,
+  so every copy is byte for byte). A clear of all four channels is a
+  clear command on the image, over the viewport's rectangle. Before the
+  game reads or writes a target's memory (the lock calls and the pixel
+  finder) the image's pixels are copied into the memory when the image is
+  newer; from then on the memory counts as newer, and it is copied into
+  the image before the backend works on the image again and when the
+  frame is presented. A clear of some channels only is done in memory
+  (the image's pixels come to the memory first), because a clear command
+  writes all four. Commands are given to the host device, and waited
+  for, when their result is needed.
+- **The viewport** is the clear's rectangle; nothing else uses it yet.
+
+**The switch and the host device.** `HALO2_PORT_GRAPHICS=vulkan` turns
+the backend on when the first device is created; a line on the standard
+error names the host device. `HALO2_PORT_VULKAN_DEVICE` picks the host
+device whose name contains its value (`llvmpipe` is the software one);
+without it the first device that is not a software one is taken, else
+the first. The loader (`libvulkan.so.1`) is loaded by name at that
+moment; when it, a device or any later call fails, one line says so and
+the headless paths go on. Since round 342 the backend no longer asks for
+the custom border colour extension (the shaders' own border colour made
+it needless; `HALO2_PORT_VULKAN_NO_BORDER` is gone with it). It asks for
+one of the host device's features where it has it: the occlusion
+queries' exact count. (In round 342 it asked for 64-bit floats in
+shaders too, for the pixel's weighing; since round 343 the shaders weigh
+in 32-bit integers and floats, which every host device has.) The pixel
+stage's shaders weigh each pixel's colours and coordinates themselves
+(below); `HALO2_PORT_VULKAN_HOST_WEIGHING` set to anything leaves that
+to the host device, as before round 342.
+It asks for one extension where the host names it, the public
+rasterization order attachment access one (and the instance extension
+it needs): the colour passes then have the colour image as their input
+attachment too, read in the order the pixels are drawn, and the shaders
+blend themselves (below); `HALO2_PORT_VULKAN_HOST_BLEND` set to anything
+leaves the blend to the host device's blend unit, as before round 342.
+Since round 355 it asks the same extension for the depth attachment's
+reads in order as well, and goes without them where the host refuses:
+the pass with the colour image then has the depth buffer's image as its
+second input attachment, and the shaders that work out their own depth
+test it early (the section on round 355); `HALO2_PORT_VULKAN_DEPTH_READ=0`
+leaves that out, as before round 355.
+
+**The frame file.** `HALO2_PORT_FRAME_FILE` names a file that presented
+frames are written to, with either backend: from the backend's image
+when it is on (read back from the host device), from the back buffer's
+memory when not. With `HALO2_PORT_FRAME_NUMBER=n` only frame n is
+written (1 is the first frame presented since the program started);
+without it the first frame is written and then the newest one at most
+once a second (`HALO2_PORT_FRAME_FILE_SECONDS` sets another interval; 0
+is every frame the writer is free for). Since round 351 the files after
+the first are written by a thread of the device's own, off the frame's
+path (the section on round 351, below); a numbered frame and the first
+one are still written on the presenting thread, complete when the
+present returns. The file is a 32-bit bitmap picture (a 54-byte header,
+then the rows from the bottom one up, four bytes a pixel in the frame
+buffer's order), written under a temporary name and renamed. Two runs
+that present the same frame write the same bytes, whichever backend
+drew it: that is the check of the backend against the headless device.
+Beside the picture, under its name with `.txt` added, go the backend's
+name, the frame's number and size and the target layer's counts at that
+moment: clears done in memory, by the drawing backend and not drawn,
+copies each way, frame files written, frames checked and frames that
+differed. Since round 352 `HALO2_PORT_FRAME_NOTES=1` writes the notes
+alone, with no picture (nothing read back for them, on the presenting
+thread, at the same moments): for runs that want only the counts. With
+no interval on Vulkan the writer's thread catches about every other
+frame; `HALO2_PORT_FRAME_FILE_THREAD=0` writes every one (the section on
+round 353, below).
+
+**The check in one run.** `HALO2_PORT_GRAPHICS_CHECK=1` (with the backend
+on) keeps the headless device's memory alongside the backend's image. A
+clear is done both ways, on the image and in the memory. The image's
+pixels never come back to the memory; what the game writes into the
+memory is found by comparing the memory with a copy kept when the two
+were last in step, and only the rectangle that changed is copied into
+the image, so the rest of the image stays what the backend drew. At
+every presented frame the image is read back from the host device and
+compared with the memory byte for byte. A frame that differs is counted
+and the first eight are noted on the standard error with the first
+differing pixel; a line with the totals comes after the first frame and
+every 600 frames. The check is right as long as everything the backend
+draws has a twin in memory: the clears are done both ways, and since
+round 335 the software rasteriser draws every triangle the pipeline
+draws into the memory too, so the check compares the two rasterisers
+(below). The depth and stencil image is compared with its memory at
+every presented frame as well.
+
+**Memory the game hands on (round 343).** The game lends memory and
+takes it back itself: the texture cache lends blocks of its memory
+(function_12d2f0) in which function_1dc40 makes render surfaces (the
+title's surface 18 among them), takes them back (function_12d520), and
+the next user writes the same memory (in lane 7's runs, the next level's
+tag block). The backend kept an image of every target it drew into and
+copied an image to the memory when a draw read the target as a texture
+or a lock asked for it; with the lent surface's image still kept, it
+wrote that old image over the tag block when a later draw named the
+surface again, and the run stopped (stop 13). Every place the game
+hands memory on calls the page-protection call over it (function_12d2f0,
+function_12d520, function_1dc40, function_1db10, the low physical
+allocator, the game state's start-up and two more callers), and
+port/runtime's page-protection call (in `port/runtime/memory.c`)
+passes each call on to one function the device registers through
+`port_host_physical_protect_call` (`port/runtime/host_memory.h`): the
+address, the length and the protection word. The backend
+(`port_vulkan_handed_on`) then drops every image whose memory meets
+those bytes, without copying it back: the game's own words in the
+memory are what a surface made there again starts from. Every
+protection counts (the game sets the same word on a lend and on the
+taking back). The notes count the calls and the images dropped. In the
+whole game's first 330 s the callback hears 59 calls and drops no image:
+the title's lends happen before any draw, and the taking back that stop
+13 needs comes at the level's switch, which this round's runs (stopped
+at stop 8, below) do not reach; `frame_test.cpp` makes the case itself.
+
+**The checks** (`frame_test.cpp`, 60 in each run, 15 of them the depth
+buffer's): the frames are made as
+the game makes them (function_14bc0's target and viewport, function_14ac0
+and function_14b60's clears, function_13d80's grey pixels through the
+0xf0000000 view, function_13f10's presentation), the test keeps its own
+copy of what the frame must hold, and compares byte for byte both the
+memory a lock gives and the pixels the backend holds: a letterboxed
+picture; a smaller viewport that keeps the earlier frame around it;
+viewports at, past and outside the target's edges; clears of one and two
+channels; depth and stencil alone; 256 clears that take every channel
+through every byte value, at the host's floating-point precision and at
+the game's (53 bits); the game's colour view of the depth buffer's
+memory; a 64 x 64 swizzled texture's level cleared whole and in a
+viewport, each word at its swizzled offset (round 346; before it, a
+clear of a target the device did not work on, counted), and a clear
+after its target was released; 40 frames of the same calls in a fixed
+pseudo-random order (clears of all and of some channels over viewports
+in, across and outside the target, the whole-picture clear, the game's
+rectangles), compared at every lock and every presentation; a reset to
+another size; a second device after the first is released; and, with
+the backend's check on, that every presented frame was compared and
+none differed; and (round 343) a surface in lent memory drawn into, the
+memory taken back and written by its next user, which must keep its
+words (the image dropped, not copied back), a page-protection call over
+other memory that drops nothing, and the surface made there again.
+`device_test.cpp` has three checks of the clear under
+its own name.
+
+**In the whole game** (lane 7's `port/link.py --run`, which passes the
+environment on): the frames the run reaches clear the back buffer once
+and write function_13d80's rectangle, the game's own message about its
+disc, which it shows because it has none of its files. With the check
+on, every one of those frames' images equals the headless device's
+memory, and a numbered frame's file is the same bytes from a headless
+run and a Vulkan run.
+
+**Three things to know about the backend as it is.** The clear colour
+goes to the host device as four fractions, each a byte of the colour word
+over 255. The Vulkan specification says a device gives back one of the two
+bytes nearest the fraction times 255 and should take the nearer; the test
+clears with all 256 levels of every channel and compares, on the host's
+software device, and `HALO2_PORT_GRAPHICS_CHECK` makes the same
+comparison on every frame of any run, so a device that rounds another way
+shows as counted differing frames. The loader is built for the host's own
+32-bit rules, where a 64-bit member of a structure sits on a 4-byte
+boundary; `graphics_vulkan.c` checks the sizes of the structures that hold
+one when it is compiled, so a build with another alignment (the switch the
+game's own code is compiled with) stops there instead of handing the
+loader structures it would read wrongly. And when a call fails in the
+middle of a run the backend turns itself off with one note and the
+headless paths go on; a clear the image held and the memory had not yet
+got is lost for that one frame.
+
+**The depth and stencil buffer (round 335).** The game asks for format
+0x2a (function_12490, and function_128c0 unless g_485ac8 asks for 0x2b,
+the floating-point depth, which is counted and not cleared); function_13f10
+reads it at 4 bytes a pixel. The public register descriptions of the
+graphics unit give a 24-bit depth above an 8-bit stencil in each such
+word, the depth a fraction of the largest 24-bit number; the device keeps
+that word. The clear's depth is a float from 0 to 1 (every caller passes
+1.0 but function_14b60, which passes its caller's), taken to the nearest
+24-bit step; its stencil a byte. Flag 1 clears the depth alone and flag 2
+the stencil alone, each keeping the other, within the viewport as the
+colour. Headless, the words are written in the buffer's memory. With the
+backend on, the buffer has an image of its own: a 24-bit depth and 8-bit
+stencil format when the host device has one (`llvmpipe` has), else a
+32-bit float depth with the stencil (the word's depth as a fraction,
+taken back to the nearest step); a pass with that one attachment clears
+a rectangle of either part; the copies to and from the memory go through
+the two parts (depths, then stencils) and are put back together as the
+device's words. The game's colour view of the depth buffer's memory
+(function_14600) clears the same memory, and a depth clear after it
+starts from those words.
+
+**What the step leaves out:** targets that are not linear 32-bit surfaces
+(a clear of one is counted). Since round 337 the game's own render
+targets are drawn and cleared too: they lie in its own physical memory,
+from 0x61000 up to the device's window (function_12b400), where
+function_1db10 takes them from the top of its physical allocator and
+function_1df20 makes linear headers over them (function_1d770: one of
+640 x 480, several of 320 x 240, two of 160 x 120); the scene's passes
+draw into them and later passes read them as textures. Before that round
+their draws and clears were counted as not done (221 primitives and 10
+clears in the first 30 s of the title). Left out besides:
+textures, pixel shaders, blending, the depth and stencil tests, culling,
+points and lines, the draws from vertex streams (the first geometry
+draws the rest, below); showing the frame in a window. A read of a
+target's memory that goes through no device call (the game's own
+`data | 0x80000000` reads) would not see what the backend drew since the
+last lock; none of the frames the run reaches does that to a frame
+buffer.
+
+## The first geometry: the vertex stage, the triangles, the pipeline
+
+**The vertex stage** (`graphics_program.c`). The game loads its vertex
+programs itself (the program-load call at address 0,
+function_1c590; its built-in program `g_43f2b0` through function_1c2e0
+when a shader has none) and selects them
+(the direct program-select call, function_1c710). A program is a
+word whose bits 16 to 23 count its instructions (g_43f2b0: 0x00152078,
+21 of them; function_1c2e0's byte count over 16 agrees), then four words
+per instruction. The device keeps a program memory of 136 instructions
+and runs each vertex through the selected program on the host's
+processor: the vertex registers are the inputs, the 192 constants (the
+game's addresses -96 to 95) the constants, and the outputs are the
+position, the first colour (kept within 0 to 1) and the first texture
+coordinates. The instruction fields follow the public, open-source
+descriptions of the graphics unit's vertex programs, written out in the
+file's own words; decoded that way, g_43f2b0 does exactly what the
+game's constants are made for: it transforms the position by the four
+rows function_35b90 writes at 81, multiplies by function_12fa0's
+register -86 (half the width, minus half the height, 16777215 for the
+depth) and by the reciprocal of w, and adds register -85 (the window's
+centre plus 0.5). So the position output is already in the window, a
+pixel's centre at its corner plus a half, and every vertex the game has
+drawn so far ran with no operation the stage did not know. An
+instruction's scalar result goes to its own temporary only when the
+instruction has no vector operation; with one (even one that writes
+only an output) it goes to temporary 1. The game's own programs show
+it (round 336): the title scene's programs end with the same window
+transform, its reciprocal of w paired with a multiply into a texture
+output and read back from temporary 1's w; taken the other way, a third
+of the scene's draws landed every vertex on the window's centre.
+
+**The triangles** (`graphics_raster.c`). An immediate primitive's
+vertices, at its end, become triangles: a list, a strip (every other
+triangle turned round), a fan, a list of quads (two triangles over the
+first corner's diagonal). Points and lines are drawn since round 343
+(below; before, they were counted and not drawn). The
+software rasteriser draws a pixel when its centre is inside, with the
+corners taken to 1/256 of a pixel and a centre exactly on an edge drawn
+for the triangle whose top or left edge it is, so triangles that share
+an edge draw each pixel along it once. The colour is weighed between the
+corners (plane equations from the first corner, single precision) and
+rounded to a byte, a value exactly half-way going to the lower (each
+part less 1/1024 of a step, in both rasterisers). The draw stays inside
+the viewport, as the clear does, and writes the colour word's bytes the
+game's write mask covers (the colour write-enable state: the game writes
+0x1010101 for all four and 0x10101 for the colours without the alpha,
+the top byte, so one bit per byte; a device starts at 0x1010101).
+
+**The pipeline** (`graphics_vulkan.c`). The backend draws the same
+triangles: one pipeline per write mask, made when first needed, a
+buffer the corners pass through, and two shaders that are SPIR-V words
+written in the file (version 1.0, the Shader capability; each
+instruction commented): the vertex shader passes a corner's place and
+colour on, the fragment shader the colour less the nudge, neither
+weighed by depth. A corner's window place reaches the device unchanged:
+the viewport is twice a power of two wide and high, centred on the
+window's corner, so the device's scale is that power of two and the
+place is given as a fraction of it, both exact; the scissor is the
+viewport rectangle.
+
+**How close the two are.** On `llvmpipe`, every frame of the tests whose
+corners lie on whole pixels is the same in both, byte for byte, and so
+is a frame of the game's own (its loading text, 2,124 primitives by
+frame 100): same pixels drawn, same colours; with the check, 114 of the
+game's frames were compared and none differed. In the test's frame of 300
+triangles with corners anywhere and 21 blended polygons, every pixel
+drawn is the same and one pixel of 307,200 has a byte one step apart:
+the two devices weigh a blended colour each in its own single-precision
+way, and that pixel lands either side of a rounding point. The check
+counts such frames apart ("one step apart in a few blended pixels": no
+more than one pixel in 10,000, no byte more than one step) from frames
+that differ.
+
+**Since round 343** a draw with no pixel program goes through the pixel
+stage's draws too wherever their shaders weigh a pixel's colours in the
+software path's steps (`port_vulkan_weighs`, the default; the shape with
+no program gives the weighed vertex colour), and the first geometry's
+own pipeline is left to `HALO2_PORT_VULKAN_HOST_WEIGHING`. That frame of
+300 triangles is then the same pixel for pixel from both paths (0 pixels
+apart with the check, the checksum 286350e8 in all seven runs), and a
+draw that writes the frame's depth is written by one rasteriser.
+
+**Points and lines (round 343).** The game draws lines in its debug
+drawing (function_1ee60, with the line width state at 1.0, which
+function_1ef70 puts back) and in the weather's streaks, and points in
+the weather (unknown_02b400.cpp's callers of function_39780, with point
+sprites on and the point's size worked out by the vertex program). Each
+becomes two triangles before either path draws, so both draw the same
+triangles and the same pixels:
+
+- a **line** (a list's pairs, or a strip's neighbours) is the
+  parallelogram whose long sides run beside it half the line width
+  either way across its major axis (up and down for a line more across
+  the window than down it, left and right otherwise) and whose ends are
+  on its ends, square to that axis; each end's two corners carry that
+  end's vertex, so a value changes along the line alone. A line one pixel
+  wide then gets one pixel in each column it crosses (each row, for a
+  line more down than across), its start's included and its end's not,
+  by the rasteriser's own rule for edges. A width not above 0 or not a
+  number (a state never set) draws one pixel wide; a line with both ends
+  at one place draws nothing;
+- a **point** is the square of the point's size around its place (the
+  vertex program's point size output, register 6, else one pixel), every
+  corner the point's vertex; a point one pixel square gets the pixel
+  whose centre it holds. With point sprites on, stage 3's texture
+  coordinates run across the square from 0, 0 at its top left to 1, 1
+  at its bottom right (the last two parts 0 and 1): the weather's pixel
+  program for points (function_39780) reads its texture on stage 3
+  alone, its mode the flat texture's, and multiplies the colour by it,
+  so that stage is the sprite's. A size not above 0 or not a number
+  draws nothing.
+
+Neither is culled (the cull mode is for triangles). The notes count the
+draws of lines and of points. `draw_test.cpp`'s second frame draws line
+lists and strips, flat, slanted and four pixels wide, points one pixel
+square and points of the sizes its own vertex program writes (3, 2 and
+9), every pixel checked in every run; `pixel_test.cpp` draws a point
+sprite of 8 pixels with a 4 x 4 texture through function_39780's
+program. In lane 7's whole-game runs (the title and the menus) no line
+or point is drawn yet.
+
+**Choices where the game's code shows no value:** the quad's diagonal;
+a line's and a point's pixels (the shapes above); the line width a
+device starts with; the point scale states (scaling on and its three
+factors, the first two 0, which the weather sets), left to the vertex
+program, which writes the size itself;
+the half-way rounding; the write mask a device starts with; the
+viewport as the draw's scissor; triangles that reach more than 2,048
+pixels from the window's corner are clipped there by the backend's
+device and not by the software one (the game's targets are 640 x 480).
+
+## The pixel stage: textures, the pixel program, the blend
+
+Since round 336 (`graphics_pixel.c`). A draw goes through the pixel stage
+when a pixel program is set (the device's set-pixel-program call), the blend,
+the alpha test, the depth test or the stencil test is on; otherwise the
+vertex colour is written as before. The rasteriser then weighs, per
+pixel, the two colours and the four texture coordinates the vertex
+program wrote (outputs oD0, oD1, oT0 to oT3) and hands them to the stage.
+
+**Weighing through 1/w** (round 337, `graphics_raster.c`). A triangle
+whose corners all have w above zero and not all the same is weighed as
+the screen sees it: each corner's share of a pixel is its edge function
+times its 1/w, the three shares then made to add up to 1, so colours and
+texture coordinates bend with the depth as on the console (the title's
+bridge, city and hills were drawn with textures sliding across them
+before). A triangle with one w (the text, the screen rectangles) is
+weighed evenly on the screen, as before.
+
+**Textures.** Each stage whose texture mode is 1 (a 2D texture) reads the
+texture set on it (the set-texture call), at the triangle's level of
+detail (below: mip levels), through the stage's
+address modes (wrap, mirror, clamp, border) and filters (point, or linear
+over the four texels around the place, texel centres at the half). The
+formats read: 32-bit with and without alpha, 16-bit 4444, 1555 and 565, the
+8-bit greys and alphas, the palette format (through the stage's palette,
+the set-palette call) and the three compressed block formats, swizzled
+or linear as the device code says. A swizzled texture's texels are in the
+order function_358d0 gives; a linear texture's coordinates are in texels,
+a swizzled one's in fractions of its size (function_35b90 scales them so).
+The game's font (function_1eff0, function_1f5c0) is format 0x1d: linear,
+4 bits a channel, a transparent white border round every glyph.
+
+**Cube maps and the other texture modes** (round 337). The texture mode
+is 5 bits a stage in the program's texture-modes word, and stages 1 to 3
+have 4 bits each in its dot-mapping word and two bits in its
+input-texture word (which earlier stage's texel a dot product reads).
+Mode 3 reads a cube map at the direction the stage's first three
+coordinates give: the face is the largest part and its sign (the faces
+in the order +x, -x, +y, -y, +z, -z: function_1d7d0 locks them in that
+order), the other two parts over the largest give the place on the face,
+read as a flat texture's with its edges clamped. A cube map's levels lie
+one after another within each face, and a face is rounded up to 128
+bytes (the device's layout in `graphics_memory.c`). Mode 4 gives the
+coordinates themselves as a colour. The dot-product modes take an earlier
+stage's texel as a vector by the stage's mapping (the parts as they are;
+each byte signed about 128, which is what function_023540's program asks
+for: the flat normal 0x8080ff is 0, 0, 1; the byte as a two's complement
+number; two 16-bit values) and multiply the stage's coordinates by it:
+mode 17 keeps the product for the stages after it, mode 9 reads a flat
+texture at stage 1's and its own products, mode 11 a cube map at the
+three products of stages 1 to 3, mode 12 a cube map at the eye's
+reflection about that vector (the eye from the fourth coordinates of
+stages 1 to 3). The title scene uses modes 1, 3, 9, 11, 12 and 17; a
+mode not run yet is counted and reads zero.
+
+**The pixel program.** The game's pixel programs are register combiner
+words (function_35b90 builds the text's): up to eight general stages,
+each an RGB and an alpha half with four inputs (a register, its part and
+a mapping), outputs (two products or dot products and their sum or a
+choice between them, a scale and a bias) and constants, then the final
+combiner (A times B plus one minus A times C, plus D; E times F; G the
+alpha). The registers: zero, the two constants (the program's own or,
+per stage, the unique ones), fog, the two vertex colours, the four
+textures, R0 (starting with texture 0's alpha) and R1. The meanings follow
+the public, open-source descriptions of the graphics unit and the public
+register combiner specification, in the file's own words.
+
+**The alpha test, the blend and the cull mode.** The alpha test compares
+the program's alpha, as a byte, with the reference (the eight compare
+functions); the blend takes the factors and operations as the public
+OpenGL numbers function_142f0's tables hold (mode 0, the text's: source
+alpha, one minus source alpha, added), with the constant blend colour,
+and min, max and both subtractions. The cull mode drops the triangles
+that turn the way it names: the game draws its text and screen
+rectangles with 0x901 as corners going round clockwise on the screen
+(function_1f3a0, function_36880), and those are drawn.
+
+**The depth test.** The depth-enable render state at 2, which the game sets for its 3D
+draws (function_043a40, function_02b400, function_023540), tests w; 1
+would test the window z. The game scales its projection so that w is
+already in 24-bit depth units: function_13450 gives the depth clip
+planes as near over far times 16777215 and 16777215, so w at the far
+plane is the largest depth. The device keeps w itself in the depth
+word's top 24 bits (above the stencil byte), weighs it across a
+triangle through its reciprocal (what the screen weighs evenly), drops
+pixels whose w lies outside the clip planes (the near one less a 1024th
+of itself, since round 341: below), compares with
+the depth-compare render state (the compare functions the alpha test has) before the
+pixel's colour is worked out, and writes after the alpha test when
+the depth-write render state is on. Before that, triangles are cut at the near
+plane: the game's programs end with the window transform (the place
+times function_12fa0's scale over w plus the centre, registers -86 and
+-85, which the programs read as constants 10 and 11), so a corner's place
+before the division is recovered from the window place and w; a triangle
+wholly nearer than the near plane is dropped, one across it is cut where
+its edges reach the plane (every output weighed there too) into one or
+two, which go back to the window the same way and are then culled.
+
+**The near plane at a pixel** (round 341). A triangle across the near
+plane is cut there, so every pixel of what is left lies at the plane or
+behind it, but a pixel's w is worked from the triangle's depth plane and
+can come out a last step before the near plane along the cut; where the
+two paths' depths are a step apart, one would drop such a pixel and the
+other keep it. Both paths now test a pixel against the near plane less a
+1024th of itself: the cut has already taken away what lies before the
+plane, so the test only has to let the cut's own pixels through. The far
+plane's test is as it was (nothing is cut there). With the change no
+pixel is within a step of the near plane's test (the check's marks,
+below: 0 of 45 million pixels in each of two runs). That such pixels
+were behind any of the single depth pixels is not shown: those come up
+as often after the change as before it.
+
+**The guard lines** (round 341). A triangle the near plane cut, the
+ground under the eye for one, has corners thousands of pixels outside
+the window. The backend's host device cuts such a triangle at the edge
+of its viewport (2,048 pixels each way from the window's first pixel)
+and makes corners of its own there, by rules that are the host's own.
+Now the port cuts them itself, after the cull and for both paths alike
+(`port_clip_guard` in `graphics_raster.c`): a triangle with a corner
+more than 2,047 pixels out in x or in y, every corner before the eye, is
+cut at those four lines before the division (x w, y w, z w, w and every
+output change evenly along an edge there), into five pieces at most. No
+triangle then reaches the host device's viewport edge, and both paths
+draw the same pieces from the same corners. A new corner on an edge is
+worked from the edge's two ends alone, always from the same end first
+(the one whose place comes first in x, then y, z, w), so the two
+triangles that share an edge get the same corner on it and their pieces
+still meet along it with no pixel left out or drawn twice; the near
+plane's cut takes its new corners the same way since this round. The
+headless device draws the pieces too, so a picture does not depend on
+which path drew it, and a triangle with a corner more than a million
+pixels out, which the rasteriser's steps cannot hold, is no longer
+dropped whole. The backend's plain draws (no pixel stage) use the same
+viewport. `pixel_test.cpp` draws a triangle with corners millions of
+pixels out and two that share an edge across a viewport with every
+corner thousands out, added to the target: every pixel once. Its eighth
+frame adds 300 triangles to the target, their corners anywhere within
+2,600 pixels of the window and each at its own w: with the check, the
+frame the backend drew is the software path's pixel for pixel, so the
+two cover the same pixels of every piece.
+
+The cut was written on the thought that the host device's own cutting
+left the single depth pixels the whole game's check still shows (below).
+It did not: the same single pixels were there after it (two runs, one
+each). What it gives is that no picture depends on a host device's
+cutting rules, and the triangles the rasteriser could not hold.
+
+**The stencil test** (round 337). With the stencil-enable render state
+on, the reference and the pixel's stencil byte (the depth word's low
+byte), both through the stencil mask, are compared by the
+stencil-function render state (the compare functions the depth test
+has), before the depth test. A failing pixel takes the stencil-fail
+operation, one that passes it and fails the depth test the depth-fail
+operation, one that passes both the pass operation: the game's two
+(keep and replace with the reference, which function_15370 and
+unknown_03bcb0.cpp set) and the others of the public OpenGL numbers
+(zero, one more or less stopping at the ends or going round, every bit
+turned); the write mask covers the bits changed. When the alpha test is on and a failing
+test changes the stencil, the pixel's colour is worked out first and the
+tests come after the alpha test, so a pixel the alpha test drops changes
+nothing.
+
+**With the Vulkan backend: the shaders** (round 337). The backend makes
+each shape of pixel stage the game draws with into a host shader once (`graphics_shader.c`, called from
+the draw's way to the rasteriser): the shape is the texture modes and which
+stages have a texture, the program's combiner words, the alpha test's
+compare function and whether the depth is on w; the constants, the fog
+colour, the alpha reference, the depth clip planes and each stage's
+texture size, filters, address modes and border colour come from a
+uniform buffer per draw (binding 4, 48 vectors), the textures from
+bindings 0 to 3 and, where the shader weighs the pixel itself, the
+corners from binding 5 (the corners' own buffer read as a storage
+buffer), so the game's materials share shaders.
+The fragment shader does what `graphics_pixel.c` does, step for step in
+single precision: each register is four numbers, the input mappings,
+products and dot products, the multiplexer on R0's alpha, the scales and
+biases, the final combiner, the alpha test as a byte, and with the depth
+on w the depth from one over the fragment's w (left out beyond the depth
+clip planes). The notes count the shapes the host device took and
+refused; `pixel_test.cpp` checks that the host device takes all of its
+own (11 shapes, none refused), and every shape tried in a scratch run
+passes the public SPIR-V validator (the 23 the title draws with in its
+first 30 s, and 400 made from random combiner words, texture modes and
+mappings; in round 342, 421 shapes with the texel reads, half of them
+weighing the pixel themselves). The words must be right: the software Vulkan driver does not
+refuse a malformed shader but takes the program down with it.
+
+**With the Vulkan backend** (round 338). The backend draws the pixel
+stage itself: every draw that needs it (a pixel program, the blend, the
+alpha, depth or stencil test, or triangles weighed through 1/w) goes to
+`port_vulkan_pixel_draw` in `graphics_vulkan.c`, which draws it on the
+target's image with its shape's shader (below) and:
+
+- **the textures as host images**: every level of each flat texture
+  (level 0 of each face of a cube map, as a cube image of six layers)
+  decoded through the device's own
+  texel reader (`port_sampler_decode` in `graphics_pixel.c`) into four
+  floats a texel, so a point read gives the software path's texel. An
+  image is kept while the bytes it was made from stay the same: a hash of
+  them (and of the palette) on every draw, since the game writes its
+  textures through locks and draws into the ones that are its render
+  targets. Their texels pass through a staging ring of 32 MB; at most
+  256 images and 768 MB, the least recently read given up first;
+- **the game's render targets read as textures from their own images**:
+  a texture that is a target's whole surface in the format the target is
+  drawn in (32 bits, linear: the game's own targets, function_1df20) is
+  read through a view of the target's image, the alpha 1 for the format
+  without one, so what the backend drew there needs no copy to the
+  memory and back. Any other texture within a target's memory is brought
+  to the memory first, as a read (the image stays as new, so the next
+  draw into it needs no copy back), and so is every texture a draw the
+  software path takes reads;
+- **the texels read by the shader** (round 342): one sampler for every
+  draw (the nearest texel, the edges clamped), through which the shader
+  fetches each texel whole at an explicit level and place
+  (OpImageFetch); the filter, the address modes and the border colour
+  are the shader's own, in the software path's steps (`port_sample` in
+  `graphics_pixel.c`): the place less a half for the linear filter, its
+  floor and the two weights, the four texels' places wrapped, mirrored,
+  clamped or given the border colour (the colour word's bytes over 255;
+  the game passes a material's own border colour, unknown_020560.cpp,
+  and sets 0x46000000 itself, unknown_254200.cpp), the two rows weighed
+  and then the two rows' results, each step kept apart (NoContraction),
+  and a render target's texels, which the host image holds as bytes,
+  taken to the byte the software path reads. Each stage's size, filters,
+  address modes and border colour are in the uniforms. Before round 342
+  a sampler per filters, address modes and border colour read through
+  the host device's own filter, which weighs in its own steps and
+  rounds its own way; a texel's byte half-way between two steps then
+  lands on the other side. The host
+  device works out no level of detail of its own: each
+  corner carries its triangle's level of detail on the four stages, the
+  software path's own number (`port_pixel_lods`), and the fragment
+  shader reads every texture at that explicit level (0: the magnifying
+  filter on level 0; above 0: the minifying filter on the level it
+  names, or on two levels weighed). Where the corners' w differ the
+  number is -1 and the corner carries the triangle's planes of 1/w, u/w
+  and v/w instead: the shader works the level out at each pixel step for
+  step as the software path does (below). So the two paths choose the
+  filter and the level alike. A cube map's faces are
+  read with the magnifying filter and their edges clamped;
+- **the constants** (the program's and the final combiner's, the fog
+  colour, the alpha reference, the depth clip planes, each stage's
+  texture size, filters, address modes and border colour) in a slot of
+  a uniform buffer, one slot per draw, 1,024 between two waits for the
+  host device;
+- **the pixel's weighing in the shader** (round 342, where the host
+  device had 64-bit floats in its shaders; since round 343 on any host
+  device): each corner also carries its
+  triangle's first corner's place in the corners' buffer, whether the
+  triangle is weighed through 1/w, and its place in the window (on the
+  rasteriser's 1/256 step, `port_raster_snap`, when it is). The shader
+  reads the triangle's three corners from that buffer (a storage buffer
+  over the same memory) and weighs the colours, texture coordinates and
+  fog factor at the pixel's centre as `graphics_raster.c` does: through
+  1/w, the three edges from the corners' steps, each share over the area
+  and the corner's w, the shares made to add up to 1; else one plane a
+  value, from the first corner, in the software path's order. The host
+  device's own weighing (the outputs it interpolates) is then not read.
+  Since round 343 the edges are worked in whole numbers kept in pairs of
+  32-bit integers (core SPIR-V alone: the places are whole steps, each
+  below 2 to the 21 within the guard lines, so a product and an edge are
+  below 2 to the 45): the two products to their whole 64 bits (a signed
+  multiply giving both halves), their difference with the borrow carried,
+  and the difference to the nearest float, ties to even, as the software
+  path's conversion of a 64-bit integer rounds (its 24 leading bits
+  rounded by the bits below them, times two to the bits dropped). Before,
+  the shader worked them in 64-bit floats, which a host device without
+  them in its shaders could not run, so such a host fell back to its own
+  weighing. The conversion's steps, done in C with the same 32-bit
+  operations, gave the C compiler's own conversion for 20 million
+  numbers below 2 to the 46 (random ones, ties, the edges' products; a
+  scratch program); the frame tests cannot tell a conversion that
+  truncates from one that rounds (the edges' low bits decide no pixel
+  there), so that check is the one that covers it;
+- **the blend, the depth test and the stencil test as the pipeline's
+  state**: the blend factors and operations from the public OpenGL
+  numbers the game's tables hold, the compare functions and stencil
+  operations likewise, the colour write mask; the blend colour and the
+  stencil's reference and masks set for the draw. One pipeline per shape
+  and state, made when first needed;
+- **the blend in the shader** (round 342, where the host device has the
+  rasterization order attachment access extension): the blend factors
+  and operation are part of the shape, the blend colour is in the
+  uniforms, and the colour passes have the target's colour image as
+  their input attachment too (binding 6, the general layout, the
+  subpass and the pipelines asking for the reads in the order the pixels
+  are drawn, within a draw too). The shader reads the pixel it draws on,
+  takes each part back to its byte and to the byte over 255 (as
+  `port_word_color` makes the destination's parts), and blends as
+  `port_pixel_finish` does: the two factors, the two products, the
+  operation, kept within 0 and 1, each step kept apart; the pipeline's
+  own blend is then off. The host device's blend unit works and rounds
+  in its own steps, which left blended pixels a step apart, and a few
+  two to four steps where blends stack up;
+- **the depth buffer's image** beside the colour image in one render pass
+  when the depth or stencil test is on. With the depth on w each corner
+  carries its triangle's depth plane (one over w at the first corner,
+  its change a pixel across and down, the first corner's place:
+  `port_triangle_depth_plane`), flat, and the fragment shader works the
+  pixel's one over w from it at the pixel's column and row in the
+  software rasteriser's own steps (each multiply and add kept apart),
+  then w, which the software path keeps in the depth word's top 24 bits.
+  Since round 342 the shader also takes w to those 24 bits as the
+  software path does (w plus a half in single precision, its whole part)
+  and gives the host device that number over the largest: the host's
+  rounding of the fraction back to its 24 bits gives the same number for
+  every one of them (checked for all 16,777,216, in single precision),
+  where before it rounded w its own way and left depths a step apart.
+  Before round 339 the shader took one over the host device's own
+  weighing of w; across a triangle that runs from near the eye far into
+  the depth the two weighings lose different last bits, which at the far
+  end were tens of thousands of depth steps;
+- **corners on the rasteriser's step**: a corner with its own w is given
+  to the host device at its place on the software rasteriser's step
+  (1/256 of a pixel), times w. The host's division by w gives the place
+  back a last bit off, which lands on the same step, so both rasterisers
+  cut a triangle from the same three places and cover the same pixels.
+
+The vertex shader gives the host device each corner's place in its clip
+coordinates (the window place times w when the triangle is weighed
+through 1/w, so the host device weighs the colours and coordinates the
+same way), and the eleven outputs: the place, the two colours, the four
+texture coordinates, the fog factor, and flat (one value a triangle)
+the four levels of detail and the depth plane in two vectors. Every draw through the pixel stage comes here, so
+the depths a later equal-depth test compares were all written by one
+rasteriser. A draw the backend cannot take goes to the software path as
+before, counted by its reason: a shader the host device refused, a
+texture larger than the staging ring, a target larger than the depth
+buffer or overlapping it, anything else (since round 342 no border
+colour is a reason: the shader gives every one).
+
+**How close the two are.** On `llvmpipe`, `pixel_test.cpp`'s frames on
+the pixel grid (frame 4: the font through both filters, the texture
+formats, blends, the alpha test, the cull mode; frame 6: the depth test,
+every pixel and depth word) are byte for byte the same from the backend
+as from the software path, and so are its stencil, 1/w, cube map and
+dot-product checks. Its fifth frame (text off the pixel grid, partial
+alphas) had 293 pixels one step apart in a byte: the two devices
+interpolated the coordinates and weighed the filtered texels each in its
+own single precision, and blended in their own steps. Since round 342
+it is the same byte for byte where the shaders blend themselves (315
+pixels one step apart with `HALO2_PORT_VULKAN_HOST_BLEND`, all of them
+blended), and so are frames 8, 9 and 10. The check counts frames whose pixels are each one step
+apart at most, but more than its few, as their own class ("one step apart
+at most in more than a few pixels"), not as different, and the notes
+count the checked pixels by how far apart they are (one step at most,
+two to four, more), and since round 342 those of them where the software
+path blended the pixel with the target's (a mark in the check's map of
+close calls), and the shapes that weigh their pixels and that blend
+themselves. Depth buffers whose depths are each one 24-bit step
+apart at most, with the same stencils, are a class of their own too (the
+depth from 1/w, rounded by each device its own way); a depth buffer that
+differs more is noted with how many depths are more than a step apart,
+how many stencils differ, and the depth furthest apart, and a colour
+image that differs with its pixel furthest apart. `pixel_test.cpp` also
+draws into a linear 32-bit texture's surface and reads it back as a
+texture on the back buffer: with the backend on, from the target's own
+image.
+
+In the whole game (lane 7's run with the scripted gamepad pressing START,
+30 s: the title scene, then the "CHOOSE PROFILE" screen), with the check,
+at the end of round 339: 148 frames, 147 compared; 12,116 draws through
+the backend's pixel stage, none left to the software path; 28 pipelines;
+158 texture images, 243 uploads, 8 samplers; 571 reads of render targets
+from their own images; 61,976 triangles read past level 0. The checked
+pixels that differed: 886,868 one step apart at most, 19,307 two to four
+steps, none more; 77 frames one step apart at most, 67 two to four steps
+apart somewhere (the loading text's filtered glyphs at most 2). With the
+check the backend reads its own render targets, so what a pass leaves a
+step apart in a target carries into the passes that read it.
+
+The depth buffers: 12 of the title scene's frames have depths one 24-bit
+step apart at most, and 1 or 2 frames (it changes run to run) have one
+pixel, at the frame's edge, some thousand steps apart; the stencils are
+all the same. At the start of round 339 the depth buffers of 14 frames
+differed, a few of their pixels by tens of thousands of steps: each
+rasteriser weighed 1/w across a triangle in its own single precision, and
+across a triangle that runs from near the eye far into the depth the two
+lost different last bits. One depth plane a triangle, worked in the same
+steps by both (above), left 6 frames; the corners on the rasteriser's
+step, which make both cover the same pixels, left 2; a viewport half of
+2,048 for the pixel stage's draws, so that the host device clips fewer of
+the large triangles itself, left the 1 or 2 single pixels (then put down
+to the host device cutting a triangle its own way; round 341 found
+otherwise, below).
+
+At the end of round 340, with the level of detail at each pixel, the
+same 30 s with the check: 148 frames, 147 compared, 68 differed by two
+to four steps somewhere; 140,277 triangles had their level worked out at
+each pixel and 44,902 read past level 0; the checked pixels 897,148 one
+step apart at most, 18,181 two to four, none more; 3 frames kept one
+depth pixel more than a step apart (one pixel each; 1 in the same run
+before the change, which changes run to run) and 9 were one depth step
+apart at most.
+
+**The single depth pixels** (round 341). The check has a note of its own
+for them. While it runs, the software path marks, in a map of the
+window, every pixel it decided on a close call: the alpha test with the
+alpha within a step of its reference (or within four), a depth within a
+step of the near plane's test or of the far plane, a depth test between
+depths a step apart. A depth the two paths leave more than a step apart
+is then counted by what the map holds at its pixel, in the frame's note
+and in the notes file. A mark is the frame's and not a draw's (any draw
+of the frame may have set it), so the notes also count how many pixels
+of the checked depth buffers carry each mark. In each of two runs of
+30 s (147 depth buffers, 45 million pixels): 2.0 and 2.1 million pixels
+with the alpha test within a step of its reference (4.5%), none within
+a step of the near plane's test, 1.5 million within a step of the far
+plane (five whole frames' worth, 3.4%), 0.65 million at a depth test a
+step apart (1.4%), 26 and 31 thousand with the alpha within four steps.
+
+Nine single pixels were classified in the round's runs: 4 where the
+alpha test was within a step of its reference, 2 at a depth clip plane
+(one before the near plane's change and one after it, when the near and
+far planes still shared a mark), 3 at none of the marks. Four of nine
+under a mark that 4.5% of the pixels carry is far more than chance, so
+the alpha test's close call is one cause: the two paths' filtered texels
+can be a step apart, and then one path's alpha test passes and writes
+the triangle's depth and the other's does not. The clip planes' two are
+not settled (two under a mark some 3% of the pixels carry), and the
+three with no mark are not explained. The host device's cutting of large
+triangles was not a cause: the single pixels were still there with the
+guard lines (two runs, one each).
+
+At the end of round 341, the same 30 s with the check, six runs: 143 to
+147 frames compared, 65 to 68 differed by two to four steps somewhere;
+depth buffers with a pixel more than a step apart 0, 0, 3, 0, 1 and 1
+(one pixel each; the six runs earlier in the round, before the near
+plane's change: 1, 0, 1, 1, 2 and 2), 7 to 12 one depth step apart at
+most; the checked pixels 625,854 to 891,946 one step apart at most,
+12,702 to 19,522 two to four, none more; 10,299 to 12,283 triangles cut
+at the guard lines and 13,474 to 20,608 at the near plane; of the 8.4 to
+11.6 million pixels read from a cube map or through a dot-product mode,
+279,136 to 625,922 read under the minifying filter and 247,235 to
+560,421 past level 0 (every one at level 0 before); no draw left to the
+software path. So the single depth pixels are not gone: to remove the
+alpha test's the backend would have to filter its texels in the software
+path's own steps.
+
+**The two paths the same** (round 342). At the round's start the same
+30 s with the check gave 146 frames compared, 66 of them differing:
+223,021 checked pixels one step apart, 1,605 two to four, none more,
+and 12 depth buffers one depth step apart. Each piece, two runs of 30 s
+after it (the pixels apart change run to run with what the title scene
+shows):
+
+| Piece | Frames compared, differed | Pixels one step, two to four apart | Depth buffers a step apart |
+| --- | --- | --- | --- |
+| the texel reads in the shader (one sampler since) | 141, 64; 142, 64 | 211,015, 1,950; 475,612, 6,700 | 7; 7 (and one buffer with one pixel further) |
+| the pixel's weighing in the shader | 140, 63; 140, 61 | 180,418, 2,170; 142,867, 933 | 6; 6 |
+| the check's mark of blended pixels | 141, 63 | 517,774, 7,103: every one blended | 7 |
+| the blend in the shader | 144, 0; 146, 0 | 0; 0 | 10; 12 |
+| the depth word in the software path's rounding | 140, 0; 140, 0 | 0; 0 | 0; 0 |
+
+So in the title's first 30 s the backend's frames and depth buffers are
+now the software path's byte for byte, every one compared. The mark of
+blended pixels stays in the check: a pixel apart is counted again where
+the software path blended it ("where the software path blended the pixel
+with the target's"), which is how the blend unit was found to be the
+last cause.
+
+At the end of round 342: 330 s with the check (the title, the profile
+screen and the menus; the run reached its time limit before the level,
+the check drawing everything twice): 405 frames and 233 depth buffers
+compared, none differing, 474 million pixels blended, 55,668 draws
+through the backend's pixel stage and none left to the software path.
+330 s plain: the same stop at the level's first physics step as in
+round 341 (`function_31c100`+0x80), 0 missing functions, 145,028 draws
+through the pixel stage, 38 shapes (27 blending themselves) and 40
+pipelines, one sampler. Without the check, 30 s back to back on an
+idle machine: 153 frames against 156 for the round's start state (the
+same start state gave 172 in another run: within the runs' spread).
+`draw_test.cpp`'s fifth frame keeps one pixel a step apart: its
+triangles go through the first geometry's pipeline (no pixel stage),
+whose colours the host device weighs. (Since round 343 those plain
+triangles go through the pixel stage's shaders where they weigh, in the
+software path's steps: the frame is the same pixel for pixel, its
+checksum the same in every run.)
+
+**Round 343 in the whole game** (the same scripted gamepad, Vulkan on
+`llvmpipe`, a pair of runs after each piece: 30 s with the check, then
+330 s plain):
+
+| After | 30 s with the check: frames compared, differed; pixels apart | 330 s plain: last frame, stop | Page-protection calls heard, images dropped (330 s) | Pixel stage draws (330 s), left to the software path |
+| --- | --- | --- | --- | --- |
+| the round's start (round 342's end) | 140, 0; 0 | 772, `function_31c100`+0x80 | (no callback) | 145,028, 0 |
+| the image drop | 143, 0; 0 | 748, the same | (not noted yet), 0 | 175,111, 0 |
+| plain draws routed, integer weighing | 135, 0; 0 | 781, the same | 59, 0 | 157,588, 0 |
+| lines and points | 139, 0; 0 | 751, the same | 63, 0 | 115,494, 0 |
+| a flat texture as a cube map, volumes | 139, 0; 0 | 734, the same | 56, 0 | 103,596, 0 |
+
+Every run went through 0 missing functions and stopped at the level's
+first physics step (`function_31c100`+0x80, a write 0x10 past a null
+pointer), where the run is before the map switch that stop 13 needs; the
+pixel stage draws change with how far the menus get in the time. The
+last pair's notes: 0 draws of lines or points, 0 volumes, 0 flat
+textures on a cube stage (8 cube maps on a flat stage), 38 shapes (all
+weighing, 27 blending themselves), 40 pipelines, 2 primitives not
+drawn (no target the device works on, no corners, or too few for a
+triangle: the notes do not tell which; 0 in the round's first plain run,
+2 in each later one, a rule the round did not change).
+
+Without the check, 30 s on an idle machine: 158 frames at the end of
+round 341 against 169 at its start (the cube and dot-product reads'
+levels at each pixel and the guard lines' pieces cost about 6%, with the
+flat stages' per-pixel work inside its branch; the branch's own gain was
+not measured apart). 330 s: the notes are of frame 1,760 (the start:
+1,788), then the same stop at the level's first physics step; 297,820
+draws through the backend's pixel stage, none left to the software path,
+40 shapes and 42 pipelines; 18 draws with a cube map on a stage whose
+mode reads a flat texture, each read as the first face; 437,382
+triangles cut at the guard lines and 1.4 million at the near plane.
+
+**Round 344 in the whole game** (the same scripted gamepad with its
+presses 30 s apart, Vulkan on `llvmpipe`, `--port-opt 3`, up to six
+runs at once, each with its own scratch port root; lane 7's two stand-ins, for
+measurement only and never in the tree: `--stand-in g_484b38` for stop
+8, and a scratch-only stand-in for stop 9, which stays the maintainers'
+decision). The game time steps back when a map starts: the title's menus
+first, then the campaign's first level, then its second level (the
+third column: when the second level started, where a run reached it;
+the check runs present about half as many frames a second, fewer
+still under load, and with other lanes' runs loading the machine some
+never left the menus before the scripted presses ended):
+
+| Code | Runs | Second level from | Frames presented | Page-protection calls, images dropped (newer than the memory) | Draws set up to read a depth texture; pixels the software path read so | Left to the software path | With the check: frames compared, differed; depth buffers compared, differed |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| the survey (the unread counts; 0x2e not read) | 6, 720 s | 449 to 454 s | 2,608 to 2,735 | 87 to 89, 2 (not counted yet) | 3,125 to 3,556 counted as format 0x2e not read | 0 | |
+| the control: the drop's registration left out | 4, 720 s | 429 to 444 s | 2,736 to 2,964 | none heard, 0 | 2,919 to 3,939 not read | 0 | |
+| the survey with the check | 2, 900 s | 728 s; the other stayed in the menus | 2,040; 621 | 89, 1; 39, 0 | 1,607 not read; none | 0 | 2,038, 0; 1,576, 0. 620, 0; 620, 0 |
+| shadow maps in the software path | 4, 720 s | 445 s | 2,712 to 2,786 | 89, 1 to 2 (1 to 2) | 2,625 to 2,762; 13.5 to 14.5 million | 1,410 to 1,492 (the reads) | |
+| the same with the check | 2, 1,000 s | 718 and 769 s | 2,101; 2,013 | 89, 1 (0); 89, 0 | 1,519 and 1,715; 6.5 and 8.5 million | 907; 1,015 | 2,099, 0; 1,597, 0. 2,012, 0; 1,526, 0 |
+| the shaders' compare | 4, 720 s | 505 to 596 s | 2,068 to 2,428 | 89, 1 to 2 (1 to 2) | 2,492 to 2,799; 0 | 0 | |
+| the same with the check | 2, 1,000 s | neither: both stayed in the menus | 684; 664 | 39, 0; 39, 0 | none | 0 | 683, 0; 683, 0. 663, 0; 663, 0 |
+| the same with the check, A pressed every 30 s to 698 s | 2, 1,000 s | neither: one ran the first level from 809 s (about 190 s, 15 s of game time short of the second), the other stayed in the menus | 817; 542 | 72, 1 (0); 39, 0 | 1,435, the software path's 4.2 million (the check draws both); none | 0 | 816, 0; 423, 0. 540, 0; 540, 0 |
+| the same with the check, A pressed every 30 s to 2,378 s | 1, 2,400 s | 895 s (about 1,500 s of it) | 3,782 | 90, 1 (0) | 1,685, the software path's 7.5 million | 0 | 3,781, 0; 3,314, 0 |
+| the light passes' depth surface taken in the game's memory (the round's last change) | 2, 600 s | 419 and 429 s | 2,574; 2,693 | 89, 2 (2); 89, 2 (2) | 3,519 and 3,694; 0 | 3,146 and 3,275 (the casters: their colour target lies over their depth buffer) | |
+
+No run stopped: each ended at its time limit, 0 missing functions. The
+draws set up to read a depth texture are more than those drawn: the
+pixel state is set up before the near plane's cut and the cull, which
+leave some draws with nothing to draw. In every run the texture modes
+and formats not read are none once 0x2e is read, and no volume was read
+on a cube stage. The shaders' compare took the software path's 1,410 to 1,492 draws a
+run off it (its drawing threads, busy in the samples before, idle after);
+its four runs reached the second level later than the software path's
+four, but other lanes' game runs and builds loaded the machine then
+(load 85 on 32 threads) and the main thread waited on the host device
+in both batches, with no device function new to the round in the
+samples. Run side by side, one of each for 600 s under the same load,
+the shaders' compare presented 2,217 frames and reached the second level
+at 465 s, the software path 1,915 frames and 531 s (one pair: the menus'
+pace follows the scripted presses, so a run's time to the level varies).
+
+Every run above but the last two ran with the light passes' depth
+target refused (the shadow maps' section below: it lies in the game's
+own memory), so the maps held no casters and the reads compared
+whatever the memory held: of the long check run's first 4 million
+software reads, 3.05 million gave 0, 177 a weighed part and 0.95
+million 1. The two paths still agreed, which is what the check
+compares. In the last two runs the maps of the first level hold the
+casters (scratch prints at every 300th read: from 104,652 to all of the
+262,144 words off the clear, the least depth 4.2 to 5.6 million, or none
+off it), and the clears are all done (0 not done, against 96
+before); in the second level every sample from about the 2,400th read
+on had all its words off the clear and the least depth 0: casters
+reaching behind the light, drawn through infinity (round 345, the
+section on the light passes' depth range below).
+
+Stop 13: no run met it, with the drop or without it (the control), so
+these runs do not show the drop curing it; what they show is that the
+drop holds: in each plain run one or two of the images the game's
+page-protection calls dropped held pixels newer than the memory (drawn
+by the backend and not yet copied back), the write-backs that stop 13
+was, kept out.
+
+**Round 345 in the whole game** (as round 344's, with A pressed every 30 s
+to 2,378 s after the menus' presses, at most four of the round's runs
+at once; the measurement runs carried scratch prints, never in the
+tree, at every 300th read of a shadow map and every 200th caster draw):
+
+| Code | Runs | Second level from | Frames presented | Page-protection calls, images dropped (newer than the memory) | Draws set up to read a depth texture; pixels the software path read so | Left to the software path (the casters) | Triangles cut at the depth range | With the check: frames compared, differed; depth buffers compared, differed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| round 344's end, with the check | 2, 2,400 s | 1,274 s (about 1,126 s of it); the other ran the first level from 946 s to the end | 2,778; 3,132 | 89, 1 (0); 89, 0 | 1,514 and 1,495; 6.6 and 5.7 million (the check draws both) | 1,455; 1,465 | | 2,776, 0; 2,376, 0. 3,131, 0; 2,654, 0 |
+| round 344's end with the prints | 3, 900 s | 464 to 490 s | 2,954 to 3,271 | 87 to 89, 1 (1) | 2,088 to 2,540; 0 | 1,916 to 2,318 | | |
+| the depth range's cut and the depth offset, with the prints | 1, 900 s | 445 s | 4,483 | 90, 2 (2) | 3,101; 0 | 2,753 | 83,064 | |
+| the same, the round's final code | 2, 900 s | 430 and 435 s | 3,829; 3,868 | 88, 2 (2) | 3,205 and 3,439; 0 | 2,650; 2,838 | 96,828; 103,740 | |
+| the same with the check | 2, 2,400 s | 971 s (from the first level at 718 s); the other's one step back at 769 s, and its 41,592 triangles cut at the range (only the second level's casters need the cut) show it there | 3,445; 3,691 | 89, 1 (0); 90, 1 (0) | 1,643 and 1,848; 8.3 and 9.6 million (the check draws both) | 1,560; 1,762 | 34,700; 41,592 | 3,444, 0; 3,049, 0. 3,690, 0; 3,222, 0 |
+
+No run stopped: each ended at its time limit, 0 missing functions. With
+the check, the frames that differed by one step in a byte in a few
+pixels (the check's allowance, not counted as differing) were 4 and 3 in
+the two runs of round 344's end, and 1,721 and 4 in the final code's;
+the first's 1,722 such pixels were all blended ones (the host device's
+blend unit, round 342's allowance), about one a frame in a view that run
+stayed in. The casters are the draws left to the
+software path (their colour target lies over their depth buffer); the
+second level's light passes run in a few frames only, near its start
+(the prints' reads there came within about ten frames).
+
+**Round 346 in the whole game** (as round 345's, at most four runs at
+once). On that round's base (main's batch 645) every campaign run
+stopped where the first level gives way to the second, in
+`function_0497a0`, at an `__assume(0)` the game reached (port/README.md
+has it; the round's first run stopped there at 501 s). The measurement
+roots therefore carried a third scratch-only stand-in, a copy of that
+one game file whose two switches run case 2 for any mode but 1, never in
+the tree; with it the runs went on into the second level (main has since
+given the built-in light its starting values, so the game no longer
+reaches that `__assume(0)` and the stand-in is not needed: round 347,
+below):
+
+| Code | Runs | Second level from | Frames presented | Left to the software path | Drawn in the depth buffer's pass alone | Triangles cut at the depth range | With no depth test: triangles with a corner at or behind the eye | On a swizzled target: draws, clears | With the check: frames compared, differed; depth buffers compared, differed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| round 345's end with a count of the casters' state | 1, 600 s | stopped at 501 s (the first level's end, `function_0497a0`) | 1,718 | 2,207 (the casters) | | 89,846 | | | |
+| the casters on the backend, the depth on z from the plane | 2, 900 s | 516 and 465 s | 3,156; 3,454 | 0 | 3,229; 3,318 | 76,092; 69,240 | 7.5 and 9.0 million, drawn as they came | | |
+| the same with the check | 1, 1,800 s | 825 s | 2,741 | 0 | 2,345 | 41,582 | 5.3 million | | 2,740, 0; 2,229, 0 |
+| with the prints on the eye's plane and the swizzled targets | 2, 600 s | 450 and 445 s | 2,270; 2,262 | 0 | 3,487; 3,766 | 82,954; 76,162 | 2.8 million in each | 1,187, 551; 1,172, 546 | |
+| the round's final code (the eye's cut, swizzled targets) | 2, 900 s | 475 s in both | 3,051; 3,028 | 0 | 2,998; 2,904 | 48,554 in both | 0 cut at the eye's plane; 7.16 and 7.06 million left out with a corner of no finite place | 2,748, 1,334; 2,706, 1,313 | |
+| the same with the check | 1, 1,800 s | 1,364 s (the first level from 1,126 s) | 2,380 | 0 | 2,776 | 48,494 | 0 cut; 3.57 million left out | 1,415, 665 | 2,379, 0; 2,028, 0 |
+
+No run but the first stopped: each ended at its time limit, 0 missing
+functions. The check's frames one step apart in a byte in a few pixels
+(its allowance) were 4 and 5. The triangles with a corner at or behind
+the eye all come once the second level starts (the prints' first was at
+frame 1,728 of 2,262), five strips a frame: round 347 found what they
+are (the next paragraphs).
+
+**Round 347 in the whole game** (at most five runs at once; the menus'
+presses 30 s apart, and where the table says so A pressed on every 30 s
+to 2,378 s). The round's base has main's starting values for the
+built-in light (`g_light_definition_storage`, src/unknown_0350e0.cpp),
+which round 346's base lacked: its kind and projection mode were 0, so
+`function_0497a0` and `function_48ee0` ran into their switches'
+`__assume(0)` defaults from the object shadow pass, the stop above. With
+the values no run of this round reached an `__assume(0)`, with round
+346's scratch copy of `function_0497a0` or with main's own file, and
+none stopped at the level change. What the roots carried is in the
+table: lane 7's two stand-ins in every run, and in some a scratch copy
+of src/unknown_0350e0.cpp with the light frame's radius set to 1.0 (the
+section on the object shadow pass below; never in the tree):
+
+| Code | Game source in the root | Runs | Second level from | Frames presented | With no depth test: triangles left out with a corner of no finite place | Drawn in the depth buffer's pass alone | Triangles cut at the depth range | On a swizzled target (64 x 64): draws, clears | With the check: frames compared, differed; depth buffers compared, differed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| round 346's end with a print of the stream draws with a vertex of no finite place, stopped by the print's deliberate fault at the eighth such draw | main's, with round 346's copy of `function_0497a0` | 3 (the third with `HALO2_PORT_ASSUME_STOP=1`: no `__assume(0)` before the draws) | the fault, at the level's start: after 408, 408 and 413 s | 1,730; 1,706; 1,710 | the seven draws printed: every vertex of them (7,532) | 5,028; 6,176; 6,265 | 124,476; 131,518; 131,548 | 10, 5; 2, 1; 2, 1 | |
+| the same with a print of the object shadow draws and the swizzled targets' memory | the same with the radius 1.0 | 2, about 570 s (ended by the tool's limit, not the game; the second with `HALO2_PORT_ASSUME_STOP=1`) | reached (the shadow draws from frames 1,725 and 1,721; no time, the runs having no summary) | 2,381; 2,397 | 0 (at the last print 3,200 shadow draws, 3.46 million vertices, all finite, in each) | 5,245; 5,071 | 127,967; 114,193 | 1,402, 661; 1,442, 681 | |
+| the same with the check, A pressed on | the same | 1, 2,400 s | 585 s (the first level from 363 s) | 4,510 | 0 (at the last print 13,600 shadow draws, 14.7 million vertices, all finite) | 2,894 | 55,386 | 5,671, 2,793 | 4,509, 0; 4,026, 0 |
+| round 347's code (the notes' shapes) | main's with the radius 1.0 | 3: 780 s, 900 s, and 660 s with A pressed on | 430, 430 and 445 s | 3,132; 3,620; 2,465 | 0 | 4,326; 4,211; 4,578 | 89,966; 89,946; 103,790 | 2,910, 1,415; 3,876, 1,898; 1,577, 746 | |
+| the same with the check | the same | 1, 2,400 s | 677 s (the first level from 429 s) | 4,419 | 0 | 2,451 | 41,582 | 5,497, 2,706 | 4,418, 0; 3,936, 0 |
+| round 346's end with a watch on the built-in light's kind and mode (never fired) | main's, with round 346's copy of `function_0497a0` | 2: 720 s, and 660 s with A pressed on and `HALO2_PORT_ASSUME_STOP=1` | 470 and 434 s | 2,792; 2,589 | 5.78 and 4.64 million | 3,695; 4,624 | 83,064; 90,036 | 2,236, 1,078; 1,819, 867 | |
+| round 347's code | main's own | 2, 660 s, the second with A pressed on | 439 s in both | 2,631; 2,601 | 4.88 and 4.74 million | 4,608; 4,488 | 96,938; 96,908 | 1,904, 912; 1,847, 881 | |
+
+No run stopped in the game: each ended at its time limit (or the
+print's fault, or the tool's limit), 0 missing functions, no
+`__assume(0)` report, none left to the software path but the swizzled
+target's. The check's frames one step apart in a byte in a few pixels
+(its allowance) were 4 in each check run. In every plain run the
+page-protection calls (78 to 89) dropped one or two images, each of them
+newer than the memory (in the two check runs: 90 calls, one image, not
+newer); no run met stop 13. A gamepad script
+that moves the sticks after the menus (the 900 s run) did not move the
+second level's view: in all these runs it is the still, close view that
+the rounds since 344 had seen, and the rows below show what it was.
+
+| Code | Game source in the root | Runs | Second level from | Frames presented | The view's angle across in the second level | Draws a frame there | With no depth test: triangles left out with a corner of no finite place | Drawn in the depth buffer's pass alone | On a swizzled target (64 x 64): draws, clears | With the check: frames compared, differed; depth buffers compared, differed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| round 347's code, longer | main's with the radius 1.0 | 1, 1,440 s, the sticks' script | 407 s | 6,745 | | | 0 | 6,828 | 10,137, 5,026 | |
+| the same | main's own | 1, 1,440 s, A pressed on | 407 s | 7,170 | | | 29.3 million | 6,715 | 10,976, 5,448 | |
+| round 347's code with a print of the view's constants | main's own | 1, 600 s | 435 s | 2,524 | 0.92 degrees in each of the 32 frames printed | 188 | 4.34 million | 3,742 | 1,701, 808 | |
+| the same | main's with scratch limits for the first-person camera's field of view | 2: 660 s, and 900 s with the sticks' script | 440 s in both | 1,857; 2,043 | 64.1 degrees in each of the 5 and 13 frames printed | 697 | 1.09 and 2.79 million | 4,306; 4,552 | 291, 133; 722, 326 | |
+| round 347's final code | main's with both scratch values (the limits, and the radius 1.0) | 1, 900 s, the sticks' script | 403 s | 2,242 | | | 0 | 7,518 | 1,116, 518 | |
+| the same with the check | the same | 1, 1,380 s, A pressed on | 589 s | 2,120 | | | 0 | 3,983 | 869, 402 | 2,119, 0; 1,655, 0 |
+
+The section on the first-person view, below, has what these rows mean.
+The level's own view costs far more than the close one: with four or
+five runs at once on `llvmpipe` it was drawn at about 0.6 to 0.7 frames
+a second (about 320 frames in the 900 s run's 456 s of it; about one a
+second with two runs at once), against about 4 a second for the close
+view, and the game's clock follows the frames (640 ticks in those 456
+s), so these runs saw the level's first 20 to 34 s only.
+
+Without the check: 177 frames in 30 s (the headless device: 157), 38,817
+draws, none left to the software path; 6 copies of the memory to the
+images and 60 back; 559,638 triangles read past level 0.
+
+For 330 s with the scripted gamepad (START at 8 s, then A and START
+through the menus to a campaign's start), the backend takes the game
+through the menus, the first level's loading and into its first frames in
+about 240 s: 1,979 to 2,046 frames in six runs, 314,816 to 452,657
+draws through the pixel stage, 51 to 65 shapes and 53 to 66 pipelines,
+24,659 to 30,642 reads of render targets from their own images and 965
+to 1,387 copies of an image to the memory. Of those draws 12 to 36 were
+left to the software path in the runs that reached the level's draws
+with a transparent white border, before the backend had border colours
+of its own; the two runs after that stopped before those draws (and
+before the fogged ones), with none left to the software path, so in the
+whole game the border colour is not seen yet (the test checks it).
+There the game stops at its first physics step, the same in every run: a
+write through `g_484b38`, a scratch block no source file sets
+(src/unknown_31c100.cpp), not the device's. How many of the level's
+frames are drawn before the stop changes run to run (the physics step is
+on its own clock): the level's last frame is its opening's white under
+the two black bars in every run. What those frames show of the device's
+gaps: 15 to 20 draws with a cube map on stage 1 while that stage's mode
+reads a flat texture (stage 0 in the cube mode; read as 0, counted), and
+450 to 514 push words of the game's own visibility tests (method 0x17c8,
+two words; unknown_020560.cpp begins a test with them), passed over and
+counted: the visibility tests counted no pixels then (they do since round
+340: "The visibility tests" below).
+
+**Mip levels** (round 339, both paths). What the game's code shows:
+texture_cache_bitmap_build_texture gives a map's texture one level more
+than bitmap_get_mipmap_count's number, over the map's pixel data, where
+the levels follow one another with nothing between (function_135a30
+finds a level's pixel by adding up the levels before it, each half the
+one before and never below one texel, or one block of four for a
+compressed bitmap). function_47ea0 sets the mip filter with the other
+two filters (1 point, or 2 linear), function_21a80 and function_023540's
+draws set it to 0, and the level bias and the largest level are 0
+wherever the code gives a value (function_189a0 passes a material's own
+values).
+
+The pixel stage finds every level of a flat texture in the memory (in a
+texture the device made, at the device's own places, which its lock
+calls give; in one the game made, one after the other) and works out
+one **level of detail per triangle and stage** (`port_pixel_lods` in
+`graphics_pixel.c`), from the texture coordinates' planes through the
+triangle's three corners on the screen (`port_triangle_texture_planes`
+in `graphics_raster.c`): the larger of the two directions' change a
+pixel, in texels of level 0. At most one texel a pixel is magnified:
+the magnifying filter on level 0 (the number 0). More is minified: the
+minifying filter, and the base 2 logarithm of the change plus the
+stage's level bias (a float's bits in the state's word) is how many
+levels down a texel is a pixel large. A stage that reads its levels (a
+flat texture at its own coordinates, more than one level, a mip filter)
+reads the nearest level with the point mip filter, and with the linear
+one the two levels around that number weighed by its part after the
+point; never past the last level nor before the stage's largest level.
+A stage that reads no levels reads level 0 under the minifying filter
+(the number 0.25).
+
+Both paths read a triangle whose corners share one w at that one
+number: the software path keeps it for the triangle's pixels, and the
+backend gives it to its fragment shader with each corner, where every
+texture is read at an explicit level of detail (above).
+
+**The level at each pixel** (round 340, both paths). Where the corners'
+w differ (a triangle that goes into the depth: the coordinates weighed
+through 1/w), the change a pixel is worked out at the pixel itself
+(`port_pixel_lods_at` in `graphics_pixel.c`): the triangle gives the
+plane of 1/w (the depth plane on w, `port_triangle_depth_plane`) and on
+each stage that is on the planes of u/w and v/w through its three
+corners (`port_triangle_lod_planes` in `graphics_raster.c`); at the
+pixel's column and row, q and p from the planes, u = p / q, and the
+change of u along a row (p's change less u times q's change, over q),
+and so on for v and down the columns. The larger direction gives the
+level as above. The base 2 logarithm is the port's own (`port_log2`:
+the float's exponent, and the rest from five terms of the series of
+2 atanh(s) / ln 2, s = (m - 1) / (m + 1)), so that the two paths need no
+host logarithm that could round apart; the software path keeps every
+step as written (no multiply joined with an add) and the shader marks
+every step NoContraction, so the levels agree to the bit. The backend's
+corner grows from 11 to 17 vectors (the planes, flat), the uniform
+buffer takes each stage's eight numbers for the level (the texture's
+size, the bias, the last and largest levels, whether it reads levels
+and weighs them), and the shader reads the pixel's place in every
+draw. The backend's texture images hold every level,
+each decoded by the software path's texel reader. `pixel_test.cpp`
+checks the nearest level at four rates, two levels weighed a quarter
+and a half, no mip filter, a largest level of 2, level biases of 1 and
+-1, and a texture header built as the game builds one over contiguous
+levels, and a quad from w 1000 to 4000 whose level changes three times
+along each row (at the pixels where the texels a pixel pass 2^0.5,
+2^1.5 and 2^2.5; worked out once for each triangle it would be one level
+a half); all the same bytes from both paths.
+
+In the shader the per-pixel work of the flat stages sits inside a branch
+(round 341): a triangle whose corners share one w gives its one number
+with each corner and the branch is not taken; one that goes into the
+depth takes it, and the two results meet again after it.
+
+**Cube maps and the dot-product reads** (round 341, both paths). The
+place such a stage reads is worked out at the pixel (a direction's
+largest part chooses a cube map's face, the other two over it the place;
+a dot-product mode multiplies the stage's coordinates with the texel an
+earlier stage read), so its level of detail is too, for every triangle,
+whatever its w. The triangle gives the planes of all four coordinates
+over w on every stage such a read needs (the stage itself in the cube
+mode, 3; stages 1 and 2 for the flat read at two dot products, 9; stages
+1 to 3 for the cube reads at three dot products, 11, and at the eye's
+reflection, 12) and the plane of 1/w (taken as 1 where a corner is not
+before the eye); at the pixel each coordinate and its change across the
+pixel come from them as above. Then:
+
+- a cube map at a direction: the place on the face is the part across
+  (or down) over the part along the face's axis, so its change is the
+  first's change less the place times the second's change, over the part
+  along the axis; half the face's size makes it texels;
+- the dot-product reads: a product's change is the coordinates' change
+  times the vector. The vector is taken as the same at the pixel's
+  neighbours (a choice: it comes from an earlier stage's texel);
+- the reflection: twice the vector times its product with the eye over
+  its own length squared, less the eye, with the change of each part
+  worked out by the same rules of a product and a quotient.
+
+The larger direction's change gives the level through the stage's rule
+as for any other read: the stage's level bias, largest level and mip
+filter, the minifying filter where the texture is drawn small and the
+magnifying one where not. These steps are written once, in
+`graphics_lod.h`, with every operation a macro, and compiled twice:
+`graphics_pixel.c` includes it with the operations as single-precision C
+arithmetic, `graphics_shader.c` with each as a SPIR-V instruction marked
+NoContraction. So both paths choose the same face, the same filter and
+the same level; the test's frames are the same bytes from both.
+
+A cube map's levels are found as a flat texture's are, within each face
+(in one the device made each face has its levels one after the other; in
+one the game made over its map's pixel data, the same, the face rounded
+up to 128 bytes). The backend holds a cube map as one image of six
+layers with all their levels and its shader chooses the layer and the
+place itself, from the same face rule: the software path reads a face as
+a flat texture with its edges clamped, and the host device's own cube
+map read would filter across the faces' edges instead. The corner the
+backend gives its vertex shader grows from 17 to 23 vectors (the planes
+of four coordinates on four stages, flat), and to 24 since round 346
+(the window z's plane, flat); a host device that takes
+fewer vertex inputs than that, or passes fewer than the 92 parts the
+vertex shader hands the fragment shader (23 vectors), is refused at
+start-up with a note (the headless device goes on).
+
+`pixel_test.cpp` checks, on a cube map of 64 x 64 and seven levels: the
+nearest level at four rates under mode 3; the level changing along a
+quad whose direction's largest part changes, and along one that goes
+into the depth; two levels weighed by the linear mip filter; a face read
+through the minifying filter where it is drawn small and through the
+magnifying one where not; a flat texture at two dot products at four
+rates, with a vector half as long, and into the depth; a cube map at
+three dot products and at the eye's reflection, its level changing along
+the quad. The vertex shader and 420 fragment shapes made from these
+modes with random combiner words pass the public SPIR-V validator.
+
+**A cube map on a stage whose mode reads a flat texture** (round 341).
+The whole game draws so in the first level's first frames: 14 to 18
+draws in 330 s, all of one shape, with stage 0 in the cube mode, a cube
+map on stage 1 whose mode reads a flat texture, and a program whose
+second combiner multiplies the two stages' texels. The stage is read as
+the flat texture its header describes without the cube bit: the first
+face, with that face's levels (a choice: the game's code shows no value
+for it; before, the stage read 0 and the draw was counted). The backend
+makes a flat image of that face. A flat texture where the mode reads a
+cube map is still not read, and counted.
+
+**Fog** (round 339, both paths). The game turns fog on at start-up
+(unknown_01cf50.cpp) and sets the fog colour from the scene
+(unknown_03bcb0.cpp); it sets no fog table mode, range or density
+anywhere, so the fog factor is the vertex program's own fog output
+(output 5). The vertex stage keeps that output's first part
+(`graphics_program.c`), the rasteriser weighs it across the triangle as
+it weighs the colours (through 1/w where the corners' w differ), and
+with fog on and a pixel program that reads the fog register, the
+register is the fog colour with that factor, kept within 0 to 1, as its
+alpha; the program's final combiner mixes by it (1 leaves the pixel as
+it is). Without fog, or under a vertex program that writes no fog
+output, the factor is 1. The backend gives the factor to its fragment
+shader with each corner; `pixel_test.cpp` checks factors of 1, 0, 0.25,
+2 and -1, a factor weighed through 1/w, fog off and a program with no
+fog output, the same bytes from both paths.
+
+In the whole game the menus and the title scene read no fog (0 draws in
+30 s). The first level's first frames do: 101 to 329 draws with fog on
+whose pixel program reads the fog register, in the four runs that got
+that far before the stop (two drew none), and about 10,000 to 35,000 vertices
+whose program wrote a fog output. Those frames are the level's opening
+white; the last frame is the same picture with the fog factor left at 1
+(a scratch build), so what fog looks like in the level is not seen yet:
+it needs the level to run past its first physics step.
+
+**Choices where the game's code shows no value:** the alpha and colour
+as bytes for the alpha test; the magnifying filter when the texture
+changes by at most one texel a pixel; one level of detail a triangle
+whose corners share one w, else one a pixel with the port's own base 2
+logarithm (five terms of a series, within 2e-6 of the exact one);
+the nearest level at a half taken as the further one; a largest level
+past 0 read under the minifying filter even where magnified; a level
+bias that is no number within 16 levels read as 0 and counted; a fog
+factor of 1 under a vertex program that writes no fog output (counted
+per vertex); texture modes other than 0, 1, 2 (since round 343), 3, 4,
+9, 11, 12 and 17 read as zero and counted; a cube map is read with its faces' edges clamped, at
+the level and through the filter its place's change across the pixel
+gives; a dot-product read's level from the coordinates' change alone,
+the vector taken as the same at the pixel's neighbours; a cube map on a
+stage whose mode reads a flat texture read as its first face; since
+round 343, a flat texture on a stage whose mode reads a cube map read
+as every face of it, a volume on a stage whose mode reads a flat texture
+read as its first slice (each level's first slice), a flat texture (or
+a cube map's first face) on a stage whose mode reads a volume read as a
+volume one slice deep, and (since round 344; before, not read and
+counted) a volume on a stage whose mode reads a cube map read as its
+first slice on every face (each level's first slice); a volume's level of detail from the changes of
+its first two coordinates alone, as a flat texture's, each level its own
+depth deep; a dot-product vector's bytes
+are rounded to the nearest; where two parts of a cube map's direction
+are equally large the earlier face (x, then y) is taken; a triangle with
+a corner more than 2,047 pixels from the window's first pixel cut there
+(the guard lines, below the near plane's cut in `graphics_raster.c`); a
+pixel's depth tested against the near plane less a 1024th of itself; the stencil
+test before the depth test, and after the alpha test when a failing
+test would change the stencil. With the backend: the texels as four
+floats each (what the texel reader gives); the level of detail given
+with each corner and read as an explicit level; a border colour's four
+parts as floats, the colour word's bytes over 255; the sizes of the staging ring (32 MB), of the
+texture images' room (256, 768 MB) and of the uniform buffer (1,024
+slots of 1,024 bytes since round 343, 768 before), the host's and not
+the game's; a volume as a layered flat image, a layer a slice, each
+level filling as many layers as it is deep. Since round 344: a depth
+texture's (format 0x2e) compare with the texel's depth on the left of
+the shadow compare function, one level, linear where its header has a
+size word, its border the stage's border colour with no compare,
+compared at each texel before the linear filter weighs the four, read
+so under modes 1 and 2 (under any other mode compared with 0, the
+backend leaving those draws to the software path: none in the game), a
+function outside 0x201 to 0x207 passing nothing; the
+game's 0x2e depth target worked on with 0x2a's word; the backend's
+image of a depth texture holding each texel's 24-bit depth as a float
+(a whole number below 2 to the 24th, so exact), compared in the
+shaders.
+
+### Shadow maps: the game's own depth surface (round 344)
+
+**What the game's code shows.** `function_1d6f0` builds a surface's
+format word, and for the surfaces the game calls alternate it gives the
+format 0x2e, linear or not. `function_1d770` makes entry 9 of the
+render surfaces that way: `function_1db10(9, 512, 512, 1, true)`, 512 x
+512 words of four bytes from the low physical allocator, a linear
+header with its packed size word (`function_1df20`). The level's light
+passes use it (`include/selected_source_pass.h`, `function_30ed0` for
+each light): render mode 10 binds target 9 (`function_14bc0`: the
+colour target `g_484f50`, format 0x12, over the same memory, and entry
+9 as the depth target), clears the depth to 1.0 (`function_14b60(0x60,
+0, 1.0f, 0)`), sets a depth offset of 550 and a slope of 2
+(`function_0495e0`) and draws the light's casters; render mode 11 sets
+the shadow compare function to 0x204 (`function_0496f0`) and draws the light,
+whose pixel program reads entry 9 as a texture; `function_049740` sets
+the function back to 0x200 after. A scratch print in the whole game
+(round 344, not kept) showed the read: the map on stage 0 under texture
+mode 2 (the program's `PSTextureModes` 0x22: stage 0 mode 2, stage 1
+mode 1), the border address mode and the linear filter, the header
+`function_1df20` builds with format 0x2e; in the menus' 3D scene entry 9
+is 128 x 128 (`function_01ddd0` sizes it per pass), and its first
+combiner's alpha is the constant's alpha times the texel's plus one
+less the constant's alpha: the texel weighs how much of the light is
+kept. The light's vertex constants
+(`function_0494b0`) scale the map's coordinates by its 512 texels and the
+third by 16777215, the largest 24-bit depth. In the second level's
+first minutes the pixel stage meets about 3,000 to 3,600 draws that
+read a texture of format 0x2e (the notes' format line, below), and
+nothing else it does not read.
+
+**What both paths do.** A depth target of format 0x2e is worked on as
+0x2a's: the depth in the top 24 bits of each word, the stencil in the
+low 8 (`port_depth_describe`; `PORT_SHADOW_FORMAT`), so mode 10's clear
+and draws write the map. A depth target may lie where a colour target
+may (`port_target_memory`): in the device's window or in the game's own
+physical memory, 0x61000 up to the window, where entry 9 lies (a
+scratch print in the game, not kept, found the menus' 128 x 128 map at
+0x02b1b000 with the header 0x12e29 and the size word 0x0707f07f).
+Until the round's last change the device took a depth target in its
+window alone, so in the game the light passes' depth target was refused:
+mode 10's clear was not done, its casters were drawn with no depth test
+and wrote no depth, and every read compared whatever the memory held
+(a scratch print of the map at every 300th read: every word other than
+the clear's, the least depth 0, in the menus' map and the level's 512 x
+512 one). The pixel test had put its map in the device's window, so it
+did not see that; it now also checks the game's header. A texture of format 0x2e is read through the
+shadow compare under modes 2 (the game's) and 1 (`graphics_pixel.c`'s
+`port_sample_shadow` and `port_shadow_test`), not as a volume: each texel's
+24-bit depth against the read's third coordinate over q, under the
+function the shadow compare state holds (the public OpenGL numbers, as the
+game's other compare states: 0x200 never to 0x207 always), 1 in all
+four parts where it holds and 0 where it does not; the linear filter
+weighs the four texels' results (the public descriptions of the
+graphics unit's shadow maps compare at each texel before the filter).
+Its coordinates are in texels where the header has a size word (entry
+9's; the game's own list of linear formats, `function_1d4b0`, does not
+name 0x2e, since `function_1d6f0` gives it to both kinds), one level.
+The backend left the mode 10 draws to the software path, because
+their colour target lies over their depth buffer (a rule since round
+338); since round 346 it draws them in the depth buffer's pass alone,
+with no colour image (the section on the casters on the backend). It
+draws the mode 11 reads itself: `port_vk_texture_of` makes
+the map's image from the memory through a copy of the sampler whose
+function is `PORT_SHADOW_RAW` (the texel read then gives the depth
+itself, as a float, with no compare), after bringing the backend's
+depth image to the memory if it is newer, as for any target read as a
+texture; the shader key carries each stage's function
+(`shadow_functions`, under modes 1 and 2 alone: the backend leaves a
+depth texture under any other mode to the software path, the notes'
+"texture" reason), and `graphics_shader.c`'s `port_sample_shadow_ids`
+reads the map as a flat texture of one level with
+`port_shadow_tap_ids` comparing each fetched texel with the third
+coordinate over q before the filter weighs it (the border colour not
+compared, as in the software path; not-equal unordered, as C's `!=`).
+
+**A choice: which side of the compare the texel's depth is on.** The
+public descriptions found do not say. The texel's depth is on the left
+(greater: the texel's depth greater than the reference), so a place
+nothing stands in front of reads 1: the map is cleared to the largest
+depth and the casters are drawn with a depth offset pushing them away
+from the light (the device applies it since round 345, below), so the place that drew a texel, and any place where no
+caster was drawn, compares greater, and mode 11 is the pass that adds
+the light, whose first combiner keeps all of the light where the texel
+is 1 and one less the constant's alpha of it where the texel is 0. The
+other side would light exactly the shadowed places. Under the border
+address mode a read outside the map is the stage's border colour, as
+for any texture, with no compare (a choice too).
+
+`pixel_test.cpp`'s seventh frame checks it: the headers `function_1df20`
+and `function_14bc0` build, over a 64 x 32 texture's memory (format
+0x12e29 with its size word, and a 0x11229 colour target over it); the
+depth cleared to 1.0 and a quad drawn at w 4000 with colour writes off,
+whose words must be 4000 and the clear's in the memory; the game's own
+header for entry 9, in its physical memory below the device's window,
+taken as a depth target as the colour target's header there is taken
+as a colour target (`port_surface_taken`: the headers alone, the memory
+not touched); then eight reads
+under 0x204 and mode 2: in front of and behind the quad's depth, before
+and at the clear's, over q = 2, between two texels under the linear
+filter (a quarter of the lit one: 0x40 in each byte), under 0x200 (0),
+and in front again under mode 1. Each
+is the test's own copy in every run; with the backend the eight draws
+are the backend's (the check on the backend's draws counts the one left
+to the software path: the quad), and with the backend alone the
+software path reads none of their pixels (the count stays). Fault
+injection: the compare's sides swapped, no division by q, 0x200
+passing, the map read in the swizzled order, the filter's texels read
+by the point filter, 0x2e refused as a depth target, a depth target
+taken in the device's window alone, and mode 2 reading the map as a
+volume each fail the checks; in the shaders, greater
+compared as greater or equal, the reference not over q, the compare
+made once on the weighed depth instead of at each texel, and the
+backend's image made through the compare (no raw depth) each fail the
+shadow check with the backend alone and the frame check with the check
+on (the later checks fail with them: the test's expected frame builds
+on the earlier draws).
+
+### The light passes' depth range and depth offset (round 345)
+
+**What the game's code shows.** Render mode 10 (`render_mode_begin` in
+`include/selected_source_pass.h`) binds target 9, or target 10 when
+`g_4ba014`'s bit 4 is set and its bit 5 clear, clears it and calls
+`function_0495e0`, which sets the depth clip control to 1 (0x10 when bit
+4 is set), turns the solid offset on and sets the offset to 550.0 and
+the slope to 2.0 (floats in the states' words). Mode 11
+(`function_0496f0`) sets the depth clip control to 0x10 for the reads;
+`function_0496a0` and `function_049740` set things back after them, and
+`function_13450` sets the control to 0 for every view. A scratch print
+in the whole game (round 345, not kept) showed the casters' state as the
+device sees it: the depth test on z (not on w), less or equal, written;
+colour writes off; the cull mode 0x901; the depth clip control 1; the
+offset on, 550 and 2; a light with a perspective (w from about 0.1 up),
+and the device's depth clip planes 256 to 16777215. It also showed
+target 10 (128 x 128, cleared white, with no depth buffer) at entry 9's
+memory: the two share it, as the game's render surfaces do.
+
+**Why the second level's maps were full.** Round 344 found every word of
+the second level's maps off the clear and the least depth 0. Scratch
+prints at every 300th read (round 345, not kept) found the cause: there
+some of a light's casters reach behind the light. By the 2,400th read,
+8,475 triangles had corners on both sides of the light's own plane (w
+at or below 0 at a corner) and 27,915 lay wholly behind it (the least w
+-3.1); their corners' window z ran from about -1.9e9 to 2.8e9. The device
+drew them as their window places showed them: a corner behind the eye
+lands on the far side of the window, so such a triangle spread across
+the whole map, and its depths, outside 0 to the largest, were held at
+the ends (1.58 million pixels at 0 and 717,016 at the largest by then).
+So every word was off the clear and 13,432 of them 0, the same in every
+run. In the first level no caster reached behind the light (no such
+triangle, no pixel outside the range). No draw on z or with no depth
+test had a triangle with a corner at or behind the eye but the light
+passes' (the draws on w have them, and are cut at the near plane
+already).
+
+**What both paths do now.** With the depth test on z and the depth clip
+control's lowest bit set (`graphics_target.c`), the triangles are cut at
+the depth range before they are drawn, for both paths alike
+(`graphics_raster.c`'s `port_clip_depth_range`). The window z times w is
+a sum of the corner's place before the division, so it changes evenly
+along an edge there; a triangle keeps the part where it lies from 0 to
+the largest depth times w, cut at each bound as the near plane's cut is
+made (a new corner from the same end of a shared edge, every output
+weighed there). Both bounds hold together only where w is not negative,
+so the parts at or behind the eye go too. Under the control's other
+values (0x10, 0) a depth outside the range is held at its end, as
+before. With the depth test on z and the solid offset on
+(`graphics_pixel.c`), each triangle's depth moves by the offset plus the
+slope times its depth's largest change across one pixel (in x or in y),
+in the depth word's steps, before it is tested and written: a caster is
+written 550 steps and more further from the light than it lies, so a
+surface that reads the map is not in its own shadow. The backend left
+a draw with the offset on to the software path; the light passes' casters
+went there anyway, their colour target lying over their depth buffer
+(since round 346 the backend draws both, the offset in the z plane its
+shader sums: the next section).
+
+After the change, in the second level the maps hold the casters: at the
+sampled reads of a 900 s run, 118,947 to 121,771 of the 262,144 words
+off the clear, the least depth 1,051,378 and the most 4,223,534, none at
+0; no pixel outside the range; 83,064 triangles cut at the range. The
+first level's maps hold their casters as before (the offset's size is
+checked by the test, not measured in the game). The run presented 4,483 frames against 2,954 to 3,271 in the
+three runs before the change (the triangles through infinity had been
+drawn across the whole map).
+
+**Choices.** The lowest bit of the depth clip control leaves out the
+depths outside the range, and it is done as a cut of the triangle (the
+public descriptions of the graphics unit's near and far cull and of
+clipping before the division); 0x10 holds them at the ends, as the device
+did for every draw on z before. The game's own values fit that reading:
+the depth passes into the map ask for 1, and the colour pass into target
+10 (no depth buffer) and the reads 0x10. The offset follows the public
+OpenGL definition of a polygon offset: the slope times the depth's
+largest change across a pixel, plus the offset in steps of the depth (the
+depth here being in the 24-bit steps already). It applies with the depth
+test on z alone (no pass of the game's sets it on w). A draw with no
+depth test whose triangles reach behind the eye was drawn as before (no
+such draw found in the runs, whose prints looked for a w at or below 0;
+round 346 counted every w not above 0 and found millions, every one with
+a corner of no number or an infinite one: the next section).
+
+`pixel_test.cpp`'s seventh frame checks it, over a 64 x 32 texture's
+memory with the headers of the shadow map's section (a colour target over
+the depth surface, colour writes off, the depth test on z, less or
+equal): a quad whose window z goes from -4,000,000 to 12,000,000 under
+the control 1 (the pixels before 0 left at the clear, the rest at their
+depth) and under 0x10 (held at 0); a triangle with two corners at w 2
+and one behind the eye at w -2, its depth 0 at w 1: the rows its corner
+behind the eye would reach are left at the clear, and the rows between
+the two corners and the cut hold the depth 1/w gives there; and the
+offset: a flat quad written 550 further, a quad rising 1,000 a pixel
+written 2,550 further, and a flat quad as it is once the offset is off.
+With the backend the six draws were the software path's (the check on the
+backend's draws counted them, with the shadow map's quad); since round
+346 the backend draws them in the depth buffer's pass alone. Fault
+injection: the cut left out fails the first two checks, the offset left
+out the third, and the cut made under 0x10 too the first.
+
+### The casters on the backend, the eye's plane and swizzled targets (round 346)
+
+**The casters' shape.** A scratch print in the whole game (round 346,
+not kept) showed every caster draw of the light passes (2,100 in 600 s,
+the menus' and the first level's) in one state: colour writes off (the
+mask 0), no alpha test, stage 0's texture on under mode 1, a pixel
+program, no blend, no stencil test, the depth test on z, less or equal,
+written, the offset on (550 and 2), every triangle through 1/w, and the
+colour target over the depth surface (128 x 128 in the menus, 512 x 512
+in the first level at entry 9's memory). The notes of that run counted
+2,207 draws left to the software path for the depth buffer: the casters.
+
+**The depth buffer's pass alone.** The backend now draws a draw that
+writes no colour (the write mask 0) with the depth or stencil test on in
+a render pass of the depth buffer's image alone (`port_vk_depth_pass`,
+the depth image's own framebuffer, a pipeline with no colour
+attachment; the pipeline key's pass 2): no colour image is made, so the
+colour target lying over the depth buffer, or over another target, no
+longer sends the draw to the software path. With no alpha test the
+shape leaves out the program, fog and textures (nothing they give is
+written, and the alpha test is the one thing that would read them), so
+every caster takes one shape; with the alpha test the shape keeps them.
+The notes count these draws ("drawn in the depth buffer's pass alone").
+
+**The depth on z from the plane.** A draw on z took its depth from the
+host device's own weighing of the window z, which clips outside 0 to w
+and rounds in its own way: drawn in the depth pass, the depth range
+check under 0x10 (the depth held at the ends) failed. Every draw with
+the depth test on z now takes its depth from a plane, in both paths:
+`port_triangle_z_plane` (`graphics_raster.c`) gives the window z's plane
+through the three corners (the depth at the first corner's place and
+its changes across x and down y, as the depth plane on w is made), with
+the depth offset added when it is on (the offset plus the slope times
+the larger change). The software path's rasteriser takes it for every
+draw on z; the backend hands it to the vertex shader as a 24th corner
+vector (`PORT_PIXEL_CORNER_Z_PLANE`, flat), and the fragment shader sums
+it at the pixel's centre in the same order with no contraction, rounds
+it to the 24-bit step and holds it at 0 and the largest, and writes it
+as the fragment's depth (the largest being 1.0 in the depth image's
+24-bit format, so the word is the software path's). The offset being in
+the plane, the backend draws the draws with the offset on too (round
+345 had left them to the software path).
+
+**The eye's plane with no depth test.** The notes counted, before the
+cull, the triangles with a corner whose w is not above 0 that no cut
+leaves out: in three runs 5.3 to 9.0 million in the draws with
+no depth test, none on z without the depth range's cut. Two scratch
+prints (not kept) found every one of them in five triangle strips a
+frame (740, 1,389, 2,155, 1,027 and 92 vertices) drawn with no depth test
+into a colour target at the shadow map's memory (format 0x12, the colour
+written, no blend), the vertex colour black: in 600 s 2,525 such draws,
+2,637,071 triangles, 5,404,801 corners whose w is no number and
+2,506,412 whose w is infinite, 7,911,213 whose x or y is no number, and
+no triangle with all three corners finite (none with a w at 0 or below 0
+that is a number). Why the game's vertex program gives these corners no
+number was not known then (a constant it reads, or its input); round 347
+found it, a constant: the section on the object shadow pass, below. Both
+paths drew them as they came. Since this round, a draw with no depth test
+(`graphics_target.c`, before the cull) leaves out the triangles with a
+corner whose x, y, z or w is no finite number, and cuts the rest where
+w reaches `PORT_EYE_NEAR` (1/65536) as the near plane cuts the draws on
+w (`port_clip_eye`, `graphics_raster.c`): a triangle across the eye's
+plane is drawn from its corners in front out to the guard lines, not
+through infinity, and one wholly behind the eye is left out. The notes
+count both ("triangles with no depth test cut at the eye's plane, and
+left out with a corner of no finite place").
+
+**Swizzled render targets.** `function_14850` makes two 64 x 64
+textures of bitmap format 11, whose level 0 surfaces are
+`function_14bc0`'s targets 16, 29 and 17 (the format word 0x06610629:
+format 0x06, the swizzled twin of 0x12); round 344's scratch print found
+the title drawing four-corner fans into one, which the device did not
+draw. A 2D level of format 0x06 or 0x07 (the twin of 0x1e) in target
+memory, with no size word, is now a target too: a draw or a clear on
+it unswizzles its pixels into rows (`port_swizzle`, `function_358d0`'s
+order, after bringing the backend's image of the memory back when it is
+newer), the software path draws or clears the rows, and they are
+swizzled back. The backend has no swizzled images and leaves these draws
+to the software path; the notes count the draws and clears, and since
+round 347 list them by the target's shape. The game makes swizzled
+render entries too (`function_1d770`: entry 13, 256 x 256 with three
+levels, and entries 21 and 22), which the device would take the same
+way; a scratch print in round 347 (not kept) found the whole game's runs
+drawing into one target only, one of `function_14850`'s (its data in the
+textures' memory): 50 draws and clears before the second level, the rest
+from its start.
+
+**Tests.** `pixel_test.cpp` (79 checks): after round 345's checks, two
+slanted casters (corners at three w, their depths between the 24-bit
+steps, the offset on, the second over the first under less or equal);
+the eye's plane with no depth test (the triangle across the eye drawn
+from row 18 down to the target's bottom and nothing above it, a triangle
+wholly behind the eye and one with a corner of no number left out, two
+cut and one of no place in the counts); four-corner fans in the vertex
+colour and an added one into a swizzled 64 x 64 level, each word checked
+at its swizzled offset within a step in a byte; and with the backend,
+eleven draws in the depth buffer's pass alone (the shadow map's quad,
+seven casters and the visibility tests' three) and none left to the
+software path. After each light-pass check the test prints the checksum
+of every word of the map ("depth words"), and `test.py` wants each the
+same in every way: the backend's depth on z is the software path's word
+for word. `frame_test.cpp`'s clear of a target the device did not work on
+is now a clear of a 64 x 64 swizzled level, whole and in a viewport,
+every word checked at its swizzled offset. Fault injection (scratch
+copies, never the tree): the shader's sum in another order passes the
+checks but changes the slanted map's words, which `test.py`'s comparison
+fails; the offset left out of the backend's plane fails the offset
+check; no depth-only pass fails the count; the z plane not handed to
+the shader fails four checks; a swizzled target written back in rows,
+or read and written with x and y swapped, fails the pixel and frame
+checks, and read in rows fails the pixel check; no cut at the eye fails
+the eye's check, and the corners of no place cut instead of left out
+fail its count.
+
+Round 347 adds one check (80): the notes' counts by the swizzled
+target's shape, read through `port_swizzled_shape_counts`: the 64 x 64
+level's two draws and one clear, then a 32 x 16 level cleared once (every
+word the clear's), counted under 32 x 16 alone, nothing under 16 x 32 and
+nothing more under 64 x 64. Fault injection (scratch copies): the shape
+kept with its width and height swapped, every draw and clear counted
+under the first shape met, and the clears not counted under a shape each
+fail this check and no other.
+
+### The object shadow pass and its corners of no number (round 347)
+
+**What the draws are.** Round 346 left out, in a draw with no depth
+test, the triangles with a corner of no finite place, and counted
+millions of them from the second level's start on. A scratch print in
+the whole game (round 347, not kept: the first seven stream draws with
+such a vertex, their constants and streams, then a deliberate fault, so
+that lane 7's report gives the game's calls) found every vertex of those
+draws of no finite place, and the calls: `function_4daa0` <-
+`function_4d0b0` <- `function_3bc30` <- `function_44550` <-
+`function_32350` <- `function_335e0` <- `function_2bcd0` <-
+`function_13680`. `function_32350` (src/unknown_0350e0.cpp) is the
+game's shadow of one object: it sets `g_4ba014` to 0x14, under which
+render modes 10 and 11 draw into target 10, the 128 x 128 colour target
+with no depth buffer (round 345's section), builds the light's view of the
+object in the game's two built-in light records (`g_light_frame_storage`,
+0x88 bytes, and `g_light_definition_storage`, 0xb8 bytes), and has
+`function_48ee0` write the nine vertex constants from -56 that the
+pass's vertex program reads. The five strips a frame (740, 1,389, 2,155,
+1,027 and 92 vertices, indexed, the vertex colour black) are one
+object's, the same in every frame of the runs' view of the second level.
+
+**Why the corners were no number.** Constant -56 is the light's
+direction times the inverse of the far distance, and `function_48ee0`
+takes the inverse as -3.4e38 when the distance is 0. The distance is
+`function_c1a80`'s (src/unknown_0bffa0.cpp): the definition's far value
+times the frame's radius, the light frame's float at +0x40.
+`function_32350` writes the frame's two points, its forward and up
+vectors and its +0x74, and three of the definition's cone values, but
+never the radius: the pass reads what the record starts with, and the
+game source gives `g_light_frame_storage` no starting values yet, so it
+is 0. Then the far distance is 0, the inverse -3.4e38, constant -56
+(1.98e38, 1.55e38, 2.29e38, infinite), constants -50 and -49 infinite,
+and every vertex's place no number. That is the game source's data, not
+the device's: the device reads the constants the game sets. (Round
+346's base lacked the definition's starting values as well, its kind and
+projection mode 0, which is how those runs reached the `__assume(0)`
+defaults of `function_0497a0` and `function_48ee0`; main has them since,
+and no run of round 347 reached either.)
+
+**Measured with a scratch radius.** With a scratch copy of that one game
+file whose light frame starts with 1.0 at +0x40 (for measurement only,
+never in the tree; whether 1.0 is the game's own starting value this
+lane cannot say, the record's bytes being the game image's, which the
+source's lanes read), the constants are numbers (-56: -0.325, -0.274,
+-0.390, -111.9; -50: 94.0, -270.2, 112.8, 0), the vertices lie inside
+the 128 x 128 target (x 52 to 93, y 38 to 104 in the first prints, w
+about 331), and a print at every 400th shadow draw counted 13,600 draws
+and 14,696,160 vertices, all finite, in a check run of 2,400 s; in that
+run and in the same check on round 347's code the two paths agreed on
+every frame and every depth buffer (4,509 and 4,418 frames, 4,026 and
+3,936 depth buffers, 0 differed), with none of these draws left to the
+software path. So the device draws the pass as it is once the game's
+constants are numbers, and nothing in the device was changed for it.
+
+**Until then.** With main's source as it stands the device leaves the
+pass's triangles out (round 346's rule; 4.6 to 5.8 million in runs of
+660 to 720 s), so the second level's objects cast no shadow of this
+kind, and nothing else of the frame changes. The report asks the
+source's lanes for the light frame's starting values.
+
+**What retail gives (round 348).** Read from the retail executable with
+the repository's own loader (`tools/xbe.py`, `tools/disasm.py`): the
+record lies at the game's 0x47fd18 (the address
+include/light_frame_storage.h names), in the image's initialised data,
+and retail's image holds its starting bytes there: -1.0 at +0x30, 1.0
+at +0x38, at +0x40 (the radius), +0x48 and +0x4c, 0.9 at +0x50 and
++0x54, 0.8 at +0x58, 2.0 at +0x68, 1.0 at +0x74, +0x78 and +0x7c, the
+rest zero. No retail function writes the radius: every instruction that
+names an address in the record is `function_32350`'s (stores to +0x00
+to +0x3c and +0x74, as the source's), and the three functions it hands
+the record's address to (`function_c1a80`, `function_c1d90`,
+`function_48ee0`) only read +0x40. So there is no writer for the port's
+start-up to reach: the game source's definition needs retail's starting
+bytes, and the 1.0 that round 347 measured with is retail's own.
+
+### The first-person view and its field of view (round 347)
+
+**What the runs showed.** From round 344 to round 347 every run's frames
+of the second level were one still, close view of dark surfaces,
+whatever the gamepad did. A scratch print (round 347, not kept) of the
+game's own view at every 25th frame gave it away. For each stream draw
+it took the lengths of the first three numbers of constants -96 and -93
+(the x row and the w row of the view and projection the game hands its
+vertex programs: their ratio is 1 / tan(half the view's angle across)):
+1.598 in the menus (64.1 degrees across), 1.919 in the first level (55.1
+degrees), and 124.08 in every draw of every printed frame of the second
+level, 32 frames from its first to the run's end: 0.92 degrees across
+(and in two frames at the first level's start, before its own camera
+takes over). The game was drawing the level through a telescope, and
+the device drew what it was handed: 188 draws a frame, millions of
+triangles cut at the guard lines.
+
+**Why.** The second level is the first the player sees through the
+first-person camera. `function_23c110` (src/unknown_23bc90.cpp) takes
+the player's angle from `function_187130` and holds it between
+`g_55e484` and `g_55e488`, two floats that the game source defines with
+no starting values and nothing in it writes: both are 0, the angle
+becomes 0, and the view's own lower limit (1 degree, `g_54e858`,
+src/view_limits.cpp) takes over, which reaches the constants as 0.92
+degrees across (the constants' angle is somewhat under the game's
+number: with the scratch limits below the level's view is 64.1 degrees
+across, the menus' angle). As with the light frame's radius
+(the section above) this is the game source's data, not the device's;
+the report asks the source's lanes for the two values.
+
+**What retail gives (round 348).** Read from the retail executable as
+for the light frame: retail's image holds zero at both (0x55e484 and
+0x55e488), and two of its start-up initialisers store them, one each:
+the function at 0x3782a0 stores 0.0174532924 (1 degree, its constant at
+0x45dc54) into `g_55e484`, and the one at 0x3782c0 stores 1.91986215
+(110 degrees, its constant at 0x45e098) into `g_55e488`. Their
+neighbours at 0x378280 and 0x3782e0 store 1.22173047 (70 degrees) into
+0x55e480 and 0x55e48c, which no retail instruction reads by address and
+the game source does not name. All four are listed in retail's table of
+start-up initialisers at the start of its initialised data (entries
+0x461728 to 0x461734), the same table that lists 0x377670, the first of
+the four initialisers src/view_limits.cpp stands in for with its
+start-up object. The port's start-up runs every game file's static
+constructors (lane 7's `port/link.py`), and src/view_limits.cpp's ran
+in every run (the view's 1 degree lower limit, above): the port would
+reach such an object for these two as well, but the game source has
+none, so nothing writes them. The values round 347 measured with are
+retail's.
+
+**Measured with scratch limits.** With a scratch copy of that one game
+file whose two limits start at 1 and 110 degrees (the range
+src/view_limits.cpp gives the view's own limits; stand-ins for the
+measurement, never in the tree, and not read from anywhere), the print
+gave 64.1 degrees in every printed frame of the second level, and the
+frames show the level's own first view, a room drawn whole: 697 draws a
+frame, no draw left to the software path but the swizzled target's, no
+texture mode or format the pixel stage does not read, 0 stream draws
+not drawn. With the radius' scratch value beside it (the section above)
+a check run of 1,380 s drew the level's view with its object shadows for
+790 s: 2,119 frames compared, 0 differed (413 of them one step apart in
+a byte in a few pixels, 810 pixels in all, every one a blended pixel:
+the check's allowance); 1,655 depth buffers compared, 0 differed; 2,548
+draws read a shadow map; no triangle of the object shadow pass left
+out. A plain run of 900 s beside it reached tick 1,020 of the level's
+clock (34 s) with nothing the device lacks in its notes. What the level
+draws after that has not been seen: its own view runs at about a frame
+a second on `llvmpipe`, and where that time goes is not measured yet.
+
+### The swizzled target on the backend (round 348)
+
+**What the game does.** The whole game's runs draw into one swizzled
+target, one of `function_14850`'s two 64 x 64 textures (bitmap format
+11, the format word 0x06610629: format 0x06, the swizzled twin of
+0x12), whose level 0 is `function_14bc0`'s targets 16, 29 and 17: one
+or two draws and a clear a frame from the second level's start on, and
+about 50 draws and clears before it (round 347's counts). Later draws read the
+level back as a swizzled texture. Until round 348 every one of those
+draws and clears was the software path's, in a copy in rows, and with
+the backend on, the level drawn in the host's memory was copied to a
+texture image again each time a later draw read it (round 347's plain
+run of the second level's own view: 4.25 million pixels drawn in
+memory, all of them this level's).
+
+**The image.** `struct port_target` and the backend's image carry a
+`swizzled` flag (set by `port_swizzled_describe` alone). The backend's
+image of a swizzled target holds the level in rows, as any of its
+images does, and so do its buffer and, with the check, its kept copy of
+the memory; the pixels change order only at the memory's side:
+`port_vk_memory_rows` unswizzles the memory (`port_swizzle`,
+`function_358d0`'s order) on its way to the image and for the check's
+comparisons, and `port_vk_rows_to_memory` swizzles the image's rows
+back into the memory when the game or the software path is about to
+read or write there (`port_vk_download_memory`, which the four places
+that copy an image back to its memory now call). An image is found by
+its memory, shape and flag together, so a linear view of the same
+memory would be another image (the game makes none).
+
+**The draws and clears.** `port_target_clear` hands a swizzled target's
+clear of the whole word to `port_vulkan_clear`, as for a linear target;
+`port_target_draw` hands its draws to `port_target_draw_on` as it does
+any target's, so the backend draws them through its pixel stage or its
+plain pipeline. The software path draws on a swizzled target through
+`port_target_raster`, which opens the copy in rows (bringing the
+backend's newer pixels to the memory first), draws there and swizzles
+the copy back: for a draw the backend does not take, a clear of some
+channels alone, the headless device, and the check's twin. The notes
+count the draws and clears the backend did on such an image apart from
+the rest.
+
+**The read.** `port_vk_target_texture` serves a texture from a target's
+own image when the texture is the target's whole level 0 in the format
+it is drawn in. Since round 348 that includes a swizzled target read as
+its swizzled texture (0x06 or 0x07, the twins of 0x12 and 0x1e, 0x07
+read with alpha 1), when no level past 0 is read: the image's rows are
+what the texture's coordinates address (in fractions of the size, as
+for any swizzled texture), so the shader reads them as it reads any
+target's image. A texture with more levels read is read from the
+memory, after the image's pixels come there.
+
+**The check.** With `HALO2_PORT_GRAPHICS_CHECK`, at every presented
+frame `port_vulkan_check_swizzled` brings each image of a swizzled
+target up to date with what the game wrote, reads it back, and compares
+it with the memory unswizzled: counted as compared, different (more
+than one step in a byte somewhere) and near (one step at most), the
+first few differences noted. The notes give the three counts.
+
+**Tests.** `pixel_test.cpp` gains four checks (80 to 84), in its
+seventh frame: a 64 x 64 swizzled level is cleared, three flat fans are
+drawn into it (a wide band, a tall one, so a level read across would
+show, and a small one with alpha 0x80), and a draw on the back buffer
+reads it through the point filter at the texels' centres, one texel a
+pixel (columns 170 to 233, rows 252 to 315); then the game writes two
+texels through a lock, a fourth fan is drawn and the level is read
+again (columns 250 to 313). The checks: both reads give the level's
+texels in rows, every pixel; the level's words, read through a lock
+after each read, are at their swizzled offsets; with the backend on the
+clear and the four draws are the backend's (none the software path's
+alone) and the first read comes from the backend's image with no copy
+of it to the memory first (headless: all of them the software path's);
+and the backend's image of the level, still held when the frame is
+presented, is compared with the memory there and agrees with the check
+on (none compared without it). The test keeps the texture until that
+frame's present to see the last. `frame_test.cpp`'s clear of a swizzled
+level now wants the backend's two clears when the backend is on (and
+the memory's too with the check). Fault injection (scratch copies,
+never the tree), each failing these checks alone: the image's rows
+written to the memory unswizzled fails the fans' and the new words'
+and reads' checks with the backend on (with the check on no image is
+copied back, so nothing does); the memory not unswizzled on its way to
+the image fails the reads and words with the backend on, and with the
+check the reads and the frame check; the backend's image never read as
+the texture fails the backend's check in both Vulkan ways; and the
+check's comparison left out fails the present's check with the check
+on.
+
+**Measured in the whole game.** Lane 7's `port/link.py --run N
+--run-through`, Vulkan on `llvmpipe`, `--port-opt 3`, its stand-in for
+stop 8 and its scratch change for stop 9, main's game source with two
+scratch files whose light frame and field-of-view limits hold retail's
+starting values (measurement only, never the tree; the sections above),
+two runs at once on a loaded host:
+
+| Run | Time, gamepad | Second level from | Frames | Swizzled 64 x 64: draws, clears; of them the backend's | Pixels drawn in memory | The check: frames compared, differed (one step apart); depth buffers compared, differed; swizzled images compared, differed, near |
+| --- | --- | --- | --- | --- | --- | --- |
+| plain | 900 s, the play script | 455 s | 1,964 | 532, 246; all | 0 | |
+| check | 1,380 s, A every 30 s, then the play script | 764 s | 1,899 | 395, 185; all | (the check's own) | 1,898, 0 (184); 1,401, 0; 1,166, 0, 0 |
+
+Both runs ended at their time limit, with no function missing and no
+stop in the game. No draw or clear was left to the software path
+(round 347's plain run with the same source drew 1,116 draws and 518
+clears of this level in rows, 4.25 million pixels in memory); the
+check's 184 frames one step apart are its allowance (358 pixels, every
+one blended). Two runs of the menus alone (no gamepad: the script's
+path was wrong) drew nothing into a swizzled target, and the check run
+among them compared 649 frames and 649 depth buffers, none different.
+
+### Where a frame's time goes (round 349)
+
+**What is measured.** `graphics_time.c` splits the drawing thread's time
+into the device's parts: the push words run, the vertex stage, the draw
+(the triangles made and the pixel stage's set-up), the backend's
+recording, the hash of the textures' bytes, the textures' upload, the
+pipelines and shaders made, the copies to and from the memory, the wait
+for the host device, the software rasteriser, the clear, the present,
+the check, the frame file and the pace; the game's own code is the time
+in none of them. Each part's time is its own (a part entered within
+another is taken out of the outer one), on the first thread that enters
+one (the game's drawing thread; the notes count parts entered on other
+threads, none so far). A wait for the host device is put down to the
+part that asked for it. The backend counts the render passes it begins,
+the framebuffer switches among them, its barriers and its copies, and
+the copies of an image back to the memory by what asked for them (a
+lock, the surface found within a texture, a clear of some channels, a
+draw the software path took, a swizzled target's rows, a texture read
+from a target's memory, an image retired for another target over its
+memory, an image retired for room). The totals go into the frame
+file's notes (lines starting `time:`); with `HALO2_PORT_GRAPHICS_TIMES`
+naming a file, a row per presented frame: its number, its microseconds,
+each part's microseconds, then the waits, draws, triangles, passes,
+switches, barriers and copies. The test's step 10 checks the rows.
+
+**The second level on the software device.** Lane 7's whole-game run
+(`port/link.py --run-through`, the pad script that plays), with the two
+start-up values as scratch copies (the light frame's radius and the
+first-person limits: retail's values, never in the tree), on `llvmpipe`
+on a 32-processor host the other lanes' builds share. A plain run of
+1,800 s reached the second level at 413 s and its clock's tick 1,882 by
+the end. From 420 s on: 934 frames, 1,477 ms each on average (0.68
+frames a second); the wait for the host device 83% of the time (1,229
+ms a frame), the hash 6.2% (92 ms), the vertex stage 5.6% (83 ms), the
+recording 3.3% (49 ms), the game's own code 0.5%; a frame 13 waits, 628
+draws and 30,500 triangles. The host device's 32 threads were busy 1.4
+processors on average and the game's 0.2: the time is the host device's
+own work, done on few processors. Of the waits over the whole run, 11,966
+(931 s) were the recording's: the vertex ring of 4 MB held about 3,600
+triangles of the pixel stage's 384-byte corners, so a frame's 30,500
+filled it eight times, each a submit and a wait; 5,949 (356 s) the
+copies back to the memory's, 2,665 (156 s) the present's, 920 (14 s)
+the textures'.
+
+**The rings and the hash.** The vertex ring is 32 MB since (the
+storage buffer's range stays within the 128 MB every device allows, and
+a corner's place in it, as a float, stays exact), the uniform slots
+4,096, and the hash works four 64-bit lanes at once (8.2 GB/s against
+1.8 to 2.1 for the one lane on this host, over 1 MB hashed again and again). Two runs side
+by side (the same 1,800 s, the same host, round 348's device with the
+measurement alone against these changes), the second level from 450 s
+to the end: 821 frames against 970 (0.61 against 0.72 frames a second),
+1,643 ms a frame against 1,390; the hash 97 ms a frame against 29; 13.1
+waits a frame against 6.0, the recording's 10,101 against 537. The
+wait itself hardly moved (1,379 ms a frame against 1,216): the host
+device's work is the same, and the waits went to the copies back to the
+memory (5,160 waits and 345 s against 6,117 and 1,231 s).
+
+**A pass a draw.** The same runs counted 633 render passes a frame for
+627 draws, among 23 framebuffer switches, 37 barriers and 9 copies:
+each draw began and ended a pass of its own, and `llvmpipe` loads and
+stores a pass's whole target at its start and end. Since round 349 the
+pass a draw leaves open stays open for the next draw into the same
+framebuffer through the same pass (`port_vk_draw_pass`), and is closed
+before any command that cannot be inside one: a barrier, a copy, a
+query's reset, a clear's pass, the end of the commands. The shaders
+that blend themselves read the target as an input attachment in
+rasterization order, which holds from draw to draw within a pass. In
+the test the draw test's passes went from 555 to 23 and the pixel
+test's from 652 to 101, every pixel the same. In the whole game, two
+runs side by side with the flip (2,100 and 2,000 s, the same host, four
+runs at once on it), the second level from 500 s to 2,000 s: 608 frames
+with a pass a draw against 2,234 with the pass kept open (0.41 against
+1.49 frames a second; 2,461 ms a frame against 671), the wait 2,186 ms
+a frame against 393, 628 passes a frame against 27; the level's clock
+reached tick 1,296 against 4,588. On the title menus, from the start
+to 250 s: 2.58 frames a second against 6.10, 173 passes a frame against
+9.
+
+**Where the rest goes.** With the passes kept open the second level's
+frame is the wait 59% (393 ms), the vertex stage 19% (128 ms: the
+software vertex program for every vertex), the recording 10% (64 ms),
+the hash 7% (47 ms), the game's own code 2% (12 ms); 5.5 waits a frame.
+Most waits are now the copies back to the memory (12,473 of the run's
+18,261 waits, 876 s of its 1,172 s of waiting), and most copies back are
+images retired (9,466 of 10,983; 1,367 a texture read from a target's
+memory, 150 a clear of some channels): an image is retired when a
+target of another shape is drawn over the same or overlapping memory,
+or the oldest when the table of images is full; its pixels go to the
+memory first, and its going waits for the host device. Two more runs
+side by side, with a table of 8 images and of 32 (900 s each), found no
+image retired for room in either (3,113 and 3,265 retired for another
+target over its memory) and the same speed on the second level (1.54
+and 1.62 frames a second from 480 s), so the table stays 8: what costs
+is the game's targets of other shapes over the same memory.
+
+**The check.** A check run of 2,700 s (the device before the rings, the
+hash and the flip) reached the second level at 1,015 s and its clock's
+tick 1,036: 2,237 frames compared with the memory, 0 different (519 one
+step apart in a byte in a few pixels, 1,042 pixels, every one a blended
+pixel: the check's allowance); 1,915 depth buffers, 0 different; 1,505
+swizzled targets' images, 0 different. On the second level it ran at
+0.31 frames a second: the wait 39.5% of the time and the software
+rasteriser (the check's twin) 39.5%. Two check runs side by side with
+the flip (2,100 and 2,000 s, with a pass a draw and with the pass kept
+open): 1,934 and 2,016 frames compared, 0 different (220 and 298 one
+step apart in a few pixels, 434 and 596 pixels, every one blended);
+1,417 and 1,521 depth buffers, 0 different; 1,202 and 1,284 swizzled
+targets' images, 0 different; the second level at 0.18 and 0.25 frames
+a second, the software rasteriser now 64% of the time with the pass
+kept open.
+
+### The window and the present without a wait (round 350)
+
+**The window's call.** `port_target_present` (`graphics_target.c`) hands
+each presented frame to the port's window (`port/window`, lane 8's:
+`port_window_frame`, right after the frame file), on Swap's thread and
+before the flip. The window is off unless `HALO2_PORT_WINDOW` is 1:
+`port_window_wanted()` is then 0 and nothing more is done (no copy, no
+read-back, no library loaded: the test checks the process's memory map).
+On the headless device the window gets the back buffer's memory as it
+is. The window opens at its first frame (the frame's size times
+`HALO2_PORT_WINDOW_SCALE`), shows the device's two linear 32-bit colour
+formats (the back buffer's), plugs the keyboard and mouse in as a
+gamepad, and closing it ends the run as Ctrl+C does (`port/window/README.md`).
+The window's time is in the frame file's part (`file`) of the frame
+times.
+
+**The present without a wait.** Before round 350 the backend gave a
+frame's commands to the host device at its present and waited until the
+device had finished them (`vkQueueWaitIdle`), so the game's next frame
+was only begun once the device was idle. Now the present gives them
+with a fence (`port_vk_submit`), and the next frame is recorded into the
+second of two command buffers; a command buffer is waited for (its
+fence) only before it is recorded into again, two presents later. Every
+other wait goes through `port_vk_flush` as before, and it waits for the
+present's commands too, so the rings (the corners, the uniform slots and
+their descriptor sets, the textures' staging, the images' staging) are
+only taken from their starts again once the device has finished
+everything given, and every resource let go (an image, a texture, a
+framebuffer) is let go after such a wait, as before. With the check the
+present still waits (the image is compared with the memory there);
+`HALO2_PORT_VULKAN_PRESENT_WAIT=1` has it wait as before round 350.
+
+**The window's frame on the backend.** With the window on, the present's
+own commands copy the back buffer's image into a buffer of host memory
+(three such buffers; each copy keeps the number of the submission that
+carries it, so it is known finished whichever command buffer it went
+in). At a present the window gets the frame before if it has not had it
+yet (that submission waited for if need be), and otherwise this
+present's own frame if that one was waited for at its present (with the
+check, a copy back the present needed, or a frame file's read-back); a
+frame just given without a wait is never waited for. So the window is a
+frame behind while presents go without a wait, at once while they wait,
+every presented frame reaches it in order, and the present does not
+wait for the device. A first version handed the window the newest
+finished frame instead: a waited present's frame then overtook the
+unwaited one before it, and in a whole-game run on the title menus the
+window got 1,319 frames of 2,167 presented (the count below is the
+present rule's). Where there is no image yet (nothing the backend drew)
+the frame is read back as the frame file is.
+
+**What the whole-game runs measured (llvmpipe, the only device on the
+round's host; runs of 1,200 s with the same gamepad script, in three
+batches; runs in one batch ran at once and compare with each other).**
+
+| Batch | Run | Frames presented | Frames the window got | Frames a second |
+| --- | --- | --- | --- | --- |
+| 1 (four runs) | window off, the present waiting (`HALO2_PORT_VULKAN_PRESENT_WAIT=1`) | 2,802 | - | 2.34 (title menus 3.61, second level 1.37) |
+| 1 | window off, the present without a wait | 2,851 | - | 2.38 (title menus 3.68, second level 1.44) |
+| 2 (three runs) | window on, the present waiting | 1,985 | 1,982 | 1.66 |
+| 2 | window on, the present without a wait, newest frame first (first version) | 2,169 | 1,319 | 1.81 (the window 1.10) |
+| 2 | window off, the present without a wait | 2,942 | - | 2.45 |
+| 3 (three runs) | window on, the present waiting | 1,870 | 1,868 | 1.56 |
+| 3 | window on, the present without a wait, every frame in order | 2,064 | 2,061 | **1.72** (the window the same) |
+| 3 | window off, the present without a wait | 3,055 | - | 2.55 (title menus 4.10, second level 1.63) |
+
+The window runs stay on the title menus: the window plugs its keyboard
+gamepad into the first port at the game's first present, before the
+gamepad script starts in that same port, and the window's state then
+hides the script's presses. Their frames are the title's 3D scene, so
+compare window runs with each other. Side by side the present without
+a wait gives 2 to 5% more frames with the window off (5% on the second
+level) and 9 to 10% with it on; on llvmpipe the device's threads and the
+game's share the host's processors, so a device on its own hardware
+should gain more. Handing the window its frame costs about 4 ms a frame
+(the frame file's part).
+`HALO2_PORT_WINDOW_FRAME_FILE` writes the frame the window was handed
+(the frame `HALO2_PORT_FRAME_NUMBER` names) as a picture, as the frame
+file does: the test compares it with the test's own frame and the
+headless device's file, byte for byte.
+
+### Targets that share memory, the rings in parts and the frame file off the frame's path (round 351)
+
+**What the second level's frames did.** A scratch print in the backend
+(measurement only) listed every image that left the table in a run of
+the second level: 2,315 in about 470 frames. The game draws on several
+targets that lie over one block of memory the texture cache lends
+(function_1dc40's surfaces): two 160 x 120 targets and two 128 x 128
+targets, each pair drawn on in every frame, a light's 512 x 512 depth
+target and a 320 x 240 target over the same block. Before round 351 an
+image left the table when another target came over its memory: its
+pixels were copied back to the memory (a wait for the host device), it
+was destroyed (another wait), and the next target's image was made and
+filled from the memory. Four times a frame, and a fifth wait came when
+the corners' buffer was used up, once a frame there.
+
+**One image per shape, and the carry buffer.** Now an image stays in
+the table, one for each shape of target (the table holds 24, was 8): it
+is parked while another target is over its memory and holds nothing
+then, and it is taken up again and filled anew when its own target
+comes back. What it drew goes on to the next target on the host device,
+without a wait, through the carry buffer: a buffer of the backend's, 64
+MB, that stands for the console's memory byte for byte at the same
+offsets. A parked image's pixels are copied into it where the memory
+has them (`port_vk_image_park`), and those bytes are noted as carried:
+the buffer has them and the memory does not yet. An image filled over
+carried bytes takes its bytes from the buffer, the carried ones as they
+are and the rest brought from the memory first
+(`port_vk_upload_carried`), so it holds what the memory would hold,
+whatever the two shapes are: a 128 x 128 target's rows over a 160 x 120
+target's bytes come out as the console's memory has them. Only 32-bit
+colour targets whose rows lie in the memory with no bytes between them
+are carried; any other image (a depth buffer, a swizzled target) is
+copied back to the memory as before when another target comes over it,
+and when one is filled over carried bytes those come to the memory
+first.
+
+The carried bytes come to the memory (`port_vk_carry_settle`, a wait)
+before the game reads or writes them there: a lock, the surface found
+within a texture, a draw or clear the software path takes, a texture
+read from that memory. They are dropped when the memory is handed on or
+an image over them is copied back (its pixels are newer). A target
+whose first use is a clear of all of it is not filled at all. The
+buffer's bytes that commands recorded and not yet finished read or
+write are kept as a set of ranges, and the host's copy of memory bytes
+into the buffer waits for the host device only where it would write
+over such a range. With the check (`HALO2_PORT_GRAPHICS_CHECK`) nothing
+is carried: its images are never ahead of the memory.
+`HALO2_PORT_VULKAN_IMAGE_COPIES=0` keeps the way before round 351.
+
+**A target read by a draw into it.** A scratch print of the textures
+read from a target's memory found two reads a frame on the title menus
+that the backend could not take from the target's own image: the back
+buffer read on a stage by a draw into the back buffer, and, by the same
+draw, the depth buffer's memory read as a 32-bit colour texture.
+Together they brought an image back to the memory, with a wait, 832
+times in a run of 1,200 s. For the first the host device now copies the
+target's image into an image of the same format kept for it, as it is
+before the draw (`port_vk_target_snapshot`, the public image-to-image
+copy, declared in `vulkan_api.h`), and the draw reads that through a
+view, as a target read by another target's draw is read from its own
+image: the same pixels, with no wait, no hash and no upload of 1.2 MB.
+The second still goes through the memory: 538 such copies were left in
+the run beside it, and they are what the title menus still wait for
+(the backend has no way yet to turn a depth image into colour bytes on
+the host device).
+
+**The rings in parts (behind `HALO2_PORT_VULKAN_RING_PARTS=1`).** With
+the switch the corners' buffer, the uniform slots with their descriptor
+sets and the textures' staging each have a part for each of the two
+command buffers (each part as large as the whole ring: 32 MB of
+corners, 4,096 slots, 32 MB of staging), and what a command buffer's
+commands read lies in that buffer's part alone. A part
+is taken from its start again when its buffer comes round, and its
+descriptor sets are let go once the host device has finished what the
+buffer last held (`port_vk_begin` waits for that buffer's fence, as
+since round 350). So when a part is used up in the middle of a frame
+(`port_vk_ring_turn`: about once a frame on the second level, whose
+30,500 triangles a frame are 35 MB of corners) the commands recorded go
+on to the host device without a wait and the other buffer takes the
+next ones; without the switch the host device finishes everything
+given first (`port_vk_flush`), as before round 351. The queries' ring is
+not in parts: used up, it still waits, as the results are read then.
+`HALO2_PORT_VULKAN_RING_ROOM` makes a part of the corners' buffer
+smaller (the test's way of having it used up every few triangles). The
+parts are off by default because the runs below measured no gain on the
+round's host: the waits moved (from one a frame at the ring's end to
+two a frame: the first command after a present, and the turn) and the
+frames became less even. A reading of that, not proven: with two
+command buffers the first command after a present waits for the first
+half of the frame just given; the images' own staging buffers and the
+carry buffer's busy ranges are still only free again after a wait for
+everything; and the software host device shares the host's loaded
+processors with the game. A host device on hardware of its own may
+gain; that is not measured.
+
+**The frame file off the frame's path.** Lane 6 measured the frame file
+at 1 to 4 frames a write under Wine. Before round 351 a write was, on
+the presenting thread: a read-back of the image (a wait for the host
+device on Vulkan), about a hundred small writes of the notes, and the
+picture row by row. Now the notes are built in memory and the picture
+is put together in memory, each written with one call under a temporary
+name and renamed, by a thread of the device's own (`port_frame_writer`,
+one file at a time: a frame that comes while it writes is skipped, the
+next one after it is taken). On Vulkan the pixels are the present's own
+copy of the back buffer into host memory (the copy the window's frame
+uses since round 350), picked up a present later, so no present waits
+for them; the notes are that frame's. The first frame and a numbered
+frame (`HALO2_PORT_FRAME_NUMBER`) are still written on the presenting
+thread, complete when the present returns, as the tests and lane 7's
+runs read them. `HALO2_PORT_FRAME_FILE_SECONDS` sets the interval
+between two files (default 1; 0 every frame the writer is free for) and
+`HALO2_PORT_FRAME_FILE_THREAD=0` writes on the presenting thread as
+before. When the program ends the writer is given up to five seconds to
+finish its file.
+
+**The measured thread without a thread-local.** `graphics_time.c` kept
+"this is the measured thread" in a thread-local variable, which the
+port's Windows build cannot provide (lane 8's whole-game Windows image
+stopped half a second in). It now keeps the measured thread's id (the
+host's thread id on Windows through port/runtime's call, the thread
+handle's compare elsewhere), claimed once by the first thread that
+enters a part, and compares; no thread-local is left in port/graphics.
+
+**The notes.** Two new lines of the frame file's notes count: the
+images parked with their pixels carried, the images filled over carried
+bytes, the times carried bytes came to the memory (a wait each), the
+parked images taken up again and the targets not filled because their
+first use cleared all of them; the copies of a target made for a draw
+into it; and the times a ring's part was used up and the commands went
+on without a wait (none without the rings' switch).
+
+**What the whole-game runs measured (llvmpipe, the only device on the
+round's host, loaded by other work: 70 to 120 runnable threads on 32
+processors; runs of 1,200 s with the same gamepad script; runs in one
+batch ran at once and compare with each other).** The old way is this
+round's build with `HALO2_PORT_VULKAN_IMAGE_COPIES=0` and
+`HALO2_PORT_FRAME_FILE_THREAD=0`: round 350's handling of the images
+and of the frame file.
+
+| Batch | Run | Frames | Frames a second | Map C: frames a second, waits a frame | Notes |
+| --- | --- | --- | --- | --- | --- |
+| 1 (three runs; the images kept and the frame file's thread) | the old way | 2,622 | 2.19; title menus 3.46 | 1.13, 5.2 | 4,770 images copied back to the memory; the frame file waited 801 times (57 s) |
+| 1 | the new way | 2,834 | 2.36; title menus 3.64 | **1.41**, 1.0 | 1,171 copied back, none of them in the run's last 530 s, all on the second level; the frame file waited 31 times (1 s) |
+| 1 | the new way with the check | 604 | - | - | 603 frames compared with the memory: 0 differed; 596 depth buffers: 0 differed |
+| 2 (four runs; with the copy for a draw into its target, and the rings' parts) | the old way | 2,702 | 2.25; title menus 2.83 | 1.24, 5.1 | 832 images copied back for a texture read |
+| 2 | the new way, one ring part | 2,858 | 2.38; title menus 3.16 | **1.39**, 1.0 | 538 copied back for a texture read (the depth buffer's memory), 409 copies made on the host device |
+| 2 | the new way, the rings in parts | 2,768 | 2.31; title menus 3.15 | 1.27, 2.0 | a part used up 1,693 times; a tenth of the level's frames over 1.35 s (one part: 0.98 s) |
+| 2 | the rings in parts with the check | 345 | - | - | 344 frames compared: 0 differed (4 by one step in a byte, in a few pixels); 344 depth buffers: 0 differed |
+| 3 (four runs; the final code) | the old way | 2,495 | 2.08; title menus 3.68 | 0.97, 5.4 | 4,516 images copied back |
+| 3 | the final code (one ring part) | 2,722 | 2.27; title menus 3.74 | **1.24**, 1.0 | 786 copied back; on the second level 1.03 waits a frame in all |
+| 3 | the rings in parts (the switch) | 2,886 | 2.41 | 1.26, 2.0 | a part used up 1,661 times; a tenth of the level's frames over 1.36 s (one part: 1.06 s); its maps loaded 45 to 55 s later than the others' |
+| 3 | the final code with the check | 672 | - | - | 671 frames compared: 0 differed (2 by one step in a byte, in a few pixels); 458 depth buffers: 0 differed |
+
+Map C's column is the second level over the part of the run where every
+run of the batch was drawing it (batch 1 from 420 s, batch 2 470 to 900
+s, batch 3 from 470 s; 620 to 630 draws and 30,500 triangles a frame in
+each). Side by side the images kept and carried make the second level
+12 to 28% faster (1.13 to 1.41, 1.24 to 1.39, 0.97 to 1.24 frames a
+second), with one wait a frame left where there were five; in batch
+1's run no image came back to the memory in its last 530 s, all on the
+second level. The title menus gain 2 to 12%.
+The rings in parts show no gain on this host (1.27 against 1.39 in batch
+2, 1.26 against 1.24 in batch 3) and make the frames less even, so they
+stay behind their switch. What a frame of the second level costs now
+(batch 3's final code, 0.81 s a frame on the loaded host): the wait for
+the host device 0.39 s, the vertex stage on the host's processor 0.20
+s, the recording 0.10 s, the hash of the textures' bytes at every draw
+0.07 s.
+
+### The vertex stage decoded, vertices reused, the depth buffer as colour and the textures compared (round 352)
+
+**The vertex stage.** Before round 352 each vertex went through the
+selected program word by word: every field of an instruction decoded
+again at each vertex, each operation's three operands fetched and
+swizzled whether it read them or not, and temporary 12 (the position)
+copied whole at every instruction. On map C that was 0.23 s of a frame
+(batch 1's old way, below), a quarter of the drawing thread's time.
+Two changes, both exact:
+
+- Each instruction is decoded once (`port_program_decode`, the first
+  time a vertex reaches it after the game loads the program memory)
+  into a step: each operand's kind, temporary, negation and swizzle,
+  the two operations, the write masks, the output and its address, and
+  which operands the operations read (the vector operation 1 and 13 A
+  alone, 3 A and C, 4 all three, the others A and B; a scalar operation
+  C), so a step fetches only those, and copies temporary 12 only when
+  it reads or writes the position. The float operations are the words'
+  interpreter's, in the same order, so every output has the same bits.
+  `HALO2_PORT_VERTEX_PLAN=0` runs the words' interpreter
+  (`port_program_run_words`, as before); `check` runs both at every
+  vertex of a program that writes no constant and compares the outputs
+  bit for bit (the notes count them and a difference is noted).
+- A draw through indices runs each
+  index's vertex once: a later use of the index in the same draw takes
+  the outputs of its first run (`port_stream_draw`: for each 16-bit
+  index the draw that ran it last, by a stamp, and where its outputs
+  are). A vertex is the same whenever its index is within a draw (its
+  streams' bytes, the registers, the attribute table, the program and
+  its constants do not change), unless the program writes a constant,
+  which the next vertex reads: such a draw runs every vertex.
+  `HALO2_PORT_VERTEX_REUSE=0` runs every vertex; with the plan's check
+  each reused vertex is run again and compared.
+
+A scratch harness of the round ran 200,000 random programs (746,684
+vertices) both ways: none differed. A whole-game run with the check
+(batch 1) compared 40.0 million vertices both ways and ran 15.5
+million reused vertices again: none differed. In a run 40% of the
+vertices the draws read from the streams were reused.
+
+**The depth buffer read as a colour texture.** On map A one draw a
+frame reads the depth buffer's memory as a linear 32-bit colour texture
+of the depth buffer's own size and pitch (the section on round 351).
+Before, the depth image came to the memory for it, with a wait for the
+host device, once a frame. Now the backend makes the words on the host
+device (`port_vk_depth_colour`): the depth and stencil parts of the
+image are copied into a storage buffer of the backend's, a compute
+shader (SPIR-V words written in `graphics_vulkan.c`, 64 pixels a group)
+puts each pixel's 24-bit depth above its stencil byte, as the console's
+memory holds them, and the words are copied into a colour image that
+the draw reads. For a 32-bit float depth image the shader converts as
+`port_depth_of` does, in integer steps (a scratch program compared the
+two for all 2^32 float words: none differed); the round's host device
+has a 24-bit integer depth. Only a linear, unswizzled texture of the
+depth buffer's format and pitch takes this way; any other read of the
+depth buffer's memory goes through the memory as before, and the notes
+count both. `HALO2_PORT_VULKAN_DEPTH_COLOUR=0` keeps the old way, as
+does a host device whose queue has no compute.
+
+**The textures' bytes compared.** Each texture's image is filled again
+when its bytes have changed since its last filling, as the game writes
+a texture it reads whenever it likes. Before round 352 a hash of the
+bytes (in four lanes of 64 bits) was worked out at every draw. Now
+each texture keeps a copy of the bytes its image was filled from, and
+a draw compares the memory with it (`port_vk_texture_spans`). The
+compare is exact (no two contents can pass for each other) and faster
+on the host's processor (in a scratch benchmark at -O3 on the port's
+32-bit build: 22 to 28 GB/s against 7 for bytes in the cache, 9 against
+7 for 4 MB from memory). The copies hold as many bytes as the textures'
+images were made from (counted in the notes: 140 KB in the pixel test;
+batch 2 below); a texture with no room for a copy is hashed as before.
+`HALO2_PORT_VULKAN_TEXTURE_COMPARE=0` keeps the hash for every texture.
+
+**The frame notes alone.** `HALO2_PORT_FRAME_NOTES=1` writes the frame
+file's notes without the picture (the frame file section above): no
+read back, no thread, and the notes written whole under a temporary
+name and renamed, as the files with pictures.
+
+**For the pixel stage's shaders.** The descriptor set's uniform buffer
+and corners' buffer are given to the vertex shader too, so it can read a
+triangle's corners and work out what is the same for the whole
+triangle once a vertex; the shader key has `wide_integers`, set when
+the host device has 64-bit integers in shaders (turned on at the
+device's creation; `HALO2_PORT_VULKAN_WIDE_INTEGERS=0` leaves them
+off); and `graphics.h` declares the compiled pixel program's calls of
+`graphics_pixel.c` and `PORT_RASTER_THREADS`.
+
+**What the whole-game runs measured (llvmpipe, the round's only device,
+on a host loaded by other work; runs of 1,200 s with the same gamepad
+script, three in a batch at once).**
+Map A is the run's first 200 s (batch 1: 225 s); map C from 480 s on
+(batch 1: 455 s, batch 3: 445 s), when every run of the batch that left
+map A had
+loaded it, with 610 to 660 draws and 30,500 triangles a frame in each.
+"Round 351's way" is this round's build with `HALO2_PORT_VERTEX_PLAN=0`,
+`HALO2_PORT_VERTEX_REUSE=0`, `HALO2_PORT_VULKAN_DEPTH_COLOUR=0` and
+`HALO2_PORT_VULKAN_TEXTURE_COMPARE=0`.
+
+| Batch | Run | Frames | Map A: frames a second | Map C: frames a second | Map C: the vertex stage; the textures' hash or compare (ms a frame) | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 (the vertex stage alone) | the vertex stage as before | 2,580 | 3.00 | 1.12 | 228; 83 | 48.9 million vertices run |
+| 1 | the new vertex stage | 2,699 | 3.18 | **1.27** | 124; 79 | 36.3 million vertices run and 23.2 million reused |
+| 1 | the vertex plan's check | 2,449 | 2.88 | 0.94 | 403; 82 | 40.0 million vertices run both ways and 15.5 million reused ones run again: none differed |
+| 2 (the final code) | round 351's way (the four switches) | 2,584 | 3.40 | 1.07 | 234; 83 | 692 images copied to the memory, 547 of them for a texture read |
+| 2 | the final code | 2,674 | **3.87** | **1.15** | 145; 55 | 236 copied, 80 for a texture read; 894 depth buffers made colour bytes on the host device, none left to the memory; 2.24 million compares, 274 found the bytes changed; 9.9 MB of copies |
+| 2 | the final code with the check | 327 | 0.88 (on map A throughout) | - | - | 326 frames and 326 depth buffers compared with the memory: none differed (11 frames by one step in a byte, in a few pixels, as before) |
+| 3 (the final code again, and the hash alone) | round 351's way | 3,123 | 2.68 | 1.85 | 128; 43 | 604 copied, 431 of them for a texture read |
+| 3 | the final code | 3,214 | **2.82** | **1.94** | 78; 29 | 305 copied, 109 for a texture read; 608 depth buffers made colour bytes, none left to the memory |
+| 3 | the final code with the textures' hash | 3,208 | 2.84 | 1.93 | 75; 47 | the compare alone: 47 ms against 29 a frame on map C, the frame rate within the batch's spread |
+
+Side by side the vertex stage costs map C 46%, 38% and 39% less time a
+frame (the three batches), the textures' compare 38% less than their
+hash (batch 3, the same build otherwise), and the game's threads use a
+quarter less processor time a frame there (0.22 s against 0.16 s,
+batches 2 and 3); map C runs 13%, 7% and 5% faster (batch 1 with the
+vertex stage alone) and map A 6%, 14% and 5%. Two numbers bound what
+the drawing thread can still gain: on map C llvmpipe's 32 threads use
+about 1.7 processor-seconds a frame, the same in every run, ten times
+the game's threads; and the pixel stage's shaders write the depth
+themselves in every draw with the depth buffer, so the host device runs
+the whole shader for every covered pixel before its depth test. The
+host was loaded throughout (a load of 50 to 155 on 32 processors; batch
+3 the lightest, so its runs made more frames).
+
+### Clears of some channels, shadow maps and parked depth images on the host device, the copies back by kind and the menus' frames (round 353)
+
+**Where the copies back came from.** Round 352's final runs still copied
+236 and 305 images to the memory (its batches 2 and 3), a wait each: 112
+and 138 for clears of some channels, 80 and 109 for texture reads of a
+target's memory, 44 and 58 images retired for another target over their
+memory. A new line of the frame file's
+notes lists the copies back for a texture read of a target's memory, a
+clear of some channels and an image parked or retired for another
+target over its memory, by kind (the first eight kinds: the target's
+shape and, for a read, the texture's offset, format, shape, levels and
+layout; for a parked image the other target's shape). In batch 1 below
+(the old way) they all came on the title menus and the first level's
+start, none on the second level: of 273 in the run, 122 were clears of
+the alpha byte alone (`ff000000`) of the 640 x 480 back buffer, 104
+reads of a depth target as a shadow map (98 of 512 x 512 and 6 of
+128 x 128, format 0x2e, in rows with the target's own pitch, one level)
+and 47 images parked or retired for another target over their memory.
+
+**Clears of some channels.** The host device's clear writes all four
+channels of a pixel, so a clear of some of them (the game clears the
+back buffer's alpha alone) brought the image's pixels to the memory,
+was done there and sent them back. Now it is drawn on the image
+(`port_vulkan_clear_some`): two triangles over the clear's rectangle
+with its colour, through the drawing pipeline of the clear's colour
+write mask with no blend, the scissor the rectangle, so it writes those
+bytes of the pixels the software clear writes and no others (each
+colour byte goes as the byte over 255, which comes back as that byte).
+No visibility test counts it. With the check the memory is cleared too,
+and its kept copy gets the same rectangle from the software rasteriser.
+`HALO2_PORT_VULKAN_CLEAR_SOME=0` keeps the way through the memory.
+
+**Shadow maps.** A light pass draws into a depth target (format 0x2e)
+and its later draws read that target as a depth texture through the
+shadow compare; the texel reader wants the raw depths (the software
+path's read of a depth texture gives the word's top 24 bits, the depth,
+as a float in all four parts: `PORT_SHADOW_RAW`), and before, the depth
+image came to the memory first, a copy back and a wait for each map a
+light pass drew. Now round 352's compute shader makes them from the
+depth image on the host device (2 in push constant 1: the depth as a
+float of its integer, in place of the colour bytes), into a 32-bit
+float image whose view reads its one part in all four, read by the shadow compare
+as before (`port_vk_target_texture`). It is taken for a read of the
+depth target's own memory, size and pitch, in rows, unswizzled, one
+level; any other read of a depth target goes through the memory, as
+before, and is counted. `HALO2_PORT_VULKAN_SHADOW_RAW=0` keeps the way
+through the memory.
+
+**Made once while the image is unchanged.** Every draw of a light pass
+reads the same map, so the raw depths (and, since this round, round
+352's depth buffer words too) are kept and given to a later read while the
+depth image has not changed: each image of the backend has a change
+stamp, taken anew from a counter when the image is made and whenever it
+goes into a layout it can be written in (all but the copy source and
+the shaders' read layouts), and a read whose image has the stamp the
+depths were made at takes them as they are. A new line of the notes
+counts the raw depths made, the reads left to the memory, and the reads
+of raw depths and of depth buffer words made at an earlier draw.
+
+**A depth image under another target.** With the reads made on the host
+device a shadow map was still copied back once a frame: the title menus
+put a 160 x 120 colour target over the first light pass's 512 x 512
+shadow map, and round 351's carry buffer took colour images alone, so
+the depth image came to the memory with a wait when the colour target
+came over it (batch 2 below: 68 such copies in the old way, where the
+read had brought it to the memory already, 141 in the new). Now a
+parked depth image's words are made on the host device by the compute
+shader, as a copy back gives them, and copied into the carry buffer
+where the memory has them (`port_vk_depth_carry`), all recorded with no
+wait: a target filled over them takes them from the buffer, and the
+game's access to the memory gets them as it gets a colour image's
+carried bytes. Not with the check (whose memory keeps its own copy).
+`HALO2_PORT_VULKAN_DEPTH_CARRY=0` keeps the copy back; a new notes line
+counts the depth images carried.
+
+**The frame file at every frame.** With no interval on Vulkan the
+writer's thread writes about every other frame (one run on the title
+menus: frames 140 to 650, the even ones alone): a frame's pixels are
+picked up a present later, and a frame given while the writer writes
+is skipped. `HALO2_PORT_FRAME_FILE_THREAD=0` with
+`HALO2_PORT_FRAME_FILE_SECONDS=0` writes every frame, on the presenting
+thread.
+
+**The menus' frames (lane 13's and lane 6's reports).** Lane 13 found every
+odd frame from 139 on without the title menus' 3D backdrop, and lane 6
+the menus' kept frames alternating between about 307,000 and about
+38,000 lit pixels. A run of 330 s on the title menus with no gamepad
+script wrote every frame (on the presenting thread, the paragraph
+above) and counted each one's lit pixels: frames 139 to 639, 501 in a
+row (251 odd, 250 even), every one with at least 306,925 of its 307,200
+pixels lit (the median 307,200), no frame under 100,000, the mean of
+their bytes the same on odd and even frames (32.1 and 32.2), and 638
+flips by frame 639. Since round 349 the present exchanges the back and
+front buffers (`port_flip`: their data and memory), so the frame the
+game draws next is never the one shown; the alternation is not seen on
+this round's device.
+
+**The second level's first-person view (lane 6's report).** A kept frame
+of a few flat colour fields is the view through a telescope that round
+347 found (the section on the first-person view above): the game source
+still gives `g_55e484` and `g_55e488` no starting values
+(src/unknown_23bc90.cpp), so the view is 0.92 degrees across. With the
+scratch values of round 347 (stand-ins, never in the tree) this round's
+runs show the level's room whole, at the menus' 64.1 degrees. The game
+source's data, not the device's.
+
+**The second level's one wait a frame.** The wait left on map C (one a
+frame) is the corners' buffer of 32 MB filling up in the middle of the
+frame: about 30,500 triangles a frame at 96 floats a corner (the pixel
+stage's corner layout, `graphics_shader.c`). Round 351's rings in parts
+hand the full part on without a wait, but measured no gain on this
+host: the time goes in `llvmpipe`'s own threads (about 1.7
+processor-seconds a frame on map C), not in the wait itself. Making the
+corners smaller is the pixel stage's layout and is left to its lane.
+
+**What the whole-game runs measured (llvmpipe, on a host loaded by
+other work: a load of 85 to 160 on 32 processors; runs of 1,200 s with
+round 347's gamepad script, the runs of a batch at once and compared
+with each other; the scratch roots of round 352).** Map A is the run's
+first 205 s; map B from 220 to 400 s (each run left map A at 212 to 218
+s; from about 400 s on the next loading screen presents several hundred
+quick frames, and how many of them fall within a window decides its
+frame rate, so they are left out); map C from 440 s on. The copies back
+are this round's three kinds: clears of some channels, reads of a
+shadow map, and images parked or retired for another target over their
+memory, each with a wait (the waits' seconds are the drawing thread's).
+"The old way" is the batch's own build with the switches of the changes
+it measures at 0.
+
+| Batch | Run | Frames | Frames a second: map A, B, C | Copies back: clears, shadow-map reads, parked or retired | Their waits | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 (the clears alone) | round 352's way, the notes' new lines | 2,823 | 3.40, 1.01, 1.39 | 273: 122, 104, 47 | 23.2 s | all on map A and the start of map B |
+| 1 | the clears on the host device | 2,869 | 3.40, 1.01, 1.46 | 155: 0, 105, 50 | 14.2 s | 123 clears drawn on the host device |
+| 2 (the clears and the shadow maps' reads) | the old way | 3,022 | 3.36, 1.30, 1.65 | 362: 161, 132, 69 | 24.5 s | |
+| 2 | the new way | 2,956 | 3.37, 1.30, 1.57 | 147: 0, 0, 147 | 13.4 s | 157 clears drawn; 129 shadow maps' raw depths made, 2,799 reads took them as made at an earlier draw, none left to the memory |
+| 2 | the new way with the check | 520 | 0.43 (map A throughout) | 0 | - | 519 frames and 519 depth buffers compared with the memory: none differed (22 frames by one step in a byte, in a few pixels, as before); the run never reached the light passes |
+| 3 (the final code) | the old way (all three switches) | 3,037 | 3.21, 1.45, 1.69 | 398: 179, 146, 73 | 24.5 s | |
+| 3 | the final code without the depth images carried | 3,081 | 3.23, 1.46, 1.75 | 165: 0, 0, 165 | 14.1 s | 181 clears drawn; 138 raw depths made |
+| 3 | the final code | 3,010 | 3.23, 1.39, 1.66 | **0** | **none** | 171 clears drawn; 136 raw depths made, 2,945 reads took them; 159 depth images carried, 160 targets filled over carried bytes on the host device, carried bytes brought to the memory 0 times |
+
+The final code makes no copy back in a run (398 in the old way, a
+wait each, 24.5 s), and nothing it carried came to the memory. The
+frame rates did not change beyond each batch's spread: on this host
+the drawing thread waits as long in all (671 s in the final code's
+run, 675 s in the old way's), only for other things, because
+`llvmpipe`'s own work on each frame bounds it, and a copy back's wait
+overlapped it. The waits saved are what a host device with spare
+time would gain; the check run, too slow to get past map A's menus
+before the gamepad script's presses go by, cannot reach the light
+passes, so the three new ways are checked by the test (its check
+modes, and steps 22 to 24 word for word).
+
+### The corners' buffer in triangles, the waits for the software path's queued draws, the floor without the library call and the menus' frames (round 354)
+
+**The corners' buffer.** Every triangle of a pixel stage draw reaches
+the host device through the corners' buffer (`graphics_vulkan.c`).
+Until round 354 each of its three corners was 96 floats, 24 vertex
+inputs. Of them, 32 floats were the corner's own: its place, its two
+colours, its four texture coordinates and its fog factor, and its place
+as the software path takes it. The other 64 were the triangle's
+numbers, the same at all three corners: its levels of detail, its depth
+plane or plane of 1/w with its first float and its flag, its planes of
+each coordinate over w on the four stages, and the window z's plane.
+On map C a frame draws about 30,500 such triangles: 35 MB of corners a
+frame, more than a part of the ring (32 MB). So the part filled up in
+the middle of every frame, and that was round 353's one wait a frame
+there.
+
+Now a triangle is 160 floats (640 bytes): its three corners of 32
+floats, then its record of 64, once (`graphics.h`,
+`PORT_PIXEL_TRIANGLE_FLOATS` and the `PORT_PIXEL_CORNER_*` and
+`PORT_PIXEL_RECORD_*` places). A frame on map C needs about 19.5 MB.
+
+- **The vertex shader** takes no vertex inputs. It reads its corner and
+  its triangle's record from the corners' buffer, the storage buffer the
+  fragment shaders read, which round 352 gave the vertex shader too. It
+  finds them by the vertex's own number (the built-in vertex index): the
+  draw's first vertex is three times the first triangle's number from
+  the part's start, so the triangle is the vertex's number over three
+  and the corner what is left.
+- It passes on the same 23 vectors as before, in the same places, so a
+  fragment shader reads what it read before.
+- A draw's triangles start on a whole triangle's step from the part's
+  start. The first geometry's corners of 8 floats may lie before them,
+  so at most 636 bytes are left out each time.
+- The pipelines of the pixel stage have no vertex buffer, and the
+  device no longer needs 24 vertex inputs (the specification promises
+  16).
+
+**The triangle's numbers worked out once, on the host.** A fragment
+shader weighs a pixel's parts itself (since round 342). For a triangle
+weighed through 1/w it worked out at every pixel:
+
+- the triangle's area from its corners' places in steps (two wide
+  products and the wide number's conversion to a float);
+- one over the area;
+- one over each corner's w (with the area, four divisions a pixel).
+
+The software path works these out once a triangle (`port_raster_band`'s
+`over_area` and `over_w`). Now `graphics_vulkan.c` does too, in the
+software path's steps (`1.0f / (float)` of the area's size, and
+`1.0f / w`). It writes one over the area, with the area's sign, into the
+record (passed on flat), and one over w into each corner; the shader
+reads them.
+
+Why the bits are the same:
+- before, the shader turned each edge for a triangle turned the other
+  way, then multiplied by one over the size;
+- now it multiplies the edge by one over the size, already turned;
+- a float's sign turns exactly, so every share has the bits it had.
+
+The test's frames are byte for byte the same as before (every frame
+file, every drawn frame's checksum, every depth word).
+
+**What the test shows.** Every line is the same as at the round's
+start, except where the corners' size shows. In the run with a ring's
+part of 8,192 bytes, a part held 7 triangles before and holds 12 now.
+So the parts were used up 31 times in `draw_test.cpp` (55 before),
+once in `pixel_test.cpp` (3 before), and 32 times in all (58 before),
+with the same frames.
+
+**In the whole game.** Two pairs of runs of 1,200 s, each pair side by
+side, on llvmpipe on a host loaded by other work (a load of 77 to 165 on
+32 processors), with lane 7's link and the scratch start-up values of
+earlier rounds (measurement only, never in the tree). One run of each
+pair had round 353's corners, the other this round's. Map C's window is
+from 455 s on.
+
+| Pair | Corners | Frames | Map C: frames a second | Map C: the drawing thread's wait a frame | Waits the record part asked for (the whole run) |
+| --- | --- | --- | --- | --- | --- |
+| 1 | round 353's | 2,989 | 1.38 | 387 ms | 2,139 (542 s) |
+| 1 | round 354's | 3,007 | 1.58 | 322 ms | 1,196 (468 s) |
+| 2 | round 353's | 2,765 | 1.35 | 397 ms | 1,516 (526 s) |
+| 2 | round 354's | 2,804 | 1.42 | 350 ms | 875 (460 s) |
+
+- The record part's waits fell by 943 and 641, about one for each of
+  map C's frames (about 1,000 in each run): the part of the ring no
+  longer fills up in the middle of the frame.
+- Map C's frame is 5% to 14% faster. The drawing thread still waits
+  about once a frame, now mostly for a command buffer at the present
+  (1,431 such waits became 1,931 in pair 1, 1,485 became 1,959 in pair
+  2): llvmpipe's own work bounds the frame.
+
+**A whole-game check run that reaches the light passes (round 353's
+Next).** This round's code with the check, 2,400 s, with round 347's
+gamepad script for the check (a press every 30 s, so the slower frames
+still get through the menus):
+- map B from frame 738 (358 s), map C from frame 1,722 (648 s), 290
+  frames there;
+- all 2,010 frames compared with the memory: 0 differed (302 by one step
+  in a few pixels, as before);
+- 1,519 depth buffers compared: 0 differed;
+- the light passes ran under the check: 1,756 draws read a depth texture
+  through the shadow compare (8.4 million pixels), from 40 raw depths
+  made on the host device and 947 reads of them reused; 59 clears of
+  some channels were drawn on the host device. The depth carry is off
+  under the check, as before.
+
+**The floor without the library call (lane 2's request 3 of its round
+240).** On the 32-bit host floorf is a call into the C library. The
+vertex stage (`graphics_program.c`) called it at four places in each of
+its two runners (the words' interpreter and the decoded steps): the
+indexed constant's address, twice in the exp step and once in the log
+step. Lane 2 measured 12.6% of the main thread there on Vulkan.
+- `graphics.h` now has `port_floorf`: lane 2's `port_floor` from
+  `graphics_pixel.c`, word for word, as a static inline for every file.
+  The runners call it at those places.
+- It gives floorf's results. A scratch program compared the two over all
+  2^32 float bit patterns, built by gcc and by clang with the device's
+  flags:
+  - the same bits for every pattern but the 8,388,606 signalling
+    not-a-numbers, which floorf may quiet and `port_floorf` hands back
+    as they are;
+  - the same whole number after the conversion to long for every
+    pattern.
+  Every use in the runners converts the result or computes with it, so
+  the vertex stage's results keep their bits.
+- The name is `port_floorf`, not `port_floor`, so that
+  `graphics_pixel.c` (lane 2's), which still defines its own
+  `port_floor`, builds as before. Lane 2 can drop its copy and call this
+  one.
+- The test's frames, checksums and depth words are the same as before.
+- In the whole game: a third pair of runs of 1,200 s side by side,
+  both with this round's corners, one with floorf and one with
+  `port_floorf`. The vertex stage's time on map C fell from 137.7 to
+  96.2 ms a frame (30% less; 74.0 to 55.8 ms over the whole run), and map
+  C went from 1.41 to 1.51 frames a second. The drawing thread waits the
+  rest of that time for llvmpipe (347 and 370 ms a frame).
+
+**The software path's draws behind the device's thread (lane 2's
+request of its round 239).** Lane 2 would let `port_raster` queue a
+draw and return, with the drawing threads drawing it while the game
+goes on. `port_raster_finish` would wait until every queued draw is
+drawn. The device now calls it, through `port_raster_wait`
+(`graphics.h`), before anything reads or writes memory that a queued
+draw may still write, or reads what such a draw counts:
+
+- `graphics_target.c`:
+  - a software clear;
+  - the swizzled target's copy in rows, when it is taken and when it
+    goes back;
+  - the top of every present;
+  - the frame file.
+- `graphics_resources.c`:
+  - the locks of a texture, a cube map's face, a surface (all through
+    `port_lock`), a volume and a palette;
+  - a resource's busy test and its two waits.
+- `graphics_push.c`: the device's busy test, and a callback before it
+  runs.
+- `graphics_visibility.c`: a draw's count, while a visibility test
+  counts.
+- `graphics_vulkan.c`: every read and write of the memory by the
+  backend:
+  - an image filled from the memory, whole or by its changes;
+  - an image read back into it;
+  - its rows written there;
+  - the carried bytes settled there;
+  - a texture's bytes read or compared at a draw.
+
+Until `graphics_raster.c` defines `port_raster_finish`, a weak
+definition in `graphics_target.c` stands in for it: it waits for
+nothing, because every draw is still drawn before `port_raster`
+returns. The link takes lane 2's strong definition in its place once it
+exists, on Linux and on Windows (checked with test objects: ld, and
+lld-link, which took the strong definition when both were there and the
+weak one's default when it was alone). The link lists no new name:
+`port/link.py` reports 0 platform names to implement, as before.
+
+The notes count the waits, and those at the top of a present ("waits
+for the software path's queued draws"). The test checks, in every frame
+test on the headless device, on Vulkan and with the check, that there
+is one at the top of each present up to the frame file's frame and more
+in all (step 25). How a queued draw's count reaches `port_target_drawn`
+at its finish is lane 2's to give, with the queue.
+
+**Lane 2's queue and its switch (its round 242).** Lane 2's
+`graphics_raster.c` of its round 242 defines `port_raster_finish` with
+a draw queue, off unless `HALO2_PORT_RASTER_QUEUE` asks: unset or `0`,
+every draw drawn before `port_raster` returns, as before; `1`, a draw
+copied into the queue and drawn by a thread of the queue's own, in the
+order the draws came, while the game goes on, every queued draw drawn
+at each `port_raster_finish` (so at every wait listed above; a draw is
+still drawn at once before the device's first wait, while a visibility
+test counts, while the backend's check keeps its map of close calls and
+when lane 2's census times the draws); `notes`,
+on, with a line of counts on the standard error every 4,096 waits;
+`check`, on, with each queued draw's texture and palette bytes hashed
+when it is queued and again when it is drawn, a difference (memory
+written while the draw waited, with no wait before) counted and told on
+the standard error. Every pixel is the same either way. With the waits
+of round 357 (the test hooks and `pixel_test.cpp`'s texture) every test
+passes with the queue on and with its check (the section on round 357).
+
+**Lane 2's compiled combiners and their switch (its round 243).** Lane
+2's `graphics_pixel.c` of its round 243 runs the software pixel stage's
+combiners as machine code made once a draw, when `HALO2_PORT_PIXEL_CODE`
+allows: unset or `1` on; `0` off, the combiners interpreted as before;
+`check`, both ways for every span, the bits compared, a difference
+counted and told on the standard error (a line every 500 draws, at a
+difference and at the end). Every pixel is the same either way. Like the
+queue's, the switch is lane 2's, on its branch until its round 243 is
+on main; the software path is the one that reads it (the Vulkan
+backend's shaders do not).
+
+**Lane 2's span levels of detail and their switch (its round 244).**
+Lane 2's `graphics_pixel.c` of its round 244 works out a span's levels
+of detail for its four pixels at once, where a triangle's stages need a
+level at each pixel (weighed through 1/w) and the draw's pixels go a
+span at a time, when `HALO2_PORT_PIXEL_SPAN_LODS` allows: unset or `1`
+on; `0`, each pixel's levels worked out as it comes, as before. A span
+in which a level's input is not a number is redone pixel by pixel the
+old way, so every pixel is the same either way. With the pixel plan's
+check (`HALO2_PORT_PIXEL_PLAN=check`) the standard error's check lines
+also give the spans worked out at once and those of them redone pixel
+by pixel (with the check's other counts, every 500 draws, at a
+difference and at the end). The switch is lane 2's, on its branch until
+its round 244 is on main; the software path reads it (the Vulkan
+backend's shaders work out each pixel's level themselves).
+
+**Lane 2's triangle setup and wrapped edges, and their switches (its
+round 245).** Lane 2's `graphics_raster.c` and `graphics_pixel.c` of its
+round 245 have two more switches (read from its branch's code):
+- `HALO2_PORT_RASTER_SETUP`: unset or `1`, the triangle setup's new
+  forms (a triangle's steps, texture planes and level-of-detail planes
+  worked four numbers at once, and its levels taking the base 2
+  logarithm only for the stages whose rule reads it); `0`, the forms
+  before; `check`, both worked at every triangle and compared bit for
+  bit, the old forms' numbers kept, with the counts on the standard
+  error (the setup's every 2^20 triangles, at a difference and at the
+  end, and the levels' beside them). A triangle where any of the four
+  numbers is not a number is worked again one number at a time, so every
+  pixel is the same either way;
+- `HALO2_PORT_PIXEL_WRAP`: unset or `1`, a bilinear read with the wrap
+  address mode on a texture whose width or height is a power of two
+  has its place folded into the texture first, so reads at a tiled
+  texture's edge go through the block reads (`port_plan_bilinear_of`),
+  where they went through the texel reader a texel at a time; `0`,
+  through the texel reader, as before. The fold is the wrap's own
+  address, so every pixel is the same either way.
+
+Both are lane 2's, on its branch until its round 245 is on main. The
+Vulkan backend's triangles go through the same setup (their planes and
+levels of detail, worked on the main thread), so the setup's switch
+reaches it too; its shaders read neither.
+
+**The plan's calls (lane 2's request 4 of its round 240).** `graphics.h`
+declares the last four of the plan's thirteen calls beside the others:
+the three span calls (`port_pixel_plan_spans`,
+`port_pixel_plan_span_pixel`, `port_pixel_plan_span_shade`, from lane
+2's round 238) and `port_pixel_plan_lods_triangle` (its round 240), with
+the parameters of lane 2's definitions. So `graphics_raster.c` needs no
+declarations of its own. The definitions are on lane 2's branch, not yet
+on main. Lane 2's files of its round 240, and those it is working on
+now, build against the new `graphics.h` with no warning.
+
+**The menus' frames (round 353's request to lanes 13 and 6).** Lane 13
+answered in its round 242: rebuilt from main, none of its 2,755 kept
+menu frames (1,471 even, 1,284 odd) lacks the 3D backdrop. This round's
+own runs agree, on this round's code and on main's port code alike:
+- this round's code, the title menus for 330 s with every frame file
+  watched: 262 frames from frame 139 on, all lit but 139 and 141 (the
+  backdrop still loading);
+- main's port code, the same run: 251 frames, all lit but 139;
+- `port/play`'s own harness (`run.py`, the title script, a frame kept
+  every 3 s) on this round's code: 110 frames kept, 53 odd and 57 even,
+  every one from frame 139 on with 306,463 or more of its 307,200 pixels
+  lit.
+
+Lane 6's report of its round 332 has nothing for this lane.
+
+### The early depth test and lane 2's shader changes (round 355)
+
+**Lane 2's four shader changes (its round 240).** Lane 2 measured four
+changes to the pixel shaders on its bench and sent them as a held diff
+against round 353's `graphics_shader.c`. They are in, after round 354's
+changes:
+
+- **a wide edge to a float in six steps** (`port_wide_float`), where
+  round 343's took about forty: an edge below 2 to the 46 either way is
+  A times 2 to the 22 plus B (A the number shifted down by 22 bits with
+  its sign, B the low word's 22 low bits), both exact as floats, so their
+  one addition rounds the exact number once, to the nearest, ties to
+  even: the same float as before;
+- **the texel bytes' conversion behind a branch** on the draw's flag for
+  an image of bytes (a render target's own), for a flat texture's four
+  texels at once: every other texture skips the four divisions, which
+  were worked out before and not chosen;
+- **the corners' buffer read four floats at a time**, each vector once
+  in a block (about a third as many reads; a corner of 32 floats starts
+  on a vector, since round 354 every triangle does);
+- **short paths for wrap and clamp**: both address modes wrapping on
+  sizes that are powers of two take the low bits, both clamping take
+  the clamp's steps, each behind a branch on the draw's uniforms; every
+  other read goes the way it went.
+
+One place differed from lane 2's base: one over w is read from the
+corner (round 354), so it is a read of the corner's vector, not a
+division. The comment on the corners' layout now says round 354's
+triangles, and `port_wide_negative`, which the new conversion no longer
+uses, is gone (its unused warning failed the test's build).
+
+**The early depth test (lane 2's request 1 of its round 240).** A
+shader that works out its own depth (on w, or since round 346 on z from
+the plane) wrote it as its last step, so the host device tested the
+depth after the whole shader: a pixel behind what was drawn before it
+was weighed, read its textures and ran the combiners, and then was
+thrown away. Now:
+
+- the depth word is the shader's first step (`port_depth_whole_ids`:
+  the same steps on the same inputs, moved; with the depth on w the
+  pixels beyond the depth clip planes are left out there);
+- with the shape's `depth_read` (`graphics.h`), the shader reads the
+  depth buffer's stored word at its pixel: the depth image's depth part
+  as an input attachment (binding 7), read in the order the pixels are
+  drawn, so it holds what the draw's earlier pixels there left
+  (`port_depth_test_ids`);
+- it leaves out a pixel that is sure to fail the draw's compare, before
+  the weighing and the texture reads;
+- the host device's own depth test after the shader is as it was.
+
+Why no pixel changes:
+- the stored word comes back as a fraction of the largest word. Times
+  the largest and rounded to even it is the word itself where the host
+  divides once, and within one step where it multiplies by the float
+  nearest one over the largest word, as llvmpipe does (a scratch
+  program checked all 16,777,216 words: 5,242,879 come back one step
+  off, none more);
+- so the shader leaves a pixel out only when it fails the compare
+  against every word within `PORT_DEPTH_READ_MARGIN` (2) steps of what
+  it read. The host device's test, on the exact words, then fails it
+  too, and the same pixels are drawn, with the same depths, stencils
+  and visibility counts. A pixel within two steps goes on to the host
+  device's test as before;
+- only where a pixel that fails the depth test changes nothing else
+  (`port_vk_depth_read_of`): the stencil test off, or keep both when it
+  fails and when the depth test fails (a pixel the shader leaves out
+  touches no stencil); in the pass with the colour image (the depth
+  buffer's pass alone has no input attachment); and under less, equal,
+  less or equal, greater, or greater or equal (never, not equal and
+  always have no early test).
+
+The device's side (`graphics_vulkan.c`): the depth attachment's read in
+order is asked at the device's creation (and the device opened without
+it where the host refuses); the depth image can be an input attachment,
+with a view of its depth part alone; the pixel set layout has binding 7
+(the pool twice the input attachments); the pass with the colour image
+and the depth buffer's has the depth image in the general layout and as
+its second input attachment, with the subpass's depth order flag; and
+the pipelines of a shape with the early test the depth state's order
+flag. `HALO2_PORT_VULKAN_DEPTH_READ=0` leaves all of it out, as before
+round 355.
+
+**What the test shows (step 26).** Every line is the same as at the
+round's start, but the new ones: `pixel_test.cpp` has 2 shapes with the
+early test on Vulkan and with the check (frame 6's draws on w, less or
+equal and equal), none with the switch at 0, and the run without it has
+the same frame file, checksums and depth words as every other run.
+
+**What the game shows.** Two batches, each of three runs of 1,200 s at
+once on llvmpipe (round 354's code, this round's with
+`HALO2_PORT_VULKAN_DEPTH_READ=0`, this round's), on a loaded host:
+
+| Measure (batch) | Round 354's | Lane 2's changes, no early test | Both |
+| --- | --- | --- | --- |
+| map C, frames a second (1) | 1.12 | 1.15 | **1.40** |
+| map C, the wait for llvmpipe a frame (1) | 464 ms | 440 ms | **298 ms** |
+| map C, frames a second (2) | 1.46 | 1.55 | **1.69** |
+| map C, the wait for llvmpipe a frame (2) | 387 ms | 356 ms | **252 ms** |
+
+The early test makes map C 22% and 9% faster, lane 2's changes 3% and
+6%. 92 of the 130 pixel shapes of a run through maps A, B and C test
+the depth early (a shape drawn both in the pass with colour and in the
+depth buffer's own pass is now two shapes, so six more than before).
+
+Under the check (`HALO2_PORT_GRAPHICS_CHECK=1`), two runs of 2,400 s
+through maps A, B and C compared 1,871 and 2,087 frames and 1,479 and
+1,553 depth buffers with the memory: none differed. Every fragment
+shader they made (128, 92 with the early test) passed `spirv-val
+--target-env vulkan1.0`.
+
+### The frame file under load and the plan's declarations (round 356)
+
+**The frame file without a number.** With no frame number the device
+writes the first frame, then the newest at most once a second (the
+writer's thread takes a frame when it is free). On a loaded host the
+frames come slower, so the file can be left holding any of a test's
+frames. Lane 8 (its round 331) saw `test.py`'s step 21 fail at loads of
+113 and 160 on a tree without round 353's drawn lines. Round 353's rule
+still had a gap: it took a drawn line only for a frame that also has a
+frame line, for its size, and `pixel_test.cpp` presents its frame 5 with
+a drawn line and no frame line (after reading the frame back it calls
+the swap itself, not its `present` helper, which prints the frame line).
+So a file left on that frame failed. Written by number, that
+frame fails round 353's rule and passes the new one.
+
+The check now reads the notes beside the file (written with the
+picture, one frame's: the frame's number and size) and takes the file
+as that frame when it matches that frame's line, or its drawn line with
+the notes' size. That is stricter than before (the frame the notes name,
+not any frame of the test) and needs no timing. One more headless run
+each of `draw_test.cpp` and `pixel_test.cpp` (`DRAWN_MODE`) writes, by
+number, the first frame each test knows only by its drawn line (frame 5
+in both) and puts it through the same check (step 27).
+
+In scratch runs with the interval cut to 0.01 to 0.4 s (which acts like
+a slow host: 20 runs of each test at each of four intervals), the file
+landed on `draw_test.cpp`'s frames 1 and 5 to 7 and `pixel_test.cpp`'s
+8 and 10. Every one passed both rules: none landed on `pixel_test.cpp`'s
+frame 5.
+
+**Lane 2's declarations (its round 241, requests 3 and 6).**
+`graphics.h` declares `port_pixel_span_mode` and defines the span's
+width `PORT_RASTER_SPAN` (4, the value `graphics_raster.c` defines), so
+lane 2's two files can drop their own declarations. It no longer defines
+`PORT_RASTER_THREADS`: nothing read it, and since lane 2's round 239 a
+plan's parts are the raster's bands, not its threads. The 15 device
+files compile to the same bytes with the old and the new `graphics.h`
+(at `-O1` and `-O3`, with no `-g`). Lane 2's round 241
+files compile with no warning against it, with and without its held
+diff of declarations applied.
+
+**The first-person view's limits, ahead of their landing.** The two
+floats of the round 347 section are not on main yet. A coordinator's
+branch sets them as retail's start-up does: `g_55e484` and `g_55e488`
+are copied at start-up from two constants it adds to the game's
+start-up constants (1 and 110 degrees). In the port that is a static
+constructor of the game's own file reading a constant from another
+file, so I checked it in a scratch root (that branch's two files, read
+from git, never in the tree), side by side with round 355's scratch
+values. Both runs took 1,200 s with the gamepad script and reached map
+C at 435 s. On map C they drew the same view, the level's first room
+whole: 629.3 and 628.6 draws a frame, 30,516 and 30,511 triangles (round
+347 saw 188 draws a frame through the under-one-degree view). 1.71 and
+1.61 frames a second, with no missing name, ending at the time limit.
+Once the branch lands, the scratch values can go.
+
+### Lane 2's queue in the tests, the textures compared once an epoch, the tables searched by hash, the clock only when asked and four vertices at once (round 357)
+
+**Lane 2's queue in the tests (its round 242, requests 1 and 2).** Lane
+2's `graphics_raster.c` of its round 242 queues the software path's draws
+behind `port_raster_finish` when `HALO2_PORT_RASTER_QUEUE` asks (the
+section on round 354 has the switch). The device already waited at every
+read the game can make. Two places still read memory with no wait before
+them:
+- the test hooks: `port_backend_read_back_buffer`,
+  `port_backend_read_depth_buffer`, `port_backend_depth_counts`,
+  `port_backend_draw_counts` and `port_backend_counts`
+  (`graphics_target.c`). Each now calls `port_raster_wait` first.
+- `pixel_test.cpp`'s texture written again between two draws (step 20).
+  It wrote through an earlier lock's pointer with no call at all. The
+  game never does that: it waits until a texture is no longer busy before
+  it writes over or frees its memory (`function_1db90` through
+  the resource busy test, `function_1de50` likewise,
+  `fixup_group_release_resources` through the wait-until-not-busy call). On the
+  console a write with no wait would race the graphics unit's own reads.
+  The test now waits the same way before the second write.
+
+Checked in scratch trees (this round's `port/` with lane 2's round 242
+`graphics_raster.c` and `graphics_pixel.c`, read from its branch): the
+whole graphics test passes with the queue off, on (`1`) and with its
+`check`. The same tree with round 356's hooks and pixel test, queue on,
+fails 364 checks in 13 runs (every headless run of `draw_test.cpp` and
+`pixel_test.cpp`), as lane 2 saw. So the queue is really on in those
+runs, and this round's waits are what make them pass. In the whole game
+(the runs below), lane 2's files with the queue on went through maps A,
+B and C as main's files do.
+
+**The textures compared once an epoch (lane 2's request 7).** The notes
+now count the memory the backend compares with its kept copies (a new
+line). On map C every draw compared each texture it reads: about 2,000
+compares and 173 MB a frame (700 and 50 MB on map A). The targets'
+compares happen only with the check on. Most of those compares cannot
+find a change. A texture's bytes can change only where the game may
+write the memory, or where the device writes it. So `graphics.h` now has
+the memory's epoch (`port_memory_epoch`), which `port_memory_changes`
+moves on:
+- where the game may write: a lock and an unlock (textures, cube maps,
+  volumes, palettes, surfaces), a resource's or the device's busy test,
+  a block on a resource, after a callback runs, and a present;
+- where the device writes: a software draw or clear, the swizzled copy
+  given back, and the backend's images, rows and carried bytes brought
+  to the memory.
+
+A texture compared (or filled) in the current epoch is drawn from its
+image as it is. A game that writes the memory a pending draw reads only
+after such a wait, as the console needs, changes no texture between two
+of them. `HALO2_PORT_VULKAN_TEXTURE_EPOCH=0` compares at every draw as
+before. `check` compares at every draw and counts the compares the epoch
+would leave out, with those that found a change (each would be a texture
+drawn from old bytes). The test runs the check on `pixel_test.cpp` (step
+28): every frame is the same, and no compare it would leave out found a
+change. In the whole game, run side by side with the check on map C
+(about 1,200 frames each): the epoch left out 3.05 million compares and
+made 241,000, about 149 a frame (11 MB) against 2,014 (174 MB) with
+every draw compared. With the check, 3.04 million compares fell in an
+epoch where the texture was already compared, and none of them found a
+change. Map C's main thread took 74.8 ms a frame against 91.0, and the
+game drew 1.85 frames a second against 1.75.
+
+**The shapes' and pipelines' tables searched by hash (request 7).** Each
+draw looked its shape up in a table of up to 512 and its pipeline in one
+of up to 2,048, comparing each entry's key whole (`memcmp`) in turn.
+Each key now has a hash beside it, in an array of its own, and a key is
+compared whole only with an entry of the same hash. The entry found is
+the same, since no two entries hold one key. On map C that is about
+1,180 lookups a frame and 100,000 entries passed by their hash (each one
+a whole-key compare before), with one whole compare a lookup. In the
+whole game, map C's main thread showed no change past the machine's
+load: 90.4 ms a frame with the hash against 90.9 without, in runs side
+by side.
+
+**The clock only when asked (request 6).** The parts of a frame's time
+(`graphics_time.c`) are timed only when something reads them: the frame
+times' file (`HALO2_PORT_GRAPHICS_TIMES`) or the frame file's notes
+(`HALO2_PORT_FRAME_FILE`). With neither, entering and leaving a part
+reads no clock. In the whole game, with neither set, map C's main thread
+took 91.3 ms a frame against 92.8 with the frame file's notes (map A
+30.7 against 31.2): within the noise, as lane 2 expected.
+
+**Four vertices at once (request 4).** The vertex stage ran one vertex at
+a time: for each instruction it fetched the operands, tested the fields
+and took the switch, at every vertex. A draw from the vertex streams now
+gathers the vertices it runs four at a time and runs them together
+(`port_program_run_four`), one vertex a lane of the host's four-wide
+float registers. Each lane does the same operations in the same order
+as one vertex alone (the device's files are built for single-precision
+SSE floats, so one vertex is single precision too):
+- the minimum is the instruction's own (it gives `a < b ? a : b`);
+- the maximum and the compares take a mask of `a >= b` or `a < b`;
+- the scalar operations (reciprocals, exp, log, the light) run lane by
+  lane through the same code;
+- a negated operand flips the sign bit, as the one-vertex fetch does.
+
+Only a program that writes no constant and knows all its operations runs
+so; the others, and the immediate vertices between begin and end, run
+one at a time as before. A reused vertex is copied once all have run,
+since its first run may still be waiting to make up four.
+`HALO2_PORT_VERTEX_FOUR=0` runs one at a time. The vertex plan's check
+compares each lane with the words' interpreter, and the vertex reuse's
+check (which runs a reused vertex again by itself) compares a lane with
+one vertex alone. In the whole game, side by side on map C (about 2,500
+to 2,700 frames each): 3.87 frames a second with the main thread at 55.6
+ms a frame, against 3.61 and 69.6 ms one vertex at a time
+(`HALO2_PORT_VERTEX_FOUR=0`), with 3.95 vertices a run on average. A
+third run with the vertex plan's check compared 247 million vertices
+with the words' interpreter and ran 91 million reused vertices again by
+themselves: none differed.
+
+**The allocator (request 8).** A scratch library counted the C
+allocator's calls by the code that made them in a whole-game run (map C,
+1,006 frames). The device's draw path allocates nothing: its buffers are
+kept and grown. On map C the whole image made 6.2 allocations a frame,
+all in the sound backend. llvmpipe's driver made about 12,000 a frame
+(72 MB), its own recording of the commands. So that time belongs to the
+host's software Vulkan device, and a hardware driver will differ.
+
+**The physics library's start-up values in the runs.** The whole-game
+runs no longer change the game's source for the physics solver's
+validation. They set `HALO2_PORT_XBE` so main's loader
+(`port/library/startup.c`) reads the start-up values in place, and the
+game's own check then passes. Every run went through maps A, B and C to
+its time limit with no missing name (`--stand-in g_484b38` still answers
+stop 8).
+
+### The stream reads once a draw and the vertex stage's lanes (round 358)
+
+The vertex stage was still the largest part of the main thread's work
+on Vulkan (round 357's runs: about 30 ms a frame of wall time on map C,
+four vertices at once). This round took the next two items of round
+357's list, the stream reads and the scalar operations done lane by
+lane, and then the rest of the four-lane run's own costs, measured on
+the game's built-in program in a scratch bench.
+
+**The stream reads, once a draw.** For every vertex,
+`port_stream_registers` went through all sixteen entries of the
+attribute table: the stream's header tested, its base found, the place
+worked out, the type switched on. None of that changes within a draw:
+no call of the game's comes between a draw's vertices. A draw now works
+it out once (`port_stream_plan`, `graphics_draw.c`): for each attribute
+the table gives, its place in the draw's first vertex, the stream's
+vertex size, its type and its count. It tests the table the same way in
+the same order (a stream that cannot be read, then a type the device does
+not read, noted as before), so a draw `port_stream_registers` would not
+draw is not drawn. Each vertex then reads only its attributes. A run of
+four fills its lanes' other registers once a draw.
+`HALO2_PORT_STREAM_PLAN=0` reads at every vertex as before; `check` reads
+both ways at every vertex and compares the registers bit for bit.
+
+**The scalar operations on all four lanes at once.** Round 357 ran each
+scalar operation lane by lane through the one-vertex code. Operations 1
+to 4 (the move, the reciprocal, the clamped reciprocal, the reciprocal
+square root) are now done on all four lanes at once
+(`port_four_scalar_wide`), as the same single-precision division and
+square root, the same ordered compares for the clamp (false for a NaN,
+which keeps its size), and the sign bit for the size and the sign. A
+scratch program compared the two forms for all 2^32 values of the
+operand, operation by operation: none differed, NaNs included. The
+powers of two, the logarithm and the lighting operation call the C
+library and stay lane by lane. `HALO2_PORT_VERTEX_WIDE=0` does all of
+them lane by lane, as before.
+
+**The rest of the four-lane run.**
+- A constant not indexed by the address register is the same in every
+  lane. It is now read once and spread over the four lanes, not gathered
+  lane by lane.
+- An operand's source (a temporary, the input or the constant) is chosen
+  once, not once for each of its four parts.
+- The temporaries start at zero only where the program reads them, and
+  the outputs at (0, 0, 0, 1) only where a vertex's result reads them.
+  Temporary 12 is filled from the position before each step that reads
+  or writes it, as before.
+- Each vertex's result is written straight from the lanes. Each
+  four-float group (the position, the two colours, the four texture
+  coordinates) is one lane of that output turned round. The colours are
+  kept within 0 and 1 on all four lanes by the same tests as the
+  one-vertex code (below 0 gives 0, else above 1 gives 1, else the value,
+  a NaN kept). Before, the outputs went through a buffer and the
+  one-vertex conversion was called for each lane.
+
+On the game's built-in program (the words of g_43f2b0, with
+`draw_test.cpp`'s window registers), timed by the thread's processor
+time, a vertex four at once took 192 to 194 ns, against 276 to 287 ns
+with round 357's code and 254 to 271 ns with only the stream reads and
+the scalar operations changed (three runs of each, taken in turn): about
+31% less in all. One vertex alone stayed at 730 to 790 ns. That program
+has one scalar step, the clamped reciprocal of w. In the whole game (maps
+A to C, 17.2 million runs of four in one run) the runs averaged 2.4
+scalar steps, every one of them an operation done on all four lanes at
+once: none was left lane by lane.
+
+**The dot products keep the same NaN.** A scratch test ran random
+vertex programs (every operation, NaNs and infinities among the values)
+four at once and through the words' interpreter. In round 357's code it
+found 299 of 320,000 vertices that differed, all in the sign bit of a
+NaN and all in a dot product. Where both operands of an addition are
+NaNs of different signs, the host's addition keeps the first one. The
+compiler chooses the order of an addition's operands, since the values
+are the same either way. The one-vertex code's machine code adds the
+second product first, so the four-lane sums now do too. With that
+order, 1.28 million random vertices four at once (four seeds) and
+640,000 one at a time (two seeds) were all the words' interpreter's. In the whole game
+the vertex plan's check had found no such vertex (247 million compared
+in round 357). The test now runs the same comparison on every run
+(step 31, `host/program_test.c`). The same test with round 357's order
+fails it (30 of its 44,338 vertices differ).
+
+**In the whole game** (lane 7's `port/link.py --run 1200 --run-through`,
+Vulkan on llvmpipe, round 347's gamepad script, runs started side by
+side so they share the host's load; the host's load from other lanes
+was 110 to 166 all along, so the frame rate itself is llvmpipe's):
+- the final code against round 357's (map C, 465 to 1,195 s): the main
+  thread 53.8 ms of processor time a frame against 59.7 (-10%); the
+  vertex stage's part of a frame 43.5 ms of wall time against 62.8
+  (-31%); 2.09 frames a second against 2.10. Map A (0 to 220 s): 23.1 ms
+  against 24.7, the vertex part 21.2 ms against 29.9 (-29%);
+- the stream reads and the scalar operations alone, an earlier pair
+  under a heavier load (map C, 440 to 1,195 s): 58.3 ms against 61.3,
+  the vertex part 74.9 ms against 84.8 (-12%);
+- the final code with the vertex plan's check and the stream plan's
+  check on (maps A to C): 117.0 million vertices compared with the
+  words' interpreter, 42.7 million reused vertices run again by
+  themselves, and 115.8 million vertices' attributes read both ways: none
+  differed. Its 18.5 million runs of four did 46.8 million scalar steps,
+  every one on all four lanes at once.
+
+**Main's sources alone.** Batch 669's g_55e484 and g_55e488 and batch
+670's start-up values are on main and in this tree. So the whole-game
+runs no longer take any coordinator scratch file: their `src/` is the
+tree's own, apart from the light frame's starting bytes, which main's
+source still does not give (the section on round 348). Every run of
+the round (seven) went through maps A, B and C to its time limit with no
+missing name. The first, round 357's `port/` on main's sources, reached
+map C at 424 s.
+
+### The flat stages' levels of detail, map C's pixel work and whole numbers from a float's bits (round 359)
+
+Round 358 left map C's frame rate to the host device's shading. This
+round measured that work, took lane 2's request 4 of its round 244 (the
+levels of detail on the main thread) and made one change to the pixel
+stage's shaders.
+
+**Map C's pixel work.** The software path counted map C's draws by shape
+(lane 2's census, 13 minutes of map C):
+- 56 shapes; 1.00 billion pixels shaded and 0.86 billion more that
+  failed the depth test, so about 46% of the pixels rasterised were
+  hidden;
+- less-or-equal depth draws took 57.6% of the drawing threads' time and
+  equal ones 32.6%;
+- shapes with eight combiner stages took 39.2% and those with four
+  27.8%. The largest single shape (12.9%) has four stages, a cube map on
+  the second, the equal depth test, an adding blend and fog;
+- no stage read with the point filter.
+
+On Vulkan (llvmpipe, under a load of 110 to 200 from other lanes),
+lane 2's sampler gave on map C:
+- the compiled shaders 83% of all the processor time and the main
+  thread 7.8%, at 1.4 to 3.2 frames a second;
+- 86% of the shaders' samples fell in the compiled code (a scratch
+  preload kept a copy of the host device's code pages, so the samples
+  could be placed);
+- the largest shader took 16.3% of that. Small routines of their own,
+  most of them a four-float image's texel read (one pixel at a time
+  through each lane), took 37.7%;
+- in the largest shader the first part (the corners' reads and the
+  weighing) took 42% of its samples. It reads the corners' buffer with
+  66 gathers for every eight pixels, as the triangle's place in the
+  buffer is a flat input, which the host device takes as different at
+  each pixel;
+- every float-to-whole-number conversion in it was done a pixel at a
+  time: 528 scalar conversions for its 66 conversions of eight pixels,
+  each with two compares (the host compiler's saturating conversion).
+
+**The levels of detail on the flat stages alone (lane 2's request 4 of
+its round 244).** For each triangle the backend called `port_pixel_lods`,
+which works out every stage's level of detail. Then, for a stage whose
+level the shader works out at each pixel (`port_triangle_lod_planes`'
+stages), the record's level was set to -1. The work on those stages was
+wasted, but for one thing: `port_pixel_lods` also answers whether any
+stage reads past level 0, and the notes count those triangles. The new
+`port_vulkan_flat_lods` (`graphics_vulkan.c`, with
+`HALO2_PORT_VULKAN_FLAT_LODS=1`) works out the stages that stay flat as
+before. It puts -1 in the record for the others and works out their
+level only where the count still needs it. It skips that work where:
+- a stage before it already counts;
+- the stage reads no levels (`port_stage_lod` comes above 0.25 only
+  where the stage reads its levels);
+- it holds a largest level of 1 or more (then the level is that or
+  above, so past level 0);
+- it has no level bias and its rho is not above 1 (not minified, so 0).
+
+Only the rest take the logarithm. Unset or `0` works out every stage as
+before (the default, below); `check` does both (the old way's levels
+drawn), compares the record's levels bit for bit and the answer, and
+tells any difference on the standard error. The notes give the
+triangles worked out the new way, the stages worked out at each pixel
+among them, how many of those still took the logarithm, and with the
+check the triangles compared and those different.
+- A new host test (`host/lod_test.c`, step 32) runs 400,000 random
+  triangles both ways. Of the 320,531 stages worked out at each pixel
+  among them, 75,768 still took the logarithm. None of the levels or
+  answers differed. Three faulty copies of the new function (without
+  the largest-level rule, without the bias rule, the wrong number for
+  "reads its levels") failed it (70, 640 and 45,318 answers different).
+- In the game the check found no difference. The final checked run
+  worked out 9.24 million triangles both ways on maps A and B (with the
+  graphics check on, it did not reach map C in its 1,200 s); an earlier
+  run, stopped at 540 s, had done 9.93 million, into map C. Among the
+  final run's triangles, 16.6 million stages were worked out at each
+  pixel, and 2.56 million of those still took the logarithm.
+- It saves nothing on map C. Lane 2's sampler, over map C (runs side by
+  side, 600 to 1,190 s), counted the level-of-detail work and the
+  helpers it calls. The new way took 1,448 and 1,537 samples in two
+  runs, and the maths library 464 and 517. The old way took 919, and the
+  maths library 612.
+  - The new way takes about a quarter fewer logarithms, but the steps
+    it shares with the software path (`port_stage_lod_numbers`,
+    `port_stage_lod`, `port_pixel_mode_looks_up`) are calls from
+    `graphics_vulkan.c`, where `port_pixel_lods` (`graphics_pixel.c`)
+    has them inlined.
+  - Most of the work is on the flat stages, which both ways do.
+  - In all, the new way cost about 0.6 ms a frame more on the main
+    thread (22 to 23 ms a frame), so the old way stays the default.
+  - The logarithms it skips came to about 0.25 ms a frame. To gain that,
+    the shared steps would have to be inlined in this file too, for
+    instance as inline functions in a header from `graphics_pixel.c`'s.
+
+**Whole numbers from a float's bits.** The pixel stage's shaders take a
+float to a whole number in eleven places: the triangle's place in the
+corners' buffer, the corners' and the pixel's places in steps, the
+textures' sizes, each texel's place, the level and the cube map's face.
+llvmpipe on the 32-bit host made each OpConvertFToS a saturating
+conversion, done a pixel at a time. Each is now made by `port_whole`
+(`graphics_shader.c`) in whole-number steps on the float's bits:
+- the exponent and the 24 bits of the number;
+- from 2 to the 23 up, the number shifted up, below it shifted down,
+  below 1 nothing;
+- then the sign;
+- at 2 to the 31 or more either way, an infinity or not a number,
+  0x80000000.
+
+That is the truncation the software path's `(long)` of a float gives on
+the host's processor, out-of-range values included. The host device's
+saturating conversion had given 0x7fffffff for a large positive number
+and 0 for not a number; no check has found a frame with such a place. A scratch
+program compared the steps (worked in C) with the processor's conversion
+for all 2^32 floats, through both its SSE and its x87 units: none
+differed. `HALO2_PORT_VULKAN_WHOLE_BITS=0` uses OpConvertFToS as before.
+The pixel test runs once with the switch at 0 (step 32). Every Vulkan
+run, the one checked against the memory among them, draws the same frames
+byte for byte either way.
+
+In the game, two runs started side by side from one image, one with the
+switch at 0, reached map C at 444 and 445 s. Over map C (600 to 1,190 s):
+- the host device's compiled code took 519 ms of processor time a frame
+  against 564 (-7.9%; lane 2's sampler, the code placed by its kept
+  pages);
+- its threads in all took 422 ms against 458 (-7.8%); on map A -8.8%;
+- both ran 3.3 frames a second: at that load llvmpipe had the
+  processors it asked for;
+- the compiled code was 1.39 million instructions against 1.53 million
+  (-8.9%), with 1,920 scalar conversions left elsewhere in it, against
+  27,704.
+
+**Lane 2's span switch.** `HALO2_PORT_PIXEL_SPAN_LODS` (lane 2's round
+244) is described beside `HALO2_PORT_PIXEL_CODE`, above, as lane 2
+asked.
+
+**What is left on map C's pixel work:**
+- the texel reads: the textures are four-float images, and the host
+  device reads each tap a pixel at a time through a routine of its own
+  (37.7% of the compiled code). Bytes would be one read for four taps,
+  but a texel's value is the software path's division (k/255 and so
+  on), and a byte image's own conversion differs from it for about half
+  the values, so each channel would need an exact step;
+- the corners' gathers: the triangle's place is the same for every pixel
+  the host device shades in one call, but the shader cannot say so
+  without the subgroup operations of Vulkan 1.1;
+- the hidden pixels (46% of those rasterised): the early depth test
+  (round 355) already ends most of them after the first part.
+
+### The triangle's flat numbers from the subgroup's first lane, textures as images of bytes, and the main thread's copies (rounds 360 and 361)
+
+Round 359 left two items of map C's pixel work: the corners' gathers and
+the texel reads. Round 360 took both. It stopped at the account's limit
+before its report, and round 361 finished it: checks, the subgroup's
+properties, the README and the game runs. Round 361 then took the next
+item, the main thread's C-library share.
+
+**The flat numbers from the first lane (round 360).** The pixel stage's
+shaders find the triangle's corners in the corners' buffer through input
+8, the triangle's flat numbers (its first corner's place there and
+whether it is weighed through 1/w). A flat input is the same for every
+pixel of a triangle, but llvmpipe does not use that: it gathered the
+corners lane by lane (66 gathers for eight pixels in map C's largest
+shader). With the shader key's `first_lane`, the shaders now read input
+8 from the subgroup's first lane (SPIR-V 1.3's broadcast of the first
+lane). The host device then reads the corners once for all its lanes.
+- This is exact only where a subgroup holds the pixels of one triangle
+  alone. llvmpipe calls its fragment shader for one triangle's block of
+  pixels at a time, so every lane holds the same input 8. On another
+  device a subgroup may hold pixels of several triangles, so the switch
+  is on for llvmpipe alone (by the device's name).
+- Since round 361 it also needs the device's subgroup properties to give
+  the basic and ballot operations in the fragment stage, as Vulkan 1.1
+  asks before a shader uses them (read through the properties' second
+  call, which the backend looks up by name: a loader without it gives no
+  first lane). llvmpipe gives them, with subgroups of 8 lanes on this
+  host.
+- The instance asks for Vulkan 1.1 where the loader has it, and the
+  device must give 1.1 too. A module that reads the first lane is made at
+  SPIR-V 1.3, with its two capabilities; every other module stays at 1.0.
+- `HALO2_PORT_VULKAN_FIRST_LANE=0` reads each lane's own input 8, with
+  the instance at 1.0, as before.
+- The notes say whether the shaders read the first lane, and the
+  subgroup's lanes (since round 361).
+
+**Textures as images of bytes (round 360, off by default).** The
+software path's texel reads give each channel of the formats the game's
+bitmaps use as a whole number k over that channel's divisor d (255, 63,
+31 or 15): its tables `port_over_255` to `port_over_15` hold those
+single-precision divisions. With `HALO2_PORT_VULKAN_TEXTURE_BYTES=1` such
+a texture's image is one of bytes holding each k, a quarter of the four
+floats. The shaders take each k back from the byte read (the nearest
+whole number to 255 times it) and divide it by the stage's divisors
+(uniform vectors 50 to 53), the same single-precision division, so each
+texel's value is the software path's.
+- Every channel of every texel is checked as it is written (k over d
+  must be the decoded value, bit for bit). A texture where one is not is
+  made again of four floats, and its format is never made of bytes again
+  (counted in the notes).
+- Volumes, a shadow map's raw depths and any other format stay four
+  floats.
+- In the game every texture of maps A to C was whole numbers: 1,089
+  images of bytes, filled 1,274 times, none made again (round 361's run
+  y1).
+- It stays off by default, as the runs do not agree that it pays (below):
+  llvmpipe reads a byte texel through a gather instruction and a
+  four-float texel a pixel at a time with plain loads, and the division
+  is added.
+
+**The tests (rounds 360 and 361).** `pixel_test.cpp`'s frame 11 draws a
+16 x 16 texture of random bytes in each device format the game's bitmaps
+are made in (the alpha alone, the greys, alpha above grey, 5-6-5, 1-5-5-5,
+4-4-4-4, the words with and without alpha, the three block formats and
+the palette, swizzled and linear), through the point and the linear
+filter. The pixel test runs once with each switch turned the other way
+(step 33). Round 361 checked the checks by faults put into copies of
+the device:
+- the divisors not given to the shaders: caught (15 checks of the run
+  with images of bytes fail);
+- 5-6-5's green divisor 31: caught (the filling's check made 2 textures
+  again of four floats, and the count's check fails);
+- the same with the filling's check off: at first not caught. The run
+  with images of bytes drew frame 11 differently, but the test only told
+  the difference and passed, leaving the pixels apart to the check's run,
+  which does not make images of bytes. Since round 361 every run outside
+  the check must draw its own path's plain frames exactly (step 34), and
+  the fault fails it;
+- the fragment's place read from the first lane too: caught (51 checks
+  fail);
+- the first lane's read put on every input, not input 8 alone: no
+  difference, and rightly so. On llvmpipe the shaders weigh the colours
+  and coordinates themselves from the corners' buffer, so inputs 0 to 5
+  and 9 are not read.
+
+**The runs.** Each pair ran side by side from one image (Vulkan on
+llvmpipe, map C from about 420 s; the frames a second, and the host
+device's threads' processor time a frame over 600 to 1,190 s):
+
+| Round, batch (load) | Runs | Host device's threads a frame | Change |
+| --- | --- | --- | --- |
+| 360, 2 (about 140) | bytes, each lane's own; bytes, first lane | 405.8; 319.8 ms | first lane -21.2% |
+| 360, 3 (about 95) | four floats, each lane's own; four floats, first lane | 446.2; 368.6 ms | first lane -17.4% |
+| 361, A (rising to about 40) | f0 each lane's own; f1 first lane | 539.4; 448.5 ms | first lane -16.9% |
+| 360, 1 (about 120) | four floats; bytes | 411.7; 439.0 ms | bytes +6.6% |
+| 360, 2 | four floats; bytes (each lane's own) | 397.7; 405.8 ms | bytes +2.0% |
+| 361, A | f1 four floats; y1 bytes (first lane) | 448.5; 432.6 ms | bytes -3.5% |
+| 361, B (six runs at once) | n1 four floats; nb bytes (first lane) | 422.9; 478.8 ms | bytes +13.2% |
+
+(Round 360's runs are read from its scratch runs' names and notes;
+round 361's batch A had the switches in its notes.) Batch A's checked
+run, with the first lane, compared 2,640 frames with the software path
+(map C among them): none differed by more than a step in a byte, and
+those few one-step pixels (1,872) were all where the software path
+blends. No depth buffer differed.
+
+**The main thread's C-library share (round 361).** A scratch preload
+counted the C library's copies, fills and compares on the main thread by
+the address that called, with the processor's cycles inside each call
+(the count costs about 8 ms a frame itself). Over map C (run lc, 600 to
+1,190 s) they took 26.9 million cycles a frame, about 9 ms at 3 GHz:
+- the textures' compares with their kept copies, 30.6% (1,164 calls a
+  frame, 9.6 KB each). The notes of run f1 (map C, 600 to 1,140 s) give
+  151 textures compared a frame, 11.2 MB, where the memory's epoch left
+  out 1,871 compares a frame; the epoch moved on 48 times a frame (it
+  moves at the game's locks, unlocks and busy tests, the callbacks, the
+  presents and the device's own writes);
+- llvmpipe's own fill of 352 bytes at each draw it records, 13.1%
+  (5,570 cycles each, far more than such a fill costs in cache);
+- the copy of a triangle's level-of-detail planes into the corners'
+  buffer, 12.9% (192 bytes, a call for every triangle);
+- the near plane's cut copying each triangle it keeps, 10.5%, and the
+  cull's copies in place, 7.7% (`graphics_raster.c`, lane 2's file);
+- the stream reads' float attributes, 7.6% (a call for every attribute
+  of every vertex, 10 bytes each);
+- a cut's triangles copied back into the draw's list, 6.6%.
+
+Round 361 changed four of these, each giving the same bytes:
+- a cut's triangles become the draw's list: the list and the cut's room
+  trade places (`port_target_swap`), where the triangles were copied
+  back;
+- the near plane's cut is made only where a triangle has a corner short
+  of the plane (`port_near_cut_needed`, port_clip_w's own test). Where
+  none has, the cut would give every triangle as it is, in order, and
+  count none;
+- the stream reads copy a float attribute a float at a time, written
+  out (a loop would be made into the library call again);
+- the triangle loop copies the level-of-detail planes in line
+  (`PORT_VK_COPY_INLINE`, the compiler's copy that is always made in
+  line, where it has one).
+Round 361's batch B measured them, each run side by side from one image
+(map C, 600 to 1,190 s):
+- the same count on the new code (run nc): 20.9 million cycles a frame
+  where run lc had 26.9 million. The level-of-detail planes' copies, the
+  stream reads' calls and the copies back are gone from the C library;
+  the near plane's cut's copies fell from 32,543 calls a frame to 2,618.
+  The calls a frame fell from about 128,000 to about 40,000, about 29 MB
+  a frame less copied. What is left: the textures' compares, 9.75 million
+  cycles (46.7%), llvmpipe's fill, 4.72 million, and the cull's copies,
+  2.53 million;
+- the sampler (runs n1, the new code, and o1, the old, side by side): the
+  main thread's time in the C library fell from 8.97 to 7.16 ms a frame,
+  but the main thread's time a frame did not fall (47.4 ms with the old
+  code, 48.3 ms with the new; by the frame times, 44.9 and 45.3 ms). The
+  copies made in line are now counted in their callers (the Vulkan
+  backend's share rose from 3.96 to 4.95 ms a frame), and the
+  rasteriser's corners' snapping took more (0.88 to 1.50 ms) with no
+  change of its own. At this load the frame waits on the host device's
+  threads, which took 422.9 and 407.2 ms a frame (+3.9% with the new
+  code, though nothing it changed runs on them), and o1 had 11% more
+  processor time than n1 over the whole run, so it made more frames
+  (5.57 and 4.83 a second on map C). The changes stay, as they take work
+  out and give the same bytes;
+- llvmpipe's fill does not come from the C library's memory being given
+  back between draws: with the trim threshold raised to 256 MB (run nt)
+  it took 3.87 million cycles a frame where nc's took 4.72 million, too
+  close to tell.
+
+The checked run of the new code (nk) compared 2,533 frames and 2,240
+depth buffers with the software path: none differed by more than a step
+in a byte (712 frames had a few one-step pixels, all where the software
+path blends), and the stream plan's check read 68 million vertices both
+ways, none different.
+
+**Where the memory's epoch moves (round 361).** The textures' compares
+are now nearly half of the main thread's C-library cycles left, and a
+texture is compared again only after the epoch moves. A scratch copy
+of the device counted the epoch's moves by the address that called
+(the table printed as the run went: a port file's exit-time function
+does not run at the game's exit). Over map C, 98,304 moves in 285 s,
+about 345 a second:
+- 95.7% from the resource busy test;
+- 3.4% from the presents;
+- 0.9% from the locks.
+
+The game asks the busy test before it reuses a cache entry's memory
+(the call's comment in `graphics_resources.c`), so each move is needed
+while the epoch stands for the whole memory. Marking only the tested
+resource's own memory is the next item.
+
+### Volumes and a flat texture read as a cube map (round 343)
+
+**What the game's code shows.** The game makes volume textures: its
+fallback set (function_1d0e0) has a 4 x 4 x 4 volume (function_015a60's
+creation, `g_485ae8`) beside a flat texture and a cube map, and the
+texture cache's getter (unknown_12c0d0.cpp) hands that volume out for a
+bitmap of type 1 (3D) whose own pixels are not loaded; the map's bitmaps
+of that type are volumes. The stage states set the third address mode
+(unknown_020560.cpp and unknown_023540.cpp: clamp, and
+border on one stage). The pixel programs that read them come from the
+maps' data, so the texture mode a volume is read under is not in the
+game's source: the public descriptions of the graphics unit's texture
+modes give 2 for it (a volume at the stage's three coordinates over q),
+between the flat texture's 1 and the cube map's 3.
+
+**What both paths do.** Under mode 2 a stage reads its texture as a
+volume (`graphics_pixel.c`'s `port_sample_volume`): the three
+coordinates over q, made texels by the level's width, height and depth
+(u and v in texels for a linear texture, as for a flat one); through the
+point filter the nearest texel, through the linear one the eight around
+the place, each slice's four weighed as a flat texture's and then the
+two slices by the third part; the third coordinate through the third
+address mode (wrap, mirror, clamp, border). A swizzled volume's texels
+are in the order the public descriptions give (a column, a row and a
+slice bit in turn from the lowest while each side has bits:
+`port_swizzle3`; a volume one slice deep is the flat order); a
+compressed or linear one is its slices one after the other. The level of
+detail is the flat texture's (from the first two coordinates' change
+across a pixel), and each level is half as deep as the one before (one
+slice at least). The backend keeps a volume as a layered flat image (a
+layer a slice of level 0; each later level fills as many layers as it is
+deep) and its shader fetches and weighs the eight texels in the same
+order and steps (`port_level3_ids`), with each stage's depth and third
+address mode in the uniforms (vectors 48 and 49: the block grew from 48
+to 50 vectors, the slot from 768 to 1,024 bytes). A volume on a stage
+whose mode reads a flat texture is read as its first slice (in a
+swizzled volume, the slice's texels in the volume's order); a flat
+texture on a stage whose mode reads a volume is a volume one slice deep.
+
+A flat texture on a stage whose mode reads a cube map is read as every
+face of it: the faces lie no bytes apart, so the face the direction
+chooses and the place on it are read from the one texture, in both
+paths (the backend makes a cube image of six copies). Before round 343
+both were counted and not read (the stage's texel 0).
+
+Since round 344 a volume on a stage whose mode reads a cube map, the
+last mix of kinds left, is read by the two rules together: its first
+slice (in a swizzled volume, the slice's texels in the volume's order),
+as every face, each level's first slice for the levels. A choice: the
+game's code shows no value for it, and the whole game's runs into the
+second level met none (the notes' line counts them). Before, it was
+counted and not read. The backend makes a cube image of six copies of
+the slice, keyed apart from the same volume read as a volume.
+
+`pixel_test.cpp`'s seventh frame checks them: a flat texture on a cube
+stage read at the +x face's and the -z face's places; a swizzled 4 x 4 x
+4 volume through the point filter at five places (one over q = 2), the
+linear filter half-way between two slices, the third address mode
+clamping, wrapping, mirroring and giving the border colour; a volume on
+a flat stage (its first slice) and a flat texture on a volume stage; a
+volume on a cube stage at the same two places as the flat texture
+(slice 0's texels; round 344); an 8 x 8 x 8 volume's levels at half a texel, 2 and 4 texels a pixel. Each
+is the test's own copy in every run, the backend's frame too, with no
+draw left to the software path. In the whole game's first 330 s (the
+title and the menus) no volume and no flat texture on a cube stage is
+read.
+
+## Draws from vertex streams
+
+Since round 336. The game draws its decals, model parts and lists
+(unknown_01cf50.cpp, unknown_03bcb0.cpp, unknown_03f2b0.cpp,
+unknown_224fd0.cpp) from vertex buffers: function_1c620 keeps, per
+stream, the buffer word, the stride and the offset in s_shader_cache,
+and function_1c710 passes them with the attribute table to the
+stream-input call. The buffer word is a resource header whose data word
+is the vertices' physical address (function_43890 makes such a header,
+function_439d0 reads the vertices at the data word `| 0x80000000`).
+The plain stream draw reads the vertices from a first one,
+the indexed stream draw through the 16-bit indices the game
+passes (plus the set-indices call's base, 0 at its one call); each
+register the attribute table gives parts is read from its stream at the
+vertex's place (the types the inline array has), the others keep the
+values the vertex-data calls gave them, and the primitive goes through
+the vertex stage and the rasteriser as an immediate one. A draw whose
+buffer word or data cannot be the game's memory is counted and not
+drawn. `draw_test.cpp`'s seventh frame draws a quad list from a first
+vertex, a strip and a list through indices, one with its colour from a
+second stream at an offset.
+
+**Seen in the whole-game run, round 336** (lane 7's run with the maps,
+headless, 30 seconds): the loading text in the game's font, then the
+title screen (its logo, "PRESS START TO CONTINUE" and the rippled lines
+in the game's own pictures) from about frame 135, with the title's 3D
+scene behind it drawn from vertex streams. At the round's end, by frame
+147: 2,606 stream draws and 1,525,446 vertices read from the streams
+(none the device could not read, every attribute type known), 429,974
+triangles, 29.2 million pixels through the pixel stage, 7.5 million kept
+out by the depth test, 100,340 triangles cut at the near plane. The
+software pixel stage makes a title frame take a few tenths of a second
+to seconds.
+
+## The visibility tests
+
+Since round 340 the device counts the pixels of the game's visibility
+tests, in both paths (`graphics_visibility.c`).
+
+What the game's code shows. function_20bb0 (unknown_020560.cpp) runs one
+test per slot of its table (511 slots, visibility_slot.h): for a slot to
+be tested it first reads the slot's last result if its bit is set
+(the device's visibility-result call, going on only on S_OK), writes
+method 0x17c8 with two words, 1 and 1, into the push buffer itself (from
+the device's push-space call, asking for half a segment and a segment, when the pointer has
+reached the limit), calls the slot's draw, keeps what the draw returns
+(the pixels it covers, at most 65535 kept) and ends the test with
+the device's end-visibility call (test slot * 3 + frame % 3), keeping the slot's
+bit only on S_OK. Its callers: function_2dd30 (the lens flares, before
+the world's effects; function_2e540 draws a screen square of the flare's
+size with no colour or depth write, the depth on w, less or equal) and
+function_3c270 (one test; function_3bf20 draws a quad over the view with
+the stencil on, always, replace, and returns 0x4b000: 640 x 480).
+function_020770 reads each tested slot's result two frames later and
+divides the pixels by what the draw covered: the visible fraction, kept
+within 0 and 1, then 0 to 255 in the slot (the flare's brightness, eased
+in or out by the flare's flags).
+
+What the device does:
+
+- Method 0x17c8 with 1 clears the count and starts a new one (a serial
+  number one more each time); 0x17cc with a word not 0 turns counting on
+  (graphics_draw.c's push reader runs both, in order with the calls).
+- Every draw while counting is on adds the pixels that pass its tests
+  (the stencil, the depth with its clip planes, the alpha test; written
+  or not, as the colour write mask says): the software rasteriser's
+  pixels at once (port_raster's count), and on the backend one occlusion
+  query around each pass the draw records (reset before the pass, with
+  the precise bit where the host device has the exact count), read when
+  the host device finishes its commands. A query counts the samples that
+  pass the depth and stencil tests and that the fragment shader did not
+  discard (its alpha test and depth clip planes), the same pixels.
+- The end call takes the count so far as the test's result and stops
+  counting; the backend's queries still out are added to the test when
+  read. A result read while the test waits for a query makes the host
+  device finish first, so every result is ready.
+- With the check (`HALO2_PORT_GRAPHICS_CHECK`) every draw is the software
+  path's too: each result read compares the two counts, and the notes
+  say how many differed and by how much at most.
+- The software rasteriser used to return at once for a draw that writes
+  no colour; now such a draw runs its stencil and depth tests and writes
+  (function_3bf20's stencil replace, a depth pass), and counts while a
+  test counts, as the backend always did.
+- `HALO2_PORT_VISIBILITY_LOG` names a file for a line per test ended and
+  per result read (the frames presented, the index, the serial, the
+  pixels, the software path's count, the queries still out), written at
+  once: a run that stops at a fault keeps every line before it.
+
+The test: `pixel_test.cpp`'s sixth frame, after its depth scene, makes two
+tests as function_20bb0 does (its push words, the draw, the end call):
+function_2e540's square at w 3000 over 320 x 240 pixels, which every
+depth passes but the w 2000 quad's (60,800 pixels), and function_3bf20's
+states with a square at w 3500 on the w 4000 quad, partly behind the
+w 2000 one (2,800 pixels); then a draw after the end; the results read in
+the other order. Both results are exact in every run (headless, one
+thread, Vulkan, Vulkan with the check), no pixel or depth word changes,
+the backend's queries are all read, and test.py checks the log.
+
+In the whole game (330 s with the menu script, plain Vulkan) the title
+and menus make no test; the first level's last frames before the stop
+at its first physics step (src/unknown_31c100.cpp) end two or three
+tests, one a frame (indices 0, 1 and 2: the first slot's three), and
+read at most one result (three runs: 3 and 1, 3 and 1, 2 and 0), all of
+0 pixels: no draw reached the device between the clear and the end call
+(the slot's draw drew nothing in those frames). The
+0x17c8 words are no longer passed over anywhere in the run.
+
+## What the game writes into the push buffer itself
+
+Besides its calls, the game writes words into the push buffer directly in
+five functions; everything else it sends through calls. A drawing backend
+has to read these words, in order with the calls around them: the debug
+lines begin with the device's begin call (from function_1ee60) and end
+with a word the game writes itself (function_1ef70), so the device never
+sees the matching end call for them.
+
+Each block is a header word followed by its data words. In the header,
+bits 0 and 1 are clear, bits 2 to 12 give the method's address, bits 13 to
+15 the subchannel (always 0 here), bits 18 to 28 the number of data words,
+and bit 30 says that every data word goes to the same method (without it,
+the data words go to that method and the ones after it, 4 bytes apart).
+The meaning of each method below follows the public, open-source
+descriptions of the console's graphics unit (its 3D class's registers),
+said in this file's own words, and agrees with what the game's code does
+around the words.
+
+| Writer (file) | Its space | Method, data words | What the words do | Callers (when) |
+| --- | --- | --- | --- | --- |
+| function_1ef70 (unknown_020560.cpp) | `MakeSpace` when the pointer has reached the limit | 0x17fc, 1: 0 | begin/end with 0: ends the primitive (a line list or strip begun by function_1ee60 through the begin call) | function_1ee60 when the primitive kind changes, function_1ee50, the end of function_1ed70: debug lines |
+| function_1ed70 (unknown_020560.cpp) | `MakeSpace` at the limit | 0x1964, 1: a packed colour with red and blue swapped | vertex input 9 as four unsigned bytes (the four-byte inputs are 4 bytes apart from 0x1940); the points follow as two-short vertex-data calls on input 0 | function_235d69: a screen rectangle's outline (5 points, a closed line strip) |
+| function_20bb0, the visibility tests (unknown_020560.cpp) | `MakeRequestedSpace` (half a segment, a segment) at the limit | 0x17c8, 2: 1, 1 | the first word clears the pixel-count report, the second (0x17cc) turns pixel counting on; then the test's own draw and the call that ends the visibility test | function_3c270, function_2dd30: per visibility query (the test's pixel count becomes the game's visible fraction; function_2df00 calls function_20bb0 to draw alone, with no test and no words); run since round 340 ("The visibility tests") |
+| function_4b220 (unknown_01cf50.cpp) | `BeginPush(words + 5)`, every time | 0x17fc, 1: the primitive; 0x1818 same-method, n: the vertices; 0x17fc, 1: 0 | begin a primitive (g_43fdc0 maps the game's kinds 0 to 4 to 1, 2, 5, 8, 6: points, lines, triangles, quads, a triangle strip), the vertices inline (fewer than 2048 words, filled by the caller's callback), end | function_35b00 (each queued immediate draw), and a 20-vertex quad draw in unknown_01cf50.cpp |
+| function_23ed30 (unknown_23d970.cpp), through function_015d00 | function_015d00, 0x2e words: at the pointer while pointer + 47 words < limit + 0x80 words, else `MakeRequestedSpace` | 0x1a00 + 16 x input, 4: four floats (five inputs); 0x1880 + 8 x input, 2: two floats (two inputs); 0x1940 + 4 x input, 1: a colour; 0x17fc, 1: 8; 0x1818 same-method, 8; 0x17fc, 1: 0 | eight vertex inputs (the inputs g_470a3c to g_470a58 name) set to constants for the whole quad (two points, sizes, a colour, three four-float vectors), then one quad of four vertices whose only own data are the corners (0,0), (1,0), (1,1), (0,1) as pairs of 16-bit values, each with a zero word; the vertex program places the quad | function_157020 (unknown_156b60.cpp, effects) and the sprite drawing in unknown_224550.cpp: one quad per sprite |
+
+So a backend needs five kinds of word from the push buffer: begin/end, the
+inline vertex array, the constant vertex inputs (four floats, two floats,
+four bytes) and the pixel-count report pair.
+
+**Run since round 335:** the device reads these words itself
+(`port_push_run`, graphics_draw.c). Whenever it gets control (a space
+request, `EndPush`, `Swap`, a clear, a render target, viewport, render
+state, constant or program call, `Begin`) it runs the words written
+since it last looked, up to the push pointer, and after each space
+request it goes on from the room it handed out. Begin/end, the inline
+array and the three vertex-data forms are run through the vertex stage
+and drawn as the immediate calls are; the pixel-count pair clears and
+switches the visibility tests' count (since round 340), and any other
+method is counted as passed over (the notes say so once). An inline
+array's vertex is laid out by the attribute table the game passes with
+its program (function_1c330's: 16 entries of 16 bytes, the format word
+third, function_35790's codes: the type in the low four bits, 2 a float,
+0 a colour word, 4 bytes in order, 1 and 5 shorts, 6 three packed
+parts, the count above it): the registers that have parts, in register
+order, each a whole number of words, as the public descriptions of the
+graphics unit give it. `draw_test.cpp`'s sixth frame writes the words as
+function_4b220, function_23ed30 and function_1ef70 do.
+
+**Seen per frame, round 336:** the title screen's frames write push
+words of their own (206,916 words read by frame 155, none passed over;
+which of the five writers wrote them was not recorded).
+
+**Seen per frame, round 335:** with the maps the run reaches the loading
+screen (with a diagnostic stand-in past function_35790, which stops the
+plain run: see the report), 135 frames: the game draws its loading text
+with the immediate calls (2,564 primitives by frame 120), and writes no
+push words of its own yet (0 read). Round 334's count:
+
+**Seen per frame:** in the frames lane 7's whole-game run reaches (no map
+loaded: the game's own files are not there), the game writes none of
+these: 0 words in 1,788 frames at 60 a second (and 0 in 128,932 frames
+before Swap kept the pace). None of the five writers runs without a map
+(no effects, sprites, visibility tests or debug drawing). The recorder below counts
+them as soon as a run gets that far.
+
+### The push recorder
+
+`graphics_record.c` records these words when `HALO2_PORT_PUSH_RECORD`
+names a file. While it records, every pointer the device hands out sits
+0x80 words above the buffer's start and the limit at the start, so every
+space check of the game's fails and asks the device (function_015d00's
+check included): each block the game writes follows a request whose
+return address is in the function that wrote it. The block is read at
+the next request, at each presented frame and when the device goes. The
+file is a table, rewritten at most once a second and when the device goes:
+one row per writer (a code address in the running image; the image's
+symbols name the function, for example with `addr2line -f -e
+image-run.elf`), method, subchannel and same-method flag, with the data
+word counts seen, how many times, in how many frames and at most how many
+in one frame, and for one-word methods the small values seen (a bit per
+value below 32: the primitives). Words that are not a method header the
+game writes are counted, not read.
+
+## What a headless device cannot give
+
+- Pixels beyond what is drawn so far: texture modes other than those
+  above (since round 343 volumes, a flat texture where a mode reads a
+  cube map, points and lines are drawn, and since round 344 a volume
+  where a mode reads a cube map); 32-bit targets only, linear ones and
+  since round 346 swizzled ones (by the software path, in rows; since
+  round 348 by the backend too, on an image in rows). Since
+  round 344 the backend's shaders read the depth texture through the
+  shadow compare, and since round 346 it draws the shadow map's own draws
+  (render mode 10) in the depth buffer's pass alone. The software pixel stage is slow: with one thread the title's
+  3D scene took 3 to 4 s a frame on the host (155 frames presented in
+  the first 75 s, 55 million pixels through the pixel stage); with the
+  drawing threads (8) close to a second (217 frames and 238 million
+  pixels in the same 75 s).
+  With the Vulkan backend every pixel stage draw is the host device's.
+- A window of its own: since round 350 each presented frame goes to the
+  port's window (`port/window`) when `HALO2_PORT_WINDOW` is 1, as the
+  frame file has it (the back buffer's memory on the headless device; on
+  the Vulkan backend the image read back, a wait for the host device at
+  every frame while the window is on), and to a file
+  (`HALO2_PORT_FRAME_FILE`) when one is named. The backend draws into
+  images of its own and presents nothing to a display itself.
+- The `0xf0000000` view needs the addresses 0xf3145000 to 0xf4000000 free
+  when the program starts. When randomisation took them, the program runs
+  again without it (above); when even that fails (a host that refuses to
+  turn randomisation off), the two read-backs that use the view
+  (function_13f10's screen shot, function_13d80) would fault. The test
+  reports it.
+- The palette header call gets the palette's address with bit 31 cleared
+  (function_015b70); a map's palettes above 2 GB in the host process would
+  not be found again at `| 0x80000000`. The device itself never reads them.

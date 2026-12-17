@@ -1,5 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 #include "view_context_storage.h"
+#if GAME_BUILD
+#include "unknown_234c64.h"
+#endif
 /* USER_INTERFACE_TEXT_PARSER.CPP: the user interface's text parser. A
    string's private use characters (0xe000..0xf8ff) are either glyphs (the
    controller buttons) or stand for a value the parser fills in: the map
@@ -145,7 +148,9 @@ extern bool g_51055d;
 /* the system time the clock strings show: the window manager's 16 bytes at +0x1236 (0x54e7ce) */
 #define g_54e7ce (*(SYSTEMTIME *)g_54d598.m1236)
 
+#if !GAME_BUILD
 extern dword g_54d5b8;
+#endif
 
 typedef void (__stdcall *text_parse_proc)(long string_handle, word *buffer);
 

@@ -887,6 +887,11 @@ static __forceinline long real_to_long(real value);
 // 28 (traced: the same 52 against 47, a named copy adds no candidate); the limit declared in the outer timer block 28;
 // the reorder on the composite 28 (0x1fc7e0 1295). Still BLOCKED-BY 0x210850 (expanded at this site only; `inline` on
 // it expands it at 25 matched callers) and 0x1697c0 (point capture; its file was on this round's avoid list).
+// M3 lane 2 r220 (fast screen with 0x1fdce0, 0x1fe410, 0x2104b0, 0x210850 and 0x259d0, all MATCH each run; control 373):
+// the actor declared ahead of the prop flag 373; the two cosines taken ahead of the two sines 373; the trail record
+// copied from the `local_3` record pointer 380; the timed cap's product with the count first 373; the side vector's
+// delta declared ahead of the 0x1fe410 test 373 (the 373s the same code). Body unchanged; still BLOCKED-BY 0x210850
+// and 0x1697c0.
 // @retail 0x1fe620
 void function_1fe620(long arg_0, byte const *arg_1, byte const *arg_2)
 {

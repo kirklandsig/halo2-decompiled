@@ -379,11 +379,11 @@ long function_c38e0(short name_index)
 }
 
 
-static real const g_4405f0[] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
-static real const g_440604[] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
-static real const g_440618[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
-static real const g_44062c[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
-static real const g_440640[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+extern real const g_4405f0[] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
+extern real const g_440604[] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
+extern real const g_440618[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_44062c[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_440640[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
 static __forceinline real light_distance_fade_ab(s_light_ab *light, long index, real range, real const *table)
 {
@@ -1624,6 +1624,135 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // (2815 B); the 0.5 folded into the scale (`1.0f / offset * 0.5f`, extents `width * scale`) 564 (2794 B); the bounds
 // declared bare and assigned from the global 290 (same code); the left row stored ahead of the forward row 300; the
 // tail flags stored after the 0x141590 call 290 (aligned 277). Body unchanged.
+// M3 lane 2 r220 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290).
+// Read from retail: the cone arm's plane point computes j and k first and i last, the i product with the scale ahead of
+// forward.i (a rank effect of the direction pointer's symbol). Forms: the sphere arm's matrix scale stored ahead of its
+// position 306; the four sphere projections as a plain counted loop over the face's corners 528 (2810 B); the cone
+// arm's matrix scale stored first 328; the cone half extents as `0.5f * (extent * scale)` 600 (2777 B); the cone arm's
+// position copied ahead of the up negate 405 (2843 B). Body unchanged.
+// M3 lane 1 r237 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290).
+// Retail's cone arm writes through `entries` and stores it into the entry pointer's home (0xc2633), so the arm's
+// `entry = entries;` is retail's. Forms: the left normalize through the existing 0x30bf0 701 (2730 B; it stays a call);
+// the face table `long const` 290, the direction table `vector3f const` 290, the vertex table's negatives written
+// `0.0f - radius` 290 (same code each); the up negate written out per member (diagnostic) 602 (2780 B). Body unchanged.
+// M3 lane 1 r239 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290 at
+// 2830 B, aligned 199, register-masked 87). Forms: the cone plane point written per member in retail's y, z, x order
+// with the x product scale first 476 (2817 B); one forward pointer for the cone arm's up negate, plane point and plane
+// normal 572 (2804 B); the loop test written `*count > i` 290; the cone half extents with the scale written first
+// (`scale * width * 0.5f`) 290; the vertex table `vector3f const` 290 (same code each). Body unchanged.
+// The vertex stores agree now. The entry address still comes after the bounds stores, left.i stays
+// in XMM5 for normalization and the row products differ. The rotation member for construction,
+// projection or both 290 each, pointers to it 584/472/581. Separate sphere or cone rotations 665/655,
+// both 637 with either row view. Perspective via either planar_scale on the first two components
+// or in place 315, independent numerator pair and depth 533, pair after the three rows 483.
+// The length sum reaches i,k,j but the first cross still loads up.j separately and holds left.i.
+// In the sphere block, magnitude3d or basis_dot_xzy with vector3f_scale 541/522. Complete the
+// two perpendicular axes together with normalize3d or those lengths 484/523/517 (523 at 2840 B,
+// first +0x7b). Build all three axes or the full transform out of line 989/1007 each, expanded
+// 582/399/571 and 522/584/605. With magnitude3d, scale_particle_vector_2b in the sphere block
+// or the two-axis operation 543/474.
+// M3 lane 5 r323 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B). Forms: one pointer to the sphere arm's up axis for its negate and both crosses 629 (2807 B); one pointer
+// to the left axis for the first cross, the normalize and the second cross 632 (2791 B); the sphere arm's two flags
+// stored ahead of its depth 352; the sphere test held in a named bool for the count and the arm test 640 (2824 B); the
+// direction table declared ahead of the face table re-measured 322. Body unchanged.
+// M3 lane 8 r313 (reduced-image screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0 MATCH; control 290). In
+// the sphere arm: `up` and `left` pointers to the matrix axes for the negate, both crosses and the normalize 607 (2818 B,
+// first difference +0x2), with `left` declared first 625 (2801 B); the two flag clears dropped (the memset has zeroed
+// them) 670 (2766 B); the depth stored after the matrix scale, ahead of the projections 437; the bounds call given the
+// constant 4 with the point count stored after it 600 (2777 B). The entry pointer declared ahead of the bounds copy
+// re-measured 288. Body unchanged.
+// M3 lane 11 r240 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290):
+// the arm test as a switch on the kind with the cone arm as its default 612 (2828 B); light_projection_point_ab
+// returning the point by value, assigned at its five calls, 707 (2982 B: the returned point goes through the frame);
+// the loop counter as `dword` 290; the counter declared ahead of the count store 290 (same code each); round 84's
+// three pieces re-measured 288, with the counter declared first 288. Body unchanged.
+// M3 lane 3 r385 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290,
+// aligned 273, masked 122): the cone plane point through the existing point_offset_along_vector 290 (same code); round
+// 84's three pieces re-measured 288 (aligned 247, masked 106), with point_offset_along_vector 288; the sphere arm's face
+// row named once for its four projections 481 (2814 B), on round 84's pieces 479. Body unchanged.
+// M3 lane 8 r317 (fast screens with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, MATCH each run; control 290 at
+// 2830 B): the sphere arm's reference axis declared bare at the arm's top 290, at the loop body's top 290; the cone
+// arm's plane point and centre declared at the arm's top 290, at the loop body's top 290 (the four the same code); the
+// entry cleared ahead of the bounds copy 305. Body unchanged.
+// M3 lane 11 r241 (fast screen; control 290 at 2830 B): the sphere arm's left cross through the header's unstaged
+// cross3f 532 (2796 B), the forward cross through it 579 (2801 B), both 570 (2811 B); the entry pointer declared
+// ahead of the bounds copy 288 (re-measured, statement order: a lead); the entry cleared through `&entries[i]` with
+// the entry pointer declared after the clear 628 (2821 B, first +0x1e). Body unchanged.
+// M3 lane 6 r321 (h2m fast with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290 at
+// 2830 B): the loop step `++i` 290; the four sphere projections' arguments as `vertices + faces[i][n]` and
+// `entry->points + n` 290; the arm test `!(short)shape->kind` 290 (the three the same code); the reference-axis test
+// written `i == 3 || i == 1` 565 (2840 B); the cone corners stored through a `point2f *` to the entry's points 479
+// (2814 B). Body unchanged.
+// M3 lane 13 r234 (fast screens with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B, +0x33). Forms: the loop counter as a `short` 659 (2809 B, first +0x2); the tail flags stored in member
+// order (84, 85, 8c) 290; the sphere arm's two flag clears swapped 292; the cone arm's plane normal stored ahead of the
+// plane point 560 (2817 B); the cone arm's up negate ahead of the left copy 309. Body unchanged.
+// M3 lane 11 r245 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B, aligned 199, register-masked 77). Helper parameter orders, through file-local copies of the helpers
+// (diagnostic copies, removed): the two crosses with their three parameters in all six orders each (36 pairs) give two
+// codes only: 290 (same code) whenever the forward cross takes (a, b, result), (a, result, b) or (result, b, a), and
+// the 433 code at 2821 B of the file's swapped-operand cross (aligned 210, masked 78) for (b, a, result), (b, result,
+// a) and (result, a, b); the left cross's order never counts. The negate taking its result first 290 (same code). The
+// left normalize's scale helper in all six parameter orders 290 (same code each; 433 each on the swapped forward
+// cross). The left normalize taking separate source and result pointers, both the left vector, 540 (2813 B, aligned
+// 305) in either parameter order; with the swapped forward cross 396 at retail's 2840 B (aligned 294, masked 81).
+// Reading of the 433 code by product (first cross, normalize scalings, forward cross: fifteen products, of which main
+// has eight as retail): it has twelve as retail, with the left vector's i reloaded from memory for its scaling and all
+// three scalings in retail's load, multiply, store rows; the three still off are the first cross's first product
+// (`ref.i * up.j` with the up member folded) and the forward cross's `left.k * up.i` and `left.j * up.k`, and the
+// projection rows move. Body unchanged.
+// AC769: At +0x38c retail folds up.j into the multiply and at +0x3f0 reloads left.i for scaling.
+// copy_vector for the reference, cone axes, plane normal, all cone vectors or all vectors
+// 593/378/608/575/588. Start the left axis in the matrix 637. Cross the reference in place and
+// publish before or after normalization 582/577, keep it for the forward cross 609, reuse it for
+// both crosses 613. Projection rows via vector3f_assign 499 or aggregate initialization 290.
+// Scale or copy the input before the rows 689, then transform in place 726. Start the in-place
+// transform with component, word or scaled component copies 586/736/586. Use dot_product_c1a80
+// for forward and dot3f_kij for left and up after component scaling 611 (length sum i,k,j but
+// entry base +0x40), in place 530, after a conditional vector scale or copy 758.
+// M3 lane 2 r234 (reduced-image screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run;
+// control 290 at 2830 B, aligned 199, register-masked 44): the face table as `short` 660 (2788 B, first difference
+// +0x2); the direction table as `real [6][3]` 290 (same code); the count set by an if/else in place of the conditional
+// 298 (first difference +0x7); the face row's four indices read into named locals ahead of the projections 551
+// (2808 B); the face table flat, read as `faces[i * 4 + n]`, 290 (same code). Body unchanged.
+// F644: The first cross still loads up.j separately and left.i stays in a register. Both crosses
+// via cross_product_c1a80 with direction_normalize_c0840 reload left.i at 433. With normalize_inline
+// 577, then cross3f for forward or both 449/606. Project by scaled columns with vector3f_add
+// 822, vector3f_add_scaled 1317, transposed axes with vector3f_rotate_into_axes 1216. After vector3f_assign
+// use dot3f, basis_dot_xzy and dot3f_kij 523, assign the three results together 495. Both recover all six
+// forward products and the left and up sums but move the entry base to +0x40. For the cone, planar_scale
+// for size or size and half size 481/477. Diagonal via advance_along_vector_c1a80 into points held
+// locally 582 or into the corners after planar_scale 492. Horizontal dot_product2d for forward 595,
+// paired components on every row 890, stepwise 903. Initialize the cone scale or inverse scale at 1
+// before the inputs and divide later 562/560, perspective at -1 494. Input pair via planar_scale 483.
+// M3 lane 15 r232 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B): the sphere arm's two false flags stored plane flag first 292; the left normalize through normalize_inline
+// with the cone width and height read into named locals 536 (2817 B); the forward cross through the file's
+// cross_product_c1a80(up, left, forward) with the cone half extents written into the four edge expressions 509 (2812 B);
+// that with normalize_inline for the left vector 423 (2827 B); the forward cross helper with the cone width and height
+// as named locals 509 (2812 B). Body unchanged.
+// M3 lane 15 r235 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290 at
+// 2830 B, +0x33). Statement places in the sphere arm around the two crosses (moved statements, match-only) and one
+// qualifier: the matrix position and scale stored between the normalize and the forward cross 484 (2840 B, retail's
+// length); between the left cross and the normalize 557 (2842 B); the face and direction tables declared const 290
+// (same code); the sphere depth stored after the fourth projection 535 (2830 B); the two false flags stored after the
+// forward cross 581 (2830 B). Body unchanged.
+// M3 lane 1 r256 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH; control 290): `entry` and
+// `i` declared at function scope and assigned in the loop 290; one file-local inline kind test taking a 16-bit kind for
+// all nine `(short)...kind == 0` tests in this file 290 (0xc2c50 then 1 in the screen); the four cone corners through the
+// existing point2f_set 290; the entry's first 0x90 bytes (orthogonal flag through flag8c) nested as their own camera
+// record, read as `entry->camera.` and passed to 0x163db0 as `&entry->camera`, 290; the cone scale, half extents and
+// edges declared first and assigned afterwards 290 (the same code each). Body unchanged.
+// M3 lane 15 r240 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B, +0x33). Retail's cone arm keeps the 1.0 constant in XMM6 (ours XMM4), forms the plane point y, z, x with
+// the x product's scale first, and stores the bounds after the corner points as x0, y0, x1, y1. The round 84 lead
+// measured again (entry declared ahead of the bounds, the cone arm clearing its entry by pointer, the bounds stored
+// after the points in that order) 288 (-2); that with the four corners written all x then all y 287; with the bounds
+// read back from the stored corners 288; with both 287 (-3, under the bar); round 84's form with the four projections
+// and the bounds call through a named point pointer 553 (2798 B); main with that pointer alone 555 (2798 B). The rest
+// is commutative operand and sum order in the projection rows (the sphere and cone rows differ in sum order through one
+// helper). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

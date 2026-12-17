@@ -1,0 +1,426 @@
+/* Exercise the audible voice controls through the game ABI on an exact frame clock. */
+#include "checks.h"
+#include "unknown_21e230.h"
+#include "sound_driver.h"
+
+long function_21e330(real decibels);
+void program_oscillators(LPDIRECTSOUNDSTREAM, bool, bool, bool);
+void program_envelope(LPDIRECTSOUNDSTREAM, real, real);
+void program_voice_room(LPDIRECTSOUNDBUFFER);
+void function_21ece0(long effect, const s_sound_driver_reverb *room);
+void program_velocity(LPDIRECTSOUNDSTREAM, real, real, real);
+static LPDIRECTSOUND device;
+static DWORD frame;
+static bool split_clock;
+
+static WAVEFORMATEX pcm(unsigned channels)
+{
+    WORD align = 2 * channels;
+    WAVEFORMATEX wave = {WAVE_FORMAT_PCM, (WORD)channels, 48000, 48000ul * align, align, 16, 0};
+    return wave;
+}
+
+static void render(const char *name, unsigned count)
+{
+    printf("SPAN %s %lu %u\n", name, frame, count);
+    static const unsigned steps[] = {1, 17, 29, 64, 5, 101};
+    unsigned part = 0;
+    while (count) {
+        unsigned step = split_clock ? steps[part++ % 6] : count;
+        if (step > count) step = count;
+        frame += step;
+        test_at_frame(frame);
+        DirectSoundDoWork();
+        count -= step;
+    }
+}
+
+static LPDIRECTSOUNDBUFFER source(WAVEFORMATEX *wave, short *data, DWORD size)
+{
+    DSBUFFERDESC desc = buffer_desc(wave, 0);
+    LPDIRECTSOUNDBUFFER b = NULL;
+    device->CreateSoundBuffer(&desc, &b, NULL);
+    IDirectSoundBuffer_SetBufferData(b, data, size);
+    return b;
+}
+
+static void submit(LPDIRECTSOUNDSTREAM s, short *data, DWORD bytes)
+{
+    XMEDIAPACKET p = {data, bytes, NULL, NULL, NULL, NULL};
+    CHECK(stream.Process, SUCCEEDED(s->Process(&p, NULL)));
+}
+
+static DSFILTERDESC description(DWORD mode, bool endpoints = false)
+{
+    DSFILTERDESC d = {mode, endpoints ? 7ul : 2ul};
+    d.adwCoefficients[0] = sound_filter_frequency_coefficient(endpoints ? 10.f : 1200.f);
+    d.adwCoefficients[1] = mode == DSFILTER_MODE_PARAMEQ ? function_21e330(7.5f) :
+                                sound_filter_gain_coefficient(endpoints ? 36.f : 0.f);
+    d.adwCoefficients[2] = sound_filter_frequency_coefficient(endpoints ? 10000.f : 6000.f);
+    d.adwCoefficients[3] = mode == DSFILTER_MODE_DLS2 ? sound_filter_gain_coefficient(3.5f) :
+                                function_21e330(-7.5f);
+    return d;
+}
+
+static void filters()
+{
+    const DWORD modes[] = {DSFILTER_MODE_BYPASS, DSFILTER_MODE_DLS2, DSFILTER_MODE_PARAMEQ,
+                           DSFILTER_MODE_MULTI, DSFILTER_MODE_DLS2};
+    const char *names[] = {"bypass", "lowpass", "equalizer", "combined", "filter_limits"};
+    for (unsigned i = 0; i < 5; ++i) {
+        unsigned channels = modes[i] == DSFILTER_MODE_MULTI ? 1 : 2;
+        WAVEFORMATEX wave = pcm(channels);
+        short data[192] = {};
+        data[0] = 12000;
+        if (channels == 2)
+            data[9] = -8000;
+        DSFILTERDESC d = description(modes[i], i == 4);
+        LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
+        s->SetFilter(&d);
+        submit(s, data, 96 * wave.nBlockAlign);
+        render(names[i], 96);
+        s->Release();
+    }
+
+    WAVEFORMATEX wave = pcm(1);
+    short data[128] = {12000};
+    DSFILTERDESC d = description(DSFILTER_MODE_DLS2);
+    LPDIRECTSOUNDBUFFER b = source(&wave, data, sizeof(data));
+    IDirectSoundBuffer_SetFilter(b, &d);
+    b->Play(0, 0, 0);
+    render("buffer_filter", 17);
+    d.dwMode = DSFILTER_MODE_BYPASS;
+    IDirectSoundBuffer_SetFilter(b, &d);
+    render("switch_bypass", 11);
+    IDirectSoundBuffer_Release(b);
+
+    b = source(&wave, data, 2);
+    d.dwMode = DSFILTER_MODE_DLS2;
+    IDirectSoundBuffer_SetFilter(b, &d);
+    b->Play(0, 0, 0);
+    render("buffer_ring", 127);
+    CHECK(test.buffer_ring, !buffer_status(b) && test_cursor(b) == 2);
+    IDirectSoundBuffer_Release(b);
+    LPDIRECTSOUNDSTREAM one = open_stream(device, &wave, 1);
+    one->SetFilter(&d);
+    DWORD done = 0, result = 1;
+    XMEDIAPACKET packet = {data, 2, &done, &result, NULL, NULL};
+    one->Process(&packet, NULL);
+    render("stream_ring", 127);
+    CHECK(test.stream_ring, done == 2 && result == 0);
+    one->Release();
+
+    DSBUFFERDESC bus = buffer_desc(NULL, 0);
+    bus.dwFlags = DSBCAPS_MIXIN;
+    device->CreateSoundBuffer(&bus, &b, NULL);
+    d.dwMode = DSFILTER_MODE_DLS2;
+    IDirectSoundBuffer_SetFilter(b, &d);
+    LPDIRECTSOUNDSTREAM a = open_stream(device, &wave, 1);
+    LPDIRECTSOUNDSTREAM c = open_stream(device, &wave, 1);
+    a->SetOutputBuffer(b);
+    c->SetOutputBuffer(b);
+    submit(a, data, 2);
+    short second = -3000;
+    submit(c, &second, 2);
+    render("shared_filter", 1);
+    render("shared_filter_tail", 95);
+    a->Release();
+    c->Release();
+    IDirectSoundBuffer_Release(b);
+}
+
+static short tone(unsigned index)
+{
+    int phase = index % 64;
+    return (phase < 32 ? phase - 16 : 48 - phase) * 512;
+}
+
+static void modulation()
+{
+    WAVEFORMATEX wave = pcm(1);
+    static short data[8192];
+    for (unsigned i = 0; i < 8192; ++i)
+        data[i] = tone(i);
+    LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 2);
+    program_oscillators(s, true, true, true);
+    const DSLFODESC *p = test_lfo(s, 1), *a = test_lfo(s, 0);
+    CHECK(test.depth_limits, p->dwDelay == 65535 && p->dwDelta == 1023 && p->lPitchModulation == -128 &&
+          a->dwDelta == 1023 && a->lFilterCutOffRange == -128 && a->lAmplitudeModulation == 128);
+    program_oscillators(s, true, false, false);
+    CHECK(test.pitch_settings, p->dwDelay == 3 && p->dwDelta == 512 && p->lPitchModulation == 64);
+    submit(s, data, 257 * 2);
+    submit(s, data + 257, sizeof(data) - 257 * 2);
+    render("pitch_on", 2109);
+    s->Pause(DSSTREAMPAUSE_PAUSE);
+    render("osc_pause", 47);
+    s->Pause(DSSTREAMPAUSE_RESUME);
+    render("pitch_resume", 2051);
+    program_oscillators(s, false, false, false);
+    render("pitch_reset", 64);
+    s->Release();
+
+    s = open_stream(device, &wave, 1);
+    program_oscillators(s, true, true, false);
+    CHECK(test.combined_settings, test_lfo(s, 0)->lFilterCutOffRange == 24 &&
+          test_lfo(s, 0)->lAmplitudeModulation == -48);
+    submit(s, data, sizeof(data));
+    render("combined_oscillators", 4096);
+    s->Release();
+
+    s = open_stream(device, &wave, 1);
+    program_oscillators(s, false, true, false);
+    DSFILTERDESC mixed = description(DSFILTER_MODE_MULTI);
+    s->SetFilter(&mixed);
+    submit(s, data, sizeof(data));
+    render("moving_lowpass_fixed_peak", 2048);
+    s->Release();
+
+    s = open_stream(device, &wave, 1);
+    for (unsigned i = 0; i < 8192; ++i) data[i] = 12000;
+    program_envelope(s, .012f, .012f);
+    submit(s, data, sizeof(data));
+    render("attack", 512);
+    render("sustain", 53);
+    IDirectSoundStream_FlushEx(s, 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
+    render("release_gain", 515);
+    submit(s, data, sizeof(data));
+    render("new_attack", 197);
+    IDirectSoundStream_FlushEx(s, 0, DSSTREAMFLUSHEX_ASYNC | DSSTREAMFLUSHEX_ENVELOPE);
+    render("release_during_attack", 514);
+    s->Release();
+}
+
+static void environment()
+{
+    WAVEFORMATEX wave = pcm(1);
+    short alternating[] = {12000, 0};
+    LPDIRECTSOUNDBUFFER b = source(&wave, alternating, sizeof(alternating));
+    DSI3DL2BUFFER e = {};
+    IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
+    b->Play(0, 0, 1);
+    e.lDirect = -600;
+    e.Obstruction.lHFLevel = -2000;
+    e.Occlusion.flLFRatio = .25f;
+    IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_DEFERRED);
+    render("open_direct", 64);
+    device->CommitDeferredSettings();
+    render("obstructed_direct", 97);
+    e.Occlusion.lHFLevel = -2400;
+    e.lDirectHF = -300;
+    IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
+    render("occluded_direct", 95);
+    e.lDirect = -6400;
+    IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
+    render("muted_direct", 16);
+    IDirectSoundBuffer_Release(b);
+}
+
+static void load_image()
+{
+    DSEFFECTIMAGELOC location = {9, 10};
+    LPDSEFFECTIMAGEDESC image = NULL;
+    CHECK(XAudioDownloadEffectsImage, SUCCEEDED(XAudioDownloadEffectsImage("room", &location,
+          XAUDIO_DOWNLOADFX_XBESECTION, &image)) && image);
+}
+
+static void route_to(LPDIRECTSOUNDBUFFER b, DWORD bin)
+{
+    DSMIXBINVOLUMEPAIR pair = {bin, 0};
+    DSMIXBINS bins = {1, &pair};
+    b->SetMixBins(&bins);
+}
+
+static LPDIRECTSOUNDBUFFER effect_return(unsigned input, unsigned output)
+{
+    DSBUFFERDESC desc = buffer_desc(NULL, 0);
+    desc.dwFlags = DSBCAPS_FXIN2;
+    desc.dwInputMixBin = input;
+    LPDIRECTSOUNDBUFFER b = NULL;
+    device->CreateSoundBuffer(&desc, &b, NULL);
+    route_to(b, output);
+    b->Play(0, 0, 0);
+    return b;
+}
+
+static void reverb()
+{
+    WAVEFORMATEX wave = pcm(1);
+    short alternating[] = {12000, 0};
+    LPDIRECTSOUNDBUFFER b = source(&wave, alternating, sizeof(alternating));
+    route_to(b, 10);
+    DSI3DL2BUFFER e = {};
+    e.lDirect = -6400;
+    e.Obstruction.lHFLevel = -6400;
+    IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
+    s_sound_driver_reverb room = {};
+    room.decay_time = .2f;
+    room.decay_hf_ratio = 1;
+    room.reverb = -100;
+    room.reflections_delay = .001f;
+    room.hf_reference = 5000;
+    load_image();
+    function_21ece0(9, &room);
+    b->Play(0, 0, 0);
+    render("early_wet", 96);
+
+    load_image();
+    room.reflections_delay = 0;
+    room.room_hf = -6;
+    function_21ece0(9, &room);
+    e.lRoom = -600;
+    e.lRoomHF = -200;
+    e.Occlusion.lHFLevel = -2000;
+    e.Occlusion.flLFRatio = .25f;
+    IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetCurrentPosition(b, 0);
+    b->Play(0, 0, 1);
+    render("occluded_wet", 127);
+    b->StopEx(0, 0);
+
+    load_image();
+    room.room_hf = 0;
+    room.reflections = -100;
+    room.reverb = 0;
+    room.reverb_delay = .002f;
+    function_21ece0(9, &room);
+    e.lRoom = e.lRoomHF = e.Occlusion.lHFLevel = 0;
+    IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetCurrentPosition(b, 0);
+    b->Play(0, 0, 0);
+    render("comb_tail", 24576);
+
+    load_image();
+    room.diffusion = .8f;
+    room.density = .4f;
+    room.decay_time = .6f;
+    room.decay_hf_ratio = .5f;
+    function_21ece0(9, &room);
+    b->Play(0, 0, 0);
+    render("diffuse_tail", 24000);
+    room.room = -100;
+    function_21ece0(9, &room);
+    CHECK(test.room_floor, test_effect(9)->I3DL2Reverb.lRoom == -6400);
+    b->Play(0, 0, 1);
+    render("room_floor", 5000);
+    b->StopEx(0, 0);
+    room.room = 0;
+    function_21ece0(9, &room);
+    render("cleared_tail", 2300);
+    b->Play(0, 0, 0);
+    render("before_reload", 192);
+    load_image();
+    function_21ece0(9, &room);
+    render("reloaded_tail", 2300);
+
+    load_image();
+    room.diffusion = room.density = room.reverb_delay = 0;
+    room.reflections = 0;
+    room.reverb = -100;
+    room.reflections_delay = .001f;
+    function_21ece0(9, &room);
+    room.reflections_delay = .002f;
+    function_21ece0(8, &room);
+    LPDIRECTSOUNDBUFFER send = effect_return(25, 10);
+    LPDIRECTSOUNDBUFFER left = effect_return(15, 6);
+    LPDIRECTSOUNDBUFFER right = effect_return(20, 7);
+    left->SetVolume(-600);
+    right->SetVolume(-2000);
+    route_to(b, 25);
+    e.lDirect = 0;
+    IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
+    e.lDirect = -6400;
+    IDirectSoundBuffer_SetI3DL2Source(send, &e, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetCurrentPosition(b, 0);
+    b->Play(0, 0, 0);
+    render("two_returns", 128);
+    left->StopEx(0, 0);
+    b->Play(0, 0, 0);
+    render("stopped_return", 128);
+    IDirectSoundBuffer_Release(right);
+    IDirectSoundBuffer_Release(left);
+    IDirectSoundBuffer_Release(send);
+    IDirectSoundBuffer_Release(b);
+
+    load_image();
+    room.reflections_delay = 0;
+    room.room_rolloff = 1;
+    function_21ece0(9, &room);
+    DSBUFFERDESC desc = buffer_desc(&wave, 0);
+    desc.dwFlags = DSBCAPS_CTRL3D;
+    device->CreateSoundBuffer(&desc, &b, NULL);
+    IDirectSoundBuffer_SetBufferData(b, alternating, sizeof(alternating));
+    b->SetMinDistance(1, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetPosition(b, 0, 0, 3, DS3D_IMMEDIATE);
+    route_to(b, 10);
+    e.flRoomRolloffFactor = .5f;
+    IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
+    b->Play(0, 0, 0);
+    render("room_distance", 2);
+    IDirectSoundBuffer_Release(b);
+}
+
+static void velocities()
+{
+    WAVEFORMATEX wave = pcm(1);
+    short data[2048];
+    for (unsigned i = 0; i < 2048; ++i)
+        data[i] = tone(i);
+    struct motion { const char *name; float source, listener, scale; };
+    const motion cases[] = {
+        {"stationary", 0, 0, 1}, {"approaching", -32, 10, 1}, {"receding", 65, -8, .5f},
+        {"zero_scale", 65, -8, 0}, {"upper_doppler", -200, 0, 1}, {"lower_doppler", 100, -110, 1}
+    };
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
+        program_velocity(s, cases[i].source, cases[i].listener, cases[i].scale);
+        submit(s, data, sizeof(data));
+        render(cases[i].name, 257);
+        s->Release();
+    }
+}
+
+static void game_environment()
+{
+    load_image();
+    s_sound_driver_reverb room = {};
+    room.reverb = -100;
+    room.hf_reference = 5000;
+    function_21ece0(9, &room);
+    DSBUFFERDESC desc = buffer_desc(NULL, 0);
+    desc.dwFlags = DSBCAPS_CTRL3D | DSBCAPS_MIXIN;
+    LPDIRECTSOUNDBUFFER b = NULL;
+    device->CreateSoundBuffer(&desc, &b, NULL);
+    DSMIXBINVOLUMEPAIR pair[] = {{0, 0}, {10, 0}};
+    DSMIXBINS bins = {2, pair};
+    b->SetMixBins(&bins);
+    program_voice_room(b);
+    device->CommitDeferredSettings();
+    const DSI3DL2BUFFER &e = test_source(b)->environment;
+    CHECK(test.game_environment, e.lDirect == -602 && e.lDirectHF == -249 && e.lRoom == -1804 &&
+          e.lRoomHF == e.lRoom && e.Obstruction.lHFLevel == -1204 && e.Occlusion.lHFLevel == -602);
+    WAVEFORMATEX wave = pcm(1);
+    LPDIRECTSOUNDSTREAM s = open_stream(device, &wave, 1);
+    s->SetOutputBuffer(b);
+    short impulse = 12000;
+    submit(s, &impulse, 2);
+    render("game_environment", 192);
+    s->Release();
+    IDirectSoundBuffer_Release(b);
+}
+
+int main(int argc, char **)
+{
+    split_clock = argc > 1;
+    test_clock(0);
+    device = open_device();
+    if (!device) return finish();
+    printf("OUTPUT %d %d\n", test_pulse_attempts(), test_sink_open());
+    filters();
+    modulation();
+    environment();
+    reverb();
+    velocities();
+    game_environment();
+    IDirectSound_Release(device);
+    return finish();
+}

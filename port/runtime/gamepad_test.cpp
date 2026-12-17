@@ -1,0 +1,399 @@
+/* port/runtime/gamepad_test.cpp: tests of the Linux event-device backend
+   (gamepad_evdev.c) through the game's declarations. No event device can be
+   made without privileges, so a pipe carries the kernel's input events in
+   (port_evdev_attach), and the game's XGetDeviceChanges, XInputOpen and
+   XInputGetState must see the gamepad, its buttons where the game reads
+   them (function_124c00: analog A, B, X, Y, black, white, left and right
+   trigger; digital dpad up, down, left, right, start, back, left and right
+   thumb), its sticks up-positive, and the stream's end as a removal.
+   test.py runs it with HALO2_PORT_INPUT_DIR set to an empty folder, so the
+   device search finds nothing of the machine's own.
+
+   Rumble (the game's XInputSetState, function_124ee0) goes to the
+   stand-in device of test_rumble.h. */
+
+#include "test.h"
+#include "test_rumble.h"
+#include "host_input.h"
+
+/* the host's own calls */
+extern "C" int __cdecl pipe(int fds[2]);
+extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
+extern "C" int __cdecl close(int fd);
+extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
+
+/* the kernel's input event on a 32-bit host (16 bytes) and the codes the
+   backend reads (the host's linux/input-event-codes.h) */
+struct host_input_event
+{
+	unsigned long seconds;
+	unsigned long microseconds;
+	unsigned short type;
+	unsigned short code;
+	long value;
+};
+
+enum
+{
+	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3,
+	SYN_REPORT = 0, SYN_DROPPED = 3,
+	BTN_A = 0x130, BTN_B = 0x131, BTN_X = 0x133, BTN_Y = 0x134, BTN_TL = 0x136, BTN_TR = 0x137,
+	BTN_TL2 = 0x138, BTN_TR2 = 0x139, BTN_SELECT = 0x13a, BTN_START = 0x13b, BTN_THUMBL = 0x13d, BTN_THUMBR = 0x13e,
+	BTN_DPAD_UP = 0x220, BTN_DPAD_DOWN = 0x221, BTN_DPAD_LEFT = 0x222, BTN_DPAD_RIGHT = 0x223,
+	ABS_X = 0, ABS_Y = 1, ABS_Z = 2, ABS_RX = 3, ABS_RY = 4, ABS_RZ = 5, ABS_GAS = 9, ABS_BRAKE = 10,
+	ABS_HAT0X = 0x10, ABS_HAT0Y = 0x11
+};
+
+static void send_event(int fd, unsigned short type, unsigned short code, long value)
+{
+	host_input_event event;
+	test_fill(&event, 0, sizeof(event));
+	event.type = type;
+	event.code = code;
+	event.value = value;
+	write(fd, &event, sizeof(event));
+}
+
+static void report(int fd)
+{
+	send_event(fd, EV_SYN, SYN_REPORT, 0);
+}
+
+static XINPUT_STATE g_state;
+
+/* reads the gamepad until the change counter moves past what it was (the
+   backend's thread hands each report over), at most two seconds */
+static bool next_state(HANDLE pad, DWORD *counter)
+{
+	for (long i = 0; i < 2000; i++)
+	{
+		if (SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.port_unknown00 != *counter)
+		{
+			*counter = g_state.port_unknown00;
+			return true;
+		}
+		Sleep(1);
+	}
+	return false;
+}
+
+static bool analog_only(BYTE a0, BYTE a1, BYTE a2, BYTE a3, BYTE a4, BYTE a5, BYTE a6, BYTE a7)
+{
+	const BYTE *b = g_state.Gamepad.bAnalogButtons;
+	return b[0] == a0 && b[1] == a1 && b[2] == a2 && b[3] == a3 && b[4] == a4 && b[5] == a5 && b[6] == a6 && b[7] == a7;
+}
+
+int main()
+{
+	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
+	DWORD insertions, removals, counter = 0;
+	int fds[2], more[3][2];
+
+	/* set before the backend's thread starts, so the later change only
+	   replaces the value */
+	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "0", 1);
+	XInitDevices(1, device_types);
+	Sleep(50);
+	TEST_CHECK("port_evdev_attach", "the device search finds no gamepad in an empty folder",
+		!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
+
+	pipe(fds);
+	int port = port_evdev_attach(fds[0]);
+	TEST_CHECK("port_evdev_attach", "plugs the stream into the lowest free port", port == 0);
+	TEST_CHECK("port_evdev_attach", "the game sees an insertion on port 0 (input_update_device_changes)",
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals) && insertions == 1 && removals == 0);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("port_evdev_attach", "the gamepad opens", pad != NULL);
+	g_state.port_unknown00 = 0;
+	XInputGetState(pad, &g_state);
+	counter = g_state.port_unknown00;
+	TEST_CHECK("port_evdev_attach", "a new gamepad reads centred, nothing pressed",
+		g_state.Gamepad.wButtons == 0 && analog_only(0, 0, 0, 0, 0, 0, 0, 0) &&
+		g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0 && g_state.Gamepad.sThumbRX == 0 && g_state.Gamepad.sThumbRY == 0);
+
+	/* A, X, the left bumper (white), start, the pad up, the sticks and the
+	   triggers in one report */
+	send_event(fds[1], EV_KEY, BTN_A, 1);
+	send_event(fds[1], EV_KEY, BTN_X, 1);
+	send_event(fds[1], EV_KEY, BTN_TL, 1);
+	send_event(fds[1], EV_KEY, BTN_START, 1);
+	send_event(fds[1], EV_ABS, ABS_HAT0Y, -1);
+	send_event(fds[1], EV_ABS, ABS_X, 32767);
+	send_event(fds[1], EV_ABS, ABS_Y, -32768);
+	send_event(fds[1], EV_ABS, ABS_RX, -32768);
+	send_event(fds[1], EV_ABS, ABS_RY, 32767);
+	send_event(fds[1], EV_ABS, ABS_Z, 255);
+	send_event(fds[1], EV_ABS, ABS_RZ, 128);
+	report(fds[1]);
+	bool seen = next_state(pad, &counter);
+	TEST_CHECK("port_evdev_attach", "a report reaches XInputGetState", seen);
+	TEST_CHECK("port_evdev_attach", "A, X and the left bumper are analog buttons 0, 2 and 5 (A, X, white)",
+		analog_only(0xff, 0, 0xff, 0, 0, 0xff, 255, 128));
+	TEST_CHECK("port_evdev_attach", "the triggers are analog buttons 6 and 7, 0-255", g_state.Gamepad.bAnalogButtons[6] == 255 && g_state.Gamepad.bAnalogButtons[7] == 128);
+	TEST_CHECK("port_evdev_attach", "start and the pad up are digital bits 0x10 and 0x01", g_state.Gamepad.wButtons == 0x11);
+	TEST_CHECK("port_evdev_attach", "the left stick right and up reads +x and +y (up positive)",
+		g_state.Gamepad.sThumbLX == 32767 && g_state.Gamepad.sThumbLY == 32767);
+	TEST_CHECK("port_evdev_attach", "the right stick left and down reads -x and -y",
+		g_state.Gamepad.sThumbRX == -32768 && g_state.Gamepad.sThumbRY == -32767);
+
+	/* nothing shows before the report that ends it */
+	send_event(fds[1], EV_KEY, BTN_B, 1);
+	Sleep(100);
+	XInputGetState(pad, &g_state);
+	TEST_CHECK("port_evdev_attach", "events wait for their report", g_state.Gamepad.bAnalogButtons[1] == 0);
+	report(fds[1]);
+	next_state(pad, &counter);
+	TEST_CHECK("port_evdev_attach", "B is analog button 1", g_state.Gamepad.bAnalogButtons[1] == 0xff);
+
+	/* releases, the rest of the buttons */
+	send_event(fds[1], EV_KEY, BTN_A, 0);
+	send_event(fds[1], EV_KEY, BTN_B, 0);
+	send_event(fds[1], EV_KEY, BTN_X, 0);
+	send_event(fds[1], EV_KEY, BTN_TL, 0);
+	send_event(fds[1], EV_KEY, BTN_START, 0);
+	send_event(fds[1], EV_KEY, BTN_Y, 1);
+	send_event(fds[1], EV_KEY, BTN_TR, 1);
+	send_event(fds[1], EV_KEY, BTN_SELECT, 1);
+	send_event(fds[1], EV_KEY, BTN_THUMBL, 1);
+	send_event(fds[1], EV_KEY, BTN_THUMBR, 1);
+	send_event(fds[1], EV_ABS, ABS_HAT0Y, 1);
+	send_event(fds[1], EV_ABS, ABS_HAT0X, 1);
+	send_event(fds[1], EV_ABS, ABS_X, 0);
+	send_event(fds[1], EV_ABS, ABS_Y, 0);
+	send_event(fds[1], EV_ABS, ABS_Z, 0);
+	send_event(fds[1], EV_ABS, ABS_RZ, 0);
+	report(fds[1]);
+	next_state(pad, &counter);
+	TEST_CHECK("port_evdev_attach", "Y and the right bumper are analog buttons 3 and 4 (Y, black); releases clear",
+		analog_only(0, 0, 0, 0xff, 0xff, 0, 0, 0));
+	TEST_CHECK("port_evdev_attach", "back, the thumbs, the pad down and right are bits 0x20, 0x40, 0x80, 0x02, 0x08",
+		g_state.Gamepad.wButtons == (0x20 | 0x40 | 0x80 | 0x02 | 0x08));
+	TEST_CHECK("port_evdev_attach", "a centred stick reads 0", g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
+
+	/* the pad as buttons, and triggers as buttons or as the other axes */
+	send_event(fds[1], EV_KEY, BTN_Y, 0);
+	send_event(fds[1], EV_KEY, BTN_TR, 0);
+	send_event(fds[1], EV_KEY, BTN_SELECT, 0);
+	send_event(fds[1], EV_KEY, BTN_THUMBL, 0);
+	send_event(fds[1], EV_KEY, BTN_THUMBR, 0);
+	send_event(fds[1], EV_ABS, ABS_HAT0Y, 0);
+	send_event(fds[1], EV_ABS, ABS_HAT0X, 0);
+	send_event(fds[1], EV_KEY, BTN_DPAD_LEFT, 1);
+	send_event(fds[1], EV_KEY, BTN_DPAD_UP, 1);
+	send_event(fds[1], EV_KEY, BTN_TL2, 1);
+	send_event(fds[1], EV_ABS, ABS_GAS, 51);
+	report(fds[1]);
+	next_state(pad, &counter);
+	TEST_CHECK("port_evdev_attach", "the pad's buttons are bits 0x04 and 0x01", g_state.Gamepad.wButtons == 0x05);
+	TEST_CHECK("port_evdev_attach", "BTN_TL2 is the left trigger, ABS_GAS the right", analog_only(0, 0, 0, 0, 0, 0, 0xff, 51));
+	send_event(fds[1], EV_KEY, BTN_DPAD_LEFT, 0);
+	send_event(fds[1], EV_KEY, BTN_DPAD_UP, 0);
+	send_event(fds[1], EV_KEY, BTN_TL2, 0);
+	send_event(fds[1], EV_ABS, ABS_BRAKE, 255);
+	send_event(fds[1], EV_ABS, ABS_GAS, 0);
+	send_event(fds[1], EV_KEY, BTN_DPAD_DOWN, 1);
+	send_event(fds[1], EV_KEY, BTN_DPAD_RIGHT, 1);
+	report(fds[1]);
+	next_state(pad, &counter);
+	TEST_CHECK("port_evdev_attach", "BTN_DPAD_DOWN and _RIGHT are bits 0x02 and 0x08, ABS_BRAKE the left trigger",
+		g_state.Gamepad.wButtons == 0x0a && analog_only(0, 0, 0, 0, 0, 0, 0xff, 0));
+	send_event(fds[1], EV_KEY, BTN_DPAD_DOWN, 0);
+	send_event(fds[1], EV_KEY, BTN_DPAD_RIGHT, 0);
+	send_event(fds[1], EV_ABS, ABS_BRAKE, 0);
+	report(fds[1]);
+	next_state(pad, &counter);
+
+	/* the kernel dropped events: what follows up to the next report is
+	   skipped, then the state is read again (a device; a pipe keeps it) */
+	send_event(fds[1], EV_SYN, SYN_DROPPED, 0);
+	send_event(fds[1], EV_KEY, BTN_A, 1);
+	report(fds[1]);
+	next_state(pad, &counter);
+	TEST_CHECK("port_evdev_attach", "events after SYN_DROPPED wait for the next report", g_state.Gamepad.bAnalogButtons[0] == 0);
+	send_event(fds[1], EV_KEY, BTN_A, 1);
+	report(fds[1]);
+	next_state(pad, &counter);
+	TEST_CHECK("port_evdev_attach", "and the following ones count", g_state.Gamepad.bAnalogButtons[0] == 0xff);
+
+	/* an event split across two writes */
+	{
+		host_input_event split[2];
+		test_fill(split, 0, sizeof(split));
+		split[0].type = EV_KEY;
+		split[0].code = BTN_A;
+		split[0].value = 0;
+		write(fds[1], split, 10);
+		Sleep(50);
+		write(fds[1], (char *)split + 10, sizeof(split[0]) - 10);
+		report(fds[1]);
+		next_state(pad, &counter);
+		TEST_CHECK("port_evdev_attach", "an event that comes in two parts counts once whole", g_state.Gamepad.bAnalogButtons[0] == 0);
+	}
+
+	/* a second gamepad, attached with the X and Y swap */
+	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
+	pipe(more[0]);
+	TEST_CHECK("port_evdev_attach", "a second gamepad takes port 1", port_evdev_attach(more[0][0]) == 1);
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	TEST_CHECK("port_evdev_attach", "an insertion on port 1", insertions == 2);
+	HANDLE second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	DWORD second_counter = 0;
+	XInputGetState(second, &g_state);
+	second_counter = g_state.port_unknown00;
+	send_event(more[0][1], EV_KEY, BTN_X, 1);
+	report(more[0][1]);
+	next_state(second, &second_counter);
+	TEST_CHECK("port_evdev_attach", "HALO2_PORT_GAMEPAD_SWAP_XY=1 makes BTN_X the game's Y", analog_only(0, 0, 0, 0xff, 0, 0, 0, 0));
+	XInputGetState(pad, &g_state);
+	TEST_CHECK("port_evdev_attach", "each gamepad keeps its own state", g_state.Gamepad.bAnalogButtons[3] == 0);
+
+	pipe(more[1]);
+	pipe(more[2]);
+	TEST_CHECK("port_evdev_attach", "ports 2 and 3", port_evdev_attach(more[1][0]) == 2 && port_evdev_attach(more[2][0]) == 3);
+	int extra[2];
+	pipe(extra);
+	TEST_CHECK("port_evdev_attach", "a fifth gamepad finds no port (-1)", port_evdev_attach(extra[0]) == -1);
+	close(extra[0]);
+	close(extra[1]);
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+
+	/* the end of a stream (an unplugged device) is a removal */
+	close(fds[1]);
+	bool removed = false;
+	for (long i = 0; i < 2000 && !removed; i++)
+	{
+		if (XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals))
+			removed = removals == 1 && insertions == 0;
+		else
+			Sleep(1);
+	}
+	TEST_CHECK("port_evdev_attach", "the end of the stream is a removal on its port", removed);
+	TEST_CHECK("port_evdev_attach", "XInputGetState then fails (not SUCCEEDED)", !SUCCEEDED(XInputGetState(pad, &g_state)));
+	XInputClose(pad);
+	pipe(fds);
+	TEST_CHECK("port_evdev_attach", "the freed port is taken again", port_evdev_attach(fds[0]) == 0);
+	XInputClose(second);
+
+	/* rumble, on the stand-in device in port 3 (freed first); none of the
+	   pipes above took it (each is open for reading only) */
+	{
+		TEST_CHECK("XInputSetState", "no effect was uploaded to a stream that does not take rumble",
+			g_device.other_uploads == 0);
+		close(more[2][1]);
+		bool freed = false;
+		for (long i = 0; i < 2000 && !freed; i++)
+		{
+			if (XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals))
+				freed = removals == 8;
+			else
+				Sleep(1);
+		}
+		/* a stream open for reading only whose device reports FF_RUMBLE: no
+		   rumble (the start of an effect is an event written to it) */
+		int readonly[2];
+		pipe(readonly);
+		g_device.readonly = readonly[0];
+		bool attached = freed && port_evdev_attach(readonly[0]) == 3;
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+		HANDLE quiet = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
+		XINPUT_FEEDBACK asked;
+		test_fill(&asked, 0, sizeof(asked));
+		asked.Rumble.wLeftMotorSpeed = 0x7000;
+		XInputSetState(quiet, &asked);
+		Sleep(100);
+		TEST_CHECK("XInputSetState", "a stream open for reading only gets no effect, whatever its device reports",
+			attached && g_device.readonly_uploads == 0);
+		XInputClose(quiet);
+		close(readonly[1]);
+		freed = false;
+		for (long i = 0; i < 2000 && !freed; i++)
+		{
+			if (XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals))
+				freed = removals == 8;
+			else
+				Sleep(1);
+		}
+		g_device.readonly = -1;
+		int pair[2];
+		socketpair(HOST_AF_UNIX, HOST_SOCK_STREAM, 0, pair);
+		g_device.fd = pair[0];
+		g_device.other = pair[1];
+#ifndef HOST_IOCTL
+		TEST_CHECK("XInputSetState", "test.py names the backend's ioctl (HOST_IOCTL), so the stand-in device answers", false);
+#endif
+		TEST_CHECK("XInputSetState", "the stand-in device plugs into the freed port 3", freed && port_evdev_attach(pair[0]) == 3);
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+		HANDLE rumbler = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
+		XINPUT_FEEDBACK feedback;
+		unsigned short code = 0;
+		long value = -1;
+
+		test_fill(&feedback, 0, sizeof(feedback));
+		feedback.Rumble.wLeftMotorSpeed = 0x8000;
+		feedback.Rumble.wRightMotorSpeed = 0x1000;
+		XInputSetState(rumbler, &feedback);
+		bool sent = device_event(true, &code, &value);
+		TEST_CHECK("XInputSetState", "the speeds reach the device: a new rumble effect (EVIOCSFF, id -1), then played (EV_FF, 1)",
+			sent && g_device.uploads == 1 && g_device.last.type == HOST_FF_RUMBLE && g_device.last.id == -1 &&
+			code == 3 && value == 1);
+		TEST_CHECK("XInputSetState", "the left motor is the strong magnitude, the right the weak one",
+			g_device.last.strong_magnitude == 0x8000 && g_device.last.weak_magnitude == 0x1000);
+		TEST_CHECK("XInputSetState", "the effect lasts the length field's largest value (65,535 ms), with no delay",
+			g_device.last.replay_length == 0xffff && g_device.last.replay_delay == 0);
+
+		feedback.Rumble.wLeftMotorSpeed = 0;
+		feedback.Rumble.wRightMotorSpeed = 0x2000;
+		XInputSetState(rumbler, &feedback);
+		sent = device_event(true, &code, &value);
+		TEST_CHECK("XInputSetState", "new speeds change the same effect (its id) and play it again",
+			sent && g_device.uploads == 2 && g_device.last.id == 3 && g_device.last.strong_magnitude == 0 &&
+			g_device.last.weak_magnitude == 0x2000 && code == 3 && value == 1);
+
+		XInputSetState(rumbler, &feedback);
+		Sleep(100);
+		TEST_CHECK("XInputSetState", "the same speeds again send nothing", !device_event(false, &code, &value) && g_device.uploads == 2);
+
+		feedback.Rumble.wRightMotorSpeed = 0;
+		XInputSetState(rumbler, &feedback);
+		sent = device_event(true, &code, &value);
+		TEST_CHECK("XInputSetState", "both speeds 0 stop the effect (EV_FF, 0) with no upload",
+			sent && code == 3 && value == 0 && g_device.uploads == 2);
+
+		/* the kernel erases an effect when a copy of its stream is closed:
+		   the next change uploads a new one */
+		g_device.forgotten = true;
+		feedback.Rumble.wLeftMotorSpeed = 0x4000;
+		XInputSetState(rumbler, &feedback);
+		sent = device_event(true, &code, &value);
+		TEST_CHECK("XInputSetState", "an effect the device no longer has is uploaded anew and played",
+			sent && g_device.refused == 1 && g_device.uploads == 3 && g_device.last.id == -1 && code == 4 && value == 1);
+
+		port_gamepad_stop_rumble();
+		sent = device_event(false, &code, &value);
+		TEST_CHECK("port_gamepad_stop_rumble", "the device has the stop when the call returns", sent && code == 4 && value == 0);
+		Sleep(100);
+		TEST_CHECK("port_gamepad_stop_rumble", "and nothing more follows", !device_event(false, &code, &value) && g_device.uploads == 3);
+
+		/* a device that refuses every upload: three sends (each tries the
+		   known effect, then a new one), then no more */
+		g_device.refusing = true;
+		feedback.Rumble.wLeftMotorSpeed = 0x1111;
+		XInputSetState(rumbler, &feedback);
+		Sleep(300);
+		int refusals = g_device.refusals;
+		Sleep(100);
+		TEST_CHECK("XInputSetState", "a device that refuses the speeds three times in a row is not asked again",
+			refusals == 6 && g_device.refusals == 6 && !device_event(false, &code, &value));
+		DWORD rumbler_counter;
+		XInputGetState(rumbler, &g_state);
+		rumbler_counter = g_state.port_unknown00;
+		send_event(pair[1], EV_KEY, BTN_A, 1);
+		report(pair[1]);
+		TEST_CHECK("XInputSetState", "and its buttons go on as before",
+			next_state(rumbler, &rumbler_counter) && g_state.Gamepad.bAnalogButtons[0] == 0xff);
+		XInputClose(rumbler);
+	}
+
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}

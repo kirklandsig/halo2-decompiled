@@ -5292,13 +5292,9 @@ struct s_update_source
 	void *state;
 };
 
+/* as include/unknown_08ad30.h has it (vtable 0x450d60, 16 slots) */
 struct c_entry_table
 {
-	virtual bool slot0(long, long) { return true; }
-	virtual bool write_busy(long a, s_bitstream *stream, long c, long d);
-	virtual long read_busy(long a, s_bitstream *stream);
-	virtual void slot3() {}
-	virtual void slot4() {}
 	virtual bool write_creation(dword identifier, dword flags, long a, s_bitstream *stream, long b, dword *written_mask);
 	virtual long read_creation(long a, long *handler_index_out, dword *mask_out, long b, long *count, s_update_block *blocks, s_bitstream *stream);
 	virtual void create(dword identifier, long handler_index, long a, long count, s_update_block *blocks);
@@ -5315,9 +5311,6 @@ struct c_entry_table
 	virtual bool function_08ad30(dword identifier);
 	virtual void function_08ad70();
 	virtual dword function_08add0(dword identifier);
-	virtual bool slot21(long) { return true; }
-	virtual bool slot22(long) { return true; }
-	virtual bool function_0843e0(long a, long b);
 	bool initialized;
 	bool busy;
 	byte unknown06[2];

@@ -1,5 +1,6 @@
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "render_view_storage.h"
 #include "data_array.h"
 #include "effects.h"
 

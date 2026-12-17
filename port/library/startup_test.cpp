@@ -1,0 +1,97 @@
+/* Exercise native start-up with synthetic fixtures and an optional game run. */
+#include "solver_dispatch_31c940.h"
+
+extern long g_415440;
+extern char g_415444[4], g_415448[64], g_415460[120], g_4154d8[64];
+extern unsigned long g_445470;
+extern char *g_46fbf0;
+
+extern "C" char *__cdecl getenv(char const *);
+extern "C" void __cdecl _Exit(int);
+
+/* A game error immediately fails the fixture without emitting its message. */
+void __cdecl function_2d97d0(char const *)
+{
+    _Exit(1);
+}
+
+struct region {
+    unsigned long address;
+    void *data;
+    unsigned size;
+};
+
+#define REGION(id) { 0x##id, &g_##id, sizeof g_##id }
+static const region fixed[] = {
+    REGION(415440), REGION(415444), REGION(415448), REGION(415460), REGION(4154d8), REGION(445470)
+};
+#undef REGION
+
+static char original_text;
+/* Made-up, as in startup_test.py: the fixture copies nothing from an executable. */
+static const unsigned long text_address = 0x47f101;
+static const unsigned text_length = 40;
+static const unsigned char sentinel = 0xa5;
+
+static void __attribute__((constructor(101))) seed_fixture()
+{
+    if (getenv("PORT_SYNTHETIC_STARTUP")) {
+        for (unsigned i = 0; i < sizeof fixed / sizeof fixed[0]; ++i) {
+            unsigned char *p = static_cast<unsigned char *>(fixed[i].data);
+            for (unsigned j = 0; j < fixed[i].size; ++j)
+                p[j] = sentinel;
+        }
+        g_46fbf0 = &original_text;
+    }
+}
+
+static unsigned char sample(unsigned long address)
+{
+    return 1 + address % 233;
+}
+
+static bool fixture_matches(bool loaded)
+{
+    for (unsigned i = 0; i < sizeof fixed / sizeof fixed[0]; ++i) {
+        unsigned char const *p = static_cast<unsigned char const *>(fixed[i].data);
+        for (unsigned j = 0; j < fixed[i].size; ++j) {
+            if (p[j] != (loaded ? sample(fixed[i].address + j) : sentinel))
+                return false;
+        }
+    }
+    if (!loaded)
+        return g_46fbf0 == &original_text;
+    if (!g_46fbf0 || g_46fbf0 == &original_text)
+        return false;
+    for (unsigned i = 0; i < text_length; ++i) {
+        if (static_cast<unsigned char>(g_46fbf0[i]) != sample(text_address + i))
+            return false;
+    }
+    return g_46fbf0[text_length] == 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 2)
+        return 1;
+    if (argv[1][0] != 'r')
+        return fixture_matches(argv[1][0] == 'v') ? 0 : 1;
+    if (!g_46fbf0)
+        return 1;
+
+    solver_step_31c940 step = {};
+    solver_velocity_31c940 last_body = {};
+    solver_velocity_31c940 pair[2] = {};
+    __m128 terms[8] = {};
+    struct {
+        solver_header_31c940 header;
+        unsigned char end[4];
+    } batch = {};
+    step.iterations = 1;
+    last_body.kind = 3;
+    batch.header.terms = terms;
+    batch.header.bodies.a = &pair[0];
+    batch.header.bodies.b = &pair[1];
+    float impulse = 0;
+    return solve_operations_31c940(&step, reinterpret_cast<unsigned char *>(&batch), &last_body, &impulse) == 1 ? 0 : 1;
+}

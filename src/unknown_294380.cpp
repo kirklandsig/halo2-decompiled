@@ -83,13 +83,7 @@ struct s_294384
     s_295600_state field_18;
 };
 
-PRIVATE __forceinline void function_294669(vector3f *arg_0, real arg_1,
-    vector3f const *arg_2)
-{
-    arg_0->i += arg_1 * arg_2->i;
-    arg_0->j += arg_2->j * arg_1;
-    arg_0->k += arg_2->k * arg_1;
-}
+inline void flock_add_direction(vector3f *direction, vector3f const *axis, real scale);
 PRIVATE __forceinline void function_2949aa(s_294384 *arg_0, vector3f const *arg_1)
 {
     if (dot3f(&arg_0->field_18.current, arg_1) < 0.0f)
@@ -102,15 +96,16 @@ PRIVATE __forceinline void function_294b56(vector3f *arg_0, vector3f *arg_1,
 {
     if (*arg_2 + *arg_3 > 3.0f) *arg_3 = 3.0f - *arg_2;
     function_30bf0(arg_1);
-    function_294669(arg_0, *arg_3, arg_1);
+    flock_add_direction(arg_0, arg_1, *arg_3);
     *arg_2 += *arg_3;
 }
 
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 
-// score 212 (was 252): every stack slot is now retail's (each steering step has its own direction vector and strength, see
-// m3 lane 16 r213 just above the marker); left are product operand sides at the walk's alignment i term, the two steering
-// helper sites and the scaled centre, the entry schedule, the reload order after the walk and the tail stores. Earlier:
+// score 164 (was 212): flock_add_direction replaces the private scaled add. The walk now multiplies
+// the alignment weight by forward.i in memory, giving retail's 3716 bytes. All stack slots agree with
+// separate directions and strengths. The first store order at +0x14c, the reloads after the walk,
+// both previous-direction dots, the scaled centre and the request stores still differ. Earlier:
 // three slot pairs swapped against retail (walk position/offset, record spill/centroid sum, object spill/nearest distance).
 // MiniMax C (11-11): no new form, no lower score; the fast check scores this function 280 at 3717 bytes, where the
 // note's 252 is the full build's count, and retail's dead store of zero to the speed vector's i is still missing, so
@@ -613,6 +608,160 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // 212 (both the same code: the product is shared before the last ranking); the forward passed through a named pointer
 // 212 (same code); the forward copied into a local vector for the call 744 (3777 B); the separation step ahead of the
 // alignment step 727 (3731 B). Body unchanged.
+// M3 lane 1 r234 (fast screens listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each
+// run; control 212 at 3717 B). Named values between the two reset sites add no numbered temporary: the k drop's
+// product named 212, the k drop read through a forward pointer 212 (both the same code). The scaled-add helper's
+// inlined copies do renumber the rank-decided sites (diagnostics, the helper's body written out): the path step's add
+// written out 408 (3716 B, retail's length; the first reset site then folds its previous-dot i load as retail, the
+// walk term, the second site and the scaled centre still not); with the nearest fallback's add written out as well 465
+// (3711 B: the walk term and the second site retail's, the first site not, the nearest i row moves). On lane 16 r213's
+// 389 form (rebuilt, 389 at 3720 B; left the entry order, the post-walk reload and the second site): the path add
+// written out 395 (3722 B), the nearest add written out 213 (3719 B), both 507 (3724 B); none fixes the second site
+// without moving another. Body unchanged.
+// M3 lane 5 r318 (fast screen listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B). Reading of the two reset sites: the first site's current/previous loads rank at symbol slots
+// 1/2 and the second's at 5/6; retail's operand sides need 0/1 and 7/0, so the first site one symbol earlier and the
+// second two later. Inline helpers on the path step that pass their parameters on to nested inlines number those
+// parameters between the sites (a one-line forwarding helper does not): the path step's add and reset through a new
+// helper taking (steering, member, direction, strength) puts the second site exactly at retail's gap, and with one
+// function symbol fewer (the neighbour alias dropped, or the `3 - total` local unnamed) both sites are retail's: 446
+// at 3712 B (the strength sum then has to sit ahead of that helper, which costs one instruction and shifts the rest
+// by a line; lead, not kept: a new one-caller helper). Other forms: the walk's squared distance named once (used by
+// the reciprocal and the separation test) 212 (same code); the whole path step (add, sum, reset) as a five-parameter
+// helper 483 (3712 B, the second site two symbols too far); the add and sum as a helper, reset after, alias dropped
+// 408 (3716 B, the second site's previous dot still loads first); that with the strength by pointer 412; a sum and
+// reset helper after the plain add, alias dropped 348; the add-and-reset helper with the sum after it 397 (3709 B);
+// the add alone through a forwarding helper 212 (same code). Body unchanged.
+// M3 lane 1 r238 (H2M_FAST listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each run;
+// control 212 at 3717 B). Forms on main: the walk's alignment weight written `local_27 * field_40` 212 (same code);
+// the walk's neighbour assigned straight from the iterator's step as the slot-object view (no second pointer local)
+// 408 at retail's 3716 B (the walk's i term still loads the forward first; the second reset site then loads its
+// previous i and the clamp block below it moves one row); the `3 - total` value written into the centre strength
+// with no local 408 (3716 B); both 410 (3716 B); the walk's range test with the zero test first 216 (3717 B). Body
+// unchanged.
+// F543 (fast 212). With the two zero vectors ahead of the nearest distance, the speed copy first in the
+// request, vector3f_add for the sum and the reciprocal in the scale, both contributions returning the total
+// 461, by pointer 385, through vector3f_add_scaled 385, weight by pointer 461. Test and add the positive
+// path weight together 386, also with vector3f_add_scaled or both inputs by pointer. Whole path operation
+// 509, returning the total 639, leaving the reset to the caller 65. A path query that adds positive weights
+// and returns success, with the caller accumulating the returned strength and resetting the two directions,
+// gives 5 at 3716 B. Only the reloads after the walk (k,j,i against i,k,j) and after function_b75a0
+// (avoidance i before steering k) differ. NOT kept: one-caller helper and order, held as a patch.
+// On 5, height by index 65, initial vector setter 520, aggregate 67, speed setter 511, weight initialized
+// by the caller 5. Returned steering pointer 65, with direct centre weight or one neighbour view 511.
+// Avoidance via vector3f_add_scaled 387, wander sum reversed 5, request or wander via vector3f_assign 523/466.
+// A single initial weight with aggregate or setter 214/565, scale before sums or after zero stores 11/11.
+// Return the saved positive test or assign in both arms 388/388, negative guard or vector3f_add_scaled
+// inside the successful query 5/5, add outside the query 385.
+// F544. Leaving the path query in the caller on the reordered entry, request and centroid form, the
+// second reset still loads previous.i separately and the walk reloads k, j, i. Named projections at
+// each reset 461, both ahead of the resets 475, both as tests 851, both on the state 522. Reset each
+// vector separately 391 with either dot order or the projection at the call. State shared with the
+// wander call 543. Separate scale and add for the path 489, including the scale result passed to the add,
+// with a direct centre weight or one neighbour view 414. Avoidance alone 526, both 521. Member pointers
+// or projections through one state 514/523.
+// Separate weighted forward and steering outputs 770, copy on the planar arm 763, accumulate in the
+// wander result 762, reuse the scale result at both sums 486. Using the existing flock_add_direction
+// throughout gives 164 on the original body, 411 with the earlier centroid and store changes.
+// Positive path query and weighted add with the strength and direction returned to the caller.
+// With flock_add_direction / function_294240, original stores 190/190, ordered stores 182/182,
+// also vector3f_add for the centre and reciprocal in the scale 61/5. The latter differs only
+// in the post-walk i reload and steering k after function_b75a0. NOT kept: one-caller helper
+// and order. function_294240 alone 212. Typed swarm request on the original / closest form 164/5.
+// On 5, scale_vector_by_double for forward, centre or both 804/408/675 (both cost 0x293b30).
+// Wander through function_294b56 465, copy forward and scale in place with scale_particle_vector_2b
+// 773 or vector3f_scale 774. Declare steering with speed or accumulators, group vector declarations
+// or group strengths 5 each. One forward pointer 631, initialize from the scale result 751.
+// Split steering from weighted forward after walk, wander call or wander sum 766/765/772.
+// Set total from wander length, use a separate wander output or flock_boundary_clip 590/765/5.
+// Start from zero and accumulate forward with function_294240, flock_add_direction or
+// vector3f_add_scaled (aggregate / vector3f_assign) 490/61/465/61/490/5.
+// F623. The 0xdc frame agrees. The first vector copy at +0x14c and the reloads at +0x43a still differ.
+// Typed creature flags or both tag blocks 164. Using copy_vector for the two accumulators 440,
+// both resets 509, the request 798, both default speeds 801. Sum positions with flock_move_point
+// 491, four unit-scale displacements with scaled_difference3f 222, unrestricted wander through
+// flock_add_direction 164. Use the returned neighbour point for the offset 791, the returned
+// scaled centre 164. On the held positive path query with function_294240, unrestricted wander
+// through that same add 5 or vector3f_add_scaled 387, four scaled differences 72, accumulator
+// copies 537. NOT kept: one-caller path helper and order of the opening and request stores, held
+// as a patch. At 5 the post-walk i load still trails k and j, and avoidance i precedes steering k.
+// F632. On the positive path form, limited wander returning weight or updating total 590/65,
+// both modes together 417, including the query 438. Start steering and speed from the member
+// or the forward axis 491/466. Measure all four offsets with one subtraction and normalization
+// helper 211 on the original, 60 on the path form. Include the neighbour lookup 484, use the
+// returned origin throughout 751. Return position change from the avoidance query and weighted
+// add 38, also update the position 488, include the resets 433. At 38 the post-update reloads
+// and both previous dots agree, but steering i reloads last after the walk and the first
+// current dot loads i separately. On the original / path form, sum with point_offset_along_vector
+// 491/387, seed both accumulators from the default velocity 164/5, direction_scale for forward
+// alone or both scales 164/5 each.
+// On the path form, cone test alone 60, including measurement 70, with member lookup 494.
+// Returning position change with the vector add or the query alone 459/461.
+// With function_293d31 on the original / path form, the walk alone 212/485, all dots
+// 483/487. At 5 the walk still reloads k, j, i and avoidance i still precedes steering k.
+// NOT kept: one-caller helpers and order of the initial and request stores, held as a patch.
+// AC778. On the positive path form, initializing nearest distance, speed, the three weights and
+// weighted forward together gives 4 at 3716 bytes. After the walk k, i, j still load instead of
+// i, k, j and after function_b75a0 avoidance i precedes steering k. Scale before speed and weights
+// 18, between weights and speed 17. At 18 both reloads agree but the opening stores move.
+// Direction and velocity together on the original / path form 428/491, clearing velocity as a
+// block 791/781. On the path form, return speed or take vector inputs 74/466, return after the
+// weights 73, read speed first before or after the weights 498/497, speed output 61, returning
+// speed with flock_add_direction in the walk or throughout 76/76. Chain two or three weight
+// clears 5/5, with speed returned 73/73. Include the lower bound, all weights or velocity
+// as well 50/60/510, both outputs first 67. Weights with heading or speed alone 49/61, also
+// initialize both neighbour vectors 60, return speed after weights and scale 53. Original /
+// path with function_206096 for forward 520/585, function_206095 for the position sum 491/387.
+// Zero steering before speed then add forward with vector3f_add_scaled or function_294240 5/61,
+// aggregate zero with the former 490. Initial weight returned inside the scale with nearest
+// distance, without it or with speed bounds alone 61/61/5. Return the scaled direction with or
+// without nearest distance 749/749. NOT kept: one-caller helpers and store order, held as patches.
+// AC786. A distinct centre weight from the remaining budget fixes both
+// reload groups at 161. With the budget named as well 209, an extra byte
+// in the neighbour multiply. NOT kept: three gained, held as a patch.
+// On the opening / positive path / grouped start forms, reading the
+// forward weight before speed 190/95/38. Scale after both neighbour weights
+// but before the speed floor on the path / grouped forms 9/8, after
+// speed before all three clears in the grouped start 11.
+// Initialize each direction with its own weight on the opening / path
+// forms 167/8. Share weighted addition and the total between alignment,
+// steering and the clamp 382/414, leave alignment separate 382.
+// Accumulate positions with real_point3d_set 471/218.
+// Separate centre weight on the path / grouped forms with the budget
+// named 485/485, directly 5/5, named with one neighbour view 5/5.
+// These exchange steering k and avoidance strength after the update.
+// Return the running total from function_294b56 164/5/4. At 4 the walk
+// reloads k,i,j instead of i,k,j and avoidance i precedes steering k
+// after function_b75a0. Also take the individual weight by value
+// 592/518. One strength for path and waypoint in the path / grouped
+// forms 119/118, with a distinct centre weight 104.
+// Horizontal dot_product2d plus the vertical product at both resets
+// 174, also in the cone 694, stepwise 631, cone and resets on the path
+// form 317.
+// Group the resets and flight correction after the position update
+// 387/42/41, include the update with the grouped start 465.
+// NOT kept: one-caller helpers, order of initial and request stores,
+// clamp interface and shared weight. Held as patches.
+// M3 lane 1 r255 (reduced-image screens): F632's held positive-path form (existing 0x294240 adds, a one-caller path
+// helper, the accumulators copied from the zeroed velocity, the request's speed vector stored first) re-measured at 5
+// (3716 B); its five left are the steering vector's reload order after the walk (ours k, j, i: the allocator numbers
+// those three pieces k < j < i and reloads go out in ascending number; retail i, k, j) and, after 0xb75a0, avoidance i
+// ahead of steering k. On that form: a forced-ranking search of six scheduler decisions best 4; the steering vector's
+// scaled initialisation at each of the other 16 places among the opening declarations 9 to 54 (the held place is the
+// best); the avoidance arms swapped (`if (!(strength > 0)) { ... } else`) 84 (3720 B); the wander add with the steering
+// vector as the first operand 5 (same code). Body unchanged.
+// M3 lane 15 r241 (reduced-image screens, control 164 at 3716 B, +0x14c): the nearest point declared ahead of the
+// nearest distance 164 (same code); the speed vector's three zero stores chained 166 (3716 B); the speed floor as
+// `if (local_18 >= local_12)` 291 (3712 B); the flying reset chained (`local_6.k = local_19.k = 0.0f`) 166 (3716 B); the
+// hold threshold named where it is computed, then tested 318 (3705 B). Body unchanged.
+// M3 lane 1 r260 (fast screen, control 164 at 3716 B, +0x14c). Left: the opening's initialiser order, the steering
+// vector's reload after the walk (ours k, j, i; retail i, k, j), the reset code's previous-dot i term at both sites
+// (retail multiplies from memory where ours loads first: a one-row shift for about 140 rows) and the request's four
+// stores. The previous dot through the existing `dot3f_kij` 171, both dots 468 (3712 B), the previous dot through
+// `basis_dot_xzy` 465 (3712 B); `local_13` declared ahead of `local_10` 162 (+0x192), with `local_15` ahead of both 160
+// (+0x43d: the whole opening matches; a declaration move of 4 points, lead only), with `local_15` after the second
+// neighbour vector 164; the 160 form with the previous dot written direction-first 381 (3712 B), with both direction
+// locals declared first 381, with the path direction declared first 160 (same code). Body unchanged at 164.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
@@ -665,12 +814,12 @@ void function_294380(long arg_0, long arg_1)
                     {
                         real local_27 = 1.0f / (local_26 * local_26);
                         real local_28 = local_1->field_40 * local_27;
-                        function_294669(&local_13, local_28, &local_22->forward);
+                        flock_add_direction(&local_13, &local_22->forward, local_28);
                         local_16 += local_28;
                         if (local_1->field_38 * local_1->field_38 > local_26 * local_26)
                         {
                             real local_29 = (local_27 - 1.0f / (local_1->field_38 * local_1->field_38)) * local_1->field_44;
-                            function_294669(&local_14, -local_29, &local_25);
+                            flock_add_direction(&local_14, &local_25, -local_29);
                             local_17 += local_29;
                         }
                         local_9.x += local_24.x;
@@ -697,7 +846,7 @@ void function_294380(long arg_0, long arg_1)
         {
             if (wander_strength > 3.0f) wander_strength = 3.0f;
             function_30bf0(&wander_direction);
-            function_294669(&local_19, wander_strength, &wander_direction);
+            flock_add_direction(&local_19, &wander_direction, wander_strength);
             local_5 = wander_strength;
         }
     }
@@ -709,7 +858,7 @@ void function_294380(long arg_0, long arg_1)
     vector3f avoid_direction;
     real avoid_strength;
     function_293d30((s_scenario_flock *)local_1, &local_4, &avoid_strength, &avoid_direction, local_7, &local_32);
-    function_294669(&local_19, avoid_strength, &avoid_direction);
+    flock_add_direction(&local_19, &avoid_direction, avoid_strength);
     local_5 += avoid_strength;
     if (local_32) function_b75a0(arg_1, &local_4, NULL, NULL, NULL, false);
     if (avoid_strength > 0.0f) function_2949aa(local_3, &avoid_direction);
@@ -720,7 +869,7 @@ void function_294380(long arg_0, long arg_1)
         &local_4, &path_direction, &path_strength, &local_18);
     if (path_strength > 0.0f)
     {
-        function_294669(&local_19, path_strength, &path_direction);
+        flock_add_direction(&local_19, &path_direction, path_strength);
         local_5 += path_strength;
         function_2949aa(local_3, &path_direction);
     }
@@ -760,7 +909,7 @@ void function_294380(long arg_0, long arg_1)
         vector3f nearest_offset;
         vector3d_from_points3d(&local_4, &local_11, &nearest_offset);
         function_30bf0(&nearest_offset);
-        function_294669(&local_19, local_1->field_5c, &nearest_offset);
+        flock_add_direction(&local_19, &nearest_offset, local_1->field_5c);
         local_12 = local_1->field_58;
     }
     else local_12 = local_1->field_54;

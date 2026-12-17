@@ -12,21 +12,10 @@
 long online_match_search_build_parameters(s_entry_pair *out, const s_range_input *in);
 long online_match_session_build_attributes(long count, s_property_entry *out, const s_property_input *in);
 
-extern wchar_t const g_453e04[] = L"multiplayer_hopper.dat";
-extern char const g_453e34[] = "multiplayer\\matchmaking_hopper_descriptions";
+/* The variant file table refers to these filenames in this order. */
 extern char const g_453e60[] = "multiplayer_hopper.dat";
-
-/* the attributes of a search result: seven integers */
-const XONLINE_ATTRIBUTE_SPEC g_44050c[7] =
-{
-	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
-	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
-	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
-	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
-	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
-	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
-	{ X_ATTRIBUTE_DATATYPE_INTEGER, sizeof(ULONGLONG) },
-};
+extern char const g_453e34[] = "multiplayer\\matchmaking_hopper_descriptions";
+extern wchar_t const g_453e04[] = L"multiplayer_hopper.dat";
 
 /* the session a host advertises */
 struct s_online_match_session

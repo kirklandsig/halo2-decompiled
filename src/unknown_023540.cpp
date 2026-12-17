@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 #include "cluster_mask_storage.h"
+#include "render_state_cache.h"
 #include "timed_effect.h"
 #include "function_context_storage.h"
 #include "filter_buffer_storage.h"
@@ -216,78 +217,6 @@ bool function_25820(s_render_view_2b790 const *source)
 
 #include "render_memory.h"
 
-#if 0 // Activation must preserve all matched callers and callees.
-struct s_223240;
-struct s_frame_parameters_12a50
-{
-    long mode;
-    dword identifier;
-    double time;
-    dword unknown10, unknown14;
-};
-extern double g_4ba040;
-extern long g_4ba048, g_4ba04c, g_4ba030;
-extern dword g_4ba034;
-long g_4aeb1c, g_4aeb28;
-real g_4aeb4c;
-vector3f g_485b14;
-void function_12a50(s_frame_parameters_12a50 const *parameters);
-void function_13b90(void);
-void function_13cd0(void);
-void function_020720(long player);
-void __stdcall function_2c790(byte const *source);
-void function_146de0(void);
-void function_146b80(void);
-
-// Disabled retail 0x2b5d0; activation regresses an opening match.
-void function_2b5d0(long mode, long count, long players, long layout, s_223240 const *source)
-{
-    long const *players_reference = &players;
-    long const *layout_reference = &layout;
-    s_223240 const *const *views_reference = &source;
-    bool restore = g_47989c != 0;
-    if (restore) function_146de0();
-    __declspec(align(8)) s_frame_parameters_12a50 parameters = {};
-    ++g_4ba034;
-    g_4ba04c = *players_reference;
-    g_4ba048 = *layout_reference;
-    g_487b18.size = 0;
-    g_4aeb1c = 0;
-    g_4aeb28 = 0;
-    memset(g_4c56c0, 0, 16 * sizeof(dword));
-    g_4ba030 = mode;
-    g_4aeb4c = 98304.0f;
-    parameters.mode = mode;
-    parameters.time = g_4ba040;
-    function_12a50(&parameters);
-    *(long *)g_54d598.unknown00 = NONE;
-    if (count > 0)
-    {
-        s_render_view_2b790 *views = (s_render_view_2b790 *)*views_reference;
-        do
-        {
-        s_render_view_2b790 *view = views;
-        if (!view->mode)
-        {
-            if (!function_25820(view) || !g_5093fc)
-            {
-                function_020720(view->player_index);
-                function_2b790(view, false);
-                g_5234c4 = NONE;
-                g_485b14 = g_4b9dac;
-            }
-        }
-        else function_2c790((byte const *)view);
-        ++views;
-    }
-        while (--count);
-    }
-    function_13b90();
-    function_13cd0();
-    if (restore) function_146b80();
-    g_4ba030 = 0;
-}
-#endif
 
 struct s_23600_section
 {
@@ -374,7 +303,35 @@ static inline bool structure_has_matching_samples(void)
         *(long const *)(*(byte const **)(structure + 0x84) + 4) == *(long const *)((byte *)g_4e0348 + 8);
 }
 
-// score 124 (was 173; was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
+/* Lighting coefficients and the rotation applied to each sample. */
+struct s_22850_sample
+{
+    point3f position;
+    real red[9], green[9], blue[9];
+    byte unknown78[0x1c];
+    vector3f axis;
+    real angle;
+    vector3f direction;
+    byte unknownb0[0x2c];
+};
+
+typedef char assert_22850_sample_size[(sizeof(s_22850_sample) == 0xdc) ? 1 : -1];
+typedef char assert_22850_sample_axis[(offsetof(s_22850_sample, axis) == 0x94) ? 1 : -1];
+typedef char assert_22850_sample_angle[(offsetof(s_22850_sample, angle) == 0xa0) ? 1 : -1];
+
+struct s_22850_bsp
+{
+    byte unknown00[0x38];
+    long count;
+    s_22850_sample *samples;
+};
+
+typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 : -1];
+
+// score 84 (was 124): 987/987 B. Spilling the angle for both x87 loads leaves a 0x6c frame against 0x68.
+// Retail keeps 1 in XMM6 and reloads the cosine. The index product and first and last interpolation setups differ.
+// Earlier (was 173; was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through
+// the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
 // false path last (0x22adc comiss, 0x22ae0 jbe 0x22c1d), so a NaN period clears g_5093f4 (was: ran the update);
 // rotation[5] and [7] use j*(k*complement) with k*complement shared with [2]/[6] (0x22a0e, 0x22a36), was (j*k)*complement.
 // Structure (retail shape): reset loop indexed with a signed bound, stores in retail order (0x22860-0x22889);
@@ -524,6 +481,65 @@ static inline bool structure_has_matching_samples(void)
 // with the three field reads 196 (the same code as the named zero alone). The shared rotation with xy as
 // `(axis->j * t) * axis->i` (retail's j-first product) 144 (989 B; 0x171d90 199 -> 208), yz as `axis->j * tk` 126
 // (the same code; 0x171d90 199), both 144. Body unchanged.
+// M3 lane 3 r376 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00 and 0x23690, all but 0x12a50 MATCH; control
+// 126 in the reduced image, 124 in the full one). LEAD: the tail's index and fraction written as divisions by the step
+// (`(long)(g_5093f0 / step)`, `(... - index * step) / step`, no inverse local) 121 plain (123 reduced): the compiler
+// forms the reciprocal itself and the index product comes out as retail's `movaps xmm3, xmm2; mulss xmm3, xmm0` (the
+// reciprocal is a compiler temporary, ranked above the phase); only 3, so not kept. On that form: the angle read from
+// the field at all three uses (named zero) 196 (976 B; retail's 0x68 frame and both x87 field loads); that with
+// sinf/cosf 172 (retail's 987 B and frame, retail's sine products; the constant 1 is cut and loaded twice); that with
+// the literal zero in the test 187 (987 B: the constant 1 whole in XMM6 and the cosine reloaded into XMM7 as retail,
+// left the zero's register in the loop and the squares in XMM0-2 where retail has XMM1-3 with the k product in XMM0);
+// one samples pointer read ahead of the count test for both arms 137 (987 B). Allocator reading of the 172 form: the
+// constant is one candidate from the entry to the tail (319), cut at the calls; its rotation piece (four uses, 272) is
+// coloured in a later pass than the cosine (288), which has taken XMM6 by then. Diagnostic (header restored): the
+// shared rotation with the k sine product ahead of the squares 199 (990 B; 0x171d90 360). Body unchanged.
+// M3 F617: two typed samples at index and index + 1 for all three channels 84 plain. Typing just the interpolation
+// gives the same code. Retail's ECX array load and single LEA return. One record with [0]/[1] 142, single index
+// loop 142, s_tag_array or typed count and entries at +0x38 251, indexing at every call 260, direct angle member
+// 198 (sinf/cosf 173). With the indexed pair, single index loop 114, step divisions 111, direct angle 199
+// (sinf/cosf 187), double angle 199, phase updated in place 114, storing the fractional part directly 84.
+// Second score in each pair uses sinf/cosf directly on the angle field.
+// Typed period and blocks 84/187. The field form restores the 0x68 frame
+// and both x87 loads but advances all six calls by one instruction.
+// Copying the 0x143600 returns adds three moves to ESI, 197/185. A channel
+// array loop over those returns 230/245. Current timestamp for the subtraction
+// and store 120, clamped phase read once 84, interval count for the branch
+// and step 121/169. Unsigned index 198 adds a conversion call. Publishing the
+// positive-period test 119, g_45dbd8 for all zeros 132/187. Double reciprocals
+// with real results 180/213 still load one twice in the rotation and use x87
+// divides in place of both divss.
+// Direct single-precision angle reads, literal loop zero and the stored zero for the tail, period or clamp
+// 189/102/105, for the clamp store or test alone 95/148, scalar maximum 150. The 95 restores the frame,
+// XMM6 and a cosine reload into XMM4 instead of XMM7. Direct reads with the stored loop zero and an
+// inactive exit, single-copy exit, conditional phase store or equality loop bound 192/187/187/187.
+// Block subscripts throughout rotation 213, with direct trig 221. Block count at each use 239.
+// Right endpoint with predecessor, negative subscript or upper ordinal 127/144/130, advancing index 84.
+// Dividing the position and multiplying the residual by the reciprocal 81 with a one-use position
+// (held as a patch, match only), directly 111. Multiplying the position and dividing the residual 111.
+// Direct angle reads with the stored loop zero and inline helpers for the interval or sample choice
+// 180/180, advancing phase 179, positive or full period 188/188, transfers, rotation or walk 187/179/179.
+// Nested channels with the original angle or direct reads 84/187, selecting channels at the endpoints
+// 238/206, rotation 201/205, throughout 224/204, by subscript 239/228. None advances ESI on the last call.
+// Phase accumulator, elapsed periods, whole cycles, reducing the weight in place or naming the interval
+// start 84. Keeping the phase through both stores and the residual 90 fixes the index product but swaps
+// the zero and time registers. Separate publication arms 156, clamp before publishing and use the local 157.
+// Direct reads with literal loop zero and literal or stored lower bound on the negative path, residual
+// 190/92, clamp then read the global 147/142 or keep the residual 147/142, test the local after the store
+// 190/95. The 92 has the frame and index product but reloads the cosine into XMM4 and adds four bytes.
+// Using the final index as the visited count with a fixed limit 183, with the block limit 256.
+// Direct angle reads with sinf/cosf give 193/253. Separate scoped channel results 247/248,
+// copying their returned ranges 252/249 (original angle/direct). All three result arrays
+// get distinct homes. Selecting the second record first 84, both before the weight in
+// either order 123. Scaled position and interval start before second then first 141/168.
+// The 168 restores the frame and three rotation call positions but loads one twice and
+// shifts the blends two bytes late. The last blue address still uses ECX instead of ESI.
+// M3 lane 1 r258 (fast screen; control 86 in both images, 987 B, first +0x2): the angle local for the test, the two
+// trig calls reading the field 194; the 9-real result declared ahead of the rotation 84 (stack slots only, a
+// declaration move); the rotation and the result declared at the loop body's top 84 (the same); the field at all
+// three uses with sinf/cosf and the result first 187; the shared rotation's six off-diagonal terms each written out
+// as `(1.0f - cosine) * axis->j * axis->i`, the spelling of the matched 0x17fd20's builder, 114 (988 B; 0x171d90
+// 199 -> 356, header restored). Body unchanged.
 // @retail 0x22850
 void function_22850(void)
 {
@@ -538,25 +554,24 @@ void function_22850(void)
     }
     g_5093e8 = 0;
     if (!structure_has_matching_samples()) return;
-    byte *source = *(byte **)((byte *)g_4e0344 + 0x84);
-    long count = *(long *)(source + 0x38);
+    s_22850_bsp const *source = (s_22850_bsp const *)g_4e0344->bsp;
+    long count = source->count;
     if (count <= 0) return;
     for (long i = 0, remaining = count; remaining > 0; ++i)
     {
-        byte *sample = *(byte **)(source + 0x3c) + i * 0xdc;
-        real angle = *(real *)(sample + 0xa0);
+        s_22850_sample *sample = &source->samples[i];
+        real angle = sample->angle;
         if (angle != g_45dbd8)
         {
-            vector3f const *axis = (vector3f const *)(sample + 0x94);
             matrix3x3 rotation;
-            rotation_from_axis_sine_cosine(&rotation, axis, (real)sin(angle), (real)cos(angle));
+            rotation_from_axis_sine_cosine(&rotation, &sample->axis, (real)sin(angle), (real)cos(angle));
             real result[9];
-            function_143600(result, (real const *)&rotation, (real *)(sample + 0xc), 3);
-            memcpy(sample + 0xc, result, sizeof(result));
-            function_143600(result, (real const *)&rotation, (real *)(sample + 0x30), 3);
-            memcpy(sample + 0x30, result, sizeof(result));
-            function_143600(result, (real const *)&rotation, (real *)(sample + 0x54), 3);
-            memcpy(sample + 0x54, result, sizeof(result));
+            function_143600(result, (real const *)&rotation, sample->red, 3);
+            memcpy(sample->red, result, sizeof(result));
+            function_143600(result, (real const *)&rotation, sample->green, 3);
+            memcpy(sample->green, result, sizeof(result));
+            function_143600(result, (real const *)&rotation, sample->blue, 3);
+            memcpy(sample->blue, result, sizeof(result));
         }
         --remaining;
     }
@@ -572,10 +587,10 @@ void function_22850(void)
             g_5093f0 = 0.0f;
         if (count == 1)
         {
-            byte *samples = *(byte **)(source + 0x3c);
-            memcpy(g_4b8940, samples + 0xc, sizeof(g_4b8940));
-            memcpy(g_4b8964, samples + 0x30, sizeof(g_4b8964));
-            memcpy(g_4b8988, samples + 0x54, sizeof(g_4b8988));
+            s_22850_sample const *samples = source->samples;
+            memcpy(g_4b8940, samples->red, sizeof(g_4b8940));
+            memcpy(g_4b8964, samples->green, sizeof(g_4b8964));
+            memcpy(g_4b8988, samples->blue, sizeof(g_4b8988));
         }
         else
         {
@@ -583,41 +598,83 @@ void function_22850(void)
             real inverse = 1.0f / step;
             long index = (long)(g_5093f0 * inverse);
             real fraction = (g_5093f0 - index * step) * inverse;
-            byte *sample = *(byte **)(source + 0x3c) + index * 0xdc;
-            function_022750((real *)(sample + 0xe8), 3, (real *)(sample + 0xc), g_4b8940, fraction);
-            function_022750((real *)(sample + 0x10c), 3, (real *)(sample + 0x30), g_4b8964, fraction);
-            function_022750((real *)(sample + 0x130), 3, (real *)(sample + 0x54), g_4b8988, fraction);
+            s_22850_sample const *first = &source->samples[index];
+            s_22850_sample const *second = &source->samples[index + 1];
+            function_022750(second->red, 3, first->red, g_4b8940, fraction);
+            function_022750(second->green, 3, first->green, g_4b8964, fraction);
+            function_022750(second->blue, 3, first->blue, g_4b8988, fraction);
         }
     }
     else
         g_5093f4 = false;
 }
 
-struct s_487b10_arena
-{
-	byte initialized;
-	byte field_01[7];
-	long field_08;
-	byte data[0x27000];
-	long count;
-	byte active;
-	byte field_27011[3];
-	long field_27014;
-	long field_27018;
-	long field_2701c;
-	byte field_27020[0x20];
-	long record_count;
-	byte records[0x6000];
-};
-
 s_487b10_arena g_487b10;
+
+#include "camera_storage.h"
+#include "unknown_234c64.h"
+struct s_223240;
+extern double g_4ba040;
+extern long g_4ba048, g_4ba04c, g_4ba030;
+extern dword g_4ba034;
+void function_12a50(s_frame_parameters_12a50 const *parameters);
+void function_13b90(void);
+void function_13cd0(void);
+void function_020720(long player);
+void __stdcall function_2c790(byte const *source);
+void function_146de0(void);
+void function_146b80(void);
+
+// @retail 0x2b5d0
+void function_2b5d0(long mode, long count, long players, long layout, s_223240 const *source)
+{
+	bool restore = g_47989c != 0;
+	if (restore)
+		function_146de0();
+	s_frame_parameters_12a50 parameters;
+	++g_4ba034;
+	g_4ba04c = players;
+	g_4ba048 = layout;
+	g_487b18.size = 0;
+	g_487b10.count = 0;
+	g_487b10.field_27018 = 0;
+	memset(g_4c56c0, 0, 16 * sizeof(dword));
+	g_4ba030 = mode;
+	*(real *)&g_487b10.field_27020[0x1c] = 98304.0f;
+	memset(&parameters, 0, sizeof(parameters));
+	parameters.mode = mode;
+	parameters.time = g_4ba040;
+	function_12a50(&parameters);
+	*(long *)g_54d598.unknown00 = NONE;
+	for (long i = 0; i < count; i++)
+	{
+		s_render_view_2b790 *view = (s_render_view_2b790 *)source + i;
+		if (!view->mode)
+		{
+			if (!function_25820(view) || !g_5093fc)
+			{
+				function_020720(view->player_index);
+				function_2b790(view, false);
+				g_5234c4 = NONE;
+				*(vector3f *)&g_reset_storage.unknown_485a74[0x485b14 - 0x485a74] = g_4b9dac;
+			}
+		}
+		else
+			function_2c790((byte const *)view);
+	}
+	function_13b90();
+	function_13cd0();
+	if (restore)
+		function_146b80();
+	g_4ba030 = 0;
+}
 
 // @retail 0x1d660
 void function_01d660(void)
 {
-	g_487b10.field_08 = 0;
+	g_487b10.workspace.size = 0;
 	g_487b10.count = 0;
-	memset(g_487b10.data, 0, sizeof(g_487b10.data));
+	memset(g_487b10.workspace.data, 0, sizeof(g_487b10.workspace.data));
 	g_487b10.active = false;
 	g_487b10.field_27014 = 0;
 	g_487b10.field_27018 = 0;
@@ -1013,7 +1070,7 @@ real *table_entry_data(
 {
 	byte *base = NULL;
 	if (handle != NONE && !(handle & 0x80000000))
-		base = g_487b10.data + (handle & 0xfffffff);
+		base = g_487b10.workspace.data + (handle & 0xfffffff);
 	return (real *)base;
 }
 
@@ -1599,7 +1656,9 @@ bool __stdcall function_276d0(void *context)
     return true;
 }
 
+#if !GAME_BUILD
 extern dword g_4b8438;
+#endif
 
 // @retail 0x29080 standard
 bool __stdcall function_29080(long context)
@@ -2005,7 +2064,9 @@ void function_249f0(void)
 }
 
 extern byte g_485a75;
+#if !GAME_BUILD
 extern dword g_4b8344;
+#endif
 bool __stdcall function_25e50(void *context);
 
 // @retail 0x25d50
@@ -2113,26 +2174,6 @@ bool __stdcall function_26880(void *context)
     function_1c710(g_51f0f0);
     return true;
 }
-bool __stdcall function_26e50(void *context);
-
-// @retail 0x25dc0
-void function_25dc0(bool first, bool second)
-{
-    if (g_4857b8 != NONE && g_4857b8 != 0 && g_4857d8 > 0.0f)
-    {
-        g_5093fd = first;
-        g_5093fe = second;
-        if (first)
-        {
-            function_34420((t_34770_begin)function_26880, NULL, function_26ca0, NULL, 0);
-            function_34420((t_34770_begin)function_26e50, NULL, function_27520, NULL, 0);
-        }
-        else if (second)
-            function_34420((t_34770_begin)function_276d0, NULL, function_27960, NULL, 0);
-    }
-    g_4b8344 = 0;
-    D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
-}
 
 struct s_24ee0_state
 {
@@ -2218,8 +2259,10 @@ void function_24ee0(s_24ee0_state const *state, short mode)
 }
 
 #include "texture_stage_dimensions.h"
+#if !GAME_BUILD
 extern dword g_4b8308, g_4b8438, g_4b8450, g_4b82ec, g_4b8448, g_4b843c;
 extern dword g_4b82e0, g_4b82fc;
+#endif
 bool function_01dd60(long index, long *width, long *height);
 void function_142f0(short mode);
 bool __stdcall function_34100(long mode, real const *rectangle, real const *coordinates,
@@ -2686,9 +2729,10 @@ static inline real basis_determinant(matrix3x3 const *basis)
     return determinant;
 }
 
+// The last parameter (the point the batch is drawn at) is never read.
 // @retail 0x23690
 bool __stdcall function_23690(s_coefficient_layout const *layout, long order, long object_index,
-    s_137801 const *vertices, long count, byte const *indices, long tag)
+    s_137801 const *vertices, long count, byte const *indices, long tag, point3f const *center)
 {
     bool result = true;
     {
@@ -2914,7 +2958,9 @@ struct s_type_7ba8e9;
 D3DTexture *function_12310(s_bitmap_view *bitmap, real priority);
 bool function_14390(short stage, s_type_7ba8e9 *bitmap, real priority);
 #include "texture_stage_storage.h"
+#if !GAME_BUILD
 extern dword g_4b82e8, g_4b82f4, g_4b82f8, g_4b8324;
+#endif
 
 struct s_2a2f0_record
 {
@@ -3074,7 +3120,9 @@ void __stdcall function_2a2f0(long tag, real alpha)
 }
 #pragma inline_depth(255)
 
+#if !GAME_BUILD
 extern dword g_4b82e8;
+#endif
 __declspec(noinline) double __stdcall function_2b480(real value);
 dword __cdecl pack_color4f(color4f const *color);
 
@@ -3414,7 +3462,9 @@ failure:
     return result;
 }
 
+#if !GAME_BUILD
 dword g_4b8424;
+#endif
 void function_27aa0();
 // @retail 0x25a10
 void function_25a10(byte const *state, point3f const *position, vector3f const *direction)
@@ -3459,7 +3509,9 @@ void function_25a10(byte const *state, point3f const *position, vector3f const *
     function_27aa0();
 }
 
+#if !GAME_BUILD
 extern dword g_4b8308, g_4b82e8, g_4b82f4, g_4b82f8, g_4b8324, g_4b82ec, g_4b8448, g_4b843c, g_4b8438, g_4b8450;
+#endif
 dword __cdecl pack_color4f(color4f const *color);
 
 
@@ -3567,7 +3619,9 @@ bool __stdcall function_25e50(void *context)
     return true;
 }
 
+#if !GAME_BUILD
 extern dword g_4b8308, g_4b82e8, g_4b82f4, g_4b8448, g_4b843c, g_4b8438, g_4b8450;
+#endif
 dword __cdecl pack_color4f(color4f const *color);
 
 // @retail 0x26e50

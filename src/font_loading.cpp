@@ -36,9 +36,9 @@ bool function_120ce0(long job, long priority);
 void global_preferences_flush(void);
 
 
-char const *g_4687f0 = "z:\\fonts\\";
-char const *g_4687f4 = "d:\\maps\\fonts\\";
-long g_4687f8 = NONE;
+extern char const *g_4687f0;
+extern char const *g_4687f4;
+extern long g_4687f8;
 char const *g_55e718;
 
 long g_4e28f4[11];

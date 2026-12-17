@@ -175,6 +175,51 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 // m_size sits in edi from 0x22c101. Tried, no gain: `long *field` at m_buffer + m_size - (i * 8 + 4) (retail's -4 base,
 // 0x22c12c) with a `from[-1] = from[0]` shift (m_size - j * 8 then + m_buffer, 0x22c1a0) 122; do-while, guarded for,
 // `i` outside, local copies of m_size/m_count, a found-local, all 24 declaration orders (125 best).
+// F542: at +0x32 the table limit still goes in edi rather than ecx. A separate append result 138, same
+// with a fixed destination 122, completing the gap record for append 143 (table or byte offset). Looking
+// up the offset and size separately by byte displacement gives retail's cursor on size with offset at -4
+// (124), also using displacements for the move and insertion 122, adding the completed record 140.
+// Publishing the fields separately 150, with the byte scan 147, testing the return value directly 118
+// (416 B). Separate append record with field stores 141, whole store 124 (436 B, restores the edx/ebp
+// reloads on failure). Complete the record only after the result test 120, store offset and size directly
+// 119 at 424 B. NOT kept: gain under 8 or wrong length. A shared byte limit or slot address gives 120
+// with two lookups per move, 118 with the source only, 126 with separate records, 121 with direct stores.
+// On separate records: gap record in the call block 124, common result test 184, publishing the gap
+// result after insertion 180, breaking before insertion 167. Returning the accepted append pointer only on
+// success restores the immediate spill and single return, but swaps the result and index slots (+0x15)
+// and drops the failure loads (before insertion 134, after 138). Returning it after the append test 149,
+// direct result on both branches 125, rejecting a full table first 143.
+// A shared insertion helper 228-259 out of line, 175-212 inlined (the immediate result spill to [esp+10h]
+// returns but the move loop survives on append). Moving from the old count 204, field stores 210,
+// postincrement 204, shift before increment 218, only the gap insertion in the helper 124 or 125.
+// NOT kept: one-caller helper and length. The scan and append still need the same result slot.
+// Separate table byte count or last occupied end 125. Availability query 147 (edi for the size
+// but frame 0x10), indexed slots 146, whole records or memcpy 143. Both sites calling 0x22c330
+// 213 at 355 B. Table extent plus independent field lookups 118 at 424 B with either empty case.
+// NOT kept: one-caller helper and gain under 8. A separate final entry 133, shared 148, publishing
+// before the store 133, after with a boundary query 128. A local capacity flag 132, with the
+// append pointer committed before the store 135. This gets the immediate spill at +0x10 and
+// matches through +0x44 but adds setl and test. Comparing the named boundary without the flag
+// 136 by assignment or subtraction, refreshing it 118, named request end 137, early
+// rejection 151, separate tail 139, publishing last 130. Naming the allocation
+// before the slot index 133, direct comparison 122, renaming the index alone 133.
+// M3 lane 15 r227 (reduced-image screens with 0x22c330, 0x22c0a0 and 0x22c390, MATCH each run; control 125 at 424 B).
+// Lead: retail's tail is 0x22c330 expanded while the loop keeps the call, the link-time inliner's site-frequency
+// limit. The tail calling 0x22c330 with its noinline declaration kept 214 (355 B); with the declaration dropped both
+// sites expand 235 (488 B), main's written-out tail then 222 (476 B); dropping it, the tail calling 0x22c330 and a
+// folding `if (0 < m_count)` guard around the loop (`long i = 0;` ahead of it) keeps the loop call out of line and
+// expands the tail: 112 at 424 B (aligned rows 43). On that, the record declared in the loop call's block and in the
+// tail's block 124 at 424 B (aligned rows 36): the tail is then retail's instruction for instruction, the record's
+// fields in EBP/EDX on success and read back from its cells on failure (only the tail's own block-local needed, 124).
+// Left there: the loop's strength-reduced record pointer (retail's points at the size field, -4; ours at the offset
+// field, -8; a size-field pointer spelling, per-use indexing and `&entries[-1 - i]` all give ours, 124), the size
+// argument reloaded at the loop top in retail (ours loads it once above the guard's branch), and the insertion index
+// in EAX (ours EDI). A forced-ranking search on that form (40 decisions) found no match, best 99 (the result in ECX).
+// On the 112 form: the tail's copy field by field 136 (436 B); the loop record as `&items[-i - 1]` 172 (448 B); both
+// 196. On the 124 form: the found record stored through the loop's record address 126; the offset update as
+// `size + limit` 124; the guard as a braced `if (m_count > 0)` with the index declared in the `for` 133; the guard
+// around a do-while 137 (428 B); `long i;` with the `for` initialising it 124. The guard and the moved declaration are
+// match-only, so the body stays as it was; held as a lead.
 // @retail 0x22c0d0
 void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long memory_class)
 {
