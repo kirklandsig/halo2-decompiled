@@ -2208,6 +2208,12 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // wait = false;` 161 (`658/658 B, +0x97`, matching all 48 opening insns verbatim with `bitmap=EBP`, `result=ESI`), with
 // nested `if (g_4e6470 > 0)` 162 (`658 B, +0x97`). Still blocked by `0x12c960` getter order and `0x12c990` loop
 // `time`/`EBX` hoisting + single `and 0xffff`. Body unchanged at 153.
+// M3 lane 1 r260 (fast screen with 0x12c960 and 0x12c990; control 153 at 661/658 B, +0x16). The bitmap is coloured in
+// the allocator's third pass with only ESI free; the result's pieces stay uncoloured or take EBP, and the result and
+// `restricted` homes are swapped against retail (+0x8 and +0xc). `restricted` renamed `throttled` 153 and `result`
+// renamed `texture` 153 (same code: the names do not move the two homes); `bool waited;` declared with the entry flags
+// or beside `restricted` 153 each (same code); the priority chain under `if (!restricted)` with no empty arm 189 (648
+// B). Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

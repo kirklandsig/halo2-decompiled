@@ -2736,6 +2736,12 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // form (the red load's rank moves with period 8, the complement's does not). Left on the separate-local form
 // besides the blend sums: the scan's `test` operands, the normal copy's store order against the x87 sum, `fsin`'s
 // place, the rotation rows and the second curve's result store. Body unchanged.
+// M3 lane 15 r242 (reduced-image screen with 0x3db00, 0x3dfe0, 0x117c80, 0x13b390, 0x170d70 and 0x30bf0, MATCH unless
+// given, and 0xd4080 226; control 390 at 2189 B), each on main's statement order: the second luminance in its own local
+// instead of reusing the first 392; the first turn's angle named where it is computed, just ahead of the 0x117c80 call
+// 392; the scan's element named once for both flag tests and the pick 393; the first colour pinned straight into the
+// record with no local 638 (2112 B; 0x3db00 8, 0x3dfe0 14, 0xd4080 491); the scan's flags read once into a `dword` 516.
+// Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
