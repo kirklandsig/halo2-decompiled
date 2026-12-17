@@ -1,4 +1,5 @@
-/* Optional stereo playback through the dynamically loaded PulseAudio simple library. */
+/* Optional playback (stereo, or six speakers) through the dynamically
+   loaded PulseAudio simple library. */
 #include "host_output.h"
 #include <dlfcn.h>
 #include <stddef.h>
@@ -13,8 +14,12 @@ struct pulse_spec { enum pulse_format format; uint32_t rate; uint8_t channels; }
    fill, the fill before playback starts, the least request and the
    recording fragment. All ones leaves a field to the server. */
 struct pulse_buffer { uint32_t largest, target, start, request, fragment; };
+/* The public channel map: how many channels, then each one's position
+   (front left 1, front right 2, centre 3, rear left 5, rear right 6, low
+   frequency 7), for at most 32. Six speakers name theirs in output.h's
+   order; the stereo pair leaves the map to the server. */
+struct pa_channel_map { uint8_t channels; int map[32]; };
 struct pa_simple;
-struct pa_channel_map;
 
 /* The server is asked to hold the outputs' 50 ms (sound_host_reserve), so
    a write waits at most that long and the queue's own idle time tells when
@@ -29,9 +34,9 @@ static void (*disconnect)(struct pa_simple *);
    on a failure. */
 static uint64_t (*latency)(struct pa_simple *, int *);
 
-static int pulse_play(const int16_t *stereo, unsigned frames)
+static int pulse_play(const int16_t *samples, unsigned frames)
 {
-    return write_bytes(connection, stereo, frames * 2 * sizeof(*stereo), NULL) >= 0;
+    return write_bytes(connection, samples, frames * sound_output_channels() * sizeof(*samples), NULL) >= 0;
 }
 
 /* The frames written and not played yet, from the server's latency (the
@@ -70,9 +75,12 @@ const struct sound_sink *sound_pulse_open(void)
     disconnect = dlsym(library, "pa_simple_free");
     latency = dlsym(library, "pa_simple_get_latency");
     if (connect && write_bytes && drain && disconnect) {
-        const struct pulse_spec format = {pulse_s16le, sound_output_rate, 2};
-        const struct pulse_buffer buffer = {~0u, sound_host_reserve * 2 * sizeof(int16_t), ~0u, ~0u, ~0u};
-        connection = connect(NULL, "Halo 2", pulse_playback, NULL, "Game sound", &format, NULL, &buffer, NULL);
+        unsigned channels = sound_output_channels();
+        const struct pulse_spec format = {pulse_s16le, sound_output_rate, (uint8_t)channels};
+        const struct pulse_buffer buffer = {~0u, sound_host_reserve * channels * sizeof(int16_t), ~0u, ~0u, ~0u};
+        const struct pa_channel_map speakers = {6, {1, 2, 3, 7, 5, 6}};
+        connection = connect(NULL, "Halo 2", pulse_playback, NULL, "Game sound", &format,
+                             channels == 6 ? &speakers : NULL, &buffer, NULL);
         if (connection)
             return sound_host_start(&host);
     }

@@ -754,6 +754,14 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // nearest distance 164 (same code); the speed vector's three zero stores chained 166 (3716 B); the speed floor as
 // `if (local_18 >= local_12)` 291 (3712 B); the flying reset chained (`local_6.k = local_19.k = 0.0f`) 166 (3716 B); the
 // hold threshold named where it is computed, then tested 318 (3705 B). Body unchanged.
+// M3 lane 1 r260 (fast screen, control 164 at 3716 B, +0x14c). Left: the opening's initialiser order, the steering
+// vector's reload after the walk (ours k, j, i; retail i, k, j), the reset code's previous-dot i term at both sites
+// (retail multiplies from memory where ours loads first: a one-row shift for about 140 rows) and the request's four
+// stores. The previous dot through the existing `dot3f_kij` 171, both dots 468 (3712 B), the previous dot through
+// `basis_dot_xzy` 465 (3712 B); `local_13` declared ahead of `local_10` 162 (+0x192), with `local_15` ahead of both 160
+// (+0x43d: the whole opening matches; a declaration move of 4 points, lead only), with `local_15` after the second
+// neighbour vector 164; the 160 form with the previous dot written direction-first 381 (3712 B), with both direction
+// locals declared first 381, with the path direction declared first 160 (same code). Body unchanged at 164.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

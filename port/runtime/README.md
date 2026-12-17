@@ -98,7 +98,10 @@ its own, against the host's own C library). The fix-up of aligned SSE
 moves' test (`sse_fixup_test.cpp`) runs on both, with a second Windows
 run in which a fault the fix-up leaves ends in the start-up's crash
 report (on Linux a child process of the test ends by SIGSEGV instead);
-test.py also reads its standard error (below, "Aligned SSE moves"). Where a test
+on Linux it also overflows a stack in child processes, on the main
+thread, a game thread and a host thread (round 290, "A stack overflow
+on Linux", below); test.py also reads its standard error (below,
+"Aligned SSE moves"). Where a test
 looks at the host itself it says how on each host: `test.h`'s `setenv` is
 the C library's `_putenv` on Windows; `files_test.cpp` and
 `gamepad_script_test.cpp` use `_open`, `_access` and `_errno` there, with
@@ -165,6 +168,7 @@ and counts its tests ("C calls for the port's host code").
 | `host_memory.h` | `port_host_unmap_twin(first, second, length)` | takes the views away; on Windows refuses (`EBUSY`) while the game's physical memory is allocated in the block's first 64 KB unit |
 | `host_faults.h` | `port_sse_fixup_install()` | (2026-12-15) puts the fix-up of aligned SSE moves (below, "Aligned SSE moves at addresses that are not aligned") in front of whatever handles faults now, or takes it away when `HALO2_PORT_SSE_FIXUP` is `0` (read at each call): 1 when it is in place, 0 when off. The runtime calls it itself when the program starts; host code that sets a SIGSEGV action of its own later (the online lane's test host) calls it after, so what the fix-up does not make goes on to that action |
 | `host_faults.h` | `port_sse_fixup_moves(places)` | the moves the fix-up has made since the program started, and the places (instructions) it made them for, the first 64 kept |
+| `host_faults.h` | `port_host_fault_stack()` | (2026-12-16, round 290) on Linux, an alternate signal stack of the runtime's for the calling thread (64 KB at least, a page below it that faults, taken back when the thread ends), and the thread's stack's ends kept, so a stack overflow on it runs the fault handler and is reported in one line before it goes on as before ("A stack overflow on Linux", below); a thread with an alternate stack keeps it; 1 when the thread has one, 0 with `HALO2_PORT_FAULT_STACK=0`. The runtime calls it for the main thread, each thread the game starts (`CreateThread`) and the gamepad backends' threads; **host code calls it first in each thread it starts with `pthread_create`**. On Windows it does nothing (the start-up keeps its own room on every thread the host layer starts) and returns 1 when the program has the start-up |
 | `host_faults.h` | `port_host_interrupt()` | (round 278, lane 8's request for the window's close) ends the run the way the host's Ctrl+C does, with one line on the standard error. On Linux (`sse_fixup.c`) the interrupt signal to the program's own process: with the default action (the port sets no handler) the process ends at once, as at Ctrl+C; an "ignore" action (a run started in the background by a shell without job control) is set back to the default first, and the signal is let in on the calling thread; with a handler the program has set, that handler runs and the call returns. On Windows (`windows/start.c`) the start-up's own way for Ctrl+C: a thread of the program's calls `exit(0xc000013a)`, the call returns at once, a Ctrl+C after it ends the process there and then, and a second interrupt does nothing. `sse_fixup_test.cpp` checks Linux's in four child processes (the default, ignored, a handler, blocked on the calling thread); the start-up's test checks Windows's ("host-interrupt") |
 | `host_wave.h` | `port_host_wave_calls(library)` | (round 278; Windows only, in `host_windows.c`) the system's wave calls (`winmm.dll`'s seven `waveIn` and six `waveOut` calls the sound device's output and the voice headset use, and since round 279 `waveOutPause` and `waveOutRestart`), loaded once for the whole program, with the two lanes' forms of a sound and a block; below, "The host layer for the port's other folders" |
 | `host_memory.h` | `port_host_physical_protect_call(call)` | (2026-12-14, for stop 13, lane 7's round 309 request) host code that keeps a copy of the game's memory of its own, such as the graphics backend's images of render targets, gives the runtime a call to hear when part of the game's physical memory has a new user, so it can drop those copies: the memory's new user writes it next, and a copy written back later would overwrite that (stop 13, `port/link/README.md`). The game calls the platform's page-protection call right after it hands memory on (the texture cache's lend and taking back, a render surface made in lent memory, a map's block, the game state's memory, the movie player's; the header lists each caller and its protection), so once the pages' protection has changed the runtime's page-protection call makes the call with the pages (the game's addresses, rounded out to whole pages) and the game's `PAGE_` word as it passed it; not for a change the runtime refused or the host could not make. On the game's thread, with no runtime lock held. One call at a time (each replaces the one before; NULL, the start, is none); the same code on Windows. A registration call rather than a name the runtime would call weakly: a weak name left undefined counts as a platform name to implement in `port/link.py`'s groups. `memory_test.cpp` gives a call and checks what it gets, on both hosts |
@@ -362,6 +366,105 @@ copy or a game data folder):
 | `port/link.py`'s fault report object first in a link with an object whose `movaps` reads 3 past a boundary and then `mulps` does | the load made (one report line), then the fault report at the `mulps`, exit 99; with `HALO2_PORT_SSE_FIXUP=0` the report is at the `movaps` |
 | the online lane's system-link game test (`system_link_game_test.py`, two machines, map A, 60 s, `--actions 3`, its own fix-up off), its test host calling `port_sse_fixup_install` after it sets its own handler (a scratch copy of that file; the game source's stops 5 and 6 patched in the scratch copy as that lane does) | passes: menu 3 of 3, host 45 of 45, client 50 of 50, the client's player in a vehicle; on each machine 14 places, all stop 10's (8 in `function_2deb20`, 6 in `rotate_2da450`, from `function_3009e0`), every address 11 past a boundary, past 10000 moves (under 100000) by the end |
 | the same with `HALO2_PORT_SSE_FIXUP=0` | fails as before: host and client end at `function_2deb20`'s first `movaps` (stop 10), exit 99 |
+
+### A stack overflow on Linux (2026-12-16, round 290)
+
+The kernel puts a signal's frame on the stack of the thread that
+faulted. When that stack is used up it cannot, and it ends the process
+by SIGSEGV with no handler run at all: no line of the fix-up's, of
+`port/link.py`'s run image report or of anything else. Measured here
+(the C library 2.39, a 32-bit program whose function calls itself with
+1,000-byte frames): with no alternate signal stack, status 139 and
+nothing on the standard error, on the main thread and on a thread of
+`pthread_create`; with an alternate stack (`sigaltstack`) and an action
+that asks for it (`SA_ONSTACK`), the handler runs on both. The fix-up's
+action has asked for it since it was written, but no thread had one, so
+until this round a stack overflow in a Linux run was never reported. (On
+Windows round 287 gave the start-up's crash report its room: "A stack
+overflow", above.)
+
+Each thread now gets one. `port_host_fault_stack()` (`host_faults.h`)
+maps 64 KB, or four times the kernel's least for a signal's frame
+(`AT_MINSIGSTKSZ`: 3,632 bytes on this processor, with AVX-512) when
+that is more, with a page below it that faults (a handler that runs out
+of it ends there and writes over nothing), makes it the calling thread's
+alternate stack, and keeps the thread's stack's ends (the C library's
+thread attributes) in a table of 256 threads. When the thread ends, a
+thread key's destructor takes the stack off, unmaps it and frees the
+slot. A thread that has an alternate stack already keeps it (its ends
+are kept all the same); a second call changes nothing. In a child
+process (`fork`) the forking thread's slot becomes the child's main
+thread's and the rest are freed. `HALO2_PORT_FAULT_STACK=0` gives none
+(the call returns 0, read at each call). The callers: the fix-up's
+constructor for the main thread, before the fix-up is put in; the
+runtime's thread start for each thread the game starts (`CreateThread`,
+`clock_threads.c`); the event-device backend's thread and the scripted
+gamepad's. Host code that starts threads of its own with
+`pthread_create` calls it first in each.
+
+The report. The fix-up's handler, now on that stack, takes a fault that
+comes with an address (`SEGV_MAPERR` or `SEGV_ACCERR`) for the thread's
+stack overflow when the address lies below the top of the thread's kept
+stack and at most 64 KB below its bottom (a frame over a page is probed a
+page at a time from the stack pointer down, so its fault can lie well
+below the stack pointer), or, on a thread with no slot, within 64 KB of
+the stack pointer. It writes one line, made as the fix-up's report is,
+the first four times in a process:
+
+    port runtime: stack overflow on thread 272720 (the main thread): at 0x0804dcf9, address 0xff40dfec,
+    stack pointer 0xff40dfec; the thread's stack 0xff40e000 to 0xffc0c000 (8184 KB), the address 20 bytes
+    below its bottom; callers 0x0804dd24 0x0804dd24 0x0804dd24 0x0804dd24 0x0804dd24 0x0804dd24 0x0804dd24 0x0804dd24
+
+(one line in the program's output; the callers from the frame pointer
+chain, read through the fix-up's checked reads). Then the fault goes on
+as any other: with the default action next the process ends by SIGSEGV,
+as before; a handler next runs on the same alternate stack, whether its
+own action asked for one or not. The motors need nothing on Linux: the
+kernel erases a file's effects when the process ends ("Rumble").
+
+`sse_fixup_test.cpp` checks it on Linux: the main thread has an
+alternate stack of 64 KB or more when `main` begins (looked at before any
+call), and the call returns 1 and keeps it; a game thread
+(`CreateThread`) has one from its start; a host thread (`pthread_create`)
+has none before its call, one of 64 KB or more after it, whose page
+below faults (a read of it reaches the test's catcher), the same one
+after a second call, and both its stack and that page are unmapped once
+it ends; the switch gives none. Then seven child
+processes overflow a stack with a function that calls itself with frames
+of over 1,000 bytes: on the main thread, a game thread and a host thread,
+each with the default action next (ends by SIGSEGV) and with a next
+handler of the test's own that asks for no alternate stack, as the run
+image's report does (it finds itself on one, with the fault's address
+within 64 KB of the stack pointer, and ends the child with 3); and a host
+thread with `HALO2_PORT_FAULT_STACK=0` and that handler next, where no
+handler runs at all (SIGSEGV). test.py reads the standard error: six
+lines, each whole with the thread's stack and its callers, two on the
+main thread and four on the others. On both hosts the call returns 1 on
+the main thread (on Windows the test has the start-up). Nine faults put
+into scratch copies of the runtime (2026-12-16; each compiles without a
+warning) each fail the Linux run: no stack for the main thread, none
+from the runtime's thread start, no stack ends kept, no report line, no
+unmapping at a thread's end, the switch not read, the forking thread's
+slot not handed to the child, every fault with an address reported as
+an overflow, and no faulting page below the stack. The test program ran
+400 times (100 eight at once, 300 sixteen at once), every run passing
+with its six lines.
+
+`port/link.py`'s run image (lane 7's), checked with its own fault report
+(`stand-ins.s` as its `standins_text` writes it, linked first with the
+new `sse_fixup.c` and a function that calls itself with 1,000-byte
+frames, outside the tree; nothing kept):
+
+| Way | Before round 290 | Now |
+| --- | --- | --- |
+| Main thread, the fix-up on (the default) | status 139, no line | status 139: the runtime's line, then the report's signal and register lines; the report then faults reading the stack's words from the stack pointer up, which lies in the page the overflow found missing |
+| A thread that called `port_host_fault_stack` (each the runtime starts) | status 139, no line | the same as the main thread |
+| A thread that did not | status 139, no line | status 139, no line |
+| `HALO2_PORT_SSE_FIXUP=0` | status 139, no line | status 139, no line: the report's own action asks for no alternate stack |
+| A scratch copy of the report with its action asking for the alternate stack and its stack words begun at the next page when the stack pointer lies in the fault's page | | status 99 (the report's own), the whole report: 64 stack words and 64 frames, the fix-up on or off |
+
+So the report itself needs those two changes, both in `port/link.py`
+(lane 7's file, asked of it on 2026-12-16).
 
 ## On Windows: the runtime's own names
 
@@ -1508,7 +1611,15 @@ guarantee, and the page that far above its stack's bottom a guard page
 where that page is committed): the zero speeds must come from a thread that is
 neither the main one nor the one that overflowed (the crash filter's
 own), and the crash report must be one line, the exception 0xc00000fd's
-with its twelve callers (status 3). No real gamepad has been read yet.
+with its twelve callers (status 3). Since round 290 the thread that
+overflows waits until the main thread has written its own check of the
+thread's start: in round 290's first measurement the ucrtbase.dll run
+had 9 checks of 10, the program having ended before the main thread
+wrote that line. In 30 runs of the changed program under Wine
+(ucrtbase.dll, six at once) every one had that line before the
+overflow's (in one of them after the thread's own two checks, which it
+makes before it waits), and every check passed. No real gamepad has been
+read yet.
 
 ### A scripted gamepad
 
@@ -1864,6 +1975,15 @@ by position need the swap.
   thread already ends a timed run through `exit` from a signal), asked
   of lane 7 on 2026-12-16; `port_host_interrupt` already runs a handler
   the program sets.
+- **A stack overflow on Linux** (round 290, "A stack overflow on Linux")
+  is reported only on a thread with an alternate signal stack: the main
+  thread, the game's threads and the gamepad threads have one; the port's
+  other folders' threads have none until their thread starts call
+  `port_host_fault_stack`, and the host libraries' own threads (the
+  graphics driver's, the sound server's) none at all: an overflow there
+  ends the process by SIGSEGV with nothing written, as before. The run
+  image's own report stops after two lines at an overflow until its two
+  changes are made (lane 7's file).
 - **Console programs** (the demo player, the downloader) cannot be launched.
 - **Downloading content** needs Xbox Live (lane 14's stubs): the port only
   finds content already on the host.
