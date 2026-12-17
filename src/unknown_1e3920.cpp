@@ -1869,6 +1869,10 @@ void function_1e3b60(long actor_index);
 // 25 (0x262ba0 450, 1580 B); around case 1's call only 25 (0x262ba0 404, same code); both plus the walk through the
 // existing 0x26be00/0x26be30 25 (0x262ba0 497, 1556 B); both plus the sample and update flags at function scope 25
 // (0x262ba0 450); all three together 25 (0x262ba0 497). Body unchanged.
+// M3 lane 5 r339 (fast screen with 0x1e36d0 and 0x1e3860, both MATCH each run; control 25): the active test written
+// `!= 0` 25; the second lookup's pointer `byte *const` 25; the two sentinel stores in the other order 27; the swarm
+// field read as `((long *)actor)[7]` 25; the swarm test held in a named bool 25. The index is still pushed for 0x262ba0
+// (its file is another lane's this round). Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

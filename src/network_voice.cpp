@@ -3114,6 +3114,11 @@ finish:
 // pointer declared after the chosen identity's 4 (the pair, and the scan's first two setup moves turn); both bit
 // tests written `(mask & (1 << i)) != 0` 2; the flag a `long` set to 1 2; the chosen identity typed `const dword *` 2.
 // Body unchanged.
+// M3 lane 5 r339 (plain checks, the whole image; the twelve users of the two lookups, 0x53610, 0x53de0, 0x55060,
+// 0x560e0 and 0xc2d00 MATCH each run; control 2): the body's two loop counters named `player_index` 2; the zero
+// identity named `empty_identity` 2; the players and mask locals named `session_players` and `player_mask` 2; the
+// stored and chosen identity pointers named `stored_identity` and `current_identity` 2; the stored identity addressed
+// as `g_4c9878.unknown24 + i * 3` 2 (all the same pair). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

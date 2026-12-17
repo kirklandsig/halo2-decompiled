@@ -8099,6 +8099,18 @@ public:
 // (1767 B); U with the magazine pass as a plain unguarded `for` (reads indexed in the loop, the empty test after it)
 // 572 (1863 B), with the bound read at the loop 572, with the two pointers ahead of the loop 561 (1847 B), with the
 // holder 572; the unguarded loop without U 597 (1879 B). Body unchanged.
+// M3 lane GA r171 (10 untried compiled clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
+// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
+// and 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40, al=363, mk=78; body
+// unchanged): existing `function_1008f0` on the slot loop with `magazine_count` dropped and indexed
+// `unit->weapon_object_indices[i]` scores 491 (`1815 B, fr=0x40, al=362, mk=77`, -4 under keep bar; with the `slot`
+// pointer 550 at `1831 B`, + `function_1008f0` on the held loop too 610 at `1879 B`, + unguarded `for` first pass 619
+// at `1895 B`, + unguarded `while` first pass 525 at `1815 B`, + `memset`/`function_101240`/`function_101640` 522 at
+// `1809 B` leaving `0x101640` out of line); early `held_definition` before the weapon-empty definition compare with
+// `function_1008f0` 574 (`1850 B`), combined with slot `function_1008f0`, no `magazine_count` and shared dual clear
+// 591 (`1866 B`); entry `unit_at_masked_index` + no `magazine_count` with early `held_definition` 497 (`1803 B`) or
+// with `memset` + `function_101240` 505 (`1767 B`). Every trial keeps `fr=0x40` and expands `0x106030` at both loops.
+// Still BLOCKED-BY `0x106030` and held-pair escape / symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
