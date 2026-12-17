@@ -282,8 +282,10 @@ The types would need reconciling first:
 - A capstone scan of every inventory entry for absolute memory operands and
   immediates in `0x510c90`–`0x51e98f` found 389 references in 128 functions;
   210 of them, in 47 functions (41 `matched`), are inside
-  `0x510cb0`–`0x51e987`. The rest are the separate globals at `0x510c90`–
-  `0x510ca8` (used across the game, not by this object) and `0x51e98c`. The
+  `0x510cb0`–`0x51e987`. The rest are the globals at `0x510c90`–
+  `0x510ca8` (of these, `0x510ca0`–`0x510ca2`, `0x510ca4` and `0x510ca8` are
+  fields of `s_game_results`, ahead of the record; the others are separate) and
+  `0x51e98c`. The
   scan script and its output are in the workspace (`analysis/blockrefs.py`,
   `analysis/refs_510cb0.txt`), not in the repo. Pointer accesses, such as
   `0x1c59a0`'s, are not in the count.

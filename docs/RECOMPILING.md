@@ -455,7 +455,7 @@ not. A draft that compiles but does not match yet can go behind
 `#if GAME_BUILD`, with its stub in `src/stubs/` behind `#if !GAME_BUILD`. The
 game image then links the draft's code, and the match count is unchanged.
 One unmatched draft is in the image this way: `0xb7430`. `0x195a40` (#1871)
-now has a body in both builds, still unmatched. Five earlier ones have matched since: `0x289e0`, `0xb8540`,
+now has a body in both builds (#2194), still unmatched. Five earlier drafts have matched since they were added: `0x289e0`, `0xb8540`,
 `0x2902b0`, `0x2b5d0` (#2015) and `0x1fbac0` (#2022). So the counts above say which symbols the
 image has, not that all the code behind them matches retail.
 
