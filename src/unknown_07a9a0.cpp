@@ -2900,6 +2900,24 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // adjusted rating started from the rating local 839 (2808 B); the guest exit as `return false` 830 (same code); the
 // excess failure as `return false` 843 (2796 B); the validity chain through a file-local inline predicate 1026 (3000 B,
 // `ret 8`; the later sites expand, 0x193300 and 0x1932c0 stay calls). Body unchanged.
+// M3 lane GA r172 (15 compiled untried fast trials across 2 batches on the 830 base with all 18 matched peers 0x6d4c0,
+// 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0,
+// 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH unless noted, 0 caveats on 0x7e210; control 830 at 2812/2828
+// B, +0x2, fr=0xd0, ret 4; body unchanged): clean `ret 4` trials (all 18 peers MATCH): 3+1+1 split early returns,
+// `count <= available` in the add-mask loop header, and positive `rated_count > 0` with unsigned mask shifts all tie
+// 830 (`2812 B`, same code); `if`-form extrema + `function_1934b0(variant)` in `add_mask` 850 (`2800 B`); early `long
+// player_count = summary->player_count;` right after `!summary` 894 (`2756 B, fr=0xd4`), + `function_1934b0` &
+// pre-read `group_rating` 892 (`2748 B`); calling `function_192e60(variant_index)` at the player-loop top on 830 899
+// (`2744 B, fr=0xcc`, top `0x192e60` still expands while the loop call stays out of line). Hotter-loop / merged-opening
+// trials (all keep top `0x192e60` expanded and move `session` to `ret 8`, breaking `0x6d4c0` 242 and `0x73530` 8):
+// single-exit `if (result)` + direct loop `function_192e60` 998 (`2980 B, fr=0xd4`, expands both `0x192e60` & `0x631f0`);
+// 2+3 split single-exit + direct loop `0x192e60` + scoped `long histogram[16]` + `function_1934b0` + result-first
+// spread 1111 (`3044 B, fr=0xb4, calls=4`); `bool valid` 3-cheap merge on 830 1044 (`3036 B`) or with loop `0x192e60`
+// 992 (`2944 B`, expanding both `0x193300` & `0x1932c0`); one merged early `if (!result) return result;` + scoped
+// `long histogram[16]` + `function_1934b0` + result-first spread with direct loop `0x192e60` 891 (`2908 B, fr=0xb4,
+// +0x7`) or with `session_summary_get_player_value` 911 (`2892 B, fr=0xb4, +0x7`); `bool ok` 5-check merge + scoped
+// `long histogram[16]` with `session_summary_get_player_value` 974 (`2920 B, fr=0xb4`) or on 830 with loop `0x192e60`
+// 1026 (`3000 B`). Still BLOCKED on top `0x192e60` cross-TU expansion. Body unchanged at 830.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
