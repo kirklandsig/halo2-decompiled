@@ -1006,6 +1006,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // request and the kind both rank 20 (two references each in the entry block, five values referenced there); the
 // request ranks first on its tie (8 against 6), so only a third kind reference that survives to the allocator or one
 // fewer request reference can turn the pair. Body unchanged.
+// M3 lane 5 r340 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing kind read:
+// the selector as one early return, `if (kind != 1 || !available) return 1;` then the payload, 11; the kind arm returning
+// `available ? payload : 1` and a trailing `return 1;` 4 (same code); the early-return selector with the index read
+// ahead of the kind 12; the kind arm through a file-local inline returning the delivered block's setting or the default
+// 4 (same code); the selector seeded `long setting = 1;` with `kind == 1 && available` 15. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
