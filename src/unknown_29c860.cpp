@@ -662,6 +662,11 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // offset is coloured EBX at a low priority where retail leaves the tail piece in memory; a
 // forced-ranking search on the 88 form found no single decision below 88. The three flags declared
 // ahead of the lookups 124; the setter's test with a braced body 115 (same code). Body unchanged.
+// M3 lane 15 r241 (reduced-image screens with 0x29c860 and 0x29cb10 MATCH; control 115 at 2825 B, +0x25f): the path
+// correction as one ternary initialiser 136 (2814 B); the object's +0x88 vector dotted with local_11 as one expression
+// 119 (2825 B); the speed vector declared after the left vector 131 (first +0x218); the request's length read ahead of
+// its copy and normalisation 600 (2814 B); the turn angle call written into its store after the side test 124
+// (2825 B); local_12 through vector3f_scale re-measured 180 (2798 B). Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

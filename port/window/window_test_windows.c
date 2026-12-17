@@ -1658,17 +1658,187 @@ static void mode_no_display(void)
 	test_check("fallback", "without a display the frame is not shown, and the run goes on", first == 0 &&
 		second == 0 && status.state == PORT_WINDOW_FAILED && port_window_wanted() == 0);
 	test_check("fallback", "no keyboard gamepad is plugged in", test_pad.claims == 0 && status.port == -1);
+	test_sleep(60);
+	test_check("fallback", "with no window port_window_answer does nothing (0)", port_window_answer() == 0);
+}
+
+/* the window answered within a long frame (port_window_answer, README.md
+   "Answered within a long frame") on the system's own calls: with no
+   frame and no read, an answer 50 ms after the last events takes the
+   window's waiting messages (a key and a button) and the next read has
+   them; called again at once it takes nothing; on another thread
+   nothing; a frame of 2.5 s with the answer called every 20 ms keeps
+   taking them at most every 50 ms, and
+   the title's rate (HALO2_PORT_WINDOW_TITLE_RATE=1, test.py) is given
+   again within it at no frame a second, as the system reads the title */
+static int test_answered_elsewhere = -1;
+
+static void *answer_elsewhere(void *unused)
+{
+	(void)unused;
+	test_answered_elsewhere = port_window_answer();
+	return NULL;
+}
+
+static void mode_answer(void)
+{
+	struct port_window_status status;
+	unsigned long events, reads, answers, updates;
+	int first, quick = 0, i, zero, after_frame, after_read;
+	pthread_t thread;
+	struct timespec began, now;
+	char text[160], title[96];
+	size_t length;
+	present_test_frame();
+	test_window = system_find_window("port window", NULL);
+	if (!test_window || !test_pad.before_read)
+	{
+		test_check("answer", "the window is open", 0);
+		return;
+	}
+	if (system_get_focus() != test_window)
+	{
+		system_set_focus(test_window);
+		present_test_frame();
+	}
+	read_pad();
+	port_window_read_status(&status);
+	events = status.events;
+	reads = status.reads;
+	post_key(SCAN_W, 1, 0);
+	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+	test_sleep(60);
+	first = port_window_answer();
+	port_window_read_status(&status);
+	test_check("answer", "within a frame, with no read, 50 ms after the last events: the answer takes the waiting "
+		"messages (a key and a button)", first == 1 && status.events >= events + 2 && status.reads == reads &&
+		status.answers == 1);
+	read_pad();
+	test_check("answer", "the game's next read: W and the left button held", test_pad.left_y == 32767 &&
+		test_pad.analog[7] == 255);
+	for (i = 0; i < 100; i++)
+		quick += port_window_answer();
+	snprintf(text, sizeof(text), "of 100 calls back to back, %d took the events", quick);
+	test_line("NOTE", "answer", text);
+	test_check("answer", "called again at once (100 calls back to back): within 50 ms of the last events nothing "
+		"is taken (at most a few of them, a call held up by the host)", quick <= 5);
+	test_sleep(60);
+	if (pthread_create(&thread, NULL, answer_elsewhere, NULL) == 0)
+		pthread_join(thread, NULL);
+	test_check("answer", "on a thread other than the presenting one: nothing (0)", test_answered_elsewhere == 0);
+	/* the 50 ms run from the last taking of the messages, the frames' and
+	   the reads' own as well as the answers' */
+	test_sleep(60);
+	present_test_frame();
+	after_frame = port_window_answer();
+	test_sleep(60);
+	read_pad();
+	after_read = port_window_answer();
+	test_check("answer", "an answer at once after a frame, or after a read, takes nothing: they took the messages "
+		"themselves", after_frame == 0 && after_read == 0);
+	post_key(SCAN_W, 0, 0);
+	system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
+	port_window_read_status(&status);
+	updates = status.title_updates;
+	answers = status.answers;
+	clock_gettime(CLOCK_MONOTONIC, &began);
+	do
+	{
+		port_window_answer();
+		test_sleep(20);
+		clock_gettime(CLOCK_MONOTONIC, &now);
+	} while ((double)(now.tv_sec - began.tv_sec) + (double)(now.tv_nsec - began.tv_nsec) * 1e-9 < 2.5);
+	port_window_read_status(&status);
+	title[0] = 0;
+	system_get_text(test_window, title, (int)sizeof(title));
+	snprintf(text, sizeof(text), "a frame of 2.5 s: %lu answers, %lu us in them; the title \"%s\"",
+		status.answers - answers, status.answer_microseconds, title);
+	test_line("NOTE", "answer", text);
+	test_check("answer", "a frame of 2.5 s, the answer called every 20 ms: the answers keep taking the messages, "
+		"every 50 ms at most (at least 25 of them, at most 50)", status.answers - answers >= 25 &&
+		status.answers - answers <= 50);
+	length = strlen(title);
+	zero = length > 21 && strcmp(title + length - 21, ", 0.0 frames a second") == 0;
+	test_check("answer", "and the title's rate given again within it, at no frame a second (as the system reads "
+		"the title)", status.title_updates > updates && status.title_frames == 0 && zero);
+	read_pad();
+	test_check("answer", "the keys let go within it read as let go", nothing_held());
+}
+
+/* the close: the start-up's exit, on a thread of its own, runs the
+   exit-time functions while this program's main thread goes on (as the
+   game's would), so the window is done with first. Checked in an exit-time
+   function of the test's, registered before the close: the window hidden
+   (its style), the pointer no longer held in the window (where the hold
+   took effect on this desktop), the mouse let go, and the gamepad's state
+   at a read nothing held (a key and a button were down at the close) */
+static int (TEST_SYSTEM_CALL *system_clip_now)(struct test_rect *rect);
+static struct test_rect test_clip_held, test_clip_free;
+static int test_clip_took;
+
+static void close_exit_checks(void)
+{
+	struct port_window_status status;
+	struct test_rect clip;
+	int32_t style = system_get_long(test_window, -16);
+	char text[160];
+	port_window_read_status(&status);
+	test_check("close", "at the exit after the close: the window closed and hidden at the close (its style; the "
+		"status says so)", status.state == PORT_WINDOW_CLOSED && !(style & 0x10000000) && status.hidden_at_close == 1);
+	memset(&clip, 0, sizeof(clip));
+	if (system_clip_now)
+		system_clip_now(&clip);
+	/* the pointer's room after: not the window's any more, and larger
+	   (the whole display; its size is not compared, since another
+	   program of Wine's in the same prefix can change the display's
+	   size the desktop reads) */
+	test_check("close", "at the exit after the close: the mouse let go (the pointer no longer held in the window)",
+		status.focused == 0 && status.capture_wanted == 0 && status.captured == 0 &&
+		(!test_clip_took || (!same_rect(&clip, &test_clip_held) && clip.left <= test_clip_held.left &&
+			clip.top <= test_clip_held.top && clip.right >= test_clip_held.right &&
+			clip.bottom >= test_clip_held.bottom)));
+	if (!test_clip_took)
+		test_line("NOTE", "close", "the pointer's hold took no effect on this desktop; the capture's state is checked");
+	read_pad();
+	test_check("close", "at the exit after the close: the game's read gives nothing held (W and the left button "
+		"were down at the close)", nothing_held());
+	snprintf(text, sizeof(text), "the pointer held in %ld,%ld-%ld,%ld before the close, in %ld,%ld-%ld,%ld at the "
+		"exit; free %ld,%ld-%ld,%ld before the window opened", (long)test_clip_held.left, (long)test_clip_held.top,
+		(long)test_clip_held.right, (long)test_clip_held.bottom, (long)clip.left, (long)clip.top, (long)clip.right,
+		(long)clip.bottom, (long)test_clip_free.left, (long)test_clip_free.top, (long)test_clip_free.right,
+		(long)test_clip_free.bottom);
+	test_line("NOTE", "close", text);
 }
 
 static void mode_close(void)
 {
 	struct port_window_status status;
+	/* the pointer's room with no hold: before the window opens (a new
+	   shown window takes the focus, and with it the mouse) */
+	*(void **)&system_clip_now = dlsym(dlopen("user32.dll", RTLD_NOW), "GetClipCursor");
+	if (system_clip_now)
+		system_clip_now(&test_clip_free);
 	present_test_frame();
 	test_window = system_find_window("port window", NULL);
 	port_window_read_status(&status);
 	test_check("close", "the window is open", status.state == PORT_WINDOW_OPEN && test_window != NULL);
 	if (!test_window)
 		return;
+	if (system_get_focus() != test_window)
+	{
+		system_set_focus(test_window);
+		present_test_frame();
+	}
+	post_key(SCAN_W, 1, 0);
+	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+	read_pad();
+	port_window_read_status(&status);
+	test_check("close", "before the close: focused, the mouse captured, W and the left button held",
+		status.focused == 1 && status.captured == 1 && test_pad.left_y == 32767 && test_pad.analog[7] == 255 &&
+		(system_get_long(test_window, -16) & 0x10000000) != 0);
+	test_clip_took = system_clip_now && system_clip_now(&test_clip_held) &&
+		!same_rect(&test_clip_held, &test_clip_free);
+	atexit(close_exit_checks);
 	system_post(test_window, MESSAGE_CLOSE, 0, 0);
 	present_test_frame();
 	/* the run must be over before this ends */
@@ -2004,6 +2174,8 @@ int main(int argc, char **argv)
 		mode_display();
 	else if (strcmp(mode, "close") == 0)
 		mode_close();
+	else if (strcmp(mode, "answer") == 0)
+		mode_answer();
 	else if (strcmp(mode, "no-display") == 0)
 		mode_no_display();
 	else if (strcmp(mode, "script") == 0)

@@ -256,7 +256,9 @@ Ctrl+C while the run ends kills it. From the run's start until run.txt is
 written the interrupt is noted, never raised (InterruptNotes), so one that
 comes as the run ends by itself, or while its report is written, changes
 nothing in the report: the run's own end is reported, and link.py still
-exits with 130. The run's console drives are a fresh run/root/ under
+exits with 130. A run image started by anything else (a player's terminal)
+takes Ctrl+C, a termination request and a hang-up itself (round 331,
+port/link/time_limit.c): it ends through exit, then by the same signal. The run's console drives are a fresh run/root/ under
 the tag's folder (the platform runtime's HALO2_PORT_ROOT; --port-root names
 another), so the start-up's files stay out of the user's data folder;
 run.txt ends with what the run left in each drive, and then the drive
@@ -276,11 +278,20 @@ values or from expressions of their own, as whole numbers, floats or
 doubles (watch.tsv). A fault's
 report also follows the frame pointer chain from the faulting frame, so
 the callers above a function with a large frame are named (run.txt's
-frame rows). --stand-in NAME gives a game global that nothing in the
+frame rows). The fault handler runs on a thread's alternate signal stack
+where the thread has one (the port runtime gives its threads one), and a
+stack overflow's report reads the stack's words from the page past the
+missing one (round 333), so a stack overflow is reported whole. --stand-in NAME gives a game global that nothing in the
 source sets a value before the game's main runs (port/link/stand_ins.cpp,
 one block a name; the names it offers are read from that file), so a run
 passes the point where the game first uses it while the game source's
 question stays open; the game's objects are the same with or without it.
+A stand-in whose global the game source fills itself in the link (a
+start-up registration that takes its address) is left out, and said, so
+the game's own block is made (round 332: stop 8's stand-in was retired
+once the game's own record was on main). A name the file does not offer
+is left out, and said, where the game source fills its global in either
+build, and refused where it fills it in none.
 
 --windows links the same sources as a Windows program too, after the
 port's own link: the game's files and the keep units compiled for the
@@ -302,7 +313,8 @@ time, the script threads, the --watch values (by the image's map) and the
 picture, in windows/; no thread's place. The Windows program's streams
 are kept whole in its run folder (windows/run/stdout.txt, stderr.txt);
 windows/run.log keeps the last RUN_LOG_KEEP characters of each (round 328:
-no second copy beside it, which round 327 wrote).
+no second copy beside it, which round 327 wrote), and its first line and
+run.txt's log row name each stream it cut with its whole file (round 331).
 
 --reuse keeps an object (and with --windows a Windows object) whose
 command, the object's own path left out, is this run's and which is newer
@@ -586,6 +598,151 @@ def stand_in_defines(args, src):
     if src != STAND_INS_FILE:
         return []
     return ["-D" + STAND_IN_PREFIX + n for n in getattr(args, "stand_in", None) or ()]
+
+
+# The game source's own answer to a stand-in's question (round 331, lane
+# 8's request; port/window/demo.py's own_answers is the rule): a start-up
+# registration whose record holds the global's address, the kind
+# src/unknown_2d7540.cpp's GAME_BUILD block links into the physics
+# library's list of services (a create function, the next record, the
+# global the made object is kept in). The registration makes its object
+# only into an empty global, and a stand-in fills the global before the
+# game's main runs, so with both the game's start-up makes no object of its
+# own: the menus run on the stand-in's, until the game tears its services
+# down and makes them again (function_2d7dd0 sets each global back to
+# zero; round 333's runs: at the first level's load, 192 s in).
+# Found by the global's address taken in a game file (src/*.cpp,
+# include/*.h): not in a comment or a string, not a logical and, not a
+# field's address through it (&g->field), not a longer name; and only in
+# code this link compiles (not inside '#if 0', nor inside '#if GAME_BUILD'
+# in a link without it, nor inside '#if !GAME_BUILD' in one with it), in a
+# source file of this link or in any header. Round 331 kept such a
+# stand-in and said so; since round 332, with the solver workspace's
+# record on main (batch 672) and stop 8's stand-in retired from
+# port/link/stand_ins.cpp, link.py leaves it out of the link and says so,
+# before it builds, in the run's notes and in run.txt (stand_in_choice).
+# A name the file does not offer (a retired stand-in) is not refused where
+# the game source fills its global itself in either build (other lanes'
+# scripts pass --stand-in g_484b38 by default, and link on): it is left
+# out, in a link where the game does not fill it too (a GCC link has no
+# GAME_BUILD), with words that say so; one the game fills in no build is
+# refused before anything is built, as before.
+OWN_ANSWER_SOURCES = (("src", "*.cpp"), ("include", "*.h"))
+SOURCE_TOKENS_RE = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
+
+
+def code_only(text):
+    """text with its comments and its string and character literals
+    blanked (each newline kept, so line numbers stay)."""
+    return SOURCE_TOKENS_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
+def stand_in_own_answers(names, game_build, files=None, root=None):
+    """{name: "file:line" of the first place a game file takes the global's
+    address} for the names (of --stand-in) the game source fills itself in
+    this link (OWN_ANSWER_SOURCES): game_build, whether the link defines
+    GAME_BUILD; files, the link's source files (relative to the root; a
+    src/ file outside them is not linked), None for every one."""
+    root = root or ROOT
+    names = list(names)
+    if not names:
+        return {}
+    pattern = re.compile(r"(?<![&\w])&\s*(?:::\s*)?(%s)\b(?!\s*(?:->|\.|\[|\())" % "|".join(map(re.escape, names)))
+    linked = None if files is None else set(os.path.normpath(f) for f in files)
+    found = {}
+    for folder, pat in OWN_ANSWER_SOURCES:
+        for path in sorted((root / folder).glob(pat)):
+            rel = "%s/%s" % (folder, path.name)
+            if folder == "src" and linked is not None and rel not in linked:
+                continue
+            try:
+                data = path.read_bytes()
+            except OSError:
+                continue
+            if not any(n.encode() in data for n in names):
+                continue
+            raw = data.decode("latin-1")
+            text = code_only(raw)
+            index = None
+            for m in pattern.finditer(text):
+                if m.group(1) in found:
+                    continue
+                line = text.count("\n", 0, m.start()) + 1
+                if index is None:
+                    index = SourceIndex()
+                    index.conditions(rel, raw)
+                branch = index.branch_at(rel, line)
+                if branch == "never" or (branch == 1 and not game_build) or (branch == 0 and game_build):
+                    continue
+                found[m.group(1)] = "%s:%d" % (rel, line)
+    return found
+
+
+def game_build_defined(cmd):
+    """Whether a compile command defines GAME_BUILD (to anything but 0)."""
+    on = False
+    for c in cmd:
+        m = re.fullmatch(r"-([DU])\s*GAME_BUILD(?:=(.*))?", c)
+        if m:
+            on = m.group(1) == "D" and (m.group(2) or "1").strip() != "0"
+    return on
+
+
+def build_words(game_build):
+    return "GAME_BUILD=1" if game_build else "without GAME_BUILD"
+
+
+def stand_in_own_lines(own, game_build, offered=(), elsewhere=None):
+    """The words for each stand-in asked that the link leaves out
+    (stand_in_choice): own, {name: place} of those whose global the game
+    source fills itself in this link; elsewhere, {name: place} of those
+    port/link/stand_ins.cpp (offered: its names) has no stand-in for whose
+    global the game source fills only in the other build or in a file this
+    link does not build."""
+    lines = []
+    for n in sorted(set(own) | set(elsewhere or ())):
+        if n in own:
+            lines.append("--stand-in %s: left out: the game source fills %s itself in this link (%s), through a "
+                         "start-up registration that takes its address (%s); a stand-in would fill it before the "
+                         "game's main runs, so the game's start-up would make no block of its own (it would make its own "
+                         "only when it makes its services again, at the first level's load)%s" % (
+                             n, n, build_words(game_build), own[n],
+                             "" if n in offered else " (%s has no stand-in for it: retired)" % STAND_INS_FILE))
+        else:
+            lines.append("--stand-in %s: left out: %s has no stand-in for it (retired), and the game source fills "
+                         "%s itself only in another build or another file (%s), not in this link (%s), so nothing "
+                         "fills it in this run" % (n, STAND_INS_FILE, n, elsewhere[n], build_words(game_build)))
+    return lines
+
+
+def stand_in_choice(asked, offered, own, elsewhere=None):
+    """--stand-in's names sorted for this link: (kept, left out, refused),
+    each in the order asked, each name once. A name whose global the game
+    source fills itself in this link (own: stand_in_own_answers') is left
+    out; one port/link/stand_ins.cpp offers (offered) is kept; one it does
+    not offer whose global the game source fills only in the other build or
+    in a file this link does not build (elsewhere) is left out too (the
+    stand-in is retired; other lanes' scripts still pass its name); any
+    other is refused."""
+    kept, left, refused = [], [], []
+    for n in asked:
+        if n in kept or n in left or n in refused:
+            continue
+        (left if n in own else kept if n in offered else left if n in (elsewhere or ()) else refused).append(n)
+    return kept, left, refused
+
+
+def stand_in_elsewhere(names, game_build, root=None):
+    """{name: "file:line (build)"} for the names whose global the game
+    source fills itself in some file of either build (any source file):
+    the place stand_in_own_lines gives a retired stand-in the link leaves
+    out though the game does not fill its global in this link."""
+    found = {}
+    for gb in (game_build, not game_build):
+        rest = [n for n in names if n not in found]
+        for n, where in stand_in_own_answers(rest, gb, root=root).items():
+            found[n] = "%s, %s" % (where, build_words(gb))
+    return found
 
 
 # The game objects whose tables of virtual functions the game source builds
@@ -2805,6 +2962,15 @@ TIME_SIGNAL = 15                   # sent at the run's time limit: the handler r
 TIME_STATUS = 5
 TIME_GRACE = 10
 TIME_LINE_RE = re.compile(r"^port link: time limit: the run ends through exit, status (\d+)$", re.M)
+# A signal from outside (round 331): the interrupt (Ctrl+C), a termination
+# request or the terminal's hang-up, where its action is still the default
+# when main starts, goes to time_limit.c's handler, whose thread says so
+# (SIGNAL_END_LINE_RE) and ends the run through exit; start.cpp's end of a
+# run then ends the process by the same signal. link.py's own runs ignore
+# the interrupt (below) and the stand-ins take the termination request (the
+# time limit's), so in them only a hang-up takes that way.
+SIGNAL_END_LINE_RE = re.compile(r"^port link: signal (\d+) \(([^)]*)\): the run ends through exit, then by the "
+                                r"same signal$", re.M)
 # Ctrl+C: the run is started with the terminal's interrupt ignored, so only
 # link.py takes it; it then ends the run as the time limit does (the same
 # signal, the same report) and exits with this status at its end, the
@@ -2883,7 +3049,19 @@ def has_memory_operand(insn):
     return any(o.strip() and not o.strip().startswith(("%", "$")) for o in split_top(parts[1]))
 
 
-def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None, operand=None, said=None):
+def stack_overflow_at(sig, addr, err, trap, esp):
+    """Whether a fault report is a stack overflow's by the handler's own
+    rule (STANDINS_HEAD, round 333): a page fault (signal 11 or 7, trap 14)
+    at a page that is not there (error bit 0 clear) whose address lies in
+    the stack pointer's page or above it, within FRAME_SPAN bytes. Such a
+    report's stack words begin at the page past the fault's."""
+    if sig not in (7, 11) or trap != PAGE_FAULT_TRAP or err is None or err & 1 or addr is None or esp is None:
+        return False
+    page, sp = addr & ~0xfff, esp & ~0xfff
+    return sp <= page and page - sp <= FRAME_SPAN
+
+
+def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None, operand=None, said=None, overflow=None):
     """How the run's report names the address a fault touched. An address
     in the host's lowest 64 KB, which is never mapped, is a null pointer
     (plus the offset of the field read) unless a missing global is left
@@ -2897,7 +3075,8 @@ def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None, operand
     the registers the handler reports), for such a fault. A run that stops
     itself (abort, signal 6) touched no address: said is what it said
     before (the port runtime's refusal with its addresses named, or its
-    last line)."""
+    last line). overflow: the stack pointer, for a stack overflow's fault
+    (stack_overflow_at)."""
     if sig == ABORT_SIGNAL:
         return "the run stopped itself (abort, signal 6)%s" % (": " + said if said else "")
     if trap == PROTECTION_TRAP and sig in (7, 11):
@@ -2920,6 +3099,11 @@ def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None, operand
                    "function that returns no value"
         return "an instruction the processor does not run%s" % (" (`%s`)" % insn if insn else "")
     access = fault_access(sig, err, trap)
+    if overflow is not None:
+        return "a stack overflow: %s address 0x%x, a missing page at or above the stack pointer 0x%x (the " \
+               "thread's stack is used up); the stack's words begin at the page past it, 0x%x" % (
+                   {"read": "a read of", "write": "a write to", "call": "a call or jump to"}.get(
+                       access, "an access to"), addr, overflow, (addr & ~0xfff) + 0x1000)
     if addr >= LOW_ADDRESSES:
         return "%s address 0x%x" % ({"read": "a read of", "write": "a write to",
                                      "call": "a call or jump to"}.get(access, ""), addr) \
@@ -2974,7 +3158,8 @@ def fault_description(names, errs, f, at_zero=0):
                                           names.where(int(r.group(3), 16) - 1))
         elif before:
             said = "its last words before the signal: %r" % before[-1][:200]
-    return sig, ip, fault_note(sig, ip, addr, ferr, ftrap, at_zero, insn, operand, said)
+    overflow = regs.get("esp") if stack_overflow_at(sig, addr, ferr, ftrap, regs.get("esp")) else None
+    return sig, ip, fault_note(sig, ip, addr, ferr, ftrap, at_zero, insn, operand, said, overflow)
 
 
 FRAME_RE = re.compile(r"port link: frame 0x([0-9a-f]{8})")
@@ -3116,10 +3301,36 @@ port_link_fault_report:
 	movl	$port_link_regs, %ecx
 	movl	$port_link_regs_end - port_link_regs, %edx
 	int	$0x80
-# then the interrupted stack's top words, for the code addresses among them
+# then the interrupted stack's top words, for the code addresses among them.
+# A stack overflow (round 333, lane 12's round 290 request): a page fault at
+# a page that is not there (trap 14, error bit 0 clear) whose address lies
+# in the stack pointer's page or above it, within @SPAN@ bytes: that page
+# and the ones below it are missing, so reading from the stack pointer would
+# fault again inside this handler (and end the run by the kernel, with no
+# more lines); the words begin at the page past the fault's instead
 	movl	12(%esp), %eax
 	movl	48(%eax), %esi
-	movl	$@WORDS@, %ebp
+	cmpl	$11, 4(%esp)
+	je	5f
+	cmpl	$7, 4(%esp)
+	jne	4f
+5:	cmpl	$14, 68(%eax)
+	jne	4f
+	testl	$1, 72(%eax)
+	jnz	4f
+	movl	8(%esp), %edx
+	movl	12(%edx), %edx
+	andl	$-4096, %edx
+	movl	%esi, %ecx
+	andl	$-4096, %ecx
+	cmpl	%ecx, %edx
+	jb	4f
+	movl	%edx, %eax
+	subl	%ecx, %eax
+	cmpl	$@SPAN@, %eax
+	ja	4f
+	leal	4096(%edx), %esi
+4:	movl	$@WORDS@, %ebp
 2:	movl	(%esi), %eax
 	movl	$port_link_word_digits + 7, %edi
 	call	port_link_hex8
@@ -3198,8 +3409,13 @@ port_link_install:
 	.p2align 2
 	.long	port_link_install
 	.data
+# the faults' action: the handler with its information (4), on the thread's
+# alternate signal stack where it has one (0x08000000; round 333, lane 12's
+# round 290 request: the port runtime gives each of its threads one, and a
+# stack overflow leaves no room for the handler on the stack that overflowed;
+# a thread with none runs the handler on its own stack, as before)
 port_link_action:
-	.long	port_link_fault, 4, 0, 0, 0
+	.long	port_link_fault, 0x08000004, 0, 0, 0
 # the time limit's: the same handler, information, and the interrupted system
 # call restarted when the handler returns (0x10000000)
 port_link_time_action:
@@ -5279,6 +5495,28 @@ def drive_summary(proot):
     return ", ".join(parts)
 
 
+# The Windows run's streams as its run folder keeps them whole (windows/run/),
+# each with its words in windows_log_cut's note
+WINDOWS_RUN_STREAMS = (("the program's standard output", "run/stdout.txt"),
+                       ("the program's standard error", "run/stderr.txt"),
+                       ("Wine's own standard error", "run/wine-stderr.txt"))
+
+
+def windows_log_cut(outs, errs, wine_errs=None):
+    """windows/run.log's words for the streams longer than it keeps (round
+    331, lane 12's request: a long standard error lost its first lines
+    there, the start-up's line for the main thread at its time limit among
+    them): each stream cut, its length, and the file in the run folder
+    that keeps it whole; "" when every stream fits. windows/run.log's
+    first line and run.txt's "log" row say it; the log's headings stay as
+    they are (a harness reads the whole streams by them, round 328)."""
+    cut = ["%s (%d characters, %d lines; the whole of it in windows/%s)" % (label, len(text), text.count("\n"), name)
+           for (label, name), text in zip(WINDOWS_RUN_STREAMS, (outs, errs, wine_errs))
+           if text is not None and len(text) > RUN_LOG_KEEP]
+    return ("run.log keeps the last %d characters of each stream, so only the end of %s" % (
+        RUN_LOG_KEEP, " and of ".join(cut))) if cut else ""
+
+
 def windows_run_log(head_line, outs, errs, wine_errs=None):
     """windows/run.log's text: the run's line, then the last RUN_LOG_KEEP
     characters of the program's standard output and standard error (and of
@@ -6531,6 +6769,22 @@ WINDOWS_MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\npo
                                 r"0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)")
 WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a-f]+) \(image base "
                               r"0x([0-9a-f]+)\)(?:; (reading|writing) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
+# the exceptions the start-up's crash filter treats on their own
+# (port/runtime/windows/start.c: an access violation's address read or
+# written; a stack overflow, whose report lane 12's round 287 writes from a
+# thread of its own, with status 3, where Wine used to end the program with
+# status 1 and no line), in words for the crash's row (round 332)
+WINDOWS_EXCEPTION_WORDS = (("c0000005", "an access violation"), ("c00000fd", "a stack overflow"))
+
+
+def windows_exception_words(code):
+    """The words for a crash line's exception code (its hex digits, as
+    WINDOWS_CRASH_RE gives them); "" for a code the start-up does not treat
+    on its own."""
+    try:
+        return dict(WINDOWS_EXCEPTION_WORDS).get("%08x" % int(code, 16), "")
+    except ValueError:
+        return ""
 # the Windows start-up's lines at its time limit (port/runtime/windows/
 # start.c): the main thread's place with the callers it found on its stack;
 # and, from lane 12's round 284 on, every thread's place: a line before
@@ -7921,7 +8175,11 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     if stopped_at is not None:
         head_line += " (Ctrl+C after %.0f s)" % stopped_at
     # run.log keeps each stream's last RUN_LOG_KEEP characters; the run
-    # folder keeps each whole (windows/run/stdout.txt, stderr.txt)
+    # folder keeps each whole (windows/run/stdout.txt, stderr.txt), and the
+    # log's first line names each stream it cut (windows_log_cut)
+    log_cut = windows_log_cut(outs, errs, wine_errs)
+    if log_cut:
+        head_line += "; " + log_cut
     (win / "run.log").write_text(windows_run_log(head_line, outs, errs, wine_errs), encoding="latin-1")
     rows, _ = windows_map(image.with_suffix(".map"))
     keys = [a for a, n in rows]
@@ -7951,8 +8209,9 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         inside = ([at] if at_inside else []) + callers
         mdem.update(demangle_all(sorted(set(rows[bisect.bisect_right(keys, a) - 1][1] for a in inside
                                             if bisect.bisect_right(keys, a) > 0))))
-        stop = "crashed (exception 0x%s) %s%s" % (
-            c.group(1), "in " + windows_where(rows, keys, mdem, at) if at_inside
+        words = windows_exception_words(c.group(1))
+        stop = "crashed (exception 0x%s%s) %s%s" % (
+            c.group(1), ", " + words if words else "", "in " + windows_where(rows, keys, mdem, at) if at_inside
             else "at 0x%s, outside the image" % c.group(2),
             ", %s 0x%s" % (c.group(4), c.group(5)) if c.group(4) else "")
         rlines.append(("crash", c.group(1), stop, "", ""))
@@ -7991,6 +8250,10 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     if pads:
         rlines.append(("pad", "runtime", "%d lines; last: %s" % (len(pads), pads[-1]), "", ""))
     note = ""
+    if log_cut:
+        # the streams windows/run.log keeps only the end of
+        rlines.append(("log", "cut", log_cut, "run.log", ""))
+        note += "; " + log_cut
     # the threads' places the start-up wrote at its time limit
     trows, tnote = windows_thread_places(errs, rows, keys, mdem, pe_reader(image))
     rlines.extend(trows)
@@ -9180,7 +9443,13 @@ def main():
                     help="a stand-in for a game global nothing in the source sets, from "
                          "port/link/stand_ins.cpp (repeatable; the names it offers: %s); it gives the "
                          "global a value before the game's main runs and says so on the standard "
-                         "output (run.txt lists it); the game's objects are the same with or without it"
+                         "output (run.txt lists it); the game's objects are the same with or without it. "
+                         "Where the game source fills the global itself in this link (a start-up "
+                         "registration that takes its address) the stand-in is left out, so the game's own "
+                         "block is made, and link.py says so before it builds and in the run's notes; a "
+                         "name the file does not offer is left out the same way where the game fills its "
+                         "global in either build (stop 8's g_484b38, retired in round 332), and refused "
+                         "where it fills it in none"
                          % (", ".join(stand_ins_offered()) or "none"))
     ap.add_argument("--count-calls", action="store_true",
                     help="put a counting entry in front of every C runtime call of the game's objects "
@@ -9202,11 +9471,17 @@ def main():
     # that does not compile fails its step unless --allow-left-out
     args.left_out = left_out = []
     offered = stand_ins_offered()
+    args.stand_in = [n for i, n in enumerate(args.stand_in) if n not in args.stand_in[:i]]
+    # a name the file does not offer is refused here, before anything is
+    # built, unless the game source fills its global itself in some build:
+    # that one is decided once the link's build is known (stand_in_choice)
     unknown = [n for n in args.stand_in if n not in offered]
+    if unknown:
+        answered = stand_in_elsewhere(unknown, True)
+        unknown = [n for n in unknown if n not in answered]
     if unknown:
         sys.exit("--stand-in: %s not offered by %s (it offers: %s)" % (
             ", ".join(unknown), STAND_INS_FILE, ", ".join(offered) or "none"))
-    args.stand_in = [n for i, n in enumerate(args.stand_in) if n not in args.stand_in[:i]]
     args.scratch_sources, wrong = scratch_sources(args.source)
     if wrong:
         sys.exit(wrong)
@@ -9261,6 +9536,21 @@ def main():
     if args.game_build and args.no_game_build:
         sys.exit("--game-build and --no-game-build exclude each other")
     syntax_cmd, flag_source = game_command(args, probe)
+    # a stand-in whose global the game source fills itself in this link:
+    # left out (round 332), and said before anything is built; so is a
+    # retired one (not offered) whose global the game fills only in the
+    # other build or in a file this link does not build
+    game_build = game_build_defined(syntax_cmd)
+    own = stand_in_own_answers(args.stand_in, game_build, expand_files(args.files)) if args.stand_in else {}
+    rest = [n for n in args.stand_in if n not in own and n not in offered]
+    elsewhere = stand_in_elsewhere(rest, game_build) if rest else {}
+    args.stand_in, args.stand_in_left, refused = stand_in_choice(args.stand_in, offered, own, elsewhere)
+    if refused:
+        sys.exit("--stand-in: %s not offered by %s (it offers: %s)" % (
+            ", ".join(refused), STAND_INS_FILE, ", ".join(offered) or "none"))
+    args.stand_in_own = stand_in_own_lines(own, game_build, offered, elsewhere)
+    for line in args.stand_in_own:
+        say(line)
     compile_cmd = [c for c in syntax_cmd if c != "-fsyntax-only"]
     added = object_flags(args, compile_cmd)
     if added:
@@ -9617,6 +9907,8 @@ def main():
     # symbols
     strong = collections.defaultdict(list)     # name -> [(object, size)]
     weak = collections.defaultdict(list)
+    # the names an object defines as code, not weak (nm's T): a function
+    strong_code = set()
     refs = collections.defaultdict(set)        # name -> objects
     weak_refs = set()
     defined_in = collections.defaultdict(set)  # name -> objects (any definition)
@@ -9625,6 +9917,8 @@ def main():
             if t in STRONG_TYPES:
                 strong[name].append((obj, size))
                 defined_in[name].add(obj)
+                if t == "T":
+                    strong_code.add(name)
             elif t in WEAK_TYPES:
                 weak[name].append((obj, size))
                 defined_in[name].add(obj)
@@ -10290,6 +10584,10 @@ def main():
                         len(chain), " <- ".join(short_place(w) for w in chain[:16]))
             elif status is not None and status < 0:
                 end_note = "the run ended by signal %d (run.log)" % -status
+                # through exit first (port/link/time_limit.c's handler)
+                if any(int(g[0]) == -status for g in SIGNAL_END_LINE_RE.findall(errs)):
+                    end_note += "; first through exit (port/link/time_limit.c), so the exit-time functions " \
+                                "registered after main started ran"
                 rs = list(RUNTIME_STOP_RE.finditer(errs))
                 if rs:
                     r = rs[-1]
@@ -10366,6 +10664,11 @@ def main():
                     "; ".join(stands) if stands else "none said it set its global")
                 for x in stands:
                     run_lines.append(("stand-in", "", x, STAND_INS_FILE, ""))
+            # one asked for and left out: the game source fills its global
+            # itself (stand_in_choice)
+            for x in getattr(args, "stand_in_own", ()):
+                run_note += "; " + x
+                run_lines.append(("stand-in", "left out", x, STAND_INS_FILE, ""))
             if sampler is not None:
                 def game_code(fn):
                     return fn[2].startswith("src/") or "/keep/" in fn[2]
@@ -10582,9 +10885,14 @@ def main():
     # keep the strong one wherever it comes in the link (port/library's
     # network page allocator table, 14 slots, over the one-slot table the
     # game's own file emits as weak); the last column says what the image
-    # kept, so a link that took the weak one would show
+    # kept, so a link that took the weak one would show. Not a function: a
+    # name whose strong definition is code (a C function's name has no
+    # parameter list to tell it by) is a weak fallback the strong function
+    # replaces, as the port's own files mean it to (round 333: port/graphics'
+    # port_raster_finish, read as data before)
     for name, ds in weak.items():
-        if name in strong and len(strong[name]) == 1 and not dem.get(name, name).endswith(")"):
+        if name in strong and len(strong[name]) == 1 and name not in strong_code and \
+                not dem.get(name, name).endswith(")"):
             ssize = strong[name][0][1]
             if any(s != ssize for _, s in ds):
                 dups.append((name, "weak data a strong definition overrides", strong[name] + ds, False))
@@ -10802,6 +11110,12 @@ def main():
         lines.append(runtime_note)
     if getattr(args, "stand_in", None):
         lines.append("stand-ins asked (%s): %s" % (STAND_INS_FILE, ", ".join(args.stand_in)))
+    if getattr(args, "stand_in_left", None):
+        # each one's reason is the line said before the build: the game
+        # source fills the global itself in this link, or (a retired
+        # stand-in) only in another build or file
+        lines.append("stand-ins asked but left out (each one's reason, in this link or another, is in the "
+                     "words before the build and run.txt's stand-in rows): %s" % ", ".join(args.stand_in_left))
     lines.append("link: %s" % link_note)
     if host_note:
         nres = sum(1 for r in host_check if r[3] == "resolved by the host link")

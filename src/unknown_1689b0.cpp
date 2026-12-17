@@ -3375,6 +3375,20 @@ real magnitude3d(vector3f const *v);
 // `amount` + unparenthesized `j,i,k` `edge` squared length 574 (`2876 B`); adding 3-statement `k,j,i` `side` dot +
 // retail-operand `i,j,k` `perpendicular` cross (with `cross3f` or retail-operand `side` cross) 466 each (`2875 B,
 // 629/629 insns, mk=32`). Body unchanged at 343.
+// M3 lane GB r174 (13 untried compiled fast trials across 2 batches with all 8 matched peers 0x120790, 0x2469b0,
+// 0x1689b0, 0x1696d0, 0x1697c0, 0x16a440, 0x17a380 and 0xc2d00 MATCH every run except the double-scale exit trial,
+// 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964, al=147; body unchanged): non-compound `face_sum`/`edge_sum`
+// and count additions 328 (`2884/2882 B, 632/629 insns, al=153`, NOT kept: commutes `face_sum` into `addss` onto
+// `middle` where retail loads `face_sum` first, positional resync only); `<`-ordered min macro on `count`,
+// `face_radius` and `edge_radius` 336 (`2888/2882 B, al=154`, NOT kept: under bar and against retail's `jg`/`jbe`
+// compares); `>`-ordered min macro on both radii ties 343 (same code); two-sided `distance > -0.01f && distance <
+// 0.01f` 427 (`2906 B`); 3-component `for` loops on `face_sum` and `edge_sum` tallies 491 (`2880/2882 B`); existing
+// `vector3f_assign` on `difference`, `direction` and `half` 526 (`2915 B, al=144`); `dot3f_kij(&difference,
+// &difference)` and nested `along > 0.0f` `<` clamp 610 each (`2909`/`2910 B`); `(real)sqrt(dot3f_kij(&half, &half))`
+// 611 (`2909 B`); existing `real_point3d_set` on all three ray-miss fallbacks 631 (`2908 B, fr=0xb958`); existing
+// `scaled_difference3f` for `half` 636 (`2915 B, fr=0xb958`); existing `scale_vector_by_double` on both average exits
+// 642 (`2872 B, fr=0xb968`, breaks `0x17a380` and `0xc2d00`); `vector3d_from_points3d` + `dot3f_kij` on `along` 665
+// (`2938 B, fr=0xb95c`). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
