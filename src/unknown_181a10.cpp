@@ -2030,6 +2030,16 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // 267 (`1244 B`); direct `normal.i/j/k` stores 270 (`1243 B`); `distance >= results[key].fraction` 305 (`1243 B`); both
 // direct publish stores 315 (`1243 B`); paired `n[2..0]` `origin` and `n[1],n[0],n[2]` `hit` helpers with aggregate
 // publish 328 (`1256 B, fr=0x40`). Body unchanged at 238.
+// M3 lane 15 r241 (reduced-image screens with 0x182020, 0x1821d0, 0x182800, 0x1829b0, 0x182b90 and 0x183670 MATCH;
+// control 238 at 1247/1243 B, +0x2). Frame reading: retail's 0x44 holds hit at +0x1c, origin.x alone at +0x28 with
+// +0x2c..+0x33 never touched, origin.y and origin.z in four-byte cells (+0x4, shared with `first` and the material, and
+// +0x8, shared with friction), `second` at +0x14 (shared with restitution) and distance at +0x18. Forms: origin and hit
+// declared const 238 (same code); `index` and `other_index` as two declarations 238 (same code); `valid` declared at the
+// top 263 (1246 B); the material declared at the top 230 (1247 B, first +0x1a: the frame becomes 0x44, but the material
+// takes a cell of its own at +0x4 and `first` moves to +0x8; a declaration move, match-only, a lead); on that, hit
+// declared ahead of origin 229 (origin stays below hit), origin's x through `n[0]` with y and z as members read from a
+// const pointer 312, origin renamed to sort ahead of hit 230 (same code: slot order here does not follow names);
+// friction and restitution declared ahead of the entity lookup 238 (same code). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

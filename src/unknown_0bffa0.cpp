@@ -1744,6 +1744,15 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // existing point2f_set 290; the entry's first 0x90 bytes (orthogonal flag through flag8c) nested as their own camera
 // record, read as `entry->camera.` and passed to 0x163db0 as `&entry->camera`, 290; the cone scale, half extents and
 // edges declared first and assigned afterwards 290 (the same code each). Body unchanged.
+// M3 lane 15 r240 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B, +0x33). Retail's cone arm keeps the 1.0 constant in XMM6 (ours XMM4), forms the plane point y, z, x with
+// the x product's scale first, and stores the bounds after the corner points as x0, y0, x1, y1. The round 84 lead
+// measured again (entry declared ahead of the bounds, the cone arm clearing its entry by pointer, the bounds stored
+// after the points in that order) 288 (-2); that with the four corners written all x then all y 287; with the bounds
+// read back from the stored corners 288; with both 287 (-3, under the bar); round 84's form with the four projections
+// and the bounds call through a named point pointer 553 (2798 B); main with that pointer alone 555 (2798 B). The rest
+// is commutative operand and sum order in the projection rows (the sphere and cone rows differ in sum order through one
+// helper). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
