@@ -1567,6 +1567,10 @@ extern "C" void _ReadWriteBarrier(void);
 // barrier, 48 (209 B); the flags byte and the point read from the slot's own data member at their raw offsets 6 (same
 // code); the flags arm's 0x44d store first 15; a local tail view of the data block plus the 0x50c getter call, with
 // the barrier 44 (207 B, first +0x5), without it 62 (216 B). Body unchanged.
+// M3 lane 15 r242 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6), each with the
+// barrier: the state cast between the actor lookup and the barrier 6; the actor declared first and assigned after the
+// state cast 6; the point copied through the slot cast in place with the flags test through the state 6; the flags test
+// written `!= 0` 6; the busy field read into a named `long const` and tested 6 (the five the same code). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3383,6 +3387,11 @@ void function_1f86a0(long actor_index);
 // rotating temporary); the 0x26c compare through a fresh actor lookup 177 (874 B, first +0xc: the pool is re-read
 // after the calls), the seat's unit through a fresh actor lookup 176 (874 B); the state and selection declared ahead
 // of the actor and unit 18 (first +0xc). Body unchanged.
+// M3 lane 15 r242 (reduced-image screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3): the
+// default arm's object store through the selection view 141 (first +0x51); the two arms swapped with both tests negated
+// (default arm first) 34 (+0x16e); the fallback's result assigned straight to `joint_index` with no element-index local
+// 162 (+0x51); the default arm as a plain `else` holding its own test 3 (same code); the waiting arm's seat read through
+// a named unit pointer in its own braces 3 (same code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
