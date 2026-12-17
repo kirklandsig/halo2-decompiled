@@ -1328,7 +1328,10 @@ in the table.
 | `__asm { }` and `__asm op` statements (149 source files and 10 headers) | cannot parse them | parses them (`-fasm-blocks`) | parses them |
 | fastcall as the default calling convention (`/Gr`, every file) | no option | `-fdefault-calling-conv=fastcall` | the same, and the convention is part of each C++ name, so a mismatch fails to link |
 | a `goto` past an initialised variable (about 20 files fail on it first) | error, even with `-fpermissive` (it covers only a variable with a destructor); `msvc.h` makes every `goto label;` a computed `goto *&&label;`, which GCC does not check and compiles as the plain jump | accepted (`-fms-compatibility`) | accepted |
-| a pointer to a member function of a single-inheritance class (`c_screen_delegate::method` and `list_item_method` in `include/screen_widgets.h`, `session_choice_method` in `include/session_lobby_screen.h`; the screen classes hold them, so the lobby, dialog and message-send screens' size and offset checks) | 8 bytes, 2 files fail, 4 with the platform layer in place (`session_lobby_screen.cpp` and `unknown_250155.cpp` at `include/session_lobby_screen.h:98`, `window_manager_events.cpp:43`, `xbox_live_message_send_screen.cpp` at `include/xbox_live_message_send_screen.h:105`: `c_screen_with_menu` is 1,560 bytes, not 1,556); no option or attribute changes GCC's representation, and the members' types are the game's own declarations | 8 bytes, the same files fail | 4 bytes, as on the console (Microsoft's layout; the game marks `c_class_1473c9` `__single_inheritance`) |
+| a pointer to a member function of a single-inheritance class (five classes hold one: `c_screen_delegate` and `c_list_item_handler` in `include/screen_widgets.h`, `c_session_choice_handler` in `include/session_lobby_screen.h`, and the button handlers of `start_prompt_screen.cpp` and `unknown_2c8f36.cpp`; every screen has the first, every list the second) | 8 bytes, so each of those classes is 28 bytes, not 24, and every screen and list grows; 4 files fail (with `--strip-asm`): `session_lobby_screen.cpp` and `unknown_250155.cpp` at `include/session_lobby_screen.h:98` (the lobby screen is 0x1480 bytes, not 0x1474: its screen delegate and its two choice handlers), `window_manager_events.cpp:46` (the dialog screen's `dialog_id` at 0x614, not 0x610: the screen delegate), `xbox_live_message_send_screen.cpp` at `include/xbox_live_message_send_screen.h:105` (its list at 0x618, not 0x614: the screen delegate; its next check, `opener`, also needs the list's item handler). No option or attribute changes the representation. A held change to the game source (round 291, below) gives the first three classes a one-word form; with it the four compile | 8 bytes, the same 4 files fail; clang refuses Microsoft's C++ ABI on a Linux target (`-fc++-abi=microsoft`); the held change: all four compile | 4 bytes, as on the console (Microsoft's layout; the game marks `c_class_1473c9` `__single_inheritance`); the held change leaves every object byte for byte the same |
+| `dword` bitfields followed by a 1- or 2-byte field (`dword flag0 : 1; ... byte x;`; 6 structures, and one union's alignment) | the field shares the bitfields' word: `s_controller_settings`' `invert`, `look_mode` and `sensitivity` at 1 to 3, not 4 to 6, `unknown_190001.cpp`'s player profile `name` at 6, not 8, a seat view's `camera` at 93, not 96, a player slot's `unknown004` at 1, not 4; no size check catches it | the same; `-mms-bitfields` gives Microsoft's rule (all seven the same) | Microsoft's rule: the field starts after the bitfields' whole `dword` |
+| a base class's last bytes of padding (`c_session_state`: 14 bytes of fields in 16) | the Itanium C++ ABI puts a derived class's first small field there: the session states' `flag10` and the fields after it at 0xe, not 0x10, so `s_session_states` (the global at 0x527330) is 4 bytes shorter from its in-game state on; the game's own views of the states (`include/unknown_058ee0.h`) keep the console's offsets, so a state's methods and those views would disagree. No option changes it; a second held change (round 291) names the two bytes for compilers without `_MSC_VER` | the same | Microsoft's rule: a derived class starts after its base's whole size |
+| a class with 16-byte members whose first field follows its table pointer (`c_havok_body_motion_state`, `motion_2db880`) | the first field (a placeholder array) at 4, not 16; every named field at the same offset, the size the same | the same | the table pointer takes 16 bytes |
 | `wchar_t` as `unsigned short` | distinct type; 1 file fails, the rest pass by `-fpermissive` (a `wchar_t` macro for `unsigned short` costs 2 files: `L""` text stays GCC's own type) | the same type with `-fno-wchar` | the same |
 | `__assume(0)` in a switch's default that the game does reach (171 in 94 files) | undefined behaviour with the compiler's own; `msvc.h` gives it one meaning (next section) | the same | the same |
 | a `bool` parameter that carries a 4-byte value: read back as `*(long *)&p`, or handed on to another call (the slot handlers' choosers, 13 functions in 12 files, the type `t_slot_choose`, and the command script's chooser in `actor_behavior_x87.cpp`; "Parameters that carry more than their type") | the address is a copy of the one byte; the other three are whatever lies beside it, and a call hands on the byte alone | the same | the same (stop 15: a write through the result) |
@@ -1337,6 +1340,47 @@ in the table.
 | a `__stdcall` destructor declared in its class and defined outside (1 file, `unknown_215541.cpp`) | accepted | accepted | error in C++98, accepted from C++11 (Microsoft's ABI makes it `__thiscall`, in every file alike) |
 | a case value that does not fit the switch's type (`case 0x8007000e:` on an `HRESULT`, 1 file) | accepted in C++98 (an error from C++11) | accepted with `-Wno-c++11-narrowing` (the port's flags) | the same |
 | placement array new, `new (address) T[count]` (1 file) | needs the standard placement form, which `compat/new` declares | accepted (Microsoft mode falls back to the single-object form; `compat/new` now gives the array form) | the same |
+
+### The host's layout, class by class (2026-12-17, round 291)
+
+The four files that fail on the host's layout are the only place a size
+check catches it, so round 291 compared every class: clang's record
+layouts of every game file on `i686-linux-gnu` and on
+`i686-pc-windows-msvc-elf` (the probe's flags, every complete class and
+structure each file has), each class's size, alignment and the offsets of
+its own fields, file by file. 8,714 classes and structures in 1,828 files;
+in five files clang's dump of every class stops at one of the game's
+templates (`include/unknown_044e90.h`), so theirs (496) come from the dump
+at code generation.
+
+| The host's layout | Classes whose size or alignment differs | Fields at another offset |
+| --- | --- | --- |
+| the game source as it is | 157 | 309 |
+| with `-mms-bitfields` | 156 | 297 |
+| with the first held change (three member-function holders) | 7 | 39 |
+| with both held changes | 1 (the union's alignment) | 14 (the bitfields' and the two placeholders) |
+| with both and `-mms-bitfields` | 0 | 2 (the two placeholders, last row of the table above) |
+
+The held changes are for the game source's owner; the port does not make
+them. The first is the smallest that makes the four files compile: a
+template for compilers without `_MSC_VER` that keeps a member-function
+pointer in one word (the function; the adjustment of `this` is 0 for every
+method the game keeps, and a nonzero one stops the program), with an
+`operator->*` for GCC, which does not convert the holder by itself there,
+and the three holders' fields declared through it. The second covers the
+other two holders and names `c_session_state`'s last two bytes. With
+`_MSC_VER` defined (the console's compiler and clang on Microsoft's
+targets) the files read the same apart from one `typedef` for the screen
+delegate's method, every class keeps its layout and every msvc-elf object
+is byte for byte the same at -O1 and -O0. The holder was tested apart (its
+block of the header, the delegates' three forms, a virtual method, a method
+cast from a derived class, a copy, an assignment, and a method that needs
+an adjustment) under GCC and clang at -O0 and -O2.
+
+The port keeps Microsoft's layout (clang `msvc` and `msvc-elf`), which needs
+none of this. A build on the host's layout would need both held changes and
+`-mms-bitfields`; GCC `--strip-asm` then compiles 1,823 files and clang
+linux 1,828.
 
 ## `__assume(0)`: places the game says it never reaches
 
