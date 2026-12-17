@@ -395,11 +395,20 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
    graphics_vulkan.c) */
 void port_raster_finish(void);
 void port_raster_wait(void);
+/* round 363 (lane 12's request of its round 290): the device's own host
+   threads, the vertical blank's (graphics_device.c) and the frame file's
+   writer (graphics_target.c), each call port_host_fault_stack
+   (port/runtime/host_faults.h) first, so a stack overflow on them is
+   reported; what it gave each (1 an alternate signal stack, 0 none, -1
+   the thread not run yet), for the tests */
+int port_vblank_fault_stack(void);
+int port_frame_writer_fault_stack(void);
 /* round 357 (lane 2's request 7 of its round 242): the memory's epoch, a
    count port_memory_changes moves on at every point where the game's
    memory under a texture may change: where the game may write it (a
    lock or an unlock, a resource's or the device's busy test, a block on
-   a resource, a callback run, a present) and where the device writes it
+   a resource, a callback run; a present only with
+   HALO2_PORT_VULKAN_PRESENT_EPOCH=1, round 363) and where the device writes it
    (a software draw or clear, the swizzled copy given back, the
    backend's images and carried bytes brought to the memory). A game
    that writes memory a pending draw reads only after one of those

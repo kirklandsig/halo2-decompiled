@@ -1555,6 +1555,80 @@ int main()
 			busy_after[3] - busy_before[3], busy_after[4] - busy_before[4], (unsigned long)wrong);
 	}
 
+	/* ---- round 363: a lock is the wait before the game's own writes.
+	   Since round 363 a present leaves the memory's epoch where it is, so
+	   the lock is all that stands between a texture's draw and its next
+	   one when the game writes it (round 363's reading: every write of the
+	   game's own into a texture's memory follows a lock in the same
+	   function). A 64 x 32 linear texture C, drawn once; then locked as
+	   function_1d5e0 locks the font cache's glyphs (no unlock after) and
+	   a row and a texel written, with no other wait or clear before the
+	   next draw, and drawn again beside; then locked as function_1d0e0
+	   does (lock, write, unlock), another row written, and drawn a third
+	   time. Each draw reads the bytes the memory holds then; with the
+	   backend on, C's image is filled at each of its three draws ---- */
+	{
+		D3DTexture *c = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		D3DLOCKED_RECT locked;
+		unsigned long before[PORT_VULKAN_PIXEL_COUNTS], after[PORT_VULKAN_PIXEL_COUNTS];
+		bool read = false;
+		DWORD wrong = 0;
+		port_vulkan_pixel_counts(before);
+		if (c)
+		{
+			D3DTexture_LockRect(c, 0, &locked, NULL, 0);
+			for (long y = 0; y < 32; y++)
+				for (long x = 0; x < 64; x++)
+					((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] =
+						0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x60;
+			D3DTexture_UnlockRect(c, 0);
+			D3DDevice_SetRenderTarget(g_back, g_depth);
+			clear(0xff000000);
+			set_text_registers(1.0f, 1.0f);
+			text_states();
+			D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+			sampler_states(0, 1);
+			plain_program(1, 8);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)c);
+			glyph(100, 300, 64, 32, 0, 0, 0xffffffff);
+			/* function_1d5e0's lock: the bits, then the rows, no unlock */
+			D3DTexture_LockRect(c, 0, &locked, NULL, D3DLOCK_NOOVERWRITE);
+			for (long x = 0; x < 64; x++)
+				((DWORD *)((BYTE *)locked.pBits + 9 * locked.Pitch))[x] = 0xff40e020u + (DWORD)x;
+			((DWORD *)((BYTE *)locked.pBits + 30 * locked.Pitch))[2] = 0xffff00ffu;
+			glyph(200, 300, 64, 32, 0, 0, 0xffffffff);
+			/* function_1d0e0's: lock, write, unlock */
+			D3DTexture_LockRect(c, 0, &locked, NULL, 0);
+			for (long x = 0; x < 64; x++)
+				((DWORD *)((BYTE *)locked.pBits + 20 * locked.Pitch))[x] = 0xffc02080u + (DWORD)x;
+			D3DTexture_UnlockRect(c, 0);
+			glyph(300, 300, 64, 32, 0, 0, 0xffffffff);
+			D3DDevice_SetTexture(0, NULL);
+			port_backend_read_back_buffer(g_read, g_width * g_height * 4);
+			for (long y = 0; y < 32; y++)
+				for (long x = 0; x < 64; x++)
+				{
+					DWORD first = 0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x60;
+					DWORD second = y == 9 ? 0xff40e020u + (DWORD)x : (y == 30 && x == 2) ? 0xffff00ffu : first;
+					DWORD third = y == 20 ? 0xffc02080u + (DWORD)x : second;
+					wrong += read_pixel(100 + x, 300 + y) != first;
+					wrong += read_pixel(200 + x, 300 + y) != second;
+					wrong += read_pixel(300 + x, 300 + y) != third;
+				}
+			read = wrong == 0;
+			D3DResource_Release(c);
+		}
+		port_vulkan_pixel_counts(after);
+		TEST_CHECK("pixel", drawing ? "a texture locked and written between two draws, with no other wait: each draw "
+			"reads the bytes the memory holds (the image filled at each of the three)" : "a texture locked and written "
+			"between two draws, with no other wait: each draw reads the bytes the memory holds",
+			read && (drawing ? after[7] == before[7] + 3 : after[7] == before[7]));
+		printf("note a texture locked and written between two draws: images filled %lu; %lu pixels wrong\n",
+			after[7] - before[7], (unsigned long)wrong);
+	}
+
 	/* ---- frame 6: the depth test, as the game's 3D draws set it
 	   (function_043a40, function_02b400: D3DRS_ZENABLE 2, w in the 24-bit
 	   units function_13450's clip planes give, the far plane 16777215).

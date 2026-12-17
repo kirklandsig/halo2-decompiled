@@ -3470,9 +3470,13 @@ static void port_vk_pixel_part_free(int part)
 		vkResetDescriptorPool(port_vk_device, port_vk_descriptor_pools[part], 0);
 }
 
-/* a buffer in host memory the host device reads, mapped */
-static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, VkBuffer *buffer, VkDeviceMemory *memory,
-	unsigned char **bytes)
+/* a buffer in host memory the host device reads, mapped: host-visible and
+   coherent memory; round 363 (lane 8's request of its round 341): with
+   first not 0, memory of those kinds is tried first (the window's copy
+   buffers ask for cached memory too, port_vk_window_record), and the
+   host-visible and coherent kind is taken when there is none */
+static int port_vk_host_buffer_of(VkDeviceSize size, VkFlags usage, VkFlags first, VkBuffer *buffer,
+	VkDeviceMemory *memory, unsigned char **bytes)
 {
 	VkBufferCreateInfo info;
 	VkMemoryRequirements requirements;
@@ -3485,13 +3489,23 @@ static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, VkBuffer *buffe
 	if (vkCreateBuffer(port_vk_device, &info, NULL, buffer) != VK_SUCCESS)
 		return 0;
 	vkGetBufferMemoryRequirements(port_vk_device, *buffer, &requirements);
-	if (!port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-			memory) ||
-		vkBindBufferMemory(port_vk_device, *buffer, *memory, 0) != VK_SUCCESS ||
+	if ((!first || !port_vk_allocate(&requirements, first, memory)) &&
+		!port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+			memory))
+		return 0;
+	if (vkBindBufferMemory(port_vk_device, *buffer, *memory, 0) != VK_SUCCESS ||
 		vkMapMemory(port_vk_device, *memory, 0, size, 0, &mapped) != VK_SUCCESS || !mapped)
 		return 0;
 	*bytes = mapped;
 	return 1;
+}
+
+/* a buffer in host-visible and coherent memory (port_vk_host_buffer_of with
+   nothing tried first): the carry state, the uniforms and the staging ring */
+static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, VkBuffer *buffer, VkDeviceMemory *memory,
+	unsigned char **bytes)
+{
+	return port_vk_host_buffer_of(size, usage, 0, buffer, memory, bytes);
 }
 
 /* what the pixel stage's draws need besides the shapes: the pipelines'
@@ -6428,7 +6442,14 @@ static int port_vk_window_record(struct port_vulkan_image *image, struct port_ta
 			vkFreeMemory(port_vk_device, copy->memory, NULL);
 			memset(copy, 0, sizeof(*copy));
 		}
-		if (!port_vk_host_buffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &copy->buffer, &copy->memory, &copy->bytes))
+		/* round 363 (lane 8's request of its round 341): the processor reads
+		   each of these once a frame, and host-visible memory without the
+		   cached kind is usually slow to read on a real graphics card, so
+		   host-visible, coherent and cached memory is asked for first */
+		if (!port_vk_host_buffer_of(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+				VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT |
+				VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+				&copy->buffer, &copy->memory, &copy->bytes))
 		{
 			port_graphics_note("graphics: no buffer for the window's frames: the window's frame is read back with a "
 				"wait");
