@@ -105,15 +105,15 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-16, after batch 665 and
-#2151, every object compiles and the game links with the stub files; 8
-functions with source are not reachable yet, and 10 of 2734 named globals are
+The whole-game build is tracked too. On 2026-12-17, after batch 673, #2173
+and #2174, every object compiles and the game links with the stub files; 8
+functions with source are not reachable yet, and 15 of 2742 named globals are
 not at retail's starting value yet. Seven of them are the physics library's
-license data, left out on purpose. Three are angle limits: retail's image
-leaves them at zero and its startup code sets them, while the source gives
-them the same values when the game is built. The physics library's allocator
-object, which differed on 2026-12-15, now counts as matching apart from a
-pointer that is not verified yet. The table is under
+license data, left out on purpose. The other eight are start-up values:
+retail's image leaves them at zero and its startup code sets them, while the
+game build's image already holds the same values. Three are angle limits, and
+five more of this kind came with batch 670 (#2167), which gives nine globals
+the values retail's startup code stores in them. The table is under
 [Recompiling](#recompiling).
 
 ## Recompiling
@@ -161,19 +161,23 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-14, after batches 637 and 638 (#2105, #2106, r1501) | all 1890 | yes | 17 | 8 | 10 of 2739 |
 | 2026-12-15, after batch 645 (#2117, r1509) | all 1890 | yes | 17 | 8 | 11 of 2740 |
 | 2026-12-16, after batch 665 (#2150, r1538) and #2151 | all 1890 | yes | 17 | 8 | 10 of 2734 |
+| 2026-12-17, after batch 673 (#2175), #2173 and #2174 (r1548) | all 1890 | yes | 17 | 8 | 15 of 2742 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
 from the SDK and the native port replaces. A global counts as not at retail's
 value when its starting bytes differ from retail's or it is zero where
-retail's is not; 89 more match except for a pointer that is not verified
-yet, and a check by content finds every one of their pointers right since
-#1985. Since 2026-12-07 the comparison stops at the end of each
+retail's is not; 90 more match except for a pointer that is not verified
+yet, and a check by content finds every one of their own pointers right
+since #1985. Since 2026-12-07 the comparison stops at the end of each
 global's declared type and leaves out 13 references to other objects' fields;
-the earlier rows did neither. `tools/game_build.py` prints 15 for the
-2026-12-16 row: five more globals are each followed by an object the link map
-does not name, so the check reads past their end into it. Their own bytes
-match retail's (see
+the earlier rows did neither. `tools/game_build.py` prints 20 for the
+2026-12-17 row and 15 for the 2026-12-16 row: five more globals are each
+followed by an object the link map does not name, so the check reads past
+their end into it. Their own bytes match retail's. For the same reason it
+counts one pointer wrong on 2026-12-17, in the 8 bytes after the physics
+solver's registration record that batch 672 (#2171) links; the record's own
+pointers are right (see
 [The globals](docs/RECOMPILING.md#the-globals)). [docs/RECOMPILING.md](docs/RECOMPILING.md) has
 the details, [what is needed now](docs/RECOMPILING.md#what-is-needed-now) and
 the plan for a native port.
