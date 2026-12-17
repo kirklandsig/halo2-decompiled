@@ -1915,6 +1915,14 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // read from the definition at each of its three uses 832; the velocity divided by the lifetime in place of the
 // reciprocal product 822 (other code in the velocity rows). Still BLOCKED-BY 0x38390 (the link's inline limit). Body
 // unchanged at 822.
+// M3 lane 15 r240 (fast screen with 0x38390 MATCH each run; control 822 at 3483/3483 B, +0x17; 0x38390 expands in
+// every form): the nearby list and the volume array typed as s_sphere_plane_volume const pointers 822 (same code); the
+// live test as `!(particle->age < 0.0f)` 827; the clamp scale as the inverse square root times the maximum read again
+// at the product 827; the volume gather through a named element pointer (four uses) with each jitter row's draw named
+// as a real offset 819 (-3, under the bar); that with `wrapped` declared at the top of the live arm 819. Two
+// diagnostics, removed at once: a second call of 0x38390 from a new unreferenced function 822, and the same function
+// referenced through a function-pointer global 822; 0x38390 still expands here in both, so its single caller is not
+// what makes the link expand it. Still BLOCKED-BY 0x38390 (the link's inline limit). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

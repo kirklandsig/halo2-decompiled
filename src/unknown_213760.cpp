@@ -2736,6 +2736,11 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // `if (valid_types[type]) valid = ...` 68 (932 B); the two file-time pointer locals dropped (both passed in the call) 7
 // (same code); the type-check guard as `index != 0 && index != 1 && valid` 79 (932 B); the cache-file pointer declared
 // after the path buffer 7 (same code); `valid` declared at the loop body's top 7 (same code). Body unchanged.
+// M3 lane 5 r339 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B): `valid = true` moved into an else arm of the slot-range test (no store ahead of it) 7; the type-loop guard
+// as `!(index == 0 || index == 1)` 7; the cleanup as `if (valid) continue;` ahead of the memset and switch 7; the
+// close's handle store through `file` 7; the checksum through a file-local bool inline returning the compare (its
+// result coalesces into `valid`, the load stays EDX) 7 (the five the same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
