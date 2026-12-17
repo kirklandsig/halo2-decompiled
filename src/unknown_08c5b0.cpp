@@ -999,6 +999,18 @@ static inline long bungienet_user_voice_setting(short kind)
 // the kind arm 4; the selector taking `kind == 1` as a bool 4; the handler's locals declared first, then assigned in
 // order 4; the selection written in place as the nested if/else 4 (the 4s the same code). Re-measured: the
 // availability read into a bool first with `setting = 1` seeded 43. Body unchanged.
+// M3 lane 16 r284 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read:
+// the notify given the request's index field in place of the local 27 (99 B, first +0x0); the selector's kind arm
+// taking the payload first and resetting it to 1 when the block is unavailable 7; the index read first and the kind
+// read straight into the selector's argument (no kind local) 5 (the round 106 form's code). Allocator reading: the
+// request and the kind both rank 20 (two references each in the entry block, five values referenced there); the
+// request ranks first on its tie (8 against 6), so only a third kind reference that survives to the allocator or one
+// fewer request reference can turn the pair. Body unchanged.
+// M3 lane 5 r340 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing kind read:
+// the selector as one early return, `if (kind != 1 || !available) return 1;` then the payload, 11; the kind arm returning
+// `available ? payload : 1` and a trailing `return 1;` 4 (same code); the early-return selector with the index read
+// ahead of the kind 12; the kind arm through a file-local inline returning the delivered block's setting or the default
+// 4 (same code); the selector seeded `long setting = 1;` with `kind == 1 && available` 15. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

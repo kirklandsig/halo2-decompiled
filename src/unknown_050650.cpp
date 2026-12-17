@@ -2377,6 +2377,18 @@ struct s_actor_looking_structure_view
 // cosine)` 4 (0x146320 6); axis before v in the signature and all callers 15 (fixes +0x209 but flips the dot's
 // v.j*a.j load); cosine before sine breaks 0x296e60 (291). Peers need: dot first, rows in i, j, k order, crosses
 // after the projection in ijk, jik or jki, sine before cosine. Body unchanged.
+// M3 lane 16 r284 (fast screen with 0x146320, 0x296e60 and 0x2980d0, MATCH each run; control 4, the two products of
+// the inlined rotation at +0x1ee and +0x209). The rotation through the existing header twins: the cross-i-first one 129
+// (927 B, first +0x55), the one with the vector's k named 244 (894 B, first +0x2); the candidate copied from the facing
+// member by member, i, j, k, 92 (931 B, first +0x55); diagnostic, not kept: an identical copy of the shared rotation
+// as a file-local inline in this file 4 (the same code, so a header home for the helper would not move the ranks); the
+// angle product written constant first 4 (same code). Body unchanged.
+// M3 lane 5 r340 (fast screen with 0x296e60, 0x146320 and 0x2980d0, all MATCH unless noted; control 4). Forms: the up
+// axis in a `vector3f const *` local declared at the function's top 179 (first +0x2), declared ahead of forward 165
+// (first +0x2); re-measured on this base, forward declared bare and then assigned 4 (same code). In the shared
+// rotation helper: the vector's three members read into named reals at its top 467 (671 B; 0x146320 149, 0x296e60
+// 299), those and the axis's three 464 (674 B; 0x146320 149, 0x296e60 349); the helper `__forceinline` 4 (same code).
+// Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

@@ -3119,6 +3119,18 @@ finish:
 // identity named `empty_identity` 2; the players and mask locals named `session_players` and `player_mask` 2; the
 // stored and chosen identity pointers named `stored_identity` and `current_identity` 2; the stored identity addressed
 // as `g_4c9878.unknown24 + i * 3` 2 (all the same pair). Body unchanged.
+// M3 lane 16 r284 (plain checks, the whole image; 0x53610, 0xc2d00, 0x53de0, 0x55060 and 0x560e0 MATCH each run;
+// control 2, the same pair after the formatting call each time): the change message formatted inside the scan, just
+// ahead of the flag and the break, 2; one function-scope counter for both loops 2; a single exit with the flag started
+// true, cleared for the scan, and the publish and reset under `if (changed)` 2; the mask held as a `long` like the
+// stored field (no cast at the compare) 2; both lookups `__forceinline` (the eleven other users MATCH) 2. Body
+// unchanged.
+// M3 lane 5 r340 (plain checks, the whole image; 0x53610, 0x53de0, 0x55060, 0x560e0 and 0xc2d00 MATCH each run;
+// control 2; the reduced image matches main's body, so it only showed which forms change code): the stored identity
+// named once in the copy loop for both copies 2; the zero identity typed `long` like the stored table 2; the scan's
+// identity choice passed straight to the compare (no identity local) 2 (the three the same pair); the scan's stored
+// identity addressed at the compare (no pointer local) 4 (first +0x9d); the bit named in each loop (`dword bit = 1 <<
+// i;`) 2. Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

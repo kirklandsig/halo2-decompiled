@@ -34,6 +34,14 @@
    Only in an ELF object: the port's Windows start-up has its own time
    limit.
 
+   A signal from outside (round 331): Ctrl+C, a termination request or the
+   terminal's hang-up, each taken by time_limit.c's handler where its
+   action is still the default when main starts, ends the run through
+   exit the same way; port_link_end then ends the process by that same
+   signal (time_limit.c's port_link_signal_end, also weak), so whoever
+   started the run sees the signal's end as before, after the port's
+   exit-time functions have run.
+
    The gamepad's motors need no call here. The runtime stops them itself
    from an exit-time function of its own, which the game's first input
    start-up call registers: later than port_link_end, so it has run by
@@ -65,14 +73,20 @@ extern "C" int __cdecl on_exit(void (__cdecl *function)(int status, void *data),
 extern "C" void __cdecl _exit(int status);
 
 #ifdef __ELF__
-/* port/link/time_limit.c's thread that ends a timed run through exit */
+/* port/link/time_limit.c's thread that ends a timed run through exit, and
+   its end by the signal from outside that asked the run's end */
 extern "C" void __cdecl port_link_time_ready(void) __asm__("port_link_time_ready") __attribute__((weak));
+extern "C" void __cdecl port_link_signal_end(void) __asm__("port_link_signal_end") __attribute__((weak));
 #endif
 
 static void __cdecl port_link_end(int status, void *data)
 {
 	(void)data;
 	fflush(0);
+#ifdef __ELF__
+	if (port_link_signal_end)
+		port_link_signal_end();
+#endif
 	_exit(status);
 }
 
