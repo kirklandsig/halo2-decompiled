@@ -920,6 +920,11 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // fixed or keyframed test through the accessor at both reads with no body pointer 684 (same code); the force block's
 // recency bonus named once for its two adds 862 (3659 B); the contact's damage bit as `(flags44 >> 3) & 1` 684 (same
 // code); the other object's damageable test with its view and definition inline 684 (same code). Body unchanged.
+// m3 lane 1 r259 (fast screens with 0x1da6d0, MATCH each run; control 684). Leads, NOT kept (declarations moved
+// later, match-only): both counts declared after the array 651; the damageable flag after the speed 682; both 638; that
+// with the mass total zeroed ahead of the speed 621 (3675 B, first +0x2: the frame is still 0xc58 for 0xc5c, the
+// component's home 0xc for 0x14); on 621 the other body's immovable test as `if (fixed || keyframed) other_immovable =
+// true;` 910. Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
