@@ -1257,6 +1257,13 @@ struct s_flagged_keys
 // `s_record_pool_iterator`, a scoped iterator wrapper with an inline destructor, and Loop-2 pointer arithmetic
 // `(s_level_datum *)data->data + slot` all tie 51 (`400 B, +0x11d`); walking via `data_next_absolute_index_inlined`
 // plus `data_datum_index` scores 122 (`449 B, +0x114`). Body unchanged at 65.
+// M3 lane 1 r260 (fast screen with 0x19c6d0 and 0x19c190; control 65 at 400/393 B, +0x91). Re-measured, the one-use
+// `long key = entry->key;` ahead of the count store 51 (+0x11d, match-only). On that form the hoisted bound is an
+// allocator candidate at priority 20, and a forced-ranking search over 140 ranking and reload decisions and 237 pick
+// and cut decisions finds nothing under 45 and no match, so the bound's hoist into EDI is the optimizer's
+// loop-invariant load, not a register choice. The walk in its own `{}` block 65 (51 on the key form); the walk under a
+// folded `if (iterator.index == NONE)` 51 on the key form (diagnostic); the iterator declared first 65 (51 on the key
+// form). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
