@@ -38,11 +38,13 @@ manager past its pre-game state).
 A d-pad move is a tap (the runtime's `TIME tap BUTTON`: down for exactly
 one of the game's reads, so it moves the focus once at any frame rate); a
 step of a second gamepad has the pad word (`TIME pad 2 ACTION ...`). When
-port/play/run.py's script reader knows neither form (it knows taps since
-lane 3's round 395, the pad word not yet), the runner hands it a copy of
+port/play/run.py's script reader does not know a form (it knows taps since
+lane 3's round 395, the pad word since its round 397, not on main at
+round 250), the runner hands it a copy of
 the script with each such line turned into a comment and the runtime's
 followed file (HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1), and appends those
-lines, with their own times, once the game runs. A held d-pad
+lines, with their own times, once the game runs; a reader that knows
+both gets the script as it is. A held d-pad
 press (a script from elsewhere) still has the gate: once the game has
 read it twice the runner stops the game process (SIGSTOP) until the
 script has let the button go, then lets it go on (SIGCONT).
@@ -933,11 +935,25 @@ def split_pad(what):
     return 0, what or ""
 
 
+def report_pad(p):
+    """A run report's gamepad step: its gamepad's index (0 to 3) and its
+    text without the pad. port/play's reader on main leaves the runtime's
+    'pad N: ' prefix in the text (the runner's appended lines); lane 3's
+    round 397 reads the pad word itself and gives the step a 'pad' of its
+    own (1 to 4) with the prefix taken off the text (round 250: its run of
+    lobby-hand-over gave every pad 2 step to the first pad's reads)."""
+    pad, bare = split_pad(p.get("what", ""))
+    n = p.get("pad")
+    if not pad and isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= PADS:
+        pad = n - 1
+    return pad, bare
+
+
 def press_button(p):
     """A press's button (its step's text without the pad prefix)."""
     if p.get("button"):
         return p["button"]
-    return (split_pad(p.get("what", ""))[1].split() or [""])[0]
+    return (report_pad(p)[1].split() or [""])[0]
 
 
 def pad_presses(report, line_map=None):
@@ -945,20 +961,22 @@ def pad_presses(report, line_map=None):
     down, a tap), each with its script line, its gamepad (0 to 3) and its
     button: an appended line's number in the followed copy is LINE_MAP's
     ({copy line: script line}); a tap's step reads 'BUTTON tap', a step of
-    another pad 'pad N: BUTTON ...'."""
+    another pad 'pad N: BUTTON ...' (or its own 'pad', report_pad), which
+    the table's step names either way."""
     line_map = dict((int(k), v) for k, v in (line_map or {}).items())
     out = []
     for p in report.get("summary", {}).get("gamepad", []):
-        what = p.get("what", "")
         if "line" not in p:
             continue
-        pad, bare = split_pad(what)
+        pad, bare = report_pad(p)
         prefix = "pad %d: " % (pad + 1) if pad else ""
         m = TAP_WHAT_RE.match(bare)
         if m:
             p = dict(p, what="%s%s tap" % (prefix, m.group(1)))
         elif not bare.endswith(" down"):
             continue
+        else:
+            p = dict(p, what=prefix + bare)
         p = dict(p, pad=pad, button=(bare.split() or [""])[0])
         if p["line"] in line_map:
             p = dict(p, line=line_map[p["line"]])
@@ -979,7 +997,7 @@ def tap_releases(report, line_map=None):
     line_map = dict((int(k), v) for k, v in (line_map or {}).items())
     out = {}
     for p in report.get("summary", {}).get("gamepad", []):
-        m = TAP_UP_RE.match(split_pad(p.get("what", ""))[1])
+        m = TAP_UP_RE.match(report_pad(p)[1])
         if m and "line" in p and p.get("run second") is not None:
             out.setdefault((line_map.get(p["line"], p["line"]), m.group(1)), []).append(p["run second"])
     return out

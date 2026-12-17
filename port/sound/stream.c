@@ -343,7 +343,7 @@ void WINAPI IDirectSoundStream_GetVoiceProperties(LPDIRECTSOUNDSTREAM s, DSVOICE
 ENTRY(IDirectSoundStream_SetVolume, 8);
 void WINAPI IDirectSoundStream_SetVolume(LPDIRECTSOUNDSTREAM s, LONG value)
 {
-    STORE(s->voice.volume, value);
+    sound_set_volume(&s->voice, value);
 }
 
 /* function_21fa80 clamps pitch. function_21f650 uses 4096 units per octave. */

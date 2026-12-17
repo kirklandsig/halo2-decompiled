@@ -108,6 +108,7 @@ static pthread_t thread;
 static int thread_started;
 static unsigned outputs; /* outputs started; the thread serves each in turn */
 static int16_t *ring;
+static unsigned width = 2; /* samples a frame: the output's channels, set at its start */
 static unsigned capacity, first, count;
 static unsigned lead;      /* frames the host plays behind the mixer */
 static uint64_t newest_us; /* when the newest queued frame came */
@@ -206,11 +207,11 @@ static void follow_window(struct follow *f)
    frames changed. */
 static void gather(int16_t *chunk, unsigned in, unsigned out)
 {
-    int16_t from[2 * (sound_host_period + follow_most_per_write)];
+    int16_t from[sound_output_most * (sound_host_period + follow_most_per_write)];
     int16_t *to = in == out ? chunk : from;
     unsigned part = capacity - first < in ? capacity - first : in;
-    memcpy(to, ring + 2 * first, part * 2 * sizeof(*ring));
-    memcpy(to + 2 * part, ring, (in - part) * 2 * sizeof(*ring));
+    memcpy(to, ring + width * first, part * width * sizeof(*ring));
+    memcpy(to + width * part, ring, (in - part) * width * sizeof(*ring));
     first = (first + in) % capacity;
     count -= in;
     if (in == out)
@@ -223,7 +224,7 @@ static void gather(int16_t *chunk, unsigned in, unsigned out)
         if (here && in > out)
             continue;
         for (int times = here ? 2 : 1; times; --times, ++made)
-            memcpy(chunk + 2 * made, from + 2 * i, 2 * sizeof(*chunk));
+            memcpy(chunk + width * made, from + width * i, width * sizeof(*chunk));
     }
     if (in > out)
         add(&left_out, changes);
@@ -244,7 +245,7 @@ void sound_host_underrun(void)
    After the close it plays what is left at once, then says it is done. */
 static void serve(void)
 {
-    int16_t chunk[2 * sound_host_period];
+    int16_t chunk[sound_output_most * sound_host_period];
     unsigned long streamed = 0; /* frames since the host's reserve last ran out */
     unsigned long dry_us = frames_us(host->reserve) + idle_margin_us;
     unsigned long lead_us = frames_us(lead);
@@ -354,7 +355,7 @@ static void *feed(void *unused)
 }
 
 /* The mixer's write: a copy into the queue under a short lock. */
-static int queue_write(const int16_t *stereo, unsigned frames)
+static int queue_write(const int16_t *samples, unsigned frames)
 {
     pthread_mutex_lock(&lock);
     int ok = !failed;
@@ -364,7 +365,7 @@ static int queue_write(const int16_t *stereo, unsigned frames)
             if (frames >= lead) {
                 drop_oldest(count);
                 add(&dropped, frames - lead);
-                stereo += 2 * (frames - lead);
+                samples += width * (frames - lead);
                 frames = lead;
             } else {
                 drop_oldest(count + frames - lead);
@@ -372,8 +373,8 @@ static int queue_write(const int16_t *stereo, unsigned frames)
         }
         unsigned end = (first + count) % capacity;
         unsigned part = capacity - end < frames ? capacity - end : frames;
-        memcpy(ring + 2 * end, stereo, part * 2 * sizeof(*ring));
-        memcpy(ring, stereo + 2 * part, (frames - part) * 2 * sizeof(*ring));
+        memcpy(ring + width * end, samples, part * width * sizeof(*ring));
+        memcpy(ring, samples + width * part, (frames - part) * width * sizeof(*ring));
         count += frames;
         newest_us = monotonic_us();
         if (starved)
@@ -446,7 +447,8 @@ const struct sound_sink *sound_host_start(const struct sound_host *output)
     static const struct sound_sink sink = {queue_write, queue_close};
     const char *follow = getenv("HALO2_PORT_SOUND_FOLLOW");
     long ms = queue_setting();
-    int16_t *queue = malloc((size_t)(ms * sound_output_rate / 1000) * 2 * sizeof(*ring));
+    unsigned samples = sound_output_channels();
+    int16_t *queue = malloc((size_t)(ms * sound_output_rate / 1000) * samples * sizeof(*ring));
     pthread_mutex_lock(&lock);
     int started = 0;
     if (queue && !abandoned && !host) {
@@ -458,6 +460,7 @@ const struct sound_sink *sound_host_start(const struct sound_host *output)
             capacity = (unsigned)(ms * sound_output_rate / 1000);
             lead = capacity / 2;
             ring = queue;
+            width = samples;
             host = output;
             first = count = 0;
             newest_us = 0;
