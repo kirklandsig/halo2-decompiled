@@ -471,6 +471,43 @@ def test_queue_counts():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_pipe_counts():
+    """Round 248: the band pipeline's counts read from a made-up run log in
+    the stage's own wording (the last line printed; the check's counts
+    only when its line is there), none for a run without them."""
+    base = os.path.join(OUT, "pipe-counts")
+    shutil.rmtree(base, ignore_errors=True)
+    for name in ("with", "checked", "without"):
+        os.makedirs(os.path.join(base, name))
+    pipe = ("raster pipe: %d draws handed to 64 bands (16 threads), %d of them with nothing to draw; %d waited for "
+            "earlier draws whose memory they met, 2 for a free plan; %d bands' draws drawn; check: 0 queued draws whose "
+            "fog colour the game changed while they waited\n")
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write(pipe % (10, 1, 3, 40) + "other output\n" + pipe % (900, 7, 30, 5000))
+    with open(os.path.join(base, "checked", "run.out"), "w") as f:
+        f.write(pipe % (900, 7, 30, 5000) +
+                "raster pipe check: 50 stages compared, 0 changed while drawn, 4 passed over (over the draw's own "
+                "target); waits by what was met: 1 writes laid out another way, 2 reads of what the draw writes, 27 "
+                "writes of what the draw reads\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("raster queue: 10 draws queued, 4096 waits, 3 of them for queued draws, 2 draws waited for a slot; "
+                "check: 0 stages compared, 0 changed, 0 passed over (fed by a queued draw)\n")
+    got = run.pipe_counts(os.path.join(base, "with"))
+    check("the band pipeline's counts (round 248): the last line printed, no check's keys without its line",
+          got == {"draws handed over": 900, "bands": 64, "threads": 16, "draws with nothing to draw": 7,
+                  "waits for earlier draws": 30, "waits for a free plan": 2, "bands' draws": 5000,
+                  "fog colour changed while queued": 0}, str(got))
+    got = run.pipe_counts(os.path.join(base, "checked"))
+    check("the band pipeline's check counts (round 248): stages and the waits by what was met",
+          got is not None and got.get("stages compared") == 50 and got.get("stages changed") == 0 and
+          got.get("stages passed over") == 4 and got.get("met: writes laid out another way") == 1 and
+          got.get("met: reads of what the draw writes") == 2 and got.get("met: writes of what the draw reads") == 27,
+          str(got))
+    check("the band pipeline's counts: none in a run without them",
+          run.pipe_counts(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_code_stage():
     """Round 243: samples in the mapping graphics_pixel.c names for its
     machine code are the software pixel stage's (lane 2's), apart from
@@ -648,6 +685,7 @@ def main():
     test_setup_check()
     test_band_check()
     test_queue_counts()
+    test_pipe_counts()
     test_code_stage()
     test_compare_span()
     test_census()

@@ -595,6 +595,47 @@ def queue_counts(run_dir):
     return dict(zip(QUEUE_KEYS, (int(v) for v in last.groups())))
 
 
+PIPE_LINE = re.compile(r"raster pipe: (\d+) draws handed to (\d+) bands \((\d+) threads\), (\d+) of them with nothing "
+                       r"to draw; (\d+) waited for earlier draws whose memory they met, (\d+) for a free plan; (\d+) "
+                       r"bands' draws drawn; check: (\d+) queued draws whose fog colour")
+PIPE_KEYS = ("draws handed over", "bands", "threads", "draws with nothing to draw", "waits for earlier draws",
+             "waits for a free plan", "bands' draws", "fog colour changed while queued")
+PIPE_CHECK_LINE = re.compile(r"raster pipe check: (\d+) stages compared, (\d+) changed while drawn, (\d+) passed over "
+                             r".*waits by what was met: (\d+) writes laid out another way, (\d+) reads of what the "
+                             r"draw writes, (\d+) writes of what the draw reads")
+PIPE_CHECK_KEYS = ("stages compared", "stages changed", "stages passed over", "met: writes laid out another way",
+                   "met: reads of what the draw writes", "met: writes of what the draw reads")
+
+
+def pipe_counts(run_dir):
+    """Round 248: the software path's band pipeline (graphics_raster.c,
+    HALO2_PORT_RASTER_PIPE; its line printed with the queue's notes, and
+    with HALO2_PORT_RASTER_PIPE=check a line of its check's counts): the
+    last counts the run printed (the check's keys only when it printed
+    them), or None when it printed none."""
+    last = last_check = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("raster pipe: "):
+                    m = PIPE_LINE.search(line)
+                    if m:
+                        last = m
+                elif line.startswith("raster pipe check: ") and "stages compared" in line:
+                    m = PIPE_CHECK_LINE.search(line)
+                    if m:
+                        last_check = m
+    if not last:
+        return None
+    got = dict(zip(PIPE_KEYS, (int(v) for v in last.groups())))
+    if last_check:
+        got.update(zip(PIPE_CHECK_KEYS, (int(v) for v in last_check.groups())))
+    return got
+
+
 def span_summary(d, span):
     """Round 243: a kept run's frames, seconds and processor-seconds over a
     part of the run (span: START, END in seconds), from its slices (the
@@ -1121,6 +1162,25 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("| --- | --- | --- | --- | --- | --- | --- |")
         lines.append("| %s |" % " | ".join(str(queue[k]) for k in QUEUE_KEYS))
         lines.append("")
+    pipe = pipe_counts(run_dir)
+    if pipe:
+        lines.append("## The band pipeline (HALO2_PORT_RASTER_PIPE, round 248)")
+        lines.append("")
+        lines.append("The queued draws handed to the bands, each band drawing its draws in order (the last counts the "
+                     "run printed with the queue's notes):")
+        lines.append("")
+        lines.append("| " + " | ".join(k[0].upper() + k[1:] for k in PIPE_KEYS) + " |")
+        lines.append("| " + " | ".join("---" for _ in PIPE_KEYS) + " |")
+        lines.append("| %s |" % " | ".join(str(pipe[k]) for k in PIPE_KEYS))
+        lines.append("")
+        if "stages compared" in pipe:
+            lines.append("Its check (HALO2_PORT_RASTER_PIPE=check): each draw's stages hashed when the bands got it "
+                         "and when it was done, and the waits by what the draw met:")
+            lines.append("")
+            lines.append("| " + " | ".join(k[0].upper() + k[1:] for k in PIPE_CHECK_KEYS) + " |")
+            lines.append("| " + " | ".join("---" for _ in PIPE_CHECK_KEYS) + " |")
+            lines.append("| %s |" % " | ".join(str(pipe[k]) for k in PIPE_CHECK_KEYS))
+            lines.append("")
     census = read_census(run_dir)
     if census:
         lines += census_lines(census)

@@ -158,6 +158,17 @@ nothing is copied), or the run stops at the level's first game tick.
   texture stages compared when each was drawn, how many had changed, and
   how many were passed over because a queued draw draws into them. The
   queue is on by default since round 247 (`0` turns it off).
+- **The band pipeline** (round 248): in a run with the queue's notes,
+  the last counts of the bands that take the queued draws: the draws
+  handed over, the bands and threads, the draws with nothing to draw,
+  the draws that waited for earlier draws whose memory they met and for
+  a free plan, the bands' draws drawn, and, under the queue's check, the
+  queued draws whose fog colour the game changed while they waited.
+  With `HALO2_PORT_RASTER_PIPE=check` a second table: each draw's
+  texture stages hashed when the bands got it and when it was done (how
+  many compared, changed while drawn, passed over), and the waits by
+  what the draw met. On by default since round 248 (`0`: round 247's
+  queue thread).
 - **Draws by shape** (`--census`): a shape is what decides a draw's cost
   in the software stages: the target's size and write mask, the pixel
   program or the fixed stages, the number of texture stages, fog, the
@@ -1118,3 +1129,118 @@ an idle host with 16 drawing threads could at best reach about 25
 frames a second (0.62 processor-seconds over 16 threads is 39 ms). On
 the Vulkan path with a real device, the main thread's 44 ms is the cap
 (about 22 frames a second).
+
+## What it found (round 248 of lane 2)
+
+The other lanes' load on the host changed a great deal over the round
+(about 7 to 85 on 32 processors), so each measure again compares runs
+side by side in one batch, and the gains below differ from batch to
+batch with the load.
+
+**Where round 247's time went.** In the steady scene (510 to 780 s of a
+780 s campaign run, inside map C) the software path takes about 700
+draws a frame, most of them small. Round 247's queue thread drew them
+one at a time: the draw's bands went to all the drawing threads, and
+every thread waited at the end of each draw for the slowest band. The
+queue thread was busy about 67% of the time, the other drawing threads
+about 2.2 processors in all, and the main thread 13%: the host's
+processors sat idle while each draw's last band finished.
+
+**The band pipeline** (`graphics_raster.c`, part "round 248";
+`HALO2_PORT_RASTER_PIPE`, `0` turns it off and goes back to round 247's
+queue thread, `check` adds the checks below). The rows are cut into a
+fixed set of bands (four for each drawing thread, at most 64). Each band
+keeps a ring of draw numbers and draws its draws in their order, on
+whichever thread is free, so one band may be many draws ahead of
+another. The queue thread sets each queued draw up (clipping, the pixel
+plan, the triangles' box) and hands it to the bands its drawn triangles'
+rows touch. A draw waits before it is handed over only for an earlier
+draw still being drawn whose memory it meets: one that writes what the
+draw reads or reads what it writes (the target, the depth buffer, each
+texture stage's bytes and palette), or writes the same bytes laid out
+another way. The draws are retired in order: their counts summed, their
+plans ended. Up to 64 draws are in flight, each with a plan of its own
+from a pool of 64 (each plan its own code region).
+
+The fog colour a draw uses is now taken when the game queues it, not
+read from the device's state when a band draws it, so a later change
+cannot reach a draw still waiting. A whole check run counted 0 such
+changes. The triangle and level-of-detail counts are now counted by the
+band of a triangle's first row (each triangle once, as before) since
+band 0 may not draw every draw.
+
+The steady scene's frames a second (start; the pipeline):
+
+| Batch (load) | Start | Pipeline (32 in flight) | Pipeline (64 in flight) |
+| --- | --- | --- | --- |
+| b2 (35 to 45) | 2.47 | 5.10, 5.11 (+107%) | |
+| b3 (about 50) | 3.31 | 8.61 (+160%) | |
+| b4 (75 to 85) | 2.18 | 3.48 (+60%) | |
+| b5 (about 70) | 2.39 | 4.23 (+77%) | 5.36, 5.01 (+124%, +110%) |
+| b8 (60 to 75, the end files) | 2.70 | | 5.51, 6.57 (+104%, +143%) |
+
+The work a frame stays about the same (b5: 0.662 processor-seconds a
+frame at the start, 0.664 to 0.677 with the pipeline; b8: 0.653 at the
+start, 0.696 and 0.672 at the end, of it about 1.8% the pipeline
+threads' short looks before sleeping); the threads are busy more of the
+time. The game's main thread now takes about 55 ms a frame (36 at the
+start), but about 31 of it is drawing: it draws bands while it waits
+for queued draws. The draws that wait for an earlier draw are about
+2.5% (4,581 of 180,099 in a whole check run of the end files: 781
+for a write laid out another way, 2,286 reading what an earlier draw
+writes, 1,514 writing what an earlier draw reads), and about 0.5% wait
+for a free plan.
+
+**Two light menu screens were slower, until the short look.** Most menu
+screens gained (b5: the title 7.80 to 8.90, the main menu 4.00 to 5.32, the campaign's first
+seconds 3.05 to 5.69), but the level and difficulty screens, about 10
+large draws and 1,300 triangles a frame, lost: b5 8.88 to 8.20 and 9.24
+to 6.32, with the same processor time a frame. There the bands keep
+fewer threads busy (b3: 4.55 and 4.06 processors to 4.15 and 2.96).
+Taking one draw at a time from a band (`HALO2_PORT_RASTER_PIPE_TAKE=1`,
+a measurement) made them slower still; turning the pipeline off brings
+them back. The cause was the wake-ups: with only a few draws a frame,
+the pipeline threads went to sleep between draws, and on a busy host a
+wake-up took longer than a draw's bands. A thread with nothing to draw
+now looks again 4,000 pauses before it sleeps
+(`HALO2_PORT_RASTER_PIPE_SPIN`, a measurement; `0` for none). In 200 s
+runs side by side (b7) the difficulty screen went from 8.40 frames a
+second without it to 11.92 and 12.64 with it (11.80 at the start), the
+level screen from 11.92 to 13.20 and 13.92 (12.64 at the start); in the
+final batch (b8) they were 8.36 and 9.88 against 8.24 at the start, and
+7.88 and 8.32 against 8.04.
+
+The windows after the difficulty screen are not like for like: a
+faster run reaches the level's opening sooner, so its window holds
+heavier frames (b8's ninth window: 0 draws a frame at the start, 64 and
+145 at the end).
+
+**Every frame unchanged.** A whole campaign run of the end files with
+`HALO2_PORT_RASTER_PIPE=check`, `HALO2_PORT_RASTER_QUEUE=check`,
+`HALO2_PORT_PIXEL_PLAN=check` and `HALO2_PORT_RASTER_BAND=check`
+(180,099 draws through the pipeline, the steady scene reached) compared
+each draw's texture stages when the bands got it and when it was done
+(384,728 stages, 0 changed while drawn), the queued draws' stages
+(699,547, 0 changed), 1,868,270,477 pixels shaded both ways and the band
+walk's 17.8 million shared triangles, 1.12 billion row tests and 583
+million pixel tests: 0 different. The fog colour of a queued draw
+changed 0 times while it waited. The bench programs' frames, drawn
+thirteen ways (the pipeline off and the queue's check among them) with
+1, 4 and 16 drawing threads, were byte-identical to the start's, with
+the same triangle counts in their notes, and the graphics tests' lines
+were unchanged but for their timings.
+
+**The Vulkan path** still hands no draw to the software pixel stage
+(129 shapes as shaders, 0 refused). Its main thread spends about 6.7 ms
+a frame in lane 2's files (the triangles' setup and levels of detail)
+of about 46 ms.
+
+**What is left.** The work a frame is still about 0.66
+processor-seconds, nearly all on the drawing threads (the band walk,
+the DXT5 reads, the span's levels of detail, the combiners' machine
+code, the texture stages' loops and the swizzled reads, as in round
+247). With every thread busy, 16 threads at 0.66 processor-seconds a
+frame give about 24 frames a second at best; 30 needs the work a frame
+cut to about 0.5 processor-seconds, or more threads on an idle host.
+The light menu screens (a few large draws a frame) are now about as
+fast as at the start, but no faster.

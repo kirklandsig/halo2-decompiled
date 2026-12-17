@@ -1787,6 +1787,34 @@ static void port_dot_vector(float const texel[4], DWORD mapping, float out[3])
 	}
 }
 
+/* round 248 (speed): the fog colour of a queued draw. A draw reads the
+   fog register's colour from the device's render state (D3DRS_FOGCOLOR)
+   when it is drawn; a queued draw is drawn after the game has gone on,
+   and may have set another colour since. graphics_raster.c keeps the
+   word as it stood when the draw was queued and holds it on each thread
+   that draws the draw (port_pixel_fog_hold), so the draw reads the colour
+   it would have read drawn at once. A thread holding none reads the
+   render state, as before */
+static __thread int port_pixel_fog_held;
+static __thread DWORD port_pixel_fog_held_word;
+
+void port_pixel_fog_hold(int held, DWORD word)
+{
+	port_pixel_fog_held = held;
+	port_pixel_fog_held_word = word;
+}
+
+int port_pixel_fog_holding(DWORD *word)
+{
+	*word = port_pixel_fog_held_word;
+	return port_pixel_fog_held;
+}
+
+DWORD port_pixel_fog_word(void)
+{
+	return port_pixel_fog_held ? port_pixel_fog_held_word : D3D__RenderState[D3DRS_FOGCOLOR];
+}
+
 int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
 	float const texture[4][4], float fog, float out[4])
 {
@@ -1813,7 +1841,7 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 	   vertex program's fog output weighed across the triangle, within 0 to
 	   1, where 1 leaves the pixel as it is (the program's final combiner
 	   mixes by it); 1 without fog */
-	port_word_color(D3D__RenderState[D3DRS_FOGCOLOR] | 0xff000000u, registers[PORT_REG_FOG]);
+	port_word_color(port_pixel_fog_word() | 0xff000000u, registers[PORT_REG_FOG]);
 	if (state->fog)
 		registers[PORT_REG_FOG][3] = port_clamp(fog, 0.0f, 1.0f);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
@@ -2640,13 +2668,26 @@ struct port_pixel_plan
 	   both and compares them (HALO2_PORT_PIXEL_CODE=check) */
 	void (*code)(port_vec (*s)[4]);
 	int code_check;
-	unsigned long code_draws, code_refused;
+	/* (round 248: the draws given code and left to the combiners are
+	   counted over every plan, port_code_draws_all and
+	   port_code_refused_all) */
 };
 
 /* one plan: a draw inside a draw (or a draw on another thread at the same
    time) finds it busy and is interpreted */
 static struct port_pixel_plan port_plan;
-/* round 244: its bands' waiting spans */
+/* round 248 (speed): the plans of the queued draws graphics_raster.c draws
+   band by band, several at once (its PORT_PIPE_DRAWS, no more than
+   PORT_CODE_REGIONS, so a draw's machine code stays while it is drawn):
+   draw n takes plan n modulo PORT_PLAN_POOL, the plan of a draw done
+   before it is begun. Each is a plan as the one above, the draw's own */
+#define PORT_PLAN_POOL 64
+static struct port_pixel_plan port_plan_pool[PORT_PLAN_POOL];
+/* round 248: the draws given a plan, and those given machine code and
+   left to the combiners, over every plan (the checks' lines count them) */
+static unsigned long port_plan_draws_all, port_code_draws_all, port_code_refused_all;
+/* round 244: its bands' waiting spans (round 248: the band's, whichever
+   plan its draw has: a band draws one draw at a time) */
 static struct port_plan_wait port_plan_waits[PORT_PLAN_BANDS];
 
 /* a number's low 8 bits spread to the even bits (port_spread_bits' value) */
@@ -2979,9 +3020,8 @@ static void port_plan_face_level_of(struct port_plan_level *l, struct port_sampl
 	l->slots = port_plan_level_slots(level);
 }
 
-struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state)
+static struct port_pixel_plan *port_plan_begin_in(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
-	struct port_pixel_plan *plan = &port_plan;
 	int mode = port_pixel_plan_mode();
 	DWORD i, stage;
 	float k[4];
@@ -3056,7 +3096,7 @@ struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *sta
 		plan->sum_clamp = (flags & 0x80) != 0;
 		/* the fog register's colour (port_pixel_shade reads the state at
 		   each pixel; nothing sets it while a draw is drawn) */
-		port_word_color(D3D__RenderState[D3DRS_FOGCOLOR] | 0xff000000u, k);
+		port_word_color(port_pixel_fog_word() | 0xff000000u, k);
 		plan->fog_color = port_vload(k);
 		/* the constants, worked out once here; round 239 (speed): each
 		   band copies them into its slots when it starts on the draw
@@ -3117,8 +3157,20 @@ struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *sta
 	plan->span_lods = plan->spans && port_pixel_span_lods_mode();
 	/* round 243 (speed): the combiners as machine code */
 	port_plan_code_of(plan);
-	plan->draws++;
+	plan->draws = ++port_plan_draws_all;
 	return plan;
+}
+
+struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state)
+{
+	return port_plan_begin_in(&port_plan, state);
+}
+
+/* round 248 (speed): a queued draw's plan, the pool's plan WHICH (modulo
+   its size); NULL as port_pixel_plan_begin's */
+struct port_pixel_plan *port_pixel_plan_begin_at(struct port_pixel_state const *state, unsigned which)
+{
+	return port_plan_begin_in(&port_plan_pool[which % PORT_PLAN_POOL], state);
 }
 
 /* a drawing thread starts on the draw with its own state */
@@ -4529,13 +4581,13 @@ void port_pixel_plan_end(struct port_pixel_plan *plan)
 			port_code_totals[1] += plan->bands[band].code_different;
 			plan->bands[band].code_compared = plan->bands[band].code_different = 0;
 		}
-		if (port_code_totals[1] != last_different || plan->code_draws - printed_draws >= 500 || printed_draws == 0)
+		if (port_code_totals[1] != last_different || port_code_draws_all - printed_draws >= 500 || printed_draws == 0)
 		{
 			fprintf(stderr, "graphics: pixel code check: %lu draws with code (%lu left to the combiners), "
-				"%lu spans run both ways, %lu different\n", plan->code_draws, plan->code_refused, port_code_totals[0],
-				port_code_totals[1]);
+				"%lu spans run both ways, %lu different\n", port_code_draws_all, port_code_refused_all,
+				port_code_totals[0], port_code_totals[1]);
 			last_different = port_code_totals[1];
-			printed_draws = plan->code_draws;
+			printed_draws = port_code_draws_all;
 		}
 	}
 	__sync_lock_release(&plan->busy);
@@ -4546,16 +4598,18 @@ void port_pixel_plan_end(struct port_pixel_plan *plan)
    and at each difference stand) */
 __attribute__((destructor)) static void port_plan_last_report(void)
 {
-	if (port_plan.check && port_plan.draws)
+	/* round 248: the plans' draws over every plan (the pool's too) */
+	int checked = port_pixel_plan_mode() == 2;
+	if (checked && port_plan_draws_all)
 		fprintf(stderr, "graphics: pixel plan check: at the end, %lu draws, %lu pixels shaded both ways, %lu different "
 			"(colour %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
-			port_plan.draws, port_plan_totals[0], port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3],
+			port_plan_draws_all, port_plan_totals[0], port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3],
 			port_plan_totals[1], port_plan_totals[2], port_plan_totals[3], port_plan_totals[5], port_plan_totals[4]);
-	if (port_plan.check && port_plan.draws)
+	if (checked && port_plan_draws_all)
 		port_plan_span_lods_report("at the end, ");
-	if (port_pixel_code_mode() == 2 && port_plan.draws)
+	if (port_pixel_code_mode() == 2 && port_plan_draws_all)
 		fprintf(stderr, "graphics: pixel code check: at the end, %lu draws with code (%lu left to the combiners), "
-			"%lu spans run both ways, %lu different\n", port_plan.code_draws, port_plan.code_refused, port_code_totals[0],
+			"%lu spans run both ways, %lu different\n", port_code_draws_all, port_code_refused_all, port_code_totals[0],
 			port_code_totals[1]);
 }
 
@@ -4941,6 +4995,9 @@ static int port_pixel_code_mode(void)
 
 #define PORT_CODE_REGION_BYTES 32768
 #define PORT_CODE_REGIONS 64
+/* round 248: a queued draw's code is not written over while it is drawn
+   (the draws in flight have the last PORT_PLAN_POOL regions at most) */
+typedef char port_plan_pool_fits_code[PORT_PLAN_POOL <= PORT_CODE_REGIONS ? 1 : -1];
 
 #if PORT_CODE_HOST
 
@@ -5387,23 +5444,23 @@ static void port_plan_code_of(struct port_pixel_plan *plan)
 			for (i = 0; i < plan->count; i++)
 				if (!port_code_stage(&c, plan, &plan->stages[i]))
 				{
-					plan->code_refused++;
+					port_code_refused_all++;
 					return;
 				}
 			if (!port_code_final(&c, plan))
 			{
-				plan->code_refused++;
+				port_code_refused_all++;
 				return;
 			}
 			port_code_byte(&c, 0xc3);
 			if (c.failed)
 			{
-				plan->code_refused++;
+				port_code_refused_all++;
 				return;
 			}
 			plan->code = (void (*)(port_vec (*)[4]))(void *)start;
 			plan->code_check = mode == 2;
-			plan->code_draws++;
+			port_code_draws_all++;
 		}
 	}
 #endif
