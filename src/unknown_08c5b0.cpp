@@ -991,6 +991,14 @@ static inline long bungienet_user_voice_setting(short kind)
 // kind 20 each from the entry block, tie stamps index 5, kind 6, request 8), all with the existing kind read: the change
 // flag typed `byte` 4 (same code), `long` 12 (101 B), `short` 13 (102 B); the controller index local typed `dword` 4
 // (same code); the change flag declared ahead of the old setting 4 (same code). Body unchanged.
+// M3 lane 5 r339 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4). Allocator view: the request
+// and the kind both rank 20 from the entry block; the request's tie stamp (its entry load, 8) is above the kind's (6),
+// and the stamps count up from the block's end (the kind read after the index takes 5, the index 7), so the kind can
+// only pass the request with a third surviving reference or a request priority loss. All with the existing kind read:
+// the selector's test as `kind >= 1 && kind <= 1` 27 (100 B); a repeated `kind == 1` beside the availability test in
+// the kind arm 4; the selector taking `kind == 1` as a bool 4; the handler's locals declared first, then assigned in
+// order 4; the selection written in place as the nested if/else 4 (the 4s the same code). Re-measured: the
+// availability read into a bool first with `setting = 1` seeded 43. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
