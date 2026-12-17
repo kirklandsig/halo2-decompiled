@@ -2111,6 +2111,16 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // 756 (3302 B); the duplicate scan as a plain loop that sets the flag and breaks 940 (3302 B); the muted test as
 // `!g_509420` 302 (same code); the choice slot taken by post-increment (`&choices.elements[choices.count++]`) 796
 // (3334 B). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane GA r171 (10 untried compiled single-file fast trials with all 11 matched peers 0x18bb80, 0x188f90, 0x18a5a0,
+// 0x18a5e0, 0x16b840, 0x2195f0, 0x2197b0, 0x2197f0, 0x219650, 0x14b240 and 0x13cb40 MATCH every run, 0 caveats on
+// 0x18ae80; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0, al=289, mk=45; body unchanged): commuted compares in
+// `loop_path_decibels` tie 302 (`3327 B`, identical code); replacing `approach_126660` with `loop_path_pin` (`+=` or
+// explicit `x = x +`) at all four sites 303 each (`3327 B, mk=46`), at the target two sites 304 (`mk=48`), and at the
+// fade two sites (`+=` or `x = x +`) 307 each (`mk=47`, still folding the target home into `addss`); two-use
+// `override_sound` tag local 305 (`3327 B`); upper-first `loop_path_decibels` 577 (`3302 B`); binding `other` ahead
+// of the inside-repair tag compare 652 (`3327 B, +0x27`); fade `!(fabs(gain) >= 0.0001f)` 263 (`3327 B, +0x2a6,
+// al=288, mk=45`, NOT kept: flipped compare emitting spurious `fxch st(1)` and `jae` absent in retail, purely
+// re-aligning the 1-insn fade approach shift). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
