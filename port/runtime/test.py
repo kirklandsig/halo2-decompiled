@@ -94,12 +94,14 @@ RANKED = [
 # call host code gives the runtime to hear of memory with a new user (the
 # graphics backend's copies; XPhysicalProtect makes it), and from
 # host_faults.h the fix-up of aligned SSE moves put in front of a fault
-# handler set later, its count, and the program's own interrupt (Linux's
-# half here; the Windows start-up's test runs Windows's)
+# handler set later, its count, a thread's alternate signal stack for a
+# stack overflow's report (Linux's here; on Windows the call's result),
+# and the program's own interrupt (Linux's half here; the Windows
+# start-up's test runs Windows's)
 HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check", "port_gamepad_script_port",
               "port_gamepad_backend_calls", "port_gamepad_port_calls", "port_gamepad_stop_rumble",
               "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call",
-              "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_interrupt"]
+              "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_fault_stack", "port_host_interrupt"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -361,11 +363,46 @@ FIXUP_LINE_RE = re.compile(r"^port runtime: sse fix-up: (0x[0-9a-f]{8}) (movaps|
                            r"(?: 0x[0-9a-f]{8})*(?: \(none found\))?$")
 
 
+# a line of the runtime's report of a stack overflow on Linux (sse_fixup.c,
+# round 290): the thread, the instruction, the address, the stack pointer,
+# the thread's stack kept by port_host_fault_stack and how far below its
+# bottom the address lies, and the callers
+STACK_OVERFLOW_LINE_RE = re.compile(
+    r"^port runtime: stack overflow on thread \d+ \((the main thread|not the main thread)\): at 0x[0-9a-f]{8}, "
+    r"address 0x[0-9a-f]{8}, stack pointer 0x[0-9a-f]{8}; the thread's stack 0x[0-9a-f]{8} to 0x[0-9a-f]{8} "
+    r"\((\d+) KB\), the address (\d+) bytes below its bottom; callers((?: 0x[0-9a-f]{8})+| \(none found\))$")
+STACK_OVERFLOW_REACH = 0x10000
+
+
+def stack_overflow_checks(output, errors):
+    """On Linux: the runtime's report of each stack overflow the test's
+    children made (its NOTE line counts them), one whole line each, the
+    address within 64 KB below the thread's kept stack, on the main thread
+    and on the others as many times as counted."""
+    counted = re.search(r"^NOTE stack overflow reports: (\d+) \(main thread (\d+), others (\d+)\)$", output, re.M)
+    lines = [line for line in errors.splitlines() if line.startswith("port runtime: stack overflow on thread ")]
+    matched = [STACK_OVERFLOW_LINE_RE.match(line) for line in lines]
+    whole = [m for m in matched if m and int(m.group(3)) < STACK_OVERFLOW_REACH]
+    if not counted:
+        return [("FAIL", "port_host_fault_stack", "the test counted the stack overflows it made (no NOTE line)")]
+    main = sum(1 for m in whole if m.group(1) == "the main thread")
+    callers = sum(1 for m in whole if "none" not in m.group(4))
+    return [("PASS" if len(lines) == int(counted.group(1)) and len(whole) == len(lines) else "FAIL",
+             "port_host_fault_stack", "each stack overflow is reported in one whole line, its address within 64 KB "
+             "below the thread's stack (%d lines, %d whole, %s made)" % (len(lines), len(whole), counted.group(1))),
+            ("PASS" if main == int(counted.group(2)) and len(whole) - main == int(counted.group(3)) else "FAIL",
+             "port_host_fault_stack", "on the main thread and on the others as made (%d and %d; %s and %s made)"
+             % (main, len(whole) - main, counted.group(2), counted.group(3))),
+            ("PASS" if whole and callers == len(whole) else "FAIL", "port_host_fault_stack",
+             "each names callers from the frame pointer chain (%d of %d)" % (callers, len(whole)))]
+
+
 def fixup_report_checks(output, errors, mode):
     """The fix-up's report on the test's standard error: every line of it
     whole, and a line for each place the test counted (its NOTE line; the
     Linux run's child adds one of its own); in the crash way, the
-    start-up's crash report of the fault the fix-up left."""
+    start-up's crash report of the fault the fix-up left; on Linux the
+    stack overflows' reports (stack_overflow_checks)."""
     lines = [line for line in errors.replace("\r", "").splitlines() if line.startswith("port runtime: sse fix-up: 0x")]
     matched = [FIXUP_LINE_RE.match(line) for line in lines]
     places = set(m.group(1) for m in matched if m)
@@ -381,6 +418,8 @@ def fixup_report_checks(output, errors, mode):
     if mode == "crash":
         checks.append(("PASS" if "port windows: crash: exception 0xc0000005 at " in errors else "FAIL",
                        "port_sse_fixup_install", "the fault it left is the crash report's"))
+    if "NOTE stack overflow reports: " in output or "port runtime: stack overflow on thread " in errors:
+        checks += stack_overflow_checks(output, errors.replace("\r", ""))
     return checks
 
 
