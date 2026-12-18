@@ -248,7 +248,13 @@ image's code on its stack, read from /proc before the signal; after the
 signal's report the run ends through exit (port/link/time_limit.c), so the
 exit-time functions registered after main started run (the sound device's
 output among them), and run.txt says how it ended (exit 5, or killed when it
-was still going 10 s later). Ctrl+C during the run ends it the same way (the
+was still going 10 s later; a fault in an exit-time function is reported, as
+time_limit.c's thread lets its own faults' signals in since round 335). Every
+thread the port's code starts gets the port runtime's alternate signal stack
+(port/link/thread_start.c and the linker's wrap of the thread start, round
+335), so a stack overflow there is reported as on the main thread; the run
+counts those threads with the devices' counters (progress.tsv). Ctrl+C during
+the run ends it the same way (the
 run itself ignores the terminal's interrupt, which only link.py takes): the
 report of where it was, run.txt and run.log, the run's folder emptied, then
 the link's lists and summary, and link.py exits with status 130; a second
@@ -3842,6 +3848,30 @@ PROGRESS_FIELDS = (
 )
 PROGRESS_INTERVAL = 0.1
 
+# An alternate signal stack for every thread the port's code starts (round
+# 335; port/link/thread_start.c): with the file's entry in the link, the host
+# links (image-host.elf, image-run.elf) wrap the C library's thread start,
+# so each such call goes through the entry, which asks the port runtime for
+# the thread's alternate stack (port_host_fault_stack) before the thread's
+# own routine runs: a stack overflow there is then reported, as on the main
+# thread and the runtime's own threads, where it ended the process with
+# nothing written before. The objects' references to the linker's name for
+# the library's own start (THREAD_REAL) are counted as the start's own
+# (undefined.tsv's runtime group). The entry counts the threads it started
+# and those the runtime gave a stack; a run reads both with the devices'
+# counters (progress.tsv, THREAD_LABELS). A link without the file wraps
+# nothing.
+THREAD_WRAP = "pthread_create"
+THREAD_ENTRY, THREAD_REAL = "__wrap_" + THREAD_WRAP, "__real_" + THREAD_WRAP
+THREAD_COUNTERS = ("port_link_threads_started", "port_link_threads_given")
+THREAD_LABELS = ("threads the port's code started", "of them given the runtime's alternate stack")
+
+
+def thread_wrap_on(tables):
+    """Whether an object of the link defines THREAD_ENTRY (tables: {object:
+    read_symbols' rows}): the host links then wrap THREAD_WRAP."""
+    return any(n == THREAD_ENTRY and t in STRONG_TYPES for syms in tables.values() for n, t, size in syms)
+
 
 def progress_fields(image, out):
     """[(label, address, struct format)] for the PROGRESS_FIELDS the run
@@ -3881,6 +3911,9 @@ def progress_fields(image, out):
     # the game's sound work calls, where the link counts them (work_call_plan)
     if WORK_COUNTER in objects:
         got.append((WORK_LABEL, objects[WORK_COUNTER], "<I"))
+    # the threads the port's code started, where the link wraps their start
+    if all(n in objects for n in THREAD_COUNTERS):
+        got += [(label, objects[n], "<I") for label, n in zip(THREAD_LABELS, THREAD_COUNTERS)]
     return got, ("not read: " + ", ".join(missing)) if missing else ""
 
 
@@ -3986,6 +4019,18 @@ def progress_summary(fields, rows):
             firsts.append((label, first, lastv))
             parts.append("the game's sound update (its work call) %s" % (
                 "first at %.2f s, %d calls by the end" % (first, lastv) if first is not None else "never called"))
+        elif label in THREAD_LABELS:
+            # the two thread counters (THREAD_COUNTERS) in one part
+            firsts.append((label, first, lastv))
+            if label == THREAD_LABELS[0]:
+                given = next((rows[-1][1][k] for k, f in enumerate(fields) if f[0] == THREAD_LABELS[1]),
+                             None) if rows else None
+                # by the last read: a run that ends at once is read only
+                # before main has started any
+                parts.append("the port's code started %d thread%s %s%s" % (
+                    lastv, "" if lastv == 1 else "s", "by the last read (%.2f s)" % rows[-1][0] if rows
+                    else "(never read)", ", %d of them given the runtime's alternate stack" % given
+                    if given is not None else ""))
         else:
             firsts.append((label, first, lastv))
             parts.append("%s %d%s" % (label, lastv, " (first at %.2f s)" % first if first is not None else ""))
@@ -5149,14 +5194,17 @@ class StreamLines(threading.Thread):
         return b"".join(self.chunks)
 
 
-def time_end_note(ended, errs):
+def time_end_note(ended, errs, where=None):
     """How a run stopped at the time limit ended after the signal
     (run_image's ended, the run's standard error errs), in words: through
     port/link/time_limit.c's exit (its status, how long after the signal,
     and what the standard error got after the exit began: the exit-time
     functions' words, and any the game's threads wrote meanwhile), at the
-    handler with no exit-time function, or killed; None when the run did
-    not reach the time limit."""
+    handler with no exit-time function, or killed; a fault after the exit
+    began (the run image's report of it, and the runtime's stack overflow
+    line before it, where: names an address), or a signal that ended the
+    run then with nothing written (round 335); None when the run did not
+    reach the time limit."""
     if not ended:
         return None
     tl = TIME_LINE_RE.search(errs)
@@ -5174,6 +5222,22 @@ def time_end_note(ended, errs):
             "%s)" % (status, ended["seconds"], "the standard error got %d line%s after the exit began, the last: "
                      "%r" % (len(after), "" if len(after) == 1 else "s", after[-1][:160])
                      if after else "nothing on the standard error after the exit began")
+    name = where or (lambda a: "0x%08x" % a)
+    later = list(FAULT_RE.finditer(errs, tl.end())) if tl else []
+    if later:
+        # the exit-time functions run on time_limit.c's thread, which lets
+        # the signals of its own faults in since round 335
+        g = later[0]
+        over = runtime_overflows(errs[tl.end():g.start()])
+        return "its exit began, then a fault ended it: the run image reported signal %d in %s (address 0x%s)%s, " \
+            "and it ended with exit %s %.1f s after the time limit's signal (run.log)" % (
+                int(g.group(1), 16), name(int(g.group(2), 16)), g.group(3),
+                "; the port runtime's line first: %s" % runtime_overflow_words(over[-1], where) if over else "",
+                status, ended["seconds"])
+    if tl and status is not None and status < 0:
+        return "its exit began, then signal %d ended it %.1f s after the time limit's signal with nothing " \
+            "written: no handler ran (a fault on a thread that blocks the signal, or a stack overflow on a " \
+            "thread with no alternate signal stack)" % (-status, ended["seconds"])
     if tl:
         return "its exit began, then it ended with exit %s %.1f s after the signal (run.log)" % (
             status, ended["seconds"])
@@ -10002,6 +10066,7 @@ def main():
     # Microsoft's targets is not), every missing name reported as a warning
     host_note = ""
     host_missing = None
+    thread_wrap = thread_wrap_on(tables)
     if objects and not args.no_host_link and all(is_elf(o) for o in objects[:20]):
         himage = out / "image-host.elf"
         if args.compiler == "gcc":
@@ -10013,6 +10078,10 @@ def main():
         hcmd = drv + ["-no-pie", "-pthread", "-o", os.path.relpath(himage, ROOT), "@" + os.path.relpath(rsp, ROOT),
                       "-Wl,--warn-unresolved-symbols", "-Wl,--no-demangle",
                       "-Wl,--allow-multiple-definition", "-Wl,--noinhibit-exec"]
+        # every thread the port's code starts gets the runtime's alternate
+        # signal stack (port/link/thread_start.c, THREAD_WRAP)
+        if thread_wrap:
+            hcmd.append("-Wl,--wrap=" + THREAD_WRAP)
         if himage.exists():
             himage.unlink()
         p = run(hcmd)
@@ -10027,7 +10096,9 @@ def main():
             "linked" if himage.exists() else "failed (exit %d)" % p.returncode,
             himage.stat().st_size if himage.exists() else 0, len(host_missing),
             "" if not other else "; %d other messages (host-link.log)" % len(other)) + \
-            ("; no main yet (the host's start-up code calls it)" if no_main else "")
+            ("; no main yet (the host's start-up code calls it)" if no_main else "") + \
+            ("; the threads the port's code starts get the runtime's alternate signal stack (port/link/"
+             "thread_start.c wraps their start)" if thread_wrap else "")
 
     # symbols
     strong = collections.defaultdict(list)     # name -> [(object, size)]
@@ -10048,6 +10119,10 @@ def main():
                 weak[name].append((obj, size))
                 defined_in[name].add(obj)
             elif t in UNDEF_TYPES:
+                # the library's own thread start, by the linker's name for it
+                # where the host links wrap it (THREAD_WRAP)
+                if thread_wrap and name == THREAD_REAL:
+                    name = THREAD_WRAP
                 refs[name].add(obj)
                 if t != "U":
                     weak_refs.add(name)
@@ -10681,7 +10756,7 @@ def main():
                                 "stale): %s" % " <- ".join(tframes[:8]) if tframes else "")
                     if snaps:
                         run_note += "; %d threads (run.txt)" % len(snaps)
-                    tnote = time_end_note(ended, errs)
+                    tnote = time_end_note(ended, errs, where)
                     if tnote:
                         run_note += "; " + tnote
                         end_note += "; " + tnote
@@ -10700,7 +10775,11 @@ def main():
                 # and the host library frames above the first of them
                 ranges = ranges_x
                 frames = []
-                swords = [int(w, 16) for w in re.findall(r"port link: stack 0x([0-9a-f]{8})", errs)]
+                # (the first report's words: a fault in an exit-time function
+                # after the time limit's signal writes a report of its own)
+                nxt = FAULT_RE.search(errs, f.end())
+                swords = [int(w, 16) for w in re.findall(r"port link: stack 0x([0-9a-f]{8})",
+                                                         errs[:nxt.start()] if nxt else errs)]
                 if sig != TIME_SIGNAL:
                     for w in host_frames(swords):
                         run_lines.append(("stack", "", w, "a host library", ""))
@@ -10742,7 +10821,7 @@ def main():
                 end_note = "%s (stopped; run.log)" % still_going
                 run_note += "; " + end_note
                 end_kind = "time limit" if stopped_by == "the time limit" else "interrupt"
-                tnote = time_end_note(ended, errs)
+                tnote = time_end_note(ended, errs, where)
                 if tnote:
                     run_note += "; " + tnote
                     end_note += "; " + tnote
