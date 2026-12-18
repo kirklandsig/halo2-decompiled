@@ -1939,6 +1939,14 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // `local_3->unknown20` directly in the inner `local_87` impact loop 1409 (`6279 B`); existing `vector3f_scale` at the
 // five non-friction scale sites or at only `local_19.field_c`, `field_94` and `local_55` 1414 each (`6217 B, fr=0x5c8`);
 // direct in-place wheel-force add dropping `local_30` 1415 (`6265 B, 1455/1455 insns`). Body unchanged at 1291.
+// M3 lane 16 r285 (fast screens with the 5 matched peers 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH
+// each run; control 1291 at 6238/6238 B, fr=0x5cc): `function_206093` reading the components through its argument
+// with no `magnitude_input` copy 1596 (5996 B, fr=0x590 against retail 0x58c); the same helper with three scalar
+// component locals 1596 (same code); the `local_56` plane projection into an unset vector whose components read
+// `field_4` directly (dot taken on `field_4`) 1424 (6214 B); that projection plus the copy-free helper 1565 (5996 B);
+// the projection plus the same form for `local_58` from `field_4c` 1480 (6166 B). Reading: the helper's vector copy
+// at its five expansions is most of the 0x40 frame excess, but without it the body loses 242 B of retail's spills.
+// Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
