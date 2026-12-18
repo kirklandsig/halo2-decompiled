@@ -27,13 +27,25 @@
      set, every stream or device opened in the process is numbered by one
      count and listed in that file, a line at its open and one at its
      close, so the file shows which users one copy of the library
-     served. */
+     served.
+   - On a POSIX host (round 263) the stream calls run on the threads
+     voice_sound.c starts, so here a test sees what such a thread has for
+     a fault's report. With PORT_TEST_SERVER_STACKS naming a file, each
+     stream adds a line to it at its first read or write: the size of the
+     alternate signal stack its calling thread has then (0 for none). With
+     PORT_TEST_SERVER_OVERFLOW set to "recording" or "playing", a stream
+     of that kind runs its calling thread's stack out at its first read
+     or write, so a run can show how a stack overflow on that thread ends
+     the program. */
 #ifdef PORT_ONLINE_NATIVE
 
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
 #include <pthread.h>
+#ifndef _WIN32
+#include <signal.h>
+#endif
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -102,7 +114,54 @@ struct pa_simple
 	unsigned long rate, step;          /* samples a second, bytes of one sample of every channel */
 	unsigned long taken;               /* bytes written, for the log */
 	int number;
+	int looked;                        /* its calling thread's stack has been looked at */
 };
+
+/* a function that calls itself, with frames of over 1,000 bytes, until
+   its thread's stack is gone (the sum after the call keeps each frame) */
+static volatile int stand_in_never;
+static char *volatile stand_in_frame;
+
+static int stand_in_deeper(int depth)
+{
+	char frame[1000];
+	frame[0] = (char)depth;
+	frame[999] = (char)(depth >> 8);
+	stand_in_frame = frame;
+	if (stand_in_never)
+		return 0;
+	return stand_in_deeper(depth + 1) + stand_in_frame[0] + frame[999];
+}
+
+/* at a stream's first read or write, on the thread that makes it: the
+   line for PORT_TEST_SERVER_STACKS, then PORT_TEST_SERVER_OVERFLOW's end
+   of the thread's stack (the top of the file) */
+static void stand_in_thread_stack(struct pa_simple *stream)
+{
+	const char *name = getenv("PORT_TEST_SERVER_STACKS"), *overflow = getenv("PORT_TEST_SERVER_OVERFLOW");
+	const char *kind = stream->recording ? "recording" : "playing";
+	if (stream->looked)
+		return;
+	stream->looked = 1;
+	if (name && *name)
+	{
+		stack_t now;
+		unsigned long bytes = 0;
+		FILE *file;
+		if (sigaltstack(NULL, &now) == 0 && !(now.ss_flags & SS_DISABLE))
+			bytes = (unsigned long)now.ss_size;
+		pthread_mutex_lock(&stand_in_count_lock);
+		file = fopen(name, "a");
+		if (file)
+		{
+			fprintf(file, "stream %d %s: alternate signal stack %lu bytes\n", stream->number, kind, bytes);
+			fclose(file);
+		}
+		pthread_mutex_unlock(&stand_in_count_lock);
+	}
+	if (overflow && !strcmp(overflow, kind))
+		stand_in_never = stand_in_deeper(0);
+}
 
 struct pa_simple *pa_simple_new(const char *server, const char *name, int direction, const char *device,
 	const char *stream_name, const struct format *format, const void *map, const void *buffer, int *error)
@@ -165,6 +224,7 @@ int pa_simple_read(struct pa_simple *stream, void *data, size_t bytes, int *erro
 	(void)error;
 	if (!stream->recording)
 		return -1;
+	stand_in_thread_stack(stream);
 	stream->samples += bytes / stream->step;
 	keep_pace(stream, 0);
 	got = fread(data, 1, bytes, stream->file);
@@ -175,6 +235,8 @@ int pa_simple_read(struct pa_simple *stream, void *data, size_t bytes, int *erro
 int pa_simple_write(struct pa_simple *stream, const void *data, size_t bytes, int *error)
 {
 	(void)error;
+	if (!stream->recording)
+		stand_in_thread_stack(stream);
 	if (stream->recording || fwrite(data, 1, bytes, stream->file) != bytes)
 		return -1;
 	fflush(stream->file);
