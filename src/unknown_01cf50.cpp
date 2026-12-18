@@ -8763,6 +8763,12 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // helper kept and calling that clear helper 365 (third site a call), 296 with the volatile header; the flag by reference
 // 296. The lane 2 r231 lead rebuilt on those clear-helper sites, with no __forceinline, 2 (+0x352, the same two bytes).
 // NOT kept: the site statements are the remove-first helper's body written out; held as a patch. Body unchanged.
+// M3 lane AO r19 (fast, on main's 296 body): a typed 0x38-byte character record for the render index, state and
+// header 330; the source index as a product (no running counter) 345 (1089 B); near clamps through max 296 and far
+// clamps with the limit first 296 (same code); the slot as a short 284 (1133 B, but the frame drops to 0x2018: NOT
+// kept, a width change that moves the frame away from retail's); a row pointer in the fill 314 (1133 B); the first
+// test as nested ifs 296; the copy row as a word pointer plus x 296; the next index read at each use 363 (1183 B);
+// the flag as a long passed straight to the lock 359 (1076 B). Body unchanged.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {

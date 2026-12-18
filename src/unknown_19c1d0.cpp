@@ -1264,6 +1264,11 @@ struct s_flagged_keys
 // loop-invariant load, not a register choice. The walk in its own `{}` block 65 (51 on the key form); the walk under a
 // folded `if (iterator.index == NONE)` 51 on the key form (diagnostic); the iterator declared first 65 (51 on the key
 // form). Body unchanged at 65.
+// M3 lane AO r19 (fast with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400/393 B, +0x91). Forms: the flag
+// bit compared `== 1` 65; the sorted keys as `dword` 65; loop 1's bound written count-first 67; the key count declared
+// after the flagged count's clear 65; `&keys[0]` and a `size_t` count for qsort 65 each; the iterator's two NONE
+// fields chained 65; `NONE != entry->key` 65 (all the same code). Re-measured: `(flagged.count += 1) - 1` 152, the
+// search `>= 0` 64, the word-cast handle 41. Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

@@ -3131,6 +3131,13 @@ finish:
 // identity choice passed straight to the compare (no identity local) 2 (the three the same pair); the scan's stored
 // identity addressed at the compare (no pointer local) 4 (first +0x9d); the bit named in each loop (`dword bit = 1 <<
 // i;`) 2. Body unchanged.
+// M3 lane 15 r243 (plain checks, the whole image; 0x53610 and 0xc2d00 MATCH each run; control 2; the reduced image
+// with the lookups' users listed matches main's body with a caveat, so it was not used). Forms: both loops bounded by
+// the session header's player-count macro 2; the scan's bit test as `(mask >> i) & 1` 174 (588 B, first +0xe); the
+// reason's first byte cleared after the zero identity's memset, declarations in place, 6 (the clears' stores turn, the
+// pair stays); the scan's identity ternary with the cast on the zero identity's arm 2 (same code); the mask published
+// at the end of each arm in place of after the join 3 (the mask's reload then goes first, ahead of the zero word and
+// the players: retail's order needs the players' reload ahead of the mask's with no use between). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {
