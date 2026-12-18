@@ -182,6 +182,9 @@ extern "C" int __cdecl port_frame_writer_fault_stack(void);
    (HALO2_PORT_VULKAN_FLAT_LODS) and with its check, compared */
 extern "C" void __cdecl port_vulkan_flat_lod_counts(unsigned long long counts[5]);
 extern "C" void __cdecl port_vulkan_texture_byte_counts(unsigned long long counts[4]);
+/* round 364: the texture table's hint (HALO2_PORT_VULKAN_TEXTURE_HINT): found
+   through it, searched, with the check compared and different */
+extern "C" void __cdecl port_vulkan_texture_hint_counts(unsigned long long counts[4]);
 extern "C" int __cdecl port_vulkan_first_lane(void);
 extern "C" unsigned long __cdecl port_vulkan_subgroup_lanes(void);
 /* the visibility tests: ended, read, read with the check's two counts

@@ -28,6 +28,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <emmintrin.h>
 #include "../window/window.h"
 
 #include "graphics.h"
@@ -441,11 +442,34 @@ static int port_stream_plan(void)
 	return 1;
 }
 
+/* round 364: the first count (1 to 4) of four lanes into a register's
+   parts, the others left as they are */
+static inline void port_stream_lanes_out(float *value, __m128 lanes, unsigned count)
+{
+	float parts[4];
+	_mm_storeu_ps(parts, lanes);
+	switch (count)
+	{
+	case 4:
+		value[3] = parts[3];
+		/* fall through */
+	case 3:
+		value[2] = parts[2];
+		/* fall through */
+	case 2:
+		value[1] = parts[1];
+		/* fall through */
+	default:
+		value[0] = parts[0];
+		break;
+	}
+}
+
 /* a vertex's attributes, as port_stream_registers reads them, into
    registers whose other rows the caller has filled */
 static void port_stream_read_vertex(UINT index, float registers[PORT_VERTEX_REGISTERS][4])
 {
-	unsigned n, k;
+	unsigned n;
 	for (n = 0; n < port_stream_read_count; n++)
 	{
 		struct port_stream_read const *read = &port_stream_reads[n];
@@ -479,31 +503,55 @@ static void port_stream_read_vertex(UINT index, float registers[PORT_VERTEX_REGI
 				break;
 			}
 			break;
+		/* round 364: the bytes, shorts and packed parts below divided four
+		   at a time, one SSE division where port_stream_registers makes
+		   one a part (each lane of the SSE division rounds as the single
+		   division does, and the parts are whole numbers the conversion
+		   gives exactly, so the same floats); the parts the count does
+		   not name keep 0 and 1 as before. On map C the divisions were
+		   about half of this function's share of the main thread */
 		case 0:
-			value[0] = (float)p[2] / 255.0f;
-			value[1] = (float)p[1] / 255.0f;
-			value[2] = (float)p[0] / 255.0f;
-			value[3] = (float)p[3] / 255.0f;
+			_mm_storeu_ps(value, _mm_div_ps(_mm_cvtepi32_ps(_mm_setr_epi32(p[2], p[1], p[0], p[3])),
+				_mm_set1_ps(255.0f)));
 			break;
 		case 4:
-			for (k = 0; k < read->count; k++)
-				value[k] = (float)p[k] / 255.0f;
+			port_stream_lanes_out(value, _mm_div_ps(_mm_cvtepi32_ps(_mm_setr_epi32(p[0],
+				read->count > 1 ? p[1] : 0, read->count > 2 ? p[2] : 0, read->count > 3 ? p[3] : 0)),
+				_mm_set1_ps(255.0f)), read->count);
 			break;
 		case 1: case 5:
-			for (k = 0; k < read->count; k++)
+		{
+			int16_t parts[4] = { 0, 0, 0, 0 };
+			__m128 q;
+			switch (read->count)
 			{
-				int16_t part;
-				memcpy(&part, p + 2 * k, 2);
-				value[k] = read->type == 1 ? (float)part / 32767.0f : (float)part;
+			case 4:
+				memcpy(&parts[3], p + 6, 2);
+				/* fall through */
+			case 3:
+				memcpy(&parts[2], p + 4, 2);
+				/* fall through */
+			case 2:
+				memcpy(&parts[1], p + 2, 2);
+				/* fall through */
+			default:
+				memcpy(&parts[0], p, 2);
+				break;
 			}
+			q = _mm_cvtepi32_ps(_mm_setr_epi32(parts[0], parts[1], parts[2], parts[3]));
+			if (read->type == 1)
+				q = _mm_div_ps(q, _mm_set1_ps(32767.0f));
+			port_stream_lanes_out(value, q, read->count);
 			break;
+		}
 		default:
 		{
+			/* port_packed_part's three parts: 11, 11 and 10 bits, signed,
+			   over 1023, 1023 and 511 */
 			DWORD word;
 			memcpy(&word, p, 4);
-			value[0] = port_packed_part(word, 0, 11);
-			value[1] = port_packed_part(word, 11, 11);
-			value[2] = port_packed_part(word, 22, 10);
+			port_stream_lanes_out(value, _mm_div_ps(_mm_cvtepi32_ps(_mm_setr_epi32((int32_t)(word << 21) >> 21,
+				(int32_t)(word << 10) >> 21, (int32_t)word >> 22, 0)), _mm_setr_ps(1023.0f, 1023.0f, 511.0f, 1.0f)), 3);
 			break;
 		}
 		}

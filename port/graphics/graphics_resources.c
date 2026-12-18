@@ -252,10 +252,16 @@ static void port_busy_memory(struct D3DResource const *resource)
 	high = bytes ? ((unsigned long long)resource->Data + bytes + 0xfffu) & ~0xfffull : 0;
 	if (!bytes || high > PORT_VIDEO_PHYSICAL_END)
 	{
+		/* (lane 2's round 250: the wait is here now) finished with
+		   everything means every queued draw drawn */
+		port_raster_wait();
 		port_busy_marks[port_busy_own && resource && type == 0 ? 2 : 3]++;
 		port_memory_changes();
 		return;
 	}
+	/* lane 2's round 250: a texture's or a surface's own memory: only the
+	   queued draws and clears that read or write it are waited for */
+	port_raster_wait_memory(port_video_pointer((DWORD)low), (size_t)(high - low));
 	port_busy_marks[type == 0 ? 4 : 0]++;
 	port_busy_marks[1] += port_memory_changes_of(port_video_pointer((DWORD)low), (size_t)(high - low));
 }
@@ -275,8 +281,9 @@ void port_busy_counts(unsigned long long counts[5])
 PORT_GFX_EXPORT(D3DResource_IsBusy, "_D3DResource_IsBusy@4");
 BOOL WINAPI port_D3DResource_IsBusy(struct D3DResource *resource)
 {
-	/* round 354: finished with everything means every queued draw drawn */
-	port_raster_wait();
+	/* round 354: finished with everything means every queued draw drawn
+	   (lane 2's round 250: port_busy_memory waits, for the tested
+	   resource's own memory alone where it is a texture or a surface) */
 	/* round 357: the game may write the memory now (graphics.h); round
 	   362: the tested resource's own memory where it is a texture or a
 	   surface (port_busy_memory) */
