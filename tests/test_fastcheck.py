@@ -417,3 +417,44 @@ def test_parse_cache_round_trip(tmp_path, monkeypatch):
     source.write_text('// changed\n')
     os.utime(source, (5000, 5000))
     assert build._read(str(source), 'size', derive) == len('// changed\n') and len(calls) == 2
+
+
+def test_an_interrupted_full_link_cannot_supply_either_checker(tmp_path, monkeypatch):
+    folder = tmp_path / 'build'
+    folder.mkdir()
+    for name in ('halo2.map', 'halo2.exe', 'halo2.exe.building'):
+        (folder / name).touch()
+    monkeypatch.setattr(check, 'ROOT', str(tmp_path))
+    monkeypatch.setattr(check, 'retail_xbe_path', lambda: __file__)
+    monkeypatch.setattr(check, 'check_retail', lambda path: None)
+    with pytest.raises(SystemExit, match='full link incomplete'):
+        run_main(monkeypatch, '--no-build')
+    assert check.reduced.FullBuild.load(str(tmp_path)) is None
+
+
+def test_image_and_map_are_both_read_under_the_image_lease(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    image = str(tmp_path / 'custom.img')
+    path = str(tmp_path / 'custom.map')
+    held, reads = [], []
+
+    @contextmanager
+    def lease(name):
+        assert name == image + '.lock'
+        held.append(name)
+        try:
+            yield
+        finally:
+            held.pop()
+
+    def read(name):
+        assert held
+        reads.append(name)
+        return None
+
+    monkeypatch.setattr(build.build_lock, 'writer', lease)
+    monkeypatch.setattr(reduced.LinkMap, 'read', read)
+    monkeypatch.setattr(reduced, 'Pe', read)
+    monkeypatch.setattr(reduced.Image, '__init__', lambda *args: None)
+    reduced.Image.read(path, image)
+    assert reads == [path, image] and not held

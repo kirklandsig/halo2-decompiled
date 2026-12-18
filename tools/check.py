@@ -872,6 +872,8 @@ def main():
     map_path = os.path.join(ROOT, 'build', build.MAP_NAME)
     exe_path = os.path.join(ROOT, 'build', build.EXE_NAME)
     if args.no_build:
+        if os.path.exists(exe_path + '.building'):
+            raise SystemExit('full link incomplete; run the checker without --no-build')
         if not os.path.exists(map_path) or not os.path.exists(exe_path):
             raise SystemExit('--no-build needs a previous build (build/halo2.exe and build/halo2.map); run without it first')
     else:
