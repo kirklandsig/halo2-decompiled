@@ -1,5 +1,5 @@
-/* Select a sample sink (stereo or six speakers) and publish complete PCM
-   blocks to a wave file. */
+/* Select a sample sink (stereo or six speakers, by the setting or by the
+   host's own speakers) and publish complete PCM blocks to a wave file. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include <errno.h>
@@ -11,6 +11,8 @@
 
 static const struct sound_sink *sink;
 static unsigned channels = 2;
+/* The channel setting the last open read: 2 or 6, or 0 to ask the host. */
+static unsigned setting;
 /* A stereo file has the plain 44-byte header; six speakers take the
    extended format's 68 (its channel mask names the six). */
 enum { wave_plain_header = 44, wave_extended_header = 68 };
@@ -103,13 +105,17 @@ static const struct sound_sink wave_sink = {wave_write, wave_close};
 static char wave_path[1024];
 static unsigned wave_channels;
 
-/* HALO2_PORT_SOUND_CHANNELS=6 asks for six speakers, 2 or nothing for the
-   stereo pair; anything else gives the pair and is said once. */
+/* HALO2_PORT_SOUND_CHANNELS=6 asks for six speakers and 2 for the stereo
+   pair; nothing, or auto, has a host output ask its host how many speakers
+   it has (0 here; a wave file has no host and takes the pair); anything
+   else gives the pair and is said once. */
 static unsigned channel_setting(void)
 {
     static int told;
     const char *text = getenv("HALO2_PORT_SOUND_CHANNELS");
-    if (!text || !*text || !strcmp(text, "2"))
+    if (!text || !*text || !strcmp(text, "auto"))
+        return 0;
+    if (!strcmp(text, "2"))
         return 2;
     if (!strcmp(text, "6"))
         return 6;
@@ -128,7 +134,8 @@ void sound_output_open(void)
 {
     const char *path = getenv("HALO2_PORT_SOUND_WAV");
     const char *name = getenv("HALO2_PORT_SOUND_OUTPUT");
-    channels = channel_setting();
+    setting = channel_setting();
+    channels = setting ? setting : 2;
     if (path && *path) {
         int again = !strcmp(path, wave_path) && wave_channels == channels;
         wave_fd = again ? open(path, O_WRONLY | O_CLOEXEC) : -1;
@@ -152,26 +159,51 @@ void sound_output_open(void)
     }
 }
 
-/* The host outputs, in the order auto tries them, with the line an
-   explicit choice prints when its output cannot open. On ELF hosts each
-   output's file may be left out of a build; its entry is then skipped. */
+/* The host outputs, in the order auto tries them, each with its question
+   to the host about its speakers and the line an explicit choice prints
+   when its output cannot open. On ELF hosts each output's file may be left
+   out of a build; its entry is then skipped. */
 struct output_entry {
     const char *name;
     const struct sound_sink *(*open)(void);
+    unsigned (*speakers)(void);
     const char *unavailable;
 };
 #ifdef _WIN32
 static const struct output_entry outputs[] = {
-    {"windows", sound_windows_open, "sound: Windows wave output unavailable, using silence\n"},
+    {"windows", sound_windows_open, sound_windows_speakers, "sound: Windows wave output unavailable, using silence\n"},
 };
 #else
 extern const struct sound_sink *sound_pulse_open(void) __attribute__((weak));
 extern const struct sound_sink *sound_alsa_open(void) __attribute__((weak));
+extern unsigned sound_pulse_speakers(void) __attribute__((weak));
+extern unsigned sound_alsa_speakers(void) __attribute__((weak));
 static const struct output_entry outputs[] = {
-    {"pulse", sound_pulse_open, "sound: PulseAudio unavailable, using silence\n"},
-    {"alsa", sound_alsa_open, "sound: ALSA unavailable, using silence\n"},
+    {"pulse", sound_pulse_open, sound_pulse_speakers, "sound: PulseAudio unavailable, using silence\n"},
+    {"alsa", sound_alsa_open, sound_alsa_speakers, "sound: ALSA unavailable, using silence\n"},
 };
 #endif
+
+/* The channels an output plays when the setting asks the host: six when
+   its host says it has the six speakers, else the pair (the host has
+   fewer, or cannot say). */
+static unsigned host_channels(const struct output_entry *output)
+{
+    return output->speakers && output->speakers() == 6 ? 6 : 2;
+}
+
+/* Six channels chosen from the host's answer are said once a process (and
+   again only when another output takes them); the pair, the old default,
+   is not said. */
+static void tell_speakers(const char *output)
+{
+    static const char *told;
+    if (channels != 6)
+        return;
+    if (!told || strcmp(told, output))
+        fprintf(stderr, "sound: %s output: the host has six speakers, using 6 channels\n", output);
+    told = output;
+}
 
 /* auto's choice is said once a process, and again only if it changes
    when the device is made again. */
@@ -184,16 +216,27 @@ static void tell_choice(const char *choice)
 }
 
 /* HALO2_PORT_SOUND_OUTPUT names one output, or auto: the first of the
-   table that opens, else silence. */
+   table that opens, else silence. When the channel setting asks, each
+   output tried asks its host first and opens with what it answers; with
+   no output open the device has the pair. */
 const struct sound_sink *sound_host_open(const char *name)
 {
     int automatic = !strcmp(name, "auto");
     for (unsigned i = 0; i < sizeof(outputs) / sizeof(outputs[0]); ++i) {
         if (!automatic && strcmp(name, outputs[i].name))
             continue;
-        const struct sound_sink *opened = outputs[i].open ? outputs[i].open() : NULL;
+        const struct sound_sink *opened = NULL;
+        if (outputs[i].open) {
+            if (!setting)
+                channels = host_channels(&outputs[i]);
+            opened = outputs[i].open();
+        }
         if (opened && automatic)
             tell_choice(outputs[i].name);
+        if (opened && !setting)
+            tell_speakers(outputs[i].name);
+        if (!opened && !setting)
+            channels = 2;
         if (opened || !automatic) {
             if (!opened)
                 fputs(outputs[i].unavailable, stderr);

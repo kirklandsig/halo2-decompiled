@@ -408,7 +408,14 @@ debugger read another process's memory). Each sample has:
   bits of it: an object name's index, for one, can show 0xffff in its high
   half, as the node holds it), `...`
   where a limit or an unreadable node cut it. Indexes no sample read are
-  listed last, with the scenario's counts. Script names are not read.
+  listed last, with the scenario's counts. Since round 334 each body's
+  heading gives its script's name as the record holds it (`s_hs_script`'s
+  first 32 bytes, to the first zero byte), `== script N of COUNT named
+  "NAME", read at ...`, a byte outside printable ASCII (or a backslash or
+  a double quote) as `\xNN`, and nothing for an empty name (so a heading
+  reads as before then); a name that reads otherwise writes the body
+  again. The names come from the map's own scenario, so they go only to
+  the run's folder.
   `--script-body` without `--sample` is refused before anything is built.
   Through port/play's `run.py`: `--sample 5 --link-arg=--script-body=59,61`
   (the file is then in `build/port/TAG/`, beside the files run.py copies).
@@ -602,7 +609,11 @@ main thread's callers, all in the pixel stage's large frames, where its
 own line (the whole stack) held the game's.
 link.py reads them from the program's standard error
 (`windows_thread_places`) into `windows/run.txt`'s `thread` rows, in the
-Linux run's columns:
+Linux run's columns (wherever the lines come: since round 334 a line
+before them that says "the threads at the crash:" in place of "at the
+time limit:" is read the same, and the summary then says "at the crash",
+for the start-up's crash report once it writes every thread's place too,
+round 334's request to lane 12):
 
     thread<TAB>ID[ (main)]<TAB>at PLACE<TAB>CALLERS<TAB>DETAIL
 
@@ -953,7 +964,11 @@ too; the same as `--define PORT_ONLINE_NATIVE`), `--run [SECONDS]`,
 `--run-through`, `--fake-objects`, `--port-root DIR` (below),
 `--trace-files` (the run under strace: every file it opens, by drive,
 `files.tsv`), `--stack-words N` (how many stack words a fault report lists,
-default 64), `--press`, `--pad-script`, `--sample`, `--watch` and `--frame` (above),
+default 64), `--stack-limit KB` (round 334: the run's soft stack limit, set
+for the run alone, at least 64; the main thread's stack grows no further and
+the C library's threads started without a size of their own get that
+size, so a game run that goes deeper ends at a stack overflow and its
+report shows: "A stack overflow", below), `--press`, `--pad-script`, `--sample`, `--watch` and `--frame` (above),
 `--keep-run-files`, `--count-calls` (a counting entry in front of each C
 runtime call of the game's objects; with `--run`, how often the game made
 each: below, "The game's C runtime calls"), `--port-opt LEVEL` (the port's own C files, the
@@ -1042,8 +1057,10 @@ every folder of `port/` (the compiler layer, the platform layer, the
 runtimes and devices: `port/runtime`, `port/graphics`, `port/sound` and
 `port/library` today, `port/online` and `port/link`: its start-up
 `start.cpp`, the end of a timed run `time_limit.c` (round 319), the
-scripted gamepad `pad.c` and the stand-ins `stand_ins.cpp`, empty unless
-`--stand-in` asks), so a new folder
+scripted gamepad `pad.c`, the stand-ins `stand_ins.cpp`, empty unless
+`--stand-in` asks, and the threads' alternate signal stacks
+`thread_start.c`, round 335: "Every thread the port's code starts",
+below), so a new folder
 joins without a change to link.py (lane B's sound device and library
 calls joined this way when they reached main: 42 port files in all).
 Tests are left out: `*_test.*` and their helpers `*_test_*.*`
@@ -1092,7 +1109,11 @@ round 326; a file without it is an older link.py's. The rows beside it
 keep the details: `missing` (group, name, mangled name, caller),
 `signal`, `stack` and `frame` (a fault's place, the code addresses on its
 stack and its callers by frame pointer), `thread`, `end` (a time limit's
-or Ctrl+C's end through exit), and in the Windows file `status` (the
+or Ctrl+C's end through exit), since round 334 `overflow` (each line the
+port runtime wrote for a stack overflow: the thread, `(main)` on the main
+thread's, the faulting place, the words, the callers named; "A stack
+overflow", below) and `stack limit` (`--stack-limit`'s KB), and in the
+Windows file `status` (the
 program's exit status and the same words), `crash`, `stack` and, since
 round 329, `thread` (the threads' places at its time limit, in the Linux
 file's columns: "The threads' places at the Windows time limit"). What a
@@ -1187,6 +1208,39 @@ handler with 99 and runs neither. The Windows image's run (`--windows-run`)
 still ends at the start-up's own time limit (`HALO2_PORT_WINDOWS_SECONDS`),
 with no exit-time function: that is the start-up's choice ("What the link
 needs next").
+
+**A fault in an exit-time function (round 335).** The exit-time functions
+run on `time_limit.c`'s thread, which blocked every signal, so that the
+time limit's and any other signal sent to the process went to the game's
+threads. But a fault's signal is the faulting thread's own, and for one
+the thread blocks the kernel sets the action back to the default first:
+the process ends by the signal and no handler runs at all. So a fault in
+an exit-time function (the sound device's close, the Vulkan backend's
+stop, the recorder's file) ended a timed run by SIGSEGV with nothing
+written, neither the runtime's line nor the run image's report (measured:
+a thread that blocks every signal and writes through a null pointer ends
+with status 139, the handler never runs; with the four fault signals let
+in it runs). Since round 335 the thread lets the signals of its own faults
+in (`SIGSEGV`, `SIGBUS`, `SIGILL`, `SIGFPE`; every other stays blocked)
+and first asks for the runtime's alternate stack (`port_host_fault_stack`,
+a weak name here), so such a fault is reported as any other: the run
+image's report after the thread's line, and for a stack overflow on the
+thread's 64 KB the runtime's line before it. run.txt's `end` row then
+reads "its exit began, then a fault ended it: the run image reported
+signal 11 in PLACE (address ...), and it ended with exit 99 ...", with
+the runtime's line when there is one; a run a signal still ends after the
+exit began, with nothing written, reads "... with nothing written: no
+handler ran (a fault on a thread that blocks the signal, or a stack
+overflow on a thread with no alternate signal stack)". The run's stack
+words are the time limit's report's alone (the fault's report writes its
+own after them). `link_test.py`'s `threadstack` check (below) has an
+exit-time function write through a null pointer, and another use the
+thread's stack up, after the time limit's signal: each is reported (exit
+99); with round 334's `time_limit.c` both ended by SIGSEGV with nothing
+after the exit-time function's first line. The thread's 64 KB is
+ample: measured once (round 335, a scratch line, not kept) the exit-time
+functions of a 60 s run with the game's data went 8,948 bytes deep on it,
+with the software pixel stage and with the Vulkan backend alike.
 
 **Ctrl+C (round 322, asked for by the window's lane).** Ctrl+C during a
 run (`--run`) ends it the way its time limit does, and link.py goes on.
@@ -1418,6 +1472,117 @@ game found none of its own files, which the port does not supply (below).
   | before round 333 | status 139: the runtime's line, the report's signal and register lines | status 139, no line |
   | round 333 | status 99: the runtime's line and the whole report (64 stack words, 64 frames) | status 99, the whole report |
   | either, with no port runtime (no alternate stack) | status 139, no line | status 139, no line |
+
+  **In a level run (round 334).** Lane 12's round 290 is on main
+  (01fdf50a1, merged in d238e339b). The runtime's line comes first
+  ("port runtime: stack overflow on thread ...": the thread, the
+  instruction, the address, the stack pointer, the thread's stack's ends
+  as the runtime kept them and its callers), and since round 334 link.py
+  reads it (`runtime_overflows`): each line is a `run.txt` row,
+
+      overflow<TAB>THREAD[ (main)]<TAB>PLACE<TAB>WORDS<TAB>CALLERS
+
+  with the callers named, and the report's own fault, when a line names
+  its instruction and address, is a stack overflow by the runtime's rule
+  too, with the runtime's stack ends in its words. The runtime's rule
+  also takes a fault below the stack pointer: a function whose frame is
+  over 4 KB first calls `_chkstk` (`port/compat/msvc_runtime.c`), which
+  touches each page of the new frame from the top down before the stack
+  pointer moves, so its fault lies a page or more below the stack
+  pointer, the handler's own rule above does not apply, and the stack's
+  words from the stack pointer are there to read. Such a fault reads "a
+  stack overflow: a read of address 0x..., 8192 bytes below the stack
+  pointer 0x... (a large frame's probe, ...); the port runtime's line:
+  stack overflow on the main thread; the thread's stack 0x... to 0x...
+  (144 KB), the address 2496 bytes below its bottom". Where the run
+  image's report does not follow (the process ended by the signal), the
+  end's words still say the runtime's line came. `link_test.py`'s
+  `runline` check reads made-up lines of the runtime's form.
+
+  `--stack-limit KB` sets the run's soft stack limit (in the started
+  process only, before the image runs, so the C library and the runtime
+  read it at the start as they would read a shell's): the main thread's
+  stack grows no further, and the C library gives that size to the
+  threads started without a size of their own (the runtime gives the
+  game's threads 1 MB or more). The game's main thread is shallow: with no limit
+  its stack mapping (`/proc`'s `VmStk`, which grows to the deepest page
+  touched) is 136 KB at the start, 160 KB two seconds in and 164 KB at the
+  first level's start, the deepest point through the second level. The
+  stack's start moves by up to 8 KB from run to run (the address space's
+  random placement), so near that depth a limit gives an overflow in one
+  run and none in the next; with `setarch -R` in front of link.py (no
+  random placement for it and the run) the depth at each point is the
+  same in every run. Measured on main with lane 3's menu script into the
+  campaign, the Vulkan backend, `--game-opt 2 --port-opt 3`, the player's
+  executable read in place, 2026-12-17:
+
+  | The run | Where it ended | The report |
+  | --- | --- | --- |
+  | no limit, the optimised build as round 333 had it | the time limit (600 s), the second level reached at 404 s | |
+  | `--stack-limit 160`, that build | **at the first level's start (214 s)**, status 99, in `function_23a430` (`src/unknown_239b80.cpp`), a write 12 bytes above the stack pointer, in its page, the one missing | the runtime's line and the whole report, named a stack overflow by both rules; but no caller: that build kept no frame pointer (EBP 0), so the runtime's callers read "(none found)", the frame pointer chain was empty and the 256 stack words held one return address |
+  | the same with `HALO2_PORT_FAULT_STACK=0` (no alternate stack) | the time limit (420 s), both levels reached | none (the stack's random start left room that run) |
+  | the same with `HALO2_PORT_SSE_FIXUP=0` | 1.3 s in, at an aligned SSE move the fix-up would have made (`port_game_atan2`) | no runtime line (it is the fix-up's handler's); a level run needs the fix-up, so the line is there in every level run |
+  | the build with a frame pointer (below), `--stack-limit 152` and `156` | 3.4 s and 3.5 s in, in `_chkstk` under `function_172840` (the render path), 4,096 and 8,192 bytes below the stack pointer | named a stack overflow by the runtime's line (a large frame's probe); the runtime's 8 callers and 14 frames from `function_172840` up to `main` |
+  | the same, `--stack-limit 160` | the time limit (300 s), the first level at 192 s | none |
+  | with `setarch -R`: no limit | the time limit (260 s), the first level at 207 s; the mapping 152 KB from the start, 160 KB at the level's start | |
+  | with `setarch -R`, `--stack-limit 156` | **at the first level's start (209 s)**, status 99, in `function_23a430`, at the stack pointer's page | the runtime's line with 8 callers, the report's 256 words from the page past the missing one, and 16 frames: `function_23a2b0`, `function_172840`, ..., the render views, `function_223240`, the main loop, `function_12190`, `main` |
+  | with `setarch -R`, `--stack-limit 152` | at the first level's start (209 s), in `_chkstk` under `function_172840`, 8,192 bytes below the stack pointer | a large frame's probe, named by the runtime's line; 15 frames |
+  | with `setarch -R`, `--stack-limit 160` | the time limit (260 s) | none |
+  | the same from another checkout, `--stack-limit 156` | the time limit (260 s), the first level at 192 s | none: the overflow above touched 8 bytes past the limit, and this checkout's shorter paths in the environment left that much room |
+  | the same from that checkout, `--stack-limit 152` | at the first level's start (187.8 s, its game time at 0), in `_chkstk` under `function_172840`, 8,192 bytes below the stack pointer | the runtime's line and 15 frames, as above |
+
+  So the whole chain works in a level run: the runtime's handler on the
+  main thread's alternate stack writes its line, the run image's
+  handler runs next on the same stack and writes its report whole, and
+  link.py names it. The game's main thread needs about 160 KB of stack
+  to reach the first level, and nothing deeper came in either level.
+  The optimised build now keeps a frame pointer (`--game-opt`, "An
+  optimised game build" below), so its faults name their callers too.
+
+  **Every thread the port's code starts (round 335).** The runtime gives
+  the main thread, the game's threads and its gamepad threads an
+  alternate stack, and asks the port's other host code to call
+  `port_host_fault_stack` first in each thread it starts with
+  `pthread_create`. The graphics device's threads (the vertical blank,
+  the raster workers and their queue, the frame writer), the sound
+  output's feed and the mixer's tick, and the online folder's threads did
+  not (round 334 asked their lanes), so a stack overflow on one ended the
+  run by SIGSEGV with nothing written. `port/link/thread_start.c` now
+  gives every one of them the stack in the link: when its entry
+  (`__wrap_pthread_create`) is in the link, link.py links both host
+  images (`image-host.elf`, `image-run.elf`) with the linker's wrap of
+  the C library's thread start (`-Wl,--wrap=pthread_create`;
+  `THREAD_WRAP`), so each call of it in the port's objects starts the
+  thread through `port_link_thread_begin`, which asks for the runtime's
+  stack and then runs the thread's own routine with its argument (its
+  result is the thread's). A thread that asks for one itself changes
+  nothing (a second call is harmless), `HALO2_PORT_FAULT_STACK=0` still
+  gives none, and an image without the port runtime (a weak name) starts
+  its threads as before. The threads a host library starts inside itself
+  (the graphics driver's, the sound server's) do not come through the
+  wrap and still have none: an overflow there still ends the run with
+  nothing written. The entry counts the threads it started and those the
+  runtime gave a stack, and a run reads both with the devices' counters:
+  `progress.tsv`'s last two columns, and the summary's "the port's code
+  started 5 threads by the last read (29.99 s), 5 of them given the
+  runtime's alternate stack" in a 30 s run of the port's compiler with no
+  game data; with the game's data (60 s) 20 of 20 with the software pixel
+  stage (its raster workers among them) and 5 of 5 with the Vulkan
+  backend. A run that ends at once (the clang linux and GCC links' runs,
+  at their first missing function) may be read only before main has
+  started any thread, and says 0 by 0.00 s.
+  The objects' references to the linker's name for the library's own
+  start (`__real_pthread_create`) count as the start's own in
+  `undefined.tsv` (no new name); the host link's note says the threads
+  get the stack. On Windows the file is empty and nothing is wrapped: the
+  start-up keeps room for its crash report on each thread the host layer
+  starts. `link_test.py`'s `threadstack` check (each compiler) has host
+  code start a thread with a 256 KB stack and use it up: linked as
+  link.py links, the runtime's line names the thread (not the main
+  thread, its stack kept, 256 KB) and the run image's report follows
+  (exit 99), and the counters read 2 threads (the test's and the time
+  limit's) and 2 given a stack; without the file and the wrap, and with
+  `HALO2_PORT_FAULT_STACK=0`, it ends by SIGSEGV with nothing written.
 - An address outside the image's code (where a fault or a signal stopped
   the run, a thread's place at the time limit, the frames above the
   image's on a stack) is named by what holds it in the run's memory map,
@@ -2828,6 +2993,18 @@ the 1,828 objects each flag changes at -O2; together they change 877.
 | `-fno-delete-null-pointer-checks` | a null test after a use | 450 |
 | `-fno-strict-return` | code after a function's end with no return | 127 |
 | `-fno-strict-float-cast-overflow` | float to integer conversions out of range | 73 |
+| `-fno-omit-frame-pointer` (round 334, both compilers) | not the source's: a frame pointer in every function, as the unoptimised build keeps, so a fault report's frame pointer chain and the port runtime's callers (a stack overflow's line, the SSE fix-up's) name the callers in an optimised run | 1,684 (measured against the other seven, round 334) |
+
+The last row is the link's own: without it -O2 uses the frame pointer's
+register for other things, and round 334's stack overflow in a level run
+had no caller named (EBP 0: the runtime's callers "(none found)", an empty
+frame pointer chain, one return address in 256 stack words); with it the
+same overflow names 16 frames up to `main` ("A stack overflow", above).
+It grows the image by 16 KB (8,546,692 to 8,563,076 bytes), and the
+optimised level run lost no speed that a loaded machine shows (2,381
+frames in 300 s with it, 1,829 without at a higher load). `--flag
+-fomit-frame-pointer`, which comes after these, gives the objects without
+it.
 
 Only the first is needed to reach the title screen (-O2 with it alone gets
 there); the others are precautions, and no run so far needs them. Five of
@@ -2950,7 +3127,7 @@ through and explained. `--no-game-reach` leaves the check out, and the
 other compilers and targets skip it (the list is the port compiler's;
 clang's linux target builds four game files fewer).
 
-## Current numbers (2026-12-17, 1,828 game files)
+## Current numbers (2026-12-18, 1,828 game files)
 
 Main has every port lane's layer (lane 12's compiler layer and probe,
 lane 4's system services, graphics device and runtime, lane B's sound
@@ -2962,7 +3139,36 @@ gamepad the run reaches the first level's first physics step and, with
 stops 8 and 9 answered (stop 8 by `--stand-in g_484b38` until round 331,
 by the game's own record on main since batch 672; stop 9 in a scratch
 root, or with the physics library's start-up values from the player's
-executable), the second level (above). Round 333 measured the rows
+executable), the second level (above). Round 335 measured the rows
+marked (335) at its start and end, on main 9b5ff3222 with no define:
+against round 334's end nothing moved at its start (main's changes since
+were game files that moved no link); between its start and end each link
+has one runtime name more, `sigdelset`, named only by
+`port/link/time_limit.c` (its thread lets its own faults' signals in), and
+the wrap's `__real_pthread_create` counts as `pthread_create`, there
+already ("Every thread the port's code starts", above). Every thread the
+port's code started had the runtime's alternate stack: 5 of 5 in the 30 s
+run, 20 of 20 in each data run, and 6 of 6 in a level run (lane 3's menu
+script, the Vulkan backend, `--game-opt 2 --port-opt 3`, the player's
+executable read in place; the first level at 192 s, the time limit at
+260 s). The two data runs (240 s) presented 1,074 and 1,022 frames at the
+start and 956 and 1,057 at the end (a load of 45 to 65), frame 200
+written in each. Round 334 measured the rows
+marked (334) at its start and end, on main 9b70049ee with no define:
+against round 333's end each link has 8 more runtime names, all named
+only by the port's own code (lane 12's round 290, the threads'
+alternate signal stacks: `sigaltstack`, `pthread_getattr_np`,
+`pthread_attr_getstack`, `pthread_key_create`, `pthread_getspecific`,
+`pthread_setspecific`, `getauxval`, and `pthread_atfork`, which the C
+library's static part supplies, as a helper), and nothing moved between
+its start and end. The two data runs (240 s) presented 733 and 718 frames
+at the start (a load near 90) and 1,026 and 1,131 at the end (a load near
+40; the optimised one now with a frame pointer in every function), frame
+200 written in each. Level runs with a stack limit (`--stack-limit`,
+152 KB with `setarch -R`) ended at a stack overflow at the first level's
+start with the whole report ("A stack overflow", above), and a level run with `--script-body
+all` named each of the 167 bodies it wrote (2 scripts in the menus'
+scenario, 165 in the first level's). Round 333 measured the rows
 marked (333) at its start and end, on main 5139bea05 with no define,
 with round 331's changes (its session was cut before its report) and
 round 332's (left in scratch copies; round 333 took them over) in place
@@ -3177,6 +3383,10 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler), no define (335), Start and End | 1,828 | 182 and 183 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 173 and 174 | 9 | 0; 1 | the frame loop (1,799 and 1,797 frames in 30 s; `ended` time limit; 5 threads of the port's code at the End, each with the runtime's alternate stack); with the game's data the title screen (1,074 and 956 frames in 240 s, `--game-opt 2` 1,022 and 1,057; frame 200 every pixel lit in all four; 20 of 20 threads at the End); both Windows images link with no name missing (8,978,944 and 8,979,456 bytes) |
+| clang linux and GCC (335), Start and End | 1,824 and 339 | 221 and 443 at the Start, 222 and 444 at the End | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 183 and 185, then 184 and 186 | 10 | 0; 1 and 0 | as in round 330 |
+| main, clang msvc-elf (the port's compiler), no define (334), Start and End | 1,828 | 182 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 173 | 9 | 0; 1 | the frame loop (1,793 and 1,795 frames in 30 s; `ended` time limit); with the game's data the title screen (733 and 1,026 frames in 240 s, `--game-opt 2` 718 and 1,131; frame 200 every pixel lit in all four); both Windows images link with no name missing (8,978,944 and 8,979,456 bytes) |
+| clang linux and GCC (334), Start and End | 1,824 and 339 | 221 and 443 | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 183 and 185 | 10 | 0; 1 and 0 | as in round 330 |
 | main, clang msvc-elf (the port's compiler), no define (333), Start and End | 1,828 | 174 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 166 | 8 | 0; 2 at the Start, 1 at the End (a weak fallback function no longer read as data) | the frame loop (1,797 and 1,798 frames in 30 s; `ended` time limit); with the game's data the title screen (1,091 and 1,163 frames in 240 s, `--game-opt 2` 1,106 and 1,179, at a load near 25; frame 200 every pixel lit in all four); both Windows images link with no name missing (8,966,656 and 8,967,168 bytes) |
 | clang linux and GCC (333), Start and End | 1,824 and 339 | 213 and 435 | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 176 and 178 | 9 | 0; 2 and 1 at the Start, 1 and 0 at the End | as in round 330 |
 | main, clang msvc-elf (the port's compiler), no define (330), Start and End | 1,828 | 173 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 165 | 8 | 0; 1 | the frame loop (1,796 and 1,793 frames in 30 s; `ended` time limit); with the game's data the title screen (326 and 326 frames in 240 s, `--game-opt 2` 352 and 276, at a load of 35 to 220; frame 200 every pixel lit in all four); both Windows images link with no name missing (8,903,168 bytes each at the Start; at the End, the port's C files in SSE2, 8,902,656 and 8,903,680) |
@@ -3712,3 +3922,16 @@ In order of what each brings in (the port's compiler):
     Wine on a desktop with no display driver (`--windows-desktop`, round
     321), so once the call is on main the steps can say a window opens,
     after one check from a fresh copy.
+12. A stack overflow (round 334, "A stack overflow" above): reported
+    whole in a level run, on the main thread, with the runtime's line
+    first and its callers named in the optimised build too. Since round
+    335 every thread the port's code starts has the runtime's alternate
+    stack in link.py's images (`port/link/thread_start.c`, "Every thread
+    the port's code starts" above), and a fault in an exit-time function
+    is reported ("A fault in an exit-time function"). Left: the host
+    libraries' own threads (lane 12's known list) have none and still end
+    by the signal with nothing written; and on Windows a crash writes the
+    crashing thread's report only, not every thread's place (lane 12's
+    start-up writes those at its time limit; link.py reads them at a
+    crash too once the start-up writes them there, under "the threads at
+    the crash:").

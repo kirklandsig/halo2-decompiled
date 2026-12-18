@@ -28,6 +28,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../window/window.h"
 
 #include "graphics.h"
 
@@ -640,6 +641,9 @@ void port_push_run(void)
 	struct port_device_words *device = port_device_words();
 	DWORD *word, *end;
 	static int running;
+	/* round 363 (lane 8's request of its round 340): the window takes its
+	   waiting events within a long frame (port/window/window.h) */
+	port_window_answer();
 	if (!device || !port_graphics.push_start || running)
 		return;
 	end = device->push;

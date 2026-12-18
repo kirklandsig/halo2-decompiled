@@ -4,7 +4,9 @@
      options and squad privacy, two copies joining one system link game,
      a second player signing in on a second gamepad (and four players,
      a second player's saved profile, its edit pages, a sign-in in the
-     lobby itself), the online entry, profiles and each of their edit pages, B back out),
+     lobby itself), a game started from the split screen and system link
+     lobbies with its pause menu, a player's leave and the end of the game,
+     the online entry, profiles and each of their edit pages, B back out),
      a runner that plays
      them through port/play's harness and tables the screens each press
      reached (and, on request, every frame's pixel counts), and its test. -->
@@ -16,7 +18,7 @@ main menu to the first campaign level. This folder takes every other path
 a player opens from the main menu: the settings and their pages (making,
 editing and deleting a game variant, and every game type's own options),
 split screen to its lobby and the lobby's own settings (map, game type,
-game options; never its start), system link to its lobby and that
+game options; its start only for a script that asks for it), system link to its lobby and that
 lobby's settings, game options (also after a game type change) and squad
 privacy, a second copy that finds a system link game in its games list,
 joins its lobby and leaves it (and the host leaving with the member still
@@ -26,7 +28,10 @@ players on four gamepads, a second player signing out and picking the
 profile it made, its own edit pages, and a second player signing in from
 the lobby itself; since round 248 four players and a saved profile on a
 system link guest, and since round 249 the first player leaving a lobby
-the second stays in),
+the second stays in), since round 251 a game started from the split
+screen lobby and from a system link host's lobby with a guest (its pause
+menu and each of its pages, a player leaving or joining during the game,
+the end of the game and the way back to the lobby),
 the online entry (which must fail politely with no network
 service), making, picking and deleting profiles (and the delete the game
 refuses, the signed-in profile's), each page of a profile's edit menu
@@ -39,7 +44,7 @@ image and changes no game file.
 | File | What it is for |
 | --- | --- |
 | `scripts/*.txt` | one scripted gamepad per path, in the runtime's format (port/runtime/README.md, "A scripted gamepad"); each starts with port/play's three presses to the main menu |
-| `run.py` | the runner: plays each script through port/play/run.py, reads the game's screens and its reads of each press while the run goes, stops a run that reaches a campaign screen or asks a lobby for a game start (the guard), gives the game each line port/play's reader cannot read (a tap while it knows none, round 245; a second gamepad's step, round 246) through the runtime's followed script, and writes a table per path under `build/menus/` |
+| `run.py` | the runner: plays each script through port/play/run.py, reads the game's screens and its reads of each press while the run goes, stops a run that reaches a campaign screen or asks a lobby for a game start (the guard; a game-start script lets the lobby's start go on and gives it its in-game steps once the game's level has begun, round 251), gives the game each line port/play's reader cannot read (a tap while it knows none, round 245; a second gamepad's step, round 246) through the runtime's followed script, and writes a table per path under `build/menus/` |
 | `test.py` | checks the scripts and the runner with no game data present |
 
 ## Running it
@@ -310,6 +315,94 @@ The scripts:
 | `lobby-hand-over.txt` (round 249) | the first player leaves a split screen lobby while the second stays: the second pad signs in from the lobby (as `lobby-join-in`); with two signed in, the first pad's B signs only that player out (`function_2511b6`: no other controller with the same online user, `function_1900ff`, so `function_251242`), and the second player, alone, leaves with its B, goes back to the main menu with its B, and its B there opens the sign-out dialog (0x30) for its own controller, which its B closes; the main menu then answers the second pad's taps |
 
 
+## A game start (round 251)
+
+Six scripts (two of them pairs) start a game from a lobby and read the
+screens a game brings: the pause screen and its pages, a player leaving, the end of the
+game and the post-game statistics back to the lobby. A game here is a
+split screen or system link game, never the campaign (lane 3's path), so
+each says `--game-start` on its `# menus:` line (the runner's own
+setting, not passed to port/play): the guard then stops the run only at
+a campaign screen and lets the lobby's countdown and the session
+manager's start and in-game states go on. test.py lets only such a script
+take a lobby's start entry (a guest's game starts from its host), and
+holds every other script to the lobby rules above.
+
+- **The steps in the game count from the level's start.** The countdown,
+  the map copies and the level's load take no fixed time, so after the
+  lobby's A each script has the runtime's `level mark` (the next level's
+  tick 0) and every step after it is `+SECONDS` from the step before
+  (test.py: every one, and 4 s apart but for an A right after a d-pad
+  move). In the game every press is a tap: one read, so one press at any
+  frame rate, and no held button acts in the game after its screen closes
+  (B and A are the melee and the jump there).
+- **The runner reads the level's start itself.** The runtime counts a
+  level only when it sees the time globals' active byte clear between two
+  levels (polled every 50 ms), and round 251's first game run showed it
+  never saw the game's level begin: no press after the mark reached the
+  game in 530 s of play. The game clears that byte and sets the new
+  level's globals up within one call (`function_18e8b0`:
+  `function_18eb80` stops the old level's clock, `game_time_stop`, and
+  `function_18f000` sets the new one up, `game_time_globals_initialize`,
+  before the level's own load), so the byte is clear for far less than
+  the poll. So for a `--game-start` script the runner gives port/play a
+  copy (`build/menus/run-scripts/NAME.txt`) with the mark and every step
+  after it as comments, line for line, and the follow setting; it reads
+  the time globals (`g_510c54`: the active byte, the tick count at +8)
+  with the screens, counts a level start when the byte is set after a
+  reading without it or when the tick count goes back, and at the first
+  one it reads after the session manager has left its pre-game state it
+  appends the steps (without the mark), so their `+SECONDS` count from
+  there. The table gives each level start read and the second the steps
+  were appended. The scripts keep the mark, so the runtime's own count
+  takes them once it sees such a level (the request in round 251's
+  report).
+- **The map copies are kept.** port/play's `--cache NAME` (on the
+  settings line, one name per link tag: test.py) keeps the game's two
+  cache drives under `build/play/cache/NAME` from run to run, so only the
+  first run on a name waits for the copies ("The lobby's wait for the map
+  copies" in port/play/README.md); they hold copies of the user's maps, so
+  `--clean` deletes them at the end of a round.
+- **The physics library's start-up values** need the player's own
+  executable: port/play takes it from `HALO2_PORT_XBE` (`--xbe`), and the
+  runner passes its environment on, so set that variable for these runs
+  (the table's settings say whether it was set, never what it names).
+  Without it the level stops at its first game tick (port/play's stop 9).
+- **The pause screen opens in the player's own window.** Start in the
+  game reaches the window manager's multiplayer handler
+  (`window_manager_handle_multiplayer_event`, event 12), which loads the
+  pause screen (0xc3, `c_mp_pause_game_screen`) in channel 5, in the
+  window of the player whose controller pressed it (index 0 to 3); its
+  dialogs and pages open in the same window
+  (`dialog_choice_show_default(screen->v20(), screen->v21(), ...)`). So
+  the runner reads channel 5's windows 1 to 3 too (and their dialogs).
+- **The pause screen's list** (`c_mp_pause_game_list`): quit, the
+  player's settings, the handicap (0x2d), change teams (a team game
+  only), squad privacy (a host off split screen) and end game (the
+  session's host; `function_592f0`, outside matchmaking); B, back and
+  start close it. Round 251's split screen frame drew four entries
+  (quit, settings, handicap, end game: a one-player game of a type with
+  no teams). The settings entry opens the
+  controller settings (0xc8, `c_mp_controller_settings_screen`) on split
+  screen and the player settings (0xc4, `c_mp_player_settings_screen`)
+  on system link (`mp_pause_game_controller_settings_only` picks); B on
+  that page and on the handicap goes back to the pause screen. One up from its first entry (the list wraps) is end
+  game for the host. End game's dialog (0xaf) and quit's dialog (0xb0 for
+  a host, 0x37 for another copy offline) open on their second choice,
+  so up and A take the first.
+- **The post-game statistics** (0x10, `c_postgame_statistics_screen`):
+  B or back takes the session's host back to its lobby
+  (`handle_back`: `function_19a942`); a copy that is not the host gets
+  the leave choice dialog 0x98 instead.
+
+| Script | Path |
+| --- | --- |
+| `game-split-screen.txt` | split screen with one player: the lobby's start, then in the game the pause screen opened and closed, its settings page and B back, its handicap and B back, end game and its dialog, the post-game statistics' B back to the lobby, and B out to the main menu |
+| `game-split-screen-two.txt` | split screen with two players (the second signs in with a new profile on the sign-in): in the game each player's start opens its own pause screen (the second's in channel 5's window 1), and the second player quits through its pause screen's first entry and dialog (0xa1), which signs it out; the game then ends by itself (round 251: 18 s later, one player left) and the post-game statistics' B takes the host back to the lobby |
+| `game-split-screen-unplug.txt` | split screen with one player: in the game its gamepad comes out (the reconnect dialog) and goes back in, A closes the dialog, and a third gamepad with no player goes in and presses start and A; then end game back to the lobby |
+| `game-link-host.txt`, `game-link-guest.txt` | a system link pair (bases 51500 and 51600, tags menus-c and menus-d, never with the join pairs): the guest joins the host's lobby and the host starts the game; in the game both open their pause screens and its settings page (0xc4 on system link), the guest quits through its pause screen (dialog 0x37), which takes it to the main menu, and the host's game then ends by itself (round 251: 21 s after the guest left); B on the post-game statistics takes the host back to its lobby |
+| `game-link-host-ends.txt`, `game-link-guest-stays.txt` | the same pair, but the host ends the game through its pause screen with the guest still in: both copies get the post-game statistics; the guest's B there gives the leave choice (0x98), whose first choice takes it out of the session to the games list (round 251), and the host's B takes it back to its lobby, alone |
+
 `build/menus/NAME.txt` (and `.tsv`, `.json`):
 
 - the run's settings, the frames presented and the second of the last
@@ -481,6 +574,57 @@ from the script, marked `(script time)`.
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 251 reached
+
+Round 251 started games from the menus on main (the Vulkan backend,
+`--port-opt 3`, no file trace, `--xbe`, the cache drives kept per tag),
+on the lobby's own default map (on system link the map port/online's
+README calls map J; the split screen lobby's was not compared with it), and
+read the screens a game brings. Every in-game screen the pause list
+offers opened and closed as the source says, and no run faulted or
+stalled.
+
+| Path | Screens in order (in the game in brackets) | Presses on the screen named | The game |
+| --- | --- | --- | --- |
+| `game-split-screen` | ... 0x1e > 0xe > [game > 0xc3 > 0xc8 > 0xc3 > 0x2d > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > 0xb6 > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 28 of 28 | the countdown 11 s (lobby A at 297.3 s, in game at 308.4 s), the level read at 308.7 s; 6.7 frames a second in the game; end game's A at 568.2 s, the post-game statistics at 590 s, B there back to the lobby |
+| `game-split-screen-two` | ... 0x26 > 0x1e > 0xe > [game > 0xc3 (pad 2's, window 5.1) > 0xc3 (pad 1's, 5.0) > 0xc3 (pad 2's) > 0x7 (0xa1)] > 0x10 > 0xe > ... > 0x6 | 22 of 26 as run (the four end-game steps after the leave met the post-game statistics) | two views; the second player's leave at 560.8 s signed it out (players 2 > 1), and the game ended by itself at 578.8 s |
+| `game-link-host` (menus-c) | ... 0xd > 0xe > 0xe7 > [game > 0xc3 > 0xc4 > 0xc3] > 0x10 > 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 21 of 25 as run (the same four) | the session 2 members > 1 at 659.7 s (the guest's leave) and the game ended by itself at 683.2 s; 5.2 frames a second |
+| `game-link-guest` (menus-d) | ... 0xd > 0xcc > 0xe > 0xe7 > [game > 0xc3 > 0xc4 > 0xc3 > 0xc3 > 0x7 (0x37)] > 0xb6 > 0x6 > 0x7 (0x30) > 0x6 | 17 of 17 | its quit took it out of the session and to the main menu at 662.2 s |
+| `game-split-screen-unplug` | ... 0x1e > 0xe > [game > 0xc3 > 0x8 (0x1c) > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > 0xb6 > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 19 of 19 | the unplug at 398.4 s opened the reconnect OK dialog 0x1c in channel 0 at once, over the game; it stayed until A after the plug; the third gamepad's start and A in the game opened nothing and signed no one in (the player slots kept pad 1 alone): a split screen game takes no new player; the level read at 308.4 s and the menus' at 538.7 s |
+| `game-link-host-ends` (menus-c) | ... 0xd > 0xe > 0xe7 > [game > 0xc3 > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 21 of 21 | end game's A at 658.2 s with the guest still in: the post-game statistics at 668.5 s; B there back to the lobby at 765.2 s, where the session's members went 2 > 1 at 722.4 s (the guest's leave) |
+| `game-link-guest-stays` (menus-d) | ... 0xd > 0xcc > 0xe > 0xe7 > [game > 0xc3] > 0x10 > 0x7 (0x98) > 0xd > 0x1e > 0x6 > 0x7 (0x30) | 14 of 14 | the host's end game brought it the post-game statistics too (669.1 s); its B there gave the leave choice 0x98, whose first choice left the session to the games list (0xd), not the main menu |
+
+- **The runtime's level count missed every level change** of these
+  runs (the reason under "A game start"): its log names level 1 at the
+  start and no other, where the runner read the game's level at 308.7 s
+  (tick 1) and the menus' again at 590.4 s (tick 0). The first run, with
+  the steps on the runtime's mark alone, had no press after the lobby's
+  A reach the game in 530 s of play; the runner's own reading fixed it.
+- **A game ends by itself when a player leaves and one is left**, on
+  split screen (18 s after the second player's leave) and on system link
+  (21 s after the guest's), with the post-game statistics as after an
+  end game; the source's rule for it was not traced this round. The
+  scripts were trimmed after the runs (the steps that met the post-game
+  statistics are gone; the later steps keep their seconds).
+
+**The second-player scripts straight through port/play.** Lane 3's
+reader with the pad word is on main since its round 397, so round 251
+ran every second-player script once through main's port/play as it is
+(no copy, no follow setting): `split-screen-two` 17 of 17,
+`split-screen-four` 27, `split-screen-pick` 25, `split-screen-unplug-two`
+16, `player-two-pages` 36, `lobby-join-in` 18, `lobby-pick-saved` 22,
+`lobby-hand-over` 16, and with `join-host-waits` (14 of 14 each time)
+`join-guest-four` 33, `join-guest-join-in` 24 and `join-guest-pick-saved`
+28: 304 of 304 presses, 124 of them pads 2 to 4's, and 59 of 59 d-pad
+taps moved once, the same press for press as round 250's runs through
+lane 3's then-unlanded reader, with the same save counts and session
+manager states as one of round 250's runs of each, and no stop.
+The three-copy lobby (`join-host-squad` 20 of 20, `join-guest-two`
+20, `join-guest-third` 17, on menus-c, -d and -e) ran straight too:
+57 of 57, pad 2's 5 presses on the second copy among them, the squad
+leader screen (0xb1) twice on the host, as in rounds 248 and 249 through the
+followed copy.
 
 ## What round 250 reached
 
@@ -976,13 +1120,14 @@ doubled with the frame time.
 
 ## Tests
 
-`python3 port/menus/test.py` (Python 3, standard library; clang for seven
-checks). It clears every `HALO2_PORT_DRIVE_*` setting first and needs no
-game data. 27 checks, which pass with this tree's port/play reader
-(lane 3's, which knows taps since its round 395), with the older one
-that knew none (rounds 246 to 248 ran them in both; round 249 on main),
-and with lane 3's round 397 reader, which knows the pad word too (round
-250, from a scratch tree with that port/play):
+`python3 port/menus/test.py` (Python 3, standard library; clang for
+eight checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
+needs no game data. 29 checks (two new in round 251), which pass with
+this tree's port/play reader (lane 3's, which knows taps since its round
+395 and the pad word since its round 397, on main since round 251's
+base), with the older one that knew none (rounds 246 to 248 ran them in
+both; round 249 on main), and with lane 3's round 397 reader from a
+scratch tree (round 250):
 
 - every script reads with no problem (the lines port/play's reader cannot
   read with the runner's reader, the rest with lane 3's, the runtime's
@@ -1008,6 +1153,24 @@ and with lane 3's round 397 reader, which knows the pad word too (round
   its B signed the first player out with the second still in;
   A/B/X/Y/start holds and their spacing as above;
 - the `# menus:` settings line: what is passed on and what is refused;
+- since round 251, the game-start scripts: only a script whose settings
+  give `--game-start` (no value) takes a lobby's start entry (a guest's
+  game starts from its host: its A on the games list), and X on a lobby
+  stays refused there too; each has one `level mark` after that A, every
+  step after it is a tap, a plug or an unplug at `+SECONDS` (counted from
+  the mark: `level_offsets`), 4 s apart but for an A right after a d-pad
+  move, and it names a cache (`--cache`) of its own for its link tag; a
+  pad plugged in during the game needs no time before it;
+- since round 251, the guard with `--game-start`: a stand-in game whose
+  lobby sets its countdown, whose session manager goes to its start and
+  in-game states with the time globals' tick count back at 0 (a new
+  level), and which opens a pause screen with a choice dialog over it in
+  channel 5's second window and then the campaign options; the runner
+  lets the start go on, names the pause screen and the dialog (0xaf) in
+  that window, appends the steps after the script's level mark to the
+  followed copy at the level start it read (the mark and the steps are
+  comments in the copy, line for line, and the table maps the appended
+  lines back), and stops the run at the campaign options;
 - a native-network script goes through port/play's `--online-loopback` on
   a base none of lane 3's files uses, with a tag of its own, one base per
   tag (scripts on two tags may run at once), and a copy that names another
@@ -1032,7 +1195,8 @@ and with lane 3's round 397 reader, which knows the pad word too (round
 - the session rule's words: a countdown flag on a live session or the
   manager past its pre-game state is a start, a lobby at rest is not;
 - the dry run's commands: a script with a line port/play's reader cannot
-  read names its run copy and the follow setting, one it reads whole goes
+  read names its run copy and the follow setting (and since round 251 a
+  game-start script, with its cache), one it reads whole goes
   as it is, and a dry run writes no run copy (a run in progress may
   be following the copy of that name: round 245's first test pass, made
   while runs went, rewrote them; no run lost a tap, as each table shows);

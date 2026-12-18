@@ -2753,6 +2753,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // ternary on the slot-table entry 59 (934 B, first +0x146); the stored file time addressed as a `FILETIME const *` from
 // +0x184 plus the type 7; the header-read test written `!= false` 7; the outer loop bounded by the table's file count
 // macro 7 (the three 7s the same code). Body unchanged.
+// M3 lane 15 r244 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Forms on main: the outer slot counter declared ahead of the `for` 7; the file's wait helper taking the
+// completion flag by reference 7; the header-strings helper taking the header by reference 7; the type loop's shared
+// cache file named in a local ahead of the file-time pointer 7 (the four the same code); the slot table set by three
+// assignments in place of the memset 250 (917 B, first +0xc: three byte stores replace retail's word and byte
+// stores). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
