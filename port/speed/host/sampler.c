@@ -165,7 +165,9 @@ static void speed_copy_maps(void)
 }
 
 /* every thread's name and processor time, appended as rows:
-   milliseconds, thread id, user ticks, system ticks, name */
+   milliseconds, thread id, user ticks, system ticks, name, and (round 249)
+   the milliseconds the thread has waited, ready to run, for a processor
+   (the host's scheduler counts; -1 where the host keeps none) */
 static void speed_threads(FILE *rows)
 {
 	DIR *dir = opendir("/proc/self/task");
@@ -176,6 +178,7 @@ static void speed_threads(FILE *rows)
 	while ((entry = readdir(dir)) != NULL) {
 		char path[256], text[1024], name[64];
 		unsigned long user = 0, system = 0;
+		long long waited;
 		char *open_paren, *close_paren;
 		FILE *f;
 		size_t n, i;
@@ -203,7 +206,18 @@ static void speed_threads(FILE *rows)
 		/* after the name: state, then 10 numbers, then utime and stime */
 		if (sscanf(close_paren + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &user, &system) != 2)
 			continue;
-		fprintf(rows, "%u\t%s\t%lu\t%lu\t%s\n", now, entry->d_name, user, system, name);
+		/* round 249: the second of the scheduler's three counts, in
+		   nanoseconds */
+		waited = -1;
+		snprintf(path, sizeof path, "/proc/self/task/%s/schedstat", entry->d_name);
+		f = fopen(path, "r");
+		if (f) {
+			unsigned long long ran, delay;
+			if (fscanf(f, "%llu %llu", &ran, &delay) == 2)
+				waited = (long long)(delay / 1000000ull);
+			fclose(f);
+		}
+		fprintf(rows, "%u\t%s\t%lu\t%lu\t%s\t%lld\n", now, entry->d_name, user, system, name, waited);
 	}
 	closedir(dir);
 	fflush(rows);
@@ -218,7 +232,7 @@ static void *speed_watch(void *argument)
 	snprintf(path, sizeof path, "%s.threads", speed_path);
 	rows = fopen(path, "w");
 	if (rows) {
-		fprintf(rows, "milliseconds\tthread\tuser ticks\tsystem ticks\tname\n");
+		fprintf(rows, "milliseconds\tthread\tuser ticks\tsystem ticks\tname\twaited ms\n");
 		fflush(rows);
 	}
 	for (;; round++) {

@@ -79,13 +79,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11233 retail functions now match byte for
+Decompilation is under way, and 11234 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11233 of 11326 game functions (2581780 of 2786206 bytes, 92.66%)
+matched 11234 of 11326 game functions (2583669 of 2786206 bytes, 92.73%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12703 of 17654 functions in scope (2876621 of 3904218 bytes, 73.68%)
+matched 12704 of 17654 functions in scope (2878510 of 3904218 bytes, 73.73%)
 ```
 
 Matched code so far includes:
@@ -105,9 +105,10 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-17, after batch 673, #2173
-and #2174, every object compiles and the game links with the stub files; 8
-functions with source are not reachable yet, and 15 of 2742 named globals are
+The whole-game build is tracked too. On 2026-12-18, after batch 678, #2190,
+#2193, #2194 and #2197, every object compiles and the game links with the stub
+files; 8 functions with source are not reachable yet, and 15 of 2740 named
+globals are
 not at retail's starting value yet. Seven of them are the physics library's
 license data, left out on purpose. The other eight are start-up values:
 retail's image leaves them at zero and its startup code sets them, while the
@@ -162,6 +163,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-15, after batch 645 (#2117, r1509) | all 1890 | yes | 17 | 8 | 11 of 2740 |
 | 2026-12-16, after batch 665 (#2150, r1538) and #2151 | all 1890 | yes | 17 | 8 | 10 of 2734 |
 | 2026-12-17, after batch 673 (#2175), #2173 and #2174 (r1548) | all 1890 | yes | 17 | 8 | 15 of 2742 |
+| 2026-12-18, after batch 678 (#2191), #2190, #2193, #2194 and #2197 (r1560) | all 1890 | yes | 17 | 8 | 15 of 2740 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes

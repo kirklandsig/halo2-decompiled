@@ -311,11 +311,17 @@ static void streams(void)
 	far = port_test_accept(listener);
 	port_test_close(far);
 	check(wait_readable(s, 2000) && recv(s, buffer, sizeof(buffer), 0) == 0, "recv after the far end closed: 0");
+	/* the far end's reset comes after the first send reaches it; a
+	   select would not wait for it (the socket is readable from the end
+	   of the stream on), so each try is a real pause apart: up to 2 s.
+	   Under Wine with the sends back to back the reset came after the
+	   last try in one run of four (round 262). */
 	int sent = 0;
-	for (int i = 0; i < 50 && sent != -1; i++)
+	for (int i = 0; i < 100 && sent != -1; i++)
 	{
 		sent = send(s, "x", 1, 0);
-		wait_readable(s, 20);
+		if (sent != -1)
+			port_test_sleep(20);
 	}
 	check(sent == -1 && other_reason(), "send to a closed connection fails (and the program goes on)");
 	closesocket(s);

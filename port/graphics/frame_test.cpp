@@ -795,6 +795,15 @@ int main()
 		D3DDevice_Release();
 	}
 
+	/* round 363: the frame file's writer thread, where it ran, took the
+	   runtime's alternate signal stack first (lane 12's round 290); test.py
+	   checks that it ran, with the stack, in the plain runs */
+	{
+		int writer = port_frame_writer_fault_stack();
+		printf("thread stacks %d\n", writer);
+		TEST_CHECK("D3DDevice_Swap", "the frame file's writer thread, where it ran, has the runtime's alternate "
+			"signal stack (port_host_fault_stack)", writer != 0);
+	}
 	test_window_line();
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;

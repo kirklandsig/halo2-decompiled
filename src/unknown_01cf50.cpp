@@ -6042,6 +6042,14 @@ dword g_4b8430;
 // rotation, just ahead of the uploads, 374 (2388 B); the alpha clamp ahead of the position store 187 (2408 B); the
 // cell translation moved to the join 137 (first +0x1c4); the size ahead of the light products 2 (same code); the
 // normal kept as the decoder's returned `vector3f const *` and read at upload 11, 404 (2428 B). Body unchanged.
+// M3 lane 5 r341 (fast screens with 0x4ebd0 and 0x4ede0 MATCH each run; control 127). On the reference entry, the
+// block's geometry pointer read at both uses (no geometry local, one combined bounds test) also gives 2 (+0x736,
+// the same reload pair), so the split sign test is not needed for that lead. On the reference form with the split
+// test: the draw count and first index read in the call 44 (2400 B); the alpha clamped in place 256 (2386 B). On the
+// at-each-use lead: the shader constants stored one by one 2 (same code); the up axis decoded straight into the
+// basis 340 (2383 B). The pair after the grow call is emitted in piece order (forward.k, forward.j, then the
+// product), and a forced-ranking search over scheduler heights, ready times and alias ids (16 links) found nothing
+// below 2. Body unchanged.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7394,6 +7402,18 @@ void function_47ea0(short stage, byte flags);
 // stack byte, as the explicit forms were); diagnostic, the argument as `perspective && segments` 299 (1603 B: the
 // re-test is emitted, not folded); loop 2 through a `s_501e0 const *` element pointer for every field read 319; the
 // position copy ahead of the delta 317 (same code); the width taken ahead of the bounds 331 (1598 B). Body unchanged.
+// 2026-12-17 (317, no score change on the reference build's full check): loop 2 through the
+// shared helpers: the delta by vector3d_from_points3d, both depth bounds by PIN, the shifted
+// position by point_offset_along_vector. Both bounds formed before the first is pinned 317 too.
+// A build with stand-in SDK headers shows 239 and 237 for these two forms: not a real gain.
+// Still open: the per-iteration perspective test in loop 1 and loop 2's induction base
+// (ours points + 0xc, retail points + 0x10).
+// M3 lane 5 r341 (fast screens with 0x480a0, 0x484b0, 0x4fe20, 0x501e0 and 0x4f010, MATCH each run; control 317
+// at 1592 B, aligned rows 71): one function-scope index for all three loops 319; the direction and screen declared
+// at function scope 317 (same code); loop 2's depth through the shared dot3f 316 (aligned 50); that with a two-use
+// radius local for both bounds 317 (aligned 42). Diagnostic, not kept (the normalize body written out): the segment
+// length as the square root of basis_dot_xzy with the scale written out 295 (1594 B; loop 1's length then matches
+// retail and only the perspective test is left there). Body unchanged.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -7454,17 +7474,13 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long 
             if (filtered)
             {
                 vector3f delta;
-                delta.i = g_4b9da0.x - points[i].field_0.x;
-                delta.j = g_4b9da0.y - points[i].field_0.y;
-                delta.k = g_4b9da0.z - points[i].field_0.z;
+                vector3d_from_points3d(&points[i].field_0, &g_4b9da0, &delta);
                 real depth = 0.0f - (g_4b9dac.i * delta.i + g_4b9dac.k * delta.k + g_4b9dac.j * delta.j);
                 point3f position = points[i].field_0;
                 real low = depth - points[i].field_10;
-                if (low < g_4b9de0) low = g_4b9de0;
-                else if (low > g_4b9de4) low = g_4b9de4;
+                low = PIN(low, g_4b9de0, g_4b9de4);
                 real high = depth + points[i].field_10;
-                if (high < g_4b9de0) high = g_4b9de0;
-                else if (high > g_4b9de4) high = g_4b9de4;
+                high = PIN(high, g_4b9de0, g_4b9de4);
                 if (high > low && depth != 0.0f)
                 {
                     real adjusted_depth;
@@ -7472,9 +7488,7 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long 
                     {
                         real scale = (adjusted_depth / depth) * 0.0f + 1.0f;
                         real shift = 0.0f - (depth - adjusted_depth) * points[i].field_10;
-                        position.x = delta.i * shift + points[i].field_0.x;
-                        position.y = delta.j * shift + points[i].field_0.y;
-                        position.z = delta.k * shift + points[i].field_0.z;
+                        point_offset_along_vector(&points[i].field_0, &delta, shift, &position);
                         function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x84), 0);
                         function_1c710(g_51f0f0);
                         function_1cf50();
@@ -8749,6 +8763,12 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // helper kept and calling that clear helper 365 (third site a call), 296 with the volatile header; the flag by reference
 // 296. The lane 2 r231 lead rebuilt on those clear-helper sites, with no __forceinline, 2 (+0x352, the same two bytes).
 // NOT kept: the site statements are the remove-first helper's body written out; held as a patch. Body unchanged.
+// M3 lane AO r19 (fast, on main's 296 body): a typed 0x38-byte character record for the render index, state and
+// header 330; the source index as a product (no running counter) 345 (1089 B); near clamps through max 296 and far
+// clamps with the limit first 296 (same code); the slot as a short 284 (1133 B, but the frame drops to 0x2018: NOT
+// kept, a width change that moves the frame away from retail's); a row pointer in the fill 314 (1133 B); the first
+// test as nested ifs 296; the copy row as a word pointer plus x 296; the next index read at each use 363 (1183 B);
+// the flag as a long passed straight to the lock 359 (1076 B). Body unchanged.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {

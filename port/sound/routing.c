@@ -14,7 +14,12 @@ static double headroom(DWORD bits)
     return 1.0 / (1u << (bits < 7 ? bits : 7));
 }
 
-static struct sound_pair spatial_gains(const struct source_settings *source, double *beyond_near)
+/* AHEAD, when given, takes the source's front and rear shares: the equal
+   power split of its direction's projection on the listener's forward
+   axis (+Z when the listener has none), clamped to [-1, 1] like the
+   lateral one; a coincident source has both at the same level. */
+static struct sound_pair spatial_gains(const struct source_settings *source, double *beyond_near,
+                                       struct sound_pair *ahead)
 {
     const struct listener_settings *ear = &sound_device.listener;
     double x = (double)source->position.x - ear->position.x;
@@ -29,6 +34,14 @@ static struct sound_pair spatial_gains(const struct source_settings *source, dou
     double lateral = width > 0 ? (rx * x + ry * y + rz * z) / width : x;
     double pan = distance > 0 && isfinite(lateral) ? lateral / distance : 0;
     pan = fmax(-1, fmin(pan, 1));
+    if (ahead) {
+        double fx = ear->forward.x, fy = ear->forward.y, fz = ear->forward.z;
+        double length = sqrt(fx * fx + fy * fy + fz * fz);
+        double forward = length > 0 ? (fx * x + fy * y + fz * z) / length : z;
+        double along = distance > 0 && isfinite(forward) ? forward / distance : 0;
+        along = fmax(-1, fmin(along, 1));
+        *ahead = (struct sound_pair){sqrt((1 + along) / 2), sqrt((1 - along) / 2)};
+    }
 
     double near = fmax(0.001, source->minimum);
     *beyond_near = fmax(0, distance / near - 1);
@@ -137,15 +150,35 @@ static void add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, cons
     }
 }
 
+/* The positional bins: front left 6, front right 7, rear left 8, rear
+   right 9. The game gives every 3D voice these four at full level, with
+   the rooms' bin 10 (sound_driver_voice_create_buffer), and selects the
+   light four-channel positional processing at start-up
+   (function_21e4b0), leaving the voice's place among the four to the
+   device. Once it has, the port's own processing places a 3D source there
+   by its direction: its left and right shares are the pan's (above),
+   and its front and rear shares split its power by its projection on the
+   listener's forward axis, so the four add up to the source's whole power
+   (with the pan alone each of the four had a whole side's level: six
+   speakers had no front or rear, and the stereo fold, front and rear bins
+   added, played 3D sources about 4.6 dB over one bin). */
+static int positional_bin(DWORD bin)
+{
+    return bin >= 6 && bin <= 9;
+}
+
 static void route_paths(struct sound_mix *mix, const struct voice_settings *v, unsigned channels,
                         LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output, struct sound_split bands[2][2],
                         const struct sound_pair *direct, const struct sound_pair *room, unsigned frames)
 {
     double volume = (v->volume ? v->gain : 1) * headroom(v->headroom);
     double distance = 0;
-    struct sound_pair pan = {1, 1};
-    if (source && (source->flags & DSBCAPS_CTRL3D))
-        pan = spatial_gains(&source->spatial, &distance);
+    struct sound_pair pan = {1, 1}, ahead = {1, 1};
+    int positional = 0;
+    if (source && (source->flags & DSBCAPS_CTRL3D)) {
+        positional = sound_device.light_spatial;
+        pan = spatial_gains(&source->spatial, &distance, positional ? &ahead : NULL);
+    }
     struct sound_pair shaped[2][sound_block_frames];
     if (source && source->spatial.environment_set) {
         sound_room_shape(&source->spatial, bands, distance, direct, room, shaped, frames);
@@ -168,6 +201,11 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
         if (!send)
             continue;
         struct sound_pair gain = {pan.left * send, pan.right * send};
+        if (positional && positional_bin(bin)) {
+            double share = bin < 8 ? ahead.left : ahead.right;
+            gain.left *= share;
+            gain.right *= share;
+        }
         enum output_side ch = channels == 2 ? (i % 2 ? right_channel : left_channel) : both_ears;
         if (bin == 31) {
             add_bus(output, direct, room, frames, gain, ch);

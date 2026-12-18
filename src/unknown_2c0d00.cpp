@@ -2228,6 +2228,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // 438 (3726 B, first +0x91; both match-only leads). Allocator reading: in the marker loops position and direction
 // tie at priority 20 and the later parameter (direction) colours first; retail's order needs position ranked above
 // it. Body unchanged at 702.
+// M3 lane 5 r341 (fast screens with 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910,
+// 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190, all MATCH each run; control 702 at 3727/3731 B, aligned 129, masked
+// 33): `straight` declared without a value, set true at the top of the actor block ahead of the dot test and in a
+// no-actor else 706 (the two stores merge into one ahead of the branch); the vehicle's actor fetched by a ternary
+// 702 (same code); the sphere test with the combined radius written out twice and no local 865 (3711 B); the object
+// test with the squared length inside the comparison and no local 865 (3711 B); the sphere's radius declared ahead
+// of its center 702 (same code). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
