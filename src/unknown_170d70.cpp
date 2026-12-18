@@ -2005,6 +2005,13 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // 345, `0x22850=114`), 336 in `up.j` (`0x22850=115`), and 340 in `forward.k` with early `left.k` (+ `dot3f_kij` 330,
 // `+0x1c`, `0x22850=121`). On HEAD, `dot3f_kij` + `k, j, i` `diff` scores 202 (`1464/1464 B`, `0x22850=84`), and
 // re-measuring `view->ratio` after `vertical_field_of_view` ties 199. Body and header unchanged at 199.
+// M3 lane AO r20 (reduced-image screens with 0x1726d0, 0x170fd0 and 0x171d00 MATCH each run, 0x22850 84; control 199 at
+// 1468 B, +0x2a). Read: the first difference is the ratio's store, which retail makes after the original direction's
+// copy; retail's second cross product reloads the up vector's k where ours forwards it from the transform's store,
+// and the closing differences are stored k, j, i through the forward pointer. Forms: the ratio statement ahead of the
+// copy 200 (1469 B); the differences written k, j, i 201; the second axis declared beside the matrix 199; the
+// reciprocal, the original direction, the differences and the half angle each renamed to sort the other way among
+// same-size cells 199 each (same code); the floor test as `limit >= dot` 303 (1466 B). Body unchanged.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

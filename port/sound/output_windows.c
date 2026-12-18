@@ -1,10 +1,12 @@
 /* Optional playback (stereo, or six speakers) on a Windows host through
    the wave calls of the system's multimedia library, loaded at run time by
    the port's one loader of those calls, the runtime's
-   (port_host_wave_calls, port/runtime/host_wave.h). Windows only. */
+   (port_host_wave_calls, port/runtime/host_wave.h), and the question to
+   the system about its speaker setup. Windows only. */
 #ifdef _WIN32
 #include "host_output.h"
 #include "../runtime/host_wave.h"
+#include <dlfcn.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -119,7 +121,7 @@ static unsigned wave_holding(void)
     unsigned frames = 0;
     for (unsigned i = 0; i < wave_blocks; ++i)
         if (handed[i] && !finished(&blocks[i]))
-            frames += blocks[i].length / 4;
+            frames += blocks[i].length / (2 * sound_output_channels());
     return frames;
 }
 
@@ -170,6 +172,117 @@ static void shape_format(struct port_wave_format *plain, unsigned char *bytes, u
         memcpy(bytes + wave_plain_bytes + 2, &mask, 4);
         memcpy(bytes + wave_plain_bytes + 6, pcm, sizeof(pcm));
     }
+}
+
+/* ---- The question to the system: its speaker setup, which is the format
+   the system mixes in for its default output device (set in its sound
+   settings), asked through the component library's calls (ole32.dll,
+   loaded at run time; HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY names
+   another library with the same calls, the sound test's stand-in): the
+   device list's default output device for the console role, that device's
+   audio client, and the client's mix format, as their public descriptions
+   give them. Each object's first word points to its table of calls, each
+   taking the object first (the first three of every table: the interface
+   question, a reference more, a reference less). The library stays loaded
+   for the rest of the process, as the wave calls' does (the objects' own
+   threads may still be in its code). The component library is set up on
+   the calling thread for the question and let go after it, unless the
+   thread had it set up its own way already. */
+struct component_id { unsigned long first; unsigned short second, third; unsigned char rest[8]; };
+static const struct component_id device_list_class = {0xbcde0395, 0xe52f, 0x467c,
+                                                      {0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e}};
+static const struct component_id device_list_kind = {0xa95664d2, 0x9614, 0x4f35,
+                                                     {0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6}};
+static const struct component_id audio_client_kind = {0x1cb9ad4c, 0xdbfa, 0x4c32,
+                                                      {0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2}};
+/* the threading model asked for (any thread), the places an object may
+   come from (all), the output direction and the console role, and the
+   answer of a thread set up for one thread only */
+enum { any_thread = 0, from_anywhere = 0x17, output_flow = 0, console_role = 0 };
+#define other_setup ((long)0x80010106)
+/* the calls' places in the tables */
+enum { call_release = 2, call_default_device = 4, call_activate = 3, call_mix_format = 8 };
+/* the speakers in a mask: the front pair and centre and low frequency, the
+   rear pair, the side pair */
+enum { front_four = 0xf, rear_pair = 0x30, side_pair = 0x600 };
+
+typedef long(__stdcall *setup_call)(void *reserved, unsigned long model);
+typedef void(__stdcall *let_go_call)(void);
+typedef long(__stdcall *make_call)(const struct component_id *kind_of, void *outer, unsigned long places,
+                                   const struct component_id *wanted, void **object);
+typedef void(__stdcall *free_call)(void *memory);
+typedef unsigned long(__stdcall *release_call)(void *self);
+typedef long(__stdcall *default_device_call)(void *self, int flow, int role, void **device);
+typedef long(__stdcall *activate_call)(void *self, const struct component_id *wanted, unsigned long places,
+                                       void *settings, void **object);
+typedef long(__stdcall *mix_format_call)(void *self, void **format);
+
+static void *table_call(void *object, unsigned place)
+{
+    return (*(void ***)object)[place];
+}
+
+static void release(void *object)
+{
+    ((release_call)table_call(object, call_release))(object);
+}
+
+/* A mix format names its speakers in the extended format's mask (at byte
+   20, after the 16 valid bits that follow the plain format's 18); a plain
+   format names none and is the pair. */
+static unsigned format_speakers(const unsigned char *format)
+{
+    unsigned kind = format[0] | format[1] << 8, more = format[16] | format[17] << 8;
+    if (kind != 0xfffe || more < 22)
+        return 2;
+    unsigned long mask = format[20] | format[21] << 8 | (unsigned long)format[22] << 16 |
+                         (unsigned long)format[23] << 24;
+    int rear = (mask & rear_pair) == rear_pair || (mask & side_pair) == side_pair;
+    return (mask & front_four) == front_four && rear ? 6 : 2;
+}
+
+unsigned sound_windows_speakers(void)
+{
+    static void *library;
+    static char loaded[260];
+    const char *path = getenv("HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY");
+    const char *name = path && *path ? path : "ole32.dll";
+    if (!library || strcmp(loaded, name)) {
+        void *now = strlen(name) < sizeof(loaded) ? dlopen(name, RTLD_NOW) : NULL;
+        if (!now)
+            return 0;
+        library = now;
+        strcpy(loaded, name);
+    }
+    setup_call setup = (setup_call)dlsym(library, "CoInitializeEx");
+    let_go_call let_go = (let_go_call)dlsym(library, "CoUninitialize");
+    make_call make = (make_call)dlsym(library, "CoCreateInstance");
+    free_call free_memory = (free_call)dlsym(library, "CoTaskMemFree");
+    if (!setup || !let_go || !make || !free_memory)
+        return 0;
+    long began = setup(NULL, any_thread);
+    if (began < 0 && began != other_setup)
+        return 0;
+    unsigned answer = 0;
+    void *list = NULL, *device = NULL, *client = NULL, *format = NULL;
+    if (make(&device_list_class, NULL, from_anywhere, &device_list_kind, &list) >= 0 && list) {
+        if (((default_device_call)table_call(list, call_default_device))(list, output_flow, console_role, &device)
+                >= 0 && device) {
+            if (((activate_call)table_call(device, call_activate))(device, &audio_client_kind, from_anywhere, NULL,
+                                                                   &client) >= 0 && client) {
+                if (((mix_format_call)table_call(client, call_mix_format))(client, &format) >= 0 && format) {
+                    answer = format_speakers(format);
+                    free_memory(format);
+                }
+                release(client);
+            }
+            release(device);
+        }
+        release(list);
+    }
+    if (began >= 0)
+        let_go();
+    return answer;
 }
 
 /* HALO2_PORT_SOUND_WINDOWS_LIBRARY names another library with the same

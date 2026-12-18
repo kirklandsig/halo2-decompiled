@@ -443,6 +443,18 @@ void port_resource_free(struct port_resource *resource)
 	struct port_resource **link;
 	if (!resource)
 		return;
+	/* round 363 (the coordinator's request, at the place lane 2's round 249
+	   found): a software draw still queued (graphics_raster.c) may read or
+	   write this memory, and a block given out again is zero-filled by
+	   port_video_alloc, so every queued draw is drawn first. Every path that
+	   gives the device's memory back comes here: the game's last release
+	   of a texture, a level's surface (and through it its texture), a
+	   palette or a surface (port_D3DResource_Release), and the device's
+	   own frame buffers (a new device, a reset, the device's release). A
+	   queued draw keeps only memory (its target's, the depth buffer's, each
+	   stage's texture and palette bytes), never a header, so the header
+	   freed below needs nothing more */
+	port_raster_wait();
 	pthread_mutex_lock(&port_resource_lock);
 	for (link = &port_resources; *link; link = &(*link)->next)
 		if (*link == resource)
