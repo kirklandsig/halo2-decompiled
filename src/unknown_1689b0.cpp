@@ -3389,6 +3389,12 @@ real magnitude3d(vector3f const *v);
 // `scaled_difference3f` for `half` 636 (`2915 B, fr=0xb958`); existing `scale_vector_by_double` on both average exits
 // 642 (`2872 B, fr=0xb968`, breaks `0x17a380` and `0xc2d00`); `vector3d_from_points3d` + `dot3f_kij` on `along` 665
 // (`2938 B, fr=0xb95c`). Body unchanged at 343.
+// M3 lane 16 r285 (fast screens with 0x120790, 0x2469b0, 0x1689b0, 0x1696d0, 0x1697c0, 0x16a440, 0x17a380 and 0xc2d00,
+// all MATCH each run; control 343 at 2896 B, +0x2e). Forms: the normalize test as `use_normal =
+// !(normalize_inline(&direction) > 0.01f);` 614 (2914 B); the entry test negated with the fallback arm first (one
+// fallback at the end dropped) 620 (2883 B, first +0x2c); both averages copied out and divided in place (`*out =
+// face_sum; out->x /= face_count; ...`) 630 (2926 B); `amount` as `-dot3f(...)` 343 (same code); each tally's count
+// ahead of its radius update 363 (2912 B). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
