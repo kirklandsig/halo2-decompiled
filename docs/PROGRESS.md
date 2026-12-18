@@ -2,6 +2,46 @@
 
 The newest entry comes first.
 
+## 2026-12-17: 11234 functions match
+
+```
+matched 11234 of 11326 game functions (2583669 of 2786206 bytes, 92.73%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2197: notes on 0x195a40 (comments only), no new match.
+
+## 2026-12-17: 11234 functions match
+
+```
+matched 11234 of 11326 game functions (2583669 of 2786206 bytes, 92.73%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2194: a first body for `0x195a40` (265, unmatched) in place of its stub and the game-build draft, and the two globals just ahead of the results object become its fields; `0x24cf66` matches again as a coin flip of the whole-program build, not this change.
+
+## 2026-12-17: 11233 functions match
+
+```
+matched 11233 of 11326 game functions (2581780 of 2786206 bytes, 92.66%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2193: loop 2 of `0x4f7e0` through three existing shared helpers, same score, no new match.
+
+## 2026-12-17: 11233 functions match
+
+```
+matched 11233 of 11326 game functions (2581780 of 2786206 bytes, 92.66%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2190: `0x21a100` match.
+
 ## 2026-12-16: 11232 functions match
 
 ```
