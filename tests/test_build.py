@@ -712,6 +712,29 @@ def linked_names(link):
     return [line.strip('"').replace('\\', '/').rsplit('/', 1)[-1] for line in link[1]]
 
 
+def test_parallel_compiles_link_the_objects_in_the_order_of_a_sequential_build(tmp_path, monkeypatch):
+    root, xdk = fake_tree(tmp_path, monkeypatch)
+
+    def write(name, attempt):  # the earlier a source, the longer it takes: workers finish out of order
+        stem = name[:-len('.obj')]
+        time.sleep(0.04 * (len(SOURCES) - SOURCES.index(stem)) if stem in SOURCES else 0)
+        return COFF
+
+    tools = FakeTools(monkeypatch, write)
+    build.build(root, xdk)
+    sequential, compiled = tools.links[-1], sorted(tools.compiled)
+    assert tools.finished == tools.compiled  # one at a time: in source order
+    for jobs in (2, 4, 8):
+        shutil.rmtree(os.path.join(root, 'build', 'obj'))
+        tools.compiled.clear()
+        tools.finished.clear()
+        build.build(root, xdk, jobs=jobs)
+        assert tools.finished != tools.compiled  # finished out of order ...
+        assert sorted(tools.compiled) == compiled
+        assert tools.links[-1] == sequential  # ... and linked in order all the same
+    assert linked_names(sequential) == [*(f'{s}.obj' for s in SOURCES), 'stubs_s.obj', 'ltcg_ballast.obj', 'entry.obj']
+
+
 def test_legacy_library_worker_counts_compile_sequentially(tmp_path, monkeypatch):
     root, xdk = fake_tree(tmp_path, monkeypatch)
     tools = FakeTools(monkeypatch)
@@ -768,6 +791,24 @@ def test_a_failed_compile_removes_the_old_object_and_its_partial_one(tmp_path, m
         build.build(root, xdk, jobs=jobs)
     assert seen == {'old object at the compile': False}
     assert not os.path.exists(obj) and len(tools.links) == 1  # only the first build linked
+
+
+def test_an_interrupted_parallel_build_starts_no_more_compiles(tmp_path, monkeypatch):
+    sources = [f's{k:02}' for k in range(20)]
+    root, xdk = fake_tree(tmp_path, monkeypatch, sources)
+
+    def write(name, attempt):
+        if name == 's00.obj':
+            raise KeyboardInterrupt
+        time.sleep(0.2)
+        return COFF
+
+    tools = FakeTools(monkeypatch, write)
+    with pytest.raises(KeyboardInterrupt):
+        build.build(root, xdk, jobs=2)
+    assert len(tools.compiled) <= 4 and not tools.links
+    obj_dir = os.path.join(root, 'build', 'obj')
+    assert all(build.object_file_ok(os.path.join(obj_dir, n)) for n in os.listdir(obj_dir) if n.endswith('.obj'))
 
 
 def test_an_object_cut_short_is_compiled_again(tmp_path, monkeypatch):
@@ -852,6 +893,42 @@ def test_impossible_object_bounds(tmp_path):
         obj.write_bytes(data)
         assert not build.object_file_ok(obj)
 
+
+def test_later_worker_failure_does_not_refill_queue_behind_blocked_first(monkeypatch):
+    release = threading.Event()
+    seen = []
+    original = build.ThreadPoolExecutor.shutdown
+    def shutdown(pool, **options):
+        release.set()  # the failure must be observed while the first job is still blocked
+        return original(pool, **options)
+    monkeypatch.setattr(build.ThreadPoolExecutor, 'shutdown', shutdown)
+    def job(n):
+        seen.append(n)
+        if n == 0:
+            assert release.wait(3)
+        if n == 1:
+            raise ValueError('later job')
+    with pytest.raises(ValueError, match='later job'):
+        build.parallel_compile([(i,) for i in range(20)], 2, job)
+    assert sorted(seen) == [0, 1]
+
+
+def test_interrupt_during_submission_joins_and_cancels(monkeypatch):
+    events = []
+    class Pool:
+        def __init__(self, jobs):
+            pass
+        def submit(self, fn, *args):
+            events.append('submit')
+            if len(events) == 2:
+                raise KeyboardInterrupt
+            return object()
+        def shutdown(self, **options):
+            events.append(options)
+    monkeypatch.setattr(build, 'ThreadPoolExecutor', Pool)
+    with pytest.raises(KeyboardInterrupt):
+        build.parallel_compile([(1,), (2,)], 2, lambda n: None)
+    assert events == ['submit', 'submit', dict(wait=True, cancel_futures=True)]
 
 def test_section_extent_and_short_read_are_refused(tmp_path, monkeypatch):
     obj = tmp_path / 'a.obj'
@@ -1005,6 +1082,34 @@ def test_build_returns_the_requested_relative_map_path(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     FakeTools(monkeypatch)
     assert build.build('tree', xdk) == os.path.join('tree', 'build', 'halo2.map')
+
+
+def test_parallel_compile_bounds_submitted_futures_until_they_are_collected(monkeypatch):
+    outstanding = set()
+    collected = []
+    workers = 3
+
+    class CountingPool(build.ThreadPoolExecutor):
+        def submit(self, fn, *args):
+            assert len(outstanding) < workers
+            future = super().submit(fn, *args)
+            outstanding.add(future)
+            return future
+
+    wait = build.wait
+
+    def collect(futures, return_when):
+        assert futures == outstanding
+        done, active = wait(futures, return_when=return_when)
+        collected.extend(f.result() for f in done)
+        outstanding.difference_update(done)
+        return done, active
+
+    monkeypatch.setattr(build, 'ThreadPoolExecutor', CountingPool)
+    monkeypatch.setattr(build, 'wait', collect)
+    build.parallel_compile([(n,) for n in range(20)], workers, lambda n: n)
+    assert sorted(collected) == list(range(20))
+    assert not outstanding
 
 
 def test_sdk_exit_while_descendant_still_has_both_output_handles(tmp_path):

@@ -40,7 +40,7 @@ import struct
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 
 import build_lock
@@ -636,6 +636,27 @@ def compile_object(obj, args, cwd, xdk, lease):
         raise
 
 
+def parallel_compile(pending, jobs, compile_one):
+    # At most jobs outstanding. Observe all completed failures before refilling.
+    requests = iter(pending)
+    pool = ThreadPoolExecutor(jobs)
+    try:
+        active = set()
+        while True:
+            for _ in range(jobs - len(active)):
+                request = next(requests, None)
+                if request is None:
+                    break
+                active.add(pool.submit(compile_one, *request))
+            if not active:
+                return
+            done, active = wait(active, return_when=FIRST_COMPLETED)
+            for future in done:
+                future.result()
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
 def d3d_objects(root, xdk, **tool_options):
     """The paths of the D3D_OBJECTS, in order, in build/d3d8ltcg. They are
     extracted from the SDK's d3d8ltcg.lib with its lib tool, and extracted
@@ -889,8 +910,7 @@ def _build(root, xdk, units, exe, include, jobs, reuse, timings, lease):
     def compile_pending():
         started = time.perf_counter()
         if jobs > 1:
-            with ThreadPoolExecutor(jobs) as pool:
-                list(pool.map(lambda request: compile_one(*request), pending))
+            parallel_compile(pending, jobs, compile_one)
         else:
             for obj, args in pending:
                 compile_one(obj, args)
