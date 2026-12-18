@@ -266,6 +266,17 @@ BUSY_PAGE_MODE = "vulkan-busy-page"
 # compares (the test's frames write their textures through locks, so the
 # same number)
 PRESENT_MOVE_MODE = "vulkan-present-moves"
+# round 364: the texture table's entry for a texture is found through a
+# hint where the table was searched for it before
+# (HALO2_PORT_VULKAN_TEXTURE_HINT). This run of pixel_test.cpp on Vulkan
+# sets the hint's check (the search made too wherever the hint names an
+# entry, and the two compared); its frames, drawn checksums and depth
+# words must be the headless device's, as the plain run's must. The
+# "texture hints" line gives the entries found through the hint, the
+# searches, the hints compared and those different: the plain run must
+# find some through the hint and compare none, the check compare every
+# one it found that way, none different
+HINT_CHECK_MODE = "vulkan-hint-check"
 # round 356 (lane 8's request of its round 331): the frame file without a
 # number holds whatever frame the once-a-second write last landed on, so
 # under load it can be any frame. It is now checked as the frame its notes
@@ -631,7 +642,7 @@ def run_host_test(test, objs, log):
     for name in ("HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_FOUR", "HALO2_PORT_VERTEX_WIDE", "HALO2_PORT_GRAPHICS",
                  "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
                  "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE", "HALO2_PORT_VULKAN_BUSY_OWN",
-                 "HALO2_PORT_VULKAN_PRESENT_EPOCH"):
+                 "HALO2_PORT_VULKAN_PRESENT_EPOCH", "HALO2_PORT_VULKAN_TEXTURE_HINT"):
         env.pop(name, None)
     try:
         p = run([str(exe)], log, timeout=300, env=env)
@@ -749,6 +760,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
         early = {}
         epochs = {}
         flat_lods = {}
+        hints = {}
         texture_bytes = {}
         first_lanes = {}
         busy_own = {}
@@ -762,13 +774,14 @@ def run_frame_tests(objs, log, report, require_vulkan):
                      DRAWN_MODE, "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES + VERTEX_MODES + (
                          NOTES_MODE, HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE,
                          WHOLE_OFF_MODE, BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE,
-                         PRESENT_MOVE_MODE):
+                         PRESENT_MOVE_MODE, HINT_CHECK_MODE):
             if (mode in EVERY_MODES or mode == NOTES_MODE) and stem != "frame_test":
                 continue
             if mode == DRAWN_MODE and not by_drawn:
                 continue
             if mode in (HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
-                        BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE, PRESENT_MOVE_MODE) and \
+                        BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE, PRESENT_MOVE_MODE,
+                        HINT_CHECK_MODE) and \
                     stem != "pixel_test":
                 continue
             if mode in VERTEX_MODES and stem == "frame_test":
@@ -797,7 +810,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                          "HALO2_PORT_VULKAN_TEXTURE_EPOCH", "HALO2_PORT_STREAM_PLAN", "HALO2_PORT_VERTEX_WIDE",
                          "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
                  "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE", "HALO2_PORT_VULKAN_BUSY_OWN",
-                 "HALO2_PORT_VULKAN_PRESENT_EPOCH"):
+                 "HALO2_PORT_VULKAN_PRESENT_EPOCH", "HALO2_PORT_VULKAN_TEXTURE_HINT"):
                 env.pop(name, None)
             # round 350: no window in any run but the window's own, whatever
             # the caller's environment holds
@@ -859,6 +872,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 env["HALO2_PORT_VULKAN_BUSY_OWN"] = "2"
             if mode == PRESENT_MOVE_MODE:
                 env["HALO2_PORT_VULKAN_PRESENT_EPOCH"] = "1"
+            if mode == HINT_CHECK_MODE:
+                env["HALO2_PORT_VULKAN_TEXTURE_HINT"] = "check"
             if mode == TURNS_MODE:
                 env["HALO2_PORT_VULKAN_RING_PARTS"] = "1"
                 env["HALO2_PORT_VULKAN_RING_ROOM"] = str(TURNS_ROOM)
@@ -920,17 +935,18 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     report.append("window (%s, %s): NOT RUN: no window here (%s)" % (
                         test, mode, said[0] if said else "no note"))
                 else:
-                    # every presented frame on the headless device; on Vulkan
-                    # a frame behind the present (the last one or two not
-                    # shown when the test ends)
-                    low = presented if mode == "headless-window" else presented - 2
+                    # a frame behind the present on both paths (the last
+                    # one or two not shown when the test ends): the software
+                    # path's frame is copied in the queue's order and shown
+                    # at the next present
+                    low = presented - (1 if mode == "headless-window" else 2)
                     fine = window is not None and window[0] == 1 and presented > 0 and \
                         low <= window[1] <= presented and window[5] == 1 and \
                         len([line for line in said if " x " in line and "video driver %s" % WINDOW_DRIVER in line]) == 1
                     report.append("window (%s, %s): %s" % (
                         test, "headless" if mode == "headless-window" else backend,
                         "shown %d of %d presented frames%s, the window %d x %d at the end, on the library's %s "
-                        "driver (no display)" % (window[1], presented, "" if mode == "headless-window" else
+                        "driver (no display)" % (window[1], presented, "" if window[1] == presented else
                                                  " (a frame behind the present)", window[2], window[3],
                                                  WINDOW_DRIVER) if fine else
                         "FAILS (state %r, %d presented, said %r)" % (window, presented, said[:3])))
@@ -983,9 +999,10 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 waits = next(([int(x) for x in line.split("\t")[1].split(", ")] for line in lines
                               if line.startswith("waits for the software path's queued draws")), None)
                 number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
-                fine = waits is not None and number == FRAME_FILE_NUMBER and waits[1] == number and waits[0] > waits[1]
+                fine = waits is not None and number == FRAME_FILE_NUMBER and waits[1] == 0 and waits[0] > 0
                 report.append("software path's waits (%s, %s): %s" % (
-                    test, mode, "%d at the tops of the %d presents up to the frame file's frame %d, %d in all" % (
+                    test, mode, "%d at the tops of the %d presents up to the frame file's frame %d (the present is "
+                    "taken in the queue's order), %d in all" % (
                         waits[1], number, FRAME_FILE_NUMBER, waits[0]) if fine else
                     "FAILS (%r, frame %d)" % (waits, number)))
                 if not fine:
@@ -1215,6 +1232,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                  if mode == BUSY_WHOLE_MODE else "") +
                 (", the vertex words' busy tests on their first page" if mode == BUSY_PAGE_MODE else "") +
                 (", the presents moving the memory's epoch (as before round 363)" if mode == PRESENT_MOVE_MODE else "") +
+                (", the texture table's hint checked against its search" if mode == HINT_CHECK_MODE else "") +
                 (", the vertex stage as before round 352" if mode == "headless-vertex-words" else "") +
                 (", the vertex plan's check" if mode == "headless-vertex-check" else ""),
                 good, sum(1 for state, _ in depth_checks if state == "PASS"),
@@ -1262,6 +1280,13 @@ def run_frame_tests(objs, log, report, require_vulkan):
                            if line.startswith("texture epochs ")]
                 epochs[mode] = [int(x) for x in counted[0]] if counted and all(x.isdigit() for x in counted[0]) \
                     else None
+            if mode in ("vulkan", HINT_CHECK_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 364: the texture table's hint: found through it,
+                # searched, with the check compared and different
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("texture hints ")]
+                hints[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 4 and \
+                    all(x.isdigit() for x in counted[0]) else None
             if mode in ("vulkan", LANES_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
                 # round 360: the first lane's flat numbers (plain run on
                 # llvmpipe) and each lane's own (the switch at 0)
@@ -1351,6 +1376,19 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 "out in %d epochs" % (
                     plain[0], checked[1], plain[3], checked[3], moves[0], moves[3])) if fine else
                 "FAILS (%r)" % epochs))
+            if not fine:
+                status = 1
+        if hints:
+            # round 364: the plain run finds textures through the hint and
+            # compares none; the check compares every one it found that way
+            # with the search's answer, none different
+            plain, checked = hints.get("vulkan"), hints.get(HINT_CHECK_MODE)
+            fine = plain is not None and checked is not None and plain[0] > 0 and plain[2] == 0 and \
+                plain[3] == 0 and checked[0] > 0 and checked[2] == checked[0] and checked[3] == 0
+            report.append("texture table's hint (%s): %s" % (test, (
+                "%d textures found through the hint on Vulkan, %d searches; with the check %d hints compared "
+                "with the search, none different" % (plain[0], plain[1], checked[2])) if fine else
+                "FAILS (%r)" % hints))
             if not fine:
                 status = 1
         if flat_lods:
@@ -1479,7 +1517,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
             others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check", TURNS_MODE, HASH_MODE, EARLY_OFF_MODE,
                                                           EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
                                                           BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE,
-                                                          BUSY_PAGE_MODE, PRESENT_MOVE_MODE) +
+                                                          BUSY_PAGE_MODE, PRESENT_MOVE_MODE, HINT_CHECK_MODE) +
                       WINDOW_MODES + VERTEX_MODES and mode in files]
             same = bool(first) and all(drawn[mode] == first for mode in others)
             # equal checksums are the whole frame byte for byte; else the run
@@ -1608,6 +1646,7 @@ def run_names(modes):
               "with every busy test moving the whole memory's epoch (as before round 362)" if mode == BUSY_WHOLE_MODE
               else "with the vertex words' busy tests on their first page" if mode == BUSY_PAGE_MODE
               else "with the presents moving the memory's epoch (as before round 363)" if mode == PRESENT_MOVE_MODE
+              else "with the texture table's hint checked against its search" if mode == HINT_CHECK_MODE
               else "plain"
               for mode in modes if mode.startswith("vulkan")]
     names = ["the Vulkan backend's (%s)" % " and ".join(vulkan)] if vulkan else []
