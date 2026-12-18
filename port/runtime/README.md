@@ -466,6 +466,24 @@ frames, outside the tree; nothing kept):
 So the report itself needs those two changes, both in `port/link.py`
 (lane 7's file, asked of it on 2026-12-16).
 
+**The whole game** (2026-12-17, round 292, once lane 7's round 333, which
+made both changes, and round 290 were on main, both brought by port pull
+request #2186): `port/link.py --compiler clang --run 20` linked the whole
+game (1,828 game objects, 0 stand-ins) and ran it to its time limit, and
+the same run image was then run by hand in a fresh folder with its main
+thread's stack limited (`ulimit -s`; no game data, no switch set). At
+32 KB the main thread overflowed early in its start-up, at an address
+outside the image (a host library's code; the line before it was the
+physics library loader's own), and the run ended with status
+99: `port runtime: stack overflow on thread ... (the main thread): at
+..., address ... 740 bytes below its bottom`, then the run image's
+report whole, its signal and register lines and all 64 of its stack
+words. At 40, 48, 56, 64, 128 and 256 KB it ran to its 40 s limit with
+no overflow (the game with no data waits at its start). A thread that
+port/link starts (`time_limit.c`'s, `pad.c`'s) still has no alternate
+stack: neither calls `port_host_fault_stack` yet, nor do the threads of
+`graphics/`, `sound/` and `online/`.
+
 ## On Windows: the runtime's own names
 
 41 calls the runtime gives the game (files, folders, searches,
@@ -925,7 +943,31 @@ ends itself). Since round 278:
   600 runs with each start-up, interleaved, 16 at a time under Wine on a
   host at a load near 99: the old start-up was killed by signal 11
   (status 139) in 34, the new one in none (all 600 ended with `main`'s
-  status).
+  status);
+- **a signal 9 at the limit is Wine's** (round 292, lane 6's round 338
+  question): one of 67 timed whole-game runs under Wine in lane 6's rounds
+  328 to 338 (unoptimised, `msvcrt`, 2,400 s) ended with signal 9 in place
+  of status 5, after every time-limit line up to `the threads' places
+  end`. Every way out of the runtime at the limit gives 5: the watchdog's
+  `exit(5)`, or the fallback's `ExitProcess(5)` 5 s later, whose line was
+  not written; a Windows program has no call that ends its own process
+  with a host signal; and `wine` runs the program in its own process (the
+  shell script `exec`s the loader), so the status the harness got was the
+  program's. Neither the harness nor the host's memory killers sent it:
+  the run harness (`port/winplay/run.py`) signals a run only 180 s after
+  its limit, a terminate first, and its report said it had not; the host's
+  kernel log and its memory-pressure service logged no kill in that hour.
+  The sender left that does so by design is Wine's server, which ends with
+  signal 9 a process whose threads it counts as ended when the host
+  process is still there about a second later (from Wine's design, not
+  checked here: this host has no Wine source). The harness's watch could
+  still read the process's memory 0.26 s after it saw the last line and
+  could not 0.79 s after it; in the batch's other three runs the memory
+  was gone at the first read after the last line (0.01 to 0.54 s). So the
+  exit at the limit is the runtime's (`exit(5)`: the exit-time functions,
+  then `ExitProcess(5)`, which ends the fallback's thread with the others,
+  so the fallback covers the exit-time functions alone) and its end was
+  Wine's. The runtime is unchanged for it.
 
 **The link.** `/ENTRY:port_windows_start /SUBSYSTEM:CONSOLE
 /NODEFAULTLIB`, the objects (the port's own first, `start.c` and the
@@ -1775,7 +1817,31 @@ that is in ticks too, as `+3r` after a step in reads); `press a-button
 once, so a step is made at the first look at or past its tick, and the
 log gives the tick it was made at. A level that goes back to an earlier
 tick (a saved state restored) is not a new level; its replayed ticks
-count again. The script reads the game's tick at each of the game's
+count again. But a level's end and the next one's start can both come
+between two looks (round 292, lane 3's round 399 request: a watch of the
+globals' first byte read it set at every second from 3 s to 520 s, across
+two level starts the script did not count, so on a fast load it is clear
+for well under the 50 ms between looks). The game's start of a level
+(src/unknown_146240.cpp, its function at 0x1465b0) clears every
+field and sets the tick rate, the scale and the first byte again, so the
+tick count is the one field that always tells: a level also begins when
+the tick count goes back to no more than the ticks the game can have run
+since the last look. That is its pace (the ticks a second, at +2, times
+its speed scale, at +0xc: 30 a second; 30 when the globals give none) over
+the seconds since the last look, one tick for the part a frame carries,
+and one frame's most, twice the scale held to 1 to 5 (the game's frame
+update gives a game that is not on the network's ticks no more), since a
+frame's ticks count the time from the frame before it, which may have
+begun before the last look: 3 ticks at once, 4.5 after 50 ms, 6 after
+100 ms. So 5,697 back to 3 is a new level, whose log line says how it was
+counted (the test's: `level 3 began (the game's tick count back to 2 from
+103 in 0.000 s, no more than the game runs in that time: the last level's
+end not seen; 147 ticks counted)`), and a restored state, which goes back
+to the tick it was saved at, is not. What the rule cannot tell: a state saved in a level's
+first few ticks and restored (the level's start replayed) reads as a new
+level, and a frame the game lets run past that most (the network's ticks,
+or its unlimited flag) right at a level's start would be read as a
+restored state. The script reads the game's tick at each of the game's
 reads of a pad and every 10 ms while a step waits on it, and counts the
 levels from its start (every 50 ms) when its file has a step timed on the
 game or is followed; each level's start is in the log (`... 235.70 s:
@@ -1802,8 +1868,11 @@ unplug, and a claim before the start given the third port when the file
 names pad 2; and, with time globals of its own under the game's name,
 `level1` made at once once level 1 has begun, `level mark` made at level
 2's start and `+3t` after it not at that level's tick 2 but at its tick
-3, `+5t` reached through a level that goes back to an earlier tick (not
-counted as a new level), and the refusals (`pad 5`, `pad` with no
+3, `+5t` reached through a level that goes back to an earlier tick (from
+103 to 101: not counted as a new level), a `level` step made when the
+tick count goes back to 2 from 103 with the first byte set throughout
+(level 3, its last level's end not seen), a `level` step not made when it
+goes back to 60 from 200, and the refusals (`pad 5`, `pad` with no
 number, `level0`, `+level`, `2.5t`, the first pad's `plug` in reads, a
 mark with more words).
 

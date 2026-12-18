@@ -1879,6 +1879,13 @@ void function_1e3b60(long actor_index);
 // file-local inline taking the index 25 (same code); in 0x262ba0, the walk's head read through a named second lookup 25
 // and `sampled_one` declared ahead of `maximum` 25 (0x262ba0 404 both, same code). Body unchanged; still BLOCKED-BY
 // 0x262ba0.
+// M3 lane 1 r261 (fast screen with 0x262ba0, control 404 at 1624 B, and 0x263210, 0x265680, 0x264330, 0x264210, 0x2641c0
+// and 0x264b50, MATCH each run; control 25), five forms of 0x262ba0's loop flags and actor lookup, 25 here in every one
+// (the index is still pushed for 0x262ba0): the three flags as the elements of one local `bool` array 25 (0x262ba0 394
+// at retail's 1616 B, the grouped-flags lead's code); the three as bits of one function-scope `long` 25 (0x262ba0
+// 450); the sample and update flags as bits of a per-node `long` 25 (0x262ba0 451); the actor row offset in a named
+// local used by both lookups 25 (0x262ba0 404, same code); the flag array with a plain word maximum 25 (0x262ba0 427).
+// Body unchanged; still BLOCKED-BY 0x262ba0.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

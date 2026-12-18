@@ -1855,6 +1855,15 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // lines 16..77 and retail's `axis.j/k/i` stores while `g_55ecd4.j` stays in memory and `axis.i` takes `xmm6`);
 // file-local inline rotation helpers shaped like 0x11d3b0 or `(1.0f - cosine) * dot3f` / `axis->* * dot` 129 each
 // (`884 B`), with `basis_dot_xzy` 137 (`880 B`), or `dot3f_kij` 146 (`880 B, fr=0x18`). Body unchanged at 114.
+// M3 lane AO r20 (reduced-image screens with 0x118140, 0x117c80, 0x30bf0, 0x1eb640 and 0x1ecf50 MATCH each run; the
+// screen needs 0x1eb640 or 0x1ecf50 in its list, or the rotation stays a call: 615 B, 414; control 114). Read: retail's
+// cells are time 8, angle 0xc, the magnitude temporary and one rotation spill 0x10, the sine 0x14, the draw's integer,
+// a second rotation spill and the wave's rounding stores 0x18, the axis 0x1c; ours spills the rotation once (axis.i
+// held in a register), so the wave shares the sine's cell, the draw's integer shares 0x10 and the frame is one cell
+// short. Forms: the axis passed to the rotation through the draw's returned pointer 162 (863 B); the axis renamed 114;
+// `time` renamed to sort after the angle 114; the oscillation through the float cosine 114; the drift step
+// constant-first 114; the strength as a real 114; the first draw's magnitude in a named local 162 (863 B); the first
+// draw through the existing unit-vector draw 119 (887 B). Re-measured: `long rate` 185. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

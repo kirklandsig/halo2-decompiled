@@ -810,16 +810,28 @@ static void port_library_pump(void)
 {
 	union port_library_event event;
 	int taken;
-	/* at most this many a frame, so a flood cannot hold the game */
-	for (taken = 0; taken < 4096 && port_library_next_event(&event); taken++)
+	double asked, got;
+	/* at most this many a frame, so a flood cannot hold the game; each ask
+	   of the library's queue and each event's handling timed (README.md
+	   "Where the events' time goes") */
+	for (taken = 0; taken < 4096; taken++)
 	{
+		int any;
+		asked = port_window_clock();
+		any = port_library_next_event(&event);
+		got = port_window_clock();
+		port_window_on_event_part(any ? PORT_WINDOW_EVENT_ASK : PORT_WINDOW_EVENT_EMPTY, got - asked);
+		if (!any)
+			break;
 		port_window_on_event();
 		switch (event.kind)
 		{
 		case PORT_LIBRARY_QUIT:
+			port_window_on_message(PORT_WINDOW_MESSAGE_WINDOW);
 			port_window_on_close();
 			break;
 		case PORT_LIBRARY_WINDOW_EVENT:
+			port_window_on_message(PORT_WINDOW_MESSAGE_WINDOW);
 			if (event.window.what == PORT_LIBRARY_SIZE_CHANGED || event.window.what == PORT_LIBRARY_RESIZED ||
 				event.window.what == PORT_LIBRARY_EXPOSED)
 				port_window_on_resize();
@@ -832,19 +844,23 @@ static void port_library_pump(void)
 			break;
 		case PORT_LIBRARY_KEY_DOWN:
 		case PORT_LIBRARY_KEY_UP:
+			port_window_on_message(PORT_WINDOW_MESSAGE_INPUT);
 			if (!event.key.repeat && event.key.position >= 0)
 				port_window_on_key((unsigned)event.key.position, event.kind == PORT_LIBRARY_KEY_DOWN);
 			break;
 		case PORT_LIBRARY_MOUSE_MOTION:
+			port_window_on_message(PORT_WINDOW_MESSAGE_INPUT);
 			port_window_on_motion(event.motion.dx, event.motion.dy);
 			break;
 		case PORT_LIBRARY_BUTTON_DOWN:
 		case PORT_LIBRARY_BUTTON_UP:
+			port_window_on_message(PORT_WINDOW_MESSAGE_INPUT);
 			port_window_on_button(event.button.button, event.kind == PORT_LIBRARY_BUTTON_DOWN);
 			break;
 		case PORT_LIBRARY_WHEEL:
 		{
 			int steps = event.wheel.y;
+			port_window_on_message(PORT_WINDOW_MESSAGE_INPUT);
 			if (event.wheel.direction == PORT_LIBRARY_WHEEL_FLIPPED)
 				steps = -steps;
 			if (steps)
@@ -852,17 +868,21 @@ static void port_library_pump(void)
 			break;
 		}
 		case PORT_LIBRARY_DEVICE_RESET:
+			port_window_on_message(PORT_WINDOW_MESSAGE_WINDOW);
 			/* the renderer's textures are gone: the frame's is made again
 			   at the redraw */
 			port_library_texture_lost = 1;
 			port_window_on_resize();
 			break;
 		case PORT_LIBRARY_TARGETS_RESET:
+			port_window_on_message(PORT_WINDOW_MESSAGE_WINDOW);
 			port_window_on_resize();
 			break;
 		default:
+			port_window_on_message(PORT_WINDOW_MESSAGE_OTHER);
 			break;
 		}
+		port_window_on_event_part(PORT_WINDOW_EVENT_HANDLE, port_window_clock() - got);
 	}
 }
 
@@ -930,4 +950,5 @@ static int port_library_hide(void)
 const struct port_window_backend port_window_library_backend = {
 	"window library", port_library_open, port_library_resize, port_library_size, port_library_show, port_library_pump,
 	port_library_capture, port_library_has_focus, port_library_fullscreen, port_library_describe,
-	port_library_window_id, port_library_title, port_library_hide};
+	port_library_window_id, port_library_title, port_library_hide,
+	NULL /* the library's own pump is how it reads the window system's events: always made */};
