@@ -1377,6 +1377,14 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // result compared `== false` 245 (same code); include/unknown_080e10.h's function_80e14 for the retry loop on this
 // body 298 (1084 B); `dword large = flags & 0x100` 275 (1102 B); no `large` local, the mask written at both uses 260;
 // the size set by an `if` over a default 273. Body unchanged.
+// M3 lane 1 r261 (fast screens in a file of its own with /arch:SSE, the allowed move, screened only; 0x155e50, 0x1565e0,
+// 0x1566c0, 0x156620 and 0x1568d0 MATCH each run; in place unchanged at 245). Lane GA's function_80e14 lead rebuilt:
+// 294 at 1087 B (first +0x15). On it: the copy flags stored through a 32-bit-wide bit-field view of the member 294
+// (same code: a plain immediate store, so `mov edx, 3` is not a bit-field store); the surround bins and volumes as
+// one pair of four-element arrays at function scope shared by both arms 320 (1067 B, first +0x2); the second
+// loading query through the existing 0x163870 294 (same code); the texture outputs declared data first 294 (same
+// code); the copy flags stored ahead of the width and height 293; a dword `large = flags & 0x100` for the size
+// conditional and the movie open 279 (1100 B). None matches, so the file is as it was. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

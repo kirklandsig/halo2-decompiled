@@ -1089,6 +1089,13 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // direction.i` 1509 (same code); `surface = NULL` declared ahead of the `pathfinding` fetch 1510; `handled = true`
 // ahead of the fetch 1511; the transition's node flags read in place (no `node` local) 1597 (7116 B); `*facing_out`
 // stored ahead of `*type_out` 1509 (the output stores reorder, no gain). Body unchanged at 1509.
+// Lane AO r21 (fast with the 10 matched peers listed above, all MATCH; control 1509 at 7132 B). Reading: retail forms
+// the unit's action address with `add eax, ecx` before the 0x36 read at both sites, where its matched siblings
+// 0x1e3b60 and 0x1f4a20 fold the same spelling into one address. Forms: the arrival radius as one conditional value
+// 1592 (7120 B); the busy-unit and 0x6000084 stop arms joined into one test 1649 (7072 B); the weapon block's unit read
+// from its local at every use 1590 (7120 B), from the actor at every use (no local) 1596 (7116 B); the zero-distance
+// fallback from the facing copy 1591 (7120 B); the pending animation's two clears swapped, the weave's near test
+// written distance-first, the armed flag set from its tests 1509 each. Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
