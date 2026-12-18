@@ -147,8 +147,10 @@ def read_maps(path):
 
 
 def read_threads(path):
-    """The sampler's thread rows: {thread: {"name", "first", "last"}} with
-    the processor ticks (user + system) at the first and last row."""
+    """The sampler's thread rows: {thread: {"name", "rows"}}, each row
+    (milliseconds, processor ticks (user + system), milliseconds waited for
+    a processor or None: round 249's sixth column, missing in older runs
+    and -1 where the host keeps no count)."""
     out = {}
     if not os.path.exists(path):
         return out
@@ -162,9 +164,17 @@ def read_threads(path):
                 ms, tid, user, system = int(parts[0]), int(parts[1]), int(parts[2]), int(parts[3])
             except ValueError:
                 continue
+            waited = None
+            if len(parts) > 5:
+                try:
+                    waited = int(parts[5])
+                except ValueError:
+                    waited = None
+                if waited is not None and waited < 0:
+                    waited = None
             t = out.setdefault(tid, {"name": parts[4], "rows": []})
             t["name"] = parts[4]
-            t["rows"].append((ms, user + system))
+            t["rows"].append((ms, user + system, waited))
     return out
 
 
@@ -535,6 +545,156 @@ def setup_check(run_dir):
     return out
 
 
+BAND_CHECK = re.compile(r"graphics: raster band check: (?:at the end, )?(\d+) triangles \((\d+) different\), (\d+) bands' "
+                        r"row tests \((\d+) different\), (\d+) pixels' depth and stencil tests \((\d+) different\), "
+                        r"(\d+) rows trimmed \((\d+) columns left out\), (\d+) columns inside trimmed rows \((\d+) not "
+                        r"kept by the edges\), (\d+) triangles' part planes \((\d+) different\)")
+BAND_KEYS = ("triangles", "triangles different", "row tests", "row tests different", "pixel tests",
+             "pixel tests different", "rows trimmed", "columns trimmed", "columns inside", "columns inside not kept",
+             "part planes", "part planes different")
+
+
+def band_check(run_dir):
+    """Round 246: the check of the band walk's forms in a run's log (a run
+    with HALO2_PORT_RASTER_BAND=check: graphics_raster.c compares each
+    shared draw's list of corners with the band's own, every band's test
+    of a triangle's rows with the walk over the blocks, each pixel's depth
+    and stencil tests both ways, each triangle's part planes both ways,
+    and tests every column inside a trimmed row): the last counts the run
+    printed, or None when the run had no such check."""
+    last = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("graphics: raster band check:"):
+                    m = BAND_CHECK.search(line)
+                    if m:
+                        last = m
+    if not last:
+        return None
+    return dict(zip(BAND_KEYS, (int(v) for v in last.groups())))
+
+
+QUEUE_LINE = re.compile(r"raster queue: (\d+) draws queued, (\d+) waits, (\d+) of them for queued draws, (\d+) draws "
+                        r"waited for a slot; check: (\d+) stages compared, (\d+) changed, (\d+) passed over")
+QUEUE_KEYS = ("draws queued", "waits", "waits for queued draws", "waits for a slot", "stages compared",
+              "stages changed", "stages passed over")
+
+
+def queue_counts(run_dir):
+    """Round 247: the software path's draw queue (graphics_raster.c, on by
+    default since lane 2's round 247; HALO2_PORT_RASTER_QUEUE=notes or
+    check prints a line of counts every 4,096 waits): the last counts the
+    run printed, or None when it printed none."""
+    last = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("raster queue:"):
+                    m = QUEUE_LINE.search(line)
+                    if m:
+                        last = m
+    if not last:
+        return None
+    return dict(zip(QUEUE_KEYS, (int(v) for v in last.groups())))
+
+
+PIPE_LINE = re.compile(r"raster pipe: (\d+) draws handed to (\d+) bands \((\d+) threads\), (\d+) of them with nothing "
+                       r"to draw; (\d+) waited for earlier draws whose memory they met, (\d+) for a free plan; (\d+) "
+                       r"bands' draws drawn; check: (\d+) queued draws whose fog colour")
+PIPE_KEYS = ("draws handed over", "bands", "threads", "draws with nothing to draw", "waits for earlier draws",
+             "waits for a free plan", "bands' draws", "fog colour changed while queued")
+PIPE_CHECK_LINE = re.compile(r"raster pipe check: (\d+) stages compared, (\d+) changed while drawn, (\d+) passed over "
+                             r".*waits by what was met: (\d+) writes laid out another way, (\d+) reads of what the "
+                             r"draw writes, (\d+) writes of what the draw reads")
+PIPE_CHECK_KEYS = ("stages compared", "stages changed", "stages passed over", "met: writes laid out another way",
+                   "met: reads of what the draw writes", "met: writes of what the draw reads")
+
+
+def pipe_counts(run_dir):
+    """Round 248: the software path's band pipeline (graphics_raster.c,
+    HALO2_PORT_RASTER_PIPE; its line printed with the queue's notes, and
+    with HALO2_PORT_RASTER_PIPE=check a line of its check's counts): the
+    last counts the run printed (the check's keys only when it printed
+    them), or None when it printed none."""
+    last = last_check = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("raster pipe: "):
+                    m = PIPE_LINE.search(line)
+                    if m:
+                        last = m
+                elif line.startswith("raster pipe check: ") and "stages compared" in line:
+                    m = PIPE_CHECK_LINE.search(line)
+                    if m:
+                        last_check = m
+    if not last:
+        return None
+    got = dict(zip(PIPE_KEYS, (int(v) for v in last.groups())))
+    if last_check:
+        got.update(zip(PIPE_CHECK_KEYS, (int(v) for v in last_check.groups())))
+    return got
+
+
+def threads_busy(threads, a, b, hz=100):
+    """Round 249: each thread's processor time from A to B seconds over the
+    seconds it covers (the sampler's thread rows, every two seconds: from
+    the thread's first row in that part to its last), the busiest first:
+    [(thread, name, busy share, waiting share)], the waiting share the time
+    the thread waited, ready to run, for a processor over the same seconds
+    (None where the rows have no such count). A thread with fewer than two
+    rows in the part is left out."""
+    out = []
+    for tid, t in threads.items():
+        rows = [r for r in t["rows"] if a * 1000 <= r[0] <= b * 1000]
+        if len(rows) < 2 or rows[-1][0] <= rows[0][0]:
+            continue
+        secs = (rows[-1][0] - rows[0][0]) / 1000.0
+        first, last = (rows[0][2] if len(rows[0]) > 2 else None), (rows[-1][2] if len(rows[-1]) > 2 else None)
+        waiting = (last - first) / 1000.0 / secs if first is not None and last is not None else None
+        out.append((tid, t["name"], (rows[-1][1] - rows[0][1]) / float(hz) / secs, waiting))
+    out.sort(key=lambda r: (-r[2], r[0]))
+    return out
+
+
+def busy_rows(busy, main_tid, working=0.01):
+    """Round 249: the busy shares grouped as the processor time tables group
+    the threads (the main thread, the port's other threads by name, the
+    host device's threads): [(group, threads at work, threads, processors
+    in all, least, mean, most, mean waiting share)], each share of the
+    threads at work (busy above WORKING) alone (the waiting share None
+    where one of them has no count), the groups by processors."""
+    groups = collections.OrderedDict()
+    for tid, name, b, waiting in busy:
+        if tid == main_tid:
+            g = "main thread"
+        elif name.startswith("llvmpipe") or name.startswith("lp:") or "lvp" in name:
+            g = "host device threads (llvmpipe)"
+        else:
+            g = "thread %s" % name
+        groups.setdefault(g, []).append((b, waiting))
+    out = []
+    for g, pairs in groups.items():
+        at_work = [x for x, _ in pairs if x > working]
+        waits = [w for x, w in pairs if x > working]
+        total = sum(at_work)
+        waiting = sum(waits) / len(waits) if waits and None not in waits else None
+        out.append((g, len(at_work), len(pairs), total, min(at_work) if at_work else 0.0,
+                    total / len(at_work) if at_work else 0.0, max(at_work) if at_work else 0.0, waiting))
+    out.sort(key=lambda r: (-r[3], r[0]))
+    return out
+
+
 def span_summary(d, span):
     """Round 243: a kept run's frames, seconds and processor-seconds over a
     part of the run (span: START, END in seconds), from its slices (the
@@ -876,9 +1036,9 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             rows = t["rows"]
             def at(sec):
                 v = 0
-                for ms, ticks in rows:
-                    if ms / 1000.0 <= sec:
-                        v = ticks
+                for row in rows:
+                    if row[0] / 1000.0 <= sec:
+                        v = row[1]
                 return v
             total += (at(b) - at(a)) / float(hz)
         return total / (b - a) if b > a else 0.0
@@ -966,6 +1126,27 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         for secs, tid, name in rows[:12]:
             lines.append("| %s | %s | %.1f |" % ("main" if tid == main_tid else tid, name, secs))
         lines.append("")
+        # round 249: how busy each thread was (over the span, or the whole
+        # run): drawing threads all well below a processor each, with
+        # nothing left to wait for, point at a host with no processors to
+        # spare; one at a full processor, at a stage none can share
+        a, b = span if span else (0.0, end)
+        grouped = busy_rows(threads_busy(threads, a, b, hz), main_tid)
+        if grouped:
+            lines.append("## Threads busy, %g to %g s (round 249)" % (a, b))
+            lines.append("")
+            lines.append("Each thread's processor time over the time it covers (the host's counts); the threads at "
+                         "work are those busy above 1%. Waiting: the mean share of that time a thread at work was "
+                         "ready to run but had no processor (the host's scheduler counts; - where the run has "
+                         "none).")
+            lines.append("")
+            lines.append("| Threads | At work (of all) | Processors in all | Least busy | Mean | Most busy | Waiting |")
+            lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+            for g, n, of, total, least, mean, most, waiting in grouped:
+                lines.append("| %s | %d (%d) | %.2f | %.0f%% | %.0f%% | %.0f%% | %s |" % (
+                    g, n, of, total, 100 * least, 100 * mean, 100 * most,
+                    "-" if waiting is None else "%.0f%%" % (100 * waiting)))
+            lines.append("")
     notes = os.path.join(run_dir, "frame.bmp.txt")
     if os.path.exists(notes):
         lines.append("## The graphics device's notes at the last frame written (counts)")
@@ -1032,6 +1213,54 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             lines.append("| triangles' levels (%d stages' logarithms left out) | %d | %d | - |" % (
                 setup["logarithms left out"], setup["levels"], setup["levels different"]))
         lines.append("")
+    band = band_check(run_dir)
+    if band:
+        lines.append("## The band walk's check (HALO2_PORT_RASTER_BAND=check, round 246)")
+        lines.append("")
+        lines.append("The band walk's forms against the forms before them, compared (the last counts the run printed):")
+        lines.append("")
+        lines.append("| Part | Compared | Different |")
+        lines.append("| --- | --- | --- |")
+        lines.append("| shared draws' triangles: the list's corner steps, area and box | %d | %d |" % (
+            band["triangles"], band["triangles different"]))
+        lines.append("| bands' tests of a triangle's rows | %d | %d |" % (band["row tests"], band["row tests different"]))
+        lines.append("| pixels' depth and stencil tests | %d | %d |" % (band["pixel tests"], band["pixel tests different"]))
+        lines.append("| triangles' part planes | %d | %d |" % (band["part planes"], band["part planes different"]))
+        lines.append("| columns inside trimmed rows (different: not kept by the edges; %d rows trimmed, %d columns left "
+                     "out) | %d | %d |" % (band["rows trimmed"], band["columns trimmed"], band["columns inside"],
+                                          band["columns inside not kept"]))
+        lines.append("")
+    queue = queue_counts(run_dir)
+    if queue:
+        lines.append("## The draw queue (HALO2_PORT_RASTER_QUEUE=notes or check, round 247)")
+        lines.append("")
+        lines.append("The software path's draws queued behind the device's thread (the last counts the run printed; "
+                     "under the check, each queued draw's texture stages compared when it is drawn):")
+        lines.append("")
+        lines.append("| Draws queued | Waits | of them for queued draws | Draws that waited for a slot | Stages compared "
+                     "| Changed | Passed over (fed by a queued draw) |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+        lines.append("| %s |" % " | ".join(str(queue[k]) for k in QUEUE_KEYS))
+        lines.append("")
+    pipe = pipe_counts(run_dir)
+    if pipe:
+        lines.append("## The band pipeline (HALO2_PORT_RASTER_PIPE, round 248)")
+        lines.append("")
+        lines.append("The queued draws handed to the bands, each band drawing its draws in order (the last counts the "
+                     "run printed with the queue's notes):")
+        lines.append("")
+        lines.append("| " + " | ".join(k[0].upper() + k[1:] for k in PIPE_KEYS) + " |")
+        lines.append("| " + " | ".join("---" for _ in PIPE_KEYS) + " |")
+        lines.append("| %s |" % " | ".join(str(pipe[k]) for k in PIPE_KEYS))
+        lines.append("")
+        if "stages compared" in pipe:
+            lines.append("Its check (HALO2_PORT_RASTER_PIPE=check): each draw's stages hashed when the bands got it "
+                         "and when it was done, and the waits by what the draw met:")
+            lines.append("")
+            lines.append("| " + " | ".join(k[0].upper() + k[1:] for k in PIPE_CHECK_KEYS) + " |")
+            lines.append("| " + " | ".join("---" for _ in PIPE_CHECK_KEYS) + " |")
+            lines.append("| %s |" % " | ".join(str(pipe[k]) for k in PIPE_CHECK_KEYS))
+            lines.append("")
     census = read_census(run_dir)
     if census:
         lines += census_lines(census)
@@ -1047,7 +1276,7 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             "groups": dict(groups), "stages": [[g, s, n] for (g, s), n in stage_rows.items()],
             "functions": [[g, fn, st, n] for (g, fn, st), n in funcs.most_common(200)],
             "plan check": checked, "code check": coded, "census": census, "census threads": threads_line,
-            "setup check": setup}
+            "setup check": setup, "band check": band}
     with open(os.path.join(run_dir, "speed.json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
     return text

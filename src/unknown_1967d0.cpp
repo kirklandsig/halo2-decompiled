@@ -1661,6 +1661,16 @@ static inline bool results_machine_is_connected(byte const *address)
 // symbols of their own the entry block's stores come out in another order. The player records are read as
 // s_results_player_195ed0, as 0x195ed0 reads them: s_input_device_view keeps the identity and the configuration in one
 // array that starts elsewhere. The options copy runs from unknown13c over the named fields up to +0x26c.
+// Lab notes (2026-12-17, stand-in SDK headers, reduced image unless "full" is said; lock/dist/sem). On the first body of #2194
+// (4c409ee), not this one: each variant flag computed in a `long` local of its own (one-use locals, match-only) gives retail's
+// xor / mov 1 / mov [..],cl and 2/2/0 (full: nothing lost), against 264 without them. On that 2 the one difference is at +0x217:
+// retail computes the second team * 3 (`lea ebx,[ecx+ecx*2]`) ahead of the address of unknown08 (`lea eax,[eax*8+..]`), ours
+// after it. The scheduler has the two tied; retail's order needs the long store at +8 and the word store at +4 of the team entry
+// not to alias, or the second team * 3 created ahead of the +8 address. About 160 forms leave it: either store first, chained
+// stores, team or slot at each index, entry or table at each store, index locals, a value pointer, memset, helpers by pointer
+// and by reference, the team loop in an inline function (394), the whole body through a local pointer to the results (138-146),
+// unsigned types and the header table's type. On this body: the team index as long, char or short 265/263/266 (long kept: retail
+// sign-extends once and compares ECX), unknown08 and unknown04 stored in the other order 265, unknown04 through g_511a74[team] 281.
 // @retail 0x195a40
 void function_195a40(void)
 {
