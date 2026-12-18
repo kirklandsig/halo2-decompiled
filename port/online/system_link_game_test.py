@@ -169,16 +169,16 @@ drives (its cache partitions, saves, preferences and fonts) are under its
 own folder, and are deleted after the run; only each copy's output.txt is
 kept.
 
-The game source as it is stops on the map's first tick at two places
+The game source as it is stopped on the map's first tick at two places
 (README.md, stops 5 and 6). Since round 252 the test runs on it as it is,
-with no scratch patch: the script asks port/link.py for its stand-in for
-the first (--stand-in g_484b38; --no-stand-in leaves it out), and the
-second needs the physics library's start-up values, which the port's
-loader reads in place from the player's executable: name it in
-HALO2_PORT_XBE (a Windows copy gets it as Z: and the path), or put
-default.xbe beside maps/ in the --drive-d folder. The script notes a copy
-that had none, and a copy whose image has no stand-in (an earlier link
-kept by --reuse).
+with no scratch patch. Rounds 252 to 261 asked port/link.py for its
+stand-in for the first (--stand-in g_484b38); the game source now fills
+that global itself and link.py has retired the stand-in, so the test asks
+for none (round 262). The second still needs the physics library's
+start-up values, which the port's loader reads in place from the player's
+executable: name it in HALO2_PORT_XBE (a Windows copy gets it as Z: and
+the path), or put default.xbe beside maps/ in the --drive-d folder. The
+script notes a copy that had none.
 
 With --windows every copy is a Windows program run under Wine: the test
 is built and linked as system_link_test.py --windows builds its own
@@ -226,15 +226,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 RUN_SECONDS = 150
 MAP_SECONDS = 10
-# The game source as it is stops on a map's first tick at two places
+# The game source as it is stopped on a map's first tick at two places
 # (README.md, "A system link game, as far as it goes": stops 5 and 6, which
-# port/link/README.md numbers 8 and 9). link.py's own stand-in passes the
-# first: the test asks for it unless --no-stand-in (round 252). The second
-# needs the physics library's start-up values, which the port's loader
-# reads from the player's executable (HALO2_PORT_XBE, or default.xbe
-# beside maps/ on the --drive-d folder); the script only says when a copy
-# had none.
-STAND_INS = ("g_484b38",)
+# port/link/README.md numbers 8 and 9). Rounds 252 to 261 asked link.py for
+# its stand-in for the first (--stand-in g_484b38). The game source now
+# fills that global itself, through its own start-up registration, and
+# link.py leaves the stand-in out (it is retired), so the test asks for
+# none (round 262). The second still needs the physics library's
+# start-up values, which the port's loader reads from the player's executable
+# (HALO2_PORT_XBE, or default.xbe beside maps/ on the --drive-d folder);
+# the script only says when a copy had none.
+STAND_INS = ()
 STAND_IN_LINE = "port link: stand-in: "
 NO_START_UP_VALUES = "Physics library start-up values were not found"
 
@@ -628,8 +630,9 @@ def main():
     ap.add_argument("--link-arg", action="append", default=[], metavar="ARG",
                     help="an argument passed on to port/link.py (repeatable; write --link-arg=--flag=...)")
     ap.add_argument("--no-stand-in", action="store_true",
-                    help="link without port/link.py's stand-in for stop 5 (--stand-in g_484b38), which the "
-                    "test asks for otherwise")
+                    help="kept so that older command lines run: the test asks port/link.py for no stand-in "
+                    "since round 262 (the game source fills g_484b38 itself, and link.py retired its stand-in "
+                    "for stop 5)")
     args = ap.parse_args()
     link_args = ([] if args.no_stand_in else [a for n in STAND_INS for a in ("--stand-in", n)]) + args.link_arg
     if args.map_seconds < 1:
@@ -1055,7 +1058,7 @@ def main():
         print("note: %s had no physics start-up values: name the player's executable in HALO2_PORT_XBE (read in "
               "place); without them the game source as it is stops on the map's first tick (stop 6)"
               % ", ".join(no_values))
-    if not args.no_stand_in and len(stood_in) < len(procs):
+    if STAND_INS and not args.no_stand_in and len(stood_in) < len(procs):
         print("note: %s set no stand-in for %s: the image was linked without it (an earlier link, with --reuse?), "
               "and the game source as it is stops on the map's first tick (stop 5): link again" % (
                   ", ".join(n for n, *_ in procs if n not in stood_in), ", ".join(STAND_INS)))

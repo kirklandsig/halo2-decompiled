@@ -121,6 +121,8 @@ struct port_window_status
 	unsigned long title_updates;    /* the times the title was given a new rate (once a second at most) */
 	unsigned long title_frames;     /* the frames the last rate counted: handed to the window, drawn or not */
 	unsigned long title_microseconds; /* and the time they took by the window's clock */
+	unsigned long title_same;       /* of the updates, those whose text the title already read: the system was not
+	                                   asked (round 342) */
 	char title[64];           /* the title as the window last set it (empty before the window opens) */
 	int hidden_at_close;      /* 1 once the player's close has hidden the window (state PORT_WINDOW_CLOSED;
 	                             README.md "What it does", the close) */
@@ -135,7 +137,48 @@ struct port_window_status
 	                                        surface of another format, the renderer's clear and copy, the bars) */
 	unsigned long handover_microseconds; /* the hand-over to the display (the surface's update, the renderer's
 	                                        present, the system's device context let go) */
+	/* the events' time by where they were taken and by part (round 342,
+	   README.md "Where the events' time goes"), microseconds, indexed
+	   [PORT_WINDOW_AT_...][PORT_WINDOW_EVENT_...]; the takings, and the
+	   messages taken from the queue by kind [PORT_WINDOW_AT_...]
+	   [PORT_WINDOW_MESSAGE_...] */
+	unsigned long event_part_microseconds[3][6];
+	unsigned long takings[3];
+	unsigned long messages[3][3];
+	unsigned long left_to_read; /* frames whose events were left to the game's next read: it reads the window's
+	                               port every frame and the system's queue held nothing (the system's own calls
+	                               only; round 342) */
 };
+
+/* where the events were taken: at a frame (port_window_present), at a
+   read of the window's port (the runtime's call before it), in an answer
+   within a long frame (port_window_answer) */
+#define PORT_WINDOW_AT_FRAME 0
+#define PORT_WINDOW_AT_READ 1
+#define PORT_WINDOW_AT_ANSWER 2
+#define PORT_WINDOW_SOURCES 3
+/* the events' parts: the queue asked for a message and gave one; the
+   last ask, which found the queue empty (where a system does its own work
+   of an empty queue); the messages handled (the window's handling of each:
+   the system's dispatch and the window's procedure, or the library's event
+   turned into the window's calls); the backend's checks after the queue
+   (full screen kept over its display, the cut size asked again); the
+   gamepad state made and handed to the runtime (the mouse's speed, the
+   keys and buttons through the map); the title's rate set */
+#define PORT_WINDOW_EVENT_ASK 0
+#define PORT_WINDOW_EVENT_EMPTY 1
+#define PORT_WINDOW_EVENT_HANDLE 2
+#define PORT_WINDOW_EVENT_KEEP 3
+#define PORT_WINDOW_EVENT_STATE 4
+#define PORT_WINDOW_EVENT_TITLE 5
+#define PORT_WINDOW_EVENT_PARTS 6
+/* the messages' kinds: input (keys, mouse buttons, motion, the wheel),
+   the window's own (its size, place, focus, a repaint, the close) and
+   any other */
+#define PORT_WINDOW_MESSAGE_INPUT 0
+#define PORT_WINDOW_MESSAGE_WINDOW 1
+#define PORT_WINDOW_MESSAGE_OTHER 2
+#define PORT_WINDOW_MESSAGE_KINDS 3
 void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status);
 
 #ifdef __cplusplus

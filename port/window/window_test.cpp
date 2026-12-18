@@ -1933,6 +1933,146 @@ static void mode_cost()
 		(unsigned long)(reads_inside / READS * 1e9), (int)READS);
 }
 
+/* round 342: where the events' time goes (README.md "Where the events'
+   time goes"). The game's rhythm, a frame and then a read of the window's
+   port, nothing waiting; then events of each kind pushed into the
+   library's own queue and taken at a read, and again at a frame; with
+   HALO2_PORT_WINDOW_TITLE_RATE=1 the frames run over a second, so the
+   title is set. The window's account by where the events were taken and
+   by part must lie inside its own times for them, count every taking and
+   each message by its kind, and leave the answers as they were: the state
+   each read gives is the input mode's */
+static void events_parts(const struct port_window_status &a, const struct port_window_status &b, int source,
+	double *parts)
+{
+	for (int i = 0; i < PORT_WINDOW_EVENT_PARTS; i++)
+		parts[i] = (b.event_part_microseconds[source][i] - a.event_part_microseconds[source][i]) * 1e-6;
+}
+
+static bool events_ends_with(const char *text, const char *tail)
+{
+	unsigned long length = test_length(text), tail_length = test_length(tail);
+	return length >= tail_length && test_same(text + length - tail_length, tail);
+}
+
+static double events_sum(const double *parts)
+{
+	double sum = 0;
+	for (int i = 0; i < PORT_WINDOW_EVENT_PARTS; i++)
+		sum += parts[i];
+	return sum;
+}
+
+static unsigned long events_kind(const struct port_window_status &a, const struct port_window_status &b, int source,
+	int kind)
+{
+	return b.messages[source][kind] - a.messages[source][kind];
+}
+
+static void mode_events()
+{
+	enum { FRAMES = 80 };
+	struct port_window_status a, b;
+	double frame_parts[PORT_WINDOW_EVENT_PARTS], read_parts[PORT_WINDOW_EVENT_PARTS];
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	read_pad(g_pad);
+	/* the game's rhythm with nothing waiting: a frame, then a read */
+	port_window_read_status(&a);
+	for (int i = 0; i < FRAMES; i++)
+	{
+		present_test_frame();
+		read_pad(g_pad);
+		host_usleep(15000);
+	}
+	port_window_read_status(&b);
+	events_parts(a, b, PORT_WINDOW_AT_FRAME, frame_parts);
+	events_parts(a, b, PORT_WINDOW_AT_READ, read_parts);
+	double events = (b.events_microseconds - a.events_microseconds) * 1e-6;
+	double reads = (b.read_microseconds - a.read_microseconds) * 1e-6;
+	TEST_CHECK("events", "every frame and every read took the events once (the takings counted where they were made)",
+		b.frames - a.frames == FRAMES && b.takings[PORT_WINDOW_AT_FRAME] - a.takings[PORT_WINDOW_AT_FRAME] == FRAMES &&
+		b.reads - a.reads == FRAMES && b.takings[PORT_WINDOW_AT_READ] - a.takings[PORT_WINDOW_AT_READ] == FRAMES &&
+		b.takings[PORT_WINDOW_AT_ANSWER] == a.takings[PORT_WINDOW_AT_ANSWER]);
+	TEST_CHECK("events", "the frames' events by part lie inside the frames' events, and the queue's empty asks took "
+		"time", events_sum(frame_parts) <= events + 0.001 && frame_parts[PORT_WINDOW_EVENT_EMPTY] > 0);
+	TEST_CHECK("events", "the reads' events by part lie inside the reads' time, and the gamepad state took time",
+		events_sum(read_parts) <= reads + 0.001 && read_parts[PORT_WINDOW_EVENT_STATE] > 0);
+	TEST_CHECK("events", "with the frame rate in the title, the title was set within the frames' events (over a "
+		"second of frames)", b.title_updates > a.title_updates && frame_parts[PORT_WINDOW_EVENT_TITLE] > 0);
+	printf("NOTE events: %s, a frame then a read, nothing waiting (%d of each): the frames' events %.1f us a frame (the "
+		"queue asked %.1f, found empty %.1f, messages handled %.1f, the window kept %.1f, the gamepad state %.1f, the "
+		"title %.1f); the reads' %.1f us a read (asked %.1f, empty %.1f, handled %.1f, kept %.1f, state %.1f); "
+		"messages %lu at the frames, %lu at the reads\n", b.backend, (int)FRAMES, events / FRAMES * 1e6,
+		frame_parts[0] / FRAMES * 1e6, frame_parts[1] / FRAMES * 1e6, frame_parts[2] / FRAMES * 1e6,
+		frame_parts[3] / FRAMES * 1e6, frame_parts[4] / FRAMES * 1e6, frame_parts[5] / FRAMES * 1e6,
+		reads / FRAMES * 1e6, read_parts[0] / FRAMES * 1e6, read_parts[1] / FRAMES * 1e6, read_parts[2] / FRAMES * 1e6,
+		read_parts[3] / FRAMES * 1e6, read_parts[4] / FRAMES * 1e6,
+		events_kind(a, b, 0, 0) + events_kind(a, b, 0, 1) + events_kind(a, b, 0, 2),
+		events_kind(a, b, 1, 0) + events_kind(a, b, 1, 1) + events_kind(a, b, 1, 2));
+
+	/* each kind pushed, taken at a read: W, D and the left button down and
+	   a motion (input), the window uncovered (the window's own), an event
+	   of a kind the window does not know (other) */
+	port_window_read_status(&a);
+	push_key(KEY_W, true);
+	push_key(KEY_D, true);
+	push_button(1, true);
+	push_motion(3, 0);
+	push_window(LIBRARY_EXPOSED);
+	library_event other;
+	test_fill(&other, 0, sizeof(other));
+	other.kind = 0x8000; /* the library's first event number for a program's own events */
+	push(&other);
+	read_pad(g_pad);
+	port_window_read_status(&b);
+	events_parts(a, b, PORT_WINDOW_AT_READ, read_parts);
+	TEST_CHECK("events", "a read takes the waiting events: 4 input, 1 of the window's own, 1 other",
+		events_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 4 &&
+		events_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_WINDOW) == 1 &&
+		events_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_OTHER) == 1 &&
+		events_kind(a, b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 0);
+	TEST_CHECK("events", "and the asks that gave them and their handling took time",
+		read_parts[PORT_WINDOW_EVENT_ASK] > 0 && read_parts[PORT_WINDOW_EVENT_HANDLE] > 0);
+	TEST_CHECK("events", "the read gives W, D and the left button as the input mode does: the left stick up and "
+		"right, the right trigger", sticks_are(32767, 32767, g_state.Gamepad.sThumbRX, g_state.Gamepad.sThumbRY) &&
+		g_state.Gamepad.bAnalogButtons[7] == 255);
+	/* let go, taken by a frame this time, then a read gives nothing held */
+	port_window_read_status(&a);
+	push_key(KEY_W, false);
+	push_key(KEY_D, false);
+	push_button(1, false);
+	present_test_frame();
+	port_window_read_status(&b);
+	TEST_CHECK("events", "a frame takes the waiting events: 3 input",
+		events_kind(a, b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 3 &&
+		events_kind(a, b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 0);
+	host_usleep(20000);
+	read_pad(g_pad);
+	TEST_CHECK("events", "the next read: nothing held", analog_is(0, 0, 0, 0, 0, 0, 0, 0) &&
+		g_state.Gamepad.wButtons == 0 && g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
+	/* the title's cut (README.md "Where the events' time goes"): in a
+	   pause with answers every 20 ms the rates of 0.0 frames a second after
+	   the first are the title's text already, so they are given without
+	   asking the library, which keeps the same title */
+	port_window_read_status(&a);
+	double began = host_seconds(HOST_CLOCK_STEADY);
+	do
+	{
+		port_window_answer();
+		host_usleep(20000);
+		port_window_read_status(&b);
+	} while (host_seconds(HOST_CLOCK_STEADY) - began < 9.0 && b.title_same == a.title_same);
+	const char *kept = g_get_title ? g_get_title(g_window_from_id(b.window_id)) : NULL;
+	printf("NOTE events: a pause with answers: %lu rates, %lu of them the title's text already; the title \"%s\", the "
+		"library keeps \"%s\"\n", b.title_updates - a.title_updates, b.title_same - a.title_same, b.title,
+		kept ? kept : "(not read)");
+	TEST_CHECK("events", "in a pause the rates of 0.0 frames a second after the first are the title's text already: "
+		"given without asking the library, which keeps the same title",
+		b.title_same > a.title_same && events_ends_with(b.title, ", 0.0 frames a second") && kept && test_same(kept, b.title));
+}
+
 /* round 341: every presented picture byte for byte (README.md "The
    window's own cost"). Frames of noise, their fourth bytes noise too,
    rows with room after them or none, both formats, presented at the
@@ -2627,6 +2767,8 @@ int main(int argc, char **argv)
 			mode_beside();
 		else if (test_same(mode, "cost"))
 			mode_cost();
+		else if (test_same(mode, "events"))
+			mode_events();
 		else if (test_same(mode, "identical"))
 			mode_identical();
 		else if (test_same(mode, "renderer"))

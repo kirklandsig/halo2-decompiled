@@ -49,4 +49,17 @@ const struct sound_sink *sound_pulse_open(void);
 const struct sound_sink *sound_alsa_open(void);
 const struct sound_sink *sound_windows_open(void);
 
+/* Each output's question to its host about its speakers, asked before the
+   output opens when HALO2_PORT_SOUND_CHANNELS asks the host (unset or
+   auto): 6 when the host's default device has the six speakers (the front
+   pair, the centre, the low frequency and a rear or side pair), 2 when it
+   has fewer, 0 when the library or the host gives no answer (the pair is
+   then played). Each loads its library at run time like its output, waits
+   at most about a second, plays nothing and says nothing. The question is
+   asked just before its output's open (output.c), which takes the library
+   the question loaded on Linux, so it is loaded once a device. */
+unsigned sound_pulse_speakers(void);
+unsigned sound_alsa_speakers(void);
+unsigned sound_windows_speakers(void);
+
 #endif
