@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-18: 11235 functions match
+
+```
+matched 11235 of 11326 game functions (2583938 of 2786206 bytes, 92.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2202: `0x1e34e0` match; `0x262ba0` now takes the actor index in a register as retail does (404 -> 338).
+
 ## 2026-12-17: 11234 functions match
 
 ```
