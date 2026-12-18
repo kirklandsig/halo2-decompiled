@@ -3125,6 +3125,12 @@ finish:
 // true, cleared for the scan, and the publish and reset under `if (changed)` 2; the mask held as a `long` like the
 // stored field (no cast at the compare) 2; both lookups `__forceinline` (the eleven other users MATCH) 2. Body
 // unchanged.
+// M3 lane 5 r340 (plain checks, the whole image; 0x53610, 0x53de0, 0x55060, 0x560e0 and 0xc2d00 MATCH each run;
+// control 2; the reduced image matches main's body, so it only showed which forms change code): the stored identity
+// named once in the copy loop for both copies 2; the zero identity typed `long` like the stored table 2; the scan's
+// identity choice passed straight to the compare (no identity local) 2 (the three the same pair); the scan's stored
+// identity addressed at the compare (no pointer local) 4 (first +0x9d); the bit named in each loop (`dword bit = 1 <<
+// i;`) 2. Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {
