@@ -3859,6 +3859,9 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // i;` with the output loop reusing it 297; `first` renamed `next` 245 (same code: on a full build too, the names do not
 // move the counter and state registers or the two homes); `long requested = limit;` declared first in the block 247; an
 // entry pointer for the output loop's two reads 301; pass 2's test written `last >= i` 300. Body unchanged at 245.
+// M3 lane AO r18 (reduced-image screens with 0x4b160 MATCH each run; control 245): the parameter, the index,
+// `requested` or `found` renamed 245 each (same code); clamp_cached_input `static __forceinline` 245 (same code);
+// pass 1's test as `i <= last` 297; the growth test flipped to `initial < maximum` 245 (same code). Body unchanged.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
