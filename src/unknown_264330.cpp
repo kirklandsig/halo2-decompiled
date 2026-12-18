@@ -431,6 +431,9 @@ void function_1e2150(long actor_index, long node_index);
 void *function_1e5240(long actor_index);
 real function_2683f0(long actor_index, long node_index, short type);
 void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *sample, s_2640c0 *motion);
+struct s_node_view;
+void function_26be00(long actor_index, s_iterator *iterator);
+s_node_view *function_26be30(s_iterator *iterator);
 
 // MiniMax E (11-20): no new form, no lower score (404): retail's entry takes the actor index in EAX (`sub esp, 0xa0;
 // push ebx; mov ebx, eax`) and keeps it there, and its tail is a plain `ret` with no stack argument, while this body
@@ -1821,25 +1824,13 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // bits of one function-scope `long` 450 (1636 B); the sample and update flags as bits of a per-node `long` 451 (1632
 // B); the actor row offset in a named local used by both lookups 404 (same code); the flag array with a plain word
 // maximum 427 (1616 B). The actor index stays a stack argument in each. Body unchanged.
-struct s_node_view;
-void function_26be00(long actor_index, s_iterator *iterator);
-s_node_view *function_26be30(s_iterator *iterator);
-struct s_actor_object_sample;
-bool function_28fa60(long perception_index, point3f const *point, s_actor_object_sample *sample);
-static inline bool actor_object_sample_get(long actor_index, s_2641c0 *sample, point3f const *point)
-{
-	byte *actor = (byte *)actor_get(actor_index);
-	if (actor[7] && *(long *)(actor + 0x1c) != NONE)
-		return function_28fa60(*(long *)(actor + 0x1c), point, (s_actor_object_sample *)sample);
-	memcpy(sample, actor + 0x22c, sizeof(*sample));
-	return true;
-}
 // andrewnakas lane JB (2026-12-18, full build with stand-in SDK headers): 404 -> 338, and 0x1e34e0 matches. Retail takes the
 // actor index in EAX (`mov ebx, eax`, plain `ret`) because the whole index is coloured in EBX; LTCG then gives 0x262ba0 a register
 // convention, so 0x1e34e0 passes it with `mov eax, ebx`. Here the index wins EBX once (1) the walk runs on 0x26be00/0x26be30 as a
-// do/while, (2) 0x2641c0 is expanded in this body (retail calls 0x2641c0 from its seven other call sites and expands it only here; a
-// file-local copy, since dropping its noinline declaration loses 0x264210), (3) the release pair is written in each arm (no gotos) and
-// (4) the 0x25d700 sites have no inline_depth pragmas. Without (1) 755, (2) 414, (3) 629, (4) 460, and 0x1e34e0 stays 25 in each.
+// do/while, (2) 0x2641c0 is expanded in this body (retail calls it from its seven other call sites and expands it only here: its
+// noinline declaration is gone, and 0x264210, the one other site the link would expand, keeps its call through an inline_depth(0)
+// pragma pair in src/unknown_265cb0.cpp), (3) the release pair is written in each arm (no gotos) and (4) the 0x25d700 sites have no
+// inline_depth pragmas. Without (1) 755, (2) 414, (3) 629, (4) 460, and 0x1e34e0 stays 25 in each.
 // Left: the motion and context records' homes (0x40/0x78) and the maximum and actor cells (0x1c/0x20) are swapped; case 2 calls
 // 0x25d740 where retail expands it, and retail calls the second tail 0x25d700 site where this body expands it.
 // @retail 0x262ba0
@@ -1885,7 +1876,7 @@ void function_262ba0(long actor_index)
 			if (sample)
 			{
 				function_2640c0(*(long *)(p + 0x20), (s_object_motion_view *)&motion);
-				if (actor_object_sample_get(actor_index, &context, &motion.field_c))
+				if (function_2641c0(actor_index, &context, &motion.field_c))
 				{
 					if (update && function_25d610(node))
 						function_264b50(actor_index, iterator.index, &context, &motion);

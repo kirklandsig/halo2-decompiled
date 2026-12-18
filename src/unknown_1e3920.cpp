@@ -1885,8 +1885,9 @@ void function_1e3b60(long actor_index);
 // at retail's 1616 B, the grouped-flags lead's code); the three as bits of one function-scope `long` 25 (0x262ba0
 // 450); the sample and update flags as bits of a per-node `long` 25 (0x262ba0 451); the actor row offset in a named
 // local used by both lookups 25 (0x262ba0 404, same code); the flag array with a plain word maximum 25 (0x262ba0 427).
-// Body unchanged; still BLOCKED-BY 0x262ba0.
-// Matched by 0x262ba0's body (see the note above it in src/unknown_264330.cpp): its register convention gives the call's `mov eax, ebx`.
+// Body unchanged.
+// andrewnakas lane JB (2026-12-18, full build with stand-in SDK headers): MATCH, body unchanged. 0x262ba0 now takes the actor
+// index in EAX (see the note above it in src/unknown_264330.cpp), so this call passes it with `mov eax, ebx`, as retail does.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {
