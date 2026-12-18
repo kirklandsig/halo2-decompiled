@@ -3407,6 +3407,19 @@ void function_1f86a0(long actor_index);
 // actor index, the selection and the element 165 (805 B, first +0x51: the predicate stays a call); that test held in
 // a named bool first 3 (same code); written positively with an empty then-arm and the failure in its else 3 (same
 // code). Body unchanged.
+// M3 lane 1 r262 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3, the release-result
+// lead rebuilt at 2). Allocation reading: the default arm's object-index load is scratch pick 20 of 34, taken by
+// rotation (EDX) right after the seat short (ECX); when the value stays a named local across a store it is no scratch
+// pick at all but a coloured value, takes EAX (the first free register) as retail does, and the picks after it come
+// out as on main (the join's far radius then takes EDX by rotation instead of by preference). So retail's EAX fits a
+// value that is not folded back into its store. Forms: the object index named with the far radius stored between its
+// read and its copy 6 (EAX, the far store first); the seat's NONE stored between them 7 (EAX, the seat store ahead of
+// the copy); that with the seat's NONE stored again in its own place 3 (the first store goes as dead before the value
+// is kept: main's code); the object index named at the top of the joint block, ahead of the slot test 146 (862 B,
+// first +0x51: it is loaded ahead of the test and the loop's registers change); named in the default arm with a NONE
+// test of it going to the failed path 130 (870 B, +0x51); the slot's timer cleared between the read and the copy 142
+// (865 B, +0x51). A forced-ranking search over 24 alias, last-use and cut decisions on the lead found none below 2.
+// Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
