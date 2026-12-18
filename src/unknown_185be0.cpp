@@ -227,6 +227,13 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // helper taking the controller and an output pointer 2 (the same pair; 0x24cf66 MATCH, a layout effect, not kept);
 // the rate pair's helper alone 2 (0x24cf66 MATCH again); the control state through the view globals' typed entry
 // array 2 (the same code). None moves the reload pair after pow(). Body unchanged.
+// M3 lane 15 r243 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590; 0x186ab0 and 0x1c4590 MATCH each
+// run, 0x24cf66 2 in the baseline and each run; control 2). Forms: the stick scale initialised 1.0f at its declaration
+// with no else arm 829 (first +0x134); the reset inline's two zero stores as one chained assignment 4 (the two stores
+// turn, the pair stays); the two button arrays initialised `= { 0 }` in place of their memsets 964 (3787 B); the parent
+// and seat indices both read ahead of one `!= NONE &&` test 17 (first +0x13f); the hold threshold read through the
+// function's own controller-settings local in place of the global chain 79 (3769 B: retail reads the global again).
+// None moves the reload pair after pow(). Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {

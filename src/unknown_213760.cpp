@@ -2748,6 +2748,11 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // the completion flag declared at the loop body's top ahead of the path buffer 7; `written` given no initialiser and
 // assigned in both arms of `if (resized)` 7; the close's argument through the cache file's own handle member 7; `valid`
 // declared bare and cleared on the next line 7 (the five the same code). Body unchanged.
+// M3 lane 15 r243 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Forms on main: the cleanup's slot switch as an if / else-if chain 39 (936 B); the type loop's check as one
+// ternary on the slot-table entry 59 (934 B, first +0x146); the stored file time addressed as a `FILETIME const *` from
+// +0x184 plus the type 7; the header-read test written `!= false` 7; the outer loop bounded by the table's file count
+// macro 7 (the three 7s the same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

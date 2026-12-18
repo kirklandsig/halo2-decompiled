@@ -2389,6 +2389,11 @@ struct s_actor_looking_structure_view
 // rotation helper: the vector's three members read into named reals at its top 467 (671 B; 0x146320 149, 0x296e60
 // 299), those and the axis's three 464 (674 B; 0x146320 149, 0x296e60 349); the helper `__forceinline` 4 (same code).
 // Body unchanged.
+// M3 lane 15 r243 (fast screen with 0x296e60, 0x146320 and 0x2980d0, all MATCH each run; control 4): the loop's hit test
+// read through a `bool` view of the first byte 4 (same code); the best-index test written `NONE != best_index` 4 (same
+// code); the loop score read through a `vector3f const &` bound to the element just ahead of it 146 (928 B, first
+// +0x55); the selected test written `!(dot3f(best, &forward) >= 0.7f)` 38 (first +0x55); the best test written
+// `!(score <= best_score)` 68 (928 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
