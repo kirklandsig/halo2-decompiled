@@ -3360,6 +3360,9 @@ struct port_vulkan_texture
 	size_t kept_size;                    /* and their count */
 	unsigned long compared_epoch;        /* round 357: the memory's epoch at which the kept copy was last found the
 	                                        memory's bytes (compared, or filled); 0 none */
+	BYTE const *kept_low, *kept_high;    /* round 362: the memory the kept copy was taken from, from the first byte
+	                                        of level 0 to past the last level of the last face (palette apart):
+	                                        port_vulkan_memory_marked */
 	VkImage image;
 	VkDeviceMemory memory;
 	VkImageView view;
@@ -3467,9 +3470,13 @@ static void port_vk_pixel_part_free(int part)
 		vkResetDescriptorPool(port_vk_device, port_vk_descriptor_pools[part], 0);
 }
 
-/* a buffer in host memory the host device reads, mapped */
-static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, VkBuffer *buffer, VkDeviceMemory *memory,
-	unsigned char **bytes)
+/* a buffer in host memory the host device reads, mapped: host-visible and
+   coherent memory; round 363 (lane 8's request of its round 341): with
+   first not 0, memory of those kinds is tried first (the window's copy
+   buffers ask for cached memory too, port_vk_window_record), and the
+   host-visible and coherent kind is taken when there is none */
+static int port_vk_host_buffer_of(VkDeviceSize size, VkFlags usage, VkFlags first, VkBuffer *buffer,
+	VkDeviceMemory *memory, unsigned char **bytes)
 {
 	VkBufferCreateInfo info;
 	VkMemoryRequirements requirements;
@@ -3482,13 +3489,23 @@ static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, VkBuffer *buffe
 	if (vkCreateBuffer(port_vk_device, &info, NULL, buffer) != VK_SUCCESS)
 		return 0;
 	vkGetBufferMemoryRequirements(port_vk_device, *buffer, &requirements);
-	if (!port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-			memory) ||
-		vkBindBufferMemory(port_vk_device, *buffer, *memory, 0) != VK_SUCCESS ||
+	if ((!first || !port_vk_allocate(&requirements, first, memory)) &&
+		!port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+			memory))
+		return 0;
+	if (vkBindBufferMemory(port_vk_device, *buffer, *memory, 0) != VK_SUCCESS ||
 		vkMapMemory(port_vk_device, *memory, 0, size, 0, &mapped) != VK_SUCCESS || !mapped)
 		return 0;
 	*bytes = mapped;
 	return 1;
+}
+
+/* a buffer in host-visible and coherent memory (port_vk_host_buffer_of with
+   nothing tried first): the carry state, the uniforms and the staging ring */
+static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, VkBuffer *buffer, VkDeviceMemory *memory,
+	unsigned char **bytes)
+{
+	return port_vk_host_buffer_of(size, usage, 0, buffer, memory, bytes);
 }
 
 /* what the pixel stage's draws need besides the shapes: the pipelines'
@@ -4821,6 +4838,18 @@ static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct por
 	DWORD hashed)
 {
 	size_t total = port_vk_texture_spans(s, levels, hashed, NULL, 0);
+	/* round 362: the memory port_vk_texture_spans takes them from (level 0
+	   of each face, then each later level of each face) */
+	size_t end = s->size + (size_t)(hashed ? hashed - 1 : 0) * s->face_bytes;
+	DWORD level;
+	for (level = 1; level < levels; level++)
+	{
+		size_t last = (size_t)(hashed ? hashed - 1 : 0) * s->face_bytes + s->mips[level].offset + s->mips[level].size;
+		if (last > end)
+			end = last;
+	}
+	texture->kept_low = s->bits;
+	texture->kept_high = s->bits + end;
 	if (!texture->kept || texture->kept_size != total)
 	{
 		free(texture->kept);
@@ -6413,7 +6442,14 @@ static int port_vk_window_record(struct port_vulkan_image *image, struct port_ta
 			vkFreeMemory(port_vk_device, copy->memory, NULL);
 			memset(copy, 0, sizeof(*copy));
 		}
-		if (!port_vk_host_buffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &copy->buffer, &copy->memory, &copy->bytes))
+		/* round 363 (lane 8's request of its round 341): the processor reads
+		   each of these once a frame, and host-visible memory without the
+		   cached kind is usually slow to read on a real graphics card, so
+		   host-visible, coherent and cached memory is asked for first */
+		if (!port_vk_host_buffer_of(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+				VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT |
+				VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+				&copy->buffer, &copy->memory, &copy->bytes))
 		{
 			port_graphics_note("graphics: no buffer for the window's frames: the window's frame is read back with a "
 				"wait");
@@ -6747,6 +6783,33 @@ void port_vulkan_texture_epoch_counts(unsigned long long counts[4])
 		counts[i] = port_vk_epoch_counts[i];
 	counts[3] = port_memory_epoch;
 	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* round 362 (graphics.h): a mark sets the texture's epoch to none, so its
+   next draw compares its bytes with the kept copy (and with the epoch's
+   check that compare is not one the epoch would have left out) */
+unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
+{
+	BYTE const *low = (BYTE const *)bits, *high = low + bytes;
+	unsigned marked = 0;
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0)
+		for (i = 0; i < PORT_VULKAN_TEXTURES; i++)
+		{
+			struct port_vulkan_texture *texture = &port_vk_textures[i];
+			BYTE const *palette = (BYTE const *)texture->palette;
+			if (!texture->used || !texture->compared_epoch)
+				continue;
+			if ((texture->kept_low < high && low < texture->kept_high) ||
+				(palette && palette < high && low < palette + 256 * sizeof(DWORD)))
+			{
+				texture->compared_epoch = 0;
+				marked++;
+			}
+		}
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return marked;
 }
 
 /* round 360: the textures' images of bytes (port_vk_texture_divisors): images made of bytes, of four floats

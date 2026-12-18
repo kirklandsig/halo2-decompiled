@@ -2749,6 +2749,16 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // `square` or `normal` renamed 390 each (same code); direction2 through vector3f_negate_ab from direction1 586 (2155
 // B); an early `return false` with a final `return true` 573 (2171 B); the scan's mask written ahead of the flags 390
 // (same code: the `test` operands stay), the scan's general bit tested first 556 (2192 B). Body unchanged.
+// M3 lane AO r20 (reduced-image screens with 0xd4080 226 and 0x3db00, 0x3dfe0 and 0x117c80 MATCH unless given; control
+// 390). Read: retail's length and the normalize's root take each other's homes (the length gets the dead stack
+// argument's cell, the root [esp+0x10]); retail keeps the first two curve results in a stack cell across the next curve
+// call and scales both colours after it, and forms the falloff ahead of the second luminance. Forms: the normalize
+// inline's root renamed 390 (same code); the length read back from the record after its store 525; the record's
+// length field read at each use 569 (2173 B; 0x3db00 8, 0x3dfe0 14, 0xd4080 491); the adjusted colour built as
+// lightmap plus bias with no copy 550 (2152 B); the bias read from the parameters at each use 552 (2165 B); the scan's
+// tests with `!= 0` and the pick as `entries + i` 390 (same code); the type bit as a shift of the flags 567 (2197 B,
+// 0xd4080 400); the second rotation's sine and cosine as the float library calls 526 (2174 B); the curve's range step
+// as its own inline taking the evaluated value (two-step curve) 390 (same code). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
