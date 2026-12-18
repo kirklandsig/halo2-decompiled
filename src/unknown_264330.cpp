@@ -1821,162 +1821,181 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // bits of one function-scope `long` 450 (1636 B); the sample and update flags as bits of a per-node `long` 451 (1632
 // B); the actor row offset in a named local used by both lookups 404 (same code); the flag array with a plain word
 // maximum 427 (1616 B). The actor index stays a stack argument in each. Body unchanged.
+struct s_node_view;
+void function_26be00(long actor_index, s_iterator *iterator);
+s_node_view *function_26be30(s_iterator *iterator);
+struct s_actor_object_sample;
+bool function_28fa60(long perception_index, point3f const *point, s_actor_object_sample *sample);
+static inline bool actor_object_sample_get(long actor_index, s_2641c0 *sample, point3f const *point)
+{
+	byte *actor = (byte *)actor_get(actor_index);
+	if (actor[7] && *(long *)(actor + 0x1c) != NONE)
+		return function_28fa60(*(long *)(actor + 0x1c), point, (s_actor_object_sample *)sample);
+	memcpy(sample, actor + 0x22c, sizeof(*sample));
+	return true;
+}
+// andrewnakas lane JB (2026-12-18, full build with stand-in SDK headers): 404 -> 338, and 0x1e34e0 matches. Retail takes the
+// actor index in EAX (`mov ebx, eax`, plain `ret`) because the whole index is coloured in EBX; LTCG then gives 0x262ba0 a register
+// convention, so 0x1e34e0 passes it with `mov eax, ebx`. Here the index wins EBX once (1) the walk runs on 0x26be00/0x26be30 as a
+// do/while, (2) 0x2641c0 is expanded in this body (retail calls 0x2641c0 from its seven other call sites and expands it only here; a
+// file-local copy, since dropping its noinline declaration loses 0x264210), (3) the release pair is written in each arm (no gotos) and
+// (4) the 0x25d700 sites have no inline_depth pragmas. Without (1) 755, (2) 414, (3) 629, (4) 460, and 0x1e34e0 stays 25 in each.
+// Left: the motion and context records' homes (0x40/0x78) and the maximum and actor cells (0x1c/0x20) are swapped; case 2 calls
+// 0x25d740 where retail expands it, and retail calls the second tail 0x25d700 site where this body expands it.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
 	byte *actor = (byte *)actor_get(actor_index);
-	/* volatile keeps maximum in its stack word, as retail does: 420, against 426 as a plain word (see the note) */
-	word volatile maximum = 1;
+	short maximum = 1;
 	bool sampled_one = false;
 	if (actor[0x44]) function_263210(actor_index);
 	function_265680(actor_index);
-	long next = *(long *)((byte *)actor_get(actor_index) + 0x58);
-	while (next != NONE)
+	s_iterator iterator;
+	s_prop_datum *node;
+	function_26be00(actor_index, &iterator);
+	do
 	{
-		long index = next;
-		s_prop_datum *node = prop_ref_get(index);
-		byte *p = (byte *)node;
-		next = *(long *)(p + 0x2c);
-		long old_state = *(short *)(p + 0x24);
-		bool sample = false, update = false;
-		function_263670(node);
-		if (!sampled_one && *(short *)(p + 0xc) >= *(short *)(actor + 0x50) && actor[0x48])
+		node = (s_prop_datum *)function_26be30(&iterator);
+		if (node)
 		{
-			sample = update = true;
-			*(short *)(p + 0xc) = 0;
-			sampled_one = true;
-		}
-		else
-		{
-			*(short *)(p + 0xc) += g_470f10[*(short *)(p + 0x18)].unknown2;
-			if (index == *(long *)(actor + 0x338)) *(short *)(p + 0xc) += 25;
-		}
-		if (*(short *)(p + 0xc) > (short)maximum) maximum = *(word *)(p + 0xc);
-		if (index == *(long *)(actor + 0x338))
-		{
-			*(short *)(p + 0x1a) = 3;
-			sample = true;
-		}
-		s_2640c0 motion;
-		s_2641c0 context;
-		if (sample)
-		{
-			function_2640c0(*(long *)(p + 0x20), (s_object_motion_view *)&motion);
-			sample = function_2641c0(actor_index, &context, &motion.field_c);
-			if (sample && update && function_25d610(node)) function_264b50(actor_index, index, &context, &motion);
-		}
-		s_type_f95cd3 *tracking;
-		byte *view;
-		switch (*(short *)(p + 0x24))
-		{
-		case 2:
-			if (!function_25da40(node)) goto release_tracking;
-			else if ((char)p[0x27] > 0) function_25c230(actor_index, index, NONE);
+			byte *p = (byte *)node;
+			short old_state = *(short *)(p + 0x24);
+			bool sample = false, update = false;
+			function_263670(node);
+			if (!sampled_one && *(short *)(p + 0xc) >= *(short *)(actor + 0x50) && actor[0x48])
+			{
+				sample = true;
+				update = true;
+				*(short *)(p + 0xc) = 0;
+				sampled_one = true;
+			}
 			else
 			{
-				view = (byte *)function_25d740((s_prop_node *)node);
-				point3f position;
-				function_b9dd0(*(long *)(p + 0x20), &position);
-				if (view && *(short *)(view + 0xa0))
+				*(short *)(p + 0xc) += g_470f10[*(short *)(p + 0x18)].unknown2;
+				if (iterator.index == *(long *)(actor + 0x338)) *(short *)(p + 0xc) += 25;
+			}
+			if (*(short *)(p + 0xc) > (short)maximum) maximum = *(word *)(p + 0xc);
+			if (iterator.index == *(long *)(actor + 0x338))
+			{
+				*(short *)(p + 0x1a) = 3;
+				sample = true;
+			}
+			s_2640c0 motion;
+			s_2641c0 context;
+			if (sample)
+			{
+				function_2640c0(*(long *)(p + 0x20), (s_object_motion_view *)&motion);
+				if (actor_object_sample_get(actor_index, &context, &motion.field_c))
 				{
-					byte *state = (byte *)function_25d690(node);
-					real y = *(real *)(state + 8) - position.y;
-					real x = *(real *)(state + 4) - position.x;
-					if (!(y * y + x * x > 1.0f)) break;
+					if (update && function_25d610(node))
+						function_264b50(actor_index, iterator.index, &context, &motion);
 				}
-				function_25c860(index);
+				else
+					sample = false;
 			}
-			break;
-		case 1:
-			if (!p[0x27] && function_25d610(node))
+			s_type_f95cd3 *tracking;
+			byte *view;
+			switch (*(short *)(p + 0x24))
 			{
-				if (function_25da40(node))
+			case 0:
+				if (*(short *)((byte *)prop_get(*(long *)(p + 8)) + 4) == 1 && !g_470f10[*(short *)(p + 0x18)].kind)
 				{
-					tracking = function_25d740((s_prop_node *)node);
-					*(short *)(p + 0x24) = 2;
-					if (tracking) *(short *)((byte *)tracking + 0xa0) = (short)real_to_long((real)g_510c54->field_2_3 * 0.33f);
-				}
-				else function_25c820(index, actor_index);
-			}
-			break;
-		case 3:
-			if (!function_25da40(node)) goto release_tracking;
-#pragma inline_depth(0)
-			view = (byte *)function_25d700(index);
-#pragma inline_depth()
-			if (view && !view[0x88])
-			{
-				real limit = 1.5f;
-				byte *weapon = (byte *)function_1e5240(actor_index);
-				if (weapon && *(real *)(weapon + 0x1c) > 0.0f) limit = 10.0f;
-				if (*(short *)(view + 0x8a) >= 2)
-				{
-					++*(short *)(view + 0x90);
-					if ((real)*(short *)(view + 0x90) * g_510c54->rate >= limit) view[0x88] = true;
-				}
-				else *(short *)(view + 0x90) = 0;
-			}
-			if ((char)p[0x27] > 0) { *(short *)(p + 0x24) = 4; *(real *)(p + 0x10) = 0.0f; }
-			else if (view)
-			{
-				long decrement = index == *(long *)(actor + 0x338) ? (view[0x69] ? 2 : 0) : (view[0x69] ? 3 : 1);
-				*(short *)(view + 0x8e) -= (short)decrement;
-				if (*(short *)(view + 0x8e) < 0) goto release_tracking;
-			}
-			break;
-		case 0:
-			if (*(short *)((byte *)prop_get(*(long *)(p + 8)) + 4) == 1 && !g_470f10[*(short *)(p + 0x18)].kind)
-			{
-				function_25c230(actor_index, index, 0);
-				*(real *)(p + 0x10) = 1.0f;
-			}
-			else if ((char)p[0x26] > 0)
-			{
-				*(real *)(p + 0x10) += function_2683f0(actor_index, index, (char)p[0x26]);
-				if (*(real *)(p + 0x10) >= 1.0f)
-				{
-					function_25c230(actor_index, index, 0);
-					if ((char)p[0x27] < 1 && function_25da40(node)) function_25c860(index);
+					function_25c230(actor_index, iterator.index, 0);
 					*(real *)(p + 0x10) = 1.0f;
 				}
+				else if ((char)p[0x26] > 0)
+				{
+					*(real *)(p + 0x10) += function_2683f0(actor_index, iterator.index, (char)p[0x26]);
+					if (*(real *)(p + 0x10) >= 1.0f)
+					{
+						function_25c230(actor_index, iterator.index, 0);
+						if ((char)p[0x27] < 1 && function_25da40(node)) function_25c860(iterator.index);
+						*(real *)(p + 0x10) = 1.0f;
+					}
+				}
+				else *(real *)(p + 0x10) = 0.0f;
+				break;
+			case 4:
+				if (!p[0x27]) { function_25c860(iterator.index); *(real *)(p + 0x10) = 0.0f; }
+				else
+				{
+					*(real *)(p + 0x10) += function_2683f0(actor_index, iterator.index, (char)p[0x26]);
+					if (*(real *)(p + 0x10) >= 1.0f) function_25c230(actor_index, iterator.index, NONE);
+				}
+				break;
+			case 2:
+				if (!function_25da40(node)) { function_1e2150(actor_index, iterator.index); function_25c820(iterator.index, actor_index); break; }
+				else if ((char)p[0x27] > 0) function_25c230(actor_index, iterator.index, NONE);
+				else
+				{
+					view = (byte *)function_25d740((s_prop_node *)node);
+					point3f position;
+					function_b9dd0(*(long *)(p + 0x20), &position);
+					if (view && *(short *)(view + 0xa0))
+					{
+						byte *state = (byte *)function_25d690(node);
+						real y = *(real *)(state + 8) - position.y;
+						real x = *(real *)(state + 4) - position.x;
+						if (!(y * y + x * x > 1.0f)) break;
+					}
+					function_25c860(iterator.index);
+				}
+				break;
+			case 1:
+				if (!p[0x27] && function_25d610(node))
+				{
+					if (function_25da40(node))
+					{
+						tracking = function_25d740((s_prop_node *)node);
+						*(short *)(p + 0x24) = 2;
+						if (tracking) *(short *)((byte *)tracking + 0xa0) = (short)real_to_long((real)g_510c54->field_2_3 * 0.33f);
+					}
+					else function_25c820(iterator.index, actor_index);
+				}
+				break;
+			case 3:
+				if (!function_25da40(node)) { function_1e2150(actor_index, iterator.index); function_25c820(iterator.index, actor_index); break; }
+				view = (byte *)function_25d700(iterator.index);
+				if (view && !view[0x88])
+				{
+					real limit = 1.5f;
+					byte *weapon = (byte *)function_1e5240(actor_index);
+					if (weapon && *(real *)(weapon + 0x1c) > 0.0f) limit = 10.0f;
+					if (*(short *)(view + 0x8a) >= 2)
+					{
+						++*(short *)(view + 0x90);
+						if ((real)*(short *)(view + 0x90) * g_510c54->rate >= limit) view[0x88] = true;
+					}
+					else *(short *)(view + 0x90) = 0;
+				}
+				if ((char)p[0x27] > 0) { *(short *)(p + 0x24) = 4; *(real *)(p + 0x10) = 0.0f; }
+				else if (view)
+				{
+					long decrement = iterator.index == *(long *)(actor + 0x338) ? (view[0x69] ? 2 : 0) : (view[0x69] ? 3 : 1);
+					*(short *)(view + 0x8e) -= (short)decrement;
+					if (*(short *)(view + 0x8e) < 0) { function_1e2150(actor_index, iterator.index); function_25c820(iterator.index, actor_index); break; }
+				}
+				break;
 			}
-			else *(real *)(p + 0x10) = 0.0f;
-			break;
-		case 4:
-			if (!p[0x27]) { function_25c860(index); *(real *)(p + 0x10) = 0.0f; }
-			else
+			if (old_state != *(short *)(p + 0x24))
 			{
-				*(real *)(p + 0x10) += function_2683f0(actor_index, index, (char)p[0x26]);
-				if (*(real *)(p + 0x10) >= 1.0f) function_25c230(actor_index, index, NONE);
+				view = *(long *)(p + 0x14) == NONE ? NULL : (byte *)&tracking_get(*(long *)(p + 0x14))->view;
+				if (view) *(real *)(view + 0x3c) = function_265d30(actor_index, iterator.index);
 			}
-			break;
+			if (sample) function_264330(actor_index, iterator.index, &context, &motion, false);
+			if (((byte *)function_25d670(iterator.index))[0x68] && *(short *)(p + 0x24) >= 1)
+				function_25ac00(iterator.index, actor_index);
 		}
-		goto tracking_complete;
-release_tracking:
-		function_1e2150(actor_index, index);
-		function_25c820(index, actor_index);
-tracking_complete:
-		if (old_state != *(short *)(p + 0x24))
-		{
-			view = *(long *)(p + 0x14) == NONE ? NULL : (byte *)&tracking_get(*(long *)(p + 0x14))->view;
-			if (view) *(real *)(view + 0x3c) = function_265d30(actor_index, index);
-		}
-		if (sample) function_264330(actor_index, index, &context, &motion, false);
-		if (((byte *)function_25d670(index))[0x68] && *(short *)(p + 0x24) >= 1)
-			function_25ac00(index, actor_index);
-	}
-	if (*(long *)(actor + 0x338) != NONE)
+	} while (node);
+	long current = *(long *)(actor + 0x338);
+	if (current != NONE)
 	{
-#pragma inline_depth(0)
-		byte *view = (byte *)function_25d700(*(long *)(actor + 0x338));
-#pragma inline_depth()
+		byte *view = (byte *)function_25d700(current);
 		if (view && *(short *)view >= 5) actor[0x34c] = true;
 	}
-	if (*(long *)(actor + 0x338) != NONE)
+	if (current != NONE)
 	{
-#pragma inline_depth(0)
-		byte *view = (byte *)function_25d700(*(long *)(actor + 0x338));
-#pragma inline_depth()
+		byte *view = (byte *)function_25d700(current);
 		if (view && *(short *)view >= 6) { *(long *)(actor + 0x350) = 0; *(short *)(actor + 0x50) = maximum; return; }
 	}
 	if (*(long *)(actor + 0x350) != NONE) ++*(long *)(actor + 0x350);
