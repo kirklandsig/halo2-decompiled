@@ -47,6 +47,19 @@ struct s_object_flags_10a
 	word : 13;
 };
 
+/* a player of the game options (0xe4 bytes). The identity and the configuration
+   are copied into the player's record in the game results (195a40) */
+struct s_game_options_player
+{
+	bool active;
+	byte unknown01[7];
+	byte address[6];
+	byte identity[12];
+	byte unknown1a[2];
+	byte configuration[0x90];
+	byte unknownac[0xe4 - 0xac];
+};
+
 /* g_4e6948: the game options. 016a90 reads the state at +8, 03d380 and
    072c70 the mode at +0xc, 146240 the ticks per second at +0xe, the session
    states (058dd0) the ids and positions at +0x10..+0x20 and the flag at
@@ -74,7 +87,9 @@ struct s_game_options_view
 	byte unknown131;
 	short difficulty;
 	bool flag134;
-	byte unknown135[0x180 - 0x135];
+	byte unknown135[0x138 - 0x135];
+	long variant_index;
+	byte unknown13c[0x180 - 0x13c];
 	long mode_180;
 	struct
 	{
@@ -122,7 +137,9 @@ struct s_game_options_view
 	long team_mode;
 	short scale_a;
 	short scale_b;
-	byte unknown248[0x1120 - 0x248];
+	byte unknown248[0x2dc - 0x248];
+	s_game_options_player players[16];
+	byte unknown111c[4];
 	byte flag1120;
 	bool flag1121;
 	byte unknown1122[2];

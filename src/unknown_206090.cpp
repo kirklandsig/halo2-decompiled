@@ -1947,6 +1947,12 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // the projection plus the same form for `local_58` from `field_4c` 1480 (6166 B). Reading: the helper's vector copy
 // at its five expansions is most of the 0x40 frame excess, but without it the body loses 242 B of retail's spills.
 // Body unchanged at 1291.
+// Lane AO r21 (fast with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH; control 1291 at 6238 B). Forms:
+// the steering sign applied as a negation under its test (no -1/1 factor) 1407 (6265 B); the threshold differences'
+// magnitudes through fabs 1384 (6217 B); the wheel's sign as a real ternary chain 1409 (6265 B); the slip remainder
+// through vector3d_from_points3d 1288 (under 8); the mass push's `* -1.0f` as a negation 1365 (6249 B); the first
+// steering product's negation on its first factor 1365 (6249 B); the contact's flag bit as a mask test 1291 (same code);
+// the ray's scale through vector3f_scale (with its header) 1348 (6249 B). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

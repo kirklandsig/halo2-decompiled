@@ -1,0 +1,33 @@
+# port/menus/scripts/game-link-guest-stays.txt: a scripted gamepad in
+# port/runtime's format for the joining copy of a two-copy system link game that
+# the host ends with this copy still in (round 251; run with
+# game-link-host-ends.txt at the same time: python3 port/menus/run.py
+# game-link-host-ends game-link-guest-stays --parallel; this copy is on base
+# 51600 and names the host's, 51500). As game-link-guest.txt to the host's lobby
+# and the game. In the game (steps counted from the level's start): start opens
+# this copy's pause screen and B closes it; then it plays on until the host ends
+# the game; on the post-game statistics its B gives the leave choice (0x98, a
+# copy that is not the session's host: handle_back), whose first choice takes
+# it out of the session; then B back out of whatever the game shows. Each press
+# in the game is a tap. Needs the player's executable (port/menus/README.md, "A
+# game start").
+# menus: --seconds 1300 --tag menus-d --online-loopback 51600,51500 --game-start --cache menus-game-d
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6]: A on system link
+294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+420   tap dpad-down           # system link games [0xd]: focus down to the second entry (the hosting copy's game)
+421   tap a-button            # system link games [0xd]: A joins it (made after the move's release is read)
+level mark                    # [any]: the game's level begins (its tick 0), once the host has started it
++70   tap start-button        # in the game [any]: start opens the pause screen
++15   tap b-button            # pause screen [0xc3]: B closes it
++130  tap b-button            # post-game statistics [0x10]: B gives the leave choice (the host ended the game)
++15   tap dpad-up             # dialog, leave [0x7]: focus to the first choice (it opens on the second)
++1    tap a-button            # dialog, leave [0x7]: A leaves the session
++40   tap b-button            # [any]: B on whatever the game shows after the leave
++25   tap b-button            # [any]: B again (back towards the main menu)
++25   tap b-button            # [any]: B again
