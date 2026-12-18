@@ -2557,6 +2557,12 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // nested `if (opposite != NONE)` fraction setup 548 (`2112 B, fr=0x20`); loop-local `sample` pointer inside
 // `if (i != nearest)` 559 (`2109 B, fr=0x20`); `samples` before `delta` used for `second` only 639 (`2196 B,
 // fr=0x1c`); `vector3f_negate_ab` on `offset` 800 (`2328 B, fr=0x20`). Body unchanged at 418.
+// M3 lane 5 r341 (fast screens with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH each run; control 418
+// at 2094/2122 B, +0x2, frame 0x1c against retail's 0x2c, aligned rows 205, register-masked 135): the direction blend
+// written first-plus (`first + (second - first) * fraction`) 418 (same code); the fraction set in an if/else with no
+// initialiser 418 (same code); the samples pointer declared `const *const` 418 (same code); the single sample passed as
+// `&source->entries[0]` 418 (same code); scan 1's update as `if (distance >= closest_distance) continue;` 428 (2094 B).
+// Body unchanged.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

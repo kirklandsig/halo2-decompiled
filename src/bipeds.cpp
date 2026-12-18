@@ -6167,6 +6167,11 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // all five dword flags 620 (2712/2712 B); `vector3f_assign` on planar turn 626 (2744 B); `cross3f` + `dot3f_kij` on
 // both wall triple products 629 (2746 B); `scale_vector_by_double` in `biped_rotate` 642 (2601 B, +0x2). Body
 // unchanged at 408.
+// M3 lane 5 r341 (fast screens with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100, 0x1faf80 and 0x1197b0, all MATCH
+// each run; control 408 at 2722/2712 B, +0x4e, aligned rows 228, register-masked 85): the 0.98 test written
+// `dot < 0.98f` 408 (same code); the planar facing copied i and j one at a time with k zeroed 609 (2728 B); `left`
+// declared where the sine test sets it 408 (same code); the wall fallback as `!function_30bf0(&facing)` 408 (same
+// code); the stationary test written `cosine <= limit` 408 (same code). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

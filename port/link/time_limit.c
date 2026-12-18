@@ -77,6 +77,12 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "../runtime/host_faults.h"
+
+/* weak: an image without the port runtime (port/link/link_test.py's small
+   links) starts the thread as before */
+#pragma weak port_host_fault_stack
+
 /* the exit status of a run the time limit ended (link.py's TIME_STATUS) */
 #define PORT_LINK_TIME_STATUS 5
 
@@ -95,6 +101,13 @@ static volatile sig_atomic_t port_link_signal_asked;
 static const int port_link_end_signals[] = { SIGINT, SIGTERM, SIGHUP };
 #define PORT_LINK_END_SIGNALS ((int)(sizeof(port_link_end_signals) / sizeof(port_link_end_signals[0])))
 static volatile sig_atomic_t port_link_signal_taken[PORT_LINK_END_SIGNALS];
+
+/* the signals of a fault, which the thread lets in (round 335): the
+   exit-time functions run on it, and the kernel ends the process with no
+   handler at all (no line of the runtime's, no report of the run image's)
+   for a fault whose signal the faulting thread blocks */
+static const int port_link_fault_signals[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE };
+#define PORT_LINK_FAULT_SIGNALS ((int)(sizeof(port_link_fault_signals) / sizeof(port_link_fault_signals[0])))
 
 /* each signal's words in the thread's line */
 static const char *port_link_signal_words(int signal_number)
@@ -116,6 +129,10 @@ static void *port_link_time_thread(void *data)
 {
 	char byte;
 	(void)data;
+	/* the runtime's alternate signal stack (the exit-time functions run
+	   here), so a stack overflow on this thread is reported too */
+	if (port_host_fault_stack)
+		port_host_fault_stack();
 	for (;;)
 	{
 		ssize_t n = read(port_link_time_pipe[0], &byte, 1);
@@ -167,18 +184,23 @@ static void port_link_signal_handler(int signal_number)
 
 /* called by port/link/start.cpp's main once its end of a run is
    registered: the pipe and the thread that waits on it. The thread takes
-   no signal of its own (each is blocked), so the time limit's signal and
-   any other goes to the game's threads as before. Then the handler for
-   each signal from outside whose action is still the default. */
+   no signal sent to the process (each is blocked), so the time limit's
+   signal and any other goes to the game's threads as before; only the
+   signals of its own faults are let in (port_link_fault_signals), so a
+   fault in an exit-time function is reported as any other. Then the
+   handler for each signal from outside whose action is still the
+   default. */
 void port_link_time_ready(void)
 {
 	pthread_t thread;
 	pthread_attr_t attributes;
 	sigset_t all, before;
-	int started;
+	int started, i;
 	if (port_link_time_pipe[1] >= 0 || pipe2(port_link_time_pipe, O_CLOEXEC) != 0)
 		return;
 	sigfillset(&all);
+	for (i = 0; i < PORT_LINK_FAULT_SIGNALS; i++)
+		sigdelset(&all, port_link_fault_signals[i]);
 	pthread_sigmask(SIG_SETMASK, &all, &before);
 	pthread_attr_init(&attributes);
 	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
@@ -189,7 +211,6 @@ void port_link_time_ready(void)
 	if (started)
 	{
 		struct sigaction now, handler;
-		int i;
 		pthread_setname_np(thread, "port-link-time");
 		memset(&handler, 0, sizeof(handler));
 		handler.sa_handler = port_link_signal_handler;

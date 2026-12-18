@@ -215,6 +215,9 @@ static int (TEST_SYSTEM_CALL *system_density_aware)(void);
 static uint32_t (TEST_SYSTEM_CALL *system_execution_state)(uint32_t state);
 /* the window's title as the system reads it (the frame rate in the title) */
 static int (TEST_SYSTEM_CALL *system_get_text)(void *window, char *text, int room);
+/* a part of the window marked for repainting (the events mode: a message
+   of the window's own kind) */
+static int (TEST_SYSTEM_CALL *system_invalidate)(void *window, const struct test_rect *rect, int erase);
 
 static void *test_window;
 
@@ -239,7 +242,7 @@ static int load_system(void)
 		TEST_FIND(user, system_iconic, "IsIconic") && TEST_FIND(kernel, system_ticks, "GetTickCount") &&
 		TEST_FIND(user, system_density_aware, "IsProcessDPIAware") &&
 		TEST_FIND(kernel, system_execution_state, "SetThreadExecutionState") &&
-		TEST_FIND(user, system_get_text, "GetWindowTextA");
+		TEST_FIND(user, system_get_text, "GetWindowTextA") && TEST_FIND(user, system_invalidate, "InvalidateRect");
 #undef TEST_FIND
 }
 
@@ -2146,6 +2149,226 @@ static void mode_title(void)
 		FRAMES - MINIMISE_AT < 100));
 }
 
+/* round 342: where the events' time goes (README.md "Where the events'
+   time goes"), as window_test.cpp's events mode: the game's rhythm (a
+   frame, then a read) with nothing waiting and the title's rate on; then
+   messages of each kind in the window's queue (keys and a mouse button
+   posted, a part of the window marked for repainting, a message of the
+   program's own), taken at a read and at a frame. The window's account by
+   where they were taken and by part lies inside its own times, counts
+   every taking and each message by kind, and the reads' answers are the
+   input mode's */
+static void events_parts(const struct port_window_status *a, const struct port_window_status *b, int source,
+	double *parts)
+{
+	int i;
+	for (i = 0; i < PORT_WINDOW_EVENT_PARTS; i++)
+		parts[i] = (b->event_part_microseconds[source][i] - a->event_part_microseconds[source][i]) * 1e-6;
+}
+
+static double events_sum(const double *parts)
+{
+	double sum = 0;
+	int i;
+	for (i = 0; i < PORT_WINDOW_EVENT_PARTS; i++)
+		sum += parts[i];
+	return sum;
+}
+
+static unsigned long events_kind(const struct port_window_status *a, const struct port_window_status *b, int source,
+	int kind)
+{
+	return b->messages[source][kind] - a->messages[source][kind];
+}
+
+/* the title's cut (README.md "Where the events' time goes"): the
+   system's title call counted by a stand-in of the test's in front of the
+   system's own. In a pause with answers every 20 ms the rates of 0.0
+   frames a second after the first are the title's text already: given
+   without asking the system (its calls are the rates less those), which
+   reads the same title. Then frames again: each rate that differs asks the
+   system once */
+static unsigned long test_titles_asked;
+static int (TEST_SYSTEM_CALL *test_real_title)(void *window, const char *text);
+
+static int TEST_SYSTEM_CALL counted_title(void *window, const char *text)
+{
+	test_titles_asked++;
+	return test_real_title(window, text);
+}
+
+static void events_title(void)
+{
+	struct port_window_status a, b;
+	char read[128], text[300];
+	double began;
+	unsigned long asked;
+	*(void **)&test_real_title = dlsym(dlopen("user32.dll", RTLD_NOW), "SetWindowTextA");
+	if (!test_real_title || !port_window_system_stand_in("SetWindowTextA", (void *)counted_title))
+	{
+		test_check("events", "the title's call handed to the test's counting stand-in", 0);
+		return;
+	}
+	port_window_read_status(&a);
+	asked = test_titles_asked;
+	began = port_window_clock();
+	do
+	{
+		port_window_answer();
+		test_sleep(20);
+		port_window_read_status(&b);
+	} while (port_window_clock() - began < 9.0 && b.title_same == a.title_same);
+	read[0] = 0;
+	system_get_text(test_window, read, (int)sizeof(read));
+	snprintf(text, sizeof(text), "a pause with answers: %lu rates, %lu of them the title's text already, %lu calls of "
+		"the system's; the title \"%s\", the system reads \"%s\"", b.title_updates - a.title_updates,
+		b.title_same - a.title_same, test_titles_asked - asked, b.title, read);
+	test_line("NOTE", "events", text);
+	test_check("events", "in a pause the rates of 0.0 frames a second after the first are the title's text already: "
+		"given without asking the system (its calls the rates less those), which reads the same title",
+		b.title_same > a.title_same && strstr(b.title, ", 0.0 frames a second") != NULL && strcmp(read, b.title) == 0 &&
+		test_titles_asked - asked == (b.title_updates - a.title_updates) - (b.title_same - a.title_same));
+	/* frames again, 10 ms apart for 2.5 s: the rates differ from 0.0 */
+	port_window_read_status(&a);
+	asked = test_titles_asked;
+	began = port_window_clock();
+	while (port_window_clock() - began < 2.5)
+	{
+		present_test_frame();
+		test_sleep(10);
+	}
+	port_window_read_status(&b);
+	read[0] = 0;
+	system_get_text(test_window, read, (int)sizeof(read));
+	test_check("events", "frames again: the rates came, each one the title's text already or one call of the system's, "
+		"and the system reads the title the window set", b.title_updates > a.title_updates &&
+		test_titles_asked - asked == (b.title_updates - a.title_updates) - (b.title_same - a.title_same) &&
+		strcmp(read, b.title) == 0);
+	port_window_system_stand_in("SetWindowTextA", NULL);
+}
+
+static void mode_events(void)
+{
+	enum { FRAMES = 80 };
+	struct port_window_status a, b;
+	double frame_parts[PORT_WINDOW_EVENT_PARTS], read_parts[PORT_WINDOW_EVENT_PARTS], events, reads;
+	char text[600];
+	int i;
+	if (!present_test_frame())
+	{
+		test_check("events", "the window opens", 0);
+		return;
+	}
+	test_window = system_find_window("port window", NULL);
+	if (!test_window || !test_pad.before_read)
+	{
+		test_check("events", "the window and its call before a read", 0);
+		return;
+	}
+	if (system_get_focus() != test_window)
+		system_set_focus(test_window);
+	present_test_frame();
+	read_pad();
+	port_window_read_status(&a);
+	for (i = 0; i < FRAMES; i++)
+	{
+		present_test_frame();
+		read_pad();
+		test_sleep(15);
+	}
+	port_window_read_status(&b);
+	events_parts(&a, &b, PORT_WINDOW_AT_FRAME, frame_parts);
+	events_parts(&a, &b, PORT_WINDOW_AT_READ, read_parts);
+	events = (b.events_microseconds - a.events_microseconds) * 1e-6;
+	reads = (b.read_microseconds - a.read_microseconds) * 1e-6;
+	test_check("events", "every read took the events, and every frame took them or left them to the next read (the "
+		"takings counted where they were made)", b.frames - a.frames == FRAMES &&
+		(b.takings[PORT_WINDOW_AT_FRAME] - a.takings[PORT_WINDOW_AT_FRAME]) + (b.left_to_read - a.left_to_read) ==
+			FRAMES && b.reads - a.reads == FRAMES &&
+		b.takings[PORT_WINDOW_AT_READ] - a.takings[PORT_WINDOW_AT_READ] == FRAMES &&
+		b.takings[PORT_WINDOW_AT_ANSWER] == a.takings[PORT_WINDOW_AT_ANSWER]);
+	/* round 342's cut: with the game reading every frame and nothing in
+	   the queue, the frames leave their taking to the read */
+	test_check("events", "in the game's rhythm with nothing waiting, the frames left their taking to the next read "
+		"(at least 3 in 4 of them; the queue held nothing for the others' asks to take)",
+		(b.left_to_read - a.left_to_read) * 4 >= FRAMES * 3 &&
+		events_kind(&a, &b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 0);
+	test_check("events", "the frames' events by part lie inside the frames' events, and the queue's empty asks took "
+		"time", events_sum(frame_parts) <= events + 0.001 && frame_parts[PORT_WINDOW_EVENT_EMPTY] > 0);
+	test_check("events", "the reads' events by part lie inside the reads' time, and the gamepad state took time",
+		events_sum(read_parts) <= reads + 0.001 && read_parts[PORT_WINDOW_EVENT_STATE] > 0);
+	test_check("events", "with the frame rate in the title, the title was set within the frames' events (over a "
+		"second of frames)", b.title_updates > a.title_updates && frame_parts[PORT_WINDOW_EVENT_TITLE] > 0);
+	snprintf(text, sizeof(text), "a frame then a read, nothing waiting (%d of each; %lu frames left to the next "
+		"read): the frames' events %.1f us a frame (the queue asked %.1f, found empty %.1f, messages handled %.1f, "
+		"the window kept %.1f, the gamepad state %.1f, the title %.1f; the title set %lu times); the reads' %.1f us a "
+		"read (asked %.1f, empty %.1f, handled %.1f, kept %.1f, state %.1f); messages %lu at the frames, %lu at the "
+		"reads", (int)FRAMES, b.left_to_read - a.left_to_read,
+		events / FRAMES * 1e6, frame_parts[0] / FRAMES * 1e6, frame_parts[1] / FRAMES * 1e6,
+		frame_parts[2] / FRAMES * 1e6, frame_parts[3] / FRAMES * 1e6, frame_parts[4] / FRAMES * 1e6,
+		frame_parts[5] / FRAMES * 1e6, b.title_updates - a.title_updates, reads / FRAMES * 1e6,
+		read_parts[0] / FRAMES * 1e6, read_parts[1] / FRAMES * 1e6, read_parts[2] / FRAMES * 1e6,
+		read_parts[3] / FRAMES * 1e6, read_parts[4] / FRAMES * 1e6,
+		events_kind(&a, &b, 0, 0) + events_kind(&a, &b, 0, 1) + events_kind(&a, &b, 0, 2),
+		events_kind(&a, &b, 1, 0) + events_kind(&a, &b, 1, 1) + events_kind(&a, &b, 1, 2));
+	test_line("NOTE", "events", text);
+
+	/* each kind waiting, taken at a read: W, D and the left button down
+	   (input), a part of the window marked for repainting (the window's
+	   own), a message of the program's own (other) */
+	port_window_read_status(&a);
+	post_key(SCAN_W, 1, 0);
+	post_key(SCAN_D, 1, 0);
+	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+	system_invalidate(test_window, NULL, 0);
+	system_post(test_window, 0x400 /* the first message number for a program's own */, 0, 0);
+	read_pad();
+	port_window_read_status(&b);
+	events_parts(&a, &b, PORT_WINDOW_AT_READ, read_parts);
+	snprintf(text, sizeof(text), "at the read: %lu input, %lu of the window's own, %lu other",
+		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT),
+		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_WINDOW),
+		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_OTHER));
+	test_line("NOTE", "events", text);
+	test_check("events", "a read takes the waiting messages: 3 input, 1 of the window's own (the repaint), 1 other",
+		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 3 &&
+		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_WINDOW) == 1 &&
+		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_OTHER) == 1 &&
+		events_kind(&a, &b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 0);
+	test_check("events", "and the asks that gave them and their handling took time",
+		read_parts[PORT_WINDOW_EVENT_ASK] > 0 && read_parts[PORT_WINDOW_EVENT_HANDLE] > 0);
+	test_check("events", "the read gives W, D and the left button as the input mode does: the left stick up and "
+		"right, the right trigger", test_pad.left_x == 32767 && test_pad.left_y == 32767 && test_pad.analog[7] == 255);
+	/* let go, taken by a frame this time, then a read gives nothing held */
+	port_window_read_status(&a);
+	post_key(SCAN_W, 0, 0);
+	post_key(SCAN_D, 0, 0);
+	system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
+	present_test_frame();
+	port_window_read_status(&b);
+	test_check("events", "a frame takes the waiting messages: 3 input",
+		events_kind(&a, &b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 3 &&
+		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 0);
+	read_pad();
+	test_check("events", "the next read: nothing held", nothing_held());
+	/* a frame left to the read (nothing waiting, a read before it), then a
+	   key and a button tapped before the read: the read has them */
+	port_window_read_status(&a);
+	present_test_frame();
+	post_key(SCAN_Q, 1, 0);
+	post_key(SCAN_Q, 0, 0);
+	system_post(test_window, MESSAGE_RIGHT_DOWN, 0, 0);
+	read_pad();
+	port_window_read_status(&b);
+	test_check("events", "a frame with nothing waiting after a read leaves its taking to the read; the read takes a "
+		"tap of Q and the right button that came after the frame: B and the left trigger held",
+		b.left_to_read - a.left_to_read == 1 && test_pad.analog[1] == 255 && test_pad.analog[6] == 255);
+	system_post(test_window, MESSAGE_RIGHT_UP, 0, 0);
+	read_pad();
+	test_check("events", "and let go at the read after it", nothing_held());
+	events_title();
+}
+
 int main(int argc, char **argv)
 {
 	const char *mode = argc > 1 ? argv[1] : "";
@@ -2190,6 +2413,8 @@ int main(int argc, char **argv)
 		mode_filter();
 	else if (strcmp(mode, "title") == 0)
 		mode_title();
+	else if (strcmp(mode, "events") == 0)
+		mode_events();
 	else
 	{
 		test_line("FAIL", "test", "no such mode");

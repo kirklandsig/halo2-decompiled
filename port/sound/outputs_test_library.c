@@ -1,9 +1,10 @@
 /* Stand-ins for the host sound libraries, for test.py's host outputs part,
    so no test needs a sound card or a sound server. One source, built three
    ways: STAND_IN_ALSA gives the kernel sound library's calls alsa.c makes,
-   STAND_IN_PULSE the sound server's simple calls pulse.c makes (both as
-   Linux shared libraries), STAND_IN_WAVE the wave calls output_windows.c
-   makes (a Windows DLL; test.py exports them under the system's names).
+   STAND_IN_PULSE the sound server's calls pulse.c makes (both as Linux
+   shared libraries), STAND_IN_WAVE the wave calls and the component
+   library's calls output_windows.c makes (a Windows DLL; test.py exports
+   them under the system's names).
    Each plays at the pace of a real device on the host's clock (slower with
    SOUND_STAND_IN_SLOW=N; SOUND_STAND_IN_PPM=N plays N parts in a million
    fast, or slow when N is below 0, as a device whose own clock is off the
@@ -33,7 +34,24 @@
    thread about 100 wakes a second, not 750). The wave device's own thread,
    like a system library's, stays after the device is closed: it is started
    with the first device and runs this library's code until the process
-   ends, waking when a block is due and at least every 10 ms. */
+   ends, waking when a block is due and at least every 10 ms.
+
+   Each stand-in also answers the outputs' question about the host's
+   speakers (the server's default sink, the kernel library device's
+   channels and channel maps, and on Windows the component library's calls
+   and the three objects of the system's speaker setup) from
+   SOUND_STAND_IN_SPEAKERS: for the server the sink's channel map in its
+   numbering ("1,2,3,7,5,6"), "fail" for a server that refuses the
+   connection, "never" for one that never answers; for the kernel library
+   the device's fewest and most channels, then each channel map it offers
+   ("2-8/3,4/3,4,5,6,7,8"; the playback device's own map is the offered one
+   of its channels), or "fail"; for Windows the mix format's channels and
+   speaker mask in hexadecimal ("6:3f"), "none" for no default device, or
+   "fail". Unset, each answers as a stereo host and lists nothing. Set,
+   each step of the question is listed, one a line, in the file
+   SOUND_STAND_IN_RECORD names with ".speakers" added (opened for each line
+   and added to, so a library unloaded between the question and the device
+   loses nothing). */
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
@@ -166,6 +184,44 @@ static int refused(const char *kind)
     return refuse && !strcmp(refuse, kind);
 }
 
+/* SOUND_STAND_IN_SPEAKERS, or NULL when unset. */
+static const char *speakers_setting(void)
+{
+    const char *setting = getenv("SOUND_STAND_IN_SPEAKERS");
+    return setting && *setting ? setting : NULL;
+}
+
+/* One step of the speaker question, listed when the setting is given. */
+static void asked(const char *text)
+{
+    const char *record = getenv("SOUND_STAND_IN_RECORD");
+    char name[1024];
+    if (!speakers_setting() || !record || !*record)
+        return;
+    snprintf(name, sizeof(name), "%s.speakers", record);
+    FILE *file = fopen(name, "a");
+    if (file) {
+        fprintf(file, "%s\n", text);
+        fclose(file);
+    }
+}
+
+#ifndef STAND_IN_WAVE
+/* A comma list of up to 8 numbers; how many were read. */
+static unsigned numbers(const char *text, unsigned *out)
+{
+    unsigned count = 0;
+    while (text && *text && count < 8) {
+        char *end;
+        out[count++] = (unsigned)strtoul(text, &end, 10);
+        if (end == text)
+            return count - 1;
+        text = *end == ',' ? end + 1 : NULL;
+    }
+    return count;
+}
+#endif
+
 static int failing(void)
 {
     return fail_after && ++writes > fail_after;
@@ -261,10 +317,51 @@ static void drained(void)
 struct stand_in_stream { int dry; };
 static struct stand_in_stream stream;
 static unsigned long buffer_frames;
+static unsigned opened_channels;
+
+/* The device the speaker question opens (with the flag that turns the
+   library's channel conversion off), and what it answers: the fewest and
+   most channels, and the maps it offers (each a count and positions). */
+enum { own_channels = 0x20000 };
+static struct stand_in_stream asking;
+struct stand_in_shape { unsigned fewest, most; };
+struct stand_in_map { unsigned channels; unsigned position[8]; };
+struct stand_in_offered { int kind; struct stand_in_map map; };
+static struct stand_in_map offered_maps[4];
+static unsigned offered_count;
+
+/* "FEWEST-MOST/MAP/MAP...", or a stereo device when unset. */
+static void device_setting(struct stand_in_shape *shape)
+{
+    const char *setting = speakers_setting();
+    shape->fewest = shape->most = 2;
+    offered_count = 0;
+    if (!setting)
+        return;
+    char *end;
+    shape->fewest = (unsigned)strtoul(setting, &end, 10);
+    shape->most = *end == '-' ? (unsigned)strtoul(end + 1, &end, 10) : shape->fewest;
+    while (*end == '/' && offered_count < 4) {
+        struct stand_in_map *map = &offered_maps[offered_count++];
+        map->channels = numbers(end + 1, map->position);
+        end = strchr(end + 1, '/');
+        if (!end)
+            break;
+    }
+}
 
 int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, int mode)
 {
     char line[256];
+    if (mode & own_channels) {
+        const char *setting = speakers_setting();
+        snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
+        asked(line);
+        if (refused("alsa") || (setting && !strcmp(setting, "fail")))
+            return -EBUSY;
+        *out = &asking;
+        return 0;
+    }
     setup();
     snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
     note(line);
@@ -295,8 +392,95 @@ int snd_pcm_set_params(struct stand_in_stream *s, int format, int access, unsign
     snprintf(line, sizeof(line), "shape %d %d %u %u %d %u", format, access, channels, hz, resample, latency);
     note(line);
     frame_bytes = 2 * (channels ? channels : 2);
+    opened_channels = channels;
     buffer_frames = latency / 1000 * (rate / 1000);
     return 0;
+}
+
+int snd_pcm_hw_params_malloc(struct stand_in_shape **shape)
+{
+    asked("shape new");
+    *shape = calloc(1, sizeof(**shape));
+    return *shape ? 0 : -ENOMEM;
+}
+
+void snd_pcm_hw_params_free(struct stand_in_shape *shape)
+{
+    asked("shape free");
+    free(shape);
+}
+
+int snd_pcm_hw_params_any(struct stand_in_stream *s, struct stand_in_shape *shape)
+{
+    char line[64];
+    if (s != &asking)
+        return -EINVAL;
+    device_setting(shape);
+    snprintf(line, sizeof(line), "channels %u-%u, %u maps", shape->fewest, shape->most, offered_count);
+    asked(line);
+    return 0;
+}
+
+int snd_pcm_hw_params_get_channels_min(const struct stand_in_shape *shape, unsigned *value)
+{
+    *value = shape->fewest;
+    return 0;
+}
+
+int snd_pcm_hw_params_get_channels_max(const struct stand_in_shape *shape, unsigned *value)
+{
+    *value = shape->most;
+    return 0;
+}
+
+/* The maps offered, NULL when none (as a device without maps answers). */
+struct stand_in_offered **snd_pcm_query_chmaps(struct stand_in_stream *s)
+{
+    char line[32];
+    snprintf(line, sizeof(line), "maps %u", s == &asking ? offered_count : 0);
+    asked(line);
+    if (s != &asking || !offered_count)
+        return NULL;
+    struct stand_in_offered **maps = calloc(offered_count + 1, sizeof(*maps));
+    for (unsigned i = 0; maps && i < offered_count; ++i) {
+        maps[i] = malloc(sizeof(**maps));
+        if (maps[i]) {
+            maps[i]->kind = 1;
+            maps[i]->map = offered_maps[i];
+        }
+    }
+    return maps;
+}
+
+void snd_pcm_free_chmaps(struct stand_in_offered **maps)
+{
+    asked("maps free");
+    for (unsigned i = 0; maps && maps[i]; ++i)
+        free(maps[i]);
+    free(maps);
+}
+
+/* The playback device's own map: the offered one of its channels (listed
+   in the device's calls), or NULL. */
+struct stand_in_map *snd_pcm_get_chmap(struct stand_in_stream *s)
+{
+    struct stand_in_shape shape;
+    char line[64];
+    if (s != &stream || !speakers_setting())
+        return NULL;
+    device_setting(&shape);
+    for (unsigned i = 0; i < offered_count; ++i)
+        if (offered_maps[i].channels == opened_channels) {
+            struct stand_in_map *map = malloc(sizeof(*map));
+            if (map)
+                *map = offered_maps[i];
+            int at = snprintf(line, sizeof(line), "map");
+            for (unsigned c = 0; c < offered_maps[i].channels && at > 0 && at < (int)sizeof(line); ++c)
+                at += snprintf(line + at, sizeof(line) - (size_t)at, "%c%u", c ? ',' : ' ', offered_maps[i].position[c]);
+            note(line);
+            return map;
+        }
+    return NULL;
 }
 
 long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long frames)
@@ -344,7 +528,10 @@ int snd_pcm_drain(struct stand_in_stream *s)
 
 int snd_pcm_close(struct stand_in_stream *s)
 {
-    (void)s;
+    if (s == &asking) {
+        asked("close");
+        return 0;
+    }
     finish("close");
     return 0;
 }
@@ -430,6 +617,134 @@ void pa_simple_free(struct stand_in_connection *c)
 {
     c->open = 0;
     finish("free");
+}
+
+/* The server's main client library's calls the speaker question makes: a
+   main loop, a context that connects as the loop turns (ready, or failed
+   for "fail" or a refused server, or never for "never"), and the default
+   sink's description, given on the next turn after it is asked, then the
+   end of the list. The sink is described by the public description's
+   first fields. */
+enum { context_connecting = 1, context_ready = 4, context_failed = 5 };
+struct stand_in_sink {
+    const char *name;
+    uint32_t index;
+    const char *description;
+    struct stand_in_spec spec;
+    struct stand_in_map map;
+};
+typedef void (*stand_in_described)(void *context, const struct stand_in_sink *sink, int last, void *data);
+static int loop_token, calls_token, operation_token;
+static struct { int state; stand_in_described answer; void *data; } context;
+
+void *pa_mainloop_new(void)
+{
+    asked("loop new");
+    memset(&context, 0, sizeof(context));
+    return &loop_token;
+}
+
+void *pa_mainloop_get_api(void *loop)
+{
+    return loop == &loop_token ? &calls_token : NULL;
+}
+
+void *pa_context_new(void *calls, const char *name)
+{
+    char line[96];
+    snprintf(line, sizeof(line), "context %s", name);
+    asked(line);
+    return calls == &calls_token ? &context : NULL;
+}
+
+int pa_context_connect(void *c, const char *server, int flags, const void *spawn)
+{
+    char line[96];
+    (void)c;
+    snprintf(line, sizeof(line), "connect %s %d %s", server ? server : "-", flags, spawn ? "spawn" : "-");
+    asked(line);
+    context.state = context_connecting;
+    return 0;
+}
+
+int pa_context_get_state(void *c)
+{
+    (void)c;
+    return context.state;
+}
+
+void *pa_context_get_sink_info_by_name(void *c, const char *name, stand_in_described answer, void *data)
+{
+    char line[96];
+    (void)c;
+    snprintf(line, sizeof(line), "sink %s", name);
+    asked(line);
+    context.answer = answer;
+    context.data = data;
+    return &operation_token;
+}
+
+/* One turn: the connection moves on, or the sink asked for is described. */
+int pa_mainloop_iterate(void *loop, int block, int *result)
+{
+    const char *setting = speakers_setting();
+    (void)loop;
+    (void)block;
+    if (result)
+        *result = 0;
+    if (context.state == context_connecting) {
+        if (setting && !strcmp(setting, "never"))
+            return 0;
+        context.state = refused("pulse") || (setting && !strcmp(setting, "fail")) ? context_failed : context_ready;
+        return 1;
+    }
+    if (context.answer) {
+        struct stand_in_sink sink;
+        unsigned positions[8];
+        memset(&sink, 0, sizeof(sink));
+        sink.name = "stand-in";
+        sink.description = "stand-in sink";
+        sink.spec.format = 3;
+        sink.spec.rate = rate;
+        if (setting) {
+            sink.map.channels = (uint8_t)numbers(setting, positions);
+            for (unsigned i = 0; i < sink.map.channels; ++i)
+                sink.map.map[i] = (int)positions[i];
+        } else {
+            sink.map.channels = 2;
+            sink.map.map[0] = 1;
+            sink.map.map[1] = 2;
+        }
+        sink.spec.channels = sink.map.channels;
+        stand_in_described answer = context.answer;
+        context.answer = NULL;
+        answer(&context, &sink, 0, context.data);
+        answer(&context, NULL, 1, context.data);
+        return 2;
+    }
+    return 0;
+}
+
+void pa_operation_unref(void *operation)
+{
+    asked(operation == &operation_token ? "operation unref" : "operation unref (not ours)");
+}
+
+void pa_context_disconnect(void *c)
+{
+    (void)c;
+    asked("disconnect");
+}
+
+void pa_context_unref(void *c)
+{
+    (void)c;
+    asked("context unref");
+}
+
+void pa_mainloop_free(void *loop)
+{
+    asked(loop == &loop_token ? "loop free" : "loop free (not ours)");
 }
 
 #elif defined(STAND_IN_WAVE)
@@ -651,6 +966,186 @@ unsigned __stdcall stand_in_close(void *device)
     pthread_mutex_unlock(&lock);
     finish("close");
     return 0;
+}
+
+/* The component library's four calls the speaker question makes, and its
+   three objects: the device list, its default device, and that device's
+   audio client, whose mix format is given in memory the caller frees
+   with the library's call. Each object's first word points to its table
+   of standard calls, each taking the object first; the first three are
+   the interface question (refused), a reference more and a reference
+   less. The setup and the let-go list what the question left behind:
+   objects with references and formats not freed. */
+struct stand_in_id { uint32_t first; uint16_t second, third; uint8_t rest[8]; };
+struct stand_in_object { void **calls; long references; const char *what; };
+static long objects_alive, formats_out;
+
+static void id_text(char *out, size_t size, const struct stand_in_id *id)
+{
+    snprintf(out, size, "%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x", (unsigned long)id->first,
+             id->second, id->third, id->rest[0], id->rest[1], id->rest[2], id->rest[3], id->rest[4], id->rest[5],
+             id->rest[6], id->rest[7]);
+}
+
+static long __stdcall object_question(struct stand_in_object *self, const struct stand_in_id *id, void **out)
+{
+    (void)self;
+    (void)id;
+    *out = NULL;
+    return (long)0x80004002;
+}
+
+static unsigned long __stdcall object_more(struct stand_in_object *self)
+{
+    return (unsigned long)++self->references;
+}
+
+static unsigned long __stdcall object_less(struct stand_in_object *self)
+{
+    char line[64];
+    long left = --self->references;
+    snprintf(line, sizeof(line), "release %s %ld", self->what, left);
+    asked(line);
+    if (!left)
+        --objects_alive;
+    return (unsigned long)(left < 0 ? 0 : left);
+}
+
+static long __stdcall not_asked(struct stand_in_object *self)
+{
+    (void)self;
+    return (long)0x80004001;
+}
+
+static void *client_calls[15], *device_calls[7], *list_calls[8];
+static struct stand_in_object list_object = {list_calls, 0, "list"}, device_object = {device_calls, 0, "device"},
+                              client_object = {client_calls, 0, "client"};
+
+static void *given(struct stand_in_object *object)
+{
+    object->references = 1;
+    ++objects_alive;
+    return object;
+}
+
+/* The mix format: "CHANNELS:MASK" gives the extended format with that
+   speaker mask (and a plain one with no mask); unset, the stereo pair. */
+static long __stdcall client_mix_format(struct stand_in_object *self, void **format)
+{
+    const char *setting = speakers_setting();
+    unsigned channels = 2;
+    unsigned long mask = 3;
+    (void)self;
+    if (setting) {
+        char *end;
+        channels = (unsigned)strtoul(setting, &end, 10);
+        mask = *end == ':' ? strtoul(end + 1, NULL, 16) : 0;
+    }
+    unsigned char *bytes = calloc(1, 40);
+    if (!bytes)
+        return (long)0x8007000e;
+    bytes[0] = mask ? 0xfe : 1;
+    bytes[1] = mask ? 0xff : 0;
+    bytes[2] = (unsigned char)channels;
+    bytes[4] = (unsigned char)(rate & 0xff);
+    bytes[5] = (unsigned char)(rate >> 8);
+    bytes[14] = 32;
+    if (mask) {
+        bytes[16] = 22;
+        bytes[18] = 32;
+        for (unsigned i = 0; i < 4; ++i)
+            bytes[20 + i] = (unsigned char)(mask >> (8 * i));
+    }
+    ++formats_out;
+    *format = bytes;
+    asked("mix format");
+    return 0;
+}
+
+static long __stdcall device_activate(struct stand_in_object *self, const struct stand_in_id *id,
+                                      unsigned long places, void *settings, void **out)
+{
+    char line[128], text[48];
+    (void)self;
+    id_text(text, sizeof(text), id);
+    snprintf(line, sizeof(line), "activate %s %lu %s", text, places, settings ? "settings" : "-");
+    asked(line);
+    *out = given(&client_object);
+    return 0;
+}
+
+static long __stdcall list_default(struct stand_in_object *self, int flow, int role, void **out)
+{
+    const char *setting = speakers_setting();
+    char line[64];
+    (void)self;
+    snprintf(line, sizeof(line), "default device %d %d", flow, role);
+    asked(line);
+    if (setting && !strcmp(setting, "none")) {
+        *out = NULL;
+        return (long)0x80070490;
+    }
+    *out = given(&device_object);
+    return 0;
+}
+
+static void stand_in_tables(void)
+{
+    void **tables[3] = {list_calls, device_calls, client_calls};
+    unsigned sizes[3] = {8, 7, 15};
+    for (unsigned t = 0; t < 3; ++t) {
+        tables[t][0] = (void *)object_question;
+        tables[t][1] = (void *)object_more;
+        tables[t][2] = (void *)object_less;
+        for (unsigned i = 3; i < sizes[t]; ++i)
+            tables[t][i] = (void *)not_asked;
+    }
+    list_calls[4] = (void *)list_default;
+    device_calls[3] = (void *)device_activate;
+    client_calls[8] = (void *)client_mix_format;
+}
+
+long __stdcall stand_in_setup(void *reserved, unsigned long model)
+{
+    char line[64];
+    snprintf(line, sizeof(line), "setup %s %lu", reserved ? "reserved" : "-", model);
+    asked(line);
+    objects_alive = formats_out = 0;
+    stand_in_tables();
+    return 0;
+}
+
+void __stdcall stand_in_let_go(void)
+{
+    char line[64];
+    snprintf(line, sizeof(line), "let go: %ld objects, %ld formats left", objects_alive, formats_out);
+    asked(line);
+}
+
+long __stdcall stand_in_make(const struct stand_in_id *kind_of, void *outer, unsigned long places,
+                             const struct stand_in_id *wanted, void **out)
+{
+    const char *setting = speakers_setting();
+    char line[160], first[48], second[48];
+    id_text(first, sizeof(first), kind_of);
+    id_text(second, sizeof(second), wanted);
+    snprintf(line, sizeof(line), "make %s %s %lu %s", first, second, places, outer ? "outer" : "-");
+    asked(line);
+    stand_in_tables();
+    if (setting && !strcmp(setting, "fail")) {
+        *out = NULL;
+        return (long)0x80004005;
+    }
+    *out = given(&list_object);
+    return 0;
+}
+
+void __stdcall stand_in_free(void *memory)
+{
+    asked("free format");
+    if (memory)
+        --formats_out;
+    free(memory);
 }
 
 #endif
