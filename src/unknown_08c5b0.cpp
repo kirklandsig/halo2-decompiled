@@ -1011,6 +1011,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // `available ? payload : 1` and a trailing `return 1;` 4 (same code); the early-return selector with the index read
 // ahead of the kind 12; the kind arm through a file-local inline returning the delivered block's setting or the default
 // 4 (same code); the selector seeded `long setting = 1;` with `kind == 1 && available` 15. Body unchanged.
+// M3 lane 1 r261 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the record's kind member
+// itself declared `volatile short` with a plain `request->kind` read in the handler 4 (the same code as the cast); that
+// member with the index read first and the kind read straight into the selector's argument 5; the kind member as a
+// one-word value record with a conversion to `short`, plain read, 32 (95 B, folded compare); the kind member as a
+// 16-bit bit-field, plain read, 32 (95 B); the selector taking the request's kind field as a `short const volatile &`
+// (no kind local) 30 (95 B: the reference folds and the compare with it); the kind read through a pointer to the
+// member, plain, 32 (95 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

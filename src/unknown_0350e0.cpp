@@ -3862,6 +3862,17 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // M3 lane AO r18 (reduced-image screens with 0x4b160 MATCH each run; control 245): the parameter, the index,
 // `requested` or `found` renamed 245 each (same code); clamp_cached_input `static __forceinline` 245 (same code);
 // pass 1's test as `i <= last` 297; the growth test flipped to `initial < maximum` 245 (same code). Body unchanged.
+// M3 lane AO r20 (reduced-image screens with 0x4b160 MATCH each run; control 245). On main's body: pass 3 as the plain
+// index loop 369 (1335 B); with the loop test repeated in its body 121 (1324 B, alone). Lane 13 r238's hand-gate
+// recipe rebuilt at 2 (+0x205, only the first/state reload pair after pass 4's swap), and on it: the clamped limit in
+// its own local with the parameter kept as the request 7 (retail writes the clamp back into the parameter's cell);
+// the output loop on the function's index 2; pass 2's target as `entries[first++]` 2; pass 1's flag set ahead of its
+// count step 4; pass 4 on its own index 2; a pointer local for the entry array used by every pass 199 (1338 B); the
+// output written through the stepped output pointer 5 (the pair stays, the output loop's steps reorder); with the
+// existing gate call (14 base) 14, with the stepped output pointer 44. Diagnostic: the found test repeated by the
+// first-count test 418 (1306 B). Also on the 2: the trim test named once for pass 3 and the decay guard 386; pass 1's
+// flags pointer declared ahead of its loop 2. The pair still needs the state's piece numbered below `first`'s. Body
+// unchanged.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -5273,6 +5284,12 @@ bool function_1321f0(long index, s_1321f0 const *data);
 // decoded point declared at function scope 4; the reference count and address read through the code base's tag
 // array record at +0x378 4 (the same code); the position decoded straight into its own local with the returned
 // pointer ignored 152 (803 B: retail copies the returned point). Body unchanged at 4.
+// M3 lane 1 r261 (fast screen with 0x2bcd0, MATCH each run; control 4 at +0x6b): the view counter declared and
+// zeroed ahead of the early return, the loop written `for (; view < ...; ++view)`, 20 (first +0x3e: its `xor` and the
+// ESI save move above the test); the counter zeroed after the early return ahead of the definitions pointer 5 (the
+// two stores to the counter's and the definitions' homes change places, the two swapped homes stay); both assigned in
+// the loop's first clause, counter first, 5 (the same code); the inner counter declared at the function's top 4 (same
+// code); the handle's whole-value member typed `void *` and passed with no cast 4 (same code). Body unchanged.
 // @retail 0x41640
 void function_41640(void)
 {
