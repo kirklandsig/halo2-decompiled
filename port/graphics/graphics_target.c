@@ -56,6 +56,7 @@
 
 #include "graphics.h"
 #include "../window/window.h"
+#include "../runtime/host_faults.h" /* port_host_fault_stack */
 
 struct port_target_counts port_target_counts;
 
@@ -214,6 +215,13 @@ unsigned long port_memory_epoch = 1;
 void port_memory_changes(void)
 {
 	port_memory_epoch++;
+}
+
+/* round 362: the epoch moved for some memory alone (graphics.h): only the
+   Vulkan backend keeps copies the epoch stands for */
+unsigned port_memory_changes_of(void const *bits, size_t bytes)
+{
+	return port_vulkan_on() ? port_vulkan_memory_marked(bits, bytes) : 0;
 }
 
 static int port_swizzled_open(struct port_target const *swizzled, struct port_target *rows)
@@ -625,6 +633,11 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	DWORD x0, y0, x1, y1, mask = port_write_mask();
 	unsigned made;
 	int pixel_on;
+	/* round 363 (lane 8's request of its round 340): the window takes its
+	   waiting events within a long frame (port/window/window.h; at once
+	   and nothing done off the presenting thread, with no window, or
+	   within 50 ms of the last time) */
+	port_window_answer();
 	/* a list of n vertices makes at most 2n triangles, whatever its kind
 	   (a strip of lines two for each line) */
 	if (room < 2 * count)
@@ -1274,6 +1287,15 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"epoch\t%llu, %llu, %llu, %llu\n", epochs[0], epochs[1], epochs[2], epochs[3]);
 		}
 		{
+			/* round 362: the busy tests (graphics_resources.c's port_busy_memory) */
+			unsigned long long busy[5];
+			port_busy_counts(busy);
+			PORT_NOTE(file, "resources' busy tests of a texture or a surface that marked its own memory alone, the kept "
+				"textures the marks marked, busy tests of the geometry's vertex words (type 0) and of any other kind that "
+				"moved the whole memory's epoch, and of the vertex words that marked their first page alone\t%llu, %llu, "
+				"%llu, %llu, %llu\n", busy[0], busy[1], busy[2], busy[3], busy[4]);
+		}
+		{
 			/* round 359: the levels of detail on the flat stages alone */
 			unsigned long long flat[5] = {0, 0, 0, 0, 0};
 			if (port_vulkan_on())
@@ -1556,9 +1578,22 @@ static struct timespec port_frame_written;
    Vulkan backend (0: none): its notes are in port_frame_job already */
 static unsigned long port_frame_awaited;
 
+/* round 363: what port_host_fault_stack gave the frame file's writer
+   thread (1 an alternate signal stack, 0 none), -1 before it first ran;
+   for the tests (port_frame_writer_fault_stack) */
+static volatile int port_frame_writer_stack = -1;
+
+int port_frame_writer_fault_stack(void)
+{
+	return port_frame_writer_stack;
+}
+
 static void *port_frame_writer_run(void *unused)
 {
 	(void)unused;
+	/* round 363 (lane 12's request of its round 290): this thread's own
+	   alternate signal stack first (port/runtime/host_faults.h) */
+	port_frame_writer_stack = port_host_fault_stack();
 	pthread_mutex_lock(&port_frame_lock);
 	for (;;)
 	{
@@ -1897,6 +1932,26 @@ void port_target_present(void)
 	port_time_leave();
 }
 
+/* round 362: HALO2_PORT_VULKAN_PRESENT_EPOCH: 0, a present leaves the
+   memory's epoch where it is, so a texture drawn in several frames is
+   compared again only after one of the other waits; 1, a present moves
+   the epoch (round 357). Round 363 makes 0 the default (unset or any
+   value but 1): it is exact where the game writes no texture's memory
+   between two frames without one of those waits before the write and
+   after the last draw that reads that memory (a lock, an unlock, a busy
+   test of that memory, a block, a callback, the device's busy test), and
+   the game's code holds to that (README.md, "The present's move as the
+   default (round 363)"): every write of its own into a texture's memory
+   follows a lock in the same function (function_1d5e0's glyphs and level
+   images, function_1d0e0, function_023540's curve, function_1568d0's
+   movie frames, a palette's lock); the texture cache reads a bitmap only
+   into blocks whose earlier textures were busy-tested when they went
+   (texture_cache_block_delete, function_13d370); and a map's in-place
+   bitmaps are read again (texture_cache_load_shared_data) only after the
+   old map's going called the device's busy test (function_12d0a0), with
+   no draw of that memory between. -1 not read yet */
+static int port_present_epoch = -1;
+
 static void port_target_present_timed(void)
 {
 	struct port_target target;
@@ -1904,8 +1959,15 @@ static void port_target_present_timed(void)
 	/* round 354: the frame holds every draw queued before the present */
 	port_target_counts.raster_waits_presenting++;
 	port_raster_wait();
-	/* round 357: a present ends the frame's epoch (graphics.h) */
-	port_memory_changes();
+	/* round 357: a present ends the frame's epoch (graphics.h); round
+	   363: only with HALO2_PORT_VULKAN_PRESENT_EPOCH=1 (above) */
+	if (port_present_epoch < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_PRESENT_EPOCH");
+		port_present_epoch = v && v[0] == '1' && !v[1];
+	}
+	if (port_present_epoch)
+		port_memory_changes();
 	if (!port_back_buffer_target(&target))
 		return;
 	port_window_copied = 0;

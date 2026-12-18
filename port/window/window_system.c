@@ -247,12 +247,16 @@ static int (PORT_SYSTEM_CALL *port_system_density_aware)(void);
 static uint32_t (PORT_SYSTEM_CALL *port_system_execution_state)(uint32_t state);
 static uint32_t (PORT_SYSTEM_CALL *port_system_ticks)(void);
 static int (PORT_SYSTEM_CALL *port_system_set_text)(void *window, const char *text); /* optional: the title */
+/* optional (round 342): the kinds of message the thread's queue holds now */
+static uint32_t (PORT_SYSTEM_CALL *port_system_queue_status)(uint32_t kinds);
 
 /* the calls the display's place and the free room are read with, which a
    test may hand to stand-ins of its own (port_window_system_stand_in), so
-   that one reading fails or gives a size of the test's: their names in
-   the system's library, the pointers they fill, and the stand-ins given
-   (NULL: the system's own) */
+   that one reading fails or gives a size of the test's; and the call that
+   sets the title (round 342: a slow stand-in for the title's spacing,
+   README.md "Where the events' time goes"): their names in the system's
+   library, the pointers they fill, and the stand-ins given (NULL: the
+   system's own) */
 static struct
 {
 	const char *name;
@@ -264,6 +268,7 @@ static struct
 	{"GetWindowRect", (void **)&port_system_window_rect, NULL},
 	{"GetSystemMetrics", (void **)&port_system_metric, NULL},
 	{"SystemParametersInfoA", (void **)&port_system_parameter, NULL},
+	{"SetWindowTextA", (void **)&port_system_set_text, NULL},
 };
 #define PORT_SYSTEM_DISPLAY_CALLS (sizeof(port_system_display_calls) / sizeof(port_system_display_calls[0]))
 
@@ -647,6 +652,12 @@ static int port_system_open(char *why, size_t room)
 		return 0;
 	}
 #undef PORT_SYSTEM_FIND
+	/* the call that sets the window's title, for the frame rate in it (the
+	   window does without it when the system lacks it); and the call that
+	   tells which kinds of message the queue holds (without it every
+	   frame's events are taken) */
+	*(void **)&port_system_set_text = dlsym(port_system_user, "SetWindowTextA");
+	*(void **)&port_system_queue_status = dlsym(port_system_user, "GetQueueStatus");
 	port_system_take_stand_ins();
 	/* two calls the window does without when the system lacks them: the
 	   process marked aware of the display's density, before any size is
@@ -656,8 +667,6 @@ static int port_system_open(char *why, size_t room)
 	   does not count as the user's for the display's idle time) */
 	*(void **)&port_system_density_aware = dlsym(port_system_user, "SetProcessDPIAware");
 	*(void **)&port_system_execution_state = dlsym(port_system_kernel, "SetThreadExecutionState");
-	/* and the call that sets the window's title, for the frame rate in it */
-	*(void **)&port_system_set_text = dlsym(port_system_user, "SetWindowTextA");
 	if (port_system_density_aware)
 		port_system_density_aware();
 	instance = port_system_module(NULL);
@@ -890,16 +899,72 @@ static void port_system_keep_full(void)
 	port_window_on_refit();
 }
 
+/* a message's kind for the events' parts (window.h): input (the keys'
+   messages, the mouse's, the raw input), the window's own (its size,
+   place, focus, a repaint, the close, the display's change) or other */
+static int port_system_kind(uint32_t message)
+{
+	if (message == PORT_SYSTEM_INPUT || (message >= 0x100 && message <= 0x10f) ||
+		(message >= 0x200 && message <= 0x20f))
+		return PORT_WINDOW_MESSAGE_INPUT;
+	switch (message)
+	{
+	case PORT_SYSTEM_MOVE:
+	case PORT_SYSTEM_SIZE:
+	case PORT_SYSTEM_PAINT:
+	case PORT_SYSTEM_SET_FOCUS:
+	case PORT_SYSTEM_KILL_FOCUS:
+	case PORT_SYSTEM_CLOSE:
+	case PORT_SYSTEM_DISPLAY_CHANGE:
+	case PORT_SYSTEM_COMMAND:
+		return PORT_WINDOW_MESSAGE_WINDOW;
+	default:
+		return PORT_WINDOW_MESSAGE_OTHER;
+	}
+}
+
+/* the queue's messages, each asked for, then dispatched to the window's
+   procedure (each part timed: README.md "Where the events' time goes");
+   then full screen kept over its display, or the cut size asked again */
 static void port_system_pump(void)
 {
 	struct port_system_message message;
 	int taken;
-	for (taken = 0; taken < 4096 && port_system_peek(&message, NULL, 0, 0, PORT_SYSTEM_REMOVE); taken++)
+	double asked, got;
+	for (taken = 0; taken < 4096; taken++)
+	{
+		int any;
+		asked = port_window_clock();
+		any = port_system_peek(&message, NULL, 0, 0, PORT_SYSTEM_REMOVE);
+		got = port_window_clock();
+		port_window_on_event_part(any ? PORT_WINDOW_EVENT_ASK : PORT_WINDOW_EVENT_EMPTY, got - asked);
+		if (!any)
+			break;
+		port_window_on_message(port_system_kind(message.message));
 		port_system_dispatch(&message);
+		port_window_on_event_part(PORT_WINDOW_EVENT_HANDLE, port_window_clock() - got);
+	}
+	asked = port_window_clock();
 	if (port_system_full)
 		port_system_keep_full();
 	else
 		port_system_ask_again();
+	port_window_on_event_part(PORT_WINDOW_EVENT_KEEP, port_window_clock() - asked);
+}
+
+/* round 342: whether the queue holds a message of any kind now (README.md
+   "Where the events' time goes"). The system's status of the queue: its
+   high half the kinds of message in the queue now (posted messages, those
+   sent from other threads, the keys and the mouse, the raw input, a
+   repaint, a timer, a hot key: every kind the pump's asks take), read
+   without a turn of Wine's server, where an ask of the queue after a pause
+   takes one. 1 when it cannot be asked */
+#define PORT_SYSTEM_ALL_KINDS 0x04ffu
+static int port_system_has_messages(void)
+{
+	if (!port_system_queue_status)
+		return 1;
+	return (port_system_queue_status(PORT_SYSTEM_ALL_KINDS) >> 16) != 0;
 }
 
 static int port_system_capture(int on)
@@ -1002,6 +1067,6 @@ static int port_system_hide(void)
 const struct port_window_backend port_window_system_backend = {
 	"system", port_system_open, port_system_resize, port_system_size, port_system_show, port_system_pump, port_system_capture,
 	port_system_has_focus, port_system_fullscreen, port_system_describe, port_system_window_id, port_system_title,
-	port_system_hide};
+	port_system_hide, port_system_has_messages};
 
 #endif
