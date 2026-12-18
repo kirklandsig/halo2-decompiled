@@ -762,6 +762,15 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // (+0x43d: the whole opening matches; a declaration move of 4 points, lead only), with `local_15` after the second
 // neighbour vector 164; the 160 form with the previous dot written direction-first 381 (3712 B), with both direction
 // locals declared first 381, with the path direction declared first 160 (same code). Body unchanged at 164.
+// M3 lane 16 r286 (fast screens listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each
+// run; control 164 at 3716 B, +0x14c, aligned 25). Left: the opening's copy and store order, the previous-direction
+// dot's i term at both reset sites, the scaled centre's y and z loads, the request's last forward store. The reset
+// helper with the zero point's address named once 463 (3716 B, aligned 30: the second site's previous dot then
+// multiplies from memory as retail, but the first site's current dot loads its i first and the walk's alignment i
+// term flips; one more symbol a site, the dead-local count effect again); the reset value passed as a third parameter
+// 463 (the same code); the centroid sum reached through one vector pointer in the walk and at the scale 493 (3726 B);
+// the object's forward through one pointer at its three uses 573 (3708 B); the wander strength accumulated with `+=`
+// 164 (same code). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
