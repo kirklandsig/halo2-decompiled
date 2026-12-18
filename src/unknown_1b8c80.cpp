@@ -3392,6 +3392,13 @@ void function_1f86a0(long actor_index);
 // (default arm first) 34 (+0x16e); the fallback's result assigned straight to `joint_index` with no element-index local
 // 162 (+0x51); the default arm as a plain `else` holding its own test 3 (same code); the waiting arm's seat read through
 // a named unit pointer in its own braces 3 (same code). Body unchanged.
+// M3 lane 1 r261 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3): the waiting and
+// default arms as a `switch` on the slot's waiting byte, the waiting arm under `default:` first 3, the default arm under
+// `case false:` first 3 (both the same code as the if/else: the arm order follows the tests, not the labels); the
+// post-arm test (the 0x20 bit, both object indices and the 0x1ba990 call) as a file-local inline predicate taking the
+// actor index, the selection and the element 165 (805 B, first +0x51: the predicate stays a call); that test held in
+// a named bool first 3 (same code); written positively with an empty then-arm and the failure in its else 3 (same
+// code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

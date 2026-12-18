@@ -5273,6 +5273,12 @@ bool function_1321f0(long index, s_1321f0 const *data);
 // decoded point declared at function scope 4; the reference count and address read through the code base's tag
 // array record at +0x378 4 (the same code); the position decoded straight into its own local with the returned
 // pointer ignored 152 (803 B: retail copies the returned point). Body unchanged at 4.
+// M3 lane 1 r261 (fast screen with 0x2bcd0, MATCH each run; control 4 at +0x6b): the view counter declared and
+// zeroed ahead of the early return, the loop written `for (; view < ...; ++view)`, 20 (first +0x3e: its `xor` and the
+// ESI save move above the test); the counter zeroed after the early return ahead of the definitions pointer 5 (the
+// two stores to the counter's and the definitions' homes change places, the two swapped homes stay); both assigned in
+// the loop's first clause, counter first, 5 (the same code); the inner counter declared at the function's top 4 (same
+// code); the handle's whole-value member typed `void *` and passed with no cast 4 (same code). Body unchanged.
 // @retail 0x41640
 void function_41640(void)
 {
