@@ -43,7 +43,10 @@ what is kept. The image is linked as build/fast/reduced.img, never as an .exe,
 and is reused when nothing it was linked from has changed. --jobs compiles
 that many sources at once (default 2).
 
-    python tools/check.py [<retail va> ...] [--no-build]
+--jobs N also lets the full check compile N sources at once (default 1). The
+link takes the objects in the same order whatever N is.
+
+    python tools/check.py [<retail va> ...] [--no-build | --jobs N]
     python tools/check.py --fast <retail va> ... [--jobs N]
     python tools/check.py --compare-reports BEFORE AFTER [--exit-on-loss]
 """
@@ -835,7 +838,8 @@ def main():
     ap.add_argument('--no-build', action='store_true')
     ap.add_argument('--fast', action='store_true',
                     help='check the listed functions on a reduced image; writes only build/report-fast.json')
-    ap.add_argument('--jobs', type=int, default=None, help=f'with --fast: sources compiled at once (default {FAST_JOBS})')
+    ap.add_argument('--jobs', type=int, default=None,
+                    help=f'sources compiled at once (default 1, or {FAST_JOBS} with --fast)')
     ap.add_argument('--scores', action='store_true',
                     help='print a CSV of the unmatched functions in build/report.json with their difference scores')
     ap.add_argument('--compare-reports', nargs=2, metavar=('BEFORE', 'AFTER'),
@@ -860,8 +864,10 @@ def main():
         ap.error('--fast checks the functions it is given: list their retail addresses')
     if args.fast and args.no_build:
         ap.error('--fast builds its own reduced image; --no-build is for the full check')
-    if args.jobs is not None and (not args.fast or args.jobs < 1):
-        ap.error('--jobs takes a positive count, and needs --fast')
+    if args.jobs is not None and args.jobs < 1:
+        ap.error('--jobs takes a positive count')
+    if args.jobs is not None and args.no_build:
+        ap.error('--jobs sets how the build compiles; --no-build does not build')
     retail_path = retail_xbe_path()
     if not os.path.exists(retail_path):
         raise SystemExit(f'retail XBE not found at {retail_path}: put it at orig/default.xbe or set RETAIL_XBE')
@@ -877,7 +883,7 @@ def main():
         if not os.path.exists(map_path) or not os.path.exists(exe_path):
             raise SystemExit('--no-build needs a previous build (build/halo2.exe and build/halo2.map); run without it first')
     else:
-        map_path = build.build()
+        map_path = build.build(jobs=args.jobs or 1)
 
     ours = reduced.Image.read(map_path, exe_path)
     retail = Xbe(retail_path)

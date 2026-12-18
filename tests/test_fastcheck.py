@@ -20,18 +20,45 @@ def run_main(monkeypatch, *argv):
 @pytest.mark.parametrize('argv, message', [
     (['--fast'], 'list their retail addresses'),
     (['--fast', '--no-build', '0x1000'], '--no-build is for the full check'),
-    (['--jobs', '2', '0x1000'], '--jobs takes a positive count, and needs --fast'),
-    (['--fast', '--jobs', '0', '0x1000'], '--jobs takes a positive count, and needs --fast'),
+    (['--fast', '--jobs', '0', '0x1000'], '--jobs takes a positive count'),
+    (['--jobs', '0'], '--jobs takes a positive count'),
+    (['--jobs', '-3', '0x1000'], '--jobs takes a positive count'),
+    (['--jobs', 'four'], "invalid int value: 'four'"),
+    (['--jobs', '2', '--no-build'], '--no-build does not build'),
 ])
 def test_fast_arguments_are_checked(monkeypatch, capsys, argv, message):
-    with pytest.raises(SystemExit):
+    monkeypatch.setattr(check.build, 'build', lambda *a, **k: pytest.fail('a refused command ran the build'))
+    with pytest.raises(SystemExit) as e:
         run_main(monkeypatch, *argv)
+    assert e.value.code == 2
     assert message in capsys.readouterr().err
 
 
-def test_fast_reads_addresses_from_a_file_and_skips_the_full_build(monkeypatch, tmp_path):
+class Built(Exception):
+    pass
+
+
+@pytest.mark.parametrize('argv, jobs', [([], 1), (['--jobs', '1'], 1), (['--jobs', '6'], 6), (['0x1000', '--jobs', '3'], 3)])
+def test_the_full_check_compiles_as_many_sources_at_once_as_jobs_says(monkeypatch, argv, jobs):
+    """One at a time unless --jobs says otherwise; --fast keeps its own default (above)."""
+    seen = []
+
+    def fake_build(*args, **kwargs):
+        seen.append((args, kwargs))
+        raise Built
+
+    monkeypatch.setattr(check, 'retail_xbe_path', lambda: __file__)
+    monkeypatch.setattr(check, 'check_retail', lambda path: None)
+    monkeypatch.setattr(check.build, 'build', fake_build)
+    with pytest.raises(Built):
+        run_main(monkeypatch, *argv)
+    assert seen == [((), dict(jobs=jobs))]
+
+
+@pytest.mark.parametrize('extra, expected_jobs', [('', 2), ('--jobs\n3\n', 3)])
+def test_fast_reads_addresses_from_a_file_and_skips_the_full_build(monkeypatch, tmp_path, extra, expected_jobs):
     """@file lists work as for the full check, and --fast never starts a full build."""
-    (tmp_path / 'list.txt').write_text('0x1000\n0x2000\n')
+    (tmp_path / 'list.txt').write_text(extra + '0x1000\n0x2000\n')
     seen = {}
     monkeypatch.setattr(check, 'retail_xbe_path', lambda: __file__)
     monkeypatch.setattr(check, 'check_retail', lambda path: None)
@@ -42,7 +69,7 @@ def test_fast_reads_addresses_from_a_file_and_skips_the_full_build(monkeypatch, 
     with pytest.raises(SystemExit) as e:
         run_main(monkeypatch, '--fast', f'@{tmp_path / "list.txt"}')
     assert e.value.code == 0
-    assert seen == dict(wanted={0x1000, 0x2000}, retail='retail', jobs=2)
+    assert seen == dict(wanted={0x1000, 0x2000}, retail='retail', jobs=expected_jobs)
 
 
 # ------------------------------------------------------------ a fake tree
@@ -430,6 +457,16 @@ def test_an_interrupted_full_link_cannot_supply_either_checker(tmp_path, monkeyp
     with pytest.raises(SystemExit, match='full link incomplete'):
         run_main(monkeypatch, '--no-build')
     assert check.reduced.FullBuild.load(str(tmp_path)) is None
+
+
+def test_scores_still_reads_the_report_without_building(monkeypatch):
+    paths = []
+    monkeypatch.setattr(check, 'print_scores', lambda path: paths.append(path) or 0)
+    monkeypatch.setattr(check, 'retail_xbe_path', lambda: pytest.fail('scores requested the retail image'))
+    with pytest.raises(SystemExit) as exit_status:
+        run_main(monkeypatch, '--scores', '--no-build', '--jobs', '4')
+    assert exit_status.value.code == 0
+    assert paths == [os.path.join(check.ROOT, 'build', 'report.json')]
 
 
 def test_image_and_map_are_both_read_under_the_image_lease(tmp_path, monkeypatch):
