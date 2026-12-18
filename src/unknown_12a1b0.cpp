@@ -4066,6 +4066,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // (`2487 B`); testing `sound->playing_sound_count == 0` first in the early stop guard 642 (`2520 B`); post-sum
 // ternary `scale = total > 1.f ? 1.f / total : 1.f` 701 (`2488 B`); `state >= 0 && state < 2` for the creation state
 // test 737 (`2500 B`). Body unchanged at 495.
+// M3 lane AO r19 (fast with the ten matched peers 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080,
+// 0x21bd00, 0x21be20 and 0x21b940 MATCH each run; control 495 at 2504/2518 B, +0x4: retail reads the flags' alternate
+// bit inside the definition guard, against a 1 held in EBX). Forms: the skipped transition sound's local renamed 495;
+// both energy loops as plain counted for loops 495; the combine test with `!= 0` 495; the next state stored without
+// its char cast 495 (all the same code); the track's alternate flag as one `alternate && !(...)` expression 616 (2518
+// B); the minimum distance floored by an if 723 (2488 B); the final listener check reading the definition already in
+// hand 584 (2486 B); the update phase read once for the compare and the store 721 (2500 B). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

@@ -2929,6 +2929,14 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // written bound-first 830, `!variant` ahead of the count test 830 (same code each); the capacity read after the clear
 // 851 (2772 B); the player loop bounded by the summary's count 841 (2808 B; 0x73530 8); the histogram cleared by
 // memset in place of its initialiser 851 (2796 B); the machine scan's exit as `return false` 830. Body unchanged.
+// M3 lane AO r20 (reduced-image screens with 0x6d4c0, 0x73530 and 0x63220 MATCH unless given; control 830). Read:
+// retail's party scan keeps the spread inside the loop (`cmove` for the first count, then the subtraction) and its
+// histogram is a 16-long array cleared with `rep stosd`. Forms: the rated range as two plain ifs 847 (2800 B); the
+// adjusted rating copied from the rating already read 839 (2808 B); the rated test on the summary's identity 834; the
+// group sums read from the summary's ratings 839 (2772 B); the group membership on the summary's machine index 839
+// (2772 B); the two team-size blocks merged into one 838; the rated count stepped ahead of the sum 830 (same code); the
+// histogram as `long` alone 877 (2768 B). Re-measured: the spread computed once after the scan under a first-count
+// test 782 at 2828 B (not retail's shape: retail computes it in the loop, so not kept). Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
