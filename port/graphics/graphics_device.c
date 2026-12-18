@@ -15,6 +15,7 @@
 #include <time.h>
 
 #include "graphics.h"
+#include "../runtime/host_faults.h" /* port_host_fault_stack */
 
 struct port_graphics_state port_graphics;
 
@@ -40,12 +41,26 @@ static pthread_cond_t port_blank_signal = PTHREAD_COND_INITIALIZER;
 static unsigned long port_blanks;
 static unsigned long port_shown_blank;
 
+/* round 363: what port_host_fault_stack gave the vertical blank's thread
+   (1 an alternate signal stack, 0 none), -1 before the thread first ran;
+   for the tests (port_vblank_fault_stack) */
+static volatile int port_vblank_stack = -1;
+
+int port_vblank_fault_stack(void)
+{
+	return port_vblank_stack;
+}
+
 static void *port_vblank_main(void *unused)
 {
 	struct timespec next;
 	UINT rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
 	long period;
 	(void)unused;
+	/* round 363 (lane 12's request of its round 290): this thread's own
+	   alternate signal stack first, so a stack overflow on it is reported
+	   by the runtime rather than ending the run with no line */
+	port_vblank_stack = port_host_fault_stack();
 	/* the rate the game asked for (function_12490 and function_128c0 pass
 	   g_485ac0: 60, or 50 for a 50 Hz standard, function_123b0); 60 when
 	   none */
