@@ -1571,6 +1571,14 @@ extern "C" void _ReadWriteBarrier(void);
 // barrier: the state cast between the actor lookup and the barrier 6; the actor declared first and assigned after the
 // state cast 6; the point copied through the slot cast in place with the flags test through the state 6; the flags test
 // written `!= 0` 6; the busy field read into a named `long const` and tested 6 (the five the same code). Body unchanged.
+// M3 lane 15 r243 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6). Allocator view on
+// main: entry block references only the actor; the slot is one candidate over the NONE block and the flags arm (two
+// references, priority 10), so its load sits after the busy branch. A pair of dead stores to a second definition of the
+// state (the point pointer taken, the state cleared) is removed before allocation (same view). Forms: the busy test
+// written `NONE == ...` 6; the point flag read into a named bool after the lookup, ahead of the barrier, 38 (208 B); one
+// flat chain whose first arm is an empty `!= NONE` arm 6; a second barrier at the NONE block's head 7; the flags bit
+// written `(1 << 2)` 6 (the 6s the same code). The third parameter typed `long` like the sibling's does not compile (the
+// handler table's entry type). Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3392,6 +3400,13 @@ void function_1f86a0(long actor_index);
 // (default arm first) 34 (+0x16e); the fallback's result assigned straight to `joint_index` with no element-index local
 // 162 (+0x51); the default arm as a plain `else` holding its own test 3 (same code); the waiting arm's seat read through
 // a named unit pointer in its own braces 3 (same code). Body unchanged.
+// M3 lane 1 r261 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3): the waiting and
+// default arms as a `switch` on the slot's waiting byte, the waiting arm under `default:` first 3, the default arm under
+// `case false:` first 3 (both the same code as the if/else: the arm order follows the tests, not the labels); the
+// post-arm test (the 0x20 bit, both object indices and the 0x1ba990 call) as a file-local inline predicate taking the
+// actor index, the selection and the element 165 (805 B, first +0x51: the predicate stays a call); that test held in
+// a named bool first 3 (same code); written positively with an empty then-arm and the failure in its else 3 (same
+// code). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

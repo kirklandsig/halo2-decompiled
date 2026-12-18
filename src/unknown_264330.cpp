@@ -1815,6 +1815,12 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // M3 lane 15 r242 (reduced-image screen with 0x1e34e0 (25 each run), 0x263210, 0x265680 and 0x264330, MATCH each run;
 // control 404): the walk's head read through a named second actor lookup 404; `sampled_one` declared ahead of `maximum`
 // 404 (both the same code). Body unchanged.
+// M3 lane 1 r261 (fast screen with 0x1e34e0 (25 each run), 0x263210, 0x265680, 0x264330, 0x264210, 0x2641c0 and
+// 0x264b50, MATCH each run; control 404 at 1624 B): the three flags as the elements of one local `bool` array 394
+// (1616 B, first +0x6: the grouped-flags lead's code, not kept, an array that only groups three flags); the three as
+// bits of one function-scope `long` 450 (1636 B); the sample and update flags as bits of a per-node `long` 451 (1632
+// B); the actor row offset in a named local used by both lookups 404 (same code); the flag array with a plain word
+// maximum 427 (1616 B). The actor index stays a stack argument in each. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
