@@ -2876,6 +2876,14 @@ void function_27dd10(void)
 // 0x2898b0 regresses); the flags word held as a plain `char` 286 / 280; node_destination_get's range test as one
 // `(dword)index < (dword)count` compare 367 / 333 (1707 B; 0x27f530 and 0x2898b0 lost); the flags shift as
 // `local_2 /= 2` 442 / 429 (signed-divide fix-up). Body unchanged.
+// M3 lane 15 r244 (fast screen with 0x281b60 and the six matched walk users 0x285750, 0x288570, 0x289580, 0x28aaa0,
+// 0x27f530 and 0x2898b0, all MATCH unless noted; control 2 / 2; scores here / 0x281b60): function_288573 taking the
+// blend weight as a by-value fifth parameter, both calls passing the settings' weight, 147 / 2 (0x285750 149);
+// function_288572's node admission as two nested ifs (lookup, then mask test) 2 / 2 (same code); component_interpolate
+// taking the blend fraction as a by-value parameter 2 / 2 (0x288570 120); function_288572's bit-flags cursor chosen
+// by a switch on the component 2 / 2 (0x288570 3, 0x289580 78); its three counter increments as a switch on the
+// component 2 / 2 (0x288570 3, 0x289580 78). The two folded switches leave this pair alone but move the method-4
+// users, so those follow the same numbering. Body unchanged.
 // @retail 0x27dff0
 void function_27dff0(void)
 {
