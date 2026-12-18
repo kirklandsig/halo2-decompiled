@@ -6,7 +6,16 @@ names the stand-ins define. With --native, build the native networking too
 (online_native.cpp as a game file; online_host.c, voice_codec.c and
 voice_sound.c as host code; all with PORT_ONLINE_NATIVE), and run both tests: the offline one checks that every
 family not yet native still answers offline, and online_native_test.cpp
-drives the native families on the loopback interface.
+drives the native families on the loopback interface. The native programs
+link the runtime's file with the fault calls too (RUNTIME_FAULTS: the
+sound headset's threads ask it for their alternate signal stack), and
+the native test is then run twice more, each time with one of the
+headset's two threads made to run its stack out (the test's stand-in for
+the sound library does it): the run must write the runtime's line for a
+stack overflow on a thread that is not the main one, and then end by the
+fault itself (round 263). That is a POSIX host's part: a Windows program
+has the call from the runtime's host layer, whose thread start keeps the
+room for the start-up's crash report.
 
 The compile command is port/probe.py's command() (object code at -O1 in
 place of the syntax check), so the stand-ins see the same compiler layer and
@@ -61,6 +70,7 @@ import argparse
 import importlib.util
 import os
 import re
+import signal
 import subprocess
 import sys
 
@@ -79,6 +89,24 @@ PORT_HOST_SOURCES = HOST_SOURCES[:-1]
 SERVER_SOURCE = "online_native_test_server.c"
 SERVER_LIBRARY = "libpulse-simple.so.0"
 NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
+
+# The runtime's file with the fault calls on a POSIX host (its fix-up of
+# aligned SSE moves and port_host_fault_stack; read, not changed), which
+# the native programs link since voice_sound.c's threads call it (round
+# 263); it needs the C library and the threads' only. On Windows the call
+# is the host layer's (WINDOWS_HOST_LAYER below).
+RUNTIME_FAULTS = "port/runtime/sse_fixup.c"
+# the stand-in sound library's setting that runs a stream's thread's stack
+# out (online_native_test_server.c), its two kinds, and the runtime's line
+# for it (port/runtime/sse_fixup.c; the thread's stack kept by its call)
+OVERFLOW_SETTING = "PORT_TEST_SERVER_OVERFLOW"
+OVERFLOW_KINDS = (("recording", "the microphone's thread"), ("playing", "the earpiece's thread"))
+# the two sound files such a run leaves (it ends before it deletes them)
+OVERFLOW_FILES = ("voice-overflow-spoken.wav", "voice-overflow-played.raw")
+OVERFLOW_LINE_RE = re.compile(
+    r"^port runtime: stack overflow on thread \d+ \(not the main thread\): at 0x[0-9a-f]{8}, "
+    r"address 0x[0-9a-f]{8}, stack pointer 0x[0-9a-f]{8}; the thread's stack 0x[0-9a-f]{8} to 0x[0-9a-f]{8} "
+    r"\((\d+) KB\), the address (\d+) bytes below its bottom; callers", re.M)
 
 # --windows: the test's stand-in for the system's multimedia library, a DLL
 # beside the test, and the system's name for each call it exports
@@ -477,6 +505,14 @@ def main():
                 status = 1
                 break
             built[src] = obj
+        if not status:
+            # the runtime's own file, built as the host files are, without
+            # this folder's warnings (it is not this folder's)
+            obj = os.path.join(out, "runtime_" + os.path.basename(RUNTIME_FAULTS)[:-2] + ".o")
+            cmd = [c for c in host_cc if c not in ("-Wall", "-Wextra")] + ["-w", "-c", RUNTIME_FAULTS, "-o", obj]
+            if step("compile %s (the runtime's fault calls)" % RUNTIME_FAULTS, cmd).returncode:
+                status = 1
+            built[RUNTIME_FAULTS] = obj
     run_env = env
     if args.native and not status:
         # a settings-free environment, and the stand-in sound server
@@ -498,7 +534,7 @@ def main():
                     "-pthread"]
         port = [built["online_offline.cpp"]]
         if args.native:
-            port += [built["online_native.cpp"]] + [built[src] for src in PORT_HOST_SOURCES]
+            port += [built["online_native.cpp"]] + [built[src] for src in PORT_HOST_SOURCES] + [built[RUNTIME_FAULTS]]
         programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
         if args.native:
             programs.append(("online_native_test", port + [built["online_native_test_host.c"],
@@ -509,6 +545,27 @@ def main():
                 status = 1
             elif step("run " + name, [exe], cwd=out, env=run_env).returncode:
                 status = 1
+        if args.native and not status:
+            # a stack overflow on each of the sound headset's threads: the
+            # runtime's line (the thread has its alternate signal stack),
+            # then the fault's own end of the process
+            exe = os.path.join(out, "online_native_test")
+            for kind, whose in OVERFLOW_KINDS:
+                p = subprocess.run([exe], cwd=out, env=dict(run_env, **{OVERFLOW_SETTING: kind}),
+                                   capture_output=True, text=True, errors="replace")
+                log.append("$ %s=%s %s\n%s%s" % (OVERFLOW_SETTING, kind, exe, p.stdout, p.stderr))
+                for left in OVERFLOW_FILES:
+                    if os.path.exists(os.path.join(out, left)):
+                        os.remove(os.path.join(out, left))
+                lines = OVERFLOW_LINE_RE.findall(p.stderr)
+                good = p.returncode == -signal.SIGSEGV and len(lines) == 1 and int(lines[0][1]) < 0x10000
+                print("a stack overflow on %s: %s (exit %d, %d report line%s%s)" % (
+                    whose, "reported, then the process ends by the fault" if good else "FAIL", p.returncode,
+                    len(lines), "" if len(lines) == 1 else "s",
+                    ", a stack of %s KB, the address %s bytes below it" % lines[0] if lines else ""))
+                if not good:
+                    print((p.stdout + p.stderr).strip()[-2000:])
+                    status = 1
 
         def defined(objs):
             names = set()

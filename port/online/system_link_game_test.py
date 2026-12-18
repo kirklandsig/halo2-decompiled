@@ -351,6 +351,28 @@ WAVE_DEVICE_LINE = re.compile(r"^device (\d+) (opened|closed): (recording|playin
                               r"(\d+) channels?, (\d+) bytes, (\d+) pauses$")
 
 
+# --host-sound on a POSIX host: the stand-in's line for each stream at its
+# first read or write, made on the thread that reads or writes it (its
+# PORT_TEST_SERVER_STACKS, round 263): the stream's number in the same
+# count as the list above, and the alternate signal stack its thread has
+THREAD_STACK_LINE = re.compile(r"^stream (\d+) (recording|playing): alternate signal stack (\d+) bytes$")
+THREAD_STACK_LEAST = 0x10000      # the runtime's port_host_fault_stack gives 64 KB at least
+
+
+def thread_stacks(path):
+    """The stand-in's lines: for each stream number, the bytes of the
+    alternate signal stack its thread had (0: none); empty without the
+    file."""
+    stacks = {}
+    if os.path.exists(path):
+        with open(path, errors="replace") as f:
+            for line in f:
+                m = THREAD_STACK_LINE.match(line.strip())
+                if m:
+                    stacks[int(m.group(1))] = int(m.group(3))
+    return stacks
+
+
 def wave_devices(path):
     """The stand-in's list: for each device number, its kind (recording or
     playing), rate, channels, and at its close (when it was closed) the
@@ -843,7 +865,8 @@ def main():
             run_env.update(HALO2_PORT_SOUND_OUTPUT="windows" if args.windows else "pulse",
                            PORT_ONLINE_HEADSET_LIBRARY=wave_library,
                            PORT_TEST_SERVER_PLAYED=os.path.join(folder, "played.raw"),
-                           PORT_TEST_SERVER_LOG=os.path.join(folder, "wave-devices.txt"))
+                           PORT_TEST_SERVER_LOG=os.path.join(folder, "wave-devices.txt"),
+                           PORT_TEST_SERVER_STACKS=os.path.join(folder, "thread-stacks.txt"))
             run_env["HALO2_PORT_SOUND_WINDOWS_LIBRARY" if args.windows else
                     "HALO2_PORT_SOUND_PULSE_LIBRARY"] = wave_library
             run_env.pop("HALO2_PORT_SOUND_WAV", None)
@@ -974,6 +997,28 @@ def main():
                 (": FAIL (" + "; ".join(problems) + ")") if problems else ""))
             if problems:
                 status = 1
+            if not on_windows:
+                # the threads behind those devices (round 263): the headset's
+                # two are this folder's (voice_sound.c), and each must have the
+                # runtime's alternate signal stack, so that a stack overflow on
+                # it is reported; the sound output's is the sound device's own,
+                # and is only told
+                # (a device closed before its thread's first block has no line)
+                stacks = thread_stacks(os.path.join(folder, "thread-stacks.txt"))
+                ours = sorted(earpieces + microphones)
+                bare = [n for n in ours if n in stacks and stacks[n] < THREAD_STACK_LEAST]
+                unseen = bool(ours) and not any(n in stacks for n in ours)
+
+                def stack_told(n):
+                    return "%d bytes" % stacks[n] if n in stacks else "no block"
+                print("%s: the headset's threads' alternate signal stacks: %s%s%s" % (
+                    name, ", ".join("%d %s %s" % (n, devices[n]["kind"], stack_told(n)) for n in ours) or
+                    "no headset device",
+                    "; the sound output's thread: %s" % ", ".join(stack_told(n) for n in outputs) if outputs else "",
+                    ": FAIL (a headset thread with none)" if bare else
+                    ": FAIL (no headset thread's line)" if unseen else ""))
+                if bare or unseen:
+                    status = 1
         if system_wave and name != "menu":
             # nothing to hear: the copy's own lines on its devices, and
             # Wine's line for each library it loaded
