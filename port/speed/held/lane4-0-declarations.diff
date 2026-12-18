@@ -1,0 +1,41 @@
+Held for lane 4 by lane 2 (round 250), a change to lane 4's files that lane 2 does not make itself:
+graphics.h's declarations of the calls graphics_raster.c has for the device: a clear, a copy of a
+target and a wait for some memory alone, each taken in the draw queue's order, and a triangle's three
+corners' steps at once. The other diffs of this folder need this one.
+Made against the files as on main at the round's base; apply from the repository's root with git apply.
+
+--- a/port/graphics/graphics.h
++++ b/port/graphics/graphics.h
+@@ -395,6 +395,20 @@
+    graphics_vulkan.c) */
+ void port_raster_finish(void);
+ void port_raster_wait(void);
++/* lane 2's round 250 (graphics_raster.c): a software clear taken in the
++   queue's order, between the draws queued before and after it (1 when it
++   is queued: the device then neither waits nor sets the pixels; 0 when it
++   is not: the device waits and clears as before), and the wait for the
++   queued draws and clears that read or write some memory alone (a
++   resource's, at its busy test) */
++int port_raster_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
++	D3DCOLOR color);
++void port_raster_wait_memory(void const *bits, size_t bytes);
++/* lane 2's round 250: a target's pixels copied in the queue's order (the
++   present's frame for the window, the device's thread going on meanwhile),
++   and the wait until the copy is whole */
++int port_raster_copy(struct port_target const *target, void *out, unsigned long *ticket);
++void port_raster_copy_wait(unsigned long ticket);
+ /* round 363 (lane 12's request of its round 290): the device's own host
+    threads, the vertical blank's (graphics_device.c) and the frame file's
+    writer (graphics_target.c), each call port_host_fault_stack
+@@ -1386,6 +1400,11 @@
+    of a pixel, the pixel's centre on the whole step); 0 for a place too far
+    out to have one */
+ int port_raster_snap(float value, long *out);
++/* lane 2's round 250: a triangle's three corners' places in steps at once
++   (each as port_raster_snap gives it, the rounding read once for the six);
++   a bit for each place that has a step: 1, 2, 4 the corners' x, 8, 16, 32
++   their y */
++unsigned port_raster_snap_corners(float const x[3], float const y[3], long step_x[3], long step_y[3]);
+ /* the SPIR-V words (count of them in count), from malloc; NULL when out
+    of memory. The vertex shader passes twenty-four vectors on (the
+    place, then twenty-three to the fragment shader at locations 0 to 22:

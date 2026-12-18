@@ -1,0 +1,28 @@
+Held for lane 4 by lane 2 (round 250), a change to lane 4's files that lane 2 does not make itself:
+the drawing backend's triangle set-up (port_vulkan_pixel_draw) asks for a triangle's three corners'
+steps in one call, the rounding read once for the six numbers, instead of six calls.
+The drawn checksums are the same.
+Made against the files as on main at the round's base; apply from the repository's root with git apply.
+
+--- a/port/graphics/graphics_vulkan.c
++++ b/port/graphics/graphics_vulkan.c
+@@ -6020,6 +6020,10 @@
+ 				int through_w = port_triangle_perspective(triangle);
+ 				float first_corner = (float)(port_vk_vertex_used / sizeof(float) + (size_t)t * PORT_VULKAN_TRIANGLE_FLOATS);
+ 				long step_x[3] = { 0, 0, 0 }, step_y[3] = { 0, 0, 0 };
++				/* lane 2's round 250: the three corners' steps at once
++				   (the rounding read once for the six numbers) */
++				if (through_w)
++					port_raster_snap_corners(triangle->x, triangle->y, step_x, step_y);
+ 				for (i = 0; i < 3; i++, corner += PORT_PIXEL_CORNER_FLOATS)
+ 				{
+ 					float w = even ? 1.0f : triangle->w[i];
+@@ -6048,8 +6052,6 @@
+ 					corner[PORT_PIXEL_CORNER_Y] = triangle->y[i];
+ 					if (through_w)
+ 					{
+-						port_raster_snap(triangle->x[i], &step_x[i]);
+-						port_raster_snap(triangle->y[i], &step_y[i]);
+ 						corner[PORT_PIXEL_CORNER_X] = (float)step_x[i];
+ 						corner[PORT_PIXEL_CORNER_Y] = (float)step_y[i];
+ 					}

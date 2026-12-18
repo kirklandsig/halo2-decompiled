@@ -1,0 +1,44 @@
+Held for lane 4 by lane 2 (round 250), a change to lane 4's files that lane 2 does not make itself:
+test.py's two expectations that change with the present taken in the queue's order: no wait at the
+tops of the presents, and the software path's window a frame behind the present.
+Made against the files as on main at the round's base; apply from the repository's root with git apply.
+
+--- a/port/graphics/test.py
++++ b/port/graphics/test.py
+@@ -920,17 +920,18 @@
+                     report.append("window (%s, %s): NOT RUN: no window here (%s)" % (
+                         test, mode, said[0] if said else "no note"))
+                 else:
+-                    # every presented frame on the headless device; on Vulkan
+-                    # a frame behind the present (the last one or two not
+-                    # shown when the test ends)
+-                    low = presented if mode == "headless-window" else presented - 2
++                    # a frame behind the present on both paths (the last
++                    # one or two not shown when the test ends): the software
++                    # path's frame is copied in the queue's order and shown
++                    # at the next present
++                    low = presented - (1 if mode == "headless-window" else 2)
+                     fine = window is not None and window[0] == 1 and presented > 0 and \
+                         low <= window[1] <= presented and window[5] == 1 and \
+                         len([line for line in said if " x " in line and "video driver %s" % WINDOW_DRIVER in line]) == 1
+                     report.append("window (%s, %s): %s" % (
+                         test, "headless" if mode == "headless-window" else backend,
+                         "shown %d of %d presented frames%s, the window %d x %d at the end, on the library's %s "
+-                        "driver (no display)" % (window[1], presented, "" if mode == "headless-window" else
++                        "driver (no display)" % (window[1], presented, "" if window[1] == presented else
+                                                  " (a frame behind the present)", window[2], window[3],
+                                                  WINDOW_DRIVER) if fine else
+                         "FAILS (state %r, %d presented, said %r)" % (window, presented, said[:3])))
+@@ -983,9 +984,10 @@
+                 waits = next(([int(x) for x in line.split("\t")[1].split(", ")] for line in lines
+                               if line.startswith("waits for the software path's queued draws")), None)
+                 number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
+-                fine = waits is not None and number == FRAME_FILE_NUMBER and waits[1] == number and waits[0] > waits[1]
++                fine = waits is not None and number == FRAME_FILE_NUMBER and waits[1] == 0 and waits[0] > 0
+                 report.append("software path's waits (%s, %s): %s" % (
+-                    test, mode, "%d at the tops of the %d presents up to the frame file's frame %d, %d in all" % (
++                    test, mode, "%d at the tops of the %d presents up to the frame file's frame %d (the present is "
++                    "taken in the queue's order), %d in all" % (
+                         waits[1], number, FRAME_FILE_NUMBER, waits[0]) if fine else
+                     "FAILS (%r, frame %d)" % (waits, number)))
+                 if not fine:

@@ -1,0 +1,57 @@
+Held for lane 4 by lane 2 (round 250), a change to lane 4's files that lane 2 does not make itself:
+the busy test of a texture's or a surface's own memory (port_busy_memory) waits only for the queued
+draws and clears that read or write that memory; a test of everything waits for all of them as
+before.
+Made against the files as on main at the round's base; apply from the repository's root with git apply.
+
+--- a/port/graphics/graphics_resources.c
++++ b/port/graphics/graphics_resources.c
+@@ -252,10 +252,16 @@
+ 	high = bytes ? ((unsigned long long)resource->Data + bytes + 0xfffu) & ~0xfffull : 0;
+ 	if (!bytes || high > PORT_VIDEO_PHYSICAL_END)
+ 	{
++		/* (lane 2's round 250: the wait is here now) finished with
++		   everything means every queued draw drawn */
++		port_raster_wait();
+ 		port_busy_marks[port_busy_own && resource && type == 0 ? 2 : 3]++;
+ 		port_memory_changes();
+ 		return;
+ 	}
++	/* lane 2's round 250: a texture's or a surface's own memory: only the
++	   queued draws and clears that read or write it are waited for */
++	port_raster_wait_memory(port_video_pointer((DWORD)low), (size_t)(high - low));
+ 	port_busy_marks[type == 0 ? 4 : 0]++;
+ 	port_busy_marks[1] += port_memory_changes_of(port_video_pointer((DWORD)low), (size_t)(high - low));
+ }
+@@ -275,8 +281,9 @@
+ PORT_GFX_EXPORT(D3DResource_IsBusy, "_D3DResource_IsBusy@4");
+ BOOL WINAPI port_D3DResource_IsBusy(struct D3DResource *resource)
+ {
+-	/* round 354: finished with everything means every queued draw drawn */
+-	port_raster_wait();
++	/* round 354: finished with everything means every queued draw drawn
++	   (lane 2's round 250: port_busy_memory waits, for the tested
++	   resource's own memory alone where it is a texture or a surface) */
+ 	/* round 357: the game may write the memory now (graphics.h); round
+ 	   362: the tested resource's own memory where it is a texture or a
+ 	   surface (port_busy_memory) */
+--- a/port/graphics/graphics_vulkan.c
++++ b/port/graphics/graphics_vulkan.c
+@@ -6732,6 +6732,17 @@
+ static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection)
+ {
+ 	(void)protection;
++	/* lane 2's round 250: the memory's new user writes it next: the
++	   queued software draws and clears that read or write it are drawn
++	   first (one may write a surface made in that memory, or read a
++	   texture in it); whole pages, as the game's call counts them, by
++	   the address the device itself keeps for that memory (either view
++	   of the console's memory comes here) */
++	{
++		DWORD physical = port_video_physical(address);
++		port_raster_wait_memory(port_video_pointer(physical & ~0xfffu),
++			(((size_t)physical & 0xfff) + length + 0xfff) & ~(size_t)0xfff);
++	}
+ 	if (length > 0xffffffffu)
+ 		length = 0xffffffffu;
+ 	port_vulkan_handed_on(port_video_physical(address), (DWORD)length);

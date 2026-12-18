@@ -1,0 +1,19 @@
+Held for lane 4 by lane 2 (round 250), a change to lane 4's files that lane 2 does not make itself:
+the device hears when the game hands memory on (the runtime's page-protection call) whether the
+drawing backend is on or not, and has the queued software draws and clears on that memory drawn first: a queued draw or
+clear could otherwise write a surface in memory its new user has already written.
+Made against the files as on main at the round's base; apply from the repository's root with git apply.
+
+--- a/port/graphics/graphics_vulkan.c
++++ b/port/graphics/graphics_vulkan.c
+@@ -811,6 +811,10 @@
+ 	{
+ 		char const *wanted = getenv("HALO2_PORT_GRAPHICS");
+ 		char const *check = getenv("HALO2_PORT_GRAPHICS_CHECK");
++		/* lane 2's round 250: the device hears when the game hands memory
++		   on whether the backend is on or not: the software path's queued
++		   draws on that memory are drawn first (port_vk_memory_handed_on) */
++		port_host_physical_protect_call(port_vk_memory_handed_on);
+ 		if (!wanted || strcmp(wanted, "vulkan") != 0)
+ 			port_vulkan_state = -1;
+ 		else if (port_vulkan_start())
