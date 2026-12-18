@@ -1405,6 +1405,12 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // existing `real_point3d_set` on all three `s->target` writes 683 (`2880 B, +0x5`); existing `vector3f_assign` on
 // explicit vector writes 695 (`2881/2881 B`); existing `copy_vector` on all six vector copies 733 (`2870 B, +0x2`,
 // `0x1eb6f0` 8); existing `real_truncate` on all four integer truncations 740 (`2932 B, +0x5`). Body unchanged at 567.
+// M3 lane AO r19 (fast with 0x1eb6f0 and 0x1ed4a0 MATCH each run; control 567 at 2877/2881 B, +0x9: our EBX takes d's
+// stack slot at entry, retail's takes q's). Forms: the activation pin and its 0.4 scale as one statement 567; the settle
+// angle threshold written constant-first 567 (same code each); the first delta length through magnitude3d 668 (2880 B,
+// +0x5), both delta lengths through it 668; n2 as one conditional 578 (2880 B); the unlimited target written in one
+// expression per axis (no store and reload of the dt step) 730 (2855 B); the settle minimum as `MAX(dist, 0.001f)` 569;
+// the settle length clamp as `MIN(len, m)` 568. Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

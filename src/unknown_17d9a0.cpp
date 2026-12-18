@@ -27,7 +27,9 @@ struct s_decal_cluster_17e490
 
 struct s_decal_bound_17e490
 {
-	byte unknown00[0x3c];
+	byte unknown00[0x34];
+	short mesh_index;
+	byte unknown36[6];
 	point3f center;
 	real radius;
 	byte unknown4c[0xc];
@@ -37,7 +39,9 @@ struct s_decal_bsp_17e490
 {
 	byte unknown00[0xa0];
 	s_decal_cluster_17e490 *clusters;
-	byte unknowna4[0xa0];
+	byte unknowna4[0x98];
+	byte *meshes;
+	byte unknown140[4];
 	s_decal_bound_17e490 *bounds;
 };
 
@@ -703,6 +707,13 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // times 296 (same code); `byte iteration` 340. Allocator reading: the counter is never given a register (no colour,
 // weighted cost <= 0) in either loop piece; EDX holds it at the head only because the latch's scratch copy survives,
 // as the head's edge-table base takes EAX from the scratch rotation where retail's takes EDX. Body unchanged at 296.
+// Lane AO r21 (fast with 0x22bbca, 0x120790, 0x17d9a0, 0x17e490 and 0x17ed70, all MATCH; control 296). Reading: retail's
+// latch loads the counter into EDX first, steps and stores it, then reuses EDX for the current point's y copy; ours
+// copies the point through EAX/ECX first and steps the counter last, so EDX still holds it at the head. Retail also
+// forms the clip normal's i row first (y loaded first in the current projection), ours the j row. Tried: the current
+// vertex's address formed at each use (no vertex local) 437 (1760 B); the plane declared first, the size test as `> 2`,
+// the radius product radius-first in the adjacent helper, the angle or the previous point renamed, the helper's mode as
+// `long` 296 each (same code); the secondary count written back first 301. Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1803,6 +1814,13 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // pointers as the 0xc8-byte record with + 0x70 at the two 0x17ee20 calls (no bool parameter) 384 (1769 B); the
 // sixth parameter as `bool deterministic` (both callers' declarations too, callers MATCH) 388 (1771 B). Body
 // unchanged.
+// Lane AO r21 (fast with the file's matched functions, 0x22bbca, 0x17a8a0 and 0x23aad0, all MATCH; control 363). Kept,
+// same code (363): the bound's mesh index and the BSP's mesh table as named fields of their records in place of the
+// raw 0x34 and 0x13c reads, the start point and the neighbour origin through the existing point_offset_along_vector,
+// and the neighbour ray scaled in place through vector3f_scale. Tried: the seed's words xored in retail's load order,
+// the world-hit global copied from the centre 363 each (same code); the axes ray through vector3f_scale 357 (under 8),
+// with the axes origin through point_offset_along_vector too 357, that origin alone 388 (1791 B); the neighbour
+// difference through vector3d_from_points3d 401 (1771 B); the axes as a function-local static table 583 (1597 B).
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
@@ -1825,9 +1843,7 @@ void function_17e670(point3f const *point, s_effect_source *source, long tag_ind
     vector3f direction = *vector;
     function_30bf0(&direction);
     point3f start;
-    start.x = point->x - direction.i * 0.01f;
-    start.y = point->y - direction.j * 0.01f;
-    start.z = point->z - direction.k * 0.01f;
+    point_offset_along_vector(point, &direction, -0.01f, &start);
     s_decal_placement collision;
     collision.unknown24 = -1;
     s_decal_placement *placement = (s_decal_placement *)source;
@@ -1853,9 +1869,7 @@ void function_17e670(point3f const *point, s_effect_source *source, long tag_ind
         else if (placement->unknown00 == 3)
         {
             s_decal_bound_17e490 *bound = &((s_decal_bsp_17e490 *)g_4e0348)->bounds[placement->unknown3c];
-            short mesh_index = *(short *)((byte *)bound + 0x34);
-            byte *meshes = *(byte **)((byte *)g_4e0348 + 0x13c);
-            s_decal_mesh_view const *mesh = (s_decal_mesh_view const *)(meshes + mesh_index * 0xc8 + 0x70);
+            s_decal_mesh_view const *mesh = (s_decal_mesh_view const *)(((s_decal_bsp_17e490 *)g_4e0348)->meshes + bound->mesh_index * 0xc8 + 0x70);
             transform4x3f const *matrix = (transform4x3f const *)bound;
             if (placement != &collision)
                 decal_placement_copy(placement, &collision);
@@ -1880,9 +1894,7 @@ void function_17e670(point3f const *point, s_effect_source *source, long tag_ind
         for (long i = 0; i < count; ++i)
         {
             s_decal_bound_17e490 *bound = nearby[i];
-            short mesh_index = *(short *)((byte *)bound + 0x34);
-            byte *meshes = *(byte **)((byte *)g_4e0348 + 0x13c);
-            s_decal_mesh_view const *mesh = (s_decal_mesh_view const *)(meshes + mesh_index * 0xc8 + 0x70);
+            s_decal_mesh_view const *mesh = (s_decal_mesh_view const *)(((s_decal_bsp_17e490 *)g_4e0348)->meshes + bound->mesh_index * 0xc8 + 0x70);
             s_decal_placement adjacent;
             adjacent.unknown24 = -1;
             direction.i = bound->center.x - center.x;
@@ -1891,13 +1903,8 @@ void function_17e670(point3f const *point, s_effect_source *source, long tag_ind
             if (function_30bf0(&direction) >= 0.0001f)
             {
                 point3f origin;
-                origin.x = direction.i * 0.01f + center.x;
-                origin.y = direction.j * 0.01f + center.y;
-                origin.z = direction.k * 0.01f + center.z;
-                real length = search_radius * 2.0f;
-                direction.i *= length;
-                direction.j *= length;
-                direction.k *= length;
+                point_offset_along_vector(&center, &direction, 0.01f, &origin);
+                vector3f_scale(&direction, search_radius * 2.0f, &direction);
                 if (function_1697c0(0x800005, &origin, &direction, -1, -1,
                     (s_collision_result_1697c0 *)&adjacent) && adjacent.unknown00 == 3
                     && &((s_decal_bsp_17e490 *)g_4e0348)->bounds[adjacent.unknown3c] == bound)

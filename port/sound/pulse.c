@@ -1,10 +1,13 @@
 /* Optional playback (stereo, or six speakers) through the dynamically
-   loaded PulseAudio simple library. */
+   loaded PulseAudio simple library, and the question to the server about
+   its default device's speakers. */
+#define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include <dlfcn.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 /* Playback direction and signed little-endian samples in the public PulseAudio ABI. */
 enum pulse_direction { pulse_playback = 1 };
@@ -27,6 +30,23 @@ struct pa_simple;
 
 static void *library;
 static struct pa_simple *connection;
+
+/* The library is loaded once a device: the question to the server, asked
+   just before the open (output.c), keeps what it loaded, or that it could
+   not load it, for the open. HALO2_PORT_SOUND_PULSE_LIBRARY names another
+   library with the same calls to load in its place (the sound test's
+   stand-in). */
+static int kept;
+
+static void *load(void)
+{
+    const char *path = getenv("HALO2_PORT_SOUND_PULSE_LIBRARY");
+    if (kept) {
+        kept = 0;
+        return library;
+    }
+    return dlopen(path && *path ? path : "libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
+}
 static int (*write_bytes)(struct pa_simple *, const void *, size_t, int *);
 static int (*drain)(struct pa_simple *, int *);
 static void (*disconnect)(struct pa_simple *);
@@ -57,14 +77,124 @@ static void pulse_finish(int played)
     library = NULL;
 }
 
-/* HALO2_PORT_SOUND_PULSE_LIBRARY names another library with the same calls
-   to load in its place (the sound test's stand-in). */
+/* ---- The question to the server: what speakers its default device (its
+   default sink) has. The simple library loads the server's main client
+   library, and the same handle finds that library's calls too: a main
+   loop the question turns itself, a context connected to the server
+   (never starting a server for it: flag 1), and the description of the
+   sink the server names "@DEFAULT_SINK@", read from the public description's
+   first fields. The loop is turned without waiting, a millisecond apart,
+   for at most pulse_patience_ms. */
+enum { pulse_no_autospawn = 1, pulse_ready = 4, pulse_failed = 5, pulse_ended = 6 };
+enum { pulse_patience_ms = 1000 };
+/* The positions the six speakers take in the public channel map (above):
+   the front pair, the centre, the low frequency, and the rear pair or the
+   side pair (10 and 11). */
+enum { pulse_front_left = 1, pulse_front_right = 2, pulse_centre = 3, pulse_rear_left = 5, pulse_rear_right = 6,
+       pulse_low = 7, pulse_side_left = 10, pulse_side_right = 11 };
+struct pulse_sink {
+    const char *name;
+    uint32_t index;
+    const char *description;
+    struct pulse_spec spec;
+    struct pa_channel_map map; /* the fields after it are not read */
+};
+struct pa_mainloop;
+struct pa_mainloop_api;
+struct pa_context;
+struct pa_operation;
+struct sink_answer { int done; unsigned speakers; };
+
+static int has(const struct pa_channel_map *map, int position)
+{
+    for (unsigned i = 0; i < map->channels && i < 32; ++i)
+        if (map->map[i] == position)
+            return 1;
+    return 0;
+}
+
+/* The server's answer, given while the loop turns: the sink, then a call
+   that says the list has ended (or failed). */
+static void sink_described(struct pa_context *context, const struct pulse_sink *sink, int last, void *data)
+{
+    struct sink_answer *answer = data;
+    (void)context;
+    if (!last && sink) {
+        const struct pa_channel_map *map = &sink->map;
+        int rear = (has(map, pulse_rear_left) && has(map, pulse_rear_right)) ||
+                   (has(map, pulse_side_left) && has(map, pulse_side_right));
+        answer->speakers = has(map, pulse_front_left) && has(map, pulse_front_right) && has(map, pulse_centre) &&
+                           has(map, pulse_low) && rear ? 6 : 2;
+    }
+    if (last)
+        answer->done = 1;
+}
+
+static uint64_t pulse_now_ms(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t)now.tv_sec * 1000u + (unsigned long)(now.tv_nsec / 1000000);
+}
+
+unsigned sound_pulse_speakers(void)
+{
+    void *client = library = load();
+    kept = 1;
+    if (!client)
+        return 0;
+    struct pa_mainloop *(*loop_new)(void) = dlsym(client, "pa_mainloop_new");
+    struct pa_mainloop_api *(*loop_calls)(struct pa_mainloop *) = dlsym(client, "pa_mainloop_get_api");
+    int (*loop_turn)(struct pa_mainloop *, int, int *) = dlsym(client, "pa_mainloop_iterate");
+    void (*loop_free)(struct pa_mainloop *) = dlsym(client, "pa_mainloop_free");
+    struct pa_context *(*context_new)(struct pa_mainloop_api *, const char *) = dlsym(client, "pa_context_new");
+    int (*connect)(struct pa_context *, const char *, int, const void *) = dlsym(client, "pa_context_connect");
+    int (*state)(struct pa_context *) = dlsym(client, "pa_context_get_state");
+    struct pa_operation *(*describe)(struct pa_context *, const char *,
+                                     void (*)(struct pa_context *, const struct pulse_sink *, int, void *),
+                                     void *) = dlsym(client, "pa_context_get_sink_info_by_name");
+    void (*operation_unref)(struct pa_operation *) = dlsym(client, "pa_operation_unref");
+    void (*disconnect_context)(struct pa_context *) = dlsym(client, "pa_context_disconnect");
+    void (*context_unref)(struct pa_context *) = dlsym(client, "pa_context_unref");
+    struct sink_answer answer = {0, 0};
+    struct pa_mainloop *loop = NULL;
+    if (loop_new && loop_calls && loop_turn && loop_free && context_new && connect && state && describe &&
+        operation_unref && disconnect_context && context_unref && (loop = loop_new()) != NULL) {
+        struct pa_context *context = context_new(loop_calls(loop), "Halo 2");
+        struct pa_operation *asking = NULL;
+        if (context && connect(context, NULL, pulse_no_autospawn, NULL) >= 0) {
+            const struct timespec pause = {0, 1000000};
+            uint64_t until = pulse_now_ms() + pulse_patience_ms;
+            while (!answer.done && pulse_now_ms() < until) {
+                int now = state(context);
+                if (now == pulse_failed || now == pulse_ended)
+                    break;
+                if (now == pulse_ready && !asking &&
+                    !(asking = describe(context, "@DEFAULT_SINK@", sink_described, &answer)))
+                    break;
+                int turned = loop_turn(loop, 0, NULL);
+                if (turned < 0)
+                    break;
+                if (!turned && !answer.done)
+                    nanosleep(&pause, NULL);
+            }
+        }
+        if (asking)
+            operation_unref(asking);
+        if (context) {
+            disconnect_context(context);
+            context_unref(context);
+        }
+        loop_free(loop);
+    }
+    return answer.done ? answer.speakers : 0;
+}
+
 const struct sound_sink *sound_pulse_open(void)
 {
     static const struct sound_host host = {"pulse", pulse_play, pulse_finish, sound_host_reserve, sound_host_reserve,
                                            pulse_holding};
-    const char *path = getenv("HALO2_PORT_SOUND_PULSE_LIBRARY");
-    library = dlopen(path && *path ? path : "libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
+    library = load();
     if (!library)
         return NULL;
     struct pa_simple *(*connect)(const char *, const char *, enum pulse_direction, const char *,

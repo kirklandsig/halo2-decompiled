@@ -1105,7 +1105,11 @@ with no handler run; now the main thread, each thread the runtime
 starts and each host thread that calls `port_host_fault_stack` have an
 alternate signal stack, and the runtime's fault handler writes the
 overflow's line there before the fault goes on (`runtime/README.md`, "A
-stack overflow on Linux").
+stack overflow on Linux"). With lane 7's round 333 on main too (port pull
+request #2186), the run image's own report then goes on whole: a Linux
+run of the whole game with its main thread's stack limited to 32 KB
+ended with status 99, the runtime's line first, then the report's signal
+and register lines and its 64 stack words (2026-12-17, round 292).
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1244,16 +1248,19 @@ the host's way of doing a thing, turn on a measurement or a check, or
 name a file or a folder. Unset is the default. Every switch here is on
 main (2026-12-16: the port pull requests #2163 and #2166 brought the
 ones lanes had on their branches, and #2174 lane 2's rounds 242 to 245,
-lane 4's 357 to 359, lane 11's 259 and this lane's 283 to 287) but
-`HALO2_PORT_FAULT_STACK`, marked *round 290* (this lane's, on its
-branch); the test programs' own (`HALO2_PORT_TEST_*`) are left out.
+lane 4's 357 to 359, lane 11's 259 and this lane's 283 to 287; 2026-12-17:
+#2186 lane 4's rounds 360 and 361 and this lane's 290); the test
+programs' own (`HALO2_PORT_TEST_*`) are left out. One switch is retired:
+`HALO2_PORT_VULKAN_NO_BORDER` (lane 4, round 339) went with the custom
+border colour extension in round 342 (`graphics/README.md`), and no code
+reads it.
 
 | Switch | Folder | What it does |
 | --- | --- | --- |
 | `HALO2_PORT_TYPE_CHECKS` | `probe.py`, `link.py` (build) | `1`, or a list of `bool`, `call`, `stack`: build the game with clang's checks of what the two compilers do differently ("The type checks") |
 | `HALO2_PORT_ASSUME_STOP` | `compat/` | `1`: stop at the first `__assume(0)` the game reaches (default: report each place once and go on) |
 | `HALO2_PORT_SSE_FIXUP` | `runtime/` | `0`: no fix-up of aligned SSE moves at unaligned addresses (default on) |
-| `HALO2_PORT_FAULT_STACK` | `runtime/` (Linux; *round 290*) | `0`: no alternate signal stack for a thread (default: the main thread, the game's threads, the gamepad threads and each host thread that asks have one, so a stack overflow there is reported before the fault goes on) |
+| `HALO2_PORT_FAULT_STACK` | `runtime/` (Linux; round 290) | `0`: no alternate signal stack for a thread (default: the main thread, the game's threads, the gamepad threads and each host thread that asks have one, so a stack overflow there is reported before the fault goes on) |
 | `HALO2_PORT_ROOT` | `runtime/` | the folder that holds the console's drives (default the user's data folder) |
 | `HALO2_PORT_DRIVE_D` (and any `HALO2_PORT_DRIVE_X`) | `runtime/`, `library/` | the host folder a drive letter maps to: `d:` is the game's data, read only |
 | `HALO2_PORT_XBE` | `library/` | the executable the physics library's start-up values are read from (default `default.xbe` in `d:`) |
@@ -1291,6 +1298,8 @@ branch); the test programs' own (`HALO2_PORT_TEST_*`) are left out.
 | `HALO2_PORT_VULKAN_TEXTURE_EPOCH` | `graphics/` (lane 4, round 357) | unset or `1`: a texture's bytes compared with its kept copy once in each of the memory's epochs (the epoch moves on wherever the game or the device may change the memory; a draw in the epoch of the texture's last compare or filling takes its image as it is); `0`: compared at every draw, as before; `check`: compared at every draw, with the compares the epoch would leave out counted, and those of them that found a change |
 | `HALO2_PORT_VULKAN_WHOLE_BITS` | `graphics/` (lane 4, round 359) | unset or `1`: the pixel stage shaders take a float to a whole number from the float's bits, in whole-number steps, as the processor converts it (exact for every float; 0x80000000 out of range); `0`: the host device's own conversion, as before |
 | `HALO2_PORT_VULKAN_FLAT_LODS` | `graphics/` (lane 4, round 359) | unset or `0`: a triangle's levels of detail worked out on every stage, as before; `1`: on the stages that stay flat alone (those worked out at each pixel take the record's mark with no logarithm); `check`: both, compared bit for bit, a difference counted and told on the error output; check both ways and compare before changing it |
+| `HALO2_PORT_VULKAN_FIRST_LANE` | `graphics/` (lane 4, round 360) | unset (anything but `0`): on llvmpipe the pixel stage's shaders read a triangle's flat numbers from their subgroup's first lane (the instance at Vulkan 1.1); `0`: each lane its own, as before |
+| `HALO2_PORT_VULKAN_TEXTURE_BYTES` | `graphics/` (lane 4, round 360) | `1`: a texture whose every channel is a whole number over its divisor is made as an image of bytes, the shaders dividing as the software path does (the same texel values); unset (anything but `1`): four floats for every texture, as before (the default, for speed) |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |

@@ -1426,6 +1426,209 @@ int main()
 			compared_after[1] - compared_before[1], compared_after[3], (unsigned long)wrong);
 	}
 
+	/* ---- round 362: a busy test marks the tested texture's own memory
+	   alone. Two 64 x 32 linear textures, A and B, each drawn on whole
+	   pixels, point read; then A's busy test answers not busy and A's
+	   rows are written with no other wait between (as the texture cache
+	   fills a block it let go once texture_cache_entry_busy said no, or
+	   function_1de50 reuses an entry's data); then both drawn again
+	   beside. Then a busy test of a header of type 0 over A's last page
+	   (A is two pages; a common word of one reference, as
+	   fixup_group_has_resource's vertex words), other rows of A written
+	   (in both pages), and both drawn a third
+	   time. Each draw reads the bytes the memory holds then. With the
+	   backend on, A's image is filled at each of its three draws (its
+	   bytes compared with the kept copy, changed) and B's once: its
+	   second draw's compare is left out (the epoch stands for it), and its
+	   third compared (the type 0 test moved the whole epoch). With
+	   HALO2_PORT_VULKAN_BUSY_OWN=0 every busy test moves the whole epoch,
+	   so B's second draw is compared too; with it at 2 the type 0 test
+	   marks its first page alone (A's last), so B's third compare is left out
+	   too. test.py checks the counts by run (the "busy own" line) ---- */
+	{
+		D3DTexture *a = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		D3DTexture *b = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		D3DLOCKED_RECT locked_a, locked_b;
+		unsigned long before[PORT_VULKAN_PIXEL_COUNTS], after[PORT_VULKAN_PIXEL_COUNTS], compared_before[4],
+			compared_after[4];
+		unsigned long long epochs_before[4] = {0, 0, 0, 0}, epochs_after[4] = {0, 0, 0, 0}, busy_before[5],
+			busy_after[5];
+		bool read = false, answers = false;
+		DWORD wrong = 0;
+		port_vulkan_pixel_counts(before);
+		port_vulkan_texture_compare_counts(compared_before);
+		port_vulkan_texture_epoch_counts(epochs_before);
+		port_busy_counts(busy_before);
+		if (a && b)
+		{
+			D3DTexture_LockRect(a, 0, &locked_a, NULL, 0);
+			D3DTexture_LockRect(b, 0, &locked_b, NULL, 0);
+			for (long y = 0; y < 32; y++)
+				for (long x = 0; x < 64; x++)
+				{
+					((DWORD *)((BYTE *)locked_a.pBits + y * locked_a.Pitch))[x] =
+						0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x20;
+					((DWORD *)((BYTE *)locked_b.pBits + y * locked_b.Pitch))[x] =
+						0xff000000u | ((DWORD)y * 8 << 16) | ((DWORD)x * 4 << 8) | 0x80;
+				}
+			D3DTexture_UnlockRect(a, 0);
+			D3DTexture_UnlockRect(b, 0);
+			D3DDevice_SetRenderTarget(g_back, g_depth);
+			clear(0xff000000);
+			set_text_registers(1.0f, 1.0f);
+			text_states();
+			D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+			sampler_states(0, 1);
+			plain_program(1, 8);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)a);
+			glyph(100, 100, 64, 32, 0, 0, 0xffffffff);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)b);
+			glyph(100, 200, 64, 32, 0, 0, 0xffffffff);
+			/* A's busy test, then A's rows written */
+			answers = D3DResource_IsBusy((D3DResource *)a) == FALSE;
+			for (long y = 0; y < 32; y += 3)
+				for (long x = 0; x < 64; x++)
+					((DWORD *)((BYTE *)locked_a.pBits + y * locked_a.Pitch))[x] = 0xff20a0c0u + (DWORD)x;
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)a);
+			glyph(200, 100, 64, 32, 0, 0, 0xffffffff);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)b);
+			glyph(200, 200, 64, 32, 0, 0, 0xffffffff);
+			/* a busy test of a header of type 0 over A's last page (the
+			   whole epoch, or with the switch at 2 that page), then other
+			   rows of A written */
+			{
+				D3DResource words;
+				words.Common = 1;
+				words.Data = a->Data + 4096;
+				words.Lock = 0;
+				answers = answers && D3DResource_IsBusy(&words) == FALSE;
+			}
+			for (long y = 1; y < 32; y += 3)
+				for (long x = 0; x < 64; x++)
+					((DWORD *)((BYTE *)locked_a.pBits + y * locked_a.Pitch))[x] = 0xff6040e0u + (DWORD)x;
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)a);
+			glyph(300, 100, 64, 32, 0, 0, 0xffffffff);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)b);
+			glyph(300, 200, 64, 32, 0, 0, 0xffffffff);
+			D3DDevice_SetTexture(0, NULL);
+			port_backend_read_back_buffer(g_read, g_width * g_height * 4);
+			read = true;
+			for (long y = 0; y < 32; y++)
+				for (long x = 0; x < 64; x++)
+				{
+					DWORD first = 0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x20;
+					DWORD second = y % 3 == 0 ? 0xff20a0c0u + (DWORD)x : first;
+					DWORD third = y % 3 == 1 ? 0xff6040e0u + (DWORD)x : second;
+					DWORD other = 0xff000000u | ((DWORD)y * 8 << 16) | ((DWORD)x * 4 << 8) | 0x80;
+					wrong += read_pixel(100 + x, 100 + y) != first;
+					wrong += read_pixel(200 + x, 100 + y) != second;
+					wrong += read_pixel(300 + x, 100 + y) != third;
+					wrong += read_pixel(100 + x, 200 + y) != other;
+					wrong += read_pixel(200 + x, 200 + y) != other;
+					wrong += read_pixel(300 + x, 200 + y) != other;
+				}
+			read = wrong == 0;
+			D3DResource_Release(a);
+			D3DResource_Release(b);
+		}
+		port_vulkan_pixel_counts(after);
+		port_vulkan_texture_compare_counts(compared_after);
+		port_vulkan_texture_epoch_counts(epochs_after);
+		port_busy_counts(busy_after);
+		TEST_CHECK("pixel", drawing ? "a busy test, then the tested texture's memory written: each draw reads the bytes "
+			"the memory holds (the tested texture's image filled again, the other's not)" : "a busy test, then the "
+			"tested texture's memory written: each draw reads the bytes the memory holds",
+			answers && read && (drawing ? after[7] == before[7] + 4 : after[7] == before[7]));
+		/* the left-out compares, compares, textures marked, busy tests of a
+		   texture marking its own memory, of type 0 and of any other kind
+		   moving the whole epoch, of type 0 marking its first page */
+		printf("busy own %llu %lu %llu %llu %llu %llu %llu\n", epochs_after[0] - epochs_before[0],
+			compared_after[0] - compared_before[0], busy_after[1] - busy_before[1], busy_after[0] - busy_before[0],
+			busy_after[2] - busy_before[2], busy_after[3] - busy_before[3], busy_after[4] - busy_before[4]);
+		printf("note a busy test, then the tested texture's memory written: images filled %lu, compares %lu (left out "
+			"%llu), kept textures marked %llu; busy tests of a texture on its own memory %llu, of type 0 and of other "
+			"kinds on the whole epoch %llu and %llu, of type 0 on its first page %llu; %lu pixels wrong\n",
+			after[7] - before[7], compared_after[0] - compared_before[0], epochs_after[0] - epochs_before[0],
+			busy_after[1] - busy_before[1], busy_after[0] - busy_before[0], busy_after[2] - busy_before[2],
+			busy_after[3] - busy_before[3], busy_after[4] - busy_before[4], (unsigned long)wrong);
+	}
+
+	/* ---- round 363: a lock is the wait before the game's own writes.
+	   Since round 363 a present leaves the memory's epoch where it is, so
+	   the lock is all that stands between a texture's draw and its next
+	   one when the game writes it (round 363's reading: every write of the
+	   game's own into a texture's memory follows a lock in the same
+	   function). A 64 x 32 linear texture C, drawn once; then locked as
+	   function_1d5e0 locks the font cache's glyphs (no unlock after) and
+	   a row and a texel written, with no other wait or clear before the
+	   next draw, and drawn again beside; then locked as function_1d0e0
+	   does (lock, write, unlock), another row written, and drawn a third
+	   time. Each draw reads the bytes the memory holds then; with the
+	   backend on, C's image is filled at each of its three draws ---- */
+	{
+		D3DTexture *c = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+		D3DLOCKED_RECT locked;
+		unsigned long before[PORT_VULKAN_PIXEL_COUNTS], after[PORT_VULKAN_PIXEL_COUNTS];
+		bool read = false;
+		DWORD wrong = 0;
+		port_vulkan_pixel_counts(before);
+		if (c)
+		{
+			D3DTexture_LockRect(c, 0, &locked, NULL, 0);
+			for (long y = 0; y < 32; y++)
+				for (long x = 0; x < 64; x++)
+					((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] =
+						0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x60;
+			D3DTexture_UnlockRect(c, 0);
+			D3DDevice_SetRenderTarget(g_back, g_depth);
+			clear(0xff000000);
+			set_text_registers(1.0f, 1.0f);
+			text_states();
+			D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+			sampler_states(0, 1);
+			plain_program(1, 8);
+			D3DDevice_SetTexture(0, (D3DBaseTexture *)c);
+			glyph(100, 300, 64, 32, 0, 0, 0xffffffff);
+			/* function_1d5e0's lock: the bits, then the rows, no unlock */
+			D3DTexture_LockRect(c, 0, &locked, NULL, D3DLOCK_NOOVERWRITE);
+			for (long x = 0; x < 64; x++)
+				((DWORD *)((BYTE *)locked.pBits + 9 * locked.Pitch))[x] = 0xff40e020u + (DWORD)x;
+			((DWORD *)((BYTE *)locked.pBits + 30 * locked.Pitch))[2] = 0xffff00ffu;
+			glyph(200, 300, 64, 32, 0, 0, 0xffffffff);
+			/* function_1d0e0's: lock, write, unlock */
+			D3DTexture_LockRect(c, 0, &locked, NULL, 0);
+			for (long x = 0; x < 64; x++)
+				((DWORD *)((BYTE *)locked.pBits + 20 * locked.Pitch))[x] = 0xffc02080u + (DWORD)x;
+			D3DTexture_UnlockRect(c, 0);
+			glyph(300, 300, 64, 32, 0, 0, 0xffffffff);
+			D3DDevice_SetTexture(0, NULL);
+			port_backend_read_back_buffer(g_read, g_width * g_height * 4);
+			for (long y = 0; y < 32; y++)
+				for (long x = 0; x < 64; x++)
+				{
+					DWORD first = 0xff000000u | ((DWORD)x * 4 << 16) | ((DWORD)y * 8 << 8) | 0x60;
+					DWORD second = y == 9 ? 0xff40e020u + (DWORD)x : (y == 30 && x == 2) ? 0xffff00ffu : first;
+					DWORD third = y == 20 ? 0xffc02080u + (DWORD)x : second;
+					wrong += read_pixel(100 + x, 300 + y) != first;
+					wrong += read_pixel(200 + x, 300 + y) != second;
+					wrong += read_pixel(300 + x, 300 + y) != third;
+				}
+			read = wrong == 0;
+			D3DResource_Release(c);
+		}
+		port_vulkan_pixel_counts(after);
+		TEST_CHECK("pixel", drawing ? "a texture locked and written between two draws, with no other wait: each draw "
+			"reads the bytes the memory holds (the image filled at each of the three)" : "a texture locked and written "
+			"between two draws, with no other wait: each draw reads the bytes the memory holds",
+			read && (drawing ? after[7] == before[7] + 3 : after[7] == before[7]));
+		printf("note a texture locked and written between two draws: images filled %lu; %lu pixels wrong\n",
+			after[7] - before[7], (unsigned long)wrong);
+	}
+
 	/* ---- frame 6: the depth test, as the game's 3D draws set it
 	   (function_043a40, function_02b400: D3DRS_ZENABLE 2, w in the 24-bit
 	   units function_13450's clip planes give, the far plane 16777215).

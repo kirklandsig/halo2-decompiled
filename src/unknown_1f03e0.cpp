@@ -2406,6 +2406,13 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // numbering; first assignment does); `desired`, the high-normal `facing` pointer or the general arm's `delta` declared
 // earlier 23 each; the high-normal rows in j, i order 36; either or both low-normal dots with their operands swapped
 // 23. Body unchanged at 110.
+// Lane AO r21 (fast with 0x1f0450, 0x1f03e0, 0x24590, 0x30bf0 and 0xa75d0, all MATCH; control 110 at 3047 B, +0xd).
+// Forms on main: the flying arm's first cross straight on the basis (its forward copy only feeds that cross) 510 (3028
+// B), with the high-normal rows read through state as well 521 (3022 B); the high-normal rows through state alone (no
+// facing pointer) 437 (3056 B); the general arm's difference through vector3d_from_points3d in place 434 (3055 B); the
+// high-normal j row's terms swapped 110 and the general arm's output sum step-first 110 (same code); the history tick
+// test sides swapped 111; the direct arm's direction copy ahead of its step re-measured 91 (match-only, held).
+// Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

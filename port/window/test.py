@@ -152,6 +152,16 @@ its video part only). The modes:
                rate again at no frame a second; the
                close taken by an answer ends the window as at a frame; with
                no window (off, no library, no display) it does nothing
+  events       the events' time by where they are taken and by part
+               (README.md "Where the events' time goes"), on both
+               drivers: frames and reads each take the events once, the
+               parts lie inside their times, the messages counted by kind
+               where they were taken (a read, then a frame), the read's
+               answers as in input; in a pause the title's repeated text
+               is given without the library's call. With --wine also the
+               frames left to the next read in the game's rhythm, a tap
+               after such a frame reaching the read, and the system's
+               title calls counted by a stand-in
   interrupt, terminate  Ctrl+C's signal and the termination signal sent
                after the library started: each still ends the program
                (the library's own handlers stay off)
@@ -282,7 +292,8 @@ WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
-              "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer")
+              "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
+              "events")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -1628,6 +1639,9 @@ def wine_checks(probe, win_objs, log):
             mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto")
         elif mode in ("title", "answer"):
             mode_env = dict(env, HALO2_PORT_WINDOW_TITLE_RATE="1")
+        elif mode == "events":
+            # round 342: the title's rate on, a line of counts every 40 frames
+            mode_env = dict(env, HALO2_PORT_WINDOW_TITLE_RATE="1", HALO2_PORT_WINDOW_COUNTS="40")
         elif mode == "frames":
             # its 103 frames with a line of counts every 50 (the frame rate
             # by the Windows clock)
@@ -1747,6 +1761,18 @@ def wine_checks(probe, win_objs, log):
                            "map" in opening[0] and not any("call to set the window's title" in line for line in lines)
                            else "FAIL", "windows", "title: the opening line names the frame rate in the title, and "
                                                    "no line says the system lacks the call that sets it"))
+        if mode == "events":
+            # round 342: the line of the events by part beside each line of
+            # counts, each counting the 40 frames' takings
+            counts = [line for line in error_text.splitlines() if " frames shown (" in line]
+            parts = [m for m in map(EVENTS_RE.match, error_text.splitlines()) if m]
+            checks.append(("PASS" if len(counts) >= 2 and len(parts) == len(counts) and
+                           all(int(m.group(1)) + int(m.group(2)) == 40 for m in parts) and
+                           int(parts[0].group(2)) > 0 else "FAIL", "windows",
+                           "events: with HALO2_PORT_WINDOW_COUNTS=40 a line of the events by part follows each line "
+                           "of counts, each counting the 40 frames' takings and those left to the next read, and the "
+                           "first, in the game's rhythm, has frames left to the read (%d lines; the first %s)" % (
+                               len(parts), "%s and %s" % parts[0].group(1, 2) if parts else "none")))
         if mode == "script":
             checks.append(("PASS" if "as a gamepad in port 1 (port 0 left to the gamepad script)" in error_text
                            else "FAIL", "windows", "script: the opening line says the window's port and the one "
@@ -1939,6 +1965,16 @@ def run_mode(exe, label, args, extra, log, expect_signal=None):
 
 def window_lines(err):
     return [line for line in err.splitlines() if line.startswith("port window: ")]
+
+
+# round 342: the line of the events by part that follows each line of
+# counts: the takings at the frames and the frames left to the next read,
+# then the parts there and at the reads
+EVENTS_RE = re.compile(r"^port window: the events by part since the last line: at the frames \((\d+) takings, (\d+) left to "
+                       r"the next read\) the queue "
+                       r"asked [\d.]+, found empty [\d.]+, messages handled [\d.]+, the window kept [\d.]+, the "
+                       r"gamepad state [\d.]+, the title [\d.]+ ms a frame \(messages \d+ input, \d+ window, \d+ "
+                       r"other\); at the reads \((\d+) takings\) ")
 
 
 # the frame rate in the window's lines of counts ("N frames shown (R a
@@ -2227,6 +2263,24 @@ def main():
                 checks.append(("PASS" if len(counts) == 2 else "FAIL", "cost",
                                "%s: HALO2_PORT_WINDOW_COUNTS=120 prints the window's own time every 120 "
                                "frames (%d lines for 241 frames)" % (label, len(counts))))
+            # round 342: where the events' time goes, on each driver (the
+            # events by part, the takings, the messages by kind; the line of
+            # the events by part beside each line of counts)
+            for name in ("dummy", "offscreen"):
+                label = "events-%s" % name
+                c, out, err = run_mode(exe, label, ["events"],
+                                       dict(driver(name), HALO2_PORT_WINDOW_COUNTS="40",
+                                            HALO2_PORT_WINDOW_TITLE_RATE="1"), log)
+                checks += c
+                notes += ["%s: %s" % (label, line[13:]) for line in out.splitlines() if line.startswith("NOTE events: ")]
+                counts = [line for line in window_lines(err) if "the window's own time" in line]
+                parts = [m for m in map(EVENTS_RE.match, window_lines(err)) if m]
+                checks.append(("PASS" if len(counts) == 2 and len(parts) == 2 and
+                               [(int(m.group(1)), int(m.group(2))) for m in parts] == [(40, 0), (40, 0)] else "FAIL",
+                               "events", "%s: with HALO2_PORT_WINDOW_COUNTS=40 a line of the events by part follows each "
+                               "line of counts, each counting 40 takings at the frames and none left to the next read "
+                               "(the library's own pump is always made) (%s)" % (
+                                   label, ", ".join("%s and %s" % m.group(1, 2) for m in parts) or "no line")))
             # round 341: every presented picture byte for byte, each way of
             # drawing on each driver, the surface at scales 1 to 4 (the
             # window's rows written at scale 1, 2, 3 and 4), the renderers at
@@ -2414,7 +2468,7 @@ def main():
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
                        "script-first", "script-missing", "map", "map-file",
                        "beside",
-                       "cost", "identical", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync",
+                       "cost", "events", "identical", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync",
                        "title", "scale", "close", "quit", "close-handler", "quit-handler", "answer",
                        "interrupt",
                        "terminate"] + \
