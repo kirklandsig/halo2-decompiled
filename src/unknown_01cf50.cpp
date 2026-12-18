@@ -6042,6 +6042,14 @@ dword g_4b8430;
 // rotation, just ahead of the uploads, 374 (2388 B); the alpha clamp ahead of the position store 187 (2408 B); the
 // cell translation moved to the join 137 (first +0x1c4); the size ahead of the light products 2 (same code); the
 // normal kept as the decoder's returned `vector3f const *` and read at upload 11, 404 (2428 B). Body unchanged.
+// M3 lane 5 r341 (fast screens with 0x4ebd0 and 0x4ede0 MATCH each run; control 127). On the reference entry, the
+// block's geometry pointer read at both uses (no geometry local, one combined bounds test) also gives 2 (+0x736,
+// the same reload pair), so the split sign test is not needed for that lead. On the reference form with the split
+// test: the draw count and first index read in the call 44 (2400 B); the alpha clamped in place 256 (2386 B). On the
+// at-each-use lead: the shader constants stored one by one 2 (same code); the up axis decoded straight into the
+// basis 340 (2383 B). The pair after the grow call is emitted in piece order (forward.k, forward.j, then the
+// product), and a forced-ranking search over scheduler heights, ready times and alias ids (16 links) found nothing
+// below 2. Body unchanged.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7400,6 +7408,12 @@ void function_47ea0(short stage, byte flags);
 // A build with stand-in SDK headers shows 239 and 237 for these two forms: not a real gain.
 // Still open: the per-iteration perspective test in loop 1 and loop 2's induction base
 // (ours points + 0xc, retail points + 0x10).
+// M3 lane 5 r341 (fast screens with 0x480a0, 0x484b0, 0x4fe20, 0x501e0 and 0x4f010, MATCH each run; control 317
+// at 1592 B, aligned rows 71): one function-scope index for all three loops 319; the direction and screen declared
+// at function scope 317 (same code); loop 2's depth through the shared dot3f 316 (aligned 50); that with a two-use
+// radius local for both bounds 317 (aligned 42). Diagnostic, not kept (the normalize body written out): the segment
+// length as the square root of basis_dot_xzy with the scale written out 295 (1594 B; loop 1's length then matches
+// retail and only the perspective test is left there). Body unchanged.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)

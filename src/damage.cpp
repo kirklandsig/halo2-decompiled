@@ -4915,6 +4915,14 @@ enum
 // as two compares in place of MAX 265 (1880 B, but aligned rows 92 -> 108 and register-masked 20 -> 36: retail selects
 // the larger of the two amounts with `movaps` and makes one compare, so the shorter body is farther from retail).
 // Body unchanged.
+// M3 lane 5 r341 (fast screens with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B,
+// aligned rows 85, register-masked 15). Reading: after the kill test retail moves the object pointer into EBX (the kill
+// flag is dead there) and keeps info in ESI; ours takes ESI for the object and reloads info after the kill block, one
+// extra row that shifts the shield and body blocks. Forms: the region block as one entry arm (`current_index ==
+// object_index && region_entry_index != NONE`) and one shared arm for the default region 309 (same code); the children
+// flags as `(flags & 0x10) == 0` and `(flags & 0x40) == 0` 309 (same code); the damage test written `0.0f < damage` 309
+// (same code); the node test written `node_index > NONE` 372 (1890 B); the friendly bit or'ed by a conditional
+// expression 405 (1889 B). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
