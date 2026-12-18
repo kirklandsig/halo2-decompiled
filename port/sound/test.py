@@ -537,16 +537,21 @@ OUTPUT_VARIABLES = ("HALO2_PORT_SOUND_PULSE_LIBRARY", "HALO2_PORT_SOUND_ALSA_LIB
                     "HALO2_PORT_SOUND_WINDOWS_LIBRARY", "HALO2_PORT_SOUND_QUEUE_MS", "SOUND_STAND_IN_RECORD",
                     "SOUND_STAND_IN_SLOW", "SOUND_STAND_IN_REFUSE", "SOUND_STAND_IN_FAIL_AFTER",
                     "SOUND_STAND_IN_HOLD", "HALO2_PORT_SOUND_TICK_MS", "SOUND_STAND_IN_PPM",
-                    "HALO2_PORT_SOUND_FOLLOW", "HALO2_PORT_SOUND_CHANNELS")
+                    "HALO2_PORT_SOUND_FOLLOW", "HALO2_PORT_SOUND_CHANNELS",
+                    "HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY", "SOUND_STAND_IN_SPEAKERS")
 STAND_IN_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-shared", "-fPIC", "-Wall", "-Wextra",
                "-Werror", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64"]
 # The Windows stand-in: a DLL whose calls test.py exports under the names
-# output_windows.c finds (the export name and the object's name).
+# output_windows.c finds (the export name and the object's name): the wave
+# calls, and the component library's four calls of the speaker question
+# (every Windows run names it for that question too, so none asks Wine's own).
 WINDOWS_STAND_IN = "port_test_sound_wave.dll"
 WINDOWS_STAND_IN_EXPORTS = {"waveOutOpen": "_stand_in_open@24", "waveOutPrepareHeader": "_stand_in_prepare@12",
                             "waveOutUnprepareHeader": "_stand_in_unprepare@12", "waveOutWrite": "_stand_in_write@12",
                             "waveOutReset": "_stand_in_reset@4", "waveOutClose": "_stand_in_close@4",
-                            "waveOutPause": "_stand_in_pause@4", "waveOutRestart": "_stand_in_restart@4"}
+                            "waveOutPause": "_stand_in_pause@4", "waveOutRestart": "_stand_in_restart@4",
+                            "CoInitializeEx": "_stand_in_setup@8", "CoUninitialize": "_stand_in_let_go@0",
+                            "CoCreateInstance": "_stand_in_make@20", "CoTaskMemFree": "_stand_in_free@4"}
 # A write of the mixer's only copies its block into the queue, so it takes
 # well under LONGEST_WRITE_US, however slow the host. A busy machine holds
 # the mixer's thread up now and then, most under Wine (at a load near 100,
@@ -1468,7 +1473,8 @@ def windows_outputs(host_env, log):
     base = {k: v for k, v in host_env.items() if k not in OUTPUT_VARIABLES and not k.startswith("HALO2_PORT_")
             and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
     base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
-                HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN)
+                HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN,
+                HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY=WINDOWS_STAND_IN)
     base.pop("HALO2_PORT_WINDOWS_SECONDS", None)
     counter = [0]
 
@@ -2059,7 +2065,8 @@ def windows_device_env(env):
     base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES and not k.startswith("HALO2_PORT_")
             and k not in WINE_NO_SOUND and k != "ALSA_CONFIG_PATH"}
     base.update(WINE_NO_SOUND, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_GAMEPADS="0",
-                HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN, HALO2_PORT_SOUND_OUTPUT="windows")
+                HALO2_PORT_SOUND_WINDOWS_LIBRARY=WINDOWS_STAND_IN, HALO2_PORT_SOUND_OUTPUT="windows",
+                HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY=WINDOWS_STAND_IN)
     return base
 
 
@@ -2574,6 +2581,355 @@ def speakers_windows(env, log):
     return (([], [label + ": " + "; ".join(problems)]) if problems else ([label], [])), None
 
 
+# ---- The host's speakers (the channel setting in output.c, and each
+# output's question to its host: pulse.c asks the server for its default
+# sink's channel map, alsa.c asks the kernel library's device for the
+# channels it takes itself and the channel maps it offers, output_windows.c
+# asks the system for its default device's mix format). With
+# HALO2_PORT_SOUND_CHANNELS unset or auto an output asks its host before it
+# opens, and plays six channels (said once on standard error) when the host
+# has the six speakers, else the pair; 2 and 6 are never asked. Each run is
+# surround_test.c's six known sounds against a stand-in host answering from
+# SOUND_STAND_IN_SPEAKERS, which lists each step of the question; a run
+# that takes six is checked sample for sample in the channel order its host
+# gave, and every run for the device's answer to the game, the channels
+# the output opened, what it said and that the question gave back all it
+# took. No check asks a real host.
+HOST_SPEAKERS_SAID = "sound: {} output: the host has six speakers, using 6 channels"
+PULSE_ASKED = ["loop new", "context Halo 2", "connect - 1 -", "sink @DEFAULT_SINK@", "operation unref", "disconnect",
+               "context unref", "loop free"]
+PULSE_UNANSWERED = ["loop new", "context Halo 2", "connect - 1 -", "disconnect", "context unref", "loop free"]
+PULSE_OPENED = "connect -|Halo 2|-|Game sound 1 3 48000 "
+ALSA_OPEN_ASKED = "open default 0 131073"
+
+
+def alsa_asked(fewest, most, maps, looked):
+    """The kernel library stand-in's steps of a question: the device opened
+    without channel conversion, its channels, its maps when the answer
+    needs them, all given back."""
+    steps = [ALSA_OPEN_ASKED, "shape new", f"channels {fewest}-{most}, {maps} maps"]
+    if looked:
+        steps += [f"maps {maps}"] + (["maps free"] if maps else [])
+    return steps + ["shape free", "close"]
+
+
+# (label, settings, channels taken, the six bins' places in each frame, the
+# question's steps (None: not asked), what is said, the opened line)
+HOST_SPEAKER_CASES = (
+    ("pulse: a sink of the six speakers", {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,5,6"},
+     6, (0, 1, 2, 3, 4, 5), PULSE_ASKED, [HOST_SPEAKERS_SAID.format("pulse")],
+     PULSE_OPENED + "6 map6:1,2,3,7,5,6 28800"),
+    ("auto (the server first, the setting auto): a sink with a side pair",
+     {"HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_SOUND_CHANNELS": "auto", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,10,11"},
+     6, (0, 1, 2, 3, 4, 5), PULSE_ASKED, ["sound: auto output: pulse", HOST_SPEAKERS_SAID.format("pulse")],
+     PULSE_OPENED + "6 map6:1,2,3,7,5,6 28800"),
+    ("pulse: a stereo sink", {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2"},
+     2, None, PULSE_ASKED, [], PULSE_OPENED + "2 - 9600"),
+    ("pulse: four speakers, no centre or low frequency",
+     {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2,5,6"},
+     2, None, PULSE_ASKED, [], PULSE_OPENED + "2 - 9600"),
+    ("pulse: a server that never answers (the question gives up)",
+     {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "never"},
+     2, None, PULSE_UNANSWERED, [], PULSE_OPENED + "2 - 9600"),
+    ("pulse: the setting 2 is not asked",
+     {"HALO2_PORT_SOUND_OUTPUT": "pulse", "HALO2_PORT_SOUND_CHANNELS": "2", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,5,6"},
+     2, None, None, [], PULSE_OPENED + "2 - 9600"),
+    ("pulse: the setting 6 is not asked",
+     {"HALO2_PORT_SOUND_OUTPUT": "pulse", "HALO2_PORT_SOUND_CHANNELS": "6", "SOUND_STAND_IN_SPEAKERS": "1,2"},
+     6, (0, 1, 2, 3, 4, 5), None, [], PULSE_OPENED + "6 map6:1,2,3,7,5,6 28800"),
+    ("alsa: a card that can carry six, with a map of the six",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-8/3,4/3,4,5,6,7,8"},
+     6, KERNEL_ORDER, alsa_asked(2, 8, 2, True), [HOST_SPEAKERS_SAID.format("alsa")], "shape 2 3 6 48000 1 50000"),
+    ("alsa: a surround device in its own order (front pair, centre, low frequency, rear pair)",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "6-6/3,4,7,8,5,6"},
+     6, (0, 1, 2, 3, 4, 5), alsa_asked(6, 6, 1, False), [HOST_SPEAKERS_SAID.format("alsa")],
+     "shape 2 3 6 48000 1 50000"),
+    ("alsa: a side pair, centre and low frequency first",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-8/3,4/7,8,3,4,9,10"},
+     6, (2, 3, 0, 1, 4, 5), alsa_asked(2, 8, 2, True), [HOST_SPEAKERS_SAID.format("alsa")],
+     "shape 2 3 6 48000 1 50000"),
+    ("alsa: a device of two (the mixing device's own channels)",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-2"},
+     2, None, alsa_asked(2, 2, 0, False), [], "shape 2 3 2 48000 1 50000"),
+    ("alsa: can carry six, offers no map",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-8"},
+     2, None, alsa_asked(2, 8, 0, True), [], "shape 2 3 2 48000 1 50000"),
+    ("alsa: a busy device gives no answer",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "fail"},
+     2, None, [ALSA_OPEN_ASKED], [], "shape 2 3 2 48000 1 50000"),
+    ("auto: the server refuses, the kernel library is asked next",
+     {"HALO2_PORT_SOUND_OUTPUT": "auto", "SOUND_STAND_IN_REFUSE": "pulse",
+      "SOUND_STAND_IN_SPEAKERS": "2-8/3,4,5,6,7,8"},
+     6, KERNEL_ORDER, PULSE_UNANSWERED + alsa_asked(2, 8, 1, True),
+     ["sound: auto output: alsa", HOST_SPEAKERS_SAID.format("alsa")], "shape 2 3 6 48000 1 50000"),
+)
+COMPONENT_MAKE = ("make bcde0395-e52f-467c-8e3d-c4579291692e a95664d2-9614-4f35-a746-de8db63617e6 23 -")
+COMPONENT_ASKED = ["setup - 0", COMPONENT_MAKE, "default device 0 0",
+                   "activate 1cb9ad4c-dbfa-4c32-b178-c2f568a703b2 23 -", "mix format", "free format",
+                   "release client 0", "release device 0", "release list 0", "let go: 0 objects, 0 formats left"]
+WINDOWS_SIX_OPENED = ["65534", "6", "48000", "576000", "12", "16", "22"]
+WINDOWS_PAIR_OPENED = ["1", "2", "48000", "192000", "4", "16", "0"]
+WINDOWS_SPEAKER_CASES = (
+    ("windows: the six speakers (front, centre, low frequency, rear)", "6:3f", 6, COMPONENT_ASKED,
+     [HOST_SPEAKERS_SAID.format("windows")], WINDOWS_SIX_OPENED),
+    ("windows: the six with a side pair", "6:60f", 6, COMPONENT_ASKED, [HOST_SPEAKERS_SAID.format("windows")],
+     WINDOWS_SIX_OPENED),
+    ("windows: the stereo pair", "2:3", 2, COMPONENT_ASKED, [], WINDOWS_PAIR_OPENED),
+    ("windows: no default device", "none", 2,
+     ["setup - 0", COMPONENT_MAKE, "default device 0 0", "release list 0", "let go: 0 objects, 0 formats left"], [],
+     WINDOWS_PAIR_OPENED),
+)
+
+
+def pair_problems(data):
+    """A stereo stream: whole frames of two words, the sound's length, not silent."""
+    samples = array.array("h", data[:len(data) - len(data) % 4])
+    if len(data) % 4 or len(samples) // 2 < SPEAKER_FRAMES or not any(samples):
+        return [f"not a stereo stream of the sound ({len(data)} bytes)"]
+    return []
+
+
+def asked_problems(path, want):
+    steps = path.read_text().splitlines() if path.exists() else None
+    if want is None:
+        return [] if steps is None else ["asked: " + " | ".join(steps)]
+    return [] if steps == want else ["asked " + (" | ".join(steps) if steps is not None else "nothing")]
+
+
+def host_speaker_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "host-speakers"
+    passed, failed = [], []
+
+    def check(label, problems):
+        (failed if problems else passed).append(label + (": " + "; ".join(problems) if problems else ""))
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "surround_test.c", "host_speakers_", log)
+        renamed = link_objects([test], nm, log)
+        binary = OUT / "host_speakers_test"
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", binary, renamed[test]] +
+            [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
+        libraries = {}
+        for kind in ("alsa", "pulse"):
+            libraries[kind] = out / f"stand_in_{kind}.so"
+            run(STAND_IN_CC + [f"-DSTAND_IN_{kind.upper()}", "-o", libraries[kind],
+                               SOUND / "outputs_test_library.c", "-lpthread"], log)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
+        base.update(HALO2_PORT_SOUND_ALSA_LIBRARY=str(libraries["alsa"]),
+                    HALO2_PORT_SOUND_PULSE_LIBRARY=str(libraries["pulse"]))
+        runs = []
+        for number, case in enumerate(HOST_SPEAKER_CASES, 1):
+            record = out / f"run{number}.pcm"
+            runs.append((case, BackgroundRun([binary, "speakers"], out, dict(base, SOUND_STAND_IN_RECORD=str(record),
+                                                                             **case[1]),
+                                             out / f"run{number}", record, f"host speakers ({case[0]})")))
+        for (label, _, channels, order, steps, said, opened), background in runs:
+            result = background.finish(log)
+            data = result.record.read_bytes() if result.record.exists() else b""
+            want = SPEAKERS_SURROUND if channels == 6 else SPEAKERS_STEREO
+            got = [l for l in result.stdout if l.startswith("SPEAKERS ")]
+            problems = [] if got == [want] else ["the speaker answer was " + " | ".join(got)]
+            problems += speaker_problems(data, order) if channels == 6 else pair_problems(data)
+            problems += asked_problems(Path(str(result.record) + ".speakers"), steps)
+            if not any(l.startswith(opened) for l in result.calls):
+                problems.append("opened with " + " | ".join(result.calls[:4]))
+            if result.stderr != said:
+                problems.append("said " + " | ".join(result.stderr))
+            check(f"host speakers: {label}: {'six channels' if channels == 6 else 'the pair'}", problems)
+        for path in out.glob("run*.pcm*"):
+            path.unlink(missing_ok=True)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"host speakers: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += ["FAIL host speakers: " + f for f in failed]
+    count, ok = len(passed), not failed
+    try:
+        result, why_not = host_speakers_windows(env, log)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        result, why_not = ([], [str(error)[-2000:]]), None
+    if result is None:
+        lines.append("host speakers (Windows): " + why_not)
+    else:
+        passed, failed = result
+        lines.append(f"host speakers (Windows, under Wine): {len(passed)} of {len(passed) + len(failed)} passed ("
+                     + "; ".join(passed) + ")")
+        lines += ["FAIL host speakers (Windows): " + f for f in failed]
+        count += len(passed)
+        ok = ok and not failed
+    return lines, count, ok
+
+
+def host_speakers_windows(env, log):
+    """The Windows output's question under Wine (windows_device_program),
+    the component library's calls and the wave calls both from the stand-in
+    DLL. Returns ((passed, failed), None), or (None, why not)."""
+    out = OUT / "host-speakers-windows"
+    exe, wine, why_not = windows_device_program(out, SOUND / "surround_test.c", log)
+    if not exe:
+        return None, why_not
+    passed, failed = [], []
+    runs = []
+    for number, case in enumerate(WINDOWS_SPEAKER_CASES, 1):
+        record = out / f"run{number}.pcm"
+        runs.append((case, TimedRun([wine, exe, "speakers"], out,
+                                    dict(windows_device_env(env), SOUND_STAND_IN_SPEAKERS=case[1],
+                                         SOUND_STAND_IN_RECORD="Z:" + str(record)),
+                                    out / f"run{number}", record, f"wine surround_test.exe speakers ({case[0]})")))
+    for (label, _, channels, steps, said, opened), timed in runs:
+        result = timed.finish(log)
+        data = result.record.read_bytes() if result.record.exists() else b""
+        want = SPEAKERS_SURROUND if channels == 6 else SPEAKERS_STEREO
+        got = [l for l in result.stdout if l.startswith("SPEAKERS ")]
+        problems = [] if got == [want] else ["the speaker answer was " + " | ".join(got)]
+        problems += speaker_problems(data) if channels == 6 else pair_problems(data)
+        problems += asked_problems(Path(str(result.record) + ".speakers"), steps)
+        lines = [l.split() for l in result.calls if l.startswith("open ")]
+        if len(lines) != 1 or lines[0][2:9] != opened:
+            problems.append("opened with " + " | ".join(result.calls[:3]))
+        if result.stderr != said:
+            problems.append("said " + " | ".join(result.stderr))
+        (failed if problems else passed).append(
+            f"host speakers: {label}: {'six channels' if channels == 6 else 'the pair'}" +
+            (": " + "; ".join(problems) if problems else ""))
+    for path in out.glob("run*.pcm*"):
+        path.unlink(missing_ok=True)
+    return (passed, failed), None
+
+
+# ---- The positional processing (routing.c): once the game selects its
+# light four-channel positional processing, a 3D voice's four positional
+# bins (6 front left, 7 front right, 8 rear left, 9 rear right) take its
+# left and right shares (the pan) times its front and rear shares (its
+# direction's projection on the listener's forward axis, split by equal
+# power). positions_test.c plays one known sound at each of ten positions
+# in turn as the game routes its 3D voices, on the test clock; every
+# sample of each position is checked against this file's own working of
+# the device's gains, in the six speakers' channels (the listener facing
+# +Z, and turned to face +X) and through the stereo pair's fold, and
+# without the game's selection the four keep the pan's two levels.
+POSITIONS = ((0, 0, 2), (-3, 0, 0), (3, 0, 0), (0, 0, -1), (-1, 0, 1), (1.5, 0, -0.5), (0, 2, 0), (1, -1, 2),
+             (-2, 0.5, -3), (0, 0, 0))
+POSITION_FRAMES = 4800
+LISTENERS = {"ahead": ((0.0, 0.0, 1.0), (0.0, 1.0, 0.0)), "turned": ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0))}
+FOLD_SURROUND = 0.7071067811865475
+
+
+def position_sound():
+    """positions_test.c's sound, sample for sample."""
+    values = [3000 + ((i * 7919) & 0xffffffff) % 5000 for i in range(POSITION_FRAMES)]
+    return [-v if i % 2 else v for i, v in enumerate(values)]
+
+
+def position_gains(at, listener, light):
+    """The gains of bins 6, 7, 8 and 9 for a source AT, as routing.c works
+    them out (the same operations in the same order, in doubles)."""
+    forward, up = LISTENERS[listener]
+    x, y, z = (float(c) for c in at)
+    distance = math.sqrt(x * x + y * y + z * z)
+    rx = up[1] * forward[2] - up[2] * forward[1]
+    ry = up[2] * forward[0] - up[0] * forward[2]
+    rz = up[0] * forward[1] - up[1] * forward[0]
+    width = math.sqrt(rx * rx + ry * ry + rz * rz)
+    lateral = (rx * x + ry * y + rz * z) / width if width > 0 else x
+    pan = lateral / distance if distance > 0 and math.isfinite(lateral) else 0.0
+    pan = max(-1.0, min(pan, 1.0))
+    left, right = 1.0 * math.sqrt((1 - pan) / 2), 1.0 * math.sqrt((1 + pan) / 2)
+    if not light:
+        return {6: left, 7: right, 8: left, 9: right}
+    fx, fy, fz = forward
+    length = math.sqrt(fx * fx + fy * fy + fz * fz)
+    ahead = (fx * x + fy * y + fz * z) / length if length > 0 else z
+    along = ahead / distance if distance > 0 and math.isfinite(ahead) else 0.0
+    along = max(-1.0, min(along, 1.0))
+    front, rear = math.sqrt((1 + along) / 2), math.sqrt((1 - along) / 2)
+    return {6: left * front, 7: right * front, 8: left * rear, 9: right * rear}
+
+
+def position_runs(samples, width):
+    """The runs of frames with any sound (each position's sound, in turn)."""
+    frames = len(samples) // width
+    runs, start = [], None
+    for i in range(frames + 1):
+        loud = i < frames and any(samples[width * i:width * i + width])
+        if loud and start is None:
+            start = i
+        elif not loud and start is not None:
+            runs.append((start, i))
+            start = None
+    return runs
+
+
+def position_problems(data, width, listener, light):
+    samples = array.array("h", data[:len(data) - len(data) % (2 * width)])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    runs = position_runs(samples, width)
+    if len(runs) != len(POSITIONS):
+        return [f"{len(runs)} sounds where {len(POSITIONS)} were played"]
+    sound, problems = position_sound(), []
+    for number, ((start, stop), at) in enumerate(zip(runs, POSITIONS)):
+        g = position_gains(at, listener, light)
+        if stop - start != POSITION_FRAMES:
+            problems.append(f"position {number} {at}: {stop - start} frames")
+            continue
+        for k, x in enumerate(sound):
+            frame = tuple(samples[width * (start + k):width * (start + k) + width])
+            if width == 6:
+                want = (round(g[6] * x), round(g[7] * x), 0, 0, round(g[8] * x), round(g[9] * x))
+            else:
+                want = (round(g[6] * 1 * x + g[8] * FOLD_SURROUND * x), round(g[7] * 1 * x + g[9] * FOLD_SURROUND * x))
+            if frame != want:
+                problems.append(f"position {number} {at}: frame {k} is {frame}, not {want}")
+                break
+    return problems
+
+
+def positions_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "positions"
+    passed, failed = [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "positions_test.c", "positions_", log)
+        renamed = link_objects([test], nm, log)
+        binary = OUT / "positions_test"
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", binary, renamed[test]] +
+            [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
+        cases = (("six speakers, the listener facing +Z", "6", "light", "ahead"),
+                 ("six speakers, the listener turned to face +X", "6", "light", "turned"),
+                 ("the stereo pair's fold", "2", "light", "ahead"),
+                 ("six speakers without the game's selection: the four keep the pan's two levels", "6", "plain",
+                  "ahead"))
+        for number, (label, channels, light, listener) in enumerate(cases, 1):
+            wave = out / f"run{number}.wav"
+            result = capture("positions_test", ["positions", light, listener], out,
+                             dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=channels), log)
+            problems = [] if "DONE" in result.stdout.splitlines() else ["did not finish: " + result.stdout[-500:]]
+            want = SPEAKERS_SURROUND if channels == "6" else SPEAKERS_STEREO
+            if want not in result.stdout.splitlines():
+                problems.append("the speaker answer differs")
+            if result.stderr:
+                problems.append("said " + result.stderr.strip())
+            data = wave.read_bytes() if wave.exists() else b""
+            header = 68 if channels == "6" else 44
+            problems += position_problems(data[header:], int(channels), listener, light == "light")
+            wave.unlink(missing_ok=True)
+            (failed if problems else passed).append(
+                f"positions: {label}: the {len(POSITIONS)} positions' {POSITION_FRAMES} frames each, every channel" +
+                (": " + "; ".join(problems) if problems else ""))
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"positions: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += ["FAIL positions: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
 def check_diffusion(name, samples):
     count = 24000 if name == "diffuse_tail" else 192
     if len(samples) != count or any(frame != (0, 0) for frame in samples[:96]):
@@ -2746,6 +3102,15 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and speakers_ok
+        lines, count, host_speakers_ok = host_speaker_checks(host, nm, objects, [*native, *runtime, observe], env,
+                                                             log)
+        report.extend(lines)
+        total += count
+        ok = ok and host_speakers_ok
+        lines, count, positions_ok = positions_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and positions_ok
         if "processing" in tests:
             count, frames = processing_checks(env, log)
             report.append(f"processing: {count} of {count} stereo spans match ({frames} frames)")
