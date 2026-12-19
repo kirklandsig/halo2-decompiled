@@ -4,8 +4,8 @@
      screen and the display's size, the two ways to draw, the picture's
      filter (sharp or smooth pixels), the wait for the display's refresh,
      the window answered within a long frame, the close,
-     the keyboard and mouse map, playing with the keyboard and mouse,
-     the scripted keyboard and mouse, its
+     the keyboard and mouse map with its walk key, playing with the
+     keyboard and mouse, the scripted keyboard and mouse, its
      calls, how it is tested, the checklist for a person at a real
      display, and what it needs from the other port lanes. -->
 
@@ -175,6 +175,7 @@ time limit, which ends without the exit-time calls).
 | Press | The gamepad's |
 | --- | --- |
 | W, A, S, D | left stick (move) |
+| left shift, held | the walk key: W, A, S, D push the left stick half way (the window's own; the gamepad has no such control) |
 | mouse | right stick (look) |
 | I, J, K, L | right stick, by keys |
 | left mouse button | right trigger |
@@ -204,7 +205,8 @@ the buttons. With the game's default layout:
 | choose in a menu | Enter or space (A) |
 | go back in a menu | Backspace or Q (B) |
 | start from the title screen; in a level, open and close the pause menu | Escape (start); in the pause menu Backspace or Q also closes it |
-| walk | W, A, S, D (the left stick, always at its end: a key has no half push) |
+| move | W, A, S, D (the left stick at its end: the game's full speed) |
+| move slowly | hold left Shift with W, A, S, D (the walk key: the left stick half way) |
 | look | the mouse (the right stick; faster motion turns faster, up to the stick's end at 1,000 pixels a second), or I, J, K, L |
 | jump | space (A) |
 | the action button | E or R (X) |
@@ -221,8 +223,16 @@ other port lanes' level notes use for A, B, X and the triggers; what Y,
 black, white, back and the stick presses do is the game's to say, on its
 settings screen.)
 
-Two keys at once are two controls at once (W with A walks at an angle,
-both mouse buttons are both triggers). To change a key, give a map line
+Two keys at once are two controls at once (W with A moves at an angle,
+both mouse buttons are both triggers). A key is down or up, so W, A, S
+and D alone always push the left stick to its end; holding **left
+Shift** (the walk key, round 344) makes them push it half way, for as
+long as it is held, so the game moves the player at the pace of a stick
+held half way. `demo.py --walk 0.3` (or `HALO2_PORT_WINDOW_WALK=0.3`)
+sets another part, above 0 and up to 1: the part of the stick's travel
+the game sees ("The map", the walk key). The look's keys I, J, K, L are
+not changed by it (the mouse gives the right stick its part pushes). To
+change a key, give a map line
 ("The map"); to make the mouse turn faster or slower, set
 `HALO2_PORT_WINDOW_MOUSE` (below), and the game's own look sensitivity
 applies on top. Round 343 pressed every one of these through the window
@@ -323,6 +333,7 @@ below). For a run of lane 7's link:
 | `HALO2_PORT_WINDOW=1` | a window; anything else, or unset, none |
 | `HALO2_PORT_WINDOW_SCALE=N` | the window is the frame's size times N, a whole number from 1 to 16 (default 1; lowered when the window would pass 8192 pixels); `auto`: the largest whole scale up to 16 whose window fits the display's free room ("The picture"; `demo.py`'s default) |
 | `HALO2_PORT_WINDOW_MOUSE=S` | the mouse's sensitivity, 0 to 100 (default 1: 1,000 pixels a second is the right stick's end) |
+| `HALO2_PORT_WINDOW_WALK=P` | how far the left stick's keys push it while the map's walk key (left shift by default) is held: the part of the stick's travel the game sees, above 0 and up to 1 (default 0.5, half way; 1: the end, as without the key). Another value gets one line and the half ("The map") |
 | `HALO2_PORT_WINDOW_CAPTURE=0` | never capture the mouse (default: captured while the window has the focus) |
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | the keyboard and mouse map (below) |
 | `HALO2_PORT_WINDOW_KEY_SCRIPT=FILE` | for a run with nobody at the keyboard: a file of timed key and mouse steps that the window plays through its own map and port ("A scripted keyboard and mouse"); default none |
@@ -555,10 +566,15 @@ the Windows program can open).
 
 **The same answers as the gamepad script.** The `keys` test runs the
 runtime's scripted gamepad in port 0 and the window's scripted keyboard
-and mouse in port 1 with the same 42 steps on the game's reads: every
+and mouse in port 1 with the same 54 steps on the game's reads: every
 button of the gamepad through the default map's key for it, the pad's
 four directions as taps, both ends of every stick axis, both triggers at
-once, A while the left stick is up. Each of the 118 reads of the two
+once, A while the left stick is up, and (round 344) the walk key: left
+shift held while W, A, S and D go round the left stick, which the
+gamepad script's twin gives as the stick at 0.637318 of its range on
+each axis (20883 of 32767: the game's dead zone of 9000 and half the
+travel past it), left shift let go with D still down (the stick's end)
+and pressed again (half way again). Each of the 140 reads of the two
 ports gave the game the same state, on both of the library's drivers.
 The one difference allowed for: a stick's low end is -32768 from a key
 and -32767 from the gamepad script. The game's own dead zone
@@ -576,9 +592,10 @@ the game its full -32768 where the gamepad script's value comes out at
 
 Under Wine the Windows program runs the same key script through the
 system's own calls, and its reads give the same states as the Linux
-program's, read for read ("Tests"): 179 reads up to the last step timed
-on the reads, every one the same on the two hosts and on both of the
-library's drivers, the mouse's measured speed too.
+program's, read for read ("Tests"): 201 reads up to the last step timed
+on the reads (179 before the walk key's steps), every one the same on
+the two hosts and on both of the library's drivers, the mouse's measured
+speed and the walk key's half way too.
 
 **In the whole game** (round 343, "Measured with the whole game",
 twenty-second round): with no gamepad script and no gamepad, a key
@@ -608,14 +625,21 @@ level had one black pixel; from the first key none), so the keys moved
 the view, and the gamepad run beside it, which pressed nothing in the
 level, kept its picture to the end.
 
+Round 344 ran the whole game by the keyboard once more for the walk key
+("Measured with the whole game", twenty-third round): in the first
+level, W, A, S and D with left shift held gave the game's own state the
+left stick at 16382 of 32767, half its range, on each axis and both at
+once; with left shift up again, 32767.
+
 **No gap was found in the default map:** every control the menu and
 level scripts of this tree press (all sixteen buttons, both sticks) has
 a key, and reaches the game as the gamepad script's press does. What a
-key cannot give is a stick pushed part of the way: the left stick is
-always at its end from W, A, S, D (two keys held are the corner, both
-axes at their ends); the right stick has part pushes from the mouse's
-speed. The scripts of this tree push the left stick part of the way only
-as a diagonal.
+key could not give in round 343 was a stick pushed part of the way: the
+left stick was always at its end from W, A, S, D (two keys held are the
+corner, both axes at their ends), while the right stick has part pushes
+from the mouse's speed. Round 344 closed that with the walk key ("The
+map"): left shift held makes W, A, S, D push the left stick half way,
+or the part `HALO2_PORT_WINDOW_WALK` names.
 
 ## The picture: resizing and full screen
 
@@ -1130,6 +1154,7 @@ one button). The bindings are keys and the mouse's inputs:
 | `dpup`, `dpdown`, `dpleft`, `dpright`, `start`, `back`, `leftstick`, `rightstick` | the digital bits 0x01 to 0x80 |
 | `+leftx`, `-leftx`, `+lefty`, `-lefty`, `+rightx`, `-rightx`, `+righty`, `-righty` | a stick's half at its end while a key or button is held (y down positive, as in the gamepad lines; the game's y is up) |
 | `leftx`, `lefty`, `rightx`, `righty` | a whole axis, for the mouse's motion |
+| `walk` | (round 344) the window's own element, which a gamepad line has not: while its key or button is held, the left stick's halves push the stick only part of the way ("The walk key", below) |
 
 A key or button pressed and let go again before the state is next
 handed to the runtime (a tap) still reaches one read of the game's, so
@@ -1139,9 +1164,9 @@ hand-over after a frame's events it is shown and kept until a read's
 hand-over has shown it too, or until the next frame's events (it has
 then been in the runtime for a whole frame).
 
-A key on a whole axis, the mouse's motion on a button, and the elements
-the console's pad has not (`guide`, `paddle1` and the rest) are reported
-once each on the standard error and left out. A held half wins over the
+A key on a whole axis, the mouse's motion on a button or on `walk`, and
+the elements the console's pad has not (`guide`, `paddle1` and the rest)
+are reported once each on the standard error and left out. A held half wins over the
 mouse on the same axis; both halves held is the middle.
 
 **Where lines come from:** `HALO2_PORT_WINDOW_MAP_FILE` (a file), then
@@ -1152,16 +1177,42 @@ mouse on the same axis; both halves held is the middle.
     rightshoulder:g,leftshoulder:f,lefttrigger:mouseright,righttrigger:mouseleft,
     dpup:up,dpdown:down,dpleft:left,dpright:right,start:escape,back:tab,
     leftstick:lctrl,leftstick:c,rightstick:mousemiddle,rightstick:z,
-    -lefty:w,+lefty:s,-leftx:a,+leftx:d,
+    -lefty:w,+lefty:s,-leftx:a,+leftx:d,walk:lshift,
     rightx:mousex,righty:mousey,-righty:i,+righty:k,-rightx:j,+rightx:l,
 
-(one line in the file; broken here). So: W A S D move (the left stick),
+(one line in the file; broken here). So: W A S D move (the left stick;
+with left shift held, only half way),
 the mouse looks (the right stick; I J K L too), the left button fires
 (the right trigger), the right button the left trigger, space jumps (A),
 Q is B, E and R are X, 1 and the wheel are Y, G black, F white, left
 control and C press the left stick, the middle button and Z the right
 stick, escape is start, tab back, and the arrows are the pad; enter is A
 too, and backspace B, for the menus. These are the port's choices.
+
+**The walk key** (round 344). A key is down or up, so a key on a stick's
+half can only put the stick at its end, and the game then moves the
+player at its full speed. The element `walk` gives the keys a part push:
+while a key or button bound to it is held (left shift in the default
+map; any key or mouse button in a map of your own, more than one if you
+like), every held half of the **left** stick pushes it only
+`HALO2_PORT_WINDOW_WALK` of the way, 0.5 by default. The part is the
+part of the stick's travel the game sees: the window places the stick
+past the game's own dead zone, as it places the mouse's speed (below),
+at 9000 + part x 23767 of 32767 on each axis (20883 at the half), which
+the game's dead zone turns into that part of its own range (16382 of
+32767 at the half). So 0.5 is the pace of a gamepad's stick held half
+way, and two keys held are the corner at that part on both axes. The
+setting takes a number above 0 and up to 1 (1 is the stick's end, as
+without the key); another value gets one line and the half. The key
+alone moves nothing; let go while a move key stays down, the stick is
+at its end again at the next read; tapped between two reads it counts
+for that read, as any key does; the focus lost lets go of it with the
+rest. The right stick's keys, the buttons and the mouse are not changed
+by it. A map with no `walk` pair has no walk key. Checked against the
+runtime's gamepad script with the stick at the same number, read for
+read ("A scripted keyboard and mouse"), through the library's event
+queue at five settings, and through Windows's own key messages under
+Wine ("Tests").
 
 **The mouse as a stick.** The mouse's speed is measured over at least
 8 ms at a time (after each frame's events): S x speed / 1,000 pixels a
@@ -1774,6 +1825,7 @@ its state).
 | `input` | (both drivers) the gamepad's port and insertion, every default key and button, keys reaching the read with no frame between, both halves held, a key and a button tapped between two reads held at the next one and let go at the one after, the mouse's motion past the dead zone, slower motion smaller, a still mouse centred, the wheel's press over two hand-overs, the focus lost letting go of everything (a key that went down just before it too) and the capture, the focus back |
 | `script`, `script-first`, `script-missing` | a gamepad script (the runtime's own, holding start from 0.3 s to 0.9 s) beside the window: the window takes port 1 and leaves port 0 to the script, when it opens before the game's input start (the whole game's order) and after it; the game sees both gamepads come and none go; over 1.5 s of frames every 10 ms the script's start reaches the game in port 0 and is let go again while the window's port stays at rest, and a key reaches the window's port and not the script's; the opening line names both ports. A script whose file is not there: the window takes port 0, only its gamepad comes |
 | `keys`, `keys-missing` | (round 343, both drivers; "A scripted keyboard and mouse") the window's scripted keyboard and mouse in port 1 beside the runtime's scripted gamepad in port 0, `test.py` writing both scripts from one list of 42 steps on the game's reads (each gamepad press and the default map's key for it): the window reads its script (54 steps, 8 lines it cannot read each left out with a line that says why); a frame every 10 ms and after each a read of both ports: every read gives the game the same state in both (a stick's low end -32768 from a key and -32767 from the gamepad script allowed), the keys reach all eight digital buttons, all eight analog buttons at 255, both ends of each stick axis, both triggers at once and A with the left stick up; then the steps with no twin, by runs of reads: the mouse at 500 pixels a second right (the right stick's x at 20883 at every one of the ten reads, the first and the last too) and at 250 up (14941 at every read), a wheel notch up and one down (Y for two reads each), the map's second keys (two reads each), a press timed and held in seconds; the gamepad script's port at rest meanwhile; a line for each step as it is made, for each press's release and for the last step. `keys-missing`: a key script that cannot be read is said once and the window opens as without one |
+| `walk` | (round 344; "The map", the walk key) keys through the library's event queue, read as the game reads its gamepad: the walk key alone holds nothing; with W the left stick is up at the value the setting gives (9000 + part x 23767, cut to a whole number, worked out by `test.py`), at the next read too; with W and D, and with S and A, both axes at that part; W with S centres the axis; the walk key let go with S and A down puts the stick at its end, the right shift is no walk key, and the walk key down again gives the part again; with it down the right stick's keys keep the stick's end and the buttons, the pad's directions and the triggers are as without it; tapped between two reads while W is down it counts for exactly that read; the focus lost with it down lets go of everything, and W alone after the focus is back is the stick's end. Runs: the default map and half on both drivers (20883); `HALO2_PORT_WINDOW_WALK` at 0.25 (14941), 0.1 (11376), 0.999 (32743) and 1 (32767, the end); five values it refuses (`2`, `0`, `half`, `-0.5`, `0.5x`), each with one line and the half; a map whose walk key is caps lock, with the mouse's motion on `walk` left out with one line; a map with no walk key (left shift does nothing: the end). The `keys` mode's twins hold the walk key against the gamepad script's stick at the same number |
 | `late-input` | the whole game's order: the window opens at the first frame and the game starts its input after it, so another backend's start takes the runtime's own call before a read; the window's call is kept for its port alone (`port_gamepad_port_calls`), so both reads of that port go through it. A held key reaches the game's read after the frame's events and stays until the next frame's; a key and a button tapped within one frame read as held for that frame and let go after the next; a wheel notch is held for two frames |
 | `map`, `map-file` | the last keyboard line rules over an earlier one and a gamepad line, keys and buttons it does not bind do nothing, `keyN`, `mouse5`, a turned-round axis, two pairs reported; a map file's line; with the library named by a long path (`map-file`'s run loads it through a link to the host's own 32-bit library, found in the system's library list, in a deep folder), the opening line names its file alone and keeps the version and the video driver |
 | `beside` | a gamepad of the event-device backend (a pipe, `port_evdev_attach`) beside the keyboard's port: each reads its own |
@@ -1815,7 +1867,7 @@ messages posted to them, and nothing reaches any display. `test.py
 (plain C over the runtime's host layer, the runtime's four gamepad calls
 as stand-ins that keep the state the window hands over) with the
 runtime's `host_windows.c` and the port's Windows start-up, against
-import libraries made from the export lists of Wine's DLLs, and runs eighteen
+import libraries made from the export lists of Wine's DLLs, and runs twenty
 modes: `no-display` on the ordinary desktop (the system refuses the
 window: one line, the run goes on, no gamepad plugged in; the line names
 both backends, the library's DLL first), and on the desktop without a
@@ -1901,7 +1953,13 @@ read: the window reads its 54 steps and leaves the 8 other lines out,
 makes every step, and each read's state is the one the Linux program's
 read of the same number gave, the mouse's measured speed too, up to the
 last step timed on the reads;
-then the press timed in seconds, B for some reads); `answer` also
+then the press timed in seconds, B for some reads), `walk` and
+`walk-quarter` (round 344: the walk key by left shift's scan code in the
+system's key messages, at the default half and with
+`HALO2_PORT_WINDOW_WALK=0.25`: the checks of the Linux `walk` mode with
+the same values, 20883 and 14941, a repeated key message of the held
+shift changing nothing, and the right shift, which has another scan
+code, no walk key); `answer` also
 checks the window's count of its unanswered stretches (0.7 s with
 nothing taken is one stretch of half a second or more); `no-display` also checks that an
 answer does nothing there. The checks that expect full
@@ -1919,7 +1977,19 @@ frame. The program ends itself (a watchdog of its own after
 prefix that needs no update. Not reached this way: the mouse's raw
 motion (that desktop is not the one the system's input goes to, so
 motion cannot be made there; the buttons and the wheel are posted
-messages), and the window library's DLL on Windows (none on this host).
+messages), and the window library's DLL on Windows: this host has no
+Windows build of the library and the tree holds none, so the library's
+backend has not run on Windows yet. `test.py --wine --windows-library
+FILE` (round 344) is the check for it, with your own copy of the
+library's DLL for 32-bit Windows as FILE: the `keys` mode then runs once
+more as `keys-library`, the window opened through that DLL in place of
+the system's calls (the opening line must name the library, its version
+and its video driver), the key script played through it, and each read
+compared with the Linux program's as for `keys`. Without the option a
+note says the run was not made. On this host only the option's failing
+side was run, with a system DLL that is not the library named as FILE:
+the window then opens through the system's calls and the first check
+fails and says so.
 
 Not tested here: a real display (the tests never open one), the
 capture's effect (both of the library's drivers refuse it and Wine's
@@ -2024,8 +2094,11 @@ of the next run will carry each stretch's frame rate themselves.
    table of "Playing with the keyboard and mouse": every control was
    pressed through the window headless in round 343 and arrived in the
    game's own state, so what is left for a person is the feel (the
-   mouse's speed against `HALO2_PORT_WINDOW_MOUSE`, walking only at the
-   stick's end) and a real keyboard's and mouse's own events.
+   mouse's speed against `HALO2_PORT_WINDOW_MOUSE`; the pace with left
+   Shift held, the walk key, against `--walk`: half the stick by
+   default, and whether a real keyboard still sends W, A, S or D while
+   Shift and another of them are down) and a real keyboard's and mouse's
+   own events.
 6. **A real gamepad** plugged in beside: it works in its own port, the
    keyboard in its own.
 7. **The ways out.** The window's close button: one line ("the window was
@@ -2200,7 +2273,11 @@ is not built for Windows yet), with and without the window library's DLL beside 
 (without it the system's own window calls are used); also that Alt alone
 or F10 does not freeze the picture (the system menu's keyboard entry is
 turned off) and that the mouse's motion arrives (the system's raw input,
-not reachable under Wine here); with two displays of different density
+not reachable under Wine here); what the system's own shortcuts on Shift
+do to the walk key (Shift pressed five times in a row, or held for eight
+seconds, brings up the system's accessibility prompts unless they are
+turned off in its settings; if they get in the way, a map line moves the
+walk key, `walk:capslock` for one: "The map"); with two displays of different density
 scales, full screen on each (the process is aware of one density for the
 whole desktop, so on the other display the system may scale the
 picture).
@@ -3624,6 +3701,58 @@ also made of cached memory (round 341's request): this host's software
 Vulkan driver keeps all its memory in the processor's, so the copy part
 is as before (0.25 to 0.33 ms a frame on Linux here, 0.41 to 0.55 under
 Wine); a graphics card would show the difference.
+
+**Twenty-third round (round 344): the walk key in the first level.** One
+run of the Linux image for 610 s, alone on a quiet host (UTC 11:21 to
+11:32 on 2026-12-19, load 2 to 12), through `demo.py` with `--scale 1`,
+the dummy driver, the Vulkan path and `--xbe`, no gamepad script and no
+gamepad: the window's key script alone (26 steps: round 343's ten menu
+presses, then the walk key in the level), the window in port 0, the
+link reading the game's own input state (its gamepad record after its
+dead zone) at its samples. The level's own picture came at row 5,300,
+392 s after the window opened, and the run drew 14 frames a second from
+there. What the game's own state showed while each was held:
+
+| Held | The game's left stick (x, y) | Its right stick |
+| --- | --- | --- |
+| W | 0, 32767 | at rest |
+| W with left shift | 0, 16382 | at rest |
+| W, left shift let go | 0, 32767 | at rest |
+| left shift with A | -16382, 0 | at rest |
+| left shift with A and S | -16382, -16382 | at rest |
+| left shift with D | 16382, 0 | at rest |
+| D, left shift let go | 32767, 0 | at rest |
+| left shift with W and L | 0, 16382 | 32767, 0 |
+
+So with the walk key down the game has the left stick at half its own
+range (16382 of 32767; half is 16383.5, and the two whole-number cuts,
+the window's and the game's dead zone's, take it to 16382), on either
+side and on both axes at once, and at its end again when the key comes
+up; the right stick's key is at its end with the walk key down. Every
+step was made; no stretch of half a second went unanswered (the longest
+0.309 s; 4,782 answers in 0.047 s); the run ended at its time limit
+through the exit-time functions with no fault, `demo.py` 0; the link
+emptied the run's drives (0 files left, no `z/` or `n/`); no picture
+was kept.
+
+Then **the Windows image by the keyboard alone**, which no round had
+run (round 343's two Windows runs pressed the link's gamepad): 660 s
+under Wine on a desktop of Wine's own with no display driver (UTC 11:34
+to 11:46, load 3 to 6), the window through the system's own window
+calls in port 0, no gamepad script, a key script of 30 steps named by
+its Windows path: round 333's twelve menu presses as Escape, Enter and
+space, the walk key's steps of the Linux run in the level, then Escape
+and Backspace. The window read the 30 steps and made every one. The
+first level's own picture came at row 5,000, 305 s after the window
+opened, and the run drew 14 frames a second from there (9,900 frames
+in all). Escape at 600 s gave one still picture over the next two rows
+(the pause menu) and Backspace at 625 s set the pictures going again,
+so the keys reached the game in the level there too. (The link reads
+the game's own state only in the Linux image; the walk key's values on
+Windows are the `walk` and `walk-quarter` modes' of the Windows test
+program, "Tests".) No stretch of half a second went unanswered (the
+longest 0.310 s; 4,588 answers in 3.3 s); the run ended at its time
+limit with no fault, `demo.py` 0, the drives empty, no picture kept.
 
 ## Requests
 

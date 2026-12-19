@@ -21,7 +21,11 @@
    motion is the right stick, its speed scaled by HALO2_PORT_WINDOW_MOUSE
    and started past the game's own dead zone (9000 on each axis:
    unknown_1248b0.cpp's input_thumbstick_dead_zone), so the slowest motion
-   already turns. The state goes to the runtime just before each of the
+   already turns. One more element is the window's own, since a key has
+   no part push: walk, a key that while held makes the left stick's keys
+   push it part of the way (HALO2_PORT_WINDOW_WALK, half the travel the
+   game sees by default; left shift in the default map), so a player can
+   walk as well as run. The state goes to the runtime just before each of the
    game's reads of the window's port (port_gamepad_port_calls, a call for
    that port alone, so a gamepad backend's own call stays in place) and
    after each frame's events. A key or button pressed and let go again
@@ -143,14 +147,17 @@ enum
 	PORT_WINDOW_BACK, PORT_WINDOW_LEFT_THUMB, PORT_WINDOW_RIGHT_THUMB, /* digital bits 0x01-0x80 */
 	PORT_WINDOW_HALVES, /* +leftx, -leftx, +lefty, -lefty, +rightx, -rightx, +righty, -righty */
 	PORT_WINDOW_AXES = PORT_WINDOW_HALVES + 8, /* leftx, lefty, rightx, righty */
-	PORT_WINDOW_ELEMENTS = PORT_WINDOW_AXES + 4
+	/* the window's own element, which a gamepad line has not: a key that,
+	   while held, makes the left stick's keys push it part of the way */
+	PORT_WINDOW_WALK = PORT_WINDOW_AXES + 4,
+	PORT_WINDOW_ELEMENTS
 };
 
 static const char *const port_window_elements[PORT_WINDOW_ELEMENTS] = {
 	"a", "b", "x", "y", "rightshoulder", "leftshoulder", "lefttrigger", "righttrigger",
 	"dpup", "dpdown", "dpleft", "dpright", "start", "back", "leftstick", "rightstick",
 	"+leftx", "-leftx", "+lefty", "-lefty", "+rightx", "-rightx", "+righty", "-righty",
-	"leftx", "lefty", "rightx", "righty"};
+	"leftx", "lefty", "rightx", "righty", "walk"};
 
 enum { PORT_WINDOW_KEY, PORT_WINDOW_BUTTON, PORT_WINDOW_WHEEL, PORT_WINDOW_MOTION };
 
@@ -189,7 +196,7 @@ static const char port_window_default_map[] =
 	"rightshoulder:g,leftshoulder:f,lefttrigger:mouseright,righttrigger:mouseleft,"
 	"dpup:up,dpdown:down,dpleft:left,dpright:right,start:escape,back:tab,"
 	"leftstick:lctrl,leftstick:c,rightstick:mousemiddle,rightstick:z,"
-	"-lefty:w,+lefty:s,-leftx:a,+leftx:d,"
+	"-lefty:w,+lefty:s,-leftx:a,+leftx:d,walk:lshift,"
 	"rightx:mousex,righty:mousey,-righty:i,+righty:k,-rightx:j,+rightx:l,";
 
 static int port_window_lower(int c)
@@ -366,7 +373,7 @@ static int port_window_parse_line(const char *line, struct port_window_binding *
 						break;
 				if (element == PORT_WINDOW_ELEMENTS ||
 					!port_window_source(colon + 1, length - element_length - 1, &binding) ||
-					(element >= PORT_WINDOW_AXES) != (binding.kind == PORT_WINDOW_MOTION))
+					(element >= PORT_WINDOW_AXES && element < PORT_WINDOW_WALK) != (binding.kind == PORT_WINDOW_MOTION))
 				{
 					/* an element the console's pad has not (guide, paddles,
 					   touchpad), a source not known, or a key on a whole axis
@@ -486,6 +493,10 @@ static struct
 	/* the mouse: motion since the last sample, the sample's time, and the
 	   speed then, as a fraction of the stick's travel (y down) */
 	double motion_x, motion_y, sampled, mouse_x, mouse_y, sensitivity;
+	/* HALO2_PORT_WINDOW_WALK: how far the left stick's keys push it while
+	   the map's walk key is held, as the part of the stick's travel the
+	   game sees past its own dead zone (above 0, up to 1) */
+	double walk;
 	struct port_window_binding bindings[PORT_WINDOW_BINDINGS];
 	int binding_count;
 	char map_name[64];
@@ -554,11 +565,20 @@ static double port_window_now(void)
 /* port_window_answer takes the events at most this often (seconds) */
 #define PORT_WINDOW_ANSWER_EVERY 0.050
 
-static short port_window_stick(int plus, int minus, double mouse)
+/* a stick's axis from its two halves' keys and the mouse's speed there.
+   part: how far a held half pushes the stick, as the part of its travel
+   the game sees past its own dead zone: 1 is the end, as a key gives it;
+   less (the walk key held) is placed past the dead zone as the mouse's
+   speed is, so the game's own dead zone gives the game that part */
+static short port_window_stick(int plus, int minus, double mouse, double part)
 {
 	double magnitude;
 	if (plus != minus)
-		return plus ? 32767 : -32768;
+	{
+		if (part >= 1.0)
+			return plus ? 32767 : -32768;
+		mouse = plus ? part : -part;
+	}
 	if (mouse > 1.0)
 		mouse = 1.0;
 	if (mouse < -1.0)
@@ -609,7 +629,7 @@ static void port_window_give_state(int from_read)
 	double axis[4] = {0, 0, 0, 0};
 	unsigned short buttons = 0;
 	unsigned char analog[8];
-	int i, wheel = 0;
+	int i, wheel = 0, walk = 0;
 	if (port_window.port < 0)
 		return;
 	if (!from_read && port_window.tapped)
@@ -645,18 +665,23 @@ static void port_window_give_state(int from_read)
 		}
 		if (on && b->element < PORT_WINDOW_AXES)
 			down[b->element] = 1;
+		else if (on && b->element == PORT_WINDOW_WALK)
+			walk = 1;
 	}
 	for (i = 0; i < 8; i++)
 		analog[i] = down[i] ? 255 : 0;
 	for (i = 0; i < 8; i++)
 		if (down[PORT_WINDOW_DPAD_UP + i])
 			buttons |= (unsigned short)(1u << i);
-	/* the lines' y is down positive, as on the device; the game's is up */
+	/* the lines' y is down positive, as on the device; the game's is up.
+	   The walk key is the left stick's alone: the right stick's keys keep
+	   its end (the mouse gives it its part pushes) */
 	{
-		short lx = port_window_stick(down[PORT_WINDOW_HALVES + 0], down[PORT_WINDOW_HALVES + 1], axis[0]);
-		short ly = port_window_stick(down[PORT_WINDOW_HALVES + 3], down[PORT_WINDOW_HALVES + 2], -axis[1]);
-		short rx = port_window_stick(down[PORT_WINDOW_HALVES + 4], down[PORT_WINDOW_HALVES + 5], axis[2]);
-		short ry = port_window_stick(down[PORT_WINDOW_HALVES + 7], down[PORT_WINDOW_HALVES + 6], -axis[3]);
+		double left = walk ? port_window.walk : 1.0;
+		short lx = port_window_stick(down[PORT_WINDOW_HALVES + 0], down[PORT_WINDOW_HALVES + 1], axis[0], left);
+		short ly = port_window_stick(down[PORT_WINDOW_HALVES + 3], down[PORT_WINDOW_HALVES + 2], -axis[1], left);
+		short rx = port_window_stick(down[PORT_WINDOW_HALVES + 4], down[PORT_WINDOW_HALVES + 5], axis[2], 1.0);
+		short ry = port_window_stick(down[PORT_WINDOW_HALVES + 7], down[PORT_WINDOW_HALVES + 6], -axis[3], 1.0);
 		port_gamepad_set_state(port_window.port, buttons, analog, lx, ly, rx, ry);
 	}
 	if (port_window.tapped && from_read)
@@ -2027,6 +2052,19 @@ static void port_window_ask(void)
 			port_window_note("HALO2_PORT_WINDOW_MOUSE is not a number from 0 to 100; the mouse's sensitivity is 1");
 		else
 			port_window.sensitivity = sensitivity;
+	}
+	/* the walk key: how far the left stick's keys then push it */
+	port_window.walk = 0.5;
+	value = port_window_setting("HALO2_PORT_WINDOW_WALK");
+	if (value)
+	{
+		double part = 0;
+		size_t used = port_window_decimal(value, &part);
+		if (!used || value[used] || !(part > 0.0 && part <= 1.0))
+			port_window_note("HALO2_PORT_WINDOW_WALK is not a number above 0 and up to 1; the walk key pushes the "
+				"left stick half way");
+		else
+			port_window.walk = part;
 	}
 	value = port_window_setting("HALO2_PORT_WINDOW_CAPTURE");
 	port_window.capture_on = !(value && strcmp(value, "0") == 0);

@@ -80,7 +80,8 @@ left out too where the game source fills it itself).
 
 A keyboard and mouse map of your own (HALO2_PORT_WINDOW_MAP or
 HALO2_PORT_WINDOW_MAP_FILE, --map-file), the mouse's sensitivity
-(HALO2_PORT_WINDOW_MOUSE, --mouse) and the picture's settings
+(HALO2_PORT_WINDOW_MOUSE, --mouse), how far the walk key lets the left
+stick's keys push it (HALO2_PORT_WINDOW_WALK, --walk) and the picture's settings
 (HALO2_PORT_WINDOW_FIT, HALO2_PORT_WINDOW_ASPECT,
 HALO2_PORT_WINDOW_FULLSCREEN_KEY, HALO2_PORT_WINDOW_RENDERER without
 --renderer, HALO2_PORT_WINDOW_FILTER without --filter,
@@ -160,6 +161,7 @@ TAG = "window-demo"
 # test.py checks that these pairs are the default map's, all of them
 CONTROLS = [
     ("W, A, S, D", ["-lefty:w", "-leftx:a", "+lefty:s", "+leftx:d"], "left stick (move)"),
+    ("left shift, held", ["walk:lshift"], "walk: W, A, S, D push the left stick half way (--walk for another part)"),
     ("mouse", ["rightx:mousex", "righty:mousey"], "right stick (look)"),
     ("I, J, K, L", ["-righty:i", "-rightx:j", "+righty:k", "+rightx:l"], "right stick, by keys"),
     ("left mouse button", ["righttrigger:mouseleft"], "right trigger"),
@@ -895,6 +897,9 @@ def main():
     ap.add_argument("--graphics", choices=("vulkan", "software"), default="vulkan",
                     help="the graphics device's drawing path (default vulkan, the faster one)")
     ap.add_argument("--mouse", type=float, default=None, metavar="S", help="the mouse's sensitivity (default 1)")
+    ap.add_argument("--walk", type=float, default=None, metavar="PART", help="how far W, A, S, D push the left stick "
+                    "while the walk key (left shift) is held: the part of the stick's travel the game sees, above 0 "
+                    "and up to 1 (default 0.5)")
     ap.add_argument("--fullscreen", action="store_true", help="start in full screen (F11 or Alt+Enter switches)")
     ap.add_argument("--renderer", choices=RENDERERS, help="how the window draws: auto (the default: the window "
                     "library's accelerated 2-D renderer where it makes one, else the window's surface), accelerated, "
@@ -952,6 +957,9 @@ def main():
     if args.scale != "auto" and not (args.scale.isdigit() and 1 <= int(args.scale) <= 16):
         print("demo.py: --scale is auto or a whole number from 1 to 16", file=sys.stderr)
         return 2
+    if args.walk is not None and not 0.0 < args.walk <= 1.0:
+        print("demo.py: --walk is a number above 0 and up to 1", file=sys.stderr)
+        return 2
     if args.sound_queue is not None and args.sound is None:
         print("demo.py: --sound-queue goes with --sound (the sound is off without it)", file=sys.stderr)
         return 2
@@ -1003,6 +1011,8 @@ def main():
         env.pop("HALO2_PORT_GRAPHICS", None)
     if args.mouse is not None:
         settings["HALO2_PORT_WINDOW_MOUSE"] = "%g" % args.mouse
+    if args.walk is not None:
+        settings["HALO2_PORT_WINDOW_WALK"] = "%g" % args.walk
     if args.fullscreen:
         settings["HALO2_PORT_WINDOW_FULLSCREEN"] = "1"
     if args.renderer:
