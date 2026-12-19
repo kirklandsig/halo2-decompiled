@@ -679,6 +679,21 @@ WINDOWS_THREADS_HEAD = re.compile(r"^port windows: the threads at the time limit
                                   r"out\), each held still in turn; up to (\d+) stack words each, from the stack "
                                   r"pointer up$")
 WINDOWS_THREADS_END = re.compile(r"^port windows: the threads' places end \(lines written: (\d+)\)$")
+# the same list at a crash (round 293, lane 7's round 334 request): the
+# line before it, and the crash line's address, which the first thread's
+# line (the thread that crashed, as the exception left it) must give too
+WINDOWS_CRASH_THREADS_HEAD = re.compile(r"^port windows: the threads at the crash: (\d+) \(the thread that crashed "
+                                        r"first, as the exception left it; the report's own thread left out\), each "
+                                        r"other held still in turn; up to (\d+) stack words each, from the stack "
+                                        r"pointer up$")
+WINDOWS_CRASH_AT = re.compile(r"^port windows: crash: exception 0x[0-9a-f]{8} at (0x[0-9a-f]{8}) ")
+WINDOWS_THREAD_AT = re.compile(r"^port windows: thread 0x[0-9a-f]{8}( \(the main thread\))? at (0x[0-9a-f]{8}) ")
+# the same list at a request (round 293, HALO2_PORT_WINDOWS_PLACES_FILE)
+WINDOWS_REQUEST_THREADS_HEAD = re.compile(r"^port windows: the threads at request (\d+): (\d+) \(the requests' own "
+                                          r"thread left out\), each held still in turn; up to (\d+) stack words "
+                                          r"each, from the stack pointer up$")
+# the line that says the list was not done in its time
+WINDOWS_PLACES_LATE = "port windows: the threads' places were not done in 10 s; the process ends at once"
 # the word the start-up test's waiting thread keeps on its stack (timed-threads)
 WINDOWS_THREAD_MARK = "0x7e57c0de"
 WINDOWS_START_RUNS = [
@@ -691,17 +706,46 @@ WINDOWS_START_RUNS = [
     ("places", {}, 0,
      ["ok on_exit refuses a fifth function", "exit-time place 3 status 0", "exit-time place 2 status 0",
       "exit-time place 1 status 0", "exit-time place 0 status 0"], [], None),
+    # a crash: the line, then every thread's place (the lines' count and
+    # form, the thread that crashed first: WINDOWS_CRASH_PLACES below)
     ("crash", {}, 3, [], [], ["port windows: crash: exception 0xc0000005 at ",
-                              re.compile(r"^port windows: crash: .*; stack: 0x[0-9a-f]{8}(?: 0x[0-9a-f]{8})*$")]),
-    ("crash-thread", {}, 3, [], [], "port windows: crash: exception 0xc0000005 at "),
+                              re.compile(r"^port windows: crash: .*; stack: 0x[0-9a-f]{8}(?: 0x[0-9a-f]{8})*$"),
+                              "port windows: the threads at the crash: 1 (", "up to 256 stack words each"]),
+    ("crash-thread", {}, 3, [], [], ["port windows: crash: exception 0xc0000005 at ",
+                                     "port windows: the threads at the crash: 2 ("]),
+    # the main thread's crash with a thread of the test's waiting: its
+    # line holds its word
+    ("crash-threads", {}, 3, ["ok the marked thread waits"], [],
+     ["port windows: crash: exception 0xc0000005 at ", "port windows: the threads at the crash: 2 (",
+      re.compile(r"^port windows: thread 0x[0-9a-f]{8} at .*; stack words: .*" + WINDOWS_THREAD_MARK),
+      "port windows: the threads' places end (lines written: 2)"]),
+    ("crash-words", {"HALO2_PORT_WINDOWS_STACK_WORDS": "3"}, 3, ["ok the marked thread waits"], [],
+     ["port windows: crash: exception 0xc0000005 at ", "up to 3 stack words each",
+      re.compile(r"^port windows: thread 0x[0-9a-f]{8} \(the main thread\) at .*; stack words: 0x[0-9a-f]{8} "
+                 r"0x[0-9a-f]{8} 0x[0-9a-f]{8}$")]),
+    # the list cannot be made (the thread that crashed holds the heap's
+    # lock): the crash line, the line that says so after the list's time,
+    # no list
+    ("crash-locked", {}, 3, ["ok the main thread holds the heap's lock"], [],
+     ["port windows: crash: exception 0xc0000005 at ", WINDOWS_PLACES_LATE]),
+    # the time limit comes while a crash's report is being written: it
+    # says nothing, and the crash ends the program
+    ("crash-timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 3, ["ok the main thread holds the heap's lock"], [],
+     ["port windows: crash: exception 0xc0000005 at ", WINDOWS_PLACES_LATE]),
+    # a crash in an exit-time function after the time limit's list: the
+    # crash line alone, the one list the time limit's
+    ("timed-crash", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 3, ["exit-time function crashes"],
+     ["the time limit did not come"],
+     ["port windows: still running after 1 s; the program ends itself through exit",
+      "port windows: the threads at the time limit: ", "port windows: crash: exception 0xc0000005 at "]),
     # the callers past the first 4096 words: the three functions above the
     # one that crashed, main and the start-up
     ("crash-deep", {}, 3, [], [], [re.compile(r"^port windows: crash: exception 0xc0000005 at .*; stack: "
                                               r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){4,}$")]),
     # a stack overflow of the main thread: the line with its callers, once
     # (by the filter's own thread, in the room the start-up kept; checked
-    # below)
-    ("overflow", {}, 3, [], [], [OVERFLOW_LINE_RE]),
+    # below), and the threads' places after it
+    ("overflow", {}, 3, [], [], [OVERFLOW_LINE_RE, "port windows: the threads at the crash: 1 ("]),
     ("abort", {}, 3, [], [], None),
     ("timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
      ["exit-time thread: another", "exit-time atexit registered after on_exit", "exit-time on_exit status 5 data ok",
@@ -734,6 +778,13 @@ WINDOWS_START_RUNS = [
      ["exit-time function done", "exit-time on_exit status 5 data ok", "the time limit did not come"],
      ["port windows: still running after 1 s; the program ends itself through exit",
       "port windows: the exit-time functions did not finish in 5 s; the process ends at once"]),
+    # the threads' places on request: two requests, two whole lists (the
+    # lists themselves checked below, request_places_problems)
+    ("request", {"HALO2_PORT_WINDOWS_PLACES_FILE": "REQUEST"}, 0,
+     ["ok the marked thread waits", "ok the request file is named",
+      "ok request 1: the file was made and the start-up removed it",
+      "ok request 2: the file was made and the start-up removed it"], [],
+     ["port windows: the threads at request 1: ", "port windows: the threads at request 2: "]),
     ("timed-return", {"HALO2_PORT_WINDOWS_SECONDS": "30"}, 3, [], [], None),
     ("two-exits", {}, 11,
      ["exit-time slow function begins", "exit-time slow function done", "exit-time on_exit status 11 data ok"],
@@ -764,6 +815,17 @@ WINDOWS_START_RUNS = [
       "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
      ["no event came", "the system's routine returned"], "port windows: the console closed; the program ends through exit"),
 ]
+# the crash runs whose report lists the threads: whether the thread that
+# crashed, the first of the list, is the main thread
+WINDOWS_CRASH_PLACES = {"crash": True, "crash-thread": False, "crash-threads": True, "crash-words": True,
+                        "crash-deep": True, "overflow": True}
+# the crash runs with no list of the crash's own, and what the standard
+# error must not have in each
+WINDOWS_CRASH_NO_PLACES = {
+    "crash-locked": ["port windows: the threads at ", "port windows: thread "],
+    "crash-timed": ["port windows: the threads at ", "port windows: thread ", "port windows: still running"],
+    "timed-crash": ["port windows: the threads at the crash"],
+}
 # the runs test.py types Ctrl+C in: the line of the program's output it
 # waits for, and how many times it types (0.3 s after the line, then 1 s
 # apart). Such a run has a terminal of its own for its standard input,
@@ -814,6 +876,8 @@ WINDOWS_START_TRACE = {
         ("__getmainargs", r"[0-9a-f]{8},[0-9a-f]{8},[0-9a-f]{8},00000000,[0-9a-f]{8}", "00000000"),
         ("SetConsoleCtrlHandler", r"[0-9a-f]{8},00000001", "00000001"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_SECONDS"', "00000000"),
+        ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_STACK_WORDS"', "00000000"),
+        ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_PLACES_FILE"', "00000000"),
     ],
     "ucrtbase": [
         ("SetUnhandledExceptionFilter", r"[0-9a-f]{8}", None),
@@ -831,6 +895,8 @@ WINDOWS_START_TRACE = {
         ("__p__environ", r"", None),
         ("SetConsoleCtrlHandler", r"[0-9a-f]{8},00000001", "00000001"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_SECONDS"', "00000000"),
+        ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_STACK_WORDS"', "00000000"),
+        ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_PLACES_FILE"', "00000000"),
     ],
 }
 # The status as a Windows parent reads it ("shell", one more run of each
@@ -905,15 +971,38 @@ def start_trace_problems(calls, library):
     return problems
 
 
-def thread_places_problems(lines):
+def thread_places_problems(lines, crash_main=None):
     """What is wrong with the threads' places a timed start-up test run
     wrote on its standard error (start.c, port_threads_places): the count
     before them, the lines and the count after them must agree, every
     line must have its form (WINDOWS_THREAD_LINE), the main thread must be
     listed once, and no line may give more words than the count before
-    them says."""
+    them says. For a crash's list (crash_main: whether the main thread
+    crashed) the line before them is the crash's, the crash line comes
+    before it, once, and the first thread's line is the thread that
+    crashed: at the crash line's address, the main thread or not as
+    given, with stack words."""
     problems = []
-    heads = [m for m in (WINDOWS_THREADS_HEAD.match(l) for l in lines) if m]
+    if crash_main is not None:
+        crashes = [i for i, l in enumerate(lines) if l.startswith("port windows: crash: ")]
+        heads_at = [i for i, l in enumerate(lines) if WINDOWS_CRASH_THREADS_HEAD.match(l)]
+        if len(crashes) != 1 or len(heads_at) != 1 or crashes[0] > heads_at[0]:
+            return ["the threads' places at a crash: %d crash lines and %d lines before the places, not one each in "
+                    "that order" % (len(crashes), len(heads_at))]
+        if any(WINDOWS_THREADS_HEAD.match(l) for l in lines):
+            problems.append("the threads' places: the time limit's list as well as the crash's")
+        first = lines[heads_at[0] + 1] if heads_at[0] + 1 < len(lines) else ""
+        at, crash_at = WINDOWS_THREAD_AT.match(first), WINDOWS_CRASH_AT.match(lines[crashes[0]])
+        if not at or not crash_at or at.group(2) != crash_at.group(1):
+            problems.append("the threads' places: the first line is not the thread that crashed, at the crash "
+                            "line's address (%s)" % first[:120])
+        elif bool(at.group(1)) != crash_main:
+            problems.append("the threads' places: the thread that crashed is %sthe main thread"
+                            % ("" if at.group(1) else "not "))
+        elif "; stack words: 0x" not in first:
+            problems.append("the threads' places: the thread that crashed has no stack words")
+    heads = [m for m in ((WINDOWS_THREADS_HEAD if crash_main is None else WINDOWS_CRASH_THREADS_HEAD).match(l)
+                         for l in lines) if m]
     ends = [m for m in (WINDOWS_THREADS_END.match(l) for l in lines) if m]
     places = [l for l in lines if l.startswith("port windows: thread ")]
     if len(heads) != 1 or len(ends) != 1:
@@ -932,6 +1021,40 @@ def thread_places_problems(lines):
             and len(re.findall(r"0x[0-9a-f]{8}", WINDOWS_THREAD_LINE.match(l).group(2))) > words]
     if many:
         problems.append("the threads' places: %d lines give more than %d words" % (len(many), words))
+    return problems
+
+
+def request_places_problems(lines, requests):
+    """What is wrong with the threads' places a start-up test run wrote
+    at its requests (start.c, port_requests): a list for each request, in
+    order, each with its line before and after, their counts the lines',
+    every line in its form, the main thread once in each, and the test's
+    marked thread's word in each."""
+    problems, lists, now = [], [], None
+    for line in lines:
+        head = WINDOWS_REQUEST_THREADS_HEAD.match(line)
+        if head:
+            now = {"request": int(head.group(1)), "said": int(head.group(2)), "places": [], "ended": None}
+            lists.append(now)
+        elif now is not None and line.startswith("port windows: thread "):
+            now["places"].append(line)
+        elif now is not None and WINDOWS_THREADS_END.match(line):
+            now["ended"] = int(WINDOWS_THREADS_END.match(line).group(1))
+            now = None
+    if [l["request"] for l in lists] != list(range(1, requests + 1)):
+        return ["the threads' places on request: lists for requests %s, not 1 to %d"
+                % ([l["request"] for l in lists], requests)]
+    for l in lists:
+        if not l["said"] or l["said"] != len(l["places"]) or l["ended"] != l["said"]:
+            problems.append("request %d: %d said before the places, %d lines, %s said after them"
+                            % (l["request"], l["said"], len(l["places"]), l["ended"]))
+        bad = [p for p in l["places"] if not WINDOWS_THREAD_LINE.match(p)]
+        if bad:
+            problems.append("request %d: %d lines not in their form, the first: %s" % (l["request"], len(bad), bad[0][:200]))
+        if sum(1 for p in l["places"] if " (the main thread) " in p) != 1:
+            problems.append("request %d: the main thread not listed once" % l["request"])
+        if not any(WINDOWS_THREAD_MARK in p for p in l["places"]):
+            problems.append("request %d: no line holds the marked thread's word" % l["request"])
     return problems
 
 
@@ -1516,7 +1639,14 @@ def run_windows(args):
                 run_env.pop("HALO2_PORT_TEST_MODE", None)
                 run_env.pop("HALO2_PORT_WINDOWS_SECONDS", None)
                 run_env.pop("HALO2_PORT_WINDOWS_STACK_WORDS", None)
+                run_env.pop("HALO2_PORT_WINDOWS_PLACES_FILE", None)
                 run_env.update(extra)
+                if run_env.get("HALO2_PORT_WINDOWS_PLACES_FILE") == "REQUEST":
+                    # the request file, beside the program (a Windows path)
+                    request_file = out / ("%s.request" % exe.stem)
+                    if request_file.exists():
+                        request_file.unlink()
+                    run_env["HALO2_PORT_WINDOWS_PLACES_FILE"] = "Z:" + str(request_file)
                 if mode:
                     run_env["HALO2_PORT_TEST_MODE"] = mode
                 out_path = out / ("%s.%s.out" % (exe.stem, mode or "checks"))
@@ -1559,8 +1689,18 @@ def run_windows(args):
                 if mode == "overflow" and errors.count("port windows: crash: ") != 1:
                     problems.append("%d crash lines on the standard error, not one (the filter's fallback spoke)"
                                     % errors.count("port windows: crash: "))
-                if mode in ("timed-threads", "timed-words"):
+                if mode in ("timed-threads", "timed-words", "timed-crash"):
                     problems += thread_places_problems(errors.splitlines())
+                if mode in WINDOWS_CRASH_PLACES:
+                    problems += thread_places_problems(errors.splitlines(), WINDOWS_CRASH_PLACES[mode])
+                if mode == "request":
+                    problems += request_places_problems(errors.splitlines(), 2)
+                for text in WINDOWS_CRASH_NO_PLACES.get(mode, []):
+                    if text in errors:
+                        problems.append("'%s' on the standard error" % text)
+                if mode in WINDOWS_CRASH_NO_PLACES and errors.count("port windows: crash: ") != 1:
+                    problems.append("%d crash lines on the standard error, not one"
+                                    % errors.count("port windows: crash: "))
                 start_runs += 1
                 if problems:
                     report.append("  FAIL the start-up, %s, %s: %s" % (exe.stem, mode or "checks", "; ".join(problems)))
@@ -1572,7 +1712,8 @@ def run_windows(args):
             # program's own first one are WINDOWS_START_TRACE's
             run_env = dict(env, HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library,
                            WINEDEBUG="-all,+relay")
-            for name in ("HALO2_PORT_TEST_MODE", "HALO2_PORT_WINDOWS_SECONDS"):
+            for name in ("HALO2_PORT_TEST_MODE", "HALO2_PORT_WINDOWS_SECONDS", "HALO2_PORT_WINDOWS_STACK_WORDS",
+                         "HALO2_PORT_WINDOWS_PLACES_FILE"):
                 run_env.pop(name, None)
             out_path = out / ("%s.trace.out" % exe.stem)
             output, code = run_under_wine([wine, str(exe)] + WINDOWS_START_ARGUMENTS, [], out_path,

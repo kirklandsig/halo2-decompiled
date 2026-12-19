@@ -5,8 +5,9 @@
 # the second level's tutorial (the second level begins as the opening ends,
 # its game time started again) through its look, walk, place and device
 # tests, onto the lift and off it through trigger volume 3, which starts
-# the car ride that ends the level (rounds 393 to 399; run.py --xbe
-# names the player's executable). See port/play/README.md, rounds 395 to 399.
+# the car ride that ends the level, and walks the next level's first two
+# trigger volumes (rounds 393 to 400; run.py --xbe names the player's
+# executable). See port/play/README.md, rounds 395 to 400.
 # Look tests: four, up, down, up, down (main starts the look threshold at
 # 15 degrees, so none passes by itself), each answered by a full push begun
 # at a time in seconds, from 670 s: the first test begins about 640 s into
@@ -37,7 +38,8 @@
 # off it into trigger volume 3, where the script waits for the player and the
 # second character together; it then runs the car (device 0) to its end and
 # the level ends (game_finish, through script 76). Round 399's i9 went all
-# the way: the next level began 1,059 s after this one.
+# the way: the next level began 1,059 s after this one (its steps are at
+# the end of this file).
 # Times are seconds after the game's input start-up unless they end in r
 # (the game's reads) or t (the game's ticks).
 30    press start-button 8    # title screen: start
@@ -69,7 +71,8 @@
 +9t     stick left 0 -1            # back, past the console's far side
 +33t    stick left 0 0             # stop
 +5t     stick left 1 0             # strafe right: the control and the guide ahead
-+21t     stick left 0 0             # stop
++18t     stick left 0 0             # stop (round 400: 3 ticks short of s8's 21, so the route's ends, which
+                                   # varied 0.67 along the console's face in round 399, centre on the box)
 +1t     stick left 0 1             # forward into volume 5, up to the console
 +12t     stick left 0 0             # stop (the console stops the player)
 +241t   stick right 0 0            # wait for the device test (the guide's walk and lines)
@@ -326,3 +329,27 @@
 +6t     stick left 0 0             # stop (round 398's q8 and r8 stood 0.5 further left, where the way back is blocked)
 +3t     stick left 0 -1            # back off the lift onto the level above, through volume 3
 +55t    stick left 0 0             # stop inside volume 3 (s8 stopped 0.95 into its 1.74; the script wants the player in it with the second character)
+
+# The next level (round 400). The car ride ends the level by itself; the
+# next level's opening scene plays (about 216 s of the run whatever the
+# pace) and the level begins again (its game time from 0), with the player
+# at its start. Its steps are timed in the game's ticks from the stop
+# above: the runtime's level count does not always see these starts, but
+# it counts every tick on through them. The play began 6,475 to 8,126
+# ticks after that stop (round 399's i9; round 400's a0 and b0, where the
+# opening ran 4,725 and about 6,400 ticks: the scene lasts the same in
+# seconds, so its ticks follow the pace, at most 30 a second, about
+# 8,230 in all); a step during the scene is lost, a late one only waits,
+# so the first comes 9,000 ticks after the stop. Directions are in the
+# player's start frame (its facing settles one sample after the start: a
+# frame from the first sample is 57.5 degrees off, round 400). Script 337
+# waits for any player in trigger volume 27 (9.05 by 4.21, its centre 9.42
+# away at 27 degrees left of forward), sets two devices, and waits for
+# volume 28 (8.47 by 5.62, its centre 14.34 away at 29 degrees left, its
+# floor about 1.5 lower); then script 334's device wait wants the player to
+# stand there (lane 6's round 339: the device moves only while the
+# player's part of the level is active).
++9000t  stick left -0.45 0.89      # the next level: toward volume 27, 27 degrees left of the start's forward
++110t   stick left 0 0             # stop inside volume 27, about 7 from the start
++120t   stick left -0.52 0.85      # toward volume 28's middle, 31 degrees left (past the devices volume 27 sets)
++115t   stick left 0 0             # stop inside volumes 28 and 27, about 7 on (near 28's middle); stand for the device wait

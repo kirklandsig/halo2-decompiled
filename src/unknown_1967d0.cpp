@@ -1671,6 +1671,27 @@ static inline bool results_machine_is_connected(byte const *address)
 // and by reference, the team loop in an inline function (394), the whole body through a local pointer to the results (138-146),
 // unsigned types and the header table's type. On this body: the team index as long, char or short 265/263/266 (long kept: retail
 // sign-extends once and compares ECX), unknown08 and unknown04 stored in the other order 265, unknown04 through g_511a74[team] 281.
+// M3 lane 5 r342 (fast screen with 0x196470, 0x196780, 0x1967d0 and 0x195ed0, all MATCH each run; control 265, 1100 B). The
+// host copy: a reference to the returned value, the compare in a helper taking it by const reference or by value, a nested
+// local-machine wrapper, an out-parameter getter, a pointer compare helper, the copy assigned after its declaration, 265 each.
+// The two variant flags on this body: long locals 286 (1116 B, test / setne), `? true : false` 286, `!= false` 286,
+// `(long)f != 0` 286, bool locals 231 (1087 B, an 8-bit xor), the destination written as a byte 265; a long local for each
+// and the destination written as a byte, 173 at 1100 B, with retail's xor / mov 1 / mov [..],cl. File-local copies of the two
+// tests (diagnostic): if / return 231, a ternary 265, a result variable 248 (1084 B), a switch 240, a long return 286, a byte
+// return with a bool destination 273 (1103 B) and with a byte destination 265; a long return with a long local and a byte
+// destination 173. On that 173, the team entry: a char local for the team index beside the long one and unknown04 stored
+// through g_511a74[<the char>] gives 4 (1100 B, first +0xc4, retail's 0x14 frame and its second team * 3); the entry pointer
+// with g_511a74[team].unknown04 163 (1084 B); every field by index 163; a char team alone 182 (a byte compare with 0xff);
+// char with unknown04 by index 160; the configuration field read again for unknown04 203 (1116 B). On the 4: unknown04
+// cleared first 5, copied first 94, both 95; the two clears chained 4 and 5; the variant's names through a pointer local, or
+// a source cursor stepped in the loop, 2 (first +0x218: the one difference named above, the two lea swapped). On the 2: a
+// pointer to unknown04 formed after the memset 166; an entry pointer by the char index for unknown04 174 (declared first or
+// second); both id stores by index 184; the two stores of a pair in a helper taking the two field pointers 83 (1102 B), the
+// first pair alone 2 (the same code); unknown04 stored by a helper taking the index, long with the long team 161 (1084 B),
+// long with the char 2 (the same code), char or short 171 (1105 B). In the scheduler's ordering the two lea tie at 10
+// (height 9 with one successor against height 8 with two) and the earlier-generated one goes first; the +8 store ranks one
+// above the +4 store, which waits for it. Every form here is a one-use local, a second local for one value or a pointer
+// local to a field, so none is kept without a match. Body unchanged.
 // @retail 0x195a40
 void function_195a40(void)
 {

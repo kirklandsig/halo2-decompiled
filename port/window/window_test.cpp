@@ -1745,6 +1745,239 @@ static void mode_script(bool input_first)
 	present_test_frame();
 }
 
+/* The scripted keyboard and mouse (HALO2_PORT_WINDOW_KEY_SCRIPT) beside
+   the runtime's scripted gamepad (round 343, README.md "A scripted keyboard
+   and mouse"). test.py writes two scripts of the same steps on the game's
+   reads: the gamepad's presses for port 0, and for the window's port 1 the
+   keys and mouse buttons the default map gives each of them. The first
+   `mirrored` steps of the key script have a twin in the gamepad script:
+   every read of the two ports must then give the game the same state (a
+   stick's low end is -32768 from a key and -32767 from the gamepad script,
+   the one difference, a step the game's own dead zone treats alike). The
+   key script's steps after those have no twin (the mouse's motion, the
+   wheel, the map's second keys, a hold in seconds): their reads are
+   checked by what they must show, in the script's order. */
+struct keys_run { unsigned int signature; int length; int rx_middle, ry_middle, rx_low, rx_high, ry_low, ry_high; };
+
+static unsigned int keys_signature(const XINPUT_STATE &state)
+{
+	/* the digital bits, the analog buttons at 255 by bit, and each stick
+	   axis as rest, low or high */
+	unsigned int signature = state.Gamepad.wButtons & 0xffu;
+	for (int i = 0; i < 8; i++)
+		if (state.Gamepad.bAnalogButtons[i] == 255)
+			signature |= 0x100u << i;
+		else if (state.Gamepad.bAnalogButtons[i] != 0)
+			signature |= 0x80000000u;
+	const int sticks[4] = { state.Gamepad.sThumbLX, state.Gamepad.sThumbLY, state.Gamepad.sThumbRX,
+		state.Gamepad.sThumbRY };
+	for (int i = 0; i < 4; i++)
+		signature |= (sticks[i] > 0 ? 1u : sticks[i] < 0 ? 2u : 0u) << (16 + 2 * i);
+	return signature;
+}
+
+static bool keys_same(const XINPUT_STATE &pad, const XINPUT_STATE &keys)
+{
+	if (pad.Gamepad.wButtons != keys.Gamepad.wButtons)
+		return false;
+	for (int i = 0; i < 8; i++)
+		if (pad.Gamepad.bAnalogButtons[i] != keys.Gamepad.bAnalogButtons[i])
+			return false;
+	const int a[4] = { pad.Gamepad.sThumbLX, pad.Gamepad.sThumbLY, pad.Gamepad.sThumbRX, pad.Gamepad.sThumbRY };
+	const int b[4] = { keys.Gamepad.sThumbLX, keys.Gamepad.sThumbLY, keys.Gamepad.sThumbRX, keys.Gamepad.sThumbRY };
+	for (int i = 0; i < 4; i++)
+		if (a[i] != b[i] && !(a[i] == -32767 && b[i] == -32768))
+			return false;
+	return true;
+}
+
+/* each read's state of the window's port, a line: test.py compares the
+   Windows program's reads of the same script with them */
+static void keys_state_line(int read, const XINPUT_STATE &state)
+{
+	printf("STATE %d %04x %02x%02x%02x%02x%02x%02x%02x%02x %d %d %d %d\n", read, state.Gamepad.wButtons,
+		state.Gamepad.bAnalogButtons[0], state.Gamepad.bAnalogButtons[1], state.Gamepad.bAnalogButtons[2],
+		state.Gamepad.bAnalogButtons[3], state.Gamepad.bAnalogButtons[4], state.Gamepad.bAnalogButtons[5],
+		state.Gamepad.bAnalogButtons[6], state.Gamepad.bAnalogButtons[7], state.Gamepad.sThumbLX,
+		state.Gamepad.sThumbLY, state.Gamepad.sThumbRX, state.Gamepad.sThumbRY);
+}
+
+static bool keys_near(int value, int wanted)
+{
+	int apart = value - wanted;
+	if (apart < 0)
+		apart = -apart;
+	return apart * 100 <= (wanted < 0 ? -wanted : wanted) * 3;
+}
+
+static void mode_keys(const char *mirrored_text)
+{
+	struct port_window_status status;
+	DWORD insertions = 0, removals = 0;
+	unsigned long mirrored = 0;
+	for (const char *c = mirrored_text; *c >= '0' && *c <= '9'; c++)
+		mirrored = mirrored * 10 + (unsigned long)(*c - '0');
+	TEST_CHECK("keys", "the first frame opens the window", present_test_frame() == 1);
+	port_window_read_status(&status);
+	TEST_CHECK("keys", "the window read its key script: steps, and the lines it cannot read counted and left out",
+		status.key_script_steps > (int)mirrored && status.key_script_refused == 8 && status.key_script_made == 0);
+	TEST_CHECK("keys", "the window takes port 1 beside the gamepad script's port 0", status.port == 1 &&
+		status.script_port == 0);
+	start_input();
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+	HANDLE script_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, 0);
+	g_pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, 0);
+	TEST_CHECK("keys", "the game opens both ports", insertions == 3 && script_pad != 0 && g_pad != 0);
+	if (!script_pad || !g_pad)
+		return;
+	/* a frame every 10 ms; after each, one read of the gamepad script's
+	   port and one of the window's, as the game reads every port in a pass */
+	int reads = 0, differing = 0, held_reads = 0, quiet = 0;
+	unsigned int digital_seen = 0, analog_seen = 0, ends_seen = 0, together = 0;
+	while (reads < 600)
+	{
+		XINPUT_STATE pad, keys;
+		present_test_frame();
+		bool pad_read = read_pad(script_pad);
+		pad = g_state;
+		bool keys_read = read_pad(g_pad);
+		keys = g_state;
+		reads++;
+		keys_state_line(reads, keys);
+		if (!pad_read || !keys_read || !keys_same(pad, keys))
+		{
+			if (differing++ < 6)
+				printf("NOTE keys: read %d differs: the gamepad script's port %04x %02x%02x%02x%02x%02x%02x%02x%02x "
+					"%d %d %d %d, the window's %04x %02x%02x%02x%02x%02x%02x%02x%02x %d %d %d %d\n", reads,
+					pad.Gamepad.wButtons, pad.Gamepad.bAnalogButtons[0], pad.Gamepad.bAnalogButtons[1],
+					pad.Gamepad.bAnalogButtons[2], pad.Gamepad.bAnalogButtons[3], pad.Gamepad.bAnalogButtons[4],
+					pad.Gamepad.bAnalogButtons[5], pad.Gamepad.bAnalogButtons[6], pad.Gamepad.bAnalogButtons[7],
+					pad.Gamepad.sThumbLX, pad.Gamepad.sThumbLY, pad.Gamepad.sThumbRX, pad.Gamepad.sThumbRY,
+					keys.Gamepad.wButtons, keys.Gamepad.bAnalogButtons[0], keys.Gamepad.bAnalogButtons[1],
+					keys.Gamepad.bAnalogButtons[2], keys.Gamepad.bAnalogButtons[3], keys.Gamepad.bAnalogButtons[4],
+					keys.Gamepad.bAnalogButtons[5], keys.Gamepad.bAnalogButtons[6], keys.Gamepad.bAnalogButtons[7],
+					keys.Gamepad.sThumbLX, keys.Gamepad.sThumbLY, keys.Gamepad.sThumbRX, keys.Gamepad.sThumbRY);
+		}
+		unsigned int signature = keys_signature(keys);
+		if (signature)
+			held_reads++;
+		digital_seen |= signature & 0xffu;
+		analog_seen |= (signature >> 8) & 0xffu;
+		ends_seen |= (signature >> 16) & 0xffu;
+		/* two things at once: both triggers; A with the left stick up */
+		if ((signature & 0xc000u) == 0xc000u)
+			together |= 1;
+		if ((signature & 0x100u) && ((signature >> 18) & 3u) == 1u)
+			together |= 2;
+		port_window_read_status(&status);
+		quiet = signature == 0 && keys_signature(pad) == 0 ? quiet + 1 : 0;
+		if (status.key_script_made >= mirrored && quiet >= 3)
+			break;
+		host_usleep(10000);
+	}
+	printf("NOTE keys: %d reads of each port while the mirrored steps ran, %d of them with something held\n", reads,
+		held_reads);
+	TEST_CHECK("keys", "every read of the two ports gave the game the same state: the gamepad script's presses and "
+		"the key script's keys through the default map", differing == 0 && held_reads >= 60);
+	TEST_CHECK("keys", "the keys reached each of the pad's eight digital buttons", digital_seen == 0xffu);
+	TEST_CHECK("keys", "and each of its eight analog buttons, at 255", analog_seen == 0xffu);
+	TEST_CHECK("keys", "and both ends of each stick axis", ends_seen == 0xffu);
+	TEST_CHECK("keys", "and two at once: both triggers, and A with the left stick up", together == 3);
+
+	/* the steps with no twin: the window's port by runs of reads with the
+	   same things held */
+	static keys_run runs[64];
+	int run_count = 0;
+	static int rx_values[600], ry_values[600];
+	int in_run = 0;
+	quiet = 0;
+	double began = host_seconds(HOST_CLOCK_STEADY);
+	while (reads < 1400 && host_seconds(HOST_CLOCK_STEADY) - began < 60.0)
+	{
+		present_test_frame();
+		if (!read_pad(g_pad))
+			break;
+		reads++;
+		keys_state_line(reads, g_state);
+		unsigned int signature = keys_signature(g_state);
+		if (signature)
+		{
+			if (!run_count || !in_run || runs[run_count - 1].signature != signature)
+			{
+				if (run_count == 64)
+					break;
+				runs[run_count].signature = signature;
+				runs[run_count].length = 0;
+				runs[run_count].rx_low = runs[run_count].rx_high = g_state.Gamepad.sThumbRX;
+				runs[run_count].ry_low = runs[run_count].ry_high = g_state.Gamepad.sThumbRY;
+				run_count++;
+			}
+			keys_run &run = runs[run_count - 1];
+			if (g_state.Gamepad.sThumbRX < run.rx_low)
+				run.rx_low = g_state.Gamepad.sThumbRX;
+			if (g_state.Gamepad.sThumbRX > run.rx_high)
+				run.rx_high = g_state.Gamepad.sThumbRX;
+			if (g_state.Gamepad.sThumbRY < run.ry_low)
+				run.ry_low = g_state.Gamepad.sThumbRY;
+			if (g_state.Gamepad.sThumbRY > run.ry_high)
+				run.ry_high = g_state.Gamepad.sThumbRY;
+			if (run.length < 600)
+			{
+				rx_values[run.length] = g_state.Gamepad.sThumbRX;
+				ry_values[run.length] = g_state.Gamepad.sThumbRY;
+			}
+			run.length++;
+			run.rx_middle = rx_values[run.length / 2];
+			run.ry_middle = ry_values[run.length / 2];
+			in_run = 1;
+			quiet = 0;
+		}
+		else
+		{
+			in_run = 0;
+			quiet++;
+		}
+		port_window_read_status(&status);
+		if (status.key_script_made == (unsigned long)status.key_script_steps && quiet >= 40)
+			break;
+		host_usleep(10000);
+	}
+	for (int i = 0; i < run_count; i++)
+		printf("NOTE keys: run %d: signature %08x for %d reads, the right stick in its middle read %d, %d (over the "
+			"run %d to %d, %d to %d)\n", i + 1, runs[i].signature, runs[i].length, runs[i].rx_middle,
+			runs[i].ry_middle, runs[i].rx_low, runs[i].rx_high, runs[i].ry_low, runs[i].ry_high);
+	TEST_CHECK("keys", "the script made every step it read", status.key_script_made ==
+		(unsigned long)status.key_script_steps);
+	/* the mouse at 500 pixels a second to the right: the right stick's x at
+	   the dead zone and half the travel past it (9000 + 0.5 x 23767) */
+	TEST_CHECK("keys", "the mouse at 500 pixels a second to the right: the right stick right, half its travel past "
+		"the game's dead zone, for the ten reads and no more than two after", run_count >= 9 &&
+		runs[0].signature == (1u << 20) && runs[0].length >= 9 && runs[0].length <= 12 &&
+		keys_near(runs[0].rx_middle, 20883));
+	TEST_CHECK("keys", "the mouse at 250 pixels a second up: the right stick up, a quarter of its travel past the "
+		"dead zone", run_count >= 9 && runs[1].signature == (1u << 22) && runs[1].length >= 9 &&
+		runs[1].length <= 12 && keys_near(runs[1].ry_middle, 14941));
+	/* the scripted mouse's motion is given up to the instant its speed is
+	   sampled at, so every read of a run gives the one value, the last
+	   too, however busy the host is (9000 + 0.5 x 23767 and 9000 + 0.25 x
+	   23767, cut to whole numbers) */
+	TEST_CHECK("keys", "every read of the mouse's two runs gave the same speed, the first and the last too: 20883 "
+		"to the right, then 14941 up", run_count >= 9 && runs[0].rx_low == 20883 && runs[0].rx_high == 20883 &&
+		runs[0].ry_low == 0 && runs[0].ry_high == 0 && runs[1].ry_low == 14941 && runs[1].ry_high == 14941 &&
+		runs[1].rx_low == 0 && runs[1].rx_high == 0);
+	TEST_CHECK("keys", "a notch of the wheel up, then one down: Y for two reads each", run_count >= 9 &&
+		runs[2].signature == 0x800u && runs[2].length == 2 && runs[3].signature == 0x800u && runs[3].length == 2);
+	TEST_CHECK("keys", "the map's second keys: enter A, backspace B, R X, C the left stick pressed, Z the right, "
+		"each for its two reads", run_count >= 9 && runs[4].signature == 0x100u && runs[4].length == 2 &&
+		runs[5].signature == 0x200u && runs[5].length == 2 && runs[6].signature == 0x400u && runs[6].length == 2 &&
+		runs[7].signature == 0x40u && runs[7].length == 2 && runs[8].signature == 0x80u && runs[8].length == 2);
+	TEST_CHECK("keys", "a press timed and held in seconds (0.3 s after the step before, for 0.2 s): B, for some "
+		"reads, and nothing after it", run_count == 10 && runs[9].signature == 0x200u && runs[9].length >= 2 &&
+		runs[9].length <= 40);
+	TEST_CHECK("keys", "the gamepad script's port stayed at rest through the steps with no twin",
+		read_pad(script_pad) && nothing_held());
+}
+
 /* a gamepad script whose file is not there plugs nothing in: the window
    takes the first port as without one */
 static void mode_script_missing()
@@ -2630,7 +2863,12 @@ static void mode_answer()
 	unsigned long handed = status.frames + status.undrawn - (updates == 1 ? status.title_frames : 0);
 	long first_rate = -1;
 	answers = status.answers;
-	double began = host_seconds(HOST_CLOCK_STEADY);
+	/* round 343: how long the window went unanswered, as the window counts
+	   it (the stretches between two takings of its events), beside this
+	   test's own longest turn of the loop */
+	unsigned long halves = status.unanswered_half_seconds;
+	double longest_turn = 0;
+	double began = host_seconds(HOST_CLOCK_STEADY), turn = began;
 	while (host_seconds(HOST_CLOCK_STEADY) - began < 2.5)
 	{
 		port_window_answer();
@@ -2638,7 +2876,18 @@ static void mode_answer()
 		if (first_rate < 0 && status.title_updates > updates)
 			first_rate = (long)status.title_frames;
 		host_usleep(20000);
+		double now = host_seconds(HOST_CLOCK_STEADY);
+		if (now - turn > longest_turn)
+			longest_turn = now - turn;
+		turn = now;
 	}
+	port_window_read_status(&status);
+	printf("NOTE answer: unanswered: the longest stretch between two takings so far %lu us, %lu of half a second or "
+		"more; the test's longest turn in the answered frame %.0f us\n", status.unanswered_longest_microseconds,
+		status.unanswered_half_seconds, longest_turn * 1e6);
+	TEST_CHECK("answer", "a frame of 2.5 s answered every 20 ms: the window counts no stretch of half a second "
+		"unanswered in it (unless this host held the test itself up that long)",
+		status.unanswered_half_seconds == halves || longest_turn > 0.4);
 	printf("NOTE answer: the first rate within the frame counted %ld frames, of %lu handed before it%s\n", first_rate,
 		handed, updates > 1 ? " (two rates given before it: not checked)" : "");
 	TEST_CHECK("answer", "the first rate given within it counts the frames handed before it, no more (an answer "
@@ -2656,6 +2905,16 @@ static void mode_answer()
 	TEST_CHECK("answer", "and the title's rate given again within it, at no frame a second",
 		status.title_updates > updates && status.title_frames == 0 && zero);
 	TEST_CHECK("answer", "the keys let go within it read as let go", read_pad(g_pad) && nothing_held());
+	/* round 343: 0.7 s with no frame, read or answer: one stretch of half
+	   a second or more, counted at the next taking */
+	port_window_read_status(&status);
+	halves = status.unanswered_half_seconds;
+	host_usleep(700000);
+	int late = port_window_answer();
+	port_window_read_status(&status);
+	TEST_CHECK("answer", "0.7 s with no frame, read or answer: the next taking counts one stretch of half a second "
+		"or more, and the longest stretch is that long", late == 1 && status.unanswered_half_seconds == halves + 1 &&
+		status.unanswered_longest_microseconds >= 700000 && status.unanswered_longest_microseconds < 5000000);
 	/* the close, taken by an answer */
 	push_window(LIBRARY_CLOSE);
 	host_usleep(60000);
@@ -2759,6 +3018,8 @@ int main(int argc, char **argv)
 			mode_script(true);
 		else if (test_same(mode, "script-missing"))
 			mode_script_missing();
+		else if (test_same(mode, "keys"))
+			mode_keys(argc > 2 ? argv[2] : "0");
 		else if (test_same(mode, "map"))
 			mode_map();
 		else if (test_same(mode, "map-file"))

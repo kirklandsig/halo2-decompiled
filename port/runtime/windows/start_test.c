@@ -14,7 +14,10 @@
      refuses a null function; the C library DLL the program is linked
      against (HALO2_PORT_TEST_LIBRARY, which test.py sets) is named and,
      for ucrtbase.dll, holds the start-up's abort setting: no fault
-     reported to the system (port_library_checks below). Then main
+     reported to the system (port_library_checks below); a thread-local
+     variable has its initial value on the main thread and on a second
+     thread, each thread its own copy (the start-up's thread-local
+     directory). Then main
      registers an atexit function (as the game's static destructors are
      registered, before), an on_exit
      function and another atexit function (as the port's own are, after),
@@ -29,10 +32,31 @@
      not, and the status is exit's, 5;
    - "places": four on_exit functions are taken, a fifth refused (-1); at
      exit(0) the four run, the last registered first;
-   - "crash": a write to address 16: the crash filter's line and status 3;
+   - "crash": a write to address 16: the crash filter's line, the threads'
+     places after it (the main thread's, as the exception left it) and
+     status 3;
    - "crash-thread": the same on a thread of its own, whose stack ends a
      few words above the crash, so the filter's scan of the stack must stop
-     at the stack's top (as the main thread's under Windows);
+     at the stack's top (as the main thread's under Windows); the threads'
+     places begin with that thread, the main thread among the others;
+   - "crash-threads": the main thread's crash with a thread of the test's
+     waiting (the word 0x7e57c0de on its stack): after the crash line the
+     start-up lists every thread, the main thread first with the fault's
+     own instruction pointer, and one line holds the word; test.py checks
+     the lines' form and count;
+   - "crash-words": the same with HALO2_PORT_WINDOWS_STACK_WORDS=3: no
+     line gives more than 3 words;
+   - "crash-locked": the main thread takes the heap's lock and crashes:
+     the list of threads cannot be made (it needs that lock), so after
+     its time the start-up says the places were not done and ends the
+     process, with the crash line written and status 3;
+   - "crash-timed" (with HALO2_PORT_WINDOWS_SECONDS=1): the crash's report
+     is being written when the time limit comes (the heap's lock is held,
+     as in "crash-locked", so the report takes its whole time): the time
+     limit says nothing and the crash ends the program, status 3;
+   - "timed-crash" (with HALO2_PORT_WINDOWS_SECONDS=1): an exit-time
+     function crashes after the time limit's list: the crash line alone,
+     no second list, status 3;
    - "crash-deep": the write four calls below main, each call with 20 KB
      of zeroed variables: the report names the five callers (the three
      functions above the one that crashed, main and the start-up), which
@@ -41,7 +65,8 @@
      1,000 bytes of variables, until the main thread's stack is gone: the
      crash filter's line for the exception 0xc00000fd, with its twelve
      callers, written once (by the filter's own thread, in the room the
-     start-up keeps at the stack's bottom), and status 3;
+     start-up keeps at the stack's bottom), the threads' places after it,
+     and status 3;
    - "abort": the C library's abort ends the program with status 3;
    - "timed" (with HALO2_PORT_WINDOWS_SECONDS=1): main registers its
      exit-time functions and sleeps 30 s; the start-up says it calls main,
@@ -60,6 +85,12 @@
      test.py checks the lines' form and count;
    - "timed-words": the same with HALO2_PORT_WINDOWS_STACK_WORDS=3: no
      thread's line gives more than 3 words, the main thread's exactly 3;
+   - "request" (with HALO2_PORT_WINDOWS_PLACES_FILE naming a file): with
+     the marked thread waiting, main makes that file twice, each time
+     waiting until the start-up has removed it: the standard error then
+     holds the threads' places twice, at request 1 and at request 2, each
+     list whole, the main thread and the marked thread in each; main
+     returns 0;
    - "timed-return" (with HALO2_PORT_WINDOWS_SECONDS=30): main returns 3 at
      once, while the time limit's thread waits: the program ends with 3
      and nothing about the limit is said;
@@ -111,6 +142,9 @@ void __cdecl _exit(int status);
 void __cdecl abort(void);
 int __cdecl atexit(void (__cdecl *function)(void));
 int __cdecl _flushall(void);
+int __cdecl _access(const char *path, int mode);
+int __cdecl _open(const char *path, int flags, ...);
+int __cdecl _close(int handle);
 int __cdecl on_exit(void (__cdecl *function)(int status, void *data), void *data);
 __declspec(dllimport) unsigned long __stdcall SleepEx(unsigned long milliseconds, int alertable);
 unsigned long __cdecl _beginthread(void (__cdecl *routine)(void *), unsigned int stack_size, void *argument);
@@ -312,6 +346,60 @@ static void port_library_checks(void)
 	port_check((setting & 1) != 0, "ucrtbase.dll's abort still writes its message");
 }
 
+/* ---- thread-local variables ---- */
+
+static __thread volatile int port_local = 41;
+static __thread volatile int port_local_zero;
+static volatile int port_local_done, port_local_good;
+static volatile int *volatile port_local_address;
+
+static void __cdecl port_local_thread(void *argument)
+{
+	(void)argument;
+	port_local_good = port_local == 41 && port_local_zero == 0;
+	port_local = 7;
+	port_local_zero = 9;
+	port_local_address = &port_local;
+	port_local_done = 1;
+}
+
+static void port_local_checks(void)
+{
+	int waited;
+	port_check(port_local == 41 && port_local_zero == 0,
+		"thread-local variables have their initial values on the main thread");
+	port_local = 5;
+	port_local_zero = 6;
+	_beginthread(port_local_thread, 0, 0);
+	for (waited = 0; waited < 2000 && !port_local_done; waited++)
+		SleepEx(1, 0);
+	port_check(port_local_done && port_local_good, "a second thread's copies start from the initial values");
+	port_check(port_local == 5 && port_local_zero == 6, "the main thread's copies keep what it wrote");
+	port_check(port_local_address && port_local_address != &port_local, "each thread has a copy of its own");
+}
+
+/* ---- the heap's lock, held by the calling thread (crash-locked): the
+   system's calls found by name, as the console event's routine is ---- */
+
+static int port_lock_heap(void)
+{
+	void *library = LoadLibraryA("kernel32.dll");
+	void *(__stdcall *process_heap)(void) = library ? (void *(__stdcall *)(void))GetProcAddress(library,
+		"GetProcessHeap") : 0;
+	int (__stdcall *heap_lock)(void *heap) = library ? (int (__stdcall *)(void *))GetProcAddress(library,
+		"HeapLock") : 0;
+	return process_heap && heap_lock && heap_lock(process_heap());
+}
+
+/* ---- an exit-time function that crashes (timed-crash) ---- */
+
+static void __cdecl port_crashes_at_exit(void)
+{
+	printf("exit-time function crashes\n");
+	_flushall();
+	*(volatile int *)16 = 2;
+}
+
 /* ---- a crash on a thread of its own ---- */
 
 static void __cdecl port_crash_thread(void *argument)
@@ -391,6 +479,55 @@ int __cdecl main(int argc, char **argv, char **environment)
 		_flushall();
 		_beginthread(port_crash_thread, 0, 0);
 		SleepEx(30000, 0);
+		return 1;
+	}
+	if (strcmp(mode, "crash-threads") == 0 || strcmp(mode, "crash-words") == 0)
+	{
+		int waited;
+		_beginthread(port_marked_thread, 0, 0);
+		for (waited = 0; waited < 2000 && !port_marked_ready; waited++)
+			SleepEx(1, 0);
+		port_check(port_marked_ready, "the marked thread waits");
+		_flushall();
+		*(volatile int *)16 = 1;
+		return 1;
+	}
+	if (strcmp(mode, "crash-locked") == 0 || strcmp(mode, "crash-timed") == 0)
+	{
+		port_check(port_lock_heap(), "the main thread holds the heap's lock");
+		_flushall();
+		*(volatile int *)16 = 1;
+		return 1;
+	}
+	if (strcmp(mode, "request") == 0)
+	{
+		const char *path = getenv("HALO2_PORT_WINDOWS_PLACES_FILE");
+		int waited, request;
+		_beginthread(port_marked_thread, 0, 0);
+		for (waited = 0; waited < 2000 && !port_marked_ready; waited++)
+			SleepEx(1, 0);
+		port_check(port_marked_ready, "the marked thread waits");
+		port_check(path && *path, "the request file is named");
+		for (request = 1; path && *path && request <= 2; request++)
+		{
+			/* 0x0101: made if not there, for writing */
+			int handle = _open(path, 0x0101, 0x0180);
+			if (handle >= 0)
+				_close(handle);
+			for (waited = 0; waited < 500 && _access(path, 0) == 0; waited++)
+				SleepEx(10, 0);
+			printf("%s request %d: the file was made and the start-up removed it\n",
+				handle >= 0 && _access(path, 0) != 0 ? "ok" : "FAIL", request);
+		}
+		_flushall();
+		return 0;
+	}
+	if (strcmp(mode, "timed-crash") == 0)
+	{
+		atexit(port_crashes_at_exit);
+		_flushall();
+		SleepEx(30000, 0);
+		printf("the time limit did not come\n");
 		return 1;
 	}
 	if (strcmp(mode, "crash-deep") == 0)
@@ -512,6 +649,7 @@ int __cdecl main(int argc, char **argv, char **environment)
 	port_check(found, "main's environment has the test's variable");
 	port_check(on_exit(0, 0) == -1, "on_exit refuses a null function");
 	port_library_checks();
+	port_local_checks();
 	atexit(port_before);
 	port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
 	atexit(port_after);
