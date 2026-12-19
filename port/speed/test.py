@@ -517,6 +517,46 @@ def test_pipe_counts():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_ahead_counts():
+    """Round 250: the set-up ahead's, the queued calls' and the threads'
+    counts read from a made-up run log in the stage's own wording (the
+    last line of each printed; a run with the first line alone gives its
+    keys alone), none for a run without them."""
+    base = os.path.join(OUT, "ahead-counts")
+    shutil.rmtree(base, ignore_errors=True)
+    for name in ("with", "ahead-only", "without"):
+        os.makedirs(os.path.join(base, name))
+    ahead = "raster pipe ahead: %d of %d draws set up by another thread than the queue's\n"
+    calls = ("raster queue calls: %d clears queued, %d copies; %d waits for some memory alone, %d of them for queued "
+             "draws on it, %d queued draws left undrawn by them\n")
+    stacks = "raster threads: %d started, %d of them with a fault stack of the runtime's\n"
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write(ahead % (3, 10) + calls % (1, 0, 5, 1, 7) + stacks % (17, 17) + "other output\n" +
+                ahead % (760, 1000) + calls % (40, 12, 900, 30, 2500) + stacks % (17, 16))
+    with open(os.path.join(base, "ahead-only", "run.out"), "w") as f:
+        f.write(ahead % (1, 4))
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("raster queue: 10 draws queued, 4096 waits, 3 of them for queued draws, 2 draws waited for a slot; "
+                "check: 0 stages compared, 0 changed, 0 passed over (fed by a queued draw)\n")
+    got = run.ahead_counts(os.path.join(base, "with"))
+    check("the set-up ahead's counts (round 250): the last line printed",
+          got is not None and got.get("draws set up by another thread") == 760 and
+          got.get("draws handed over") == 1000, str(got))
+    check("the queued calls' counts (round 250): clears, copies and the waits for some memory alone",
+          got is not None and got.get("clears queued") == 40 and got.get("copies queued") == 12 and
+          got.get("waits for some memory alone") == 900 and got.get("of them for queued draws on it") == 30 and
+          got.get("queued draws left undrawn by them") == 2500, str(got))
+    check("the stage's threads (round 250): started, and those with the runtime's fault stack",
+          got is not None and got.get("threads started") == 17 and got.get("threads with a fault stack") == 16,
+          str(got))
+    got = run.ahead_counts(os.path.join(base, "ahead-only"))
+    check("the set-up ahead's counts: a run with that line alone gives its two keys alone",
+          got == {"draws set up by another thread": 1, "draws handed over": 4}, str(got))
+    check("the set-up ahead's counts: none in a run without them",
+          run.ahead_counts(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_code_stage():
     """Round 243: samples in the mapping graphics_pixel.c names for its
     machine code are the software pixel stage's (lane 2's), apart from
@@ -741,6 +781,7 @@ def main():
     test_band_check()
     test_queue_counts()
     test_pipe_counts()
+    test_ahead_counts()
     test_code_stage()
     test_compare_span()
     test_census()

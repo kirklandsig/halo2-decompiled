@@ -1579,6 +1579,18 @@ extern "C" void _ReadWriteBarrier(void);
 // flat chain whose first arm is an empty `!= NONE` arm 6; a second barrier at the NONE block's head 7; the flags bit
 // written `(1 << 2)` 6 (the 6s the same code). The third parameter typed `long` like the sibling's does not compile (the
 // handler table's entry type). Body unchanged.
+// M3 lane 15 r244 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6), each with the
+// barrier: the handler returning the actor pointer (the table entry cast) 14 (209 B: each exit gets its own return
+// copy); the actor index parameter typed `dword` 6; the slot held in a local two-view overlay (slot pointer / state
+// pointer) read for the flags test and the point copy 6 (kept in a register, the copy still propagates); the state
+// view's flags member typed `char` 6; the three arms' 0x41c/0x420 pair through one file-local inline setter 6 (the 6s
+// the same code, so the flags arm's store order does not follow the source). The slot still loads after the busy
+// branch in every form. Body unchanged.
+// M3 lane 15 r245 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6): the point flag
+// test held in a named bool inside the NONE block 6; the busy test held in a `bool const` after the barrier 6 (both the
+// same code); the barrier moved from after the lookup to the NONE block's head 43 (208 B, first +0xd); the point copied
+// through a by-value `point3f` local in the flags arm 41 (209 B); the named bool with the barrier at the NONE block's
+// head 43 (208 B). The slot still loads after the busy branch in every form. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

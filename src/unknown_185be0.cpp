@@ -234,6 +234,23 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // and seat indices both read ahead of one `!= NONE &&` test 17 (first +0x13f); the hold threshold read through the
 // function's own controller-settings local in place of the global chain 79 (3769 B: retail reads the global again).
 // None moves the reload pair after pow(). Body unchanged.
+// M3 lane 15 r244 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590, all MATCH each run; control 2;
+// the reduced image matches main's body with a CAVEAT, so it cannot screen). Forms: one counter declared ahead of
+// the mask test for both 16-step button loops 4; the fire button cleared by index with no pointer local to the
+// element 4; the hold-scale helper multiplying the turn by the scale expression directly (no scale local) 4 (the
+// three 4s the same code: the reload pair stays and the `addss` operand pair at the hold-time update turns); the
+// unblended arm's two copies written yaw then pitch 4 (the reload pair stays and that arm's two loads turn, so
+// retail's order there is pitch then yaw); the vehicle block's unit test through the file's own type-test helper
+// and object getter, no header view local, 578 (3784 B, first +0x25); the four degree-to-radian products through a
+// file-local forceinline taking the degrees 2 (the same pair: four more inline parameters do not move the
+// numbering). None moves the reload pair after pow(). Body unchanged.
+// M3 lane 15 r245 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590, all MATCH each run; control 2;
+// the reduced image matches main's body, so it cannot screen). Forms: the action record copied ahead of the two
+// button-array clears 2 (the same code: the copy is still scheduled after the clears); the aim-assist flag in a
+// named bool used for the store and the test 25 (the pair stays, the flag is built in EAX where retail uses AL);
+// the current weapon by one conditional initialiser in place of the if / else 2 (the same code); the crouch latch
+// assigned the test itself, no `? 1 : 0`, 18 (3774 B, first +0x72); the end's gamepad state as one conditional
+// initialiser in place of NULL plus an if 2 (the same code). None moves the reload pair after pow(). Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {
