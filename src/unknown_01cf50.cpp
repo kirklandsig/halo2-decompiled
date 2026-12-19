@@ -4532,11 +4532,14 @@ void function_48010(real const *color);
 // where this build inlines all six; that helper's inline-ness is set in another file.
 // MiniMax R (11-15): no new form, no lower score (244): retail still copies the mode parameter into ebp in the prologue and calls the setter out of line, where this build keeps the mode in esi and inlines the call.
 // MiniMax C (11-17): no new form, no lower score (244, was 244): retail still copies the mode parameter into ebp in the prologue and keeps the flag scratch in esi, where we keep the flag scratch in ebp and load the mode into esi later; retail is still 17 instructions longer and the two drift apart in the mode branch.
-// score 207 (was 228): the single program bind uses function_1ccf0. The 0x30 frame and 1392 bytes agree,
-// but at +0x135 format still has one test where retail checks zero then one. Mode uses a jump table
-// instead of a compare chain. The late flag output chains keep mode in EBP and flag scratch in ESI.
-// Retail leaves six state calls out of line and expands five program binds into one common tail.
-// Here all the state setters expand, and the compiler gives each program call its own return.
+// score 202 (was 207): every state goes through function_0222d0, the blend group is an if/else-if chain and each of
+// the five arms binds the program itself. The 0x30 frame and 1392 bytes agree, but at +0x135 format still has one
+// test where retail checks zero then one. Retail leaves six state calls out of line and expands five program binds
+// into one common tail; here five state calls stay out of line (the 4/5 arm's blend op expands), only the zero arm's
+// bind expands, and the zero arm is laid out first where retail lays it out last.
+// Before that, 207 (was 228): a single program bind through function_1ccf0 after the arms, the mode group as a switch
+// (a jump table) and twelve state setters written out in place, all of them expanding. The late flag output chains
+// keep mode in EBP and flag scratch in ESI. Every number below this line was measured on that body or an older one.
 // M3 lane 8 r261 (positional score, aligned differing rows in brackets; baseline 244 [186]): the six head states
 // through function_0222d0 244 (same code); every render state through function_0222d0 298 [157]: our link then
 // calls the default arm's four and the trailing alpha-test setter out of line as retail does, and inlines only one
@@ -4734,25 +4737,35 @@ void function_48010(real const *color);
 // match-only) 190 (1392 B), that with the C setter 228; the blend group as an if/else-if chain with `||` 211 (1392 B;
 // retail's compare chain, 0x222d0 still expanded), with the C setter 240 (1346 B), with the non-zero arm first 201,
 // with both 233. Body unchanged.
+// M3 lane 5 r342 (fast screen with 0x4fe20 MATCH each run unless said; control 207 at 1392 B, +0x135). The parameters declared
+// (format, mode, flags) or (format, flags, mode) 207 (the same code); (mode, format, flags) 208 and 0x4fe20 2. The cache
+// commit call inside each format arm 207 (the same code); `switch (format)` with 0 and 2 on one arm, 1, and an unreachable
+// default 280 (1400 B) with the commit in the arms or after; with `default: break;` or no default 287 (1408 B). Every state
+// through function_0222d0 223 (1368 B); that with the stipple block in a file-local inline 223 (the same code); with the
+// slot loads through function_1cc30 259 (1352 B, +0x139); with the program bound by the C setter in each of the five arms
+// 237 (1392 B, +0xa), by function_1ccf0 in each 232 (1360 B). Grid on every state through function_0222d0 and the C
+// setter in each arm (format test / mode group / first arm): if, switch, zero 237; if, switch, non-zero 227 (1356 B);
+// if, if-chain, zero 202 (1392 B, +0x135; the repository's fast check also 202); if, if-chain, non-zero 215 (1368 B);
+// function_1cc30, switch, zero 232; non-zero 291 (1340 B); function_1cc30, if-chain, zero 234; non-zero 266 (1339 B);
+// format switch, switch, zero 326 (1408 B); non-zero 262 (1420 B); format switch, if-chain, zero 240 (1405 B, +0x13b);
+// non-zero 252 (1416 B). At the 202: thirteen state setters expand (retail twelve: the 4/5 arm's blend op is a call
+// there) and one bind (the zero arm's; retail all five, each arm storing the first device word and jumping to one
+// tail), and the zero arm is laid out first. On the 202: the slot loads, the vertex alpha and the commit each in a
+// file-local inline 202 (the same code: small inlines do not move what expands); the bind in each arm through
+// function_15180 or function_1ccf0 234 (1353 B); through the device member 262 (1324 B), non-zero first 246, with the
+// format switch 270 and 255. Pieces of the 202 alone, against 207: every state through function_0222d0 with the
+// chain and one bind 226 (1362 B); the written-out setters with the chain and five binds 228 (1356 B), with the switch
+// and five binds 214 (1368 B), with the chain and one bind 211. Kept at 202 (plain check 202 at 1392 B, 0x4fe20 MATCH):
+// the twelve written-out copies of function_0222d0's body are gone and the count is five lower.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
-    dword cull = (flags & 1) ? 0 : D3DCULL_CCW;
-    g_4b8448 = cull;
-    D3DDevice_SetRenderState(D3DRS_CULLMODE, cull);
-    dword color_write = (flags & 8) ? 0 : 0x10101;
-    g_4b8308 = color_write;
-    D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, color_write);
-    dword depth = flags & 2;
-    g_4b8438 = depth;
-    D3DDevice_SetRenderState(D3DRS_ZENABLE, depth);
-    g_4b82e0 = D3DCMP_LESSEQUAL;
-    D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-    dword write_depth = (flags >> 2) & 1;
-    g_4b82fc = write_depth;
-    D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, write_depth);
-    g_4b8450 = 0;
-    D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    function_0222d0(D3DRS_CULLMODE, (flags & 1) ? 0 : D3DCULL_CCW);
+    function_0222d0(D3DRS_COLORWRITEENABLE, (flags & 8) ? 0 : 0x10101);
+    function_0222d0(D3DRS_ZENABLE, flags & 2);
+    function_0222d0(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+    function_0222d0(D3DRS_ZWRITEENABLE, (flags >> 2) & 1);
+    function_0222d0(D3DRS_ZBIAS, 0);
     D3DDevice_SetVertexData2f(8, 1.0f, 0.0f);
     function_48010((real const *)g_4686cc);
     if (!(fabs(g_4b8494 - 1.0f) < 0.0001f))
@@ -4774,44 +4787,30 @@ void function_47930(word flags, long format, long mode)
     }
     function_1c710(g_51f0f0);
     if (!(mode)) {
-        g_4b82e8 = 0;
-        D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-        g_4b82ec = 0;
-        D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+        function_0222d0(D3DRS_ALPHABLENDENABLE, 0);
+        function_0222d0(D3DRS_ALPHATESTENABLE, 0);
         memset(&g_484f68, 0, sizeof(g_484f68));
         g_484f68.PSCombinerCount = 1;
         g_484f68.PSFinalCombinerInputsABCD = 0x20;
+        D3DDevice_SetPixelShaderProgram(&g_484f68);
     } else {
-        switch (mode)
+        if (mode == 1 || mode == 2 || mode == 3)
         {
-        case 1:
-        case 2:
-        case 3:
-        {
-            g_4b82e8 = 0;
-            D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+            function_0222d0(D3DRS_ALPHABLENDENABLE, 0);
         }
-        break;
-        case 4:
-        case 5:
+        else if (mode == 4 || mode == 5)
         {
-            g_4b82e8 = 1;
-            D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-            g_4b82f4 = D3DBLEND_SRCALPHA;
-            D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
-            g_4b82f8 = D3DBLEND_INVSRCALPHA;
-            D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+            function_0222d0(D3DRS_ALPHABLENDENABLE, 1);
+            function_0222d0(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+            function_0222d0(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
             function_0222d0(D3DRS_BLENDOP, D3DBLENDOP_ADD);
         }
-        break;
-        default:
+        else
         {
             function_0222d0(D3DRS_ALPHABLENDENABLE, 1);
             function_0222d0(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
             function_0222d0(D3DRS_DESTBLEND, D3DBLEND_ONE);
             function_0222d0(D3DRS_BLENDOP, D3DBLENDOP_ADD);
-        }
-        break;
         }
         function_0222d0(D3DRS_ALPHATESTENABLE, 0);
         memset(&g_484f68, 0, sizeof(g_484f68));
@@ -4827,6 +4826,7 @@ void function_47930(word flags, long format, long mode)
             g_484f68.PSRGBOutputs[2] = 0x45;
             g_484f68.PSFinalCombinerInputsABCD = 0x50f0004;
             g_484f68.PSFinalCombinerInputsEFG = 0xc0d1400;
+            D3DDevice_SetPixelShaderProgram(&g_484f68);
         }
         else if (mode == 3 || mode == 5 || mode == 8)
         {
@@ -4851,6 +4851,7 @@ void function_47930(word flags, long format, long mode)
                 g_484f68.PSAlphaOutputs[1] = 0xd0;
             g_484f68.PSFinalCombinerInputsABCD = 0xd;
             g_484f68.PSFinalCombinerInputsEFG = 0x1d00;
+            D3DDevice_SetPixelShaderProgram(&g_484f68);
         }
         else
         {
@@ -4861,6 +4862,7 @@ void function_47930(word flags, long format, long mode)
             {
                 g_484f68.PSAlphaOutputs[0] = 0xc0;
                 g_484f68.PSFinalCombinerInputsABCD = 5;
+                D3DDevice_SetPixelShaderProgram(&g_484f68);
             }
             else
             {
@@ -4868,10 +4870,10 @@ void function_47930(word flags, long format, long mode)
                 g_484f68.PSAlphaOutputs[0] = 0xc0;
                 g_484f68.PSRGBInputs[0] = 0x5080000;
                 g_484f68.PSFinalCombinerInputsABCD = 0xc;
+                D3DDevice_SetPixelShaderProgram(&g_484f68);
             }
         }
     }
-    function_1ccf0(&g_484f68);
 }
 
 byte g_46713c = true;
@@ -6203,6 +6205,15 @@ void __stdcall function_4ede0(long tag, long context, long first, long second,
 
 // @retail 0x4efa0
 void __stdcall function_4efa0(long tag, long context, long first, long second,
+    long third, dword handle, byte *material)
+{
+    function_4ede0(tag, context, first, second, third, handle, material);
+}
+
+// The draw callback of the sixth placement type. Its body is the same as the fifth type's
+// (function_4efa0, above), so the linker folds the two into one address; function_41640's table
+// setup still stores them as two separate immediates.
+void __stdcall draw_placement_type_5(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
 {
     function_4ede0(tag, context, first, second, third, handle, material);
@@ -8769,6 +8780,13 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // kept, a width change that moves the frame away from retail's); a row pointer in the fill 314 (1133 B); the first
 // test as nested ifs 296; the copy row as a word pointer plus x 296; the next index read at each use 363 (1183 B);
 // the flag as a long passed straight to the lock 359 (1076 B). Body unchanged.
+// M3 lane 5 r342 (fast screen with 0x1f2b0, 0x226c0 and 0x141c0, all MATCH each run; control 296 at 1108 B): an empty
+// `do {} while (false);` (what a compiled-out check leaves) after the header lookup, after the slot read, ahead of the lock
+// and ahead of the tail 296 (the same code); the header lookup in a file-local inline on the character pointer, the header
+// local still volatile 342 (1092 B), plain 365 (1066 B); the removal helper without its flag parameter and `removed = true;`
+// after each of the three calls 296 (the same code, third site still a call); the helper returning the flag 296 (the same
+// code); the record index as `(word)character_index` at the first test and the offset 339 (1092 B); an entry pointer inside
+// the removal helper 296 (the same code). Body unchanged.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
