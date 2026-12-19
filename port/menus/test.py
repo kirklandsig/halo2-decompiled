@@ -13,7 +13,10 @@ on every step, taps the d-pad (never holds it), never chooses the campaign
 and never presses a lobby's start; a script's own settings line; the
 native network's port bases; the game source's screen names the runner
 finds; the window, input and session offsets the runner reads, under the
-console's layout (clang, skipped when it is missing); the session rule of
+console's layout (clang, skipped when it is missing); since round 252 the
+offsets and bits of the teams readings (the session's variant, the slots'
+team and handicap, the finish countdown, the built-in variants) and the
+readings from a stand-in memory; the session rule of
 the guard; the runner's commands (dry run, which writes no run copy), its
 d-pad hold copies and the hold it scales from a measured frame time; the
 every-frame reader against a stand-in frame file; a whole runner pass
@@ -1698,6 +1701,221 @@ def session_offsets_in_the_consoles_layout():
 
 
 @check
+def team_offsets_in_the_consoles_layout():
+    """The offsets of round 252's readings (read_facts, read_builtins,
+    read_option_rows) under the console's layout (clang): the session's
+    variant, the variant's engine and flags, the slots' team and handicap,
+    the finish countdown, the saved game cache's built-in files."""
+    clang = shutil.which("clang++")
+    if not clang:
+        raise Skip("no clang++")
+    lines = ['#include "unknown_058ee0.h"', '#include "unknown_059ad0.h"', '#include "player_slots.h"',
+             '#include "unknown_19d220.h"', '#include "globals.h"', '#include "saved_game_storage.h"',
+             '#include "mp_pause_game.h"',
+             "typedef char v0[(offsetof(c_class_58d20, data4db0) == 0x%x) ? 1 : -1];" % menus.SESSION_VARIANT,
+             "typedef char v1[(offsetof(s_game_variant, field_xcb8724) == 0x%x) ? 1 : -1];" % menus.VARIANT_ENGINE,
+             "typedef char v2[(offsetof(s_game_variant, flags48) == 0x%x) ? 1 : -1];" % menus.VARIANT_FLAGS,
+             # the pause list's view of the session's data: the same flags word
+             "typedef char v3[(sizeof(s_mp_pause_session_view) == 0x%x + 4) ? 1 : -1];" % menus.VARIANT_FLAGS,
+             "typedef char t0[(offsetof(s_player_slot_view, team) == 0x%x) ? 1 : -1];" % menus.SLOT_TEAM,
+             # the handicap: the long after the team (c_handicap_settings_edit_list's +0x200)
+             "typedef char t1[(offsetof(s_player_slot_view, unknown200) == 0x%x) ? 1 : -1];" % menus.SLOT_HANDICAP,
+             "typedef char f0[(offsetof(s_game_options_view, flag1128) == 0x%x) ? 1 : -1];" % menus.FINISH_FLAG,
+             "typedef char f1[(offsetof(s_game_options_view, finish_ticks_left) == 0x%x) ? 1 : -1];" %
+             menus.FINISH_TICKS,
+             "typedef char c0[(offsetof(s_saved_game_storage_cache, builtin_file_count) == 0x%x) ? 1 : -1];" %
+             menus.BUILTIN_COUNT,
+             "typedef char c1[(offsetof(s_saved_game_storage_cache, builtin_files) == 0x%x) ? 1 : -1];" %
+             menus.BUILTIN_FILES,
+             "typedef char c2[(sizeof(s_saved_game_builtin_file) == 0x%x) ? 1 : -1];" % menus.BUILTIN_SIZE,
+             "typedef char c3[(offsetof(s_saved_game_builtin_file, data) == 0x%x) ? 1 : -1];" % menus.BUILTIN_DATA,
+             "typedef char c4[(k_saved_game_builtin_file_count == %d) ? 1 : -1];" % menus.BUILTIN_MAX]
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        src = os.path.join(d, "teams.cpp")
+        with open(src, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        cmd = [clang, "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2",
+               "-std=gnu++98", "-fsyntax-only", "-fms-extensions", "-fms-compatibility", "-fasm-blocks",
+               "-Xclang", "-fno-wchar", "-fno-exceptions", "-fno-rtti", "-fmax-type-align=4", "-w",
+               "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude", src]
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr[-2000:]
+    for name in (menus.GAME_OPTIONS, menus.TAGS, menus.SAVED_CACHE):
+        assert subprocess.run(["grep", "-rlq", name, os.path.join(ROOT, "include")]).returncode == 0, name
+
+
+@check
+def team_bits_from_the_source():
+    """The three team bits the runner names are the source's: the pause
+    list's view of the session's flags has flag0, flag5 and flag6 at bits
+    0, 5 and 6 and offers change teams on (flag0 or flag5) and flag6; the
+    variant settings' descriptors 0xd and 0x16 write bits 5 and 6 of +0x48;
+    the defaults clear bits 5 and 6; the finish countdown is 7 s."""
+    with open(os.path.join(ROOT, "include", "mp_pause_game.h")) as f:
+        header = f.read()
+    view = header[header.index("struct s_mp_pause_session_view"):]
+    view = view[:view.index("};")]
+    bit, bits = 0, {}
+    for name, width in re.findall(r"dword\s+(\w+)\s*:\s*(\d+)\s*;", view):
+        bits[name] = bit
+        bit += int(width)
+    assert (bits["flag0"], bits["flag5"], bits["flag6"]) == (0, 5, 6), bits
+    assert sum(1 << b for b, _ in menus.VARIANT_BITS) == menus.VARIANT_BIT_MASK == 0x61
+    with open(os.path.join(ROOT, "src", "mp_pause_game.cpp")) as f:
+        pause = f.read()
+    body = pause[pause.index("bool mp_pause_game_can_change_teams()"):]
+    body = body[:body.index("\n}")]
+    assert re.search(r"\(TEST_FIELD_BIT\(session->flag0\)\s*\|\|\s*TEST_FIELD_BIT\(session->flag5\)\)\s*&&\s*"
+                     r"TEST_FIELD_BIT\(session->flag6\)", body), body
+    with open(os.path.join(ROOT, "src", "unknown_236ae6.cpp")) as f:
+        settings = f.read()
+    table = settings[settings.index("g_470828[0x70] ="):]
+    table = re.findall(r"function_\w+|\b0\b", table[table.index("{"):table.index("};")])
+    for index, want in ((0x16, 6), (0xd, 5)):
+        name = table[index]
+        # the definition, after the table (the forward declarations come first)
+        body = settings[settings.index("void __stdcall %s(" % name, settings.index("g_470828[0x70] =")):]
+        body = body[:body.index("\n}")]
+        assert "*offset = 0x%x;" % menus.VARIANT_FLAGS in body and "param->i = %d;" % want in body, (index, body)
+    with open(os.path.join(ROOT, "include", "unknown_19d220.h")) as f:
+        defaults = f.read()
+    assert "result.flags48 = (result.flags48 & 0xffff8f9b) | 0xf9a;" in defaults
+    assert 0xffff8f9b & 0x60 == 0 and 0xf9a & 0x60 == 0
+    with open(os.path.join(ROOT, "include", "game_loop.h")) as f:
+        assert re.search(r"#define k_game_finish_countdown_seconds 7\.0f", f.read())
+
+
+class FakeMemory(object):
+    """A stand-in for /proc/PID/mem: a byte buffer read at addresses."""
+
+    def __init__(self, size=0x200000):
+        self.data = bytearray(size)
+        self.at = 0
+
+    def seek(self, at):
+        self.at = at
+
+    def read(self, n):
+        return bytes(self.data[self.at:self.at + n])
+
+    def put(self, at, value, size=4):
+        self.data[at:at + size] = (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
+
+
+@check
+def facts_from_a_stand_in_memory():
+    """read_facts, read_option_rows and read_builtins read a stand-in
+    memory laid out as the game's: the session variant's engine and team
+    bits, a slot's team and handicap, the finish countdown, the tick, a
+    game options screen's rows and the built-in variants; the table's
+    words and the finish countdown's lines follow."""
+    mem = FakeMemory()
+    addrs = {menus.SESSION_MANAGER: 0x100, menus.PLAYER_SLOTS: 0x1000, menus.GAME_OPTIONS: 0x200,
+             menus.TIME_GLOBALS: 0x210, menus.MANAGER: 0x8000, menus.TAGS: 0x220, menus.SAVED_CACHE: 0x230}
+    assert menus.read_facts(mem, addrs) == {"variant": None, "players": [None] * 4, "finish": None, "tick": None,
+                                            "options": None}
+    mem.put(0x100 + menus.MANAGER_INITIALIZED, 1, 1)
+    mem.put(0x100 + menus.MANAGER_SESSION, 0x20000)
+    mem.put(0x20000 + menus.SESSION_STATE, 5)
+    mem.put(0x20000 + menus.SESSION_VARIANT + menus.VARIANT_ENGINE, 1)
+    mem.put(0x20000 + menus.SESSION_VARIANT + menus.VARIANT_FLAGS, 0xf9b)
+    mem.put(0x1000 + menus.SLOT_SIZE + menus.SLOT_FLAGS, menus.SLOT_SIGNED_IN)
+    mem.put(0x1000 + menus.SLOT_SIZE + menus.SLOT_TEAM, 0xffffffff)
+    mem.put(0x1000 + menus.SLOT_SIZE + menus.SLOT_HANDICAP, 3)
+    mem.put(0x200, 0x40000)
+    mem.put(0x40000 + menus.FINISH_FLAG, 1, 1)
+    mem.put(0x40000 + menus.FINISH_TICKS, 205)
+    mem.put(0x210, 0x50000)
+    mem.put(0x50000 + menus.TIME_ACTIVE, 1, 1)
+    mem.put(0x50000 + menus.TIME_TICK, 1234)
+    window, off = menus.WINDOWS[3]
+    mem.put(0x8000 + off, 0x60000)
+    mem.put(0x60000 + menus.SCREEN_ID, 0xde)
+    mem.put(0x60000 + menus.OPTION_CATEGORY, 0x16)
+    mem.put(0x60000 + menus.OPTION_LIST, 0x70000)
+    mem.put(0x70000 + menus.OPTION_LIST_COUNT, 3)
+    mem.put(0x70000 + menus.OPTION_LIST_REFS, 0x71000)
+    mem.put(0x220, 0x80000)
+    for i, (index, setting) in enumerate([(0x10005, 0x2), (0x20007, 0x16), (0xffffffff, None)]):
+        mem.put(0x71000 + i * menus.OPTION_REF_SIZE + menus.OPTION_REF_INDEX, index)
+        if setting is not None:
+            mem.put(0x80000 + (index & 0xffff) * menus.TAG_SIZE + menus.TAG_DATA, 0x90000 + i * 0x100)
+            mem.put(0x90000 + i * 0x100, setting)
+    facts = menus.read_facts(mem, addrs)
+    assert facts == {"variant": [1, 1], "players": [None, [-1, 3], None, None], "finish": [1, 205], "tick": 1234,
+                     "options": [window, 0x16, [0x2, 0x16, None]]}, facts
+    words = menus.facts_words((12.5, facts))
+    for part in ("12.5: lobby variant engine 1, teams;", "players (team/handicap) - -1/3 - -",
+                 "finish countdown on, 205 ticks left", "tick 1234",
+                 "game options in window %s, category 0x16, rows' settings 0x2 0x16 -" % window):
+        assert part in words, (part, words)
+    # a session not live (state 2 or 9) has no variant for the menus
+    mem.put(0x20000 + menus.SESSION_STATE, 9)
+    assert menus.read_facts(mem, addrs)["variant"] is None
+    # the key leaves the tick and the countdown's ticks out
+    a = dict(facts, tick=1, finish=[1, 100])
+    b = dict(facts, tick=2, finish=[1, 99])
+    assert menus.facts_key(a) == menus.facts_key(b) != menus.facts_key(dict(b, finish=[1, 0]))
+    rows = [(1.0, dict(facts, finish=[0, 0], tick=10)), (2.0, dict(facts, finish=[1, 208], tick=1234)),
+            (9.0, dict(facts, finish=[1, 0], tick=1444)), (11.0, dict(facts, finish=[0, 0], tick=0))]
+    assert menus.finish_lines(rows) == ["finish countdown: on at 2.0 s (tick 1234, 208 ticks left), ran out at "
+                                        "9.0 s (tick 1444): 7.0 s"], menus.finish_lines(rows)
+    assert menus.finish_lines(rows[:2]) == ["finish countdown: on at 2.0 s (tick 1234, 208 ticks left), still on "
+                                            "at the last reading"]
+    # the built-in variants: profiles (file type 0) left out
+    assert menus.read_builtins(mem, addrs) is None
+    mem.put(0x230, 0xa0000)
+    mem.put(0xa0000 + menus.BUILTIN_COUNT, 4)
+    for i, (kind, engine, flags) in enumerate([(0, 0, 0), (7, 1, 0xf9b | 0x40), (1, 2, 0xf9a), (7, 1, 0xf9b)]):
+        entry = 0xa0000 + menus.BUILTIN_FILES + i * menus.BUILTIN_SIZE
+        mem.put(entry, kind)
+        mem.put(entry + menus.BUILTIN_DATA + menus.VARIANT_ENGINE, engine)
+        mem.put(entry + menus.BUILTIN_DATA + menus.VARIANT_FLAGS, flags)
+    got = menus.read_builtins(mem, addrs)
+    assert got == [[7, 1, 0x41], [1, 2, 0], [7, 1, 1]], got
+    assert menus.builtins_words(got) == ("3 built-in variants; engine 1: 2 (teams 1,2; no-team entry none; team "
+                                         "changes 1); engine 2: 1 (teams none; no-team entry none; team changes "
+                                         "none)"), menus.builtins_words(got)
+    mem.put(0xa0000 + menus.BUILTIN_COUNT, menus.BUILTIN_MAX + 1)
+    assert menus.read_builtins(mem, addrs) is None
+
+
+@check
+def kept_cache_preferences_reset():
+    """Before a run that keeps a cache (port/play's --cache), the runner
+    deletes the kept z: drive's preferences file alone (the game keeps the
+    last game variant's name there, so a kept one opens the next run's
+    lobby on the last game's type: round 252), keeps every other file, and
+    touches nothing while another live process holds the cache's lock."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        folder = os.path.join(d, "cache", "test-game")
+        for drive in ("z", "n"):
+            os.makedirs(os.path.join(folder, drive))
+            with open(os.path.join(folder, drive, "cache000.map"), "w") as f:
+                f.write("x")
+        prefs = os.path.join(folder, *menus.PREFERENCES_FILE)
+        with open(prefs, "w") as f:
+            f.write("p")
+        assert menus.reset_preferences(d, "test-game", PLAY) == "reset"
+        assert not os.path.exists(prefs)
+        assert sorted(os.listdir(os.path.join(folder, "z"))) == ["cache000.map"]
+        assert sorted(os.listdir(os.path.join(folder, "n"))) == ["cache000.map"]
+        assert menus.reset_preferences(d, "test-game", PLAY) == "none kept"
+        assert menus.reset_preferences(d, "no-such-cache", PLAY) == "none kept"
+        with open(prefs, "w") as f:
+            f.write("p")
+        lock = folder + ".lock"
+        os.mkdir(lock)
+        with open(os.path.join(lock, "pid"), "w") as f:
+            f.write("%d\n" % os.getppid())
+        assert menus.reset_preferences(d, "test-game", PLAY) == "in use" and os.path.exists(prefs)
+        # a lock its process left behind does not hold the cache
+        with open(os.path.join(lock, "pid"), "w") as f:
+            f.write("999999999\n")
+        assert menus.reset_preferences(d, "test-game", PLAY) == "reset" and not os.path.exists(prefs)
+
+
+@check
 def guard_stops_a_lobby_start():
     """The guard stops a run the moment the lobby's session shows a game
     start asked for, and the table keeps the session manager's readings."""
@@ -1880,6 +2098,36 @@ def guard_lets_a_game_start_go_on():
         assert copy[4].startswith(menus.HELD_COMMENT + "+60") and copy[6].startswith("+60   tap start-button"), copy
         assert copy[7].startswith("+15   tap b-button") and len(copy) == 8, copy
         assert "steps in the game: 2 appended" in text, text
+        # round 252's readings: the built-in variants, the lobby's variant
+        # before and after the countdown, the game options' rows, the
+        # handicap and the finish countdown
+        assert data["builtins"] and data["builtins"][-1][1] == [[7, 1, 0x41], [1, 2, 0x40]], data["builtins"]
+        assert ("2 built-in variants; engine 1: 1 (teams 1; no-team entry none; team changes 1); engine 2: 1 "
+                "(teams none; no-team entry none; team changes 1)") in text, text
+        variants = [f["variant"] for _, f in data["facts"] if f["variant"]]
+        assert variants[0] == [2, 0] and variants[-1] == [1, 0x41], data["facts"]
+        assert any(f["options"] == ["3.4", 0x16, [0x2, 0x16]] for _, f in data["facts"]), data["facts"]
+        handicaps = [f["players"][0][1] for _, f in data["facts"] if f["players"] and f["players"][0]]
+        assert handicaps[0] == 0 and handicaps[-1] == 2, data["facts"]
+        assert "game options in window 3.4, category 0x16, rows' settings 0x2 0x16" in text, text
+        assert re.search(r"finish countdown: on at [0-9.]+ s \(tick \d+, \d+ ticks left\), ran out at [0-9.]+ s", text), \
+            text
+        assert data["settings"]["preferences"] == "none kept", data["settings"]
+        # the table again with the executable setting the other way: what
+        # only the run knew stays the run's, and the readings are the same
+        again_env = dict(env)
+        if again_env.pop("HALO2_PORT_XBE", None) is None:
+            again_env["HALO2_PORT_XBE"] = "/nonexistent/stand-in"
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--table-only", "--play", fake,
+                            "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
+                           capture_output=True, text=True, env=again_env, timeout=50)
+        assert p.returncode == 0, p.stdout + p.stderr
+        with open(os.path.join(mout, "start.json")) as f:
+            again = json.load(f)
+        assert again["settings"]["game start"] == data["settings"]["game start"], again["settings"]
+        assert again["settings"]["preferences"] == "none kept", again["settings"]
+        for key in ("facts", "builtins", "levels", "game", "presses"):
+            assert again[key] == data[key], (key, again[key], data[key])
 
 
 # a stand-in game for the game-start guard check: a lobby whose countdown
@@ -1901,12 +2149,32 @@ GAME_START_C = textwrap.dedent('''\
     char g_54d598[0x1268];
     unsigned char g_527330[0x40];
     unsigned char g_54e8e0[0xc70 * 4];
+    /* round 252: a lobby's game options screen (its category at +0xc9c, its
+       option list at +0xca0), the tag table its rows' settings come from,
+       the finish countdown (g_4e6948: +0x1128, +0x112c) and the saved game
+       cache's built-in files (g_51ea14) */
+    struct option_list { long id; long pad; long count; long *refs; };
+    struct options_screen { char before[0x70]; long id; char rest[0xc9c - 0x74]; long category;
+                            struct option_list *list; };
+    static struct options_screen options_screen;
+    static struct option_list option_list;
+    static long refs[4], settings[2];
+    struct tag { long a, b; long *data; long d; };
+    static struct tag tags[8];
+    struct tag *g_4e3b44;
+    struct game_options { char before[0x1128]; unsigned char finish; char pad[3]; long finish_ticks; };
+    static struct game_options options;
+    struct game_options *g_4e6948;
+    static unsigned char cache[4 + 3 * 0x1e4];
+    unsigned char *g_51ea14;
     static void wait_while_parent(pid_t parent, int tenths)
     {
         while (tenths-- > 0 && getppid() == parent)
         {
             usleep(100000);
             times.tick += 3;
+            if (options.finish && options.finish_ticks > 0)
+                options.finish_ticks = options.finish_ticks > 30 ? options.finish_ticks - 30 : 0;
         }
     }
     int main(void)
@@ -1927,7 +2195,35 @@ GAME_START_C = textwrap.dedent('''\
         g_527330[0] = 1;
         *(long *)(g_527330 + 4) = 1;
         *(unsigned char **)(g_527330 + 0x34) = session;
+        settings[0] = 0x2;
+        settings[1] = 0x16;
+        tags[5].data = &settings[0];
+        tags[6].data = &settings[1];
+        refs[1] = 0x10005;
+        refs[3] = 0x20006;
+        option_list.id = 0x16;
+        option_list.count = 2;
+        option_list.refs = refs;
+        options_screen.id = 0xde;
+        options_screen.category = 0x16;
+        options_screen.list = &option_list;
+        g_4e3b44 = tags;
+        *(struct options_screen **)(g_54d598 + 0x2bc) = &options_screen;
+        *(long *)cache = 3;
+        *(long *)(cache + 4 + 0x1e4) = 7;
+        *(long *)(cache + 4 + 0x1e4 + 4 + 0x44) = 1;
+        *(long *)(cache + 4 + 0x1e4 + 4 + 0x48) = 0xf9b | 0x40;
+        *(long *)(cache + 4 + 2 * 0x1e4) = 1;
+        *(long *)(cache + 4 + 2 * 0x1e4 + 4 + 0x44) = 2;
+        *(long *)(cache + 4 + 2 * 0x1e4 + 4 + 0x48) = 0xf9a | 0x40;
+        g_51ea14 = cache;
+        g_4e6948 = &options;
+        *(long *)(session + 0x4db0 + 0x44) = 2;
+        *(long *)g_54e8e0 = 1 << 4;
         wait_while_parent(parent, 10);
+        *(struct options_screen **)(g_54d598 + 0x2bc) = 0;
+        *(long *)(session + 0x4db0 + 0x44) = 1;
+        *(long *)(session + 0x4db0 + 0x48) = 0xf9b | 0x40;
         session[0x49a8] = 1;
         wait_while_parent(parent, 5);
         *(long *)(g_527330 + 4) = 2;
@@ -1937,8 +2233,11 @@ GAME_START_C = textwrap.dedent('''\
         *(struct screen **)(g_54d598 + 0x19c) = 0;
         wait_while_parent(parent, 5);
         *(struct screen **)(g_54d598 + 0xdc) = &pause_screen;
+        *(long *)(g_54e8e0 + 0x200) = 2;
         wait_while_parent(parent, 5);
         *(struct screen **)(g_54d598 + 0xdc) = &dialog_screen;
+        options.finish = 1;
+        options.finish_ticks = 210;
         wait_while_parent(parent, 10);
         *(struct screen **)(g_54d598 + 0x19c) = &campaign_screen;
         wait_while_parent(parent, 300);

@@ -18,6 +18,7 @@ game file or another lane's file.
 | `run.py` | the harness: builds the sampler, runs `port/play/run.py` with it, reads the run's files and writes `build/speed/NAME/table.md` (and `speed.json`) |
 | `host/sampler.c` | the sampler, built by run.py as a 32-bit shared object and given to the run through `LD_PRELOAD` (one folder down, so `port/link.py`, which links every C file one level under `port/`, never takes it) |
 | `test.py` | checks the harness with no game data |
+| `held/` | changes to lane 4's graphics files that lane 2 has measured and holds for lane 4 as diffs (round 250: the calls into the raster stage's clear, copy and one-memory wait in the queue's order; each starts with what it is for; nothing reads them) |
 
 ## Running it
 
@@ -1331,3 +1332,128 @@ bands: the present taken in the queue's order rather than waited for),
 then the waits for a queue place and for earlier draws' memory. The
 work a frame (the band walk, the DXT5 reads, the span's levels of
 detail, the combiners' machine code) has no one large part left.
+
+## What it found (round 250 of lane 2)
+
+Round 249 left the drawing threads idle a third of the time. This round
+looked for who they wait for, and moved the largest wait.
+
+**Where a frame's time went.** A scratch copy of the raster stage noted,
+every half millisecond, what the queue's thread and the device's thread
+were doing, and counted every wait for the queued draws by the place
+that asked for it. In map C's steady scene (768 frames, 86.4 ms a frame:
+the game's tick 4.1 ms, its drawing calls 80.8 ms, the present's wait
+1.5 ms):
+
+| Thread | What it was doing | Share of the time |
+| --- | --- | --- |
+| the queue's | setting a draw up (its plan, the combiners' machine code, its triangles' list, its bands), 97 draws waiting behind it and 8 bands at work | 42.0% |
+| the queue's | no draw queued | 29.1% |
+| the queue's | waiting for a free plan (64 draws in flight) | 17.6% |
+| the queue's | waiting for an earlier draw whose memory the next one meets | 7.4% |
+| the queue's | handing a draw to the bands | 3.8% |
+| the device's | the game and its drawing calls | 52.1% |
+| the device's | in a wait for the queued draws other than the present's | 39.8% |
+| the device's | waiting for a place in the queue | 6.3% |
+| the device's | in the present's wait | 1.8% |
+
+One thread's set-up fed sixteen: the queue's thread spent about 12 ms a
+frame making plans and machine code while half the drawing threads had
+nothing to draw. And the device's thread stood still in the middle of
+the frame: 3.9 software clears a frame, 1.9 of them with about 113 draws
+still queued, cost 24.1 ms a frame, the opening of a swizzled target
+inside a clear 6.9 ms more; the present's own wait was 1.5 ms (17 to
+27 ms of an 84 to 123 ms frame in the menus), and the 237 busy tests a
+frame almost never found a draw queued.
+
+**Draws set up ahead** (kept; HALO2_PORT_RASTER_AHEAD, on unless 0). Any
+thread with no band to draw now sets queued draws up: a drawing thread
+before it sleeps, the device's thread at a wait, the queue's thread
+while it waits for an earlier draw. The draws are taken one after the
+other from one count, each by one thread; the queue's thread still hands
+them to the bands in their order. Each plan has a region of machine code
+of its own, so two plans begun at once write two regions. A set-up reads
+only what the queue kept of the draw and writes only the draw's own
+place, so every band draws from the same plan and list as before.
+
+| Runs side by side | Start | End | |
+| --- | --- | --- | --- |
+| two runs, 420 s campaign, steady scene (260 to 420 s) | 12.23 frames a second, 0.720 processor-seconds a frame | 14.39, 0.701 | +17.7% |
+| four runs (both paths, start and end), 780 s campaign, steady scene (510 to 780 s) | 9.14, 0.712 | 10.80, 0.677 | +18.2% |
+
+In the two-run batch the 17 threads at work took 9.86 processors where
+they took 8.63 (busy 58% of the time each, 51% before; waiting for a
+processor 11%; so idle 31%, 37% before). In the four-run batch 67% of
+the draws were set up by another thread than the queue's, and the draws
+that waited for a place in the queue fell from 2.8% to 0.6%.
+
+**Calls in the queue's order** (in the stage, not called yet: the calls
+belong in lane 4's files and are held as diffs in `held/` beside this
+file). A software clear handed to the queue (each band of rows sets its
+own rows, between the draws queued before the clear and after it); a
+copy of a target made the same way (the present's frame for the window,
+so the present itself waits for nothing); and a wait for the queued
+draws that read or write some memory alone (a texture's or a surface's,
+at its busy test), the other draws left queued. With them in a scratch
+tree, side by side with the end files:
+
+| Runs side by side | End files | With lane 4's calls | |
+| --- | --- | --- | --- |
+| two runs, 420 s, steady scene (the clear, the memory wait, no wait at the present) | 14.03 frames a second, 0.710 | 15.57, 0.695 | +11.0% |
+| four runs, 780 s, steady scene (all the held diffs; the wait when memory is handed on a wait for every queued draw) | 10.54, 0.700 | 11.14, 0.675 | +5.7% |
+| four runs, 780 s, a second batch of the same | 8.64, 0.672 | 10.57, 0.685 | +22.3% |
+| the same batch, the wait when memory is handed on for that memory alone (as held) | 8.64, 0.672 | 9.18, 0.674 | +6.3% |
+| four runs (one of them a check run), 420 s, steady scene (260 to 420 s), as held | 7.67, 0.669 | 8.25, 0.681 | +7.6% |
+| two runs, 420 s, steady scene, as held | 10.85, 0.667 | 12.09, 0.694 | +11.4% |
+
+With four runs on the machine the runs of one batch differ by about a
+tenth from load alone; the two batches of two runs agree on 11% in the
+steady scene. In the menus it is larger (two runs side by side: the title
+screen 15.43 to 19.37 frames a second, the main menu 14.44 to 18.24,
+the level list 23.72 to 29.00). In one batch the waits for the queued
+draws fell from 839,680 to 200,704, those that found draws queued from
+45,478 to 32,905, and of 506,224 waits for one resource's memory 446
+found a queued draw on it.
+
+**Memory handed on with no wait.** The game hands memory on with the
+platform's page-protection call (the texture cache lending memory and
+taking it back, a map's block, a render surface made in lent memory).
+That call is no wait for the queued draws, and the device hears of it
+only when the drawing backend is on. With the queue, a draw or a clear
+still queued can write such memory after its new user has: the graphics
+test showed it as soon as clears were queued (a frame's bytes written
+before the queued clear ran). The held diffs make the device hear of
+the call on both paths and wait for the queued draws on that memory.
+
+**The Vulkan path** hands no draw to the software pixel stage (129
+shapes as shaders, none refused; of the draws through the backend's
+pixel stage none left to the software path). 81% of its processor time
+is the host device's compiled shaders (a software device on this
+machine); the main thread takes about 43 ms a frame, 16% of it in lane
+2's files (the triangles' set-up, the levels of detail, the corners'
+steps). The three corners' steps in one call (held for lane 4) take the
+steps' own part from 1.13 ms a frame to 0.22 ms; the frames a second
+are the same within the runs' spread.
+
+**One run alone on the machine** (420 s campaign, the runs one after
+the other, so a few percent between them mean nothing). The steady
+scene: 14.6 frames a second with the start files, 19.8 and 20.2 with the
+end files (the drawing threads busy 80% of the time, the main thread
+87%), 18.6 and 21.1 with lane 4's calls: alone, the calls show no gain
+in the level (the threads have little idle time left, and the main
+thread draws bands while it waits at a clear), only in the menus. A
+scratch image of the end files with 32 drawing threads where there are
+16 gave 23.7 (one run, not checked, not kept: under load the same count
+lost in round 249).
+
+**What is left.** A run alone gives about 20 frames a second in the
+steady scene, 14 with two runs on the machine. The work is 0.70
+processor-seconds a frame, so 20 frames a second keep 14 processors
+busy and 30 need 21, more than sixteen drawing threads and the main
+thread can give: more drawing threads when processors are free, less
+work a frame, and the main thread's own part (25 to 31 ms a frame, the
+vertex stage 10 ms of it) are what is left. With other runs on the
+machine the threads are short of processors and idle about a third of
+the time, and there lane 4's calls give 11%. The waits that stay are a
+swizzled target's opening and closing and a lock on a target with draws
+queued. The work a frame has no one large part.

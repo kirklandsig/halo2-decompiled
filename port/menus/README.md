@@ -6,9 +6,10 @@
      a second player's saved profile, its edit pages, a sign-in in the
      lobby itself), a game started from the split screen and system link
      lobbies with its pause menu, a player's leave and the end of the game,
-     the online entry, profiles and each of their edit pages, B back out),
-     a runner that plays
-     them through port/play's harness and tables the screens each press
+     a team game's change teams page and the handicap's values, a guest
+     joining a system link game already going, the online entry,
+     profiles and each of their edit pages, B back out), a runner that
+     plays them through port/play's harness and tables the screens each press
      reached (and, on request, every frame's pixel counts), and its test. -->
 
 # Every menu path (`port/menus/`)
@@ -31,7 +32,10 @@ system link guest, and since round 249 the first player leaving a lobby
 the second stays in), since round 251 a game started from the split
 screen lobby and from a system link host's lobby with a guest (its pause
 menu and each of its pages, a player leaving or joining during the game,
-the end of the game and the way back to the lobby),
+the end of the game and the way back to the lobby), since round 252 a
+team game (its change teams page, a team picked, the handicap's values)
+and a guest joining a system link game already going, with the game's
+own rule that ends a game a player's leave leaves to one player,
 the online entry (which must fail politely with no network
 service), making, picking and deleting profiles (and the delete the game
 refuses, the signed-in profile's), each page of a profile's edit menu
@@ -403,6 +407,66 @@ holds every other script to the lobby rules above.
 | `game-link-host.txt`, `game-link-guest.txt` | a system link pair (bases 51500 and 51600, tags menus-c and menus-d, never with the join pairs): the guest joins the host's lobby and the host starts the game; in the game both open their pause screens and its settings page (0xc4 on system link), the guest quits through its pause screen (dialog 0x37), which takes it to the main menu, and the host's game then ends by itself (round 251: 21 s after the guest left); B on the post-game statistics takes the host back to its lobby |
 | `game-link-host-ends.txt`, `game-link-guest-stays.txt` | the same pair, but the host ends the game through its pause screen with the guest still in: both copies get the post-game statistics; the guest's B there gives the leave choice (0x98), whose first choice takes it out of the session to the games list (round 251), and the host's B takes it back to its lobby, alone |
 
+## Teams, the handicap and the end of a game (round 252)
+
+Since round 252 the runner also reads, with the screens, what the game
+holds about a game's teams, and keeps each change (`read_facts`; the
+table's "teams and the finish countdown" line, the `.json`'s `facts`):
+
+- **The session's game variant** (`c_class_58d20::data4db0`, the
+  `s_game_variant` the menus get from
+  `network_session_interface_get_data_4db0`): its game engine (+0x44)
+  and three bits of its flags (+0x48): bit 0 teams on, bit 5 the "no
+  team" entry of the change teams list, bit 6 team changes allowed. The
+  pause list offers change teams (0xc6) only when bit 0 or bit 5 is set
+  and bit 6 is set, while the session manager's state is 1, 3 or 5
+  (`mp_pause_game_can_change_teams`; `c_mp_change_teams_list` lists the
+  teams `function_157a40` gives when bit 0 is set, and the "no team"
+  entry when bit 5 is). Every engine's default variant clears bits 5 and
+  6 (`variant_defaults_initialize`: `& 0xffff8f9b`), the engines 1 and 9
+  always have teams on and 7 never (`function_19d650`); a variant's
+  settings write bit 6 as setting 0x16 and bit 5 as setting 0xd
+  (`g_470828`'s descriptors `function_236d0c` and `function_236b9d`).
+- **Each signed-in player's team and handicap**: the player slot's
+  +0x1fc and +0x200. The handicap page (0x2d) lists four values (0 to 3)
+  and opens on the player's own (`c_handicap_settings_screen::v19`); A
+  writes the slot's handicap, sends the player's properties to the
+  session (`function_18fe9e`: the handicap goes into the player record's
+  byte at +0x7d, the team into its team byte) and closes the page. A team
+  picked on the change teams page goes the same way
+  (`c_mp_change_teams_list::handle_item`).
+- **The finish countdown** (`g_4e6948`: the flag at +0x1128, the ticks
+  left at +0x112c). `game_finish_countdown_start` sets it to 7 s of game
+  ticks (`k_game_finish_countdown_seconds` times the time globals' tick
+  rate) when a round ends and the variant's round limit is met (at once
+  for a one-round game: `function_15b3a0`), and the game ends once it
+  has run out. This is the rule behind round 251's
+  games that ended by themselves 18 to 21 s after a player's leave: each
+  engine update (`function_15c150`, not in a campaign) calls
+  `function_15ba20`, which asks `function_158d20` whether too few are
+  left: when more than one player has been in the game
+  (`function_158ab0`), fewer than two still active (`function_158c00`)
+  ends the round, the one left wins it, and `function_15b3a0` starts the
+  finish countdown. The table gives the second and tick it came on and
+  ran out.
+- **A game options screen's rows** (0xde, a lobby's; 0xdd, a variant's
+  category): the setting index of each row (`c_list_45d078::v17` builds
+  the rows from its category's option list; the runner follows the list
+  at +0xca0 of the screen to each row's setting descriptor, whose first
+  long is its index), so a script can find the row of a setting such as
+  0x16. Only numbers are kept, never a name.
+- **The built-in variants** (the saved game cache `g_51ea14`, every 5 s
+  until it changes no more): each one's file type, engine and the three
+  bits, written in the table as counts per engine and the places (in the
+  cache's order within an engine) of those with each bit.
+
+| Script | Path |
+| --- | --- |
+| `game-team-split.txt` | split screen with one player: in the lobby the fifth game type (engine 1) and its first variant, the game options (the runner reads their rows), the map picked again to put the focus back on the lobby's second entry, left and A; in the game the pause list's fourth entry (change teams, 0xc6) and B, the handicap set to 1 and then to 3, end game, the post-game statistics and B out |
+| `game-team-two.txt` | split screen with two players (the second signs in with a new profile), the fifth game type: the first player picks the next team on change teams, the second opens its own change teams page in its window and B, then quits: one player left, the game ends by itself |
+| `game-link-late-host.txt`, `game-link-late-guest.txt` | system link: the host starts its game alone; the guest finds it in the games list while it goes and joins it (bases 51500 and 51600, tags menus-c and menus-d); the host ends the game with the guest in |
+| `game-link-team-host.txt`, `game-link-team-guest.txt` | system link: the host starts a game of the fifth type alone and opens change teams; the guest joins while it goes, picks the next team and quits: the host's game ends by itself |
+
 `build/menus/NAME.txt` (and `.tsv`, `.json`):
 
 - the run's settings, the frames presented and the second of the last
@@ -420,7 +484,9 @@ holds every other script to the lobby rules above.
 - the save folders counted over the run, with their seconds;
 - the screens in the order they came, with their seconds;
 - in the `.json`, the runner's readings (`seen`, `reads`, `saves`,
-  `sessions`, `taps`), so `--table-only` can write the table again;
+  `sessions`, `taps`), so `--table-only` can write the table again
+  (since round 252 it keeps the run's own `game start` and
+  `preferences` settings, which only the run knew);
 - when the game asked for the dashboard (main's runtime writes its reason
   and page on the standard error, which port/play keeps in `run.log`),
   the page and reason in the stop (`dashboard_ask`): the port has no
@@ -574,6 +640,71 @@ from the script, marked `(script time)`.
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 252 reached
+
+Round 252 ran six new game scripts (one of them twice) and round 251's
+system link leave pair again, on main's port/play and port/runtime (the Vulkan backend,
+`--port-opt 3`, no file trace, `--xbe`, the cache drives kept per tag),
+with the readings of "Teams, the handicap and the end of a game". No
+run faulted or stalled.
+
+| Path | Screens in order (in the game in brackets) | Presses on the screen named | The game |
+| --- | --- | --- | --- |
+| `game-team-split` | ... 0x1e > 0xe > 0x17 > 0xcf > 0xd0 > 0xe > 0x17 > 0xde (category 0x16) > 0x17 > 0xce > 0xe > [game > 0xc3 > 0xc6 > 0xc3 > 0x2d > 0xc3 > 0x2d > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > 0xb6 > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 50 of 50 | the lobby's variant engine 2 with no team bit, then engine 1 with teams and team changes once the fifth type's first variant was picked (432.3 s); the game options' eleven rows hold settings 0x0, 0xa, 0x34, 0x36, 0x35, 0x3a, 0x39, 0x54, 0x55, 0x6f and 0x4e (no 0x16 among them); the level read at 629.2 s (the lobby's A at 618.1 s); change teams (0xc6) at 715.5 s as the pause list's fourth entry, B back to the pause screen; the handicap 0 > 1 at 807.6 s and 1 > 3 at 889.3 s, each A closing the page back to the pause screen, the second page opened on 1; end game's A at 956.3 s, the finish countdown on at 956.6 s (208 ticks left) and out at 976.9 s (20.4 s), the post-game statistics at 977.6 s; 6.4 frames a second in the game |
+| `game-link-late-host` (menus-c) | ... 0xd > 0xe > 0xe7 > [game > 0xc3 > 0xc3 > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 22 of 22 | alone in its lobby, A at 360.2 s started the game (the level read at 372.2 s); the session's members 1 > 2 at 609.9 s and players at 610.1 s as the guest joined; end game at 834.3 s: the finish countdown 834.5 s to 847.3 s (12.8 s), the post-game statistics at 847.8 s; its B there at 924.3 s took both copies back to its lobby; members 2 > 1 at 1007.7 s; 9.4 frames a second |
+| `game-link-late-guest` (menus-d) | ... 0xd > 0xcc > 0xe > 0xe7 > [game > 0xc3 > 0xc4 > 0xc3] > 0x10 > 0xe > 0x7 (0x8b) > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 16 of 17 as run, 21 of 21 with the notes put right (below) | the host's game listed while going; A at 601.1 s: the joining screen 0xcc and the session manager's joining state (5) at once, a member of the host's session (2 members, 2 players) at 601.7 s, the host's lobby screen at 601.8 s, the joining screen 0xe7 and its own level at 612.0 s (11 s after its A); its pause screen and player settings page; the post-game statistics at 839.6 s with the host's; back in the host's lobby at 916.1 s with the host's B; its B there gave the leave choice 0x8b, whose first choice took it to the games list; 7.8 frames a second |
+| `game-link-host`, `game-link-guest` (round 251's leave pair, again) | as round 251 | 21 of 21, 17 of 17 | the guest's quit at 658.3 s (host's clock): the session's members 2 > 1 and the finish countdown on in the same reading (209 ticks left), out at 671.1 s (12.8 s), the post-game statistics at 671.3 s: the rule above, read |
+| `game-team-two`, first run | ... 0x1e > 0xa > 0xa7 > 0x26 > 0x1e > 0xe > 0x17 > 0xcf > 0xd0 > 0xe > [game > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > [a second game > 0xc3 (pad 2's, 5.1) > 0x7 (0xa1)] > 0x10 > 0xe > ... > 0x6 | 34 of 42 | the lobby opened on the last run's variant (engine 1, teams: kept in the cache's preferences, below), and the game types list focused there, so three ups picked engine 4 (team changes only, no teams): no change teams in the pause list, and the fourth entry was end game, whose dialog's down and A ended the game (705.0 s); pad 2's start, written for the game, then landed on the lobby and started a second game (the scripts check refuses a signed-in pad's A or start written for a lobby for this reason; steps after the level mark are taken as the game's), in which pad 2's quit at 829.4 s signed it out and started the finish countdown in the same reading (208 ticks left), out at 843.3 s (13.6 s) |
+| `game-team-two`, again (the kept preferences reset) | ... 0x1e > 0xa > 0xa7 > 0x26 > 0x1e > 0xe > 0x17 > 0xcf > 0xd0 > 0xe > [game > 0xc3 > 0xc6 > 0xc3 (pad 2's, 5.1) > 0xc6 (5.1) > 0xc3 (5.1) > 0x7 (0xa1, 5.1)] > 0x10 > 0xe > 0xb6 > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 42 of 42 | the lobby opened on the default variant (engine 2, no teams), engine 1 with teams and team changes from the fifth type's first variant (532.4 s), the level read at 580.6 s; pad 1's change teams (the pause list's fourth entry), down and A: its slot's team 0 > 1 in the reading of the A (687.9 s), and the A closed the page and the pause screen at once; pad 2's change teams in window 5.1, its B back to its pause screen and B again closed it; pad 2's quit at 829.6 s: signed out, the finish countdown on in the same reading (209 ticks left), out at 844.3 s (14.5 s); 5.8 frames a second in the game, 8.4 in the menus |
+| `game-link-team-host` (menus-c), `game-link-team-guest` (menus-d) | host: ... 0xd > 0xe > 0x17 > 0xcf > 0xd0 > 0xe > 0xe7 > [game > 0xc3 > 0xc6 > 0xc3] > 0x10 > 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6; guest: ... 0xd > 0xcc > 0xe > 0xe7 > [game > 0xc3 > 0xc6 > 0xc3 > 0x7 (0x37)] > 0xb6 > 0x6 > 0x7 (0x30) > 0x6 | 32 of 32, 21 of 21 | the host alone picked the fifth type's first variant (engine 1, teams and team changes, 479.4 s) and started (the level at 527.0 s); its change teams page and B, B back; the guest's A on the going game at 701.2 s, the host's members 1 > 2 at 702.2 s, the guest's level at 715.7 s (14.5 s after its A) on the host's variant; the guest's change teams, down and A: its slot's team 0 > 1 (823.2 s), the page and pause screen closed; its quit at 888.7 s: out of the session at 889.0 s, the host's members 2 > 1 and the finish countdown on at 889.4 s (207 ticks left), out at 910.6 s (21.1 s), the host's post-game statistics; 6.9 frames a second in the game on each |
+
+- **A kept cache keeps the console's preferences.** port/play's `--cache`
+  keeps the game's z: drive, where the game writes its preferences
+  (`z:\preferences.dat`, src/unknown_120d80.cpp: 508 bytes, rewritten as
+  each game started); `function_19a728` keeps the name of the session's
+  new variant there (`function_120e40`), so the next run's lobby opened on
+  the last game's type. Since round 252 the runner deletes that one file
+  from the kept cache before each run (`reset_preferences`; never a map
+  copy, and never while another run holds the cache's lock), and the
+  table's settings say `preferences: reset`, `none kept` or `in use`.
+- **A game a guest joins while it goes.** The games list shows the
+  host's game while it is going, and A on it goes the same way as a
+  lobby's join (the joining screen 0xcc, the host's lobby), then at once
+  through the session joining screen (0xe7) into the game, without the
+  host doing anything. The guest's game clock starts from 0 (its time
+  globals set up again: lane 14's port/online README says the same of
+  its whole-game test's late client), and the runtime's own level count
+  saw that one (level 2 at 611.9 s), where it saw no other level change
+  of these runs (round 251's request 1).
+- **The host's B on the post-game statistics takes both copies back to
+  its lobby**, so the guest's B, timed for the statistics, met the lobby
+  and opened its leave choice (0x8b) there; its notes from that step on
+  are put right (the run's times and lines kept; the copy as run is in
+  the round's build folder) and the table written again with
+  `--table-only`.
+  The two team scripts' notes for the change teams A and the B after it
+  say now that the A closed the pause screen too (lines and times
+  kept), and their tables are written again the same way.
+- **Change teams.** Every built-in variant (39: engine 2 nine, 3 six, 4,
+  7, 8 and 9 five each, 1 four) has team changes allowed (bit 6) and none
+  the no-team entry (bit 5); teams are on in all of the engines 1, 8 and
+  9's, none of 7's, and two of each of 2, 3 and 4's. So a team type's
+  variant picked in the lobby brings change teams into the pause list.
+- **A team picked.** On change teams, down and A moved the player to the
+  next team (the slot's team 0 > 1 in the reading of the A; every
+  player started on team 0), and the A closed both the page and the
+  pause screen; B on the page goes back to the pause screen. A second
+  split screen player's change teams opens in its own window (5.1), and
+  a system link guest that joined the team game while it went has the
+  page too. A copy reads only its own players' slots: the host's table
+  does not show the guest's team.
+- **The finish countdown** came on for each end game and each leave
+  that left one player, in the same reading as the leave, with 207 to
+  209 of its 210 ticks left, and ran out 12.8 to 21.1 s later: the game
+  ran 10 to 16 ticks a second against its 30 (21.1 s on the system link
+  team host), which is why round 251's games ended 18 to 21 s after a
+  leave.
 
 ## What round 251 reached
 
@@ -1122,7 +1253,7 @@ doubled with the frame time.
 
 `python3 port/menus/test.py` (Python 3, standard library; clang for
 eight checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
-needs no game data. 29 checks (two new in round 251), which pass with
+needs no game data. 33 checks (four new in round 252, two in round 251), which pass with
 this tree's port/play reader (lane 3's, which knows taps since its round
 395 and the pad word since its round 397, on main since round 251's
 base), with the older one that knew none (rounds 246 to 248 ran them in
@@ -1161,6 +1292,27 @@ scratch tree (round 250):
   the mark: `level_offsets`), 4 s apart but for an A right after a d-pad
   move, and it names a cache (`--cache`) of its own for its link tag; a
   pad plugged in during the game needs no time before it;
+- since round 252, the readings of teams, the handicap and the finish
+  countdown: their offsets under the console's layout (clang: the
+  session's variant, the variant's engine and flags, the slot's team and
+  handicap, the finish countdown's flag and ticks, the saved game
+  cache's built-in files); the three team bits from the source (the
+  pause list's view of the flags has `flag0`, `flag5` and `flag6` at
+  bits 0, 5 and 6 and offers change teams on (`flag0` or `flag5`) and
+  `flag6`, `g_470828`'s descriptors 0xd and 0x16 write bits 5 and 6 of
+  +0x48, the defaults clear both, and the finish countdown is 7 s); and
+  the readings from a stand-in memory laid out as the game's (the
+  session variant only while the session is live, a slot's team and
+  handicap, the finish countdown and the tick, a game options screen's
+  rows through the tag table, the built-in variants without the
+  profiles and none read past the cache's 101), with the table's words,
+  the change key (the tick and the ticks left are not changes) and the
+  finish countdown's lines;
+- since round 252, the kept cache's preferences: before a run that keeps
+  a cache the runner deletes the kept z: drive's preferences file alone
+  (every map copy on both drives kept), says `none kept` when there is
+  none, and touches nothing while a live process holds the cache's lock
+  (a lock whose process has gone does not hold it);
 - since round 251, the guard with `--game-start`: a stand-in game whose
   lobby sets its countdown, whose session manager goes to its start and
   in-game states with the time globals' tick count back at 0 (a new

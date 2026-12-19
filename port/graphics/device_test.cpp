@@ -686,6 +686,9 @@ int main()
 		D3DDevice_SetViewport(&part);
 		D3DDevice_Clear(0, NULL, 0x80, 0x00ffffff, 1.0f, 0);
 		D3DDevice_SetViewport(&saved);
+		/* (lane 2's round 250: the game locks before it reads: a clear may
+		   still be in the software path's queue) */
+		D3DSurface_LockRect(back, &cleared, NULL, 0);
 		TEST_CHECK("D3DDevice_Clear", "one channel's flag (function_14b60's 0x80) changes that byte of each pixel only",
 			inside[16] == 0x00112233 && inside[47] == 0x00112233 && inside[48] == 0);
 		D3DDevice_SetBackBufferScale(1.0f, 1.0f);

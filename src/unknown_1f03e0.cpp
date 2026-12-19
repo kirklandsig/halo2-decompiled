@@ -2413,6 +2413,13 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // high-normal j row's terms swapped 110 and the general arm's output sum step-first 110 (same code); the history tick
 // test sides swapped 111; the direct arm's direction copy ahead of its step re-measured 91 (match-only, held).
 // Body unchanged at 110.
+// M3 lane 5 r342 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x1f1460 MATCH and 0x1f2250 unchanged each
+// run unless said; control 110 at 3047 B, +0xd): an empty `do {} while (false);` (what a compiled-out check leaves) at the
+// head of each of the three arms and of the history block 110 (the same code); the flying test called at its two uses with
+// no local 467 (3060 B, +0x2; 0x1f0450 then 126); one tick read in a local for the history test and store 435 (3054 B); the
+// previous tick read once into a local for both sides of the test 435 (3054 B); the exit bit through a file-local inline
+// taking the flags word, the mask and the bool 110 (the same code); the output velocity as a reference local for its
+// eleven uses 591 (3053 B, the pointer form's number). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
