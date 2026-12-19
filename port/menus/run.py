@@ -43,6 +43,13 @@ team bits), each player's team and handicap, the finish countdown, a game
 options screen's rows and the built-in variants, and before each run that
 keeps port/play's cache it deletes the kept preferences file, so the lobby
 starts from the game's defaults.
+Since round 253 a game-start script's level mark is the runtime's own
+(lane 12's round 292 counts a level whose start falls between two of its
+looks; --level-mark runner brings back the runner's append), the table
+gives the runtime's level lines beside the runner's own readings, and the
+runner reads the session's player records (each player's member, slot,
+and the team and handicap its own copy asked for and the host set), so a
+copy's table shows the other copies' players.
 
 A d-pad move is a tap (the runtime's `TIME tap BUTTON`: down for exactly
 one of the game's reads, so it moves the focus once at any frame rate); a
@@ -167,6 +174,21 @@ GAME_START = "--game-start"
 TIME_GLOBALS = "g_510c54"
 TIME_ACTIVE = 0x0
 TIME_TICK = 0x8
+# Who makes a game-start script's 'level mark' (round 253). Lane 12's round
+# 292 (on main) has the runtime count a level whose end and next start both
+# fall between two of its looks (the tick count gone back to no more than
+# the game can have run since the last look), which is the case of every
+# game start from a lobby. So with that runtime ("runtime", the default when
+# its source has the count: RUNTIME_LEVEL_COUNT is a phrase of its log line)
+# the script goes to port/play whole and the runtime makes the mark and
+# the '+SECONDS' steps after it; "runner" keeps round 251's way (the mark and
+# the steps after it held back, appended at the runner's own level reading).
+# Either way the runner reads the level starts itself, and the table gives
+# the runtime's level lines (port/play's report keeps them) beside them.
+LEVEL_MARKS = ("runtime", "runner")
+RUNTIME_LEVEL_COUNT = "the last level's end not seen"
+RUNTIME_LEVEL_RE = re.compile(r"^(?P<own>[\d.]+) s: level (?P<level>\d+) began \((?P<how>.*)\) "
+                              r"\(at (?P<run>[\d.]+) s of the run\)$")
 DEFAULTS = {"seconds": 300.0, "tag": "menus", "sample": 2.0, "every": 3.0}
 # the gate needs a d-pad hold the game reads at least once: longer than the
 # slowest menu frame measured (round 239: 7 s)
@@ -325,6 +347,57 @@ BUILTIN_SIZE = 0x1e4
 BUILTIN_DATA = 0x4
 BUILTIN_MAX = 101
 BUILTINS_EVERY = 5.0
+# The session's player records (round 253): c_class_58d20::player_mask
+# (+0x111c, a bit per record in use) and ::players (+0x1120, 16 records of
+# 0x13c bytes, s_network_session_player in include/unknown_059ad0.h): the
+# member (machine) the player is on (+0xc), its slot on that machine
+# (+0x10), and two property blocks of 0x90 bytes (s_player_properties: the
+# team a char at +0x7c, NONE for no team, and the handicap the byte at
+# +0x7d). The block at +0x18 is what the player's own copy asked for
+# (network_session_player_set_properties, from function_18fe9e's record of
+# the slot); the block at +0xa8 is what the host set
+# (network_session_host_set_player_properties from
+# network_session_interface_update_player_properties, src/unknown_054fe0.cpp:
+# in a custom game the team asked for, held to 0 to 7 when the variant has
+# teams, NONE kept, the record's index when it has none; the handicap as
+# asked), which every copy gets with the membership and the game's voice
+# reads the teams from. With them, the member this copy is
+# (c_class_58d20::current_member, +0x72d8: a copy adds its own players on
+# that member, network_session_add_local_player's caller in
+# src/unknown_059ad0.cpp) and the host's (::member_index, +0x40: a leaving
+# copy sends its leave there, and function_061570 keeps it as the previous
+# host before a copy that takes the session over sets it to its own
+# member), so a table can say which records are its own players' and which
+# the host's. The field names read the other way round, and round 253's
+# first reading took them so: a guest's table then marked the host's record
+# as its own (its own pad's team change landed on the record marked the
+# host's), which the source lines above and the runs settle. Offsets of
+# the console's layout (test.py checks them).
+SESSION_OWN_MEMBER = 0x72d8
+SESSION_HOST_MEMBER = 0x40
+SESSION_PLAYER_MASK = 0x111c
+SESSION_PLAYER_RECORDS = 0x1120
+PLAYER_RECORD_SIZE = 0x13c
+PLAYER_RECORD_COUNT = 16
+PLAYER_RECORD_MEMBER = 0xc
+PLAYER_RECORD_SLOT = 0x10
+PLAYER_RECORD_ASKED = 0x18
+PLAYER_RECORD_SET = 0xa8
+PROPERTIES_TEAM = 0x7c
+PROPERTIES_HANDICAP = 0x7d
+# The variant the settings edit (round 253): the settings' variant list
+# copies the variant picked, or a new one's defaults, into the window
+# manager's own variant (c_window_manager::edited_variant in
+# include/unknown_234c64.h, at +0xf08 of g_54d598;
+# c_class_2c9e69::handle_item in src/unknown_2c9ddb.cpp), and the editing
+# screens' settings read and write it there (variant_settings_get_variant in
+# src/unknown_2c4e9c.cpp: a lobby's game options take the session's variant
+# instead). The runner reads its engine and the three bits while a variant
+# editing screen (0xb2), one of its categories (0xdd) or a setting's values
+# (0xdf) is on top of a window and no session is live, so a table shows a
+# setting's A change the bit it stands for.
+EDITED_VARIANT = 0xf08
+EDIT_SCREENS = (0xb2, 0xdd, 0xdf)
 
 # Every frame (--every-frame): the graphics device writes each presented
 # frame to the frame file on the presenting thread (port/graphics'
@@ -725,6 +798,69 @@ def runtime_knows_pad(path=RUNTIME_SCRIPT):
             return RUNTIME_PAD_MARK in f.read()
     except OSError:
         return None
+
+
+def runtime_counts_levels(path=RUNTIME_SCRIPT):
+    """Whether the tree's runtime counts a level whose start came between
+    two of its looks (lane 12's round 292: its source has the log line's
+    phrase), or None when there is no source to look at."""
+    try:
+        with open(path) as f:
+            return RUNTIME_LEVEL_COUNT in f.read()
+    except OSError:
+        return None
+
+
+def runtime_levels(report):
+    """The runtime's own level starts in port/play's report: [[run second,
+    level, how]], HOW "seen" when the runtime saw the time globals set up
+    after none ran, "tick back" when it counted the level by the tick count
+    gone back (the last level's end not seen: lane 12's round 292)."""
+    out = []
+    for p in report.get("summary", {}).get("gamepad", []):
+        m = RUNTIME_LEVEL_RE.match(p.get("what", "")) if "line" not in p else None
+        if m:
+            out.append([float(m.group("run")), int(m.group("level")),
+                        "tick back" if RUNTIME_LEVEL_COUNT in m.group("how") else "seen"])
+    return out
+
+
+def mark_made(report):
+    """The runtime's making of the script's 'level mark' in port/play's
+    report: {line, run second, level, tick}, or None when it was not made."""
+    for p in report.get("summary", {}).get("gamepad", []):
+        if "line" in p and report_pad(p)[1] == "mark" and p.get("run second") is not None:
+            return {"line": p["line"], "run second": p["run second"], "level": p.get("level"),
+                    "tick": p.get("tick")}
+    return None
+
+
+def level_mark_words(mode, levels, runtime, mark, game, after):
+    """The table's line on a game-start script's steps in the game: who
+    made the level mark (MODE), when, and how far the runtime's level start
+    was from the runner's own reading. AFTER is the count of steps after
+    the mark."""
+    if mode != "runtime":
+        if game:
+            return "%d appended to the followed script at %.1f s of the run (the level start read after the " \
+                   "game's start)" % (len(game.get("lines") or {}), game["second"])
+        return "not appended (no level start read after the game's start)"
+    if not mark:
+        return "on the runtime's own level mark, which was not made (%d steps after it; the runtime's level " \
+               "starts: %s)" % (after, ", ".join("%.1f s: level %d" % (at, n) for at, n, _ in runtime) or "none")
+    text = "on the runtime's own level mark (line %d), made at %.1f s of the run" % (mark["line"], mark["run second"])
+    if mark.get("level") is not None:
+        text += " at level %d's tick %s" % (mark["level"], mark.get("tick"))
+        how = next((h for at, n, h in runtime if n == mark["level"]), None)
+        if how:
+            text += " (the runtime counted that level %s)" % (
+                "by its tick count gone back, the last level's end not seen" if how == "tick back"
+                else "when it saw the time globals set up")
+    near = min(levels or [], key=lambda row: abs(row[0] - mark["run second"]), default=None)
+    if near is not None:
+        text += "; the runner's own reading of a level start nearest to it: %.1f s (%+.1f s)" % (
+            near[0], near[0] - mark["run second"])
+    return text
 
 
 LEVEL_LINE_RE = re.compile(r"^\s*(?P<time>level\d*|\+?[0-9.]+[rt]?)\s+(?:pad\s+\d+\s+)?(?P<action>\S+)")
@@ -1357,12 +1493,14 @@ def table_text(name, settings, rows, order, report, extra=None):
     if extra.get("levels") is not None:
         lines.append("level starts read (second: the tick count when read): %s" % (", ".join(
             "%.1f: %d" % (at, tick) for at, tick in extra["levels"]) or "none"))
-        game = extra.get("game")
-        lines.append("steps in the game: %s" % ("%d appended to the followed script at %.1f s of the run (the "
-                                                 "level start read after the game's start)" % (
-                                                     len(game.get("lines") or {}), game["second"])
-                                                 if game else "not appended (no level start read after the "
-                                                              "game's start)"))
+        if extra.get("runtime levels"):
+            lines.append("the runtime's level starts (run second: level, how it counted it): %s" % ", ".join(
+                "%.1f: level %d (%s)" % (at, n, "its tick count gone back: the last level's end not seen"
+                                         if how == "tick back" else "the time globals seen set up")
+                for at, n, how in extra["runtime levels"]))
+        lines.append("steps in the game: %s" % level_mark_words(
+            settings.get("level mark", "runner"), extra["levels"], extra.get("runtime levels") or [],
+            extra.get("mark"), extra.get("game"), extra.get("after mark", 0)))
     if extra.get("saves"):
         lines.append("save folders on the writable drives (second: count): %s" % ", ".join(
             "%.1f: %d" % (at, n) for at, n in extra["saves"]))
@@ -1380,8 +1518,11 @@ def table_text(name, settings, rows, order, report, extra=None):
         lines.append("built-in variants (the saved game cache, read at %.1f s; places count from 1 within an "
                      "engine, in the cache's order): %s" % (at, builtins_words(got)))
     if extra.get("facts"):
-        lines.append("teams and the finish countdown (second: the session variant's engine and team bits, each "
-                     "pad's team/handicap, the finish countdown, the tick, a game options screen's rows): %s" % (
+        lines.append("teams and the finish countdown (second: the session variant's engine and team bits, the "
+                     "same of a variant under edit in the settings, each "
+                     "pad's team/handicap, the session's player records (record member.slot team/handicap, "
+                     "asked>set where the host set another, none: no team, * this copy's, h the host's), the finish "
+                     "countdown, the tick, a game options screen's rows): %s" % (
                          ", ".join(facts_words(row) for row in extra["facts"])))
         lines += finish_lines(extra["facts"])
     lines += every_frame_lines(extra.get("every frame"))
@@ -1468,6 +1609,13 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
         dashboard = watched.get("dashboard")
     rows = press_rows(report, watch, names, steps, reads, progress, saves, taps.get("lines"))
     order = screens_in_order(watch, names)
+    # the runtime's own level lines and its making of the level mark (from
+    # port/play's report; a table written again without one keeps the run's)
+    levels_runtime = runtime_levels(report) or watched.get("runtime levels") or []
+    mark = mark_made(report) or watched.get("mark")
+    mark_line = next((s["line"] for s in steps if s["action"] == "mark"), None)
+    after_mark = sum(1 for s in steps if mark_line is not None and s["line"] > mark_line
+                     and s["action"] in ("press", "tap"))
     ft = None
     if progress:
         gaps = frame_intervals(progress, 100.0, gate_stops(reads, dpad_holds(steps)))
@@ -1488,6 +1636,7 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
             "reads": reads, "saves": [list(x) for x in saves], "sessions": [list(x) for x in sessions],
             "slots": slots, "paused": paused, "frame time": ft, "frames": watched.get("frames"), "every frame": every,
             "taps": taps or None, "levels": watched.get("levels"), "game": watched.get("game"),
+            "runtime levels": levels_runtime or None, "mark": mark,
             "facts": watched.get("facts"), "builtins": watched.get("builtins")}
     with open(os.path.join(out_dir, name + ".json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
@@ -1516,6 +1665,8 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
                                                             "saves": saves, "sessions": sessions,
                                                             "slots": slots, "every frame": every, "taps": taps,
                                                             "levels": watched.get("levels"),
+                                                            "runtime levels": levels_runtime, "mark": mark,
+                                                            "after mark": after_mark,
                                                             "facts": watched.get("facts"),
                                                             "builtins": watched.get("builtins"),
                                                             "game": watched.get("game"), "stop": data["stop"]})
@@ -1836,8 +1987,62 @@ def read_option_rows(mem, screen, tags):
     return signed(category), rows
 
 
+def signed_byte(value):
+    """A byte read from the game as a signed char (NONE is -1)."""
+    return value - 0x100 if value is not None and value >= 0x80 else value
+
+
+def read_session_players(mem, session):
+    """The session's player records in use (round 253): {'own': this
+    copy's member, 'host': the host's member, 'players': [[record, member,
+    slot, team asked, handicap asked, team set, handicap set], ...]}, the
+    asked values from the block the player's own copy sent and the set
+    ones from the block the host set (a team is NONE, -1, for no team); or
+    None when the memory cannot be read."""
+    mask = read_word(mem, session + SESSION_PLAYER_MASK)
+    own = read_word(mem, session + SESSION_OWN_MEMBER)
+    host = read_word(mem, session + SESSION_HOST_MEMBER)
+    if mask is None or own is None or host is None:
+        return None
+    players = []
+    for i in range(PLAYER_RECORD_COUNT):
+        if not mask & (1 << i):
+            continue
+        record = session + SESSION_PLAYER_RECORDS + i * PLAYER_RECORD_SIZE
+        row = [i, signed(read_word(mem, record + PLAYER_RECORD_MEMBER)),
+               signed(read_word(mem, record + PLAYER_RECORD_SLOT))]
+        for block in (PLAYER_RECORD_ASKED, PLAYER_RECORD_SET):
+            row.append(signed_byte(read_word(mem, record + block + PROPERTIES_TEAM, 1)))
+            row.append(read_word(mem, record + block + PROPERTIES_HANDICAP, 1))
+        if any(v is None for v in row):
+            return None
+        players.append(row)
+    return {"own": signed(own), "host": signed(host), "players": players}
+
+
+def session_players_words(got):
+    """The session's player records in words: each record in use with its
+    member and slot, the team and the handicap as asked and as set (one
+    number when both agree; 'none' for no team), '*' for this copy's own
+    players and 'h' for the host's."""
+    def pair(asked, set_, team=False):
+        def word(v):
+            return "none" if team and v == -1 else str(v)
+        return word(asked) if asked == set_ else "%s>%s" % (word(asked), word(set_))
+    words = []
+    for record, member, slot, t_asked, h_asked, t_set, h_set in got["players"]:
+        marks = ("*" if member == got["own"] else "") + ("h" if member == got["host"] else "")
+        words.append("%d %d.%d %s/%s%s" % (record, member, slot, pair(t_asked, t_set, True), pair(h_asked, h_set),
+                                           " " + marks if marks else ""))
+    return " | ".join(words) if words else "none"
+
+
 def read_facts(mem, addrs, windows=None):
     """What the game holds about a game's teams (round 252): a dict with
+    'session players' (round 253: read_session_players of a live session,
+    else None), 'edited variant' (round 253: the [engine, team bits] of the
+    variant the settings edit, while one of EDIT_SCREENS is on top of a
+    window and no session is live, else None),
     'variant' (the session variant's [engine, team bits] or None),
     'players' (for each of the four slots, [team, handicap] when signed in,
     else None), 'finish' ([flag, ticks left] of the finish countdown, or
@@ -1846,7 +2051,8 @@ def read_facts(mem, addrs, windows=None):
     a game options screen on top in a window, or None). ADDRS maps the
     globals' names to their addresses (None when the image lacks one);
     WINDOWS is the window manager's address, for the options screen."""
-    out = {"variant": None, "players": None, "finish": None, "tick": None, "options": None}
+    out = {"variant": None, "players": None, "finish": None, "tick": None, "options": None,
+           "session players": None, "edited variant": None}
     sess = addrs.get(SESSION_MANAGER)
     if sess is not None and read_word(mem, sess + MANAGER_INITIALIZED, 1):
         session = read_word(mem, sess + MANAGER_SESSION)
@@ -1856,6 +2062,8 @@ def read_facts(mem, addrs, windows=None):
             flags = read_word(mem, session + SESSION_VARIANT + VARIANT_FLAGS)
             if sstate is not None and 2 < sstate <= 8 and engine is not None and flags is not None:
                 out["variant"] = [signed(engine), variant_bits(flags)]
+            if sstate is not None and 2 < sstate <= 8:
+                out["session players"] = read_session_players(mem, session)
     slots = addrs.get(PLAYER_SLOTS)
     if slots is not None:
         players = []
@@ -1885,16 +2093,24 @@ def read_facts(mem, addrs, windows=None):
         out["tick"] = level[1]
     base = addrs.get(MANAGER)
     if base is not None:
+        editing = False
         for window, off in WINDOWS:
             screen = read_word(mem, base + off)
             if not screen:
                 continue
             sid = read_word(mem, screen + SCREEN_ID)
+            if sid in EDIT_SCREENS:
+                editing = True
             if sid in OPTION_SCREENS:
                 got = read_option_rows(mem, screen, addrs.get(TAGS))
                 if got is not None:
                     out["options"] = [window, got[0], got[1]]
                 break
+        if editing and out["variant"] is None:
+            engine = read_word(mem, base + EDITED_VARIANT + VARIANT_ENGINE)
+            flags = read_word(mem, base + EDITED_VARIANT + VARIANT_FLAGS)
+            if engine is not None and flags is not None:
+                out["edited variant"] = [signed(engine), variant_bits(flags)]
     return out
 
 
@@ -1903,7 +2119,8 @@ def facts_key(facts):
     finish countdown as its flag and whether it has run out."""
     finish = facts.get("finish")
     return (json.dumps(facts.get("variant")), json.dumps(facts.get("players")), json.dumps(facts.get("options")),
-            None if finish is None else (finish[0], finish[1] == 0))
+            None if finish is None else (finish[0], finish[1] == 0),
+            json.dumps(facts.get("session players"), sort_keys=True), json.dumps(facts.get("edited variant")))
 
 
 def read_builtins(mem, addrs):
@@ -2015,10 +2232,15 @@ def facts_words(row):
     words = []
     v = facts.get("variant")
     words.append("lobby variant %s" % ("-" if v is None else "engine %d, %s" % (v[0], bits_words(v[1]))))
+    e = facts.get("edited variant")
+    if e is not None:
+        words.append("variant under edit engine %d, %s" % (e[0], bits_words(e[1])))
     players = facts.get("players")
     if players is not None:
         words.append("players (team/handicap) %s" % " ".join(
             "-" if p is None else "%d/%d" % (p[0], p[1]) for p in players))
+    if facts.get("session players"):
+        words.append("session players %s" % session_players_words(facts["session players"]))
     finish = facts.get("finish")
     if finish is not None and finish[0]:
         words.append("finish countdown on, %d ticks left" % finish[1])
@@ -2098,7 +2320,7 @@ def append_taps(copy, lines):
 
 
 def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screens_every=0.1, saves_root=None,
-                frame_file=None, taps=None, game_lines=None):
+                frame_file=None, taps=None, game_lines=None, read_levels=False):
     """Runs port/play/run.py and, while the game runs, reads it: its
     windows' screens every SCREENS_EVERY seconds and when a button is first
     read, and its gamepads' frames-down counts every TICK seconds.
@@ -2142,7 +2364,9 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     count gone back) goes into the dict's 'levels' [(second, tick when
     seen)]; at the first one read once the session manager has left its
     pre-game state the lines are appended to the copy, and the dict's
-    'game' gives that second (the line map joins the taps')."""
+    'game' gives that second (the line map joins the taps'). READ_LEVELS
+    (a game-start script on the runtime's own level mark, round 253): the
+    level starts are read the same way and nothing is appended."""
     holds = holds or {}
     tapped = None
     levels, gamed, started, timeg, level_seen = [], None, False, None, None
@@ -2214,7 +2438,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 inp = symbol_address(image, INPUT)
                 sess = symbol_address(image, SESSION_MANAGER)
                 slot_base = symbol_address(image, PLAYER_SLOTS)
-                timeg = symbol_address(image, TIME_GLOBALS) if game_lines else None
+                timeg = symbol_address(image, TIME_GLOBALS) if game_lines or read_levels else None
                 addrs = dict((n, symbol_address(image, n)) for n in (
                     MANAGER, SESSION_MANAGER, PLAYER_SLOTS, TIME_GLOBALS, GAME_OPTIONS, TAGS, SAVED_CACHE))
                 t0 = process_start(game) or time.time()
@@ -2256,7 +2480,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                     if now_level is not None:
                         if now_level[0] and (level_seen is None or not level_seen[0] or now_level[1] < level_seen[1]):
                             levels.append((second(), now_level[1]))
-                            if started and gamed is None and level_seen is not None:
+                            if game_lines and started and gamed is None and level_seen is not None:
                                 append_taps(game_lines[0], game_lines[1])
                                 gamed = {"second": second(), "lines": dict((str(k), v) for k, v in
                                                                            game_lines[2].items())}
@@ -2329,7 +2553,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     return {"status": proc.returncode, "guard": stop, "seen": seen, "reads": reads, "saves": saves,
             "sessions": sessions, "slots": slots, "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1),
             "frames": frames.frames if frames is not None else None, "taps": tapped,
-            "levels": levels if game_lines else None, "game": gamed,
+            "levels": levels if game_lines or read_levels else None, "game": gamed,
             "facts": [[at, f] for at, f in facts], "builtins": [[at, b] for at, b in builtins]}
 
 
@@ -2430,6 +2654,10 @@ def main(argv=None):
                     "among these tags (comma-separated, e.g. menus,menus-b), one thread each")
     ap.add_argument("--parallel", action="store_true", help="play the scripts of each link tag in a thread of "
                     "their own (two tags: two runs at once)")
+    ap.add_argument("--level-mark", choices=LEVEL_MARKS, help="who makes a game-start script's level mark: "
+                    "'runtime' (the script goes to port/play whole; the default when the tree's runtime counts a "
+                    "level whose start came between two looks) or 'runner' (the steps after the mark held back "
+                    "and appended at the runner's own level reading)")
     ap.add_argument("--check", action="store_true", help="check the scripts' format only")
     ap.add_argument("--dry-run", action="store_true", help="print each run's command; no run")
     ap.add_argument("--table-only", action="store_true", help="write the tables again from the last runs")
@@ -2534,11 +2762,15 @@ def main(argv=None):
             own = dict(own, **{"--tag": [spread_tags[path]]})
         copy, tap_lines, line_map = play_copy(path, play, os.path.join(args.menus_out, "run-scripts"),
                                               write=not (args.dry_run or args.table_only))
-        game_lines = []
+        game_lines, level_mark = [], None
         if GAME_START in own:
-            copy, game_lines, game_map = game_copy(path, copy, os.path.join(args.menus_out, "run-scripts"),
-                                                   len(tap_lines), write=not (args.dry_run or args.table_only))
+            level_mark = args.level_mark or ("runtime" if runtime_counts_levels(args.runtime) else "runner")
+            if level_mark == "runner":
+                copy, game_lines, game_map = game_copy(path, copy, os.path.join(args.menus_out, "run-scripts"),
+                                                       len(tap_lines), write=not (args.dry_run or args.table_only))
         cmd, settings = play_command(args, copy, name, own, gated, follow=bool(tap_lines or game_lines))
+        if level_mark:
+            settings["level mark"] = level_mark
         if tap_lines:
             settings["taps"] = len(tap_lines)
         if args.dry_run:
@@ -2555,12 +2787,15 @@ def main(argv=None):
                        "dashboard": taps_from_table(os.path.join(args.menus_out, name + ".json"), "dashboard"),
                        "levels": taps_from_table(os.path.join(args.menus_out, name + ".json"), "levels"),
                        "game": taps_from_table(os.path.join(args.menus_out, name + ".json"), "game"),
+                       "runtime levels": taps_from_table(os.path.join(args.menus_out, name + ".json"),
+                                                         "runtime levels"),
+                       "mark": taps_from_table(os.path.join(args.menus_out, name + ".json"), "mark"),
                        "facts": taps_from_table(os.path.join(args.menus_out, name + ".json"), "facts"),
                        "builtins": taps_from_table(os.path.join(args.menus_out, name + ".json"), "builtins")}
             # what only the run knew (whether port/play had the executable,
             # what became of the kept preferences) comes from its table
             ran = taps_from_table(os.path.join(args.menus_out, name + ".json"), "settings") or {}
-            for key in ("game start", "preferences"):
+            for key in ("game start", "preferences", "level mark"):
                 if key in ran:
                     settings[key] = ran[key]
         else:
@@ -2578,7 +2813,8 @@ def main(argv=None):
                                       frame_file=os.path.join(args.port_out, settings["tag"], "run", "frame.bmp")
                                       if args.every_frame else None,
                                       taps=(copy, tap_lines, line_map) if tap_lines else None,
-                                      game_lines=(copy, game_lines, game_map) if game_lines else None)
+                                      game_lines=(copy, game_lines, game_map) if game_lines else None,
+                                      read_levels=bool(level_mark))
                 if game_lines and not watched.get("game"):
                     say("menus/run.py: %s: no level start was read after the game's start, so its %d steps in "
                         "the game were not appended" % (name, len(game_lines)))
