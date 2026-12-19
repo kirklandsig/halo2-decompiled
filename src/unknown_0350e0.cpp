@@ -5658,6 +5658,13 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // rests on moved statements and is not kept either. Widths and origin spellings on the 88 (origin first, negated
 // origin, `-(origin - far)`, a reference, the pointer declared after the clamps) all 88; the mapping in a file-local
 // inline helper 683 or 211 (__forceinline); a per-axis helper 194 or 159.
+// M3 lane 1 r263 (fast screens; control 196). No matched function reads the rectangle through a pointer local (its
+// nine other readers, all matched, read it directly or copy it whole), and retail has no out-of-line function that
+// returns its address. On the held form (clamps in place, later resource test, both defaults and the mapping reading
+// one rectangle), without the pointer: the shorts read directly at each use 211 (1382 B); the mapping from main's
+// four short locals with the defaults direct 210 (1391 B, first +0xc6); the shorts read as `(&rectangle)->member` 211
+// and as a short array through a cast of its address 211 (both folded to direct reads: the same code); four short
+// locals at the top shared by the mapping and both defaults 335 (1390 B, first +0x2). Body unchanged.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
