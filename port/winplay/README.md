@@ -731,6 +731,77 @@ from the search's first) and, for a failed one, why. The grid is the
 run's own and is not kept: nothing of a level's layout is written to the
 repository.
 
+**A finer search near a box on another floor (`--level-fine SIZE`, round
+341).** Round 340's searches for a box 2.0 above the floor walked the
+whole room under it and came up the stair beside the box in 1 run of 18.
+The records of those runs (the unit's centre in the box's own frame)
+show a stair of two flights about 1.0 wide, the lower one rising away
+from the box to a landing, the upper one coming back beside it, and a
+platform half as high as the landing elsewhere in the room. A step of a
+grid 1.0 to 2.0 wide lands on such a flight only where a cell's middle
+happens to lie on it, and a floor 1.0 high does not tell the landing
+from the platform. So for a box on another floor:
+- **A second grid near the box.** Once the search has brought the unit
+  within 2.5 of the box's footprint (flat), a finer grid is laid there:
+  cells SIZE wide (default 0.5; `0`: none), so a passage 1.0 wide always
+  holds a cell's middle well away from its sides; floors 0.5 high,
+  counted from the height the wide search began at; only the cells
+  whose middles are within 4.5 of the footprint. Every place the unit
+  was read at since the search began counts as stood in, in both grids
+  (a push passes through cells between the reads that judge it).
+- **High places first.** In the finer grid a step into a cell not yet
+  stood in costs 3 more when it is planned to lead a floor up or down,
+  so the cells beside the highest places stood in are tried before the
+  ones beside lower places.
+- **Every side before a cell is given up.** A stair's first cell is
+  entered from one side only. In the finer grid a cell is taken as solid
+  only once a step into it has failed from every cell beside it that the
+  unit has stood in; a failed step makes only the steps across a corner
+  into that cell dearer, and a straight step from a side not yet tried a
+  little cheaper than a step into a fresh cell as near, so a cell is
+  settled (a wall, or a way in from this side) while the unit is by it.
+- **On up.** A step that raised the unit 0.1 or more, with the box
+  still above, is followed by a step the same way before anything is
+  planned (in either grid): a flight touched once is climbed to its top.
+- **Its steps** are pushed and judged as the wide grid's (`a fine step
+  to cell ...` in `level.tsv`). While the unit is outside the finer
+  grid's cells the wide grid's steps bring it back; with no way left in
+  the finer grid after its two forgettings, or after 1,200 s of it, the
+  wide search goes on alone.
+
+The report gives the finer search under its search: when and how far
+from the box's middle it began, its steps and how many failed, the
+places and floors stood in, the heights, and how it ended. In the
+tests' stand-in level of that shape the finer search climbs the stair
+from every place of the search's first cell tried (18 of 18, 40 to 134
+fine steps); round 340's search alone passes 2 of 8.
+
+**Where the level changes its structure (round 341).** A level's script
+may wait for the index of the level's current structure (script function
+510, which reads `g_4686c4`), as the next level's script 337 does after
+its volume 8 and script 387 from the level's start. No stand passes
+that wait and no script thread tests a volume for it: the game changes
+the structure by itself. The scenario holds a table of structure changes
+(their count at +0x130, the rows at +0x134, 14 bytes a row: a trigger
+volume's index at +0, the structure the row is for at +2, the structure
+it changes to at +4), and the players' update
+(src/unknown_14b560.cpp) tests each player's unit against the volume of
+every row whose structure is the current one and asks for the row's
+other structure. So while a thread waits on the structure index, the
+level answer reads the index and that table through the run's watches
+(`g_4686c4:u16` and `g_4e0350->0x130:i32` are added to them; the rows
+are read as they are needed), takes the rows of the current structure,
+those that lead toward the index the wait compares with before the
+others, and walks to a row's volume as to a waited one, with the same
+search. The change is done when the index reads another; the script is
+then stood for as after any wait, and if it still waits on the index
+the rows of the new structure come next. A row whose volume the unit
+has stood in for 30 s with no change is left alone. The rows come
+before the other scripts' volume waits when the stand ended for a script
+that waits on the index (it has to go on), and after every volume wait
+otherwise. The report lists the table as read (volume, from, to: indices
+only), and each change gone for with its row and how it ended.
+
 **A level set back (round 340).** The script reads give the game time
 too. When it falls 50 ticks or more below the highest read while the
 level answer has a wait passed, left alone or under way, the level was
@@ -868,6 +939,13 @@ time), so use `campaign-slow.txt`.
   bytes); at the time limit, that;
   at a missing function (an image built with the link's stand-ins), the
   function and its caller;
+- the names the link left with no definition in the image, when its list
+  beside the image has any for the run's C library (round 341): the link
+  makes the image all the same, with each reference to such a name left
+  as address 0, so the first code that reads through one faults there.
+  The report names them with the files that refer to them, and under a
+  crash in one of those files (or with one among its callers) says so as
+  the likely cause;
 - each gamepad step with the run second it came and the comment of its
   script line;
 - the title screen's time and the first press's (above); with `--xbe`,
@@ -1114,6 +1192,30 @@ scratch folder, write what a build and a run write:
   deck. The straight walk ends under the box (not inside); the search
   tries the cells round about, comes on the ramp, climbs it and walks
   along the deck into the box; the report gives the floors and heights;
+- the finer search (`level_stair`): a stand-in level with ground at
+  several heights (a move goes to the highest ground no more than 0.35
+  above the player, and falls any distance), in the shape round 340's
+  records give: an upper floor 2.0 up with the waited box on its edge, a
+  stair of two flights 1.1 wide beside it with a landing between, a
+  second lower flight from the far side, and a platform 0.5 high between
+  the player and the box. From three places of the search's first cell,
+  with wide cells of 1.0, 1.5 and 2.0, the finer search finds the
+  stair's foot, climbs both flights and the wait passes; the report says
+  so. Round 340's search alone (`--level-fine 0`) does not pass the same
+  level. Then the finer grid's rules by themselves: its cells near the
+  box only, a cell given up only once every side stood in has failed
+  (and open again when another side is stood in), and what a straight
+  step and a step across a corner cost after a failure;
+- where the level changes its structure (`level_structure`): a stand-in
+  level with a structure index and a table of four structure changes.
+  The script's volume wait passes, then it waits for the index at 2 or
+  more: the answer takes the row from 0 to 1 (not the nearer row that
+  leads away, nor a row of another structure), sees the index change,
+  takes the row from 1 to 2, and the wait ends; the report gives the
+  table and both changes. A row whose volume changes nothing is left
+  alone after 30 s and the other row of that structure taken; a script
+  that waits on the index from the level's start does not keep the
+  answer from the volume waits; with no table nothing is gone for;
 - a level set back (`level_set_back`): a stand-in level whose game time
   falls back once, the player put back at the start and the script
   waiting again from its first volume: the passed wait is forgotten and
@@ -1173,6 +1275,12 @@ scratch folder, write what a build and a run write:
   access; of the stack's words only those in the image's code that follow
   a call), the report written again, a crash before the game's main, a
   missing function;
+- names the link left with no definition (`names_missing`): the link's
+  list beside the stand-in image, read for the run's C library only; the
+  report says how many names and which files refer to them; a crash in
+  such a file, or with such a file among the callers on its stack, is
+  tied to them; a crash elsewhere and a run that ends at its time limit
+  are not; an image with no list says nothing;
 - both C libraries in one go and their comparison;
 - a program that outlives its limit stopped by the harness, and the
   harness stopped from outside: the program and the scratch folders gone;
@@ -1183,7 +1291,7 @@ scratch folder, write what a build and a run write:
   and a run's stop line at the time limit (its own end, or a signal's
   after the runtime's lines).
 
-## How far a run gets (rounds 328 to 340, 2026-12-15 to 17)
+## How far a run gets (rounds 328 to 341, 2026-12-15 to 18)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
@@ -2311,6 +2419,113 @@ back's fixes and the structure rule came after it began):
   stand was long enough for a look round; one set back came in the
   batch (the one above), where batch B had seven.
 
+**Round 341: a finer search near a box above, the level's table of
+structure changes, and the place of the end by a signal.** Main's source
+changed (main fe77423b9), so the four images were linked again from
+round 340's objects: 9,030,656 and 9,031,680 bytes unoptimised,
+5,250,560 and 5,251,072 optimised. The machine's load was 30 to 67 with
+the runs.
+
+- *Two names missing at the link, and a fault on the software backend.*
+  That main's link leaves 2 names with no definition in each image: the
+  two a thread's own variables need, which three variables of
+  port/graphics' pixel and raster files use and the Windows start-up of
+  that main does not give. The link makes the images all the same. With
+  the software backend both C libraries' images then stop 0.3 s into a
+  run with the game's data, at frame 1: an access violation reading
+  address 0 in the first function of the pixel file that reads such a
+  variable (the fog colour held for a queued draw), called from the
+  raster file's draw. The Vulkan backend (the harness's default) never
+  runs that code: its runs go through the menus into the first level's
+  opening as before (2,798 to 2,915 frames in 300 s on the four images,
+  0 of 10 presses lost). A run's report now names such names and ties a
+  fault in a file that refers to one to them. With scratch forms of the
+  two files (the three variables as plain variables: a measurement, not
+  a fix) the link has 0 names missing and the software backend plays
+  through the menus too (2,999 and 3,028 frames in 400 s, 0 of 10 presses
+  lost, no stop). Main took the start-up's support for such variables in
+  during the round (main e4d295fde, lane 12's round 293): that main's
+  tree, linked in a scratch folder from the same objects, has 0 names
+  missing in both images (9,053,696 bytes each), and its software
+  backend runs through the menus with both C libraries (2,537 and 2,581
+  frames in 300 s, 0 of 10 presses lost, going at the limit).
+- *Batch A: round 340's search once more* (six runs of 2,800 s, the
+  host's record of a fault and Wine's exception lines on). The next
+  level began at 825 to 937 s; volumes 27, 28, 12 and 13 passed in 6 runs
+  of 6 (volume 13 by 1,346 to 1,492 s). The search for the stair to
+  volume 7 then ran 1,280 to 1,430 s in each (461 to 627 steps, 203 to
+  299 failed) and found it in none. No level was set back, no run ended
+  by a signal, and Wine's exception lines (18 to 24 a run) were all the
+  start-up's own reads of the threads' registers at the time limit.
+- *Batch B: the finer search and the structure table* (six runs of 3,000
+  s, the same settings):
+
+| image (wide cells) | next level | 27, 28, 12, 13 passed | volume 7 | after it | set backs | the end |
+|---|---|---|---|---|---|---|
+| unoptimised `msvcrt` (1) | from 948 s | 1,191, 1,220, 1,366, 1,460 s | wide search from 1,486 s: 468 steps; finer from 1,549 s: 339 steps, 165 failed, no way left near the box; never inside | - | none | the time limit, 25,524 frames |
+| unoptimised `ucrtbase` (1.5), run a | from 896 s | 1,149, 1,188 s; the device wait did not pass in 600 s; 13 passed 7 times after set backs | script 338's wait for it gone for from 1,788 s: 124 steps, to the set back | - | 10, from 2,240 s, 51 to 81 s apart | the host's signal 11 at 2,843 s, 19,236 frames |
+| unoptimised `ucrtbase` (1.5), run b | from 906 s | 1,148, 1,171, 1,275, 1,565 s | finer from 1,628 s: 632 steps, 281 failed, none found in 1,200 s; never inside | - | 1, at 1,604 s | the time limit, 27,849 frames |
+| optimised `msvcrt` (2), run a | from 933 s | 1,176, 1,205, 1,315, 1,504 s | finer from 1,580 s: 335 steps, 229 failed, no way left near the box; then the wide search (353 steps in all): inside at 2,898 s, passed 2,903 s | volume 8 passed 2,939 s; then the structure change in volume 0 gone for, 13.32 away at the limit | none | the time limit, 26,227 frames |
+| optimised `msvcrt` (2), run b | from 920 s | 1,162, 1,185, 1,295, 1,437 s | wide search from 1,462 s: 356 steps; finer from 1,513 s: 305 steps, 147 failed, no way left near the box; never inside | - | none | the time limit, 24,149 frames |
+| optimised `ucrtbase` (1) | from 907 s | 1,149, 1,179, 1,322, 1,420 s | after the set back the wide search from the checkpoint's floor: 523 steps, under the box 2.0 below; never inside | - | 1, at 1,448 s | the host's signal 11 at 2,728 s, 20,631 frames |
+
+- **The level's table of structure changes read in 6 runs of 6**: the
+  structure index is 0, and the table has 3 rows (volume, from, to): 0,
+  0, 2; then 2, 2, 0; then 4, 0, 3. Script 337's last wait compares the
+  index with 2, so the row that passes it is the first: **trigger volume
+  0 changes the level's structure from 0 to 2** (a box 4.38 by 2.43 by
+  3.61). In the one run that came to that wait (volume 8 passed at 2,939
+  s) the answer took that row and walked for the box, 20.76 away; it was
+  13.32 away when the run's time ran out 60 s later. Whether the walk
+  gets in, and what the game does then, is the next step.
+- **The finer search did not find the stair** (0 of the 4 runs that
+  began one; the stand-in level's stair is found every time). One run
+  got up, by the wide search with cells of 2 after the finer one had
+  given up (1 run of 6; batch A 0 of 6; round 340 1 of 18). That run's
+  reads show the stair as it is, in the box's own frame (its footprint
+  from 0 to 2.02 one way and 0 to 3.18 the other): the lower flight
+  begins under the box, 1.3 from its middle, and rises 1.0 over 1.9
+  going away from it; a landing; the upper flight comes back beside it,
+  1.6 further along the box's long side, up to the box's floor. The
+  lowest floor reaches the flight's foot only as a strip under the box,
+  entered from its far end. On the other side of the box the floor is
+  0.5 higher (the platform), and from there the flight's side is shut.
+  All four finer searches began on that platform, stayed on it (no read
+  more than 0.03 above it) and never came nearer than 1.4 to the
+  flight's foot: the stand-in level's stair is open toward the platform,
+  the real one is not. The finer search has to go down off the platform
+  at its far end and come back along the strip; its reach (4.5 from the
+  box) covers that, its rules did not lead there.
+- **Two runs ended by the host's signal 11** (2 of 6; with round 340, 4
+  of 30; none in batch A), and this time the host's record was read:
+  both the same. Signal 11 with code 128 (a protection fault, not a
+  missing page), fault address 0; 72 threads; the faulting thread's
+  instruction is in the host's C library, at the same place in both runs
+  (0x8e94a into the file): by that file's own symbol table, 0x1a into its
+  function that reads a thread's own value for a key, at the instruction
+  that reads the thread's block through the segment register the host's
+  threads keep it in. So that register did not hold the host thread's
+  selector when host code ran on that thread. The thread's stack is a
+  range of 8 MB with 8.4 KB in use, the same stack pointer in both runs;
+  the other 71 threads were in memory no file backs. No crash line came
+  from the start-up and Wine wrote no exception line: the fault never
+  reached the program's own handler. Both runs had been set back before
+  (10 times and once); the third run that was set back ran to its limit.
+  The record keeps none of the process's memory, so the caller is not
+  known yet: the faulting thread's registers and whether the thread is
+  one the program made or one a host library made are the next reads.
+- **Set backs: 12 in 3 runs of 6.** In two runs once, 28 and 39 s after
+  volume 13's wait passed. In one run ten times, 51 to 81 s apart: after
+  each the wait for volume 13 came again, passed, and the unit died
+  again (the answer walked on after every one: 7 of the 10 waits passed
+  again, as on the stand-in level). In that run the device wait had not
+  passed in 600 s of standing, and script 337 never asked for volume 12.
+- *Against the Linux build.* The Linux run (port/play, 1,500 s) drew
+  10,122 frames and was going at its limit. Of the frames kept every 10
+  s (276 and 151) one is the same picture in both (the first, black); 10
+  or 11 screens light the same count of pixels in both, none with the
+  same checksum, as in round 340.
+
 **What does not work yet, and whose it is:**
 
 - *The scripts' fixed press times* (port/play's scripts; the scripted
@@ -2396,25 +2611,41 @@ back's fixes and the structure rule came after it began):
   harness's own search finds the way down to the lowest room (17 runs
   of 17 that reached the wait, all four images) and then into volume 13
   (17 of 18).
-- *Volume 7* (the harness): script 337's next wait, a box on the upper
-  floor above the lowest room's edge. The stair up to it is beside it,
-  entered through a gap one cell wide; the search found it in 1 run of
-  18 (317 steps), and volume 8 after it at once. A search that tries a
-  narrow gap again before it gives a cell up, or smaller cells near a
-  box that is above, is the next step.
-- *Script 337's last wait* (the harness, with port/play's reading): the
-  index of the level's current structure at 2 or more. Which place makes
-  the level change its structure is not read yet; the harness no longer
-  stands for that wait and goes on to the other scripts' volume waits.
-- *An end by the host's signal 11* (owner not known): 2 runs of 18 in
-  round 340 (batch B: unoptimised `ucrtbase` at 2,638 s, optimised
-  `msvcrt` at 2,041 s), no crash line from the start-up, none of Wine's
-  lines kept. `--fault-record` now reads the host's own record of such
-  an end; it did not come again in the six runs that had it on.
+- *Volume 7* (the harness): script 337's next wait, a box on the floor
+  above the lowest room's edge. The stair up to it was found in 1 run of
+  18 in round 340 and 1 of 12 in round 341, each time by the wide
+  search; round 341's finer search near the box (`--level-fine`) finds
+  the stand-in level's stair every time and the real one never (0 of 4):
+  the real flight is shut toward the platform the search starts on and
+  is entered from the far end, along a strip of the lowest floor under
+  the box (round 341 above gives its place in the box's frame). The
+  finer search led down off the platform and back along that strip is
+  the next step.
+- *Script 337's last wait* (the harness): the index of the level's
+  current structure at 2 or more. The level's own table of structure
+  changes says where (round 341): trigger volume 0 changes it from 0 to
+  2. The answer takes the row and walks for the box; one run came to it,
+  60 s before its time ran out, 13.32 from the box.
+- *An end by the host's signal 11* (owner not known; not the game's
+  source and not a port file's own code by what the record shows): 2
+  runs of 18 in round 340 and 2 of 12 in round 341, no crash line from
+  the start-up, none of Wine's lines. The host's record of round 341's
+  two (`--fault-record`) puts both at one instruction of the host's C
+  library, its read of a thread's own block through the host threads'
+  segment register, with a protection fault's code: host code ran on a
+  thread whose segment register was not the host's. Which thread, and
+  what called, is not read yet (the record keeps no memory).
+- *The link's missing names* (port/runtime's Windows start-up with
+  port/graphics; done on main e4d295fde): on main fe77423b9 the images
+  lack the two names a thread's own variables need, and the software
+  backend faults at its first read of one (round 341). The report names
+  such names now.
 - *The player's unit dies in the next level* (the harness): the level
-  was set back in 7 runs of 18 (13 times). The answer never fights and
-  never takes cover. After a set back it now reads the waits again and
-  walks on (stand-in levels only; real runs still to come).
+  was set back in 7 runs of 18 in round 340 and 3 of 12 in round 341
+  (once ten times in a row, about a minute apart, after volume 13's
+  wait). The answer never fights and never takes cover. After a set back
+  it reads the waits again and walks on (round 341: every one of 12 set
+  backs in real runs was followed by a walk to the wait read anew).
 - *A death and the revert* (the harness; the death's cause not found):
   in 1 run of 13 in round 338 the player's unit died on the spiral's walk
   in the second level and the level went back to its start. Since round
@@ -2443,12 +2674,21 @@ reached the level with it, all four images). Standing still after
 volume 28 they pass its device wait (round 339: 5 runs of 5 that reached
 it, both C libraries). With `--level-cell` (the default) the harness's
 search then finds the way to volumes 12 and 13 (round 340: 17 runs of 17
-and 17 of 18, all four images) and, once in 18, up the stair to volume 7
-and on into volume 8, to script 337's last wait (the level's structure
-index at 2 or more). Left: the stair to volume 7 found every time; the
-place that changes the level's structure; the player's unit kept alive
-(the level was set back in 7 runs of 18); `--answer-revert` in a real
-revert; and the look tests' other branch should it come.
-Of the Windows start-up, the Windows runtime and Wine, one thing is
-open: 2 runs of 18 in round 340 ended by the host's signal 11 with no
-crash line, at 2,041 and 2,638 s, and the cause is not found.
+and 17 of 18, all four images; round 341: 11 of 12 and 12 of 12) and,
+in 2 runs of 30, up the stair to volume 7 and on into volume 8, to script
+337's last wait (the level's structure index at 2 or more), which the
+level's own table answers: trigger volume 0 changes the structure from
+0 to 2 (round 341; the walk to it begun once, not finished). Left: the
+stair to volume 7 found every time (the finer search led round to the
+flight's open end); the walk into volume 0 and what the level does when
+its structure changes; the player's unit kept alive (the level was set
+back in 10 runs of 30); `--answer-revert` in a real revert; and the look
+tests' other branch should it come.
+Of the Windows start-up, the Windows runtime and Wine, two things are
+open. 4 runs of 30 in rounds 340 and 341 ended by the host's signal 11
+with no crash line, at 2,041 to 2,843 s: round 341's two at one
+instruction of the host's C library, a read through the host threads'
+segment register on a thread where it was not the host's; the thread and
+the caller are not found. And on main fe77423b9 the software backend
+faults at once for the link's two missing names (done on main
+e4d295fde).

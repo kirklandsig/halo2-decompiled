@@ -229,6 +229,8 @@ def wine_path(path):
 LEFT_OUT_FLAG = "--allow-left-out"
 LEFT_OUT_STATUS = 3
 PORT_FILES_NAME = "port-files.tsv"      # the link's list of port files and their Windows build
+NAMES_MISSING_NAME = "undefined.tsv"    # and its list of the names no object of the link defines
+NAMES_MISSING_SHOWN = 12                # the names of that list a report names
 
 
 def link_knows(link, flag):
@@ -287,6 +289,64 @@ def image_left_out(image):
     except OSError:
         pass
     return got
+
+
+def image_names_missing(image, library):
+    """The names the link left with no definition in an image, from the
+    link's list beside it (nothing when there is no list): a dict for each
+    row missing with this C library, its name and the files that refer to
+    it.  The link still makes the image, with every reference to such a
+    name left as address 0, so the code that reads through one, or calls
+    it, faults there: the first run that reaches it stops with an access
+    violation in a file of the row (round 341: two names of the thread's
+    own variables, which the Windows start-up did not define, and a fault
+    at the first function that read such a variable)."""
+    got = []
+    try:
+        with open(os.path.join(os.path.dirname(image), NAMES_MISSING_NAME), errors="replace") as f:
+            rows = [line.split("\t") for line in f.read().splitlines()]
+    except OSError:
+        return got
+    if not rows:
+        return got
+    head = [c.strip() for c in rows[0]]
+    for cells in rows[1:]:
+        row = dict(zip(head, [c.strip() for c in cells]))
+        name = row.get("symbol") or ""
+        having = [w.strip() for w in (row.get("missing with") or library).split(",")]
+        if name and library in having:
+            got.append({"name": name, "by": [w.strip() for w in (row.get("referenced by") or "").split(",")
+                                              if w.strip()]})
+    return got
+
+
+def file_key(name):
+    """A source or object file's name as one word, to tell that a place of
+    the map and a file of the link's lists are the same file."""
+    stem = re.sub(r"\.(obj|o|cpp|c)$", "", name.replace("\\", "/").strip())
+    return stem.replace("/", "__")
+
+
+def names_missing_text(stop, missing):
+    """The report's lines that tie a fault to the names the link left with
+    no definition: the faulting place, or a caller on its stack, lies in a
+    file that refers to one."""
+    if not missing or stop.get("kind") != "crash":
+        return []
+    by = {}
+    for row in missing:
+        for name in row["by"]:
+            by.setdefault(file_key(name), []).append(row["name"])
+    places = [("the faulting place", stop.get("at") or {})] + [
+        ("caller %d on the stack" % (i + 1), p) for i, p in enumerate(stop.get("stack") or [])]
+    for what, place in places:
+        key = file_key(place.get("source") or "")
+        hit = by.get(key) or [n for k, names in sorted(by.items()) if key and key.endswith("__" + k) for n in names]
+        if hit:
+            return ["  a likely cause: %s is in %s, which refers to %d of the %d names the link left with no "
+                    "definition in this image (%s): a reference to such a name is address 0 in the image" % (
+                        what, place.get("source"), len(hit), len(missing), ", ".join(sorted(hit)))]
+    return []
 
 
 def link_refusal(log_path):
@@ -4322,6 +4382,70 @@ LEVEL_SEARCH_CLIMB = 1.0        # a step into a cell not yet stood in costs this
                                 # floor up or down (stairs not yet found)
 LEVEL_SEARCH_FORGIVE = 2        # with no way left, the failed steps are forgotten this often
 LEVEL_SEARCH_MOST = 1500.0      # seconds a search goes on at most; then that wait is left alone
+# round 341: a finer search near a box on another floor. Round 340's
+# searches for the next level's volume 7 (2.0 above the lowest room's floor)
+# walked that whole room and came up the stair beside the box in 1 run of
+# 18. The records of batch C (the unit's centre in the box's own frame)
+# show why: the stair is two flights about 1.0 wide, the lower one rising
+# away from the box to a landing 1.0 up, the upper one coming back beside
+# it; a step of a grid 1.0 to 2.0 wide lands on a flight only where a
+# cell's middle happens to lie on it, and a floor 1.0 high does not tell
+# the landing from a platform 0.5 high in the same room, so nothing made
+# the search try the cells beside the landing first. So once a search
+# whose box is on another floor has brought the unit within
+# LEVEL_FINE_BEGIN of the box's footprint (flat), a second grid is laid
+# there: cells LEVEL_FINE_CELL wide (a passage 1.0 wide always holds a
+# cell's middle a quarter of a cell or more from its sides), floors
+# LEVEL_FINE_FLOOR high, only the cells whose middles are within
+# LEVEL_FINE_REACH of the footprint, and a step into a cell not yet
+# stood in LEVEL_FINE_CLIMB dearer when planned to lead a floor up or
+# down, so the cells beside the highest places stood in are tried before
+# those beside lower ones. Its steps are judged as the wide grid's are;
+# while the unit is outside its cells the wide grid's steps bring it back.
+# With no way left in it after its forgettings, or after LEVEL_FINE_MOST
+# seconds, the wide search goes on alone.
+LEVEL_FINE_CELL = 0.5           # the finer grid's cells; 0: no finer search (--level-fine)
+LEVEL_FINE_FLOOR = 0.5          # and its floors
+LEVEL_FINE_BEGIN = 2.5          # it begins once the unit is this near the box's footprint (flat)
+LEVEL_FINE_REACH = 4.5          # its cells: their middles within this of the footprint (flat)
+LEVEL_FINE_CLIMB = 3.0          # a step into a cell not yet stood in, planned to lead a floor up or down
+LEVEL_FINE_MOST = 1200.0        # seconds of it at most
+# In the finer grid a cell is given up as solid only once a step into it
+# has failed from every cell beside it that the unit has stood in: a
+# stair's first cell is entered from one side only, and three steps across
+# its corners and its side walls had it written off (the stand-in level of
+# the tests, as round 340's runs). And a failed step makes only the steps
+# across a corner into that cell dearer (LEVEL_SEARCH_DOUBT, once): a
+# straight step from a side not yet tried costs what any step does, so the
+# try from the next side comes before the far cells.
+# A step that raised the unit LEVEL_CLIMB_RISE or more toward a box above
+# is followed by a step the same way before anything is planned (in either
+# grid): a flight of stairs touched once is climbed to its top.
+LEVEL_CLIMB_RISE = 0.1
+LEVEL_FINE_SETTLE = 0.5         # what a straight step into a cell with a failed step is cheaper by, in the finer grid
+# round 341: where the level changes its structure. Script 337's last wait
+# (and script 387's from the level's start) is for the index of the level's
+# current structure (g_4686c4, read by script function 510) at 2 or more.
+# The game changes the structure by itself: the scenario holds a table of
+# structure changes (their count at +0x130, the rows at +0x134, 14 bytes a
+# row: a trigger volume's index at +0, the structure the row is for at +2,
+# the structure it changes to at +4), and the players' update
+# (src/unknown_14b560.cpp) tests each player's unit against the volume of
+# every row whose structure is the current one (function_11c5b0) and asks
+# for the row's other structure (function_12b850). So for a wait on the
+# structure index the level answer reads that table, takes the rows of the
+# current structure (those that lead toward the index the wait compares
+# with first), and walks to a row's volume as to a waited one; the change
+# is done when the current structure's index reads another. A row whose
+# volume the unit has stood in STRUCTURE_INSIDE seconds with no change is
+# left alone.
+STRUCTURE_NOW = "g_4686c4:u16"                  # the index of the level's current structure (0xffff: none)
+STRUCTURE_COUNT = "g_4e0350->0x130:i32"         # the scenario's structure changes: how many
+STRUCTURE_ROWS = "g_4e0350->0x134->0x%x:u16"    # a field of a row
+STRUCTURE_ROW = 14                              # bytes a row
+STRUCTURE_FIELDS = (("volume", 0), ("from", 2), ("to", 4))
+STRUCTURE_MOST = 64                             # rows read at most
+STRUCTURE_INSIDE = 30.0
 
 
 class WaySearch:
@@ -4344,11 +4468,21 @@ class WaySearch:
     STEPS = ((1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1))
 
     def __init__(self, origin, position, forward, up, extents, cell=LEVEL_CELL, reach=LEVEL_SEARCH_REACH,
-                 floor=LEVEL_FLOOR):
+                 floor=LEVEL_FLOOR, near=None, climb=LEVEL_SEARCH_CLIMB, every_side=False):
+        import math
         self.origin, self.cell, self.reach = (origin[0], origin[1]), float(cell), int(reach)
         self.height, self.floor = (origin[2] if len(origin) > 2 else 0.0), float(floor)
         self.box = (list(position), list(forward), list(up), list(extents))
         self.middle = volume_centre(position, forward, up, extents)
+        # NEAR (the finer search, round 341): only the cells whose middles
+        # are within NEAR of the box's footprint, taken as a circle round
+        # the box's middle; CLIMB: what a step planned to lead a floor up
+        # or down costs more
+        self.near, self.climb = near, float(climb)
+        # EVERY_SIDE (the finer search): solid only once every cell beside
+        # it that was stood in has failed, and one failure's doubt at most
+        self.every_side = bool(every_side)
+        self.round = None if near is None else near + 0.5 * math.hypot(extents[0], extents[1])
         self.visited, self.shut, self.known, self.fails = set(), set(), {}, {}
         self.cols = {}              # cell -> the floors the unit has stood on in it
         self.not_goal, self.tries = set(), {}
@@ -4370,6 +4504,13 @@ class WaySearch:
 
     def middle_of(self, cell):
         return [self.origin[0] + cell[0] * self.cell, self.origin[1] + cell[1] * self.cell]
+
+    def within(self, cell):
+        """Whether CELL is one of the search's: within reach of its first
+        cell and, for the finer search, near the box."""
+        if abs(cell[0]) > self.reach or abs(cell[1]) > self.reach:
+            return False
+        return self.round is None or flat(self.middle_of(cell), self.middle) <= self.round
 
     def stand(self, point):
         """The unit stands at POINT: its place, now visited."""
@@ -4402,7 +4543,7 @@ class WaySearch:
                     got.add((i, j))
         if not got:
             c = self.cell_of(self.middle)
-            if abs(c[0]) <= self.reach and abs(c[1]) <= self.reach:
+            if self.within(c):
                 got.add(c)
         return got
 
@@ -4427,7 +4568,34 @@ class WaySearch:
         return place[:2] in self.goals and place[2] in self.floors and place not in self.not_goal
 
     def solid(self, place):
-        return place not in self.visited and len(self.fails.get(place, ())) >= LEVEL_SEARCH_SIDES
+        fails = self.fails.get(place, ())
+        if place in self.visited:
+            return False
+        if not self.every_side:
+            return len(fails) >= LEVEL_SEARCH_SIDES
+        if not fails:
+            return False
+        tried = set(a[:2] for a in fails)
+        for dx, dy in self.STEPS:
+            c = (place[0] + dx, place[1] + dy)
+            if c not in tried and any(abs(k - place[2]) <= 1 for k in self.cols.get(c, ())):
+                return False        # a cell beside it, stood in, from which no step into it has failed yet
+        return True
+
+    def doubt(self, place, straight=False):
+        """What a place costs more to plan through for the steps into it
+        that failed. In the finer search a straight step costs no more
+        (its try from that side tells a wall from a way in), a step
+        across a corner LEVEL_SEARCH_DOUBT once."""
+        n = len(self.fails.get(place, ()))
+        if self.every_side:
+            if not n:
+                return 0.0
+            # a straight step from a side not yet tried: a little cheaper
+            # than a step into a fresh cell as near, so a cell is settled
+            # (a wall, or a way in from this side) while the unit is by it
+            return -LEVEL_FINE_SETTLE if straight else LEVEL_SEARCH_DOUBT
+        return LEVEL_SEARCH_DOUBT * n
 
     def fail(self, a, cell):
         """A step from place A toward CELL failed."""
@@ -4451,7 +4619,7 @@ class WaySearch:
         got = []
         for dx, dy in self.STEPS:
             c = (n[0] + dx, n[1] + dy)
-            if abs(c[0]) > self.reach or abs(c[1]) > self.reach or (n, c) in self.shut:
+            if not self.within(c) or (n, c) in self.shut:
                 continue
             base = 1.4142 if dx and dy else 1.0
             if dx and dy and self.solid((n[0] + dx, n[1], n[2])) and self.solid((n[0], n[1] + dy, n[2])):
@@ -4463,11 +4631,11 @@ class WaySearch:
                 if near:
                     ends = [((c[0], c[1], min(near, key=lambda k: abs(k - n[2]))), 0.0)]
                 else:
-                    ends = [((c[0], c[1], n[2] + dk), LEVEL_SEARCH_CLIMB if dk else 0.0) for dk in (0, 1, -1)
+                    ends = [((c[0], c[1], n[2] + dk), self.climb if dk else 0.0) for dk in (0, 1, -1)
                             if self.span[0] <= n[2] + dk <= self.span[1]]
             for place, more in ends:
                 if not self.solid(place):
-                    got.append((place, base + more + LEVEL_SEARCH_DOUBT * len(self.fails.get(place, ()))))
+                    got.append((place, base + more + self.doubt(place, not (dx and dy))))
         return got
 
     def plan(self, start):
@@ -4514,7 +4682,8 @@ class WaySearch:
         return None
 
     def summary(self):
-        return {"cell": self.cell, "steps": self.steps, "failed": self.failed, "cells": len(self.visited),
+        return {"cell": self.cell, "floor": self.floor, "near": self.near,
+                "steps": self.steps, "failed": self.failed, "cells": len(self.visited),
                 "shut": len(self.shut) // 2, "solid": sum(1 for c in self.fails if self.solid(c)),
                 "forgiven": self.forgiven, "plans": self.plans, "floors": list(self.floors),
                 "floors stood on": sorted(set(n[2] for n in self.visited)),
@@ -4528,6 +4697,31 @@ def expr_calls(expr):
         for a in expr[3] or []:
             got |= expr_calls(a)
     return got
+
+
+def structure_wanted(expr):
+    """The index a wait compares the level's structure index with: the
+    constant beside a call of a LEVEL_GO_ON function among a call's
+    arguments (function 13 [function 510, 2]: 2), or None."""
+    if not (isinstance(expr, (tuple, list)) and expr and expr[0] == "call"):
+        return None
+    args = expr[3] or []
+    if any(isinstance(a, (tuple, list)) and a and a[0] == "call" and a[1] in LEVEL_GO_ON for a in args):
+        for a in args:
+            if isinstance(a, (tuple, list)) and a and a[0] == "value" and isinstance(a[2], int):
+                return a[2] & 0xffff
+    for a in args:
+        got = structure_wanted(a)
+        if got is not None:
+            return got
+    return None
+
+
+def structure_specs():
+    """The watches the level answer adds for the level's structure
+    changes: the current structure's index and the table's count (the
+    rows are read through the watcher as they are needed)."""
+    return [STRUCTURE_NOW, STRUCTURE_COUNT]
 
 
 def volume_tests(expr, tests=LEVEL_VOLUME_TESTS):
@@ -4565,12 +4759,23 @@ class LevelAnswer(VolumeAnswer):
 
     name = "level"
 
-    def __init__(self, cols, scripts, watcher=None, tests=LEVEL_VOLUME_TESTS, cell=LEVEL_CELL):
+    def __init__(self, cols, scripts, watcher=None, tests=LEVEL_VOLUME_TESTS, cell=LEVEL_CELL,
+                 fine=LEVEL_FINE_CELL):
         VolumeAnswer.__init__(self, cols, -1, -1, 0.0, None)
-        self.init_args = (cols, scripts, watcher, tests, cell)
+        self.init_args = (cols, scripts, watcher, tests, cell, fine)
         self.scripts, self.watcher, self.tests = scripts, watcher, tuple(tests)
         self.cell = cell            # the search's cell (--level-cell); 0: no search
+        self.fine_cell = fine       # the finer search's cell (--level-fine); 0: none
         self.search = None          # the WaySearch of the wait answered now, once the straight walk gains nothing
+        self.fine = None            # the finer WaySearch near a box on another floor (round 341)
+        self.trail, self.fed = [], 0.0  # the unit's centre at each read since the search began; the newest read's second
+        self.onward = None          # (grid, (dx, dy)): the step judged last raised the unit: the same way again
+        self.fine_note = None       # its record in the search's note
+        self.fine_over = False      # the finer search of this wait has ended
+        self.change = None          # the structure change answered now: {"row", "volume", "from", "to"}
+        self.changes = []           # each structure change gone for, for the report
+        self.tables = []            # the level's table of structure changes as read: [{run second, now, rows}]
+        self.go_on = set()          # the scripts a stand ended for because they wait on the structure index
         self.searches = []          # each search's summary, for the report
         self.no_gain = 0            # straight walks in a row that brought the unit no nearer the box's middle
         self.time_high = None       # the highest game time the script reads gave (ticks)
@@ -4673,6 +4878,7 @@ class LevelAnswer(VolumeAnswer):
             # a wait on which of the level's structures is the current one
             # (round 340: script 337's last wait): standing cannot pass it
             why = "script %d waits on the level's structure index: the player has to go on" % script
+            self.go_on.add(script)
         elif second - since >= LEVEL_STAND_MOST:
             why = "stood %.0f s" % (second - since)
         if why is None:
@@ -4696,6 +4902,72 @@ class LevelAnswer(VolumeAnswer):
             stand["to"], stand["why"] = round(second, 1), why
             self._row(second, "the stand ends: %s" % why, newest)
         return own or tests or []
+
+    def watch_value(self, spec):
+        """One value through the run's watcher by a watch's spec; None
+        when there is no watcher or the value cannot be read."""
+        if self.watcher is None or getattr(self.watcher, "mem", None) is None:
+            return None
+        parsed = watch_specs([spec])[0]
+        return self.watcher.value(parsed[0]) if parsed else None
+
+    def structure_now(self):
+        """The index of the level's current structure; None when it is
+        not read or there is none."""
+        v = self.watch_value(STRUCTURE_NOW)
+        return None if v is None or v == VOLUME_NONE else v
+
+    def structure_rows(self):
+        """The level's table of structure changes: [{row, volume, from,
+        to}], the rows that can be read."""
+        count = self.watch_value(STRUCTURE_COUNT)
+        if count is None or not 0 < count <= 0x1000:
+            return []
+        rows = []
+        for k in range(min(count, STRUCTURE_MOST)):
+            row = {"row": k}
+            for name, at in STRUCTURE_FIELDS:
+                row[name] = self.watch_value(STRUCTURE_ROWS % (STRUCTURE_ROW * k + at))
+            if all(row[name] is not None for name, _ in STRUCTURE_FIELDS):
+                rows.append(row)
+        return rows
+
+    def structure_waits(self, threads, second):
+        """The structure changes to go for while a thread waits on the
+        level's structure index (a sleep until whose condition calls a
+        LEVEL_GO_ON function): [(script, volume, row, first)] for the
+        table's rows of the current structure, those that lead toward the
+        index the wait compares with before the others; FIRST: the script
+        is one a stand ended for (its changes come before the other
+        scripts' volume waits). [] when no thread waits so, or the index
+        or the table is not read."""
+        waiting = []
+        for idx, script, fi, expr, sleep, chain in threads:
+            if LEVEL_SLEEP_UNTIL in chain and expr_calls(expr) & set(LEVEL_GO_ON):
+                waiting.append((script not in self.go_on, script, structure_wanted(expr)))
+        if not waiting:
+            return []
+        now_at = self.structure_now()
+        if now_at is None:
+            return []
+        table = self.structure_rows()
+        if not self.tables or self.tables[-1]["now"] != now_at or self.tables[-1]["rows"] != len(table):
+            if len(self.tables) < 40:
+                self.tables.append({"run second": round(second, 1), "now": now_at, "rows": len(table),
+                                    "table": [[r["volume"], r["from"], r["to"]] for r in table],
+                                    "waiting": sorted(set(w[1] for w in waiting))})
+            self._row(second, "the level's structure index is %d; its table of structure changes has %d rows "
+                              "(volume, from, to): %s" % (now_at, len(table), ", ".join(
+                                  "%d %d %d" % (r["volume"], r["from"], r["to"]) for r in table[:24]) or "-"), None)
+        waiting.sort()
+        late, script, wanted = waiting[0]
+        rows = [r for r in table if r["from"] == now_at and r["to"] not in (now_at, VOLUME_NONE) and
+                r["volume"] != VOLUME_NONE]
+
+        def away(r):
+            return 0 if wanted is None or abs(r["to"] - wanted) < abs(now_at - wanted) else 1
+        rows.sort(key=lambda r: (away(r), r["row"]))
+        return [(script, r["volume"], dict(r, wanted=wanted, away=away(r)), not late) for r in rows]
 
     def look_round(self, view, pad, now, second, r):
         """A long stand's look round: a turn of the view to the right every
@@ -4763,7 +5035,35 @@ class LevelAnswer(VolumeAnswer):
             return
         # the wait answered now: passed once no thread tests its volume for
         # a few reads in a row
-        if self.target is not None and fresh and tests is not None:
+        if self.target is not None and self.change is not None:
+            # a structure change: done once the current structure's index
+            # reads another than the row's
+            now_at = self.structure_now() if fresh else self.change["from"]
+            if now_at is not None and now_at != self.change["from"]:
+                self.passed.append(self.target)
+                self.stand_for = [self.target[0], second]
+                self.hop["passed at"] = self.change["done at"] = round(second, 1)
+                self.change["became"] = now_at
+                self._row(second, "the level's structure index went from %d to %d: the change is done" % (
+                    self.change["from"], now_at), newest)
+                self.end_search("the structure changed", second)
+                self.target, self.box, self.centre, self.state, self.gone = None, None, None, "reading", 0
+                self.change = None
+                return
+            if self.state == "inside" and self.inside_since is not None and \
+                    newest["second"] - self.inside_since >= STRUCTURE_INSIDE:
+                self.left.add(self.target)
+                self.change["left"] = round(second, 1)
+                self._row(second, "inside volume %d for %.0f s and the structure index still %d: this row is left "
+                                  "alone" % (self.index, newest["second"] - self.inside_since, self.change["from"]),
+                          newest)
+                self.end_search("the structure did not change", second)
+                self.inside_seconds += newest["second"] - self.inside_since
+                self.inside_since = None
+                self.target, self.box, self.centre, self.state, self.gone = None, None, None, "reading", 0
+                self.change = None
+                return
+        elif self.target is not None and fresh and tests is not None:
             if self.target in tests:
                 self.gone = 0
             else:
@@ -4791,7 +5091,16 @@ class LevelAnswer(VolumeAnswer):
             # are often several, one a way on); the script that passed last
             # first
             order = []
-            for script, vol in own or tests or []:
+            # round 341: the rows of the level's table of structure changes
+            # while a thread waits on the structure index: before the
+            # volume waits when a stand ended for that script (it has to go
+            # on), after them otherwise (rank 0 and 2; a volume wait 1)
+            wanted = [(1, script, vol, None) for script, vol in own or tests or []]
+            if at is not None:
+                for script, vol, row, first in self.structure_waits(threads, second):
+                    # (a row that leads away from the index waited for after the others)
+                    wanted.append(((0 if first else 2) + 0.5 * row["away"], script, vol, row))
+            for rank, script, vol, row in wanted:
                 if (script, vol) in self.passed or (script, vol) in self.left:
                     continue
                 box = self.read_box(vol)
@@ -4800,10 +5109,11 @@ class LevelAnswer(VolumeAnswer):
                                                         "volume extents")):
                     far = flat(newest["unit centre"], volume_centre(box["volume position"], box["volume forward"],
                                                                     box["volume up"], box["volume extents"]))
-                    self.distances.setdefault((script, vol), round(far, 2))
-                order.append((far is None, far or 0.0, script, vol, box))
-            order.sort(key=lambda o: o[:2])
-            for _, _, script, vol, box in order:
+                    if row is None:
+                        self.distances.setdefault((script, vol), round(far, 2))
+                order.append((rank, far is None, far or 0.0, script, vol, box, row))
+            order.sort(key=lambda o: o[:3])
+            for _, _, _, script, vol, box, row in order:
                 count, obj = box.get("volume count"), box.get("volume object")
                 if any(box.get(k) is None for k in ("volume forward", "volume up", "volume position",
                                                     "volume extents")) or (count is not None and
@@ -4819,6 +5129,8 @@ class LevelAnswer(VolumeAnswer):
                     continue
                 self.target, self.index, self.box, self.gone = (script, vol), vol, box, 0
                 self.search, self.no_gain = None, 0
+                self.fine, self.fine_note, self.fine_over = None, None, False
+                self.change, self.onward = None, None
                 self.centre = volume_centre(box["volume position"], box["volume forward"], box["volume up"],
                                             box["volume extents"])
                 self.extents = list(box["volume extents"])
@@ -4830,8 +5142,22 @@ class LevelAnswer(VolumeAnswer):
                             "extents": [round(e, 2) for e in self.extents]}
                 self.hops.append(self.hop)
                 self.state = "scene"
-                self._row(second, "script %d waits for volume %d (its box %s, %.2f away, flat)" % (
-                    script, vol, " by ".join("%.2f" % e for e in self.extents), self.hop["distance"]), None)
+                if row is not None:
+                    self.change = {"script": script, "row": row["row"], "volume": vol, "from": row["from"],
+                                   "to": row["to"], "wanted": row.get("wanted"), "run second": round(second, 1),
+                                   "done at": None, "became": None, "left": None}
+                    self.hop["structure"] = [row["row"], row["from"], row["to"]]
+                    if len(self.changes) < 40:
+                        self.changes.append(self.change)
+                    self._row(second, "script %d waits on the level's structure index (now %d%s): row %d of the "
+                                      "level's table changes it to %d in volume %d (its box %s, %.2f away, flat)" % (
+                                          script, row["from"],
+                                          "" if row.get("wanted") is None else ", compared with %d" % row["wanted"],
+                                          row["row"], row["to"], vol, " by ".join("%.2f" % e for e in self.extents),
+                                          self.hop["distance"]), None)
+                else:
+                    self._row(second, "script %d waits for volume %d (its box %s, %.2f away, flat)" % (
+                        script, vol, " by ".join("%.2f" % e for e in self.extents), self.hop["distance"]), None)
                 newest = self.read(samples)
                 break
             if self.target is None:
@@ -4901,7 +5227,30 @@ class LevelAnswer(VolumeAnswer):
             self.carry_most = max(self.carry_most, flat(newest["unit centre"], self.centre))
         if self.state != "walk":
             return
+        self.feed(samples)
         self.act(view, pad, now, second, newest)
+
+    def feed(self, samples):
+        """Every read of the unit's centre since the search began is a
+        place stood in, for both grids (round 341): a push passes through
+        cells between the reads that judge it."""
+        if self.search is None:
+            return
+        col, newest = self.cols["unit centre"], self.fed
+        for k in range(len(samples) - 1, -1, -1):
+            second, v = samples[k]
+            if second <= self.fed:
+                break
+            newest = max(newest, second)
+            point = v[col]
+            if point is None or (self.back_at is not None and second < self.back_at):
+                continue
+            if len(self.trail) < 20000:
+                self.trail.append(list(point))
+            self.search.stand(point)
+            if self.fine is not None:
+                self.fine.stand(point)
+        self.fed = newest
 
     def set_back(self, view, pad, now, second, gt):
         """The game time fell REVERT_BACK ticks or more below the highest
@@ -4927,6 +5276,7 @@ class LevelAnswer(VolumeAnswer):
         self.passed, self.left, self.stand_for = [], set(), None
         self.target, self.box, self.centre, self.state, self.gone = None, None, None, "reading", 0
         self.blocked, self.no_gain = 0, 0
+        self.change, self.go_on = None, set()
         # the walk across the set back moved the unit to the checkpoint's
         # place: the free walk's size is learnt again
         self.rate_best, self.rate_walks = 0.0, 0
@@ -4937,11 +5287,47 @@ class LevelAnswer(VolumeAnswer):
         the report."""
         if self.search is None:
             return
+        self.end_fine(why, second)
         self.search_note["ended"] = why
         if second is not None:
             self.search_note["to"] = round(second, 1)
         self.search_note.update(self.search.summary())
         self.search = None
+
+    def end_fine(self, why, second=None):
+        """The finer search near the box ends; the wide one goes on alone."""
+        if self.fine is None:
+            return
+        self.fine_note.update(self.fine.summary())
+        self.fine_note["ended"] = why
+        if second is not None:
+            self.fine_note["to"] = round(second, 1)
+        self.fine, self.fine_over = None, True
+
+    def begin_fine(self, second, r):
+        """The finer search begins where the unit stands (round 341)."""
+        import math
+        box = self.box
+        ext = box["volume extents"]
+        reach = int(math.ceil((2.0 * LEVEL_FINE_REACH + math.hypot(ext[0], ext[1])) / self.fine_cell)) + 2
+        # its floors count from the height the wide search began at (the
+        # floor the box is above), wherever the unit stands now
+        u = r["unit centre"]
+        self.fine = WaySearch([u[0], u[1], self.search.height], box["volume position"], box["volume forward"],
+                              box["volume up"], ext, self.fine_cell, reach, LEVEL_FINE_FLOOR, LEVEL_FINE_REACH,
+                              LEVEL_FINE_CLIMB, True)
+        # every place the unit was read at since the search began is one
+        # it has stood in
+        for point in self.trail:
+            self.fine.stand(point)
+        self.fine_note = {"from": round(second, 1), "to": None, "ended": None,
+                          "away": round(flat(r["unit centre"], self.centre), 2)}
+        self.search_note["fine"] = self.fine_note
+        self._row(second, "the box is on another floor and the unit %.2f from its middle: a finer search begins "
+                          "(cells %g wide, floors %g high, within %g of the box; the box on floor%s %s of it)" % (
+                              self.fine_note["away"], self.fine_cell, LEVEL_FINE_FLOOR, LEVEL_FINE_REACH,
+                              "" if len(self.fine.floors) == 1 else "s",
+                              ", ".join("%+d" % k for k in self.fine.floors) or "-"), r)
 
     def act(self, view, pad, now, second, r):
         if self.search is None and self.cell > 0 and self.box and (
@@ -4954,6 +5340,7 @@ class LevelAnswer(VolumeAnswer):
             self.searches.append(self.search_note)
             self.hop["search"] = self.search_note
             self.blocked = 0
+            self.trail, self.fed = [], r["second"]
             self._row(second, "the straight walk gains nothing %.2f from volume %d's middle: a search for a way "
                               "round begins (cells %g wide, %d of them in the box, on floor%s %s)" % (
                                   self.search_note["away"], self.index, self.cell, len(self.search.goals),
@@ -4968,15 +5355,42 @@ class LevelAnswer(VolumeAnswer):
         why = None
         if second - self.search_note["from"] >= LEVEL_SEARCH_MOST:
             why = "no way found in %.0f s" % (second - self.search_note["from"])
-        way = None if why else s.plan(here)
-        while way is None and why is None:
-            if s.forgiven >= LEVEL_SEARCH_FORGIVE:
-                why = "no way left within %d cells" % s.reach
-                break
-            s.forgive()
-            self._row(second, "the search has no way left: its %d failed steps forgotten (%d of %d times)" % (
-                s.failed, s.forgiven, LEVEL_SEARCH_FORGIVE), r)
-            way = s.plan(here)
+        # round 341: a box on another floor, the unit near it: the finer
+        # search's steps while the unit is in its cells
+        if why is None and self.fine is None and not self.fine_over and self.fine_cell > 0 and s.floors and \
+                0 not in s.floors and flat(u, self.centre) <= LEVEL_FINE_BEGIN + 0.5 * math.hypot(
+                    self.extents[0], self.extents[1]):
+            self.begin_fine(second, r)
+        use, way = s, None
+        if why is None and self.fine is not None:
+            f = self.fine
+            fhere = f.stand(u)
+            if second - self.fine_note["from"] >= LEVEL_FINE_MOST:
+                self._row(second, "the finer search ends: no way found in %.0f s; the wide search goes on" % (
+                    second - self.fine_note["from"]), r)
+                self.end_fine("no way found in %.0f s" % (second - self.fine_note["from"]), second)
+            elif f.within(fhere[:2]):
+                way = f.plan(fhere)
+                while way is None and f.forgiven < LEVEL_SEARCH_FORGIVE:
+                    f.forgive()
+                    self._row(second, "the finer search has no way left: its %d failed steps forgotten (%d of %d "
+                                      "times)" % (f.failed, f.forgiven, LEVEL_SEARCH_FORGIVE), r)
+                    way = f.plan(fhere)
+                if way is None:
+                    self._row(second, "the finer search ends: no way left near the box; the wide search goes on", r)
+                    self.end_fine("no way left within %g of the box" % LEVEL_FINE_REACH, second)
+                else:
+                    use, here = f, fhere
+        if use is s:
+            way = None if why else s.plan(here)
+            while way is None and why is None:
+                if s.forgiven >= LEVEL_SEARCH_FORGIVE:
+                    why = "no way left within %d cells" % s.reach
+                    break
+                s.forgive()
+                self._row(second, "the search has no way left: its %d failed steps forgotten (%d of %d times)" % (
+                    s.failed, s.forgiven, LEVEL_SEARCH_FORGIVE), r)
+                way = s.plan(here)
         if why is not None:
             # this wait is left alone; the other scripts' waits next
             self.left.add(self.target)
@@ -4984,33 +5398,43 @@ class LevelAnswer(VolumeAnswer):
                 self.index, why), r)
             self.end_search(why, second)
             self.target, self.box, self.centre, self.state, self.gone = None, None, None, "reading", 0
+            self.change = None
             return
         if len(way) == 1:
             # in a cell of the footprint, yet not inside by the game's test
             # (the box is above or below): not a cell to get to
-            s.not_goal.add(here)
+            use.not_goal.add(here)
+            self.onward = None
             self._row(second, "in the box's footprint but not inside it (the unit's centre at %s in its frame): "
                               "another place of it" % " ".join("%.2f" % x for x in self.last_local), r)
             return
+        on_up, self.onward = self.onward, None
+        if on_up is not None and on_up[0] is use and use.floors and min(use.floors) > here[2]:
+            # the step before raised the unit and the box is still above:
+            # the same way again (a flight of stairs), unless that step is
+            # known shut
+            c = (here[0] + on_up[1][0], here[1] + on_up[1][1])
+            if use.within(c) and (here, c) not in use.shut and not use.solid((c[0], c[1], here[2])):
+                way = [here, (c[0], c[1], here[2] + 1)] + [way[-1]] * max(0, len(way) - 2)
         nxt = way[1]
-        goal = s.middle_of(nxt)
+        goal = use.middle_of(nxt)
         floors = way[-1][2] - here[2]
         left = flat(u, goal)
         rate = max(self.rate_best, self.walk_rate, 0.01)
         reads = max(2, min(LEVEL_SEARCH_READS, int(round(left / rate))))
         want = math.radians(off(angles(r["direction"])[1], bearing(u, goal)))
-        s.steps += 1
+        use.steps += 1
         self.walks += 1
         # the move stick's own direction: forward is the view's way, and a
         # cell WANT degrees to the view's left is the stick that far left
         self._push(view, pad, now, second, r, "walk",
                    [("stick", ["left", "%.2f" % -math.sin(want), "%.2f" % math.cos(want)]),
                     ("stick", ["left", "0", "0"], "+%dr" % reads)],
-                   "the level: a step to cell %d,%d (%d reads, %.2f to its middle, %d cells to go%s)" % (
-                       nxt[0], nxt[1], reads, left, len(way) - 1,
+                   "the level: a %sstep to cell %d,%d (%d reads, %.2f to its middle, %d cells to go%s)" % (
+                       "fine " if use is not s else "", nxt[0], nxt[1], reads, left, len(way) - 1,
                        "" if not floors else ", %d floor%s %s" % (abs(floors), "" if abs(floors) == 1 else "s",
                                                                   "up" if floors > 0 else "down")),
-                   reads=reads, step=(here, nxt[:2]))
+                   reads=reads, step=(here, nxt[:2]), grid=use)
 
     def learn_rate(self, moved, reads):
         """A walk of READS reads moved the unit MOVED: the most a read has
@@ -5035,20 +5459,26 @@ class LevelAnswer(VolumeAnswer):
             return
         moved = flat(before["unit centre"], r["unit centre"])
         self.learn_rate(moved, p["reads"])
-        step, s = p.get("step"), self.search
+        step, s = p.get("step"), p.get("grid") or self.search
         if step is None:
             if self.centre is not None:
                 gain = flat(before["unit centre"], self.centre) - flat(r["unit centre"], self.centre)
                 self.no_gain = 0 if gain >= 0.1 else self.no_gain + 1
             return
-        if s is None:
-            return
+        if s is None or (s is not self.search and s is not self.fine):
+            return                  # the search this step was planned on has ended
         self.blocked = 0
+        for other in (self.search, self.fine):
+            if other is not None and other is not s:
+                other.stand(r["unit centre"])
         a, b = step
         goal = s.middle_of(b)
         gain = flat(before["unit centre"], goal) - flat(r["unit centre"], goal)
         free = min(flat(before["unit centre"], goal), p["reads"] * max(self.rate_best, 0.01))
         there = s.stand(r["unit centre"])
+        if len(r["unit centre"]) > 2 and len(before["unit centre"]) > 2 and moved >= 0.1 and \
+                r["unit centre"][2] - before["unit centre"][2] >= LEVEL_CLIMB_RISE:
+            self.onward = (s, (b[0] - a[0], b[1] - a[1]))
         if there[:2] == b:
             s.led(a, there)
             return
@@ -5072,7 +5502,11 @@ class LevelAnswer(VolumeAnswer):
                                         max(0.0, self.last_second - self.inside_since))
         if self.search is not None:
             self.search_note.update(self.search.summary())
+        if self.fine is not None:
+            self.fine_note.update(self.fine.summary())
         return {"state at the end": self.state, "tests": list(self.tests), "cell": self.cell,
+                "fine cell": self.fine_cell, "structure tables": self.tables,
+                "structure changes": [dict(c) for c in self.changes],
                 "searches": self.searches, "set back": self.backs,
                 "began at run second": None if self.done_at is None else round(self.done_at, 1),
                 "waits": self.waits, "hops": self.hops, "passed": [list(t) for t in self.passed],
@@ -5090,9 +5524,26 @@ def level_text(v):
                      "" if len(v["tests"]) == 1 else "s", ", ".join(str(t) for t in v["tests"]),
                      "-" if v.get("began at run second") is None else "%.0f" % v["began at run second"],
                      v["state at the end"], v["walks"], v["turns"], v["steps aside"], v["stalls"])]
+    for t in v.get("structure tables") or []:
+        lines.append("The level's structure index read %d at %.0f s (waited on by script%s %s); its table of structure "
+                     "changes: %d rows (volume, from, to): %s." % (
+                         t["now"], t["run second"], "" if len(t["waiting"]) == 1 else "s",
+                         ", ".join(str(x) for x in t["waiting"]), t["rows"],
+                         "; ".join("%d, %d, %d" % tuple(r) for r in t["table"][:24]) or "-"))
+    for c in v.get("structure changes") or []:
+        lines.append("A structure change gone for from %.0f s (script %d's wait on the structure index%s): row %d, "
+                     "from %d to %d in volume %d; %s." % (
+                         c["run second"], c["script"],
+                         "" if c.get("wanted") is None else ", compared with %d" % c["wanted"], c["row"], c["from"],
+                         c["to"], c["volume"],
+                         "done at %.0f s, the index then %d" % (c["done at"], c["became"])
+                         if c.get("done at") is not None else
+                         "left alone at %.0f s (inside the volume, no change)" % c["left"]
+                         if c.get("left") is not None else "not done"))
     for h in v.get("hops") or []:
-        lines.append("Script %d's wait for volume %d (its box %s, %.2f from the unit, flat): read at %.0f s; %s; %s; "
-                     "%s." % (h["script"], h["index"], " by ".join("%.2f" % x for x in h["extents"]), h["distance"],
+        lines.append("Script %d's %s volume %d (its box %s, %.2f from the unit, flat): read at %.0f s; %s; %s; "
+                     "%s." % (h["script"], "structure change in" if h.get("structure") else "wait for", h["index"],
+                              " by ".join("%.2f" % x for x in h["extents"]), h["distance"],
                               h["read at"], "the player's own view at %.0f s" % h["view at"]
                               if h.get("view at") is not None else "the player's view never given",
                               "inside at %.0f s" % h["inside at"] if h.get("inside at") is not None
@@ -5123,6 +5574,23 @@ def level_text(v):
                          ("inside the box at %.0f s; " % q["inside at"] if q.get("inside at") is not None
                           else "") + ("still going at the end" if not q.get("ended") else "it ended%s: %s" % (
                               "" if q.get("to") is None else " at %.0f s" % q["to"], q["ended"]))))
+        f = q.get("fine")
+        if f:
+            lines.append("  Its finer search near the box from %.0f s, %.2f from the middle (cells %g wide, floors %g "
+                         "high, within %g of the box; the box on floor%s %s of it): %d steps, %d of them failed; %d "
+                         "places stood in (floor%s %s, the unit %.2f below to %.2f above where it began), %d steps "
+                         "found shut, %d places taken as solid; forgotten %d time%s; %s." % (
+                             f["from"], f["away"], f.get("cell") or 0, f.get("floor") or 0, f.get("near") or 0,
+                             "" if len(f.get("floors") or []) == 1 else "s",
+                             ", ".join("%+d" % k for k in f.get("floors") or []) or "-", f.get("steps") or 0,
+                             f.get("failed") or 0, f.get("cells") or 0,
+                             "" if len(f.get("floors stood on") or []) == 1 else "s",
+                             ", ".join("%+d" % k for k in f.get("floors stood on") or []) or "-",
+                             -(f.get("height") or [0, 0])[0], (f.get("height") or [0, 0])[1],
+                             f.get("shut") or 0, f.get("solid") or 0, f.get("forgiven") or 0,
+                             "" if f.get("forgiven") == 1 else "s",
+                             "still going at the end" if not f.get("ended") else "it ended%s: %s" % (
+                                 "" if f.get("to") is None else " at %.0f s" % f["to"], f["ended"])))
     for b in v.get("set back") or []:
         lines.append("The level was set back at %.0f s (the game time from %d to %d; %d waits passed and %d left "
                      "alone until then%s): its waits read again." % (
@@ -6195,6 +6663,15 @@ def report_text(settings, summary, frames, files, play):
     if settings.get("left_out"):
         lines.append("a scratch image: port files left out of it or built from a scratch form: %s" % "; ".join(
             "%s (%s)" % (r["file"], r["why"]) if r["why"] else r["file"] for r in settings["left_out"]))
+    if settings.get("names_missing"):
+        rows = settings["names_missing"]
+        lines.append("the link left %d name%s with no definition in this image (a reference to one is address 0: "
+                     "code that reads through it, or calls it, faults): %s" % (
+                         len(rows), "" if len(rows) == 1 else "s", "; ".join(
+                             "%s (referred to by %s)" % (r["name"], ", ".join(r["by"])) if r["by"] else r["name"]
+                             for r in rows[:NAMES_MISSING_SHOWN]) + (
+                                 "; and %d more" % (len(rows) - NAMES_MISSING_SHOWN)
+                                 if len(rows) > NAMES_MISSING_SHOWN else "")))
     if settings.get("link_line"):
         lines.append("the link: %s" % settings["link_line"])
     if settings.get("pad") == "live":
@@ -6242,6 +6719,7 @@ def report_text(settings, summary, frames, files, play):
                                                else "named"))
     lines.append("")
     lines += stop_text(summary.get("stop", {}))
+    lines += names_missing_text(summary.get("stop", {}), settings.get("names_missing"))
     if summary.get("gamepad"):
         lines.append("")
         lines.append("gamepad (script second, line, step, run second, the line's note; for a press, the frames drawn "
@@ -6591,7 +7069,8 @@ def one_run(args, play, library, name, tag, script, steps):
                 if getattr(args, "answer_volume", None) is not None else None,
                 "scripts": {"every": args.scripts, "bodies": bool(args.script_bodies)}
                 if getattr(args, "scripts", 0) else None,
-                "answer_level": {"tests": list(args.level_tests), "cell": args.level_cell}
+                "answer_level": {"tests": list(args.level_tests), "cell": args.level_cell,
+                                 "fine": getattr(args, "level_fine", LEVEL_FINE_CELL)}
                 if getattr(args, "answer_level", False) else None,
                 "answer_revert": {"back": REVERT_BACK, "most": REVERT_MOST} if getattr(args, "answer_revert", False)
                 else None}
@@ -6638,7 +7117,10 @@ def one_run(args, play, library, name, tag, script, steps):
                           "; after a lift, the nearest volume on the new floor" if args.volume_next else "") + (
                           "; then, in another level, the level answer's (its waits on a trigger volume, read "
                           "from its script threads%s)" % (
-                              "; a search for a way round over cells %g wide" % args.level_cell
+                              "; a search for a way round over cells %g wide%s; a wait on the level's structure "
+                              "index answered from its table of structure changes" % (
+                                  args.level_cell, ", a finer one (%g) near a box on another floor" %
+                                  args.level_fine if getattr(args, "level_fine", 0) else "")
                               if args.level_cell else "; no search for a way round")
                           if getattr(args, "answer_level", False) else "")
                       if getattr(args, "answer_volume", None) is not None else "") + (
@@ -6684,6 +7166,7 @@ def one_run(args, play, library, name, tag, script, steps):
         settings["link_line"] = link_summary(os.path.join(run_dir, "link.out"), library)
     settings["image_bytes"] = os.path.getsize(image)
     settings["left_out"] = [{"file": f, "why": w} for f, w in image_left_out(image)]
+    settings["names_missing"] = image_names_missing(image, library)
     # 2. Wine and its prefix
     wine = args.wine or shutil.which("wine")
     if not wine:
@@ -6772,7 +7255,8 @@ def one_run(args, play, library, name, tag, script, steps):
                 if args.answer_level:
                     cols = {"point": camera[0], "direction": camera[1],
                             "unit centre": names.index(WATCH_ALIASES["player"][0])}
-                    leveller = LevelAnswer(cols, scripts, watcher, args.level_tests, args.level_cell)
+                    leveller = LevelAnswer(cols, scripts, watcher, args.level_tests, args.level_cell,
+                                           args.level_fine)
                 # the counts by their watches; the camera alone when the
                 # image's map has no such global (a stand-in's)
                 counts = tuple(names.index(n) for n in LOOK_COUNTS) if args.look_by == "counts" and not \
@@ -7210,6 +7694,11 @@ def main(argv=None):
                     help="with --answer-level: once the straight walk to a waited volume gains nothing, a search "
                          "for a way round over a flat grid of cells this wide, each step a push of the move stick "
                          "toward the next cell (default %g; 0: no search, the steps aside only)" % LEVEL_CELL)
+    ap.add_argument("--level-fine", type=float, default=LEVEL_FINE_CELL, metavar="SIZE",
+                    help="with --answer-level: for a waited volume whose box is on another floor, once the search "
+                         "has brought the player near it, a finer search over cells this wide and floors %g high "
+                         "within %g of the box, the cells beside the highest places tried first (default %g; 0: "
+                         "none)" % (LEVEL_FINE_FLOOR, LEVEL_FINE_REACH, LEVEL_FINE_CELL))
     ap.add_argument("--answer-revert", action="store_true",
                     help="with --answer-view and --look-by counts: after a revert in the level of the look tests "
                          "(the game time back %d ticks or more, the level's trigger volume count the same, once a "
@@ -7481,7 +7970,7 @@ def main(argv=None):
                 raise SystemExit("run.py: --answer-level needs --answer-volume (it takes over once that answer has "
                                  "seen another level) and --scripts (it reads the level's waits from the script "
                                  "threads)")
-            for spec in WATCH_ALIASES["player"]:
+            for spec in list(WATCH_ALIASES["player"]) + structure_specs():
                 if spec not in args.watch:
                     args.watch = list(args.watch) + [spec]
         if args.watch_every == WATCH_EVERY:
@@ -7499,6 +7988,8 @@ def main(argv=None):
         raise SystemExit("run.py: --answer-level needs --answer-view, --answer-device and --answer-volume")
     if args.level_cell != 0 and not 0.25 <= args.level_cell <= 8:
         raise SystemExit("run.py: --level-cell is 0 (no search) or a cell's width from 0.25 to 8")
+    if args.level_fine != 0 and not 0.2 <= args.level_fine <= 2:
+        raise SystemExit("run.py: --level-fine is 0 (no finer search) or a cell's width from 0.2 to 2")
     if args.answer_revert and not args.answer_view:
         raise SystemExit("run.py: --answer-revert needs --answer-view (it begins the view answer's look tests again)")
     if args.script_bodies and not args.scripts:

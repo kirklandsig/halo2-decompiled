@@ -121,6 +121,17 @@ if left and "--allow-left-out" not in args:
     print("windows link: failed, not linked: 1 port file does not compile for Windows and would be left out of "
           "the image: %s (--allow-left-out links the image without it)" % left)
     sys.exit(3)
+# the link's list of names no object defines; FAKE_NAMES_MISSING names the
+# file that refers to them: the link makes the image all the same
+by = os.environ.get("FAKE_NAMES_MISSING")
+if by:
+    with open(os.path.join(win, "undefined.tsv"), "w") as f:
+        f.write("group\tsymbol\tmangled\tobjects\treferenced by\twhere\tmissing with\n"
+                "platform\texample_slot\t_example_slot\t1\t%s\tdeclared by no game source file\tmsvcrt, ucrtbase\n"
+                "platform\texample_table\t_example_table\t2\t%s, port/runtime/files.c\tdeclared by no game source "
+                "file\tmsvcrt, ucrtbase\n"
+                "library\texample_other\t_example_other\t1\tport/runtime/files.c\tdeclared by no game source file\t"
+                "ucrtbase\n" % (by, by))
 # one section of code at 0x401000, 0x3000 bytes, kept at file offset 0x400,
 # and one of data with nothing kept in the file at 0x404000, 0x2000 bytes
 code = bytearray(0x3000)
@@ -2522,6 +2533,17 @@ class LevelWatcher:
 
     def value(self, spec):
         self.reads += 1
+        w = self.world
+        if hasattr(w, "table"):
+            # the level's structure index and its table of structure changes
+            if spec[0] == run.STRUCTURE_NOW:
+                return 0xffff if w.now is None else w.now
+            if spec[0] == run.STRUCTURE_COUNT:
+                return len(w.table)
+            for k, row in enumerate(w.table):
+                for (name, at), v in zip(run.STRUCTURE_FIELDS, row):
+                    if spec[0] == run.STRUCTURE_ROWS % (run.STRUCTURE_ROW * k + at):
+                        return v
         for k, (position, forward, up, extents, obj) in self.world.boxes.items():
             specs = run.volume_specs(k, run.VOLUME_PLAYER, -1)
             got = {specs["volume count"]: self.world.count, specs["volume object"]: obj,
@@ -2596,7 +2618,7 @@ class LevelWorld(VolumeWorld):
 
 
 def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, scripts_every=2.0, also=None,
-                    kind=None, cell=None, **world):
+                    kind=None, cell=None, start=None, fine=None, **world):
     """The view answer with its device answer done and its volume answer at
     another level, and the level answer, polled against a LevelWorld (or
     the world class KIND): (world, answer). CELL: the search's cell (the
@@ -2604,7 +2626,7 @@ def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, scri
     import math
     boxes = boxes or {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
                       12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
-    w = (kind or LevelWorld)([0.0, 0.0, 1.6], boxes, waits, scene_end, also, **world)
+    w = (kind or LevelWorld)(list(start) if start else [0.0, 0.0, 1.6], boxes, waits, scene_end, also, **world)
     w.yaw = 0.0
     d = run.DeviceAnswer(dict(DEVICE_COLS))
     d.state, d.set_at = "done", 0.0
@@ -2612,7 +2634,8 @@ def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, scri
     v.state = "another level"
     watcher = LevelWatcher(w)
     lv = run.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, LevelScripts(w, scripts_every), watcher,
-                         cell=run.LEVEL_CELL if cell is None else cell)
+                         cell=run.LEVEL_CELL if cell is None else cell,
+                         fine=run.LEVEL_FINE_CELL if fine is None else fine)
     a = run.ViewAnswer(0.0, camera=(0, 1), device=d)
     a.volume, a.level = v, lv
     a.phase, a.next_at = "device", 1e9
@@ -2848,8 +2871,9 @@ def level_answer():
         base = ("--dry-run", "--no-data", "--pad", "follow", "--answer-view", "--answer-device")
         status, o, err = capture(stage.argv(*(base + ("--answer-volume", "--scripts", "--answer-level",
                                                       "--level-tests", "34,0x30"))), stage.env())
-        assert status == 0 and '"answer_level": {"cell": 1.0, "tests": [34, 48]}' in o and \
-            "a search for a way round over cells 1 wide" in o and \
+        assert status == 0 and '"answer_level": {"cell": 1.0, "fine": 0.5, "tests": [34, 48]}' in o and \
+            "a search for a way round over cells 1 wide, a finer one (0.5) near a box on another floor" in o and \
+            "g_4686c4:u16" in o and "g_4e0350->0x130:i32" in o and \
             "g_4e8c24->0x44->0x2c:unit" in o and "then, in another level, the level answer's" in o, err + o
         for argv, want in (((base + ("--answer-level", "--scripts")), "--answer-level needs --answer-volume"),
                            ((base + ("--answer-volume", "--answer-level")), "--answer-level needs --answer-volume"),
@@ -2939,6 +2963,270 @@ class DeckWorld(WallWorld):
         else:
             z = self.high if self.up else 0.0
         self.eye[2] = self.base + z
+
+
+class StairWorld(WallWorld):
+    """WallWorld with ground at several heights (round 341): SURFACES is
+    a list of (((x0, y0), (x1, y1)), (h00, hx, hy)), ground over that
+    rectangle at the height h00 + hx (x - x0) + hy (y - y0) above the
+    floor; the floor (height 0) is everywhere but under the rectangles of
+    HOLES (what stands solid on it). A move goes to the highest ground at
+    its end that is no more than STEP above the player's height (a fall
+    of any size is made), and is not made when there is none: tried whole,
+    then along x alone, then along y alone, as a wall's slide. TOP is the
+    highest the player has stood."""
+
+    STEP = 0.35
+
+    def __init__(self, start, boxes, waits, scene_end=20.0, also=None, surfaces=(), holes=(), **world):
+        WallWorld.__init__(self, start, boxes, waits, scene_end, also, **world)
+        self.surfaces, self.holes = list(surfaces), list(holes)
+        self.base, self.z, self.top = self.eye[2], 0.0, 0.0
+
+    @staticmethod
+    def within(p, rect):
+        return rect[0][0] <= p[0] <= rect[1][0] and rect[0][1] <= p[1] <= rect[1][1]
+
+    def ground(self, p, z):
+        """The height the player stands at over P coming from height Z,
+        or None when no ground there can be stepped onto."""
+        got = [] if any(self.within(p, h) for h in self.holes) else [0.0]
+        for rect, (h0, hx, hy) in self.surfaces:
+            if self.within(p, rect):
+                got.append(h0 + hx * (p[0] - rect[0][0]) + hy * (p[1] - rect[0][1]))
+        got = [h for h in got if h <= z + self.STEP]
+        return max(got) if got else None
+
+    def settle(self):
+        was, now = list(self.was), list(self.eye)
+        if now[:2] != was[:2]:
+            for k, to in enumerate(([now[0], now[1]], [now[0], was[1]], [was[0], now[1]])):
+                if to == was[:2] or any(self.crosses(was, to, w) for w in self.walls):
+                    continue
+                h = self.ground(to, self.z)
+                if h is None:
+                    continue
+                self.eye[0], self.eye[1], self.z = to[0], to[1], h
+                self.bumps += 1 if k else 0
+                break
+            else:
+                self.eye[0], self.eye[1] = was[0], was[1]
+                self.bumps += 1
+        self.top = max(self.top, self.z)
+        self.eye[2] = self.base + self.z
+        self.was = list(self.eye)
+
+
+def stair_level(shift=(0.0, 0.0), island=True):
+    """A stand-in level in the shape round 340's records give the room of
+    the next level's volume 7 (no number of it is the level's): an upper
+    floor 2.0 above the lowest one, the waited box on its edge and partly
+    over the lower floor; beside the box a stair of two flights 1.1 wide,
+    the lower one rising away from the box to a landing 1.0 up (a second
+    lower flight comes up to the landing from the far side), the upper
+    one coming back beside it to the upper floor; and a platform 0.5 high
+    between the player's start and the box, got onto by a ramp on its far
+    side. SHIFT moves the whole level, so the search's grid lies
+    otherwise on it. Gives level_world_run's settings: boxes, walls,
+    surfaces, holes, and the player's start."""
+    sx, sy = shift
+
+    def r(x0, y0, x1, y1):
+        return ((x0 + sx, y0 + sy), (x1 + sx, y1 + sy))
+
+    def seg(x0, y0, x1, y1):
+        return ((x0 + sx, y0 + sy), (x1 + sx, y1 + sy))
+    north, south = r(-1.7, 0.2, 0.3, 1.35), r(-3.9, 0.2, -2.7, 1.35)
+    landing, upper, deck = r(-2.7, 0.2, -1.7, 2.5), r(-1.7, 1.35, 0.0, 2.5), r(0.0, 1.35, 6.0, 8.0)
+    surfaces = [(north, (1.15, -0.5, 0.0)),         # 0.15 at its foot (a first stair), 1.0 at the landing
+                (south, (0.1, 0.75, 0.0)),          # 0.1 at its foot, 1.0 at the landing
+                (landing, (1.0, 0.0, 0.0)),
+                (upper, (1.0, 1.0 / 1.7, 0.0)),     # 1.0 at the landing, 2.0 at the upper floor
+                (deck, (2.0, 0.0, 0.0))]
+    holes = [north, south, landing, upper]
+    walls = [seg(-12.0, -10.0, 6.0, -10.0), seg(6.0, -10.0, 6.0, 10.0), seg(6.0, 10.0, -12.0, 10.0),
+             seg(-12.0, 10.0, -12.0, -10.0),
+             seg(-3.9, 0.2, 0.3, 0.2),              # the stair's outer side
+             seg(-1.7, 1.35, 0.3, 1.35),            # between the lower flight and the upper one
+             seg(-3.9, 1.35, -2.7, 1.35), seg(-2.7, 1.35, -2.7, 2.5),  # the far flight's side, the landing's end
+             seg(-2.7, 2.5, 0.0, 2.5)]              # the landing's and the upper flight's inner side
+    if island:
+        block, ramp = r(-3.0, -4.0, 3.0, -1.0), r(-4.0, -4.0, -3.0, -1.0)
+        surfaces += [(block, (0.5, 0.0, 0.0)), (ramp, (0.0, 0.5, 0.0))]
+        holes += [block, ramp]
+    # the box as the level's: 2.02 by 3.18 by 1.42, the upper floor 0.37
+    # above its floor (the unit's centre is 1.0 above the ground it stands on)
+    boxes = {7: ((1.01 + sx, 1.59 + sy, 3.34), 0.0, (2.02, 3.18, 1.42), 0xffff)}
+    return {"boxes": boxes, "walls": tuple(walls), "surfaces": surfaces, "holes": holes,
+            "start": [-1.4 + sx, -4.8 + sy, 1.6]}
+
+
+class StructureWorld(LevelWorld):
+    """LevelWorld with the level's structure index and its table of
+    structure changes (round 341): TABLE is [(volume, from, to)], NOW the
+    index of the current structure. Once script 40's volume waits are
+    passed it waits on the structure index (a sleep until function 13 of
+    function 510 and WANTED) until the index is WANTED or more. The index
+    changes to a row's other structure in the read that finds the unit
+    inside the row's volume while the row's structure is the current one
+    (not for a volume in DEAD); CHANGED lists the rows taken. With EARLY,
+    script 44 waits on the index from the level's start."""
+
+    def __init__(self, start, boxes, waits, scene_end=20.0, also=None, table=(), wanted=2, dead=(), early=False,
+                 **world):
+        LevelWorld.__init__(self, start, boxes, waits, scene_end, also, **world)
+        self.table, self.wanted, self.now, self.changed = [tuple(r) for r in table], wanted, 0, []
+        self.dead, self.early = set(dead), early
+
+    def read(self):
+        LevelWorld.read(self)
+        for k, (vol, a, b) in enumerate(self.table):
+            if a == self.now and vol not in self.dead and self.inside_box(vol):
+                self.now = b
+                self.changed.append((k, round(self.t, 1)))
+                break
+
+    def threads(self):
+        got = LevelWorld.threads(self)
+        wait = ("call", 13, None, [("call", 510, None, []), ("value", 5, self.wanted)])
+        if self.now < self.wanted:
+            if self.early:
+                got.append((0x002c0004, 44, 13, wait, 0, [13, 21, 0]))
+            if not self.waits:
+                got.insert(0, (0x00280000, 40, 13, wait, 0, [13, 21, 0]))
+        return got
+
+
+@check
+def level_structure():
+    """--answer-level where the level changes its structure (round 341):
+    once script 40's volume wait has passed it waits on the level's
+    structure index at 2 or more. The answer reads the index (0) and the
+    level's table of structure changes, takes the row of structure 0 that
+    leads toward 2 (not the nearer row that leads away, nor the rows of
+    another structure), walks into its volume, sees the index change, then
+    takes the row from 1 to 2; the wait ends, and the report gives the
+    table and each change. A row whose volume changes nothing is left
+    alone after STRUCTURE_INSIDE seconds and the next row tried. A script
+    that waits on the index from the level's start does not keep the
+    answer from the volume waits. Without a table the answer goes on as
+    before."""
+    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+             20: ((9.0, 6.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),      # 0 -> 1
+             21: ((7.0, 8.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),      # 1 -> 0 (back)
+             22: ((14.0, 9.0, 0.8), 20.0, (1.5, 1.5, 2.0), 0xffff),    # 1 -> 2
+             23: ((1.0, 5.5, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff)}      # 0 -> 5 (away), the nearest
+    table = ((23, 0, 5), (20, 0, 1), (21, 1, 0), (22, 1, 2))
+    assert run.structure_wanted(("call", 13, None, [("call", 510, None, []), ("value", 5, 2)])) == 2 and \
+        run.structure_wanted(("call", 2, None, [("call", 13, None, [("value", 5, 3), ("call", 510, None, [])])])) \
+        == 3 and run.structure_wanted(("call", 34, None, [("value", 5, 9), ("call", 500, None, [])])) is None
+    assert run.structure_specs() == ["g_4686c4:u16", "g_4e0350->0x130:i32"] and \
+        run.STRUCTURE_ROWS % (run.STRUCTURE_ROW * 3 + 4) == "g_4e0350->0x134->0x2e:u16"
+    assert not run.watch_specs(run.structure_specs() + [run.STRUCTURE_ROWS % 0x2e])[1]
+    w, a = level_world_run(limit=700.0, boxes=boxes, waits=(9,), kind=StructureWorld, table=table)
+    lv = a.level
+    s = lv.summary()
+    assert [p[0] for p in w.passed] == [9] and [c[0] for c in w.changed] == [1, 3] and w.now == 2, (
+        w.passed, w.changed, w.now, [r["what"] for r in lv.rows][-8:])
+    hops = [(h["script"], h["index"], h.get("structure")) for h in lv.hops]
+    assert hops == [(40, 9, None), (40, 20, [1, 0, 1]), (40, 22, [3, 1, 2])], hops
+    ch = s["structure changes"]
+    assert len(ch) == 2 and [c["became"] for c in ch] == [1, 2] and all(c["done at"] is not None for c in ch) and \
+        ch[0]["wanted"] == 2, ch
+    tb = s["structure tables"]
+    assert tb and tb[0]["now"] == 0 and tb[0]["rows"] == 4 and tb[0]["table"][1] == [20, 0, 1] and \
+        tb[0]["waiting"] == [40], tb
+    text = "\n".join(run.level_text(dict(s, rows=lv.rows)))
+    assert "The level's structure index read 0 at" in text and "its table of structure changes: 4 rows" in text and \
+        "A structure change gone for from" in text and "row 3, from 1 to 2 in volume 22; done at" in text and \
+        "Script 40's structure change in volume 20" in text, text
+    assert any("the level's structure index went from 0 to 1: the change is done" in r["what"] for r in lv.rows)
+    done = [c["done at"] for c in ch]
+    # a row whose volume changes nothing: left alone, the other row of the
+    # structure next (it leads away, and is taken all the same)
+    w2, a2 = level_world_run(limit=700.0, boxes=boxes, waits=(9,), kind=StructureWorld, table=table, dead=(20,))
+    s2 = a2.level.summary()
+    assert [c[0] for c in w2.changed] == [0] and w2.now == 5 and [40, 20] in s2["left alone"] and \
+        s2["structure changes"][0]["left"] is not None and s2["structure changes"][1]["became"] == 5, (
+            w2.changed, s2["structure changes"], s2["left alone"])
+    assert any("the structure index still 0: this row is left alone" in r["what"] for r in a2.level.rows)
+    # a script that waits on the index from the level's start: the volume
+    # wait first, then the changes
+    w3, a3 = level_world_run(limit=700.0, boxes=boxes, waits=(9,), kind=StructureWorld, table=table, early=True)
+    hops3 = [(h["script"], h["index"]) for h in a3.level.hops]
+    assert hops3[0] == (40, 9) and [c[0] for c in w3.changed] == [1, 3] and w3.now == 2, (hops3, w3.changed)
+    # no table (the index not read): as round 340, no stand and nothing gone for
+    w4, a4 = level_world_run(limit=200.0, boxes=boxes, waits=(9,), kind=StructureWorld, table=())
+    assert [p[0] for p in w4.passed] == [9] and not w4.changed and not a4.level.summary()["structure changes"]
+    return "volume 9, then the rows from 0 to 1 and from 1 to 2 (done at %s s); a dead row left alone; an early " \
+        "wait; no table" % " and ".join("%.0f" % d for d in done)
+
+
+@check
+def level_stair():
+    """The finer search near a box on another floor (round 341, the
+    stand-in level stair_level()): the wide search brings the player near
+    the box, the finer one finds the stair's foot, the flights are climbed
+    by steps the same way while the unit rises, and the wait passes, from
+    three places of the search's first cell and with three widths of the
+    wide grid; the report says so. Without the finer search (round 340's
+    search alone) the same level is not passed from the first of them.
+    Then the grid's own rules: its cells near the box only, a cell given
+    up only once every side stood in has failed, and the doubt of a
+    straight step."""
+    keep = (run.LEVEL_SEARCH_MOST, run.LEVEL_FINE_MOST)
+    run.LEVEL_SEARCH_MOST, run.LEVEL_FINE_MOST = 4000.0, 3800.0     # (the stand-in's pushes are slow)
+    notes = []
+    try:
+        for cell, (dx, dy) in ((1.5, (0.0, 0.0)), (1.0, (0.8, -0.25)), (2.0, (0.45, -0.9))):
+            lvl = stair_level()
+            lvl["start"] = [lvl["start"][0] + dx, lvl["start"][1] + dy, 1.6]
+            w, a = level_world_run(limit=2500.0, waits=(7,), kind=StairWorld, cell=cell, **lvl)
+            s = a.level.summary()
+            assert [p[0] for p in w.passed] == [7] and abs(w.top - 2.0) < 0.01, (cell, dx, dy, w.passed, w.top,
+                                                                                 s["searches"])
+            q = s["searches"][0]
+            f = q["fine"]
+            assert f["ended"] == "the wait passed" and f["cell"] == 0.5 and f["floor"] == 0.5 and f["near"] == 4.5 \
+                and 0 < f["steps"] <= 220 and max(f["floors stood on"]) >= 4 and f["height"][1] >= 1.9, f
+            rows = [r["what"] for r in a.level.rows]
+            assert any("a finer search begins (cells 0.5 wide, floors 0.5 high, within 4.5 of the box" in x
+                       for x in rows) and any(x.startswith("a fine step to cell ") for x in rows), rows[:30]
+            text = "\n".join(run.level_text(dict(s, rows=a.level.rows)))
+            assert "Its finer search near the box from" in text and "it ended: the wait passed" in text, text
+            notes.append("cells %g: %d wide steps, %d fine steps (%d failed), passed at %.0f s" % (
+                cell, q["steps"], f["steps"], f["failed"], w.passed[0][1]))
+        lvl = stair_level()
+        w0, a0 = level_world_run(limit=2500.0, waits=(7,), kind=StairWorld, cell=1.5, fine=0.0, **lvl)
+        q0 = a0.level.summary()["searches"][0]
+        assert not w0.passed and w0.top < 1.5 and "fine" not in q0 and q0["steps"] > 300, (w0.passed, w0.top, q0)
+    finally:
+        run.LEVEL_SEARCH_MOST, run.LEVEL_FINE_MOST = keep
+    # the grid's rules
+    position, forward, up = volume_box([6.0, 0.0, 3.0], 0.0, [2.0, 2.0, 1.5])
+    g = run.WaySearch([0.0, 0.0, 1.0], position, forward, up, [2.0, 2.0, 1.5], 0.5, 40, 0.5, 2.0, 3.0, True)
+    assert g.within((12, 0)) and g.within((6, 0)) and not g.within((4, 0)) and not g.within((12, 8)), g.round
+    assert g.floors == [3, 4, 5] and g.climb == 3.0 and g.summary()["near"] == 2.0, (g.floors, g.climb)
+    for x in (10, 11):
+        for y in (-1, 0, 1):
+            g.stand([0.5 * x, 0.5 * y, 1.0])
+    target = (12, 0, 0)
+    for a_ in ((11, 1, 0), (11, -1, 0)):
+        g.fail(a_, target[:2])
+    assert not g.solid(target), "given up before the straight side was tried"
+    assert g.doubt(target, True) == -run.LEVEL_FINE_SETTLE and g.doubt(target) == run.LEVEL_SEARCH_DOUBT and \
+        g.doubt((12, 3, 0), True) == 0.0 and g.doubt((12, 3, 0)) == 0.0
+    g.fail((11, 0, 0), target[:2])
+    assert g.solid(target)
+    g.stand([6.0, 0.5, 1.0])            # a cell beside it stood in later: its side is tried before it is solid
+    assert not g.solid(target)
+    wide = run.WaySearch([0.0, 0.0, 1.0], position, forward, up, [2.0, 2.0, 1.5], 0.5)
+    for a_ in ((11, 1, 0), (11, -1, 0)):
+        wide.fail(a_, target[:2])
+    assert wide.doubt(target, True) == 2 * run.LEVEL_SEARCH_DOUBT and not wide.solid(target)
+    wide.fail((11, 0, 0), target[:2])
+    assert wide.solid(target) and wide.within((40, 40)) and not wide.within((49, 0))
+    return "; ".join(notes) + "; not passed without it (the unit %.2f up at the most)" % w0.top
 
 
 @check
@@ -4150,6 +4438,64 @@ def executable_beside_the_data():
     finally:
         stage.close()
     return "2 runs, 1 dry run, 2 refusals"
+
+
+@check
+def names_missing():
+    """Names the link left with no definition in the image (its list
+    beside the image): the report says how many and which files refer to
+    them, only the rows missing with the run's C library; a crash in a
+    file that refers to one is tied to them, by the faulting place or by a
+    caller on its stack; a crash elsewhere and a run that ends at its time
+    limit are not; an image with no such list says nothing."""
+    stage = Stage()
+    try:
+        mine = "src/%s.cpp" % stage.source
+        env = dict(stage.env("crash"), FAKE_NAMES_MISSING=mine)
+        status, out, err = capture(stage.argv("--no-data", "--tag", "holes", "--name", "holes"), env)
+        assert status == 0, err + out
+        report, text = stage.report("holes"), stage.text("holes")
+        assert report["settings"]["names_missing"] == [
+            {"name": "example_slot", "by": [mine]},
+            {"name": "example_table", "by": [mine, "port/runtime/files.c"]}], report["settings"]
+        assert "the link left 2 names with no definition in this image" in text and \
+            "example_slot (referred to by %s)" % mine in text and "example_other" not in text, text
+        assert "a likely cause: the faulting place is in %s, which refers to 2 of the 2 names" % mine in text, text
+        # the other C library's image has one more row, of another file
+        status, out, err = capture(stage.argv("--no-data", "--tag", "holes", "--library", "ucrtbase", "--name",
+                                              "holes-u"), env)
+        assert status == 0, err + out
+        text = stage.text("holes-u")
+        assert "the link left 3 names with no definition" in text and "which refers to 2 of the 3 names" in text, text
+        # names that another file refers to: said, and not tied to the crash
+        env = dict(stage.env("crash"), FAKE_NAMES_MISSING="port/runtime/files.c")
+        status, out, err = capture(stage.argv("--no-data", "--tag", "others", "--name", "others"), env)
+        assert status == 0, err + out
+        text = stage.text("others")
+        assert "the link left 2 names with no definition" in text and "a likely cause" not in text, text
+        # a run that ends at its time limit: said, no cause
+        env = dict(stage.env(), FAKE_NAMES_MISSING=mine)
+        status, out, err = capture(stage.argv("--no-data", "--tag", "limit", "--name", "limit"), env)
+        assert status == 0, err + out
+        text = stage.text("limit")
+        assert "the link left 2 names with no definition" in text and "a likely cause" not in text, text
+        # no list beside the image: nothing said
+        status, out, err = capture(stage.argv("--no-data", "--tag", "whole", "--name", "whole"), stage.env("crash"))
+        assert status == 0, err + out
+        assert stage.report("whole")["settings"]["names_missing"] == [] and \
+            "with no definition" not in stage.text("whole")
+        # the tie by a caller on the stack, and by an object named for a port file
+        rows = [{"name": "example_slot", "by": ["port/example/pixel.c"]}]
+        stop = {"kind": "crash", "at": {"text": "x", "source": "src/other.cpp"},
+                "stack": [{"source": "port__example__raster.obj"}, {"source": "port__example__pixel.obj"}]}
+        got = run.names_missing_text(stop, rows)
+        assert len(got) == 1 and "caller 2 on the stack is in port__example__pixel.obj" in got[0], got
+        assert run.names_missing_text(dict(stop, kind="time limit"), rows) == []
+        assert run.names_missing_text(dict(stop, stack=[]), rows) == []
+        assert run.image_names_missing(os.path.join(stage.dir, "nowhere", "image-msvcrt.exe"), "msvcrt") == []
+    finally:
+        stage.close()
+    return "5 runs: 2 crashes tied to the names, 1 crash and 1 time limit not, 1 image with no list"
 
 
 @check
