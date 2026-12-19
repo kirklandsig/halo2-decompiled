@@ -1895,8 +1895,6 @@ void function_266640(long actor_index)
 struct s_actor_object_sample;
 bool function_28fa60(long perception_index, point3f const *point, s_actor_object_sample *sample);
 
-__declspec(noinline) bool __stdcall function_2641c0(long actor_index, s_2641c0 *sample, point3f const *point);
-
 // @retail 0x2641c0
 bool __stdcall function_2641c0(long actor_index, s_2641c0 *sample, point3f const *point)
 {
@@ -1908,6 +1906,8 @@ bool __stdcall function_2641c0(long actor_index, s_2641c0 *sample, point3f const
     return true;
 }
 
+// Keep 0x2641c0 out of line here: retail expands it only in 0x262ba0.
+#pragma inline_depth(0)
 // @retail 0x264210
 void function_264210(long actor_index, long prop_ref_index)
 {
@@ -1916,3 +1916,4 @@ void function_264210(long actor_index, long prop_ref_index)
     if (function_2641c0(actor_index, &context, &function_25d690(reference)->position))
         function_264330(actor_index, prop_ref_index, &context, 0, true);
 }
+#pragma inline_depth(255)

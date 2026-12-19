@@ -69,6 +69,33 @@ tap (menu_pad.c), which the game's next read of the gamepad is sure to
 see. A TERM or INT signal to the
 runner ends the run as the time limit does (the copies report where they
 were, the summary is written and the drives deleted unless --keep).
+
+With --windows (round 263) the copies are Windows programs, run under
+Wine: the tag's Windows image (port/link.py --windows builds it beside the
+run image: windows/image-msvcrt.exe, or image-ucrtbase.exe with
+--windows-library ucrtbase), in a prefix that needs no update (the probe's
+wine_ready: no Wine service is started or stopped here). What differs
+from a POSIX copy:
+- the names come from the image's map file (the linker's, beside the
+  image) instead of the image's own symbols, and a copy's memory is read
+  at the address the image is mapped at in its Wine process;
+- the settings that name a file or a folder are given as paths on Wine's
+  drive Z:;
+- the copy's standard error goes to a file (stderr-wine.txt; under Wine a
+  service of Wine's may outlive the program and hold a pipe open), which
+  the runner follows as it follows a pipe;
+- no copy is ever signalled or stopped. A copy ends itself: at the time
+  limit through the port's Windows start-up (HALO2_PORT_WINDOWS_SECONDS,
+  which says where the main thread was), and before it, when the run ends
+  early, through the line "end" the runner adds to its pad file
+  (menu_pad.c: the runtime's own interrupt). A copy with a gamepad script
+  of fixed times has no pad file, so it runs to its time limit. The
+  runner waits for the copies; one still running 60 s past its limit is
+  left to end itself, with its drives kept, and the summary says so.
+With --windows-copy NAME (repeatable) only the named copies are Windows
+programs and the rest POSIX programs, each kind with its own image and
+names: a mixed run, in which the two kinds find and join each other on
+the loopback network (Wine's sockets are the host's).
 """
 import argparse
 import glob
@@ -93,6 +120,23 @@ ERROR_RE = re.compile(r"port online: ERROR: ")
 FAULT_RE = re.compile(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})")
 FRAME_RE = re.compile(r"port link: frame 0x([0-9a-f]{8})")
 STEP_RE = re.compile(r"port runtime: gamepad script: (.*)")
+# --windows: the lines of the port's Windows start-up (port/runtime/windows/start.c): its time limit's
+# end and the main thread's place then, its crash report, and the program's own interrupt (the pad's
+# "end" line); and how long the runner waits past a copy's own time limit (it never stops a copy)
+WINDOWS_LIMIT_RE = re.compile(r"port windows: still running after (\d+) s")
+WINDOWS_MAIN_RE = re.compile(r"port windows: the main thread at 0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)(.*)")
+WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}) "
+                              r"\(image base 0x([0-9a-f]{8})\)(.*)")
+WINDOWS_INTERRUPT_RE = re.compile(r"port windows: an interrupt from the program")
+WINDOWS_GRACE_SECONDS = 60
+WINDOWS_END_LINE = "end"            # menu_pad.c: the copy ends itself
+# the settings that name a host file, which a Windows copy gets as a path on Wine's drive Z: (with the
+# drives' folders, HALO2_PORT_DRIVE_<LETTER>)
+WINDOWS_PATH_SETTINGS = ("HALO2_PORT_ROOT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_GAMEPAD_SCRIPT",
+                         "PORT_ONLINE_MENU_PAD", "HALO2_PORT_XBE")
+MAP_ROW_RE = re.compile(r"^\s*([0-9a-f]{4}):([0-9a-f]{8})\s+(\S+)\s+([0-9a-f]{8,16})\s+\S")
+MAP_SECTION_RE = re.compile(r"^\s*([0-9a-f]{4}):([0-9a-f]{8})\s+([0-9a-f]+)H\s+(\S+)\s+(CODE|DATA)\s*$")
+MAP_BASE_RE = re.compile(r"^\s*Preferred load address is ([0-9a-fA-F]+)")
 
 
 def load(name, path):
@@ -135,18 +179,91 @@ def png_of_bmp(data):
 
 # ---------------------------------------------------------------- names
 
+def map_symbols(map_file):
+    """(the rows, the preferred load address) of a Windows image's map file
+    (the linker's /MAP): each public and static symbol as (address, kind,
+    name), in the address's order, with the address the image has at its
+    preferred base, the kind in nm's letters by the row's section (T in a
+    code section, D in .data or .bss, R in any other), and the name as the
+    ELF image has it: a C name without the underscore a 32-bit COFF object
+    puts in front (C++ names, which start with '?', and fast-call names,
+    with '@', are left)."""
+    sections = {}                 # number -> [(start, end, letter)]
+    rows = []
+    base = 0
+    with open(map_file, errors="replace") as f:
+        for line in f:
+            m = MAP_SECTION_RE.match(line)
+            if m:
+                start = int(m.group(2), 16)
+                name = m.group(4)
+                letter = "T" if m.group(5) == "CODE" else "D" if name.split("$")[0] in (".data", ".bss") else "R"
+                sections.setdefault(m.group(1), []).append((start, start + int(m.group(3), 16), letter))
+                continue
+            m = MAP_BASE_RE.match(line)
+            if m:
+                base = int(m.group(1), 16)
+                continue
+            m = MAP_ROW_RE.match(line)
+            if not m or m.group(1) == "0000":
+                continue
+            offset = int(m.group(2), 16)
+            letter = next((k for a, b, k in sections.get(m.group(1), ()) if a <= offset < b), "R")
+            name = m.group(3)
+            if name.startswith("_") and not name.startswith("__imp_"):
+                name = name[1:]
+            rows.append((int(m.group(4), 16), letter, name))
+    rows.sort(key=lambda r: r[0])
+    return rows, base
+
+
+def image_symbols(image):
+    """(the image's defined symbols as (address, kind, name) in the
+    address's order, its preferred load address): an ELF image's own (nm;
+    the address 0, as it is not moved), or a Windows image's from the map
+    file beside it (map_symbols)."""
+    if image.endswith(".exe"):
+        return map_symbols(os.path.splitext(image)[0] + ".map")
+    out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
+    rows = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 3:
+            rows.append((int(parts[0], 16), parts[1], parts[2]))
+    return rows, 0
+
+
+def mapped_base(pid, image):
+    """Where the image's file is mapped from its first byte in the process
+    (/proc/PID/maps), or None while it is not: a Windows copy's image in
+    its Wine process, which Wine starts in the process the runner started."""
+    real = os.path.realpath(image)
+    try:
+        with open("/proc/%d/maps" % pid) as f:
+            for line in f:
+                parts = line.split(None, 5)
+                if len(parts) == 6 and int(parts[2], 16) == 0 and parts[5].rstrip("\n") == real:
+                    return int(parts[0].split("-")[0], 16)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 class Names:
     """The image's code symbols, to name a code address: the function it is
     in, with Microsoft's decoration taken off where it is plain."""
 
     def __init__(self, image):
-        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
-        self.syms = []
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) == 3 and parts[1] in "tTwW":
-                self.syms.append((int(parts[0], 16), parts[2]))
+        self.syms = [(a, n) for a, k, n in image_symbols(image)[0] if k in "tTwW"]
         self.addrs = [a for a, _ in self.syms]
+        # a Windows image's linker folds functions with the same code into
+        # one, which then has every one of their names: such a place is
+        # named by the first of them in the alphabet, and says how many
+        self.folded = {}
+        if image.endswith(".exe"):
+            for a, n in self.syms:
+                self.folded.setdefault(a, set()).add(self.plain(n))
+            self.folded = dict((a, sorted(v)) for a, v in self.folded.items() if len(v) > 1)
 
     @staticmethod
     def plain(name):
@@ -166,6 +283,9 @@ class Names:
         base, name = self.syms[i]
         if address - base > 0x100000:
             return "0x%08x" % address
+        if base in self.folded:
+            return "%s+0x%x (one code for %d functions)" % (self.folded[base][0], address - base,
+                                                           len(self.folded[base]))
         return "%s+0x%x" % (self.plain(name), address - base)
 
 
@@ -182,31 +302,29 @@ class Screens:
     functions in the image's symbols."""
 
     def __init__(self, image):
-        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
         self.tables = {}
         self.manager = None
         syms = []
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) != 3:
-                continue
-            address, name = int(parts[0], 16), parts[2]
+        for address, kind, name in image_symbols(image)[0]:
             syms.append(address)
             m = VTABLE_RE.match(name)
             if m and "screen" in m.group(1):
                 self.tables[address] = m.group(1)
-            if Names.plain(name) == WINDOW_MANAGER and parts[1] in "bBdD":
+            if Names.plain(name) == WINDOW_MANAGER and kind in "bBdD":
                 self.manager = address
         later = [a for a in syms if self.manager is not None and a > self.manager]
         self.size = min(min(later) - self.manager, 0x2000) if later else 0x1400
 
-    def read(self, pid):
-        """The class names of the screens the window manager holds, or None."""
-        if self.manager is None:
+    def read(self, copy):
+        """The class names of the screens the copy's window manager holds,
+        or None."""
+        where = copy.memory()
+        if self.manager is None or where is None:
             return None
+        pid, moved = where
         try:
             with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
-                mem.seek(self.manager)
+                mem.seek(self.manager + moved)
                 data = mem.read(self.size)
                 found = set()
                 for (pointer,) in struct.iter_unpack("<I", data[:len(data) // 4 * 4]):
@@ -218,7 +336,7 @@ class Screens:
                     except (OSError, ValueError, OverflowError):
                         continue
                     if len(word) == 4:
-                        name = self.tables.get(struct.unpack("<I", word)[0])
+                        name = self.tables.get(struct.unpack("<I", word)[0] - moved)
                         if name:
                             found.add(name)
                 return tuple(sorted(found))
@@ -590,12 +708,10 @@ class Watch:
     each time they change, as 4-byte words."""
 
     def __init__(self, image, specs):
-        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
         data = {}
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) == 3 and parts[1] in "bBdDrR":
-                data.setdefault(Names.plain(parts[2]), int(parts[0], 16))
+        for address, kind, name in image_symbols(image)[0]:
+            if kind in "bBdDrR":
+                data.setdefault(Names.plain(name), address)
         self.items = []
         for spec in specs:
             m = re.match(r"^(\w+)(?:\+(0x[0-9a-fA-F]+|\d+))?(?:->(0x[0-9a-fA-F]+|\d+))?:(0x[0-9a-fA-F]+|\d+)$", spec)
@@ -607,9 +723,14 @@ class Watch:
         self.last = {}
 
     def look(self, copy, t):
+        where = copy.memory()
+        if where is None:
+            return
+        pid, moved = where
         try:
-            with open("/proc/%d/mem" % copy.proc.pid, "rb", buffering=0) as mem:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
                 for spec, address, through, size in self.items:
+                    address += moved
                     if through is not None:
                         mem.seek(address)
                         (pointer,) = struct.unpack("<I", mem.read(4))
@@ -643,21 +764,23 @@ READS_SYMBOL = "menu_pad_reads"
 
 
 class FrameTimes:
-    def __init__(self, image):
-        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
+    def __init__(self, image, samples=None):
         self.address = None
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) == 3 and parts[1] in "bBdD" and parts[2] == READS_SYMBOL:
-                self.address = int(parts[0], 16)
-        self.samples = {}         # copy -> [(seconds, reads)]
+        for address, kind, name in image_symbols(image)[0]:
+            if kind in "bBdD" and name == READS_SYMBOL:
+                self.address = address
+        # copy -> [(seconds, reads)]; one dict for every image of a mixed
+        # run, so a join's lines can name the other copies' frames
+        self.samples = samples if samples is not None else {}
 
     def look(self, copy, t):
-        if self.address is None:
+        where = copy.memory()
+        if self.address is None or where is None:
             return
+        pid, moved = where
         try:
-            with open("/proc/%d/mem" % copy.proc.pid, "rb", buffering=0) as mem:
-                mem.seek(self.address)
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                mem.seek(self.address + moved)
                 data = mem.read(4)
         except OSError:
             return
@@ -760,6 +883,24 @@ class Copy:
         self.signalled = False
         self.planner = None
         self.screen_log = []      # (seconds, screens) each time they changed
+        self.windows = None       # --windows: (the image, its preferred load address)
+        self.base = None          # where the Windows image is mapped in the copy's process
+        self.asked_end = False    # --windows: the pad's "end" line has been written
+
+    def memory(self):
+        """(the process whose memory is the copy's, how far its image lies
+        from the addresses the names have), or None while a Windows copy's
+        image is not mapped yet."""
+        if self.windows is None:
+            return self.proc.pid, 0
+        if self.base is None:
+            self.base = mapped_base(self.proc.pid, self.windows[0])
+        return None if self.base is None else (self.proc.pid, self.base - self.windows[1])
+
+    def moved(self):
+        """How far the copy's image lies from the names' addresses (0 for a
+        POSIX copy, and for a Windows copy whose image was never found)."""
+        return self.base - self.windows[1] if self.windows is not None and self.base is not None else 0
 
     def reader(self, stream, start):
         with open(os.path.join(self.folder, "stderr.txt"), "w") as out:
@@ -769,6 +910,49 @@ class Copy:
                 self.lines.append((t, line))
                 out.write("%8.2f %s\n" % (t, line))
                 out.flush()
+
+    def follower(self, path, start):
+        """A Windows copy's standard error, which goes to a file: its whole
+        lines as they come, each with the second it was read, until the
+        copy has ended and the file has no more."""
+        pending = b""
+        with open(os.path.join(self.folder, "stderr.txt"), "w") as out, open(path, "rb") as stream:
+            while True:
+                data = stream.read(65536)
+                if not data:
+                    if self.proc.poll() is not None:
+                        data = stream.read(65536)     # what came between the read and the end
+                        if not data:
+                            break
+                    else:
+                        time.sleep(0.1)
+                        continue
+                pending += data
+                whole, _, pending = pending.rpartition(b"\n")
+                if not _:
+                    pending = whole + pending
+                    continue
+                t = time.time() - start
+                for raw in whole.split(b"\n"):
+                    line = raw.decode("utf-8", "replace").rstrip("\r")
+                    self.lines.append((t, line))
+                    out.write("%8.2f %s\n" % (t, line))
+                out.flush()
+            if pending:
+                line = pending.decode("utf-8", "replace").rstrip("\r")
+                self.lines.append((time.time() - start, line))
+                out.write("%8.2f %s\n" % (time.time() - start, line))
+
+    def ask_end(self):
+        """--windows: the pad's "end" line, once: the copy ends itself
+        (False for a copy without a pad file, which runs to its limit)."""
+        if not self.planner:
+            return False
+        if not self.asked_end:
+            self.asked_end = True
+            with open(self.planner.pad_file, "a") as f:
+                f.write(WINDOWS_END_LINE + "\n")
+        return True
 
 
 def snapshot(copy, start):
@@ -794,16 +978,71 @@ def snapshot(copy, start):
         f.write(png)
 
 
+def windows_chain(names, text, moved):
+    """The callers a line of the Windows start-up lists ("; stack: 0x...
+    0x..."), named. The start-up finds them by reading the stack for
+    words that follow a call, so one may be left from an earlier call."""
+    chain = []
+    for a in re.findall(r"0x([0-9a-f]{8})", text.partition("; stack:")[2]):
+        w = names.where(int(a, 16) - 1 - moved)
+        if not chain or chain[-1] != w:
+            chain.append(w)
+    return chain
+
+
+def summarise_windows(copy, names, seconds):
+    """The first lines of a Windows copy's summary: how it ended, from the
+    port's Windows start-up's own lines (no signal is ever sent)."""
+    out = []
+    crashes = [(t, WINDOWS_CRASH_RE.search(l)) for t, l in copy.lines if WINDOWS_CRASH_RE.search(l)]
+    limits = [(t, l) for t, l in copy.lines if WINDOWS_LIMIT_RE.search(l)]
+    interrupts = [t for t, l in copy.lines if WINDOWS_INTERRUPT_RE.search(l)]
+    places = [(t, WINDOWS_MAIN_RE.search(l)) for t, l in copy.lines if WINDOWS_MAIN_RE.search(l)]
+    if copy.status is None:
+        ended = "still running %d s past its time limit; left to end itself, not stopped, its drives kept" \
+            % WINDOWS_GRACE_SECONDS
+    elif crashes:
+        ended = "stopped at %.1f s (the start-up's crash report)" % crashes[0][0]
+    elif interrupts:
+        ended = "ended itself at %.1f s when the runner asked (the pad's end line)" % interrupts[0]
+    elif limits:
+        ended = "still going at the time limit (%d s)" % seconds
+    else:
+        ended = "ended at its own exit, status %s" % copy.status
+    out.append("copy %s (a Windows program, under Wine): %s; exit %s; %d frames kept" % (
+        copy.name, ended, copy.status, copy.frames))
+    if crashes:
+        t, m = crashes[0]
+        moved = int(m.group(3), 16) - copy.windows[1]
+        out.append("  exception 0x%s at %s%s" % (m.group(1), names.where(int(m.group(2), 16) - moved),
+                                                 m.group(4).partition("; stack:")[0]))
+        chain = windows_chain(names, m.group(4), moved)
+        if chain:
+            out.append("  callers found on its stack (a stale one may be among them): " + " <- ".join(chain[:16]))
+    elif places:
+        t, m = places[0]
+        moved = int(m.group(2), 16) - copy.windows[1]
+        out.append("  the main thread at the time limit: %s" % names.where(int(m.group(1), 16) - moved))
+        chain = windows_chain(names, m.group(3), moved)
+        if chain:
+            out.append("  callers found on its stack (a stale one may be among them): " + " <- ".join(chain[:16]))
+    return out
+
+
 def summarise(copy, names, seconds):
     out = []
     faults = [(t, l) for t, l in copy.lines if FAULT_RE.search(l)]
-    if copy.signalled and faults and int(FAULT_RE.search(faults[-1][1]).group(1), 16) == TIME_SIGNAL:
-        ended = "still going at the time limit (%d s)" % seconds
-    elif faults:
-        ended = "stopped at %.1f s" % faults[0][0]
+    if copy.windows is not None:
+        out += summarise_windows(copy, names, seconds)
+        faults = []
     else:
-        ended = "ended at its own exit, status %s" % copy.status
-    out.append("copy %s: %s; exit %s; %d frames kept" % (copy.name, ended, copy.status, copy.frames))
+        if copy.signalled and faults and int(FAULT_RE.search(faults[-1][1]).group(1), 16) == TIME_SIGNAL:
+            ended = "still going at the time limit (%d s)" % seconds
+        elif faults:
+            ended = "stopped at %.1f s" % faults[0][0]
+        else:
+            ended = "ended at its own exit, status %s" % copy.status
+        out.append("copy %s: %s; exit %s; %d frames kept" % (copy.name, ended, copy.status, copy.frames))
     if faults:
         t, line = faults[0]
         m = FAULT_RE.search(line)
@@ -855,7 +1094,7 @@ def summarise(copy, names, seconds):
         t, count = calls[key]
         out.append("    %7.1f s  %-38s %-12s from %s" % (
             t, key[0], "%d" % count if count <= 16 else "at least %d" % count,
-            " <- ".join(names.where(a - 1) for a in key[1]) or "?"))
+            " <- ".join(names.where(a - 1 - copy.moved()) for a in key[1]) or "?"))
     errors = [(t, l.strip()) for t, l in copy.lines if ERROR_RE.search(l)]
     if errors:
         out.append("  the port's error lines (a port the copy could not bind, round 249): %d" % len(errors))
@@ -905,6 +1144,15 @@ def main():
     ap.add_argument("--offline", action="store_true", help="the link down (PORT_ONLINE_ADDRESS=off)")
     ap.add_argument("--keep", action="store_true", help="keep the copies' console drives")
     ap.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="more environment for every copy")
+    ap.add_argument("--windows", action="store_true",
+                    help="the copies as Windows programs under Wine: the tag's Windows image (port/link.py "
+                         "--windows); no copy is signalled or stopped, each ends itself")
+    ap.add_argument("--windows-copy", action="append", default=[], metavar="NAME",
+                    help="the copy NAME as a Windows program under Wine, the others as POSIX programs "
+                         "(repeatable): a mixed run")
+    ap.add_argument("--windows-library", default="msvcrt", metavar="NAME",
+                    help="with --windows: the C library DLL the image is linked against, msvcrt or ucrtbase "
+                         "(default: msvcrt)")
     args = ap.parse_args()
     PRESS_TAPS = args.taps
     if args.join_failures < 1:
@@ -912,13 +1160,28 @@ def main():
     JOIN_FAILURES = args.join_failures
 
     tagdir = os.path.join(ROOT, "build", "port", args.tag)
-    image = os.path.join(tagdir, "image-run.elf")
-    if args.link or not os.path.exists(image):
+    run_image = os.path.join(tagdir, "image-run.elf")
+    windows_image = os.path.join(tagdir, "windows", "image-%s.exe" % args.windows_library)
+    copy_names = [spec.partition("=")[0] for spec in args.copy]
+    unknown = [n for n in args.windows_copy if n not in copy_names]
+    if unknown:
+        sys.exit("--windows-copy %s: no copy of that name" % ", ".join(unknown))
+    # the copies that are Windows programs, and the images the run needs:
+    # by kind, False a POSIX copy's and True a Windows copy's
+    on_windows = set(copy_names) if args.windows else set(args.windows_copy)
+    images = {}
+    if any(n not in on_windows for n in copy_names):
+        images[False] = run_image
+    if on_windows:
+        images[True] = windows_image
+    if args.link or not all(os.path.exists(i) for i in images.values()):
         cmd = [sys.executable, os.path.join(ROOT, "port", "link.py"), "--tag", args.tag, "--compiler", "clang",
-               "--online-native"] + (["--reuse"] if os.path.exists(image) else []) + list(args.link_arg)
+               "--online-native"] + (["--windows"] if on_windows else []) + \
+            (["--reuse"] if os.path.exists(run_image) else []) + list(args.link_arg)
         print("link:", " ".join(cmd), flush=True)
-        if subprocess.run(cmd, cwd=ROOT).returncode or not os.path.exists(image):
-            sys.exit("the run image was not built")
+        if subprocess.run(cmd, cwd=ROOT).returncode or not all(os.path.exists(i) for i in images.values()):
+            sys.exit("the %s was not built" % " and the ".join(
+                "Windows image" if k else "run image" for k, i in sorted(images.items()) if not os.path.exists(i)))
     drive_d = os.path.abspath(args.drive_d)
     if not os.path.isdir(drive_d):
         sys.exit("--drive-d: no such folder")
@@ -930,6 +1193,16 @@ def main():
     os.makedirs(run_dir)
 
     sl = load("system_link_test", os.path.join(HERE, "system_link_test.py"))
+    wine = no_randomisation = None
+    preferred = 0
+    if on_windows:
+        if not os.path.exists(os.path.splitext(windows_image)[0] + ".map"):
+            sys.exit("--windows: no map file beside %s (the names come from it)" % windows_image)
+        # only a prefix that needs no update: no Wine service is started here
+        wine, no_randomisation, why_not = sl.wine_command()
+        if not wine:
+            sys.exit("--windows: not run under Wine: %s" % why_not)
+        preferred = image_symbols(windows_image)[1]
     until = [int(s, 0) for s in args.until_cached.split(",")] if args.until_cached else None
     if until and not all(any(s == slot for _, slot in CACHE_SLOTS) for s in until):
         sys.exit("--until-cached: slots 0 to 5")
@@ -977,24 +1250,29 @@ def main():
         else:
             shutil.copy(script, os.path.join(folder, "gamepad-script.txt"))
             c = Copy(name, os.path.join(folder, "gamepad-script.txt"), folder)
+        if name in on_windows:
+            c.windows = (windows_image, preferred)
         copies.append(c)
-    screens = Screens(image)
-    watch = Watch(image, args.watch) if args.watch else None
+    # each kind of copy has its image's names; the frame counts are kept together
+    screens = dict((k, Screens(i)) for k, i in images.items())
+    watch = dict((k, Watch(i, args.watch)) for k, i in images.items()) if args.watch else None
     cache = CacheSlots()
-    frame_times = FrameTimes(image)
+    frame_samples = {}
+    frame_times = dict((k, FrameTimes(i, frame_samples)) for k, i in images.items())
     asked = []                    # a TERM or INT signal to the runner: end the run as the time limit does
 
     def ask_end(signum, frame):
         asked.append(signum)
     signal.signal(signal.SIGTERM, ask_end)
     signal.signal(signal.SIGINT, ask_end)
-    if any(c.planner for c in copies) and screens.manager is None:
+    if any(c.planner and screens[c.windows is not None].manager is None for c in copies):
         sys.exit("the image has no %s: the plans cannot see the screens" % WINDOW_MANAGER)
     bases = []
     for _ in copies:
         bases.append(sl.free_base(bases))
 
     start = time.time()
+    limit = args.seconds          # each copy's time limit as asked (args.seconds falls when the run ends early)
     threads = []
     for i, c in enumerate(copies):
         env = dict(os.environ, LC_ALL="C", LANG="C", HALO2_PORT_ROOT=os.path.join(c.folder, "root"),
@@ -1021,18 +1299,37 @@ def main():
         for e in args.env:
             k, _, v = e.partition("=")
             env[k] = v
+        if c.windows is not None:
+            # every setting that names a host file or folder, as a path on
+            # Wine's drive Z: (the drives' folders, the frame file, the pad
+            # or script file, the player's executable); the start-up's own
+            # time limit, which ends the copy; Wine's own messages off
+            for k in list(env):
+                if (k.startswith("HALO2_PORT_DRIVE_") or k in WINDOWS_PATH_SETTINGS) and env[k].startswith("/"):
+                    env[k] = sl.windows_path(env[k])
+            env.update(WINEDEBUG="-all", HALO2_PORT_WINDOWS_SECONDS=str(int(limit)))
         with open(os.path.join(c.folder, "environment.txt"), "w") as f:
             f.write("".join("%s=%s\n" % (k, env[k]) for k in sorted(env)
                             if k.startswith(("HALO2_PORT_", "PORT_ONLINE_"))))
         stdout = open(os.path.join(c.folder, "stdout.txt"), "wb")
-        c.proc = subprocess.Popen([image], cwd=c.folder, stdout=stdout, stderr=subprocess.PIPE,
-                                  stdin=subprocess.DEVNULL, env=env)
+        if c.windows is not None:
+            # the standard error in a file, not a pipe (a service of Wine's
+            # may outlive the copy and hold a pipe open)
+            raw = os.path.join(c.folder, "stderr-wine.txt")
+            with open(raw, "wb") as stderr:
+                c.proc = subprocess.Popen([wine, windows_image], cwd=c.folder, stdout=stdout, stderr=stderr,
+                                          stdin=subprocess.DEVNULL, env=env, preexec_fn=no_randomisation)
+            th = threading.Thread(target=c.follower, args=(raw, start), daemon=True)
+        else:
+            c.proc = subprocess.Popen([run_image], cwd=c.folder, stdout=stdout, stderr=subprocess.PIPE,
+                                      stdin=subprocess.DEVNULL, env=env)
+            th = threading.Thread(target=c.reader, args=(c.proc.stderr, start), daemon=True)
         stdout.close()
-        th = threading.Thread(target=c.reader, args=(c.proc.stderr, start), daemon=True)
         th.start()
         threads.append(th)
-        print("copy %s: pid %d, port base %s, others %s" % (c.name, c.proc.pid, env["PORT_ONLINE_PORT_BASE"],
-                                                             env.get("PORT_ONLINE_LINK_BASES") or "none"), flush=True)
+        print("copy %s: pid %d%s, port base %s, others %s" % (
+            c.name, c.proc.pid, " (a Windows program, under Wine)" if c.windows is not None else "",
+            env["PORT_ONLINE_PORT_BASE"], env.get("PORT_ONLINE_LINK_BASES") or "none"), flush=True)
 
     next_frame = start + args.frame_every
     ended_why = None
@@ -1046,11 +1343,12 @@ def main():
             for c in copies:
                 if c.proc.poll() is not None:
                     continue
+                kind = c.windows is not None
                 if watch is not None:
-                    watch.look(c, t)
+                    watch[kind].look(c, t)
                 cache.look(c, t)
-                frame_times.look(c, t)
-                shown = screens.read(c.proc.pid)
+                frame_times[kind].look(c, t)
+                shown = screens[kind].read(c)
                 if shown is None:
                     continue
                 if not c.screen_log or c.screen_log[-1][1] != shown:
@@ -1085,16 +1383,31 @@ def main():
             print("  " + ended_why, flush=True)
             args.seconds = now - start
         if now - start >= args.seconds:
+            # a POSIX copy gets the time limit's signal. No Windows copy is
+            # signalled or stopped: a run that ends early asks each one with
+            # a pad to end itself, and at the time limit the start-up's own
+            # limit ends each
+            early = args.seconds < limit
+            posix = [c for c in copies if c.windows is None]
             for c in copies:
                 if c.proc.poll() is None:
                     c.signalled = True
-                    c.proc.send_signal(TIME_SIGNAL)
+                    if c.windows is None:
+                        c.proc.send_signal(TIME_SIGNAL)
+                    elif early and not c.ask_end():
+                        print("  copy %s has no pad file: it runs to its time limit (%d s)" % (c.name, limit),
+                              flush=True)
             deadline = time.time() + KILL_AFTER
-            while time.time() < deadline and any(c.proc.poll() is None for c in copies):
+            while time.time() < deadline and any(c.proc.poll() is None for c in posix):
                 time.sleep(0.2)
-            for c in copies:
+            for c in posix:
                 if c.proc.poll() is None:
                     c.proc.kill()
+            # the Windows copies are waited for, to WINDOWS_GRACE_SECONDS past
+            # their own limit at most
+            deadline = start + limit + WINDOWS_GRACE_SECONDS
+            while time.time() < deadline and any(c.proc.poll() is None for c in copies if c.windows is not None):
+                time.sleep(0.2)
             break
         if now >= next_frame:
             for c in copies:
@@ -1107,14 +1420,19 @@ def main():
             next_note = now + 60
         time.sleep(0.25)
     for c in copies:
-        c.status = c.proc.wait()
+        # a Windows copy still running is left to end itself (status None)
+        c.status = c.proc.poll() if c.windows is not None else c.proc.wait()
         snapshot(c, start)
     for th in threads:
         th.join(5)
 
-    names = Names(image)
-    lines = ["menu run %s: tag %s, %d copies, %s graphics, %s, limit %d s, %.1f s in all" % (
-        os.path.basename(run_dir), args.tag, len(copies), args.graphics,
+    names = dict((k, Names(i)) for k, i in images.items())
+    lines = ["menu run %s: tag %s, %d copies%s, %s graphics, %s, limit %d s, %.1f s in all" % (
+        os.path.basename(run_dir), args.tag, len(copies),
+        "" if not on_windows else " (Windows programs under Wine, %s.dll)" % args.windows_library
+        if len(images) == 1 else " (%s: Windows program%s under Wine, %s.dll; the rest POSIX programs)" % (
+            ", ".join(n for n in copy_names if n in on_windows), "" if len(on_windows) == 1 else "s",
+            args.windows_library), args.graphics,
         "link down" if args.offline else "loopback network", args.seconds, time.time() - start)]
     if args.root_from:
         lines.append("drives from run %s%s" % (args.root_from, " (files %s)" % ", ".join(args.root_files)
@@ -1123,15 +1441,18 @@ def main():
         lines.append(ended_why)
     for c in copies:
         cache.look(c, time.time() - start)
-        lines += summarise(c, names, args.seconds)
-        lines += frame_times.lines(c.name, [w + ([o.name for o in copies if o is not c],)
-                                            for w in (c.planner.join_windows if c.planner else [])])
+        lines += summarise(c, names[c.windows is not None], args.seconds)
+        lines += frame_times[c.windows is not None].lines(
+            c.name, [w + ([o.name for o in copies if o is not c],)
+                     for w in (c.planner.join_windows if c.planner else [])])
         held = cache.log.get(c.name, [])
         lines.append("  map cache slots (each change: the map its finished copy holds): %d" % len(held))
         for t, slot, name in held:
             lines.append("    %7.1f s  slot %d: %s" % (t, slot, name or "(none)"))
     for c in copies:
         frame = os.path.join(c.folder, "frame.bmp")
+        if c.windows is not None and c.status is None:
+            continue              # still running: its files are its own until it ends
         for f in (frame, frame + ".txt"):
             if os.path.exists(f):
                 os.unlink(f)

@@ -811,6 +811,10 @@ int port_vulkan_on(void)
 	{
 		char const *wanted = getenv("HALO2_PORT_GRAPHICS");
 		char const *check = getenv("HALO2_PORT_GRAPHICS_CHECK");
+		/* lane 2's round 250: the device hears when the game hands memory
+		   on whether the backend is on or not: the software path's queued
+		   draws on that memory are drawn first (port_vk_memory_handed_on) */
+		port_host_physical_protect_call(port_vk_memory_handed_on);
 		if (!wanted || strcmp(wanted, "vulkan") != 0)
 			port_vulkan_state = -1;
 		else if (port_vulkan_start())
@@ -4979,6 +4983,85 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 	struct port_vulkan_texture *texture, size_t need, unsigned long draw, uint64_t hash, int compare, int same,
 	DWORD hashed, DWORD faces, DWORD levels, size_t face_texels, DWORD texel_bytes, float const divisors[4]);
 
+/* round 364: the texture table's entry for a sampler's texture, found
+   first through a hint where the table was searched before. The search
+   (port_vk_texture_of) went through the table entry by entry from the
+   start at every stage of every draw, each entry on cache lines of its
+   own: on map C about a tenth of the backend's own time on the main
+   thread. A texture the game reads (not a render target's image, not a
+   snapshot) has one entry at most for its key: an entry is made only
+   after the search found none for the key (port_vk_texture_filled), its
+   key is written once when it is made and stays until the entry is
+   destroyed (a texture's image made again of four floats in its place
+   takes the new key with it, its format's bytes refused from then on),
+   and a depth texture's image of colours (port_vk_depth_colour) keeps no
+   memory, where every texture searched for has some. So the entry the
+   hint names, where it is used and has the key, is the one the search
+   finds, and the search alone is made where it has none or another key
+   (the entry gone, or its slot given to another texture): the hint is
+   taken from the search's answer. The hint for a texture's memory is one
+   of PORT_VK_TEXTURE_HINTS slots, by its address.
+   HALO2_PORT_VULKAN_TEXTURE_HINT: unset or 1, so; 0, the search alone at
+   every stage, as before round 364; check, the search made too where the
+   hint names an entry, and the two answers compared (a difference
+   counted and told). The counts (port_vulkan_texture_hint_counts): the
+   entries found through the hint, the searches, and with the check those
+   compared and different */
+#define PORT_VK_TEXTURE_HINTS 512
+static unsigned short port_vk_texture_hints[PORT_VK_TEXTURE_HINTS];   /* an entry's index plus 1; 0 none */
+static int port_vk_texture_hint_mode_value = -1;
+static unsigned long long port_vk_texture_hint_counts_of[4];
+
+static int port_vk_texture_hint_mode(void)
+{
+	if (port_vk_texture_hint_mode_value < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_TEXTURE_HINT");
+		port_vk_texture_hint_mode_value = v && !strcmp(v, "0") ? 0 : v && !strcmp(v, "check") ? 2 : 1;
+	}
+	return port_vk_texture_hint_mode_value;
+}
+
+static inline unsigned port_vk_texture_hint_slot(BYTE const *bits)
+{
+	uintptr_t address = (uintptr_t)bits;
+	return (unsigned)((address >> 6) ^ (address >> 15) ^ (address >> 24)) & (PORT_VK_TEXTURE_HINTS - 1);
+}
+
+/* the search's test of an entry: a used texture the game reads, of the
+   sampler's key */
+static inline int port_vk_texture_has_key(struct port_vulkan_texture const *entry, struct port_sampler const *s,
+	DWORD levels, DWORD texel_bytes)
+{
+	return entry->used && !entry->target && !entry->snapshot && entry->bits == s->bits && entry->palette == s->palette &&
+		entry->format == s->format &&
+		entry->width == s->width && entry->height == s->height && entry->pitch == s->pitch &&
+		entry->size == s->size && entry->cube == s->cube && entry->face_bytes == s->face_bytes &&
+		entry->swizzled == s->swizzled && entry->levels == levels && entry->volume == s->volume &&
+		entry->depth == s->depth && entry->texel_bytes == texel_bytes;
+}
+
+/* the entry the search finds: the first of the key (NULL for none) */
+static struct port_vulkan_texture *port_vk_texture_search(struct port_sampler const *s, DWORD levels,
+	DWORD texel_bytes)
+{
+	int i;
+	port_vk_texture_hint_counts_of[1]++;
+	for (i = 0; i < PORT_VULKAN_TEXTURES; i++)
+		if (port_vk_texture_has_key(&port_vk_textures[i], s, levels, texel_bytes))
+			return &port_vk_textures[i];
+	return NULL;
+}
+
+void port_vulkan_texture_hint_counts(unsigned long long counts[4])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < 4; i++)
+		counts[i] = port_vk_texture_hint_counts_of[i];
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
 static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const *s, unsigned long draw,
 	DWORD drawing)
 {
@@ -4992,7 +5075,7 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	struct port_vulkan_texture *texture = NULL;
 	struct port_vulkan_image *held;
 	struct port_sampler raw;
-	int i, compare = port_vk_texture_compare_on(), same = 0;
+	int compare = port_vk_texture_compare_on(), same = 0;
 	if (!s->on || !s->bits || !s->width || !s->height)
 		return NULL;
 	/* round 354: the texture's bytes with every queued software draw in
@@ -5043,20 +5126,32 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		if (!port_vk_carry_access(s->physical, (DWORD)span))
 			return NULL;
 	}
-	for (i = 0; i < PORT_VULKAN_TEXTURES; i++)
+	/* round 364: through the hint where it names an entry of the key, else
+	   the search (above port_vk_texture_of) */
 	{
-		struct port_vulkan_texture *entry = &port_vk_textures[i];
-		if (!entry->used)
-			continue;
-		if (!entry->target && !entry->snapshot && entry->bits == s->bits && entry->palette == s->palette &&
-			entry->format == s->format &&
-			entry->width == s->width && entry->height == s->height && entry->pitch == s->pitch &&
-			entry->size == s->size && entry->cube == s->cube && entry->face_bytes == s->face_bytes &&
-			entry->swizzled == s->swizzled && entry->levels == levels && entry->volume == s->volume &&
-			entry->depth == s->depth && entry->texel_bytes == texel_bytes)
+		int mode = port_vk_texture_hint_mode();
+		unsigned slot = port_vk_texture_hint_slot(s->bits), hinted = port_vk_texture_hints[slot];
+		if (mode && hinted && port_vk_texture_has_key(&port_vk_textures[hinted - 1], s, levels, texel_bytes))
 		{
-			texture = entry;
-			break;
+			texture = &port_vk_textures[hinted - 1];
+			port_vk_texture_hint_counts_of[0]++;
+			if (mode == 2)
+			{
+				struct port_vulkan_texture *searched = port_vk_texture_search(s, levels, texel_bytes);
+				port_vk_texture_hint_counts_of[2]++;
+				if (searched != texture)
+				{
+					port_vk_texture_hint_counts_of[3]++;
+					fprintf(stderr, "graphics: the texture table's hint names entry %u, the search finds %d\n",
+						hinted - 1, searched ? (int)(searched - port_vk_textures) : -1);
+				}
+			}
+		}
+		else
+		{
+			texture = port_vk_texture_search(s, levels, texel_bytes);
+			if (texture)
+				port_vk_texture_hints[slot] = (unsigned short)(texture - port_vk_textures + 1);
 		}
 	}
 	/* round 349: the hash's time (graphics_time.c). Round 352: the bytes
@@ -5416,6 +5511,20 @@ static float port_vk_on_step(float value)
 	if (!(fabsf(value) < 32768.0f))
 		return value;
 	return (float)lrintf((value - 0.5f) * (float)PORT_RASTER_STEP) / (float)PORT_RASTER_STEP + 0.5f;
+}
+
+/* round 364: the same place from its step where the caller has it
+   already (port_raster_snap_corners: lrintf of the same product, or the
+   SSE unit's conversion only where both units round to the nearest, which
+   is the same whole number), so a triangle weighed through 1/w takes no
+   second rounding of each corner; a place too far out comes back as it is,
+   as above (one port_raster_snap passes over has no step, and is too far
+   out here too) */
+static inline float port_vk_from_step(float value, long step)
+{
+	if (!(fabsf(value) < 32768.0f))
+		return value;
+	return (float)step / (float)PORT_RASTER_STEP + 0.5f;
 }
 
 /* a colour word to four parts, as graphics_pixel.c's port_word_color */
@@ -6020,6 +6129,10 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 				int through_w = port_triangle_perspective(triangle);
 				float first_corner = (float)(port_vk_vertex_used / sizeof(float) + (size_t)t * PORT_VULKAN_TRIANGLE_FLOATS);
 				long step_x[3] = { 0, 0, 0 }, step_y[3] = { 0, 0, 0 };
+				/* lane 2's round 250: the three corners' steps at once
+				   (the rounding read once for the six numbers) */
+				if (through_w)
+					port_raster_snap_corners(triangle->x, triangle->y, step_x, step_y);
 				for (i = 0; i < 3; i++, corner += PORT_PIXEL_CORNER_FLOATS)
 				{
 					float w = even ? 1.0f : triangle->w[i];
@@ -6027,8 +6140,11 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 					   writes the depth on w and (round 346) on z itself, so
 					   the host device cuts nothing at its depth range */
 					float z = 0.5f;
-					float x = even ? triangle->x[i] : port_vk_on_step(triangle->x[i]);
-					float y = even ? triangle->y[i] : port_vk_on_step(triangle->y[i]);
+					/* round 364: through 1/w, from the steps above */
+					float x = even ? triangle->x[i] : through_w ? port_vk_from_step(triangle->x[i], step_x[i]) :
+						port_vk_on_step(triangle->x[i]);
+					float y = even ? triangle->y[i] : through_w ? port_vk_from_step(triangle->y[i], step_y[i]) :
+						port_vk_on_step(triangle->y[i]);
 					corner[0] = x * scale * w;
 					corner[1] = y * scale * w;
 					corner[2] = z * w;
@@ -6048,8 +6164,6 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 					corner[PORT_PIXEL_CORNER_Y] = triangle->y[i];
 					if (through_w)
 					{
-						port_raster_snap(triangle->x[i], &step_x[i]);
-						port_raster_snap(triangle->y[i], &step_y[i]);
 						corner[PORT_PIXEL_CORNER_X] = (float)step_x[i];
 						corner[PORT_PIXEL_CORNER_Y] = (float)step_y[i];
 					}
@@ -6732,6 +6846,17 @@ unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
 static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection)
 {
 	(void)protection;
+	/* lane 2's round 250: the memory's new user writes it next: the
+	   queued software draws and clears that read or write it are drawn
+	   first (one may write a surface made in that memory, or read a
+	   texture in it); whole pages, as the game's call counts them, by
+	   the address the device itself keeps for that memory (either view
+	   of the console's memory comes here) */
+	{
+		DWORD physical = port_video_physical(address);
+		port_raster_wait_memory(port_video_pointer(physical & ~0xfffu),
+			(((size_t)physical & 0xfff) + length + 0xfff) & ~(size_t)0xfff);
+	}
 	if (length > 0xffffffffu)
 		length = 0xffffffffu;
 	port_vulkan_handed_on(port_video_physical(address), (DWORD)length);
