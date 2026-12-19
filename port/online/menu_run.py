@@ -44,6 +44,8 @@ Usage, from any directory:
         --copy host=system-link-host --copy client=system-link-join --seconds 1000
     python3 port/online/menu_run.py --tag T --drive-d DIR --copy live=xbox-live
     python3 port/online/menu_run.py --tag T --drive-d DIR --copy one=SCRIPT-FILE
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from RUN/COPY --profile kept \\
+        --copy host=system-link-host-start --copy client=system-link-join --taps
 
 With --link the run image is built first (port/link.py --compiler clang
 --online-native, with each --link-arg passed on); without it the tag's
@@ -69,6 +71,20 @@ tap (menu_pad.c), which the game's next read of the gamepad is sure to
 see. A TERM or INT signal to the
 runner ends the run as the time limit does (the copies report where they
 were, the summary is written and the drives deleted unless --keep).
+
+A plan takes the title's list of profiles as it finds it (round 264; the
+plans' "profile" step, PLANS below): on a new drive the list has only
+"create new profile", and the name screen that follows takes the name the
+game offers; on a drive a run kept (--root-from without --root-files, or
+with u/ among them) the game puts the focus on the profile the kept
+preferences name as the gamepad's last, and A takes it with no name
+asked. So a run can start from another run's whole drives. The summary
+says which a copy took, and how many saved profiles its drives had at the
+start. --profile new stops a plan that took a saved profile; --profile
+kept takes a saved profile even when the focus starts on "create new
+profile" (drives seeded with u/ and without the preferences: back from
+the name screen with B, then the item under the first), and stops a plan
+only when the drive has none.
 
 With --windows (round 263) the copies are Windows programs, run under
 Wine: the tag's Windows image (port/link.py --windows builds it beside the
@@ -384,6 +400,25 @@ class Screens:
 #       leaves the first failed join as it is, so the failure shows: round
 #       247).
 #   ("stay", SECONDS): wait
+#   ("profile",): the title's list of profiles (c_profile_mode_screen), on a
+#       new drive or on one a run kept (round 264). The game puts "create
+#       new profile" first and the drive's saved profiles after it
+#       (function_24a190), and the focus on the profile the global
+#       preferences name as the gamepad's last (function_249fcc; on the
+#       first item when there is none). The step presses A on the item in
+#       focus and reads what follows: the name screen
+#       (c_virtual_keyboard_screen) for a new profile, where START takes
+#       the name the game offers, or no name screen and the list gone for
+#       a saved profile, which the game loads and signs in as it is
+#       (function_24a30e). Either way the plan goes on with the screen
+#       after it. With --profile new a saved profile taken stops the plan
+#       (PROFILE_WANT). With --profile kept and the name screen (the
+#       preferences name no profile of the drive, so the focus was on the
+#       first item), the step presses B, which goes back to the title with
+#       no name taken, START, and then one move down and A: the first
+#       saved profile is the item under "create new profile". It does so
+#       once, and only when the drive had a saved profile at the start;
+#       otherwise the plan stops at the name screen.
 SETTLE = 8.0
 CHANGE_WAIT = 30.0
 PRESSES = 8
@@ -393,12 +428,17 @@ MENU_MOVE_WAIT = 6.0
 JOIN_TRIES = 5
 JOIN_FAILURES = 5                 # --join-failures
 PRESS_TAPS = False                # --taps: every press a tap (a hold can fall between two slow frames)
+PROFILE_WANT = "any"              # --profile: any, kept (a saved profile) or new (the name screen)
+PROFILE_LIST = "c_profile_mode_screen"
+PROFILE_NAME = "c_virtual_keyboard_screen"
+PROFILE_DIALOGS = ("c_dialog_choice_screen", "c_dialog_ok_screen")
+# the profile step's button when nothing changed after a press, by its phase
+PROFILE_AGAIN = {"chosen": "a-button", "named": "start-button", "cancel": "b-button", "title": "start-button"}
 MENU_RESULTS = (("c_screen_458a00", 0), ("c_gamertag_select_screen", 1), ("c_4way_signin_screen", None),
                 ("c_settings_screen", 4))
 TO_MAIN_MENU = [
     ("press", "c_press_start_screen", "start-button", 3),
-    ("press", "*", "a-button", 2),                               # choose profile: create new
-    ("press", "c_virtual_keyboard_screen", "start-button", 2),   # the name: done
+    ("profile",),                                                # the list of profiles: a saved one, or a new one and its name
     ("press", "c_gamertag_select_screen", "a-button", 2),        # sign in to Live: don't sign in
 ]
 TO_SYSTEM_LINK = TO_MAIN_MENU + [
@@ -484,6 +524,17 @@ class Planner:
         self.join_windows = []     # (from, to, how it ended) of each join: its A to its result
         self.join_ended = None     # when the join step ended (joined, or the plan stopped in it)
         self.tries = 0
+        self.stopped = None        # the step a plan stopped at before its end (halt), from 1
+        self.profile = None        # a "profile" step under way: its phase, the screens and the time at its press, the presses
+        self.profile_moved = False  # --profile kept: the step went back to the title and moved down the list once
+        self.profile_taken = None  # what the step found: "kept" (a saved profile) or "new" (the name screen), and when
+
+    def halt(self):
+        """The plan stops where it is (its note says why): no step after
+        this one is made, and the summary names the step."""
+        if self.stopped is None:
+            self.stopped = self.index + 1
+        self.index = len(self.steps)
 
     def note(self, t, text):
         self.notes.append((t, text))
@@ -517,7 +568,7 @@ class Planner:
             elif t - at >= CHANGE_WAIT and screens == before:
                 if count >= PRESSES:
                     self.note(t, "no change after %d presses: the plan stops at step %d" % (count, self.index + 1))
-                    self.index = len(self.steps)
+                    self.halt()
                     return
                 self.press(t, step[2], step[3], "again, step %d" % (self.index + 1))
                 self.pressed = (t, screens, count + 1)
@@ -527,6 +578,9 @@ class Planner:
             return
         if kind == "join":
             self.join_step(t, screens, history, step[1], settled)
+            return
+        if kind == "profile":
+            self.profile_step(t, screens, settled)
             return
         if kind == "expect":
             if not settled:
@@ -540,7 +594,11 @@ class Planner:
                 self.note(t, "%s not shown: the main menu's choice again, from item %d" % (step[1], step[2]))
                 self.focus = step[2]
                 self.tries += 1
-                self.index = menu_step if self.tries <= 3 else len(self.steps)
+                if self.tries <= 3:
+                    self.index = menu_step
+                else:
+                    self.note(t, "%s not shown after three choices: the plan stops at step %d" % (step[1], self.index + 1))
+                    self.halt()
                 return
             self.press(t, "b-button", 2, "%s not shown, back" % step[1])
             self.wait_until = t + CHANGE_WAIT / 2
@@ -565,6 +623,97 @@ class Planner:
                 self.index += 1
             else:
                 self.pressed = (t, screens, 1)
+
+    def profile_step(self, t, screens, settled):
+        if self.profile is None:
+            if not settled or PROFILE_LIST not in screens:
+                return
+            self.press(t, "a-button", 2, "step %d, the list of profiles: the item in focus" % (self.index + 1))
+            self.profile = ["chosen", screens, t, 1]
+            return
+        phase, before, at, count = self.profile
+        if screens == before or not settled:
+            if screens == before and t - at >= CHANGE_WAIT:
+                if count >= PRESSES:
+                    self.note(t, "no change after %d presses: the plan stops at step %d" % (count, self.index + 1))
+                    self.halt()
+                    return
+                self.press(t, PROFILE_AGAIN[phase], 2, "again, step %d" % (self.index + 1))
+                self.profile = [phase, screens, t, count + 1]
+            return
+        if phase == "chosen":
+            if PROFILE_NAME in screens:
+                if PROFILE_WANT == "kept":
+                    # the focus was on "create new profile": the preferences name no profile of the
+                    # drive. B on the name screen goes back to the title, and the first saved profile
+                    # is the item under the first (function_24a190's order), so: B, START, down and A.
+                    # Once; with no saved profile on the drive there is nothing to move to.
+                    if self.profile_moved or not self.copy.saved_profiles:
+                        self.note(t, "the list of profiles: the name screen follows, so the focus was on \"create "
+                                  "new profile\" (%s), where --profile kept asked for a saved one: the plan stops "
+                                  "at step %d, no name taken" % (
+                                      "again, after the move down" if self.profile_moved
+                                      else "the drive has no saved profile", self.index + 1))
+                        self.halt()
+                        return
+                    self.note(t, "the list of profiles: the name screen follows, so the focus was on \"create new "
+                              "profile\" (the preferences name no profile of the drive)")
+                    self.press(t, "b-button", 2, "step %d, the name screen: back to the title, no name taken"
+                               % (self.index + 1))
+                    self.profile = ["cancel", screens, t, 1]
+                    return
+                self.note(t, "the list of profiles: the name screen follows: a new profile")
+                self.press(t, "start-button", 2, "step %d, the name the game offers: done" % (self.index + 1))
+                self.profile = ["named", screens, t, 1]
+            elif any(n in screens for n in PROFILE_DIALOGS):
+                # asked before the list's leaving is read as a profile taken: a dialog is neither outcome
+                self.note(t, "the list of profiles: a dialog follows (a saved profile that does not load, or a "
+                          "drive with no room for a new one): the plan stops at step %d" % (self.index + 1))
+                self.halt()
+            elif PROFILE_LIST not in screens:
+                self.profile_taken = ("kept", t)
+                self.note(t, "the list of profiles: no name screen, the list gone: a saved profile of the drive, "
+                          "taken as it is")
+                self.profile = None
+                if PROFILE_WANT == "new":
+                    self.note(t, "--profile new asked for a new profile (a drive seeded without u/ has none saved): "
+                              "the plan stops at step %d" % (self.index + 1))
+                    self.halt()
+                    return
+                self.index += 1
+            else:
+                self.profile = ["chosen", screens, at, count]     # the list still there, something else changed
+        elif phase == "named":
+            if PROFILE_NAME not in screens:
+                self.profile_taken = ("new", t)
+                self.profile = None
+                self.index += 1
+            else:
+                self.profile = ["named", screens, at, count]
+        elif phase == "cancel":
+            if PROFILE_NAME in screens:
+                self.profile = ["cancel", screens, at, count]
+            elif PROFILE_LIST in screens:
+                self.profile_down(t, screens)
+            else:
+                self.press(t, "start-button", 2, "step %d, the title again" % (self.index + 1))
+                self.profile = ["title", screens, t, 1]
+        elif phase == "title":
+            if PROFILE_LIST in screens:
+                self.profile_down(t, screens)
+            else:
+                self.profile = ["title", screens, at, count]
+
+    def profile_down(self, t, screens):
+        """The list of profiles with the focus on its first item: one move
+        down and A as one tap of the two (menu_pad.c: A goes down at the read
+        after the move's), onto the first saved profile."""
+        with open(self.pad_file, "a") as f:
+            f.write("tap dpad-down a-button\n")
+        self.note(t, "tap dpad-down a-button (step %d, the list of profiles: the item under the first)"
+                  % (self.index + 1))
+        self.profile_moved = True
+        self.profile = ["chosen", screens, t, 1]
 
     def menu_step(self, t, screens, history, target, settled):
         main = "c_main_menu_screen"
@@ -605,7 +754,7 @@ class Planner:
             self.tries += 1
             if self.tries > 3:
                 self.note(t, "main menu: item %s chosen in place of %d three times: the plan stops" % (chosen, target))
-                self.index = len(self.steps)
+                self.halt()
                 return
             self.focus = chosen if chosen is not None else 0
             self.press(t, "b-button", 2, "main menu: item %s chosen in place of %d, back" % (chosen, target))
@@ -648,7 +797,7 @@ class Planner:
                         self.note(t, "join %d failed (a message on the main menu), failure %d: the plan stops"
                                   % (self.join_tries, self.join_failures))
                         self.join_ended = t
-                        self.index = len(self.steps)
+                        self.halt()
                         return
                     self.note(t, "join %d failed: a message on the main menu" % self.join_tries)
                     self.press(t, "a-button", 2, "the message: OK")
@@ -669,7 +818,7 @@ class Planner:
                 self.note(t, "join %d: a game of its own (a key made at %.1f s) %d times: the plan stops"
                           % (self.join_tries, created[0], self.join_tries))
                 self.join_ended = t
-                self.index = len(self.steps)
+                self.halt()
                 return
             self.note(t, "join %d: a game of its own (a key made at %.1f s): the game found had left the list"
                       % (self.join_tries, created[0]))
@@ -886,6 +1035,7 @@ class Copy:
         self.windows = None       # --windows: (the image, its preferred load address)
         self.base = None          # where the Windows image is mapped in the copy's process
         self.asked_end = False    # --windows: the pad's "end" line has been written
+        self.saved_profiles = None  # the saved profiles the copy's drives had at the start (saved_profiles)
 
     def memory(self):
         """(the process whose memory is the copy's, how far its image lies
@@ -953,6 +1103,17 @@ class Copy:
             with open(self.planner.pad_file, "a") as f:
                 f.write(WINDOWS_END_LINE + "\n")
         return True
+
+
+SAVE_NAME_FILE = "savename.port"    # port/runtime: each save is a folder of the drive, its display name in this file
+
+
+def saved_profiles(root):
+    """How many saves the copy's u: drive holds (the runtime keeps each as
+    a folder with its display name in a file beside the game's files): the
+    saved profiles the title's list of profiles shows after "create new
+    profile"."""
+    return len(glob.glob(os.path.join(root, "u", "*", SAVE_NAME_FILE)))
 
 
 def snapshot(copy, start):
@@ -1066,10 +1227,22 @@ def summarise(copy, names, seconds):
             out.append("    %7.1f s  %s" % (t, ", ".join(shown) or "none"))
     if copy.planner:
         presses = [(t, n) for t, n in copy.planner.notes if not n.startswith("screens:")]
-        out.append("  plan: %d of %d steps done; presses and waits: %d" % (
-            min(copy.planner.index, len(copy.planner.steps)), len(copy.planner.steps), len(presses)))
+        if copy.planner.stopped is not None:
+            out.append("  plan: stopped at step %d of %d (%d done); presses and waits: %d" % (
+                copy.planner.stopped, len(copy.planner.steps), copy.planner.stopped - 1, len(presses)))
+        else:
+            out.append("  plan: %d of %d steps done; presses and waits: %d" % (
+                min(copy.planner.index, len(copy.planner.steps)), len(copy.planner.steps), len(presses)))
         for t, n in presses:
             out.append("    %7.1f s  %s" % (t, n))
+        if copy.planner.profile_taken:
+            what, when = copy.planner.profile_taken
+            out.append("  profile: %s, at %.1f s%s" % (
+                ("a saved profile of the drive, taken from the title's list with no name asked" +
+                 (" (after B on the name screen and one move down: the focus started on the first item)"
+                  if copy.planner.profile_moved else "")) if what == "kept"
+                else "a new one, made at the title (the name screen)", when,
+                "" if copy.saved_profiles is None else "; the drive had %d saved at the start" % copy.saved_profiles))
     steps = [(t, STEP_RE.search(l).group(1)) for t, l in copy.lines if STEP_RE.search(l)]
     if steps:
         out.append("  gamepad script steps: %d" % len(steps))
@@ -1104,7 +1277,7 @@ def summarise(copy, names, seconds):
 
 
 def main():
-    global PRESS_TAPS, JOIN_FAILURES
+    global PRESS_TAPS, JOIN_FAILURES, PROFILE_WANT
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tag", required=True, help="port/link.py's tag (build/port/TAG/image-run.elf)")
     ap.add_argument("--link", action="store_true", help="build the run image with port/link.py first")
@@ -1136,6 +1309,12 @@ def main():
                          "shorter than a frame is not sure to be")
     ap.add_argument("--last-stay", type=float, metavar="SECONDS",
                     help="the last wait of every plan, in place of the plan's own")
+    ap.add_argument("--profile", choices=("any", "kept", "new"), default=PROFILE_WANT,
+                    help="what a plan takes from the title's list of profiles: any (the default: the item in "
+                         "focus, a saved profile of a kept drive or else a new one), kept (a saved profile: when "
+                         "the name screen for a new one follows, back with B and the item under the first; the "
+                         "plan stops when the drive has none) or new (a plan stops when a saved profile was "
+                         "taken)")
     ap.add_argument("--watch", action="append", default=[], metavar="NAME[+OFFSET][->OFFSET2]:SIZE",
                     help="log a global's bytes (or, with ->OFFSET2, the bytes it points at) in each copy to "
                          "<copy>/watch.txt when they change")
@@ -1155,6 +1334,7 @@ def main():
                          "(default: msvcrt)")
     args = ap.parse_args()
     PRESS_TAPS = args.taps
+    PROFILE_WANT = args.profile
     if args.join_failures < 1:
         sys.exit("--join-failures: 1 or more")
     JOIN_FAILURES = args.join_failures
@@ -1252,6 +1432,10 @@ def main():
             c = Copy(name, os.path.join(folder, "gamepad-script.txt"), folder)
         if name in on_windows:
             c.windows = (windows_image, preferred)
+        c.saved_profiles = saved_profiles(os.path.join(folder, "root"))
+        if seed:
+            print("  %s: %d saved profile%s on its drives" % (name, c.saved_profiles,
+                                                            "" if c.saved_profiles == 1 else "s"), flush=True)
         copies.append(c)
     # each kind of copy has its image's names; the frame counts are kept together
     screens = dict((k, Screens(i)) for k, i in images.items())
