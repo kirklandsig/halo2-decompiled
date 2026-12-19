@@ -3147,6 +3147,12 @@ finish:
 // assigning their result by a conditional expression on the membership pointer 174, with eight of the lookups'
 // matched users lost. Diagnostic, reverted: one, two and three unused locals at the top 2 each (the same pair), so
 // the pair does not follow this function's own symbol count. Body unchanged.
+// M3 lane 15 r245 (plain checks, the whole image, with the file's other functions, 0xc2d00, 0x24cf66 and 0x1c4590
+// listed; all MATCH unless noted; control 2, the same pair after the formatting call): the availability test's two
+// reads written plainly, without their volatile casts, 159 (first +0x6, and fifteen of the file's matched functions
+// lost); the two shared lookups defined ahead of their first user with no forward declaration 2; the two lookups
+// `inline` without `static` 2; the scan's two pointer locals declared at the function's top 2; the lookups defined
+// first and `inline` without `static` together 2 (the 2s the same code). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

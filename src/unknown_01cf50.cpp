@@ -6224,6 +6224,15 @@ void __stdcall function_4efa0(long tag, long context, long first, long second,
     function_4ede0(tag, context, first, second, third, handle, material);
 }
 
+// The draw callback of the sixth placement type. Its body is the same as the fifth type's
+// (function_4efa0, above), so the linker folds the two into one address; function_41640's table
+// setup still stores them as two separate immediates.
+void __stdcall draw_placement_type_5(long tag, long context, long first, long second,
+    long third, dword handle, byte *material)
+{
+    function_4ede0(tag, context, first, second, third, handle, material);
+}
+
 // M3 lane GA r55 (diagnostic trial, applied by machine 3): byte MATCH. The record's tag reference is read through an
 // entry pointer bound to a const reference, and the definition is bound the same way (forms kept only on a byte
 // match); the block base is read before the tag lookup, and the volatile tag local is gone.
