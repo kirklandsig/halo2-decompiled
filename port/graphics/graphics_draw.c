@@ -591,20 +591,22 @@ static int port_stream_vertex(UINT index, struct port_vertex_out *out)
 }
 
 /* round 357: n (1 to 4) gathered vertices run at once, into the draw's
-   places at[] */
-static float port_stream_lanes[4][PORT_VERTEX_REGISTERS][4];
-static void port_stream_four(UINT const at[4], int n)
+   places at[]; round 365: n up to PORT_PROGRAM_BLOCK, a block of groups
+   of four (the lanes past n up to the next multiple of four repeat lane 0
+   into a place whose result is not used) */
+static float port_stream_lanes[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
+static void port_stream_four(UINT const at[PORT_PROGRAM_BLOCK], int n)
 {
-	float const (*inputs[4])[4];
-	struct port_vertex_out *outs[4];
+	float const (*inputs[PORT_PROGRAM_BLOCK])[4];
+	struct port_vertex_out *outs[PORT_PROGRAM_BLOCK];
 	static struct port_vertex_out spare;
-	int l;
-	for (l = 0; l < 4; l++)
+	int l, lanes = (n + 3) & ~3;
+	for (l = 0; l < lanes; l++)
 	{
 		inputs[l] = (float const (*)[4])port_stream_lanes[l < n ? l : 0];
 		outs[l] = l < n ? &port_draw_vertices[at[l]] : &spare;
 	}
-	port_program_run_four(inputs, outs, n);
+	port_program_run_block(inputs, outs, n);
 }
 
 static void port_push_method(DWORD method, DWORD value)
@@ -690,8 +692,9 @@ void port_push_run(void)
 	DWORD *word, *end;
 	static int running;
 	/* round 363 (lane 8's request of its round 340): the window takes its
-	   waiting events within a long frame (port/window/window.h) */
-	port_window_answer();
+	   waiting events within a long frame (port/window/window.h); round
+	   365: only while the window is wanted (graphics_target.c) */
+	port_target_window_answer();
 	if (!device || !port_graphics.push_start || running)
 		return;
 	end = device->push;
@@ -864,12 +867,17 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 	   reuse's check run then */
 	if (count >= 4 && port_program_four_ready() && port_stream_later_room_for(count))
 	{
-		UINT at[4], later = 0;
-		int pending = 0;
+		UINT at[PORT_PROGRAM_BLOCK], later = 0;
+		/* round 365: gathered up to a block of port_program_block_lanes()
+		   (PORT_PROGRAM_BLOCK, HALO2_PORT_VERTEX_BLOCK's number up to it,
+		   four with 0), no more than the draw has */
+		int pending = 0, block = port_program_block_lanes();
+		if ((UINT)block > count)
+			block = (int)(count & ~3u);
 		/* round 358: the lanes' registers the streams do not give, once a
 		   draw (each vertex then reads its attributes over them) */
 		if (port_stream_plan_mode)
-			for (k = 0; k < 4; k++)
+			for (k = 0; k < (UINT)block; k++)
 				memcpy(port_stream_lanes[k], port_graphics.vertex_registers, sizeof(port_stream_lanes[k]));
 		for (i = 0; i < count; i++)
 		{
@@ -899,9 +907,9 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 				port_stream_stamps[indices[i]] = port_stream_stamp;
 				port_stream_places[indices[i]] = i;
 			}
-			if (pending == 4)
+			if (pending == block)
 			{
-				port_stream_four(at, 4);
+				port_stream_four(at, block);
 				pending = 0;
 			}
 		}

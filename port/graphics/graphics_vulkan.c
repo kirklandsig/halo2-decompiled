@@ -1039,6 +1039,57 @@ static void port_vk_carry_busy_add(DWORD start, DWORD end)
 static void port_vk_pixel_part_free(int part);
 static void port_vk_pixel_part_turned(void);
 
+/* round 365: the pixel stage's state last recorded into the command buffer
+   being recorded: its pipeline, its viewport and scissor, its blend colour
+   and its stencil's masks and reference. The host device (llvmpipe) keeps
+   each recorded command as an entry of memory of its own (taken from the
+   C library's allocator on the recording thread, given back when the
+   buffer is begun again), about a dozen at every draw; a draw now records
+   only the commands that change what the buffer already holds. State set
+   in a command buffer stays until it is set again (render passes
+   included), and every pipeline here takes the viewport and the scissor
+   as set per draw, so those two stay across pipelines; the blend colour
+   and the stencil's are set again after every pipeline bound (some of the
+   pipelines take them as fixed, which leaves them unset for the next).
+   Forgotten when a command buffer is begun and wherever another command
+   binds a pipeline or sets the viewport (port_vk_state_forget).
+   HALO2_PORT_VULKAN_STATE_KEPT: unset or 1 so; 0 every command at every
+   draw, as before. -1 not read yet */
+static int port_vk_state_kept = -1;
+static struct
+{
+	int pipeline_set, view_set, blend_set;
+	VkPipeline pipeline;
+	VkRect2D scissor;
+	float blend[4];
+	uint32_t stencil[3];
+} port_vk_kept_state;
+/* for the notes: state commands recorded, left out as already recorded */
+static unsigned long long port_vk_state_counts[2];
+
+static void port_vk_state_forget(void)
+{
+	port_vk_kept_state.pipeline_set = 0;
+	port_vk_kept_state.view_set = 0;
+	port_vk_kept_state.blend_set = 0;
+}
+
+static int port_vk_state_kept_asked(void)
+{
+	if (port_vk_state_kept < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_STATE_KEPT");
+		port_vk_state_kept = !(v && v[0] == '0' && !v[1]);
+	}
+	return port_vk_state_kept;
+}
+
+void port_vulkan_state_counts(unsigned long long counts[2])
+{
+	counts[0] = port_vk_state_counts[0];
+	counts[1] = port_vk_state_counts[1];
+}
+
 static int port_vk_begin(void)
 {
 	VkCommandBufferBeginInfo info;
@@ -1072,6 +1123,7 @@ static int port_vk_begin(void)
 	info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 	if (vkBeginCommandBuffer(port_vk_commands, &info) != VK_SUCCESS)
 		return port_vulkan_fail("a command buffer could not be begun");
+	port_vk_state_forget();
 	port_vk_recording = 1;
 	return 1;
 }
@@ -3165,6 +3217,7 @@ static int port_vulkan_draw_timed(struct port_target const *target, struct port_
 			pass.renderArea.extent.height = image->height;
 			port_vk_draw_pass(&pass);
 			vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pipeline(write));
+			port_vk_state_forget();
 			/* centred on the window's corner, twice the half size each way:
 			   the device's scale is the half size, its offset 0 */
 			view.x = -(float)half;
@@ -3448,14 +3501,65 @@ static VkDeviceMemory port_vk_texture_staging_memory;
 static unsigned char *port_vk_texture_staging_bytes;
 static size_t port_vk_texture_staging_used;
 
+/* round 365: each part's descriptor sets kept, one for each uniform slot.
+   The host device makes a descriptor set out of memory of its own, mapped
+   for that set alone: on the software host device (llvmpipe) a set's
+   making mapped a page and the pool's reset unmapped it again, two system
+   calls for every draw (map C, round 365's count of the main thread's
+   system calls: the maps and unmaps the largest share of its time in the
+   kernel). A uniform slot's set is made the first time the slot is used
+   and kept: it is written again whenever the slot is (port_vk_pixel_set),
+   which is only once the host device has finished the commands that read
+   the slot's bytes before, the same point at which the pool was reset
+   (a part's slots are taken from the start again only after its command
+   buffer's fence, or after the wait for everything). The two buffers'
+   descriptors never change for a slot (the slot's own place in the
+   uniform buffer, the part's corners), so they are written when the set
+   is made alone; the textures and the attachments a draw reads are
+   written at every draw. A binding a draw does not write keeps what an
+   earlier draw wrote: no shader reads one (graphics_shader.c declares a
+   sampler for the stages a shape reads alone, and the attachments are
+   written for every shape that reads them), as a newly made set's
+   bindings it does not write were never read before.
+   HALO2_PORT_VULKAN_SETS_KEPT: unset or 1 so; 0 a set made at every draw
+   and the pool reset, as before round 365. -1 not read yet */
+static int port_vk_sets_kept = -1;
+static VkDescriptorSet port_vk_slot_sets[PORT_VULKAN_SUBMITS][PORT_VULKAN_UNIFORM_SLOTS];
+/* for the notes: sets made, sets taken again, pool resets */
+static unsigned long long port_vk_set_counts[3];
+
+static int port_vk_sets_kept_asked(void)
+{
+	if (port_vk_sets_kept < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_SETS_KEPT");
+		port_vk_sets_kept = !(v && v[0] == '0' && !v[1]);
+	}
+	return port_vk_sets_kept;
+}
+
+void port_vulkan_set_counts(unsigned long long counts[3])
+{
+	counts[0] = port_vk_set_counts[0];
+	counts[1] = port_vk_set_counts[1];
+	counts[2] = port_vk_set_counts[2];
+}
+
 static void port_vk_pixel_flushed(void)
 {
 	int i;
 	port_vk_uniform_used = 0;
 	port_vk_texture_staging_used = 0;
+	/* round 365: kept sets stay (the slots are taken from the start
+	   again) */
+	if (port_vk_sets_kept_asked())
+		return;
 	for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
 		if (port_vk_descriptor_pools[i])
+		{
 			vkResetDescriptorPool(port_vk_device, port_vk_descriptor_pools[i], 0);
+			port_vk_set_counts[2]++;
+		}
 }
 
 /* round 351: the other command buffer takes the next commands: its part
@@ -3470,8 +3574,14 @@ static void port_vk_pixel_part_turned(void)
    part's descriptor sets go */
 static void port_vk_pixel_part_free(int part)
 {
+	/* round 365: kept sets stay */
+	if (port_vk_sets_kept_asked())
+		return;
 	if (port_vk_descriptor_pools[part])
+	{
 		vkResetDescriptorPool(port_vk_device, port_vk_descriptor_pools[part], 0);
+		port_vk_set_counts[2]++;
+	}
 }
 
 /* a buffer in host memory the host device reads, mapped: host-visible and
@@ -4294,6 +4404,7 @@ static struct port_vulkan_texture *port_vk_depth_colour(struct port_sampler cons
 	pushed[1] = (port_vk_depth_float ? 1u : 0u) | (raw ? 2u : 0u);   /* round 353: 2, the raw depths */
 	pushed[2] = pixels;
 	vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_COMPUTE, port_vk_dc_pipeline);
+	port_vk_state_forget();
 	vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_COMPUTE, port_vk_dc_layout, 0, 1, &port_vk_dc_set,
 		0, NULL);
 	vkCmdPushConstants(port_vk_commands, port_vk_dc_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushed), pushed);
@@ -4374,6 +4485,7 @@ static int port_vk_depth_carry(struct port_vulkan_image *image)
 	pushed[1] = port_vk_depth_float ? 1u : 0u;
 	pushed[2] = pixels;
 	vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_COMPUTE, port_vk_dc_pipeline);
+	port_vk_state_forget();
 	vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_COMPUTE, port_vk_dc_layout, 0, 1, &port_vk_dc_set,
 		0, NULL);
 	vkCmdPushConstants(port_vk_commands, port_vk_dc_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pushed), pushed);
@@ -5610,8 +5722,20 @@ static int port_vk_pixel_set(struct port_pixel_state const *pixel, struct port_v
 	VkDescriptorImageInfo attachment, depth_attachment;
 	VkDescriptorImageInfo images[PORT_TEXTURE_STAGES];
 	VkDescriptorBufferInfo buffer, corners;
+	VkDescriptorSet *kept = port_vk_sets_kept_asked() ? &port_vk_slot_sets[PORT_VK_PART][port_vk_uniform_used] : NULL;
 	uint32_t n = 0;
 	int stage;
+	memset(writes, 0, sizeof(writes));
+	/* round 365: the slot's kept set, its buffers' descriptors already
+	   written (above port_vk_sets_kept) */
+	if (kept && *kept)
+	{
+		*set = *kept;
+		port_vk_set_counts[1]++;
+		port_vk_pixel_uniforms(pixel, textures, (float *)(port_vk_uniform_bytes +
+			(PORT_VK_PART * PORT_VULKAN_UNIFORM_SLOTS + port_vk_uniform_used) * PORT_VULKAN_UNIFORM_SLOT));
+		goto images;
+	}
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
 	info.descriptorPool = port_vk_descriptor_pools[PORT_VK_PART];
@@ -5619,9 +5743,11 @@ static int port_vk_pixel_set(struct port_pixel_state const *pixel, struct port_v
 	info.pSetLayouts = &port_vk_pixel_set_layout;
 	if (vkAllocateDescriptorSets(port_vk_device, &info, set) != VK_SUCCESS)
 		return 0;
+	port_vk_set_counts[0]++;
+	if (kept)
+		*kept = *set;
 	port_vk_pixel_uniforms(pixel, textures, (float *)(port_vk_uniform_bytes +
 		(PORT_VK_PART * PORT_VULKAN_UNIFORM_SLOTS + port_vk_uniform_used) * PORT_VULKAN_UNIFORM_SLOT));
-	memset(writes, 0, sizeof(writes));
 	buffer.buffer = port_vk_uniform_buffer;
 	buffer.offset = (VkDeviceSize)(PORT_VK_PART * PORT_VULKAN_UNIFORM_SLOTS + port_vk_uniform_used) *
 		PORT_VULKAN_UNIFORM_SLOT;
@@ -5647,6 +5773,7 @@ static int port_vk_pixel_set(struct port_pixel_state const *pixel, struct port_v
 	writes[n].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
 	writes[n].pBufferInfo = &corners;
 	n++;
+images:
 	/* the target's colour image as the input attachment (binding 6): the
 	   shaders that blend themselves read the pixel they draw on from it
 	   (none in the depth buffer's pass alone: no shape there reads it) */
@@ -6050,7 +6177,8 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 			VkRect2D scissor;
 			VkDescriptorSet set;
 			float *corner;
-			int query;
+			int query, keep;
+			uint32_t stencil[3];
 			if (room == 0 || port_vk_uniform_used >= PORT_VULKAN_UNIFORM_SLOTS ||
 				(serial && port_vk_query_used >= PORT_VULKAN_QUERIES))
 			{
@@ -6213,23 +6341,60 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 			pass.renderArea.extent.width = drawn->width;
 			pass.renderArea.extent.height = drawn->height;
 			port_vk_draw_pass(&pass);
-			vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+			/* round 365: only what the command buffer does not hold
+			   already (above port_vk_state_kept) */
+			keep = port_vk_state_kept_asked();
+			if (!keep || !port_vk_kept_state.pipeline_set || port_vk_kept_state.pipeline != pipeline)
+			{
+				vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+				port_vk_kept_state.pipeline = pipeline;
+				port_vk_kept_state.pipeline_set = 1;
+				port_vk_kept_state.blend_set = 0;
+				port_vk_state_counts[0]++;
+			}
+			else
+				port_vk_state_counts[1]++;
 			view.x = -(float)half;
 			view.y = -(float)half;
 			view.width = 2.0f * (float)half;
 			view.height = 2.0f * (float)half;
 			view.minDepth = 0.0f;
 			view.maxDepth = 1.0f;
-			vkCmdSetViewport(port_vk_commands, 0, 1, &view);
 			scissor.offset.x = (int32_t)x0;
 			scissor.offset.y = (int32_t)y0;
 			scissor.extent.width = x1 - x0;
 			scissor.extent.height = y1 - y0;
-			vkCmdSetScissor(port_vk_commands, 0, 1, &scissor);
-			vkCmdSetBlendConstants(port_vk_commands, blend_color);
-			vkCmdSetStencilCompareMask(port_vk_commands, VK_STENCIL_FACE_FRONT_AND_BACK, pixel->stencil_mask);
-			vkCmdSetStencilWriteMask(port_vk_commands, VK_STENCIL_FACE_FRONT_AND_BACK, pixel->stencil_write_mask);
-			vkCmdSetStencilReference(port_vk_commands, VK_STENCIL_FACE_FRONT_AND_BACK, pixel->stencil_reference);
+			/* the viewport is the same at every draw here (the whole of the
+			   host's), so the scissor alone tells */
+			if (!keep || !port_vk_kept_state.view_set ||
+				memcmp(&port_vk_kept_state.scissor, &scissor, sizeof(scissor)) != 0)
+			{
+				vkCmdSetViewport(port_vk_commands, 0, 1, &view);
+				vkCmdSetScissor(port_vk_commands, 0, 1, &scissor);
+				port_vk_kept_state.scissor = scissor;
+				port_vk_kept_state.view_set = 1;
+				port_vk_state_counts[0] += 2;
+			}
+			else
+				port_vk_state_counts[1] += 2;
+			stencil[0] = pixel->stencil_mask;
+			stencil[1] = pixel->stencil_write_mask;
+			stencil[2] = pixel->stencil_reference;
+			if (!keep || !port_vk_kept_state.blend_set ||
+				memcmp(port_vk_kept_state.blend, blend_color, sizeof(port_vk_kept_state.blend)) != 0 ||
+				memcmp(port_vk_kept_state.stencil, stencil, sizeof(stencil)) != 0)
+			{
+				vkCmdSetBlendConstants(port_vk_commands, blend_color);
+				vkCmdSetStencilCompareMask(port_vk_commands, VK_STENCIL_FACE_FRONT_AND_BACK, stencil[0]);
+				vkCmdSetStencilWriteMask(port_vk_commands, VK_STENCIL_FACE_FRONT_AND_BACK, stencil[1]);
+				vkCmdSetStencilReference(port_vk_commands, VK_STENCIL_FACE_FRONT_AND_BACK, stencil[2]);
+				memcpy(port_vk_kept_state.blend, blend_color, sizeof(port_vk_kept_state.blend));
+				memcpy(port_vk_kept_state.stencil, stencil, sizeof(stencil));
+				port_vk_kept_state.blend_set = 1;
+				port_vk_state_counts[0] += 4;
+			}
+			else
+				port_vk_state_counts[1] += 4;
 			vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pixel_layout, 0, 1, &set,
 				0, NULL);
 			if (query >= 0)
@@ -7060,6 +7225,8 @@ static void port_vulkan_stop(void)
 				vkDestroyDescriptorPool(port_vk_device, port_vk_descriptor_pools[i], NULL);
 			port_vk_descriptor_pools[i] = VK_NULL_HANDLE;
 		}
+		/* round 365: the kept sets went with their pools */
+		memset(port_vk_slot_sets, 0, sizeof(port_vk_slot_sets));
 		if (port_vk_uniform_buffer)
 			vkDestroyBuffer(port_vk_device, port_vk_uniform_buffer, NULL);
 		if (port_vk_uniform_memory)

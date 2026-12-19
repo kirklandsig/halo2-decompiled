@@ -326,6 +326,22 @@ int port_program_writes_constants(void);
    given lane 0's inputs and a place whose result is not used */
 int port_program_four_ready(void);
 int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_out *const outs[4], int n);
+/* round 365: up to PORT_PROGRAM_BLOCK vertices (in groups of four)
+   through the program at once, each step taken out once for the block and
+   run on each group in turn, every lane the same operations in the same
+   order as the four-lane run (so every vertex bit for bit the same):
+   lane l reads inputs[l] and fills outs[l] for l below n; the caller fills
+   the lanes from n up to the next multiple of four with lane 0's inputs
+   and places whose results are not used. port_program_block_lanes: the
+   vertices a stream draw gathers for a block (PORT_PROGRAM_BLOCK, or
+   HALO2_PORT_VERTEX_BLOCK's number of them, a multiple of four from 4 to
+   PORT_PROGRAM_BLOCK; 0 gives 4, as before round 365); and the blocks run
+   (a block of one group counts as one). Round 365 measured blocks of 32
+   and 64 too, in a scratch build: slower than 16 on map C */
+#define PORT_PROGRAM_BLOCK 16
+int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_out *const outs[], int n);
+int port_program_block_lanes(void);
+unsigned long port_program_block_count(void);
 /* round 357: the runs of four lanes, and the vertices they ran */
 void port_program_four_counts(unsigned long *runs, unsigned long *lanes);
 /* round 358: the four-lane runs' scalar steps done on all four lanes at
@@ -380,10 +396,8 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel);
 /* round 354 (lane 2's request of its round 239, so the software path
    can draw behind the device's thread): graphics_raster.c's wait until
-   every draw port_raster has queued is drawn. Lane 2 defines it; until
-   then graphics_target.c's weak definition stands in (nothing to wait
-   for: every draw is drawn before port_raster returns), and the link
-   takes graphics_raster.c's in its place once it is there. The device
+   every draw port_raster has queued is drawn (lane 2's; round 365: no
+   weak stand-in in graphics_target.c any more). The device
    calls it through port_raster_wait before anything reads or writes
    memory a queued draw may still write, or reads what it counts: a
    software clear, the swizzled target's copy in rows (taken and given
@@ -409,14 +423,11 @@ void port_raster_wait_memory(void const *bits, size_t bytes);
    and the wait until the copy is whole */
 int port_raster_copy(struct port_target const *target, void *out, unsigned long *ticket);
 void port_raster_copy_wait(unsigned long ticket);
-/* round 364: until graphics_raster.c defines the four calls above and
-   port_raster_snap_corners (lane 2's round 250, on its branch until it
-   reaches main), graphics_target.c's weak definitions stand in, as its
-   port_raster_finish did: no clear and no copy queued (0: the device
-   waits and clears or reads the memory itself, as before), the memory's
-   wait a wait for every queued draw (port_raster_wait) and the corners'
-   steps six calls of port_raster_snap. The link takes lane 2's strong
-   definitions in their place once they are there */
+/* round 365: graphics_raster.c (lane 2's round 250, on main with port
+   pull request 23) defines the four calls above and
+   port_raster_snap_corners; the weak stand-ins round 364 put in
+   graphics_target.c for them are gone, so the device needs lane 2's
+   file to link */
 /* round 363 (lane 12's request of its round 290): the device's own host
    threads, the vertical blank's (graphics_device.c) and the frame file's
    writer (graphics_target.c), each call port_host_fault_stack
@@ -424,6 +435,12 @@ void port_raster_copy_wait(unsigned long ticket);
    reported; what it gave each (1 an alternate signal stack, 0 none, -1
    the thread not run yet), for the tests */
 int port_vblank_fault_stack(void);
+/* round 365: the window's answer within a long frame (port/window's
+   port_window_answer) from the device's draws and push runs, made only
+   while the window was wanted at the last present (graphics_target.c) */
+void port_target_window_answer(void);
+/* and the calls of the window's answer made and left out, for the tests */
+void port_target_window_answer_counts(unsigned long long counts[2]);
 int port_frame_writer_fault_stack(void);
 /* round 357 (lane 2's request 7 of its round 242): the memory's epoch, a
    count port_memory_changes moves on at every point where the game's
@@ -1264,6 +1281,15 @@ void port_vulkan_texture_byte_counts(unsigned long long counts[4]);
    the entries found through it, the searches made, and with the check
    the hints compared with the search and those different */
 void port_vulkan_texture_hint_counts(unsigned long long counts[4]);
+/* round 365: the pixel stage's descriptor sets
+   (HALO2_PORT_VULKAN_SETS_KEPT): the sets made, the kept sets taken again
+   for their uniform slot, and the pools' resets (none while the sets are
+   kept) */
+void port_vulkan_set_counts(unsigned long long counts[3]);
+/* round 365: the pixel stage's state commands
+   (HALO2_PORT_VULKAN_STATE_KEPT): recorded, and left out because the
+   command buffer held the same already */
+void port_vulkan_state_counts(unsigned long long counts[2]);
 /* round 360: 1 where the pixel stage's shaders read the triangle's flat
    numbers from their subgroup's first lane (HALO2_PORT_VULKAN_FIRST_LANE) */
 int port_vulkan_first_lane(void);

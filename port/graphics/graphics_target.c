@@ -193,75 +193,17 @@ static int port_swizzled_describe(struct D3DPixelContainer const *surface, struc
 static BYTE *port_swizzled_rows;
 static size_t port_swizzled_room;
 
-/* round 354 (lane 2's request of its round 239; graphics.h): the queued
-   software draws drawn. Until graphics_raster.c queues draws and defines
-   port_raster_finish itself (a strong name, which the link takes in place
-   of this weak one), every draw is drawn before port_raster returns and
-   there is nothing to wait for */
-__attribute__((weak)) void port_raster_finish(void)
-{
-}
-
+/* round 354 (lane 2's request of its round 239; graphics.h): every draw
+   the software path has queued drawn before the device reads or writes
+   memory a queued draw may still write (graphics_raster.c's
+   port_raster_finish, lane 2's), counted for the notes. Round 365: the
+   weak stand-ins that answered for port_raster_finish (round 354) and for
+   lane 2's round 250 calls (round 364) are gone: graphics_raster.c
+   defines all six on main */
 void port_raster_wait(void)
 {
 	port_target_counts.raster_waits++;
 	port_raster_finish();
-}
-
-/* round 364: the stand-ins for lane 2's round 250 calls (graphics.h),
-   weak, so the link takes graphics_raster.c's strong definitions in their
-   place once they are there. Without them nothing is queued but the
-   draws: a clear or a copy that is not queued answers 0, and the caller
-   waits and works on the memory itself, as before lane 2's round 250 */
-__attribute__((weak)) int port_raster_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width,
-	DWORD height, DWORD mask, D3DCOLOR color)
-{
-	(void)target, (void)x, (void)y, (void)width, (void)height, (void)mask, (void)color;
-	return 0;
-}
-
-__attribute__((weak)) int port_raster_copy(struct port_target const *target, void *out, unsigned long *ticket)
-{
-	(void)target, (void)out, (void)ticket;
-	return 0;
-}
-
-__attribute__((weak)) void port_raster_copy_wait(unsigned long ticket)
-{
-	(void)ticket;
-	port_raster_finish();
-}
-
-/* the wait for the queued draws on some memory alone: every queued draw,
-   counted as any wait of the device's */
-__attribute__((weak)) void port_raster_wait_memory(void const *bits, size_t bytes)
-{
-	(void)bits, (void)bytes;
-	port_raster_wait();
-}
-
-/* the three corners' steps, each as port_raster_snap gives it (a place
-   too far out keeps its step as the caller set it); a bit for each place
-   that has a step: 1, 2 and 4 the corners' x, 8, 16 and 32 their y */
-__attribute__((weak)) unsigned port_raster_snap_corners(float const x[3], float const y[3], long step_x[3],
-	long step_y[3])
-{
-	unsigned i, have = 0;
-	for (i = 0; i < 3; i++)
-	{
-		long step;
-		if (port_raster_snap(x[i], &step))
-		{
-			step_x[i] = step;
-			have |= 1u << i;
-		}
-		if (port_raster_snap(y[i], &step))
-		{
-			step_y[i] = step;
-			have |= 8u << i;
-		}
-	}
-	return have;
 }
 
 /* round 357: the memory's epoch (graphics.h); it starts at 1, so a
@@ -701,8 +643,9 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_vertex_o
 	/* round 363 (lane 8's request of its round 340): the window takes its
 	   waiting events within a long frame (port/window/window.h; at once
 	   and nothing done off the presenting thread, with no window, or
-	   within 50 ms of the last time) */
-	port_window_answer();
+	   within 50 ms of the last time); round 365: only while the window is
+	   wanted (port_target_window_answer) */
+	port_target_window_answer();
 	/* a list of n vertices makes at most 2n triangles, whatever its kind
 	   (a strip of lines two for each line) */
 	if (room < 2 * count)
@@ -1386,6 +1329,22 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			PORT_NOTE(file, "textures found through the table's hint, the table searched, with the check hints compared "
 				"and different\t%llu, %llu, %llu, %llu\n", hint[0], hint[1], hint[2], hint[3]);
 		}
+		{
+			/* round 365: the pixel stage's descriptor sets */
+			unsigned long long sets[3] = {0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_set_counts(sets);
+			PORT_NOTE(file, "the pixel stage's descriptor sets made, kept sets taken again, pools reset\t%llu, %llu, "
+				"%llu\n", sets[0], sets[1], sets[2]);
+		}
+		{
+			/* round 365: the pixel stage's state commands */
+			unsigned long long states[2] = {0, 0};
+			if (port_vulkan_on())
+				port_vulkan_state_counts(states);
+			PORT_NOTE(file, "the pixel stage's state commands recorded, left out as already recorded\t%llu, %llu\n",
+				states[0], states[1]);
+		}
 		/* round 361: whether the pixel stage's shaders read the
 		   triangle's flat numbers from the subgroup's first lane, and the
 		   subgroup's lanes then */
@@ -1946,6 +1905,34 @@ static int port_window_copied;
    as the frame file does. The window shows only the device's two linear
    32-bit colour formats (the back buffer's) and never fails the
    caller. */
+/* round 365: whether the draws let the window take its events
+   (port_target_window_answer): the window's answer at the last present
+   (port_window_wanted), -1 before the first. The window's own call reads
+   the clock and takes its lock before it finds there is no window, and
+   the device called it at every draw and every push run (round 363): on
+   map C about 35,000 times a second, the main thread's largest number of
+   clock reads by far (round 365's count). A window that is not wanted at
+   a present (off, failed or closed) answers nothing until the next
+   present, where the window opens if it opens at all (port_window_present
+   at the first frame), so the draws in between leave the call out */
+static int port_window_answering = -1;
+static unsigned long long port_window_answer_counts[2];   /* calls made, left out */
+
+void port_target_window_answer(void)
+{
+	if (port_window_answering < 0)
+		port_window_answering = port_window_wanted();
+	port_window_answer_counts[!port_window_answering]++;
+	if (port_window_answering)
+		port_window_answer();
+}
+
+void port_target_window_answer_counts(unsigned long long counts[2])
+{
+	counts[0] = port_window_answer_counts[0];
+	counts[1] = port_window_answer_counts[1];
+}
+
 static void port_window_frame(struct port_target const *target)
 {
 	static unsigned char *pixels;
@@ -1954,6 +1941,7 @@ static void port_window_frame(struct port_target const *target)
 	unsigned long number = port_graphics.swaps + 1;
 	size_t bytes = (size_t)target->width * target->height * 4;
 	int window = port_window_wanted();
+	port_window_answering = window;
 	/* round 351: the frame file takes its frames from the same copies (a
 	   copy it awaits, with the window on or off) */
 	if (!window && !(port_frame_awaited && port_vulkan_on()))
