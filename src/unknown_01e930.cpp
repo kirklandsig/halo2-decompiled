@@ -1385,6 +1385,13 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // loading query through the existing 0x163870 294 (same code); the texture outputs declared data first 294 (same
 // code); the copy flags stored ahead of the width and height 293; a dword `large = flags & 0x100` for the size
 // conditional and the movie open 279 (1100 B). None matches, so the file is as it was. Body unchanged.
+// M3 lane 16 r287 (fast screens in place with 0x155e50, 0x1565e0, 0x1566c0, 0x156620, 0x1568d0, 0x163870, 0x12d2f0 and
+// 0x12c600, all MATCH each run; control 245 at 1098 B). The size by arithmetic with the `bool large` kept for the movie
+// open: `((flags & 0x100) | 0x40) << 16` 277, `0x400000 | ((flags & 0x100) << 16)` 277 and `0x400000 + ((flags & 0x100)
+// << 16)` 277, one code for the three (retail's and / or 0x40 / shl 16 with the size stored ahead of the two zero
+// stores, but the bool is then computed apart by shr / and and kept as a byte); a megabyte count `large ? 20 : 4`
+// shifted left by 20, 269; the count as `4 + ((flags & 0x100) >> 4)` 253; a signed dword mask with `0x400000 + (large
+// << 16)` used for the size and the movie open 270. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
