@@ -4757,6 +4757,20 @@ void function_48010(real const *color);
 // chain and one bind 226 (1362 B); the written-out setters with the chain and five binds 228 (1356 B), with the switch
 // and five binds 214 (1368 B), with the chain and one bind 211. Kept at 202 (plain check 202 at 1392 B, 0x4fe20 MATCH):
 // the twelve written-out copies of function_0222d0's body are gone and the count is five lower.
+// M3 lane 16 r287 (fast screens with 0x4fe20 MATCH each run; control 202 at 1392 B, +0x135; expansions counted from
+// the listing: retail calls 0x222d0 six times and expands the program setter in all five arms). The existing
+// helpers called where the body writes their code out (function_1cc30(10) and (4) for the slot loads,
+// function_1cd90 for the commit, function_1ccf0 in each of the five arms), with the keyword `inline` on those three
+// definitions (match-only, not kept): the format and mode tests as main has them 202 (1392 B, the same score: the
+// slot loads and the commit expand, 0x222d0 is called five times, function_1ccf0 expands once and is called four
+// times); function_1ccf0 alone, `inline`, in the five arms 202; `switch (format)` with 0 and 2 on one arm, 1, and an
+// unreachable default, and `switch (mode)` with case 0, cases 1-8 and an unreachable default 241 (1405 B, +0x13b);
+// that with the commit once after the format switch 241 (the same code); with the mode tests as main's if/else 240;
+// with no default on the mode switch 250 (1420 B); the same switches with no `inline` (every helper called) 266
+// (1342 B). On the 241: the stipple block as a file-local inline taking the opacity 241, and the vertex data call as
+// one too 241 (the same code each). Diagnostic: one and three more expansions of that stipple inline ahead of the
+// format test (317, 466) leave the same five 0x222d0 calls and the one expanded program setter, so what the link
+// expands is not a growth allowance shared by the whole function. Body unchanged.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6205,6 +6219,15 @@ void __stdcall function_4ede0(long tag, long context, long first, long second,
 
 // @retail 0x4efa0
 void __stdcall function_4efa0(long tag, long context, long first, long second,
+    long third, dword handle, byte *material)
+{
+    function_4ede0(tag, context, first, second, third, handle, material);
+}
+
+// The draw callback of the sixth placement type. Its body is the same as the fifth type's
+// (function_4efa0, above), so the linker folds the two into one address; function_41640's table
+// setup still stores them as two separate immediates.
+void __stdcall draw_placement_type_5(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
 {
     function_4ede0(tag, context, first, second, third, handle, material);
