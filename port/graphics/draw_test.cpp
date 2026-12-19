@@ -506,9 +506,15 @@ int main()
 				quad(x, y, x + 40, y + 40, color);
 				expect_rectangle(column * 40, row * 40, column * 40 + 40, row * 40 + 40, 0xffffffffu, color);
 			}
-		TEST_CHECK("draw", "192 quads on whole pixels, byte for byte", backend_holds_expected());
+		/* round 364: presented straight after its draws, with nothing
+		   that waits for the software path's queued draws between (no
+		   read of the back buffer before the present, where the earlier
+		   frames have one): the frame file takes this frame, so it must
+		   wait for the queued draws itself (port_frame_file); the frame
+		   is read after the present, through the front buffer */
 		present();
-		TEST_CHECK("draw", "the fourth frame, byte for byte", shown_holds_expected());
+		TEST_CHECK("draw", "the fourth frame: 192 quads on whole pixels, byte for byte (read after the present, "
+			"from the front buffer)", shown_holds_expected());
 	}
 
 	/* ---- frame 5: triangles with corners anywhere (whole, half and
@@ -768,10 +774,28 @@ int main()
 		/* the colour from stream 1: two streams, one with an offset */
 		table[9].stream = 1;
 		table[9].offset = 0;
+		/* round 364: and registers the game's program does not read given
+		   every other kind of part from stream 0's bytes (the places'
+		   floats and the colour word read as shorts over 32767 and plain,
+		   as bytes and as three packed parts, with each count; the colour
+		   word's packed parts 128, 16 and -2), so that the stream plan's
+		   check compares each kind's reads with the reads at every vertex */
+		static long const kinds[6][2] = { { 0x41, 12 }, { 0x35, 2 }, { 0x24, 5 }, { 0x16, 16 }, { 0x11, 18 },
+			{ 0x34, 9 } };
+		for (int i = 0; i < 6; i++)
+		{
+			table[10 + i].format = kinds[i][0];
+			table[10 + i].offset = kinds[i][1];
+		}
 		D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 2, (D3DSTREAM_INPUT *)streams);
 		static WORD const list[6] = { 12, 13, 14, 12, 14, 15 };
 		D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, 6, list);
 		expect_rectangle(480, 300, 600, 400, 0xffffffffu, list_color);
+		for (int i = 10; i < 16; i++)
+		{
+			table[i].format = 2;
+			table[i].offset = 0;
+		}
 		{
 			/* the strip's four indices are all different; the list's six
 			   name four vertices: its fourth and fifth are taken from the

@@ -1018,6 +1018,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // 16-bit bit-field, plain read, 32 (95 B); the selector taking the request's kind field as a `short const volatile &`
 // (no kind local) 30 (95 B: the reference folds and the compare with it); the kind read through a pointer to the
 // member, plain, 32 (95 B). Body unchanged.
+// M3 lane 5 r342 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): an empty `do {} while (false);`
+// (what a compiled-out check leaves) at the top, between the kind and the index reads or after both, existing read 4
+// each (the same code: it is gone before registers are chosen), plain read 32 each (95 B); both handlers and the
+// handler type taking the request by reference, existing read 4 (the same code), plain 32; the selector taking a long
+// and narrowing it to a short in its test, plain read, 32; the index read at the head of each arm of the kind test
+// written in place, plain read, 32; the kind test through a file-local accessor on the request returning a bool that
+// the selector takes, the bool first or the index first, plain read, 32 each. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
