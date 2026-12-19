@@ -62,7 +62,17 @@
    a line that tells the frame itself: when it came, how many of its
    pixels are not black and a checksum of its colours, so a run's log
    shows which screen the game was at and two runs' frames can be
-   compared without a picture kept (port_window_frame_summary). */
+   compared without a picture kept (port_window_frame_summary); and a
+   line that tells how long the window went unanswered: the longest
+   stretch between two takings of its events, and the stretches of half
+   a second or more (README.md, "Answered within a long frame").
+
+   A scripted keyboard and mouse. HALO2_PORT_WINDOW_KEY_SCRIPT names a
+   file of timed key and mouse steps, which the window plays through the
+   calls its backends make for real keys, so a run with nobody at the
+   keyboard still goes through the map, the taps and the window's port
+   (port_window_key_script_run; README.md, "A scripted keyboard and
+   mouse"). */
 
 #ifdef _WIN32
 #include <pthread.h> /* the runtime's host layer (port/runtime/windows) */
@@ -515,6 +525,13 @@ static struct
 	   next read (the queue empty, the game reading every frame) */
 	int read_took;
 	unsigned long left_to_read, counted_left;
+	/* round 343 (README.md "Answered within a long frame"): when the
+	   backend's events were last taken in fact (a frame left to the read is
+	   not a taking), the longest stretch between two takings in the run and
+	   since the last line of counts, and the stretches of half a second or
+	   more, in the run and at the last line */
+	double taken_at, unanswered_longest, unanswered_since;
+	unsigned long unanswered_halves, counted_halves;
 } port_window;
 
 static double port_window_now(void)
@@ -687,10 +704,16 @@ static void port_window_sample(double now)
    gone quiet (otherwise the read takes it). source: where they are taken
    (PORT_WINDOW_AT_..., window.h), for the events' parts */
 static void port_window_switch(int on);
+static int port_window_key_script_run(double at);
+
+/* a stretch this long between two takings of the events is counted
+   (seconds): a window unanswered for some seconds is what a desktop calls
+   not responding */
+#define PORT_WINDOW_UNANSWERED 0.5
 
 static void port_window_events(int source)
 {
-	double now;
+	double now, state_from;
 	int switches, pump = 1;
 	port_window.taking = source;
 	/* round 342 (README.md "Where the events' time goes"): a frame's
@@ -712,17 +735,36 @@ static void port_window_events(int source)
 		port_window.read_took = 1;
 	if (pump)
 		port_window.backend->pump();
-	now = port_window_now();
+	/* the scripted keyboard and mouse: its steps come after the backend's
+	   own events, through the same calls. Its mouse is given up to the
+	   very instant the speed is sampled at below, so a turn of the
+	   processor taken between the two (a busy host) changes no speed */
+	now = state_from = port_window_now();
+	if (port_window_key_script_run(now))
+		state_from = port_window_now();
 	pthread_mutex_lock(&port_window_lock);
 	if (pump)
+	{
 		port_window.takings[source]++;
+		if (port_window.taken_at > 0)
+		{
+			double stretch = now - port_window.taken_at;
+			if (stretch > port_window.unanswered_longest)
+				port_window.unanswered_longest = stretch;
+			if (stretch > port_window.unanswered_since)
+				port_window.unanswered_since = stretch;
+			if (stretch >= PORT_WINDOW_UNANSWERED)
+				port_window.unanswered_halves++;
+		}
+		port_window.taken_at = now;
+	}
 	else
 		port_window.left_to_read++;
 	port_window.pumped_at = now;
 	port_window_sample(now);
 	if (source != PORT_WINDOW_AT_READ && (!port_window.hook || now - port_window.hook_seen > PORT_WINDOW_HOOK_QUIET))
 		port_window_give_state(0);
-	port_window.event_part[source][PORT_WINDOW_EVENT_STATE] += port_window_now() - now;
+	port_window.event_part[source][PORT_WINDOW_EVENT_STATE] += port_window_now() - state_from;
 	switches = port_window.state == PORT_WINDOW_CLOSED ? 0 : port_window.switch_asked;
 	port_window.switch_asked = 0;
 	pthread_mutex_unlock(&port_window_lock);
@@ -959,6 +1001,430 @@ void port_window_on_close(void)
 #endif
 	fflush(stderr);
 	port_host_interrupt();
+}
+
+/* ---- the scripted keyboard and mouse ----
+
+   HALO2_PORT_WINDOW_KEY_SCRIPT names a plain-text file of timed key and
+   mouse steps (README.md, "A scripted keyboard and mouse"), in the form of
+   the runtime's gamepad script (port/runtime/README.md, "A scripted
+   gamepad") with the map's key and mouse names in the buttons' place. It
+   is for a run with nobody at the keyboard (a headless run, a test) whose
+   input must still come the keyboard's way: through the map, the taps, the
+   mouse's speed and the window's own port. The steps are made on the
+   presenting thread at each taking of the window's events, after the
+   backend's own, through the calls a backend makes for a real key, button,
+   motion or wheel notch. One step a line, `#` starts a comment:
+
+       TIME press NAME [HOLD]   down at TIME, up HOLD later (default 0.5 s)
+       TIME down NAME           held from TIME
+       TIME up NAME
+       TIME tap NAME            down and up at once: one read of the game's
+       TIME mouse X Y           the mouse moving at X, Y pixels a second
+                                (right and down positive) until told again
+       TIME wheel up|down       a notch of the wheel
+       TIME release             every key and button up, the mouse still
+
+   TIME is seconds after the window opened (`30`, `12.5`), or after the
+   step before when it starts with `+`; with an `r` after a whole number
+   it counts the game's reads of the window's port (`600r`: made just
+   before the read that follows the 600th, so that read sees it first;
+   `+3r`: three reads after the step before). HOLD is seconds or reads the
+   same way (`press space 4r`: down for exactly four reads). The steps are
+   made in the file's order, each when its time has come and the step
+   before it is made. A tap waits until the tap before it has been read
+   and let go (two reads), so two taps are two presses. */
+
+#define PORT_WINDOW_SCRIPT_STEPS 2048
+#define PORT_WINDOW_SCRIPT_HELD 32
+
+enum
+{
+	PORT_WINDOW_STEP_PRESS, PORT_WINDOW_STEP_DOWN, PORT_WINDOW_STEP_UP, PORT_WINDOW_STEP_TAP,
+	PORT_WINDOW_STEP_MOUSE, PORT_WINDOW_STEP_WHEEL, PORT_WINDOW_STEP_RELEASE
+};
+
+struct port_window_step
+{
+	unsigned char action, kind, relative, in_reads, hold_in_reads;
+	unsigned short code, line;
+	double at, hold, x, y;
+	char name[16];
+};
+
+struct port_window_held
+{
+	unsigned char kind, in_reads;
+	unsigned short code, line;
+	double at;
+	char name[16];
+};
+
+static struct
+{
+	struct port_window_step *steps;
+	int count, next, state; /* state: 0 not asked, 1 read, -1 the file not read */
+	unsigned long made, refused;
+	/* when the last step was made: seconds after the window opened, and
+	   the game's reads of the window's port by then */
+	double made_at;
+	unsigned long made_read;
+	/* the presses whose release is still to come */
+	struct port_window_held held[PORT_WINDOW_SCRIPT_HELD];
+	int held_count;
+	/* the reads when the last tap was made */
+	int tapped;
+	unsigned long tap_read;
+	/* the mouse's speed, and when its motion was last given */
+	double speed_x, speed_y, moved_at;
+} port_window_key_script;
+
+/* a number at the start of text, with an optional sign and fraction: the
+   characters it takes, 0 when there is none (the Windows host layer has
+   no strtod) */
+static size_t port_window_decimal(const char *text, double *out)
+{
+	size_t at = 0, digits = 0;
+	double value = 0, place = 0.1;
+	int negative = 0;
+	if (text[at] == '-' || text[at] == '+')
+		negative = text[at++] == '-';
+	for (; text[at] >= '0' && text[at] <= '9'; at++, digits++)
+		value = value * 10 + (text[at] - '0');
+	if (text[at] == '.')
+		for (at++; text[at] >= '0' && text[at] <= '9'; at++, digits++, place /= 10)
+			value += (text[at] - '0') * place;
+	if (!digits)
+		return 0;
+	*out = negative ? -value : value;
+	return at;
+}
+
+/* a time or a hold: seconds ("12.5"), or the game's reads ("600r", a
+   whole number); 1 when the word is one */
+static int port_window_script_time(const char *word, double *value, unsigned char *in_reads)
+{
+	size_t used = port_window_decimal(word, value);
+	if (!used || *value < 0 || word[0] == '+' || word[0] == '-')
+		return 0;
+	*in_reads = 0;
+	if (word[used] == 'r' && word[used + 1] == 0)
+	{
+		if (*value != (double)(unsigned long)*value)
+			return 0;
+		*in_reads = 1;
+		return 1;
+	}
+	return word[used] == 0;
+}
+
+/* one line of the script: 1 a step, 0 nothing (empty, a comment), -1 a
+   line that cannot be read (why says what) */
+static int port_window_script_line(char *line, int number, struct port_window_step *step, const char **why)
+{
+	char *words[6];
+	int count = 0;
+	char *at = line;
+	struct port_window_binding source;
+	memset(step, 0, sizeof(*step));
+	step->line = (unsigned short)number;
+	while (count < 6)
+	{
+		while (*at == ' ' || *at == '\t' || *at == '\r' || *at == '\n')
+			at++;
+		if (!*at || *at == '#')
+			break;
+		words[count++] = at;
+		while (*at && *at != ' ' && *at != '\t' && *at != '\r' && *at != '\n' && *at != '#')
+			at++;
+		if (*at == '#')
+		{
+			*at = 0;
+			break;
+		}
+		if (*at)
+			*at++ = 0;
+	}
+	if (!count)
+		return 0;
+	*why = "the line needs a time and an action";
+	if (count < 2)
+		return -1;
+	*why = "the time is not seconds (12.5), reads (600r) or one of them after a +";
+	if (words[0][0] == '+')
+	{
+		step->relative = 1;
+		words[0]++;
+	}
+	if (!port_window_script_time(words[0], &step->at, &step->in_reads))
+		return -1;
+	*why = "the action is not press, down, up, tap, mouse, wheel or release";
+	if (strcmp(words[1], "press") == 0)
+		step->action = PORT_WINDOW_STEP_PRESS;
+	else if (strcmp(words[1], "down") == 0)
+		step->action = PORT_WINDOW_STEP_DOWN;
+	else if (strcmp(words[1], "up") == 0)
+		step->action = PORT_WINDOW_STEP_UP;
+	else if (strcmp(words[1], "tap") == 0)
+		step->action = PORT_WINDOW_STEP_TAP;
+	else if (strcmp(words[1], "mouse") == 0)
+		step->action = PORT_WINDOW_STEP_MOUSE;
+	else if (strcmp(words[1], "wheel") == 0)
+		step->action = PORT_WINDOW_STEP_WHEEL;
+	else if (strcmp(words[1], "release") == 0)
+		step->action = PORT_WINDOW_STEP_RELEASE;
+	else
+		return -1;
+	switch (step->action)
+	{
+	case PORT_WINDOW_STEP_RELEASE:
+		*why = "release takes no more words";
+		return count == 2 ? 1 : -1;
+	case PORT_WINDOW_STEP_WHEEL:
+		*why = "wheel takes up or down";
+		if (count != 3 || (strcmp(words[2], "up") != 0 && strcmp(words[2], "down") != 0))
+			return -1;
+		step->code = words[2][0] == 'u' ? 1 : 2;
+		return 1;
+	case PORT_WINDOW_STEP_MOUSE:
+	{
+		size_t used;
+		*why = "mouse takes two speeds in pixels a second, right and down";
+		if (count != 4)
+			return -1;
+		used = port_window_decimal(words[2], &step->x);
+		if (!used || words[2][used])
+			return -1;
+		used = port_window_decimal(words[3], &step->y);
+		if (!used || words[3][used])
+			return -1;
+		return 1;
+	}
+	default:
+		break;
+	}
+	*why = "the action needs the name of a key or of a mouse button, as the map names them";
+	if (count < 3 || !port_window_source(words[2], strlen(words[2]), &source) ||
+		(source.kind != PORT_WINDOW_KEY && source.kind != PORT_WINDOW_BUTTON))
+		return -1;
+	step->kind = source.kind;
+	step->code = source.code;
+	snprintf(step->name, sizeof(step->name), "%s", words[2]);
+	step->hold = 0.5;
+	if (step->action == PORT_WINDOW_STEP_PRESS && count == 4)
+	{
+		*why = "the hold is not seconds (3) or reads (4r), more than none";
+		if (!port_window_script_time(words[3], &step->hold, &step->hold_in_reads) || step->hold <= 0)
+			return -1;
+		return 1;
+	}
+	*why = "too many words";
+	return count == 3 ? 1 : -1;
+}
+
+/* the script's file read, once, as the window opens */
+static void port_window_key_script_read(void)
+{
+	static char line[512];
+	const char *path = port_window_setting("HALO2_PORT_WINDOW_KEY_SCRIPT");
+	char note[240];
+	FILE *file;
+	int number = 0;
+	if (!path || port_window_key_script.state)
+		return;
+	file = fopen(path, "r");
+	port_window_key_script.steps = file ? (struct port_window_step *)calloc(PORT_WINDOW_SCRIPT_STEPS,
+		sizeof(struct port_window_step)) : NULL;
+	if (!port_window_key_script.steps)
+	{
+		if (file)
+			fclose(file);
+		port_window_key_script.state = -1;
+		snprintf(note, sizeof(note), "key script: the file %.100s cannot be read; no key is scripted", path);
+		port_window_note(strdup(note));
+		return;
+	}
+	port_window_key_script.state = 1;
+	while (fgets(line, sizeof(line), file))
+	{
+		struct port_window_step step;
+		const char *why = "";
+		int kind = port_window_script_line(line, ++number, &step, &why);
+		if (kind > 0 && port_window_key_script.count == PORT_WINDOW_SCRIPT_STEPS)
+		{
+			kind = -1;
+			why = "the script holds no more steps";
+		}
+		if (kind > 0)
+			port_window_key_script.steps[port_window_key_script.count++] = step;
+		else if (kind < 0)
+		{
+			port_window_key_script.refused++;
+			fprintf(stderr, "port window: key script: line %d left out: %s\n", number, why);
+		}
+	}
+	fclose(file);
+	fprintf(stderr, "port window: key script: %d steps read, %lu lines left out\n", port_window_key_script.count,
+		port_window_key_script.refused);
+	fflush(stderr);
+}
+
+static void port_window_script_input(int kind, unsigned code, int down)
+{
+	if (kind == PORT_WINDOW_KEY)
+		port_window_on_key(code, down);
+	else
+		port_window_on_button(code, down);
+}
+
+static void port_window_script_said(const struct port_window_step *step, int line, const char *name,
+	const char *what, double now, unsigned long reads)
+{
+	(void)step;
+	fprintf(stderr, "port window: key script: %.2f s (line %d, read %lu): %s%s%s\n", now, line, reads, name,
+		*name ? " " : "", what);
+	fflush(stderr);
+}
+
+/* the steps whose time has come (presenting thread, no lock held). at: the
+   instant this turn of the events samples the mouse's speed at; nonzero
+   when a script is running */
+static int port_window_key_script_run(double at)
+{
+	double now;
+	unsigned long reads;
+	int i;
+	if (port_window_key_script.state != 1 || !port_window_key_script.count)
+		return 0;
+	now = at - port_window.opened_at;
+	pthread_mutex_lock(&port_window_lock);
+	reads = port_window.reads;
+	i = port_window.state == PORT_WINDOW_CLOSED;
+	pthread_mutex_unlock(&port_window_lock);
+	if (i)
+		return 0;
+	/* the mouse's motion since it was last given, as the backend's motion
+	   events add it up (in parts of a pixel too, so the speed the window
+	   measures is the script's and not a rounding of it) */
+	if (port_window_key_script.speed_x != 0 || port_window_key_script.speed_y != 0)
+	{
+		double elapsed = now - port_window_key_script.moved_at;
+		pthread_mutex_lock(&port_window_lock);
+		port_window.motion_x += port_window_key_script.speed_x * elapsed;
+		port_window.motion_y += port_window_key_script.speed_y * elapsed;
+		pthread_mutex_unlock(&port_window_lock);
+	}
+	port_window_key_script.moved_at = now;
+	for (;;)
+	{
+		int made = 0;
+		for (i = 0; i < port_window_key_script.held_count;)
+		{
+			struct port_window_held *held = &port_window_key_script.held[i];
+			if (held->in_reads ? (double)reads >= held->at : now >= held->at)
+			{
+				port_window_script_input(held->kind, held->code, 0);
+				port_window_script_said(NULL, held->line, held->name, "up", now, reads);
+				*held = port_window_key_script.held[--port_window_key_script.held_count];
+				made = 1;
+			}
+			else
+				i++;
+		}
+		if (port_window_key_script.next < port_window_key_script.count)
+		{
+			const struct port_window_step *step = &port_window_key_script.steps[port_window_key_script.next];
+			int due = step->in_reads ?
+				(double)reads >= (step->relative ? (double)port_window_key_script.made_read : 0.0) + step->at :
+				now >= (step->relative ? port_window_key_script.made_at : 0.0) + step->at;
+			/* a tap waits for the last tap's read and its release's */
+			if (due && step->action == PORT_WINDOW_STEP_TAP && port_window_key_script.tapped &&
+				reads < port_window_key_script.tap_read + 2)
+				due = 0;
+			if (due && step->action == PORT_WINDOW_STEP_PRESS &&
+				port_window_key_script.held_count == PORT_WINDOW_SCRIPT_HELD)
+				due = 0;
+			if (due)
+			{
+				switch (step->action)
+				{
+				case PORT_WINDOW_STEP_PRESS:
+				{
+					struct port_window_held *held = &port_window_key_script.held[port_window_key_script.held_count++];
+					held->kind = step->kind;
+					held->code = step->code;
+					held->line = step->line;
+					held->in_reads = step->hold_in_reads;
+					held->at = (step->hold_in_reads ? (double)reads : now) + step->hold;
+					memcpy(held->name, step->name, sizeof(held->name));
+					port_window_script_input(step->kind, step->code, 1);
+					port_window_script_said(step, step->line, step->name, "down", now, reads);
+					break;
+				}
+				case PORT_WINDOW_STEP_DOWN:
+					port_window_script_input(step->kind, step->code, 1);
+					port_window_script_said(step, step->line, step->name, "down (held)", now, reads);
+					break;
+				case PORT_WINDOW_STEP_UP:
+					for (i = 0; i < port_window_key_script.held_count;)
+						if (port_window_key_script.held[i].kind == step->kind &&
+							port_window_key_script.held[i].code == step->code)
+							port_window_key_script.held[i] = port_window_key_script.held[--port_window_key_script.held_count];
+						else
+							i++;
+					port_window_script_input(step->kind, step->code, 0);
+					port_window_script_said(step, step->line, step->name, "up", now, reads);
+					break;
+				case PORT_WINDOW_STEP_TAP:
+					port_window_script_input(step->kind, step->code, 1);
+					port_window_script_input(step->kind, step->code, 0);
+					port_window_key_script.tapped = 1;
+					port_window_key_script.tap_read = reads;
+					port_window_script_said(step, step->line, step->name, "tap (down for one read)", now, reads);
+					break;
+				case PORT_WINDOW_STEP_MOUSE:
+					port_window_key_script.speed_x = step->x;
+					port_window_key_script.speed_y = step->y;
+					{
+						char what[96];
+						snprintf(what, sizeof(what), "the mouse at %.0f, %.0f pixels a second", step->x, step->y);
+						port_window_script_said(step, step->line, "", what, now, reads);
+					}
+					break;
+				case PORT_WINDOW_STEP_WHEEL:
+					port_window_on_wheel(step->code == 1 ? 1 : -1);
+					port_window_script_said(step, step->line, "", step->code == 1 ? "the wheel up a notch" :
+						"the wheel down a notch", now, reads);
+					break;
+				default:
+					pthread_mutex_lock(&port_window_lock);
+					port_window_let_go();
+					pthread_mutex_unlock(&port_window_lock);
+					port_window_key_script.held_count = 0;
+					port_window_key_script.speed_x = port_window_key_script.speed_y = 0;
+					port_window_script_said(step, step->line, "", "every key and button up, the mouse still", now,
+						reads);
+					break;
+				}
+				port_window_key_script.made_at = now;
+				port_window_key_script.made_read = reads;
+				port_window_key_script.next++;
+				pthread_mutex_lock(&port_window_lock);
+				port_window_key_script.made++;
+				pthread_mutex_unlock(&port_window_lock);
+				made = 1;
+				if (port_window_key_script.next == port_window_key_script.count)
+				{
+					fprintf(stderr, "port window: key script: %.2f s: the last step is made (%d steps)\n", now,
+						port_window_key_script.count);
+					fflush(stderr);
+				}
+			}
+		}
+		if (!made)
+			break;
+	}
+	return 1;
 }
 
 /* ---- the picture ---- */
@@ -1726,6 +2192,7 @@ static int port_window_open(unsigned width, unsigned height)
 	port_window.thread = port_window_this_thread();
 	port_window.backend->describe(port_window.describe, sizeof(port_window.describe));
 	port_window_read_map();
+	port_window_key_script_read();
 	/* the keyboard and mouse as a gamepad in the lowest free port; with a
 	   gamepad script, never in the script's: that port is plugged in here
 	   for the script, whose own plug-in at the game's input start then
@@ -1892,6 +2359,16 @@ static void port_window_counts(const struct port_window_summary *summary)
 		port_window.worst_frame * 1e3,
 		port_window.open_time + port_window.show_time + port_window.events_time + port_window.read_time, waiting);
 	port_window_event_counts(frames, reads);
+	/* round 343: how long the window went unanswered (the stretches
+	   between two takings of its events), since the last line and in the
+	   run, and the answers within frames so far */
+	fprintf(stderr, "port window: unanswered: the longest stretch between two takings of the events %.3f s since the "
+		"last line (%.3f s in the run); stretches of half a second or more %lu since the last line (%lu in the run); "
+		"%lu answers within frames so far (%.3f s in them)\n", port_window.unanswered_since,
+		port_window.unanswered_longest, port_window.unanswered_halves - port_window.counted_halves,
+		port_window.unanswered_halves, port_window.answers, port_window.answer_time);
+	port_window.unanswered_since = 0;
+	port_window.counted_halves = port_window.unanswered_halves;
 	fprintf(stderr, "port window: the picture %u x %u at %u, %u in the window's %u x %u%s; full-screen switches %lu, "
 		"frames shown again %lu, full screen fitted to its display again %lu, frames not drawn %lu\n",
 		port_window.picture.width, port_window.picture.height, port_window.picture.x, port_window.picture.y,
@@ -2170,6 +2647,11 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 		}
 		status->left_to_read = port_window.left_to_read;
 	}
+	status->unanswered_longest_microseconds = (unsigned long)(port_window.unanswered_longest * 1e6);
+	status->unanswered_half_seconds = port_window.unanswered_halves;
+	status->key_script_steps = port_window_key_script.state < 0 ? -1 : port_window_key_script.count;
+	status->key_script_made = port_window_key_script.made;
+	status->key_script_refused = port_window_key_script.refused;
 	status->title_rate = port_window.title_wanted;
 	status->title_updates = port_window.title_updates;
 	status->title_same = port_window.title_same;

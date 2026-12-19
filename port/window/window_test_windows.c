@@ -1766,6 +1766,65 @@ static void mode_answer(void)
 		"the title)", status.title_updates > updates && status.title_frames == 0 && zero);
 	read_pad();
 	test_check("answer", "the keys let go within it read as let go", nothing_held());
+	/* round 343: how long the window went unanswered, as the window counts
+	   it: 0.7 s with no frame, read or answer is one stretch of half a
+	   second or more, counted at the next taking */
+	port_window_read_status(&status);
+	answers = status.unanswered_half_seconds;
+	test_sleep(700);
+	first = port_window_answer();
+	port_window_read_status(&status);
+	snprintf(text, sizeof(text), "unanswered: the longest stretch between two takings %lu us, %lu of half a second "
+		"or more", status.unanswered_longest_microseconds, status.unanswered_half_seconds);
+	test_line("NOTE", "answer", text);
+	test_check("answer", "0.7 s with no frame, read or answer: the next taking counts one stretch of half a second "
+		"or more, and the longest stretch is that long", first == 1 && status.unanswered_half_seconds == answers + 1 &&
+		status.unanswered_longest_microseconds >= 700000 && status.unanswered_longest_microseconds < 10000000);
+}
+
+/* The scripted keyboard and mouse (HALO2_PORT_WINDOW_KEY_SCRIPT; round 343,
+   README.md "A scripted keyboard and mouse") through the system's own
+   calls: test.py gives the script it gives the Linux test, by its Windows
+   path. A frame and then a read, as the game makes them, until the script
+   has made its last step; each read's state is written as a line, which
+   test.py compares with the Linux program's reads of the same script (there
+   equal, read for read, to the runtime's scripted gamepad). */
+static void mode_keys(void)
+{
+	struct port_window_status status;
+	int reads = 0, quiet = 0, held = 0;
+	test_check("keys", "the first frame opens the window", present_test_frame() == 1);
+	port_window_read_status(&status);
+	test_check("keys", "the window read the key script by its Windows path: its steps, and the eight lines it "
+		"cannot read left out", status.key_script_steps > 0 && status.key_script_refused == 8 &&
+		status.key_script_made == 0 && status.port == 0);
+	if (!test_pad.before_read)
+	{
+		test_check("keys", "the runtime calls the window before each read of its port", 0);
+		return;
+	}
+	while (reads < 1400)
+	{
+		present_test_frame();
+		read_pad();
+		reads++;
+		fprintf(test_out, "STATE %d %04x %02x%02x%02x%02x%02x%02x%02x%02x %d %d %d %d\n", reads, test_pad.buttons,
+			test_pad.analog[0], test_pad.analog[1], test_pad.analog[2], test_pad.analog[3], test_pad.analog[4],
+			test_pad.analog[5], test_pad.analog[6], test_pad.analog[7], test_pad.left_x, test_pad.left_y,
+			test_pad.right_x, test_pad.right_y);
+		if (nothing_held())
+			quiet++;
+		else
+			quiet = 0, held++;
+		port_window_read_status(&status);
+		if (status.key_script_made == (unsigned long)status.key_script_steps && quiet >= 40)
+			break;
+		test_sleep(10);
+	}
+	fflush(test_out);
+	test_check("keys", "the script made every step it read, and the reads saw keys held", status.key_script_made ==
+		(unsigned long)status.key_script_steps && held >= 100);
+	test_check("keys", "every read went through the window's call before it", status.reads == (unsigned long)reads);
 }
 
 /* the close: the start-up's exit, on a thread of its own, runs the
@@ -2415,6 +2474,8 @@ int main(int argc, char **argv)
 		mode_title();
 	else if (strcmp(mode, "events") == 0)
 		mode_events();
+	else if (strcmp(mode, "keys") == 0)
+		mode_keys();
 	else
 	{
 		test_line("FAIL", "test", "no such mode");

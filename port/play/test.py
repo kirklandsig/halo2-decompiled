@@ -25,6 +25,7 @@ library only; scratch files go to a temporary folder under build/play.
 import argparse
 import itertools
 import json
+import math
 import os
 import re
 import shutil
@@ -249,7 +250,13 @@ def scripts_tutorial():
     assert right[-1]["words"][1:] == ["0", "0"], "the look stick left pushed"
     route = [s for s in left if s["line"] < wait["line"]]
     steps_after = [s for s in left if wait["line"] < s["line"] < right[-1]["line"]]
-    to_lift = [s for s in left if s["line"] > right[-1]["line"]]
+    after_look = [s for s in left if s["line"] > right[-1]["line"]]
+    # round 400: the next level's steps, the first 6,000 ticks or more after
+    # the stop in volume 3 (the next level's play begins 6,475 to 8,126
+    # ticks after it: round 399's i9, round 400's a0 and b0)
+    far = [i for i, s in enumerate(after_look) if s["clock"] == "ticks" and delay(s, "ticks") >= 6000]
+    assert far, "no steps for the next level (round 400)"
+    to_lift, next_level = after_look[:far[0]], after_look[far[0]:]
     assert steps_after, "no steps along the console after the wait (round 396)"
     for moves in (route, steps_after, to_lift):
         for a, b in zip(moves, moves[1:]):
@@ -312,6 +319,29 @@ def scripts_tutorial():
         "the step right on the lift's top not 4 to 12 ticks (round 398: about 0.5)"
     assert 45 <= delay(stops[1], "ticks") <= 70, \
         "the step back off the lift not 45 to 70 ticks (round 398's s8: 55 put the player 0.95 into volume 3's 1.74)"
+    assert stops[1] is to_lift[-1], "a step between the stop in volume 3 and the next level's"
+    # round 400: the next level (script 337): a full push forward and left
+    # into trigger volume 27, a stop, a wait of 60 ticks or more (its test
+    # every 10 ticks, then two devices and a 15-tick sleep), a full push
+    # forward and left on into volume 28 and a stop, all in ticks, and
+    # nothing after it (script 334's device wait wants the player still)
+    assert all(s["clock"] == "ticks" for s in next_level), "a step of the next level not timed in ticks"
+    assert 8500 <= delay(next_level[0], "ticks") <= 10000, \
+        "the next level's first step not 8,500 to 10,000 ticks after volume 3 (its play began 6,475 to 8,126 " \
+        "after: the opening lasts about 216 s, at most 30 ticks a second; round 400's a0 and b0 lost steps at 7,200)"
+    assert [pushed(s) for s in next_level] == [True, False, True, False], \
+        "the next level is not two pushes, each stopped (volume 27, then volume 28)"
+    for s in next_level[0::2]:
+        x, y = [float(v) for v in s["words"][1:]]
+        bearing = math.degrees(math.atan2(-x, y))
+        assert abs(x * x + y * y - 1) < 0.05 and 20 <= bearing <= 40, \
+            "line %d: not a full push 20 to 40 degrees left of forward (volumes 27 and 28; round 400: the frame " \
+            "from the start's settled facing)" % s["line"]
+    walks = [delay(s, "ticks") for s in next_level[1::2]]
+    assert 70 <= walks[0] <= 140, "the walk into volume 27 not 70 to 140 ticks (its near side about 4.5 away, its middle 9.4)"
+    assert 80 <= walks[1] <= 140, \
+        "the walk on into volume 28 not 80 to 140 ticks (from volume 27's stop its middle is about 7.9 on, at 0.055 to 0.067 a tick)"
+    assert delay(next_level[2], "ticks") >= 60, "the wait in volume 27 under 60 ticks"
 
 
 @check
