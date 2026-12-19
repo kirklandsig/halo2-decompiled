@@ -5,9 +5,9 @@
 # the second level's tutorial (the second level begins as the opening ends,
 # its game time started again) through its look, walk, place and device
 # tests, onto the lift and off it through trigger volume 3, which starts
-# the car ride that ends the level, and walks the next level's first two
-# trigger volumes (rounds 393 to 400; run.py --xbe names the player's
-# executable). See port/play/README.md, rounds 395 to 400.
+# the car ride that ends the level, and walks the next level's first three
+# trigger volumes (rounds 393 to 401; run.py --xbe names the player's
+# executable). See port/play/README.md, rounds 395 to 401.
 # Look tests: four, up, down, up, down (main starts the look threshold at
 # 15 degrees, so none passes by itself), each answered by a full push begun
 # at a time in seconds, from 670 s: the first test begins about 640 s into
@@ -330,26 +330,45 @@
 +3t     stick left 0 -1            # back off the lift onto the level above, through volume 3
 +55t    stick left 0 0             # stop inside volume 3 (s8 stopped 0.95 into its 1.74; the script wants the player in it with the second character)
 
-# The next level (round 400). The car ride ends the level by itself; the
-# next level's opening scene plays (about 216 s of the run whatever the
-# pace) and the level begins again (its game time from 0), with the player
-# at its start. Its steps are timed in the game's ticks from the stop
-# above: the runtime's level count does not always see these starts, but
-# it counts every tick on through them. The play began 6,475 to 8,126
-# ticks after that stop (round 399's i9; round 400's a0 and b0, where the
-# opening ran 4,725 and about 6,400 ticks: the scene lasts the same in
-# seconds, so its ticks follow the pace, at most 30 a second, about
-# 8,230 in all); a step during the scene is lost, a late one only waits,
-# so the first comes 9,000 ticks after the stop. Directions are in the
-# player's start frame (its facing settles one sample after the start: a
-# frame from the first sample is 57.5 degrees off, round 400). Script 337
+# The next level (rounds 400 and 401). The car ride ends the level by
+# itself; the next level's opening scene plays (about 216 s of the run
+# whatever the pace, 6,400 ticks or so at 30 a second) and the level begins
+# again (its game time from 1), with the player at its start. Since lane
+# 12's round 292 the runtime counts both starts: the opening is the fourth
+# level it counts in a run of this file (the menus, the first level, the
+# tutorial, the opening) and the play the fifth, so the steps count from
+# `level5 mark` (round 400 took them 9,000 ticks after the stop above).
+# The player can move from about the play's tick 250. Directions are in
+# the player's start frame (its facing settles one sample after the start:
+# a frame from the first sample is 57.5 degrees off, round 400). Script 337
 # waits for any player in trigger volume 27 (9.05 by 4.21, its centre 9.42
 # away at 27 degrees left of forward), sets two devices, and waits for
 # volume 28 (8.47 by 5.62, its centre 14.34 away at 29 degrees left, its
 # floor about 1.5 lower); then script 334's device wait wants the player to
 # stand there (lane 6's round 339: the device moves only while the
-# player's part of the level is active).
-+9000t  stick left -0.45 0.89      # the next level: toward volume 27, 27 degrees left of the start's forward
-+110t   stick left 0 0             # stop inside volume 27, about 7 from the start
-+120t   stick left -0.52 0.85      # toward volume 28's middle, 31 degrees left (past the devices volume 27 sets)
-+115t   stick left 0 0             # stop inside volumes 28 and 27, about 7 on (near 28's middle); stand for the device wait
+# player's part of the level is active). The first push stops against an
+# edge 3.6 from the start, at (3.37, 1.29) in every run of rounds 400 and
+# 401; the second, 4 degrees further left, clears it and ends between
+# (10.25, 4.45) and (10.74, 4.64), 2.00 below the start's centre, inside
+# both volumes: the device came down there in seven runs of seven, 346 to
+# 380 ticks after volume 28's wait (and did not for a player at (11.01,
+# 4.80): round 401). Then volume 12 (round 401): a wall runs across 13.3 to
+# 14.0 ahead with an opening 8.6 to 9.0 left; beyond it a balcony with a
+# rail on its far side, and a ramp down from its far left. Legs counted in
+# ticks to the opening missed it in three runs of four (where they end
+# follows the stand), so the two legs here slide along the walls instead:
+# 45 degrees left to the wall, left along it, through the opening and along
+# the balcony's left side; then 45 degrees right along the rail, into the
+# ramp's mouth (inside volume 12 from about (18.4, 9.7)) and down to the
+# low room's floor at (20.3, 7.9), still inside it. One run of one passed
+# volume 12's wait with them (round 401's run t, at the play's tick 1,473);
+# the squad that comes to the door 10 away about 480 ticks later was not
+# seen to reach the unit there in the 389 ticks that run had left.
+level5 mark                        # the next level's play begins (the fifth level the runtime counts)
++300t   stick left -0.45 0.89      # toward volume 27, 27 degrees left of the start's forward
++110t   stick left 0 0             # stop, 3.6 from the start
++120t   stick left -0.52 0.85      # into volume 27 and on toward volume 28's middle, 31 degrees left
++115t   stick left 0 0             # stop inside volumes 28 and 27; stand for the device wait
++600t   stick left -0.71 0.71      # 45 degrees left: to the wall, along it to the opening, through it, along the balcony's left side
++200t   stick left 0.71 0.71       # 45 degrees right: along the far rail, into the ramp's mouth and volume 12, down to the low floor
++60t    stick left 0 0             # stop inside volume 12

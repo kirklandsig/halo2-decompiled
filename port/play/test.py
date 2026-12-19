@@ -192,7 +192,9 @@ def scripts_tutorial():
     lift is up, a step right of 4 to 12 ticks on its top and one back off it
     of 45 to 70 ticks (into volume 3, stopping in it: its wait wants the
     player and the second character in it at once; round 399), every stop
-    counted in ticks; both sticks centred at the end, nothing else pressed. Steps are taken in the file's order (the runtime's
+    counted in ticks; both sticks centred at the end, nothing else pressed. Then (rounds 400 and 401) one
+    `level5 mark` (the next level's play is the fifth level the runtime counts: lane 12's round 292) and that
+    level's steps counted from it. Steps are taken in the file's order (the runtime's
     order for lines chained by +TIME)."""
     menu = run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0]
     path = os.path.join(run.SCRIPTS, "tutorial.txt")
@@ -211,8 +213,13 @@ def scripts_tutorial():
     level = steps[len(menu):]
     assert level and level[0]["time"] is not None and level[0]["time"] >= 600, \
         "a push in the second level before its look tests begin"
+    # round 401: one mark, at the fifth level the runtime counts (the next
+    # level's play), for that level's steps to count from
+    marks = [s for s in level if s["action"] == "mark"]
+    assert len(marks) == 1 and marks[0]["clock"] == "levels" and marks[0]["time"] == 5, \
+        "not one `level5 mark` (the next level's play is the runtime's fifth level of the run: round 401)"
     for s in level:
-        assert s["action"] in ("stick", "press"), s
+        assert s["action"] in ("stick", "press", "mark"), s
         if s["action"] == "press":
             assert s["words"][0] == "x-button", s
 
@@ -251,12 +258,12 @@ def scripts_tutorial():
     route = [s for s in left if s["line"] < wait["line"]]
     steps_after = [s for s in left if wait["line"] < s["line"] < right[-1]["line"]]
     after_look = [s for s in left if s["line"] > right[-1]["line"]]
-    # round 400: the next level's steps, the first 6,000 ticks or more after
-    # the stop in volume 3 (the next level's play begins 6,475 to 8,126
-    # ticks after it: round 399's i9, round 400's a0 and b0)
-    far = [i for i, s in enumerate(after_look) if s["clock"] == "ticks" and delay(s, "ticks") >= 6000]
-    assert far, "no steps for the next level (round 400)"
-    to_lift, next_level = after_look[:far[0]], after_look[far[0]:]
+    # rounds 400 and 401: the next level's steps are the ones after the mark
+    to_lift = [s for s in after_look if s["line"] < marks[0]["line"]]
+    next_level = [s for s in after_look if s["line"] > marks[0]["line"]]
+    assert next_level, "no steps for the next level (round 400)"
+    assert all(s["line"] < marks[0]["line"] for s in level if s["action"] == "press" or stick(s, "right")), \
+        "a press or a look push after the mark (the next level's steps are walks)"
     assert steps_after, "no steps along the console after the wait (round 396)"
     for moves in (route, steps_after, to_lift):
         for a, b in zip(moves, moves[1:]):
@@ -323,25 +330,36 @@ def scripts_tutorial():
     # round 400: the next level (script 337): a full push forward and left
     # into trigger volume 27, a stop, a wait of 60 ticks or more (its test
     # every 10 ticks, then two devices and a 15-tick sleep), a full push
-    # forward and left on into volume 28 and a stop, all in ticks, and
-    # nothing after it (script 334's device wait wants the player still)
+    # forward and left on into volume 28 and a stop, all in ticks (script
+    # 334's device wait wants the player still there)
     assert all(s["clock"] == "ticks" for s in next_level), "a step of the next level not timed in ticks"
-    assert 8500 <= delay(next_level[0], "ticks") <= 10000, \
-        "the next level's first step not 8,500 to 10,000 ticks after volume 3 (its play began 6,475 to 8,126 " \
-        "after: the opening lasts about 216 s, at most 30 ticks a second; round 400's a0 and b0 lost steps at 7,200)"
-    assert [pushed(s) for s in next_level] == [True, False, True, False], \
-        "the next level is not two pushes, each stopped (volume 27, then volume 28)"
-    for s in next_level[0::2]:
+    assert next_level[0]["line"] == marks[0]["line"] + 1 and 250 <= delay(next_level[0], "ticks") <= 450, \
+        "the next level's first step not 250 to 450 ticks after its play's start (round 401: the player can " \
+        "move from about its tick 250)"
+    assert [pushed(s) for s in next_level[:4]] == [True, False, True, False], \
+        "the next level does not begin with two pushes, each stopped (volume 27, then volume 28)"
+    for s in next_level[0:4:2]:
         x, y = [float(v) for v in s["words"][1:]]
         bearing = math.degrees(math.atan2(-x, y))
         assert abs(x * x + y * y - 1) < 0.05 and 20 <= bearing <= 40, \
             "line %d: not a full push 20 to 40 degrees left of forward (volumes 27 and 28; round 400: the frame " \
             "from the start's settled facing)" % s["line"]
-    walks = [delay(s, "ticks") for s in next_level[1::2]]
+    walks = [delay(s, "ticks") for s in next_level[1:4:2]]
     assert 70 <= walks[0] <= 140, "the walk into volume 27 not 70 to 140 ticks (its near side about 4.5 away, its middle 9.4)"
     assert 80 <= walks[1] <= 140, \
         "the walk on into volume 28 not 80 to 140 ticks (from volume 27's stop its middle is about 7.9 on, at 0.055 to 0.067 a tick)"
     assert delay(next_level[2], "ticks") >= 60, "the wait in volume 27 under 60 ticks"
+    # round 401: whatever follows the stand in volume 28 begins 450 ticks or
+    # more after it (the device took 357 to 460 ticks to come down while the
+    # player stood), is full pushes, and ends stopped
+    rest = next_level[4:]
+    if rest:
+        assert pushed(rest[0]) and delay(rest[0], "ticks") >= 450, \
+            "line %d: a step under 450 ticks after the stand in volume 28 (the device wait)" % rest[0]["line"]
+        for s in rest:
+            x, y = [float(v) for v in s["words"][1:]]
+            assert not pushed(s) or abs(x * x + y * y - 1) < 0.05, "line %d: not a full push" % s["line"]
+        assert not pushed(rest[-1]), "the move stick left pushed at the end"
 
 
 @check
@@ -877,14 +895,22 @@ out = os.path.join(here, "port-out", opt("--tag"))
 rdir = os.path.join(out, "run")
 os.makedirs(out, exist_ok=True)
 kept = os.environ.get("HALO2_PORT_DRIVE_N")
+kept_z = os.environ.get("HALO2_PORT_DRIVE_Z")
 with open(os.path.join(here, "seen.json"), "w") as f:
     json.dump({"args": args, "drive": os.environ.get("HALO2_PORT_DRIVE_D"),
                "graphics": os.environ.get("HALO2_PORT_GRAPHICS"),
-               "cache": [os.environ.get("HALO2_PORT_DRIVE_Z"), kept],
-               "cached": sorted(os.listdir(kept)) if kept and os.path.isdir(kept) else None}, f)
+               "cache": [kept_z, kept],
+               "cached": sorted(os.listdir(kept)) if kept and os.path.isdir(kept) else None,
+               "cached z": sorted(os.listdir(kept_z)) if kept_z and os.path.isdir(kept_z) else None,
+               "preferences": open(os.path.join(kept_z, "preferences.dat")).read()
+               if kept_z and os.path.isfile(os.path.join(kept_z, "preferences.dat")) else None}, f)
 if kept:
     with open(os.path.join(kept, "cache000.map"), "w") as f:   # a copy the game would make
         f.write("x")
+if kept_z and os.path.isdir(kept_z):
+    for name in ("preferences.dat", "cache001.map"):           # what the game writes on z: as a game starts
+        with open(os.path.join(kept_z, name), "w") as f:
+            f.write("y")
 time.sleep(0.6)                       # the link
 os.makedirs(rdir, exist_ok=True)
 root = opt("--port-root")
@@ -1092,14 +1118,95 @@ def kept_cache():
             raise AssertionError("--cache %r was taken" % bad)
         except SystemExit:
             pass
-    for n, cached in ((1, []), (2, ["cache000.map"])):
-        code, text = capture(["--name", "c%d" % n] + common)
+    # round 401 (lane 13's round 252): the kept z: keeps the game's
+    # preferences file with the map copies unless --forget-preferences, which
+    # deletes that one file once the run holds the lock (never a map copy)
+    prefs = os.path.join(folder, "z", run.CACHE_PREFERENCES)
+    for n, cached, cached_z, more, note in (
+            (1, [], [], [], None),
+            (2, ["cache000.map"], ["cache001.map", "preferences.dat"], [], None),
+            (3, ["cache000.map"], ["cache001.map"], ["--forget-preferences"], "deleted before the run (1 file)")):
+        code, text = capture(["--name", "c%d" % n] + common + more)
         assert code == 0
         seen = json.load(open(os.path.join(work, "seen.json")))
         assert seen["cache"] == [os.path.join(folder, "z"), os.path.join(folder, "n")], seen
         assert seen["cached"] == cached, (n, seen["cached"])
+        assert seen["cached z"] == cached_z, (n, seen["cached z"])
         assert "the cache drives z: and n: kept in build/play/cache/host" in text
+        assert ("the game's preferences file on z:" in text) == (note is not None), (n, text)
+        assert note is None or "the game's preferences file on z: %s" % note in text, (n, text)
+        assert os.path.exists(prefs), "the run's own preferences file is kept after it"
         assert not os.path.exists(folder + ".lock"), "the lock was not given back"
+    # a dry run deletes nothing, and says what a run would do
+    code, text = capture(["--name", "dry", "--dry-run", "--forget-preferences"] + common)
+    assert code == 0 and os.path.exists(prefs), "a dry run deleted the preferences file"
+    assert json.loads(line(text, "settings: "))["cache_preferences"] == "deleted before the run"
+    code, text = capture(["--name", "dry", "--dry-run"] + common)
+    assert json.loads(line(text, "settings: "))["cache_preferences"] == "kept"
+    try:
+        run.main(["--name", "dry", "--dry-run", "--out", play, "--forget-preferences"])
+        raise AssertionError("--forget-preferences without --cache was taken")
+    except SystemExit as e:
+        assert "--forget-preferences goes with --cache" in str(e), e
+    # the file's name in another letter case goes too; a folder of that name stays; no cache, nothing
+    os.rename(prefs, os.path.join(folder, "z", "Preferences.DAT"))
+    assert run.forget_preferences(folder) == 1 and os.listdir(os.path.join(folder, "z")) == ["cache001.map"]
+    os.mkdir(prefs)
+    assert run.forget_preferences(folder) == 0 and os.path.isdir(prefs)
+    os.rmdir(prefs)
+    assert run.forget_preferences(os.path.join(play, "cache", "none")) == 0
+    with open(prefs, "w") as f:
+        f.write("y")
+    # --freeze-preferences (round 401): the first run that names it saves the
+    # file as the run before left it, beside the drives' folders, and each
+    # later one finds that file on z: again whatever the game wrote since
+    # (the stand-in link writes "y" in every run); the map copies stay
+    kept_file = os.path.join(folder, run.CACHE_PREFERENCES_KEPT)
+    with open(prefs, "w") as f:
+        f.write("first")
+    for n, more, found, note in ((5, ["--freeze-preferences"], "first", "saved for later runs to begin from (5 bytes)"),
+                                 (6, [], "y", None),
+                                 (7, ["--freeze-preferences"], "first", "put back as an earlier run saved it (5 bytes)"),
+                                 (8, ["--freeze-preferences"], "first", "put back as an earlier run saved it (5 bytes)")):
+        code, text = capture(["--name", "c%d" % n] + common + more)
+        assert code == 0
+        seen = json.load(open(os.path.join(work, "seen.json")))
+        assert seen["preferences"] == found, (n, seen["preferences"])
+        assert seen["cached z"] == ["cache001.map", "preferences.dat"], (n, seen["cached z"])
+        assert ("the game's preferences file on z:" in text) == (note is not None), (n, text)
+        assert note is None or "the game's preferences file on z: %s: --freeze-preferences" % note in text, (n, text)
+        assert "then deletes its map copies" not in text, (n, text)
+        assert open(kept_file).read() == "first" and open(prefs).read() == "y", n
+    # a dry run saves nothing and puts nothing back; the option needs --cache and excludes --forget-preferences
+    os.unlink(kept_file)
+    code, text = capture(["--name", "dry", "--dry-run", "--freeze-preferences"] + common)
+    assert code == 0 and not os.path.exists(kept_file) and open(prefs).read() == "y", "a dry run froze the file"
+    assert json.loads(line(text, "settings: "))["cache_preferences"] == "put back as saved, or saved now"
+    for words, why in ((["--out", play, "--freeze-preferences"], "--freeze-preferences goes with --cache"),
+                       (common + ["--freeze-preferences", "--forget-preferences"], "one or the other")):
+        try:
+            run.main(["--name", "dry", "--dry-run"] + words)
+            raise AssertionError("%s was taken" % " ".join(words[-2:]))
+        except SystemExit as e:
+            assert why in str(e), e
+    # no file yet: nothing saved; a saved file with z: empty is put back under the game's name; a link is not read
+    os.unlink(prefs)
+    assert run.freeze_preferences(folder) == ("none", 0) and not os.path.exists(kept_file)
+    assert run.freeze_preferences(os.path.join(play, "cache", "none")) == ("none", 0)
+    with open(kept_file, "w") as f:
+        f.write("saved")
+    assert run.freeze_preferences(folder) == ("put back", 5) and open(prefs).read() == "saved"
+    os.rename(prefs, os.path.join(folder, "z", "Preferences.DAT"))
+    with open(kept_file, "w") as f:
+        f.write("again")
+    assert run.freeze_preferences(folder) == ("put back", 5)
+    assert sorted(os.listdir(os.path.join(folder, "z"))) == ["Preferences.DAT", "cache001.map"], \
+        "the file in another letter case was not the one written"
+    assert open(os.path.join(folder, "z", "Preferences.DAT")).read() == "again"
+    os.rename(os.path.join(folder, "z", "Preferences.DAT"), prefs)
+    os.unlink(kept_file)
+    with open(prefs, "w") as f:
+        f.write("y")
     # the lock: a live holder refuses, a gone one is taken over
     lock = run.cache_lock(folder)
     with open(os.path.join(lock, "pid"), "w") as f:
@@ -1109,6 +1216,13 @@ def kept_cache():
         raise AssertionError("a cache held by a live process was taken")
     except SystemExit as e:
         assert "in use by process %d" % os.getppid() in str(e), e
+    # a run refused for the lock leaves the holder's preferences file alone
+    try:
+        run.main(["--name", "c4", "--forget-preferences"] + common)
+        raise AssertionError("a run took a cache held by a live process")
+    except SystemExit as e:
+        assert "in use by process %d" % os.getppid() in str(e), e
+    assert os.path.exists(prefs), "a refused run deleted the holder's preferences file"
     gone = subprocess.Popen([sys.executable, "-c", "pass"])
     gone.wait()
     with open(os.path.join(lock, "pid"), "w") as f:

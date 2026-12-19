@@ -877,6 +877,12 @@ def report_text(settings, summary, frames):
             ", ".join(settings.get("env") or []) or "none", " ".join(settings.get("link_args") or []) or "none")
     if settings.get("cache"):
         lines[-1] += "; the cache drives z: and n: kept in build/play/cache/%s" % settings["cache"]
+        how = settings.get("cache_preferences") or "kept"
+        if how.startswith(("put back", "saved", "not there to save")):
+            lines[-1] += " (the game's preferences file on z: %s: --freeze-preferences)" % how
+        elif how != "kept":
+            lines[-1] += (" (the game's preferences file on z: %s: --forget-preferences; the game's start-up "
+                          "then deletes its map copies)" % how)
     if settings.get("xbe"):
         lines[-1] += ("; the player's executable named for the physics library's start-up values (%s; "
                       "raw fault words left out of the logs)" % XBE_SETTING)
@@ -1151,6 +1157,72 @@ def cache_unlock(lock):
         shutil.rmtree(lock, ignore_errors=True)
 
 
+# Since round 401 (lane 13's round 252): the game writes its preferences
+# file on z: again as each game starts, with that game's settings (the
+# session variant's name among them), so on a kept cache a later run's
+# lobby opens on the last game's type. --forget-preferences deletes the
+# file from the kept z: before the run, once the run holds the cache's lock
+# (so never under a run going now). It is not the default, because the map
+# copies go with it: the game's start-up (function_2136c0,
+# src/unknown_2136c0.cpp) compares the stored language and version with its
+# own, and without the file the defaults (no language, version 0) differ,
+# so it deletes cache000 to cache005 on both drives (function_2138f0) and
+# the run copies its maps again (seen in round 401: a run on a kept cache
+# left all six cache files as they were, the next, with the file deleted,
+# made all six again in its start-up).
+# --freeze-preferences is the way that keeps the copies: the first run that
+# names it saves the file as the run before left it (preferences.kept,
+# beside the two drives' folders), and every run that names it after that
+# puts the saved file back over z:'s before it starts. So each run begins
+# from the same preferences, and the stored language and version stay the
+# game's own. The file to save is one a run left after it started a game:
+# the game stores its language and version only then (a run that never
+# left the menus leaves a file with neither, and the next start-up deletes
+# the copies whatever is put back).
+CACHE_PREFERENCES = "preferences.dat"
+CACHE_PREFERENCES_KEPT = "preferences.kept"
+
+
+def forget_preferences(folder):
+    """Deletes the game's preferences file from a kept cache's z: (its name
+    in any letter case; a link is left alone). Returns how many files went."""
+    z = os.path.join(folder, "z")
+    gone = 0
+    if os.path.isdir(z):
+        for name in sorted(os.listdir(z)):
+            p = os.path.join(z, name)
+            if name.lower() == CACHE_PREFERENCES and os.path.isfile(p) and not os.path.islink(p):
+                os.unlink(p)
+                gone += 1
+    return gone
+
+
+def freeze_preferences(folder):
+    """Puts a kept cache's saved preferences file back over z:'s, or, when
+    none is saved yet, saves z:'s (its name in any letter case; links are
+    left alone). Returns ("put back", bytes), ("saved", bytes) or
+    ("none", 0) when there is no file to save."""
+    z = os.path.join(folder, "z")
+    kept = os.path.join(folder, CACHE_PREFERENCES_KEPT)
+    live = []
+    if os.path.isdir(z):
+        live = [os.path.join(z, name) for name in sorted(os.listdir(z)) if name.lower() == CACHE_PREFERENCES and
+                os.path.isfile(os.path.join(z, name)) and not os.path.islink(os.path.join(z, name))]
+    if os.path.isfile(kept) and not os.path.islink(kept):
+        with open(kept, "rb") as f:
+            data = f.read()
+        os.makedirs(z, exist_ok=True)
+        target = live[0] if live else os.path.join(z, CACHE_PREFERENCES)
+        with open(target + ".new", "wb") as f:
+            f.write(data)
+        os.replace(target + ".new", target)
+        return "put back", len(data)
+    if live:
+        shutil.copyfile(live[0], kept)
+        return "saved", os.path.getsize(kept)
+    return "none", 0
+
+
 # Since round 394 (lane 6's round 330): two runs at once with one --tag
 # share link.py's folder (build/port/TAG: its objects, its image, its run
 # files and the frame file), and two with one --name share the run's folder
@@ -1377,6 +1449,16 @@ def main(argv=None):
                          "build/play/cache/NAME from run to run, so a later run finds the maps an earlier one "
                          "copied there (the lobbies' wait for the map copies); they hold copies of the user's "
                          "maps: --clean deletes them; two runs at once need names of their own")
+    ap.add_argument("--forget-preferences", action="store_true",
+                    help="with --cache: delete the game's preferences file from the kept z: before the run, so "
+                         "the run's lobbies open on the game's defaults, not on the last run's game type; the "
+                         "game's start-up then deletes its map copies too (its stored language and version go "
+                         "with the file), so the run copies its maps again")
+    ap.add_argument("--freeze-preferences", action="store_true",
+                    help="with --cache: begin every run from the same preferences and keep the map copies: the "
+                         "first run that names it saves the kept z:'s preferences file as the run before left "
+                         "it, and each later one puts the saved file back before it starts (save it after a run "
+                         "that started a game: the game stores its language and version only then)")
     ap.add_argument("--xbe", default=os.environ.get(XBE_SETTING), metavar="FILE",
                     help="the player's own executable, for port/library's loader of the physics library's "
                          "start-up values (default: %s from the environment); never named in a report" % XBE_SETTING)
@@ -1442,6 +1524,15 @@ def main(argv=None):
                 "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at,
                 "env": args.env, "link_args": args.link_arg, "online_loopback": loopback, "steps": len(steps),
                 "cache": args.cache, "xbe": bool(args.xbe)}
+    if args.forget_preferences and not args.cache:
+        raise SystemExit("run.py: --forget-preferences goes with --cache (a run without one has a fresh z:)")
+    if args.freeze_preferences and not args.cache:
+        raise SystemExit("run.py: --freeze-preferences goes with --cache (a run without one has a fresh z:)")
+    if args.freeze_preferences and args.forget_preferences:
+        raise SystemExit("run.py: --freeze-preferences and --forget-preferences: one or the other")
+    if args.cache:
+        settings["cache_preferences"] = "deleted before the run" if args.forget_preferences else \
+            "put back as saved, or saved now" if args.freeze_preferences else "kept"
     if args.report_only and os.path.exists(os.path.join(run_dir, "settings.json")):
         # the report of a run already made: its own settings, not today's
         with open(os.path.join(run_dir, "settings.json")) as f:
@@ -1480,6 +1571,17 @@ def main(argv=None):
             raise
         for letter in CACHE_DRIVES:
             os.makedirs(os.path.join(folder, letter), exist_ok=True)
+        if args.forget_preferences:
+            # the lock is this run's now: no run going has the file open
+            gone = forget_preferences(folder)
+            settings["cache_preferences"] = "deleted before the run (%d file%s)" % (gone, "" if gone == 1 else "s") \
+                if gone else "not there to delete"
+        if args.freeze_preferences:
+            what, size = freeze_preferences(folder)
+            settings["cache_preferences"] = {
+                "put back": "put back as an earlier run saved it (%d bytes)" % size,
+                "saved": "saved for later runs to begin from (%d bytes)" % size,
+                "none": "not there to save"}[what]
     letters = MapLetters(os.path.join(args.out, "map-letters.tsv"))
     keeper = FrameKeeper(os.path.join(tag_dir, "run", "frame.bmp"), os.path.join(run_dir, "frames"),
                          args.frames, args.every, args.at, args.png)
