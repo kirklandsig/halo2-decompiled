@@ -1833,6 +1833,15 @@ s_node_view *function_26be30(s_iterator *iterator);
 // inline_depth pragmas. Without (1) 755, (2) 414, (3) 629, (4) 460, and 0x1e34e0 stays 25 in each.
 // Left: the motion and context records' homes (0x40/0x78) and the maximum and actor cells (0x1c/0x20) are swapped; case 2 calls
 // 0x25d740 where retail expands it, and retail calls the second tail 0x25d700 site where this body expands it.
+// andrewnakas lane JF (2026-12-18, reduced image with 0x1e34e0 and the 16 peers, MATCH each run; control 338): the count
+// advanced, stored and returned in the increment arm (retail's three stores of the maximum) puts the maximum below the actor
+// (6 references against 5) but reads 361; case 2's target through a `point3f const *` gives retail's `add eax, 4`, 347; the
+// changed view through 0x25d740 (retail's base test) 345. The rest is inliner arithmetic (expand when (cost / frequency + 6 *
+// cost) / 7 < 71): 0x25d700 costs 56 and both tail sites run at frequency 1/2 (64, expanded; retail calls them), case 2's
+// 0x25d740 site costs 34 at 5/48 (75, a call; retail expands it). No loop shape measured moves both (the case blocks run at
+// 5/12 or 3/4 of a pass, the tail at 1 or 5), and the callees' spellings move their sizes by one or two at most. The records
+// tie at six references each and need one more on the context. With the tail calls and case 2's expansion forced, these
+// three forms and a named 0x2683f0 result reach 121 at retail's 1616 bytes. Body unchanged.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
