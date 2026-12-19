@@ -5216,14 +5216,11 @@ void __stdcall function_4ebd0(long, long, long, long, long, dword, byte *);
 void __stdcall function_4ede0(long, long, long, long, long, dword, byte *);
 void __stdcall function_4efa0(long, long, long, long, long, dword, byte *);
 
-// The draw callback of the sixth placement type. It forwards to the same routine as the fifth
-// type's (function_4efa0), so the linker folds the two identical bodies into one; retail's
-// table setup still treats them as two different addresses (both are stored as immediates).
+// The draw callback of the sixth placement type, defined beside its twin function_4efa0 with the
+// other draw callbacks: the two bodies are identical, so the linker folds them into one address;
+// retail's table setup still treats them as two different addresses (both are stored as immediates).
 void __stdcall draw_placement_type_5(long tag, long context, long first, long second,
-    long third, dword handle, byte *material)
-{
-    function_4ede0(tag, context, first, second, third, handle, material);
-}
+    long third, dword handle, byte *material);
 
 void function_40e30(short group, long tag, real distance, long level, long kind,
     dword and_mask, dword or_mask, t_41640_fill fill, dword value, void *context);
@@ -5236,90 +5233,10 @@ real g_525980[3];
 struct s_1321f0;
 bool function_1321f0(long index, s_1321f0 const *data);
 
-// MiniMax C (11-09): no new form, no lower score (4).
-// MiniMax R (11-06): no lower score (4); the definitions local declared before the table and assigned after the early return gives the same 4, so the two spill homes are not decided by the declaration order; a 600s permuter run (50 tries) found nothing lower, and the same source matches retail in a 47-source reduced image, so the four differing spill homes come from the build context.
-// score 4 (was 4): table/definitions spill homes remain exchanged; native frame and length agree.
-// native frame and extent agree; table/definitions stack homes remain exchanged.
-// native frame and extent agree; table/definitions stack homes remain exchanged.
-// MiniMax D (11-05): no new form, no lower score (4); retail spills `table` at [esp+0x10] and `definitions` at [esp+0x1c] where ours uses [esp+0x14] and [esp+0x18], and the loop back edge then reloads the two bases from the swapped slots; the declaration orders and the union's place give the same 4, and assigning the definition pointer first gives retail's two homes but hoists its load above the early return (14).
-// Matched in round 55's full check with no edit here (a link-time side effect of other bodies in this file).
-// Before that: only the frame slots of `table` and `definitions` were swapped (retail: table at the lower
-// slot). This body matched in lane 13 round 38's full image and matched on its earlier --fast image; adding almost any one
-// other source to that image swaps the two slots, so the tie is decided by whole-image LTCG state, not this body.
-// Tried (all 4): `definitions` renamed `scenario`; that and `table` renamed `placements`; `definitions` declared
-// with the table and assigned after the early return; declared before the table; both as `byte const *`.
-// Round 73 (--fast now also 4): the `handle` union declared first 4 (plain 4); `view` declared at function scope 4;
-// the callback arrays declared after table/definitions 30; `draw` declared before `fill` 17; both pointers `byte *const`
-// 4. Compile-only /FAs: the two homes follow which pointer is assigned first (reading the scenario first flips them,
-// but moves its load above the early return); names never move them.
-// Round 226: current reduced control 4; native table, native palette, both roots, native range, native record,
-// range/record, all native views and const callback arrays each 4. Original body restored.
-// Round 307: positive enabled scope 4; handle per view 4; table root at every use 217;
-// decoded/position/both point storage at entry 4/4/4; node/range and record/geometry storage at entry 4/4.
-// Lane 5 r137 (lead): this function matched in a full check whose only code change was 0x3a5c0's
-// quantizer (023540.cpp, a macro with one shared value; not kept), with no edit here: a link-time
-// side effect. Its own last difference (+0x6b, score 4) may need the form that change implied.
-// Round 138: view count in a local 104; guard split into separate continues 4; record index written in the
-// record address 4; handle view stored before the range 11; definitions assigned just before the loop 4.
-// F404: Frustum/distance admission outcomes in bool/byte/short/long:
-// 4/4/4/4/4/4/4/4. NOT kept: no exact outcome-storage form. Original complete body restored;
-// table/definitions spill homes remain exchanged.
-// DL267: Direct decoded output; actual callback signatures; native node cursor; emission-only handle; sole exit; enabled callback lifetime; readonly node; readonly leaf records: 152/4/170/228/4/30/4/4.
-// NOT kept: no byte match or eligible native repair; original executable source restored.
-// Round 94 (lane 9, fast): the handle's record field from `record_index` 127; the callback type read once into a
-// `type` local for both arrays 61; the definition index as `long` from a signed-char read 161; the table read
-// ahead of the callback arrays 21; the handle as a named aggregate type at file scope 4. Body restored.
-// M3 lane 8 r257 (reduced-image screen; control 4). Reading of the back end: the two homes are a packing tie, three
-// references each (the entry store and the reloads in the inner loop's preheader and latch), and the one whose third
-// reference is created first takes the lower slot; the latch reloads are created in ascending live-range piece
-// number, and the two piece numbers swap on every split pass (three here), starting from the candidates' own numbers.
-// Those numbers follow the order in which the back end visits the three blocks that define the five loop-carried
-// values (table in the entry block; definitions and the view counter after the early return; the range and the
-// handle in the outer loop): here table, range, handle, definitions, view (1, 4, 6, 7, 8); in a reduced image that
-// also holds the seven callbacks this same source is a byte MATCH and they are numbered definitions, view, range,
-// handle, table. So the tie is decided outside this body: the same three blocks are visited in the opposite order
-// in another image. A forced-ranking search found one forced decision that matches: `table`'s first piece cut one
-// block earlier, so that it is split one pass fewer than `definitions`; cut points of the range, the view counter
-// and the zero constant, and 92 rank or register picks of the other loop values, change nothing. Forms, all 4 (same
-// code): 1-8 unused locals (diagnostic); the packed position through a local bitfield record (10/10/12), read in
-// place through a bitfield type, or copied by value; its masks written `% 0x400` (one or both); the kind argument
-// as NONE; each of the seven guards as a nested positive test in place of its `continue`, and all seven nested.
-// Diagnostics on 0x2bcd0 (compiled just before this function in the full image): a call dropped, doubled or a test
-// cut there, four ways, 4 each, so that body's small changes do not move the order either.
-// Carrying the palette block or the three placement block headers scored 196/42. Reading the
-// definitions per view or at both lookups scored 210/212, the table per view 83, and the
-// resolved tag handle 151. Acquiring the table after the enable test scored 20, refreshing
-// the view bound 210. Typed palette fields off the original root scored 4 with the same spills.
-// M3 lane GD r97 (14 untried compiled fast trials with 0x2bcd0 MATCH throughout; control 4 at 826/826 B, +0x6b; body
-// unchanged): tail frustum/distance guards as `continue`, `position` `+=`, flipped distance test, and `contained`
-// declared ahead of `position` all tie 4 (same code); direct `g_4c5700[view]` indexing 63 (`839 B`); `while` loops 81;
-// hoisted `ranges` pointer alone 85 (`829 B`); `short i` inner counter 156 (`828 B`); hoisted `base_record` 159 (`845
-// B`); `block` computed after the `definition_index`/count checks 167 (`828 B`); `definition_index` reused in the
-// reference lookup 173 (`827 B`); bit-shift `handle` 189; outer `if ((long)g_509438 > 0)` guard 214 (`843 B`); inner
-// `count` local 217 (`838 B`). Body unchanged at 4.
-// M3 lane 5 r334 (plain checks; the reduced screen matches this body, so only the plain check measures it; control 4 at
-// 826/826 B, +0x6b): the node as a const reference to its element 4 (same code); the range's first record index named
-// per view and used for the record and the handle 243 (859 B); the radius computed after the three position
-// adjustments 10; the reference's tag index read into a named local used at the NONE test and the lookup 151; the
-// frustum index written inline as the visibility call's argument 76. Body unchanged at 4.
-// M3 lane 1 r258 (fast screen; the reduced image now gives the full image's 4 at +0x6b): the part's type byte named
-// once for both callback subscripts 61; the distance grade read from the entry at both uses (no local) 4; the
-// decoded point declared at function scope 4; the reference count and address read through the code base's tag
-// array record at +0x378 4 (the same code); the position decoded straight into its own local with the returned
-// pointer ignored 152 (803 B: retail copies the returned point). Body unchanged at 4.
-// M3 lane 1 r261 (fast screen with 0x2bcd0, MATCH each run; control 4 at +0x6b): the view counter declared and
-// zeroed ahead of the early return, the loop written `for (; view < ...; ++view)`, 20 (first +0x3e: its `xor` and the
-// ESI save move above the test); the counter zeroed after the early return ahead of the definitions pointer 5 (the
-// two stores to the counter's and the definitions' homes change places, the two swapped homes stay); both assigned in
-// the loop's first clause, counter first, 5 (the same code); the inner counter declared at the function's top 4 (same
-// code); the handle's whole-value member typed `void *` and passed with no cast 4 (same code). Body unchanged.
-// M3 lane 5 r342 (fast screen with 0x2bcd0, MATCH each run; control 4 at +0x6b): the sixth draw routine defined beside
-// its twin 0x4efa0 in that routine's file (only declared here) 4, with all seven callbacks in the image; the same
-// routine defined after this function 4; the table pointer declared between the two callback arrays 13 (first +0x21);
-// an empty `do {} while (false);` (what a compiled-out check leaves) after the table read, after the early return,
-// after the definitions read, at the top of either loop, after the definition index, after the handle's view store
-// or ahead of the arrays 4 each (the same code); the node as a running pointer declared ahead of the view loop and
-// stepped at the end of its body 170; the range address written as a subscript 4 (the same code). Body unchanged.
+// The stack homes of `table` and `definitions` follow the callbacks: the back end gives the loop's
+// values the numbers freed by the callback addresses that are used once, so where the sixth draw
+// callback is defined decides the two homes (defined in this file instead of beside its twin, the
+// two homes change places: 4 differences at +0x6b).
 // @retail 0x41640
 void function_41640(void)
 {
