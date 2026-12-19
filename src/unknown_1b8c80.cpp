@@ -1586,6 +1586,11 @@ extern "C" void _ReadWriteBarrier(void);
 // view's flags member typed `char` 6; the three arms' 0x41c/0x420 pair through one file-local inline setter 6 (the 6s
 // the same code, so the flags arm's store order does not follow the source). The slot still loads after the busy
 // branch in every form. Body unchanged.
+// M3 lane 15 r245 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6): the point flag
+// test held in a named bool inside the NONE block 6; the busy test held in a `bool const` after the barrier 6 (both the
+// same code); the barrier moved from after the lookup to the NONE block's head 43 (208 B, first +0xd); the point copied
+// through a by-value `point3f` local in the flags arm 41 (209 B); the named bool with the barrier at the NONE block's
+// head 43 (208 B). The slot still loads after the busy branch in every form. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
