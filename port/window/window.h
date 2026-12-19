@@ -148,6 +148,17 @@ struct port_window_status
 	unsigned long left_to_read; /* frames whose events were left to the game's next read: it reads the window's
 	                               port every frame and the system's queue held nothing (the system's own calls
 	                               only; round 342) */
+	/* how long the window went unanswered (round 343, README.md "Answered
+	   within a long frame"): the stretches between two takings of the
+	   backend's events (a frame's, a read's, an answer's; a frame left to
+	   the read is not a taking), from the window's first taking on */
+	unsigned long unanswered_longest_microseconds; /* the longest stretch */
+	unsigned long unanswered_half_seconds;         /* the stretches of half a second or more */
+	/* the scripted keyboard and mouse (HALO2_PORT_WINDOW_KEY_SCRIPT, README.md
+	   "A scripted keyboard and mouse"; round 343) */
+	int key_script_steps;                /* the steps read from the file; 0 with no script; -1 a file not read */
+	unsigned long key_script_made;       /* the steps made so far (a press's release is not a step) */
+	unsigned long key_script_refused;    /* the lines the script could not read, left out */
 };
 
 /* where the events were taken: at a frame (port_window_present), at a

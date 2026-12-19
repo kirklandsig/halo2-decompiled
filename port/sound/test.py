@@ -1202,6 +1202,10 @@ def outputs_linux(host, env, log):
         shutil.rmtree(out)
     out.mkdir(parents=True)
     objects = [compile_one(host, SOUND / name, "outputs_", log) for name in OUTPUT_FILES + ("outputs_test.c",)]
+    # the runtime's file with the call the queue thread makes first (the
+    # alternate signal stack, since round 267), as the Windows program below
+    # links the runtime's host layer; it needs nothing else of the runtime
+    objects.append(compile_one(host, SOUND.parent / "runtime" / "sse_fixup.c", "outputs_", log))
     driver = OUT / "outputs_test"
     run(LINK + ["-o", driver] + objects + ["-lpthread", "-ldl"], log)
     libraries = {}
@@ -2825,8 +2829,9 @@ def position_sound():
 
 def position_gains(at, listener, light):
     """The gains of bins 6, 7, 8 and 9 for a source AT, as routing.c works
-    them out (the same operations in the same order, in doubles)."""
-    forward, up = LISTENERS[listener]
+    them out (the same operations in the same order, in doubles). LISTENER
+    names one of LISTENERS or is a facing itself (forward, up)."""
+    forward, up = LISTENERS[listener] if isinstance(listener, str) else listener
     x, y, z = (float(c) for c in at)
     distance = math.sqrt(x * x + y * y + z * z)
     rx = up[1] * forward[2] - up[2] * forward[1]
@@ -2927,6 +2932,318 @@ def positions_checks(host, nm, objects, device_objects, env, log):
         failed.append(str(error)[-2000:])
     lines = [f"positions: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
     lines += ["FAIL positions: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
+# The rooms' bin of a 3D voice (2026-12-18, round 267). The game gives each
+# 3D voice the rooms' bin 10 at full level beside the four positional bins.
+# Where the game places a sound among the four speakers itself, it gives
+# bin 10 the root of the four speaker levels' squares added up (its
+# four-speaker sends), the sound's whole power wherever it is; so once the
+# game has selected the positional processing, the port's own gives the
+# rooms a 3D source at its whole level (its distance gain), the same on
+# both sides, whichever way the listener faces. positions_test.c with
+# "room" programs the first room as one reflection at full level 0.15 s
+# after its input and nothing else, so what the rooms' bin took from each
+# position comes back on the front pair by itself, after the sound: with
+# the selection it is the sound itself, sample for sample, at every
+# position; without it the rooms keep the mean of the pan's two sides
+# (0.7071 of the level ahead, 0.5 to a side), as before this round. The
+# room's line holds single precision, so the mean is rounded to it here.
+ROOM_DELAY_FRAMES = 7200
+
+
+def single(value):
+    return struct.unpack("<f", struct.pack("<f", value))[0]
+
+
+def room_send_problems(data, width, listener, light, lines):
+    samples = array.array("h", data[:len(data) - len(data) % (2 * width)])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    if f"ROOM 9 {ROOM_DELAY_FRAMES}" not in lines:
+        return ["the room was not programmed"]
+    runs = position_runs(samples, width)
+    if len(runs) != 2 * len(POSITIONS):
+        return [f"{len(runs)} runs of sound where {len(POSITIONS)} sounds and their reflections were played"]
+    sound, problems = position_sound(), []
+    for number, at in enumerate(POSITIONS):
+        (start, stop), (wet_start, wet_stop) = runs[2 * number], runs[2 * number + 1]
+        g = position_gains(at, listener, light)
+        # the rooms' two sides: the source's whole level with the selection, the pan's without
+        sides = (1.0 * 1.0, 1.0 * 1.0) if light else (g[6], g[7])
+        if stop - start != POSITION_FRAMES or wet_stop - wet_start != POSITION_FRAMES:
+            problems.append(f"position {number} {at}: {stop - start} frames, then {wet_stop - wet_start}")
+            continue
+        if wet_start - start != ROOM_DELAY_FRAMES:
+            problems.append(f"position {number} {at}: the reflection {wet_start - start} frames after the sound")
+            continue
+        for k, x in enumerate(sound):
+            frame = tuple(samples[width * (start + k):width * (start + k) + width])
+            wet = tuple(samples[width * (wet_start + k):width * (wet_start + k) + width])
+            back = round(single((sides[0] * x + sides[1] * x) / 2))
+            if width == 6:
+                want = (round(g[6] * x), round(g[7] * x), 0, 0, round(g[8] * x), round(g[9] * x))
+                want_wet = (back, back, 0, 0, 0, 0)
+            else:
+                want = (round(g[6] * 1 * x + g[8] * FOLD_SURROUND * x), round(g[7] * 1 * x + g[9] * FOLD_SURROUND * x))
+                want_wet = (back, back)
+            if frame != want:
+                problems.append(f"position {number} {at}: frame {k} is {frame}, not {want}")
+                break
+            if wet != want_wet:
+                problems.append(f"position {number} {at}: the reflection's frame {k} is {wet}, not {want_wet}")
+                break
+    return problems
+
+
+def room_send_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed.
+    positions_checks, which runs first, built positions_test."""
+    out = OUT / "room-sends"
+    passed, failed = [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
+        whole = "the room returns each sound whole, the same at every position"
+        cases = (("six speakers, the listener facing +Z: " + whole, "6", "light", "ahead"),
+                 ("six speakers, the listener turned to face +X: " + whole, "6", "light", "turned"),
+                 ("the stereo pair: " + whole, "2", "light", "ahead"),
+                 ("six speakers without the game's selection: the rooms keep the mean of the pan's two sides", "6",
+                  "plain", "ahead"))
+        for number, (label, channels, light, listener) in enumerate(cases, 1):
+            wave = out / f"run{number}.wav"
+            result = capture("positions_test", ["positions", light, listener, "room"], out,
+                             dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=channels), log)
+            lines = result.stdout.splitlines()
+            problems = []
+            if (SPEAKERS_SURROUND if channels == "6" else SPEAKERS_STEREO) not in lines:
+                problems.append("the speaker answer differs")
+            if result.stderr:
+                problems.append("said " + result.stderr.strip())
+            data = wave.read_bytes() if wave.exists() else b""
+            header = 68 if channels == "6" else 44
+            problems += room_send_problems(data[header:], int(channels), listener, light == "light", lines)
+            wave.unlink(missing_ok=True)
+            (failed if problems else passed).append(
+                f"room sends: {label} ({len(POSITIONS)} positions, {POSITION_FRAMES} frames of the sound and of its "
+                f"reflection each, every channel)" + (": " + "; ".join(problems) if problems else ""))
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"room sends: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += ["FAIL room sends: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
+# A placed voice's gains glide (2026-12-18, round 267). The game moves a
+# source or turns the listener at its own calls, some blocks apart, so a
+# placed 3D voice's four gains used to change in one step at a block's
+# first frame. Now, once the game has selected the positional processing,
+# each positional gain goes from the gain the block before ended with to
+# the new one in a straight line through the block that follows the move,
+# so the level on a speaker has no jump. positions_test.c plays one voice
+# for 0.4 s: with "moving" it goes through the positions, a new one every
+# second work call; with "turning" it stays at (1, 0, 2) while the listener
+# turns to a new facing every fourth. Each work call renders 960 frames in
+# blocks of 256, 256, 256 and 192, and a move is made between two work
+# calls, so the block after it is the first 256 frames of the next. Every
+# sample of every channel is checked against this file's working of the
+# device's gains, the glide with the same operations in the same order;
+# where a gain did not move, the glide's formula gives the gain itself, as
+# the device's plain path does. Without the game's selection the gains
+# step as before. A sound that starts has no gain to glide from: with
+# "restarting" the voice is given its data again while it plays and played
+# from the first frame at a new position every fourth work call, with
+# "stopping" it is stopped, moved and played on from where it was, and in
+# both the new place's gains must be there from the first frame.
+MOVE_STEPS, MOVE_STEP_FRAMES, MOVE_BLOCK = 20, 960, 256
+MOVE_AFTER = 5      # the work calls after the last move ("restarting": the last start's sound plays on in them)
+MOVE_FACINGS = tuple(((single(x), single(y), single(z)), (0.0, 1.0, 0.0))
+                     for x, y, z in ((0, 0, 1), (1, 0, 0), (0, 0, -1), (-1, 0, 0), (0.6, 0, 0.8)))
+
+
+def moving_problems(data, width, listener, light, mode, glide, lines):
+    """MODE: positions_test's word. GLIDE: whether the gains are to glide
+    (with the selection, where the voice goes on playing)."""
+    samples = array.array("h", data[:len(data) - len(data) % (2 * width)])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    if f"MOVING {MOVE_STEPS} {MOVE_STEP_FRAMES}" not in lines:
+        return ["the voice was not played"]
+    runs = position_runs(samples, width)
+    steps = MOVE_STEPS + (MOVE_AFTER if mode == "restarting" else 0)
+    count = steps * MOVE_STEP_FRAMES
+    if len(runs) != 1 or runs[0][1] - runs[0][0] != count:
+        return [f"runs of sound {runs[:4]} where one of {count} frames was played"]
+    start = runs[0][0]
+    values = [3000 + ((i * 7919) & 0xffffffff) % 5000 for i in range(MOVE_STEPS * MOVE_STEP_FRAMES)]
+    sound = [-v if i % 2 else v for i, v in enumerate(values)]
+    fold = {6: 1, 7: 1, 8: FOLD_SURROUND, 9: FOLD_SURROUND}
+    before, moves = None, 0
+    for step in range(steps):
+        began = min(step // 4, MOVE_STEPS // 4 - 1)     # the start ("restarting", "stopping") the step belongs to
+        if mode == "turning":
+            g = position_gains((1, 0, 2), MOVE_FACINGS[step // 4], light)
+        else:
+            g = position_gains(POSITIONS[step // 2 if mode == "moving" else began], listener, light)
+        if width == 2:
+            g = {b: g[b] * fold[b] for b in g}
+        moves += before is not None and g != before
+        for j in range(MOVE_STEP_FRAMES):
+            k = step * MOVE_STEP_FRAMES + j
+            x = sound[(step - 4 * began) * MOVE_STEP_FRAMES + j if mode == "restarting" else k]
+            if glide and before is not None and j < MOVE_BLOCK:
+                back = (MOVE_BLOCK - 1 - j) / MOVE_BLOCK
+                now = {b: g[b] - (g[b] - before[b]) * back for b in g}
+            else:
+                now = g
+            if width == 6:
+                want = (round(now[6] * x), round(now[7] * x), 0, 0, round(now[8] * x), round(now[9] * x))
+            else:
+                want = (round(now[6] * x + now[8] * x), round(now[7] * x + now[9] * x))
+            frame = tuple(samples[width * (start + k):width * (start + k) + width])
+            if frame != want:
+                return [f"work call {step}, frame {j}: {frame}, not {want}"]
+        before = g
+    return [] if moves else ["no gain moved"]
+
+
+def moving_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed.
+    positions_checks, which runs first, built positions_test."""
+    out = OUT / "moving"
+    passed, failed = [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
+        glides = "every gain glides through the block after each move"
+        cases = (("six speakers, the source through the ten positions: " + glides, "6", "light", "ahead", "moving"),
+                 ("six speakers, the same with the listener facing +X: " + glides, "6", "light", "turned", "moving"),
+                 ("six speakers, the listener turning through five facings: " + glides, "6", "light", "ahead",
+                  "turning"),
+                 ("the stereo pair, the source through the ten positions: " + glides, "2", "light", "ahead",
+                  "moving"),
+                 ("the stereo pair, the listener turning: " + glides, "2", "light", "ahead", "turning"),
+                 ("six speakers without the game's selection: the gains step as before", "6", "plain", "ahead",
+                  "moving"),
+                 ("six speakers, the playing voice given its sound again at a new place: the new place's gains "
+                  "from the first frame", "6", "light", "ahead", "restarting"),
+                 ("six speakers, the voice stopped, moved and played on: the new place's gains from the first "
+                  "frame", "6", "light", "ahead", "stopping"))
+        for number, (label, channels, light, listener, mode) in enumerate(cases, 1):
+            wave = out / f"run{number}.wav"
+            result = capture("positions_test", ["positions", light, listener, mode], out,
+                             dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=channels), log)
+            lines = result.stdout.splitlines()
+            problems = []
+            if (SPEAKERS_SURROUND if channels == "6" else SPEAKERS_STEREO) not in lines:
+                problems.append("the speaker answer differs")
+            if result.stderr:
+                problems.append("said " + result.stderr.strip())
+            data = wave.read_bytes() if wave.exists() else b""
+            header = 68 if channels == "6" else 44
+            problems += moving_problems(data[header:], int(channels), listener, light == "light", mode,
+                                        light == "light" and mode in ("moving", "turning"), lines)
+            wave.unlink(missing_ok=True)
+            (failed if problems else passed).append(
+                f"gliding gains: {label} (every frame of the sound, every channel)" +
+                (": " + "; ".join(problems) if problems else ""))
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"gliding gains: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += ["FAIL gliding gains: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
+# The sound folder's two threads and a stack overflow (2026-12-18). The
+# mixer's clock thread and the host outputs' queue thread are the folder's
+# own (pthread_create), so each takes the runtime's alternate signal stack
+# first thing (port_host_fault_stack, port/runtime/host_faults.h): without
+# it a stack overflow there ends the run by the fault with nothing said,
+# since no handler can run on a stack that is used up. threads_test.c
+# stands on each thread (in front of the mixer's call to the speakers'
+# voice, which the rendering thread makes; as the queue's output) and
+# either notes the thread's alternate stack or uses the thread's stack up.
+THREAD_STACK_LEAST = 65536
+THREAD_OVERFLOW = re.compile(r"port runtime: stack overflow on thread \d+ \(not the main thread\): at 0x[0-9a-f]+, "
+                             r"address 0x[0-9a-f]+, stack pointer 0x[0-9a-f]+; the thread's stack 0x[0-9a-f]+ to "
+                             r"0x[0-9a-f]+ \((\d+) KB\), the address \d+ bytes (?:below|above) its bottom")
+SIGSEGV_STATUS = -11
+
+
+def threads_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "threads"
+    passed, failed = [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "threads_test.c", "threads_", log)
+        renamed = link_objects([test], nm, log)
+        binary = OUT / "threads_test"
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-Wl,--wrap=sound_voice_mix",
+                    "-o", binary, renamed[test]] +
+            [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
+        library = out / "stand_in_alsa.so"
+        run(STAND_IN_CC + ["-DSTAND_IN_ALSA", "-o", library, SOUND / "outputs_test_library.c", "-lpthread"], log)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
+        base.pop("HALO2_PORT_FAULT_STACK", None)
+        record = out / "record.pcm"
+        base.update(HALO2_PORT_SOUND_ALSA_LIBRARY=str(library), HALO2_PORT_SOUND_OUTPUT="alsa",
+                    SOUND_STAND_IN_RECORD=str(record))
+        names = {"clock": ("the mixer's clock thread", "CLOCK_THREAD"),
+                 "feed": ("the host outputs' queue thread", "FEED_THREAD")}
+
+        def once(thread, mode, extra):
+            p = subprocess.run([binary, thread, mode], cwd=out, env=dict(base, **extra), capture_output=True,
+                               text=True, errors="replace", timeout=60)
+            log.write(p.stdout + p.stderr)
+            for leftover in (record, Path(str(record) + ".calls")):
+                leftover.unlink(missing_ok=True)
+            return p
+
+        for thread, (label, mark) in names.items():
+            # its alternate stack, and none with the runtime's switch (so the check can tell)
+            for extra, least, most, what in (({}, THREAD_STACK_LEAST, None, "has an alternate signal stack"),
+                                             ({"HALO2_PORT_FAULT_STACK": "0"}, 0, 0,
+                                              "has none with HALO2_PORT_FAULT_STACK=0")):
+                p = once(thread, "stack", extra)
+                found = re.search(rf"^{mark} stack (\d+)$", p.stdout, re.M)
+                size = int(found[1]) if found else -1
+                problems = []
+                if p.returncode or "DONE" not in p.stdout.splitlines() or not found:
+                    problems.append(f"status {p.returncode}: {(p.stdout + p.stderr)[-300:]}")
+                elif size < least or (most is not None and size > most):
+                    problems.append(f"{size} bytes")
+                if thread == "clock" and "LIVE 1" not in p.stdout.splitlines():
+                    problems.append("no host output was open")
+                (failed if problems else passed).append(
+                    f"threads: {label} {what} ({size} bytes)" + (": " + "; ".join(problems) if problems else ""))
+            # a stack overflow on it: the runtime's line, then the end by the fault; with the switch, no line
+            for extra, said, what in (({}, True, "a stack overflow on it is reported, then the run ends by the fault"),
+                                      ({"HALO2_PORT_FAULT_STACK": "0"}, False,
+                                       "with HALO2_PORT_FAULT_STACK=0 the same overflow ends the run with no line")):
+                p = once(thread, "overflow", extra)
+                lines = [line for line in p.stderr.splitlines() if "stack overflow" in line]
+                problems = []
+                if p.returncode != SIGSEGV_STATUS:
+                    problems.append(f"status {p.returncode}: {(p.stdout + p.stderr)[-300:]}")
+                if said and (len(lines) != 1 or not THREAD_OVERFLOW.match(lines[0])):
+                    problems.append(f"said {lines[:2]}")
+                if not said and lines:
+                    problems.append(f"said {lines[:2]}")
+                kept = THREAD_OVERFLOW.match(lines[0])[1] + " KB of stack kept" if said and not problems else "no line"
+                (failed if problems else passed).append(
+                    f"threads: {label}: {what} ({kept})" + (": " + "; ".join(problems) if problems else ""))
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"sound threads: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += ["FAIL sound threads: " + f for f in failed]
     return lines, len(passed), not failed
 
 
@@ -3111,6 +3428,18 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and positions_ok
+        lines, count, room_sends_ok = room_send_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and room_sends_ok
+        lines, count, moving_ok = moving_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and moving_ok
+        lines, count, threads_ok = threads_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and threads_ok
         if "processing" in tests:
             count, frames = processing_checks(env, log)
             report.append(f"processing: {count} of {count} stereo spans match ({frames} frames)")

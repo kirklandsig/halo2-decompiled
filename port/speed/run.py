@@ -646,6 +646,47 @@ def pipe_counts(run_dir):
     return got
 
 
+AHEAD_LINE = re.compile(r"raster pipe ahead: (\d+) of (\d+) draws set up by another thread than the queue's")
+CALLS_LINE = re.compile(r"raster queue calls: (\d+) clears queued, (\d+) copies; (\d+) waits for some memory alone, "
+                        r"(\d+) of them for queued draws on it, (\d+) queued draws left undrawn by them")
+STACKS_LINE = re.compile(r"raster threads: (\d+) started, (\d+) of them with a fault stack of the runtime's")
+AHEAD_KEYS = ("draws set up by another thread", "draws handed over")
+CALLS_KEYS = ("clears queued", "copies queued", "waits for some memory alone", "of them for queued draws on it",
+              "queued draws left undrawn by them")
+STACKS_KEYS = ("threads started", "threads with a fault stack")
+
+
+def ahead_counts(run_dir):
+    """Round 250: the set-up ahead (graphics_raster.c, HALO2_PORT_RASTER_AHEAD:
+    a queued draw's plan, machine code, triangle list and bands made by
+    whichever of the pipeline's threads has no band to draw, the queue's
+    thread only handing the draws over in order), the calls taken in the
+    queue's order (clears, copies of a target, waits for some memory
+    alone) and the stage's threads with the runtime's fault stack; three
+    lines printed with the queue's notes. The last counts the run printed
+    of each line that was there, or None when it printed none of them."""
+    last = {}
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                for start, pattern, keys in (("raster pipe ahead: ", AHEAD_LINE, AHEAD_KEYS),
+                                             ("raster queue calls: ", CALLS_LINE, CALLS_KEYS),
+                                             ("raster threads: ", STACKS_LINE, STACKS_KEYS)):
+                    if line.startswith(start):
+                        m = pattern.search(line)
+                        if m:
+                            last[keys] = m
+    if not last:
+        return None
+    got = {}
+    for keys, m in last.items():
+        got.update(zip(keys, (int(v) for v in m.groups())))
+    return got
+
+
 def threads_busy(threads, a, b, hz=100):
     """Round 249: each thread's processor time from A to B seconds over the
     seconds it covers (the sampler's thread rows, every two seconds: from
@@ -1261,6 +1302,26 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             lines.append("| " + " | ".join("---" for _ in PIPE_CHECK_KEYS) + " |")
             lines.append("| %s |" % " | ".join(str(pipe[k]) for k in PIPE_CHECK_KEYS))
             lines.append("")
+    ahead = ahead_counts(run_dir)
+    if ahead:
+        lines.append("## The set-up ahead and the calls in the queue's order (round 250)")
+        lines.append("")
+        lines.append("A queued draw's set-up made by a thread with no band to draw (HALO2_PORT_RASTER_AHEAD), the "
+                     "clears, target copies and waits for some memory alone taken in the queue's order, and the "
+                     "stage's threads with the runtime's fault stack (the last counts the run printed with the "
+                     "queue's notes):")
+        lines.append("")
+        lines.append("| Count | Value |")
+        lines.append("| --- | --- |")
+        for keys in (AHEAD_KEYS, CALLS_KEYS, STACKS_KEYS):
+            for k in keys:
+                if k in ahead:
+                    lines.append("| %s | %d |" % (k[0].upper() + k[1:], ahead[k]))
+        if ahead.get("draws handed over"):
+            lines.append("")
+            lines.append("%.1f%% of the draws handed over were set up by another thread than the queue's." % (
+                100.0 * ahead["draws set up by another thread"] / ahead["draws handed over"]))
+        lines.append("")
     census = read_census(run_dir)
     if census:
         lines += census_lines(census)
