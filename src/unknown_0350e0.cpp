@@ -5313,6 +5313,13 @@ bool function_1321f0(long index, s_1321f0 const *data);
 // two stores to the counter's and the definitions' homes change places, the two swapped homes stay); both assigned in
 // the loop's first clause, counter first, 5 (the same code); the inner counter declared at the function's top 4 (same
 // code); the handle's whole-value member typed `void *` and passed with no cast 4 (same code). Body unchanged.
+// M3 lane 5 r342 (fast screen with 0x2bcd0, MATCH each run; control 4 at +0x6b): the sixth draw routine defined beside
+// its twin 0x4efa0 in that routine's file (only declared here) 4, with all seven callbacks in the image; the same
+// routine defined after this function 4; the table pointer declared between the two callback arrays 13 (first +0x21);
+// an empty `do {} while (false);` (what a compiled-out check leaves) after the table read, after the early return,
+// after the definitions read, at the top of either loop, after the definition index, after the handle's view store
+// or ahead of the arrays 4 each (the same code); the node as a running pointer declared ahead of the view loop and
+// stepped at the end of its body 170; the range address written as a subscript 4 (the same code). Body unchanged.
 // @retail 0x41640
 void function_41640(void)
 {
