@@ -1586,6 +1586,11 @@ extern "C" void _ReadWriteBarrier(void);
 // view's flags member typed `char` 6; the three arms' 0x41c/0x420 pair through one file-local inline setter 6 (the 6s
 // the same code, so the flags arm's store order does not follow the source). The slot still loads after the busy
 // branch in every form. Body unchanged.
+// M3 lane 15 r245 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6): the point flag
+// test held in a named bool inside the NONE block 6; the busy test held in a `bool const` after the barrier 6 (both the
+// same code); the barrier moved from after the lookup to the NONE block's head 43 (208 B, first +0xd); the point copied
+// through a by-value `point3f` local in the flags arm 41 (209 B); the named bool with the barrier at the NONE block's
+// head 43 (208 B). The slot still loads after the busy branch in every form. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3426,6 +3431,14 @@ void function_1f86a0(long actor_index);
 // first +0x51: it is loaded ahead of the test and the loop's registers change); named in the default arm with a NONE
 // test of it going to the failed path 130 (870 B, +0x51); the slot's timer cleared between the read and the copy 142
 // (865 B, +0x51). A forced-ranking search over 24 alias, last-use and cut decisions on the lead found none below 2.
+// Body unchanged.
+// M3 lane 1 r263 (fast screen; control 3). Allocation reading: the default arm's object-index load is scratch
+// temporary 20 of 34; the picks after it (the radii, the far radius, the post-arm shift) are preferred or find EAX
+// busy, so retail differs from this build only at that one pick: it needs the cursor one step on, EDX busy over the
+// load, or the load bound to EAX. Forms: the element's object index bound to a `long const &` and copied 3 (same
+// code); the selection's object field through a `long &` 3 (same code); the default arm's flags update through a
+// `byte &` 122 (first +0x51: the loop's flag tests change); the waiting arm's seat read through a const reference to
+// the rider object in its own braces 3 (same code); the slot byte tested as the state's byte member 3 (same code).
 // Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)

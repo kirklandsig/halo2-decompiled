@@ -2233,6 +2233,13 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // scores in the same pairing, so the inliner's copies are not what keeps the bitmap in ESI and the result in memory.
 // Re-measured on today's base: the byte wait clear 190, with the switch 191, with the loop passing priority 2 and
 // `waited` initialised 191, with the getter order 220, the switch alone 169. Body unchanged at 153.
+// M3 lane 1 r263 (fast screens with 0x12c960 and 0x12c990 MATCH; control 153 at 661/658 B, +0x16). Allocator reading:
+// the result's first piece is coloured in the first pass (8) and takes EBP; the bitmap is a candidate only in the
+// fifth pass (6: 62 subtracted over 33 live blocks), when only ESI is left. Retail's EBP bitmap and ESI result fit the
+// bitmap coloured ahead of that first result piece. Forms: the switch reading the bitmap through the parameter's
+// address 153 and the fallback loop doing so 153 (both fold to the same code); restricted and failed in one
+// declaration 153; the not-cached early return through the result 153; the failure flag or-ed into its global 154.
+// Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
