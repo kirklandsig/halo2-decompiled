@@ -714,6 +714,28 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // vertex's address formed at each use (no vertex local) 437 (1760 B); the plane declared first, the size test as `> 2`,
 // the radius product radius-first in the adjacent helper, the angle or the previous point renamed, the helper's mode as
 // `long` 296 each (same code); the secondary count written back first 301. Body unchanged at 296.
+// M3 lane 16 r287 (fast screens with the file's matched functions, 0x22bbca, 0x120790, 0x14a300, 0x11cf50, 0x11e5e0 and
+// 0x23a6f0, all MATCH each run; control 296 at 1783/1799 B). The latch's four statements in seven other orders: 296 for
+// six of them (edge, counter, copy; edge, copy, counter; copy, counter, edge; copy, edge, counter; counter, edge, copy;
+// the buffer ahead of the edge) and 297 with the buffer first: only the copy's registers move, and the counter's step
+// is emitted last in the block whatever the order, so its value is still in EDX at the loop head. `iteration += 1` 296,
+// the step through a file-local forceinline helper taking the counter by reference 296 (same code), the step in the
+// loop test's comma 297. The step written at the end of each arm 332 at 1799 B: the loop head is then retail's (edge
+// table in EDX, the orientation flag in DL, the counter read from its slot twice), but the point count leaves the dead
+// parameter home and the frame cells move; with the edge first after it 332, the step and the copy in each arm 332,
+// the step first in the zero arm 332, the copy alone in each arm 352 (1815 B), the edge alone in each arm 354 (1815 B).
+// Diagnostic: the counter in a one-member record local 284 at 1799 B with retail's frame cells and loop-head order in
+// every latch order (it steps as a 16-bit memory increment where retail loads, steps and stores 32 bits, so it is not
+// retail's form). Reading: retail keeps the orientation flag in DL from its compare into the first-pass block, which
+// leaves no register for the counter across the latch; here the counter takes EDX and the flag is reloaded from its
+// home. Lead (a one-use pointer, so kept only with a match): the first-pass vertex through a pointer local declared
+// in that block 389 at 1799 B with the chained head, in any latch order, and 263 at 1799 B with the plane lookup as its
+// own statement and `&plane.n` passed to 0x11cf50 (retail's head): the loop head, the first-pass block and the frame
+// cells are then retail's and the counter steps early in the latch through EDX; left there are the clip normal's row
+// order, the latch's copy registers and the output loop's constants held across 0x120790. With `inline` on 0x120790's
+// definition as well (the held lead above) 172 at 1783 B in three latch orders, 0x1689b0 still MATCH and 0x16a8e0
+// unchanged at 343. The first vertex's index in a long local 296 (same code); the first pass tested ahead of the
+// buffer selection 430. Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

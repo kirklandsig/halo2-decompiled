@@ -1692,6 +1692,16 @@ static inline bool results_machine_is_connected(byte const *address)
 // (height 9 with one successor against height 8 with two) and the earlier-generated one goes first; the +8 store ranks one
 // above the +4 store, which waits for it. Every form here is a one-use local, a second local for one value or a pointer
 // local to a field, so none is kept without a match. Body unchanged.
+// M3 lane 16 r287 (the same fast screen plus 0x193470, 0x1934b0 and 0x192e60, all MATCH each run; control 265, 1100 B).
+// The order of the two team locals decides the 4: the char declared first and the long taken from it, or both read from
+// the field with the char first, 4; the long first and the char cast from it, at the top or inside the block, 173
+// (1105 B, a second movsx); the long first and the char read from the field, at the top or inside the block, 199 (1116 B).
+// With the names pointer the char-first form is the 2 above. On that 2: unknown04 cleared first 3 (the lea pair then in
+// retail's order but the two clears swapped: the clears keep their source order, so retail's source clears +8 first); the
+// entry by the char index and unknown04 by the long 161 (1084 B, one team * 3 for all); the test alone by the char index
+// 161; a short beside the long in place of the char 196 (1114 B); the +8 clear as a 4-byte memset of 0xff 2 (the same
+// code) and with unknown04 cleared first 3; the two clears in one comma statement 2. The two flags without locals:
+// `? 1 : 0` to a byte destination 286 (1116 B), `(byte)(long)` of the call 265. Body unchanged.
 // @retail 0x195a40
 void function_195a40(void)
 {
