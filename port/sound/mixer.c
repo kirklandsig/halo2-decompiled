@@ -4,6 +4,7 @@
 #define _GNU_SOURCE
 #include "state.h"
 #include "voice_source.h"
+#include "../runtime/host_faults.h" /* port_host_fault_stack */
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -38,6 +39,9 @@ static int tick_started;
 static void *tick_thread(void *unused)
 {
     (void)unused;
+    /* The runtime's alternate signal stack for this thread (Linux), so a
+       stack overflow on it is reported and not only ends the run. */
+    port_host_fault_stack();
     pthread_mutex_lock(&tick_lock);
     for (;;) {
         while (!tick_ms)

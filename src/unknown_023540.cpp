@@ -540,6 +540,21 @@ typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 :
 // three uses with sinf/cosf and the result first 187; the shared rotation's six off-diagonal terms each written out
 // as `(1.0f - cosine) * axis->j * axis->i`, the spelling of the matched 0x17fd20's builder, 114 (988 B; 0x171d90
 // 199 -> 356, header restored). Body unchanged.
+// M3 lane 16 r286 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00 and 0x23690, all MATCH each run; control 86 at
+// 987 B, aligned rows 67). Retail's 0x45dbd8 sits among the pooled float constants (between 3.0 and 0.0001, 870 code
+// references), so the loop's test is against the literal zero; the base for these forms is the angle field read at
+// all three uses with the literal zero and sinf/cosf, re-measured 188 (987 B, aligned 58). On it: a file-scope
+// `static real const` zero in the test 188 (the same code: it folds to the literal); that constant passed with the
+// angle to a file-local inline comparison helper 188 (the same code); the per-sample test, rotation and three
+// coefficient calls in a file-local `__forceinline` helper taking the sample 188 (the same code); a file-local copy of
+// the rotation builder with the k sine product ahead of the squares and j, i after them 190 (990 B: the x87 product
+// is then k's, the first product statement); the copy ordered i sine, k sine, squares, j sine 197 (989 B). A
+// forced-ranking search on the 188 base (40 single decisions): the search's best is 89, one forced decision that
+// starts the zero's register piece after the loop (the loop's compare then reads the pooled constant and the tail
+// makes its own zero, both as retail); left on it are the sine products' registers (retail k in XMM0, the squares in
+// XMM1-3, j in XMM4; ours j XMM3, k XMM4, the squares XMM0-2: the allocator colours the three squares ahead of the
+// two sine products on equal priority), the count and source homes swapped, the tail's index product and the first
+// and third 0x22750 setups, so three or more forced decisions are still needed. Body unchanged.
 // @retail 0x22850
 void function_22850(void)
 {

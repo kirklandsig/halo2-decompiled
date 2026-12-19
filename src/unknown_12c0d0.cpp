@@ -2221,6 +2221,18 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // conversions 153; the default-texture switch with its default first 153; the pending count read once into a named
 // local for both tests 153; the fallback candidate declared ahead of the loop 153; the restriction mode read once into
 // a named local 154. Body unchanged at 153.
+// M3 lane 1 r262 (reduced-image screens with the 28 other functions of this file, MATCH each run; control 153 at
+// 661/658 B, +0x16). Macro forms, which leave out the inliner's argument and result copies: the cache entry accessor
+// as an expression macro 153 (same code); the shared-texture getter's body as one statement macro expanded by both
+// 0x12c960 and this function (0x12c960 MATCH each time): into a `shared` local copied to `result` 153 (same code),
+// straight into `result` 157 (first difference +0xe); with the result set ahead of the build call, into the local 177
+// and straight into `result` 173; that order with the local and the wait cleared by `else if (shared &&
+// !(bitmap->flags & 0x80)) wait = false;` 209 (651 B), and with the default-texture switch also ending in `failed =
+// true;` 220 (669 B); straight into `result` with that order, the byte wait clear and the switch 186 (656 B); the
+// first macro form with the byte wait clear reading `shared` 190 (646 B). Each macro form scores what the inline call
+// scores in the same pairing, so the inliner's copies are not what keeps the bitmap in ESI and the result in memory.
+// Re-measured on today's base: the byte wait clear 190, with the switch 191, with the loop passing priority 2 and
+// `waited` initialised 191, with the getter order 220, the switch alone 169. Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
