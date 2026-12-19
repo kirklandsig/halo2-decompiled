@@ -19,19 +19,19 @@ source.
 | `online_host.c` | The host side: the same calls carried out on the host's sockets, the port's network settings (see below), the host's random source, the worse link a test can ask for, the online service trace (round 245), the accounts setting and the datagram trace (round 247), the error line for a port it cannot bind (round 249), the headset the voice engine talks and listens through (the scripted one, or the sound one below), and the speakers (round 250: each talker's frames of speech decoded and fed to the sound device's voice source, `port/sound/voice_source.h`, with the game's playback priority and mix bins for port 4 passed on; round 251: whether the game has a talker on there, and what the voice source still holds of it, for the tests). It has two parts: the shared part, the same on every host, and the host's part for a POSIX host. Built as host code (`RUNTIME_CC` in `build_test.py`). It is empty without `PORT_ONLINE_NATIVE`. |
 | `online_host_system.h` | What the shared part of `online_host.c` asks of each host's part: the socket calls themselves, each thread's last failure, the interfaces, the process's number and a pause. |
 | `online_host_windows.c` | The host's part for a Windows host (round 243), on the system's socket library, which it loads at run time and calls through pointers (see "On Windows" below). Empty on any other host and without `PORT_ONLINE_NATIVE`. |
-| `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's own sound or a sound file, for `online_host.c`'s headset calls. The host's sound is four calls (`port_voice_device_open`, `_read`, `_write`, `_close`); this file has them for a POSIX host, on the sound server's client library. Host code, and empty without `PORT_ONLINE_NATIVE`. |
+| `voice_sound.h`, `voice_sound.c` | The sound headset: a microphone and an earpiece, each the host's own sound or a sound file, for `online_host.c`'s headset calls. The host's sound is four calls (`port_voice_device_open`, `_read`, `_write`, `_close`); this file has them for a POSIX host, on the sound server's client library. The two threads it starts for the host's sound ask the runtime for their stack for a fault's report first of all (`port_host_fault_stack`, round 263), so a program that links this file links the runtime's file with that call too. Host code, and empty without `PORT_ONLINE_NATIVE`. |
 | `voice_sound_windows.c` | The same four calls for a Windows host (round 243): the system's wave devices, found at run time through the runtime's host layer (`port/runtime/host_wave.h`, round 253). Empty on any other host and without `PORT_ONLINE_NATIVE`. |
 | `voice_codec.h`, `voice_codec.c` | The port's own speech codec for it: 20 ms of speech in the nine bytes a headset's frame holds. Host code, and empty without `PORT_ONLINE_NATIVE`. |
 | `voice_speakers_test_stand_in.c` | The tests' stand-in for the sound device's voice source (round 250), for `build_test.py`'s two programs, which link the host side without the sound device: it records what the host side asks of the speakers, and has no mixer, so a talker holds what it was fed (round 251). Its name keeps it out of `port/link.py`'s image, which links the sound device itself. |
 | `online_offline_test.cpp` | The offline test: calls every stand-in and checks the answers the game depends on, and the record of online service calls (below). It runs 158 checks with the console's socket set and 157 with the host's. With `PORT_ONLINE_NATIVE` it runs 103, checking that every family not yet native still answers offline. |
 | `online_service_calls.h` | The online service stand-ins that record their calls, by address and name, for the tests that read the record. |
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
-| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 286 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 2, round 249), the speakers (13, rounds 250 and 251), the system link broadcasts, and the voice engine driven as the game's voice code drives it (90 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. Since round 255 it also takes the sound device's output (any rate, one or two channels, and on Windows the output's pause and restart), so one copy of it can serve a whole game's sound output and headset at once (`system_link_game_test.py --host-sound`), and it numbers every stream it opens in one count for the process. |
+| `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 287 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 2, round 249), the speakers (13, rounds 250 and 251), the system link broadcasts, and the voice engine driven as the game's voice code drives it (91 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server, whose two threads must have the runtime's stack for a fault's report: round 263) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. Since round 255 it also takes the sound device's output (any rate, one or two channels, and on Windows the output's pause and restart), so one copy of it can serve a whole game's sound output and headset at once (`system_link_game_test.py --host-sound`), and it numbers every stream it opens in one count for the process. On a POSIX host its stream calls run on the headset's own threads, so it can write what alternate signal stack such a thread has, and run one's stack out when a run asks for that (round 263). |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with a stand-in for the one piece the port build lacks (the network's memory stage, named in the test and below), and checks that each stream names the message types by the object's address (round 250). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `PORT_ONLINE_TEST_JOIN_FRAME_MS` the join runs at a slower frame (round 247, "Why a join fails" below). With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
 | `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). With `--host-sound` every copy's sound output and headset play through the host's own sound calls, one library serving both (round 255). With `--voice` every copy's walk keeps off drops, and the host's places for the voice turns keep 2 from the other players and out of the map's kill volumes (round 256). With `--actions 3` and `--actions 4` the host's places beside a vehicle and in front of one keep the same two rules, and a seat try gives each vehicle to one player for the whole try (round 257). The host also reports where the map's kill volumes stand against the vehicles; with `--kill-edge` it moves the fire's first vehicle to a kill volume's edge, so that the place rules must refuse places in the volume; a vehicle on its side or back is not used for the seat tries; and a copy's seat tries at a vehicle that no player got into in that seat window are set apart (rounds 258 and 260). The host puts a player for a seat try only at a place where the game's own seat-entry test would offer it a seat of that vehicle, and each copy prints what the game's own calls said of each try that got no seat (round 261). With the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). The game source now answers stop 5 itself, so the script asks `port/link.py` for no stand-in (round 262). |
-| `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). |
-| `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms); a tap of up to four buttons in turn, each going down at the read the one before is let go (round 248: a move and a choice together). Host code; without the variable it does nothing. |
-| `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC` (with SSE2 floating point since round 256, as the port's link builds them). It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. |
+| `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). With `--windows` the copies are Windows programs under Wine, and with `--windows-copy NAME` only the named ones: their names come from the image's map file, and each ends itself, since the runner signals no Windows copy (round 263). |
+| `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms); a tap of up to four buttons in turn, each going down at the read the one before is let go (round 248: a move and a choice together). The line `end` makes the program end itself the way the host's Ctrl+C ends it, for a copy the runner must not signal (round 263). The thread asks the runtime for its stack for a fault's report first of all (round 263). Host code; without the variable it does nothing. |
+| `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC` (with SSE2 floating point since round 256, as the port's link builds them). It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. With `--native` the programs link the runtime's file with the fault calls too, and the native test is run twice more, each time with one of the headset's threads made to run its stack out: the run must write the runtime's line for it and then end by the fault (round 263). |
 
 The declarations are in `port/platform/xtl_net.h`, `xonline.h` and `xhv.h`.
 Beside each family of calls, those headers record what a stand-in must
@@ -2014,6 +2014,158 @@ copy outputs were overwritten before they were kept, so only its checks
 are known; XE2 is the same run again. On maps J, N, P, R and S the host
 makes two fewer checks, because they are about vehicles.
 
+## The host threads' stacks, and the menu runs as Windows programs (round 263)
+
+Round 263 did the two things round 262 left: the threads this folder
+starts itself now ask the runtime for their stack for a fault's report,
+and `menu_run.py` runs its copies as Windows programs under Wine, from
+the title to a sign-in, to a lobby and a join, and into a system link
+game.
+
+### The threads this folder starts
+
+On Linux a fault on a thread whose stack is used up runs no handler,
+unless the thread has an alternate signal stack: the process ends with
+status 139 and nothing written. The runtime gives one to the main thread
+and to every thread it starts itself, and its `port_host_fault_stack`
+(`port/runtime/host_faults.h`) gives one to a host thread that calls it.
+This folder starts three threads of its own, and each now makes that call
+first of all:
+
+| Thread | File | Before | Now |
+| --- | --- | --- | --- |
+| the microphone's (the host's sound recorded) | `voice_sound.c` | no alternate stack; a stack overflow ends the run with status 139 and no line | 64 KB; the runtime's line, then the fault's own end |
+| the earpiece's (the host's sound played) | `voice_sound.c` | the same | the same |
+| the menu pad's | `menu_pad.c` | the same | the same |
+
+On Windows the call does nothing: the host layer's thread start keeps
+room on each thread's own stack for the start-up's crash report, and the
+call says whether the program has that start-up.
+
+`voice_sound.c` now refers to a name of the runtime's, so a program that
+links it links the runtime's file with that call: the whole game always
+did, and `build_test.py --native` now links the runtime's fix-up file
+into its two programs on a POSIX host (on Windows they had the host
+layer already).
+
+How it is tested:
+
+- **The native test** (one more check, 287): on a POSIX host the test's
+  stand-in for the sound library is called on the headset's own threads,
+  so at each stream's first block it writes the alternate signal stack
+  its calling thread has. The test reads both lines: 65,536 bytes each.
+  With the file as it was before this round the check fails (0 bytes
+  each). On Windows the check is the runtime call's own answer.
+- **A real stack overflow** (`build_test.py --native`, two more runs): the
+  stand-in runs the recording stream's thread's stack out, then the
+  playing stream's. Each run must write the runtime's line once ("port
+  runtime: stack overflow on thread N (not the main thread) ...", the
+  thread's 8,192 KB stack, the address 596 bytes below it) and then end
+  by the fault. With the file as it was, and with
+  `HALO2_PORT_FAULT_STACK=0`, the same runs end with status 139 and no
+  line.
+- **The menu pad's thread**, in a scratch program (the pad's file, the
+  runtime's fix-up file and a stand-in for the gamepad slots): 65,536
+  bytes, and a stack overflow there gets the runtime's line; with the
+  file as it was, 0 bytes and no line.
+- **In the whole game** (`system_link_game_test.py --host-sound` on a
+  POSIX host): each copy's headset threads' lines are read too, and a
+  headset thread without the stack fails the run.
+
+The test's own stand-in library keeps one thread without the call: on
+Windows its wave devices have a thread each, in a library of its own
+that links no start-up. It is a test's thread, and it only marks blocks
+as done.
+
+### The menu runs as Windows programs
+
+`menu_run.py --windows` runs every copy as the tag's Windows image under
+Wine (`port/link.py --windows` builds it beside the run image), and
+`--windows-copy NAME` only the named copies, the rest as POSIX programs.
+What the runner does differently for a Windows copy:
+
+- **Names.** A Windows image has no symbols of its own; the linker's map
+  file beside it has them. The runner reads the publics and the static
+  symbols from it (the window manager, the screens' tables of virtual
+  functions, the pad's count of reads, every function for the calls'
+  names), with a C name's leading underscore taken off. The two images
+  give the same picture: 85 screen tables, a window manager of 0x1268
+  bytes, 21,612 code symbols.
+- **One code for several functions.** The Windows linker folds functions
+  with the same code into one: 305 addresses have more than one name (up
+  to 69). A place there is named by the first of its names in the
+  alphabet, and says how many it has ("one code for 3 functions").
+- **Memory.** Wine runs the program in the process the runner started,
+  with the image mapped where the map file says (0x400000 here). The
+  runner finds the image's mapping in that process and reads the copy's
+  memory there, as it reads a POSIX copy's.
+- **Files.** Every setting that names a file or folder (the drives, the
+  frame file, the pad or script file) is given as a path on Wine's drive
+  Z:. The standard error goes to a file, which the runner follows.
+- **The end.** No Windows copy is signalled or stopped. At the time limit
+  the port's Windows start-up ends the copy (its own time limit, set to
+  the run's), and says where the main thread was. When a run ends before
+  that (every plan done, `--end-after-join`, `--until-cached`, a signal
+  to the runner), the runner adds the line `end` to the copy's pad file,
+  and `menu_pad.c` ends the program through the runtime's own interrupt,
+  as Ctrl+C would. A copy with a gamepad script of fixed times has no pad
+  file and runs to its limit. A copy still running 60 s past its limit
+  is left alone, with its drives kept.
+
+### The runs (round 263)
+
+One link for both kinds (`port/link.py --compiler clang --online-native
+--windows`, 81 s), software graphics, the loopback network, one run at a
+time. Times are seconds from the run's start.
+
+| Run | Copies | Plan | What it showed | How the copies ended |
+| --- | --- | --- | --- | --- |
+| P1 | one, POSIX | sign in with a port account | 8 of 8 steps; the sign-in task at 88.6, the network problems dialog at 89.6; 0.22 s a frame | the time limit's signal (status 5) |
+| W1 | one, Windows | the same | 8 of 8 steps; 88.5 and 89.5; the same 12 screen changes and the same 17 online service calls from the same game functions; 0.27 s a frame | the pad's `end` line when the plan was done: status 58, the low byte of the interrupt's status |
+| W1b | one, Windows | the same, run again with the runner as it is at the round's end | 8 of 8 steps; the sign-in task at 87.5, the dialog at 88.5 (a second sooner; 11 screen changes seen, since two fell within one look); the same 17 online service calls; a folded function's place says "one code for 3 functions"; 0.27 s a frame | the pad's `end` line, status 58 |
+| W2 | one, Windows | the same, with a 50 s limit | 3 of 8 steps (the main menu at 46.2) | the start-up's own time limit at 50 s: status 5, the main thread's place named from the map |
+| W5 | one, Windows | a gamepad script of fixed times (two taps) | both taps made (12.0 and 22.0), the screens followed | no pad file, so it ran to its limit: the start-up's time limit at 40 s, status 5 |
+| W3 | two, Windows | a system link host and a join | the host's lobby at 107.2; the client joined at its first press, at 137.5; 0.14 and 0.13 s a frame (0.09 over the join) | the pad's `end` line 20 s after the join, both |
+| P3 | two, POSIX | the same | the lobby at 105.2; joined at 136.5; 0.11 and 0.10 s a frame (0.07 and 0.08 over the join) | the time limit's signal |
+| W4 | one, Windows, the other C library | sign in, then the dialog's Cancel | 9 of 9 steps; the dialog at 89.5, the title screen again at 100.6; 0.24 s a frame | the pad's `end` line |
+| X1 | a Windows host, a POSIX client | a system link host and a join | the lobby at 106.2; the POSIX client joined the Windows host at 137.5 | the host by the `end` line, the client by the signal |
+| X2 | a POSIX host, a Windows client | the same | the lobby at 106.3; the Windows client joined the POSIX host at 137.6 | the host by the signal, the client by the `end` line |
+| X3 | one Windows, one POSIX | the online menu, with a 45 s limit | 3 of 7 steps each when the limit came; 0.29 and 0.24 s a frame | both at the time limit, status 5: the Windows copy by the start-up's own limit, the POSIX copy by the signal |
+| WC | one, Windows, a new drive | a system link lobby, until the cache holds slots 0 to 3 (the drives kept) | the main menu's map at 3.0, map G at 89.6, map H at 156.8, the lobby's map J at 165.9; the lobby at 104.6; 0.13 s a frame | the pad's `end` line when the fourth slot was held, at 166 s |
+| WG | two, Windows, each with the whole of WC's drives | the host starts the game after the join | 2 of 11 and 2 of 10 steps: the drives brought WC's profile, so the title showed the list of profiles, which the plans (written for a new drive) do not take; nothing of the Windows kind | both at the start-up's time limit at 600 s, status 5 |
+| WG2 | two, Windows, each with WC's four slots and its preferences file | the same | 11 of 11 and 10 of 10 steps; the lobby at 103.2; the client joined at its first press, at 134.5; the host's start at 165.7; **both copies in map J from 176.8 to the end at 262** (the scenario's type 1), the game time at 1128 ticks on the host and 1753 on the client by then; no fault line; 0.12 and 0.10 s a frame | the pad's `end` line, both |
+| XG | a Windows host, a POSIX client, the same files | the same | the lobby at 104.3; joined at 135.5; both in map J from 177.9 to the end at 263; 1554 and 1356 ticks; no fault line | the host by the `end` line, the client by the signal |
+| PG | two, POSIX, the same files | the same | the lobby at 102.3; joined at 133.6; in map J from 175.9 and 176.9 to the end at 260; 1104 and 1092 ticks; no fault line | the time limit's signal |
+
+In the four join runs each copy made the same six online service calls
+from the same game functions, whichever kind it was. A Windows copy's
+frames took about a fifth longer than a POSIX copy's on the same
+machine. No Wine process was signalled or stopped in any run: every
+Windows copy ended itself, within a second of the `end` line or at its
+own time limit.
+
+**A game from the menus** (runs WC to PG; the forms are round 246's, and
+the three game runs name the player's executable, read in place, for the
+physics start-up values as the game test does). A Windows copy fills its
+map cache through the host layer's files as a POSIX copy does: the four
+slots a system link game needs were held 166 s from a new drive, on a
+machine with little load (round 246's run took 1944 s at a load of 70 to
+100). The slots are plain files, the same for both kinds: run PG's POSIX
+copies and run XG's POSIX client started from the slots the Windows copy
+wrote. From them, two Windows copies went from the title into a system
+link game in under three minutes and played on to the plans' end, with
+the game time going in both; so did the mixed pair. The tick counts
+differ from copy to copy and run to run (13 to 21 a second) with the
+machine's load, which was 12 to 16 in these runs.
+
+### What is left
+
+- A real Windows machine: Wine's sockets do not send the "datagram not
+  delivered" notice, so that path is still unproven.
+- A plan for a drive that already has a profile (the title's list of
+  profiles): the plans are written for a new drive, so a run seeded with
+  a copy's whole drives waits there (run WG).
+
 ## A system link game, as far as it goes
 
 `system_link_game_test.py` runs three copies of the whole game, each with
@@ -3091,7 +3243,8 @@ time the secure layer starts up:
   on a gamepad of its own (`press BUTTON HOLD`, or `tap BUTTON`: down
   for one of the game's reads of the gamepad, two for an analog button;
   `tap BUTTON BUTTON ...`: up to four in turn, the next going down at
-  the read the one before is let go);
+  the read the one before is let go; `end`, round 263: the program ends
+  itself, as at the host's Ctrl+C);
   `menu_run.py` sets it. Taps count the game's reads through the
   runtime's before-read call, so they are taken only with
   `HALO2_PORT_GAMEPADS=0` (no device backend); otherwise a tap is a
@@ -3201,8 +3354,8 @@ them is a C name the game side defines. Today the host objects refer to
 none of the 114. `build_test.py --windows` checks it on the Windows
 objects (none of the 116), and reads each program's link map: the five
 names must be the port's own, and none may be imported. Under Wine both
-tests pass with either C library (103 and 286 checks, rounds 253 and
-262). No real Windows machine has run them: Wine's sockets do not send
+tests pass with either C library (103 and 287 checks, rounds 253, 262
+and 263). No real Windows machine has run them: Wine's sockets do not send
 the notice named above, so that path is unproven.
 
 ### The whole game as a Windows program (round 244)
@@ -3351,6 +3504,10 @@ Output goes to the tag's `windows` folder.
         --root-files 'z/cache00[01].map' --root-files 'n/cache00[23].map' --root-files z/preferences.dat \
         --copy host=system-link-host-start \
         --copy client=system-link-join --taps --last-stay 900   # the game from the menus
+    python3 port/online/menu_run.py --tag T --drive-d DIR --windows --copy host=system-link-host \
+        --copy client=system-link-join --taps                 # the copies as Windows programs, under Wine (round 263)
+    python3 port/online/menu_run.py --tag T --drive-d DIR --windows --windows-library ucrtbase \
+        --copy live=xbox-live-sign-in --taps --env PORT_ONLINE_ACCOUNTS=PortPlayer   # with the other C library
 
 `menu_run.py` needs a run image with the native networking (`port/link.py
 --compiler clang --online-native`, or `--link`); with `--port-opt 3` the
@@ -3420,7 +3577,12 @@ Since round 246:
 The three whole-game scripts take `--windows` (and `--windows-library
 ucrtbase`), and pass `--link-arg ARG` on to `port/link.py`. With
 `--reuse` a Windows run needs the tag's Windows image from an earlier
-`--windows` build.
+`--windows` build. `menu_run.py` takes the two options as well (round
+263): its copies are then the tag's Windows image under Wine, which
+`port/link.py --windows` builds beside the run image (`--link` adds
+`--windows` to its link). The runner signals no Windows copy: each ends
+itself ("The host threads' stacks, and the menu runs as Windows
+programs").
 
 The system link test runs every copy on 127.0.0.1 with a base of its own
 and the partner's base in `PORT_ONLINE_LINK_BASES`, so its broadcasts go

@@ -4229,6 +4229,15 @@ real g_47ff30 = 2.5f;
 // The three mass products moved ahead of the up vector's rows 670; the up normalised through the existing
 // normalize3d (`real length = normalize3d(&up);`, then the zero test) 669 (3246 B); both 711; through normalize_inline
 // 721 (3223 B); the reciprocal named ahead of the first clamp 704. Body unchanged.
+// M3 lane 16 r286 (fast screens with 0x2056e0, 0x2053c0, 0xef4f0, 0xf44a0, 0x142a60, 0x141590, 0x141f60 and 0x11d790
+// MATCH each run; control 672 at 3244 B, +0x2, 767/756 instructions). Reading of the current transform's setup:
+// retail forms the forward's address once (copy and cross both go through it), reads the up's three words straight
+// from the vehicle base (i and k inside the cosine's latency, j after the sine, no address formed) and clears the
+// position with three float stores of the zero register. Forms: a forward pointer declared just ahead of the setup
+// 672 (same code); that with the position as three zero stores 682; the forward pointer declared at the top with the
+// facing pointer 691 (3223 B, retail's 756 instructions); that with the left row written out from the vehicle's up
+// members 679 (3244 B, diagnostic: a helper's body by hand); that with the up copied row by row 695 (3251 B). The up
+// still goes through a formed address in every one. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8494,6 +8503,12 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // index register without a hand-inverted loop); + reusing `facing` as `desired` 1067 (`5080 B, fr=0xd4, 1179/1179
 // insns`); + dropping `maximum_turn_rate`, splitting trig around vector setup, and two-step strafe add 1076 (`5094/5094
 // B, fr=0xd4, 1180/1179 insns, mk=321`). Body unchanged at 948.
+// M3 lane 16 r286 (fast screens with 0xf44a0, 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH each run; control
+// 948 at 5094 B, +0x2). Forms: the flip output's left row read through one pointer at its 23 uses 1069 (5059 B); the
+// frame velocity through one pointer at the velocity correction 948 (5094 B); the tail's point loop storing a mass
+// read once ahead of it 966 (5087 B); the first inertia product reading the state's rotation directly, the copy made
+// after it for the transpose 961 (5088 B, retail's 1179 instructions); the driver lookup starting from the vehicle
+// already held, no second table lookup 1179 (5075 B). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

@@ -341,7 +341,19 @@ debugger read another process's memory). Each sample has:
   return addresses are taken whose call goes to the function the frame
   before is in; a call through a register or memory cannot be checked
   so, and such an entry is marked `?` (it may be stale). So the chain
-  lists no stale entry the way the time limit's stack words do;
+  lists no stale entry the way the time limit's stack words do.
+  Since round 336 the same is done between two links of the chain, for a
+  call by displacement alone: a port function built with optimisation
+  that saves the frame pointer register beside its return address
+  starts a link whose next link is the game function further out, so
+  the frames between them were lost (the port functions it was called
+  through, and the game function that called them: the innermost game
+  function of the sample). In a Windows run's samples the main thread,
+  waiting in the graphics device's present call, read as called from
+  the game's main loop three functions further out; with the frames
+  between the links it reads as called from the present call and the
+  game function that makes it (`function_13f10`), and the summary's
+  innermost game function is that one;
 - **the game's script threads** and the game time, when the image has the
   script runtime (`g_4f9384`, `g_4f9394`, `g_510c54`, `g_4744e0`), read as
   `include/hs_scheduler.h`, `include/data_array.h`, `include/globals.h`
@@ -583,13 +595,65 @@ player's unit and its place:
 
 A Wine process is never stopped from here, so the Windows run is read
 while it goes: one sample's values are read a moment apart, and the
-threads' places are not read at the samples (the Linux run stops its
+threads' places are not read from outside (the Linux run stops its
 program for them). The files are the Linux run's, in `windows/`:
 `samples.tsv` (a row a sample: the seconds, the game time, the picture),
 `scripts.tsv`, `watch.tsv` and, with `--script-body`, `script-bodies.txt`
 (round 329), and `windows/run.txt` gets the same `samples` rows (game
 time, script threads, watched, script bodies). The seconds count from
 Wine's start.
+
+**The threads' places at a Windows sample (round 336).** The start-up
+can say where every thread is while the program runs (lane 12's round
+293, asked by round 335): with `HALO2_PORT_WINDOWS_PLACES_FILE` naming a
+file, a thread of its own looks for that file every 50 ms; when the file
+is there it writes every other thread's place to the standard error, in
+the time limit's lines under `port windows: the threads at request N:
+...`, each thread held still only for its own read, and removes the
+file. So a sample of a Windows run now reads the threads' places with
+nothing stopped from here: link.py's Windows run gives the start-up a
+file of the run's folder (`windows/run/places-request`), each sample
+makes it (`WindowsPlaceRequests`), and the reader takes the answer
+between its reads, when the file is gone (no read waits for it; a
+request is given 2 s). A sample whose request was answered has a row a
+thread in `samples.tsv`, in the Linux file's columns:
+
+    SECONDS<TAB>0xID[ (main)]<TAB>in the image's code | outside the image<TAB>PLACE<TAB>CALLS<TAB>GAME TIME<TAB>PICTURE
+
+PLACE is the function and offset by the image's map with the object or
+library that defines it, or, outside the image, the address with the
+DLL or host library the run's process maps there and the offset from its
+first byte (from the process's memory map: `0x7bcfcc4c (the DLL
+ntdll.dll+0xcc4c)`); CALLS the call chain, read as the Linux samples'
+is (above) from the stack words the start-up gives, over the image's own
+code bytes (`WindowsCode`, the image file's code sections); a sample
+with no answer has one row with no thread, its game time and picture.
+`windows/run.txt` gets the Linux run's `samples` rows for the main thread
+(its functions by share of samples, the innermost game function: a game
+file's object or a keep unit's by the map) and one more, `samples<TAB>
+threads' places`, with the requests made and answered; the summary says
+"the main thread was in the image's code in N of M" where the Linux
+run's says "ran". The lists themselves stay in the run folder's whole
+stream (`windows/run/stderr.txt`); `windows/run.log` and the report read
+the stream without them (`windows_request_lists`), a line in each one's
+place, so the time limit's or a crash's list is read alone. Measured in a
+scratch tree with lane 12's round 293 files (not on main yet): a 30 s run
+with no game data, `--sample 2`: 16 requests, 15 answered (the last was
+made as the time limit ended the run), 7 threads a list, the main thread
+in the graphics device's present call under `function_13f10` in 14 of
+the 15; `--sample 0.5`, 20 s: 40 of 40, 1,200 frames presented against
+1,204 in a run that asked nothing; with the game's data, 60 s,
+`--sample 5`: 12 of 12, up to 24 threads a list, the main thread in the
+image's code in 5 of 12 (630 frames). With main's start-up, which
+reads no such setting, the first three requests get no answer, no more
+are made ("3 requests, 0 answered; no more were made: ..."), and the
+samples keep round 327's form; the progress reader's first times are the
+same (0.31 s in both), since no read waits for an answer. A sample taken
+while the request before it is still out asks none. `--sample`'s help
+and the summary name the setting; a harness that samples through
+`WindowsSampler` itself (port/winplay) gets no request unless it passes
+one (the constructor's last argument), and `take`'s and
+`write_samples`' forms are as before for it.
 
 **The threads' places at the Windows time limit (round 329).** The
 Windows start-up writes where the main thread is when its time limit
@@ -630,6 +694,28 @@ not be listed or were not done in time. The summary gives the main
 thread's place and its first eight callers. A start-up that writes only
 the main thread's line (main before lane 12's round 284) gives one row,
 `thread<TAB>main<TAB>at PLACE<TAB>CALLERS<TAB>the main thread's line`.
+
+**At a crash (round 336).** Lane 12's round 293 start-up writes the list
+at a crash too (round 334's request), after its crash line and under
+"the threads at the crash:", the thread that crashed first, with the
+registers the exception left. link.py marks that row (its DETAIL begins
+"the thread that crashed, as the exception left it;") and the summary
+names it before the main thread: "the threads' places at the crash
+(windows/run.txt): 9 threads, up to 4096 stack words each; the thread
+that crashed (0x0000027c) at _pad_thread+0x2c0, with the image's return
+addresses on its stack (innermost first): ...; the main thread at ...".
+The crash line itself gives 16 stack words; the list gives the crashed
+thread's words up to the setting, so its callers further out are named
+too. Checked end to end in a scratch tree with round 293's files (the
+whole game under Wine, no game data, a scratch form of `pad.c` that
+writes through a null pointer on its own thread 8 s in, given with
+`--windows-source`): exit 3, the `crash` and `stack` rows as before, then
+9 `thread` rows: the pad thread first, the main thread in the graphics
+device's present call under the game's main loop, the start-up's own
+threads, the game's worker and the device's threads. Lists written on
+request before the crash (4 in that run, `--sample 2`) are not counted
+with it. Until round 293 is on main a crash gives the `crash` and
+`stack` rows alone.
 
 **The Windows run's streams (rounds 327 and 328).** `windows/run.log`
 keeps the last 20,000 characters of each of the program's streams, as the
@@ -1060,7 +1146,8 @@ runtimes and devices: `port/runtime`, `port/graphics`, `port/sound` and
 scripted gamepad `pad.c`, the stand-ins `stand_ins.cpp`, empty unless
 `--stand-in` asks, and the threads' alternate signal stacks
 `thread_start.c`, round 335: "Every thread the port's code starts",
-below), so a new folder
+below, and since round 336 the host libraries' threads too), so a new
+folder
 joins without a change to link.py (lane B's sound device and library
 calls joined this way when they reached main: 42 port files in all).
 Tests are left out: `*_test.*` and their helpers `*_test_*.*`
@@ -1128,7 +1215,13 @@ column for each spec in the order given. The script threads are in
 `scripts.tsv`, as deep as `--script-depth` (default 8), and the bodies
 `--script-body` asks for in `script-bodies.txt` (round 329). With
 `--sample` the Windows run writes the same files in `windows/` since round
-327 (no thread's place at the samples: "Samples and watches on Windows").
+327, and since round 336 a row a thread in `windows/samples.tsv` where the
+start-up answers a request for the threads' places (thread ids in hex
+there; a sample with no answer has one row with an empty thread column;
+with a start-up that answers none the file keeps its three columns: "The
+threads' places at a Windows sample"). A Linux run's `progress.tsv` has
+two more columns at its end since round 336 (the threads the host's
+libraries started, and those of them given the runtime's stack).
 A stream of the
 Linux run longer than `run.log` keeps is whole in `run-stdout.txt` or
 `run-stderr.txt` beside it, and the stream's heading in `run.log` names
@@ -1560,8 +1653,7 @@ game found none of its own files, which the port does not supply (below).
   gives none, and an image without the port runtime (a weak name) starts
   its threads as before. The threads a host library starts inside itself
   (the graphics driver's, the sound server's) do not come through the
-  wrap and still have none: an overflow there still ends the run with
-  nothing written. The entry counts the threads it started and those the
+  wrap (they have one since round 336, below). The entry counts the threads it started and those the
   runtime gave a stack, and a run reads both with the devices' counters:
   `progress.tsv`'s last two columns, and the summary's "the port's code
   started 5 threads by the last read (29.99 s), 5 of them given the
@@ -1572,8 +1664,9 @@ game found none of its own files, which the port does not supply (below).
   at their first missing function) may be read only before main has
   started any thread, and says 0 by 0.00 s.
   The objects' references to the linker's name for the library's own
-  start (`__real_pthread_create`) count as the start's own in
-  `undefined.tsv` (no new name); the host link's note says the threads
+  start (`__real_pthread_create`) counted as the start's own in
+  `undefined.tsv` (no new name; round 336's file names it no more, below);
+  the host link's note says the threads
   get the stack. On Windows the file is empty and nothing is wrapped: the
   start-up keeps room for its crash report on each thread the host layer
   starts. `link_test.py`'s `threadstack` check (each compiler) has host
@@ -1583,6 +1676,48 @@ game found none of its own files, which the port does not supply (below).
   (exit 99), and the counters read 2 threads (the test's and the time
   limit's) and 2 given a stack; without the file and the wrap, and with
   `HALO2_PORT_FAULT_STACK=0`, it ends by SIGSEGV with nothing written.
+
+  **A host library's own threads (round 336).** A library the image
+  loads at run time (the graphics driver, the sound server's client)
+  starts threads inside itself; its calls are not the link's to wrap, so
+  until this round such a thread had no alternate stack. They are the
+  dynamic loader's to place, though: when the loader looks up a name a
+  library refers to, a definition in the image itself comes before every
+  library's. So `thread_start.c` now also defines the thread start's own
+  name (`pthread_create`), and a library's thread start comes to it and
+  goes through the same beginning as the port's own; link.py asks the
+  linker to keep the name among the image's exported ones
+  (`-Wl,--export-dynamic-symbol=pthread_create`, `THREAD_EXPORT_FLAG`,
+  when an object of the link defines it) and the host link's note says
+  whether the image exports it ("so do the threads a host library starts
+  inside itself"). Both entries start the thread with the C library's
+  own function, found once as the next definition after the image's
+  (`dlsym` with `RTLD_NEXT`): with the image's own definition in the
+  link, the linker's name for "the real one" would be the file's entry
+  again. So the objects name `__real_pthread_create` no more, and
+  `pthread_create` leaves `undefined.tsv` (the port's code defines it:
+  183 to 182 names with the port's compiler) for `shadows.tsv` ("1 by
+  the port's own code": a definition that takes a host runtime name,
+  which is what this is). A call of the image's own code that reaches
+  the image's definition (a link without the wrap) is told by where it
+  returns to and counted with the port's own. The file counts a
+  library's threads apart (`port_link_library_threads_started` and
+  `_given`: `progress.tsv`'s last two columns, and one more part of the
+  summary). Measured with the game's data, 60 s, the port's compiler: with the
+  software pixel stage the host's libraries started no thread (22 of the
+  port's own, 22 given a stack); with the Vulkan backend **66, all 66
+  given the runtime's alternate stack** (5 of the port's own), 566 frames,
+  frame 200 written, the run ended through exit; with no data, none.
+  `HALO2_PORT_FAULT_STACK=0` still gives none. `threadstack` has a
+  stand-in library, loaded at run time as the port loads the graphics
+  driver, start a thread with a 256 KB stack and use it up: in the link
+  as link.py makes it, the runtime's line (the thread, not the main
+  thread, 256 KB) and the run image's report, exit 99, and "the host's
+  libraries started 1 thread inside themselves, 1 of them given the
+  runtime's alternate stack"; in the link without the file, and with the
+  setting at 0, SIGSEGV with nothing written. What is still outside: a
+  thread the C library starts for itself by its inner name, and a
+  library that makes its threads without the C library's thread start.
 - An address outside the image's code (where a fault or a signal stopped
   the run, a thread's place at the time limit, the frames above the
   image's on a stack) is named by what holds it in the run's memory map,
@@ -3139,7 +3274,34 @@ gamepad the run reaches the first level's first physics step and, with
 stops 8 and 9 answered (stop 8 by `--stand-in g_484b38` until round 331,
 by the game's own record on main since batch 672; stop 9 in a scratch
 root, or with the physics library's start-up values from the player's
-executable), the second level (above). Round 335 measured the rows
+executable), the second level (above). Round 336 measured the rows
+marked (336) at its start and end, on main 67510c3d2 with no define:
+against round 335's end no object and no undefined name moved in any
+link at its start, but both Windows images had 2 names missing
+(`_tls_index` and `_tls_array`, named by `port/graphics/graphics_pixel.c`:
+since lane 2's round 248 the software pixel stage keeps two values in
+variables each thread has its own copy of, and main's Windows start-up
+defines nothing such a variable needs; lane 12's round 293, not on main,
+does, and a scratch tree with its files links both images with no name
+missing). It is more than a count: main's Windows image run with the
+game's data faults 0.3 s in, after one frame, at the software pixel
+stage's first read of such a variable (`_port_pixel_fog_word+0x5`,
+reading 0xffffffff), where the scratch tree's runs on (630 frames in
+60 s); a run with no data draws nothing through that stage and goes its
+30 s on either. Between its start and end each link has one runtime name
+fewer, `pthread_create`, which `port/link/thread_start.c` now defines
+("A host library's own threads", above; it is `shadows.tsv`'s one row).
+Every thread started in the runs had the runtime's alternate stack: 5 of
+5 of the port's own in the 30 s run, 22 of 22 in each data run (the
+software pixel stage: no thread of a host library), and in a level run
+(lane 3's menu script, the Vulkan backend, `--game-opt 2 --port-opt 3`,
+the player's executable read in place; the first level at 187 s, the
+time limit at 260 s, 4,259 frames) 6 of 6 of the port's own and 66 of 66
+that the host's libraries started inside themselves. The two data runs
+(240 s) presented 3,456 and 3,527 frames at the start and 3,414 and
+3,513 at the end (a load of 1 to 16; round 335's 956 to 1,074 were
+measured at a load of 45 to 65 and before lane 2's rounds 248 and 249),
+frame 200 written in each. Round 335 measured the rows
 marked (335) at its start and end, on main 9b5ff3222 with no define:
 against round 334's end nothing moved at its start (main's changes since
 were game files that moved no link); between its start and end each link
@@ -3383,6 +3545,8 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler), no define (336), Start and End | 1,828 | 183 and 182 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 174 and 173 | 9 | 0; 1 | the frame loop (1,800 and 1,798 frames in 30 s; `ended` time limit; 5 threads of the port's code, each with the runtime's alternate stack, none of a host library); with the game's data the title screen (3,456 and 3,414 frames in 240 s, `--game-opt 2` 3,527 and 3,513; frame 200 every pixel lit in all four; 22 of 22 threads); both Windows images link with 2 names missing (9,006,080 and 9,007,104 bytes: the two names a per-thread variable needs, which lane 12's round 293 defines) |
+| clang linux and GCC (336), Start and End | 1,824 and 339 | 222 and 444 at the Start, 221 and 443 at the End | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 184 and 186, then 183 and 185 | 10 | 0; 1 and 0 | as in round 330 |
 | main, clang msvc-elf (the port's compiler), no define (335), Start and End | 1,828 | 182 and 183 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 173 and 174 | 9 | 0; 1 | the frame loop (1,799 and 1,797 frames in 30 s; `ended` time limit; 5 threads of the port's code at the End, each with the runtime's alternate stack); with the game's data the title screen (1,074 and 956 frames in 240 s, `--game-opt 2` 1,022 and 1,057; frame 200 every pixel lit in all four; 20 of 20 threads at the End); both Windows images link with no name missing (8,978,944 and 8,979,456 bytes) |
 | clang linux and GCC (335), Start and End | 1,824 and 339 | 221 and 443 at the Start, 222 and 444 at the End | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 183 and 185, then 184 and 186 | 10 | 0; 1 and 0 | as in round 330 |
 | main, clang msvc-elf (the port's compiler), no define (334), Start and End | 1,828 | 182 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 173 | 9 | 0; 1 | the frame loop (1,793 and 1,795 frames in 30 s; `ended` time limit); with the game's data the title screen (733 and 1,026 frames in 240 s, `--game-opt 2` 718 and 1,131; frame 200 every pixel lit in all four); both Windows images link with no name missing (8,978,944 and 8,979,456 bytes) |
@@ -3852,9 +4016,11 @@ In order of what each brings in (the port's compiler):
    (lane 12's round 284; until that reaches main, the main thread's own
    line): "The threads' places at the Windows time limit", above. Since
    round 330 its port C files are built for SSE2 arithmetic as the Linux
-   build's are ("The port's C files in SSE2", below). Not read
-   there: the threads' places at each sample, which the Linux run reads
-   with its program stopped (a Wine process is never stopped from here).
+   build's are ("The port's C files in SSE2", below). Since round 336
+   a sample reads the threads' places there too, where the start-up
+   answers a request for them (lane 12's round 293; "The threads' places
+   at a Windows sample", above), and a crash's list names the thread
+   that crashed ("At a crash"); both wait for round 293 on main.
    Left for the crash report: a walk of the stack's frames by the
    start-up itself (lane 12's), which would name the callers of a
    function that keeps no frame pointer.
@@ -3928,10 +4094,10 @@ In order of what each brings in (the port's compiler):
     335 every thread the port's code starts has the runtime's alternate
     stack in link.py's images (`port/link/thread_start.c`, "Every thread
     the port's code starts" above), and a fault in an exit-time function
-    is reported ("A fault in an exit-time function"). Left: the host
-    libraries' own threads (lane 12's known list) have none and still end
-    by the signal with nothing written; and on Windows a crash writes the
-    crashing thread's report only, not every thread's place (lane 12's
-    start-up writes those at its time limit; link.py reads them at a
-    crash too once the start-up writes them there, under "the threads at
-    the crash:").
+    is reported ("A fault in an exit-time function"). Since round 336
+    the host libraries' own threads have it too ("A host library's own
+    threads" above: 66 of 66 with the Vulkan backend), and a Windows
+    crash's list of every thread's place is read with the thread that
+    crashed named (lane 12's round 293, in a scratch tree until it is on
+    main). Left: a thread the C library starts for itself, and a library
+    that makes its threads without the C library's thread start.
