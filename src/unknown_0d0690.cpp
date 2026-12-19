@@ -2759,6 +2759,16 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // tests with `!= 0` and the pick as `entries + i` 390 (same code); the type bit as a shift of the flags 567 (2197 B,
 // 0xd4080 400); the second rotation's sine and cosine as the float library calls 526 (2174 B); the curve's range step
 // as its own inline taking the evaluated value (two-step curve) 390 (same code). Body unchanged.
+// M3 lane 1 r262 (reduced-image screens with 0xd4080 226 and 0x3db00, 0x3dfe0, 0x117c80, 0x13b390, 0x170d70 and
+// 0x30bf0 MATCH unless given; control 390 at 2189 B). New lever, from 0x281b60's match: a file-local inline helper
+// written as a statement macro, so its expansions carry no parameter copies. The colour pin helper as a statement
+// macro 385 (2189 B; 0xd4080 221 at 1871 B: a lead under the bar on both); the negate helper as one 580 (2170 B;
+// 0x3db00 8, 0x3dfe0 14, 0xd4080 494); both 578 (2172 B; 0x3db00 8, 0x3dfe0 14, 0xd4080 495); the curve helper as one
+// that takes the result's name (the three scales declared ahead of their expansions) 508 (2189 B); that with the
+// colour pin macro 516 (0xd4080 221). The retail-order tree with one pin local shared by the first pin and the
+// lightmap pin, rebuilt on this tree, is still 149 at +0x2b (2189 B; match-only, its statements are moved); on it
+// the colour pin macro 286 (2199 B; 0xd4080 221), and that with the negate macro (used by 0xd4080 only there) 286
+// (2199 B; 0xd4080 222 at 1872 B). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

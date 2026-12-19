@@ -252,8 +252,11 @@ was still going 10 s later; a fault in an exit-time function is reported, as
 time_limit.c's thread lets its own faults' signals in since round 335). Every
 thread the port's code starts gets the port runtime's alternate signal stack
 (port/link/thread_start.c and the linker's wrap of the thread start, round
-335), so a stack overflow there is reported as on the main thread; the run
-counts those threads with the devices' counters (progress.tsv). Ctrl+C during
+335), so a stack overflow there is reported as on the main thread; so does
+every thread a host library starts inside itself (the same file's own
+definition of the thread start, which the dynamic loader gives the
+libraries; round 336); the run counts both kinds with the devices' counters
+(progress.tsv). Ctrl+C during
 the run ends it the same way (the
 run itself ignores the terminal's interrupt, which only link.py takes): the
 report of where it was, run.txt and run.log, the run's folder emptied, then
@@ -276,7 +279,9 @@ runtime has none) that presses the game's buttons at the times given, so a
 run goes past a screen that waits for one (the title screen's start
 button); --frame has the graphics device write a presented frame, whose
 numbers run.txt gives. --sample stops the run for a moment every few
-seconds and reads each thread's call chain, the game's script threads and
+seconds and reads each thread's call chain (the frame pointer chain, with
+the frames of code that keeps no frame pointer found by their calls, below
+the chain and between its links), the game's script threads and
 game time, and the frame's picture (samples.tsv, scripts.tsv; a script
 thread's expression to --script-depth levels of calls); with --watch, values
 reached through pointers, offsets and indexes read from other watched
@@ -321,7 +326,14 @@ by itself (it gets the interrupt too; Wine is never stopped from here), and
 the Linux run is then left out. With --sample the Windows run is sampled
 too, read from its Wine process while it goes, never stopped: the game
 time, the script threads, the --watch values (by the image's map) and the
-picture, in windows/; no thread's place. The Windows program's streams
+picture, in windows/; and each thread's place and call chain where the
+start-up answers a request for them (round 336, lane 12's round 293: each
+sample makes the file HALO2_PORT_WINDOWS_PLACES_FILE names, and the
+start-up writes every thread's place, each held still in turn for its own
+read, and removes the file; a start-up that reads no such setting answers
+nothing, and the samples read no thread's place, as before). A crash's
+report names the thread that crashed first among the threads' places the
+start-up then writes. The Windows program's streams
 are kept whole in its run folder (windows/run/stdout.txt, stderr.txt);
 windows/run.log keeps the last RUN_LOG_KEEP characters of each (round 328:
 no second copy beside it, which round 327 wrote), and its first line and
@@ -3855,22 +3867,52 @@ PROGRESS_INTERVAL = 0.1
 # the thread's alternate stack (port_host_fault_stack) before the thread's
 # own routine runs: a stack overflow there is then reported, as on the main
 # thread and the runtime's own threads, where it ended the process with
-# nothing written before. The objects' references to the linker's name for
-# the library's own start (THREAD_REAL) are counted as the start's own
-# (undefined.tsv's runtime group). The entry counts the threads it started
+# nothing written before. An object's reference to the linker's name for
+# the library's own start (THREAD_REAL; round 335's file had one) is counted
+# as the start's own (undefined.tsv's runtime group). The entry counts the threads it started
 # and those the runtime gave a stack; a run reads both with the devices'
 # counters (progress.tsv, THREAD_LABELS). A link without the file wraps
 # nothing.
+#
+# The threads a host library starts inside itself (round 336): the same
+# file defines the thread start's own name too (THREAD_WRAP), and an
+# image's definition of a name comes before every library's when the
+# dynamic loader looks a library's reference up, so a library's thread
+# start goes through the same beginning and gets the runtime's stack; the
+# file counts those threads apart (THREAD_LIBRARY_COUNTERS). The host links
+# ask the linker to keep the name among the image's exported ones
+# (THREAD_EXPORT_FLAG) when an object of the link defines it
+# (thread_library_on), and the host link's note says whether the image
+# exports it (image_exports).
 THREAD_WRAP = "pthread_create"
 THREAD_ENTRY, THREAD_REAL = "__wrap_" + THREAD_WRAP, "__real_" + THREAD_WRAP
 THREAD_COUNTERS = ("port_link_threads_started", "port_link_threads_given")
 THREAD_LABELS = ("threads the port's code started", "of them given the runtime's alternate stack")
+THREAD_LIBRARY_COUNTERS = ("port_link_library_threads_started", "port_link_library_threads_given")
+THREAD_LIBRARY_LABELS = ("threads the host's libraries started", "of those given the runtime's alternate stack")
+THREAD_EXPORT_FLAG = "-Wl,--export-dynamic-symbol=" + THREAD_WRAP
 
 
 def thread_wrap_on(tables):
     """Whether an object of the link defines THREAD_ENTRY (tables: {object:
     read_symbols' rows}): the host links then wrap THREAD_WRAP."""
     return any(n == THREAD_ENTRY and t in STRONG_TYPES for syms in tables.values() for n, t, size in syms)
+
+
+def thread_library_on(tables):
+    """Whether an object of the link defines THREAD_WRAP itself (tables as
+    thread_wrap_on's): the host links then keep it among the image's
+    exported names, for the host libraries' thread starts."""
+    return any(n == THREAD_WRAP and t in STRONG_TYPES for syms in tables.values() for n, t, size in syms)
+
+
+def image_exports(image, name):
+    """Whether an image's dynamic symbol table defines name (nm -D): the
+    dynamic loader then gives a library's reference to it the image's
+    definition."""
+    p = subprocess.run([find_tool("nm") or "nm", "-D", "--defined-only", str(image)], capture_output=True,
+                       text=True, errors="replace")
+    return any(l.split()[-1].split("@")[0] == name for l in p.stdout.splitlines() if l.split())
 
 
 def progress_fields(image, out):
@@ -3914,6 +3956,9 @@ def progress_fields(image, out):
     # the threads the port's code started, where the link wraps their start
     if all(n in objects for n in THREAD_COUNTERS):
         got += [(label, objects[n], "<I") for label, n in zip(THREAD_LABELS, THREAD_COUNTERS)]
+    # and those the host's libraries started, where the image takes their start
+    if all(n in objects for n in THREAD_LIBRARY_COUNTERS):
+        got += [(label, objects[n], "<I") for label, n in zip(THREAD_LIBRARY_LABELS, THREAD_LIBRARY_COUNTERS)]
     return got, ("not read: " + ", ".join(missing)) if missing else ""
 
 
@@ -4030,6 +4075,15 @@ def progress_summary(fields, rows):
                 parts.append("the port's code started %d thread%s %s%s" % (
                     lastv, "" if lastv == 1 else "s", "by the last read (%.2f s)" % rows[-1][0] if rows
                     else "(never read)", ", %d of them given the runtime's alternate stack" % given
+                    if given is not None else ""))
+        elif label in THREAD_LIBRARY_LABELS:
+            # the host libraries' two (THREAD_LIBRARY_COUNTERS) in one part
+            firsts.append((label, first, lastv))
+            if label == THREAD_LIBRARY_LABELS[0]:
+                given = next((rows[-1][1][k] for k, f in enumerate(fields) if f[0] == THREAD_LIBRARY_LABELS[1]),
+                             None) if rows else None
+                parts.append("the host's libraries started %d thread%s inside themselves%s" % (
+                    lastv, "" if lastv == 1 else "s", ", %d of them given the runtime's alternate stack" % given
                     if given is not None else ""))
         else:
             firsts.append((label, first, lastv))
@@ -4153,7 +4207,14 @@ class ImageCode:
         (the port's own) keeps no frame pointer, the stack's return
         addresses are taken whose call goes to the function the frame
         before is in ('call'), or goes through a register or memory
-        ('indirect', perhaps stale). read_mem(address, n) reads the stopped
+        ('indirect', perhaps stale). Between two links of the chain the
+        same is done for a direct call alone (round 336): a function built
+        with optimisation that saves the frame pointer register beside its
+        return address starts a link whose next link is the game function
+        further out, and the frames between them (the port's functions it
+        was called through, and the game function that called them) are
+        the return addresses there whose call goes to the function the
+        frame before is in ('call'). read_mem(address, n) reads the stopped
         run's memory."""
         words = [struct.unpack_from("<I", data, i)[0] for i in range(0, len(data) - 3, 4)]
         start = None
@@ -4195,7 +4256,23 @@ class ImageCode:
             else:
                 got.append((a, "indirect"))
                 inner = self.function(a - 1)
-        return got + [(ret, "frame") for _, ret in (start or [])]
+        links = start or []
+        for k, (slot, ret) in enumerate(links):
+            got.append((ret, "frame"))
+            inner = self.function(ret - 1)
+            if k + 1 == len(links) or inner is None:
+                continue
+            # the words between this link and the next, of those read
+            for i in range((slot + 8 - sp) // 4, min(len(words), (links[k + 1][0] - sp) // 4)):
+                a = words[i]
+                c = self.call_before(a)
+                if c is None or c[0] != "direct" or self.function(a - 1) is None:
+                    continue
+                t = self.function(c[1])
+                if t is not None and t[0] == inner[0]:
+                    got.append((a, "call"))
+                    inner = self.function(a - 1)
+        return got
 
 
 # the game's script runtime (include/hs_scheduler.h, include/data_array.h,
@@ -5015,11 +5092,15 @@ def write_samples(out, sampler, where, game_code):
     def where_fast(addr):
         if addr not in named:
             fn = code.function(addr)
-            named[addr] = "%s+0x%x (%s)" % (fn[1], addr - fn[0], fn[2] or "the host's code") if fn else where(addr)
+            named[addr] = "%s+0x%x (%s)" % (fn[1], addr - fn[0], fn[2] or getattr(
+                sampler, "unowned", "the host's code")) if fn else where(addr)
         return named[addr]
     main_counts, inner_counts, nmain, running = collections.Counter(), collections.Counter(), 0, 0
-    # a sampler that reads no thread's place (WindowsSampler): a row a sample
+    # a sampler that reads no thread's place (WindowsSampler with no request
+    # answered): a row a sample
     threads = getattr(sampler, "threads", True)
+    # a Windows run's requests for the threads' places (WindowsPlaceRequests)
+    requests = getattr(sampler, "requests", None)
     with open(out / "samples.tsv", "w") as f:
         if threads:
             f.write("seconds\tthread\tdoing\tat\tcalls (innermost first; ? a return address that may be "
@@ -5033,18 +5114,24 @@ def write_samples(out, sampler, where, game_code):
                 continue
             gtime = "" if not scripts or scripts[0] is None else str(scripts[0])
             pic = "%s %d" % (picture[0], picture[1]) if picture else ""
+            if not rows and requests is not None:
+                # a sample whose request the start-up did not answer: its
+                # game time and picture on a row with no thread
+                f.write("%.2f\t\tno thread's place (no request made, or none answered)\t\t\t%s\t%s\n" % (
+                    seconds, gtime, pic))
             for tid, is_main, nr, sp, pc, chain in rows:
-                doing = "running" if nr is None else "running (stopped)" if nr == -1 else \
-                    WAIT_WORDS.get(nr, "in system call %d" % nr)
+                # a Windows sample's row has words in the system call's place
+                doing = nr if isinstance(nr, str) else "running" if nr is None else \
+                    "running (stopped)" if nr == -1 else WAIT_WORDS.get(nr, "in system call %d" % nr)
                 names = [where_fast(a - 1) + ("?" if how == "indirect" else "") for a, how in chain]
-                f.write("%.2f\t%d%s\t%s\t%s\t%s\t%s\t%s\n" % (seconds, tid, " (main)" if is_main else "", doing,
-                                                             where_fast(pc) if pc is not None else "",
-                                                             " <- ".join(names),
-                                                             gtime if is_main else "", pic if is_main else ""))
+                f.write("%.2f\t%s%s\t%s\t%s\t%s\t%s\t%s\n" % (
+                    seconds, "0x%08x" % tid if requests is not None else "%d" % tid, " (main)" if is_main else "",
+                    doing, where_fast(pc) if pc is not None else "", " <- ".join(names),
+                    gtime if is_main else "", pic if is_main else ""))
                 if not is_main or pc is None:
                     continue
                 nmain += 1
-                running += nr in (None, -1)
+                running += nr in (None, -1, WINDOWS_IN_IMAGE)
                 funcs = []
                 for a in [pc + 1] + [a for a, how in chain if how != "indirect"]:
                     fn = code.function(a - 1)
@@ -5056,15 +5143,23 @@ def write_samples(out, sampler, where, game_code):
                 if inner:
                     inner_counts[inner] += 1
     lines = []
-    note = "%d samples every %g s (samples.tsv), the run stopped %d times to read them" % (
-        len(sampler.samples), sampler.every, sampler.stops) if threads else \
-        "%d samples every %g s (samples.tsv), read while the run went (it is never stopped, so one sample's " \
-        "values are read a moment apart; no thread's place is read)" % (len(sampler.samples), sampler.every)
+    if requests is not None:
+        # a Windows run that asked its start-up for the threads' places
+        note = "%d samples every %g s (samples.tsv), read while the run went (it is never stopped from here, so " \
+            "one sample's values are read a moment apart); %s: %s" % (
+                len(sampler.samples), sampler.every,
+                "the threads' places by the start-up on request, each thread held still in turn for its own read"
+                if threads else "no thread's place is read", requests.words())
+    else:
+        note = "%d samples every %g s (samples.tsv), the run stopped %d times to read them" % (
+            len(sampler.samples), sampler.every, sampler.stops) if threads else \
+            "%d samples every %g s (samples.tsv), read while the run went (it is never stopped, so one sample's " \
+            "values are read a moment apart; no thread's place is read)" % (len(sampler.samples), sampler.every)
     if nmain:
         top = ", ".join("%s %d%%" % (n, 100 * c // nmain) for n, c in main_counts.most_common(12))
         inner = ", ".join("%s %d%%" % (n, 100 * c // nmain) for n, c in inner_counts.most_common(8))
-        note += "; the main thread ran in %d of %d, its calls by share of samples: %s; the innermost game " \
-            "function: %s" % (running, nmain, top, inner or "none")
+        note += "; the main thread %s in %d of %d, its calls by share of samples: %s; the innermost game " \
+            "function: %s" % (getattr(sampler, "ran_words", "ran"), running, nmain, top, inner or "none")
         lines.append(("samples", "main thread", top, "samples.tsv", ""))
         lines.append(("samples", "innermost game function", inner, "samples.tsv", ""))
     # the game time: a step back is the game restarting a level or reverting
@@ -6879,7 +6974,8 @@ WINDOWS_OBJECT_FOLDERS = ("obj", "port", "keep")   # what --reuse keeps of windo
 # one given as a host path as a path on Wine's drive Z: (windows_run_env),
 # as it gets the HALO2_PORT_DRIVE_<LETTER> folders. HALO2_PORT_XBE names the
 # player's executable, which the port's loader reads in place
-WINDOWS_PATH_SETTINGS = ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_XBE")
+WINDOWS_PATH_SETTINGS = ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_XBE",
+                         "HALO2_PORT_WINDOWS_PLACES_FILE")
 WINDOWS_DRIVE_PREFIX = "HALO2_PORT_DRIVE_"
 WINDOWS_FIND_EVERY = 0.5           # seconds between two searches for the Windows run's process
 WINDOWS_MAP_SECTION_RE = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{8}$")   # a map row's section:offset
@@ -6977,12 +7073,78 @@ WINDOWS_PLACES_HEAD_RE = re.compile(r"^port windows: the threads at (the time li
                                     r"stack words each.*$", re.M)
 WINDOWS_PLACES_END_RE = re.compile(r"^port windows: the threads' places end \(lines written: (\d+)\)$", re.M)
 WINDOWS_PLACES_FAILED_RE = re.compile(r"^port windows: the threads' places(?::| were) .*$", re.M)
+# a list's last line wherever it stands in a stream's raw bytes
+WINDOWS_PLACES_LAST_RE = re.compile(r"port windows: the threads' places end \(lines written: \d+\)")
 WINDOWS_PLACE_RE = re.compile(
     r"^port windows: thread 0x([0-9a-f]{8})( \(the main thread\))?(?: at 0x([0-9a-f]{8}) \(image base "
     r"0x([0-9a-f]{8})\); stack pointer 0x([0-9a-f]{8}), top (0x[0-9a-f]{8}|unknown)(?:; stack words:(?:((?: "
     r"0x[0-9a-f]{8})+)| none \(([^)]*)\)))?| (could not be opened \(.*\))| at (an unknown place \(.*\)))$", re.M)
 WINDOWS_PLACE_FRAMES = 24           # the image's return addresses a thread's row gives, as the Linux run's
 WINDOWS_STACK_WORDS_SETTING = "HALO2_PORT_WINDOWS_STACK_WORDS"   # the start-up's words a thread (at most 4,096)
+# the threads' places on request (round 336; lane 12's round 293): with
+# WINDOWS_PLACES_FILE_SETTING naming a file, a thread of the start-up's own
+# looks for that file; when it is there it writes every other thread's
+# place in the time limit's lines, under a line of its own that counts the
+# requests from 1, and removes the file. --sample asks so at each sample of
+# a Windows run (WindowsPlaceRequests), which is how a sample there reads
+# the threads' places with no process stopped from here. A request is
+# waited for WINDOWS_REQUEST_WAIT seconds; after WINDOWS_REQUEST_TRIES
+# requests with no answer and none answered before, no more are made (a
+# start-up that reads no such setting).
+WINDOWS_PLACES_FILE_SETTING = "HALO2_PORT_WINDOWS_PLACES_FILE"
+WINDOWS_REQUEST_HEAD_RE = re.compile(r"^port windows: the threads at request (\d+): (\d+) .*?up to (\d+) stack words "
+                                     r"each.*$", re.M)
+WINDOWS_REQUEST_FAILED_RE = re.compile(r"^port windows: the threads on request: .*$", re.M)
+WINDOWS_REQUEST_WAIT = 2.0
+WINDOWS_REQUEST_TRIES = 3
+WINDOWS_IN_IMAGE, WINDOWS_OUTSIDE = "in the image's code", "outside the image"
+# the Windows image's objects that are not a game file's, by their names'
+# first letters: the port's files, the start-up's, link.py's own
+WINDOWS_PORT_OBJECTS = ("port__", "start_", "stand-ins", "work-call")
+WINDOWS_MAPPED_SUFFIXES = (".dll", ".exe", ".drv", ".sys", ".ocx", ".cpl", ".acm", ".ax")   # a Windows module's file
+
+
+def windows_request_lists(text, mark=None):
+    """The lists of threads' places a Windows run wrote on request, and the
+    text without them: ([{number, said (the count its first line gives),
+    words (the stack words a thread), places (WINDOWS_PLACE_RE's matches),
+    lines (the thread lines, in that form or not), ended (the count its
+    last line gives, or None when the line is missing)}], the rest). A
+    list runs from its first line to its "places end" line, or to the next
+    list's first line (a request's, the time limit's or a crash's) when
+    that comes first; only its own lines are taken out, so a line another
+    thread wrote meanwhile stays in the rest, where the time limit's or a
+    crash's list is then read alone. With mark (a function of a list's
+    dict) the line it gives stands in the rest where the list began."""
+    heads = list(WINDOWS_REQUEST_HEAD_RE.finditer(text))
+    if not heads:
+        return [], text
+    starts = sorted([m.start() for m in heads] + [m.start() for m in WINDOWS_PLACES_HEAD_RE.finditer(text)])
+    lists, cuts = [], []
+    for h in heads:
+        stop = next((a for a in starts if a > h.start()), len(text))
+        e = WINDOWS_PLACES_END_RE.search(text, h.end(), stop)
+        last = e.start() if e else stop
+        own, at = [], h.end()
+        while at < last:
+            nl = text.find("\n", at, last)
+            nl = last if nl < 0 else nl
+            if text.startswith("port windows: thread ", at):
+                own.append((at, nl))
+            at = nl + 1
+        places = [m for a, b in own for m in [WINDOWS_PLACE_RE.match(text, a, b)] if m]
+        lists.append({"number": int(h.group(1)), "said": int(h.group(2)), "words": int(h.group(3)),
+                      "places": places, "lines": len(own), "ended": int(e.group(1)) if e else None})
+        cuts.append((h.start(), h.end(), mark(lists[-1]) if mark else None))
+        cuts += [(a, b, None) for a, b in own + ([(e.start(), e.end())] if e else [])]
+    rest, at = [], 0
+    for a, b, line in sorted(cuts, key=lambda c: c[0]):
+        rest.append(text[at:a])
+        if line is not None:
+            rest.append(line + "\n")
+        at = b + 1 if text[b:b + 1] == "\n" else b
+    rest.append(text[at:])
+    return lists, "".join(rest)
 
 
 def windows_thread_places(text, rows, keys, dem, code):
@@ -7035,17 +7197,25 @@ def windows_thread_places(text, rows, keys, dem, code):
             return "at 0x%08x (outside the image)" % pc
         demangle_at([a])
         return "at " + windows_where(rows, keys, dem, a)
+    # the lists written on request (--sample's, WindowsPlaceRequests) are
+    # not the run's end's: taken out first
+    text = windows_request_lists(text)[1]
     places = list(WINDOWS_PLACE_RE.finditer(text))
     heads, ends = WINDOWS_PLACES_HEAD_RE.findall(text), WINDOWS_PLACES_END_RE.findall(text)
     failed = WINDOWS_PLACES_FAILED_RE.findall(text)
     lines = [l for l in text.split("\n") if l.startswith("port windows: thread ")]
-    out, main_note = [], None
+    out, main_note, crashed_note = [], None, None
+    # at a crash the first line is the thread that crashed, as the exception
+    # left it (lane 12's round 293)
+    at_crash = bool(heads) and heads[0][0] == "the crash"
     if places or heads or ends or failed or lines:
-        for m in places:
+        for k, m in enumerate(places):
             tid, is_main = int(m.group(1), 16), bool(m.group(2))
             label = "0x%08x%s" % (tid, " (main)" if is_main else "")
+            crashed = at_crash and k == 0
             if m.group(9) or m.group(10):
-                out.append(("thread", label, m.group(9) or m.group(10), "", ""))
+                out.append(("thread", label, m.group(9) or m.group(10), "",
+                            "the thread that crashed" if crashed else ""))
                 continue
             pc, base, sp = int(m.group(3), 16), int(m.group(4), 16), int(m.group(5), 16)
             words = [int(w, 16) for w in (m.group(7) or "").split()]
@@ -7055,8 +7225,14 @@ def windows_thread_places(text, rows, keys, dem, code):
                 sp, m.group(6), "%d stack words, %d of them the image's return addresses" % (
                     len(words), len(callers(words, base))) if m.group(7) else
                 "no stack words (%s)" % m.group(8) if m.group(8) else "no stack words asked")
+            if crashed:
+                detail = "the thread that crashed, as the exception left it; " + detail
+                crashed_note = "the thread that crashed (%s) %s%s" % (
+                    "the main thread" if is_main else "0x%08x" % tid, where,
+                    ", with the image's return addresses on its stack (innermost first): %s" %
+                    " <- ".join(frames[:8]) if frames else "")
             out.append(("thread", label, where, " <- ".join(frames[:WINDOWS_PLACE_FRAMES]), detail))
-            if is_main:
+            if is_main and not crashed:
                 main_note = "the main thread %s%s" % (where, ", with the image's return addresses on its stack "
                                                        "(innermost first): %s" % " <- ".join(frames[:8])
                                                        if frames else "")
@@ -7069,9 +7245,10 @@ def windows_thread_places(text, rows, keys, dem, code):
                 ended if ended is not None else "nothing"), "", ""))
         for f in failed:
             out.append(("thread", "not read", f[len("port windows: "):], "", ""))
-        note = "the threads' places at %s (windows/run.txt): %d threads%s%s%s" % (
+        note = "the threads' places at %s (windows/run.txt): %d threads%s%s%s%s" % (
             heads[0][0] if heads else "the time limit", len(places),
             ", up to %s stack words each" % heads[0][2] if heads else "",
+            "; " + crashed_note if crashed_note else "",
             "; " + main_note if main_note else "", "; " + "; ".join(r[2] for r in out[-len(failed):])
             if failed else "")
         return out, note
@@ -7169,11 +7346,13 @@ def windows_elf_name(name):
     return name
 
 
-def pe_reader(path):
+def pe_reader(path, code_only=False):
     """A Windows image's bytes by relative address: a function (rva, n) ->
     the n bytes there as its file holds them (b"" where the file holds none:
     outside every section, or past a section's stored bytes), read through
-    its section table; None when the file is not such an image."""
+    its section table; None when the file is not such an image. With
+    code_only, the sections marked as code or executable alone (a call
+    chain's return addresses lie nowhere else)."""
     try:
         data = Path(path).read_bytes()
         pe = struct.unpack_from("<I", data, 0x3c)[0]
@@ -7181,7 +7360,8 @@ def pe_reader(path):
             return None
         count, optional = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
         first = pe + 24 + optional
-        sections = [struct.unpack_from("<IIII", data, first + 40 * i + 8) for i in range(count)]
+        sections = [struct.unpack_from("<IIII", data, first + 40 * i + 8) for i in range(count)
+                    if not code_only or struct.unpack_from("<I", data, first + 40 * i + 36)[0] & PE_CODE_FLAGS]
     except (OSError, struct.error):
         return None
 
@@ -7191,6 +7371,10 @@ def pe_reader(path):
                 return data[raw + rva - va:raw + rva - va + n]
         return b""
     return read
+
+
+# a section's flags that mark it as code: "contains code", "may be executed"
+PE_CODE_FLAGS = 0x00000020 | 0x20000000
 
 
 def follows_call(before):
@@ -7965,16 +8149,30 @@ def windows_globals(map_file):
     return got
 
 
-class WindowsCode:
+class WindowsCode(ImageCode):
     """The Windows image's names by address, from its map's rows
     ([(address, name)] sorted, windows_map), for write_samples as
     ImageCode serves a Linux run's: function(address) gives (start, name,
-    None) of the name at or before an address of the running image (delta:
-    where Wine put the image less WINDOWS_BASE), the name demangled, or None
-    outside the image's names."""
+    its object or library when owner ({name: it}, windows_map's) has it,
+    else None) of the name at or before an address of the running image
+    (delta: where Wine put the image less WINDOWS_BASE), the name
+    demangled, or None outside the image's names. With the image's file
+    (image: its code sections' bytes, pe_reader) it also reads the code at
+    an address of the running image, which is what ImageCode's call_before
+    and call_chain need to tell a return address on a thread's stack from
+    another word (round 336: the threads' places a sample asks for); with
+    no file it reads nothing, and a chain is empty."""
 
-    def __init__(self, rows, delta=0):
+    def __init__(self, rows, delta=0, image=None, owner=None):
         self.rows, self.keys, self.delta, self.names = rows, [a for a, n in rows], delta, {}
+        self.owner = owner or {}
+        self.code = pe_reader(image, True) if image is not None and Path(image).exists() else None
+
+    def read(self, addr, n):
+        if self.code is None:
+            return None
+        got = self.code(addr - self.delta - WINDOWS_BASE, n)
+        return got if len(got) == n else None
 
     def function(self, address):
         at = address - self.delta
@@ -7984,7 +8182,114 @@ class WindowsCode:
         start, name = self.rows[i]
         if name not in self.names:
             self.names[name] = demangle_all([name]).get(name, name)
-        return start + self.delta, self.names[name], None
+        return start + self.delta, self.names[name], self.owner.get(name)
+
+
+class WindowsPlaceRequests:
+    """The threads' places of a running Windows program, asked of its
+    start-up (round 336; WINDOWS_PLACES_FILE_SETTING, lane 12's round 293).
+    begin() makes the request's file; answer() then says how the request
+    stands: None while the file is still there and the wait (`wait`
+    seconds) is not over, the answer's list (windows_request_lists' form)
+    once the start-up has removed the file (its answer is then whole on the
+    program's standard error, read from errs_path from where the last
+    answer ended), False when the wait is over with no answer (the file is
+    then taken away again, so a late look answers nothing). ask() does
+    both and waits. After WINDOWS_REQUEST_TRIES requests with no answer and
+    none before, no more are made: off says why (a start-up that reads no
+    such setting leaves the file where it is). Nothing is stopped from
+    here: the start-up holds each thread still in turn for its own read.
+    asked, answered and late (answers that came after their wait) count."""
+
+    def __init__(self, request_file, errs_path, wait=WINDOWS_REQUEST_WAIT):
+        self.file, self.errs_path, self.wait = Path(request_file), Path(errs_path), wait
+        self.asked = self.answered = self.late = self.number = 0
+        self.offset, self.off, self.said, self.until = 0, "", [], None
+
+    def read(self):
+        """The lists written since the last read whose last line is there,
+        newest last; the next read starts after the last of them."""
+        try:
+            with open(self.errs_path, "rb") as f:
+                f.seek(self.offset)
+                text = f.read().decode("latin-1")
+        except OSError:
+            return []
+        plain = text.replace("\r", "")
+        lists = [l for l in windows_request_lists(plain)[0] if l["ended"] is not None]
+        # the next read starts after the last list's last line, in the
+        # file's own bytes (one a character here, carriage returns kept)
+        ends = [m.end() for m in WINDOWS_PLACES_LAST_RE.finditer(text)]
+        if ends:
+            self.offset += ends[-1]
+        for line in WINDOWS_REQUEST_FAILED_RE.findall(plain):
+            if line not in self.said:
+                self.said.append(line)
+        return lists
+
+    def begin(self):
+        """Make a request: True when its file was made; False when none is
+        made (no more are, or the last one is still out)."""
+        if self.off or self.until is not None:
+            return False
+        self.asked += 1
+        try:
+            self.file.write_bytes(b"")
+        except OSError as e:
+            self.off = "the request's file could not be made (%s)" % (e.strerror or e)
+            return False
+        self.until = time.time() + self.wait
+        return True
+
+    def answer(self, last=False):
+        """How the request that is out stands (see the class); with last
+        its wait ends now. False when none is out."""
+        if self.until is None:
+            return False
+        gone = not self.file.exists()
+        if not gone:
+            if time.time() < self.until and not last:
+                return None
+            try:
+                self.file.unlink()
+            except OSError:
+                pass
+        self.until = None
+        lists = [l for l in self.read() if l["number"] > self.number]
+        if lists:
+            self.number = lists[-1]["number"]
+        if gone and lists:
+            # the newest list is this request's; one before it came after
+            # an earlier request's wait, and is counted and left out
+            self.late += len(lists) - 1
+            self.answered += 1
+            return lists[-1]
+        # the file was still there (no list is this request's), or it went
+        # with no list written
+        self.late += len(lists)
+        if self.said:
+            self.off = "the start-up answers no more (%s)" % self.said[-1][len("port windows: "):]
+        elif not self.answered and self.asked >= WINDOWS_REQUEST_TRIES:
+            self.off = "the start-up answered none of the first %d (one before lane 12's round 293 reads no %s)" % (
+                self.asked, WINDOWS_PLACES_FILE_SETTING)
+        return False
+
+    def ask(self):
+        """A request and its answer, waited for: the list, or None."""
+        if not self.begin():
+            return None
+        while True:
+            got = self.answer()
+            if got is not None:
+                return got or None
+            time.sleep(0.005)
+
+    def words(self):
+        """The requests in a few words, for the samples' note."""
+        return "%d request%s, %d answered%s%s" % (
+            self.asked, "" if self.asked == 1 else "s", self.answered,
+            ", %d answers late and left out" % self.late if self.late else "",
+            "; no more were made: " + self.off if self.off else "")
 
 
 class WindowsSampler:
@@ -7996,22 +8301,58 @@ class WindowsSampler:
     globals are the image's map's (windows_globals), moved to where Wine
     put the image (at). The process is never stopped (a Wine process is
     never stopped from here), so one sample's values are read a moment
-    apart, and no thread's place is read (threads False: write_samples
-    writes a row a sample). With bodies (ScriptBodies, --script-body) the
-    scripts' bodies asked for too."""
-    threads = False
+    apart. With requests (a WindowsPlaceRequests, round 336) each sample
+    also asks the start-up for every thread's place (take makes the
+    request; poll, which the reader calls between its reads, takes the
+    answer when it has come, so no read waits for it), and a sample whose
+    request was answered has a row a thread as a Linux run's has: its id,
+    whether it is the main thread, where it was (WINDOWS_IN_IMAGE or
+    WINDOWS_OUTSIDE in the system call's place), its stack pointer, its
+    instruction pointer and its call chain from the stack words the
+    start-up gave (ImageCode's call_chain over the image's code, the
+    image's file being the map's name with .exe). A sample taken while the
+    request before it is still out asks none. Without requests, or while
+    none has been answered, no thread's place is read (threads False:
+    write_samples writes a row a sample). With bodies (ScriptBodies,
+    --script-body) the scripts' bodies asked for too."""
     stops = 0
+    ran_words = "was in the image's code"
+    unowned = "the image"
 
-    def __init__(self, map_file, every, frame_file=None, watch=(), bodies=None):
+    def __init__(self, map_file, every, frame_file=None, watch=(), bodies=None, requests=None):
         self.every, self.frame_file = every, frame_file
-        rows = windows_map(map_file)[0]
+        rows, owner = windows_map(map_file)
         names = windows_globals(map_file)
-        self.code = WindowsCode(rows)
+        self.code = WindowsCode(rows, 0, Path(map_file).with_suffix(".exe"), owner)
         self.script_addrs = dict((n, names[n]) for n in SCRIPT_GLOBALS + (SCENARIO_GLOBAL,) if n in names) \
             if all(n in names for n in SCRIPT_GLOBALS) else {}
         self.watches, self.watch_bad, self.watch_why = watch_globals(None, watch, names) if watch else ([], [], {})
         self.watched, self.samples, self.last, self.delta = [], [], 0.0, 0
         self.bodies = bodies
+        # out: the rows of the sample whose request is out, filled by poll
+        self.requests, self.maps, self.out = requests, [], None
+
+    @property
+    def threads(self):
+        """Whether a sample has a thread's place (write_samples then writes
+        a row a thread)."""
+        return any(s[1] for s in self.samples)
+
+    def places(self, answer):
+        """A request's answer as a sample's thread rows."""
+        rows = []
+        for m in answer["places"]:
+            tid, is_main = int(m.group(1), 16), bool(m.group(2))
+            if m.group(9) or m.group(10):
+                rows.append((tid, is_main, m.group(9) or m.group(10), None, None, []))
+                continue
+            pc, sp = int(m.group(3), 16), int(m.group(5), 16)
+            words = [int(w, 16) for w in (m.group(7) or "").split()]
+            data = struct.pack("<%dI" % len(words), *words)
+            inside = self.code.read(pc, 1) is not None
+            rows.append((tid, is_main, WINDOWS_IN_IMAGE if inside else WINDOWS_OUTSIDE, sp, pc,
+                         self.code.call_chain(sp, pc, data, lambda addr, n: None)))
+        return rows
 
     def at(self, base):
         """The image is at base in the run's process: the globals moved
@@ -8027,8 +8368,11 @@ class WindowsSampler:
     def due(self, now):
         return now - self.last >= self.every
 
-    def take(self, read_mem, seconds):
+    def take(self, read_mem, seconds, pid=None):
         self.last = time.time()
+        rows = []
+        if self.requests is not None and self.requests.begin():
+            self.out = rows
         scripts = read_scripts(read_mem, self.script_addrs) if self.script_addrs else None
         if self.bodies is not None:
             self.bodies.take(read_mem, self.script_addrs, seconds, scripts[0] if scripts else None)
@@ -8043,7 +8387,34 @@ class WindowsSampler:
                     picture = ("%08x" % (zlib.crc32(raw[54:]) & 0xffffffff), fn[2], fn[3])
             except OSError:
                 pass
-        self.samples.append((seconds, [], scripts, picture))
+        self.samples.append((seconds, rows, scripts, picture))
+
+    def poll(self, pid=None, last=False):
+        """The request that is out, looked at once: its answer, when it has
+        come, becomes its sample's thread rows; with last (the run's end)
+        it is not waited for any longer. pid: the run's process, whose
+        memory map then names what holds a place outside the image."""
+        if self.requests is None or self.out is None:
+            return
+        answer = self.requests.answer(last)
+        if answer is None:
+            return
+        if answer:
+            self.out.extend(self.places(answer))
+            if pid:
+                self.maps = read_maps(pid) or self.maps
+        self.out = None
+
+    def where(self, addr):
+        """An address outside the image's names: the DLL or host library
+        the run's process maps there, with the offset from its first byte
+        (and a host library's nearest exported name), when the map was
+        read."""
+        what = host_place(self.maps, addr) if self.maps else None
+        if what and what.startswith("the host library ") and \
+                what.split()[3].split("+")[0].lower().endswith(WINDOWS_MAPPED_SUFFIXES):
+            what = "the DLL " + what[len("the host library "):]
+        return "0x%08x (%s)" % (addr, what) if what else "0x%08x" % addr
 
 
 class WindowsProgressReader(threading.Thread):
@@ -8117,9 +8488,15 @@ class WindowsProgressReader(threading.Thread):
                 if self.fields and values != last:
                     last = values
                     self.rows.append((time.time() - self.t0, last))
-                if self.sampler is not None and self.sampler.due(time.time()):
-                    self.sampler.take(read_mem, time.time() - self.t0)
+                if self.sampler is not None:
+                    # the answer to the last sample's request for the
+                    # threads' places, when it has come
+                    self.sampler.poll(self.pid)
+                    if self.sampler.due(time.time()):
+                        self.sampler.take(read_mem, time.time() - self.t0, self.pid)
         finally:
+            if self.sampler is not None:
+                self.sampler.poll(self.pid, True)
             if mem is not None:
                 mem.close()
 
@@ -8269,6 +8646,14 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         env["HALO2_PORT_FRAME_FILE"] = str(frame_file)
         if args.frame > 0:
             env["HALO2_PORT_FRAME_NUMBER"] = str(args.frame)
+    # --sample: the file the start-up is asked for the threads' places by
+    # (WindowsPlaceRequests; a start-up that reads no such setting never
+    # answers, and the samples then read no thread's place, as before)
+    out_path, err_path = rdir / "stdout.txt", rdir / "stderr.txt"
+    requests = None
+    if getattr(args, "sample", None):
+        requests = WindowsPlaceRequests(rdir / "places-request", err_path)
+        env[WINDOWS_PLACES_FILE_SETTING] = str(requests.file)
     # the user's folders and files and this run's as the Windows program sees them
     windows_run_env(env)
     # what the run reached, read while it goes: the devices' counters as the
@@ -8282,12 +8667,11 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     # --sample: the game time, the script threads, the --watch values and
     # the frame file's picture, read from the same process while it runs
     sampler = WindowsSampler(image.with_suffix(".map"), args.sample, frame_file, args.watch,
-                             script_bodies(args)) if getattr(args, "sample", None) else None
+                             script_bodies(args), requests) if getattr(args, "sample", None) else None
     reaper = False
     t0 = time.time()
     reader = WindowsProgressReader(image, "HALO2_PORT_ROOT=" + env["HALO2_PORT_ROOT"], pfields, t0, sampler) \
         if pfields or sampler else None
-    out_path, err_path = rdir / "stdout.txt", rdir / "stderr.txt"
     where, whole, waited_out, stopped_at = "", None, False, None
     if reader is not None:
         reader.start()
@@ -8342,6 +8726,14 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     # (latin-1, as the Linux run's run.log), its carriage returns taken out
     outs = out_path.read_bytes().decode("latin-1").replace("\r", "")
     errs = err_path.read_bytes().decode("latin-1").replace("\r", "")
+    # the lists written on request (--sample's) are read from the run
+    # folder's whole stream (samples.tsv has them); the report and run.log
+    # go on without them, one line in each one's place in run.log
+    asked_lists, errs = windows_request_lists(errs, lambda l: (
+        "(port/link.py: the threads' places at request %d, %d lines, left out here: windows/run/stderr.txt has "
+        "them, samples.tsv their names)" % (l["number"], l["lines"])))
+    if requests is not None and requests.file.exists():
+        requests.file.unlink()
     wine_errs = None
     if args.windows_desktop:
         wine_errs = (rdir / "wine-stderr.txt").read_bytes().decode("latin-1").replace("\r", "")
@@ -8456,9 +8848,17 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     if sampler is not None:
         # the samples' files in windows/ and the Linux run's samples rows
         if sampler.samples:
-            snote, slines = write_samples(win, sampler, lambda a: "0x%08x" % a, lambda fn: True)
+            def game_code(fn):
+                # a game file's object or a keep unit's, by the map's owner
+                # (none known: every name counts, as before round 336)
+                o = fn[2] or ""
+                return not o or (o.endswith(".obj") and ":" not in o and not o.startswith(WINDOWS_PORT_OBJECTS))
+            snote, slines = write_samples(win, sampler, sampler.where, game_code)
             rlines.extend(slines)
             note += "; samples: " + snote
+            if requests is not None:
+                rlines.append(("samples", "threads' places", requests.words(), "samples.tsv",
+                               "%d lists in the run's standard error" % len(asked_lists)))
         else:
             rlines.append(("samples", "", "", "", "none taken: " + reader.problem))
             note += "; samples: none taken (%s)" % reader.problem
@@ -9550,7 +9950,10 @@ def main():
                          "run.txt's lines on the functions the main thread spent its samples in, the "
                          "game time's steps back and the pictures seen again. With --windows-run too: the "
                          "Windows run's game time, script threads, --watch values and pictures, read from "
-                         "its Wine process without stopping it (no thread's place), in windows/")
+                         "its Wine process without stopping it, in windows/; each thread's place and call "
+                         "chain too where the start-up answers a request for them (%s: it holds each "
+                         "thread still in turn for its own read; a start-up that reads no such setting "
+                         "gives none)" % WINDOWS_PLACES_FILE_SETTING)
     ap.add_argument("--watch", action="append", default=[],
                     metavar="[LABEL=]NAME[+OFFSET|-OFFSET|->OFFSET|+[INDEX&MASK]*SCALE...][:SIZE|:float[N]|:double]",
                     help="with --sample: also read a value at each sample, from the global NAME (its name "
@@ -10067,6 +10470,7 @@ def main():
     host_note = ""
     host_missing = None
     thread_wrap = thread_wrap_on(tables)
+    thread_library = thread_library_on(tables)
     if objects and not args.no_host_link and all(is_elf(o) for o in objects[:20]):
         himage = out / "image-host.elf"
         if args.compiler == "gcc":
@@ -10082,6 +10486,11 @@ def main():
         # signal stack (port/link/thread_start.c, THREAD_WRAP)
         if thread_wrap:
             hcmd.append("-Wl,--wrap=" + THREAD_WRAP)
+        # and so does every thread a host library starts inside itself: the
+        # image's own definition of the thread start, kept among its
+        # exported names (THREAD_EXPORT_FLAG)
+        if thread_library:
+            hcmd.append(THREAD_EXPORT_FLAG)
         if himage.exists():
             himage.unlink()
         p = run(hcmd)
@@ -10098,7 +10507,12 @@ def main():
             "" if not other else "; %d other messages (host-link.log)" % len(other)) + \
             ("; no main yet (the host's start-up code calls it)" if no_main else "") + \
             ("; the threads the port's code starts get the runtime's alternate signal stack (port/link/"
-             "thread_start.c wraps their start)" if thread_wrap else "")
+             "thread_start.c wraps their start)" if thread_wrap else "") + \
+            ("; so do the threads a host library starts inside itself (the image exports its own %s, which the "
+             "dynamic loader gives the libraries)" % THREAD_WRAP if thread_library and himage.exists() and
+             image_exports(himage, THREAD_WRAP) else
+             "; the image defines %s but does not export it: a host library's threads get no alternate stack" %
+             THREAD_WRAP if thread_library and himage.exists() else "")
 
     # symbols
     strong = collections.defaultdict(list)     # name -> [(object, size)]
