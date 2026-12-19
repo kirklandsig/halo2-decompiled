@@ -139,6 +139,12 @@ struct IDirectSoundBuffer {
     struct sound_bus bus;
     struct sound_split bands[2][2];
     int playing, paused, looping, source_tail;
+    /* A placed 3D voice (routing.c): the gain each of its positional
+       routes ended the last block with, which of its routes those are,
+       and the device's frame after that block. */
+    struct sound_pair placed[8];
+    unsigned placed_routes;
+    uint64_t placed_at;
 };
 
 struct stream_methods;
