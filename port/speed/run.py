@@ -687,6 +687,85 @@ def ahead_counts(run_dir):
     return got
 
 
+FOLLOW_LINE = re.compile(r"raster pipe follow: mode (\d+), (\d+) of (\d+) drawing threads at work \((\d+) at least, "
+                         r"(\d+) at most, (\d+) hundredths on average\); (\d+) looks: (\d+) put more to work, "
+                         r"(\d+) fewer, (\d+) none, (\d+) found the threads asleep; the threads were awake (\d+) ms "
+                         r"and (\d+) ms of that without a processor")
+FOLLOW_KEYS = ("mode", "threads at work", "threads started", "least at work", "most at work",
+               "mean at work in hundredths", "looks", "looks that put more to work", "looks that put fewer to work",
+               "looks that changed nothing", "looks that found the threads asleep", "ms awake",
+               "ms awake without a processor")
+FLIGHT_LINE = re.compile(r"raster pipe flight: (\d+) draws in flight at most, (\d+) in the queue at most")
+FLIGHT_KEYS = ("draws in flight at most", "draws in the queue at most")
+
+
+def follow_counts(run_dir):
+    """Round 251: the drawing threads at work (graphics_raster.c,
+    HALO2_PORT_RASTER_FOLLOW: as many threads started as the host has
+    processors, those past the sixteenth at work only while the threads at
+    work get a processor nearly whenever they are ready to run), one line
+    printed with the queue's notes. The last line's counts, with the
+    threads at work at each line the run printed under "at work, line by
+    line" (how the count moved through the run), and the draws in flight
+    and in the queue at most when the run printed that line (the second
+    of the round's lines); or None for a run that printed no such line."""
+    last, moved, flight = None, [], None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("raster pipe follow: "):
+                    m = FOLLOW_LINE.search(line)
+                    if m:
+                        last = m
+                        moved.append(int(m.group(2)))
+                elif line.startswith("raster pipe flight: "):
+                    m = FLIGHT_LINE.search(line)
+                    if m:
+                        flight = m
+    if not last:
+        return None
+    got = dict(zip(FOLLOW_KEYS, (int(v) for v in last.groups())))
+    got["at work, line by line"] = moved
+    if flight:
+        got.update(zip(FLIGHT_KEYS, (int(v) for v in flight.groups())))
+    return got
+
+
+def follow_lines(follow):
+    """The table section of follow_counts' counts."""
+    lines = ["## The drawing threads at work and the draws in flight (round 251)", "",
+             "As many drawing threads are started as the host has processors (32 at most), and those past the "
+             "sixteenth are at work only while the threads at work get a processor nearly whenever they are ready "
+             "to run (HALO2_PORT_RASTER_FOLLOW; mode 0 a fixed count, 1 following, 2 the test's cycle); the draws "
+             "in flight at once are HALO2_PORT_RASTER_FLIGHT's. The last counts the run printed with the queue's "
+             "notes:", "",
+             "| Count | Value |", "| --- | --- |"]
+    for k in FOLLOW_KEYS:
+        if k == "mean at work in hundredths":
+            lines.append("| Mean at work | %.2f |" % (follow[k] / 100.0))
+        else:
+            lines.append("| %s | %d |" % (k[0].upper() + k[1:], follow[k]))
+    for k in FLIGHT_KEYS:
+        if k in follow:
+            lines.append("| %s | %d |" % (k[0].upper() + k[1:], follow[k]))
+    lines.append("")
+    if follow["ms awake"]:
+        lines.append("The drawing threads had no processor %.1f%% of the time they were awake." % (
+            100.0 * follow["ms awake without a processor"] / follow["ms awake"]))
+    moved = follow["at work, line by line"]
+    if len(moved) > 40:
+        step = (len(moved) + 39) // 40
+        moved = moved[::step]
+    lines.append("Threads at work at the notes' lines, first to last%s: %s." % (
+        "" if len(moved) == len(follow["at work, line by line"]) else " (%d of %d lines)" % (
+            len(moved), len(follow["at work, line by line"])), " ".join(str(v) for v in moved)))
+    lines.append("")
+    return lines
+
+
 def threads_busy(threads, a, b, hz=100):
     """Round 249: each thread's processor time from A to B seconds over the
     seconds it covers (the sampler's thread rows, every two seconds: from
@@ -1322,6 +1401,9 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             lines.append("%.1f%% of the draws handed over were set up by another thread than the queue's." % (
                 100.0 * ahead["draws set up by another thread"] / ahead["draws handed over"]))
         lines.append("")
+    follow = follow_counts(run_dir)
+    if follow:
+        lines += follow_lines(follow)
     census = read_census(run_dir)
     if census:
         lines += census_lines(census)

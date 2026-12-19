@@ -57,7 +57,9 @@
    worked exactly as by one thread, its tests, blend and writes in the
    draw's order, and the target's bytes are the same. The threads:
    HALO2_PORT_RASTER_THREADS (1 for none), else the host's processors, at
-   most PORT_RASTER_THREADS_AT_MOST. */
+   most PORT_RASTER_THREADS_AT_MOST. (Round 251: the queued draws'
+   threads, further down, are up to PORT_PIPE_THREADS_AT_MOST, those past
+   the sixteenth at work only while the host has processors for them.) */
 
 #define _GNU_SOURCE
 #include <fenv.h>
@@ -74,15 +76,6 @@
 
 #include "graphics.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
-
-/* round 248: graphics_pixel.c's, for the queued draws (lane 2's request to
-   lane 4: beside port_pixel_plan_begin in graphics.h): a queued draw's
-   plan from the pool, and the fog colour a thread holds for the draws it
-   draws */
-struct port_pixel_plan *port_pixel_plan_begin_at(struct port_pixel_state const *state, unsigned which);
-void port_pixel_fog_hold(int held, DWORD word);
-int port_pixel_fog_holding(DWORD *word);
-DWORD port_pixel_fog_word(void);
 
 /* four floats, four whole numbers (round 237; at the top since round 242,
    for the guard lines' tests) */
@@ -3379,7 +3372,20 @@ static unsigned long long port_raster_stage_hash(struct port_pixel_state const *
    With fewer than two drawing threads (HALO2_PORT_RASTER_THREADS=1) the
    queue's thread draws each draw itself, as there. */
 
-#define PORT_PIPE_DRAWS 64   /* draws in flight: graphics_pixel.c's PORT_PLAN_POOL plans */
+#define PORT_PIPE_DRAWS 128   /* the most draws in flight: graphics_pixel.c's PORT_PLAN_POOL plans */
+/* round 251 (speed): the draws in flight at once, a number set at the
+   start (each draw in flight has a place and a plan of its own while it
+   is drawn: draw n has place and plan n modulo this). It was the fixed 64
+   of round 248, and still is unless HALO2_PORT_RASTER_FLIGHT asks another
+   (8 to PORT_PIPE_DRAWS), a measurement: with 128, lane 2's round 251
+   saw 9.3 frames a second against 7.6 in one pair of runs side by side on
+   a busy host, 10.2 against 10.1 in a second and 7.6 against 8.3 in a
+   third, so no gain is shown (and with 256 in flight and 512 places in
+   the queue, a batch of four runs gave 6.2 to 7.0 frames a second in no
+   order: neither was kept). The draws, their order in each band and
+   what each waits for are the same whatever the number */
+#define PORT_PIPE_FLIGHT 64
+static unsigned port_pipe_flight = PORT_PIPE_FLIGHT;
 
 /* memory a draw writes (its target, its depth buffer) or reads (a stage's
    texture or palette); for what it writes, how its pixels lie */
@@ -3540,6 +3546,221 @@ static unsigned port_pipe_take(void)
 	return (unsigned)take;
 }
 
+/* ---- round 251 (speed): the drawing threads at work follow the free
+   processors ----
+
+   Sixteen drawing threads were the most since round 241. A run that has
+   the machine to itself gains from more (lane 2's round 250, map C's
+   steady scene on 32 processors: 23.7 frames a second with 32 threads
+   against 20.2); a run that shares the machine loses with more (round
+   249): a thread the host takes the processor from while it holds a band
+   holds up that band's later draws, and draws are counted done in order.
+   So as many threads are started as the host has processors (at most
+   PORT_PIPE_THREADS_AT_MOST), and how many of them are at work follows
+   what the host gives them: the first PORT_PIPE_THREADS_FLOOR always
+   (round 250's count), the others parked (asleep, holding no band) until
+   the threads at work get a processor nearly whenever they are ready to
+   run.
+
+   The measure, taken by the queue's thread every PORT_PIPE_FOLLOW_NS at
+   a hand-over: the time the drawing threads were awake since the last
+   look (not asleep waiting for draws, not parked) and their processor
+   time (each thread's own clock). The difference is the time they were
+   ready to run and had no processor. Under PORT_PIPE_FOLLOW_GROW parts
+   in 1000 of the time awake, two more threads are put to work; over
+   PORT_PIPE_FOLLOW_SHRINK, as many fewer as waited on average (two at
+   least); a look with the threads asleep most of the time changes
+   nothing.
+
+   Which threads draw changes no pixel: the bands are the same whatever
+   the count at work (four for each thread started, at most
+   PORT_RASTER_BANDS: 64 with sixteen threads or more, as before), a
+   band's draws are drawn in their order by one thread at a time, and a
+   thread parks only between two looks at the bands, holding none.
+
+   HALO2_PORT_RASTER_FOLLOW: unset or 1, this; 0, round 250's threads (at
+   most PORT_RASTER_THREADS_AT_MOST, all at work); shake (a test), the
+   count changed at every hand-over through a fixed cycle from two
+   threads to all, so frames can be compared while threads park and come
+   back. HALO2_PORT_RASTER_THREADS asks for a count as before, all of
+   them at work (now up to PORT_PIPE_THREADS_AT_MOST). A host whose
+   headers have no clock for a thread's processor time (the Windows
+   build's) has round 250's threads. The counts go with the queue's
+   notes.
+
+   Measured (lane 2's round 251, map C's steady scene, 32 processors):
+   one run alone 27.2 and 26.6 frames a second (29.5 threads at work on
+   average) against 22.1 with the follow off and 21.6 before the round;
+   32 threads asked for and all at work, 25.5. Beside other runs that
+   left the threads without a processor 29% to 59% of their time awake,
+   the count stayed at sixteen and the frames a second were the start's
+   (7.04 against 6.43 and 8.33 against 7.63, inside the load's spread).
+   Other thresholds were not tried. */
+#define PORT_PIPE_THREADS_AT_MOST 32
+#define PORT_PIPE_THREADS_FLOOR PORT_RASTER_THREADS_AT_MOST
+#define PORT_PIPE_FOLLOW_NS 250000000ull
+#define PORT_PIPE_FOLLOW_GROW 30
+#define PORT_PIPE_FOLLOW_SHRINK 80
+
+struct port_pipe_worker
+{
+	pthread_t thread;
+	/* when it fell asleep (0 awake) and its time asleep so far, in ns
+	   (port_pipe_lock held), and both clocks at the last look */
+	unsigned long long asleep_since, asleep_ns, seen_asleep_ns, seen_cpu_ns;
+} __attribute__((aligned(64)));
+
+static struct port_pipe_worker port_pipe_workers[PORT_PIPE_THREADS_AT_MOST];
+/* the threads at work: those with a number below this (every thread
+   started when the count does not follow) */
+static unsigned port_pipe_active = PORT_PIPE_THREADS_AT_MOST;
+static unsigned port_pipe_floor;
+static pthread_cond_t port_pipe_unpark = PTHREAD_COND_INITIALIZER;
+static int port_pipe_follow_value = -1;   /* 0 off, 1 following, 2 the test's cycle */
+static unsigned long long port_pipe_follow_at;
+/* the notes: looks, those that put more threads to work, fewer, none (and
+   of these the looks with the threads mostly asleep); the least and the
+   most at work; the count at work summed over the looks' time, that
+   time, the threads' time awake and their time without a processor (ns) */
+static unsigned long port_pipe_follow_looks, port_pipe_follow_grew, port_pipe_follow_shrank, port_pipe_follow_kept,
+	port_pipe_follow_asleep;
+static unsigned port_pipe_follow_least, port_pipe_follow_most;
+static unsigned long long port_pipe_follow_count_ns, port_pipe_follow_span_ns, port_pipe_follow_awake_ns,
+	port_pipe_follow_waited_ns;
+
+#if defined(CLOCK_MONOTONIC) && defined(CLOCK_THREAD_CPUTIME_ID)
+#define PORT_PIPE_FOLLOW_CLOCKS 1
+/* a drawing thread's processor time so far, in ns (0 when the host has no
+   such clock for it) */
+static unsigned long long port_pipe_worker_cpu_ns(struct port_pipe_worker const *w)
+{
+	clockid_t clock;
+	struct timespec now;
+	if (pthread_getcpuclockid(w->thread, &clock) != 0 || clock_gettime(clock, &now) != 0)
+		return 0;
+	return (unsigned long long)now.tv_sec * 1000000000ull + (unsigned long long)now.tv_nsec;
+}
+#else
+#define PORT_PIPE_FOLLOW_CLOCKS 0
+static unsigned long long port_pipe_worker_cpu_ns(struct port_pipe_worker const *w)
+{
+	(void)w;
+	return 0;
+}
+#endif
+
+static int port_pipe_follow(void)
+{
+	if (port_pipe_follow_value < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_RASTER_FOLLOW");
+		port_pipe_follow_value = asked && !strcmp(asked, "0") ? 0 : asked && !strcmp(asked, "shake") ? 2 :
+			PORT_PIPE_FOLLOW_CLOCKS;
+	}
+	return port_pipe_follow_value;
+}
+
+/* a drawing thread falls asleep and wakes (port_pipe_lock held): its time
+   asleep kept for the looks */
+static void port_pipe_sleeps(unsigned self)
+{
+	if (port_pipe_follow_value == 1)
+		port_pipe_workers[self].asleep_since = port_census_clock_ns(1);
+}
+
+static void port_pipe_wakes(unsigned self)
+{
+	struct port_pipe_worker *w = &port_pipe_workers[self];
+	if (w->asleep_since)
+	{
+		w->asleep_ns += port_census_clock_ns(1) - w->asleep_since;
+		w->asleep_since = 0;
+	}
+}
+
+/* the count at work set (port_pipe_lock held): threads parked are woken
+   when it grows; one that parks sees it at its next look at the bands */
+static void port_pipe_set_active(unsigned next)
+{
+	unsigned now = port_pipe_active;
+	if (next == now)
+		return;
+	__atomic_store_n(&port_pipe_active, next, __ATOMIC_RELEASE);
+	if (next > now)
+		pthread_cond_broadcast(&port_pipe_unpark);
+	if (next < port_pipe_follow_least)
+		port_pipe_follow_least = next;
+	if (next > port_pipe_follow_most)
+		port_pipe_follow_most = next;
+}
+
+/* the queue's thread at the hand-over of draw NUMBER: a look at what the
+   host gave the drawing threads, when the last is PORT_PIPE_FOLLOW_NS
+   back, and the count at work set by it */
+static void port_pipe_follow_look(unsigned long number)
+{
+	unsigned long long now, span, awake = 0, waited = 0;
+	unsigned i, active, next;
+	if (port_pipe_follow_value == 2)
+	{
+		/* the test's cycle: 2, 3, 5, 9, ... up to all, then all, then again */
+		unsigned step = (unsigned)(number % 7), count = 1 + (1u << step);
+		pthread_mutex_lock(&port_pipe_lock);
+		port_pipe_set_active(step == 6 || count > port_pipe_threads ? port_pipe_threads : count);
+		port_pipe_follow_looks++;
+		pthread_mutex_unlock(&port_pipe_lock);
+		return;
+	}
+	if (port_pipe_follow_value != 1 || (number & 15) || port_pipe_threads <= port_pipe_floor)
+		return;
+	if (port_census_clock_ns(1) - port_pipe_follow_at < PORT_PIPE_FOLLOW_NS)
+		return;
+	pthread_mutex_lock(&port_pipe_lock);
+	now = port_census_clock_ns(1);
+	span = now - port_pipe_follow_at;
+	port_pipe_follow_at = now;
+	for (i = 0; i < port_pipe_threads; i++)
+	{
+		struct port_pipe_worker *w = &port_pipe_workers[i];
+		unsigned long long asleep = w->asleep_ns + (w->asleep_since ? now - w->asleep_since : 0);
+		unsigned long long used = port_pipe_worker_cpu_ns(w);
+		unsigned long long slept = asleep - w->seen_asleep_ns, ran = used - w->seen_cpu_ns;
+		w->seen_asleep_ns = asleep;
+		w->seen_cpu_ns = used;
+		if (slept < span)
+		{
+			awake += span - slept;
+			if (span - slept > ran)
+				waited += span - slept - ran;
+		}
+	}
+	active = next = port_pipe_active;
+	port_pipe_follow_looks++;
+	port_pipe_follow_count_ns += (unsigned long long)active * span;
+	port_pipe_follow_span_ns += span;
+	port_pipe_follow_awake_ns += awake;
+	port_pipe_follow_waited_ns += waited;
+	if (awake < span / 8 * active)
+		port_pipe_follow_asleep++;
+	else if (waited * 1000 < awake * PORT_PIPE_FOLLOW_GROW)
+		next = active + 2 < port_pipe_threads ? active + 2 : port_pipe_threads;
+	else if (waited * 1000 > awake * PORT_PIPE_FOLLOW_SHRINK)
+	{
+		unsigned fewer = (unsigned)((waited + span / 2) / span);
+		if (fewer < 2)
+			fewer = 2;
+		next = active > port_pipe_floor + fewer ? active - fewer : port_pipe_floor;
+	}
+	if (next > active)
+		port_pipe_follow_grew++;
+	else if (next < active)
+		port_pipe_follow_shrank++;
+	else
+		port_pipe_follow_kept++;
+	port_pipe_set_active(next);
+	pthread_mutex_unlock(&port_pipe_lock);
+}
+
 static int port_pipe_mode(void)
 {
 	if (port_pipe_mode_value < 0)
@@ -3670,7 +3891,7 @@ static void port_pipe_retire_locked(void)
 	int any = 0;
 	while (port_raster_drawn_count != __atomic_load_n(&port_pipe_dispatched, __ATOMIC_ACQUIRE))
 	{
-		struct port_pipe_draw *d = &port_pipe_draws[port_raster_drawn_count % PORT_PIPE_DRAWS];
+		struct port_pipe_draw *d = &port_pipe_draws[port_raster_drawn_count % port_pipe_flight];
 		struct port_raster_queued const *q = d->q;
 		unsigned long long bands = d->bands;
 		if (__atomic_load_n(&d->remaining, __ATOMIC_ACQUIRE) != 0)
@@ -3774,7 +3995,7 @@ static unsigned port_pipe_work(unsigned limit)
 		while (b->tail != __atomic_load_n(&b->head, __ATOMIC_ACQUIRE) && (!limit || taken < limit))
 		{
 			unsigned long number = b->ring[b->tail % PORT_PIPE_DRAWS];
-			struct port_pipe_draw *d = &port_pipe_draws[number % PORT_PIPE_DRAWS];
+			struct port_pipe_draw *d = &port_pipe_draws[number % port_pipe_flight];
 			port_pipe_draw_band(d, band);
 			__atomic_store_n(&b->tail, b->tail + 1, __ATOMIC_RELEASE);
 			taken++;
@@ -3825,16 +4046,39 @@ static unsigned port_pipe_help(unsigned limit)
 static void *port_pipe_thread(void *argument)
 {
 	unsigned long seen;
-	unsigned take = port_pipe_take();
+	unsigned take = port_pipe_take(), self = (unsigned)(size_t)argument;
 	port_raster_thread_begins();   /* round 250: its fault stack first */
-	port_pipe_first_band = (unsigned)(size_t)argument * port_pipe_band_count / PORT_RASTER_THREADS_AT_MOST;
+	/* (round 251: the first sixteen spread over the bands as before, the
+	   others half a step on) */
+	port_pipe_first_band = self % PORT_RASTER_THREADS_AT_MOST * port_pipe_band_count / PORT_RASTER_THREADS_AT_MOST +
+		(self >= PORT_RASTER_THREADS_AT_MOST ? port_pipe_band_count / (2 * PORT_RASTER_THREADS_AT_MOST) : 0);
 	pthread_mutex_lock(&port_pipe_lock);
 	seen = port_pipe_generation;
 	pthread_mutex_unlock(&port_pipe_lock);
 	unsigned spin = port_pipe_spin();
 	for (;;)
 	{
-		unsigned did = port_pipe_work(take), k;
+		unsigned did, k;
+		/* round 251: not among the threads at work: parked until it is. It
+		   holds no band here; a wake-up it may have been given for draws
+		   handed over goes on to a thread at work */
+		if (self >= __atomic_load_n(&port_pipe_active, __ATOMIC_ACQUIRE))
+		{
+			pthread_mutex_lock(&port_pipe_lock);
+			if (self >= port_pipe_active)
+			{
+				port_pipe_generation++;
+				if (port_pipe_idle)
+					pthread_cond_signal(&port_pipe_more);
+				port_pipe_sleeps(self);
+				while (self >= port_pipe_active)
+					pthread_cond_wait(&port_pipe_unpark, &port_pipe_lock);
+				port_pipe_wakes(self);
+			}
+			seen = port_pipe_generation;
+			pthread_mutex_unlock(&port_pipe_lock);
+		}
+		did = port_pipe_work(take);
 		/* round 250: with no band to draw, queued draws set up ahead of
 		   the queue's thread (a few, then the bands again) */
 		if (!did && port_pipe_prepare_some(4))
@@ -3857,8 +4101,10 @@ static void *port_pipe_thread(void *argument)
 		if (!did && port_pipe_generation == seen)
 		{
 			port_pipe_idle++;
+			port_pipe_sleeps(self);   /* round 251: its time asleep, for the looks */
 			while (port_pipe_generation == seen)
 				pthread_cond_wait(&port_pipe_more, &port_pipe_lock);
+			port_pipe_wakes(self);
 			port_pipe_idle--;
 		}
 		seen = port_pipe_generation;
@@ -3868,19 +4114,27 @@ static void *port_pipe_thread(void *argument)
 }
 
 /* the threads and bands, the first time the queue's thread has a draw:
-   as many threads as round 239's (HALO2_PORT_RASTER_THREADS, or the
-   host's processors, at most PORT_RASTER_THREADS_AT_MOST), four bands
+   as many threads as HALO2_PORT_RASTER_THREADS asks, or the host's
+   processors (round 251: at most PORT_PIPE_THREADS_AT_MOST; those past
+   PORT_PIPE_THREADS_FLOOR at work only while the host has processors for
+   them, unless a count was asked; with HALO2_PORT_RASTER_FOLLOW=0 or no
+   clocks, at most PORT_RASTER_THREADS_AT_MOST as before), four bands
    each (HALO2_PORT_RASTER_BANDS), at most PORT_RASTER_BANDS; 1 when on */
 static int port_pipe_start(void)
 {
 	if (!port_pipe_started)
 	{
 		char const *asked = getenv("HALO2_PORT_RASTER_THREADS");
-		long wanted = asked && *asked ? strtol(asked, NULL, 10) : sysconf(_SC_NPROCESSORS_ONLN), bands;
+		int count_asked = asked && *asked, follow = port_pipe_follow();
+		long wanted = count_asked ? strtol(asked, NULL, 10) : sysconf(_SC_NPROCESSORS_ONLN), bands;
+		long most = count_asked || follow ? PORT_PIPE_THREADS_AT_MOST : PORT_RASTER_THREADS_AT_MOST;
 		unsigned made = 0;
 		int started = -1;
-		if (wanted > PORT_RASTER_THREADS_AT_MOST)
-			wanted = PORT_RASTER_THREADS_AT_MOST;
+		if (wanted > most)
+			wanted = most;
+		/* a count asked for is the count at work (the test's cycle aside) */
+		if (count_asked && follow == 1)
+			follow = port_pipe_follow_value = 0;
 		if (wanted >= 2)
 		{
 			asked = getenv("HALO2_PORT_RASTER_BANDS");
@@ -3890,17 +4144,31 @@ static int port_pipe_start(void)
 			if (bands > PORT_RASTER_BANDS)
 				bands = PORT_RASTER_BANDS;
 			port_pipe_band_count = (unsigned)bands;
+			/* round 251: the draws in flight */
+			asked = getenv("HALO2_PORT_RASTER_FLIGHT");
+			if (asked && *asked)
+			{
+				long flight = strtol(asked, NULL, 10);
+				port_pipe_flight = flight < 8 ? 8 : flight > PORT_PIPE_DRAWS ? PORT_PIPE_DRAWS : (unsigned)flight;
+			}
+			/* round 251: the count at work before any thread looks at
+			   it: the floor when it follows, two in the test's cycle,
+			   else every thread */
+			port_pipe_floor = follow == 2 ? 2 : PORT_PIPE_THREADS_FLOOR;
+			if (follow && wanted > (long)port_pipe_floor)
+				__atomic_store_n(&port_pipe_active, port_pipe_floor, __ATOMIC_RELEASE);
 			while ((long)made < wanted)
 			{
-				pthread_t thread;
-				if (pthread_create(&thread, NULL, port_pipe_thread, (void *)(size_t)made) != 0)
+				if (pthread_create(&port_pipe_workers[made].thread, NULL, port_pipe_thread, (void *)(size_t)made) != 0)
 					break;
-				pthread_detach(thread);
+				pthread_detach(port_pipe_workers[made].thread);
 				made++;
 			}
 			if (made)
 			{
 				port_pipe_threads = made;
+				port_pipe_follow_least = port_pipe_follow_most = port_pipe_active < made ? port_pipe_active : made;
+				port_pipe_follow_at = port_census_clock_ns(1);
 				started = 1;
 			}
 		}
@@ -3960,7 +4228,7 @@ static struct port_raster_corners *port_pipe_list_of(struct port_pipe_draw *d, u
    environment, with its fog colour held */
 static void port_pipe_prepare(unsigned long number)
 {
-	struct port_pipe_draw *d = &port_pipe_draws[number % PORT_PIPE_DRAWS];
+	struct port_pipe_draw *d = &port_pipe_draws[number % port_pipe_flight];
 	struct port_raster_queued *q = &port_raster_queue[number % PORT_RASTER_QUEUE_DRAWS];
 	struct port_raster_corners *list = NULL;
 	unsigned long long bands = 0;
@@ -3996,7 +4264,7 @@ static void port_pipe_prepare(unsigned long number)
 	{
 		long box[4];
 		int found;
-		d->plan = q->pixel_on ? port_pixel_plan_begin_at(&q->pixel, (unsigned)(number % PORT_PIPE_DRAWS)) : NULL;
+		d->plan = q->pixel_on ? port_pixel_plan_begin_at(&q->pixel, (unsigned)(number % port_pipe_flight)) : NULL;
 		list = port_pipe_list_of(d, q->count);
 		found = port_raster_box(q->triangles, q->count, q->x0, q->y0, x1, y1, box, list);
 		bands = 1;
@@ -4029,7 +4297,7 @@ static int port_pipe_prepare_next(void)
 	for (;;)
 	{
 		if (n == __atomic_load_n(&port_raster_queued_count, __ATOMIC_ACQUIRE) ||
-			(long)(n - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE)) >= PORT_PIPE_DRAWS)
+			(long)(n - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE)) >= (long)port_pipe_flight)
 			return 0;
 		if (__atomic_compare_exchange_n(&port_pipe_claimed, &n, n + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED))
 			break;
@@ -4044,7 +4312,7 @@ static inline int port_pipe_prepare_waits(void)
 {
 	unsigned long n = __atomic_load_n(&port_pipe_claimed, __ATOMIC_RELAXED);
 	return n != __atomic_load_n(&port_raster_queued_count, __ATOMIC_RELAXED) &&
-		(long)(n - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_RELAXED)) < PORT_PIPE_DRAWS;
+		(long)(n - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_RELAXED)) < (long)port_pipe_flight;
 }
 
 /* round 250: a thread with nothing to draw sets up to LIMIT draws up
@@ -4060,10 +4328,26 @@ static unsigned port_pipe_prepare_some(unsigned limit)
 	return did;
 }
 
-/* the queued draw NUMBER to the bands (the queue's thread) */
+/* the queued draw NUMBER to the bands (the queue's thread).
+
+   Tried in lane 2's round 251 and not kept: a draw that meets an earlier
+   draw still in flight (1% to 4% of map C's steady scene's draws: it
+   reads memory that draw writes, or writes what it reads or writes
+   another way) waits here until that draw is counted done, and no later
+   draw is handed over meanwhile. The trial handed it over at once with
+   the number it waits for; a band left a waiting draw at its head alone
+   until that number was done, and the count's last step woke the bands
+   that waited for it. Every frame was the same (the graphics test, 1,800
+   bench frames, the queue's and the pipeline's checks), but side by side
+   it gave 8.21 frames a second against 8.11 with 2% more processor time
+   a frame, and in single runs 11.38 against 10.90 with 8% more: a band
+   with a waiting draw at its head was looked at over and over (43 to 58
+   million looks in a run), and with more draws in flight 17% to 25% of
+   the draws met an earlier one where 2% to 4% did. If it is tried
+   again, a waiting band wants a list to sleep on, not another look. */
 static void port_pipe_hand_over(unsigned long number, struct port_raster_queued *q)
 {
-	struct port_pipe_draw *d = &port_pipe_draws[number % PORT_PIPE_DRAWS];
+	struct port_pipe_draw *d = &port_pipe_draws[number % port_pipe_flight];
 	unsigned long long bands, left;
 	unsigned long m, first;
 	unsigned wake, t;
@@ -4080,16 +4364,16 @@ static void port_pipe_hand_over(unsigned long number, struct port_raster_queued 
 			_mm_pause();
 			continue;
 		}
-		if (number >= PORT_PIPE_DRAWS)
+		if (number >= port_pipe_flight)
 		{
 			pthread_mutex_lock(&port_raster_queue_lock);
-			if ((long)(port_raster_drawn_count - (number - PORT_PIPE_DRAWS + 1)) < 0 && !counted)
+			if ((long)(port_raster_drawn_count - (number - port_pipe_flight + 1)) < 0 && !counted)
 			{
 				port_pipe_waited_plan++;
 				counted = 1;
 			}
 			pthread_mutex_unlock(&port_raster_queue_lock);
-			port_pipe_wait_done(number - PORT_PIPE_DRAWS + 1);
+			port_pipe_wait_done(number - port_pipe_flight + 1);
 		}
 		if (__atomic_compare_exchange_n(&port_pipe_claimed, &claimed, number + 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED))
 			port_pipe_prepare(number);
@@ -4097,6 +4381,7 @@ static void port_pipe_hand_over(unsigned long number, struct port_raster_queued 
 	bands = d->bands;
 	if (d->empty)
 		port_pipe_empty++;
+	port_pipe_follow_look(number);   /* round 251: the count at work */
 	/* earlier draws still drawn that this one meets: the last of them
 	   done first (draws are counted done in order, so every draw before
 	   it is done too; a later one that meets nothing goes on) */
@@ -4113,7 +4398,7 @@ static void port_pipe_hand_over(unsigned long number, struct port_raster_queued 
 			   ahead on another thread: its number is then no longer M's
 			   (it is set before the place's memory is written), and a draw
 			   that is done is not waited for */
-			struct port_pipe_draw const *other = &port_pipe_draws[m % PORT_PIPE_DRAWS];
+			struct port_pipe_draw const *other = &port_pipe_draws[m % port_pipe_flight];
 			int met;
 			if (__atomic_load_n(&other->number, __ATOMIC_SEQ_CST) != m)
 				continue;
@@ -4358,6 +4643,25 @@ void port_raster_finish(void)
 			"them for queued draws on it, %lu queued draws left undrawn by them\n", port_raster_queue_clears,
 			port_raster_queue_copies, port_raster_queue_memory_asked, port_raster_queue_waits_memory,
 			port_raster_queue_memory_left);
+	/* round 251: the drawing threads at work (the count that follows the
+	   free processors) */
+	if (port_raster_queue_notes && !(port_raster_queue_finishes & 4095) && port_pipe_started == 1)
+	{
+		unsigned at_work;
+		pthread_mutex_lock(&port_pipe_lock);
+		at_work = port_pipe_active < port_pipe_threads ? port_pipe_active : port_pipe_threads;
+		fprintf(stderr, "raster pipe follow: mode %d, %u of %u drawing threads at work (%u at least, %u at most, %lu "
+			"hundredths on average); %lu looks: %lu put more to work, %lu fewer, %lu none, %lu found the threads "
+			"asleep; the threads were awake %lu ms and %lu ms of that without a processor\n", port_pipe_follow_value,
+			at_work, port_pipe_threads, port_pipe_follow_least, port_pipe_follow_most,
+			port_pipe_follow_span_ns ? (unsigned long)(port_pipe_follow_count_ns * 100 / port_pipe_follow_span_ns) :
+			100ul * at_work, port_pipe_follow_looks, port_pipe_follow_grew, port_pipe_follow_shrank,
+			port_pipe_follow_kept, port_pipe_follow_asleep, (unsigned long)(port_pipe_follow_awake_ns / 1000000),
+			(unsigned long)(port_pipe_follow_waited_ns / 1000000));
+		pthread_mutex_unlock(&port_pipe_lock);
+		fprintf(stderr, "raster pipe flight: %u draws in flight at most, %u in the queue at most\n", port_pipe_flight,
+			(unsigned)PORT_RASTER_QUEUE_DRAWS);
+	}
 	if (port_raster_queue_notes && !(port_raster_queue_finishes & 4095))
 		fprintf(stderr, "raster threads: %u started, %u of them with a fault stack of the runtime's\n",
 			__atomic_load_n(&port_raster_stacks_asked, __ATOMIC_RELAXED),

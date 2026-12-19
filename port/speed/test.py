@@ -557,6 +557,63 @@ def test_ahead_counts():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_follow_counts():
+    """Round 251: the drawing threads at work read from a made-up run log
+    in the stage's own wording (the last line's counts, and the count at
+    work line by line), its table section, none for a run without the
+    line."""
+    base = os.path.join(OUT, "follow-counts")
+    shutil.rmtree(base, ignore_errors=True)
+    for name in ("with", "without"):
+        os.makedirs(os.path.join(base, name))
+    follow = ("raster pipe follow: mode %d, %d of %d drawing threads at work (%d at least, %d at most, %d hundredths "
+              "on average); %d looks: %d put more to work, %d fewer, %d none, %d found the threads asleep; the "
+              "threads were awake %d ms and %d ms of that without a processor\n")
+    flight = "raster pipe flight: %d draws in flight at most, %d in the queue at most\n"
+    for name in ("no-flight",):
+        os.makedirs(os.path.join(base, name))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write(follow % (1, 16, 32, 16, 16, 1600, 0, 0, 0, 0, 0, 0, 0) + flight % (256, 512) + "other output\n" +
+                follow % (1, 24, 32, 16, 28, 2150, 40, 9, 3, 28, 5, 200000, 9000) + flight % (256, 512) +
+                follow % (1, 30, 32, 16, 32, 2475, 90, 15, 4, 71, 6, 500000, 20000) + flight % (256, 512))
+    with open(os.path.join(base, "no-flight", "run.out"), "w") as f:
+        f.write(follow % (0, 16, 16, 16, 16, 1600, 0, 0, 0, 0, 0, 0, 0))
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("raster threads: 17 started, 17 of them with a fault stack of the runtime's\n")
+    got = run.follow_counts(os.path.join(base, "with"))
+    check("the threads at work (round 251): the last line's counts",
+          got is not None and got.get("mode") == 1 and got.get("threads at work") == 30 and
+          got.get("threads started") == 32 and got.get("least at work") == 16 and got.get("most at work") == 32 and
+          got.get("mean at work in hundredths") == 2475 and got.get("looks") == 90 and
+          got.get("looks that put more to work") == 15 and got.get("looks that put fewer to work") == 4 and
+          got.get("looks that changed nothing") == 71 and got.get("looks that found the threads asleep") == 6 and
+          got.get("ms awake") == 500000 and got.get("ms awake without a processor") == 20000, str(got))
+    check("the threads at work: the count at each line the run printed, in order",
+          got is not None and got.get("at work, line by line") == [16, 24, 30], str(got))
+    lines = run.follow_lines(got) if got else []
+    check("the threads at work: the table section has the mean, the share without a processor and the count's path",
+          "| Mean at work | 24.75 |" in lines and
+          "The drawing threads had no processor 4.0% of the time they were awake." in lines and
+          any(line.endswith("first to last: 16 24 30.") for line in lines), "\n".join(lines))
+    many = dict(got or {})
+    many["at work, line by line"] = list(range(100))
+    lines = run.follow_lines(many) if got else []
+    check("the threads at work: a long path is thinned to 40 lines or fewer and says so",
+          any("(34 of 100 lines): 0 3 6 " in line for line in lines), "\n".join(lines[-3:]))
+    check("the draws in flight (round 251): the number in flight and in the queue at most, in the counts and the "
+          "table section",
+          got is not None and got.get("draws in flight at most") == 256 and
+          got.get("draws in the queue at most") == 512 and "| Draws in flight at most | 256 |" in lines and
+          "| Draws in the queue at most | 512 |" in lines, str(got))
+    alone = run.follow_counts(os.path.join(base, "no-flight"))
+    check("the draws in flight: a run with the threads' line alone has no such keys, and its section no such rows",
+          alone is not None and "draws in flight at most" not in alone and alone.get("threads at work") == 16 and
+          not any("in flight at most |" in line for line in run.follow_lines(alone)), str(alone))
+    check("the threads at work: none in a run without the line",
+          run.follow_counts(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_code_stage():
     """Round 243: samples in the mapping graphics_pixel.c names for its
     machine code are the software pixel stage's (lane 2's), apart from
@@ -782,6 +839,7 @@ def main():
     test_queue_counts()
     test_pipe_counts()
     test_ahead_counts()
+    test_follow_counts()
     test_code_stage()
     test_compare_span()
     test_census()

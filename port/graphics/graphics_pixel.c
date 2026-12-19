@@ -2645,7 +2645,8 @@ struct port_pixel_plan
 	port_vec final_value[6], abc_value;
 	int final_known[6], abc_known, needs_sum, needs_ef;
 	struct port_plan_texture textures[PORT_TEXTURE_STAGES];
-	struct port_plan_band bands[PORT_PLAN_BANDS];
+	/* (round 251: the bands' own parts are port_plan_bands below, one a
+	   band for every plan, where each plan had 64 of its own) */
 	/* round 239: the draw's constants in their slots (the slots from
 	   PORT_PLAN_C0(0) on), which each band copies into its own */
 	port_vec constants[PORT_PLAN_SLOTS];
@@ -2673,6 +2674,22 @@ struct port_pixel_plan
 	   port_code_refused_all) */
 };
 
+/* round 251 (speed): the bands' own parts, one for each band, shared by
+   every plan. Each plan had its own 64 (1.1 million bytes a plan, 73
+   million for the pool's 64 plans), so a band's thread worked in other
+   memory at every draw, and more plans in the pool cost as much again.
+   A band is drawn by one thread at a time, a draw after the other
+   (graphics_raster.c: a shared draw's band, a queued draw's band in the
+   band's order, and a draw drawn at once only when no queued draw is
+   left), and port_pixel_plan_band sets a band's part for the draw before
+   any pixel of it: the constants, the palettes' flags and, under the
+   check, the interpreter's state. What a draw leaves there no later draw
+   reads. The checks' counts in a band's part only grow now (they were
+   added to the totals and cleared at each draw's end, which would lose a
+   count a band adds meanwhile for a later draw); the totals are their
+   sums. */
+static struct port_plan_band port_plan_bands[PORT_PLAN_BANDS];
+
 /* one plan: a draw inside a draw (or a draw on another thread at the same
    time) finds it busy and is interpreted */
 static struct port_pixel_plan port_plan;
@@ -2681,8 +2698,13 @@ static struct port_pixel_plan port_plan;
    plan has a region of machine code of its own, PORT_CODE_REGIONS below,
    so a draw's machine code stays while it is drawn): draw n takes plan n
    modulo PORT_PLAN_POOL, the plan of a draw done before it is begun. Each
-   is a plan as the one above, the draw's own */
-#define PORT_PLAN_POOL 64
+   is a plan as the one above, the draw's own (round 251: 128 where there
+   were 64, so graphics_raster.c can be asked for more draws in flight,
+   HALO2_PORT_RASTER_FLIGHT: it takes plan n modulo that number, 64 unless
+   asked. A plan is 0.3 million bytes now that the bands' parts are not
+   in it, so 128 take half the room 64 took, and a plan no draw takes is
+   never touched) */
+#define PORT_PLAN_POOL 128
 static struct port_pixel_plan port_plan_pool[PORT_PLAN_POOL];
 /* round 248: the draws given a plan, and those given machine code and
    left to the combiners, over every plan (the checks' lines count them) */
@@ -3178,13 +3200,13 @@ struct port_pixel_plan *port_pixel_plan_begin_at(struct port_pixel_state const *
 /* a drawing thread starts on the draw with its own state */
 void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state)
 {
-	struct port_plan_band *b = &plan->bands[band];
+	struct port_plan_band *b = &port_plan_bands[band];
 	unsigned made;
 	/* the palettes are worked out again for each draw (a draw's level may
 	   be another format: DXT1's colours depend on its kind). Round 247
 	   (speed): only the slots made valid since the band's last start are
-	   cleared (the others are clear already: the plan is static, so every
-	   flag starts at 0, and a flag is set only where its bit is), where
+	   cleared (the others are clear already: the bands' parts are static,
+	   so every flag starts at 0, and a flag is set only where its bit is), where
 	   before all 64 were: as many stores to as many cache lines, often in
 	   another processor's cache (a band is taken by whichever thread
 	   comes, draw by draw). Every flag is 0 after it, as before */
@@ -4539,6 +4561,30 @@ static void port_plan_span_lods_report(char const *when)
 		when, spans, redone);
 }
 
+/* round 251: the checks' totals, the sums of the bands' counts (each
+   count grows only, written by the thread that holds its band; a sum
+   taken while bands draw may lack their last counts, and the next has
+   them) */
+static void port_plan_sum_totals(void)
+{
+	unsigned long plan_sums[6] = { 0, 0, 0, 0, 0, 0 }, code_sums[2] = { 0, 0 };
+	DWORD band;
+	for (band = 0; band < PORT_PLAN_BANDS; band++)
+	{
+		struct port_plan_band const *b = &port_plan_bands[band];
+		plan_sums[0] += __atomic_load_n(&b->compared, __ATOMIC_RELAXED);
+		plan_sums[1] += __atomic_load_n(&b->colour_different, __ATOMIC_RELAXED);
+		plan_sums[2] += __atomic_load_n(&b->lod_different, __ATOMIC_RELAXED);
+		plan_sums[3] += __atomic_load_n(&b->finish_different, __ATOMIC_RELAXED);
+		plan_sums[4] += __atomic_load_n(&b->bytes_different, __ATOMIC_RELAXED);
+		plan_sums[5] += __atomic_load_n(&b->bytes_compared, __ATOMIC_RELAXED);
+		code_sums[0] += __atomic_load_n(&b->code_compared, __ATOMIC_RELAXED);
+		code_sums[1] += __atomic_load_n(&b->code_different, __ATOMIC_RELAXED);
+	}
+	memcpy(port_plan_totals, plan_sums, sizeof(port_plan_totals));
+	memcpy(port_code_totals, code_sums, sizeof(port_code_totals));
+}
+
 void port_pixel_plan_end(struct port_pixel_plan *plan)
 {
 	if (!plan)
@@ -4547,19 +4593,7 @@ void port_pixel_plan_end(struct port_pixel_plan *plan)
 	{
 		static unsigned long last_different, printed_draws;
 		unsigned long different;
-		DWORD band;
-		for (band = 0; band < PORT_PLAN_BANDS; band++)
-		{
-			struct port_plan_band *b = &plan->bands[band];
-			port_plan_totals[0] += b->compared;
-			port_plan_totals[1] += b->colour_different;
-			port_plan_totals[2] += b->lod_different;
-			port_plan_totals[3] += b->finish_different;
-			port_plan_totals[4] += b->bytes_different;
-			port_plan_totals[5] += b->bytes_compared;
-			b->compared = b->colour_different = b->lod_different = b->finish_different = 0;
-			b->bytes_compared = b->bytes_different = 0;
-		}
+		port_plan_sum_totals();
 		different = port_plan_totals[1] + port_plan_totals[2] + port_plan_totals[3] + port_plan_totals[4];
 		if (different != last_different || plan->draws - printed_draws >= 500 || printed_draws == 0)
 		{
@@ -4576,13 +4610,7 @@ void port_pixel_plan_end(struct port_pixel_plan *plan)
 	if (plan->code_check)
 	{
 		static unsigned long last_different, printed_draws;
-		DWORD band;
-		for (band = 0; band < PORT_PLAN_BANDS; band++)
-		{
-			port_code_totals[0] += plan->bands[band].code_compared;
-			port_code_totals[1] += plan->bands[band].code_different;
-			plan->bands[band].code_compared = plan->bands[band].code_different = 0;
-		}
+		port_plan_sum_totals();
 		if (port_code_totals[1] != last_different || port_code_draws_all - printed_draws >= 500 || printed_draws == 0)
 		{
 			fprintf(stderr, "graphics: pixel code check: %lu draws with code (%lu left to the combiners), "
@@ -4602,6 +4630,7 @@ __attribute__((destructor)) static void port_plan_last_report(void)
 {
 	/* round 248: the plans' draws over every plan (the pool's too) */
 	int checked = port_pixel_plan_mode() == 2;
+	port_plan_sum_totals();   /* round 251: the bands' counts as they stand at the end */
 	if (checked && port_plan_draws_all)
 		fprintf(stderr, "graphics: pixel plan check: at the end, %lu draws, %lu pixels shaded both ways, %lu different "
 			"(colour %lu, level of detail %lu, alpha test and blend %lu); %lu pixels' bytes compared, %lu different\n",
@@ -4617,9 +4646,10 @@ __attribute__((destructor)) static void port_plan_last_report(void)
 
 void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same)
 {
-	plan->bands[band].bytes_compared++;
+	(void)plan;   /* (round 251: the band's part is no longer the plan's) */
+	port_plan_bands[band].bytes_compared++;
 	if (!same)
-		plan->bands[band].bytes_different++;
+		port_plan_bands[band].bytes_different++;
 }
 
 /* ---- the plan's pixel: port_pixel_shade's steps ---- */
@@ -4627,7 +4657,7 @@ void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same
 int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
 	float const diffuse[4], float const specular[4], float const texture[4][4], float fog, float out[4])
 {
-	struct port_plan_band *b = &plan->bands[band];
+	struct port_plan_band *b = &port_plan_bands[band];
 	port_vec *r = b->r;
 	DWORD i;
 	if (!plan->program)
@@ -4706,7 +4736,7 @@ void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, uns
 	struct port_pixel_state const *state, float const diffuse[4], float const specular[4], float const texture[4][4],
 	float fog)
 {
-	struct port_plan_band *b = &plan->bands[band];
+	struct port_plan_band *b = &port_plan_bands[band];
 	port_vec t[16], fog_register;
 	DWORD stage;
 	/* port_pixel_shade's registers before the combiners: the texture
@@ -5487,7 +5517,7 @@ static void port_plan_code_of(struct port_pixel_plan *plan)
 void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state const *state, float out[][4])
 {
-	struct port_plan_band *b = &plan->bands[band];
+	struct port_plan_band *b = &port_plan_bands[band];
 	port_vec (*s)[4] = b->s, parts[4], pixels[4];
 	unsigned k, lane;
 	int part;
@@ -5633,7 +5663,7 @@ int port_pixel_plan_finish(struct port_pixel_plan *plan, unsigned band, struct p
 	kept = port_plan_finish_run(plan, state, color, destination);
 	if (plan->check)
 	{
-		struct port_plan_band *b = &plan->bands[band];
+		struct port_plan_band *b = &port_plan_bands[band];
 		int reference_kept = port_pixel_finish(&b->shadow, before, destination);
 		if (reference_kept != kept || memcmp(before, color, sizeof(before)) != 0)
 		{
@@ -5676,9 +5706,10 @@ static inline __attribute__((always_inline)) port_vec port_vlog2(port_vec x)
 static void port_plan_lods_check(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
 	struct port_lod_planes const *planes, float column, float row, float const lods[PORT_TEXTURE_STAGES])
 {
-	struct port_plan_band *bb = &plan->bands[band];
+	struct port_plan_band *bb = &port_plan_bands[band];
 	DWORD stage;
 	int differs = 0;
+	(void)plan;   /* (round 251: the band's part is no longer the plan's) */
 	port_pixel_lods_at(&bb->shadow, planes, column, row, bb->shadow.lods);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if ((planes->stages & (1u << stage)) && memcmp(&bb->shadow.lods[stage], &lods[stage], sizeof(float)) != 0)
@@ -5703,7 +5734,7 @@ static void port_plan_lods_check(struct port_pixel_plan *plan, unsigned band, st
    into the vectors at every pixel: the same numbers in the same lanes */
 void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes)
 {
-	struct port_plan_band *b = &plan->bands[band];
+	struct port_plan_band *b = &port_plan_bands[band];
 	DWORD stage;
 	int k, c;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
@@ -5729,7 +5760,7 @@ void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct
 {
 	float across = column - planes->q[3], down = row - planes->q[4];
 	float q = (planes->q[0] + planes->q[1] * across) + planes->q[2] * down;
-	struct port_plan_band *b = &plan->bands[band];
+	struct port_plan_band *b = &port_plan_bands[band];
 	DWORD stage, cubes = plan->cube_lods & planes->needs;
 	state->point_set = 0;
 	/* round 240 (speed): port_lodc_value's steps on a stage's four
@@ -5809,7 +5840,7 @@ void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct
 				b->cube_half[stage] = 0.5f * port_log2(b->cube_rho[stage]);
 	if (plan->check)
 	{
-		struct port_plan_band *bb = &plan->bands[band];
+		struct port_plan_band *bb = &port_plan_bands[band];
 		int differs = 0;
 		/* the interpreter's steps on its own copy of the state */
 		port_pixel_lods_at(&bb->shadow, planes, column, row, bb->shadow.lods);
@@ -5974,7 +6005,7 @@ static int port_plan_span_levels(struct port_pixel_plan *plan, unsigned band, un
 	struct port_lod_planes const *planes, long const columns[], long row, float lods[][PORT_SPAN],
 	float cube_rho[][PORT_SPAN], float cube_half[][PORT_SPAN])
 {
-	struct port_plan_band *b = &plan->bands[band];
+	struct port_plan_band *b = &port_plan_bands[band];
 	struct port_plan_wait *w = &port_plan_waits[band];
 	DWORD stage, cubes = plan->cube_lods & planes->needs;
 	float down = (float)row - planes->q[4];
@@ -6085,7 +6116,7 @@ static int port_plan_span_levels(struct port_pixel_plan *plan, unsigned band, un
 void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state *state, struct port_lod_planes const *planes, long const columns[], long row)
 {
-	struct port_plan_band *b = &plan->bands[band];
+	struct port_plan_band *b = &port_plan_bands[band];
 	DWORD stage, cubes = plan->cube_lods & planes->needs;
 	float lods[PORT_TEXTURE_STAGES][PORT_SPAN], cube_rho[PORT_TEXTURE_STAGES][PORT_SPAN];
 	float cube_half[PORT_TEXTURE_STAGES][PORT_SPAN];
