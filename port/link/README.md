@@ -1221,7 +1221,12 @@ there; a sample with no answer has one row with an empty thread column;
 with a start-up that answers none the file keeps its three columns: "The
 threads' places at a Windows sample"). A Linux run's `progress.tsv` has
 two more columns at its end since round 336 (the threads the host's
-libraries started, and those of them given the runtime's stack).
+libraries started, and those of them given the runtime's stack). Since
+round 337 a Linux run's `thread` rows at the time limit have a last
+column of their own (whose the thread is, its name, whether it has the
+runtime's alternate stack, the fault signals it blocks), and a `threads`
+row sums them (`threads<TAB>census<TAB>WORDS`: "Every thread counted",
+above).
 A stream of the
 Linux run longer than `run.log` keeps is whole in `run-stdout.txt` or
 `run-stderr.txt` beside it, and the stream's heading in `run.log` names
@@ -1717,7 +1722,84 @@ game found none of its own files, which the port does not supply (below).
   runtime's alternate stack"; in the link without the file, and with the
   setting at 0, SIGSEGV with nothing written. What is still outside: a
   thread the C library starts for itself by its inner name, and a
-  library that makes its threads without the C library's thread start.
+  library that makes its threads without the C library's thread start
+  (round 337, next).
+
+  **Every thread counted, and the fault signals let in (round 337).** An
+  alternate stack lets a handler run on a thread whose stack is used up,
+  but only on a thread that lets the fault's signal in: the kernel ends
+  the process by a fault signal the faulting thread blocks, with no
+  handler run (round 335's measurement). The host Vulkan device starts
+  its threads with three of the four fault signals blocked: a bus
+  error's, an illegal instruction's and an arithmetic fault's (a bad
+  address's is left in). Measured with the game's data, 60 s, the
+  Vulkan backend: **65 of its 66 threads** started so, each given the
+  runtime's stack and counted so since round 336, and a division by
+  zero or an illegal instruction in any of them (the port's code runs
+  there where the device calls back) would have ended the run with
+  nothing written. So the beginning in `thread_start.c` now lets the
+  four fault signals in before it runs the routine, on every thread it
+  starts; the rest of the mask stays the starter's, and a thread that
+  blocked none is left as it was. `threadstack` has the stand-in library
+  start its thread with every signal blocked and use the stack up: the
+  runtime's line and the run image's report, exit 99, where round 336's
+  file ended by SIGSEGV with nothing written (the same check, run on
+  that file) and the link without the file still does.
+
+  To say which threads have what, `thread_start.c` writes a row for each
+  thread its beginning starts into a table (`port_link_thread_rows`: the
+  thread's kernel id; whose it is, the port's code's or a host
+  library's; whether the runtime gave it the stack; which fault signals
+  it was started with blocked), and `start.cpp`'s main writes the main
+  thread's (`port_link_thread_main`, after the static constructors:
+  whether the runtime's constructor gave it a stack). At the time limit
+  link.py reads the table beside each thread's own state in `/proc` (its
+  name, the fault signals it blocks then; `thread_table`,
+  `thread_census`), and run.txt's `thread` rows say in their last column
+  whose each thread is, its stack and its fault signals; a `threads` row
+  and the note sum them up ("71 threads at the time limit: the main
+  thread with the runtime's alternate stack, 4 of the port's code, 4
+  with the runtime's alternate stack, 66 of the host's libraries, 66
+  with the runtime's alternate stack, 0 started past the image's thread
+  start ...; 65 started with a fault signal blocked and let in at their
+  beginning (65 blocking a bus error, an illegal instruction, an
+  arithmetic fault)", the Vulkan run above). A thread with no row was
+  started past the image's thread start. A mask is read at one moment,
+  and a thread inside a handler of a fault signal has that signal
+  blocked for the handler's time: in the first data run measured the
+  main thread showed the bad address's signal blocked, where the port
+  runtime's fix-up of the game's aligned moves on unaligned stack data
+  runs in such a handler (over 100,000 moves at 4 places in that 240 s
+  run, each one a run of the handler). Read 1,257,460 times in 40 s of
+  another data run, the main thread's mask showed that signal blocked in
+  1.9% of the reads, in 19,658 short spells of at most 9 reads in a row:
+  the handler's runs, nothing that lasts. So
+  a thread whose mask shows a fault signal blocked is read again, up to
+  five reads 10 ms apart (`CENSUS_MASK_READS`, `CENSUS_MASK_GAP`); it
+  counts as blocking the signal only when every read shows it blocked,
+  and its row says when some reads did and others did not ("a handler of
+  it running then").
+
+  The C library's own threads. The C library starts some threads inside
+  itself by its inner name (its timers that run a function on a thread,
+  its asynchronous input and output), past the image's definition of
+  the thread start. They cannot be given a stack from the image without
+  a stand-in for the calls that start them: the only way into another
+  thread is a signal it handles itself, and the C library starts its
+  lasting threads with every signal blocked but its own two (measured
+  on the host's C library: its timers' helper thread and its
+  asynchronous input and output's helper), so no handler could run on
+  them either, stack or not; a timer's function runs on a short-lived
+  thread with the fault signals blocked too, and only an asynchronous
+  request's notice runs on one that lets signals in, for as long as the
+  caller's function takes. The port's code makes none of those calls,
+  and the census finds **no such thread** in the runs: 0 in the 30 s run,
+  in the data runs, in the Vulkan run above and in a level run (round
+  337's "Current numbers"). `threadstack`'s census
+  case starts one (a timer that runs a function on a thread starts the
+  C library's helper) beside a thread of the port's code and one of a
+  library's, and checks each row: the helper is the one thread with no
+  row, and it blocks the fault signals.
 - An address outside the image's code (where a fault or a signal stopped
   the run, a thread's place at the time limit, the frames above the
   image's on a stack) is named by what holds it in the run's memory map,
@@ -3262,7 +3344,7 @@ through and explained. `--no-game-reach` leaves the check out, and the
 other compilers and targets skip it (the list is the port compiler's;
 clang's linux target builds four game files fewer).
 
-## Current numbers (2026-12-18, 1,828 game files)
+## Current numbers (2026-12-19, 1,828 game files)
 
 Main has every port lane's layer (lane 12's compiler layer and probe,
 lane 4's system services, graphics device and runtime, lane B's sound
@@ -3274,7 +3356,37 @@ gamepad the run reaches the first level's first physics step and, with
 stops 8 and 9 answered (stop 8 by `--stand-in g_484b38` until round 331,
 by the game's own record on main since batch 672; stop 9 in a scratch
 root, or with the physics library's start-up values from the player's
-executable), the second level (above). Round 336 measured the rows
+executable), the second level (above). Round 337 measured the rows marked (337) at
+its start and end, on main 1af50723c with no define. Lane 12's round 293
+is on main now (9ddb76b50), so both Windows images link with **no name
+missing** again (9,017,856 and 9,018,368 bytes), and the Windows runs
+round 336 made in a scratch tree run from the worktree: a 30 s run with
+samples (16 requests, 15 answered: the last is made as the time limit
+ends the run), the scratch crash (exit 3 at 8.4 s, 26 threads listed,
+the crashed one first) and a 60 s run with the game's data (599 frames at
+the start, 665 and 671 at the ends; the game time to 1,592 ticks; 12 of
+12 requests answered; the image round 336 saw fault 0.3 s in runs to its
+time limit). The map file beside each image keeps its two lists (24,061
+public names and 5,563 static ones in the first image's), which lane
+14's port/online menu runs read. Between its start and end each link has
+one runtime name more, `sigismember`, named only by
+`port/link/thread_start.c` (which fault signals a thread was started with
+blocked: "Every thread counted" above). The 30 s run of the port's
+compiler now starts 22 threads of the port's code where round 336's
+started 5 (main's merge; 1,794 frames at the start, 1,799 at the end),
+and the census reads 22 threads at its time limit: the main thread and
+21 of the port's code, each with the runtime's alternate stack, none
+started past the image's thread start; the data runs the same (4,331 and
+4,315 frames in 240 s at the end against 3,510 and 3,668 at the start, a
+load of 14 to 16 at both; frame 200 every pixel lit in all four). A
+level run (lane 3's menu script, the Vulkan backend, `--game-opt 2
+--port-opt 3`, the player's executable read in place; the first level at
+187 s, the time limit at 260 s, 4,095 frames): 72 threads at the time
+limit, the main thread, 5 of the port's code and 66 of the host's
+libraries, every one with the runtime's alternate stack, 65 of the 66
+started with a bus error's, an illegal instruction's and an arithmetic
+fault's signals blocked and let in at their beginning, none started past
+the image's thread start. Round 336 measured the rows
 marked (336) at its start and end, on main 67510c3d2 with no define:
 against round 335's end no object and no undefined name moved in any
 link at its start, but both Windows images had 2 names missing
@@ -3545,6 +3657,8 @@ library's newer name) and its scripted gamepad file
 
 | Tree, compiler | Objects | Undefined | not compiled | other signature | not emitted | no source | platform | runtime | helper | Duplicates (strong; weak a strong overrides) | The run (`--run`) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| main, clang msvc-elf (the port's compiler), no define (337), Start and End | 1,828 | 182 and 183 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 173 and 174 | 9 | 0; 1 | the frame loop (1,794 and 1,799 frames in 30 s; `ended` time limit; 22 threads at the time limit, each with the runtime's alternate stack, none past the image's thread start); with the game's data the title screen (3,510 and 4,331 frames in 240 s, `--game-opt 2` 3,668 and 4,315; frame 200 every pixel lit in all four); both Windows images link with no name missing (9,017,856 and 9,018,368 bytes); the Windows data run (60 s) runs to its time limit; a level run's 72 threads all with the stack, 65 of them let their fault signals in |
+| clang linux and GCC (337), Start and End | 1,824 and 339 | 221 and 443 at the Start, 222 and 444 at the End | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 183 and 185, then 184 and 186 | 10 | 0; 1 and 0 | as in round 330 |
 | main, clang msvc-elf (the port's compiler), no define (336), Start and End | 1,828 | 183 and 182 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 174 and 173 | 9 | 0; 1 | the frame loop (1,800 and 1,798 frames in 30 s; `ended` time limit; 5 threads of the port's code, each with the runtime's alternate stack, none of a host library); with the game's data the title screen (3,456 and 3,414 frames in 240 s, `--game-opt 2` 3,527 and 3,513; frame 200 every pixel lit in all four; 22 of 22 threads); both Windows images link with 2 names missing (9,006,080 and 9,007,104 bytes: the two names a per-thread variable needs, which lane 12's round 293 defines) |
 | clang linux and GCC (336), Start and End | 1,824 and 339 | 222 and 444 at the Start, 221 and 443 at the End | 28 and 247 | 0 | 0 | 0 and 1 | 0 | 184 and 186, then 183 and 185 | 10 | 0; 1 and 0 | as in round 330 |
 | main, clang msvc-elf (the port's compiler), no define (335), Start and End | 1,828 | 182 and 183 (none named by game objects) | 0 | 0 | 0 | 0 | 0 | 173 and 174 | 9 | 0; 1 | the frame loop (1,799 and 1,797 frames in 30 s; `ended` time limit; 5 threads of the port's code at the End, each with the runtime's alternate stack); with the game's data the title screen (1,074 and 956 frames in 240 s, `--game-opt 2` 1,022 and 1,057; frame 200 every pixel lit in all four; 20 of 20 threads at the End); both Windows images link with no name missing (8,978,944 and 8,979,456 bytes) |
@@ -4020,7 +4134,12 @@ In order of what each brings in (the port's compiler):
    a sample reads the threads' places there too, where the start-up
    answers a request for them (lane 12's round 293; "The threads' places
    at a Windows sample", above), and a crash's list names the thread
-   that crashed ("At a crash"); both wait for round 293 on main.
+   that crashed ("At a crash"). Round 293 is on main since round 337's
+   start (9ddb76b50): from the worktree both images link with no name
+   missing, a 30 s run's samples have 15 of 16 requests answered, the
+   scratch crash lists every thread with the crashed one first, and a
+   60 s run with the game's data runs to its time limit ("Current
+   numbers").
    Left for the crash report: a walk of the stack's frames by the
    start-up itself (lane 12's), which would name the callers of a
    function that keeps no frame pointer.
@@ -4098,6 +4217,13 @@ In order of what each brings in (the port's compiler):
     the host libraries' own threads have it too ("A host library's own
     threads" above: 66 of 66 with the Vulkan backend), and a Windows
     crash's list of every thread's place is read with the thread that
-    crashed named (lane 12's round 293, in a scratch tree until it is on
-    main). Left: a thread the C library starts for itself, and a library
-    that makes its threads without the C library's thread start.
+    crashed named (lane 12's round 293, on main since round 337). Since
+    round 337 those threads let the fault signals in (65 of the Vulkan
+    device's 66 blocked three of them), and a run at its time limit says
+    thread by thread which have the stack ("Every thread counted"
+    above). Left, and out of the image's reach without a stand-in: a
+    thread the C library starts for itself (none in today's runs; its
+    lasting ones block every signal, so no handler could run there
+    either), and a library that makes its threads without the C
+    library's thread start (none in today's runs: the census would show
+    it as a thread with no row).

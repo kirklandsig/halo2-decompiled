@@ -256,7 +256,14 @@ thread the port's code starts gets the port runtime's alternate signal stack
 every thread a host library starts inside itself (the same file's own
 definition of the thread start, which the dynamic loader gives the
 libraries; round 336); the run counts both kinds with the devices' counters
-(progress.tsv). Ctrl+C during
+(progress.tsv). Since round 337 that beginning lets the fault signals in
+(the host Vulkan device starts its threads with three of them blocked, and
+a fault signal a thread blocks ends the process with no handler run), and at
+the time limit run.txt says thread by thread whose each is, whether it has
+the alternate stack and which fault signals it blocks (the threads' table
+the beginning writes, read with /proc: thread_census; a thread with no row
+was started past the image's thread start, as the C library's own are).
+Ctrl+C during
 the run ends it the same way (the
 run itself ignores the terminal's interrupt, which only link.py takes): the
 report of where it was, run.txt and run.log, the run's folder emptied, then
@@ -3915,6 +3922,196 @@ def image_exports(image, name):
     return any(l.split()[-1].split("@")[0] == name for l in p.stdout.splitlines() if l.split())
 
 
+# The threads' table (round 337): port/link/thread_start.c writes a row
+# (THREAD_ROW: the thread's kernel id, then THREAD_BITS) for each thread
+# its beginning starts, and port/link/start.cpp's main one for the main
+# thread; THREAD_TABLE_TAKEN counts every row, also those past the table's
+# end. At the time limit a run reads the table beside each thread's own
+# state in /proc, its name and the fault signals it blocks (thread_census),
+# so run.txt says thread by thread whose each one is, which have the
+# runtime's alternate stack, and which block a fault signal (on such a
+# thread the kernel ends the process with no handler run, stack or not).
+# A thread with no row was started past the image's thread start: the C
+# library's own threads (its timers' helpers, its asynchronous input and
+# output's), started inside the C library by its inner name.
+THREAD_TABLE, THREAD_TABLE_TAKEN = "port_link_thread_rows", "port_link_thread_rows_taken"
+THREAD_ROW = struct.Struct("<iI")
+THREAD_PORT, THREAD_LIBRARY, THREAD_MAIN, THREAD_GIVEN, THREAD_OPENED = 1, 2, 4, 8, 16
+# then a bit each (32 << i) for the CENSUS_FAULT_SIGNALS a thread was
+# started with blocked, in their order
+THREAD_BLOCKED = 32
+# a thread whose mask shows a fault signal blocked is read again, up to
+# CENSUS_MASK_READS times in all, CENSUS_MASK_GAP seconds apart: a thread
+# inside a handler of that signal (the port runtime's fix-up of an aligned
+# move, on the game's main thread) has it blocked for the handler's time
+# only, and counts as blocking it when every read shows it blocked
+CENSUS_MASK_READS, CENSUS_MASK_GAP = 5, 0.01
+# the fault signals, by number, as the census names them
+CENSUS_FAULT_SIGNALS = ((int(signal.SIGSEGV), "a bad address"), (int(signal.SIGBUS), "a bus error"),
+                 (int(signal.SIGILL), "an illegal instruction"), (int(signal.SIGFPE), "an arithmetic fault"))
+
+
+def thread_table(image):
+    """{"address", "rows", "taken"} of an image's threads' table (nm -S:
+    the table's address and its row count by its size, the count's
+    address), or None when the image has none."""
+    p = subprocess.run([find_tool("nm") or "nm", "-S", str(image)], capture_output=True, text=True,
+                       errors="replace")
+    got = {}
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 4 and parts[3] in (THREAD_TABLE, THREAD_TABLE_TAKEN):
+            got[parts[3]] = (int(parts[0], 16), int(parts[1], 16))
+    if THREAD_TABLE not in got or THREAD_TABLE_TAKEN not in got:
+        return None
+    return {"address": got[THREAD_TABLE][0], "rows": got[THREAD_TABLE][1] // THREAD_ROW.size,
+            "taken": got[THREAD_TABLE_TAKEN][0]}
+
+
+def thread_census(pid, table=None):
+    """Each thread of a running process, read from /proc: {"pid": the
+    process (its main thread's id), "threads": {thread id: {"name",
+    "blocked": the CENSUS_FAULT_SIGNALS numbers it blocks in every read of
+    its mask (CENSUS_MASK_READS), "passing": those it blocked in some read
+    only (a handler of the signal running then), "what": its row's
+    THREAD_BITS from the threads' table, or None (no row)}}, "taken": the
+    rows the image wrote (None without a table, or when it cannot be read),
+    "read": the rows read}. A thread id with two rows (one reused after a
+    thread's end) takes the later."""
+    rows, taken = {}, None
+    if table:
+        try:
+            with open("/proc/%d/mem" % pid, "rb") as mem:
+                mem.seek(table["taken"])
+                taken = struct.unpack("<I", mem.read(4))[0]
+                n = min(taken, table["rows"])
+                mem.seek(table["address"])
+                data = mem.read(n * THREAD_ROW.size) if n else b""
+            for i in range(len(data) // THREAD_ROW.size):
+                tid, what = THREAD_ROW.unpack_from(data, i * THREAD_ROW.size)
+                if tid > 0:
+                    rows[tid] = what
+        except (OSError, ValueError, OverflowError, struct.error):
+            taken, rows = None, {}
+    threads = {}
+    try:
+        tids = sorted(int(t) for t in os.listdir("/proc/%d/task" % pid))
+    except (OSError, ValueError):
+        tids = []
+    def faults_blocked(tid):
+        try:
+            status = open("/proc/%d/task/%d/status" % (pid, tid)).read()
+        except OSError:
+            return None
+        m = re.search(r"^SigBlk:\s*([0-9a-fA-F]+)", status, re.M)
+        mask = int(m.group(1), 16) if m else 0
+        return set(n for n, _ in CENSUS_FAULT_SIGNALS if mask >> (n - 1) & 1)
+
+    for tid in tids:
+        try:
+            name = open("/proc/%d/task/%d/comm" % (pid, tid)).read().strip()
+        except OSError:
+            continue
+        first = faults_blocked(tid)
+        if first is None:
+            continue
+        threads[tid] = {"name": name, "blocked": first, "seen": set(first), "what": rows.get(tid)}
+    for _ in range(CENSUS_MASK_READS - 1):
+        again = [tid for tid, t in threads.items() if t["blocked"]]
+        if not again:
+            break
+        time.sleep(CENSUS_MASK_GAP)
+        for tid in again:
+            got = faults_blocked(tid)
+            if got is not None:
+                threads[tid]["blocked"] &= got
+                threads[tid]["seen"] |= got
+    for t in threads.values():
+        seen = t.pop("seen")
+        t["passing"] = [n for n, _ in CENSUS_FAULT_SIGNALS if n in seen and n not in t["blocked"]]
+        t["blocked"] = [n for n, _ in CENSUS_FAULT_SIGNALS if n in t["blocked"]]
+    return {"pid": pid, "threads": threads, "taken": taken, "read": len(rows)}
+
+
+def census_thread_words(census, tid):
+    """One thread's words for run.txt's thread row (from thread_census's
+    result): whose it is, its alternate stack, the fault signals it
+    blocks; '' for a thread the census did not read."""
+    t = (census or {}).get("threads", {}).get(tid)
+    if t is None:
+        return ""
+    pid, what = census["pid"], t["what"]
+    names = dict(CENSUS_FAULT_SIGNALS)
+    blocked = "blocks %s" % ", ".join(names[n] for n in t["blocked"]) if t["blocked"] else \
+        "lets the fault signals in"
+    if t.get("passing"):
+        blocked += " (%s blocked in a read of its mask but not in every one: a handler of it running then)" % \
+            ", ".join(names[n] for n in t["passing"])
+    if census.get("taken") is None:
+        # no threads' table read: whose it is, and its stack, not known
+        return "named %s; %s" % (t["name"] or "(none)", blocked)
+    if what is None:
+        whose = "the main thread, no row in the threads' table" if tid == pid else \
+            "started past the image's thread start (no row in the threads' table)"
+        stack = "its alternate stack not known"
+    else:
+        whose = "the main thread" if what & THREAD_MAIN else "a host library's" if what & THREAD_LIBRARY \
+            else "the port's code's"
+        stack = "the runtime's alternate stack" if what & THREAD_GIVEN else "no alternate stack"
+    if what is not None and what & THREAD_OPENED:
+        blocked += " (started blocking %s; its beginning let them in)" % ", ".join(
+            w for i, (n, w) in enumerate(CENSUS_FAULT_SIGNALS) if what & THREAD_BLOCKED << i)
+    return "%s, named %s; %s; %s" % (whose, t["name"] or "(none)", stack, blocked)
+
+
+def census_summary(census):
+    """run.txt's words for thread_census's result at the time limit: the
+    threads by whose they are, how many of each have the alternate stack,
+    and those that block a fault signal; '' without a census."""
+    threads = census.get("threads") if census else None
+    if not threads:
+        return ""
+    pid = census["pid"]
+    if census.get("taken") is None:
+        return "%d threads at the time limit, %d of them blocking a fault signal; no threads' table read (the " \
+            "image has none, or it could not be read), so whose each is and which have the alternate stack are " \
+            "not known" % (len(threads), sum(1 for t in threads.values() if t["blocked"]))
+    kinds = collections.OrderedDict((k, [0, 0, 0]) for k in ("main", "port", "library", "past"))
+    for tid, t in threads.items():
+        what = t["what"]
+        k = "main" if tid == pid else "past" if what is None else "library" if what & THREAD_LIBRARY else "port"
+        kinds[k][0] += 1
+        kinds[k][1] += bool(what is not None and what & THREAD_GIVEN)
+        kinds[k][2] += bool(t["blocked"])
+    words = {"main": "the main thread", "port": "of the port's code", "library": "of the host's libraries",
+             "past": "started past the image's thread start (the C library's own, by its inner name)"}
+    parts = []
+    for k, (n, given, blocked) in kinds.items():
+        if not n and k != "past":
+            continue
+        if k == "past":
+            parts.append("%d %s%s" % (n, words[k], ", %d of them blocking a fault signal" % blocked if n else ""))
+        elif k == "main":
+            parts.append("%s %s%s" % (words[k], "with the runtime's alternate stack" if given else
+                                     "with no alternate stack" if threads[pid]["what"] is not None
+                                     else "(no row in the threads' table)", ", blocking a fault signal"
+                                     if blocked else ""))
+        else:
+            parts.append("%d %s, %d with the runtime's alternate stack%s" % (
+                n, words[k], given, ", %d blocking a fault signal" % blocked if blocked else ""))
+    opened = [t["what"] for t in threads.values() if t["what"] is not None and t["what"] & THREAD_OPENED]
+    shapes = collections.Counter(", ".join(w for i, (n, w) in enumerate(CENSUS_FAULT_SIGNALS)
+                                           if what & THREAD_BLOCKED << i) for what in opened)
+    taken = census.get("taken")
+    passing = sum(1 for t in threads.values() if t.get("passing"))
+    return "%d threads at the time limit: %s; %d started with a fault signal blocked and let in at their " \
+        "beginning%s;%s the threads' table: %d rows written" % (
+            len(threads), ", ".join(parts), len(opened), " (%s)" % "; ".join(
+                "%d blocking %s" % (n, shape) for shape, n in shapes.most_common()) if opened else "",
+            " %d with a fault signal blocked in some of %d reads of its mask but not all (a handler of it " \
+            "running then);" % (passing, CENSUS_MASK_READS) if passing else "", taken)
+
+
 def progress_fields(image, out):
     """[(label, address, struct format)] for the PROGRESS_FIELDS the run
     image has, and a note on any it cannot read."""
@@ -5343,7 +5540,7 @@ def time_end_note(ended, errs, where=None):
 
 
 def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None, progress=None, maps=None,
-              sampler=None, stamps=None, counters=None, ended=None, notes=None, stack_limit=None):
+              sampler=None, stamps=None, counters=None, ended=None, notes=None, stack_limit=None, census=None):
     """Run a run image: (exit status, or None at the time limit; standard
     output; standard error). At the time limit the run gets TIME_SIGNAL,
     which the stand-ins' handler reports as it does a fault (where the run
@@ -5385,7 +5582,9 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
     stack_limit: the run's soft stack limit in bytes (--stack-limit), set
     in the started process before it runs the image (no higher than the
     hard limit), so the C library reads it at its start as it would read
-    the shell's; None leaves link.py's own."""
+    the shell's; None leaves link.py's own. census: a dict that gets
+    thread_census's result at the time limit, read with the threads before
+    the signal (its "table": thread_table's, or None)."""
     cmd = [str(image)] + list(extra)
     limit = None
     if stack_limit is not None:
@@ -5415,7 +5614,7 @@ def run_image(image, cwd, seconds, extra=(), env=None, threads=None, trace=None,
         finished = False
         try:
             result = run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamps, counters,
-                                    ended, notes)
+                                    ended, notes, census)
             finished = True
         finally:
             if not finished and proc.poll() is None:
@@ -5506,7 +5705,8 @@ def kill_run(proc, traced):
         pass
 
 
-def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamps, counters, ended, notes=None):
+def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamps, counters, ended, notes=None,
+                   census=None):
     """run_image's wait for its started run, and its end at the time limit
     or at Ctrl+C. The wait goes in steps of RUN_WAIT_STEP and reads notes
     (InterruptNotes) between them, so no interrupt is raised inside a wait:
@@ -5587,6 +5787,8 @@ def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamp
                 if not trace and any(t[2] is None for t in snap):
                     snap = stop_and_snapshot(pid, snap)
                 threads.extend(snap)
+            if census is not None:
+                census.update(thread_census(pid, census.get("table")))
             if maps is not None:
                 got_maps = read_maps(pid)
                 if got_maps:
@@ -11053,10 +11255,12 @@ def main():
             # written and the run's folder emptied, it changes nothing in
             # them, and link.py still ends with INTERRUPT_STATUS
             notes = InterruptNotes()
+            census = {"table": thread_table(rimage)}
             status, outs, errs = run_image(rimage, rdir, args.run, env=renv, threads=snaps, trace=trace,
                                            progress=(pfields, prows), maps=maps_seen, sampler=sampler,
                                            stamps=stamps, counters=counters, ended=ended, notes=notes,
-                                           stack_limit=args.stack_limit * 1024 if args.stack_limit else None)
+                                           stack_limit=args.stack_limit * 1024 if args.stack_limit else None,
+                                           census=census)
             at_end = notes.take()
             if args.stack_limit:
                 # the run's stack limit (--stack-limit), in run.txt and the summary
@@ -11163,13 +11367,17 @@ def main():
                             if hf:
                                 doing += ", from %s" % " <- ".join(hf)
                         run_lines.append(("thread", "%d%s" % (tid, " (main)" if is_main else ""), doing,
-                                          " <- ".join(tframes[:24]), ""))
+                                          " <- ".join(tframes[:24]), census_thread_words(census, tid)))
                         if is_main:
                             run_note += "; the main thread was %s%s" % (
                                 short, ", with the image's code on its stack (innermost first, some "
                                 "stale): %s" % " <- ".join(tframes[:8]) if tframes else "")
                     if snaps:
                         run_note += "; %d threads (run.txt)" % len(snaps)
+                    cwords = census_summary(census)
+                    if cwords:
+                        run_note += "; " + cwords
+                        run_lines.append(("threads", "census", cwords, "", ""))
                     tnote = time_end_note(ended, errs, where)
                     if tnote:
                         run_note += "; " + tnote

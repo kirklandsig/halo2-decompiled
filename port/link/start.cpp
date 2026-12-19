@@ -42,6 +42,12 @@
    started the run sees the signal's end as before, after the port's
    exit-time functions have run.
 
+   The threads' table (round 337): main writes the main thread's row into
+   port/link/thread_start.c's table first (port_link_thread_main, weak:
+   an image without that file writes none), after the static
+   constructors, so the row says whether the runtime's constructor gave
+   the main thread its alternate stack.
+
    The gamepad's motors need no call here. The runtime stops them itself
    from an exit-time function of its own, which the game's first input
    start-up call registers: later than port_link_end, so it has run by
@@ -77,6 +83,8 @@ extern "C" void __cdecl _exit(int status);
    its end by the signal from outside that asked the run's end */
 extern "C" void __cdecl port_link_time_ready(void) __asm__("port_link_time_ready") __attribute__((weak));
 extern "C" void __cdecl port_link_signal_end(void) __asm__("port_link_signal_end") __attribute__((weak));
+/* port/link/thread_start.c's row for the main thread in its threads' table */
+extern "C" void __cdecl port_link_thread_main(void) __asm__("port_link_thread_main") __attribute__((weak));
 #endif
 
 static void __cdecl port_link_end(int status, void *data)
@@ -96,6 +104,8 @@ extern "C" int __cdecl port_link_main(int argc, char **argv)
 	(void)argv;
 	on_exit(port_link_end, 0);
 #ifdef __ELF__
+	if (port_link_thread_main)
+		port_link_thread_main();
 	if (port_link_time_ready)
 		port_link_time_ready();
 #endif
