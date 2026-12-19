@@ -2394,6 +2394,12 @@ struct s_actor_looking_structure_view
 // code); the loop score read through a `vector3f const &` bound to the element just ahead of it 146 (928 B, first
 // +0x55); the selected test written `!(dot3f(best, &forward) >= 0.7f)` 38 (first +0x55); the best test written
 // `!(score <= best_score)` 68 (928 B). Body unchanged.
+// M3 lane 15 r244 (fast screen with 0x296e60, 0x146320 and 0x2980d0, all MATCH each run; control 4, the rotation's
+// two products at +0x1ee and +0x209): the publication arm storing the vector ahead of the type 12; the best-index test
+// and the selected dot joined in one `&&` test, the `best` pointer formed inside the arm, 142 (927 B, first +0x55); the
+// loop counter declared ahead of the `for` 4 (same code); `result = true` set ahead of the world-space call and the
+// publication 15; the entry tests as two guard clauses returning the result 143 (942 B, first +0x55). The two
+// products stay in every form. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

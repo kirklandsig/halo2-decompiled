@@ -2937,6 +2937,20 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // (2772 B); the two team-size blocks merged into one 838; the rated count stepped ahead of the sum 830 (same code); the
 // histogram as `long` alone 877 (2768 B). Re-measured: the spread computed once after the scan under a first-count
 // test 782 at 2828 B (not retail's shape: retail computes it in the loop, so not kept). Body unchanged.
+// M3 lane 1 r262 (reduced-image screens with 0x6d4c0, 0x73530, 0x63220, 0x631f0, 0x91e30, 0x91f00, the capacity
+// helpers' other callers 0x66050, 0x90880, 0x705f0, 0x72330, 0x73360, 0x6e910 and the 34 functions of the accessor
+// file, MATCH unless given; control 830 at 2812/2828 B, +0x2, frame 0xd0). Re-measured on today's base: the validity
+// test clearing the result with an exit test after it, the type-5 scan, and a second exit test outside the scan's
+// block, with the player value through 0x63220: 994 (2948 B; 0x6d4c0 242, 0x73530 8); that with the opening lookup
+// under an always-true `if (result)` (diagnostic) 904 (2872 B, frame 0xd4, callers MATCH): six of retail's seven calls
+// in place, 0x193300 still called and 0x193250 still expanded; the 0x63220 call alone 1023 (2596 B); the two exit
+// tests alone 1002 (2964 B, callers lost). New, in the accessor file: the capacity selection that 0x193300 and
+// 0x193250 shared through a forced-inline copy written as one statement macro 830 (same code, all MATCH); 0x193300
+// with the selection in its own body and 0x193250 returning it from grouped `case 1: case 3:` labels 830 with
+// 0x193250 at 15; 0x193300 with its own body and 0x193250 returning `function_193300(p)` at its shared label 830,
+// all MATCH (kept there: the forced-inline copy is gone). On that kept form: the diagnostic lead 904 and the band
+// form 994 (0x73530 6), the same call sets; with the macro the lead 903. The helpers' spelling does not move this
+// function's three differing choices (opening 0x192e60 and 0x193250 expanded, 0x193300 called). Body unchanged at 830.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

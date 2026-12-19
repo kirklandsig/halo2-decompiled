@@ -8,6 +8,7 @@
    the thread ended at each close), and a thread that waits does not. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
+#include "../runtime/host_faults.h" /* port_host_fault_stack */
 #include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -339,11 +340,15 @@ static void serve(void)
     pthread_cond_broadcast(&ended);
 }
 
-/* The thread: each output in turn, waiting in between. It never ends. */
+/* The thread: each output in turn, waiting in between. It never ends.
+   It takes the runtime's alternate signal stack first (Linux), so a stack
+   overflow on it, in a host library's write for one, is reported and not
+   only ends the run. */
 static void *feed(void *unused)
 {
     unsigned served = 0;
     (void)unused;
+    port_host_fault_stack();
     pthread_mutex_lock(&lock);
     for (;;) {
         while (served == outputs)

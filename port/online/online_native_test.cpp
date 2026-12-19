@@ -41,6 +41,8 @@ int __attribute__((cdecl)) port_test_speech(const char *name, int rate);
 int __attribute__((cdecl)) port_test_heard(const char *spoken, const char *heard, int skip, int word, int *later, int *alike, int *loud);
 int __attribute__((cdecl)) port_test_sound_size(const char *name, int skip, int *sounding);
 void __attribute__((cdecl)) port_test_remove(const char *name);
+int __attribute__((cdecl)) port_test_thread_stacks(const char *name, unsigned long *recording, unsigned long *playing);
+int __attribute__((cdecl)) port_test_overflow_run(void);
 /* the tests' stand-in for the sound device's voice source
    (voice_speakers_test_stand_in.c, round 250): what the host side asked
    of the speakers */
@@ -1771,16 +1773,35 @@ static void voice_sound(void)
 	check(test_headset(engine, 0) && run.given == 0, "sound: a file at another rate is not spoken (it says so); the headset stays");
 
 	/* the host's sound server: the test's stand-in for it */
+	static const char stacks[] = "voice-stacks.txt";
+	port_test_remove(stacks);
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", spoken);
 	port_test_setenv("PORT_TEST_SERVER_HEARD", played);
+	port_test_setenv("PORT_TEST_SERVER_STACKS", stacks);
 	sound_settings(engine, "pulse", "pulse");
 	engine->UnregisterRemoteTalker(five);
 	engine->RegisterRemoteTalker(five);
 	run = sound_run(engine, five, 4200, 0, 0, 0);
 	sound_settings(engine, NULL, NULL);
+	port_test_setenv("PORT_TEST_SERVER_STACKS", NULL);
 	check(run.given >= 85 && run.given <= 125, "sound: the server's microphone speaks without a push to talk, the words only");
 	sound_word(spoken, played, 0, 0, 80, "sound: through the server the first word is heard");
 	sound_word(spoken, played, 0, 1, 80, "sound: and the second one");
+	/* the two threads the headset starts for the server (voice_sound.c)
+	   ask the runtime for their alternate signal stack first of all
+	   (port_host_fault_stack: 64 KB at least), and the stand-in's stream
+	   calls, which run on them, wrote what each had at its first block;
+	   on Windows the host layer's thread start keeps the room, and the
+	   runtime's call says whether the program has it (-1) */
+	unsigned long record_stack = 0, play_stack = 0;
+	int stack_lines = port_test_thread_stacks(stacks, &record_stack, &play_stack);
+	check(stack_lines == -1 || (stack_lines == 2 && record_stack >= 0x10000 && play_stack >= 0x10000),
+		"sound: the microphone's thread and the earpiece's each have the runtime's stack for a fault's report "
+		"(port_host_fault_stack)");
+	if (stack_lines != -1)
+		printf("note: the headset's threads' alternate signal stacks: %d lines, recording %lu bytes, playing %lu bytes\n",
+			stack_lines, record_stack, play_stack);
+	port_test_remove(stacks);
 
 	/* no server */
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", NULL);
@@ -1917,9 +1938,43 @@ static void link_down(void)
 	printf("note: the host %s a running interface other than the loopback one\n", up ? "has" : "has no");
 }
 
+/* a run of build_test.py's with the stand-in's PORT_TEST_SERVER_OVERFLOW
+   (round 263): the headset on the server, whose recording or playing
+   stream runs its thread's stack out at its first block. The runtime's
+   report and the fault's own end of the process are what the script
+   looks for; a run that comes back from here failed */
+static void voice_overflow(void)
+{
+	static const char spoken[] = "voice-overflow-spoken.wav", played[] = "voice-overflow-played.raw";
+	XUID five = test_talker(5);
+	port_test_speech(spoken, 8000);
+	port_test_setenv("PORT_TEST_SERVER_SPOKEN", spoken);
+	port_test_setenv("PORT_TEST_SERVER_HEARD", played);
+	sound_settings(NULL, "pulse", "pulse");
+	XHVEngine *engine = test_voice_create(15);
+	if (engine)
+	{
+		engine->RegisterRemoteTalker(five);
+		sound_run(engine, five, 3000, 0, 0, 0);
+		sound_settings(engine, NULL, NULL);
+		engine->Release();
+	}
+	port_test_remove(spoken);
+	port_test_remove(played);
+	printf("the stack overflow did not end the run%s\n", engine ? "" : " (no voice engine)");
+}
+
 int __cdecl main(void)
 {
 	test_second second;
+	if (port_test_overflow_run())
+	{
+		port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
+		port_test_setenv("PORT_ONLINE_PORT_BASE", "0");
+		startup();
+		voice_overflow();
+		return 2;
+	}
 	if (port_test_is_second(&second, sizeof(second)))
 	{
 		/* the client's process, on a host that starts the program again
