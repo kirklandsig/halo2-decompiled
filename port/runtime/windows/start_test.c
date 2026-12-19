@@ -361,6 +361,13 @@ static void __cdecl port_local_thread(void *argument)
 	port_local_zero = 9;
 	port_local_address = &port_local;
 	port_local_done = 1;
+	/* and waits for the program's end: main exits soon after this, and
+	   under Wine a process that exits while one of its threads is still
+	   ending can lose its exit status (round 294: 20 of 2,400 of these
+	   runs ended with 0 in place of main's 7 while this thread returned
+	   here) */
+	for (;;)
+		SleepEx(1000, 0);
 }
 
 static void port_local_checks(void)

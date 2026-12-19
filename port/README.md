@@ -1122,6 +1122,27 @@ checks in 144 runs, every one passing with each DLL (714 in 120 at the
 round's start), 120 of the runs the start-up's own
 (`runtime/README.md`, "The threads at a crash", "Thread-local
 variables", "The threads on request").
+Round 294 (2026-12-19): the scripted gamepad's level count. Lane 3's
+round 400 and lane 13's rounds 251 and 252 said it still missed most
+level starts; their trees did not have round 292's rule yet. Two runs of
+the whole game with lane 3's own script (2,150 s each, one built from
+round 292's files and one from round 294's) counted the same five
+levels, none missed: the menus, the first two campaign levels, the next
+level at its opening and, 214.8 s later, the same level's play, where
+the game restores the state saved at the level's start and the tick
+count goes back to 1. Round 292's rule counts that restore only because
+the save was made at tick 1; since round 294 a level also begins when
+the tick count goes back into a level's first 30 ticks, whatever the
+look's timing, and a count that goes back further (a later save
+restored) is written to the log as not a new level
+(`runtime/README.md`, "A level begun again from its start"). The
+script's test has 89 checks (83 before), so the 17 Windows programs now
+make 725 checks in 144 runs, every one passing with each DLL. One of
+those runs had failed once in the round, by a cause of round 293's: the
+start-up test's second thread (the thread-local checks) ended as `main`
+exited, and under Wine such a process can lose its exit status (21 of
+2,520 runs of that mode on a busy host); the thread now waits for the
+program's end (0 of 2,400).
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1244,7 +1265,9 @@ the level plays, on the software device and on the Vulkan backend: lane
 script's steps can wait for a level's start and count its ticks (`level3
 mark`, then `+525t`; [runtime/README.md](runtime/README.md), "A scripted
 gamepad"); the script counts the main menu as its first level, so the
-campaign's first level is its `level2` and the second its `level3`. In a
+campaign's first level is its `level2` and the second its `level3`, and
+a level with an opening scene counts twice (the level after those two is
+`level4` at its opening and `level5` at its play, round 294). In a
 run through port/play (round 284: the player's executable read in place,
 `--stand-in g_484b38`, Vulkan, a load near 180) the campaign's first
 level began at 238 s, the second at 448 s after the first's 5,732 ticks,

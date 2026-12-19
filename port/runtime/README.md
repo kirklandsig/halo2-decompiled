@@ -1071,7 +1071,18 @@ each thread's block at its start, however the thread was started. The
 linker finds the directory by its name and puts it in the image's
 header (16 bytes of `.CRT` and a `.tls` section more). The test: a
 variable with an initial value and one without, on the main thread and
-on a second thread, each thread its own copy. The runtime's thread
+on a second thread, each thread its own copy. Since round 294 that
+second thread waits for the program's end instead of returning: `main`
+exits a few lines later, and under Wine a process that exits while one
+of its threads is still ending can lose its exit status. On a busy host
+(two whole-game runs beside it) 21 of 2,520 runs of the test's first
+mode ended with status 0 in place of `main`'s 7 (16 of 1,320 under
+Wine's trace of calls, 5 of 1,200 without), every check of the run
+passing, and one of them failed a run of test.py; with the thread kept
+waiting, 0 of 2,400. It is the race "A timed run" describes, at a
+thread's end instead of its start: a test that starts a thread and
+exits soon after must keep that thread waiting, or wait until it is
+gone. The runtime's thread
 slots stay as they are. The whole game as a Windows program, the kept
 units in place, before and after (60 s under Wine, headless, no game
 data): 2 names missing and 2 stand-ins before, none of either after
@@ -1188,7 +1199,8 @@ start-up's test is 30 modes, 120 runs over its four programs (96
 before), every one as it must be with each DLL (2026-12-18). The gamepad
 test's crash run and its two stack overflow runs now print the stand-in
 library's line for a motor stop twice (before the list and after it):
-5 checks more, 719 in all.
+5 checks more, 719 in all (725 since round 294, with the scripted
+gamepad's six new checks of a level begun again).
 Seven more modes
 (2026-12-13) are for the one ending thread and the console's events:
 
@@ -1991,9 +2003,8 @@ a step counts 30 ticks from when that step was made (from its time when
 that is in ticks too, as `+3r` after a step in reads); `press a-button
 90t` holds the button for 90 ticks. A slow frame runs several ticks at
 once, so a step is made at the first look at or past its tick, and the
-log gives the tick it was made at. A level that goes back to an earlier
-tick (a saved state restored) is not a new level; its replayed ticks
-count again. But a level's end and the next one's start can both come
+log gives the tick it was made at. A level's end and the next one's
+start can both come
 between two looks (round 292, lane 3's round 399 request: a watch of the
 globals' first byte read it set at every second from 3 s to 520 s, across
 two level starts the script did not count, so on a fast load it is clear
@@ -2011,11 +2022,74 @@ frame's ticks count the time from the frame before it, which may have
 begun before the last look: 3 ticks at once, 4.5 after 50 ms, 6 after
 100 ms. So 5,697 back to 3 is a new level, whose log line says how it was
 counted (the test's: `level 3 began (the game's tick count back to 2 from
-103 in 0.000 s, no more than the game runs in that time: the last level's
-end not seen; 147 ticks counted)`), and a restored state, which goes back
-to the tick it was saved at, is not. What the rule cannot tell: a state saved in a level's
-first few ticks and restored (the level's start replayed) reads as a new
-level, and a frame the game lets run past that most (the network's ticks,
+1003 in 0.000 s, no more than the game runs in that time: the last
+level's end not seen; 1047 ticks counted)`).
+
+**A level begun again from its start** (round 294; lane 3's round 400
+and lane 13's rounds 251 and 252 said the count still missed most level
+starts). A level with an opening scene begins twice. The game sets the
+level up at tick 0, the opening plays, and when it ends the tick count
+goes back to the level's first ticks with the first byte set throughout
+and the level's scenario unchanged: the play's start lane 3 saw about
+216 s after the level after the tutorial began. That is a saved state
+restored, not the level set up again. A level set up again shows tick 0
+while it loads (levels 2 to 4 below); here the count came back as 1, the
+tick the save was made at. The game's revert (the main loop's,
+src/unknown_12ba30.cpp) reads the saved game state back over the game
+state's memory, and the time globals lie in that memory (the game's
+start-up takes them from the game state's allocator), so they come back
+as they were saved.
+
+Whether round 292's rule covered the lanes' cases was measured in the
+whole game, with lane 3's own script and the game's data (2026-12-19,
+two runs side by side to the time limit, 2,150 s, headless; one built
+from round 292's files, one from round 294's). Both counted the same
+five levels, none missed:
+
+| Level | Round 292's files | Round 294's files | What began |
+| --- | --- | --- | --- |
+| 1 | 2.27 s, the globals set up (tick 0) | 2.27 s, the same | the menus |
+| 2 | 185.88 s, the globals set up (tick 0) | 185.92 s, back to 0 from 5,497 | the first campaign level |
+| 3 | 377.68 s, back to 0 from 5,732 | 378.01 s, back to 0 from 5,732 | the second campaign level |
+| 4 | 1,348.78 s, back to 0 from 18,651 | 1,360.64 s, back to 0 from 19,624 | the next level, at its opening |
+| 5 | 1,563.53 s, back to 1 from 6,416 | 1,575.40 s, back to 1 from 6,416 | the same level's play: the save restored |
+
+Each "back to" line was seen 0.010 or 0.011 s after the look before it
+(the script has steps waiting on the game, so it looks every 10 ms), and
+level 5 came 214.75 and 214.76 s after level 4, at the opening's tick
+6,416 in both. So round 292's rule does count the level changes and
+this play's start: the lanes' runs missed them because their trees did
+not have round 292's commit yet (lane 3's round 400 and lane 13's rounds
+251 and 252 are not its descendants; it reached main with pull request
+#2201). Lane 3's "back to 2 to 9" was its own watch's first sample after
+the restore; the count itself goes back to 1.
+
+But round 292's rule counts a restored save only by accident of that
+tick: it takes a count that goes back to no more than 3 ticks and what
+the game runs between two looks, so a save made at a level's tick 1 is
+counted (unless the game ran the very most it can between the two
+looks), one made at ticks 2 to 4 is counted or not by the look's
+timing, and one made later is not. Since round 294 a level therefore
+also begins when the tick count goes back into a level's first 30 ticks
+(its first second at the game's own pace: to no more than 30 and the
+ticks the game can have run since the last look), whatever the look's
+timing. Its log line says so (the test's: `level 4 began (the game's
+tick count back to 9 from 2000 in 0.000 s, within a level's first 30
+ticks: a state saved at the level's start restored, the play's start
+after an opening; 3054 ticks counted)`). A level with an opening so
+counts twice, at its opening and at its play, in every run alike;
+`level mark` and then `+525t` after the second comes at the play's tick
+525, since a level step's ticks count from its level's tick 0, not from
+the tick the restore was seen at. What it costs: a checkpoint made within
+a level's first second and restored later (the player dies before the
+next one) counts as a level too, as round 292's rule already counted one
+made at tick 1. A tick count that goes back further is a later save
+restored: not a new level, its replayed ticks count again, and the log
+now says so (the test's: `the game's tick count went back to 600 from
+2000 in 0.008 s, past a level's first 30 ticks: a saved state restored,
+not a new level (level 4 goes on; 5045 ticks counted)`); the run above
+on round 294's files wrote no such line. What the rule still cannot tell: a
+frame the game lets run past its most (the network's ticks,
 or its unlimited flag) right at a level's start would be read as a
 restored state. The script reads the game's tick at each of the game's
 reads of a pad and every 10 ms while a step waits on it, and counts the
@@ -2045,12 +2119,15 @@ names pad 2; and, with time globals of its own under the game's name,
 `level1` made at once once level 1 has begun, `level mark` made at level
 2's start and `+3t` after it not at that level's tick 2 but at its tick
 3, `+5t` reached through a level that goes back to an earlier tick (from
-103 to 101: not counted as a new level), a `level` step made when the
-tick count goes back to 2 from 103 with the first byte set throughout
-(level 3, its last level's end not seen), a `level` step not made when it
-goes back to 60 from 200, and the refusals (`pad 5`, `pad` with no
+1,003 to 1,001: not counted as a new level), a `level` step made when the
+tick count goes back to 2 from 1,003 with the first byte set throughout
+(level 3, its last level's end not seen), a `level mark` made when it
+goes back to 9 from 2,000 (level 4: a save made at the level's start
+restored) and `+11t` after that mark made at that level's tick 11, not 11
+ticks after the restore was seen, a `level` step not made when it
+goes back to 600 from 2,000, and the refusals (`pad 5`, `pad` with no
 number, `level0`, `+level`, `2.5t`, the first pad's `plug` in reads, a
-mark with more words).
+mark with more words): 89 checks on each host (83 before round 294).
 
 **Who owns the first port.** While `HALO2_PORT_GAMEPAD_SCRIPT` names a
 file that can be opened, the script owns the first port from the

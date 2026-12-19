@@ -34,11 +34,14 @@
    on that comes at the fifth tick counted when the level goes back to an
    earlier tick (a restored state, not a new level), and not before; then
    a level whose start comes between two looks with the last one's end (the
-   first byte set throughout, the tick count back to 2 from 103) counted as
-   the next level, and a tick count back to 60 from 200 (more than a look
-   can see: a restored state) not counted. Steps
-   in seconds are 0.4 s apart, so a busy host has 0.2 s either side; after
-   a tap's read the test waits 0.2 s for its release. */
+   first byte set throughout, the tick count back to 2 from 1,003) counted
+   as the next level; a tick count back to 9 from 2,000 (a state saved at
+   the level's start restored: the play's start after an opening) counted
+   as the next level too, with a step 11 ticks after that level's mark
+   made at the play's tick 11; and a tick count back to 600 from 2,000
+   (past a level's first ticks: a later saved state restored) not counted.
+   Steps in seconds are 0.4 s apart, so a busy host has 0.2 s either side;
+   after a tap's read the test waits 0.2 s for its release. */
 
 #include "test.h"
 #include "host_input.h"
@@ -429,21 +432,22 @@ int main()
 	TEST_CHECK("XInputGetState", "+3t after the level's mark: Y down at its tick 3", read_state(pad) &&
 		state_is(0, 3, 255, 0, 0, 0, 0));
 	TEST_CHECK("XInputGetState", "then up", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
-	/* on to a tick far past the few a look can see, so that going back
-	   from it is a restored state on any host */
-	g_time.game_time = 100;
-	TEST_CHECK("XInputGetState", "level 2's tick 100: nothing", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	/* on to a tick far past a level's first ticks and the few a look can
+	   see, so that going back from it is a later state restored on any
+	   host */
+	g_time.game_time = 1000;
+	TEST_CHECK("XInputGetState", "level 2's tick 1,000: nothing", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
 	added = now();
 	append_file(path, "+5t tap a-button\n");
 	wait_until(added + 0.3);
-	g_time.game_time = 103;
+	g_time.game_time = 1003;
 	TEST_CHECK("XInputGetState", "+5t: three ticks on, not yet", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
-	g_time.game_time = 101;
+	g_time.game_time = 1001;
 	TEST_CHECK("XInputGetState", "the level back at an earlier tick (a restored state, no new level): not yet",
 		read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
-	g_time.game_time = 102;
+	g_time.game_time = 1002;
 	TEST_CHECK("XInputGetState", "four ticks counted: not yet", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
-	g_time.game_time = 103;
+	g_time.game_time = 1003;
 	TEST_CHECK("XInputGetState", "the fifth tick counted, a replayed one: A down", read_state(pad) &&
 		state_is(0, 0, 255, 0, 0, 0, 0));
 	TEST_CHECK("XInputGetState", "then up", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
@@ -456,17 +460,43 @@ int main()
 	wait_until(added + 0.3);
 	TEST_CHECK("XInputGetState", "a step at the next level: not yet", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
 	g_time.game_time = 2; /* level 3 begins, level 2's end not seen */
-	TEST_CHECK("XInputGetState", "the tick count back to 2 from 103 with the byte set throughout: level 3, X down",
+	TEST_CHECK("XInputGetState", "the tick count back to 2 from 1,003 with the byte set throughout: level 3, X down",
 		read_state(pad) && state_is(0, 2, 255, 0, 0, 0, 0));
 	TEST_CHECK("XInputGetState", "then up", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
-	g_time.game_time = 200;
-	TEST_CHECK("XInputGetState", "level 3's tick 200: nothing", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	g_time.game_time = 2000;
+	TEST_CHECK("XInputGetState", "level 3's tick 2,000: nothing", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+
+	/* the play's start after an opening scene: the game restores the state
+	   the level's script saved at its first ticks, so the tick count goes
+	   back into them with the byte set throughout (lane 3's round 400 and
+	   lane 13's round 251 requests; lane 3 saw it back at 2 to 9). It
+	   counts as the next level, and a step in ticks after its mark counts
+	   from that level's tick 0 */
+	added = now();
+	append_file(path, "level mark\n+11t tap y-button\n");
+	wait_until(added + 0.3);
+	TEST_CHECK("XInputGetState", "a mark at the next level and a tap 11 ticks after it: not yet", read_state(pad) &&
+		state_is(0, -1, 0, 0, 0, 0, 0));
+	g_time.game_time = 9; /* the state saved at the level's start restored */
+	TEST_CHECK("XInputGetState", "the tick count back to 9 from 2,000 (a level's first ticks): level 4, its mark "
+		"made, the tap not yet", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	g_time.game_time = 10;
+	TEST_CHECK("XInputGetState", "level 4's tick 10: not yet", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	g_time.game_time = 11;
+	TEST_CHECK("XInputGetState", "+11t after the mark: Y down at the play's tick 11, not 11 ticks after the restore",
+		read_state(pad) && state_is(0, 3, 255, 0, 0, 0, 0));
+	TEST_CHECK("XInputGetState", "then up", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	g_time.game_time = 2000;
+	TEST_CHECK("XInputGetState", "level 4's tick 2,000: nothing", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+
+	/* a later saved state restored (a checkpoint): far past a level's
+	   first ticks on any host, so no new level */
 	added = now();
 	append_file(path, "level tap y-button\n");
 	wait_until(added + 0.3);
-	g_time.game_time = 60; /* a state restored, 140 ticks back */
-	TEST_CHECK("XInputGetState", "the tick count back to 60, more than a look can see: no new level, Y not down",
-		read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	g_time.game_time = 600; /* a state restored, 1,400 ticks back */
+	TEST_CHECK("XInputGetState", "the tick count back to 600 from 2,000, past a level's first ticks: no new level, Y "
+		"not down", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
 	wait_until(now() + 0.2);
 	TEST_CHECK("XInputGetState", "nor at the script thread's later looks", read_state(pad) &&
 		state_is(0, -1, 0, 0, 0, 0, 0));

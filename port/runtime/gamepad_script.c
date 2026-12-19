@@ -50,10 +50,13 @@
                     its time, when that is in ticks too)
        level        the start of the next level after the line before was
                     made: the moment the game sets up its tick count for a
-                    new level, at the level's tick 0
+                    new level, at the level's tick 0, or begins a level
+                    again from the state it saved at the level's start
        levelN       the start of the Nth level since the script started
                     (1 is the first level the script sees begin; one the
-                    script starts in counts as 1 too)
+                    script starts in counts as 1 too; a level with an
+                    opening scene counts twice, its play's start as the
+                    next level)
 
    A hold in reads ("press a-button 3r") keeps the button down for exactly
    that many reads; a hold in ticks for that many of the game's ticks. The
@@ -77,10 +80,20 @@
    (on a fast load the globals are clear for well under 50 ms), so a level
    also begins when the tick count goes back to no more than the ticks the
    game can have run since the last look (its pace, the ticks a second
-   times its speed scale, over that time, and one frame's most); a level
-   that goes back further (a saved state restored) is not a new level, and
-   its replayed ticks count again. A state saved in a level's first few
-   ticks and restored (a level's start replayed) reads as a new level. The
+   times its speed scale, over that time, and one frame's most). And a
+   level begins when the tick count goes back into a level's first 30
+   ticks (its first second at the game's own pace; to no more than those
+   30 and what the game can have run since the last look): the game has
+   restored a state it saved at the level's start, which is how a level
+   with an opening scene begins its play (the game's state is saved at
+   the level's first ticks, the opening plays, and the save is restored
+   when the opening ends: the time globals are part of the saved state),
+   so that level counts twice, once at its opening and once at its play,
+   and "level mark" then "+525t" after the second comes at the play's
+   tick 525. A tick count that goes back further (a later saved state
+   restored, a checkpoint) is not a new level: its replayed ticks count
+   again, and the log says the count went back. A checkpoint made within
+   a level's first second and restored later counts as a level too. The
    script reads the game's tick every 10 ms while a step waits on it, and
    at each of the game's reads of a pad, so a step is made at the first
    look at or past its tick (a slow frame runs several ticks at once; the
@@ -688,6 +701,14 @@ unsigned char *volatile port_script_game_time __asm__("?g_510c54@@3PAUs_game_tim
 #define PORT_SCRIPT_GAME_TICK 8 /* game_time's offset in the globals */
 #define PORT_SCRIPT_GAME_RATE 2 /* the ticks a second (a short) */
 #define PORT_SCRIPT_GAME_SCALE 12 /* the game's speed scale (a float) */
+/* A level's start: its first second at the game's own 30 ticks a second. A
+   tick count that goes back into these ticks is a level begun again (a
+   state saved at the level's start restored: the play after an opening
+   scene). The one such save seen in the whole game was made at its
+   level's tick 1 (round 294's two runs: the count back to 1 from 6,416);
+   a save made at a level's ticks 2 to 4 would be counted or not by the
+   look's timing without these ticks. */
+#define PORT_SCRIPT_LEVEL_START_TICKS 30
 
 /* ---- running it ---- */
 
@@ -779,21 +800,33 @@ static double port_script_ticks_within(const unsigned char *globals, double seco
 	return pace * (seconds > 0 ? seconds : 0.0) + 1.0 + 2.0 * frame;
 }
 
-/* the game's ticks and levels brought up to now: a level begins when the
-   time globals are set up after none ran (the first one seen too), or,
-   when a level's end and the next one's start both came between two looks
-   (the game clears the globals' first byte at a level's end and sets every
-   field up again at the next one's start, its tick count at 0, so the byte
-   can be clear for less than a look's time), when the tick count goes back
-   to no more than the ticks the game can have run since the last look; a
-   tick count that grows adds to the ticks, one that goes back further (a
-   saved state restored) adds nothing. The lock is held. */
+/* the game's ticks and levels brought up to now. A level begins:
+   - when the time globals are set up after none ran (the first one seen
+     too);
+   - when a level's end and the next one's start both came between two
+     looks (the game clears the globals' first byte at a level's end and
+     sets every field up again at the next one's start, its tick count at
+     0, so the byte can be clear for less than a look's time): the tick
+     count goes back to no more than the ticks the game can have run since
+     the last look;
+   - when the game restores a state saved at a level's start (the play's
+     start after an opening scene: the save made at the level's first
+     ticks is restored when the opening ends): the tick count goes back to
+     no more than a level's first PORT_SCRIPT_LEVEL_START_TICKS ticks and
+     the ticks the game can have run since the last look.
+   A tick count that grows adds to the ticks; one that goes back further
+   (a later saved state restored) adds nothing and is written to the log.
+   The lock is held. */
 static void port_script_game_look(void)
 {
 	const unsigned char *globals = port_script_game_time;
 	long tick;
 	double now = port_script_now();
 	double since = port_script_last_look >= 0 ? now - port_script_last_look : 0.0;
+	/* how the level seen now began: 0 not a new one, 1 the globals set up
+	   after none ran, 2 the last level's end not seen, 3 a state saved at
+	   the level's start restored */
+	int began = 0;
 	port_script_last_look = now;
 	if (!globals || !*(const volatile unsigned char *)globals)
 	{
@@ -802,12 +835,23 @@ static void port_script_game_look(void)
 		return;
 	}
 	tick = *(const volatile long *)(globals + PORT_SCRIPT_GAME_TICK);
-	if (!port_script_in_level ||
-		(tick < port_script_level_tick && (double)tick <= port_script_ticks_within(globals, since)))
+	if (!port_script_in_level)
+		began = 1;
+	else if (tick < port_script_level_tick)
 	{
-		/* a level whose start came while the script looked at the last
-		   one: its end not seen */
-		int unseen_end = port_script_in_level;
+		double within = port_script_ticks_within(globals, since);
+		if ((double)tick <= within)
+			began = 2;
+		else if ((double)tick <= (double)PORT_SCRIPT_LEVEL_START_TICKS + within)
+			began = 3;
+		else
+			fprintf(stderr, "port runtime: gamepad script: %.2f s: the game's tick count went back to %ld from %ld in "
+				"%.3f s, past a level's first %d ticks: a saved state restored, not a new level (level %d goes on; "
+				"%.0f ticks counted)\n", now, tick, port_script_level_tick, since, PORT_SCRIPT_LEVEL_START_TICKS,
+				port_script_levels, port_script_ticks);
+	}
+	if (began)
+	{
 		long before = port_script_level_tick;
 		/* the ticks of a new level so far count, but not those of a level
 		   that ran before the script started */
@@ -817,10 +861,15 @@ static void port_script_game_look(void)
 		port_script_levels++;
 		port_script_level_tick = tick;
 		port_script_level_base = port_script_ticks - (double)tick;
-		if (unseen_end)
+		if (began == 2)
 			fprintf(stderr, "port runtime: gamepad script: %.2f s: level %d began (the game's tick count back to %ld "
 				"from %ld in %.3f s, no more than the game runs in that time: the last level's end not seen; "
 				"%.0f ticks counted)\n", now, port_script_levels, tick, before, since, port_script_ticks);
+		else if (began == 3)
+			fprintf(stderr, "port runtime: gamepad script: %.2f s: level %d began (the game's tick count back to %ld "
+				"from %ld in %.3f s, within a level's first %d ticks: a state saved at the level's start restored, "
+				"the play's start after an opening; %.0f ticks counted)\n", now, port_script_levels, tick, before,
+				since, PORT_SCRIPT_LEVEL_START_TICKS, port_script_ticks);
 		else
 			fprintf(stderr, "port runtime: gamepad script: %.2f s: level %d began (the game's tick count set up "
 				"again; its tick %ld when seen, %.0f ticks counted)\n", now, port_script_levels, tick,
