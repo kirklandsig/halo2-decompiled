@@ -82,7 +82,8 @@ long function_1932c0(s_surface_description* p)
 	}
 }
 
-__forceinline long variant_upper_place(s_surface_description* p)
+// @retail 0x00193300
+long function_193300(s_surface_description* p)
 {
 	switch (p->type)
 	{
@@ -99,12 +100,6 @@ __forceinline long variant_upper_place(s_surface_description* p)
 	default:
 		__assume(0);
 	}
-}
-
-// @retail 0x00193300
-long function_193300(s_surface_description* p)
-{
-	return variant_upper_place(p);
 }
 
 // @retail 0x00193340
@@ -305,7 +300,7 @@ long function_193250(s_surface_description *p)
 		__assume(0);
 	}
 upper_place:
-	return variant_upper_place(p);
+	return function_193300(p);
 }
 
 bool matchmaking_hopper_verify_common(s_surface_description *p);

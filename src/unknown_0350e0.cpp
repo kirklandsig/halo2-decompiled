@@ -2621,6 +2621,29 @@ void function_0222d0(D3DRENDERSTATETYPE state, dword value);
 // For the 0.0/1.0 pair, on the 15: the vertex value through clamp_2e9e0 22; sine and cosine with the arms the other way
 // round (`angle != 0.0f ? ... : 0.0f`) 27; sine and cosine as one declaration 15; through sinf/cosf 15; sine and cosine
 // declared at the loop's top and assigned in place 15 (the pair unchanged in each). Body unchanged at 281.
+// M3 lane 16 r286 (fast screen with 0x2f2d0, 0x2df00, 0x2e3f0 and 0x222d0 MATCH each run, 0x20d80 1; control 281 at
+// 2286 B, +0x76; body unchanged). The 0.0/1.0 reload pair after the vertex call is solved on lane 11 r244's own-file
+// form (rebuilt at 15). With the arctangent's two dot3f sums each cast to double (`(real)atan2((double)dot3f(...),
+// (double)dot3f(...))`, so the call takes the double arctangent directly; the x87 rows are the same) the pair is
+// retail's: 48 at 2286 B, only the draw point's x product turned. With the visibility scale's clamp through
+// clamp_2e9e0 as well (no named local) 13 at 2285 B (+0xed), 10 aligned rows: the three known leftovers and nothing
+// else. Reading: the pair runs in the order of the piece numbers, and the float arctangent left one dropped value on
+// top of the free numbers (69, then 24, 46, 27, 28, ...), which 0.0's late piece took against 27 for 1.0's; with the
+// double casts the list starts 24, 46, 27, 28 and 0.0's late piece has the lower number. With 0x2f2d0's parameters
+// as (position, direction, mode, scale), the order of retail's register setup at the call, 11 (0x2f2d0 MATCH; a
+// fast check agrees), 8 aligned rows: the inlined 0x20d80's clamp and the saved count's store. Both need the other
+// two files (0x20d80's clamp as one statement; the saved records and their count as one aggregate: lane 11's steps),
+// not free this round. Built from scratch copies of the three files, linked as the fast check links, with no file of
+// another lane edited: this function's 567 instructions are retail's row for row (opcodes and registers, memory
+// operands masked), and 0x20d80's and 0x2df00's own rows do not change. HELD as a patch; expected to match when both
+// files are free. On the 13: the 1.0 default in main's place 510 (2272 B); the opacity arms in main's order 16; the
+// angle declared ahead of the axis scales 16; both 19; the opacity assigned its clamp directly 43. Other forms, on the
+// 15 or on the 48: the two sums as named double locals 68 (2286 B: pair right, the delta loads and the sums' i and k
+// loads turned), with three to seven more dead locals 54 (the three sums' k products and the point's x product
+// turned), with one or two 68; the double casts with one to three more dead locals 68; the point through
+// point_offset_along_vector 48 (same code), written out with a named offset 84; the projection or the near distance
+// unnamed, or both, 48 each; the distance clamp assigned in place 476; the tint curve unnamed 57 (2287 B). The
+// arctangent's result as a named double keeps the dropped value on top (traced, not scored).
 // @retail 0x2e9e0
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record)
 {
@@ -5700,6 +5723,17 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // copy of y0 into XMM5 after the tests, and the mapping block's scheduling), the x clamps in place 178, the clip
 // offsets in the clamp locals 181 (1443 B). A forced-ranking search on the 175 form (16 decisions): best single
 // decision 168, so three or more are still needed.
+// // M3 lane 16 r286 (fast screens with 0x3a550, 0x1650a0, 0x31170, 0x497a0 MATCH each run): BYTE MATCH HELD, body
+// unchanged. On the later resource test with the tail written `if (!resource) ... else ...` and the four clamps in
+// place on the bounds members ahead of the mapping (y0 saved before it is overwritten): 88 at 1439 B, the clamp block
+// retail's; left only the eax/ecx/edx rotation from the first width on. A one-object lab (42 variants) showed the
+// order follows the default arms' direct reads of the same four shorts: with one `short_rect const *screen =
+// &g_485a8a.a;` for the mapping and both default arms the function MATCHES (plain check, 0x31170, 0x3a550, 0x1650a0,
+// 0x497a0 MATCH; 0x32350 and 0x404b0 as in the baseline). A pointer local picked by score with no matched function
+// showing it is a steering form, so the match is held as a patch. Without the pointer the clamps-in-place form (88)
+// rests on moved statements and is not kept either. Widths and origin spellings on the 88 (origin first, negated
+// origin, `-(origin - far)`, a reference, the pointer declared after the clamps) all 88; the mapping in a file-local
+// inline helper 683 or 211 (__forceinline); a per-axis helper 194 or 159.
 // @retail 0x4a1e0
 void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)

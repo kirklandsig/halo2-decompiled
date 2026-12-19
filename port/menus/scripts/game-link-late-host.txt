@@ -1,0 +1,42 @@
+# port/menus/scripts/game-link-late-host.txt: a scripted gamepad in port/runtime's
+# format for the hosting copy of a system link game that a guest joins while it
+# is going (round 252; run with game-link-late-guest.txt at the same time, never
+# with the other pairs on these bases: python3 port/menus/run.py
+# game-link-late-host game-link-late-guest --parallel; this copy is on base
+# 51500 and names the guest's, 51600). As join-host.txt to a new game's lobby:
+# lane 3's slow presses to the main menu, the online account choice, system link
+# and a new game; then, alone in the lobby, A on its start entry starts the game
+# at once. In the game (steps counted from the level's start, each a tap): start
+# opens the pause screen and B closes it; while the guest finds the game in its
+# games list and joins it, this copy plays on; start again (the pause screen
+# with the guest in) and B; then end game for both copies, the post-game
+# statistics' B back to the lobby, and B out of the lobby, the games list, the
+# sign-in and the main menu's sign-out dialog. Needs the player's executable
+# (port/menus/README.md, "A game start").
+# menus: --seconds 1500 --tag menus-c --online-loopback 51500,51600 --game-start --cache menus-game-c
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6]: A on system link
+294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+319   press a-button 8        # system link games [0xd]: A on its first entry (a new game); the lobby follows
+360   press a-button 8        # system link lobby [0xe]: A on the start entry, alone: the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++60   tap start-button        # in the game [any]: start opens the pause screen
++15   tap b-button            # pause screen [0xc3]: B closes it
++240  tap start-button        # in the game [any]: start opens the pause screen (the guest has joined by now)
++15   tap b-button            # pause screen [0xc3]: B closes it
++100  tap start-button        # in the game [any]: start opens the pause screen
++15   tap dpad-up             # pause screen [0xc3]: up from the first entry wraps to the last (end game)
++1    tap a-button            # pause screen [0xc3]: A on end game: its dialog
++15   tap dpad-up             # dialog, end game [0x7]: focus to the first choice (it opens on the second)
++1    tap a-button            # dialog, end game [0x7]: A ends the game for both copies
++90   tap b-button            # post-game statistics [0x10]: B, the host's way back to the lobby
++150  tap b-button            # system link lobby [0xe]: B leaves (after the guest has left)
++25   tap b-button            # system link games [0xd]: B back to the sign-in
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap b-button            # main menu [0x6]: B asks whether to sign out (a dialog)
++25   tap b-button            # dialog, sign out [0x7]: B keeps the profile signed in

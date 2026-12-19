@@ -2677,10 +2677,11 @@ struct port_pixel_plan
    time) finds it busy and is interpreted */
 static struct port_pixel_plan port_plan;
 /* round 248 (speed): the plans of the queued draws graphics_raster.c draws
-   band by band, several at once (its PORT_PIPE_DRAWS, no more than
-   PORT_CODE_REGIONS, so a draw's machine code stays while it is drawn):
-   draw n takes plan n modulo PORT_PLAN_POOL, the plan of a draw done
-   before it is begun. Each is a plan as the one above, the draw's own */
+   band by band, several at once (its PORT_PIPE_DRAWS; round 250: each
+   plan has a region of machine code of its own, PORT_CODE_REGIONS below,
+   so a draw's machine code stays while it is drawn): draw n takes plan n
+   modulo PORT_PLAN_POOL, the plan of a draw done before it is begun. Each
+   is a plan as the one above, the draw's own */
 #define PORT_PLAN_POOL 64
 static struct port_pixel_plan port_plan_pool[PORT_PLAN_POOL];
 /* round 248: the draws given a plan, and those given machine code and
@@ -3157,7 +3158,8 @@ static struct port_pixel_plan *port_plan_begin_in(struct port_pixel_plan *plan, 
 	plan->span_lods = plan->spans && port_pixel_span_lods_mode();
 	/* round 243 (speed): the combiners as machine code */
 	port_plan_code_of(plan);
-	plan->draws = ++port_plan_draws_all;
+	/* (round 250: one step, plans being begun on several threads) */
+	plan->draws = __atomic_add_fetch(&port_plan_draws_all, 1, __ATOMIC_RELAXED);
 	return plan;
 }
 
@@ -4963,10 +4965,10 @@ static void port_span_combine(struct port_pixel_plan const *plan, port_vec (*s)[
    plan does not round to the nearest (its lrintf then rounds through the
    x87 unit's mode), the span runs port_span_combine as before.
 
-   The code for a draw goes into the next of PORT_CODE_REGIONS regions of
-   one mapping, so a region is written again only after that many more
-   draws (each draw's bands have all finished before the plan is given to
-   the next draw: port_pixel_plan_end).
+   The code for a draw goes into its plan's own region of one mapping
+   (round 250; before, the next of the regions in turn), so a region is
+   written again only when its plan is given to another draw (each draw's
+   bands have all finished before that: port_pixel_plan_end).
 
    HALO2_PORT_PIXEL_CODE: unset or 1, the code runs; 0, never (every span
    through port_span_combine); check, each span runs both, from the same
@@ -4994,10 +4996,14 @@ static int port_pixel_code_mode(void)
 #endif
 
 #define PORT_CODE_REGION_BYTES 32768
-#define PORT_CODE_REGIONS 64
-/* round 248: a queued draw's code is not written over while it is drawn
-   (the draws in flight have the last PORT_PLAN_POOL regions at most) */
-typedef char port_plan_pool_fits_code[PORT_PLAN_POOL <= PORT_CODE_REGIONS ? 1 : -1];
+/* round 250: a region for each plan, its own (the pool's plans in order,
+   then the one plan of a draw drawn at once): a plan's code is written
+   only when the plan is begun, after the draw that had it before is done
+   (port_pixel_plan_end), so no thread is in it; and two plans begun at
+   the same time on two threads (graphics_raster.c sets queued draws up
+   ahead on its drawing threads) write two regions. Before, the regions
+   were taken in turn from one count, by the one thread that began plans. */
+#define PORT_CODE_REGIONS (PORT_PLAN_POOL + 1)
 
 #if PORT_CODE_HOST
 
@@ -5407,13 +5413,16 @@ static void port_plan_code_of(struct port_pixel_plan *plan)
 	{
 		static unsigned char *memory;
 		static int failed;
-		static unsigned next;
 		struct port_code c;
 		DWORD i;
 		int mode = port_pixel_code_mode();
+		/* round 250: the plan's own region (above) */
+		size_t region = plan >= port_plan_pool && plan < port_plan_pool + PORT_PLAN_POOL ?
+			(size_t)(plan - port_plan_pool) : PORT_PLAN_POOL;
+		unsigned char *mapping = __atomic_load_n(&memory, __ATOMIC_ACQUIRE);
 		if (!mode || !plan->spans || failed)
 			return;
-		if (!memory)
+		if (!mapping)
 		{
 			void *mapped = mmap(NULL, (size_t)PORT_CODE_REGION_BYTES * PORT_CODE_REGIONS,
 				PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -5422,18 +5431,25 @@ static void port_plan_code_of(struct port_pixel_plan *plan)
 				failed = 1;
 				return;
 			}
-			memory = (unsigned char *)mapped;
+			/* round 250: two threads may come here at once: the first
+			   mapping put in place is everyone's, the other goes back */
+			if (__atomic_compare_exchange_n(&memory, &mapping, (unsigned char *)mapped, 0, __ATOMIC_ACQ_REL,
+					__ATOMIC_ACQUIRE))
+			{
+				mapping = (unsigned char *)mapped;
 #ifdef PR_SET_VMA
-			/* the mapping's name in the process's map, so a profile tells
-			   this code from the host device's (port/speed) */
-			prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)mapped,
-				(unsigned long)PORT_CODE_REGION_BYTES * PORT_CODE_REGIONS, (unsigned long)"port pixel code");
+				/* the mapping's name in the process's map, so a profile tells
+				   this code from the host device's (port/speed) */
+				prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)mapped,
+					(unsigned long)PORT_CODE_REGION_BYTES * PORT_CODE_REGIONS, (unsigned long)"port pixel code");
 #endif
+			}
+			else
+				munmap(mapped, (size_t)PORT_CODE_REGION_BYTES * PORT_CODE_REGIONS);
 		}
-		c.at = memory + (size_t)next * PORT_CODE_REGION_BYTES;
+		c.at = mapping + region * PORT_CODE_REGION_BYTES;
 		c.end = c.at + PORT_CODE_REGION_BYTES;
 		c.failed = 0;
-		next = (next + 1) % PORT_CODE_REGIONS;
 		{
 			unsigned char *start = c.at;
 			/* mov eax, [esp + 4]: the span's registers */
@@ -5441,26 +5457,28 @@ static void port_plan_code_of(struct port_pixel_plan *plan)
 			port_code_byte(&c, 0x44);
 			port_code_byte(&c, 0x24);
 			port_code_byte(&c, 0x04);
+			/* (round 250: the counts added as one step each, since plans
+			   are begun on several threads) */
 			for (i = 0; i < plan->count; i++)
 				if (!port_code_stage(&c, plan, &plan->stages[i]))
 				{
-					port_code_refused_all++;
+					__atomic_add_fetch(&port_code_refused_all, 1, __ATOMIC_RELAXED);
 					return;
 				}
 			if (!port_code_final(&c, plan))
 			{
-				port_code_refused_all++;
+				__atomic_add_fetch(&port_code_refused_all, 1, __ATOMIC_RELAXED);
 				return;
 			}
 			port_code_byte(&c, 0xc3);
 			if (c.failed)
 			{
-				port_code_refused_all++;
+				__atomic_add_fetch(&port_code_refused_all, 1, __ATOMIC_RELAXED);
 				return;
 			}
 			plan->code = (void (*)(port_vec (*)[4]))(void *)start;
 			plan->code_check = mode == 2;
-			port_code_draws_all++;
+			__atomic_add_fetch(&port_code_draws_all, 1, __ATOMIC_RELAXED);
 		}
 	}
 #endif

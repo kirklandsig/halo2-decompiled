@@ -3138,6 +3138,15 @@ finish:
 // pair stays); the scan's identity ternary with the cast on the zero identity's arm 2 (same code); the mask published
 // at the end of each arm in place of after the join 3 (the mask's reload then goes first, ahead of the zero word and
 // the players: retail's order needs the players' reload ahead of the mask's with no use between). Body unchanged.
+// M3 lane 15 r244 (plain checks, the whole image; 0x53610 and 0xc2d00 MATCH each run; control 2, the same pair after
+// the formatting call). Reading of retail's scan: the compare clobbers the mask's register and zeroes the players'
+// one, so both are reloaded from their homes after the scan, and the two reloads are sunk below the formatting call.
+// Forms: the mask published after the copy loop 189 (592 B, first +0xf); the reason buffer initialised `= ""` at its
+// declaration 196 (597 B: the whole buffer is zero-filled); the scan as a `while` with the index stepped at its end 2
+// (same code); both loops bounded `i != 16` 319 (379 B: the copy loop is no longer unrolled); the two shared lookups
+// assigning their result by a conditional expression on the membership pointer 174, with eight of the lookups'
+// matched users lost. Diagnostic, reverted: one, two and three unused locals at the top 2 each (the same pair), so
+// the pair does not follow this function's own symbol count. Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

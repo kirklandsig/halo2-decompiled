@@ -19,6 +19,11 @@
                               for its reads, the next one going down at
                               the very read the one before it is let go;
                               then up for one more read
+       end                    (round 263) the program ends itself, the way
+                              the host's Ctrl+C ends it (the runtime's
+                              port_host_interrupt): for a copy that the
+                              script outside must not signal (a Windows
+                              program under Wine)
 
    A tap is for a list. The game's menus take a held dpad direction again
    once it has been down 250 ms (function_1907bf), so on a slow copy a
@@ -47,7 +52,12 @@
    reported and left out. Without the variable it does nothing.
 
    Host code, through the runtime's backend calls
-   (port/runtime/host_input.h), as a host input device would press them. */
+   (port/runtime/host_input.h), as a host input device would press them.
+   The thread is one this file starts itself, so its first call is the
+   runtime's port_host_fault_stack (port/runtime/host_faults.h): on Linux
+   that gives it an alternate signal stack, so a stack overflow on it is
+   reported as on the game's threads; on Windows the host layer's thread
+   start keeps the room already (round 263). */
 
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -58,6 +68,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "../runtime/host_faults.h"
 #include "../runtime/host_input.h"
 
 #define MENU_PAD_POLL_SECONDS 0.05
@@ -286,8 +297,22 @@ static void menu_pad_line(int port, char *line)
 	if (cut)
 		*cut = 0;
 	snprintf(whole, sizeof(whole), "%s", line);
-	/* "press BUTTON HOLD" or "tap BUTTON [BUTTON ...]", the words apart by spaces */
+	/* "press BUTTON HOLD", "tap BUTTON [BUTTON ...]" or "end", the words apart by spaces */
 	word = strtok_r(line, " \t", &save);
+	if (word && strcmp(word, "end") == 0)
+	{
+		if (strtok_r(0, " \t", &save))
+		{
+			fprintf(stderr, "port online: pad: line left out: %s\n", whole);
+			return;
+		}
+		/* the runtime's own way to end a run (host_faults.h): its line,
+		   then the end Ctrl+C gives on this host */
+		fprintf(stderr, "port online: pad: asked to end the run at %.2f s\n", menu_pad_now());
+		fflush(stderr);
+		port_host_interrupt();
+		return;
+	}
 	if (word && strcmp(word, "tap") == 0)
 	{
 		while ((name = strtok_r(0, " \t", &save)) != 0)
@@ -328,8 +353,10 @@ static void *menu_pad_thread(void *unused)
 {
 	long offset = 0;
 	char line[MENU_PAD_LINE];
-	int port = port_gamepad_claim();
+	int port;
 	(void)unused;
+	port_host_fault_stack(); /* first of all: a stack overflow here is reported too */
+	port = port_gamepad_claim();
 	menu_pad_port = port;
 	fprintf(stderr, "port online: pad: plugged into port %d at %.2f s\n", port, menu_pad_now());
 	if (port < 0)

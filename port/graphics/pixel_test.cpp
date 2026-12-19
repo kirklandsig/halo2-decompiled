@@ -4488,6 +4488,14 @@ int main()
 		port_vulkan_texture_byte_counts(counts);
 		printf("texture bytes %llu %llu %llu %llu\n", counts[0], counts[1], counts[2], counts[3]);
 	}
+	/* round 364: the texture table's entries found through its hint, the
+	   table's searches, and with the hint's check the hints compared with
+	   the search and those different, for test.py */
+	{
+		unsigned long long counts[4] = {0, 0, 0, 0};
+		port_vulkan_texture_hint_counts(counts);
+		printf("texture hints %llu %llu %llu %llu\n", counts[0], counts[1], counts[2], counts[3]);
+	}
 	/* round 360: the shaders read the triangle's flat numbers from their
 	   subgroup's first lane (1) or each lane's own (0), for test.py; round
 	   361: and the subgroup's lanes then (0 where they do not) */
