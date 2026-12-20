@@ -56,6 +56,11 @@ lld-link) and Wine:
         --script-hold 8 --seconds 1500 --stand-in g_484b38 --xbe FILE --name device   # and then the
                                                   # tutorial's place and device tests: to the control,
                                                   # the view on it, the action button
+    python3 port/winplay/run.py --pad follow --answer-view --answer-device --answer-volume \
+        --volume-next --scripts 2 --answer-level --level-way port/winplay/ways/level-way.txt \
+        --script campaign --script-hold 8 --seconds 3000 --xbe FILE --name way   # on into the level
+                                                  # after the second: its scripts' waits answered,
+                                                  # by the kept way's places first, then the search
     python3 port/winplay/run.py --no-data --seconds 20   # start-up and the frame loop only
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
     python3 port/winplay/run.py --compare first build/play/first/report.json   # against a Linux run
@@ -728,8 +733,10 @@ first height the unit came, the steps found shut, the cells taken as
 solid, and how it ended (inside the box and the wait passed; no way; the
 level set back; still going). `level.tsv` has each step with its cell (counted
 from the search's first) and, for a failed one, why. The grid is the
-run's own and is not kept: nothing of a level's layout is written to the
-repository.
+run's own and is not kept. (Since round 342 one kept file does hold
+places of a level: the way file below, whose lines are unit centres
+that runs measured, as numbers in the player's start frame, with no
+name or text of the level.)
 
 **A finer search near a box on another floor (`--level-fine SIZE`, round
 341).** Round 340's searches for a box 2.0 above the floor walked the
@@ -850,6 +857,136 @@ threads were. The rules it keeps:
   it; the record is deleted once read.
 Nothing is read where the host hands its fault records to a program of
 its own, or allows none.
+
+Since round 342 the stop also says of such a record:
+- which thread faulted: its number among the process's threads by the
+  host's thread ids (the lowest is the first made);
+- the faulting thread's six segment registers, and the other threads'
+  `fs` and `gs` as counts by value. Wine's threads on this host all hold
+  one `fs` and one `gs` (0x6b and 0x63 in every thread-register line
+  Wine wrote in round 342's runs), so a faulting thread whose `gs` is
+  another value, or none at all, is said in a line of its own;
+- its general registers, each by where it points: a value under 64 KB
+  as it is, an address as a place of the image, of a mapped file or of
+  memory no file backs, anything else as no address of the process.
+  Never the memory there;
+- for a place in one of the host's own libraries, the function it is
+  in: `NAME+0xOFFSET`, read from the library file's own table of names
+  (its full table when the file has one, else the names it gives other
+  files, and the report says which). A file of the user's data or of
+  the run's folders is never opened for names.
+- whose thread it was. While the process runs the harness reads each
+  thread's host name and the signals it blocks (every 10 s). A thread
+  Wine made leaves open the signal Wine stops its own threads with; a
+  thread a host library made for itself blocks it. The stop names the
+  faulting thread, says which kind it is and how many of the process's
+  threads are of that kind.
+
+**What an end by signal 11 with no crash line is (round 342).** With the
+Vulkan backend the host's software graphics driver makes 65 threads of
+its own in the image's process (on this machine of 32 processors: 32
+that draw, 32 more and one for its cache), each on a stack the host gave
+it (8 MB) and with every signal blocked but a fault's. Wine's fault
+handler is the whole process's, so a fault on one of those threads runs
+it there. It looks for the thread's block where a thread of Wine's keeps
+it, loads the two segment registers from what it finds (both come out
+0), and faults again at its first read through one: in the host C
+library's function that reads a thread's own value for a key, 0x1a into
+it. The host then ends the process by signal 11; the start-up writes no
+crash line and Wine no exception line. Shown on scratch runs without
+data: a fault's signal sent to a drawing thread of the driver's (thread
+4 of 73) and to one of its other threads (thread 40 of 73), each in the
+run's own process, gave round 341's record to the instruction: the same
+place in the C library, code 128, address 0, an 8 MB stack (7.5 KB of
+it in use, against 8.4 KB then), with `fs` and `gs` both 0 on that
+thread and 0x6b and 0x63 on the other 72. The same signal sent to a
+thread Wine made gave Wine's own lines and the program's exit of status
+3 instead. So each of rounds 340 and 341's four such ends was a fault
+on a thread of the graphics driver's while it worked; the record is of
+the second fault, and what the first one read is not in it. The stop
+says so when the faulting thread is of that kind and its segment
+registers are gone. With the software backend the process has 24
+threads, all Wine's, and no such end can come.
+
+**A kept way (`--level-way FILE`, round 342).** The search finds the way
+to volumes 12 and 13 of the level after the second and not the stair to
+volume 7 (1 run of 18 in round 340, 1 of 12 in round 341): the stair's
+side toward the platform is shut, and its foot is reached only through
+the door beyond the platform and back through the room behind it, along
+a strip of floor under the landing. That way round leaves the finer
+grid's reach, and the wide grid walks the nearer floor for most of a
+run before it comes there. One run of round 341 walked all of it, and
+its reads of the unit's centre are the way. A way file keeps such a way
+as places, and `--level-way FILE` (with `--answer-level`) has the level
+answer walk them before it searches. The file is plain text, `#` begins
+a comment, and each line is one of:
+- `level N`: the file is for the level with N trigger volumes. In
+  another level its ways are not used, and the report says so;
+- `start X Y Z DEGREES`: the player's start in the world, the unit's
+  centre and the facing. Every place of the file is in that start's
+  frame: x forward along the facing, y to its left, z up, from the
+  unit's centre at the start (the frame port/play's notes use). The
+  level answer waits up to 10 s for a settled read of the player before
+  its first push (two reads in a row within 0.5 and 0.5 degrees) and
+  reports it in the line's frame; without a `start` line that read is
+  the frame. (In round 342's runs the read's place was within 0.01 of
+  the line's and the view 32.5 to 34.4 degrees off the start's facing
+  by then, 12 runs of 12 in batches A and B: the view has turned by the
+  time the player has it, so the kept file has the line.);
+- `way V  x y z  x y z ...`: the places to walk, in order, when a script
+  waits for volume V. Several lines for one volume follow each other;
+- `hold V  global G is|not N ...  [most S]`: the walk to volume V does
+  not begin until every named script global reads as asked (its low
+  byte: the level's flags are one byte), or S seconds have passed (900
+  when the line gives none). The player stands meanwhile, and no other
+  script's wait is gone for, however near;
+- `stand V  x y z`: once the wait for volume V has passed and its script
+  goes on, the player stands at this place: up to 6 pushes straight at
+  it while the unit is more than 0.35 from it (a place more than 4.0
+  away or 0.6 off in height is not walked to);
+- `avoid V X Y R`: the cells whose middle lies within R of (X, Y), flat,
+  are no cells of the search for volume V.
+
+A way is joined at its place nearest the unit, within 4.0 flat and 0.6
+in height, or at the place after it when the unit is past it already.
+The file's ways that lead to the way's first place go before it (a last
+place within 2.0 of the next way's first), so a unit that a set back
+put at an earlier place of the level walks the whole way from there:
+the way's own nearest place may lie behind a wall. Each push is the
+move stick straight at the next place, as long as a free walk needs for
+the distance; a place counts as reached within 0.35 of it, or once the
+unit is past it along the leg to the next. A push that gains less than
+0.3 of a free walk's gain has failed; after 3 in a row the way steps
+back one place, and after 3 steps back it is left: the straight walk
+and the search go on from there as without a file. Eight pushes at one
+place without reaching it count as 3 failed ones. A leg may be a drop:
+when the unit's height is more than 0.6 outside the heights of the
+leg's two places (it fell past a place read in mid fall), or it is more
+than 0.6 off the place's height and stands under or over it or its
+pushes have failed, the walk goes on at the nearest place ahead whose
+height fits the unit's, within 4.0. A set back ends the
+way and the hold, and the walk after it joins anew. The report gives the
+file as read (its ways, holds, stand places and avoided places by
+volume), the first read, each way walked (where joined, places reached,
+pushes, failed ones, steps back, how it ended), each hold (its tests,
+what the globals read, how long, why it ended) and each stand place
+(how far it was, the pushes, how near the unit came).
+
+The kept file, `ways/level-way.txt`, is for that level (52 trigger
+volumes): 80 places in five ways, to volumes 12, 13, 7, 8 and 0 in the
+order the level asks for them, each leg walked by a real run; a stand
+place after volume 28's wait (the script then waits for a machine, which
+moves only while the player stands in part of that box: port/play's
+round 401 found it at one place and not 0.33 further on, and this
+harness's runs agree, 1 run of 12 in round 341 and 1 of 6 in round
+342's first batch having stood 600 s outside that part); a hold
+before volume 13 (a squad comes through that volume's door after script
+global 21 is set, and a player who comes soon after is shot: port/play's
+round 401) until global 21 is set and global 37 reads 0 again, 600 s at
+most; and one avoided place on the way to volume 0 (a rise there drains
+the shield: port/play's round 401). The way to volume 0 ends where round
+342's runs came to, 4.7 from the box's middle: the search goes on from
+there.
 
 **Record steps (round 339).** Besides `+OFFSET` and `->OFFSET`, a
 watch's steps can follow a handle or an index held at the address (its
@@ -1206,6 +1343,34 @@ scratch folder, write what a build and a run write:
   box only, a cell given up only once every side stood in has failed
   (and open again when another side is stood in), and what a straight
   step and a step across a corner cost after a failure;
+- a kept way (`level_way`, round 342): a way file read (each kind of
+  line, a way over several lines, a line that is none refused with its
+  number) and the frame's two conversions. The stand-in stair walked by
+  a way's places in less time than the search takes; with a `start`
+  line and the run's own settled read; with the frame turned; a way
+  whose places lie over each other on two floors, joined by height; a
+  way through a wall left after its steps back, the search going on to
+  the box; a way no place of which is near not joined, and joined
+  through another of the file's ways that leads to its first place; a
+  way whose second place hangs over a drop (the unit lands under it and
+  the walk goes on at the place ahead whose height fits); a
+  stand place walked to once its volume's wait has passed (a machine
+  that moves only while the unit stands there: passed with the line,
+  not without; a place out of reach not walked to); a
+  file for another level not used; a hold that keeps the walk until the
+  level's script globals read as asked, one with another script's wait
+  nearer the unit all the while (nothing gone for until the hold ends,
+  then the held wait first), and one ended at its most; avoided places
+  no cells of the search and on no plan; the kept file of the folder
+  (five ways, one hold, one stand place, one avoided place, no leg
+  longer than 3.5). And
+  the stand-in level rebuilt from round 341's reads, in the start's
+  frame: the stair shut toward the platform, its foot reached only
+  through the door, the room beyond and a strip under the landing. Its
+  way is walked and the wait passes; the search alone does not pass it
+  (the note says how far it came), as in the real level; a finer search
+  that gave up goes on from another side only when that is switched on
+  (off by default: it did not pass this level either);
 - where the level changes its structure (`level_structure`): a stand-in
   level with a structure index and a table of four structure changes.
   The script's volume wait passes, then it waits for the index at 2 or
@@ -1234,7 +1399,18 @@ scratch folder, write what a build and a run write:
   record read and deleted, none of its memory in it) and one working
   outside the run's folder (no record let on); the stop's lines with a
   record, without one, and for an exit of the program's own; the option
-  in the settings;
+  in the settings. Round 342: the made-up records carry thread ids and
+  named registers; the faulting thread's number, its segment registers
+  beside the other threads', a `gs` of none where the others hold one,
+  the general registers by where each points, and a made-up host
+  library whose function the faulting instruction and a register are
+  placed in by its own table of names (a library in the user's data
+  folder is not opened); the host's name of the faulting thread and the
+  signals it blocks, read while the process ran (a thread that blocks
+  the signal Wine stops its own threads with is a host library's own:
+  with the segment registers gone and signal 11 the stop says the
+  record is of a second fault; a thread that leaves it open is Wine's);
+  and a real process's thread named that way;
 - `--answer-revert` against the stand-in look level with a game time
   and a volume count (`revert_answer`): a step back of the game time
   before any test (a level's start) is no revert; one after the four
@@ -1291,7 +1467,7 @@ scratch folder, write what a build and a run write:
   and a run's stop line at the time limit (its own end, or a signal's
   after the runtime's lines).
 
-## How far a run gets (rounds 328 to 341, 2026-12-15 to 18)
+## How far a run gets (rounds 328 to 342, 2026-12-15 to 19)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
@@ -2526,6 +2702,155 @@ the runs.
   or 11 screens light the same count of pixels in both, none with the
   same checksum, as in round 340.
 
+**Round 342: a kept way through the level after the second, and what
+an end by signal 11 is.** Main's source changed again (main 1af50723c),
+so the four images were linked anew: 9,054,208 bytes each unoptimised,
+5,273,600 and 5,274,112 optimised, no name missing with either C
+library; the link now leaves the stand-in for stop 8 out by itself (the
+game's source fills that variable), so the runs name none. The
+machine's load was 35 to 110 with the runs.
+
+- *Both backends on the four images* (eight runs of 300 s with the
+  game's data, the host's record of a fault and Wine's exception lines
+  on): all eight ran to the limit through the menus into the first
+  level's opening, 0 of 10 presses lost in each. The software backend
+  drew 2,300 to 2,352 frames, the Vulkan backend 1,758 to 1,808. Wine's
+  exception lines (31 to 70 a run with the software backend, 14 to 20
+  with Vulkan) were all the start-up's own reads of the threads'
+  registers at the limit. Round 341's stop of the software backend is
+  gone on this main.
+- *Batch A: the kept way to volume 12* (six runs of 3,000 s, four
+  Vulkan and two software, all four images, the way file, the host's
+  record of a fault and Wine's exception lines on). The next level began
+  at 658 to 1,212 s. Volume 12's wait was passed by the kept way in the 5
+  runs that came to it, 27 to 54 s after the walk began (round 341's
+  search: 57 to 106 s in 11 runs). In the sixth the device wait after
+  volume 28 did not pass in 600 s of standing (the unit stood at 10.71,
+  4.97 in the start's frame; the five that passed stood at 10.03 to
+  10.63, 4.10 to 5.24): the way file's stand place answers that from
+  batch C on. The hold before volume 13 then showed a fault of its own:
+  it stood for one read, and the next read took another script's nearer
+  wait (volume 7) for the answer, so no run walked to volume 13 (0 of 5);
+  the searches for volume 7 from the balcony found nothing, as in round
+  341. Fixed before batch B (a held wait is now the only one gone for).
+  The runs did show that global 37 reads 0 again by itself, 1,676 to
+  2,235 ticks after global 21 is set, with the player nowhere near the
+  door. No run ended by a signal; 7 set backs in 3 runs.
+- *Batch B: the whole way* (six runs of 3,000 s, four software and two
+  Vulkan, the hold fixed and the file's ways linked):
+
+| image (wide cells, backend) | next level | 27, 28, 12 passed | the hold | 13 | 7 (the stair) | 8 | toward volume 0 | set backs | frames |
+|---|---|---|---|---|---|---|---|---|---|
+| unoptimised `msvcrt` (1, software) | from 1,076 s | 1,315, 1,335, 1,409 s | 244 s, to the globals' read | 1,731 s, by the way | **1,866 s, by the way** | 1,905 s | the way walked to its end by 1,942 s; the search came 4.5 from the box's middle; set back at 2,214 s | 1 | 20,730 |
+| unoptimised `ucrtbase` (1.5, software) | from 990 s | 1,229, 1,264, 1,357 s | 200 s | 1,657 s, by the search (the way left at the drop off the balcony) | the way joined in the room, left at its 11th place; the finer search: 733 steps, none found | - | - | none | 21,117 |
+| optimised `msvcrt` (2, software) | from 933 s | 1,171, 1,189, 1,263 s | 235 s | 1,714 s, by the search (the way left at the drop) | **1,828 s, by the way** | 1,873 s | the way walked to its end by 1,909 s; 6.5 from the middle; set back at 1,975 s | 1 | 20,808 |
+| optimised `ucrtbase` (1, software) | from 949 s | 1,188, 1,219, 1,291 s | 177 s; 40 to 62 s after each set back | 1,578 s and 7 times more | begun 8 times, each ended by a set back 20 to 55 s after volume 13 | - | - | 8 | 22,805 |
+| unoptimised `ucrtbase` (1.5, Vulkan) | from 1,410 s | 1,661, 1,693, 1,800 s | 506 s | 2,528 s and once more | begun twice, each ended by a set back | - | - | 2 | 10,667 |
+| optimised `msvcrt` (2, Vulkan) | from 1,391 s | 1,641, 1,706, 1,817 s | 505 s | 2,447 s and once more, by the way | set back once; then **2,958 s, by the way** | begun | - | 1 | 10,990 |
+
+- **The stair to volume 7 was climbed in 3 runs of 6, each time by the
+  kept way** (rounds 340 and 341: 2 runs of 30, by the search), 114 to
+  139 s after volume 13's wait passed; volume 8 followed in the two that
+  had time left. Both of those then took the row of the level's table
+  (trigger volume 0 changes the structure from 0 to 2), walked the way
+  toward it to its end, and searched on: 4.5 and 6.5 from the box's
+  middle at the nearest, then the unit died (about 270 and 66 s after
+  the way ended) and the level was set back to the stair's top. The unit has not
+  stood in volume 0 yet, so what the level does when its structure
+  changes is still not seen. The stretch those two runs walked beyond
+  the way's end is in the kept file since (its way to volume 0 now ends
+  4.7 from the box's middle).
+- **Volume 12 by the way: 11 runs of 11** (batches A and B), and the
+  hold held: 6 of 6 in batch B stood on the ramp until both globals read
+  as asked (177 to 506 s; the longest two on the slower Vulkan backend,
+  under the hold's longest of 600 s).
+- **The drop off the balcony.** The way to volume 13 was left at its
+  first leg in 4 walks of 8: the leg from the ramp's mouth is a drop of
+  2 in height, the place on it was read in mid fall by the run that
+  first walked it, and a unit that landed under that place could never
+  reach it. The search then found the door each time. Since batch C the
+  walk goes on at the next place ahead whose height fits the unit's.
+- **The room beyond the door kills the unit:** 11 set backs in 15 entries
+  after volume 13's wait, each 20 to 55 s after it (one at 100 s), on
+  the first places of the way to volume 7; 4 entries came through. The
+  hold does not help there (global 37 read 0 before every entry). The
+  answer neither fights nor takes cover.
+- **No run of batches A and B ended by a signal** (12 runs, 6 on each
+  backend), so the stop's new lines were not met in a real end; they
+  were on the scratch runs above (the driver's threads). Wine's
+  exception lines (18 to 137 a run) were all the start-up's reads of the
+  threads' registers at the limit; every run ended at its time limit, 0
+  of 10 presses lost in each.
+- *Batch C: the stand place, the drop and the longer way* (six runs of
+  3,000 s, four software and two Vulkan, one of the Vulkan runs with the
+  driver's own setting for no drawing threads; the harness as it is now):
+
+| image (wide cells, backend) | next level | 27, 28, 12 passed | the device wait | the hold | 13 | 7 (the stair) | 8 | toward volume 0 | set backs | frames |
+|---|---|---|---|---|---|---|---|---|---|---|
+| unoptimised `msvcrt` (1, software) | from 911 s | 1,145, 1,168, 1,219 s | 18 s | 147 s; 38 to 43 s after each set back | 1,438 s and 5 times more, by the way | begun 6 times, 5 ended by a set back 31 to 72 s after volume 13; then **2,313 s, by the way** | 2,360 s | the way walked to its end by 2,475 s, 4.6 from the box's middle; set back 9 s later | 6 | 23,432 |
+| unoptimised `ucrtbase` (1.5, software) | from 813 s | 1,051, 1,074, 1,129 s | 18 s | 133 s | 1,337 s, by the way | **1,511 s, by the way** | 1,570 s | the way to its 7th place, 9.3 from the middle; set back at 1,631 s | 1 | 24,947 |
+| optimised `msvcrt` (2, software) | from 889 s | 1,123, 1,140, 1,199 s | 20 s | 148 s | 1,415 s, by the way | the way left on the upper flight (its 28th place); **1,923 s, by the finer search** from under the box | 1,968 s | the way left at its 9th place; the search came 4.6 from the middle; set back at 2,155 s | 1 | 25,630 |
+| optimised `ucrtbase` (1, software) | from 881 s | 1,119, 1,151, 1,200 s | 18 s | 136 s; 45 s after the set back | 1,415 s and once more, by the way | set back once, 24 s after volume 13; then the way left at its 28th place; **2,932 s, by the wide search** | 2,968 s | begun at 2,969 s; 13.0 from the middle at the limit | 1 | 26,524 |
+| unoptimised `msvcrt` (1, Vulkan) | from 1,074 s | 1,316, 1,336, 1,445 s | 49 s | 405 s | 1,985 s, by the way | **2,155 s, by the way** | 2,214 s | the way left at its 9th place; the search came 4.5 from the middle; set back at 2,480 s | 1 | 14,006 |
+| optimised `ucrtbase` (1, Vulkan, no drawing threads) | from 1,991 s | 2,248, 2,330, 2,530 s | 118 s | from 2,575 s to the limit | - | - | - | - | none | 7,574 |
+
+- **The stair was climbed in 5 runs of 5 that came to it** (every run
+  but the slow sixth): 3 by the kept way from end to end, 147 to 174 s
+  after volume 13's wait passed, and 2 by the search after the way was
+  left on the upper flight (three pushes that did not gain on a place
+  0.9 away, after three steps back): the unit then stood under the box,
+  and from there the finer search found the stair once (206 steps, 351
+  s) and the wide search once, after the finer one had given up at its
+  1,200 s. Volume 8 followed in all 5, by the way, 37 to 59 s later.
+  With batch B: the stair in 8 runs of 11 that reached the room.
+- **The device wait passed in 6 runs of 6** with the stand place (18 to
+  20 s with the software backend, 49 and 118 s with Vulkan); the unit
+  was 0.33 to 0.88 from the place when volume 28's wait passed and one
+  push put it there (none in the run that stood within 0.35 already).
+- **The drop is passed:** the way to volume 13 was walked to its end in
+  11 walks of 11 (batch B: 4 of 8), in 9 of them going on once or twice
+  at a place ahead whose height fitted. Volume 12 by the way in 6 of 6
+  (17 runs of 17 in the round's three batches, 27 to 81 s after the
+  walk began), and the hold held in every run.
+- **The room beyond the door:** 6 set backs in 11 entries (24 to 72 s
+  after volume 13's wait), 5 of them in one run; with batch B, 17 set
+  backs in 26 entries.
+- **Volume 0 is not entered yet, and the place kills the unit.** Four
+  runs walked for it with time left. One walked the way to its end, 4.6
+  from the box's middle, and the level was set back 9 s later; one was
+  thrown 8.3 during one push while it walked for the way's 8th place,
+  9.3 from the middle, and the level was set back 9 s after that; two
+  left the way at its 9th place (a place 1.7 away that three pushes did
+  not gain on, three times over; the first run and batch B's two had
+  walked that leg), searched on to 4.5 and 4.6 from the middle and were
+  set back 90 and 140 s after the search began. The index of the
+  level's structure stayed 0 in all four, so what the level does when
+  it changes is still unseen.
+- **After a set back near volume 0 the answer loses the way.** The
+  level goes back to where volume 7's wait had just passed: script 337
+  waits for volume 8 again and script 338 for volume 8 or volume 9 (4
+  runs of 4). The answer takes the nearer wait, volume 9 (7.3 to 9.6
+  away, no way kept, behind a wall), and searches for it to the run's
+  end (162 to 524 steps, not found) where the kept way to volume 8
+  began beside the unit. A wait
+  the file has a way for must go first: the next round's first step.
+- **No drawing threads** (the sixth run): the run drew 7,574 frames
+  where the other Vulkan run drew 14,006 and the software runs 23,432
+  to 26,524, reached the next level at 1,991 s and was in the hold at
+  the limit. It ran to the limit like the others; the setting is a way
+  to catch a fault of the driver's on the game's thread, at half the
+  speed.
+- **No run of batch C ended by a signal** (18 runs in the round's three
+  batches, 8 of them on the Vulkan backend, none). Wine's exception
+  lines (113 to 143 a run with the software backend, 21 and 18 with
+  Vulkan) were all the start-up's reads of the threads' registers at
+  the limit; 0 of 10 presses lost in each run.
+- *Against the Linux build.* The Linux run (port/play, 1,500 s) drew
+  5,562 frames and was going at its limit. Of the frames kept every 10
+  s (296 and 150) one is the same picture in both (the first, black); 9
+  to 11 screens light the same count of pixels in both, none with the
+  same checksum, as in rounds 340 and 341.
+
 **What does not work yet, and whose it is:**
 
 - *The scripts' fixed press times* (port/play's scripts; the scripted
@@ -2605,7 +2930,11 @@ the runs.
   where volume 28's wait passed until script 337 waits for a volume
   again: 5 runs of 5 that reached it passed. Script 338's volume 7 lies
   behind a wall from where the player stands (the walk stops 4.21 from
-  its middle) and is not the next step.
+  its middle) and is not the next step. The wait passes only with the
+  player in part of volume 28's box (1 run of 12 in round 341 and 1 of
+  6 in round 342's batch A stood 600 s outside it): the way file's
+  stand place puts the player there (round 342's batch C: 6 runs of 6
+  passed, in 18 to 118 s).
 - *Volumes 12 and 13* are answered (`--level-cell`, round 340): the
   straight walk stops at a wall 10.2 from volume 12's middle, and the
   harness's own search finds the way down to the lowest room (17 runs
@@ -2618,23 +2947,36 @@ the runs.
   the stand-in level's stair every time and the real one never (0 of 4):
   the real flight is shut toward the platform the search starts on and
   is entered from the far end, along a strip of the lowest floor under
-  the box (round 341 above gives its place in the box's frame). The
-  finer search led down off the platform and back along that strip is
-  the next step.
+  the box (round 341 above gives its place in the box's frame). Since
+  round 342 a kept way (`--level-way`) walks it: the stair was climbed
+  in 8 runs of 11 that reached the room before it (batches B and C; 5
+  of 5 in batch C), 6 by the way from end to end and 2 by the search
+  after the way was left on the upper flight. The search by itself
+  still does not find it from the platform (the rebuilt stand-in: 0 of
+  3), and the way's turn on the landing costs 14 to 27 failed pushes a
+  walk.
 - *Script 337's last wait* (the harness): the index of the level's
   current structure at 2 or more. The level's own table of structure
   changes says where (round 341): trigger volume 0 changes it from 0 to
-  2. The answer takes the row and walks for the box; one run came to it,
-  60 s before its time ran out, 13.32 from the box.
-- *An end by the host's signal 11* (owner not known; not the game's
-  source and not a port file's own code by what the record shows): 2
-  runs of 18 in round 340 and 2 of 12 in round 341, no crash line from
-  the start-up, none of Wine's lines. The host's record of round 341's
-  two (`--fault-record`) puts both at one instruction of the host's C
-  library, its read of a thread's own block through the host threads'
-  segment register, with a protection fault's code: host code ran on a
-  thread whose segment register was not the host's. Which thread, and
-  what called, is not read yet (the record keeps no memory).
+  2. The answer takes the row and walks for the box by the kept way
+  (round 342: 6 runs came within 4.5 to 9.3 of the box's middle). None
+  stood in it: the unit died there every time, 9 to 270 s after it came
+  near, and after the set back the answer goes for another script's
+  nearer wait (volume 9) and not back by the way (round 342 above).
+- *An end by the host's signal 11* (port/graphics' Vulkan backend, or
+  the host's software graphics driver under it; not the start-up, not
+  the harness): 2 runs of 18 in round 340 and 2 of 12 in round 341, none
+  in round 342, no crash line from the start-up, none of Wine's lines.
+  Round 342 found what such an end is (above): a fault on one of the 65
+  threads the driver makes for itself, which Wine's handler cannot take
+  and faults on again; the host's record is of that second fault, in the
+  host C library's read of a thread's own block. What the driver's
+  thread read at its first fault is not known: the record keeps no
+  memory. The stop now names the thread and says which kind it is. The
+  software backend makes no such thread and cannot end this way; a
+  Vulkan run with the driver's own setting for no drawing threads in
+  its environment (`--env`) draws on the game's thread, where a fault
+  would get the start-up's crash line.
 - *The link's missing names* (port/runtime's Windows start-up with
   port/graphics; done on main e4d295fde): on main fe77423b9 the images
   lack the two names a thread's own variables need, and the software
@@ -2646,6 +2988,11 @@ the runs.
   wait). The answer never fights and never takes cover. After a set back
   it reads the waits again and walks on (round 341: every one of 12 set
   backs in real runs was followed by a walk to the wait read anew).
+  Round 342 placed the deaths: in the room beyond volume 13's door (17
+  set backs in 26 entries in batches B and C, 20 to 72 s after the
+  wait passed, one at 100 s; a hold until script global 37 reads 0
+  does not prevent them) and near volume 0 (6 runs of 6 that came
+  near). What kills the unit at either place has not been read.
 - *A death and the revert* (the harness; the death's cause not found):
   in 1 run of 13 in round 338 the player's unit died on the spiral's walk
   in the second level and the level went back to its start. Since round
@@ -2678,17 +3025,26 @@ and 17 of 18, all four images; round 341: 11 of 12 and 12 of 12) and,
 in 2 runs of 30, up the stair to volume 7 and on into volume 8, to script
 337's last wait (the level's structure index at 2 or more), which the
 level's own table answers: trigger volume 0 changes the structure from
-0 to 2 (round 341; the walk to it begun once, not finished). Left: the
-stair to volume 7 found every time (the finer search led round to the
-flight's open end); the walk into volume 0 and what the level does when
-its structure changes; the player's unit kept alive (the level was set
-back in 10 runs of 30); `--answer-revert` in a real revert; and the look
+0 to 2 (round 341). With `--level-way` and the kept file (round 342)
+they walk to volume 12 by it (17 runs of 17), stand where the device
+wait passes (6 of 6), hold before the door, walk to volume 13 (11 walks
+of 11 since the drop is answered), climb the stair to volume 7 (8 runs
+of 11 that reached the room before it; 5 of 5 in the last batch), walk
+into volume 8 (7 runs) and on toward trigger volume 0, to 4.5 from its
+middle. Left: the player's unit kept alive in the room beyond the door
+(17 set backs in 26 entries) and near volume 0 (6 runs of 6 died there:
+the box is not stood in yet, and what the level does when its structure
+changes is not seen); after a set back there, the wait the file has a
+way for taken before another script's nearer one; the way's turn on the
+stair's landing; the search itself, which still does not find the stair
+from the platform; `--answer-revert` in a real revert; and the look
 tests' other branch should it come.
-Of the Windows start-up, the Windows runtime and Wine, two things are
+Of the Windows start-up, the Windows runtime and Wine, one thing is
 open. 4 runs of 30 in rounds 340 and 341 ended by the host's signal 11
-with no crash line, at 2,041 to 2,843 s: round 341's two at one
-instruction of the host's C library, a read through the host threads'
-segment register on a thread where it was not the host's; the thread and
-the caller are not found. And on main fe77423b9 the software backend
-faults at once for the link's two missing names (done on main
-e4d295fde).
+with no crash line, at 2,041 to 2,843 s (none of round 342's 26 runs
+with the data, 12 of them on the Vulkan backend). Round 342 found what
+such an end is: a fault on a thread the host's graphics driver made for
+itself, which Wine's handler cannot take, so neither Wine nor the
+start-up can report it; what that thread read is not known. The
+software backend makes no such thread. Its fault of round 341 for the
+link's two missing names is gone on main.
