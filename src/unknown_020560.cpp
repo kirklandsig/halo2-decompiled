@@ -766,12 +766,12 @@ bool function_022710(void)
 
 /* inline: both retail callers (0x22850, 0x22cf0) keep the fraction in memory and reload XMM0 before every call */
 // @retail 0x22750
-inline void function_022750(const real *a, long size, const real *b, real *out, real t)
+inline void function_022750(const real *first, const real *second, long size, real t, real *out)
 {
 	long count = size * size;
 
 	for (long i = 0; i < count; i++)
-		out[i] = (a[i] - b[i]) * t + b[i];
+		out[i] = (second[i] - first[i]) * t + first[i];
 }
 
 // @retail 0x22c30
@@ -833,7 +833,7 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
     *direction = sample->direction;
 }
 
-// score 418 (was 418; 439 earlier): The 0x1c frame lacks the second scan's offset spill and pass counter at retail's 0x2c.
+// score 417 (was 418; 439 earlier): The 0x1c frame lacks the second scan's offset spill and pass counter at retail's 0x2c.
 // M3 lane GB r3 (fast with 0x22750, 0x22c30, 0x24550, all MATCH unless noted; control 418, 2094/2122 B, +0x2, frame 0x1c; 18 compiled trials, body unchanged): real_point3d_set for delta/offset on 418 base 418/418 (same code), for delta on source->entries + first ahead 554 (2112 B, frame 0x20); union .n[0..2] for delta on entries 554, for offset on 418 base 433 (2122 B, frame 0x28); direct delta members on entries + first ahead 554; entries + first ahead + second=NULL then if 554; shared 2-caller forwarding helper point3f_difference with 0x22c30 (breaks 0x22c30 at 36, diagnostic only) on entries + first ahead 401 (2124 B, +0x9, frame 0x2c, al 119), with samples for delta/first/second and entries in scan 2 401 (same code), with late first 564 (2130 B, +0x9, frame 0x2c, al 117), on 418 base 417 (2112 B, frame 0x28), with length_sq3f of second diff 550 (frame 0x20: loses offset home when distance_sq3f is replaced by local length_sq3f); nested count==1 else + vector3f_assign fallback 419; typed s_light_sample_source count read 418; first from entries before samples 439; opposite before scan 1 on 418 572; consistent samples before count==1 625; entries + distance_sq3f(position, sample) 561.
 // MiniMax A (11-20): no new form, no lower score (418): the fast check's reduced image leaves two of this function's calls unresolved, so it builds 1121 bytes against retail's 2122 and cannot measure the body at all - the plain score stays 418 with the 0x18 frame against retail's 0x2c (retail's homes: the opposite sample, the nearest index, a pass counter, the sample list, the offset vector and the delta vector), the query input, the native vector and ordinal and the fraction homes, and the scans' registers; the position input still arrives in EAX where retail's caller sets it in EDX, a parameter order that may not change here.
 // Earlier (418, was 418; 439 earlier):
@@ -2563,6 +2563,11 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // initialiser 418 (same code); the samples pointer declared `const *const` 418 (same code); the single sample passed as
 // `&source->entries[0]` 418 (same code); scan 1's update as `if (distance >= closest_distance) continue;` 428 (2094 B).
 // Body unchanged.
+// M3 lane 16 r287 (fast and plain checks with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH): KEPT 418 ->
+// 417, the blend 0x22750 declared (first, second, size, t, out), r169's lead: 0x22750 still matches, the three call
+// setups here are then retail's (`lea edx, [ebp + ..]; lea ecx, [ebx + ..]; push edx`: the second sample's address is
+// formed ahead of the first's push, which the old order (second, size, first, out, t) could not give), and the other
+// caller 0x22850 falls by six. Only the three call lines changed in this body.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
@@ -2621,9 +2626,9 @@ void __stdcall function_22cf0(s_light_sample_source const *source, real *red, re
                 copy_light_sample(second, order, red, green, blue, direction);
             else
             {
-                function_022750(second->red, order, first->red, red, fraction);
-                function_022750(second->green, order, first->green, green, fraction);
-                function_022750(second->blue, order, first->blue, blue, fraction);
+                function_022750(first->red, second->red, order, fraction, red);
+                function_022750(first->green, second->green, order, fraction, green);
+                function_022750(first->blue, second->blue, order, fraction, blue);
                 direction->i = (second->direction.i - first->direction.i) * fraction + first->direction.i;
                 direction->j = (second->direction.j - first->direction.j) * fraction + first->direction.j;
                 direction->k = (second->direction.k - first->direction.k) * fraction + first->direction.k;

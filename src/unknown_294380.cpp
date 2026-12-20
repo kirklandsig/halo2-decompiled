@@ -771,6 +771,15 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // 463 (the same code); the centroid sum reached through one vector pointer in the walk and at the scale 493 (3726 B);
 // the object's forward through one pointer at its three uses 573 (3708 B); the wander strength accumulated with `+=`
 // 164 (same code). Body unchanged.
+// M3 lane 1 r263 (fast screens with 0x293d30, 0x294050 and 0x295600, all MATCH; control 164 at 3716 B, +0x14c). At
+// both reset sites the previous vector's i term loads that vector first and multiplies by the direction where retail
+// multiplies the direction in place. Forms: the reset as a per-vector inline helper called for both wander vectors
+// 164 (same code), that helper taking the direction first 388 (3711 B, first +0x96); the previous vector through a
+// named pointer in the reset helper 387 (first +0x96); the speed vector zeroed ahead of the steering scale 170; the request's speed vector copied
+// ahead of its forward 160 (the request's stores then retail's; a statement order, lead only); that with the count
+// and the alignment sum declared ahead of the nearest distance (lane 1 r260's opening) 156 (first +0x43d; left: the
+// steering reload after the walk, both reset sites' previous i term and the shift after it, the scaled centre's early
+// y and z loads). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
