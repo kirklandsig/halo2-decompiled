@@ -9129,6 +9129,22 @@ void __stdcall function_b8600(long object_index, long unknown);
 // (2308 B); `bit_vector_test` on all six dword flag tests 604 (2265 B, +0x5e); a file-local inline motion-apply
 // helper matching the tail setter shape stays out of line at 681 (1909 B, +0x5e; with simplified branches 677 at
 // 1913 B). Body unchanged at 474.
+// M3 lane GA r175 (19 compiled untried fast trials across 2 batches with all 17 matched peers 0xdd300, 0xdd7d0,
+// 0xddfb0, 0xe2e90, 0xe6f90, 0xb87b0, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0, 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0,
+// 0x1e67a0, 0x241620 and 0x0bfe20 MATCH every run, 0 caveats; control 474 at 2254/2190 B, +0x3a; body unchanged): on
+// HEAD (4): `biped_tick_length()` across all six rate sites with a 3-site object-block offset getter, a physics-mode
+// view (mode and placed-mode queries), and combining those with tick-conversion, wake, multiplayer and frozen helpers
+// all tie 474 (`2254 B`); a 3-site position/velocity helper 681 (`2410 B`). On the pool-copy-free held `score 2` form
+// with `0x241620` visible (15): using `current = BIPED_GET(arg_159e6d)` for `+0xd4` reproduces `2` (`2190/2190 B,
+// +0x66e`, only the two `[ecx+eax+8]` vs `[eax+ecx+8]` SIBs); existing helpers only (`biped_tick_length()` at all six
+// rate sites, `state->has_graph()`, `object_get`, `point_offset_along_vector`, `vector3d_from_points3d` and
+// `word_flags_set` bit 4), adding the fixed `long const` placed-mode/block/tick/wake/multiplayer/frozen helpers,
+// adding crouch/lean/bounds/lookup helpers, and the safe lower-symbol form (direct Havok component lookup, direct push
+// dot and component-wise position integration keeping `word_flags_set`) all remain `2` (`2190/2190 B`, same two
+// SIBs); double `BIPED_GET` on `+0xd4` 41 (`2190 B`, with byte-width placed-mode query 83, with direct flag-11/1
+// updates 228); moving all remaining phases including the position update into forced-inline helpers expands
+// `0x1c4a80` to 583 (`2286 B`, still index-first SIB); a 3-site position/velocity helper on the held form 734/736
+// (`2400/2397 B`). Body unchanged at 474.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
