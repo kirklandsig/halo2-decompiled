@@ -1392,6 +1392,11 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // stores, but the bool is then computed apart by shr / and and kept as a byte); a megabyte count `large ? 20 : 4`
 // shifted left by 20, 269; the count as `4 + ((flags & 0x100) >> 4)` 253; a signed dword mask with `0x400000 + (large
 // << 16)` used for the size and the movie open 270. Body unchanged.
+// M3 lane 1 r264 (fast screens in place with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, all MATCH each run;
+// control 245 at 1098 B). The two admission tests as one guard 245; the material's first dword store after the clear
+// dropped 251 (retail keeps it); the movie's size read through the movie field cast at each use, no movie local, 245;
+// the page count tested ahead of the size 245; the block typed `byte *` 245 (the same code each but the second).
+// Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

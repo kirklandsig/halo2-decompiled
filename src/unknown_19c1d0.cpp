@@ -1299,6 +1299,13 @@ struct s_flagged_keys
 // through it 51 (the release and allocate calls that take the same parameter do not count as stores), and each of
 // those with the parameter self-store in the walk's body 0 (MATCH 393/393 B, diagnostic): the test is by symbol, a
 // store through the name the scan reads through, in the step or in the caller. Body unchanged at 65.
+// M3 lane 16 r288 (fast screens with 0x19c6d0 and 0x19c190 MATCH each run; control 65 at 400/393 B, +0x91): the
+// entry key in a local used for the empty test and the sorted-keys store (the flagged store still reading the
+// field) 65; the sort element size as `sizeof(keys[0])` 65; the walk's flag set after `if (search == NONE)
+// continue;` 65; the walk stepping through a const pointer to the iterator 65; the entry bound by reference
+// (`s_entry_c &entry = *get_entry_c(...)`) 65 (all the same code). The F575 cursor's open test (the same scan at
+// every walk that now re-reads the bound through a volatile read) cannot be finished from machine 3: four of
+// those walks (0x6b4a0, 0x6b800, 0x6b890, 0x6b950) are contributor code. Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

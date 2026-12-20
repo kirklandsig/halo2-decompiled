@@ -2235,6 +2235,13 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // 702 (same code); the sphere test with the combined radius written out twice and no local 865 (3711 B); the object
 // test with the squared length inside the comparison and no local 865 (3711 B); the sphere's radius declared ahead
 // of its center 702 (same code). Body unchanged at 702.
+// M3 lane 16 r288 (fast screens with 0x2c0d00, 0x2c1c00, 0x2c1e70 MATCH and 0x2c41b0 625 each run; control 702
+// at 3727/3731 B, +0x4a): both marker loops' upper bounds written sum first (`marker->unknown6c + 0.2f > dot`,
+// `marker->unknown6c - 0.1f > dot`) 702 (same code); the motion disable test as `!(0.0f < *(real *)(object +
+// 0xec))` 702 (loads the field and compares it with zero, where retail and HEAD compare zero with the field);
+// the vehicle dot as one z, x, y expression 703; the self unit picked by a ternary 888 (first +0xb); the restricted
+// spheres bool assigned from its bit with the no-obstacle test under `!restricted_spheres` 868 (3726 B, first
+// +0x1). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

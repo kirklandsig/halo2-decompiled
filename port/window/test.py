@@ -19,8 +19,13 @@ server either. The library's other parts are not started (window.c starts
 its video part only). The modes:
 
   off          HALO2_PORT_WINDOW not set: nothing shown, nothing loaded
-  no-library   the library's file not there: one line, the run goes on
-  no-display   the library's X11 driver with no DISPLAY: one line, the run goes on
+               (and no state file written)
+  no-library   the library's file not there: one line, the run goes on;
+               the state file (HALO2_PORT_WINDOW_STATE_FILE, round 345)
+               holds "none: " and the line's words; one that cannot be
+               written gets one line more and the run goes on
+  no-display   the library's X11 driver with no DISPLAY: one line, the run
+               goes on; the state file "none: " and the same words
   frames       frames presented and read back from the library's surface,
                on the off-screen and on the dummy driver; the window
                hidden (the library's own call: the test's drivers cannot
@@ -48,6 +53,17 @@ its video part only). The modes:
                that cannot be read is said once. With --wine also the same
                key script through the system's own calls: each read's
                state the Linux program's
+  walk         the walk key (README.md "The map"): the map's own element
+               `walk`, left shift in the default map, makes the left
+               stick's keys push it part of the way while it is held
+               (HALO2_PORT_WINDOW_WALK, half the travel the game sees by
+               default). Keys through the library's event queue on both
+               drivers; the setting at a quarter, a tenth, nearly the end
+               and the end; five values that are refused, each with one
+               line; a map that names another walk key (and the mouse's
+               motion on it, left out with a line); a map with none. The
+               keys mode's twins hold the walk key too, against the
+               gamepad script's stick at the same number
   map, map-file  a map from HALO2_PORT_WINDOW_MAP and from a file
   beside       the keyboard's port beside a gamepad of the event-device backend
   cost         the window's own time a frame and a read, by its own account,
@@ -193,7 +209,16 @@ whose graphics device does not call the window, the lines it picks out
 of a run's logs,
 and its ways out (an interrupt goes to the running game and the link ends its run as
 usual; with no game yet it stops the link), with stand-ins for the link
-and the game.
+and the game. Round 345, whether the window opens (README.md, "Whether
+the window opened"): demo.py's search for the window library's 32-bit
+form (made-up library files, so it reads the same on a host without the
+library), its dry run's word on it and its refusal to run without it, and
+the window's state file read while the run goes, with a stand-in link
+whose stand-in game writes it: a window that could not open ends the run
+as Ctrl+C does and is said last with what to do (status 4), an open one
+is said at once. The frames modes check the state file's "open: " line
+too, and with --wine the Windows program's frames and no-display modes
+check theirs, written by a Windows path.
 
 With --wine the Windows backend on the system's own window calls
 (window_system.c) runs too, under Wine and still with no display: the
@@ -209,6 +234,14 @@ no-display on Wine's ordinary desktop, which has no display here. Its
 close also checks, in an exit-time function of the test's that the
 close's exit runs, that the window was hidden, the mouse let go and the
 gamepad's state nothing held.
+
+With --wine --windows-library FILE (round 344; FILE your own copy of the
+window library's DLL for 32-bit Windows: the tree holds none, this host
+has none, and without the option a note says the run was not made) the
+keys mode runs once more as keys-library, with the window opened through
+that DLL in place of the system's calls: the opening line must name the
+library, its version and its video driver, and each read of the key
+script must give the state the Linux program's read gave.
 
 With --wine the Windows test also resizes the window (the system's own
 size call, as the player's drag), switches full screen with F11 and
@@ -305,7 +338,7 @@ WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
-              "events", "keys")
+              "events", "keys", "walk", "walk-quarter")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -320,6 +353,27 @@ MAP_LINES = "\n".join([
 # the script modes' gamepad script: start held from 0.3 s to 0.9 s after
 # the game's input start
 SCRIPT_LINES = "# the window test's gamepad script\n0.3   press start-button 0.6\n"
+
+
+# round 344, the walk key (README.md "The map"): what a held key of the
+# left stick gives with the walk key down, for a part of the stick's travel
+# as the game sees it: past the game's dead zone (9000 of 32767 on each
+# axis, unknown_1248b0.cpp), cut to a whole number as window.c cuts it; at
+# 1 the end, as without the key
+def walk_value(part):
+    return 32767 if part >= 1 else int(9000 + part * (32767 - 9000))
+
+
+# the default half as the gamepad script's stick number (-1 to 1 of 32767,
+# which that script rounds to the nearest whole number)
+WALK_STICK = "%.6f" % (walk_value(0.5) / 32767.0)
+# the walk mode's maps: another walk key (caps lock, position 57) with the
+# mouse's motion on the element too, which binds nothing; and no walk key
+WALK_MAP = "keyboard,walk test,-lefty:w,+lefty:s,-leftx:a,+leftx:d,walk:capslock,walk:mousex,-righty:i,+rightx:l," \
+           "a:space,dpup:up,righttrigger:mouseleft,"
+WALK_MAP_NONE = "keyboard,no walk,-lefty:w,+lefty:s,-leftx:a,+leftx:d,-righty:i,+rightx:l,a:space,dpup:up," \
+                "righttrigger:mouseleft,"
+WALK_REFUSED = ("2", "0", "half", "-0.5", "0.5x")
 MAP_FILE_LINES = "# a keyboard map: the last keyboard line rules\nkeyboard,early,x:e,\nkeyboard,file map,x:a,\n"
 # round 343, the keys mode (README.md "A scripted keyboard and mouse"): the
 # same steps for the runtime's scripted gamepad (port 0) and for the
@@ -368,6 +422,25 @@ KEYS_TWINS = (
     ("+2r", "press a-button 3r", "press space 3r"),
     ("+1r", "stick left 0 1", "down w"),
     ("+3r", "stick left 0 0", "up w"),
+) + tuple((t, pad.replace("H", WALK_STICK), keys) for t, pad, keys in (
+    # round 344, the walk key (README.md "The map"; left shift in the
+    # default map): while it is down the left stick's keys push it half the
+    # travel the game sees, which the gamepad script gives as the stick's
+    # own number H (WALK_STICK); the key alone moves nothing, and let go
+    # with D down the stick is at its end again
+    ("+2r", "stick left 0 0", "down lshift"),
+    ("+1r", "stick left 0 H", "down w"),
+    ("+2r", "stick left -H H", "down a"),
+    ("+2r", "stick left -H 0", "up w"),
+    ("+2r", "stick left -H -H", "down s"),
+    ("+2r", "stick left 0 -H", "up a"),
+    ("+2r", "stick left H -H", "down d"),
+    ("+2r", "stick left H 0", "up s"),
+    ("+2r", "stick left 1 0", "up lshift"),
+    ("+2r", "stick left H 0", "down lshift"),
+    ("+2r", "stick left 0 0", "up d"),
+    ("+1r", "stick left 0 0", "up lshift"),
+)) + (
     ("+2r", "down x-button", "down e"),
     ("+2r", "release", "release"),
 )
@@ -548,6 +621,12 @@ def demo_checks(log):
         if name in CLEARED or name.startswith("HALO2_PORT"):
             env.pop(name)
     env.update(HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_GAMEPAD_SCRIPT="presses.txt", LC_ALL="C")
+    # round 345: demo.py looks for the window library's 32-bit form before
+    # it builds; the checks below name a made-up one (an ELF header alone),
+    # so they read the same on a host without the library
+    made_up_library = OUT / "demo-library" / "made-up-32" / WINDOW_LIBRARY_NAME
+    made_up_elf(made_up_library, 32, 3)
+    env[WINDOW_LIBRARY_SETTING] = str(made_up_library)
     dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data)]
     p = run(dry, log, env=env)
     checks.append(("PASS" if p.returncode == 2 and "no display" in p.stderr and not p.stdout else "FAIL", "demo",
@@ -597,6 +676,19 @@ def demo_checks(log):
                    not any("HALO2_PORT_WINDOW_VSYNC" in line for line in lines) and pv.returncode == 2 else "FAIL",
                    "demo", "demo.py --vsync sets HALO2_PORT_WINDOW_VSYNC=1; without it nothing is set (no wait); it "
                    "takes no value"))
+    # round 344: the walk key's part of the stick's travel
+    p = run(dry + ["--driver", "dummy", "--walk", "0.3"], log, env=env)
+    pw = run(dry + ["--driver", "dummy", "--walk", "0"], log, env=env)
+    pe = run(dry + ["--driver", "dummy"], log, env=dict(env, HALO2_PORT_WINDOW_WALK="0.7"))
+    checks.append(("PASS" if p.returncode == 0 and "  HALO2_PORT_WINDOW_WALK=0.3" in p.stdout.splitlines() and
+                   not any("HALO2_PORT_WINDOW_WALK" in line for line in lines) and pw.returncode == 2 and
+                   "--walk is a number above 0 and up to 1" in pw.stderr and pe.returncode == 0 and
+                   not any("HALO2_PORT_WINDOW_WALK" in line for line in pe.stdout.splitlines()
+                           if "taken out" in line) and
+                   any("left shift, held" in line and "walk" in line for line in lines) else "FAIL", "demo",
+                   "demo.py --walk 0.3 sets HALO2_PORT_WINDOW_WALK=0.3; without it nothing is set (the window's own "
+                   "half) and the environment's own value is not taken out; 0 is refused; the controls name the "
+                   "walk key"))
     p = run(dry + ["--driver", "dummy", "--no-title-rate"], log, env=env)
     pe = run(dry + ["--driver", "dummy"], log, env=dict(env, HALO2_PORT_WINDOW_TITLE_RATE="0"))
     checks.append(("PASS" if "  HALO2_PORT_WINDOW_TITLE_RATE=1" in lines and p.returncode == 0 and
@@ -644,13 +736,16 @@ def demo_checks(log):
                    "that tree; no call is found where there is no device"))
     checks += demo_level(log, demo, env, data, lines, fake)
     checks += demo_end(log, demo, env, data, fake)
+    checks += demo_window_opens(log, demo, env, data, fake)
     shutil.rmtree(fake)
     shutil.rmtree(data)
     p = run([sys.executable, "port/window/demo.py", "--dry-run", "--data", str(OUT / "demo-data"), "--driver", "dummy"],
             log, env=env)
     checks.append(("PASS" if p.returncode == 2 and "maps folder" in p.stderr else "FAIL", "demo",
                    "demo.py refuses a data folder with no maps folder in it (exit %d)" % p.returncode))
-    return checks + demo_sound(log, demo, env) + demo_ways_out(log)
+    checks += demo_sound(log, demo, env) + demo_ways_out(log)
+    shutil.rmtree(OUT / "demo-library", ignore_errors=True)
+    return checks
 
 
 # demo.py's word on how a run ended is tested with made-up reports in the
@@ -822,6 +917,227 @@ def demo_end(log, demo, env, data, fake):
                    "demo.py's last three lines say how it ended: the link's note, then stop 9 and --xbe; after a "
                    "link that fails before any run (status %d passed on) it says nothing of an older run's end" %
                    status_none))
+    return checks
+
+
+# round 345, whether the window opens (README.md, "Whether the window
+# opened"): the window library's name and setting (window_library.c), and a
+# stand-in for the link in a made-up tree that starts a "game" (a copy of
+# the system's sleep program, with the interrupt ignored, as port/link.py
+# since lane 7's round 322) and writes the window's state file as the
+# game's window would at its first frame: "none" (the game would go on 30 s
+# with nothing to see), "open" (the game ends by itself after a second) or
+# "partial" (a line with no end yet: not taken). At an interrupt the link
+# ends the game and writes its report
+WINDOW_LIBRARY_NAME = "libSDL2-2.0.so.0"
+WINDOW_LIBRARY_SETTING = "HALO2_PORT_WINDOW_LIBRARY"
+DEMO_STATE_LINK = '''import os, pathlib, shutil, signal, subprocess, sys
+tag = sys.argv[sys.argv.index("--tag") + 1]
+out = pathlib.Path("build") / "port" / tag
+out.mkdir(parents=True, exist_ok=True)
+shutil.copy(os.environ["PORT_WINDOW_TEST_SLEEP"], str(out / "game"))
+mode, words = os.environ["PORT_WINDOW_TEST_STATE"], os.environ["PORT_WINDOW_TEST_WORDS"]
+before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+game = subprocess.Popen([str(out / "game"), "30" if mode == "none" else "1"])
+signal.signal(signal.SIGINT, before)
+with open(os.environ["HALO2_PORT_WINDOW_STATE_FILE"], "w") as f:
+    f.write({"none": "none: %s\\n", "open": "open: %s\\n", "partial": "none: %s"}[mode] % words)
+try:
+    game.wait()
+    note = "the run ended with exit 0 (run.log)"
+except KeyboardInterrupt:
+    game.send_signal(signal.SIGTERM)
+    game.wait()
+    note = "the run was interrupted (Ctrl+C) after 1 s (stopped; run.log)"
+(out / "run.log").write_text("port window: %s\\n" % ("no window (%s); the run goes on without one" % words
+                                                      if mode != "open" else words))
+(out / "run.txt").write_text(note + "\\n")
+sys.exit(0)
+'''
+DEMO_STATE_NONE = "the window library %s is not there" % WINDOW_LIBRARY_NAME
+DEMO_STATE_OPEN = "640 x 480 (scale 1), the window library 2.30.0, video driver dummy; keyboard and mouse map " \
+                  "\"default\" (34 bindings) as a gamepad in port 0"
+
+
+def made_up_elf(path, bits, machine):
+    """a made-up library file: an ELF header's first 20 bytes and padding,
+    of the class bits gives (32 or 64), little-endian, and the machine's
+    number (3 x86, 62 x86-64, 40 ARM)"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    head = b"\x7fELF" + bytes([1 if bits == 32 else 2, 1, 1]) + bytes(9) + (3).to_bytes(2, "little") + \
+        machine.to_bytes(2, "little")
+    path.write_bytes(head + bytes(44))
+
+
+def demo_window_opens(log, demo, env, data, fake):
+    """demo.py on whether the window opens: before the build, the window
+    library's 32-bit form looked for as the system's loader would (made-up
+    library files, so the checks read the same on any host), the dry run's
+    word on it, and a run refused without it (nothing started); while the
+    run goes, the window's state file read at once, with stand-ins for the
+    link and the game: a window that could not open ends the run as Ctrl+C
+    does, with why and what to do last of all and status 4; an open one is
+    said and the run goes on; a line not yet whole is not taken. fake: the
+    made-up tree, whose graphics device calls the window"""
+    checks = []
+    base = OUT / "demo-library-cases"
+    name = WINDOW_LIBRARY_NAME
+    d32, d64, darm, dtext, dlink, dnone = (base / n for n in ("lib32", "lib64", "libarm", "libtext", "liblink",
+                                                             "libnone"))
+    made_up_elf(d32 / name, 32, 3)
+    made_up_elf(d32 / "libother.so.1", 32, 3)
+    made_up_elf(d64 / name, 64, 62)
+    made_up_elf(darm / name, 32, 40)
+    dtext.mkdir(parents=True, exist_ok=True)
+    (dtext / name).write_text("INPUT(libSDL2.so)\n")
+    dlink.mkdir(parents=True, exist_ok=True)
+    if not (dlink / name).exists():
+        os.symlink(str(d64 / name), str(dlink / name))
+    dnone.mkdir(parents=True, exist_ok=True)
+    kinds = [demo.elf_kind(str(p)) for p in (d32 / name, d64 / name, darm / name, dtext / name, dnone / name)]
+    checks.append(("PASS" if kinds == [demo.ELF_32_X86, demo.ELF_64_X86, demo.ELF_OTHER, None, None] else "FAIL",
+                   "demo", "demo.py reads a library file's kind from its ELF header: 32-bit x86, 64-bit x86, "
+                   "another machine's, and none for a text file or no file (%s)" % kinds))
+    plain = {}
+    cases = [
+        ("the 32-bit file after a 64-bit one in the folders", plain, [], [d64, d32], str(d32 / name), None),
+        ("the loader's cache first", plain, [str(d32 / name)], [d64], str(d32 / name), None),
+        ("LD_LIBRARY_PATH first", {"LD_LIBRARY_PATH": "%s:%s" % (dnone, d32)}, [str(d64 / name)], [], str(d32 / name),
+         None),
+        ("only the 64-bit form, named with its path", plain, [str(d64 / name)], [dtext, dlink, d64], None,
+         "on this host only in another form (64-bit x86: %s)" % (d64 / name)),
+        ("only another machine's", plain, [], [darm], None, "another machine's: %s" % (darm / name)),
+        ("none", plain, [], [dnone, dtext], None, "the window library %s is not on this host" % name),
+        ("the setting names a 32-bit file", {WINDOW_LIBRARY_SETTING: str(d32 / name)}, [], [], str(d32 / name), None),
+        ("the setting names a 64-bit file", {WINDOW_LIBRARY_SETTING: str(d64 / name)}, [], [d32], None,
+         "is a 64-bit x86 library"),
+        ("the setting names no file", {WINDOW_LIBRARY_SETTING: str(dnone / name)}, [], [d32], None,
+         "is not there or is not a library"),
+        ("the setting names another name, searched", {WINDOW_LIBRARY_SETTING: "libother.so.1"}, [], [d64, d32],
+         str(d32 / "libother.so.1"), None),
+        ("the setting asks for Windows's own calls", {WINDOW_LIBRARY_SETTING: "system"}, [], [d32], None,
+         "which the Linux image does not have"),
+    ]
+    wrong = []
+    for label, environment, cache, dirs, want, why in cases:
+        found, said = demo.window_library(environment, cache=cache, dirs=[str(d) for d in dirs])
+        if found != want or (why is None) != (said is None) or (why and why not in said):
+            wrong.append("%s: %s, %s" % (label, found, said))
+    checks.append(("PASS" if not wrong else "FAIL", "demo",
+                   "demo.py finds the window library's 32-bit form as the system's loader would (LD_LIBRARY_PATH, "
+                   "the loader's cache, the 32-bit folders; or HALO2_PORT_WINDOW_LIBRARY's file or name), passes "
+                   "over a 64-bit one, another machine's and a text file, names a 64-bit one only once when a "
+                   "link leads to it, and says why when there is none: %d cases%s" % (
+                       len(cases), (" (wrong: " + "; ".join(wrong) + ")") if wrong else "")))
+    listed = demo.loader_cache(name)
+    checks.append(("PASS" if all(path.endswith("/" + name) for path in listed) else "FAIL", "demo",
+                   "the loader's cache as ldconfig lists it on this host: %d files for %s (%s)" % (
+                       len(listed), name, ", ".join("%s %s" % (p, demo.elf_kind(p)) for p in listed) or "none")))
+    # the state file's line, and what a player is told for each reason
+    state = base / "state.txt"
+    read = []
+    for text in ("none: %s\n" % DEMO_STATE_NONE, "open: %s\n" % DEMO_STATE_OPEN, "none: half a line", "maybe: x\n"):
+        state.write_text(text)
+        read.append(demo.window_state(state))
+    state.unlink()
+    read.append(demo.window_state(state))
+    checks.append(("PASS" if read == [{"kind": "none", "words": DEMO_STATE_NONE},
+                                      {"kind": "open", "words": DEMO_STATE_OPEN}, None, None, None] else "FAIL",
+                   "demo", "demo.py reads the window's state file: \"none: \" or \"open: \" and the words, only once "
+                   "the line is whole; another word, or no file, is nothing yet"))
+    advice = [demo.no_window_advice(words) for words in (
+        DEMO_STATE_NONE, "the window library %s lacks a call the window needs" % name,
+        "no display: the window library could not start its video (made up)",
+        "the window library could not open a window (made up)", "made up")]
+    checks.append(("PASS" if any("libsdl2-2.0-0:i386" in line for line in advice[0]) and advice[0] == advice[1] and any("desktop session" in line for line in advice[2]) and
+                   any("its own words" in line for line in advice[3]) and advice[4] == [] else "FAIL", "demo",
+                   "demo.py's word to a player on a window that did not open: what to install for a library that "
+                   "is not there or lacks a call, a desktop session's terminal for no display, the library's own "
+                   "words for a refused window, nothing for other words"))
+    # the dry run, in this tree: the file found (here, or none: either way
+    # the same as demo.py's search gives), the state file, and the Windows
+    # image's run, which is not watched
+    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+    host = dict(env)
+    host.pop(WINDOW_LIBRARY_SETTING, None)
+    found, why = demo.window_library(host)
+    p = run(dry, log, env=host)
+    lines = p.stdout.splitlines()
+    said = next((line for line in lines if line.startswith("  the window library: ")), "")
+    state_path = ROOT / "build" / "port" / demo.TAG / demo.WINDOW_STATE_FILE
+    checks.append(("PASS" if p.returncode == 0 and (
+        said == "  the window library: %s (32-bit x86), loaded by the game at its first frame" % found if found else
+        said == "  the window library: none found (%s): a run stops here, before the build" % why) and
+        "  %s=%s" % (STATE_SETTING, state_path) in lines and
+        any(line.startswith("  the window's state: written by the game at its first frame to %s" % state_path)
+            for line in lines) else "FAIL", "demo",
+                   "demo.py's dry run names the window library it found on this host (%s) and the window's state "
+                   "file it would read while the run goes" % (found or "none: " + why)))
+    p = run(dry, log, env=dict(env, **{WINDOW_LIBRARY_SETTING: str(d64 / name)}))
+    pw = run(dry + ["--", "--windows", "--windows-run", "30"], log, env=env)
+    checks.append(("PASS" if p.returncode == 0 and any(
+        line.startswith("  the window library: none found (the file %s names, %s, is a 64-bit x86 library" %
+                        (WINDOW_LIBRARY_SETTING, d64 / name)) and line.endswith("a run stops here, before the build")
+        for line in p.stdout.splitlines()) and pw.returncode == 0 and
+                   not any(STATE_SETTING in line for line in pw.stdout.splitlines()) and
+                   "  the window's state: not watched in a run of the Windows image (--windows-run after --)" in
+                   pw.stdout.splitlines() else "FAIL", "demo",
+                   "demo.py's dry run without the library's 32-bit form says a run would stop there (exit 0); with "
+                   "the link's --windows-run after -- it names no state file and says it is not watched"))
+    # a run without it: refused before anything is built or started
+    fresh = "no-library-%d" % os.getpid()
+    p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--seconds",
+                        "1", "--tag", fresh], cwd=fake, capture_output=True, text=True, errors="replace",
+                       env=dict(env, **{WINDOW_LIBRARY_SETTING: str(dnone / name)}))
+    log.append("$ (in %s) demo.py --data ... --driver dummy --tag %s, %s=%s\n%s%s" % (
+        fake, fresh, WINDOW_LIBRARY_SETTING, dnone / name, p.stdout, p.stderr))
+    checks.append(("PASS" if p.returncode == 2 and not p.stdout and "nothing was built or started" in p.stderr and
+                   "libsdl2-2.0-0:i386" in p.stderr and not (fake / "build" / "port" / fresh).exists() else "FAIL",
+                   "demo", "demo.py without the window library's 32-bit form refuses to run (exit %d), before the "
+                   "link starts, and says what to install" % p.returncode))
+    # while the run goes: the stand-in link and game in the made-up tree
+    sleeper = shutil.which("sleep")
+    if not sleeper:
+        shutil.rmtree(base, ignore_errors=True)
+        return checks + [("FAIL", "demo", "the window's state while the run goes: no sleep program on this host to "
+                                          "stand in for the game")]
+    (fake / "port" / "link.py").write_text(DEMO_STATE_LINK)
+    said = {}
+    for mode, words in (("none", DEMO_STATE_NONE), ("open", DEMO_STATE_OPEN), ("partial", DEMO_STATE_NONE)):
+        tag = "state-%s" % mode
+        command = [sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--seconds", "1",
+                   "--tag", tag]
+        began = time.time()
+        p = subprocess.run(command, cwd=fake, capture_output=True, text=True, errors="replace", timeout=120,
+                           env=dict(env, PORT_WINDOW_TEST_SLEEP=sleeper, PORT_WINDOW_TEST_STATE=mode,
+                                    PORT_WINDOW_TEST_WORDS=words), preexec_fn=default_signals)
+        log.append("$ (in %s, the stand-in link: %s) %s\n%s%s" % (fake, mode, " ".join(command), p.stdout, p.stderr))
+        report = fake / "build" / "port" / tag / "run.txt"
+        said[mode] = (p.returncode, p.stdout.splitlines(), time.time() - began,
+                      report.read_text() if report.exists() else "")
+    status, lines, took, report = said["none"]
+    ended = "demo.py: ended the run, as at Ctrl+C, because the window could not open: " + DEMO_STATE_NONE
+    at = lines.index(ended) if ended in lines else -1
+    checks.append(("PASS" if status == 4 and took < 20 and
+                   "demo.py: the window could not open (%s); ending the run, which would go on with nothing to see"
+                   % DEMO_STATE_NONE in lines and any("the interrupt goes to the link" in line for line in lines) and
+                   report.startswith("the run was interrupted") and 0 <= at and
+                   lines[at + 1:] == demo.no_window_advice(DEMO_STATE_NONE) else "FAIL", "demo",
+                   "a run whose window could not open (the stand-in game's state file): demo.py says so at once, "
+                   "ends the run as Ctrl+C does (the link's report: interrupted; %.1f s of the game's 30), and last "
+                   "of all says why with what to install; status %s" % (took, status)))
+    status, lines, took, report = said["open"]
+    checks.append(("PASS" if status == 0 and "demo.py: the window is open: " + DEMO_STATE_OPEN in lines and
+                   not any(line.startswith("demo.py: ") and ("ending the run" in line or "could not open" in line)
+                           for line in lines) and
+                   report.startswith("the run ended with exit 0") else "FAIL", "demo",
+                   "a run whose window opened: demo.py prints the window's opening line at once and the run goes on "
+                   "to its own end (status %s)" % status))
+    status, lines, took, report = said["partial"]
+    checks.append(("PASS" if status == 0 and not any(line.startswith("demo.py: the window") for line in lines) and
+                   report.startswith("the run ended with exit 0") else "FAIL", "demo",
+                   "a state file whose line has no end yet is not taken: the run goes on (status %s)" % status))
+    shutil.rmtree(base, ignore_errors=True)
     return checks
 
 
@@ -1659,9 +1975,11 @@ def coff_exports(tools, dll):
     return re.findall(r"^\s*Name: (\S+)$", p.stdout, re.M)
 
 
-def wine_checks(probe, win_objs, log):
+def wine_checks(probe, win_objs, log, library_dll=None):
     """--wine: the Windows backend on the system's own calls, under Wine
-    with no display: (checks, notes, why skipped or None)"""
+    with no display: (checks, notes, why skipped or None). library_dll
+    (--windows-library): the window library's own DLL for Windows, with
+    which the keys mode runs once more, through the library's backend"""
     wine, why_not = probe.wine_ready()
     tools = probe.windows_tools()
     dll_dir = probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))
@@ -1739,8 +2057,17 @@ def wine_checks(probe, win_objs, log):
         # filter-linear and filter-sharp: the program's filter mode with
         # that word; vsync: its frames mode with the wait asked for
         program_mode = "filter" if mode.startswith("filter-") else "frames" if mode == "vsync" else mode
-        batch.write_text('@echo off\r\n"%s" %s "%s" 2> "%s"\r\necho status %%errorlevel%% > "%s"\r\n' % (
-            windows_path(exe), program_mode, windows_path(result), windows_path(errors), windows_path(status_file)))
+        more = ""
+        if mode.startswith("walk"):
+            # round 344: the walk key at the default half, and at a quarter
+            # by the setting; the value a held key must then give
+            program_mode = "walk"
+            more = " %d" % walk_value(0.25 if mode == "walk-quarter" else 0.5)
+        elif mode == "keys-library":
+            program_mode = "keys"
+        batch.write_text('@echo off\r\n"%s" %s "%s"%s 2> "%s"\r\necho status %%errorlevel%% > "%s"\r\n' % (
+            windows_path(exe), program_mode, windows_path(result), more, windows_path(errors),
+            windows_path(status_file)))
         cmd = [wine] + where + ["cmd", "/c", windows_path(batch)]
         mode_env = env
         if mode.startswith("filter-"):
@@ -1762,11 +2089,28 @@ def wine_checks(probe, win_objs, log):
             script = out / "gamepad-script.txt"
             script.write_text(SCRIPT_LINES)
             mode_env = dict(env, HALO2_PORT_GAMEPAD_SCRIPT=windows_path(script))
+        elif mode == "walk-quarter":
+            mode_env = dict(env, HALO2_PORT_WINDOW_WALK="0.25")
+        elif mode == "keys-library":
+            # round 344: the keys mode once more, the window through the
+            # window library's own DLL (--windows-library) in place of the
+            # system's calls; the same key script
+            script = out / "keys-key-script.txt"
+            script.write_text(keys_scripts()[1])
+            mode_env = dict(env, HALO2_PORT_WINDOW_KEY_SCRIPT=windows_path(script),
+                            HALO2_PORT_WINDOW_LIBRARY=windows_path(library_dll))
         elif mode == "keys":
             # round 343: the key script the Linux test runs, by its Windows path
             script = out / "keys-key-script.txt"
             script.write_text(keys_scripts()[1])
             mode_env = dict(env, HALO2_PORT_WINDOW_KEY_SCRIPT=windows_path(script))
+        if mode in ("frames", "no-display"):
+            # round 345: the window's state at the first frame, in a file
+            # named by its Windows path
+            state = out / (mode + ".state")
+            if state.exists():
+                state.unlink()
+            mode_env = dict(mode_env, **{STATE_SETTING: windows_path(state)})
         with open(out / (mode + ".wine.out"), "wb") as o, open(out / (mode + ".wine.err"), "wb") as e:
             process = subprocess.Popen(cmd, cwd=ROOT, env=mode_env, stdin=subprocess.DEVNULL, stdout=o, stderr=e)
         return mode, cmd, process, result, errors, status_file
@@ -1835,6 +2179,13 @@ def wine_checks(probe, win_objs, log):
             lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
             checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "windows",
                            "no-display: one line on the standard error says so (%d)" % len(lines)))
+        if mode in ("frames", "no-display"):
+            lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
+            ok, said = state_said(out / (mode + ".state"), lines, "open" if mode == "frames" else "none")
+            checks.append(("PASS" if ok else "FAIL", "windows",
+                           "%s: the state file (%s, by its Windows path) holds one line, %s (%s)" % (
+                               mode, STATE_SETTING, "\"open: \" and the opening line's words" if mode == "frames" else
+                               "\"none: \" and the window's own words for why", said.strip()[:90])))
         if mode == "display-none":
             said = sum("full screen cannot be had here" in line for line in error_text.splitlines())
             checks.append(("PASS" if said == 1 and "as the display's free room is not known" in error_text else "FAIL",
@@ -1888,7 +2239,21 @@ def wine_checks(probe, win_objs, log):
                            "of counts, each counting the 40 frames' takings and those left to the next read, and the "
                            "first, in the game's rhythm, has frames left to the read (%d lines; the first %s)" % (
                                len(parts), "%s and %s" % parts[0].group(1, 2) if parts else "none")))
-        if mode == "keys":
+        if mode == "keys-library":
+            # round 344: the window opened through the library's DLL, not
+            # through the system's calls (its opening line says which)
+            opening = [line for line in error_text.splitlines()
+                       if line.startswith("port window: ") and "keyboard and mouse map" in line]
+            through = len(opening) == 1 and (", window library %s " % os.path.basename(library_dll)) in opening[0] and \
+                "the system's own window calls" not in opening[0]
+            checks.append(("PASS" if through else "FAIL", "windows",
+                           "keys-library: the window opens through the window library's DLL named by "
+                           "--windows-library, and its opening line names the library, its version and its video "
+                           "driver (%s)" % (opening[0][len("port window: "):].split(";")[0] if opening else
+                                            "; ".join(line for line in error_text.splitlines()
+                                                      if line.startswith("port window: no window")
+                                                      or "window library" in line)[:300] or "no opening line")))
+        if mode in ("keys", "keys-library"):
             # round 343: the Windows program's reads of the key script
             # against the Linux program's (window_test.cpp's keys mode, there
             # equal read for read to the runtime's scripted gamepad)
@@ -1897,31 +2262,42 @@ def wine_checks(probe, win_objs, log):
             checks.append(("PASS" if "port window: key script: %d steps read, %d lines left out" % (
                 steps, len(KEYS_REFUSED)) in lines and
                            any("the last step is made (%d steps)" % steps in line for line in lines) else "FAIL",
-                           "windows", "keys: the window's lines give the script's %d steps, the %d lines left out "
-                           "and the last step made" % (steps, len(KEYS_REFUSED))))
+                           "windows", "%s: the window's lines give the script's %d steps, the %d lines left out "
+                           "and the last step made" % (mode, steps, len(KEYS_REFUSED))))
             theirs, after = key_states(text)
             native = OUT / "keys-dummy.out"
             ours = key_states(native.read_text(errors="replace"))[0] if native.exists() else []
             if not ours:
-                notes.append("windows under Wine, keys: no Linux run of the keys mode to compare with (no window "
-                             "library on this host); the Windows program's %d reads not compared" % len(theirs))
+                notes.append("windows under Wine, %s: no Linux run of the keys mode to compare with (no window "
+                             "library on this host); the Windows program's %d reads not compared" % (mode, len(theirs)))
             else:
                 differ = key_states_differ(ours, theirs)
                 checks.append(("PASS" if differ is None and len(theirs) >= 150 else "FAIL", "windows",
-                               "keys: the Windows program's reads of the key script, through the system's own calls, "
+                               "%s: the Windows program's reads of the key script, through %s, "
                                "give the states the Linux program's reads give, read for read, up to the last step "
-                               "timed on the reads (%d reads; %s)" % (len(theirs), differ or "none differs")))
+                               "timed on the reads (%d reads; %s)" % (
+                                   mode, "the window library's DLL" if mode == "keys-library" else
+                                   "the system's own calls", len(theirs), differ or "none differs")))
             held = [state for state in after if state[1] != "0" * 16 or state[0] != "0000"]
             checks.append(("PASS" if held and all(state[1] == "00ff000000000000" and state[0] == "0000"
                                                   for state in held) else "FAIL", "windows",
-                           "keys: the press timed and held in seconds after them: B, for some reads (%d)" % len(held)))
+                           "%s: the press timed and held in seconds after them: B, for some reads (%d)" % (
+                               mode, len(held))))
         if mode == "script":
             checks.append(("PASS" if "as a gamepad in port 1 (port 0 left to the gamepad script)" in error_text
                            else "FAIL", "windows", "script: the opening line says the window's port and the one "
                                                    "left to the script"))
         return text
 
-    for mode in WINE_MODES:
+    modes = WINE_MODES
+    if library_dll and os.path.isfile(library_dll):
+        modes += ("keys-library",)
+    elif library_dll:
+        checks.append(("FAIL", "windows", "--windows-library: no file %s" % library_dll))
+    else:
+        notes.append("windows under Wine: the keys mode through the window library's own DLL was not run (no "
+                     "--windows-library FILE; this host has no Windows build of the library)")
+    for mode in modes:
         # the modes with a window: a desktop of Wine's own with no display
         # driver; no-display: Wine's ordinary desktop, which has no display here
         where = [] if mode == "no-display" else ["explorer", "/desktop=%s,800x600,null" % desktop]
@@ -2109,6 +2485,36 @@ def window_lines(err):
     return [line for line in err.splitlines() if line.startswith("port window: ")]
 
 
+# round 345: the window's state at the first frame, in the file
+# HALO2_PORT_WINDOW_STATE_FILE names (window.c, port_window_state_write;
+# demo.py reads it while the run goes)
+STATE_SETTING = "HALO2_PORT_WINDOW_STATE_FILE"
+NO_WINDOW_RE = re.compile(r"^port window: no window \((.*)\); the run goes on without one$")
+
+
+def state_file(label):
+    """a mode's state file, none there before the run"""
+    path = OUT / (label + ".state")
+    if path.exists():
+        path.unlink()
+    return path
+
+
+def state_said(path, lines, kind):
+    """whether the state file holds exactly the state the window's own
+    lines give (kind "none": "none: " and the words of the no-window line;
+    "open": "open: " and the opening line's words), one line and nothing
+    else: (ok, the file's text or "no file")"""
+    if not path.exists():
+        return False, "no file"
+    text = path.read_text(errors="replace").replace("\r", "")
+    if kind == "none":
+        said = [m.group(1) for m in map(NO_WINDOW_RE.match, lines) if m]
+        return len(said) == 1 and text == "none: %s\n" % said[0], text
+    opening = [line for line in lines if "keyboard and mouse map" in line]
+    return len(opening) == 1 and text == "open: %s\n" % opening[0][len("port window: "):], text
+
+
 # round 342: the line of the events by part that follows each line of
 # counts: the takings at the frames and the frames left to the next read,
 # then the parts there and at the reads
@@ -2287,6 +2693,9 @@ def main():
     ap.add_argument("--scale", type=int, default=1, help="the window's scale for --frame-file (default 1)")
     ap.add_argument("--wine", action="store_true", help="also run the Windows backend (the system's own window "
                                                         "calls) under Wine, on a desktop with no display driver")
+    ap.add_argument("--windows-library", metavar="FILE", help="with --wine: the window library's own DLL for 32-bit "
+                    "Windows (your copy; none is in the tree or on this host). The keys mode then runs once more "
+                    "with the window opened through it in place of the system's calls")
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     log = []
@@ -2321,29 +2730,55 @@ def main():
             # surface, so it draws there (renderer: each way)
             return dict(on, HALO2_PORT_WINDOW_DRIVER=name, SDL_VIDEODRIVER=name, HALO2_PORT_WINDOW_RENDERER="surface")
 
-        c, out, err = run_mode(exe, "off", ["off"], {}, log)
+        state = state_file("off")
+        c, out, err = run_mode(exe, "off", ["off"], {STATE_SETTING: str(state)}, log)
         checks += c
-        checks.append(("PASS" if not window_lines(err) else "FAIL", "fallback",
-                       "off: the window says nothing when it is not asked for"))
-        c, out, err = run_mode(exe, "no-library", ["no-library"], dict(on, HALO2_PORT_WINDOW_LIBRARY=ABSENT_LIBRARY), log)
+        checks.append(("PASS" if not window_lines(err) and not state.exists() else "FAIL", "fallback",
+                       "off: the window says nothing when it is not asked for, and writes no state file"))
+        state = state_file("no-library")
+        c, out, err = run_mode(exe, "no-library", ["no-library"], dict(on, HALO2_PORT_WINDOW_LIBRARY=ABSENT_LIBRARY,
+                                                                       **{STATE_SETTING: str(state)}), log)
         checks += c
         lines = window_lines(err)
         checks.append(("PASS" if len(lines) == 1 and "is not there" in lines[0] else "FAIL", "fallback",
                        "no-library: one line on the standard error says so (%d)" % len(lines)))
+        ok, text = state_said(state, lines, "none")
+        checks.append(("PASS" if ok else "FAIL", "state", "no-library: the state file (%s) holds one line, \"none: \" "
+                       "and the window's own words for why (%s)" % (STATE_SETTING, text.strip())))
+        # a state file that cannot be written: one line more, the run goes on
+        c, out, err = run_mode(exe, "no-library-unwritable", ["no-library"], dict(
+            on, HALO2_PORT_WINDOW_LIBRARY=ABSENT_LIBRARY, **{STATE_SETTING: str(OUT / "no-such-folder" / "x.state")}),
+            log)
+        checks += c
+        lines = window_lines(err)
+        checks.append(("PASS" if len(lines) == 2 and "is not there" in lines[0] and
+                       "could not be written" in lines[1] and not (OUT / "no-such-folder").exists() else "FAIL",
+                       "state", "a state file that cannot be written: one line more says so, and the run goes on "
+                       "(%d lines)" % len(lines)))
         if has_library:
-            c, out, err = run_mode(exe, "no-display", ["no-display"], driver("x11"), log)
+            state = state_file("no-display")
+            c, out, err = run_mode(exe, "no-display", ["no-display"], dict(driver("x11"), **{STATE_SETTING: str(state)}),
+                                   log)
             checks += c
             lines = window_lines(err)
             checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "fallback",
                            "no-display: one line on the standard error says so (%d)" % len(lines)))
+            ok, text = state_said(state, lines, "none")
+            checks.append(("PASS" if ok and "no display" in text else "FAIL", "state",
+                           "no-display: the state file holds \"none: \" and the window's words (%s)" % text.strip()))
             for name in SAFE_DRIVERS:
-                c, out, err = run_mode(exe, "frames-" + name, ["frames"], dict(driver(name), HALO2_PORT_WINDOW_SCALE="2"),
-                                       log)
+                state = state_file("frames-" + name)
+                c, out, err = run_mode(exe, "frames-" + name, ["frames"], dict(driver(name), HALO2_PORT_WINDOW_SCALE="2",
+                                                                               **{STATE_SETTING: str(state)}), log)
                 checks += c
                 lines = window_lines(err)
                 checks.append(("PASS" if any(("video driver " + name) in line and "as a gamepad in port 0" in line
                                              for line in lines) else "FAIL", "port_window_present",
                                "frames-%s: the opening line names the driver, the map and the port" % name))
+                ok, text = state_said(state, lines, "open")
+                checks.append(("PASS" if ok else "FAIL", "state",
+                               "frames-%s: after the mode's frames the state file holds one line, \"open: \" and the "
+                               "opening line's words (%s)" % (name, text.strip()[:90])))
                 c, out, err = run_mode(exe, "input-" + name, ["input"], driver(name), log)
                 checks += c
             c, out, err = run_mode(exe, "late-input", ["late-input"], driver("offscreen"), log)
@@ -2403,6 +2838,36 @@ def main():
                                          for line in window_lines(err)) else "FAIL", "keys",
                            "keys-missing: a key script that cannot be read is said once, and the window opens as "
                            "without one"))
+            # round 344: the walk key (README.md "The map"): the default map's
+            # left shift (position 225) at the default half on both drivers,
+            # the setting's values, the values it refuses, and two maps
+            said = "HALO2_PORT_WINDOW_WALK is not a number above 0 and up to 1"
+            walks = [("walk-" + name, driver(name), 0.5, "225") for name in SAFE_DRIVERS] + \
+                [("walk-at-" + text, dict(driver("dummy"), HALO2_PORT_WINDOW_WALK=text), float(text), "225")
+                 for text in ("0.25", "0.1", "0.999", "1")] + \
+                [("walk-refused-%d" % number, dict(driver("dummy"), HALO2_PORT_WINDOW_WALK=text), 0.5, "225")
+                 for number, text in enumerate(WALK_REFUSED, 1)] + \
+                [("walk-map", dict(driver("dummy"), HALO2_PORT_WINDOW_MAP=WALK_MAP), 0.5, "57"),
+                 ("walk-map-none", dict(driver("dummy"), HALO2_PORT_WINDOW_MAP=WALK_MAP_NONE), 1.0, "225")]
+            for label, extra, part, key in walks:
+                c, out, err = run_mode(exe, label, ["walk", str(walk_value(part)), key], extra, log)
+                checks += [(state, group, "%s (a held key gives %d): %s" % (label, walk_value(part), what))
+                           if group == "walk" else (state, group, what) for state, group, what in c]
+                lines = window_lines(err)
+                refused = sum(said in line for line in lines)
+                if label.startswith("walk-refused"):
+                    checks.append(("PASS" if refused == 1 else "FAIL", "walk",
+                                   "%s: HALO2_PORT_WINDOW_WALK=%s is refused with one line, and the walk key pushes "
+                                   "the stick half way" % (label, extra["HALO2_PORT_WINDOW_WALK"])))
+                else:
+                    checks.append(("PASS" if refused == 0 else "FAIL", "walk",
+                                   "%s: no line about the setting" % label))
+                if label == "walk-map":
+                    checks.append(("PASS" if sum('map: "walk:mousex" binds nothing the window knows' in line
+                                                 for line in lines) == 1 and
+                                   any('map "walk test" (10 bindings)' in line for line in lines) else "FAIL", "walk",
+                                   "walk-map: the mouse's motion on the walk element is left out with one line, and "
+                                   "the opening line names the map's ten bindings"))
             c, out, err = run_mode(exe, "script-missing", ["script-missing"],
                                    dict(driver("offscreen"), HALO2_PORT_GAMEPAD_SCRIPT=str(OUT / "no-such-script.txt")),
                                    log)
@@ -2669,7 +3134,7 @@ def main():
                         print(line[5:])
         else:
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
-                       "script-first", "script-missing", "keys", "keys-missing", "map", "map-file",
+                       "script-first", "script-missing", "keys", "keys-missing", "walk", "map", "map-file",
                        "beside",
                        "cost", "events", "identical", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync",
                        "title", "scale", "close", "quit", "close-handler", "quit-handler", "answer",
@@ -2677,7 +3142,8 @@ def main():
                        "terminate"] + \
                 (["frame-file"] if args.frame_file else [])
     if args.wine and not win_problems:
-        c, wine_notes, why_not = wine_checks(probe, win_objs, log)
+        c, wine_notes, why_not = wine_checks(probe, win_objs, log,
+                                             os.path.abspath(args.windows_library) if args.windows_library else None)
         checks += c
         notes += wine_notes
         if why_not:

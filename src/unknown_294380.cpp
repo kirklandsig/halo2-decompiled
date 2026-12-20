@@ -780,6 +780,12 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // and the alignment sum declared ahead of the nearest distance (lane 1 r260's opening) 156 (first +0x43d; left: the
 // steering reload after the walk, both reset sites' previous i term and the shift after it, the scaled centre's early
 // y and z loads). Body unchanged.
+// M3 lane 1 r264 (fast screens with 0x293d30, 0x294050 and 0x295600, all MATCH; control 164 at 3716 B, +0x14c). The
+// first reset site's previous dot is the one that shifts the ~150 rows after it (retail multiplies the direction's i
+// in place). Forms: the avoidance strength declared ahead of its direction 164; the 0xb75a0 flag declared after the
+// avoidance pair 164; the path strength declared ahead of its direction 164; the nearest fallback tested as
+// `local_10 < 3.402823466e38f` 164; the centre strength as `local_33 * local_1->field_5c` 164 (the same code each).
+// Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
