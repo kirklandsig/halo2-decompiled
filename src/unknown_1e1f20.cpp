@@ -2036,6 +2036,12 @@ void swarm_leader_detach(long actor_index);
 // `edx` for the handler load). On main, a file-local inline bit-3 predicate on `definition` and existing
 // `bit_vector_test` paired with a `for` counts-clear loop each score 54 (`976 B, fr=0x20, al=79, mk=3`, -5 under keep
 // bar, dropping retail's dead-slot byte store). Body unchanged at 59.
+// M3 lane 15 r247 (fast screens; control 59 at 974/980 B; the listed 4 form rebuilt, 4 at 980 B). Allocator reading
+// on the 4 form: the handler load takes EDX, which the slot `lea` reads, so the `lea` has to be emitted ahead of it;
+// with retail's ECX the `lea` is free to sink below the test. On the 4 form: `counted` assigned in an if/else with no
+// initialiser 52 (976 B, no byte store); the stop pointer declared once ahead of the loop 4 (same code); the type read
+// through a fresh actor_get 298 (996 B); the loop test as `actor->current >= slot_index` 6; `counted` declared ahead of
+// the slot loop 4 (same code). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

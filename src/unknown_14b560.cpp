@@ -3215,6 +3215,10 @@ static __forceinline long player_round_ticks(real value)
 // through the player fields at each use (no references) 649; the outer reset's stores in the order age, node, target
 // 683 (2775 B); the latch references declared ahead of the two weapon lookups 649; the latch test with the input's flag
 // bit first 649. Still BLOCKED-BY contributor `0xccd20` expanding here. Body unchanged at 649.
+// M3 lane 15 r247 (fast screens; control 649). Forms: the 0x20 and 0x80 arms' record fetched again for the view
+// clear 681 (2749 B); the 0x4 weapon arm as a nested if 649 (same code); the attack target as one ternary
+// initialiser 654; the idle step as one increment of the chosen field 649 (same code); the melee flags declared
+// ahead of the weapon lookup 649 (same code). Still BLOCKED-BY contributor 0xccd20. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {
