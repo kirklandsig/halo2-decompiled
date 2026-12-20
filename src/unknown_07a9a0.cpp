@@ -2951,6 +2951,13 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // all MATCH (kept there: the forced-inline copy is gone). On that kept form: the diagnostic lead 904 and the band
 // form 994 (0x73530 6), the same call sets; with the macro the lead 903. The helpers' spelling does not move this
 // function's three differing choices (opening 0x192e60 and 0x193250 expanded, 0x193300 called). Body unchanged at 830.
+// M3 lane 1 r263 (fast screens with 0x6d4c0 and 0x73530, MATCH unless given; control 830 at 2812/2828 B, +0x2).
+// Retail expands 0x193300 and calls 0x1932c0 from the same `||` chain at the top, though the two selectors have the
+// same shape, and calls 0x192e60 at the top while expanding it in the player loop: inliner calibration, not spelling.
+// Forms: the top lookup under a NONE guard 893 (2724 B: 0x192e60 then a call, 0x193300 still a call), with the long
+// histogram 959 (2676 B), with the player loop's lookup through 0x192e60 962 (2660 B); the summary read ahead of the
+// lookup 823 at 2828 B (the session then arrives on the stack, `ret 8`: 0x6d4c0 242, 0x73530 8; not kept), that with
+// the NONE guard 892 (2724 B). Body unchanged at 830.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
