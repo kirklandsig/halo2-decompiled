@@ -293,6 +293,18 @@ So the work runs in stages:
    compares every decompiled function with the retail bytes, and writes each
    function's status (`matched`, `near` or `todo`) back to
    `config/functions.csv`. It exits 1 while any function differs.
+   A clean build can compile several sources at once with
+   `python tools/check.py --jobs 4`. To check selected addresses against the
+   same full image, use e.g. `python tools/check.py --jobs 4 0x1a8080`.
+   Ordinary checks compile one source at a time by default. The link still
+   runs once, in the same order. Extra workers help when several sources
+   need compiling. Reduce the count if memory is tight.
+   After an interrupted build, rerun the check in the same checkout. It
+   waits for outstanding SDK writers and rebuilds unfinished outputs.
+   Use a local filesystem for the checkout and build outputs. Recovery
+   relies on OS file locks that survive the process that started the build.
+   Use separate checkouts for simultaneous checking or permutation runs:
+   each check updates the checkout's reports and function inventory.
 6. Pick work with `python tools/ready.py`, following
    [docs/DECOMPILING.md](docs/DECOMPILING.md). `--claims` takes a saved copy
    of the [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
