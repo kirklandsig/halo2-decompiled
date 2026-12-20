@@ -585,8 +585,7 @@ real function_020d80(s_slot *slot, bool skip)
 
 	if (slot->valid && slot->used)
 	{
-		result = slot->f * g_5234c8;
-		result = PIN(result, 0.0f, 1.0f);
+		result = PIN(slot->f * g_5234c8, 0.0f, 1.0f);
 
 		if (!skip && slot->j != 0x1ff)
 		{
@@ -596,8 +595,7 @@ real function_020d80(s_slot *slot, bool skip)
 
 				if (linked->j == 0x1ff && linked->b == slot->b && linked->valid && linked->used)
 				{
-					real linked_result = linked->f * g_5234c8;
-					linked_result = PIN(linked_result, 0.0f, 1.0f);
+					real linked_result = PIN(linked->f * g_5234c8, 0.0f, 1.0f);
 					result = linked_result * result;
 				}
 			}

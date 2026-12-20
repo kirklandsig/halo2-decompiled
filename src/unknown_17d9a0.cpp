@@ -1872,6 +1872,14 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // the world-hit global copied from the centre 363 each (same code); the axes ray through vector3f_scale 357 (under 8),
 // with the axes origin through point_offset_along_vector too 357, that origin alone 388 (1791 B); the neighbour
 // difference through vector3d_from_points3d 401 (1771 B); the axes as a function-local static table 583 (1597 B).
+// M3 lane 1 r265 (fast screens with 0x17a8a0, 0x23aad0, 0x17ed70, 0x17ee20, 0x17e490 and 0x22bbca, the matched ones
+// MATCH each run; control 363; the screen of this function alone reads 396 for the first form, so list the peers).
+// Retail stores the two -1s and the hit flag ahead of the parameter test from one `or ecx, -1`; the chained `excluded =
+// cluster = -1;` with world_hit, all declared above the seed block, gives that (the -1 is no longer shared with the
+// collision query's -1 arguments) but the tag index then takes EDI: 361 (a declaration move under 4); that with the
+// sixth parameter as `bool` (callers' declarations too, callers MATCH) 417 (1771 B); with the copy helper as (out, in)
+// returning `out` and the axes ray through vector3f_scale 395 (1773 B; those two alone 357 again); with the tail guard
+// testing the radius product first 353; with world_hit left below the seed block 361. Body unchanged.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
