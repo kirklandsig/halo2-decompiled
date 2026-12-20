@@ -185,6 +185,12 @@ extern "C" void __cdecl port_vulkan_texture_byte_counts(unsigned long long count
 /* round 364: the texture table's hint (HALO2_PORT_VULKAN_TEXTURE_HINT): found
    through it, searched, with the check compared and different */
 extern "C" void __cdecl port_vulkan_texture_hint_counts(unsigned long long counts[4]);
+/* round 365: the pixel stage's descriptor sets (HALO2_PORT_VULKAN_SETS_KEPT):
+   made, kept sets taken again, pools reset */
+extern "C" void __cdecl port_vulkan_set_counts(unsigned long long counts[3]);
+/* round 365: the pixel stage's state commands (HALO2_PORT_VULKAN_STATE_KEPT):
+   recorded, left out as already recorded */
+extern "C" void __cdecl port_vulkan_state_counts(unsigned long long counts[2]);
 extern "C" int __cdecl port_vulkan_first_lane(void);
 extern "C" unsigned long __cdecl port_vulkan_subgroup_lanes(void);
 /* the visibility tests: ended, read, read with the check's two counts
@@ -224,12 +230,19 @@ static inline int test_window_library_loaded(void)
 	fclose(maps);
 	return loaded;
 }
+/* round 365: the device's calls of the window's answer within a long
+   frame made (the window wanted at the last present) and left out (not
+   wanted): "window answers <made> <left out>" */
+extern "C" void __cdecl port_target_window_answer_counts(unsigned long long counts[2]);
 static inline void test_window_line(void)
 {
 	struct port_window_status status;
+	unsigned long long answers[2] = {0, 0};
 	port_window_read_status(&status);
 	printf("window %d %lu %u %u %u %d\n", status.state, status.frames, status.width, status.height, status.scale,
 		test_window_library_loaded());
+	port_target_window_answer_counts(answers);
+	printf("window answers %llu %llu\n", answers[0], answers[1]);
 }
 
 #endif

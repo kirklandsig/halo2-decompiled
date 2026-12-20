@@ -28,7 +28,11 @@
    cut to nothing by the system's size call while those readings fail,
    and asked for its size again once they give one), filter (the
    picture's filter, HALO2_PORT_WINDOW_FILTER: frames of noise at whole
-   and other sizes, each pixel against the blend worked out here again).
+   and other sizes, each pixel against the blend worked out here again),
+   keys (the window's scripted keyboard and mouse), walk (the map's walk
+   key, left shift by its scan code: the left stick's keys push it part of
+   the way while it is held; the third argument is the value they must
+   then give).
    Each check
    writes "PASS <part> <what>" or "FAIL <part> <what>" to the file the
    second argument names (a program started on another desktop has no
@@ -294,7 +298,8 @@ enum
 {
 	SCAN_ESCAPE = 0x01, SCAN_1 = 0x02, SCAN_TAB = 0x0f, SCAN_Q = 0x10, SCAN_W = 0x11, SCAN_E = 0x12,
 	SCAN_LEFT_CONTROL = 0x1d, SCAN_A = 0x1e, SCAN_S = 0x1f, SCAN_D = 0x20, SCAN_F = 0x21, SCAN_G = 0x22,
-	SCAN_SPACE = 0x39, SCAN_ENTER = 0x1c, SCAN_ALT = 0x38, SCAN_F11 = 0x57, SCAN_UP = 0x148, SCAN_LEFT = 0x14b, SCAN_RIGHT = 0x14d, SCAN_DOWN = 0x150 /* 0x100: extended */
+	SCAN_SPACE = 0x39, SCAN_ENTER = 0x1c, SCAN_ALT = 0x38, SCAN_F11 = 0x57, SCAN_UP = 0x148, SCAN_LEFT = 0x14b, SCAN_RIGHT = 0x14d, SCAN_DOWN = 0x150, /* 0x100: extended */
+	SCAN_I = 0x17, SCAN_L = 0x26, SCAN_LEFT_SHIFT = 0x2a, SCAN_RIGHT_SHIFT = 0x36
 };
 
 static void post_key(int scan, int down, int repeat)
@@ -1827,6 +1832,126 @@ static void mode_keys(void)
 	test_check("keys", "every read went through the window's call before it", status.reads == (unsigned long)reads);
 }
 
+/* The walk key (round 344, README.md "The map") through the system's own
+   calls: the default map's left shift, by its scan code in the key
+   messages (the right shift has another and is no walk key). While it is
+   down the left stick's keys push the stick part of the way: the value
+   test.py gives (9000 + HALO2_PORT_WINDOW_WALK x 23767, cut to a whole
+   number; half by default), the same value the Linux program checks. */
+static void mode_walk(const char *value_text)
+{
+	struct port_window_status status;
+	char text[200];
+	int high = 0, low;
+	for (; *value_text >= '0' && *value_text <= '9'; value_text++)
+		high = high * 10 + (*value_text - '0');
+	low = high == 32767 ? -32768 : -high;
+	if (!present_test_frame())
+	{
+		test_check("walk", "the window opens", 0);
+		return;
+	}
+	test_window = system_find_window("port window", NULL);
+	port_window_read_status(&status);
+	test_check("walk", "the window opens with its keyboard and mouse in port 0 and its call before a read",
+		test_window != NULL && status.port == 0 && test_pad.before_read != NULL);
+	if (!test_window || !test_pad.before_read)
+		return;
+	if (system_get_focus() != test_window)
+	{
+		system_set_focus(test_window);
+		present_test_frame();
+	}
+	read_pad();
+	snprintf(text, sizeof(text), "a held key of the left stick must give %d with the walk key down", high);
+	test_line("NOTE", "walk", text);
+
+	post_key(SCAN_LEFT_SHIFT, 1, 0);
+	read_pad();
+	test_check("walk", "left shift alone: nothing held", nothing_held());
+	post_key(SCAN_W, 1, 0);
+	read_pad();
+	test_check("walk", "left shift with W: the left stick up, part of the way", sticks_are(0, high, 0, 0));
+	post_key(SCAN_LEFT_SHIFT, 1, 1);
+	read_pad();
+	test_check("walk", "the same at the next read, after the held shift's repeated key message",
+		sticks_are(0, high, 0, 0));
+	post_key(SCAN_D, 1, 0);
+	read_pad();
+	test_check("walk", "with W and D: up and right, each axis that part", sticks_are(high, high, 0, 0));
+	post_key(SCAN_W, 0, 0);
+	post_key(SCAN_D, 0, 0);
+	post_key(SCAN_S, 1, 0);
+	post_key(SCAN_A, 1, 0);
+	read_pad();
+	test_check("walk", "with S and A: down and left, each axis that part", sticks_are(low, low, 0, 0));
+	post_key(SCAN_LEFT_SHIFT, 0, 0);
+	read_pad();
+	test_check("walk", "left shift up, S and A still down: the stick at its end again",
+		sticks_are(-32768, -32768, 0, 0));
+	post_key(SCAN_RIGHT_SHIFT, 1, 0);
+	read_pad();
+	test_check("walk", "the right shift is not the walk key: the stick stays at its end",
+		sticks_are(-32768, -32768, 0, 0));
+	post_key(SCAN_RIGHT_SHIFT, 0, 0);
+	post_key(SCAN_LEFT_SHIFT, 1, 0);
+	read_pad();
+	test_check("walk", "left shift down again: part of the way again", sticks_are(low, low, 0, 0));
+	post_key(SCAN_S, 0, 0);
+	post_key(SCAN_A, 0, 0);
+
+	/* the walk key is the left stick's alone */
+	post_key(SCAN_I, 1, 0);
+	post_key(SCAN_L, 1, 0);
+	post_key(SCAN_SPACE, 1, 0);
+	post_key(SCAN_UP, 1, 0);
+	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
+	read_pad();
+	test_check("walk", "with left shift down the right stick's keys keep its end, and the buttons, the pad's "
+		"directions and the triggers are as without it", sticks_are(0, 0, 32767, 32767) &&
+		analog_is(255, 0, 0, 0, 0, 0, 0, 255) && test_pad.buttons == 0x01);
+	post_key(SCAN_I, 0, 0);
+	post_key(SCAN_L, 0, 0);
+	post_key(SCAN_SPACE, 0, 0);
+	post_key(SCAN_UP, 0, 0);
+	system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
+	post_key(SCAN_LEFT_SHIFT, 0, 0);
+	read_pad();
+	test_check("walk", "every key up: nothing held", nothing_held());
+
+	/* tapped between two reads it counts at the next one, as any key does */
+	post_key(SCAN_W, 1, 0);
+	post_key(SCAN_LEFT_SHIFT, 1, 0);
+	post_key(SCAN_LEFT_SHIFT, 0, 0);
+	read_pad();
+	test_check("walk", "left shift tapped between two reads while W is down: that read has the stick part of the "
+		"way", sticks_are(0, high, 0, 0));
+	read_pad();
+	test_check("walk", "and the read after it at its end", sticks_are(0, 32767, 0, 0));
+	post_key(SCAN_W, 0, 0);
+	read_pad();
+
+	/* the focus lost with the walk key down lets go of it too */
+	post_key(SCAN_LEFT_SHIFT, 1, 0);
+	post_key(SCAN_W, 1, 0);
+	read_pad();
+	test_check("walk", "held: left shift and W", sticks_are(0, high, 0, 0));
+	system_set_focus(NULL);
+	read_pad();
+	test_check("walk", "the focus lost: nothing stays held", nothing_held());
+	post_key(SCAN_LEFT_SHIFT, 0, 0);
+	post_key(SCAN_W, 0, 0);
+	system_set_focus(test_window);
+	read_pad();
+	post_key(SCAN_W, 1, 0);
+	read_pad();
+	test_check("walk", "the focus back and W alone: the stick at its end (the walk key did not stay down)",
+		sticks_are(0, 32767, 0, 0));
+	post_key(SCAN_W, 0, 0);
+	read_pad();
+	test_check("walk", "all up again", nothing_held());
+}
+
 /* the close: the start-up's exit, on a thread of its own, runs the
    exit-time functions while this program's main thread goes on (as the
    game's would), so the window is done with first. Checked in an exit-time
@@ -2476,6 +2601,8 @@ int main(int argc, char **argv)
 		mode_events();
 	else if (strcmp(mode, "keys") == 0)
 		mode_keys();
+	else if (strcmp(mode, "walk") == 0)
+		mode_walk(argc > 3 ? argv[3] : "20883");
 	else
 	{
 		test_line("FAIL", "test", "no such mode");

@@ -1864,6 +1864,10 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // `time` renamed to sort after the angle 114; the oscillation through the float cosine 114; the drift step
 // constant-first 114; the strength as a real 114; the first draw's magnitude in a named local 162 (863 B); the first
 // draw through the existing unit-vector draw 119 (887 B). Re-measured: `long rate` 185. Body unchanged.
+// M3 lane 16 r288 (fast with 0x118140, 0x117c80, 0x30bf0, 0x1eb640 and 0x1ecf50 MATCH each run; control 114 at
+// 884/880 B, +0x2). Forms: the first draw's count as the table's element count 114; the draw test as `g_55e714 ==
+// false` 114; the drift's lower bound test written constant-first 114; the strength's sum written constant-first 114
+// (same code each); the fraction held as a double 119 (884 B). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

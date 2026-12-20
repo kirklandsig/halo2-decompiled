@@ -1001,13 +1001,17 @@ def main():
                 # the threads behind those devices (round 263): the headset's
                 # two are this folder's (voice_sound.c), and each must have the
                 # runtime's alternate signal stack, so that a stack overflow on
-                # it is reported; the sound output's is the sound device's own,
-                # and is only told
+                # it is reported. The sound output's is the sound device's own:
+                # it was only told while it had none (round 263), and is
+                # judged as well since the link gives every thread the port's
+                # code starts that stack and the sound device's files ask for
+                # it themselves (round 264: 65,536 bytes in every copy)
                 # (a device closed before its thread's first block has no line)
                 stacks = thread_stacks(os.path.join(folder, "thread-stacks.txt"))
                 ours = sorted(earpieces + microphones)
                 bare = [n for n in ours if n in stacks and stacks[n] < THREAD_STACK_LEAST]
                 unseen = bool(ours) and not any(n in stacks for n in ours)
+                output_bare = [n for n in outputs if n in stacks and stacks[n] < THREAD_STACK_LEAST]
 
                 def stack_told(n):
                     return "%d bytes" % stacks[n] if n in stacks else "no block"
@@ -1016,8 +1020,9 @@ def main():
                     "no headset device",
                     "; the sound output's thread: %s" % ", ".join(stack_told(n) for n in outputs) if outputs else "",
                     ": FAIL (a headset thread with none)" if bare else
-                    ": FAIL (no headset thread's line)" if unseen else ""))
-                if bare or unseen:
+                    ": FAIL (no headset thread's line)" if unseen else
+                    ": FAIL (the sound output's thread with none)" if output_bare else ""))
+                if bare or unseen or output_bare:
                     status = 1
         if system_wave and name != "menu":
             # nothing to hear: the copy's own lines on its devices, and

@@ -18,7 +18,6 @@ game file or another lane's file.
 | `run.py` | the harness: builds the sampler, runs `port/play/run.py` with it, reads the run's files and writes `build/speed/NAME/table.md` (and `speed.json`) |
 | `host/sampler.c` | the sampler, built by run.py as a 32-bit shared object and given to the run through `LD_PRELOAD` (one folder down, so `port/link.py`, which links every C file one level under `port/`, never takes it) |
 | `test.py` | checks the harness with no game data |
-| `held/` | changes to lane 4's graphics files that lane 2 has measured and holds for lane 4 as diffs (round 250: the calls into the raster stage's clear, copy and one-memory wait in the queue's order; each starts with what it is for; nothing reads them) |
 
 ## Running it
 
@@ -41,6 +40,11 @@ From the worktree root, with Python 3, clang, nm and addr2line (no Wine):
                                                      # its samples by source line (of the functions named, or all)
     python3 port/speed/run.py --analyse camp-vk --span 480-780 --lines --thread main
                                                      # the main thread alone: by owner, by function, by line
+    python3 port/speed/run.py --analyse camp-sw --scene 697
+                                                     # the frames with about 697 draw calls a frame, wherever
+                                                     # in the run: the main thread's milliseconds a frame
+    python3 port/speed/run.py --compare a b --scene 697
+                                                     # the same, the runs side by side
     python3 port/speed/test.py                       # the checks (no data needed)
 
 The data folder is `HALO2_PORT_DRIVE_D` (or `--data`), read only, as
@@ -84,6 +88,17 @@ second and the processor-seconds a frame summed over the windows of 2 s
 (the graphics device's notes) that lie wholly inside it, the work a frame
 being the main thread's busy time and every other thread's processor time
 (the measure that does not move with the host's load).
+`--scene DRAWS` (round 252) picks the frames of one scene by their draw
+calls instead of by the clock: the run is cut into windows of 2 s, and
+those whose draw calls a frame lie within 2% of DRAWS are the scene's
+(map C's steady scene has 697 a frame in every run). A run beside other
+runs reaches a scene later than a run alone, so a span of seconds does
+not name the same frames in both; the scene does. With `--analyse` it
+writes `scene-DRAWS.md`: the frames, the frames a second, the main
+thread's processor time a frame by owner (the lanes' files, the game,
+the host) and by function; with `--compare` the runs' scenes side by
+side, a column a run. The main thread's milliseconds a frame are what
+its own work costs, which does not move with the drawing threads' load.
 
 The campaign's first level needs the physics library's start-up values
 (port/library): set `HALO2_PORT_XBE` to the player's own executable in
@@ -181,6 +196,20 @@ nothing is copied), or the run stops at the level's first game tick.
   many compared, changed while drawn, passed over), and the waits by
   what the draw met. On by default since round 248 (`0`: round 247's
   queue thread).
+- **The drawing threads at work and the draws in flight** (round 251):
+  the last counts of the two lines the raster stage prints with the
+  queue's notes (`--env HALO2_PORT_RASTER_QUEUE=notes`): the threads
+  started and at work, the least, the most and the mean at work, the
+  looks that put more or fewer threads to work or changed nothing, the
+  time the drawing threads were awake and how much of it they had no
+  processor, the count at work at each notes line (how it moved through
+  the run), and the most draws in flight and in the queue.
+- **The cull at the assembly** (round 252): the last counts of the line
+  the raster stage prints with the queue's notes: the cull's mode
+  (HALO2_PORT_RASTER_CULL), the triangles left out as the draws' lists
+  were put together, and under the cull's check the triangles compared
+  at the cull and those not dropped as they were (and the check's own
+  line, when the run printed one).
 - **Draws by shape** (`--census`): a shape is what decides a draw's cost
   in the software stages: the target's size and write mask, the pixel
   program or the fixed stages, the number of texture stages, fog, the
@@ -1387,9 +1416,9 @@ processor 11%; so idle 31%, 37% before). In the four-run batch 67% of
 the draws were set up by another thread than the queue's, and the draws
 that waited for a place in the queue fell from 2.8% to 0.6%.
 
-**Calls in the queue's order** (in the stage, not called yet: the calls
-belong in lane 4's files and are held as diffs in `held/` beside this
-file). A software clear handed to the queue (each band of rows sets its
+**Calls in the queue's order** (in the stage; the calls belong in lane
+4's files and were held as diffs beside this file until lane 4 took them
+in its round 364, when the diffs were deleted). A software clear handed to the queue (each band of rows sets its
 own rows, between the draws queued before the clear and after it); a
 copy of a target made the same way (the present's frame for the window,
 so the present itself waits for nothing); and a wait for the queued
@@ -1457,3 +1486,227 @@ machine the threads are short of processors and idle about a third of
 the time, and there lane 4's calls give 11%. The waits that stay are a
 swizzled target's opening and closing and a lock on a target with draws
 queued. The work a frame has no one large part.
+
+## What it found (round 251 of lane 2)
+
+Round 250 left a lead: a run with the machine to itself gained from 32
+drawing threads, a run beside other runs lost with them. This round made
+the count follow the processors the host has free, and looked at what
+else holds a frame up. Lane 4's calls of round 250 (the queued clear and
+copy, the wait for one memory's draws) are in the tree it started from.
+
+**The threads at work follow the free processors** (kept;
+HALO2_PORT_RASTER_FOLLOW, on unless 0). As many drawing threads are
+started as the host has processors, 32 at most. Sixteen are always at
+work (round 250's count); the others are parked, asleep and holding no
+band. Four times a second the queue's thread adds up, over the drawing
+threads, the time they were awake and the processor time they had (each
+thread's own clock): the difference is time they were ready to run and
+the host had no processor for them. Under 3% of the time awake, two
+more threads go to work; over 8%, as many fewer as waited on average
+(two at least); when the threads slept most of the time, nothing
+changes. The bands are the same whatever the count at work (64 with
+sixteen threads started or more), a band's draws are drawn in their
+order by one thread at a time, and a thread parks only between two
+looks at the bands, holding none: every pixel is drawn as before.
+HALO2_PORT_RASTER_THREADS still asks for a count, all of them at work,
+now up to 32.
+
+One run alone on the machine (420 s campaign, the runs one after the
+other, nothing else of any size running; map C's steady scene, 260 to
+420 s):
+
+| Run | Frames a second | Processor-seconds a frame | Drawing threads at work | Their processors | Busy, each | Main thread busy |
+| --- | --- | --- | --- | --- | --- | --- |
+| the start files | 21.57 | 0.688 | 16 | 14.5 | 85% | 85% |
+| the end files, the follow off | 22.12 | 0.673 | 16 | 14.5 | 85% | 88% |
+| the end files | 27.17 | 0.739 | 16 to 32 | 20.1 | 61% | 81% |
+| the end files, a second run | 26.60 | 0.746 | 16 to 32, 29.5 on average | 19.9 | 60% | 81% |
+| the end files, 32 threads asked | 25.50 | 0.742 | 32 | 19.0 | 58% | 77% |
+
+In the second run the count was looked at 1,592 times in the whole
+run: 135 looks put two more threads to work, 127 fewer, and the
+threads had no processor 5% of the time they were awake. The
+work a frame grows by 8% from the follow off to on (more threads
+looking for a band, more caches to fill), the frames a second by 20% to
+23%; from the start files they grow by 23% to 26%. Thirty-two threads
+asked for and all at work give less than the follow does: the count
+that suits a scene is not always the most. The screens, alone (frames a
+second, start files and end files):
+
+| Screen | Start | End | |
+| --- | --- | --- | --- |
+| title screen | 22.40 | 24.27 | +8% |
+| choose profile | 13.52 | 15.16 | +12% |
+| profile name keyboard | 12.52 | 13.76 | +10% |
+| main menu | 21.84 | 25.24 | +16% |
+| campaign options | 15.24 | 17.20 | +13% |
+| select level | 35.16 | 44.20 | +26% |
+| choose difficulty | 31.92 | 38.04 | +19% |
+| map C's opening, three windows of 25 s | 27.68, 18.80, 21.56 | 27.04, 21.00, 25.92 | -2%, +12%, +20% |
+| map C, to the run's end | 21.55 | 27.05 | +26% |
+
+With other runs on the machine (lane 11's two whole-game runs all
+through, 40 to 80 threads ready to run on 32 processors) the count
+stayed at sixteen in every run: the threads at work had no processor
+29% to 59% of the time they were awake. Side by side on that
+machine the steady scene gave 6.43 frames a second with the start files
+and 7.04 with the end files in one pair, 7.63 and 8.33 in a batch of
+three: inside the tenth that the load alone moves a run there, so under
+load the end files draw as the start files do, where 32 threads lost in
+round 249.
+
+A Windows build has round 250's threads: its host layer has no clock
+for one thread's processor time, and it answers the question of how
+many processors the host has with a fixed number, so the stage takes
+sixteen threads there on any host (asked of lane 12 in the round's
+report).
+
+**The plans' band parts shared** (kept). Each draw in flight has a plan
+of its own, and each plan had a part for each of the 64 bands (a band's
+levels of detail, its rows of texels and its counts, 13,056 bytes):
+0.84 of a plan's 1.14 million bytes. A band draws one draw at a time,
+so the parts are the bands' now, one set for every plan, and a plan is
+0.30 million bytes. The checks' counts, which were taken out of the
+parts at each draw's end, are sums of counts that only grow. With 128
+plans where there were 64 the image's zeroed memory is 44.9 million
+bytes where it was 78.1.
+
+**The draws in flight** (a switch, HALO2_PORT_RASTER_FLIGHT: 8 to 128;
+64 as before unless asked). The queue's thread waits for a free plan at
+1.5% to 3% of the draws. With 128 in flight, pairs of runs side by side
+on the loaded machine gave 9.29 frames a second against 7.55 (+23%),
+then 7.61 against 8.33 (-9%), 10.20 against 10.05 and 8.33 against
+8.21 (+1.5% both): no gain is shown, and the first pair's was the
+load's. The switch stays for the measurement; the default is unchanged.
+
+**A draw that meets an earlier one, handed over at once** (tried, not
+kept). 1% to 4% of the draws (8 to 27 of a frame's 697) read memory
+that a draw still in flight writes, or write what it reads or writes
+another way; the queue's thread waits there until that draw is counted
+done, and nothing is handed over meanwhile. The trial handed such a
+draw over at once with the number it waits for, and a band left a
+waiting draw at its head alone until that number was done. The frames
+were the same under every check, but side by side it gave 8.21 frames a
+second against 8.11 with 2% more work a frame (0.565 processor-seconds
+against 0.553): a band with a waiting draw at its head was looked at
+over and over (43 million looks in a run), and with more draws in
+flight 17% to 25% of the draws met an earlier one. A note above the
+hand-over in the raster stage's file keeps the numbers and what a
+second try would need.
+
+**The Vulkan path** still hands no draw to the software pixel stage or
+to the queue (128 shapes as shaders, none refused, no draw left to the
+software path), so the drawing threads are never started there and
+nothing of this round changes it. A pair of runs side by side, the
+start files and the end files, two check runs beside them: 4.87 and
+4.96 frames a second, 0.462 and 0.470 processor-seconds a frame, 80% of
+it the host device's compiled shaders (a software device on this
+machine). The main thread is 12% to 13% of the processor time, and 27%
+of its samples are in lane 2's files, in both runs: what the backend's
+draws need of each triangle (its assembly, its planes for the depth,
+the textures and the levels of detail). The pair ran slowly enough
+beside the other runs that its 260 to 420 s were still map C's opening,
+up to 107,000 triangles a frame, so that share is not the steady
+scene's of round 250.
+
+**What is left.** Alone, the steady scene is at 27 frames a second,
+36.8 ms a frame, where 30 need 33.3. The drawing threads are no longer
+what is short: with up to 32 at work each is busy 61% of the time and
+waits for draws the rest. The main thread is busy 81% of the frame,
+about 29 ms: lane 4's vertex stage 9.7 ms (its run of four vertices at
+once), reading the vertices and the device's other files 3.7 ms, lane
+2's own part of a draw call (the triangles' assembly, the cuts at the
+guard lines and at w, the cull) 2.3 ms and the bands and set-ups it
+does while it waits 4.6 ms, a copy in the C library 2.4 ms, the game
+2.9 ms. So what stands before 30 is the main thread's own work a frame,
+the vertex stage first, then the copies of a draw into the queue; and
+under load, as before, the processors.
+
+## What it found (round 252 of lane 2)
+
+Round 251 left the device's own thread as what holds a frame up when a
+run has the machine to itself: busy about 80% of a 37 ms frame in map
+C's steady scene, with a copy in the C library of unknown owner. This
+round named that copy, cut the work the cull did after the assembly,
+and tried handing a draw's list to the queue whole.
+
+**The steady scene by its draws** (`--scene 697`, above). A run beside
+other runs reaches map C's steady scene later than a run alone, so the
+same span of seconds is not the same frames; the scene's windows are
+picked by their draw calls (697 a frame) wherever they fall, and the
+table gives the device's thread's processor time a frame by owner and by
+function. Two runs of the round's start files alone, one after the
+other: 26.35 and 25.41 frames a second, the device's thread 29.98 and
+30.31 ms a frame (lane 4's files 14.1, of them the vertex stage's run of
+four vertices 10.1; lane 2's 6.9; the C library 3.3; the game 3.0; the
+host's clock 1.2, which the frame notes' timing costs, so a player's
+run does not pay it).
+
+**The copy named.** The C library's copies were 2.5 ms a frame on the
+device's thread; the copy of a draw's triangles into its slot in the
+queue is now a call of the raster stage's own (the same bytes, moved by
+the processor's string move), and the samples put 1.5 ms of the 2.5 in
+it. The rest is the library's other copies and fills there (each draw's
+pixel state of 2,952 bytes cleared and copied, a cut's triangles).
+
+**The cull at the assembly** (kept; HALO2_PORT_RASTER_CULL, on unless
+0, `check` to compare). The triangles the cull drops (about half of what
+the assembly makes in the level) were written, 348 bytes each, then the
+kept ones moved down over them. The assembly now leaves out a triangle
+the cull would drop where no cut before the cull can touch it (every
+place finite, every w past the eye's plane and past the near plane the
+device cuts at on w, inside the depth range when that cut is on); the
+cull's own test on the same bits decides, so the list after the cull is
+the same triangle for triangle. In a run alone 132 of 138 million culled
+triangles were left out there. The cull fell from 0.29 ms a frame to
+0.09; the assembly stayed at about 1.2 ms (reading the vertices is most
+of it, and its writes had gone to a list the cache holds).
+
+| Run alone, steady scene | Frames a second | Device's thread, ms a frame | Peak memory |
+| --- | --- | --- | --- |
+| start files | 26.35 | 29.98 | - |
+| start files, again | 25.41 | 30.31 | 549 MB |
+| the cull at the assembly, the copy named | 26.54 | 29.62 | - |
+| the same, the end of the round's cull and copy | 26.66 | 29.53 | 550 MB |
+
+So about 0.5 ms a frame off the device's thread and one to five percent
+more frames a second, inside what two runs of the same files differ by.
+
+**The copy with streaming stores** (kept; HALO2_PORT_RASTER_STREAM, on
+unless 0). The slot's list is read by the drawing threads and never by
+the device's thread again, so the copy now writes it past the caches,
+16 bytes a store (the same bits), with a fence before the slot is
+published. A run alone, against the string move: the copy 1.48 ms a
+frame to 1.00, the device's thread 29.53 ms to 28.51, 26.66 frames a
+second to 27.40, the drawing threads' work the same (0.713 and 0.720
+processor-seconds a frame).
+
+**The list handed to the queue** (tried, not kept). The device's list,
+made just as long as the primitive needs, taken by the queue's slot in
+place of a copy, and the slot's old list given back to the device. The
+copy went, but the assembly then wrote into lists the drawing threads
+had read last, and doubled (1.1 ms a frame to 2.4 and 2.6): 29.90 ms a
+frame and 26.31 frames a second against 29.53 and 26.66, with 44 MB more
+peak memory. Trading only where the list is not much longer than the
+draw took 21,617 lists of 8.4 million draws. What would take the copy
+away is a draw that does not write its triangles at all.
+
+**Every frame the same.** The graphics test gave its 11 checksums by
+default, under the cull's, the queue's and the pipeline's checks, and
+with both switches off; 15 bench frames drawn 135 ways came out the same;
+two whole-game runs under the cull's check compared 9.8 and 10.7 million
+triangles the assembly would leave out with those the cull dropped, none
+different. On the Vulkan path no draw reaches the software stages, but
+the assembly is shared: the main thread's samples in map C's opening
+fell 6% there.
+
+**What is left.** Alone, the steady scene is at about 27.4 frames a
+second, 36.5 ms a frame where 30 need 33.3. The device's thread is busy
+28.5 ms of it: lane 4's vertex stage 9.8 ms, reading the vertices and the
+device's other files 3.7 ms, lane 2's part of a draw 2.8 ms (the assembly
+1.1, the queue's copy 1.0, the cuts' whole-list copies 0.6, the cull
+0.1), the C library's copies and fills 0.9 ms, the bands and set-ups it
+does while it waits 4 to 5 ms, the game 2.8 ms, and 1.2 ms of the host's
+clock that the frame notes' timing costs (a player's run does not). The
+three menus with the most text are still at 14 to 18 frames a second.

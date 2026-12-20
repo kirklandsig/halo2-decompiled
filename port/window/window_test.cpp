@@ -197,7 +197,7 @@ enum
 	KEY_A = 4, KEY_C = 6, KEY_D = 7, KEY_E = 8, KEY_F = 9, KEY_G = 10, KEY_I = 12, KEY_J = 13, KEY_K = 14, KEY_L = 15,
 	KEY_Q = 20, KEY_S = 22, KEY_W = 26, KEY_1 = 30, KEY_ENTER = 40, KEY_ESCAPE = 41, KEY_TAB = 43, KEY_SPACE = 44,
 	KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_LCTRL = 224, KEY_F10 = 67, KEY_F11 = 68,
-	KEY_KEYPAD_ENTER = 88, KEY_LALT = 226, KEY_RALT = 230
+	KEY_KEYPAD_ENTER = 88, KEY_LALT = 226, KEY_RSHIFT = 229, KEY_RALT = 230
 };
 
 /* ---- frames ---- */
@@ -1978,6 +1978,127 @@ static void mode_keys(const char *mirrored_text)
 		read_pad(script_pad) && nothing_held());
 }
 
+/* The walk key (round 344, README.md "The map"): the map's own element
+   `walk`, a key that while held makes the left stick's keys push it part
+   of the way, HALO2_PORT_WINDOW_WALK of the travel the game sees past its
+   dead zone (half by default; left shift in the default map). The keys go
+   through the library's own event queue. test.py gives the value a held
+   key of the left stick must then give (9000 + the part x 23767, cut to a
+   whole number; 32767 for the end: a setting of 1, or a map with no walk
+   key) and the walk key's position (225, left shift, unless the run's map
+   names another). */
+static int walk_number(const char *text)
+{
+	int value = 0;
+	for (; *text >= '0' && *text <= '9'; text++)
+		value = value * 10 + (*text - '0');
+	return value;
+}
+
+/* the game's own dead zone on one axis (unknown_1248b0.cpp), for what the
+   game makes of a value */
+static int walk_game_sees(int value)
+{
+	if (value > 9000)
+		return (value - 9000) * 32767 / (32767 - 9000);
+	if (value < -9000)
+		return (value + 9000) * -32768 / (-32768 + 9000);
+	return 0;
+}
+
+static void mode_walk(const char *value_text, const char *key_text)
+{
+	const int high = walk_number(value_text), key = walk_number(key_text);
+	const int low = high == 32767 ? -32768 : -high;
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	push_window(LIBRARY_FOCUS_GAINED);
+	present_test_frame();
+	read_pad(g_pad);
+	printf("NOTE walk: a held key of the left stick must give %d (the game's dead zone makes that %d of 32767) with "
+		"the walk key, position %d, down\n", high, walk_game_sees(high), key);
+
+	push_key(key, true);
+	TEST_CHECK("walk", "the walk key alone: nothing held", read_pad(g_pad) && nothing_held());
+	push_key(KEY_W, true);
+	TEST_CHECK("walk", "the walk key with W: the left stick up, part of the way", read_pad(g_pad) &&
+		sticks_are(0, high, 0, 0));
+	TEST_CHECK("walk", "the same at the next read", read_pad(g_pad) && sticks_are(0, high, 0, 0));
+	push_key(KEY_D, true);
+	TEST_CHECK("walk", "with W and D: up and right, each axis that part", read_pad(g_pad) &&
+		sticks_are(high, high, 0, 0));
+	push_key(KEY_W, false);
+	push_key(KEY_D, false);
+	push_key(KEY_S, true);
+	push_key(KEY_A, true);
+	TEST_CHECK("walk", "with S and A: down and left, each axis that part", read_pad(g_pad) &&
+		sticks_are(low, low, 0, 0));
+	push_key(KEY_W, true);
+	TEST_CHECK("walk", "W with S: the stick's y centred, A still that part to the left", read_pad(g_pad) &&
+		sticks_are(low, 0, 0, 0));
+	push_key(KEY_W, false);
+	/* the walk key let go and pressed again while the stick's keys stay down */
+	push_key(key, false);
+	TEST_CHECK("walk", "the walk key up, S and A still down: the stick at its end again", read_pad(g_pad) &&
+		sticks_are(-32768, -32768, 0, 0));
+	push_key(KEY_RSHIFT, true);
+	TEST_CHECK("walk", "the right shift is no walk key: the stick stays at its end", read_pad(g_pad) &&
+		sticks_are(-32768, -32768, 0, 0));
+	push_key(KEY_RSHIFT, false);
+	push_key(key, true);
+	TEST_CHECK("walk", "and down again: part of the way again", read_pad(g_pad) && sticks_are(low, low, 0, 0));
+	push_key(KEY_S, false);
+	push_key(KEY_A, false);
+
+	/* the walk key is the left stick's alone */
+	push_key(KEY_I, true);
+	push_key(KEY_L, true);
+	push_key(KEY_SPACE, true);
+	push_key(KEY_UP, true);
+	push_button(1, true);
+	TEST_CHECK("walk", "with the walk key down the right stick's keys keep its end, and the buttons, the pad's "
+		"directions and the triggers are as without it", read_pad(g_pad) && sticks_are(0, 0, 32767, 32767) &&
+		analog_is(255, 0, 0, 0, 0, 0, 0, 255) && g_state.Gamepad.wButtons == 0x01);
+	push_key(KEY_I, false);
+	push_key(KEY_L, false);
+	push_key(KEY_SPACE, false);
+	push_key(KEY_UP, false);
+	push_button(1, false);
+	push_key(key, false);
+	TEST_CHECK("walk", "every key up: nothing held", read_pad(g_pad) && nothing_held());
+
+	/* the walk key tapped between two reads counts at the next one, as any
+	   key does; then the stick is at its end */
+	push_key(KEY_W, true);
+	push_key(key, true);
+	push_key(key, false);
+	TEST_CHECK("walk", "the walk key tapped between two reads while W is down: that read has the stick part of "
+		"the way", read_pad(g_pad) && sticks_are(0, high, 0, 0));
+	TEST_CHECK("walk", "and the read after it at its end", read_pad(g_pad) && sticks_are(0, 32767, 0, 0));
+	push_key(KEY_W, false);
+	read_pad(g_pad);
+
+	/* the focus lost with the walk key down lets go of it too */
+	push_key(key, true);
+	push_key(KEY_W, true);
+	TEST_CHECK("walk", "held: the walk key and W", read_pad(g_pad) && sticks_are(0, high, 0, 0));
+	push_window(LIBRARY_FOCUS_LOST);
+	TEST_CHECK("walk", "the focus lost: nothing stays held", read_pad(g_pad) && nothing_held());
+	push_key(key, false);
+	push_key(KEY_W, false);
+	push_window(LIBRARY_FOCUS_GAINED);
+	push_key(KEY_W, true);
+	TEST_CHECK("walk", "the focus back and W alone: the stick at its end (the walk key did not stay down)",
+		read_pad(g_pad) && sticks_are(0, 32767, 0, 0));
+	push_key(KEY_W, false);
+	TEST_CHECK("walk", "all up again", read_pad(g_pad) && nothing_held());
+
+	/* what the game makes of it: its own dead zone gives the part asked for */
+	printf("NOTE walk: the game's dead zone makes %d and %d of the two directions\n", walk_game_sees(high),
+		walk_game_sees(low));
+}
+
 /* a gamepad script whose file is not there plugs nothing in: the window
    takes the first port as without one */
 static void mode_script_missing()
@@ -3020,6 +3141,8 @@ int main(int argc, char **argv)
 			mode_script_missing();
 		else if (test_same(mode, "keys"))
 			mode_keys(argc > 2 ? argv[2] : "0");
+		else if (test_same(mode, "walk") && argc > 3)
+			mode_walk(argv[2], argv[3]);
 		else if (test_same(mode, "map"))
 			mode_map();
 		else if (test_same(mode, "map-file"))
