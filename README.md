@@ -105,8 +105,9 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-19, after batches 679 and 680,
-#2202, #2205 and the port merges #2201 and #2204, every object compiles and
+The whole-game build is tracked too. On 2026-12-20, after batches 681 to 685,
+andrewnakas's #2207, Roasted-Codes's #2209 and the port merge #2216, every
+object compiles and
 the game links with the stub files; 8 functions with source are not reachable
 yet, and 15 of 2740 named globals are not at retail's starting value yet.
 Seven of them are the physics library's
@@ -165,6 +166,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-17, after batch 673 (#2175), #2173 and #2174 (r1548) | all 1890 | yes | 17 | 8 | 15 of 2742 |
 | 2026-12-18, after batch 678 (#2191), #2190, #2193, #2194 and #2197 (r1560) | all 1890 | yes | 17 | 8 | 15 of 2740 |
 | 2026-12-19, after batches 679 and 680 (#2200, #2203), #2202, #2205 and the port merges #2201 and #2204 (r1565) | all 1890 | yes | 17 | 8 | 15 of 2740 |
+| 2026-12-20, after batches 681 to 685 (#2208, #2212 to #2215), #2207, #2209 and the port merge #2216 (r1572) | all 1890 | yes | 17 | 8 | 15 of 2740 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
