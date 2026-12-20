@@ -1716,16 +1716,6 @@ static inline bool results_machine_is_connected(byte const *address)
 // (first +0x2, frame back to 0x10); the copy arm's +4 store through the entry 134 (first +0x1a8); the +4 clear through
 // the entry 151 (1105 B); the entry pointer taken from a reference to the table element 2 (same code); the copy arm's
 // +4 store through the long index 154 (1087 B). The two lea stay in our order. Body unchanged.
-// M3 lane GA r177 (21 compiled untried fast trials across 2 batches with all 12 peers 0x196470, 0x196780, 0x1967d0,
-// 0x195ed0, 0x192e60, 0x193470, 0x1934b0, 0x199250, 0x1991f0, 0x140440, 0x83b80 and 0x75d30 MATCH every run; control
-// 265 at 1100/1100 B, +0x2): on HEAD 265 (6 trials), unary `+` promotion, a 2-site file-local byte-store helper, and
-// indexing the team table without the entry pointer all tie 265; bitwise `& 1` byte store 270 (1103 B); single `char`
-// team cast to `long` 281 (1084 B); 2-site `bool`-store helper 286 (1116 B). On the match-only 2 lead (+0x218, 15
-// trials): chained `unknown04 = (short)(entry->unknown08 = NONE)`, comma RHS, a file-local helper clearing +8 and
-// returning NONE into `unknown04`, a team-table pointer local, and unsigned `word` write on `unknown04` all tie 2; a
-// 2-site file-local helper storing both +8 and +4 (in either parameter order) 83 (1102 B); single `char` team cast to
-// `long` 158 (1084 B); indexing +8 through `g_511a74[team]` (with or without `entry` or a `+8` pointer) 184 (frame
-// 0x10); replacing the two flag locals with the 2-site byte-store helper 264. Body unchanged.
 // @retail 0x195a40
 void function_195a40(void)
 {

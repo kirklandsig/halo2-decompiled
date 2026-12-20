@@ -6183,6 +6183,17 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // B); `if (changed && biped->physics_mode != 6)` with pre-check `bool special` 565 (2712/2712 B) and with inline `wall`
 // bit tests 571 (2701 B); `heading` pointer scoped around look/rotate 573/593 (2760/2765 B, fr=0x84) and with
 // stationary `0.99f` override 616 (2765 B, fr=0x84). Body unchanged at 408.
+// M3 lane GA r178 (12 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0,
+// 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e, fr=0x78;
+// body unchanged): existing `cross3f_staged` in `biped_rotate`, existing `rotate_vector_170d70` or `function_x84d9e8`
+// on the wall turn, compound `*=`/`+=` pitch rows, and `TEST_FIELD_BIT` on `definition->biped.flags & 1` alone all tie
+// 408 (2722 B); unnested animation-state `switch` with `bool special` paired with `changed = true` single exit 399
+// (2726 B, +0x52, -9, NOT kept: relies on match-only flag set in test and removes retail's separate `return true`
+// epilogue while growing length away from retail's 2712 B); `cross3f_staged` + direct linear update in `biped_rotate`
+// 422 (2722 B); `vector3f_assign` on planar clamp `turned` 519 (2728 B); existing `cross_product2d` on planar `sine`
+// and `overshoot` 572 (2716 B); negated `!(norm > 0.0f)` at both facing fallbacks 593 (2714 B); `copy_vector` on the
+// walking-block vector copies only 599 (2720 B); `cross3f_staged` + `dot3f` on wall `sine` 626 (2742 B). Body
+// unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
