@@ -696,6 +696,15 @@ WINDOWS_REQUEST_THREADS_HEAD = re.compile(r"^port windows: the threads at reques
 WINDOWS_PLACES_LATE = "port windows: the threads' places were not done in 10 s; the process ends at once"
 # the word the start-up test's waiting thread keeps on its stack (timed-threads)
 WINDOWS_THREAD_MARK = "0x7e57c0de"
+# a thread as it starts and ends (start.c, port_thread_seen; with
+# HALO2_PORT_WINDOWS_NEW_THREADS=1): its id, whether it is the main thread,
+# its stack's lowest address and its top; and its id at its end
+WINDOWS_NEW_THREAD_LINE = re.compile(r"^port windows: new thread (0x[0-9a-f]{8})( \(the main thread\))?; stack "
+                                     r"(0x[0-9a-f]{8}) to (0x[0-9a-f]{8})$")
+WINDOWS_ENDED_THREAD_LINE = re.compile(r"^port windows: ended thread (0x[0-9a-f]{8})$")
+# the start-up test's own lines in that run: a thread's id and a word of
+# its stack
+WINDOWS_NEW_THREAD_SAID = re.compile(r"^(main|new) thread (0x[0-9a-f]{8}) word (0x[0-9a-f]{8})$")
 WINDOWS_START_RUNS = [
     ("", {}, 7,
      ["checks failed: 0", "exit-time atexit registered after on_exit", "exit-time on_exit status 7 data ok",
@@ -786,6 +795,10 @@ WINDOWS_START_RUNS = [
       "ok request 2: the file was made and the start-up removed it"], [],
      ["port windows: the threads at request 1: ", "port windows: the threads at request 2: "]),
     ("timed-return", {"HALO2_PORT_WINDOWS_SECONDS": "30"}, 3, [], [], None),
+    # the threads as they start (round 295, lane 6's round 341 request):
+    # the lines themselves checked below, new_thread_problems
+    ("new-threads", {"HALO2_PORT_WINDOWS_NEW_THREADS": "1"}, 0, ["ok a thread of the test's begins"], [],
+     [WINDOWS_NEW_THREAD_LINE, WINDOWS_ENDED_THREAD_LINE]),
     ("two-exits", {}, 11,
      ["exit-time slow function begins", "exit-time slow function done", "exit-time on_exit status 11 data ok"],
      [], None),
@@ -860,8 +873,10 @@ WINDOWS_START_LIBRARY_LINES = {
 # Microsoft's own start-up has (ucrtbase.dll: _configure_narrow_argv and
 # _initialize_narrow_environment, both 0, before the three calls that read
 # what they made); that the abort setting goes to ucrtbase.dll before main;
-# that the timer's 1 ms period is asked for and given (0); and that the
-# console handler is in place (1) before any constructor runs. What
+# that the timer's 1 ms period is asked for and given (0); that the
+# console handler is in place (1) before any constructor runs; and the
+# start-up's questions to the environment, the threads' lines' first
+# (round 295), each unset here. What
 # Microsoft's DLLs and Windows then do with each is for a run on Windows.
 WINDOWS_START_TRACE_STOP = ("getenv", r'[0-9a-f]{8} "HALO2_PORT_TEST_VALUE"')
 WINDOWS_START_TRACE = {
@@ -875,6 +890,7 @@ WINDOWS_START_TRACE = {
         ("__set_app_type", r"00000001", None),
         ("__getmainargs", r"[0-9a-f]{8},[0-9a-f]{8},[0-9a-f]{8},00000000,[0-9a-f]{8}", "00000000"),
         ("SetConsoleCtrlHandler", r"[0-9a-f]{8},00000001", "00000001"),
+        ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_NEW_THREADS"', "00000000"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_SECONDS"', "00000000"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_STACK_WORDS"', "00000000"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_PLACES_FILE"', "00000000"),
@@ -894,6 +910,7 @@ WINDOWS_START_TRACE = {
         ("__p___argv", r"", None),
         ("__p__environ", r"", None),
         ("SetConsoleCtrlHandler", r"[0-9a-f]{8},00000001", "00000001"),
+        ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_NEW_THREADS"', "00000000"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_SECONDS"', "00000000"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_STACK_WORDS"', "00000000"),
         ("getenv", r'[0-9a-f]{8} "HALO2_PORT_WINDOWS_PLACES_FILE"', "00000000"),
@@ -1021,6 +1038,51 @@ def thread_places_problems(lines, crash_main=None):
             and len(re.findall(r"0x[0-9a-f]{8}", WINDOWS_THREAD_LINE.match(l).group(2))) > words]
     if many:
         problems.append("the threads' places: %d lines give more than %d words" % (len(many), words))
+    return problems
+
+
+def new_thread_problems(lines, errors):
+    """What is wrong with the lines a start-up test run wrote as its
+    threads began and ended (start.c, port_thread_seen; the "new-threads"
+    run): every such line in its form, one "new thread" line a thread, the
+    main thread's marked and the other's not, the word each thread said it
+    keeps on its stack inside the stack its line gives, and the second
+    thread's "ended thread" line after its "new thread" line."""
+    problems, new, ended, said = [], {}, {}, {}
+    for at, line in enumerate(errors):
+        if line.startswith("port windows: new thread") or line.startswith("port windows: ended thread"):
+            m, e = WINDOWS_NEW_THREAD_LINE.match(line), WINDOWS_ENDED_THREAD_LINE.match(line)
+            if m:
+                if m.group(1) in new:
+                    problems.append("thread %s: two 'new thread' lines" % m.group(1))
+                new[m.group(1)] = (at, bool(m.group(2)), int(m.group(3), 16), int(m.group(4), 16))
+            elif e:
+                ended[e.group(1)] = at
+            else:
+                problems.append("a thread's line not in its form: %s" % line[:200])
+    for line in lines:
+        m = WINDOWS_NEW_THREAD_SAID.match(line)
+        if m:
+            said[m.group(1)] = (m.group(2), int(m.group(3), 16))
+    if set(said) != {"main", "new"}:
+        return problems + ["the test did not say both threads' ids and words: %s" % sorted(said)]
+    for who, (tid, word) in sorted(said.items()):
+        if tid not in new:
+            problems.append("the %s thread %s: no 'new thread' line" % (who, tid))
+            continue
+        _, main, low, top = new[tid]
+        if main != (who == "main"):
+            problems.append("the %s thread %s: marked %s" % (who, tid, "the main thread" if main else "not the main"))
+        if not low <= word < top:
+            problems.append("the %s thread %s: its word 0x%08x outside its line's stack 0x%08x to 0x%08x"
+                            % (who, tid, word, low, top))
+    tid = said["new"][0]
+    if tid not in ended:
+        problems.append("the second thread %s: no 'ended thread' line" % tid)
+    elif tid in new and ended[tid] < new[tid][0]:
+        problems.append("the second thread %s: its 'ended thread' line before its 'new thread' line" % tid)
+    if sum(1 for v in new.values() if v[1]) != 1:
+        problems.append("%d lines marked the main thread, not one" % sum(1 for v in new.values() if v[1]))
     return problems
 
 
@@ -1640,6 +1702,7 @@ def run_windows(args):
                 run_env.pop("HALO2_PORT_WINDOWS_SECONDS", None)
                 run_env.pop("HALO2_PORT_WINDOWS_STACK_WORDS", None)
                 run_env.pop("HALO2_PORT_WINDOWS_PLACES_FILE", None)
+                run_env.pop("HALO2_PORT_WINDOWS_NEW_THREADS", None)
                 run_env.update(extra)
                 if run_env.get("HALO2_PORT_WINDOWS_PLACES_FILE") == "REQUEST":
                     # the request file, beside the program (a Windows path)
@@ -1695,6 +1758,10 @@ def run_windows(args):
                     problems += thread_places_problems(errors.splitlines(), WINDOWS_CRASH_PLACES[mode])
                 if mode == "request":
                     problems += request_places_problems(errors.splitlines(), 2)
+                if mode == "new-threads":
+                    problems += new_thread_problems(lines, errors.splitlines())
+                elif "port windows: new thread" in errors or "port windows: ended thread" in errors:
+                    problems.append("a thread's start or end on the standard error with the setting unset")
                 for text in WINDOWS_CRASH_NO_PLACES.get(mode, []):
                     if text in errors:
                         problems.append("'%s' on the standard error" % text)
@@ -1713,7 +1780,7 @@ def run_windows(args):
             run_env = dict(env, HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library,
                            WINEDEBUG="-all,+relay")
             for name in ("HALO2_PORT_TEST_MODE", "HALO2_PORT_WINDOWS_SECONDS", "HALO2_PORT_WINDOWS_STACK_WORDS",
-                         "HALO2_PORT_WINDOWS_PLACES_FILE"):
+                         "HALO2_PORT_WINDOWS_PLACES_FILE", "HALO2_PORT_WINDOWS_NEW_THREADS"):
                 run_env.pop(name, None)
             out_path = out / ("%s.trace.out" % exe.stem)
             output, code = run_under_wine([wine, str(exe)] + WINDOWS_START_ARGUMENTS, [], out_path,

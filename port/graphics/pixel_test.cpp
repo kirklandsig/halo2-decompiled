@@ -4496,6 +4496,15 @@ int main()
 		port_vulkan_texture_hint_counts(counts);
 		printf("texture hints %llu %llu %llu %llu\n", counts[0], counts[1], counts[2], counts[3]);
 	}
+	/* round 365: the pixel stage's descriptor sets made, kept sets taken
+	   again and pools reset, for test.py */
+	{
+		unsigned long long counts[3] = {0, 0, 0};
+		port_vulkan_set_counts(counts);
+		printf("descriptor sets %llu %llu %llu\n", counts[0], counts[1], counts[2]);
+		port_vulkan_state_counts(counts);
+		printf("state commands %llu %llu\n", counts[0], counts[1]);
+	}
 	/* round 360: the shaders read the triangle's flat numbers from their
 	   subgroup's first lane (1) or each lane's own (0), for test.py; round
 	   361: and the subgroup's lanes then (0 where they do not) */
