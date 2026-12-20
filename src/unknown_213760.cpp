@@ -2759,6 +2759,11 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // cache file named in a local ahead of the file-time pointer 7 (the four the same code); the slot table set by three
 // assignments in place of the memset 250 (917 B, first +0xc: three byte stores replace retail's word and byte
 // stores). Body unchanged.
+// M3 lane 15 r245 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Forms on main: `resized` initialised `= false` 216 (917 B, first +0x1: the store is kept, since its address
+// goes to the resize call); the handle pointer declared `s_file_handle *const` 7; the cache-file pointer declared
+// `s_cache_file *const` 7; the empty header declared at the top of the size-mismatch block 7; the size limit held in a
+// `dword const` 7 (the four 7s the same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
