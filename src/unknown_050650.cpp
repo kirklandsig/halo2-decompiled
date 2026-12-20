@@ -2400,6 +2400,22 @@ struct s_actor_looking_structure_view
 // loop counter declared ahead of the `for` 4 (same code); `result = true` set ahead of the world-space call and the
 // publication 15; the entry tests as two guard clauses returning the result 143 (942 B, first +0x55). The two
 // products stay in every form. Body unchanged.
+// M3 lane 15 r245 (fast screen with 0x296e60, 0x146320, 0x297660, 0x2980d0 and 0x24590, MATCH each run; control 4).
+// Rank reading of the last sort (levels in 0x2000 steps, vector i, j, k / axis i, j, k): retail's rotation needs the
+// axis k under the projection local (level 0), the axis i at 1 or 2, the vector's k above the axis j and the axis j at
+// or above the vector's i and j. Lane 6 r325's 15 form (late const pointer, dot3f score, two-statement clamp) reads
+// 2,2,4 / 1,2,0, which fits, so only its loop score's order is left there. Every grouped score (inline or through a
+// file-local helper, in each spelling and clamp shape read) gives the level pattern vector i = vector k = axis j, so
+// its rotation cannot be retail's; the flat dot gives vector i = vector j = axis j with the vector's k two levels above
+// (retail's pattern), but that sum is sorted, and forward's i and j get late numbers in member order (its k is numbered
+// at the clear), which puts the k product first: retail's i, k, j would need forward's j numbered before its i with
+// the k's number plus 0x100 between them. Level knobs read: a file-local pathfinding getter with early returns lowers
+// the axis i one step, the actor lookup written out here raises it one step, a pointer formed for the copy raises the
+// five address temporaries two levels. Forms: that getter with the score through dot3f 197 (927 B, first +0x38: the
+// getter's select becomes a branch); forward read through a `vector3f const *` local declared beside the array for the
+// loop's dot3f score on the late pointer with the two-statement clamp 146 (928 B, first +0x55), also for the selected
+// test 137 (928 B); the score through a file-local grouped `(i + k) + j` dot, no pointer, two-statement clamp 141 (928
+// B); that on the late pointer with the clamp as an if statement 141 (928 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
