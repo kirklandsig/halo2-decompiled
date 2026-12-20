@@ -144,6 +144,28 @@ static void accumulate_moving(struct sound_pair *dest, const struct sound_pair *
     }
 }
 
+/* A path's gain for one block: TO, or a glide from FROM to TO over TOTAL
+   frames of which DONE came in the blocks before (routing a gain that has
+   arrived, or that does not glide, has DONE == TOTAL == 0). */
+struct path_gain {
+    struct sound_pair from, to;
+    unsigned done, total;
+};
+
+static struct path_gain plain_gain(struct sound_pair gain)
+{
+    return (struct path_gain){gain, gain, 0, 0};
+}
+
+static void accumulate_path(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,
+                            const struct path_gain *gain, enum output_side ch)
+{
+    if (gain->done < gain->total)
+        accumulate_moving(dest, in, frames, gain->from, gain->to, gain->done, gain->total, ch);
+    else
+        accumulate(dest, in, frames, gain->to, ch);
+}
+
 /* Six speakers: a speaker bin goes to its own channel (struct sound_mix)
    at the side's level the stereo pair's fold starts from, without the
    fold's share: the front bins as the stereo pair has them, the rear bins
@@ -172,7 +194,7 @@ static struct sound_pair *own_speaker(struct sound_mix *mix, DWORD bin, struct s
    into ROOM (all of it: both are zero past this block's frames), and the
    two sums are kept apart for the rest of the block. */
 static void add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,
-                    unsigned frames, struct sound_pair gain, enum output_side ch)
+                    unsigned frames, const struct path_gain *gain, enum output_side ch)
 {
     if (b && !b->paused && !b->bus.consumed) {
         b->bus.pending = 1;
@@ -180,9 +202,9 @@ static void add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, cons
             memcpy(b->bus.room, b->bus.samples, sizeof(b->bus.room));
             b->bus.room_apart = 1;
         }
-        accumulate(b->bus.samples, direct, frames, gain, ch);
+        accumulate_path(b->bus.samples, direct, frames, gain, ch);
         if (b->bus.room_apart)
-            accumulate(b->bus.room, room, frames, gain, ch);
+            accumulate_path(b->bus.room, room, frames, gain, ch);
     }
 }
 
@@ -219,19 +241,29 @@ static int rooms_bin(DWORD bin)
     return bin == 10;
 }
 
-/* A placed voice's gains glide. The game moves a source or turns the
-   listener at its own calls, once a frame of its own (it commits them
-   together, function_21ee80), so a placed voice's four gains changed in
-   one step at a block's first frame: a jump in the sound's level on each
-   speaker, however smoothly the source moved. The buffer keeps, for each
-   positional route, the gain it is going to and the one it set out from
-   (state.h). When a block finds a route's gain moved, the route sets out
-   from the gain it has reached, in a straight line (accumulate_moving),
-   and takes until the game's next move over it, as the device can tell:
-   - as long as the voice's last move is old (a voice's first placed
-     block counts as a move): the game moves a moving voice at an even
-     pace, so the gain arrives as the next move comes, and a steady move
-     is one line, not a ramp and a flat each frame of the game;
+/* A voice's gains glide. The game moves a source or turns the listener at
+   its own calls, once a frame of its own (it commits them together,
+   function_21ee80), and it sets levels at its own calls too: each frame's
+   update of a sound (function_21fa80) gives a stream's level into its
+   voice's bin (function_2215d0), the sound's gain as the game works it out
+   (the 3D voice itself has no loss with distance: sound_driver_voice_new),
+   or the volume of a stream that plays straight to the speakers; and
+   before its commit the game sets each room return's volume by what
+   surrounds the listener (function_21ee80). So every gain changed in one
+   step at a block's first frame: a jump in the sound's level, however
+   smoothly the game moved it. Once the game has selected its positional
+   processing (the port's own processing, which these glides are part of),
+   each path of each route keeps the gain it is going to and the one it set
+   out from (struct sound_glide): a placed voice's four positional gains and
+   its send to each room, a stream's routes to a voice or to the speakers,
+   a return's speakers, a submix's sends. When a block finds a path's gain
+   moved, the path sets out from the gain it has reached, in a straight
+   line (accumulate_moving), and takes until the game's next move over it,
+   as the device can tell:
+   - as long as the voice's last move is old (its first block after a gap
+     counts as a move): the game moves a moving voice at an even pace, so
+     the gain arrives as the next move comes, and a steady move is one
+     line, not a ramp and a flat each frame of the game;
    - for a voice at rest longer than glide_most (half a second), one frame
      of the game, the frames between its last two commits (device.c): the
      soonest the next move can come.
@@ -239,41 +271,91 @@ static int rooms_bin(DWORD bin)
    than the one-block glide was) and glide_most (so no gain is ever more
    than half a second behind the game). The device times all of it on its
    own frame clock. A move that comes before the last one has arrived sets
-   out from where the gain is, so the level never jumps. A voice's first
-   block, a block after a gap, and a gain that has arrived take the plain
-   path with the same arithmetic as before. */
+   out from where the gain is, so the level never jumps. A route whose
+   level goes to nothing glides there and keeps its place at zero, so a
+   level that comes back from nothing glides up from it. A voice's first
+   block, a block after a gap, a route given another bin, and a gain that
+   has arrived take the plain path with the same arithmetic as before. */
 enum { glide_least = sound_block_frames, glide_most = sound_output_rate / 2 };
 
-/* Whether the block just before routed this voice's ROUTE as a positional
-   one, so that its gain is known. */
-static int placed_before(LPDIRECTSOUNDBUFFER source, unsigned route)
-{
-    return source->placed_at == sound_device.frame && (source->placed_routes >> route & 1);
-}
-
 /* The frames a gain that moves in this block takes to its new value. */
-static unsigned glide_length(LPDIRECTSOUNDBUFFER source)
+static unsigned glide_length(const struct sound_glide *glide)
 {
-    uint64_t since = sound_device.frame - source->moved_at;
+    uint64_t since = sound_device.frame - glide->moved_at;
     if (since > glide_most)
         since = sound_device.pace;
     return since > glide_most ? glide_most : since < glide_least ? glide_least : (unsigned)since;
 }
 
-/* ROUTE's gain at the last frame rendered. */
-static struct sound_pair glide_reached(LPDIRECTSOUNDBUFFER source, unsigned route)
+/* PATH's gain at the last frame rendered. */
+static struct sound_pair glide_reached(const struct sound_glide *glide, unsigned path)
 {
-    struct sound_pair from = source->placed_from[route], to = source->placed[route];
-    unsigned done = source->glide_done[route], total = source->glide_frames[route];
+    struct sound_pair from = glide->from[path], to = glide->to[path];
+    unsigned done = glide->done[path], total = glide->frames[path];
     if (!done || done >= total)
         return to;
     double back = glide_back(done - 1, total, 1.0 / total);
     return (struct sound_pair){glide_gain(from.left, to.left, back), glide_gain(from.right, to.right, back)};
 }
 
+/* PATH's gain this block, now TO: plain where its gain was not known
+   (KNOWN, the paths the block before routed), a glide where it moved or is
+   on its way. Notes the path in ROUTED and gives whether it moved. With no
+   GLIDE every gain is plain. */
+static int glide_path(struct sound_glide *glide, unsigned path, struct sound_pair to, unsigned frames,
+                      uint32_t known, uint32_t *routed, struct path_gain *gain)
+{
+    int moved = 0;
+    *gain = plain_gain(to);
+    if (!glide)
+        return 0;
+    if (!(known >> path & 1)) {
+        glide->frames[path] = glide->done[path] = 0;
+    } else if (glide->to[path].left != to.left || glide->to[path].right != to.right) {
+        glide->from[path] = glide_reached(glide, path);
+        glide->frames[path] = glide_length(glide);
+        glide->done[path] = 0;
+        moved = 1;
+    }
+    glide->to[path] = to;
+    *routed |= 1u << path;
+    gain->total = glide->frames[path];
+    gain->done = glide->done[path];
+    if (gain->done < gain->total) {
+        gain->from = glide->from[path];
+        glide->done[path] = gain->total - gain->done > frames ? gain->done + frames : gain->total;
+    }
+    return moved;
+}
+
+/* Whether ROUTE's paths were routed by the block before at a gain other
+   than zero, or are still on their way: a route whose level is now nothing
+   glides there. */
+static int glide_sounding(const struct sound_glide *glide, unsigned route, uint32_t known)
+{
+    for (unsigned path = 3 * route; path < 3 * route + 3; ++path)
+        if ((known >> path & 1) && (glide->to[path].left != 0 || glide->to[path].right != 0 ||
+                                    glide->done[path] < glide->frames[path]))
+            return 1;
+    return 0;
+}
+
+/* A route whose level is nothing and which has arrived there: its paths
+   stay known at zero (all three, whichever it has), so that a level that
+   comes back glides up from nothing. Gives the paths. */
+static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
+{
+    for (unsigned path = 3 * route; path < 3 * route + 3; ++path) {
+        glide->to[path] = (struct sound_pair){0, 0};
+        glide->frames[path] = glide->done[path] = 0;
+    }
+    return 7u << 3 * route;
+}
+
 static void route_paths(struct sound_mix *mix, const struct voice_settings *v, unsigned channels,
                         LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output, struct sound_split bands[2][2],
-                        const struct sound_pair *direct, const struct sound_pair *room, unsigned frames)
+                        struct sound_glide *glide, const struct sound_pair *direct, const struct sound_pair *room,
+                        unsigned frames)
 {
     double volume = (v->volume ? v->gain : 1) * headroom(v->headroom);
     double distance = 0, whole = 1;
@@ -289,92 +371,91 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
         direct = shaped[0];
         room = shaped[1];
     }
-    if (!volume)
+    if (!sound_device.light_spatial)
+        glide = NULL;
+    if (!volume && !glide)
         return;
     int to_voice = !v->routed && output;
     unsigned count = v->routed ? v->count : (to_voice ? channels : 2);
-    unsigned placed_routes = 0;
+    uint32_t known = glide && glide->at == sound_device.frame ? glide->known : 0, routed = 0;
     int moves = 0;
     for (unsigned i = 0; i < count; ++i) {
         DWORD bin = v->routed ? v->pairs[i].dwMixBin : (to_voice ? 31 : i);
         if (bin >= 32)
             continue;
+        if (glide) {
+            if (glide->bin[i] != bin)
+                known &= ~(7u << 3 * i);
+            glide->bin[i] = bin;
+        }
         double send = volume * headroom(sound_device.headroom[bin]);
         if (v->routed)
             send *= v->levels[i];
         else if (to_voice)
             send /= channels;
-        if (!send)
+        if (!send && !(glide && glide_sounding(glide, i, known))) {
+            if (glide)
+                routed |= glide_silent(glide, i);
             continue;
-        struct sound_pair gain = {pan.left * send, pan.right * send}, was = gain;
-        unsigned glide = 0, glided = 0;
+        }
+        struct sound_pair gain = {pan.left * send, pan.right * send};
         if (positional && positional_bin(bin)) {
             double share = bin < 8 ? ahead.left : ahead.right;
             gain.left *= share;
             gain.right *= share;
-            if (!placed_before(source, i)) {
-                source->glide_frames[i] = source->glide_done[i] = 0;
-            } else if (source->placed[i].left != gain.left || source->placed[i].right != gain.right) {
-                source->placed_from[i] = glide_reached(source, i);
-                source->glide_frames[i] = glide_length(source);
-                source->glide_done[i] = 0;
-                moves = 1;
-            }
-            source->placed[i] = gain;
-            placed_routes |= 1u << i;
-            glide = source->glide_frames[i];
-            glided = source->glide_done[i];
-            if (glided < glide) {
-                was = source->placed_from[i];
-                source->glide_done[i] = glide - glided > frames ? glided + frames : glide;
-            }
         } else if (positional && rooms_bin(bin)) {
             gain.left = gain.right = whole * send;
         }
         enum output_side ch = channels == 2 ? (i % 2 ? right_channel : left_channel) : both_ears;
+        struct path_gain path;
         if (bin == 31) {
-            add_bus(output, direct, room, frames, gain, ch);
+            moves |= glide_path(glide, 3 * i, gain, frames, known, &routed, &path);
+            add_bus(output, direct, room, frames, &path, ch);
         } else if (numbered(bin)) {
+            moves |= glide_path(glide, 3 * i, gain, frames, known, &routed, &path);
             for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next)
                 if (receives(b, bin))
-                    add_bus(b, direct, room, frames, gain, ch);
+                    add_bus(b, direct, room, frames, &path, ch);
         } else if (bin == 10) {
             /* Bin 10 is the rooms' input, not a speaker. The game routes its
                spatial return for bin 25 to bin 10 alone, with the four
                speaker routes listed and muted, and its positional sends give
                bin 10 the total of their four speaker levels plus an offset of
-               its own. So nothing goes from bin 10 straight to the speakers. */
+               its own. So nothing goes from bin 10 straight to the speakers.
+               Each room's send glides by itself: its distance loss is its
+               own. */
             if (sound_device.image)
                 for (unsigned group = 0; group < sound_rooms; ++group) {
                     if (!sound_device.image->rooms[group])
                         continue;
                     double scale = 1 / (1 + sound_room_rolloff(group) * distance);
                     struct sound_pair wet = {gain.left * scale, gain.right * scale};
-                    accumulate(mix->send[group], room, frames, wet, ch);
+                    moves |= glide_path(glide, 3 * i + 1 + group, wet, frames, known, &routed, &path);
+                    accumulate_path(mix->send[group], room, frames, &path, ch);
                 }
         } else {
-            struct sound_pair *speaker_sums = mix->centre ? own_speaker(mix, bin, &gain) : NULL;
+            /* the gain before the speaker's share glides, and both ends
+               take the share */
+            moves |= glide_path(glide, 3 * i, gain, frames, known, &routed, &path);
+            struct sound_pair *speaker_sums = mix->centre ? own_speaker(mix, bin, &path.to) : NULL;
             if (speaker_sums) {
-                own_speaker(mix, bin, &was);
+                own_speaker(mix, bin, &path.from);
             } else {
                 struct sound_pair speaker = fold(bin);
-                gain.left *= speaker.left;
-                gain.right *= speaker.right;
-                was.left *= speaker.left;
-                was.right *= speaker.right;
+                path.to.left *= speaker.left;
+                path.to.right *= speaker.right;
+                path.from.left *= speaker.left;
+                path.from.right *= speaker.right;
                 speaker_sums = mix->dry;
             }
-            if (glided < glide)
-                accumulate_moving(speaker_sums, direct, frames, was, gain, glided, glide, ch);
-            else
-                accumulate(speaker_sums, direct, frames, gain, ch);
+            accumulate_path(speaker_sums, direct, frames, &path, ch);
         }
     }
-    if (positional) {
-        if (moves || source->placed_at != sound_device.frame || !source->placed_routes)
-            source->moved_at = sound_device.frame;
-        source->placed_routes = placed_routes;
-        source->placed_at = sound_device.frame + frames;
+    if (glide) {
+        if (moves || glide->at != sound_device.frame || !glide->known)
+            glide->moved_at = sound_device.frame;
+        glide->known = routed;
+        glide->at = sound_device.frame + frames;
     }
 }
 
@@ -382,7 +463,15 @@ void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsi
                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output,
                  const struct sound_pair *samples, unsigned frames)
 {
-    route_paths(mix, voice, channels, source, output, source ? source->bands : NULL, samples, samples, frames);
+    route_paths(mix, voice, channels, source, output, source ? source->bands : NULL, source ? &source->glide : NULL,
+                samples, samples, frames);
+}
+
+void sound_stream_route(LPDIRECTSOUNDSTREAM stream, struct sound_mix *mix, const struct sound_pair *samples,
+                        unsigned frames)
+{
+    route_paths(mix, &stream->voice, stream->format.wave.nChannels, NULL, stream->output, NULL, &stream->glide,
+                samples, samples, frames);
 }
 
 /* Put each live input before the buses it feeds. Multiple voices and
@@ -415,9 +504,9 @@ void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound
             continue;
         configured = 1;
         if (receives(b, bin)) {
-            double gain = headroom(sound_device.headroom[bin]);
-            add_bus(b, wet, wet, frames, (struct sound_pair){gain, gain},
-                    (bin - base) % 2 ? right_channel : left_channel);
+            double level = headroom(sound_device.headroom[bin]);
+            struct path_gain gain = plain_gain((struct sound_pair){level, level});
+            add_bus(b, wet, wet, frames, &gain, (bin - base) % 2 ? right_channel : left_channel);
         }
     }
     if (!configured)
@@ -447,7 +536,7 @@ static void render_buses(struct sound_mix *mix, unsigned frames,
                 sound_filter_apply_two(&b->bus.direct_filter, &b->bus.room_filter, &b->voice.filter, 1, 0,
                                        b->bus.samples, b->bus.room, frames);
             }
-            route_paths(mix, &b->voice, 1, b, NULL, b->bus.bands, b->bus.samples, room, frames);
+            route_paths(mix, &b->voice, 1, b, NULL, b->bus.bands, &b->glide, b->bus.samples, room, frames);
             b->bus.tail = sound_filter_tail(&b->bus.direct_filter) || sound_filter_tail(&b->bus.room_filter) ||
                           sound_environment_tail(b->bus.bands);
             memset(b->bus.samples, 0, frames * sizeof(*b->bus.samples));

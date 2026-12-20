@@ -113,7 +113,7 @@ void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, 
     memset(b->bands, 0, sizeof(b->bands));
     /* a sound that starts has its own place among the speakers from its
        first frame: no glide from the last sound's (routing.c) */
-    b->placed_routes = 0;
+    b->glide.known = 0;
     sound_unlock();
 }
 
@@ -149,7 +149,7 @@ void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD a, DWORD c, DWO
         b->source_tail = 0;
         memset(&b->filter, 0, sizeof(b->filter));
         memset(b->bands, 0, sizeof(b->bands));
-        b->placed_routes = 0; /* as a new sound's data does */
+        b->glide.known = 0; /* as a new sound's data does */
     }
     b->looping = (flags & 1) != 0;
     b->playing = b->samples.frames || is_mix_input(b);
