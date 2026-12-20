@@ -4481,6 +4481,15 @@ int main()
 		port_vulkan_flat_lod_counts(flat);
 		printf("flat lods %llu %llu %llu %llu %llu\n", flat[0], flat[1], flat[2], flat[3], flat[4]);
 	}
+	/* round 367: the record's planes for the stages read alone: made,
+	   stages made, stages left out, handed to lane 2's call; with the
+	   check, compared and different, for test.py */
+	{
+		unsigned long long counts[6] = {0, 0, 0, 0, 0, 0};
+		port_vulkan_record_plane_counts(counts);
+		printf("record planes %llu %llu %llu %llu %llu %llu\n", counts[0], counts[1], counts[2], counts[3],
+			counts[4], counts[5]);
+	}
 	/* round 360: the textures' images of bytes: made of bytes, of four
 	   floats, fillings of bytes, made again of floats, for test.py */
 	{

@@ -182,6 +182,10 @@ extern "C" int __cdecl port_frame_writer_fault_stack(void);
    (HALO2_PORT_VULKAN_FLAT_LODS) and with its check, compared */
 extern "C" void __cdecl port_vulkan_flat_lod_counts(unsigned long long counts[5]);
 extern "C" void __cdecl port_vulkan_texture_byte_counts(unsigned long long counts[4]);
+/* round 367: the record's planes for the stages read alone
+   (HALO2_PORT_VULKAN_RECORD_PLANES): made, stages made, stages left out,
+   handed to lane 2's call, with the check compared and different */
+extern "C" void __cdecl port_vulkan_record_plane_counts(unsigned long long counts[6]);
 /* round 364: the texture table's hint (HALO2_PORT_VULKAN_TEXTURE_HINT): found
    through it, searched, with the check compared and different */
 extern "C" void __cdecl port_vulkan_texture_hint_counts(unsigned long long counts[4]);

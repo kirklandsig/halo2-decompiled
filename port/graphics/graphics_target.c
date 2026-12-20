@@ -1313,6 +1313,16 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"compared and different\t%llu, %llu, %llu, %llu, %llu\n", flat[0], flat[1], flat[2], flat[3], flat[4]);
 		}
 		{
+			/* round 367: the record's planes for the stages read alone */
+			unsigned long long planes[6] = {0, 0, 0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_record_plane_counts(planes);
+			PORT_NOTE(file, "triangles' planes of the coordinates over w made for the stages the shaders read alone, "
+				"stages made, stages left out, triangles whose planes lane 2's call made (a number not a number), with "
+				"the check triangles compared and different\t%llu, %llu, %llu, %llu, %llu, %llu\n", planes[0], planes[1],
+				planes[2], planes[3], planes[4], planes[5]);
+		}
+		{
 			/* round 360: the textures' images of bytes */
 			unsigned long long bytes[4] = {0, 0, 0, 0};
 			if (port_vulkan_on())

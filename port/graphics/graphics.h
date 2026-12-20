@@ -693,6 +693,11 @@ struct port_pixel_state
 
 /* the state of a draw; 1 when its pixels need the pixel stage */
 int port_pixel_begin(struct port_pixel_state *state);
+/* lane 2's round 252 (graphics_pixel.c): the device's near and far clip
+   planes as the depth test reads them; 1 when it takes them (the far one
+   past the near one, the near one not below 0), 0 when it keeps its own.
+   The cull at the assembly (graphics_raster.c) reads them through it */
+int port_pixel_clip_planes(float *near_plane, float *far_plane);
 /* one level of a sampler's texture (level 0 of one face of a cube map) as
    the pixel stage reads its texels: four floats a texel (red, green, blue,
    alpha), the level's width a row, rows from the top (the drawing
@@ -1283,6 +1288,12 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
    count of triangles past level 0; with its check, the triangles
    compared with the old way and those different */
 void port_vulkan_flat_lod_counts(unsigned long long counts[5]);
+/* round 367: the record's planes made for the stages the shaders read
+   alone (HALO2_PORT_VULKAN_RECORD_PLANES): triangles with planes made so,
+   stages made, stages left out, triangles handed to lane 2's call (a
+   number not a number); with its check, triangles compared with lane 2's
+   call and those different */
+void port_vulkan_record_plane_counts(unsigned long long counts[6]);
 /* round 360: the textures' images of bytes (HALO2_PORT_VULKAN_TEXTURE_BYTES):
    the images made of bytes, those made of four floats (not a render
    target's own), the fillings of bytes, and the textures made again of

@@ -5955,6 +5955,230 @@ static int port_vk_triangle_lods(struct port_pixel_state const *pixel, float con
 	return past;
 }
 
+/* ---- round 367 (speed): the record's planes for the stages read ----
+
+   A triangle's planes of each coordinate over w (struct port_lod_planes,
+   graphics_raster.c's port_triangle_lod_planes) are read by the fragment
+   shader on two kinds of stage alone (graphics_shader.c): the stages a
+   cube map or a dot-product read needs (port_pixel_lookup_needs: the
+   planes' needs), and the flat stages whose level the record marks -1
+   (a triangle weighed through 1/w: the planes' stages). Lane 2's call
+   makes all four stages' planes whenever it makes any, and works out the
+   stages that are on and the reads' needs again at every triangle, where
+   they are the draw's. Here the draw's masks are worked out once
+   (port_vk_record_stages_of), and a triangle's planes are made for those
+   two kinds of stage alone (port_vk_record_planes_made), with lane 2's
+   four-lane steps in the same order, so each number made is the same, bit
+   for bit, as lane 2's call gives it. Where any number made is not a
+   number (or the plane of 1/w has one), lane 2's call makes them all, as
+   it would (its form one number at a time), and the record takes all
+   four stages. The record copies the stages made alone: the other
+   stages' places in it are read by no shader, and where a triangle has
+   no planes at all none is written (before, zeros). The draw's other
+   numbers are as before; the frames are the same.
+   HALO2_PORT_VULKAN_RECORD_PLANES: unset or 1 so; 0, lane 2's call and the
+   record's copy of all four stages (or zeros), as before round 367;
+   check, both, and the stages, the needs, the plane of 1/w and each stage
+   made compared bit for bit with lane 2's call (the record taking lane 2's
+   numbers), a difference counted and told on the standard error (the
+   first 8). -1 not read yet */
+static int port_vk_record_planes_mode = -1;
+/* triangles whose planes were made here, stages made, stages lane 2's call
+   would have made that were left out, triangles handed to lane 2's call
+   (a number not a number), and with the check, triangles compared and
+   different */
+static unsigned long long port_vk_record_plane_counts[6];
+
+static int port_vk_record_planes_on(void)
+{
+	if (port_vk_record_planes_mode < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VULKAN_RECORD_PLANES");
+		port_vk_record_planes_mode = v && v[0] == '0' && !v[1] ? 0 : v && !strcmp(v, "check") ? 2 : 1;
+	}
+	return port_vk_record_planes_mode;
+}
+
+void port_vulkan_record_plane_counts(unsigned long long counts[6])
+{
+	int i;
+	pthread_mutex_lock(&port_vulkan_lock);
+	for (i = 0; i < 6; i++)
+		counts[i] = port_vk_record_plane_counts[i];
+	pthread_mutex_unlock(&port_vulkan_lock);
+}
+
+/* the draw's masks: the stages on, of them those whose texture is flat
+   (not a cube map's or a dot product's read: port_pixel_mode_looks_up),
+   and the stages the reads need at the pixel, as lane 2's call works
+   them out at each triangle (graphics_raster.c's port_lod_planes_four) */
+struct port_vk_record_stages
+{
+	DWORD on, flat_on, needs;
+	int depth_on_w;
+	/* the draw's counts (port_vk_record_plane_counts' first three), added
+	   to the file's at the draw's end: a triangle's three adds of 64 bits
+	   and two counts of bits were 0.9% of the main thread on map C */
+	unsigned long tally[3];
+};
+
+/* the bits of each four-bit mask */
+static unsigned char const port_vk_mask_bits[16] = { 0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4 };
+
+static void port_vk_record_stages_of(struct port_pixel_state const *pixel, struct port_vk_record_stages *out)
+{
+	DWORD stage;
+	out->on = 0;
+	out->flat_on = 0;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (pixel->samplers[stage].on)
+		{
+			out->on |= 1u << stage;
+			if (!port_pixel_mode_looks_up(pixel->texture_modes[stage]))
+				out->flat_on |= 1u << stage;
+		}
+	out->needs = port_pixel_lookup_needs(pixel->texture_modes, out->on);
+	out->depth_on_w = pixel->depth == 2;
+	out->tally[0] = out->tally[1] = out->tally[2] = 0;
+}
+
+/* graphics_raster.c's port_triangle_perspective, in line: the corners'
+   w all above 0 and not all the same */
+static inline int port_vk_perspective(struct port_triangle const *triangle)
+{
+	return triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f &&
+		!(triangle->w[0] == triangle->w[1] && triangle->w[1] == triangle->w[2]);
+}
+
+typedef int port_vk_four_bits __attribute__((vector_size(16)));
+
+/* the planes of the stages read (made, a bit a stage): 1 with planes, 0
+   with none; the steps are graphics_raster.c's port_lod_planes_four's,
+   stage for stage. Where a number made is not a number, lane 2's call
+   (made: all four stages) */
+static int port_vk_record_planes_made(struct port_triangle const *triangle, struct port_pixel_state const *pixel,
+	struct port_vk_record_stages const *draw, struct port_lod_planes *planes, DWORD *made)
+{
+	DWORD make, stage;
+	int through_w;
+	planes->stages = port_vk_perspective(triangle) ? draw->flat_on : 0;
+	planes->needs = draw->needs;
+	make = planes->stages | planes->needs;
+	*made = make;
+	if (!make)
+		return 0;
+	through_w = draw->depth_on_w || (triangle->w[0] > 0.0f && triangle->w[1] > 0.0f && triangle->w[2] > 0.0f);
+	{
+		float fx0 = triangle->x[0] - 0.5f, fx1 = triangle->x[1] - 0.5f, fx2 = triangle->x[2] - 0.5f;
+		float fy0 = triangle->y[0] - 0.5f, fy1 = triangle->y[1] - 0.5f, fy2 = triangle->y[2] - 0.5f;
+		float dx01 = fx0 - fx1, dy01 = fy0 - fy1, dx20 = fx2 - fx0, dy20 = fy2 - fy0;
+		float twice = dx01 * dy20 - dx20 * dy01;
+		float inverse = twice != 0.0f ? 1.0f / twice : 0.0f;
+		port_vk_four vdx01 = { dx01, dx01, dx01, dx01 }, vdy01 = { dy01, dy01, dy01, dy01 };
+		port_vk_four vdx20 = { dx20, dx20, dx20, dx20 }, vdy20 = { dy20, dy20, dy20, dy20 };
+		port_vk_four vinverse = { inverse, inverse, inverse, inverse }, d = { 1.0f, 1.0f, 1.0f, 1.0f };
+		port_vk_four_bits nan = { 0, 0, 0, 0 };
+		if (through_w)
+		{
+			port_vk_four w = { triangle->w[0], triangle->w[1], triangle->w[2], 1.0f };
+			float da01, da20;
+			d = d / w;
+			da01 = d[0] - d[1];
+			da20 = d[2] - d[0];
+			planes->q[0] = d[0];
+			planes->q[1] = (da01 * dy20 - dy01 * da20) * inverse;
+			planes->q[2] = (da20 * dx01 - dx20 * da01) * inverse;
+			if (planes->q[1] != planes->q[1] || planes->q[2] != planes->q[2])
+				goto whole;
+		}
+		else
+		{
+			planes->q[0] = 1.0f;
+			planes->q[1] = planes->q[2] = 0.0f;
+		}
+		planes->q[3] = fx0;
+		planes->q[4] = fy0;
+		{
+			port_vk_four d0 = { d[0], d[0], d[0], d[0] }, d1 = { d[1], d[1], d[1], d[1] };
+			port_vk_four d2 = { d[2], d[2], d[2], d[2] };
+			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			{
+				port_vk_four t0, t1, t2, p0, p1, p2, da01, da20, across, down, low, high, middle, out[3];
+				if (!(make & (1u << stage)))
+					continue;
+				memcpy(&t0, triangle->texture[0][stage], sizeof(t0));
+				memcpy(&t1, triangle->texture[1][stage], sizeof(t1));
+				memcpy(&t2, triangle->texture[2][stage], sizeof(t2));
+				p0 = t0 * d0;
+				p1 = t1 * d1;
+				p2 = t2 * d2;
+				da01 = p0 - p1;
+				da20 = p2 - p0;
+				across = (da01 * vdy20 - vdy01 * da20) * vinverse;
+				down = (da20 * vdx01 - vdx20 * da01) * vinverse;
+				/* each coordinate's three numbers in turn: at the first
+				   corner, across, down */
+				low = __builtin_shufflevector(p0, across, 0, 4, 1, 5);
+				high = __builtin_shufflevector(p0, across, 2, 6, 3, 7);
+				middle = __builtin_shufflevector(low, down, 3, 5, 3, 5);
+				out[0] = __builtin_shufflevector(low, down, 0, 1, 4, 2);
+				out[1] = __builtin_shufflevector(middle, high, 0, 1, 4, 5);
+				out[2] = __builtin_shufflevector(down, high, 2, 6, 7, 3);
+				nan |= (port_vk_four_bits)(p0 != p0) | (port_vk_four_bits)(across != across) |
+					(port_vk_four_bits)(down != down);
+				memcpy(planes->p[stage], out, sizeof(out));
+			}
+		}
+		if (nan[0] | nan[1] | nan[2] | nan[3])
+			goto whole;
+	}
+	return 1;
+whole:
+	port_vk_record_plane_counts[3]++;
+	*made = 15u;
+	return port_triangle_lod_planes(triangle, pixel, planes);
+}
+
+/* a triangle's planes for its record: by the mode (above); made, the
+   stages the record takes */
+static int port_vk_record_planes(struct port_triangle const *triangle, struct port_pixel_state const *pixel,
+	struct port_vk_record_stages *draw, int mode, struct port_lod_planes *planes, DWORD *made)
+{
+	int got;
+	if (mode == 0)
+	{
+		*made = 15u;
+		return port_triangle_lod_planes(triangle, pixel, planes);
+	}
+	got = port_vk_record_planes_made(triangle, pixel, draw, planes, made);
+	if (got)
+	{
+		draw->tally[0]++;
+		draw->tally[1] += port_vk_mask_bits[*made & 15u];
+		draw->tally[2] += port_vk_mask_bits[15u & ~*made];
+	}
+	if (mode == 2)
+	{
+		struct port_lod_planes theirs;
+		int their_got = port_triangle_lod_planes(triangle, pixel, &theirs), same, stage;
+		same = their_got == got && theirs.stages == planes->stages && theirs.needs == planes->needs &&
+			(!got || memcmp(theirs.q, planes->q, sizeof(theirs.q)) == 0);
+		for (stage = 0; same && got && stage < PORT_TEXTURE_STAGES; stage++)
+			if ((*made & (1u << stage)) && memcmp(theirs.p[stage], planes->p[stage], sizeof(theirs.p[stage])) != 0)
+				same = 0;
+		port_vk_record_plane_counts[4]++;
+		if (!same && ++port_vk_record_plane_counts[5] <= 8)
+			fprintf(stderr, "graphics: the record's planes differ from lane 2's (made %d against %d, stages %#lx "
+				"against %#lx, needs %#lx against %#lx)\n", got, their_got, (unsigned long)planes->stages,
+				(unsigned long)theirs.stages, (unsigned long)planes->needs, (unsigned long)theirs.needs);
+		/* the record takes lane 2's numbers, all four stages */
+		*planes = theirs;
+		*made = 15u;
+		got = their_got;
+	}
+	return got;
+}
+
 /* round 349: the backend's recording of a draw: its time (its textures',
    pipelines', memory's and waits' are parts of their own: graphics_time.c) */
 int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
@@ -6171,6 +6395,11 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 		float scale = 1.0f / (float)half, blend_color[4];
 		size_t triangle_bytes = PORT_VULKAN_TRIANGLE_FLOATS * sizeof(float);
 		unsigned first = 0;
+		/* round 367: the draw's stages for the record's planes, once
+		   (above port_vk_record_planes_mode) */
+		struct port_vk_record_stages record_stages;
+		int planes_mode = port_vk_record_planes_on();
+		port_vk_record_stages_of(pixel, &record_stages);
 		port_vk_word_color(pixel->blend_color, blend_color);
 		while (first < count && x0 < x1 && y0 < y1 && port_vulkan_state > 0)
 		{
@@ -6214,10 +6443,12 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 			{
 				struct port_triangle const *triangle = &triangles[first + t];
 				float *record = corner + PORT_PIXEL_RECORD;
+				/* round 367: graphics_raster.c's test, in line, once */
+				int perspective = port_vk_perspective(triangle);
 				/* weighed through 1/w as the software path weighs it, or
 				   evenly on the screen (w 1); with the depth on w always
 				   through w, which the fragment shader reads back */
-				int even = pixel->depth != 2 && !port_triangle_perspective(triangle);
+				int even = pixel->depth != 2 && !perspective;
 				/* the triangle's level of detail on each stage, the software
 				   path's own number, the same at its three corners */
 				float dtdx[4][4], dtdy[4][4], lods[PORT_TEXTURE_STAGES];
@@ -6235,7 +6466,7 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 				   (port_pixel_lods_at, port_lookup_lod) */
 				struct port_lod_planes lod_planes;
 				int i;
-				DWORD per_pixel;
+				DWORD per_pixel, made_stages;
 				/* round 346: with the depth on z, the window z's plane as
 				   the software path takes it (the depth offset in it): its
 				   first three numbers in a vector of their own, the place
@@ -6253,7 +6484,10 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 				   forms); where they are not, none is read but the
 				   record's copy below, which then writes zeros, as the
 				   cleared planes gave it. The record's bytes are the same. */
-				int made = port_triangle_lod_planes(triangle, pixel, &lod_planes);
+				/* round 367: the planes of the stages read alone (above
+				   port_vk_record_planes_mode) */
+				int made = port_vk_record_planes(triangle, pixel, &record_stages, planes_mode, &lod_planes,
+					&made_stages);
 				if (pixel->depth != 2 && shape->depth == 1)
 					port_triangle_z_plane(triangle, pixel, z_plane);
 				per_pixel = 0;
@@ -6266,18 +6500,26 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 					port_triangle_depth_plane(triangle, plane);
 				else if (shape->depth == 1)
 					memcpy(plane, z_plane, sizeof(z_plane));
-				port_triangle_texture_planes(triangle, dtdx, dtdy);
 				/* round 359: the levels (the stages worked out at each pixel
-				   -1 in their place) and the count, either way */
-				if (port_vk_triangle_lods(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy, per_pixel, lods) &&
-					!drawn->shadow)
-					port_pixel_counts.past_level0++;
+				   -1 in their place) and the count, either way. Round 367:
+				   with no stage on, none: no shader reads a level then, and
+				   port_pixel_lods counts no stage that is off (its level is
+				   0 or 0.25 at most), so the count is the same */
+				if (record_stages.on || planes_mode != 1)
+				{
+					port_triangle_texture_planes(triangle, dtdx, dtdy);
+					if (port_vk_triangle_lods(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy, per_pixel,
+						lods) && !drawn->shadow)
+						port_pixel_counts.past_level0++;
+				}
+				else
+					lods[0] = lods[1] = lods[2] = lods[3] = 0.0f;
 				/* where the triangle's first corner starts in the buffer (in
 				   floats: the buffer holds corners of other sizes too), and
 				   whether the software path weighs it through 1/w: a shader
 				   that weighs the pixel's parts itself reads its three
 				   corners back (graphics_shader.c's port_weigh_ids) */
-				int through_w = port_triangle_perspective(triangle);
+				int through_w = perspective;
 				float first_corner = (float)(port_vk_vertex_used / sizeof(float) + (size_t)t * PORT_VULKAN_TRIANGLE_FLOATS);
 				long step_x[3] = { 0, 0, 0 }, step_y[3] = { 0, 0, 0 };
 				/* round 366 (speed): one over each corner's w and one over
@@ -6349,10 +6591,22 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 				record[PORT_PIXEL_RECORD_OVER_AREA] = area < 0 ? -over[3] : over[3];
 				/* round 361: copied in line (PORT_VK_COPY_INLINE), where
 				   it was a call of the C library's for every triangle */
-				if (made)
-					PORT_VK_COPY_INLINE(record + PORT_PIXEL_RECORD_LOD_PLANES, lod_planes.p, sizeof(lod_planes.p));
-				else
-					PORT_VK_ZERO_INLINE(record + PORT_PIXEL_RECORD_LOD_PLANES, sizeof(lod_planes.p));
+				/* round 367: the stages made alone, and nothing where the
+				   triangle has no planes (no shader reads them then);
+				   with the switch at 0 or the check, all four or zeros, as
+				   before */
+				if (made_stages == 15u || planes_mode != 1)
+				{
+					if (made)
+						PORT_VK_COPY_INLINE(record + PORT_PIXEL_RECORD_LOD_PLANES, lod_planes.p, sizeof(lod_planes.p));
+					else
+						PORT_VK_ZERO_INLINE(record + PORT_PIXEL_RECORD_LOD_PLANES, sizeof(lod_planes.p));
+				}
+				else if (made)
+					for (i = 0; i < PORT_TEXTURE_STAGES; i++)
+						if (made_stages & (1u << i))
+							PORT_VK_COPY_INLINE(record + PORT_PIXEL_RECORD_LOD_PLANES + 12 * i, lod_planes.p[i],
+								sizeof(lod_planes.p[i]));
 				record[PORT_PIXEL_RECORD_Z_PLANE] = z_plane[0];
 				record[PORT_PIXEL_RECORD_Z_PLANE + 1] = z_plane[1];
 				record[PORT_PIXEL_RECORD_Z_PLANE + 2] = z_plane[2];
@@ -6443,6 +6697,10 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 				vkCmdEndQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query);
 			first += some;
 		}
+		/* round 367: the draw's counts of the record's planes */
+		port_vk_record_plane_counts[0] += record_stages.tally[0];
+		port_vk_record_plane_counts[1] += record_stages.tally[1];
+		port_vk_record_plane_counts[2] += record_stages.tally[2];
 		if (port_vulkan_state > 0 && (first >= count || x0 >= x1 || y0 >= y1))
 		{
 			if (!drawn->shadow)

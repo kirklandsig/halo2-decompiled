@@ -84,6 +84,8 @@ int main(void)
 	unsigned long checked3, different3, blocks0, blocks1, block_lanes = 0, block_different = 0;
 	/* round 366: the rows' phase */
 	unsigned long checked4, different4, rows0, groups0, plans0, rows1, groups1, plans1, row_lanes = 0, row_different = 0;
+	/* round 367: the constants changed between blocks of one program */
+	unsigned long constants_changed = 0;
 	long p;
 	int round, l, k;
 	setenv("HALO2_PORT_VERTEX_PLAN", "check", 1);
@@ -290,6 +292,20 @@ int main(void)
 			int n = 1 + (int)(test_next() % PORT_PROGRAM_BLOCK), lanes = (n + 3) & ~3;
 			memset(row_outs, 0, sizeof(row_outs));
 			memset(group_outs, 0, sizeof(group_outs));
+			/* round 367: now and then a constant changed (or its zero's
+			   sign alone) between blocks of the same plan, which the rows
+			   must read as round 365's runner does (a test for any rows
+			   that keep a constant from block to block) */
+			if (round && test_next() % 3 == 0)
+			{
+				DWORD const which = test_next();
+				float *cell = &port_graphics.vertex_constants[which % PORT_VERTEX_CONSTANTS][(which >> 16) & 3];
+				if (which & 0x8000u)
+					*cell = test_value();
+				else
+					*cell = *cell == 0.0f ? -*cell : 0.0f;
+				constants_changed++;
+			}
 			for (l = 0; l < PORT_PROGRAM_BLOCK; l++)
 				for (k = 0; k < PORT_VERTEX_REGISTERS; k++)
 				{
@@ -318,10 +334,11 @@ int main(void)
 	}
 	port_program_check_counts(&checked4, &different4);
 	port_program_row_counts(&rows1, &groups1, &plans1);
-	test_check("random programs run in blocks of 1 to 16 vertices by the rows and by round 365's runner: each "
-		"vertex the same from both, bit for bit, and the words' interpreter's",
+	test_check("random programs run in blocks of 1 to 16 vertices by the rows and by round 365's runner (since round "
+		"367 some constants changed between blocks of one program): each vertex the same from both, bit for bit, and "
+		"the words' interpreter's",
 		row_lanes > 0 && checked4 - checked3 == 2 * row_lanes && different4 == different3 && row_different == 0 &&
-		rows1 - rows0 == groups1 - groups0 && rows1 > rows0 && plans1 > plans0);
+		rows1 - rows0 == groups1 - groups0 && rows1 > rows0 && plans1 > plans0 && constants_changed > 0);
 	test_check("random programs run in blocks of 1 to 16 vertices (groups of four): each vertex the words' "
 		"interpreter's and the four-lane run's, bit for bit",
 		block_lanes > 0 && checked3 - checked2 == 2 * block_lanes && different3 == different2 &&
@@ -337,12 +354,13 @@ int main(void)
 		"different %lu; scalar steps on all lanes %lu, lane by lane %lu; blocks (round 365) %lu vertices in %lu "
 		"runs with their four-lane runs, compared with the words' interpreter %lu and with the four-lane run %lu, "
 		"different %lu and %lu; rows (round 366) %lu vertices in %lu blocks, each block by round 365's runner too "
-		"(%lu blocks), %lu plans, compared with it %lu and with the words' interpreter %lu, different %lu and %lu\n",
+		"(%lu blocks), %lu plans, compared with it %lu and with the words' interpreter %lu, different %lu and %lu; "
+		"constants changed between blocks %lu\n",
 		TEST_PROGRAMS, refused, lanes1 - lanes0,
 		runs1 - runs0, checked2 - checked1, checked2 - checked0, different2 - different0, wide, lane_steps,
 		block_lanes, blocks1 - blocks0, checked3 - checked2, block_lanes, different3 - different2, block_different,
 		row_lanes, rows1 - rows0, groups1 - groups0, plans1 - plans0, row_lanes, checked4 - checked3, row_different,
-		different4 - different3);
+		different4 - different3, constants_changed);
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }
