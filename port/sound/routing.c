@@ -275,7 +275,18 @@ static int rooms_bin(DWORD bin)
    level goes to nothing glides there and keeps its place at zero, so a
    level that comes back from nothing glides up from it. A voice's first
    block, a block after a gap, a route given another bin, and a gain that
-   has arrived take the plain path with the same arithmetic as before. */
+   has arrived take the plain path with the same arithmetic as before.
+   A buffer that plays its own samples and has routed no level since it
+   started (its data, its play or a seek forgot its gains, or it came back
+   after a gap) keeps them forgotten while every route of it is at nothing,
+   so its first level is its start and takes the plain path: the game's
+   impulse buffers play silence from its start-up at no volume, and the
+   game starts each one's curve by rewriting it while paused, seeking it to
+   its first byte and setting its volume to full (function_21f720). With
+   the silent routes kept known, that start glided up over a block whenever
+   the device rendered no frame in the short pause, and over a block after
+   one silent frame whenever it rendered one between the seek and the
+   volume. */
 enum { glide_least = sound_block_frames, glide_most = sound_output_rate / 2 };
 
 /* The frames a gain that moves in this block takes to its new value. */
@@ -352,10 +363,12 @@ static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
     return 7u << 3 * route;
 }
 
+/* OWN_SAMPLES: the voice is a buffer that plays its own samples (above:
+   its first level is its start). */
 static void route_paths(struct sound_mix *mix, const struct voice_settings *v, unsigned channels,
                         LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output, struct sound_split bands[2][2],
-                        struct sound_glide *glide, const struct sound_pair *direct, const struct sound_pair *room,
-                        unsigned frames)
+                        struct sound_glide *glide, int own_samples, const struct sound_pair *direct,
+                        const struct sound_pair *room, unsigned frames)
 {
     double volume = (v->volume ? v->gain : 1) * headroom(v->headroom);
     double distance = 0, whole = 1;
@@ -378,7 +391,7 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
     int to_voice = !v->routed && output;
     unsigned count = v->routed ? v->count : (to_voice ? channels : 2);
     uint32_t known = glide && glide->at == sound_device.frame ? glide->known : 0, routed = 0;
-    int moves = 0;
+    int moves = 0, starting = !known, sounded = 0;
     for (unsigned i = 0; i < count; ++i) {
         DWORD bin = v->routed ? v->pairs[i].dwMixBin : (to_voice ? 31 : i);
         if (bin >= 32)
@@ -398,6 +411,7 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
                 routed |= glide_silent(glide, i);
             continue;
         }
+        sounded = 1;
         struct sound_pair gain = {pan.left * send, pan.right * send};
         if (positional && positional_bin(bin)) {
             double share = bin < 8 ? ahead.left : ahead.right;
@@ -454,24 +468,26 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
     if (glide) {
         if (moves || glide->at != sound_device.frame || !glide->known)
             glide->moved_at = sound_device.frame;
-        glide->known = routed;
+        glide->known = own_samples && starting && !sounded ? 0 : routed;
         glide->at = sound_device.frame + frames;
     }
 }
 
+/* A buffer that plays its own samples (sound_buffer_mix), or the voice
+   chat's talkers (no SOURCE, no glide). */
 void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsigned channels,
                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output,
                  const struct sound_pair *samples, unsigned frames)
 {
     route_paths(mix, voice, channels, source, output, source ? source->bands : NULL, source ? &source->glide : NULL,
-                samples, samples, frames);
+                1, samples, samples, frames);
 }
 
 void sound_stream_route(LPDIRECTSOUNDSTREAM stream, struct sound_mix *mix, const struct sound_pair *samples,
                         unsigned frames)
 {
     route_paths(mix, &stream->voice, stream->format.wave.nChannels, NULL, stream->output, NULL, &stream->glide,
-                samples, samples, frames);
+                0, samples, samples, frames);
 }
 
 /* Put each live input before the buses it feeds. Multiple voices and
@@ -536,7 +552,7 @@ static void render_buses(struct sound_mix *mix, unsigned frames,
                 sound_filter_apply_two(&b->bus.direct_filter, &b->bus.room_filter, &b->voice.filter, 1, 0,
                                        b->bus.samples, b->bus.room, frames);
             }
-            route_paths(mix, &b->voice, 1, b, NULL, b->bus.bands, &b->glide, b->bus.samples, room, frames);
+            route_paths(mix, &b->voice, 1, b, NULL, b->bus.bands, &b->glide, 0, b->bus.samples, room, frames);
             b->bus.tail = sound_filter_tail(&b->bus.direct_filter) || sound_filter_tail(&b->bus.room_filter) ||
                           sound_environment_tail(b->bus.bands);
             memset(b->bus.samples, 0, frames * sizeof(*b->bus.samples));

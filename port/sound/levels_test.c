@@ -20,11 +20,24 @@
      its input and nothing else, playing a sound of 0.1 s while the level
      of its bin 10, the rooms' input, moves: the room gives back what the
      rooms' bin took by itself, after the sound.
+   - "impulse": the game's two impulse buffers as its start-up makes them
+     (function_221490: a looping buffer of its own samples routed to bin
+     14 at full level, playing silence at no volume) and three starts of a
+     curve as function_21f720 makes them (paused, rewritten through the
+     lock, resumed, sought to its first byte, given full volume): the first
+     buffer's with no frame rendered between the calls, the second's with
+     a millisecond between the seek and the volume (rendered silent, as the
+     device's clock or a call can render there), and the second's again,
+     sounding, after its volume went to -6 dB and arrived there (the game's
+     call for the same curve again: the seek and the volume alone). Each
+     start must sound at its full level from its first frame with a level.
    Every sample of the sound is known and none is zero, so each channel of
    each frame can be checked against the device's gains. It prints LEVELS
-   (the mode, the work calls, their milliseconds and the moves), SPEAKERS
-   (the device's speaker answer), ROOM (the effect and the delay in frames)
-   for "rooms", and DONE. It builds for Linux. */
+   (the mode, the work calls, their milliseconds and the moves; for
+   "impulse" the starts), START for each start (its number, the device's
+   frame at the seek, the silent frames after it), SPEAKERS (the device's
+   speaker answer), ROOM (the effect and the delay in frames) for "rooms",
+   and DONE. It builds for Linux. */
 #define _GNU_SOURCE
 #include "checks.h"
 #include <float.h>
@@ -50,6 +63,10 @@ ENTRY(IDirectSoundBuffer_SetMinDistance, 12);
 ENTRY(IDirectSoundBuffer_SetMaxDistance, 12);
 ENTRY(IDirectSoundBuffer_SetRolloffFactor, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
+ENTRY(IDirectSoundBuffer_Pause, 8);
+ENTRY(IDirectSoundBuffer_Lock, 32);
+ENTRY(IDirectSoundBuffer_SetCurrentPosition, 8);
+ENTRY(IDirectSoundBuffer_SetHeadroom, 8);
 ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSoundStream_SetMixBins, 8);
 ENTRY(IDirectSoundStream_SetMixBinVolumes, 8);
@@ -138,6 +155,11 @@ static const LONG room_levels[5] = {0, -600, -1500, -300, -900};
 enum { room_steps = sizeof(room_pace) / sizeof(room_pace[0]), room_ms = 280, room_moves = 4 };
 
 static int16_t sound[pace_ms * (rate / 1000) + after_ms * (rate / 1000)];
+
+/* "impulse": each buffer's samples (a second, silence until a start
+   writes the curve), the starts, and the work after each (milliseconds). */
+enum { impulse_frames = rate, impulse_starts = 3, impulse_work_ms = 60, impulse_rest_ms = 600 };
+static int16_t impulse_samples[2][impulse_frames];
 
 static int room_on(void)
 {
@@ -276,22 +298,88 @@ static int play_rooms(LPDIRECTSOUND device)
     return 1;
 }
 
+/* The game's work for MS milliseconds, a commit and a work call every 20. */
+static void impulse_work(LPDIRECTSOUND device, unsigned ms)
+{
+    for (unsigned done = 0; done < ms; done += 20) {
+        IDirectSound_CommitDeferredSettings(device);
+        test_advance(20);
+        DirectSoundDoWork();
+    }
+}
+
+/* A start of the curve in B as function_21f720 makes it: with REWRITE the
+   pause, the rewrite through the lock and the resume first (a new curve),
+   then the seek to the first byte and full volume, GAP_MS between those
+   two. Prints START. */
+static void impulse_start(LPDIRECTSOUNDBUFFER b, unsigned number, int rewrite, unsigned gap_ms)
+{
+    if (rewrite) {
+        IDirectSoundBuffer_Pause(b, DSBPAUSE_PAUSE);
+        void *data = NULL;
+        DWORD size = 0;
+        IDirectSoundBuffer_Lock(b, 0, sizeof(impulse_samples[0]), &data, &size, NULL, NULL, 0);
+        for (DWORD i = 0; data && i < size / sizeof(int16_t); ++i)
+            ((int16_t *)data)[i] = sample(i);
+        IDirectSoundBuffer_Pause(b, DSBPAUSE_RESUME);
+    }
+    IDirectSoundBuffer_SetCurrentPosition(b, 0);
+    printf("START %u %lu %u\n", number, (unsigned long)test_mix_frame(), gap_ms * (rate / 1000));
+    test_advance(gap_ms);
+    IDirectSoundBuffer_SetVolume(b, 0);
+}
+
+static int play_impulse(LPDIRECTSOUND device)
+{
+    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
+    LPDIRECTSOUNDBUFFER b[2] = {NULL, NULL};
+    for (unsigned i = 0; i < 2; ++i) {
+        DSMIXBINVOLUMEPAIR pair = {14, 0};
+        DSMIXBINS bins = {1, &pair};
+        DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &format, &bins, 0};
+        DirectSoundCreateBuffer(&desc, &b[i]);
+        if (!b[i])
+            return 0;
+        IDirectSoundBuffer_SetBufferData(b[i], impulse_samples[i], sizeof(impulse_samples[i]));
+        IDirectSoundBuffer_SetHeadroom(b[i], 0);
+        IDirectSoundBuffer_SetVolume(b[i], -10000);
+        IDirectSoundBuffer_Play(b[i], 0, 0, 1); /* the game's flag 1: looping */
+    }
+    impulse_work(device, 100);
+    impulse_start(b[0], 1, 1, 0);
+    impulse_work(device, impulse_work_ms);
+    IDirectSoundBuffer_Pause(b[0], DSBPAUSE_PAUSE);
+    impulse_start(b[1], 2, 1, 1);
+    impulse_work(device, impulse_work_ms);
+    IDirectSoundBuffer_SetVolume(b[1], -600);
+    impulse_work(device, impulse_rest_ms);
+    impulse_start(b[1], 3, 0, 0);
+    impulse_work(device, impulse_work_ms);
+    IDirectSoundBuffer_Release(b[0]);
+    IDirectSoundBuffer_Release(b[1]);
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 4 || strcmp(argv[1], "levels") ||
-        (strcmp(argv[2], "voice") && strcmp(argv[2], "stream") && strcmp(argv[2], "rooms")) ||
+        (strcmp(argv[2], "voice") && strcmp(argv[2], "stream") && strcmp(argv[2], "rooms") &&
+         strcmp(argv[2], "impulse")) ||
         (strcmp(argv[3], "light") && strcmp(argv[3], "plain"))) {
-        printf("usage: levels_test levels voice|stream|rooms light|plain\n");
+        printf("usage: levels_test levels voice|stream|rooms|impulse light|plain\n");
         return 2;
     }
     const char *mode = argv[2];
-    int rooms = !strcmp(mode, "rooms");
+    int rooms = !strcmp(mode, "rooms"), impulse = !strcmp(mode, "impulse");
     unsigned steps = rooms ? room_steps : pace_steps, ms = 0, moves = 0;
     for (unsigned step = 0; step < steps; ++step) {
         ms += rooms ? room_pace[step].ms : pace[step].ms;
         moves += (rooms ? room_pace[step].move : pace[step].move) != 0;
     }
-    printf("LEVELS %s %u %u %u\n", mode, steps, ms, moves);
+    if (impulse)
+        printf("LEVELS impulse %u\n", (unsigned)impulse_starts);
+    else
+        printf("LEVELS %s %u %u %u\n", mode, steps, ms, moves);
     if (ms != (rooms ? room_ms : pace_ms) || moves != (rooms ? room_moves : pace_moves)) {
         printf("FAIL the table\n");
         return 1;
@@ -322,7 +410,8 @@ int main(int argc, char **argv)
        the voice's age */
     test_advance(100);
     DirectSoundDoWork();
-    int played = rooms ? play_rooms(device) : !strcmp(mode, "voice") ? play_voice(device) : play_stream(device);
+    int played = rooms ? play_rooms(device) : impulse ? play_impulse(device) :
+                 !strcmp(mode, "voice") ? play_voice(device) : play_stream(device);
     if (!played) {
         printf("FAIL no voice\n");
         return 1;

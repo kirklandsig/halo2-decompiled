@@ -191,7 +191,9 @@ void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
     sound_unlock();
 }
 
-/* function_21f720 seeks to byte zero after rewriting the impulse. */
+/* function_21f720 seeks to byte zero after rewriting the impulse, so the
+   sound starts again there: its filters start clear and its gains plain,
+   as a new sound's data does (routing.c). */
 ENTRY(IDirectSoundBuffer_SetCurrentPosition, 8);
 void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD position)
 {
@@ -202,6 +204,7 @@ void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD p
     b->source_tail = 0;
     memset(&b->filter, 0, sizeof(b->filter));
     memset(b->bands, 0, sizeof(b->bands));
+    b->glide.known = 0;
     sound_unlock();
 }
 

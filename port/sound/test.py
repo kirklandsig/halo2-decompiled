@@ -3346,6 +3346,54 @@ LEVEL_GLIDES = {"voice": [1920, 1920, 960, 2880, 256, 256, 7680, 3840, 960, 1920
                 "rooms": [960, 960, 256, 720]}
 SIX_SHARE = {0: ("dry", 0), 6: ("dry", 0), 1: ("dry", 1), 7: ("dry", 1), 2: ("centre", 0), 3: ("centre", 1),
              4: ("rear", 0), 8: ("rear", 0), 5: ("rear", 1), 9: ("rear", 1)}
+# A buffer that plays its own samples starts at its first level (2026-12-20,
+# round 270). The game's impulse buffers play silence at no volume from its
+# start-up, and the game starts a curve in one (function_21f720) by
+# rewriting it while paused, resuming it, seeking it to its first byte and
+# giving it full volume. With round 269's glide the silent route stayed
+# known at zero, so that start glided up from nothing over a block whenever
+# the device rendered no frame in the pause (the game capture's first
+# impulse frames came out at 0.39 to 0.85 of their level in about a third of
+# its runs, through every output), and over a block after one silent frame
+# whenever the device rendered one between the seek and the volume. Now a
+# seek forgets a buffer's gains, as its data and its play do, and a buffer
+# that has routed no level since it started keeps them forgotten. "impulse"
+# (levels_test.c) makes three starts on the test clock: the first buffer's
+# with no frame between the calls, the second's with a millisecond (48
+# frames, rendered silent) between the seek and the volume, and the
+# second's again by the seek and the volume alone while it sounds at -6 dB.
+# From each seek, IMPULSE_WINDOW frames: silent for the frames before the
+# volume, then the curve (the test's sound from its first sample) at full
+# level on bin 14, which folds to half of full level on each side of the
+# front pair, with six speakers too; nothing before the first start.
+IMPULSE_STARTS, IMPULSE_WINDOW = 3, 2400
+
+
+def impulse_problems(data, width, lines):
+    samples = array.array("h", data[:len(data) - len(data) % (2 * width)])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    if f"LEVELS impulse {IMPULSE_STARTS}" not in lines:
+        return ["the starts were not made"]
+    starts = [tuple(map(int, line.split()[1:])) for line in lines if re.fullmatch(r"START \d+ \d+ \d+", line)]
+    if [s[0] for s in starts] != list(range(1, IMPULSE_STARTS + 1)):
+        return [f"the starts said are {starts}"]
+    frames = len(samples) // width
+    first = starts[0][1]
+    quiet = next((i for i in range(min(first, frames)) if any(samples[width * i:width * i + width])), None)
+    if quiet is not None:
+        return [f"frame {quiet} before the first start is not silent"]
+    for number, at, silent in starts:
+        if at + IMPULSE_WINDOW > frames:
+            return [f"{frames} frames, start {number} at {at}"]
+        for k in range(IMPULSE_WINDOW):
+            x = 3000 + (k * 7919) % 5000
+            value = 0 if k < silent else round(0.5 * (-x if k % 2 else x))
+            want = (value, value) + (0,) * (width - 2)
+            frame = tuple(samples[width * (at + k):width * (at + k) + width])
+            if frame != want:
+                return [f"start {number}, frame {k} from the seek: {frame}, not {want}"]
+    return []
 
 
 def sound_level(volume):
@@ -3597,7 +3645,12 @@ def level_checks(host, nm, objects, device_objects, env, log):
                  ("a 3D voice's send to the rooms, six speakers: the room takes the level gliding (moves 20, 20, 5 "
                   "and 15 ms apart)", "6", "light", "rooms"),
                  ("a 3D voice's send to the rooms, the stereo pair: the same", "2", "light", "rooms"),
-                 ("a 3D voice's send to the rooms, without the game's selection: it steps", "6", "plain", "rooms"))
+                 ("a 3D voice's send to the rooms, without the game's selection: it steps", "6", "plain", "rooms"),
+                 ("a buffer of its own samples starts at its first level (the game's impulse: a curve started with "
+                  "no frame between the calls, with a silent millisecond between the seek and the volume, and again "
+                  "while sounding at -6 dB), six speakers", "6", "light", "impulse"),
+                 ("the impulse's starts, the stereo pair", "2", "light", "impulse"),
+                 ("the impulse's starts, without the game's selection", "6", "plain", "impulse"))
         for number, (label, channels, light, mode) in enumerate(cases, 1):
             wave = out / f"run{number}.wav"
             result = capture("levels_test", ["levels", mode, light], out,
@@ -3612,9 +3665,13 @@ def level_checks(host, nm, objects, device_objects, env, log):
                 problems.append("said " + result.stderr.strip())
             data = wave.read_bytes() if wave.exists() else b""
             header = 68 if channels == "6" else 44
-            found, voice = level_problems(data[header:], int(channels), light == "light", mode, lines)
+            if mode == "impulse":
+                found, voice = impulse_problems(data[header:], int(channels), lines), None
+                note = f"{IMPULSE_STARTS} starts, {IMPULSE_WINDOW} frames from each seek, every channel"
+            else:
+                found, voice = level_problems(data[header:], int(channels), light == "light", mode, lines)
+                note = "every frame of the sound, every channel"
             problems += found
-            note = "every frame of the sound, every channel"
             if voice and not found and light == "light":
                 if voice.glides != LEVEL_GLIDES[mode]:
                     problems.append(f"the glides' frames are {voice.glides}, not {LEVEL_GLIDES[mode]}")
