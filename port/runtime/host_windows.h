@@ -148,6 +148,7 @@ int *__cdecl _errno(void);
 #define errno (*_errno())
 #define EPERM 1
 #define ENOENT 2
+#define ESRCH 3
 #define EINTR 4
 #define EIO 5
 #define EBADF 9
@@ -287,9 +288,17 @@ int port_host_fnmatch(const char *pattern, const char *name, int flags);
 
 /* ---- time ---- */
 
+/* the clocks: the time of day, the steady clock, and the calling
+   thread's processor time (its time in user and in kernel mode, which
+   the system counts in its scheduler's ticks: about 16 ms on Windows, 10
+   ms under Wine, which reads the host's count). Linux's numbers; a
+   thread's own processor-time clock (pthread_getcpuclockid, below) is
+   another number, made from the thread */
+typedef int clockid_t;
 #define CLOCK_REALTIME 0
 #define CLOCK_MONOTONIC 1
-int port_host_clock_gettime(int clock, struct timespec *now);
+#define CLOCK_THREAD_CPUTIME_ID 3
+int port_host_clock_gettime(clockid_t clock, struct timespec *now);
 int port_host_nanosleep(const struct timespec *wait, struct timespec *left);
 #define clock_gettime port_host_clock_gettime
 #define nanosleep port_host_nanosleep
@@ -382,6 +391,12 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*
 int pthread_join(pthread_t thread, void **result);
 int pthread_detach(pthread_t thread);
 int sched_yield(void);
+/* a thread's processor-time clock, for clock_gettime: for a thread made by
+   pthread_create, while it runs, joined or detached (ESRCH for one made
+   with the detached attribute, which has no pthread_t). A detached
+   thread keeps its handle until it ends, so its clock can be read until
+   then, as POSIX has it */
+int pthread_getcpuclockid(pthread_t thread, clockid_t *clock);
 
 /* the calling thread's id: the system's current-thread-id call, looked
    up by name once (it reads the id in user mode; GetThreadId of the
@@ -398,8 +413,15 @@ void port_host_set_thread_value(long slot, void *value);
 
 /* ---- memory ---- */
 
+/* the system's numbers by name, as POSIX's sysconf gives them: the page
+   (4096 on every Windows for x86) and the processors the system has (its
+   count of logical processors; Linux's question counts those online,
+   which on Windows are all of them); -1 with errno EINVAL for any other
+   name (Linux's numbers for the two names) */
 #define _SC_PAGESIZE 30
-#define sysconf(name) 4096L /* the page on every Windows for x86 */
+#define _SC_NPROCESSORS_ONLN 84
+long port_host_sysconf(int name);
+#define sysconf port_host_sysconf
 
 /* the host's virtual memory (VirtualAllocEx and the rest on the process
    itself); protections are the console's PAGE_ words, which are Windows's */

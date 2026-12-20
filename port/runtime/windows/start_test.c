@@ -127,6 +127,14 @@
      event's own thread, since the system ends the process when the
      handler returns.
 
+   - "new-threads": with HALO2_PORT_WINDOWS_NEW_THREADS=1, main prints its
+     thread's id and the address of a word on its stack, starts a thread
+     that does the same and ends, and waits for its end: test.py finds a
+     line "new thread" for each (the main thread's marked so), each
+     address inside the stack the line gives, and the second thread's
+     "ended thread" line after its "new thread" line; the other runs have
+     no such line (the setting unset).
+
    Built a second time with PORT_TEST_PLAIN_MAIN, which gives main the
    plain symbol "main" (as port/link/start.cpp does) in place of the C
    name _main: the start-up takes it through its alternate name, and the
@@ -148,6 +156,12 @@ int __cdecl _close(int handle);
 int __cdecl on_exit(void (__cdecl *function)(int status, void *data), void *data);
 __declspec(dllimport) unsigned long __stdcall SleepEx(unsigned long milliseconds, int alertable);
 unsigned long __cdecl _beginthread(void (__cdecl *routine)(void *), unsigned int stack_size, void *argument);
+unsigned long __cdecl _beginthreadex(void *security, unsigned int stack_size, unsigned int (__stdcall *routine)(void *),
+	void *argument, unsigned int flags, unsigned int *id);
+/* a thread's end waited for (new-threads): ntdll.dll's wait and close */
+__declspec(dllimport) long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable,
+	const long long *timeout);
+__declspec(dllimport) long __stdcall NtClose(void *handle);
 __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
 void *__cdecl memset(void *data, int value, unsigned int size);
@@ -430,6 +444,19 @@ static void __cdecl port_marked_thread(void *argument)
 	marked[3] = marked[0];
 }
 
+/* ---- a thread that says where a word of its stack is, and ends
+   (new-threads) ---- */
+
+static volatile unsigned long port_new_word;
+
+static unsigned int __stdcall port_new_thread(void *argument)
+{
+	volatile unsigned long word = 0x7e57c0deul;
+	(void)argument;
+	port_new_word = (unsigned long)&word;
+	return word == 0x7e57c0deul ? 0 : 1;
+}
+
 /* ---- a crash deep in calls with large frames ---- */
 
 /* each level keeps 20 KB of zeroed variables below its caller's return
@@ -626,6 +653,23 @@ int __cdecl main(int argc, char **argv, char **environment)
 	{
 		port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");
 		return 9;
+	}
+	if (strcmp(mode, "new-threads") == 0)
+	{
+		volatile unsigned long word = 1;
+		unsigned long main_id, thread;
+		unsigned int id = 0;
+		__asm__ volatile("movl %%fs:0x24, %0" : "=r"(main_id));
+		printf("main thread 0x%08lx word 0x%08lx\n", main_id, (unsigned long)&word);
+		thread = _beginthreadex(0, 0, port_new_thread, 0, 0, &id);
+		port_check(thread != 0, "a thread of the test's begins");
+		if (thread)
+		{
+			NtWaitForSingleObject((void *)thread, 0, 0);
+			NtClose((void *)thread);
+		}
+		printf("new thread 0x%08lx word 0x%08lx\n", (unsigned long)id, port_new_word);
+		exit(word == 1 ? 0 : 1);
 	}
 	if (strcmp(mode, "end") == 0)
 	{

@@ -1064,8 +1064,9 @@ got a stand-in function for each, so the first use of such a variable
 would have read through a wrong address (not seen in a run: with no game
 data no draw is queued). `start.c` now defines all four
 (`_tls_used`, `_tls_start` and `_tls_end` around the compiler's `.tls$`
-section, `_tls_index`, and `_tls_array` as the number 0x2c), with an
-empty list of thread-local callbacks between two markers, so a port
+section, `_tls_index`, and `_tls_array` as the number 0x2c), with a
+list of thread-local callbacks between two markers (empty until round
+295, which put the threads' own one in it, below), so a port
 file may use `__thread` on Windows as on Linux and the system makes
 each thread's block at its start, however the thread was started. The
 linker finds the directory by its name and puts it in the image's
@@ -1118,6 +1119,48 @@ line and counts the lists written on request; `port/link.py`'s reader
 takes every thread line in the output as the time limit's, so a run
 read by it should not set the switch until it reads by that line (asked
 of lane 7, round 293).
+
+**The threads as they start** (round 295, lane 6's round 341 request).
+Lane 6's runs ended twice with the host's signal 11 in the host C
+library, on a thread whose stack the host's record gives but whose owner
+it does not: the program's, or a host library's. The system calls an
+image's thread-local callbacks on each thread as it begins (the main
+thread before the entry point) and as it ends, before any of the
+thread's own code and however the thread was made, so `start.c` has one
+(`port_thread_seen`, in `.CRT$XLB`, between the list's two markers): it
+keeps each thread's id and its stack's range from the thread's own
+information block (the lowest address reserved for its stack at 0xe0c,
+its top at 4), without a lock and without a call. With
+`HALO2_PORT_WINDOWS_NEW_THREADS=1` the start-up writes a line for each
+on the standard error, `port windows: new thread 0x0000091c (the main
+thread); stack 0x00430000 to 0x00530000`, and `port windows: ended
+thread 0x00001a88` at a thread's end: the threads seen before the entry
+point reads the setting (right after the C library's start) when it
+reads it, every later one as it begins, the start-up's own among them.
+Each line is written once: the thread writes its own once the setting
+is read, the entry point those it finds kept before, and one of the two
+always sees the other's mark. A fault's stack pointer inside the range
+of a thread that has not ended is the program's thread; one in no range
+is a host library's or Wine's own (a program thread running host code
+inside Wine uses Wine's separate stack for it, which these lines do not
+give). The size does not tell them apart: the game's image is linked
+with an 8 MB stack (`port/link.py`'s `/STACK`), as a host library's
+thread has by default. Unset, nothing is written and the callback calls
+nothing. The lines begin with neither `port windows: thread` nor `port
+windows: the threads`, so the readers of the threads' places do not
+take them for places.
+
+The answer to lane 6's question that came with it: the start-up reads
+another thread's registers only in `port_main_thread_place` (the main
+thread, at the time limit) and `port_thread_place` (each thread, from
+`port_threads_places`: at the time limit, a crash or a request), holding
+the thread still meanwhile; nothing in the runtime sets another thread's
+registers, ends one, queues work on one or signals one. Under Wine each
+hold is itself a host signal Wine sends to that thread and takes in its
+own handler (so a run whose samples ask for the places once a second
+sends one to every program thread each second), and the SSE fix-up's
+handler changes the faulting thread's own instruction pointer and one
+vector register in its own exception.
 
 **The link.** `/ENTRY:port_windows_start /SUBSYSTEM:CONSOLE
 /NODEFAULTLIB`, the objects (the port's own first, `start.c` and the
@@ -1196,7 +1239,14 @@ The trace of the start-up's calls now has its two new questions to the
 environment (`HALO2_PORT_WINDOWS_STACK_WORDS`,
 `HALO2_PORT_WINDOWS_PLACES_FILE`) after the time limit's. With these the
 start-up's test is 30 modes, 120 runs over its four programs (96
-before), every one as it must be with each DLL (2026-12-18). The gamepad
+before), every one as it must be with each DLL (2026-12-18). Round 295
+added `new-threads` (`HALO2_PORT_WINDOWS_NEW_THREADS=1`: main says its
+thread's id and a word of its stack's address, starts a thread that says
+the same and ends, and waits for that end; test.py checks every thread
+line's form, one line a thread, the main thread's marked and only it,
+each word inside its line's range, the second thread's end line after
+its start line, and that no other run writes such a line) and its
+question to the environment, first in the trace: 31 modes, 124 runs. The gamepad
 test's crash run and its two stack overflow runs now print the stand-in
 library's line for a motor stop twice (before the list and after it):
 5 checks more, 719 in all (725 since round 294, with the scripted
@@ -1393,9 +1443,10 @@ its frame file over the last one). Memory seen at two addresses comes
 through `host_memory.h` (above), whose Windows form is the host layer's
 `port_host_shared_new`, `_map`, `_unmap` and `_close`. Not given: a new
 process (port/README.md, "Linking", lists what each file of those
-folders needs). `windows/host_layer_test.c` has 84 checks of 44
-of these calls (70 of 42 on Linux, where 14 are Windows's alone; round
-280's count), and `test.py` adds one more, below; it is plain
+folders needs). `windows/host_layer_test.c` has 97 checks of 47
+of these calls (81 of 45 on Linux, where 16 are Windows's alone; round
+295's count, with `sysconf`'s and the thread clock's), and `test.py`
+adds one more, below; it is plain
 C that includes the ordinary headers, so the
 same file is checked against the host's own library on Linux (`test.py`,
 its own family) and against the host layer under Wine. One of the checks
@@ -1412,11 +1463,45 @@ unloading such a library right after joining its threads could pull that
 code from under a thread. A thread that may be joined is now made with
 `_beginthreadex`, its handle kept in its record, and `pthread_join`
 waits on the handle (ntdll's wait, since `WaitForSingleObject` is a game
-name) before it closes it; `pthread_detach` closes it; a detached thread
-is made with `_beginthread` as before. The host layer's test joins 200
+name) before it closes it; `pthread_detach` closes it (since round 295
+only for a thread that has ended: one that still runs keeps it and closes
+it itself at its end, below); a thread made detached is made with
+`_beginthread` as before. The host layer's test joins 200
 threads and looks at each at once: none may still be running (a thread
 that has ended can no longer be opened by its id, or its handle is
 signalled).
+
+**The processors, and a thread's processor time** (round 295, lane 2's
+round 251 request). `sysconf` was a macro that answered 4096 (the page)
+whatever it was asked, so the graphics device's question for the
+processors online got 4096 on a Windows build and its drawing threads
+took their cap of 16 on any host. It is now a call that answers by name:
+`_SC_PAGESIZE` 4096, `_SC_NPROCESSORS_ONLN` the system's count of
+logical processors (`GetSystemInfo`; a 32-bit program is told 32 at
+most), and -1 with `errno` `EINVAL` for any other name, as POSIX has it
+(Linux's numbers for the two names). And the header now has the clocks
+of a thread's processor time: `CLOCK_THREAD_CPUTIME_ID` (the calling
+thread's) and `pthread_getcpuclockid` (another thread's, made by
+`pthread_create`, for `clock_gettime`), with `clockid_t`, both from the
+thread's times in kernel and user mode (`GetThreadTimes`; the system
+counts them at its scheduler's ticks, about 16 ms on Windows and 10 ms
+under Wine, which reads the host's count, so a reading is good to a
+tick). A thread's clock is its record's address with 2 in its two low
+bits, which no other clock's number has. The graphics device's
+follow of the free processors (lane 2's round 251) reads its drawing
+threads' clocks that way, after it has detached them; so a thread
+detached while it runs keeps its handle until it ends and closes it
+then, as it frees its record, and its clock can be read until then, as
+POSIX has it for a detached thread's id. Lane 2's round 251 file
+compiles with the follow on over this header (its object then calls
+`sysconf`, `pthread_getcpuclockid` and `clock_gettime`; over round
+294's header none of them). `windows/host_layer_test.c` checks it on
+both hosts: the page, the processors (one at least, not 4096, and on
+Windows the count the system's environment gives), an unknown name; the
+calling thread's clock grows while it works (0.1 s) and by less than
+0.1 s while it sleeps 0.3 s; a busy thread detached at its start shows
+its 0.2 s of work to another thread's read of its clock, and a sleeping
+thread's clock grows by little.
 
 **The system's wave calls: one loader for the sound device and the
 voice headset** (round 278, the request of lanes 11 and 14). The sound
@@ -1951,6 +2036,28 @@ at any time, long after the last step, become steps. Without the switch
 a script ends after its last step, as before, so a run's log still says
 when it did.
 
+**Dropping the steps that still wait** (round 295, lane 3's round 401
+request). An added line is made at its own time whatever the lines
+before it still wait for: `+0` after a `level5 mark` that has not come
+yet is made at once, since a followed file's new lines count from the
+moment they were read. What a program beside the run could not do was
+stop those earlier lines: they were made at their times too, on top of
+its own steps, so lane 3's driver counted their ticks and waited them
+out. The action `drop` (no words after it) drops them: when it is made,
+every step of its pad (the first pad's, or `pad N drop`) from a line
+before it that is not made yet is dropped and never made, whatever its
+clock, so `+0 drop` and then the program's own lines take the pad over
+at once. Two things stay: the release of a press already made (a
+dropped release would leave the button down), and the steps of the lines
+after it. A drop changes nothing on the pad itself, sends nothing, and
+does not plug in a pad that has had no step. Its log line counts what it
+dropped and from which lines (`... 13.31 s (line 45): drop (2 steps not
+made yet dropped, of lines 42 to 44); a press's release kept`); the
+dropped steps get no line of their own. A drop is one step for
+`port_gamepad_script_check`. It works in a file that is not followed
+too (a script's later part replacing what is left of its earlier one at
+a given time).
+
 `gamepad_script_test.cpp` (on Linux and under Wine with each C library
 DLL) also checks the reads' times (the test makes every read itself, so
 it knows their number): a button let go two reads after a step in
@@ -1960,7 +2067,12 @@ after a step in reads and two reads after that; and the followed file: a
 line added while the script runs, with its `+0.4` counted from when it
 was read, a line without its end not read until the end comes, a time
 that has passed made at once, and `+0r` before the next read; and that
-`plug` in reads, a hold of `0r` and `2.5r` are refused.
+`plug` in reads, a hold of `0r` and `2.5r` are refused. Since round 295
+it checks a drop too (seven checks, 89 to 96): `+0 drop` added while a
+press is held and a later step in seconds and a step at the next level
+wait keeps the press's release and drops the other two (the later
+button never down, the tap not made at the next level's start), and
+`pad 2 drop` leaves the first pad's tap and plugs nothing in.
 
 **A second pad, and up to four** (round 283, lane 13's round 243
 request, for a second player on the split-screen sign-in). `pad N` (1 to

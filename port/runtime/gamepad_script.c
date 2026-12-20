@@ -26,6 +26,10 @@
        plug                    and put back (with its last state)
        mark                    nothing changes: a time the next line's
                                +TIME counts from
+       drop                    the pad's steps from the lines before this
+                               one that are not made yet are dropped, never
+                               to be made (a press made already keeps its
+                               release); nothing else changes
 
    pad N (1 to 4) gives the step to the gamepad in port N; without it a
    step is the first pad's. A pad other than the first is out until its
@@ -130,7 +134,11 @@
    it was read (the first of the lines read together; the others count from
    the line before, as in the file), and a time that has passed is made at
    once. So a program outside the game can append "+0 tap a-button" when it
-   sees the screen it waits for. The followed script never ends.
+   sees the screen it waits for. An added line is made at its own time,
+   whatever the lines before it still wait for, but those lines are made
+   at theirs too, on top of the added ones; "+0 drop" first drops them,
+   so the program takes the pad over from that moment (lane 3's round 401
+   request). The followed script never ends.
 
    A line the script cannot read is reported on the standard error with
    its number and left out; the rest still runs. Each step is written to
@@ -188,7 +196,8 @@ enum port_script_action
 	PORT_SCRIPT_UNPLUG,
 	PORT_SCRIPT_PLUG,
 	PORT_SCRIPT_TAP,
-	PORT_SCRIPT_MARK
+	PORT_SCRIPT_MARK,
+	PORT_SCRIPT_DROP
 };
 
 /* the clocks a time counts on */
@@ -242,6 +251,7 @@ struct port_script_step
 	                    time (its index), offset later in this clock */
 	double offset;
 	int made;
+	int dropped;     /* made by a drop: dropped, nothing done */
 	/* when it was made, on each clock (a level step's ticks: its level's
 	   tick 0) */
 	double made_at[PORT_SCRIPT_CLOCKS];
@@ -486,7 +496,7 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 		return 1;
 	}
 	if (strcmp(action[0], "release") == 0 || strcmp(action[0], "unplug") == 0 || strcmp(action[0], "plug") == 0 ||
-		strcmp(action[0], "mark") == 0)
+		strcmp(action[0], "mark") == 0 || strcmp(action[0], "drop") == 0)
 	{
 		if (extra != 0)
 		{
@@ -494,7 +504,7 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 			return 0;
 		}
 		step->action = action[0][0] == 'r' ? PORT_SCRIPT_RELEASE : action[0][0] == 'u' ? PORT_SCRIPT_UNPLUG :
-			action[0][0] == 'm' ? PORT_SCRIPT_MARK : PORT_SCRIPT_PLUG;
+			action[0][0] == 'm' ? PORT_SCRIPT_MARK : action[0][0] == 'd' ? PORT_SCRIPT_DROP : PORT_SCRIPT_PLUG;
 		if (step->action == PORT_SCRIPT_PLUG && pad == PORT_SCRIPT_PORT && when->clock == PORT_SCRIPT_READS)
 		{
 			*problem = "the first pad's plug takes a time not in reads (the reads counted are its own, and the "
@@ -504,7 +514,7 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 		}
 		return 1;
 	}
-	*problem = "not an action (press, down, up, tap, stick, release, unplug, plug, mark)";
+	*problem = "not an action (press, down, up, tap, stick, release, unplug, plug, mark, drop)";
 	*word_at = action[0];
 	return 0;
 }
@@ -945,6 +955,7 @@ static void port_script_apply(struct port_script_state *state, const struct port
 		state->plugged = 1;
 		break;
 	case PORT_SCRIPT_MARK:
+	case PORT_SCRIPT_DROP:
 		break;
 	}
 }
@@ -983,6 +994,9 @@ static void port_script_describe(const struct port_script_step *step, char *text
 	case PORT_SCRIPT_MARK:
 		snprintf(text, size, "%smark", pad);
 		break;
+	case PORT_SCRIPT_DROP:
+		snprintf(text, size, "%sdrop", pad);
+		break;
 	}
 }
 
@@ -1015,6 +1029,48 @@ static void port_script_begin_pad(const struct port_script_step *step, double no
 			now, step->line, step->pad + 1);
 	port_script_plug(step->pad);
 	state->plugged = 1;
+}
+
+/* a drop (the step at AT, being made): every step of its pad from a line
+   before it that is not made yet is dropped, made with nothing done, but
+   the release of a press whose press was made (it would leave the button
+   down). Its text for the log. The lock is held. */
+static void port_script_drop(struct port_script *script, int at, double now, char *text, size_t size)
+{
+	const struct port_script_step *drop = &script->steps[at];
+	int i, count = 0, kept = 0, first_line = 0, last_line = 0;
+	char pad[16] = "";
+	for (i = port_script_first; i < at; i++)
+	{
+		struct port_script_step *step = &script->steps[i];
+		const struct port_script_step *before = i > 0 ? &script->steps[i - 1] : NULL;
+		if (step->made || step->pad != drop->pad)
+			continue;
+		if (step->action == PORT_SCRIPT_UP && before && before->line == step->line &&
+			before->action == PORT_SCRIPT_DOWN && before->made && !before->dropped)
+		{
+			kept++;
+			continue;
+		}
+		step->made = 1;
+		step->dropped = 1;
+		step->made_at[PORT_SCRIPT_SECONDS] = now;
+		step->made_at[PORT_SCRIPT_READS] = (double)port_script_reads;
+		step->made_at[PORT_SCRIPT_TICKS] = port_script_ticks;
+		step->made_at[PORT_SCRIPT_LEVELS] = (double)port_script_levels;
+		if (!count)
+			first_line = step->line;
+		last_line = step->line;
+		count++;
+	}
+	if (drop->pad != PORT_SCRIPT_PORT)
+		snprintf(pad, sizeof(pad), "pad %d: ", drop->pad + 1);
+	if (!count)
+		snprintf(text, size, "%sdrop (no step of the lines before it waits)%s", pad,
+			kept ? "; a press's release kept" : "");
+	else
+		snprintf(text, size, "%sdrop (%d step%s not made yet dropped, of lines %d to %d)%s", pad, count,
+			count == 1 ? "" : "s", first_line, last_line, kept ? "; a press's release kept" : "");
 }
 
 /* the steps whose time waited for a step just made get it (and the steps
@@ -1128,14 +1184,21 @@ static void port_script_make_due(struct port_script *script, int clock, int befo
 		for (i = next; i < script->count; i++)
 		{
 			struct port_script_step *step = &script->steps[i];
-			char what[112];
+			char what[160];
 			int b;
 			if (step->made || !step->resolved || step->clock != clock || step->at != at)
 				continue;
 			pad = step->pad;
-			port_script_begin_pad(step, now);
-			port_script_apply(&port_script_pads[pad], step);
-			port_script_describe(step, what, sizeof(what));
+			if (step->action == PORT_SCRIPT_DROP)
+				/* the pad itself untouched: not plugged in, nothing sent */
+				port_script_drop(script, i, now, what, sizeof(what));
+			else
+			{
+				port_script_begin_pad(step, now);
+				port_script_apply(&port_script_pads[pad], step);
+				port_script_describe(step, what, sizeof(what));
+				changed |= 1u << pad;
+			}
 			if (clock == PORT_SCRIPT_READS)
 				fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d, read %lu): %s\n", now, step->line,
 					port_script_reads + 1, what);
@@ -1152,7 +1215,6 @@ static void port_script_make_due(struct port_script *script, int clock, int befo
 			step->made_at[PORT_SCRIPT_READS] = (double)port_script_reads;
 			step->made_at[PORT_SCRIPT_TICKS] = clock == PORT_SCRIPT_LEVELS ? port_script_level_base : port_script_ticks;
 			step->made_at[PORT_SCRIPT_LEVELS] = (double)port_script_levels;
-			changed |= 1u << pad;
 			/* an up or a release of a tapped button ends its tap */
 			if (step->action == PORT_SCRIPT_TAP && !port_script_tapped[pad][step->button])
 			{

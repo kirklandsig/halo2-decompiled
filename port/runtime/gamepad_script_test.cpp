@@ -40,6 +40,11 @@
    as the next level too, with a step 11 ticks after that level's mark
    made at the play's tick 11; and a tick count back to 600 from 2,000
    (past a level's first ticks: a later saved state restored) not counted.
+   Then a drop (lane 3's round 401 request): a line "+0 drop" added while
+   a press is held and a later step and a step at the next level still
+   wait keeps the press's release (B up after its hold) and drops the two
+   others (X never down, Y not tapped at the next level's start); a drop
+   of pad 2's steps leaves the first pad's tap, and plugs nothing in.
    Steps in seconds are 0.4 s apart, so a busy host has 0.2 s either side;
    after a tap's read the test waits 0.2 s for its release. */
 
@@ -500,6 +505,34 @@ int main()
 	wait_until(now() + 0.2);
 	TEST_CHECK("XInputGetState", "nor at the script thread's later looks", read_state(pad) &&
 		state_is(0, -1, 0, 0, 0, 0, 0));
+
+	/* a drop (lane 3's round 401 request): "level tap y-button" above
+	   still waits for the next level */
+	added = now();
+	append_file(path, "+0 press b-button 0.5\n+1.0 down x-button\n");
+	wait_until(added + 0.25);
+	TEST_CHECK("XInputGetState", "a press held while a later step and a step at the next level wait: B down",
+		read_state(pad) && state_is(0, 1, 255, 0, 0, 0, 0));
+	append_file(path, "+0 drop\n");
+	wait_until(added + 0.75);
+	TEST_CHECK("XInputGetState", "+0 drop then: the press keeps its release (B up after its hold)", read_state(pad) &&
+		state_is(0, -1, 0, 0, 0, 0, 0));
+	wait_until(added + 1.4);
+	TEST_CHECK("XInputGetState", "the later step dropped: X not down at its time", read_state(pad) &&
+		state_is(0, -1, 0, 0, 0, 0, 0));
+	g_time.game_time = 0; /* the next level (level 5) begins */
+	TEST_CHECK("XInputGetState", "the next level begins: the dropped tap of Y not made", read_state(pad) &&
+		state_is(0, -1, 0, 0, 0, 0, 0));
+	added = now();
+	append_file(path, "+0.4 tap a-button\n");
+	wait_until(added + 0.15);
+	append_file(path, "+0 pad 2 drop\n");
+	wait_until(added + 0.6);
+	TEST_CHECK("XInputGetState", "pad 2's drop leaves the first pad's steps: its tap of A at 0.4 s", read_state(pad) &&
+		state_is(0, 0, 255, 0, 0, 0, 0));
+	TEST_CHECK("XInputGetState", "then up", read_state(pad) && state_is(0, -1, 0, 0, 0, 0, 0));
+	TEST_CHECK("XGetDeviceChanges", "and the drop plugs no gamepad in",
+		!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
 	XInputClose(pad);
 
 	printf("done %s\n", test_failures ? "with failures" : "ok");
