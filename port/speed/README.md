@@ -210,6 +210,17 @@ nothing is copied), or the run stops at the level's first game tick.
   were put together, and under the cull's check the triangles compared
   at the cull and those not dropped as they were (and the check's own
   line, when the run printed one).
+- **The waits** (round 253): the wall time the device's thread and the
+  queue's hand-over spent in the waits that waited, from the line the
+  raster stage prints with the queue's notes: the device's thread waiting
+  for every queued draw, for the draws of some memory and for a free
+  slot; the hand-over waiting for an earlier draw whose memory it meets
+  and for a free plan; the meets' time by what was met (writes laid out
+  another way, an earlier draw reading what this one writes, an earlier
+  draw writing what this one reads); and the waits the round's two ways
+  of telling draws apart spared or shortened. With `--span` the
+  differences between the first and last lines inside the span, else the
+  whole run; each as milliseconds and as a share of the wall time.
 - **Draws by shape** (`--census`): a shape is what decides a draw's cost
   in the software stages: the target's size and write mask, the pixel
   program or the fixed stages, the number of texture stages, fog, the
@@ -1710,3 +1721,100 @@ device's other files 3.7 ms, lane 2's part of a draw 2.8 ms (the assembly
 does while it waits 4 to 5 ms, the game 2.8 ms, and 1.2 ms of the host's
 clock that the frame notes' timing costs (a player's run does not). The
 three menus with the most text are still at 14 to 18 frames a second.
+
+## What it found (round 253 of lane 2)
+
+The machine was never quiet this round: other work kept its load between
+18 and 90 on 32 processors, and in the round's later runs the drawing
+threads were without a processor for half the time they were awake. A
+run alone could not be had, so the changes were timed in pairs (two runs
+at once, the same image, the change on in one and off in the other), by
+the processor time a frame each function took, which the load moves far
+less than the frames a second.
+
+**The waits** (the table above). The hand-over, which gives each queued
+draw to the bands, stops at a draw whose memory meets an earlier draw's
+until that draw is done; the bands then run dry behind it. In map C's
+level, without this round's changes, that wait was 31% of the wall time:
+16% a draw reading what an earlier draw writes (a texture drawn into, then
+read), 5% a draw writing what an earlier draw reads, and 10% writes to
+the same memory laid out another way. In the menus the last kind was
+none.
+
+**Writes in the same rows** (kept; HALO2_PORT_RASTER_ROWS, on unless 0).
+Two draws that write the same memory, both in rows (a target not
+swizzled, or a depth buffer), from the same start with the same pitch,
+were taken as laid out alike only when their widths, heights and formats
+were the same too. A band draws the rows it is dealt by the row alone,
+so a pixel of either draw in the same row is drawn by the same band, in
+the draws' order, whatever the sizes and formats; round 250 had already
+said so for a clear's rows. Over a whole run 5,281 waits were spared;
+the run with it had no wait on writes laid out another way at all, the
+run without had 16.3 s of them. Over the run the hand-over waited 26,269
+times for an earlier draw against 44,968 (120 s against 169 s), and in
+the level's span that wait fell from 31% of the wall time to 14%; the
+time moved to the bands themselves (the hand-over waiting for a free
+plan, the device's thread for the queued draws), which under the load
+were short of processors.
+
+**A depth buffer only tested** (kept; HALO2_PORT_RASTER_TESTED, on
+unless 0). A draw with the depth test on, depth writes off and the
+stencil off never stores a depth word, so its depth buffer counts as
+read: it no longer meets a texture another draw reads from that memory,
+nor another draw that only tests it. A small gain: 1,537 waits spared
+in a run of about 1.5 million draws.
+
+**The 8888 texels' four parts at once** (kept; HALO2_PORT_PIXEL_BYTES,
+on unless 0). A bilinear read of a four-byte texel made each of its four
+parts through the table of the 256 values over 255, a load each. The
+four bytes now become four whole numbers in one vector and one four-lane
+division by 255 gives the table's own values (checked number by number
+when the stage starts, and used only where the draw's unit rounds to the
+nearest); a row's two texels come in one read. The reader of 8888
+textures in rows took 8 and 9% less processor time a frame in the menus
+in two pairs (83.7 to 76.8 ms and 83.2 to 75.6 ms of processor time a
+frame); the swizzled ones were unchanged within the pairs' spread, the
+division costing what the loads did.
+
+**A compressed level decoded a block at a time** (kept;
+HALO2_PORT_PIXEL_DECODE, on unless 0). The Vulkan path asks the pixel
+stage for a texture level's values (to make the backend's own copy of a
+texture), and each texel of a compressed level was decoded from its
+block alone: the block's colours and alphas worked out 16 times. Each
+block is now decoded once with the same sums. On the Vulkan path in map
+C the decode's share of the main thread went from about 3.4% to 1.6%; a
+test of 13.6 million texels took a third of the time, byte for byte the
+same.
+
+**The Vulkan path** spends a third of its main thread in the raster and
+pixel stages' files though no draw reaches the software stages (4
+primitives of 684,088 in a run, on the 64 x 64 swizzled targets): the
+level of detail's planes for each triangle (12 to 14%), the assembly (6%),
+the triangle's levels (5%), the texture planes (2%). The samples put
+about half the planes' time on the lines finding which stages need them,
+a test that called into the
+pixel stage's file up to five times a triangle and kept its answer in
+memory across the calls; the test is now made in line (the form one
+number at a time still calls, and the set-up's check compares the two):
+a bench of the planes alone, the best of ten runs, went from 58.1 to
+50.9 ns a triangle, the planes the same byte for byte, and side by side
+on the Vulkan path in map C (the same frames) the main thread's planes
+went from 3.31 to 2.43 ms a frame. The planes are
+still made for all four stages whatever the draw reads; the Vulkan
+backend's record copies all of them, so that waits on the graphics lane.
+
+**Every frame the same.** The graphics test gave its 11 checksums by
+default, under the plan's, the set-up's, the cull's, the queue's and the
+pipeline's checks, and with the four switches off; the bench's 15 frames
+came out the same 840 ways (the start's files and the new ones, the
+switches one at a time and together, the checks, 8 and 128 draws in
+flight, one to 32 drawing threads), and the plan's check found no pixel
+different.
+
+**What is left.** With the bubbles behind the meets mostly gone, the
+bands are what a frame waits for when processors are short. The meets
+that are left are real orders (a texture drawn, then read); finer tests
+(the rectangle a draw writes against the part of a texture another reads)
+could pass some. The device's thread still copies each draw's pixel state
+(2,952 bytes) into the queue and the whole list of a draw that the cuts
+touch.

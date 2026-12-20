@@ -84,6 +84,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <emmintrin.h>   /* round 253: the 8888 texels' four parts at once */
 
 #include "graphics.h"
 
@@ -100,6 +101,15 @@ struct port_pixel_unread port_pixel_unread;
    each step (the same single-precision division, so the same values) */
 static float port_over_255[256], port_over_63[64], port_over_31[32], port_over_15[16];
 
+/* round 253 (speed): 1 when a byte as a float divided by 255 in the SSE
+   unit's four-lane division gives port_over_255's value for every byte,
+   checked once below (the table is made at start-up, before the game,
+   in the start's rounding to the nearest, and one division of the same
+   two numbers in that rounding gives the same quotient). The 8888 texels'
+   four parts are then worked out at once (port_plan_bytes_four) in a
+   draw whose SSE unit rounds to the nearest too */
+static int port_bytes_four_exact;
+
 __attribute__((constructor)) static void port_pixel_tables(void)
 {
 	int i;
@@ -111,6 +121,14 @@ __attribute__((constructor)) static void port_pixel_tables(void)
 		port_over_31[i] = (float)i / 31.0f;
 	for (i = 0; i < 16; i++)
 		port_over_15[i] = (float)i / 15.0f;
+	port_bytes_four_exact = !(_mm_getcsr() & 0x6000);
+	for (i = 0; i < 256; i += 4)
+	{
+		float q[4];
+		_mm_storeu_ps(q, _mm_div_ps(_mm_cvtepi32_ps(_mm_setr_epi32(i, i + 1, i + 2, i + 3)), _mm_set1_ps(255.0f)));
+		if (memcmp(q, &port_over_255[i], sizeof(q)) != 0)
+			port_bytes_four_exact = 0;
+	}
 }
 
 /* ---- texture formats ---- */
@@ -826,6 +844,81 @@ static void port_sampler_level_of(struct port_sampler const *sampler, DWORD leve
 	}
 }
 
+/* round 253 (speed): a compressed block's 16 texels at once, port_block_texel's
+   steps for each (its colours and alphas worked out once for the block, by
+   the same sums), row by row: the same numbers */
+static void port_block_texels(struct port_sampler const *s, DWORD bx, DWORD by, float out[16][4])
+{
+	DWORD block_bytes = s->kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	BYTE const *block = s->bits + by * s->pitch + bx * block_bytes;
+	BYTE const *colors = s->kind == PORT_TEXEL_DXT1 ? block : block + 8;
+	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
+	unsigned a[3], b[3], rgb[4][3], alphas[8], i, t;
+	unsigned long long bits = 0;
+	port_565(c0, a);
+	port_565(c1, b);
+	for (t = 0; t < 4; t++)
+		for (i = 0; i < 3; i++)
+		{
+			if (t == 0)
+				rgb[t][i] = a[i];
+			else if (t == 1)
+				rgb[t][i] = b[i];
+			else if (s->kind != PORT_TEXEL_DXT1 || c0 > c1)
+				rgb[t][i] = t == 2 ? (2 * a[i] + b[i]) / 3 : (a[i] + 2 * b[i]) / 3;
+			else
+				rgb[t][i] = t == 2 ? (a[i] + b[i]) / 2 : 0;
+		}
+	if (s->kind == PORT_TEXEL_DXT5)
+	{
+		unsigned a0 = block[0], a1 = block[1], code;
+		for (i = 0; i < 6; i++)
+			bits |= (unsigned long long)block[2 + i] << (8 * i);
+		for (code = 0; code < 8; code++)
+		{
+			if (code == 0)
+				alphas[code] = a0;
+			else if (code == 1)
+				alphas[code] = a1;
+			else if (a0 > a1)
+				alphas[code] = ((8 - code) * a0 + (code - 1) * a1) / 7;
+			else if (code == 6)
+				alphas[code] = 0;
+			else if (code == 7)
+				alphas[code] = 255;
+			else
+				alphas[code] = ((6 - code) * a0 + (code - 1) * a1) / 5;
+		}
+	}
+	for (t = 0; t < 16; t++)
+	{
+		unsigned x = t & 3, y = t >> 2, index = (colors[4 + y] >> (2 * x)) & 3, alpha = 255;
+		if (s->kind == PORT_TEXEL_DXT1 && c0 <= c1 && index == 3)
+			alpha = 0;
+		else if (s->kind == PORT_TEXEL_DXT3)
+			alpha = ((block[y * 2 + x / 2] >> (4 * (x & 1))) & 15) * 17;
+		else if (s->kind == PORT_TEXEL_DXT5)
+			alpha = alphas[(unsigned)(bits >> (3 * (y * 4 + x))) & 7];
+		out[t][0] = port_over_255[rgb[index][0] & 255];
+		out[t][1] = port_over_255[rgb[index][1] & 255];
+		out[t][2] = port_over_255[rgb[index][2] & 255];
+		out[t][3] = port_over_255[alpha & 255];
+	}
+}
+
+/* round 253: HALO2_PORT_PIXEL_DECODE=0, a compressed level decoded a texel
+   at a time (port_block_texel), as before; else a block at a time */
+static int port_decode_blocks(void)
+{
+	static int value = -1;
+	if (value < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_DECODE");
+		value = !(asked && !strcmp(asked, "0"));
+	}
+	return value;
+}
+
 void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD face, float *out)
 {
 	struct port_sampler s;
@@ -840,6 +933,23 @@ void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD 
 		return;
 	}
 	s.bits += (size_t)face * s.face_bytes;
+	if (s.kind >= PORT_TEXEL_DXT1 && s.kind <= PORT_TEXEL_DXT5 && port_decode_blocks())
+	{
+		/* round 253: each block once, its texels inside the level put in
+		   their places (the rows of WIDTH texels, as below) */
+		float texels[16][4];
+		DWORD bx, by, i, j;
+		for (by = 0; by < (s.height + 3) / 4; by++)
+			for (bx = 0; bx < (s.width + 3) / 4; bx++)
+			{
+				port_block_texels(&s, bx, by, texels);
+				for (j = 0; j < 4 && by * 4 + j < s.height; j++)
+					for (i = 0; i < 4 && bx * 4 + i < s.width; i++)
+						memcpy(out + 4 * ((size_t)(by * 4 + j) * s.width + bx * 4 + i), texels[j * 4 + i],
+							sizeof(texels[0]));
+			}
+		return;
+	}
 	for (y = 0; y < s.height; y++)
 		for (x = 0; x < s.width; x++, out += 4)
 			port_texel(&s, x, y, out);
@@ -2524,6 +2634,10 @@ struct port_plan_level
 	int read;
 	DWORD swizzle_mask, swizzle_common, swizzle_out, swizzle_extra;
 	port_plan_reader point, bilinear;
+	/* round 253 (speed): 1 when the level's 8888 texels are worked out
+	   four parts at once (port_plan_bytes_four: rows or the swizzled
+	   order, the draw's SSE unit rounding to the nearest) */
+	int bytes_four;
 	/* round 246 (speed): the first of the four block slots the level's
 	   compressed blocks take (port_plan_band's palettes and alphas): 4 for
 	   an odd level, 0 for an even one, so the two levels a pixel weighs
@@ -3644,6 +3758,70 @@ static inline __attribute__((always_inline)) void port_plan_block_pair(struct po
 /* port_texel's values for a level of the plan's, its way of reading and
    its format given (constants in each reader below: a format of -1 is
    read by port_texel_bytes' own switch) */
+/* ---- round 253 (speed): the 8888 texels' four parts at once ----
+
+   port_plan_texel_bytes reads an 8888 texel's four bytes through
+   port_over_255 a part at a time (red, green, blue and alpha: the word's
+   bytes 2, 1, 0 and 3). Here the bytes become four whole numbers in one
+   vector in the word's order (blue, green, red, alpha), and one four-lane
+   division by 255 gives each part the table's value (port_bytes_four_exact:
+   the same single-precision division of the same two numbers, with the
+   SSE unit rounding to the nearest, which a level's bytes_four asks of the
+   draw). A bilinear read weighs its texels a part a lane, each lane with
+   the steps it took before, so the texels are weighed in the word's order
+   and the result is turned to the parts' order once (moves only). An XRGB
+   texel's alpha is 1, as the table's reader gives it.
+   HALO2_PORT_PIXEL_BYTES=0: the table alone, as before. */
+static int port_plan_bytes_value = -1;
+
+static int port_plan_bytes_mode(void)
+{
+	if (port_plan_bytes_value < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_BYTES");
+		port_plan_bytes_value = asked && strcmp(asked, "0") == 0 ? 0 : 1;
+	}
+	return port_plan_bytes_value;
+}
+
+/* one texel's word as its four parts' values, in the word's order */
+static inline __attribute__((always_inline)) port_vec port_plan_bytes_four(BYTE const *p, int kind)
+{
+	__m128i const zero = _mm_setzero_si128();
+	uint32_t v;
+	port_vec out;
+	memcpy(&v, p, sizeof(v));
+	out = (port_vec)_mm_div_ps(_mm_cvtepi32_ps(_mm_unpacklo_epi16(_mm_unpacklo_epi8(_mm_cvtsi32_si128((int)v), zero),
+		zero)), _mm_set1_ps(255.0f));
+	if (kind == PORT_TEXEL_XRGB8888)
+		out[3] = 1.0f;
+	return out;
+}
+
+/* two texels side by side in memory (x and x + 1 of a row), each in the
+   word's order */
+static inline __attribute__((always_inline)) void port_plan_bytes_pair(BYTE const *p, int kind, port_vec *first,
+	port_vec *second)
+{
+	__m128i const zero = _mm_setzero_si128();
+	__m128i words = _mm_unpacklo_epi8(_mm_loadl_epi64((__m128i const *)p), zero);
+	__m128 const scale = _mm_set1_ps(255.0f);
+	*first = (port_vec)_mm_div_ps(_mm_cvtepi32_ps(_mm_unpacklo_epi16(words, zero)), scale);
+	*second = (port_vec)_mm_div_ps(_mm_cvtepi32_ps(_mm_unpackhi_epi16(words, zero)), scale);
+	if (kind == PORT_TEXEL_XRGB8888)
+	{
+		(*first)[3] = 1.0f;
+		(*second)[3] = 1.0f;
+	}
+}
+
+/* a vector in the word's order (blue, green, red, alpha) in the parts'
+   order (red, green, blue, alpha) */
+static inline __attribute__((always_inline)) port_vec port_plan_bytes_turn(port_vec v)
+{
+	return __builtin_shufflevector(v, v, 2, 1, 0, 3);
+}
+
 static inline __attribute__((always_inline)) port_vec port_plan_fetch(struct port_plan_level const *l, int read,
 	int kind, DWORD x, DWORD y, struct port_plan_band *b, DWORD stage)
 {
@@ -3807,10 +3985,76 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 			bottom = t01 + (t11 - t01) * port_vsplat(a);
 			return top + (bottom - top) * port_vsplat(b);
 		}
+		/* round 253 (speed): an 8888 level in rows: a row's two texels
+		   in one read and each texel's parts at once (above
+		   port_plan_bytes_four), weighed in the word's order with the
+		   lines below' steps, then turned */
+		if (read == PORT_PLAN_READ_ROWS && (kind == PORT_TEXEL_ARGB8888 || kind == PORT_TEXEL_XRGB8888) &&
+			l->bytes_four)
+		{
+			BYTE const *row = l->s.bits + (y * l->s.pitch + x * l->s.bytes);
+			if (a == 0.0f || b == 0.0f)
+			{
+				if (a == 0.0f)
+				{
+					t00 = port_plan_bytes_four(row, kind);
+					if (b == 0.0f)
+						return port_plan_bytes_turn(t00);
+					t01 = port_plan_bytes_four(row + l->s.pitch, kind);
+					return port_plan_bytes_turn(t00 + (t01 - t00) * port_vsplat(b));
+				}
+				port_plan_bytes_pair(row, kind, &t00, &t10);
+				return port_plan_bytes_turn(t00 + (t10 - t00) * port_vsplat(a));
+			}
+			port_plan_bytes_pair(row, kind, &t00, &t10);
+			port_plan_bytes_pair(row + l->s.pitch, kind, &t01, &t11);
+			top = t00 + (t10 - t00) * port_vsplat(a);
+			bottom = t01 + (t11 - t01) * port_vsplat(a);
+			return port_plan_bytes_turn(top + (bottom - top) * port_vsplat(b));
+		}
 		/* round 241 (speed): a swizzled level's four offsets from each
 		   column's and each row's spread bits, made once (port_plan_fetch
 		   made both for each texel): the same offsets, the same texels and
-		   the same steps as the lines below */
+		   the same steps as the lines below. Round 253 (speed): an 8888
+		   level's texels each read with its parts at once (above
+		   port_plan_bytes_four), weighed in the word's order, then turned */
+		if (read == PORT_PLAN_READ_SWIZZLED && kind >= 0 &&
+			(kind == PORT_TEXEL_ARGB8888 || kind == PORT_TEXEL_XRGB8888) && l->bytes_four)
+		{
+			DWORD mask = l->swizzle_mask, bytes = l->s.bytes;
+			DWORD sx0 = port_plan_spread(x & mask), sx1 = port_plan_spread((x + 1) & mask);
+			DWORD sy0 = port_plan_spread(y & mask) << 1, sy1 = port_plan_spread((y + 1) & mask) << 1;
+			BYTE const *bits = l->s.bits;
+			if (l->swizzle_extra == 1)
+			{
+				sx0 |= (x >> l->swizzle_common) << l->swizzle_out;
+				sx1 |= ((x + 1) >> l->swizzle_common) << l->swizzle_out;
+			}
+			else if (l->swizzle_extra == 2)
+			{
+				sy0 |= (y >> l->swizzle_common) << l->swizzle_out;
+				sy1 |= ((y + 1) >> l->swizzle_common) << l->swizzle_out;
+			}
+			t00 = port_plan_bytes_four(bits + (sx0 | sy0) * bytes, kind);
+			if (a == 0.0f || b == 0.0f)
+			{
+				if (a == 0.0f)
+				{
+					if (b == 0.0f)
+						return port_plan_bytes_turn(t00);
+					t01 = port_plan_bytes_four(bits + (sx0 | sy1) * bytes, kind);
+					return port_plan_bytes_turn(t00 + (t01 - t00) * port_vsplat(b));
+				}
+				t10 = port_plan_bytes_four(bits + (sx1 | sy0) * bytes, kind);
+				return port_plan_bytes_turn(t00 + (t10 - t00) * port_vsplat(a));
+			}
+			t10 = port_plan_bytes_four(bits + (sx1 | sy0) * bytes, kind);
+			t01 = port_plan_bytes_four(bits + (sx0 | sy1) * bytes, kind);
+			t11 = port_plan_bytes_four(bits + (sx1 | sy1) * bytes, kind);
+			top = t00 + (t10 - t00) * port_vsplat(a);
+			bottom = t01 + (t11 - t01) * port_vsplat(a);
+			return port_plan_bytes_turn(top + (bottom - top) * port_vsplat(b));
+		}
 		if (read == PORT_PLAN_READ_SWIZZLED && kind >= 0)
 		{
 			DWORD mask = l->swizzle_mask, bytes = l->s.bytes;
@@ -3970,6 +4214,13 @@ static void port_plan_readers_of(struct port_plan_level *l)
 		  port_plan_bilinear_swizzled_a8, port_plan_bilinear_swizzled_a8y8, port_plan_bilinear_swizzled_other,
 		  port_plan_bilinear_swizzled_other } };
 	int kind = l->s.kind;
+	/* round 253: the 8888 texels' parts at once (port_plan_bytes_four),
+	   where the table's values come out of the SSE unit's division and the
+	   draw's unit rounds to the nearest (its control word is the one the
+	   plan begins in and the bands draw in) */
+	l->bytes_four = port_plan_bytes_mode() && port_bytes_four_exact && !(_mm_getcsr() & 0x6000) &&
+		(kind == PORT_TEXEL_ARGB8888 || kind == PORT_TEXEL_XRGB8888) && l->s.bytes == 4 &&
+		(l->read == PORT_PLAN_READ_ROWS || l->read == PORT_PLAN_READ_SWIZZLED);
 	switch (l->read)
 	{
 	case PORT_PLAN_READ_ROWS:
