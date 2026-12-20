@@ -22,7 +22,7 @@ changes no game file.
 | `scripts/system-link-host.txt` | the hosting copy of a two-copy system link run on one machine: a new system-link game's lobby, and its start once the other copy is in it |
 | `scripts/system-link-join.txt` | the joining copy of the same run: the list of games found, and a join of the hosting copy's game |
 | `scripts/system-link-host-slow.txt`, `scripts/system-link-join-slow.txt` | the same two copies paced for main's graphics device (round 392): presses 45 s apart from 60 s, longer d-pad holds, and the join's A right after its move |
-| `scripts/tutorial.txt` | campaign.txt's presses, then the start of the second campaign level, whose tutorial waits for the player to look, to walk, to go to a place and to use a control (rounds 393 to 396, with the player's executable named: `--xbe`): one look push a test from 660 s, a step forward, a route counted in the game's reads round a table and behind a console into the box in front of the control (trigger volume 5), then the view set, the action button, and steps along the console with the action button |
+| `scripts/tutorial.txt` | campaign.txt's presses, then the start of the second campaign level (it begins as the first level's opening ends; the runtime's level count does not see it begin, round 399), whose tutorial waits for the player to look, to walk, to go to a place and to use a control (rounds 393 to 399, with the player's executable named: `--xbe`): four full look pushes (up, down, up, down) from 640 s, the first three let go after a count of the game's reads; then (round 399) every step timed in the game's ticks, each as long as in round 398's s8: a step forward, a route round a table and behind a console into the box in front of the control (trigger volume 5), the view set, the action button held, and steps along the console with the action button; then a route through a doorway onto the lift (trigger volume 0), and a step right and one back off it on the level above into trigger volume 3, after which the level runs a car to the level's end; then (round 400) the next level's first steps, 9,000 ticks after that stop (past its opening, which lasts about 216 s at any pace), in the player's settled start frame: into trigger volume 27 and on into volume 28, where the player stands while the level's device comes down; the level's script then waits for volume 12 |
 | `test.py` | checks the harness and the scripts with no game data present |
 
 Nothing of the game's data is in this folder or written by it into the
@@ -71,14 +71,17 @@ once) the two use the slow scripts instead, with a longer limit
 Port bases: port/play's runs take 47300 to 47600 (the pairs above and
 round 390's second pair) and 48720 and 48820 (rounds 391 to 393); round
 394's run p1 held 48300 and 48400 once, which no port/play file names as
-its own; port/menus takes 51300 (its game ports 52300 to 52306) from lane
-13's round 243 on, and port/menus's test refuses any base a port/play file
-names as its own, so a clash is caught before a run (the table below).
+its own; port/menus's test refuses any base a port/play file names as its
+own, so a clash is caught before a run (the table below).
 
 Each copy takes its base plus the game's ports 1000 to 1006, so the bases
 must be ones no other run on the machine uses (other lanes copy these
-examples: pick others). Since round 391 run.py refuses a run whose own
-base has one of those ports in use, before anything is built or run.
+examples: pick others). port/menus takes 51300 (its single-copy
+native-network scripts), 51500 and 51600 (its join pairs and its
+three-copy lobby) and 51700 (the three-copy lobby's third copy), lane
+13's rounds 245 and 246: pick none of these either. Since round 391
+run.py refuses a run whose own base has one of those ports in use, before
+anything is built or run.
 
 **Network port bases** (round 395, lane 13's rounds 242 and 243). The
 bases port/play's own runs take, and those other lanes' runs take, so a
@@ -94,14 +97,17 @@ is one of port/play's.
 | 47300, 47400 | port/play: the two-copy examples above (round 390's first pair) |
 | 47500, 47600 | port/play: round 390's second pair |
 | 48720, 48820 | port/play: the pairs of rounds 391 to 393 |
-| 48300 | port/menus on main until lane 13's round 243 lands: its menu paths with the native network (one base for all its native scripts; its test checks it) |
-| 51300 | port/menus's native-network scripts from lane 13's round 243 on (game ports 52300 to 52306) |
+| 51300 | port/menus: its single-copy native-network scripts (game ports 52300 to 52306) |
+| 51500, 51600 | port/menus: its join pairs and its three-copy lobby (game ports 52500 to 52506 and 52600 to 52606) |
+| 51700 | port/menus: the three-copy lobby's third copy (game ports 52700 to 52706) |
 
 Round 394's pair (run p1) took 48300 and 48400 and so held port/menus's
-base while it ran (lane 13's first system link run was refused); port/play
-does not take 48300 or 48400 again. A run through port/play's run.py on
-another lane's base is that lane's (port/menus runs on 48300 this way), so
-run.py itself refuses only a base whose ports are in use.
+base of the time while it ran (lane 13's first system link run was
+refused); port/play does not take 48300 or 48400 again. port/menus has
+not used 48300 since lane 13's round 243 (its round 246), so the table no
+longer lists it. A run through port/play's run.py on another lane's base
+is that lane's (port/menus runs on its bases this way), so run.py itself
+refuses only a base whose ports are in use.
 On main's device the lobby then waits a long time for the game's map
 copies (stop S1, "Two copies on main's device"); `--cache host` and
 `--cache join` (one name per copy) keep each copy's cache drives for the
@@ -281,7 +287,16 @@ hold in the game's reads of the gamepad (`600r`, `+3r`, `press a-button
 the other clock than the line before counts from the moment that line
 is made, which only the run knows, so run.py gives it (and each `+TIME`
 after it on the same clock) no time; the report takes each step's run
-second from the runtime's log. Each line of port/play's scripts ends with
+second from the runtime's log. Since round 397 run.py's reader also
+takes lane 12's round 283 forms (lane 13's round 246 and lane 12's round
+284 requests; on lane 12's branch, not on main yet): `pad N` (1 to 4)
+between a step's time and its action, a time or a hold in the game's
+ticks (`525t`, `+30t`, `press a-button 90t`), `level` (the next level's
+start) and `levelN` as a time, and `mark`, a step that changes nothing.
+The report gives such a step's tick and level and its pad from the
+runtime's log. Until main's runtime reads these, a script that uses them
+runs only on a runtime that does (main's leaves those lines out and says
+so in the log). Each line of port/play's scripts ends with
 a comment naming the screen the step is meant for; the report prints it
 beside the second the step reached the game.
 
@@ -297,7 +312,7 @@ beside the second the step reached the game.
 | `system-link-join.txt` | the joining copy: the list of games found and a join of the hosting copy's game | the host's steps to 195 s; the left stick down for 0.24 s at 300 s (to the second entry, the host's game); A at 325 s |
 | `system-link-host-slow.txt` | the hosting copy on main's graphics device (round 392) | start, A, start, A (the sign-in offer) at 60, 105, 150 and 195 s, held 8 s; two d-pad ups of 3.5 s at 240 and 285 s; A at 330, 375 and 420 s (system link, its profile choice, a new game); A on the lobby at 600 s |
 | `system-link-join-slow.txt` | the joining copy on main's graphics device (round 392) | the host's steps to 375 s; a d-pad down of 1 s at 480 s (to the host's game); A at 481.6 s |
-| `tutorial.txt` | the menus to the first level, its opening, and the second level's tutorial through its device test (rounds 393 to 396; `--xbe`) | campaign.txt's ten presses at its times; nothing more before 660 s; the look stick down 1.2 s at 660 s, up 2.2 s at 675 s, down 4 s at 690 s (full deflection); the move stick forward at 780 s for 4 reads, then in the game's reads: right 7, forward 8, right 22, back 18, right 9, forward 6 into the console (each after a pause of 2 or 3 reads); a wait of 120 reads; the look stick down at half 30 s and up at half 16 s (about 12 degrees below level); the action button (X) every second for 40 s; then 24 steps along the console (7 left, 12 right, 5 left), each a side push of 2 reads and a push forward of 2 reads, with 15 s of X after each |
+| `tutorial.txt` | the menus to the first level, its opening, and the second level's tutorial through its device test, then onto the lift and the level above (rounds 393 to 398; `--xbe`) | campaign.txt's ten presses at its times; nothing more before 640 s; the look stick up 4 reads at 640 s, down 6 reads at 660 s, up 6 reads at 680 s, down 3.5 s at 700 s (full deflection; round 398); the move stick forward at 795 s for 4 reads, then in the game's reads: right 7, forward 8, right 22, back 18, right 9, forward 6 into the console (each after a pause of 2 or 3 reads); a wait of 120 reads; the look stick down at half 30 s and up at half 16 s (about 12 degrees below level); the action button (X) held 4 reads, 14 times 3 s apart; then 24 steps along the console (7 left, 12 right, 5 left), each a side push of 2 reads and a push forward of 2 reads, with five holds of X after each; then back 8, left 7, forward 16, left 4, forward 20, left 6 (round 398), and forward and left (-0.7, 0.7) 19 (volume 0); 200 s later right 5 and back 40 off the lift (through volume 3; round 398); round 400: 9,000 ticks after that stop (the next level's play), the move stick 27 degrees left 110 ticks (volume 27), 120 ticks still, 31 degrees left 115 ticks (volume 28), then still |
 
 Start and A both move a screen on in these menus (on the profile list
 start selects too, and the name keyboard opens with its finishing key
@@ -909,19 +924,30 @@ setting first:
   one d-pad press down of 0.5 to 1.5 s at least 45 s after the host's new
   game, its A 0.5 to 2 s after the move is let go, and the host's start
   at least 90 s after that A;
-- the tutorial script (rounds 394 to 396): campaign.txt's presses at its
-  times first, nothing in the level before 600 s, three look pushes in
-  seconds (down, up, down; pitch only; 10 s apart or more; the first two
-  let go within 3 s, the third held 3 s or more), then the walk test's
-  step forward and a route of the move stick (right, forward and back
-  only) whose every stop is counted in the game's reads, ending with a
-  strafe right and a push forward into the console (volume 5, round 396),
-  a wait of 100 reads or more, and only after it the action button (X)
-  and the look stick at half deflection or less; X pressed before any
-  step, then steps along the console: a push right or left (both ways)
+- the tutorial script (rounds 394 to 399): campaign.txt's presses at its
+  times first, nothing in the level before 600 s, four full look pushes
+  begun at seconds (up, down, up, down since round 397; pitch only; 15 s
+  apart or more; the first three let go 4 to 6 of the game's reads after
+  they begin, round 398, the fourth held 3 s or more), then the walk
+  test's step forward and, since round 399, every later step timed in
+  the game's ticks: a route of the move stick (right, forward and back
+  only), ending with a strafe right and a push forward into the console
+  (volume 5, round 396), a wait of 200 ticks or more, and only after it
+  the action button (X) and the look stick at half deflection or less;
+  X pressed before any step, each press held 4 ticks or more (round
+  397), then steps along the console: a push right or left (both ways)
   and a push forward in turn, starting with a side push, each stopped
-  after two reads or less; each push of the move stick stopped before
-  the next, both sticks centred at the end, nothing else pressed;
+  after 8 ticks or less; then (round 397) a route to volume 0 that
+  begins with a step back, moves left, forward and back, and ends with
+  one full push forward and left (left at 0.6 or more), and 2,500 ticks
+  or more later a step right of 4 to 12 ticks on the lift's top and a
+  step back off it of 45 to 70 ticks (into volume 3, stopping in it);
+  each push of the move stick stopped before the next, both sticks
+  centred at the end, nothing else pressed; and (round 400) the next
+  level's steps, all in ticks: the first 8,500 to 10,000 ticks after the
+  stop in volume 3, two full pushes 20 to 40 degrees left of forward
+  (volumes 27 and 28), each stopped, the first walk 70 to 140 ticks, a
+  wait of 60 ticks or more, the second walk 80 to 140, and nothing after;
 - `--online-loopback`: `--online-native` passed once, the loopback
   address, this copy's base and the other bases in the run's
   environment, a later `--env` of the same name winning, and bad lists
@@ -929,8 +955,9 @@ setting first:
 - the runtime's own reader (`port/runtime/gamepad_script.c`, built for the
   32-bit host with the gamepad calls it never makes left empty) makes as
   many steps of each script as run.py counts, and of a file of lane 12's
-  round 280 forms, and refuses the same lines of a bad script (skipped
-  when clang or the runtime's file is missing);
+  round 280 forms (and of its round 283 forms once the runtime reads
+  them), and refuses the same lines of a bad script (skipped when clang
+  or the runtime's file is missing);
 - run.py's reader on a script with every action and five bad lines;
 - run.py's reader on lane 12's round 280 forms (round 395, lane 12's
   diff for port/play adapted): times and holds in the game's reads
@@ -938,6 +965,15 @@ setting first:
   clock than the line before, and each `+TIME` after it on its clock,
   has no time before the run; `plug` in reads, holds of `0r` and `2.5r`,
   a tap with a hold and an unknown button refused;
+- run.py's reader on lane 12's round 283 forms (round 397, lane 13's
+  round 246 and lane 12's round 284 requests): `pad N` (1 to 4) before the
+  action, the step keeping its pad; times and holds on the game's ticks
+  (`525t`, `+30t`, `press a-button 90t`); `level` and `levelN`; `mark`;
+  and the refusals the runtime on lane 12's branch makes (`pad 5`, `pad`
+  with no number, `level0`, `+level`, `2.5t`, a mark with more words, the
+  first pad's `plug` in reads, a pad with no action). Round 397 built lane
+  12's reader from its branch in a scratch folder: it made the same 8
+  steps of the good lines and refused the same 8 bad ones;
 - the network port bases (round 395): port/play's (`PLAY_BASES`) and the
   other lanes' (`OTHER_LANE_BASES`) share no game port, every base a
   command in this README or in run.py gives is one of port/play's, and
@@ -949,9 +985,12 @@ setting first:
 - a whole harness run against a stand-in for port/link.py that writes the
   files a run writes: frames kept at the numbers and second asked, the
   stop's function, offset, source file and chain, the gamepad steps with
-  their screens, files by game path with map files by letter (no map
-  name anywhere in the report), the scratch root deleted, the report
-  written again from the kept files, and `--clean`;
+  their screens (since round 397 also a step's tick and level and its
+  pad, in lane 12's round 283 log forms), files by game path with map
+  files by letter (no map name anywhere in the report), the scratch root
+  deleted, link.py's `script-bodies.txt` kept with the run (round 397,
+  lane 7's round 329), the report written again from the kept files, and
+  `--clean`;
 - run.py stopped from outside (SIGTERM) while a stand-in link and its
   child run: both are gone and the scratch root with them;
 - the bind-failure line (round 394): a stand-in run whose standard error
@@ -1541,12 +1580,647 @@ The guide gets command scripts 32 and 31, and the second character (AI
 256), with a wait for it to read 1. Then comes a wait of 90 ticks at
 most for the player to look at the second character. Then the start-up
 script calls script 27 and script 72. Script 72 sends the second character to volume 0
-(command script 29) and waits for it to be wholly inside (script function
-34). Further on it waits for the players in volume 0, with script 58's
+(command script 29) and waits for it to be in the volume (script function
+34, which tests each object's centre, not the whole object: round 397's
+correction). Further on it waits for the players in volume 0, with script 58's
 reminders. d6 was at the first of these waits from 1,074 s to its 1,100 s
-limit. g7 and h7 passed it (the second character wholly in volume 0 at
+limit. g7 and h7 passed it (the second character in volume 0 at
 1,246 and 1,281 s) and were at the second, the players in volume 0, to
 their 1,300 s limit: the next stop.
+
+## Four look pushes, the control's hold and the lift (round 397)
+
+Round 397 played the second level past the device test and onto the lift.
+Its runs have round 396's settings (main's Vulkan backend, `--port-opt
+3`, no file trace, `--stand-in g_484b38`, `--xbe`, kept caches, the
+script-body wrapper) at a machine load of 77 to 210. Places are in the
+player's start frame as before (x along its first facing, y to its left,
+in the level's own units). The frame is taken from the first sample whose
+facing is set: on the level's first sample the facing can still read
+along the world's x axis (d7 and f7), 135 degrees off.
+
+**Main's look threshold.** Main now starts the look tests' threshold
+(`g_54e880`) at its retail value: it read 0.262 (15 degrees) from the
+first sample of every round 397 run, where it read 0.0 before. So the
+first test no longer passes by itself, and `tutorial.txt` pushes four
+times. The level's scripts (read whole in round 396) give the order:
+the look script (script 68) runs script 61, 62, 61 and 62 in turn, each
+after a line of the guide's.
+
+- **Script 61** (the up test) starts its record afresh (script function
+  479 clears the player-control record, `g_4ed284` +4), sets the record's
+  bit 21 and the two clamps of the record's third word (+0xc bits 12 and
+  13: script function 501), gives the guide command script 33, and waits
+  (once a tick, 360 ticks, then a hint and the same wait with no limit)
+  for the player to look at the test's object within 5 degrees (script
+  function 112) or for the unit's pitch to reach the threshold (script
+  function 499, `function_2a9400`). Script 62 (the down test) is the same
+  with bit 22 (script function 502), command script 34, its object within
+  3 degrees, and the pitch at or below minus the threshold (script
+  function 500).
+- **The answer.** The player-control update (`src/unknown_185b00.cpp`,
+  around line 590) sets the record's bit 23 or 24 by the sign of one of
+  the look input's fields. When the wait ends, script 61 counts a normal
+  answer (global 17 up by one, global 18 to 0) if bit 24 is clear, an
+  inverted one (global 18 up, global 17 to 0) if only bit 24 is set, and
+  sets both globals to 0 if both bits are set; script 62 the same with the
+  bits the other way round. So a test that sees the look go both ways
+  resets the count: that is round 394's t8, whose count went back to 0.
+- **The decision.** After the four tests script 68 sets the look normal if
+  global 17 is 2 or more, inverted if global 18 is 2 or more, and
+  otherwise runs script 67, the other branch (below). Only the last two
+  answers decide.
+- In round 397's runs the record showed bit 24 during a push down in
+  script 62 (a7 at 700.9 s), so on this branch a push up answers script
+  61 normally and a push down script 62: up, down, up, down, as lane 6
+  found on Windows.
+
+**Push length.** A push held on past its test's pass runs into the next
+test, which wants the other way: that test then sees both bits and
+resets the count. How soon the next test begins varies with the pace. In
+a7 it began 26 to 29 ticks after each pass (about 5 s at a7's pace), so
+four 3.5 s pushes answered all four tests (global 17 to 4 by 702.9 s).
+In c7 and d7 it began 12 to 22 ticks after (2 to 3 s), and the same
+pushes reset the count: d7 once (its last two answers set the look
+normal), c7 twice, so c7's count ended at 1 and it took the other branch.
+`tutorial.txt` now lets go after 1.6, 2.8 and 2.8 s and holds only the
+last push 3.5 s (nothing follows it). e7 and f7 counted four normal
+answers with it (global 17 to 4 by 702.5 and 701.2 s).
+
+b7 counted every answer it was seen to give as inverted (global 18 to 3
+by 684.3 s) and set the look inverted. Its walk, place and device tests
+still passed. This round did not explain it.
+
+**The other branch (scripts 67 and 66).** Script 67 sets the look by the
+count so far (normal if global 17 is at least global 18: script function
+726), gives two of the guide's lines, and waits on script 66. While
+global 19 is 2 or less, script 66 asks the player to look at four markers
+(objects named 7 to 10), each within 5 degrees. Each marker seen is
+destroyed (script function 52) and another object made in its place
+(script function 48). Script 52 gives reminders when global 36 runs out.
+After the four, global 19 goes up by one, and there is a line and a
+hint. The record is cleared (script function 479), and the script waits
+for the record's bit 2 or 3 (script functions 489 and 490, set from the
+action flags' bits 4 and 5, `g_4ed284` record +0x1c). Bit 2 ends the
+branch; bit 3 flips the look (script function 726 with the opposite) and
+the markers come round again. c7 stayed in script 66 from 740 s to its
+1,800 s limit. Its frames at about 990 s show the ring apparatus ahead
+with three red lights and the bottom one green. `tutorial.txt` does not
+play this branch.
+
+**The control takes a hold.** Lane 6 found that the control wants the
+action button held several of the game's reads (four on Windows). With
+round 396's half-second presses every second, the control's group went to
+1.0 62 to 74 s after the power came on (g7, h7) and 68 s after (a7). With
+holds of 4 reads every 3 s (c7 onward) it took 2.1 s in d7 (the power at
+967.8 s, group 6 at 969.9 s), none in e7 (both at 887.0 s, one sample)
+and 2.1 s in f7 (935.0 and 937.1 s). `tutorial.txt` now holds X for 4
+reads.
+
+**Scripts 72 and 73: volume 0 and the lift.** After the device test,
+script 70 goes on to its end and the start-up script calls scripts 27 and
+72. Script 72 gives the second character (AI 1) command script 29, to
+volume 0, and waits for it there (script function 34; if it is not there
+in time it is moved there). It then waits for the players in volume 0,
+with script 58's reminders each time global 43 runs out. Next come script
+function 752 with 3, a new object (object name 12), global 33, and a wait
+of 210 ticks at most for the guide within 2.5 of flag 0. Then there are
+lines, device 11 set to 1 (the lift, by what follows) and device 6 set to
+0. Script 73 waits for device 11 at 1 and gives the second character
+command script 45. It then waits for both the players and the second
+character in volume 3, which is on the level above. Then device 0 is
+set to 1, with waits from 0.08 to 0.975 of its travel and lines between,
+and last a wait of 150 ticks at most for no player in volume 6.
+
+The trigger volumes, in the player's start frame (x forward, y left),
+in the level's units:
+
+| Volume | Size (x, y, z) | Place |
+| --- | --- | --- |
+| 0 | 1.89 x 3.83 x 1.86 | x 3.68 to 5.58, y -0.67 to -4.51 (its centre at 4.63, -2.59), on the floor |
+| 1 | | around the start |
+| 2 | | its centre at 1.40, -4.62 |
+| 3 | 1.71 x 3.43 x 1.00 | x 0 to 1.74, y -1.03 to -4.48, 3.9 to 4.9 above the floor (the level above) |
+| 4 | 3.49 x 3.38 | x 1.89 to 5.32, y -0.76 to -4.30 (a room) |
+| 5 | 0.72 | its centre at 0.09, -5.13 (the device test's box) |
+| 6 | | about 47 to the right, 3.9 to 4.98 above the floor |
+
+Volume 7's fields did not read as a box in any run.
+
+**The route to volume 0.** At the end of the steps along the console
+the player is mostly against the console's face, near volume 5. Volume 0 is
+ahead and to the left, past the console's left end and a wall with a
+doorway, where the guide stands. The second character went in at 1,181
+to 1,186 s of d7, crossing the wall's line (x about 3.0) at y -3.0 to
+-3.2. The guide followed it and stopped just short of the doorway, at
+(2.58, -3.50). d7's legs, in reads (its scratch script, which then
+rocked the player back and forth to its end) were these:
+
+- back 8 reads: 0.40;
+- left 7 reads: 0.36;
+- forward 16 reads: 0.32, to x 0.68, where the console's left end
+  stopped the player;
+- left 4 reads: 0.59, to y -4.00;
+- forward 20 reads: to (2.88, -4.00), against a closed door panel right
+  of the doorway (its frames at 1,352 and 1,372 s show the panel filling
+  the view), 0.8 to 1.0 right of the second character's way in.
+
+So `tutorial.txt` ends with a push forward and left from there: the
+forward part holds the player against the panel while the left part
+slides it to the doorway.
+
+**e7 and f7.** e7 (`tutorial.txt` as kept, but without the step off
+the lift, which came after it; the last push at (-0.7, 0.7) for 15
+reads) went in. Its steps along the console had taken it past the
+console's end and forward (to x 2.71), so its forward leg reached the wall at (2.89, -4.21) and its
+left leg took it to -3.63. On the next forward leg it crept left along
+the wall to -3.51, 0.28 from the guide's centre. The last push took it
+through the doorway at 1,308 s: in volume 0 (its centre 1.3 into the
+box's length, 1.4 into its width) from 1,310.2 s. Script 72 went on, and
+the lift rose at 1,361 to 1,382 s, taking the player up 4.0 to the level
+above. Script 73 then gave the second character command script 45. The
+character walked from the lift's top to (0.35, -2.61) on the level above,
+in volume 3. The player stayed on the lift's top, its centre at (4.23, -2.04) and
+4.2 above the start's floor, outside volume 3 (2.5 past its x range). From 1,388.0 s to the
+1,800 s limit the start-up thread waited in script 73 for the players
+and the second character in volume 3: the next stop.
+
+f7 (the same with a push at (-0.5, 0.85) for 18 reads, the second
+character's own heading) came to the wall at (2.89, -4.00). Its last push
+slid it only to (2.89, -3.72), 0.30 from the guide at (2.64, -3.55),
+where it stalled. f7 waited at script 72's players' wait from 1,165 s to
+its limit. So the kept push is (-0.7, 0.7), and `test.py` wants the last
+push's left part at 0.6 or more.
+
+**Volume 3 and the step off the lift.** Volume 3 is 1.71 by 3.43 by 1.00,
+at x 0 to 1.74 and y -1.03 to -4.48, 3.9 to 4.9 above the start's floor.
+The player stood at x 4.23 on the lift's top, and the second character
+walked straight from the lift to x 0.35 along y -2.6 to -2.9. `tutorial.txt` now waits
+200 s after the push into volume 0 (e7's lift was up 71 s after it), then
+steps back 30 reads, about 3.2 at the forward leg's 0.1 a read, which
+would put the player near x 1.0 at y -2.04, inside the box.
+
+## Read-counted look pushes and the level above (round 398)
+
+Round 398 finished round 397 (its last two runs, i7 and j7) and played
+the second level again at a faster pace. Its runs have round 397's
+settings (main's Vulkan backend, `--port-opt 3`, no file trace,
+`--stand-in g_484b38`, `--xbe`, kept caches, the script-body wrapper), at
+a machine load of 3 to 81. Places are in the player's start frame as
+before (x forward, y left, in the level's units).
+
+**Round 397's last runs.** i7 (`tutorial.txt` as round 397 kept it) took
+the tests' other branch: its second push (2.8 s) was still held when the
+third test began, so the third test saw both ways and reset the count.
+j7 (the same with one more step, left 6 reads along the wall before the
+last push) went into volume 0 at 1,380.7 s and up the lift (by 1,444 s).
+Its step back off the lift (30 reads, 200 s after volume 0) put it in
+volume 3 at 1,600.4 s (x 1.65 on entry, 1.02 where it stopped), and
+script 73 went on. `tutorial.txt` now has j7's extra step.
+
+**Device 0: a car.** Script 73 then sets device 0 to 1 and waits for it
+at 0.08, 0.175, 0.275, 0.415, 0.7, 0.75 and 0.975 of its travel, with
+the guide's lines and checkpoints between. In j7 it passed 0.08 at
+1,616.9 s and 0.415 at 1,733.9 s, and waited for 0.7 at its 1,800 s
+limit. All that time the player stood still, 3.9 above the start's
+floor, and was carried from y -2.06 to -34.33 (32 to the right). The
+frames show the inside of a closed car: a pale window frame at the left
+and two pale struts at the right. Through the window, at 1,632 s, is a
+grated gate with striped bars in a bay; at 1,753 s, girders and a tall
+beam going past. Volume 6, which script 73's last wait wants the player
+out of (150 ticks at most), is about 47 to the right on the same level.
+After script 73 the start-up script (76) gives a line, calls script
+function 615 with a string and 15, then script 9 and its ending calls:
+the level ends there.
+
+**The look pushes in reads.** Round 397's pushes were timed in seconds,
+let go after 1.6, 2.8, 2.8 and 3.5 s. At round 397's pace (5 to 6 ticks a
+second) that passed in e7, f7 and j7 and failed in i7. This round's
+machine was quieter, and the game ran 12 ticks a second. k8 and l8 (the
+same pushes, with the second and third shortened to 2.0 s) both took the
+other branch: even the first push (1.6 s) was still held when the second
+test began. The next test begins 12 to 29 of the game's ticks after a
+pass, so in seconds its start moves with the pace. Round 395 found that a
+full push speeds up by the game's frames, not by seconds, and the second
+level runs two ticks a frame, so a push counted in reads goes the same
+way at any pace. Three short runs at 12 ticks a second, each to 780 s
+with the look record sampled every 0.5 s, tested this:
+
+| Run | Pushes 1 to 3 | Result |
+| --- | --- | --- |
+| ma | 0.75, held 6 reads | test 1 passed (pitch +5); in test 2 the view went only from +5 to -12, so it did not pass, and push 3 (up) came in test 2: the count reset, then one inverted answer, then one normal (global 17 at 1): the other branch |
+| mb | full, held 4 reads | **all four passed** (global 17 to 4 by 701.2 s): test 1 at pitch +25, test 2 at -27 (from +25 in 4 reads), test 3 at +31, test 4 at -40 |
+| mc | 0.75, held 4 reads | as ma (test 2 reached -8): the other branch |
+
+So at 0.75 the view turns about 3 degrees a read, and at full about 13.
+`tutorial.txt` now pushes full and lets go after 4, 6 and 6 reads: the
+second and third tests need about 52 degrees (4 reads), and a push let go
+6 reads or fewer after its start ends before the next test, which begins
+6 reads or more after a pass. The fourth push is still held 3.5 s
+(nothing follows it). `test.py` checks this (4 to 6 reads, full). With
+it, p8 (780 s, at 5.7 ticks a second), n8 and o8 (at 12) passed all four
+tests, and both long runs passed the device test (group 6 at 932.0 and
+874.1 s).
+
+**The route's last legs at this pace.** n8 went into volume 0 at
+1,280.6 s, and the lift took it up (3.9 above the start's floor by
+1,485 s). Its step back of 30 reads went only 2.94 (j7's went 3.97) and
+left it at x 1.89, 0.16 outside volume 3, where it stayed to its 2,700 s
+limit; script 73 waited for it there. o8's last push stopped at (3.48,
+-2.81), 0.22 short of volume 0: the second character (object 167, which
+script 72 sends into volume 0) stood 0.45 ahead of it at (3.93, -2.86),
+inside the box's near edge, from about 1,030 s on (in n8 it stood at
+(4.88, -2.73), deeper in). o8's frame at 1,310 s shows a figure in white
+close ahead, facing the player, and the low striped barrier and the hall
+beyond it. `tutorial.txt` now holds the last push 19 reads (15 before)
+and the step back 36 reads (30 before): at j7's 0.13 a read, 36 reads
+take the player from the lift's top (x about 5.0) to x 0.3, still inside
+volume 3 (x 0 to 1.74); at n8's 0.098, to x 1.3. The wait polls while
+the player crosses the box, so a step that goes on past it still passes.
+
+**The lift's top.** q8 and r8 (19 reads, 36 reads) both went into volume
+0 (by 1,276.8 and 1,271.7 s). The longer push carried them 0.5 further
+left than before, to (4.51, -1.55), and the lift took them up from
+there. Their step back stopped after 0.6, at x 3.89 (2.15 outside volume
+3), in both runs: at y -1.55 something on the level above blocks the way
+back. j7 and n8, at y -2.06, went back freely, and the second character
+walked from the lift along y -2.6 to -2.9. So `tutorial.txt` now steps
+right 5 reads on the lift's top (about 0.5) before the step back. s8 and t8 tried it:
+s8, from (4.50, -1.55), stepped right to y -2.08 and back into volume 3
+at 1,485.8 s; script 73 went on, and the car carried the player through
+all its waits to the last one (no player in volume 6) by the 1,580 s
+limit. t8, from (4.99, -2.06), stepped right to y -2.58, but its 36 reads
+back went only 3.19 (0.088 a read; j7's went 0.13) and left it 0.08
+short. A read's distance has spread from 0.088 to 0.13 in rounds 397
+and 398, so `tutorial.txt` now steps back 40 reads (not yet run): 3.5 at
+the shortest, into the box from x 5.0; at the longest it goes on past
+the box's back edge, but the wait polls every tick and passes while the
+player crosses it. Lane 6 (its round 337, on its branch) saw on Windows
+that the car then ends the level: the next level loaded 125 to 247 s
+after the player entered volume 3, with an opening scene of about 220 s.
+
+**Lane 6's questions (round 336).**
+
+- **The countdown after group 6** is script 72's wait for the players in
+  trigger volume 0 (script function 34 on the player list: each unit's
+  centre in the box). While no player is in it, global 43 counts down;
+  when it runs out, script 58 gives the reminder (global 27 counts them,
+  and global 44's low bit is the hint). Volume 0 is a box 1.89 by 3.83 by
+  1.86 on the floor, x 3.68 to 5.58 and y -0.67 to -4.51 in the start
+  frame. From flag 1 (at 0.90, -5.32 in the start frame), its centre is
+  4.63 away (flat) and its nearest point 2.91. Its centre is 3.73 further
+  along the start's forward and 2.73 to its left: 36 degrees left of the
+  start's forward, 0.43 above the flag. It lies through the doorway that
+  the guide stops in front of: the guide's stop, about (2.58, -3.50), is
+  2.48 from flag 1, and the box begins 1.1 beyond it. The players' wait
+  passed in e7 and j7 by the route in `tutorial.txt` (forward and left
+  along the wall past the guide).
+- **Group 86** is the `+0x13c` group of machine object 46 (round 396's m5
+  scan of every machine's two groups; no other device names it). Object
+  46 stands at (3.27, -2.58) in the start frame, between the guide's stop
+  and volume 0, 3.63 from flag 1 and 49 degrees left of the start's
+  forward, 0.35 below the flag: the door of that doorway, by its place.
+  Script 70 sets its device 6 to 1 and waits for it, after the group 6
+  wait and 195 ticks of sleeps and lines, which fits group 86 at 1.0 32
+  to 81 s after group 6, so device 6 is likely this door (group 86 was
+  not watched here: its value is `g_4e0328->0x44->0x40c`). Script 72
+  sets device 6 back to 0 once the players are in volume 0.
+
+## Steps in the game's ticks (round 399)
+
+Round 399 ran `tutorial.txt` as round 398 kept it (the step back off the
+lift 40 reads), twice, with main's `--script-body all` in place of round
+397's scratch wrapper (the bodies come out in `script-bodies.txt`, beside
+the report), `--xbe`, `--stand-in g_484b38`, main's Vulkan device,
+`--port-opt 3`, no file trace and fresh caches. The machine was quieter
+than in round 398 (a load of 1 to 37), and the game ran about 25 ticks a
+second near the route (round 398's s8: about 10), with 17 to 18 of the
+game's reads a second (s8: about 6.5).
+
+| Run | Script, limit | Furthest point |
+| --- | --- | --- |
+| a9 | `tutorial.txt` (steps counted in reads), 2,600 s | the second level from 379.1 s; **all four look tests passed** (global 17 to 4 by 702.5 s); the route's legs went about half as far as s8's: it ended at (-0.49, -2.74), 2.93 from flag 1, and the place test (the players within 2.5 of flag 1) never passed; script 76 waited there from 801 s to the limit; 26,014 frames, game time 32,283 |
+| b9 | the same, beside a9 | from 378.8 s; all four passed by 701.0 s; the route ended at (0.68, -4.67), 0.69 from flag 1: the place test passed (804 s), but 0.76 from where s8's route ended; the device test's loop ran its reminders to the limit and the control was never switched on (group 6 stayed 0); 27,605 frames, game time 32,958 |
+| c9 | `tutorial.txt` with every step after the walk test's in ticks (below), look pushes at 640 s as before; 2,700 s | the second level from 379.7 s; **the first look test began only at about 643 s**, after the first push (640.0 to 640.7 s): its answers came out of step (global 17 to 1 at about 711 s) and the tests took their other branch (script 65); the player was held at the start to the limit (the steps in ticks were all made, at the right ticks, with nothing to move); 33,416 frames, game time 44,302 |
+| e9 | c9's script, beside c9 (in d9's place); 2,500 s | from 379.7 s; all four look tests passed (global 17 to 4 by 724.8 s); the route in ticks ended at (-0.24, -5.46), 0.45 from s8's end and 0.10 outside volume 5 (s8's ended inside it); the steps along the console then took the player into volume 5 (from 860 s), but **the view stood at -51 degrees**, where s8's stood at -11 when the control came on: 155 ticks of the half push up took 7.6 s and turned the view 34 degrees (s8: 16 s, 74 degrees); the control never came on (group 6 stayed 0), and the route to the lift ended where b9's did; 34,864 frames, game time 45,293 |
+| d9 | the steps in ticks (below) with the look pushes keyed to the first campaign level's ticks (`level2 mark`, then `+6450t`, about tick 750 of the second level); 2,700 s | stopped from outside at 740 s: the view was still the start's at 720 s, where c9 (pushes at 640 s) had already looked down: the runtime never made the `level2` line (below) |
+
+**Why the route failed: the player moves by the game's ticks, not its
+reads.** Each leg of the route is a push held for a count of the game's
+reads. In s8 a read was 1.5 to 1.9 of the game's ticks, and between the
+legs (the `+2r` and `+3r` gaps) 4 to 9 ticks passed; in a9 a read was
+about 1.4 ticks and a gap 2 to 3 ticks, so the legs were shorter in
+ticks and, since the player speeds up through a push, shorter still in
+distance: the two legs to the right before the step back (7 and 22
+reads) went 3.8 together in s8 and 2.3 in a9, the next one (9 reads)
+1.3 and 0.45, and the route ended 0.76 (b9) and 2.46 (a9) from s8's
+end. The walk test's step, held 10 ticks in s8 and 8 in a9, went 0.60
+and 0.38 (0.055 and 0.049 a tick): close per tick. The look pushes,
+counted in reads, passed in both paces (a9, b9 and e9 this round, with
+round 398's eight), and stay so.
+
+So `tutorial.txt` now times every step after the walk test's in the
+game's ticks (lane 12's round 283 forms, on main), but for the device
+test's look: each step is the number of ticks s8 took over it, read from
+s8's step times and its game time (`watch.tsv`, interpolated between its
+2 s samples). The legs of the route are 10 to 42 ticks, the gaps 1 to 9;
+the wait for the device test 241 ticks; the action button held 4 to 12
+ticks, 14 to 53 ticks apart; the steps along the console 1 to 7 ticks;
+the wait for the lift 3,061 ticks; the step right on its top 6 and the
+step back 55 ticks (s8 stopped 0.95 into volume 3's 1.74).
+
+**The view turns by seconds at half deflection.** c9 and e9 had the
+device test's look in ticks too (down at half 373 ticks, up 155: s8's
+30 and 16 s). In e9 the 155 ticks took 7.6 s (828.0 to 835.6 s) and
+turned the view from its bottom stop (-85 degrees) to -51; s8's 16 s
+turned it to -11: 4.6 degrees a second in s8 and 4.5 in e9, the same per
+second (per tick 0.48 and 0.22). The control never came on in e9 (its X presses
+looked at the console's foot). So the look at half deflection stays in
+seconds (30 s down, 16 s up), as rounds 396 and 397 found it ("steady in
+seconds"), and `test.py` checks that those steps are in seconds. The
+full look pushes of the look tests are counted in reads, which passed at
+both paces; the moves are in ticks.
+
+**The look tests begin at about 640 s.** In c9 the first test's wait
+began only at about 643 s, after the first push (640.0 to 640.7 s), and
+the tests went out of step (global 17 to 1) and took their other
+branch; the player was held at the start (a9, b9, e9 and round 398's
+runs had begun it before 640 s). The test begins about 260 s after the
+second level does at any pace (its guide's lines come first), so the
+pushes now begin at 670 s (then 690, 710 and 730 s) and the walk test's
+step at 825 s: the tests wait for the player, and a late push is safe.
+`test.py` checks this form.
+
+**The runtime's level count misses level starts.** With a step timed on
+the game, the scripted gamepad counts levels by the game's time globals
+(port/runtime/README.md, round 283). In a9 it logged level 1 at 2.32 s
+(the menus) and level 2 at 186.63 s (the first campaign level); in b9
+only level 1, though the campaign began at the same second. Neither saw
+the second level begin at about 379 s, where the game time went from
+5,697 to 3, the scenario's script count from 165 to 77 and the trigger
+volume count from 0 to 7 (a new scenario: a level by every other sign).
+So d9's `level2 mark` was never made, and its look pushes never came.
+Two short runs checked the tick steps themselves: tt9 (the title screen,
+60 s) made `+10t` and `+40t` at the right ticks (30 a second there), and
+tt9b (campaign.txt's presses, then steps at 420 s and `+10t`, `+50t` and
+`+200t` after it, with the time globals' first two bytes watched every
+second) made them at the second level's ticks 427, 477 and 677, still
+counted as level 2: steps timed in ticks work in the second level. Its
+watch read the time globals' first byte (set while a level runs) as 1 at
+every sample from 3 s to 520 s, across both level starts (190.5 and
+383.2 s): the byte is cleared for less than a second at a level's end, so
+the runtime's 50 ms look sees it only sometimes (tt9b saw level 2 begin,
+at 189.81 s; b9 did not), and a new level whose byte it never sees
+cleared reads as the old one going back. The look pushes stay at seconds
+(640 s on; the tests wait for them).
+
+**Lane 6's questions (round 337).**
+
+- **(a) Volume 3** is the last test that needs the player, and it wants
+  the second character too. Script 73 (its body by main's
+  `--script-body`) first waits for device 11 (the lift) to read 1, sets
+  ai 1 (the character script 72 sent into volume 0) on its command script
+  45, and then waits, every tick, for both every player in volume 3 and
+  any unit of ai 1 in volume 3 (script function 5, and, over 34 and 33).
+  No look or guide test is in it. Then it waits up to 150 ticks for ai
+  1's command script to end, sets device 11's power group to 0 and device
+  0's to 1 (the car), and waits for device 0 at 0.08, 0.175, 0.275,
+  0.415, 0.7, 0.75 and 0.975 with lines between, then up to 150 ticks for
+  not every player in volume 6. The start-up script (76) then prints a
+  line, fades a sound class over 15 ticks (script function 615,
+  `function_2aa2c0` calling `function_221980`), runs script 9 (fades and
+  a 15-tick sleep) and ends the level with script function 566
+  (`function_2a99b0`: `game_finish`). So after volume 3 the level ends by
+  itself: nothing more is asked of the player.
+- **(b) The next level's first wait** (run i9, below): the next level
+  (52 trigger volumes) began at 1,438.2 s, played its opening scripts and
+  began again at 1,653.1 s (the game time back to 2, the volumes the same).
+  From there its own script (337) sets global 37 true and sleeps until any
+  player is in trigger volume 27 (checked every 10 ticks); after it come
+  two devices, volume 28, ai orders and volume 12. Beside it, script 338
+  waits for any player in volume 7 and script 387 for script function 510
+  to read 2. The hints are script 327, a loop the whole level long: while
+  global 22 is above 0 it takes 1 off each tick; at 0 it plays the line
+  global 46 chooses and counts global 46 on, and global 22 starts again
+  (about 860 ticks). In i9 the player never moved there (the script has no
+  steps for it), so global 46 went 1 to 6 by 1,910 s and global 37 was
+  cleared at 1,910.8 s.
+
+## The next level's first steps (round 400)
+
+Round 400 ran `tutorial.txt` with the next level's first steps added, two
+runs at a time, each with the player's executable named (`--xbe`), main's
+Vulkan device, `--port-opt 3`, no file trace, `--sample 2` (about 400
+watches) and `--script-body all`. Main's link has retired the stand-in
+for `g_484b38` (lane 7's round 333: the game fills it itself), so the
+runs pass none. The machine's load was about 2 when a0 and b0 began and
+35 to 45 later; the game ran 13 to 15 ticks a second in the second
+level and about 27 in the next.
+
+**The route into volume 5.** The leg before the step into volume 5 is 3
+ticks shorter (18, was s8's 21), so that the route's ends, which in round
+399 lay 0.67 apart along the console's face, would centre on the box.
+Along the box's 0.72 the four runs ended at 0.82 (a0: 0.10 outside, as
+e9; h9 was at 0.87), 0.14 (b0; i9: 0.20), 0.33 (c0) and 0.38 (d0): three
+inside, and the steps along the console that follow carried a0 into the
+box. **All four switched the control on** (group 6 at 927.2, 919.5, 896.3
+and 912.9 s), rode the lift, passed volume 3 and the car, and the level
+ended by itself (the next level from 1,695.0, 1,745.7, 1,568.5 and
+1,618.7 s).
+
+**The next level's start is later in ticks than it looked.** a0 and b0
+kept round 399's guess (steps 7,200 ticks after the stop in volume 3,
+about the play's tick 740 in i9). Both lost them: the opening scene lasts
+about 216 s of the run at any pace (i9 214.9 s, a0 216.2 s, b0 217.2 s),
+so its ticks follow the pace (i9 4,725 at 22 a second; a0 and b0 past
+5,800 at about 27), and the four steps came at the opening's ticks 5,476
+to 5,806 (a0) and 5,478 to 5,810 (b0), about 22 s before the play began
+(a0 at 1,911.2 s, b0 at 1,962.9 s; about 8,100 ticks after the stop, i9
+6,475; the watch writes a row only when a watched value changes and has
+none in those 30 s, so the runtime's step log gives the ticks). The game runs at most 30 ticks a second (a slow
+frame runs several, never ahead of the clock), so an opening of 217 s
+ends at most about 8,230 ticks after the stop;
+`tutorial.txt` now takes the first step 9,000 ticks after it (a late
+step only waits: the level's script waits for the player). In a0 the
+runtime saw the next level begin (its log: `level 2 began`, 1,693.46 s),
+in b0 too (as its `level 3`: b0 had seen the campaign's start), and
+neither saw the play's start, where the game time went back to 3 and 5:
+a `level` step would have come at the opening's start and `levelN`
+names a different number in each run.
+
+**The start's frame was 57.5 degrees off.** The player's facing in the
+first sample of the play is still the default (along the level's first
+axis); from the next sample (2 s, the play's tick 27) on it is the
+settled facing, 57.5 degrees to the right of that. Round 399's places for
+the next level (volume 27 "3.42 forward, 3.07 right, its centre at -31
+degrees") were in the default's frame. In the settled frame (x forward,
+y left, z up from the start's centre):
+
+| Volume | Box | Centre, distance, bearing | Floor (box base) |
+| --- | --- | --- | --- |
+| 27 | 9.05 by 4.21 by 4.28 | (8.42, 4.22), 9.42 away, 27 degrees left | 2.07 below the start's centre |
+| 28 | 8.47 by 5.62 by 1.56 | (12.52, 7.01), 14.34 away, 29 degrees left | 2.01 below (its top 0.45 below) |
+| 8 | 2.00 by 0.80 by 1.33 | (7.45, 0.42), 7.46 away, 3 degrees left | 2.03 below |
+| 7 | 2.02 by 3.18 by 1.42 | (17.36, 2.73), 17.57 away, 9 degrees left | 2.01 below |
+| 12 | 16.53 by 9.41 by 4.24 | (24.06, 4.30), 24.44 away, 10 degrees left: 17.7 to 30.4 ahead, 4.8 right to 13.4 left | 4.22 below (its top level with the start's centre) |
+| 13 | 4.55 by 4.65 by 1.54 | (27.77, -1.66), 27.82 away, 3 degrees right | 4.02 below |
+| 9 | 4.74 by 8.18 by 6.75 | (13.71, -6.23), 15.06 away, 24 degrees right | 4.03 below to 2.72 above |
+| 10 | 14.28 by 2.25 by 6.29 | (14.37, -14.36), 20.31 away, 45 degrees right; its length along 13 degrees left of forward | 4.04 below to 2.25 above |
+
+So a0's and b0's searches (written in the default's frame) went 57.5
+degrees further right than meant: a0's push at 45 degrees right (meant
+for volume 12) went from the start to (6.59, -4.20), where it stepped
+0.30 down and stopped against a wall on its right (the frame shows a
+dark wall at the right, a light door frame ahead with a striped edge on
+the floor before it and a lit room beyond, at the left); b0's at 70
+degrees right stopped at (4.08, -4.13). Neither moved again; volume 27
+was never reached. `tutorial.txt` now walks at 27 degrees left for 110
+ticks into volume 27, waits 120 ticks, and walks at 31 degrees left for
+115 ticks to volume 28's middle, where it stands. `test.py` checks these
+forms (the first step 8,500 to 10,000 ticks after the stop in volume 3,
+the pushes full and 20 to 40 degrees left).
+
+**c0 and d0: volumes 27 and 28 and the device.** With the fixed file
+(2,900 s each, every trigger volume watched) the next level's play began
+at 1,784.2 s (c0) and 1,833.8 s (d0), its opening 4,714 and 4,715 ticks
+by the watch. The first step came at the play's tick 855 and 860 (1,854.8
+and 1,905.5 s); both walks went into volume 27 (the floor going down
+toward 28: d0 at (7.53, 3.22) was 1.74 below the start's centre) and on
+to (10.31, 4.48) and (10.25, 4.45), 2.00 below, inside volumes 27 and 28.
+Script 337 passed both waits (volume 28's by the play's tick 1,216 and
+1,219), set its devices and ran script 334: device 467 was made 35.3 to
+35.4 away, at (45.1, -1.7), 2.5 below the start's centre, its position
+(the device's +0x140) went from 0.94 through 0.26 to 0 while the player
+stood still, and 334's wait (the position at 0.1 or under) passed by the
+play's tick 1,672 (c0) and 1,673 (d0), about 450 ticks (25 s) after 28's.
+**Script 337 then waits for any player in volume 12** (from 1,915.6 and
+1,968.8 s, its check every 10 ticks) to the limit. The stand before the
+searches was 3,000 ticks, far more than the 450 the device took.
+
+**Lane 6's round 339 question: a way to volume 12.** From where 28's wait
+passed (about (10.3, 4.5), 2.00 below the start's centre), every push
+stayed on that floor (2.00 below in every sample):
+
+- c0, straight ahead: stopped at (14.04, 6.07) and (13.98, 6.73), 3.7
+  to 4.3 short of volume 12's near face (17.7 to 21.2 ahead); pushes
+  forward and left (+45 degrees) and forward and right (-45) slid along
+  it between y 3.9 and 6.7; a push left (+80) slid to (13.25, 10.63). So
+  a wall runs across at about 13.3 to 14.0 ahead from at least 3.9 to
+  10.6 left of the start's line (the frames: a dark red wall beside a
+  pillar, a striped sign beyond at the upper right).
+- d0, right (-80 degrees): stopped after about 1.0, at (9.30, 3.49): a
+  wall about 3.4 left of the start's line on 28's right; a push forward
+  along volume 10's line (+13) did not move it, and left (+80), forward
+  and right kept it between x 9.3 and 13.9 and y 3.2 and 5.8 (forward
+  stopped at the same wall as c0's, at 13.90); back (0, -1) went up the way it came (1.0
+  below at (3.44, 3.97)) and down again under the start's floor to (0.20,
+  1.40), 2.00 below (its frames: the underside of a stair overhead, crates,
+  a large closed double door ahead, two soldiers on a balcony above).
+- From the start's floor in a0 (a push at 45 degrees right in the
+  settled frame, from the start): (6.59, -4.20), 0.30 below the start,
+  against a wall on the right, with a light door frame ahead and a
+  striped edge on the floor before it; volume 9's nearest corner, (9.2,
+  -4.7), is 2.6 beyond.
+
+No push reached a floor lower than 2.00 below the start's centre, so the
+runs found no ramp or drop from 28's floor. Volume 12's box reaches from
+4.22 below the start's centre to its level (0.02 above), so a player on
+28's floor would be inside it once over its footprint (17.7 to 30.4
+ahead, 4.8 right to 13.4 left): the wall about 14 ahead is what stands
+between, not the height. The level's volumes that span from the lower
+floor to above the start's are 9 (4.74 by 8.18 by 6.75, 4.03 below to
+2.72 above, 9.2 to 18.2 ahead and 3.1 to 9.4 right) and 10 (14.28 by
+2.25 by 6.29, 4.04 below to 2.25 above, 7.4 to 21.6 ahead and 12 to 17
+right, its length along 13 degrees left of forward): the likeliest way
+down, reached from the start's floor by the door frame a0 stood at
+(right of 28's wall, not from 28). No device or door was seen to open
+for it (only device 467 moved; script 337 opens none before volume 12).
+
+## How far a run gets (round 400, 2026-12-18)
+
+On this branch (round 399's with main 9b5ff3222 merged), with `--xbe`,
+main's Vulkan device, `--port-opt 3`, no file trace, `--sample 2` and
+`--script-body all` (no stand-in: main's link retired `g_484b38`'s), at a
+machine load of 2 to 70. No run stopped at a fault.
+
+| Run | Script, limit | Furthest point |
+| --- | --- | --- |
+| a0 | `tutorial.txt` with the next level's steps at 7,200 ticks and 31 and 25 degrees right (as the stopped start left them, the second leg 110 ticks), then a search, 2,400 s | the second level from 380.4 s; route end 0.10 outside volume 5, inside by the console steps; control on at 927.2 s; lift, volume 3, car; the next level from 1,695.0 s, its play from 1,911.2 s; the steps lost in the opening; the search from the start stopped at (6.59, -4.20) against a wall; script 337 waited for volume 27 to the limit; 22,438 frames |
+| b0 | the same with another search, beside a0 | from 379.4 s; route end inside (0.14); control on at 919.5 s; the next level from 1,745.7 s, play from 1,962.9 s; steps lost; the search stopped at (4.08, -4.13); volume 27's wait to the limit; 20,039 frames |
+| c0 | the kept file (first step 9,000 ticks after volume 3, 27 and 31 degrees left), then search C, 2,900 s | from 382.2 s; route end inside (0.33); control on at 896.3 s; the next level from 1,568.5 s, play from 1,784.2 s; **volumes 27 and 28 passed, device 467 down, script 337 waiting for volume 12 from 1,915.6 s** to the limit; search C held by a wall about 14 ahead; 27,038 frames |
+| d0 | the kept file, then search D, beside c0 | from 382.4 s; route end inside (0.38); control on at 912.9 s; the next level from 1,618.7 s, play from 1,833.8 s; **volumes 27 and 28, the device, volume 12's wait from 1,968.8 s** to the limit; search D held by walls right and ahead of 28, then back under the start's floor; 21,900 frames |
+
+Next: the way to volume 12 from the start's floor by the door frame
+right of the start (a0's stop at (6.59, -4.20), toward the tall volumes 9
+and 10), after the device has come down (stand in 28 about 600 ticks,
+then walk back up the way in), keyed to the next level's ticks.
+
+## How far a run gets (round 399, 2026-12-17)
+
+On this branch (round 398's with main 5139bea05 merged), with `--xbe`,
+`--stand-in g_484b38`, main's graphics device (Vulkan), `--port-opt 3`,
+no file trace, `--sample 2` and `--script-body all`, at a machine load of
+1 to 37; the game ran about 25 ticks a second in the second level. No run
+stopped at a fault.
+
+| Run | Script, limit | Furthest point |
+| --- | --- | --- |
+| a9, b9 | `tutorial.txt` as round 398 kept it (steps in reads), 2,600 s each | the four look tests (by 702.5 and 701.0 s); a9 missed the place test (2.93 from flag 1), b9 passed it and missed the device test |
+| c9 | every step after the walk test in ticks, look pushes at 640 s, 2,700 s | look test 1 began at 643 s, after the first push: the tests took their other branch and the player was held at the start |
+| d9 | C's script with a `level2 mark`, stopped at 740 s | the mark never fired (the runtime missed the level start) |
+| e9 | C's script with the pushes at 670 s and the device look in ticks, 2,500 s | the four look tests (724.8 s); the route ended 0.10 outside volume 5 and the view only came up to -51: the device test never passed |
+| f9, g9 | e9's file, stopped at about 430 s | stopped when e9 showed the device look in ticks was wrong |
+| h9 | the kept file (the device look in seconds), 2,400 s | the second level began at 189.9 s (the opening was not played: the level count and the game time show one start, not two); the four look tests by 730.8 s; the route ended at (-0.24, -5.53), 0.15 outside volume 5, with the view at -11: the device test never passed; 31,016 frames, game time 38,818 |
+| i9 | the same, beside h9, 2,400 s | **the whole level and into the next**: the four look tests by 732.5 s; inside volume 5 at (0.21, -5.04) from 840 s, the view at -11 and the device test passed at 906.4 s; the lift wait from 1,195.5 s, volume 3 from 1,201.7 to 1,338.5 s, the car to 0.975 by 1,423.6 s, volume 6 and `game_finish`; the next level from 1,438.2 s (52 volumes; begun again at 1,653.1 s), where it waited for volume 27 to the limit; 24,879 frames, game time 12,227 |
+
+i9 and h9 ran the same file at the same pace: the route's end differed by
+0.66 (inside volume 5 against 0.15 outside), so a route in ticks still
+varies from run to run. Next: stop the route's last leg a little shorter
+(or add a short step back toward the control) so it ends in the middle of
+volume 5, and add the next level's first steps (toward volume 27).
+
+## How far a run gets (round 398, 2026-12-16)
+
+On this branch (round 397's with main ab9de6398 merged), with `--xbe`,
+`--stand-in g_484b38`, main's graphics device (Vulkan), `--port-opt 3` and
+no file trace, at a machine load of 3 to 81. The game ran 12 ticks a
+second near the look tests in most runs (5.7 in p8; 5 to 6 in round
+397). Two or three copies ran at a time, with the campaign, kept caches
+and `--sample 2` (the short runs: 0.5, 12 watches). No run stopped at a
+fault: each went to its time limit.
+
+| Run | Script, limit | Furthest point |
+| --- | --- | --- |
+| k8 | `tutorial.txt` with the second and third look pushes let go after 2.0 s (the first 1.6 s), and j7's extra step; 2,400 s | the second level from 382.8 s; the first push was still held when the second test began (both ways seen): the count reset twice; the other branch (script 67 from 703.4 s, script 66 from 713.6 s) to the limit; 16,679 frames |
+| l8 | the same, beside k8 | from 379.4 s; the same: the other branch (scripts 67 and 66 from 703.3 and 713.5 s) to the limit; 16,837 frames |
+| ma, mb, mc | the look pushes counted in reads (0.75 for 6, full for 4, 0.75 for 4); 780 s | the second level from 383.5, 382.5 and 388.5 s; **mb passed all four tests** (global 17 to 4 by 701.2 s) and went on to the walk test; ma and mc did not pass the second test and took the other branch; 4,381, 5,034 and 4,884 frames |
+| p8 | `tutorial.txt` with pushes of 4, 6 and 6 reads; 780 s | from 380.0 s; **all four passed** (by 701.6 s) at 5.7 ticks a second; the walk test from 710.7 s; 4,493 frames |
+| n8 | the same; 2,700 s | from 382.1 s; four normal answers by 701.4 s; group 6 at 932.0 s; script 72 from 1,038.5 s; **in volume 0 from 1,280.6 s**; script 73 from 1,311.3 s; the lift up by 1,485 s; the step back (30 reads) stopped 0.16 outside volume 3; script 73's wait for the players there to the limit; 18,534 frames |
+| o8 | the same, beside n8; 2,400 s | from 381.6 s; four normal answers by 701.4 s; group 6 at 874.1 s; script 72 from 972.6 s; the last push stopped 0.22 short of volume 0, against the second character; the players' wait from 999.6 s to the limit; 12,674 frames |
+| q8 | `tutorial.txt` with the last push 19 reads and the step back 36; 1,850 s | from 387.2 s; four normal answers by 701.5 s; group 6 at 885.8 s; script 72 from 955.5 s; **in volume 0 by 1,276.8 s**, at (4.51, -1.55); script 73 from 1,309.8 s; the lift up by 1,478 s; the step back stopped after 0.6, at x 3.89, 2.15 outside volume 3; script 73's wait to the limit; 10,218 frames |
+| r8 | the same, beside q8 | from 384.0 s; four normal answers by 702.0 s; group 6 at 873.6 s; script 72 from 949.6 s; in volume 0 by 1,271.7 s, at (4.50, -1.55); script 73 from 1,300.3 s; the lift up by 1,464 s; the step back stopped at x 3.89 as in q8; script 73's wait to the limit; 10,819 frames |
+| s8 | `tutorial.txt` with a step right of 5 reads on the lift's top before the step back (36 reads); 1,580 s | from 381.4 s; four normal answers by 702.7 s; group 6 at 893.8 s; script 72 from 998.7 s; in volume 0 by 1,282.9 s at (4.50, -1.55); script 73 from 1,309.3 s; the step right to y -2.08 and back: **in volume 3 at 1,485.8 s** (x 0.95); device 0 (the car) carried the player from y -2.08 to -46.51: 0.08 of its travel by 1,489.9 s, 0.415 by 1,522.7 s, 0.7 by 1,541.5 s, 0.75 by 1,551.9 s, 0.975 by 1,560.2 s; **script 73's last wait (no player in volume 6) at the 1,580 s limit**; 11,038 frames |
+| t8 | the same, beside s8 | from 379.6 s; four normal answers by 702.2 s; group 6 at 930.1 s; script 72 from 1,024.3 s; in volume 0 by 1,273.6 s at (4.99, -2.06); script 73 from 1,295.9 s; the step right to y -2.58, then back 36 reads only 3.19 (0.088 a read): stopped at x 1.80, 0.08 outside volume 3; script 73's wait to the limit; 10,888 frames |
+
+## How far a run gets (round 397, 2026-12-16)
+
+On this branch (round 396's with main 192cb4391 merged), with `--xbe`,
+`--stand-in g_484b38`, main's graphics device (Vulkan), `--port-opt 3` and
+no file trace, at a machine load of 77 to 210. Two copies ran at a time,
+with the campaign, kept caches, `--sample 2` (b7: 4), 95 to 239 watches and
+the script-body wrapper. No run stopped at a fault: each went to its time
+limit. Main's look threshold read 0.262 in every run.
+
+| Run | Script, limit | Furthest point |
+| --- | --- | --- |
+| a7 | round 396's `tutorial.txt` with four look pushes of 3.5 s (up, down, up, down), X in half-second presses; 1,650 s, 95 watches, a cold cache | the second level from 409.0 s; the first look test from 581.7 s; four normal answers (global 17 to 4 by 702.9 s); the device loop from 826.4 s; the power at 993.0 s, **group 6 at 1.0 at 1,061.0 s** (68 s of presses); script 72 from 1,343 s; the players' wait from 1,392.3 s to the limit; 3,860 frames |
+| b7 | the same, beside a7, `--sample 4`, 239 watches, a cold cache | from 466.0 s; the first look test from 623.7 s; three answers seen, all inverted (global 18 to 3 by 684.3 s): the look set inverted; the device loop from 822.3 s; the power at 972.1 s, group 6 at 980.3 s; script 72 from 1,252 s; the second character in volume 0 by about 1,290 s, then the players' wait to the limit; 4,385 frames |
+| c7 | a scratch form: the same pushes, X held 4 reads every 3 s; 1,800 s, 170 watches (with the trigger volumes and the second character) | from 409.3 s; the first look test from 516.1 s; the first two pushes ran on into the next tests and reset the count, global 17 at 1 after the fourth: the other branch (script 67 from 707.1 s, script 66 from 740.2 s) to the limit; 4,648 frames |
+| d7 | another scratch form, beside c7, with a first route to volume 0 | from 405.3 s; the count reset once, then two normal answers: the look normal; the device loop from 823.7 s; the power at 967.8 s, group 6 at 969.9 s (2.1 s of holds); script 72 from 1,155 s; the players' wait from 1,189.8 s; the route stopped against a closed panel right of the doorway, at (2.88, -4.00); to the limit; 5,404 frames |
+| e7 | `tutorial.txt` as kept, without the step off the lift (the short pushes; the last push at (-0.7, 0.7) for 15 reads) | from 386.2 s; four normal answers (global 17 to 4 by 702.5 s); the power and **group 6 at 1.0 at 887.0 s**; script 72 from 1,020.5 s; through the doorway, **in volume 0 from 1,310.2 s**; script 73 from 1,369.3 s, **the lift up 4.0 by 1,382 s**; the second character into volume 3 on the level above; from 1,388.0 s waiting in script 73 for the players in volume 3, to the limit; 6,315 frames |
+| f7 | the same with the last push at (-0.5, 0.85) for 18 reads, beside e7 | from 384.9 s; four normal answers by 701.2 s; the power at 935.0 s, group 6 at 937.1 s; script 72 from 1,130.1 s; the last push stalled beside the guide at (2.89, -3.72); the players' wait from 1,165.2 s to the limit; 5,755 frames |
+| i7 | `tutorial.txt` as kept (with the step off the lift); 1,800 s | from 396.5 s; the second push (2.8 s) was still held when the third test began, which then saw both ways and reset the count; global 17 at 1 after the fourth: the other branch (script 67 from 705.4 s, script 66 from 726.0 s) to the limit; 4,710 frames |
+| j7 | a scratch form: the same with one more step (left 6 reads along the wall) before the last push, beside i7 | from 401.2 s; four normal answers by 701.7 s; group 6 at 934.0 s; script 72 from 1,101.1 s; **in volume 0 from 1,380.7 s**; script 73 from 1,433.9 s; the lift up by 1,444 s; the step back: **in volume 3 at 1,600.4 s**; script 73 went on, and device 0 carried the player 32 to the right on the level above (below); at the limit waiting for device 0 at 0.7 of its travel; 4,380 frames |
 
 ## How far a run gets (round 396, 2026-12-16)
 

@@ -290,7 +290,7 @@ long g_5093e8;
 real g_5093ec, g_5093f0;
 extern bool g_5093f4;
 extern real g_4b8940[9], g_4b8964[9], g_4b8988[9];
-void function_022750(real const *a, long size, real const *b, real *out, real t);
+void function_022750(real const *first, real const *second, long size, real t, real *out);
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order);
 
 /* whether the structure's lighting sample set exists and belongs to the
@@ -328,7 +328,7 @@ struct s_22850_bsp
 
 typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 : -1];
 
-// score 84 (was 124): 987/987 B. Spilling the angle for both x87 loads leaves a 0x6c frame against 0x68.
+// score 80 (was 84): 987/987 B. Spilling the angle for both x87 loads leaves a 0x6c frame against 0x68.
 // Retail keeps 1 in XMM6 and reloads the cosine. The index product and first and last interpolation setups differ.
 // Earlier (was 173; was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through
 // the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
@@ -534,6 +534,43 @@ typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 :
 // either order 123. Scaled position and interval start before second then first 141/168.
 // The 168 restores the frame and three rotation call positions but loads one twice and
 // shifts the blends two bytes late. The last blue address still uses ECX instead of ESI.
+// M3 lane 1 r258 (fast screen; control 86 in both images, 987 B, first +0x2): the angle local for the test, the two
+// trig calls reading the field 194; the 9-real result declared ahead of the rotation 84 (stack slots only, a
+// declaration move); the rotation and the result declared at the loop body's top 84 (the same); the field at all
+// three uses with sinf/cosf and the result first 187; the shared rotation's six off-diagonal terms each written out
+// as `(1.0f - cosine) * axis->j * axis->i`, the spelling of the matched 0x17fd20's builder, 114 (988 B; 0x171d90
+// 199 -> 356, header restored). Body unchanged.
+// M3 lane 16 r286 (fast screen with 0x22750, 0x143600, 0x12a50, 0x2ca00 and 0x23690, all MATCH each run; control 86 at
+// 987 B, aligned rows 67). Retail's 0x45dbd8 sits among the pooled float constants (between 3.0 and 0.0001, 870 code
+// references), so the loop's test is against the literal zero; the base for these forms is the angle field read at
+// all three uses with the literal zero and sinf/cosf, re-measured 188 (987 B, aligned 58). On it: a file-scope
+// `static real const` zero in the test 188 (the same code: it folds to the literal); that constant passed with the
+// angle to a file-local inline comparison helper 188 (the same code); the per-sample test, rotation and three
+// coefficient calls in a file-local `__forceinline` helper taking the sample 188 (the same code); a file-local copy of
+// the rotation builder with the k sine product ahead of the squares and j, i after them 190 (990 B: the x87 product
+// is then k's, the first product statement); the copy ordered i sine, k sine, squares, j sine 197 (989 B). A
+// forced-ranking search on the 188 base (40 single decisions): the search's best is 89, one forced decision that
+// starts the zero's register piece after the loop (the loop's compare then reads the pooled constant and the tail
+// makes its own zero, both as retail); left on it are the sine products' registers (retail k in XMM0, the squares in
+// XMM1-3, j in XMM4; ours j XMM3, k XMM4, the squares XMM0-2: the allocator colours the three squares ahead of the
+// two sine products on equal priority), the count and source homes swapped, the tail's index product and the first
+// and third 0x22750 setups, so three or more forced decisions are still needed. Body unchanged.
+// M3 lane 16 r287 (fast screens with 0x22750, 0x22cf0, 0x22c30, 0x24550, 0x143600, 0x12a50, 0x2ca00 and 0x23690;
+// control 86 at 987 B; kept form confirmed in the fast and the plain check, every listed neighbour still MATCH).
+// KEPT 86 -> 80: (1) the blend 0x22750 declared (first, second, size, t, out) in place of (second, size, first, out,
+// t): retail's three calls here form the second sample's address ahead of the first's push (`lea ecx, [esi + 0xe8]`
+// before `push edx`; the third call `lea ecx, [esi + 0x130]; push; add esi, 0x54; push esi`), as do the three in
+// 0x22cf0; 0x22750 itself still matches and all three setups here are then retail's, 86 -> 80 (0x22cf0 418 -> 417).
+// Not kept (a local copy of the global is match-only): (2) the clamped phase read once into `position` at the head of the interpolating arm for the index and the
+// fraction: the index product then copies the inverse (`movaps xmm3, xmm2; mulss xmm3, xmm0`) as retail does, 80 ->
+// 77 (83 without the reorder); declared after the clamp ahead of the count test 77 (the same code), declared after
+// the inverse 80. (3) With that local the sample loop as a plain `for (i = 0; i < count; ++i)` is the same code as
+// the countdown it replaces (77), so the separate `remaining` counter could go; the plain loop without the local 116
+// (989 B), with the reorder only 111. Left: the 0x6c frame (the angle's stack copy) and the rotation's registers.
+// Also on the reordered base: `inverse * g_5093f0` 80 (the same code); the phase clamped in its own local with a
+// second store in the clamp and the tail reading it 86. On the kept form: the angle field read at all three uses 193
+// (first +0x50); that with the literal zero 190; that with sinf/cosf 186 (first +0xbc: retail's frame and loop head,
+// then the loop zero's register and the sine products' registers as the earlier rounds describe).
 // @retail 0x22850
 void function_22850(void)
 {
@@ -594,9 +631,9 @@ void function_22850(void)
             real fraction = (g_5093f0 - index * step) * inverse;
             s_22850_sample const *first = &source->samples[index];
             s_22850_sample const *second = &source->samples[index + 1];
-            function_022750(second->red, 3, first->red, g_4b8940, fraction);
-            function_022750(second->green, 3, first->green, g_4b8964, fraction);
-            function_022750(second->blue, 3, first->blue, g_4b8988, fraction);
+            function_022750(first->red, second->red, 3, fraction, g_4b8940);
+            function_022750(first->green, second->green, 3, fraction, g_4b8964);
+            function_022750(first->blue, second->blue, 3, fraction, g_4b8988);
         }
     }
     else

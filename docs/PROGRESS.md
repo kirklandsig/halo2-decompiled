@@ -2,6 +2,116 @@
 
 The newest entry comes first.
 
+## 2026-12-19: 11239 functions match
+
+```
+matched 11239 of 11326 game functions (2589105 of 2786206 bytes, 92.93%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 683 (#2213): `0x404b0` match.
+
+## 2026-12-19: 11238 functions match
+
+```
+matched 11238 of 11326 game functions (2588159 of 2786206 bytes, 92.89%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 682 (#2212): `0x41640` match.
+
+## 2026-12-18: 11237 functions match
+
+```
+matched 11237 of 11326 game functions (2587333 of 2786206 bytes, 92.86%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2207: 0x404b0 103 -> 2 (the geometry bit through bit_vector_set and the flag test as matched 0x31170 spells it), no new match.
+
+## 2026-12-18: 11237 functions match
+
+```
+matched 11237 of 11326 game functions (2587333 of 2786206 bytes, 92.86%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2205: notes on 0x262ba0 (comments only), no new match.
+
+## 2026-12-18: 11237 functions match
+
+```
+matched 11237 of 11326 game functions (2587333 of 2786206 bytes, 92.86%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- Machine 3's batch 680 (#2203): `0x27dff0` and `0x281b60` match.
+
+## 2026-12-18: 11235 functions match
+
+```
+matched 11235 of 11326 game functions (2583938 of 2786206 bytes, 92.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2202: `0x1e34e0` match; `0x262ba0` now takes the actor index in a register as retail does (404 -> 338).
+
+## 2026-12-17: 11234 functions match
+
+```
+matched 11234 of 11326 game functions (2583669 of 2786206 bytes, 92.73%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2197: notes on 0x195a40 (comments only), no new match.
+
+## 2026-12-17: 11234 functions match
+
+```
+matched 11234 of 11326 game functions (2583669 of 2786206 bytes, 92.73%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2194: a first body for `0x195a40` (265, unmatched) in place of its stub and the game-build draft, and the two globals just ahead of the results object become its fields; `0x24cf66` matches again as a coin flip of the whole-program build, not this change.
+
+## 2026-12-17: 11233 functions match
+
+```
+matched 11233 of 11326 game functions (2581780 of 2786206 bytes, 92.66%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2193: loop 2 of `0x4f7e0` through three existing shared helpers, same score, no new match.
+
+## 2026-12-17: 11233 functions match
+
+```
+matched 11233 of 11326 game functions (2581780 of 2786206 bytes, 92.66%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2190: `0x21a100` match.
+
+## 2026-12-16: 11232 functions match
+
+```
+matched 11232 of 11326 game functions (2581563 of 2786206 bytes, 92.66%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- @andrewnakas's #2180: `0xca0b0` match.
+
 ## 2026-12-16: 11231 functions match
 
 ```

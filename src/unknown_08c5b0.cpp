@@ -991,6 +991,47 @@ static inline long bungienet_user_voice_setting(short kind)
 // kind 20 each from the entry block, tie stamps index 5, kind 6, request 8), all with the existing kind read: the change
 // flag typed `byte` 4 (same code), `long` 12 (101 B), `short` 13 (102 B); the controller index local typed `dword` 4
 // (same code); the change flag declared ahead of the old setting 4 (same code). Body unchanged.
+// M3 lane 5 r339 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4). Allocator view: the request
+// and the kind both rank 20 from the entry block; the request's tie stamp (its entry load, 8) is above the kind's (6),
+// and the stamps count up from the block's end (the kind read after the index takes 5, the index 7), so the kind can
+// only pass the request with a third surviving reference or a request priority loss. All with the existing kind read:
+// the selector's test as `kind >= 1 && kind <= 1` 27 (100 B); a repeated `kind == 1` beside the availability test in
+// the kind arm 4; the selector taking `kind == 1` as a bool 4; the handler's locals declared first, then assigned in
+// order 4; the selection written in place as the nested if/else 4 (the 4s the same code). Re-measured: the
+// availability read into a bool first with `setting = 1` seeded 43. Body unchanged.
+// M3 lane 16 r284 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read:
+// the notify given the request's index field in place of the local 27 (99 B, first +0x0); the selector's kind arm
+// taking the payload first and resetting it to 1 when the block is unavailable 7; the index read first and the kind
+// read straight into the selector's argument (no kind local) 5 (the round 106 form's code). Allocator reading: the
+// request and the kind both rank 20 (two references each in the entry block, five values referenced there); the
+// request ranks first on its tie (8 against 6), so only a third kind reference that survives to the allocator or one
+// fewer request reference can turn the pair. Body unchanged.
+// M3 lane 5 r340 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing kind read:
+// the selector as one early return, `if (kind != 1 || !available) return 1;` then the payload, 11; the kind arm returning
+// `available ? payload : 1` and a trailing `return 1;` 4 (same code); the early-return selector with the index read
+// ahead of the kind 12; the kind arm through a file-local inline returning the delivered block's setting or the default
+// 4 (same code); the selector seeded `long setting = 1;` with `kind == 1 && available` 15. Body unchanged.
+// M3 lane 1 r261 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the record's kind member
+// itself declared `volatile short` with a plain `request->kind` read in the handler 4 (the same code as the cast); that
+// member with the index read first and the kind read straight into the selector's argument 5; the kind member as a
+// one-word value record with a conversion to `short`, plain read, 32 (95 B, folded compare); the kind member as a
+// 16-bit bit-field, plain read, 32 (95 B); the selector taking the request's kind field as a `short const volatile &`
+// (no kind local) 30 (95 B: the reference folds and the compare with it); the kind read through a pointer to the
+// member, plain, 32 (95 B). Body unchanged.
+// M3 lane 5 r342 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): an empty `do {} while (false);`
+// (what a compiled-out check leaves) at the top, between the kind and the index reads or after both, existing read 4
+// each (the same code: it is gone before registers are chosen), plain read 32 each (95 B); both handlers and the
+// handler type taking the request by reference, existing read 4 (the same code), plain 32; the selector taking a long
+// and narrowing it to a short in its test, plain read, 32; the index read at the head of each arm of the kind test
+// written in place, plain read, 32; the kind test through a file-local accessor on the request returning a bool that
+// the selector takes, the bool first or the index first, plain read, 32 each. Body unchanged.
+// M3 lane 16 r287 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the whole body as a
+// file-local `__forceinline` function taking the request pointer, the handler returning its result, existing read 4
+// (the same code), plain read 32 (95 B, folded compare); that function taking the request by `const &` 4 (the same
+// code); both reads through one file-local inline that fills the kind and the index by reference, kind first,
+// existing read 4 (the same code), plain read 32 (95 B); the selection as a bool-returning inline that writes the
+// delivered block's setting through a pointer, the handler storing 1 when it returns false, existing read 11, plain
+// read 32 (95 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

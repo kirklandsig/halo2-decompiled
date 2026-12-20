@@ -30,6 +30,8 @@
 
 #include <stddef.h>
 
+#include "window.h" /* the events' parts and the messages' kinds */
+
 #define PORT_WINDOW_KEYS 512 /* key positions 0-511 */
 
 /* where a frame went in the window's inside (the area): the picture's
@@ -76,6 +78,17 @@ struct port_window_backend
 	/* the window's title from now on (plain ASCII text); 1 when the
 	   backend set it, 0 when it cannot (it says why in a note) */
 	int (*title)(const char *text);
+	/* the window taken off the display at once, at the player's close
+	   (window.c, port_window_on_close): nothing is drawn in it or asked of
+	   it after that, while the program may still be ending; 1 when the
+	   backend did it */
+	int (*hide)(void);
+	/* round 342 (README.md "Where the events' time goes"): 0 when the
+	   system's queue holds no message of any kind now (so a pump would
+	   take nothing), 1 when it may hold one; NULL when the backend cannot
+	   tell cheaply (its pump is always made). Asked at a frame whose
+	   taking of the events the game's next read can make instead */
+	int (*waiting)(void);
 };
 
 /* the window's title as it opens; with HALO2_PORT_WINDOW_TITLE_RATE=1
@@ -99,9 +112,10 @@ extern const struct port_window_backend port_window_system_backend;
 /* for tests of the system's backend: one of the five system calls it
    reads the display's place and the free room with (the display named
    for a window, that display's place, a window's rectangle, the screen's
-   metrics, the system's parameters), by its name in the system's library,
-   handed to a stand-in of the test's from now on and at a later opening;
-   NULL gives the system's own back. 1 when the name is one of the five */
+   metrics, the system's parameters), or the call that sets the window's
+   title (round 342), by its name in the system's library, handed to a
+   stand-in of the test's from now on and at a later opening; NULL gives
+   the system's own back. 1 when the name is one of the six */
 int port_window_system_stand_in(const char *name, void *call);
 /* for tests of the system's backend: how many times the window asked
    again for a size the system cut while the display read no size */
@@ -170,6 +184,35 @@ int port_window_refresh_wanted(void);
 void port_window_on_refresh_wait(int waits, int hertz);
 void port_window_on_waited(double seconds);
 double port_window_clock(void);
+
+/* the showing's parts (README.md "The window's own cost", round 341): a
+   backend's show tells the seconds each part of a frame took, timed with
+   port_window_clock. PORT_WINDOW_PART_COPY: the frame's pixels read into
+   memory of the window's or the library's (the window's surface drawn,
+   the renderer's texture taken, the system's stretch from the frame);
+   PORT_WINDOW_PART_DRAW: the picture made from there (the library's
+   conversion into a surface of another format, the renderer's clear and
+   copy, the bars); PORT_WINDOW_PART_HANDOVER: the hand-over to the
+   display (the surface's update, the renderer's present, the system's
+   device context let go). Together they are most of the showing's time
+   (the picture's fit and the backend's own questions are the rest) */
+#define PORT_WINDOW_PART_COPY 0
+#define PORT_WINDOW_PART_DRAW 1
+#define PORT_WINDOW_PART_HANDOVER 2
+#define PORT_WINDOW_PARTS 3
+void port_window_on_part(int part, double seconds);
+
+/* the events' parts (README.md "Where the events' time goes", round 342):
+   a backend's pump tells the seconds each ask of its queue took (the
+   number PORT_WINDOW_EVENT_ASK when the ask gave a message,
+   PORT_WINDOW_EVENT_EMPTY for the last, which found the queue empty), each
+   message's handling (PORT_WINDOW_EVENT_HANDLE) and its checks after the
+   queue (PORT_WINDOW_EVENT_KEEP), timed with port_window_clock, and the
+   kind of each message it took (PORT_WINDOW_MESSAGE_..., window.h);
+   window.c counts them for the taking under way (a frame's, a read's or an
+   answer's) and times the gamepad state and the title itself */
+void port_window_on_event_part(int part, double seconds);
+void port_window_on_message(int kind);
 
 /* the settings' text (window.c) */
 const char *port_window_setting(const char *name);

@@ -12,52 +12,19 @@
    (printf and fflush, which the compiler layer's stdio.h declares).
    The global stays the game source's question (port/link/README.md, "Where
    the run stops"); a stand-in is how a measurement passes it meanwhile.
+   A block goes once the game source answers its question: link.py leaves
+   out a stand-in whose global the game source fills itself in the link,
+   so the game's own value is made.
 
    Built as a game file is (port/link.py builds port/link/*.cpp with the
    game's own command), so each global below has the game's object name on
-   every compiler and target: the declarations are the game's own. */
+   every compiler and target: the declarations are the game's own.
 
-#include <stdio.h>
-
-#ifdef PORT_LINK_STAND_IN_g_484b38
-
-/* Stop 8: the physics solver's scratch block. src/unknown_31c100.cpp
-   defines the pointer and reads it at each physics step (the buffer at +8,
-   its size at +0xc, a flag at +0x10 it sets and clears); nothing in the
-   game source writes the pointer, so the level's first physics step writes
-   through a null pointer. The stand-in points it at a zero-filled record
-   of its own: no buffer and a size of 0, so each step lays its workspace
-   out from the allocator's stack area, as the step's own fallback does
-   when the buffer is too small. The record is larger than the game's
-   (0x14 bytes), whose layout the game file keeps to itself. */
-
-struct scratch_31c100;
-extern scratch_31c100 *g_484b38;
-
-static union
-{
-	unsigned char bytes[0x40];
-	long align;
-} port_link_scratch_31c100;
-
-struct port_link_stand_in_g_484b38
-{
-	port_link_stand_in_g_484b38()
-	{
-		if (!g_484b38)
-		{
-			g_484b38 = (scratch_31c100 *)&port_link_scratch_31c100;
-			printf("port link: stand-in: g_484b38 points at a zero-filled record of %u bytes "
-				"(stop 8: the physics solver's scratch block)\n", (unsigned)sizeof(port_link_scratch_31c100));
-		}
-		else
-		{
-			printf("port link: stand-in: g_484b38 already set, left as it is\n");
-		}
-		fflush(0);
-	}
-};
-
-static port_link_stand_in_g_484b38 port_link_stand_in_g_484b38_now;
-
-#endif
+   No stand-in is offered now. The last one, for stop 8 (g_484b38, the
+   physics solver's scratch block: a zero-filled record of its own), was
+   retired in round 332: the game source's start-up registration record
+   for the solver's workspace (src/unknown_2d7540.cpp, inside its
+   GAME_BUILD block) makes the game's own block into the global, and the
+   stand-in, which filled it before the game's main ran, kept the game's
+   start-up from making it (the menus ran on the stand-in's record until
+   the game made its services again at the first level's load). */

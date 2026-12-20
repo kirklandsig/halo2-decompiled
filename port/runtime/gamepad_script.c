@@ -73,8 +73,14 @@
    the game's time globals are set up again after the last level ended (the
    game clears them at each level's end and sets them up, tick 0, at the
    next one's start, the main menu's among them), and ticks as the game
-   counts them; a level that goes back to an earlier tick (a saved state
-   restored) is not a new level, and its replayed ticks count again. The
+   counts them. The end and the next start can both come between two looks
+   (on a fast load the globals are clear for well under 50 ms), so a level
+   also begins when the tick count goes back to no more than the ticks the
+   game can have run since the last look (its pace, the ticks a second
+   times its speed scale, over that time, and one frame's most); a level
+   that goes back further (a saved state restored) is not a new level, and
+   its replayed ticks count again. A state saved in a level's first few
+   ticks and restored (a level's start replayed) reads as a new level. The
    script reads the game's tick every 10 ms while a step waits on it, and
    at each of the game's reads of a pad, so a step is made at the first
    look at or past its tick (a slow frame runs several ticks at once; the
@@ -146,6 +152,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_faults.h" /* port_host_fault_stack */
 
 #define PORT_SCRIPT_PORT 0          /* the first pad's port */
 #define PORT_SCRIPT_PADS 4          /* the game's four ports */
@@ -679,6 +686,8 @@ static int port_script_read(const char *path, struct port_script *script, int fo
 unsigned char *volatile port_script_game_time __asm__("?g_510c54@@3PAUs_game_time_globals@@A")
 	__attribute__((weak)) = NULL;
 #define PORT_SCRIPT_GAME_TICK 8 /* game_time's offset in the globals */
+#define PORT_SCRIPT_GAME_RATE 2 /* the ticks a second (a short) */
+#define PORT_SCRIPT_GAME_SCALE 12 /* the game's speed scale (a float) */
 
 /* ---- running it ---- */
 
@@ -711,6 +720,9 @@ static unsigned long port_script_reads;
 static int port_script_game_seen, port_script_in_level, port_script_levels;
 static double port_script_ticks, port_script_level_base;
 static long port_script_level_tick;
+/* when the script last looked at them (its seconds; below 0 before the
+   first look) */
+static double port_script_last_look = -1.0;
 
 struct port_script_state
 {
@@ -749,14 +761,40 @@ static void port_script_sleep_until(double at)
 		;
 }
 
+/* The most ticks the game can have run in SECONDS of the host's time: at
+   its pace, the ticks a second times its speed scale (the game's frame
+   update, src/unknown_146240.cpp's function_146660; 30 a second at its
+   own speed, and 30 when the globals give no pace), one more for the part
+   of a tick a frame carries to the next, and one frame's most, twice the
+   scale held to 1..5 (a game not on the network's ticks), since a frame's
+   ticks count the time from the frame before it, which may have begun
+   before the last look. A frame the game lets run without that most (the
+   network's ticks, or the game's unlimited flag) can run more. */
+static double port_script_ticks_within(const unsigned char *globals, double seconds)
+{
+	short per_second = *(const volatile short *)(globals + PORT_SCRIPT_GAME_RATE);
+	float scale = *(const volatile float *)(globals + PORT_SCRIPT_GAME_SCALE);
+	double pace = per_second > 0 && scale > 0.0f ? (double)per_second * (double)scale : 30.0;
+	double frame = scale >= 1.0f ? (scale <= 5.0f ? (double)scale : 5.0) : 1.0;
+	return pace * (seconds > 0 ? seconds : 0.0) + 1.0 + 2.0 * frame;
+}
+
 /* the game's ticks and levels brought up to now: a level begins when the
-   time globals are set up after none ran (the first one seen too); a tick
-   count that grows adds to the ticks, one that goes back (a saved state
-   restored) adds nothing. The lock is held. */
+   time globals are set up after none ran (the first one seen too), or,
+   when a level's end and the next one's start both came between two looks
+   (the game clears the globals' first byte at a level's end and sets every
+   field up again at the next one's start, its tick count at 0, so the byte
+   can be clear for less than a look's time), when the tick count goes back
+   to no more than the ticks the game can have run since the last look; a
+   tick count that grows adds to the ticks, one that goes back further (a
+   saved state restored) adds nothing. The lock is held. */
 static void port_script_game_look(void)
 {
 	const unsigned char *globals = port_script_game_time;
 	long tick;
+	double now = port_script_now();
+	double since = port_script_last_look >= 0 ? now - port_script_last_look : 0.0;
+	port_script_last_look = now;
 	if (!globals || !*(const volatile unsigned char *)globals)
 	{
 		port_script_in_level = 0;
@@ -764,8 +802,13 @@ static void port_script_game_look(void)
 		return;
 	}
 	tick = *(const volatile long *)(globals + PORT_SCRIPT_GAME_TICK);
-	if (!port_script_in_level)
+	if (!port_script_in_level ||
+		(tick < port_script_level_tick && (double)tick <= port_script_ticks_within(globals, since)))
 	{
+		/* a level whose start came while the script looked at the last
+		   one: its end not seen */
+		int unseen_end = port_script_in_level;
+		long before = port_script_level_tick;
 		/* the ticks of a new level so far count, but not those of a level
 		   that ran before the script started */
 		if (port_script_game_seen && tick > 0)
@@ -774,9 +817,14 @@ static void port_script_game_look(void)
 		port_script_levels++;
 		port_script_level_tick = tick;
 		port_script_level_base = port_script_ticks - (double)tick;
-		fprintf(stderr, "port runtime: gamepad script: %.2f s: level %d began (the game's tick count set up again; "
-			"its tick %ld when seen, %.0f ticks counted)\n", port_script_now(), port_script_levels, tick,
-			port_script_ticks);
+		if (unseen_end)
+			fprintf(stderr, "port runtime: gamepad script: %.2f s: level %d began (the game's tick count back to %ld "
+				"from %ld in %.3f s, no more than the game runs in that time: the last level's end not seen; "
+				"%.0f ticks counted)\n", now, port_script_levels, tick, before, since, port_script_ticks);
+		else
+			fprintf(stderr, "port runtime: gamepad script: %.2f s: level %d began (the game's tick count set up "
+				"again; its tick %ld when seen, %.0f ticks counted)\n", now, port_script_levels, tick,
+				port_script_ticks);
 	}
 	else if (tick > port_script_level_tick)
 		port_script_ticks += (double)(tick - port_script_level_tick);
@@ -1168,6 +1216,7 @@ static void *port_script_thread(void *unused)
 	struct port_script *script = &port_script_running;
 	double next_follow = 0;
 	(void)unused;
+	port_host_fault_stack(); /* a stack overflow here is reported too */
 	for (;;)
 	{
 		double now, wake;

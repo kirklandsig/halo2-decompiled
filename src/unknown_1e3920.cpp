@@ -1869,6 +1869,25 @@ void function_1e3b60(long actor_index);
 // 25 (0x262ba0 450, 1580 B); around case 1's call only 25 (0x262ba0 404, same code); both plus the walk through the
 // existing 0x26be00/0x26be30 25 (0x262ba0 497, 1556 B); both plus the sample and update flags at function scope 25
 // (0x262ba0 450); all three together 25 (0x262ba0 497). Body unchanged.
+// M3 lane 5 r339 (fast screen with 0x1e36d0 and 0x1e3860, both MATCH each run; control 25): the active test written
+// `!= 0` 25; the second lookup's pointer `byte *const` 25; the two sentinel stores in the other order 27; the swarm
+// field read as `((long *)actor)[7]` 25; the swarm test held in a named bool 25. The index is still pushed for 0x262ba0
+// (its file is another lane's this round). Body unchanged; still BLOCKED-BY 0x262ba0.
+// M3 lane 15 r242 (reduced-image screen with 0x1e36d0 and 0x1e3860, MATCH each run, and 0x262ba0, 404 each run; control
+// 25): an inactive actor handled by an early return that also clears the published actor 75 (first +0x29); the reset
+// through the typed actor view (the field addresses for the memset and the dword sentinel) 25 (same code); the reset in a
+// file-local inline taking the index 25 (same code); in 0x262ba0, the walk's head read through a named second lookup 25
+// and `sampled_one` declared ahead of `maximum` 25 (0x262ba0 404 both, same code). Body unchanged; still BLOCKED-BY
+// 0x262ba0.
+// M3 lane 1 r261 (fast screen with 0x262ba0, control 404 at 1624 B, and 0x263210, 0x265680, 0x264330, 0x264210, 0x2641c0
+// and 0x264b50, MATCH each run; control 25), five forms of 0x262ba0's loop flags and actor lookup, 25 here in every one
+// (the index is still pushed for 0x262ba0): the three flags as the elements of one local `bool` array 25 (0x262ba0 394
+// at retail's 1616 B, the grouped-flags lead's code); the three as bits of one function-scope `long` 25 (0x262ba0
+// 450); the sample and update flags as bits of a per-node `long` 25 (0x262ba0 451); the actor row offset in a named
+// local used by both lookups 25 (0x262ba0 404, same code); the flag array with a plain word maximum 25 (0x262ba0 427).
+// Body unchanged.
+// andrewnakas lane JB (2026-12-18, full build with stand-in SDK headers): MATCH, body unchanged. 0x262ba0 now takes the actor
+// index in EAX (see the note above it in src/unknown_264330.cpp), so this call passes it with `mov eax, ebx`, as retail does.
 // @retail 0x1e34e0
 void function_1e34e0(long actor_index)
 {

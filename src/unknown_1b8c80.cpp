@@ -1562,6 +1562,35 @@ extern "C" void _ReadWriteBarrier(void);
 // Forms, each with the barrier: a second definition of the state (`else state = NULL;` on the busy path) 6 (same code: the
 // dead store goes before the copy is propagated); the flags arm's stores ordered 0x420, 0x41c, 0x44d, point 14 and 0x420,
 // point, 0x41c, 0x44d 14; the 0x86 arm's 0x488 store first 9, between the 0x41c and 0x420 stores 8. Body unchanged.
+// M3 lane 1 r259 (fast screen with 0x1ba3f0/0x1ba5c0, both MATCH each run; control 6): the 0x50c arm through
+// function_1f8640(actor_index) with no state local (the slot cast at the flags test and the point copy), with the
+// barrier, 48 (209 B); the flags byte and the point read from the slot's own data member at their raw offsets 6 (same
+// code); the flags arm's 0x44d store first 15; a local tail view of the data block plus the 0x50c getter call, with
+// the barrier 44 (207 B, first +0x5), without it 62 (216 B). Body unchanged.
+// M3 lane 15 r242 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6), each with the
+// barrier: the state cast between the actor lookup and the barrier 6; the actor declared first and assigned after the
+// state cast 6; the point copied through the slot cast in place with the flags test through the state 6; the flags test
+// written `!= 0` 6; the busy field read into a named `long const` and tested 6 (the five the same code). Body unchanged.
+// M3 lane 15 r243 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6). Allocator view on
+// main: entry block references only the actor; the slot is one candidate over the NONE block and the flags arm (two
+// references, priority 10), so its load sits after the busy branch. A pair of dead stores to a second definition of the
+// state (the point pointer taken, the state cleared) is removed before allocation (same view). Forms: the busy test
+// written `NONE == ...` 6; the point flag read into a named bool after the lookup, ahead of the barrier, 38 (208 B); one
+// flat chain whose first arm is an empty `!= NONE` arm 6; a second barrier at the NONE block's head 7; the flags bit
+// written `(1 << 2)` 6 (the 6s the same code). The third parameter typed `long` like the sibling's does not compile (the
+// handler table's entry type). Body unchanged.
+// M3 lane 15 r244 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6), each with the
+// barrier: the handler returning the actor pointer (the table entry cast) 14 (209 B: each exit gets its own return
+// copy); the actor index parameter typed `dword` 6; the slot held in a local two-view overlay (slot pointer / state
+// pointer) read for the flags test and the point copy 6 (kept in a register, the copy still propagates); the state
+// view's flags member typed `char` 6; the three arms' 0x41c/0x420 pair through one file-local inline setter 6 (the 6s
+// the same code, so the flags arm's store order does not follow the source). The slot still loads after the busy
+// branch in every form. Body unchanged.
+// M3 lane 15 r245 (reduced-image screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6): the point flag
+// test held in a named bool inside the NONE block 6; the busy test held in a `bool const` after the barrier 6 (both the
+// same code); the barrier moved from after the lookup to the NONE block's head 43 (208 B, first +0xd); the point copied
+// through a by-value `point3f` local in the flags arm 41 (209 B); the named bool with the barrier at the NONE block's
+// head 43 (208 B). The slot still loads after the busy branch in every form. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3372,6 +3401,45 @@ void function_1f86a0(long actor_index);
 // the seat assigned to itself in that else 3 (the same code); the default guard with `&& joint_index != NONE` 128 (866
 // B); the default copy as `joint_index != NONE ? ... : NONE` 132 (871 B). Permuter on HEAD (reduced image, annealing,
 // one job, 600 s): 15 tries, best 3. Body unchanged.
+// M3 lane 1 r259 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3, the release-result
+// lead rebuilt at 2; every form below is on the lead). A typed object getter taking an index and a type mask, as a
+// file-local inline with the mask unused, for the seat only 2, for the head's unit and the seat 2 (same code: an unused constant argument adds no
+// rotating temporary); the 0x26c compare through a fresh actor lookup 177 (874 B, first +0xc: the pool is re-read
+// after the calls), the seat's unit through a fresh actor lookup 176 (874 B); the state and selection declared ahead
+// of the actor and unit 18 (first +0xc). Body unchanged.
+// M3 lane 15 r242 (reduced-image screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3): the
+// default arm's object store through the selection view 141 (first +0x51); the two arms swapped with both tests negated
+// (default arm first) 34 (+0x16e); the fallback's result assigned straight to `joint_index` with no element-index local
+// 162 (+0x51); the default arm as a plain `else` holding its own test 3 (same code); the waiting arm's seat read through
+// a named unit pointer in its own braces 3 (same code). Body unchanged.
+// M3 lane 1 r261 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3): the waiting and
+// default arms as a `switch` on the slot's waiting byte, the waiting arm under `default:` first 3, the default arm under
+// `case false:` first 3 (both the same code as the if/else: the arm order follows the tests, not the labels); the
+// post-arm test (the 0x20 bit, both object indices and the 0x1ba990 call) as a file-local inline predicate taking the
+// actor index, the selection and the element 165 (805 B, first +0x51: the predicate stays a call); that test held in
+// a named bool first 3 (same code); written positively with an empty then-arm and the failure in its else 3 (same
+// code). Body unchanged.
+// M3 lane 1 r262 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3, the release-result
+// lead rebuilt at 2). Allocation reading: the default arm's object-index load is scratch pick 20 of 34, taken by
+// rotation (EDX) right after the seat short (ECX); when the value stays a named local across a store it is no scratch
+// pick at all but a coloured value, takes EAX (the first free register) as retail does, and the picks after it come
+// out as on main (the join's far radius then takes EDX by rotation instead of by preference). So retail's EAX fits a
+// value that is not folded back into its store. Forms: the object index named with the far radius stored between its
+// read and its copy 6 (EAX, the far store first); the seat's NONE stored between them 7 (EAX, the seat store ahead of
+// the copy); that with the seat's NONE stored again in its own place 3 (the first store goes as dead before the value
+// is kept: main's code); the object index named at the top of the joint block, ahead of the slot test 146 (862 B,
+// first +0x51: it is loaded ahead of the test and the loop's registers change); named in the default arm with a NONE
+// test of it going to the failed path 130 (870 B, +0x51); the slot's timer cleared between the read and the copy 142
+// (865 B, +0x51). A forced-ranking search over 24 alias, last-use and cut decisions on the lead found none below 2.
+// Body unchanged.
+// M3 lane 1 r263 (fast screen; control 3). Allocation reading: the default arm's object-index load is scratch
+// temporary 20 of 34; the picks after it (the radii, the far radius, the post-arm shift) are preferred or find EAX
+// busy, so retail differs from this build only at that one pick: it needs the cursor one step on, EDX busy over the
+// load, or the load bound to EAX. Forms: the element's object index bound to a `long const &` and copied 3 (same
+// code); the selection's object field through a `long &` 3 (same code); the default arm's flags update through a
+// `byte &` 122 (first +0x51: the loop's flag tests change); the waiting arm's seat read through a const reference to
+// the rider object in its own braces 3 (same code); the slot byte tested as the state's byte member 3 (same code).
+// Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

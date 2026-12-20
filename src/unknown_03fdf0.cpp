@@ -12,6 +12,7 @@
 #include "index_cache_storage.h"
 #include "unknown_0494b0.h"
 #include "selected_source_pass.h"
+#include "bit_vector.h"
 #include "reset_storage.h"
 #include <string.h>
 #include <xtl.h>
@@ -155,7 +156,7 @@ void __stdcall function_14b60(dword flags, dword color, real depth, byte stencil
 bool __stdcall function_44370(long mode);
 void __stdcall function_174220(bool enabled);
 bool function_c17f0(long light_index, s_light_shape_ab *shape, bool respect_engine);
-void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
+void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *camera,
     s_view_flags *flags, real unused_scale, bool enabled, real scale);
 
 /* Retail keeps `first` in a frame slot of its own (shared later with the material) and gives the entry pointer the
@@ -712,7 +713,10 @@ void function_402b0(long cache_index, long mode)
     }
 }
 
-// score 155 (was 182): Frame 0x84/0x88, cache/draw transport and state/API expansion remain.
+// score 2 (was 103): the geometry bit set through bit_vector_set and the last pass's second flag test as
+// `(bool)((g_4ba014 >> 1) & 1)`, both as matched 0x31170 spells them (retail's `or` arm first, the byte test in
+// memory and the dword reloaded for `shr 1`). Left: the 0x4a1e0 call sets up EDX (light index) ahead of ECX (shape).
+// Earlier: score 155 (was 182): Frame 0x84/0x88, cache/draw transport and state/API expansion remain.
 // Round 81: the last pass's flag test without the bool cast, `((g_4ba014 >> 1) & 1)`, 155 at
 // retail's length (kept; `g_4ba014 & 2` gives the same code; retail still tests the byte in memory
 // and reloads the dword for `shr 1`), with `bool selected` 220; on it the four selections without
@@ -851,18 +855,17 @@ bool function_404b0(long mode)
                 parent = *(long *)(*(byte **)(g_4e0300->data + (parent & 0xffff) * 12 + 8) + 0x14);
         }
         function_402b0(cache_index, mode);
-        /* the frame first, the shape second (retail: eax and ecx) */
-        function_4a1e0((s_view_source *)(light + 0x84), (s_view_camera *)&shape, light_index,
+        /* the frame first, the shape second, the light index last (retail: eax, ecx, then edx) */
+        function_4a1e0(light_index, (s_view_source *)(light + 0x84), (s_view_camera *)&shape,
             (s_view_flags *)definition, 1024.0f, false, 1.0f);
         g_4ba018 = true;
         dword flags = (short)shape.kind == 0 ? 1 : 0;
-        if (g_485950.i > 0.0f || g_485950.j > 0.0f || g_485950.k > 0.0f) flags |= 2;
-        else flags &= ~2UL;
+        bit_vector_set(&flags, 1, g_485950.i > 0.0f || g_485950.j > 0.0f || g_485950.k > 0.0f);
         g_4ba014 = flags & ~0x3cUL;
         draw_render_mode(11);
         draw_render_mode(14);
         draw_render_mode(12);
-        if ((g_4ba014 & 1) && ((g_4ba014 >> 1) & 1))
+        if ((g_4ba014 & 1) && (bool)((g_4ba014 >> 1) & 1))
             draw_render_mode(13);
         g_4858bc = false; g_4b843c = 0;
         D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);

@@ -63,6 +63,30 @@
    The switch. HALO2_PORT_SSE_FIXUP=0 turns it off (the moves fault as
    before); any other value, or none, leaves it on.
 
+   A stack overflow on Linux (round 290). The kernel puts a signal's frame
+   on the faulting thread's stack, so a fault on a thread whose stack is
+   used up runs no handler at all: the kernel ends the process by SIGSEGV
+   with nothing written (measured: no line of the run image's report, of
+   the fix-up's or of a test's own handler). The fix-up's action asks for
+   the alternate signal stack (SA_ONSTACK), and each thread needs one set
+   up for that to do anything: port_host_fault_stack (host_faults.h) gives
+   the calling thread one of its own, 64 KB at least (four times the
+   kernel's least for a signal's frame when that is more) with a page
+   below it that faults, freed when the thread ends (a thread key's
+   destructor), and keeps the thread's stack's ends in a table. The
+   constructor below calls it for the main thread, the runtime's thread
+   start for every thread the game starts (clock_threads.c), and the
+   gamepad backends' threads at their start. A thread that has an
+   alternate stack already keeps it. HALO2_PORT_FAULT_STACK=0 gives none.
+   Then the handler, on that stack, takes a fault with an address in the
+   thread's stack or just below it for a stack overflow, writes one line
+   ("port runtime: stack overflow on thread ...": the instruction, the
+   address, the stack pointer, the thread's stack and the callers), and
+   the fault goes on as any other (above): to the run image's report, or
+   the default action, so the process ends as it did. On Windows the
+   start-up keeps room on each stack for its crash report
+   (windows/start.c) and the call, host_windows.c's there, does nothing.
+
    Where it is put in place. A constructor (below) calls
    port_sse_fixup_install when the program starts. On Linux that is a
    constructor with no priority, which runs after those with one and, among
@@ -89,6 +113,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/auxv.h>
+#include <sys/mman.h>
+#include <sys/syscall.h>
 #include <sys/uio.h>
 #include <time.h>
 #include <ucontext.h>
@@ -447,6 +474,41 @@ static void port_sse_image(uint32_t *start, uint32_t *end)
 }
 #endif
 
+/* "; callers" and the callers found from the frame pointer frame: the
+   frame pointer chain, where each frame holds the one above it and the
+   return address; a link must be 4-byte aligned and lie above the one
+   before it, within PORT_SSE_FRAME_SPAN. A return address outside the
+   program's image (the host's libraries, or a word of a function that
+   keeps no frame pointer) is left out. Every word is read through
+   port_sse_read, so a chain into memory that is not there ends the walk
+   and faults nowhere (the stack overflow's report, below, walks a stack
+   whose last page is gone) */
+static void port_sse_put_callers(struct port_sse_line *line, uint32_t frame)
+{
+	uint32_t image_start = 0, image_end = 0;
+	int callers = 0, links = 0;
+	port_sse_put(line, "; callers");
+	port_sse_image(&image_start, &image_end);
+	while (callers < PORT_SSE_CALLERS && links < 2 * PORT_SSE_CALLERS && frame && (frame & 3) == 0)
+	{
+		uint32_t words[2];
+		if (!port_sse_read(frame, words, sizeof(words)))
+			break;
+		links++;
+		if (image_end == 0 || (words[1] >= image_start && words[1] < image_end))
+		{
+			port_sse_put(line, " ");
+			port_sse_put_hex(line, words[1]);
+			callers++;
+		}
+		if (words[0] <= frame || words[0] - frame > PORT_SSE_FRAME_SPAN)
+			break;
+		frame = words[0];
+	}
+	if (callers == 0)
+		port_sse_put(line, " (none found)");
+}
+
 /* a move made at the instruction at, with the frame pointer frame */
 static void port_sse_made(uint32_t at, const struct port_sse_move *move, uint32_t frame)
 {
@@ -454,7 +516,6 @@ static void port_sse_made(uint32_t at, const struct port_sse_move *move, uint32_
 	struct port_sse_line line;
 	if (port_sse_new_place(at))
 	{
-		int callers = 0;
 		line.length = 0;
 		port_sse_put(&line, "port runtime: sse fix-up: ");
 		port_sse_put_hex(&line, at);
@@ -466,33 +527,7 @@ static void port_sse_made(uint32_t at, const struct port_sse_move *move, uint32_
 		port_sse_put_number(&line, move->xmm);
 		port_sse_put(&line, "), made unaligned; move ");
 		port_sse_put_number(&line, total);
-		port_sse_put(&line, "; callers");
-		/* the frame pointer chain: each frame holds the one above it and
-		   the return address; a link must be 4-byte aligned and lie above
-		   the one before it, within PORT_SSE_FRAME_SPAN. A return address
-		   outside the program's image (the host's libraries, or a word of
-		   a function that keeps no frame pointer) is left out */
-		uint32_t image_start = 0, image_end = 0;
-		int links = 0;
-		port_sse_image(&image_start, &image_end);
-		while (callers < PORT_SSE_CALLERS && links < 2 * PORT_SSE_CALLERS && frame && (frame & 3) == 0)
-		{
-			uint32_t words[2];
-			if (!port_sse_read(frame, words, sizeof(words)))
-				break;
-			links++;
-			if (image_end == 0 || (words[1] >= image_start && words[1] < image_end))
-			{
-				port_sse_put(&line, " ");
-				port_sse_put_hex(&line, words[1]);
-				callers++;
-			}
-			if (words[0] <= frame || words[0] - frame > PORT_SSE_FRAME_SPAN)
-				break;
-			frame = words[0];
-		}
-		if (callers == 0)
-			port_sse_put(&line, " (none found)");
+		port_sse_put_callers(&line, frame);
 		port_sse_say(&line);
 	}
 	if (total >= 1000)
@@ -611,6 +646,10 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 	return port_sse_handle != NULL;
 }
 
+/* port_host_fault_stack on Windows is host_windows.c's, beside its weak
+   name for the start-up's room (a second weak name for it here made a
+   duplicate symbol for the Windows linker) */
+
 #else
 
 /* in the signal frame's floating-point state (the kernel's 32-bit layout,
@@ -647,12 +686,261 @@ static int port_sse_fix(ucontext_t *state)
 	return 1;
 }
 
+/* ---- each thread's alternate signal stack, and a stack overflow's
+   report (Linux; see "A stack overflow on Linux" in host_faults.h) ---- */
+
+#define PORT_FAULT_STACK_LEAST 0x10000u   /* an alternate stack's bytes, at least */
+#define PORT_FAULT_THREADS 256            /* the threads whose stacks are kept in the table */
+#define PORT_FAULT_REACH 0x10000u         /* how far beyond a stack's bottom (or a stack
+                                             pointer) a fault is still its overflow */
+#define PORT_FAULT_REPORTS 4              /* the overflow lines a process writes at most */
+#define PORT_FAULT_KEPT ((void *)1)       /* the key's value for a thread whose alternate
+                                             stack is not the runtime's */
+
+/* a thread's stack, as the C library's thread attributes give it when the
+   thread asks for its alternate stack: the thread (its kernel id; 0 for a
+   free slot) and its stack's lowest and highest address (high 0 while the
+   slot is being written: such a slot is read as holding nothing) */
+struct port_fault_thread
+{
+	volatile int thread;
+	volatile uint32_t low;
+	volatile uint32_t high;
+};
+
+static struct port_fault_thread port_fault_threads[PORT_FAULT_THREADS];
+static pthread_key_t port_fault_key;
+static pthread_once_t port_fault_once = PTHREAD_ONCE_INIT;
+static int port_fault_keyed;
+static volatile int port_fault_forking;
+static volatile unsigned long port_fault_reports;
+
+static int port_fault_thread_id(void)
+{
+	return (int)syscall(SYS_gettid);
+}
+
+static unsigned long port_fault_page(void)
+{
+	long page = sysconf(_SC_PAGESIZE);
+	return page > 0 ? (unsigned long)page : 0x1000u;
+}
+
+/* an alternate stack's bytes: PORT_FAULT_STACK_LEAST, or four times the
+   least the kernel asks of one (AT_MINSIGSTKSZ: a signal's frame with the
+   processor's whole register state; 3,632 bytes on a processor with
+   AVX-512) when that is more, in whole pages */
+static unsigned long port_fault_stack_bytes(void)
+{
+	unsigned long bytes = 4 * getauxval(AT_MINSIGSTKSZ), page = port_fault_page();
+	if (bytes < PORT_FAULT_STACK_LEAST)
+		bytes = PORT_FAULT_STACK_LEAST;
+	return (bytes + page - 1) / page * page;
+}
+
+static struct port_fault_thread *port_fault_find(int thread)
+{
+	int i;
+	for (i = 0; i < PORT_FAULT_THREADS; i++)
+		if (port_fault_threads[i].thread == thread)
+			return &port_fault_threads[i];
+	return NULL;
+}
+
+static void port_fault_forget(struct port_fault_thread *slot)
+{
+	slot->high = 0;
+	__sync_synchronize();
+	slot->thread = 0;
+}
+
+/* the calling thread's stack put in the table (a slot taken first, then
+   its ends written); nothing when the table is full */
+static void port_fault_record(int thread)
+{
+	pthread_attr_t attributes;
+	void *bottom;
+	size_t size;
+	struct port_fault_thread *slot = port_fault_find(thread);
+	int i;
+	if (pthread_getattr_np(pthread_self(), &attributes) != 0)
+		return;
+	if (pthread_attr_getstack(&attributes, &bottom, &size) == 0 && size > 0)
+	{
+		for (i = 0; !slot && i < PORT_FAULT_THREADS; i++)
+			if (__sync_bool_compare_and_swap(&port_fault_threads[i].thread, 0, thread))
+				slot = &port_fault_threads[i];
+		if (slot)
+		{
+			slot->high = 0;
+			slot->low = (uint32_t)(uintptr_t)bottom;
+			__sync_synchronize();
+			slot->high = (uint32_t)((uintptr_t)bottom + size);
+		}
+	}
+	pthread_attr_destroy(&attributes);
+}
+
+/* the key's destructor, when a thread that asked for an alternate stack
+   ends: its slot freed, and the runtime's stack (when it is the thread's
+   alternate stack still) taken off and unmapped */
+static void port_fault_thread_end(void *mapping)
+{
+	struct port_fault_thread *slot = port_fault_find(port_fault_thread_id());
+	if (slot)
+		port_fault_forget(slot);
+	if (mapping != PORT_FAULT_KEPT)
+	{
+		unsigned long page = port_fault_page();
+		stack_t now, off;
+		if (sigaltstack(NULL, &now) == 0 && !(now.ss_flags & SS_DISABLE) &&
+				now.ss_sp == (char *)mapping + page)
+		{
+			memset(&off, 0, sizeof(off));
+			off.ss_flags = SS_DISABLE;
+			sigaltstack(&off, NULL);
+		}
+		munmap(mapping, page + port_fault_stack_bytes());
+	}
+}
+
+/* a child process has only the thread that forked: its slot is the
+   child's main thread's now, and every other slot is freed */
+static void port_fault_before_fork(void)
+{
+	port_fault_forking = port_fault_thread_id();
+}
+
+static void port_fault_child(void)
+{
+	int me = port_fault_thread_id(), i;
+	for (i = 0; i < PORT_FAULT_THREADS; i++)
+	{
+		int thread = port_fault_threads[i].thread;
+		if (thread == port_fault_forking && thread != 0)
+			port_fault_threads[i].thread = me;
+		else if (thread != 0)
+			port_fault_forget(&port_fault_threads[i]);
+	}
+}
+
+static void port_fault_start(void)
+{
+	port_fault_keyed = pthread_key_create(&port_fault_key, port_fault_thread_end) == 0;
+	pthread_atfork(port_fault_before_fork, NULL, port_fault_child);
+}
+
+int PORT_HOST_CALL port_host_fault_stack(void)
+{
+	const char *setting = getenv("HALO2_PORT_FAULT_STACK");
+	unsigned long page = port_fault_page(), bytes = port_fault_stack_bytes();
+	int thread = port_fault_thread_id();
+	stack_t now, ours;
+	void *mapping;
+	if (setting && strcmp(setting, "0") == 0)
+		return 0;
+	pthread_once(&port_fault_once, port_fault_start);
+	if (sigaltstack(NULL, &now) != 0)
+		return 0;
+	if (!(now.ss_flags & SS_DISABLE))
+	{
+		/* one of its own (or the runtime's, from an earlier call): kept */
+		port_fault_record(thread);
+		if (port_fault_keyed && !pthread_getspecific(port_fault_key))
+			pthread_setspecific(port_fault_key, PORT_FAULT_KEPT);
+		return 1;
+	}
+	mapping = mmap(NULL, page + bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK, -1, 0);
+	if (mapping == MAP_FAILED)
+		return 0;
+	/* the page below the stack faults, so a handler that runs out of it
+	   ends there and writes nothing over other memory */
+	mprotect(mapping, page, PROT_NONE);
+	memset(&ours, 0, sizeof(ours));
+	ours.ss_sp = (char *)mapping + page;
+	ours.ss_size = bytes;
+	if (sigaltstack(&ours, NULL) != 0)
+	{
+		munmap(mapping, page + bytes);
+		return 0;
+	}
+	port_fault_record(thread);
+	if (port_fault_keyed)
+		pthread_setspecific(port_fault_key, mapping);
+	return 1;
+}
+
+/* A fault (SIGSEGV with an address: an unmapped page, or one the access
+   is not allowed on) is taken for a stack overflow when its address lies
+   below the top of the thread's kept stack and not more than
+   PORT_FAULT_REACH below its bottom, or, on a thread with no slot, within
+   PORT_FAULT_REACH of the interrupted stack pointer. Then one line, the
+   first PORT_FAULT_REPORTS times in the process: the thread, the
+   instruction, the address, the stack pointer, the thread's stack and how
+   far the address lies from its bottom, and the callers from the frame
+   pointer chain. Made as the fix-up's report is (no C library print; the
+   memory read through port_sse_read). */
+static void port_fault_overflow(siginfo_t *information, ucontext_t *state)
+{
+	greg_t *r = state->uc_mcontext.gregs;
+	uint32_t address = (uint32_t)(uintptr_t)information->si_addr, pointer = (uint32_t)r[REG_ESP];
+	uint32_t low = 0, high = 0;
+	int thread = port_fault_thread_id(), recorded = 0, overflow;
+	struct port_fault_thread *slot = port_fault_find(thread);
+	struct port_sse_line line;
+	if (slot && slot->thread == thread)
+	{
+		high = slot->high;
+		low = slot->low;
+		recorded = high != 0 && low < high;
+	}
+	/* a kept stack: below its top and not too far below its bottom (a
+	   frame over a page is probed a page at a time from the stack pointer
+	   down, so its fault can lie far below the stack pointer); else near
+	   the stack pointer */
+	if (recorded)
+		overflow = address >= low - PORT_FAULT_REACH && address < high;
+	else
+		overflow = address >= pointer - PORT_FAULT_REACH && address < pointer + PORT_FAULT_REACH;
+	if (!overflow || __sync_add_and_fetch(&port_fault_reports, 1) > PORT_FAULT_REPORTS)
+		return;
+	line.length = 0;
+	port_sse_put(&line, "port runtime: stack overflow on thread ");
+	port_sse_put_number(&line, (unsigned long)thread);
+	port_sse_put(&line, thread == (int)getpid() ? " (the main thread): at " : " (not the main thread): at ");
+	port_sse_put_hex(&line, (uint32_t)r[REG_EIP]);
+	port_sse_put(&line, ", address ");
+	port_sse_put_hex(&line, address);
+	port_sse_put(&line, ", stack pointer ");
+	port_sse_put_hex(&line, pointer);
+	if (recorded)
+	{
+		port_sse_put(&line, "; the thread's stack ");
+		port_sse_put_hex(&line, low);
+		port_sse_put(&line, " to ");
+		port_sse_put_hex(&line, high);
+		port_sse_put(&line, " (");
+		port_sse_put_number(&line, (unsigned long)((high - low) / 1024));
+		port_sse_put(&line, " KB), the address ");
+		port_sse_put_number(&line, (unsigned long)(address < low ? low - address : address - low));
+		port_sse_put(&line, address < low ? " bytes below its bottom" : " bytes above its bottom");
+	}
+	else
+		port_sse_put(&line, "; the thread's stack not kept (no port_host_fault_stack on it)");
+	port_sse_put_callers(&line, (uint32_t)r[REG_EBP]);
+	port_sse_say(&line);
+}
+
 static void port_sse_handler(int signal_number, siginfo_t *information, void *context)
 {
 	struct sigaction next = port_sse_next;
 	/* a general protection fault comes with SI_KERNEL and no address */
 	if (information && information->si_code == SI_KERNEL && port_sse_fix((ucontext_t *)context))
 		return;
+	/* a stack overflow is reported before it goes on */
+	if (signal_number == SIGSEGV && information && context &&
+			(information->si_code == SEGV_MAPERR || information->si_code == SEGV_ACCERR))
+		port_fault_overflow(information, (ucontext_t *)context);
 	if (next.sa_flags & SA_SIGINFO)
 	{
 		if (next.sa_sigaction)
@@ -749,9 +1037,12 @@ void PORT_HOST_CALL port_host_interrupt(void)
 
 #endif
 
-/* in place when the program starts (see "Where it is put in place") */
+/* in place when the program starts (see "Where it is put in place"), with
+   the main thread's alternate signal stack (Linux; see "A stack overflow
+   on Linux") */
 __attribute__((constructor)) static void port_sse_fixup_start(void)
 {
+	port_host_fault_stack();
 	port_sse_fixup_install();
 }
 

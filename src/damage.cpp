@@ -466,6 +466,7 @@ long function_d5b60(long object_index);
 real function_1e9720(short kind, short team);
 bool function_108fd0(long object_index);
 void function_b58c0(long index, dword mask);
+void function_a7a30(long object_index, dword mask);
 
 typedef long (__stdcall *t_bsearch_compare_function)(const void *, const void *, const void *);
 long function_13ddd0(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context);
@@ -3439,6 +3440,13 @@ struct s_unit_event
 // record through a byte pointer ahead of the +0x28 read 420 and through the existing event_player_get(...)->local_index
 // 420 (the same code each: still folded); the mode test held in one bool for the mode block and the 0xd9e70 guard 486
 // (+0x2). Body unchanged at 420.
+// M3 lane 1 r259 (fast screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0 and 0xa7a30, MATCH each run; control 420).
+// Helper-shaped forms: the three mode tests through a file-local predicate 570 (1836
+// B, +0xe); the region states through a file-local getter writing an unused count 516 (1852 B, +0x5a); the region and
+// permutation through a file-local (base, index, size) element getter 621 (1928 B; 0xd5de0, 0xdaaa0, 0xdae60 and
+// 0xdb760 lose their matches); the object through a file-local getter taking an unused type mask 581 (1896 B, +0x2).
+// Kept: the two attached-object notifications through the existing function_a7a30 in place of its body written out
+// twice 420 (same code).
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -3452,10 +3460,8 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 	if (g_4e6948->mode != 4)
 	{
 		function_a8360(object_index, region_index, permutation_index, false);
-		if (DAMAGE_OBJECT(object_index)->unknownd4 != NONE)
-			function_b58c0(DAMAGE_OBJECT(object_index)->unknownd4, 0x100);
-		if (DAMAGE_OBJECT(object_index)->unknownd4 != NONE)
-			function_b58c0(DAMAGE_OBJECT(object_index)->unknownd4, 0x200);
+		function_a7a30(object_index, 0x100);
+		function_a7a30(object_index, 0x200);
 	}
 
 	((s_object_region_state *)((byte *)object + object->region_states_offset))[region_index].destroyed_permutations |=
@@ -4909,6 +4915,14 @@ enum
 // as two compares in place of MAX 265 (1880 B, but aligned rows 92 -> 108 and register-masked 20 -> 36: retail selects
 // the larger of the two amounts with `movaps` and makes one compare, so the shorter body is farther from retail).
 // Body unchanged.
+// M3 lane 5 r341 (fast screens with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B,
+// aligned rows 85, register-masked 15). Reading: after the kill test retail moves the object pointer into EBX (the kill
+// flag is dead there) and keeps info in ESI; ours takes ESI for the object and reloads info after the kill block, one
+// extra row that shifts the shield and body blocks. Forms: the region block as one entry arm (`current_index ==
+// object_index && region_entry_index != NONE`) and one shared arm for the default region 309 (same code); the children
+// flags as `(flags & 0x10) == 0` and `(flags & 0x40) == 0` 309 (same code); the damage test written `0.0f < damage` 309
+// (same code); the node test written `node_index > NONE` 372 (1890 B); the friendly bit or'ed by a conditional
+// expression 405 (1889 B). Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
@@ -5611,7 +5625,6 @@ void function_db760(long region_index, long object_index, long permutation_index
 
 real function_1588b0(long player_index, long mode);
 void function_13a6e8(long player_index, real amount);
-void function_a7a30(long object_index, dword mask);
 bool function_138880();
 
 /* an object's damage per tick: delayed permutations, stun timers, shield

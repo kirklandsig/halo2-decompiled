@@ -2736,6 +2736,43 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // form (the red load's rank moves with period 8, the complement's does not). Left on the separate-local form
 // besides the blend sums: the scan's `test` operands, the normal copy's store order against the x87 sum, `fsin`'s
 // place, the rotation rows and the second curve's result store. Body unchanged.
+// M3 lane 15 r242 (reduced-image screen with 0x3db00, 0x3dfe0, 0x117c80, 0x13b390, 0x170d70 and 0x30bf0, MATCH unless
+// given, and 0xd4080 226; control 390 at 2189 B), each on main's statement order: the second luminance in its own local
+// instead of reusing the first 392; the first turn's angle named where it is computed, just ahead of the 0x117c80 call
+// 392; the scan's element named once for both flag tests and the pick 393; the first colour pinned straight into the
+// record with no local 638 (2112 B; 0x3db00 8, 0x3dfe0 14, 0xd4080 491); the scan's flags read once into a `dword` 516.
+// Body unchanged.
+// M3 lane AO r18 (reduced-image screens with 0xd4080 226 and 0x3db00, 0x3dfe0 and 0x117c80 MATCH each run; control
+// 390). Retail stores the first luminance before its clamp and overwrites it in the two bound arms (ours stores in
+// each arm): the clamp as its own `luminance = lighting_pin(...)` statement ahead of the curve call 389, as an if /
+// else-if pair 389 (lead, under the bar). The attenuation named ahead of the second luminance 412 (2175 B); `length`,
+// `square` or `normal` renamed 390 each (same code); direction2 through vector3f_negate_ab from direction1 586 (2155
+// B); an early `return false` with a final `return true` 573 (2171 B); the scan's mask written ahead of the flags 390
+// (same code: the `test` operands stay), the scan's general bit tested first 556 (2192 B). Body unchanged.
+// M3 lane AO r20 (reduced-image screens with 0xd4080 226 and 0x3db00, 0x3dfe0 and 0x117c80 MATCH unless given; control
+// 390). Read: retail's length and the normalize's root take each other's homes (the length gets the dead stack
+// argument's cell, the root [esp+0x10]); retail keeps the first two curve results in a stack cell across the next curve
+// call and scales both colours after it, and forms the falloff ahead of the second luminance. Forms: the normalize
+// inline's root renamed 390 (same code); the length read back from the record after its store 525; the record's
+// length field read at each use 569 (2173 B; 0x3db00 8, 0x3dfe0 14, 0xd4080 491); the adjusted colour built as
+// lightmap plus bias with no copy 550 (2152 B); the bias read from the parameters at each use 552 (2165 B); the scan's
+// tests with `!= 0` and the pick as `entries + i` 390 (same code); the type bit as a shift of the flags 567 (2197 B,
+// 0xd4080 400); the second rotation's sine and cosine as the float library calls 526 (2174 B); the curve's range step
+// as its own inline taking the evaluated value (two-step curve) 390 (same code). Body unchanged.
+// M3 lane 1 r262 (reduced-image screens with 0xd4080 226 and 0x3db00, 0x3dfe0, 0x117c80, 0x13b390, 0x170d70 and
+// 0x30bf0 MATCH unless given; control 390 at 2189 B). New lever, from 0x281b60's match: a file-local inline helper
+// written as a statement macro, so its expansions carry no parameter copies. The colour pin helper as a statement
+// macro 385 (2189 B; 0xd4080 221 at 1871 B: a lead under the bar on both); the negate helper as one 580 (2170 B;
+// 0x3db00 8, 0x3dfe0 14, 0xd4080 494); both 578 (2172 B; 0x3db00 8, 0x3dfe0 14, 0xd4080 495); the curve helper as one
+// that takes the result's name (the three scales declared ahead of their expansions) 508 (2189 B); that with the
+// colour pin macro 516 (0xd4080 221). The retail-order tree with one pin local shared by the first pin and the
+// lightmap pin, rebuilt on this tree, is still 149 at +0x2b (2189 B; match-only, its statements are moved); on it
+// the colour pin macro 286 (2199 B; 0xd4080 221), and that with the negate macro (used by 0xd4080 only there) 286
+// (2199 B; 0xd4080 222 at 1872 B). Body unchanged.
+// M3 lane 1 r263 (fast screens with 0xd4080 226; control 390 at 2189 B). Forms: the entry array named ahead of the scan
+// and indexed in it 546 (first +0x0; 0xd4080 402 at 1871 B); the entry's flags named in the scan 516 (re-measured);
+// the length, the lightmap copy and the bias read ahead of the normal copy 523 (2171 B); the bias read ahead of the
+// lightmap copy 390 (same code); the second turn's sine and cosine named where computed 394. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
