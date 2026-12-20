@@ -868,6 +868,23 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // dropping `TEST_FIELD_BIT` on seat bit 12 and unit `flags_134` bit 25 1226 (`5112 B`); dropping `TEST_FIELD_BIT` on
 // `weapon->bit1` 1274 (`5108 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at
 // 1101.
+// M3 lane 5 r344 (reduced-image screens with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0, 0x1e5280,
+// 0x1e1f20, 0x1e2030, 0x1e1fd0 and 0x1e5380, MATCH each run unless named; control 1101 at 5112/5128 B; body
+// unchanged). Two readings the earlier rounds do not list. (1) Retail keeps `or byte ptr [ebp + 0x6fc], 1` in the
+// weapon block where ours folds the 0x6fc clear and the bit into one store of 1 across the two lookups, so retail
+// treats a call between them as one that may write memory. A result written through a pointer to the callee's own
+// local (a diagnostic) in 0x1e5280 gives that `or` (1107, 5108 B), but twelve of 0x1e5280's matched callers then
+// differ (0x1abcf0, 0x1ac010, 0x1aec30, 0x1af160, 0x1b7cc0, 0x1bf5c0, 0x1ca2d0, 0x1e3b60, 0x1e5240, 0x1f38c0,
+// 0x257320, 0x25eea0); the same in 0x1e1f20 gives it too (1118, 5108 B), and 0x1af160, 0x267370 and 0x2967b0 then
+// differ. So both stay non-writing and the `or` belongs to the 0x1fe0e0 call itself: with 0x1fe0e0 compiled in an
+// /Ob1 file (lane 12's diagnostic, a call) the `or` is there with no other change (1340 at 5052 B), and the pointer
+// form inside 0x1fe0e0 on top of that gives the same code. (2) The 0x1fe0e0 call is one site level of the link-time
+// inliner's calibration, and no flag is needed to show it: with the call under a repeated `if (weapon_index !=
+// NONE)` inside the weapon block it stays a call, and the code is the /Ob1 form's row for row (1340 at 5052 B; the
+// repeated test leaves no code); under that and `if (weapon)` 1331 (5060 B, the pointer test stays). The repeated
+// test with `inline` on 0x1e4220's definition (this function is its only caller, 0x1e4220 still MATCH) 1245
+// (5136 B): lane 12's two-callee base with no body moved. A repeated test is match-only, so nothing is kept. Still
+// BLOCKED-BY 0x1fe0e0 (one level of inliner calibration), 0x1e4220 (its file's /Ob1) and 0x200110.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
