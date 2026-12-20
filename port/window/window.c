@@ -8,7 +8,10 @@
    slots (port/runtime/host_input.h). Without the switch nothing is
    loaded and the call returns at once; without the library or without a
    display one line on the standard error says so and the run goes on as
-   before.
+   before. Either way the window's state at the first frame also goes to
+   the file HALO2_PORT_WINDOW_STATE_FILE names, when one is named, so a
+   script that runs the game (demo.py) can tell at once whether the window
+   opened (port_window_state_write).
 
    The keyboard and mouse as a gamepad. The game reads a gamepad's state
    in its own terms (port/runtime/README.md, "Gamepads"): eight analog
@@ -2188,6 +2191,28 @@ static int port_window_script_port(void)
 	return port_gamepad_script_port();
 }
 
+/* the window's state at its opening, for a script that runs the game and
+   cannot read its standard error while it runs (HALO2_PORT_WINDOW_STATE_FILE,
+   which demo.py sets: README.md, "Whether the window opened"): one line,
+   "open: " and the opening line's words, or "none: " and why there is no
+   window. Written once, at the first frame, whether the window opened or
+   not; with the window off (no HALO2_PORT_WINDOW=1) never */
+static void port_window_state_write(const char *kind, const char *text)
+{
+	const char *name = port_window_setting("HALO2_PORT_WINDOW_STATE_FILE");
+	FILE *file;
+	int written;
+	if (!name)
+		return;
+	file = fopen(name, "w");
+	written = file != NULL && fprintf(file, "%s: %s\n", kind, text) > 0;
+	if (file && fclose(file) != 0)
+		written = 0;
+	if (!written)
+		port_window_note("the file HALO2_PORT_WINDOW_STATE_FILE names could not be written; the window's state is "
+			"on the standard error alone");
+}
+
 static int port_window_open(unsigned width, unsigned height)
 {
 	char why[200], text[480], room[120], refresh[64];
@@ -2221,6 +2246,7 @@ static int port_window_open(unsigned width, unsigned height)
 	{
 		snprintf(text, sizeof(text), "no window (%s); the run goes on without one", why[0] ? why : "no reason given");
 		port_window_note(strdup(text));
+		port_window_state_write("none", why[0] ? why : "no reason given");
 		return 0;
 	}
 	port_window.frame_width = width;
@@ -2273,6 +2299,7 @@ static int port_window_open(unsigned width, unsigned height)
 		snprintf(text + strlen(text), sizeof(text) - strlen(text), " (port %d left to the gamepad script)",
 			port_window.script_port);
 	port_window_note(strdup(text));
+	port_window_state_write("open", text);
 	return 1;
 }
 
