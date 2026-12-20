@@ -375,6 +375,17 @@ BUILTINS_EVERY = 5.0
 # the console's layout (test.py checks them).
 SESSION_OWN_MEMBER = 0x72d8
 SESSION_HOST_MEMBER = 0x40
+# The session's leader (round 254): the member whose copy may end the game
+# (the pause list's end game, function_592f0 in src/unknown_059670.cpp:
+# current_member == value50), takes the post-game statistics' B back to its
+# lobby and may boot a player (network_session_interface_kick_player in
+# src/unknown_054fe0.cpp) (c_class_58d20::value50, +0x50; removing the
+# leader's member makes member 0 the leader, src/unknown_059ad0.cpp). It is
+# not always the host's member: round 254's run of a host quitting with two
+# guests in had the first guest take the session over and hand the host's
+# part on to the other at once, keeping the lead, so a table marks the
+# leader's records apart ('l').
+SESSION_LEADER_MEMBER = 0x50
 SESSION_PLAYER_MASK = 0x111c
 SESSION_PLAYER_RECORDS = 0x1120
 PLAYER_RECORD_SIZE = 0x13c
@@ -1521,8 +1532,8 @@ def table_text(name, settings, rows, order, report, extra=None):
         lines.append("teams and the finish countdown (second: the session variant's engine and team bits, the "
                      "same of a variant under edit in the settings, each "
                      "pad's team/handicap, the session's player records (record member.slot team/handicap, "
-                     "asked>set where the host set another, none: no team, * this copy's, h the host's), the finish "
-                     "countdown, the tick, a game options screen's rows): %s" % (
+                     "asked>set where the host set another, none: no team, * this copy's, h the host's, l the "
+                     "leader's), the finish countdown, the tick, a game options screen's rows): %s" % (
                          ", ".join(facts_words(row) for row in extra["facts"])))
         lines += finish_lines(extra["facts"])
     lines += every_frame_lines(extra.get("every frame"))
@@ -1994,15 +2005,17 @@ def signed_byte(value):
 
 def read_session_players(mem, session):
     """The session's player records in use (round 253): {'own': this
-    copy's member, 'host': the host's member, 'players': [[record, member,
-    slot, team asked, handicap asked, team set, handicap set], ...]}, the
-    asked values from the block the player's own copy sent and the set
-    ones from the block the host set (a team is NONE, -1, for no team); or
-    None when the memory cannot be read."""
+    copy's member, 'host': the host's member, 'leader': the leader's member
+    (round 254), 'players': [[record, member, slot, team asked, handicap
+    asked, team set, handicap set], ...]}, the asked values from the block
+    the player's own copy sent and the set ones from the block the host set
+    (a team is NONE, -1, for no team); or None when the memory cannot be
+    read."""
     mask = read_word(mem, session + SESSION_PLAYER_MASK)
     own = read_word(mem, session + SESSION_OWN_MEMBER)
     host = read_word(mem, session + SESSION_HOST_MEMBER)
-    if mask is None or own is None or host is None:
+    leader = read_word(mem, session + SESSION_LEADER_MEMBER)
+    if mask is None or own is None or host is None or leader is None:
         return None
     players = []
     for i in range(PLAYER_RECORD_COUNT):
@@ -2017,21 +2030,23 @@ def read_session_players(mem, session):
         if any(v is None for v in row):
             return None
         players.append(row)
-    return {"own": signed(own), "host": signed(host), "players": players}
+    return {"own": signed(own), "host": signed(host), "leader": signed(leader), "players": players}
 
 
 def session_players_words(got):
     """The session's player records in words: each record in use with its
     member and slot, the team and the handicap as asked and as set (one
     number when both agree; 'none' for no team), '*' for this copy's own
-    players and 'h' for the host's."""
+    players, 'h' for the host's and 'l' for the leader's (round 254; a
+    reading kept before then has no leader and no 'l')."""
     def pair(asked, set_, team=False):
         def word(v):
             return "none" if team and v == -1 else str(v)
         return word(asked) if asked == set_ else "%s>%s" % (word(asked), word(set_))
     words = []
     for record, member, slot, t_asked, h_asked, t_set, h_set in got["players"]:
-        marks = ("*" if member == got["own"] else "") + ("h" if member == got["host"] else "")
+        marks = ("*" if member == got["own"] else "") + ("h" if member == got["host"] else "") + \
+            ("l" if member == got.get("leader") else "")
         words.append("%d %d.%d %s/%s%s" % (record, member, slot, pair(t_asked, t_set, True), pair(h_asked, h_set),
                                            " " + marks if marks else ""))
     return " | ".join(words) if words else "none"

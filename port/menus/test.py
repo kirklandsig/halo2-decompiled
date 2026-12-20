@@ -1854,6 +1854,7 @@ def session_player_records_in_the_consoles_layout():
              "typedef char rb[(offsetof(c_class_58d20, member_index) == 0x%x) ? 1 : -1];" % menus.SESSION_HOST_MEMBER,
              "typedef char rc[(offsetof(c_class_58d20, current_member) == 0x%x) ? 1 : -1];" %
              menus.SESSION_OWN_MEMBER,
+             "typedef char rf[(offsetof(c_class_58d20, value50) == 0x%x) ? 1 : -1];" % menus.SESSION_LEADER_MEMBER,
              # the variant the settings edit, in the window manager
              '#include "unknown_234c64.h"',
              "typedef char rd[(offsetof(c_window_manager, edited_variant) == 0x%x) ? 1 : -1];" %
@@ -1871,6 +1872,14 @@ def session_player_records_in_the_consoles_layout():
         assert p.returncode == 0, p.stderr[-2000:]
     with open(os.path.join(ROOT, "src", "unknown_059ad0.cpp")) as f:
         session = f.read()
+    # the leader (round 254): the pause list's end game asks whether this
+    # copy's member is the leader's, and removing the leader's member makes
+    # member 0 the leader
+    with open(os.path.join(ROOT, "src", "unknown_059670.cpp")) as f:
+        leader = f.read()
+    end_game = leader[leader.index("function_592f1("):]
+    assert "arg_0->current_member == arg_0->value50" in end_game[:end_game.index("\n}")], end_game[:400]
+    assert "if (session->value50 == member_index)\n\t\tsession->value50 = 0;" in session
     asked = session[session.index("bool network_session_player_set_properties("):]
     asked = asked[:asked.index("\n}")]
     assert "memcpy(player->properties18, properties" in asked and "propertiesa8" not in asked, asked
@@ -1977,6 +1986,7 @@ def facts_from_a_stand_in_memory():
     # the other on member 1 (no team asked, team 0 set by the host)
     mem.put(0x20000 + menus.SESSION_OWN_MEMBER, 0)
     mem.put(0x20000 + menus.SESSION_HOST_MEMBER, 0)
+    mem.put(0x20000 + menus.SESSION_LEADER_MEMBER, 0)
     mem.put(0x20000 + menus.SESSION_PLAYER_MASK, 0b101)
     for record, member, slot, asked, set_ in ((0, 0, 0, (1, 3), (1, 3)), (2, 1, 0, (0xff, 2), (0, 2))):
         at = 0x20000 + menus.SESSION_PLAYER_RECORDS + record * menus.PLAYER_RECORD_SIZE
@@ -1986,24 +1996,37 @@ def facts_from_a_stand_in_memory():
             mem.put(at + block + menus.PROPERTIES_TEAM, team, 1)
             mem.put(at + block + menus.PROPERTIES_HANDICAP, handicap, 1)
     facts = menus.read_facts(mem, addrs)
-    session_players = {"own": 0, "host": 0, "players": [[0, 0, 0, 1, 3, 1, 3], [2, 1, 0, -1, 2, 0, 2]]}
+    session_players = {"own": 0, "host": 0, "leader": 0, "players": [[0, 0, 0, 1, 3, 1, 3], [2, 1, 0, -1, 2, 0, 2]]}
     assert facts == {"variant": [1, 1], "players": [None, [-1, 3], None, None], "finish": [1, 205], "tick": 1234,
                      "options": [window, 0x16, [0x2, 0x16, None]], "session players": session_players,
                      "edited variant": None}, facts
-    assert menus.session_players_words(session_players) == "0 0.0 1/3 *h | 2 1.0 none>0/2", \
+    assert menus.session_players_words(session_players) == "0 0.0 1/3 *hl | 2 1.0 none>0/2", \
         menus.session_players_words(session_players)
+    # a reading kept before round 254 has no leader: no 'l'
+    old_reading = dict(session_players)
+    del old_reading["leader"]
+    assert menus.session_players_words(old_reading) == "0 0.0 1/3 *h | 2 1.0 none>0/2", \
+        menus.session_players_words(old_reading)
     # on a guest's copy the two members differ: its own records are those on
     # its own member, the host's those on the host's
     mem.put(0x20000 + menus.SESSION_OWN_MEMBER, 1)
     guest = menus.read_facts(mem, addrs)["session players"]
-    assert (guest["own"], guest["host"]) == (1, 0), guest
-    assert menus.session_players_words(guest) == "0 0.0 1/3 h | 2 1.0 none>0/2 *", menus.session_players_words(guest)
+    assert (guest["own"], guest["host"], guest["leader"]) == (1, 0, 0), guest
+    assert menus.session_players_words(guest) == "0 0.0 1/3 hl | 2 1.0 none>0/2 *", menus.session_players_words(guest)
+    # round 254's take-over with two guests: the guest that took the session
+    # over (member 0 after the old host's leave) kept the lead and handed the
+    # host's part to the other guest (member 1), on whose copy this is read
+    mem.put(0x20000 + menus.SESSION_HOST_MEMBER, 1)
+    split = menus.read_facts(mem, addrs)["session players"]
+    assert (split["own"], split["host"], split["leader"]) == (1, 1, 0), split
+    assert menus.session_players_words(split) == "0 0.0 1/3 l | 2 1.0 none>0/2 *h", menus.session_players_words(split)
+    mem.put(0x20000 + menus.SESSION_HOST_MEMBER, 0)
     mem.put(0x20000 + menus.SESSION_OWN_MEMBER, 0)
     # a record's change is a new reading
     moved = dict(facts, **{"session players": dict(session_players, players=[[0, 0, 0, 1, 3, 1, 3],
                                                                              [2, 1, 0, 1, 2, 1, 2]])})
     assert menus.facts_key(moved) != menus.facts_key(facts)
-    assert "session players 0 0.0 1/3 *h | 2 1.0 none>0/2" in menus.facts_words((12.5, facts))
+    assert "session players 0 0.0 1/3 *hl | 2 1.0 none>0/2" in menus.facts_words((12.5, facts))
     words = menus.facts_words((12.5, facts))
     for part in ("12.5: lobby variant engine 1, teams;", "players (team/handicap) - -1/3 - -",
                  "finish countdown on, 205 ticks left", "tick 1234",
@@ -2287,6 +2310,108 @@ def game_start_scripts():
                     "+15 tap b-button # pause [0xc3]: B\n+4r tap b-button # [any]: B\n+5 tap b-button # [any]\n")
         offsets, mark = menus.level_offsets(p)
         assert mark == 4 and offsets == {5: 60.0, 6: 75.0}, (mark, offsets)
+
+
+def in_game_seconds(path, screen, button, words=""):
+    """A game-start script's steps after its level mark on a screen (by the
+    id its note names) with a button, and a phrase of the note when given:
+    their seconds after the level's start, in order."""
+    offsets, _ = menus.level_offsets(path)
+    return [offsets[s["line"]] for s in presses(steps_of(path))
+            if s["line"] in offsets and s["words"][0] == button
+            and menus.expected_screen(s["note"]) == screen and words in s["note"]]
+
+
+def menu_seconds(path, screen, button, words=""):
+    """A script's steps before its level mark on a screen with a button (and
+    a phrase of the note): their times, seconds after the game's start."""
+    offsets, mark = menus.level_offsets(path)
+    return [s["time"] for s in presses(steps_of(path))
+            if (mark is None or s["line"] < mark) and s["words"][0] == button
+            and menus.expected_screen(s["note"]) == screen and words in s["note"]]
+
+
+@check
+def link_games_keep_their_order():
+    """Round 254's system link games play their steps in the order the game
+    needs, counted on each copy from its own level start (the copies of a
+    game that starts with every guest in its lobby begin their levels
+    together: within 2.3 s in round 254's runs), and each copy names the
+    other copies' bases. In each three-copy game the third copy joins the
+    lobby before the second and the host's A on its start entry comes 60 s
+    after the second join at least (both in). The team game
+    (game-link-three-host, -guest, -third): both guests pick the next team
+    (A on change teams, 0xc6) before the second copy quits, the second
+    copy quits 60 s before the third at least (the game goes on between:
+    team 1 keeps the third copy's player), the host never quits, and its B
+    on the post-game statistics comes 60 s after the third copy's quit at
+    least (round 254's finish countdown took 14.2 s). The host's quit with
+    one guest (game-link-host-quits, game-link-guest-takes-over): the
+    guest's B on the post-game statistics comes 60 s after the host's A on
+    its quit dialog at least (round 254: the take-over, then the finish
+    countdown, 16.2 s, then the statistics). The host's quit with two
+    guests (game-link-three-quit-host, -guest, -third; round 254's second
+    run: the third copy, the first to join, took the session over and kept
+    the lead, the host's part going on to the second copy): each guest's
+    start after the quit comes 60 s after it at least; the second copy sets
+    its handicap (end game is the leader's) 40 s before the third copy's end
+    game at least; the second copy's B on the post-game statistics comes
+    30 s after that end game at least (the finish countdown), and the third
+    copy's B there 10 s after the second copy has left the session (its A
+    on the leave choice) at least, so the leader's lobby is its own."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    groups = [("game-link-three-host", "game-link-three-guest", "game-link-three-third"),
+              ("game-link-host-quits", "game-link-guest-takes-over"),
+              ("game-link-three-quit-host", "game-link-three-quit-guest", "game-link-three-quit-third")]
+    for group in groups:
+        for name in group:
+            assert name in paths, "%s.txt is not a script here" % name
+        own = dict((n, PLAY.online_loopback(menus.script_settings(paths[n])[0]["--online-loopback"][-1]))
+                   for n in group)
+        for n in group:
+            assert sorted(own[n][1:]) == sorted(own[m][0] for m in group if m != n), (n, own)
+            assert menus.GAME_START in menus.script_settings(paths[n])[0], n
+    for host, second, third in (groups[0], groups[2]):
+        joins = dict((n, menu_seconds(paths[n], 0xd, "a-button", "joins")) for n in (second, third))
+        assert len(joins[second]) == 1 and len(joins[third]) == 1, joins
+        assert joins[third][0] < joins[second][0], joins
+        start = menu_seconds(paths[host], 0xe, "a-button", "start entry")
+        assert start and start[-1] >= joins[second][0] + 60, (host, start, joins)
+    host, second, third = (paths[n] for n in groups[0])
+    leave = {}
+    for path in (second, third):
+        picks = in_game_seconds(path, 0xc6, "a-button", "picks")
+        quits = in_game_seconds(path, 0x7, "a-button", "leaves the game")
+        assert len(picks) == 1 and len(quits) == 1, (path, picks, quits)
+        leave[path] = (picks[0], quits[0])
+    assert max(leave[second][0], leave[third][0]) < leave[second][1], leave
+    assert leave[second][1] + 60 <= leave[third][1], leave
+    back = in_game_seconds(host, 0x10, "b-button")
+    assert back and back[0] >= leave[third][1] + 60, (back, leave)
+    assert not in_game_seconds(host, 0x7, "a-button"), "the hosting copy never quits the three-copy team game"
+    host_q, guest_q = (paths[n] for n in groups[1])
+    quit_ = in_game_seconds(host_q, 0x7, "a-button", "leaves the game")
+    assert len(quit_) == 1, quit_
+    back = in_game_seconds(guest_q, 0x10, "b-button")
+    assert len(back) == 1 and back[0] >= quit_[0] + 60, (back, quit_)
+    host_q, second, third = (paths[n] for n in groups[2])
+    quit_ = in_game_seconds(host_q, 0x7, "a-button", "leaves the game")
+    assert len(quit_) == 1, quit_
+    for path in (second, third):
+        offsets, _ = menus.level_offsets(path)
+        starts = [offsets[s["line"]] for s in presses(steps_of(path))
+                  if s["line"] in offsets and s["words"][0] == "start-button" and offsets[s["line"]] > quit_[0]]
+        assert len(starts) == 1 and starts[0] >= quit_[0] + 60, (path, starts, quit_)
+    handicap = in_game_seconds(second, 0x2d, "a-button")
+    ends = in_game_seconds(third, 0x7, "a-button", "ends the game")
+    assert len(handicap) == 1 and len(ends) == 1 and ends[0] >= handicap[0] + 40, (handicap, ends)
+    assert not in_game_seconds(second, 0x7, "a-button", "ends the game"), "the second copy does not lead"
+    back_second = in_game_seconds(second, 0x10, "b-button")
+    leaves = in_game_seconds(second, 0x7, "a-button", "leaves the session")
+    back_third = in_game_seconds(third, 0x10, "b-button")
+    assert len(back_second) == 1 and back_second[0] >= ends[0] + 30, (back_second, ends)
+    assert len(leaves) == 1 and leaves[0] > back_second[0], (leaves, back_second)
+    assert len(back_third) == 1 and back_third[0] >= leaves[0] + 10, (back_third, leaves)
 
 
 @check
