@@ -105,9 +105,30 @@
    (_tls_array, the number 0x2c). This file defines them, so a port file
    may use __thread on Windows as on Linux: the system makes each
    thread's block at its start, for every thread however it was started.
-   The list of thread-local callbacks is empty (the two markers in
-   .CRT$XLA and .CRT$XLZ); a port file that adds one, as C++ variables
-   with constructors would, has it called by the system.
+   The list of thread-local callbacks (between the two markers in
+   .CRT$XLA and .CRT$XLZ) holds one of the start-up's own, in .CRT$XLB:
+   the threads as they start (below); a port file that adds one, as C++
+   variables with constructors would, has it called by the system too.
+
+   The threads as they start (lane 6's round 341 request): the system
+   calls the image's thread-local callbacks on each thread as it begins
+   (the main thread before the entry point) and as it ends, before any of
+   the thread's own code, however the thread was made. The start-up's
+   callback keeps each thread's id and its stack's range (from its
+   thread information block: the stack's lowest reserved address and its
+   top), and with HALO2_PORT_WINDOWS_NEW_THREADS=1 writes a line for each
+   on the standard error, "port windows: new thread ID (the main thread);
+   stack LOW to TOP", and "port windows: ended thread ID" at its end: the
+   threads seen before the start-up read the setting (the main thread,
+   and any the system or the C library made before it) when it reads it,
+   every later one as it begins. So a host's record of a fault, which
+   gives the faulting thread's stack pointer, tells a thread of the
+   program from one a host library made: only the program's threads, the
+   ones that run its code, have lines, and the image's own threads have
+   8 MB stacks (the link's /STACK), as many host library threads do. The
+   callback reads only the thread's own information block and keeps its
+   numbers without a lock; with the setting off it writes nothing and
+   calls nothing.
 
    A timed run: with HALO2_PORT_WINDOWS_SECONDS set to a number of
    seconds, the start-up says on the standard error when it calls main,
@@ -1150,6 +1171,103 @@ static void port_threads_places(const struct port_crashed_thread *crashed, unsig
 	port_say(text);
 }
 
+/* ---- the threads as they start (above) ---- */
+
+/* the threads kept (each later one still gets its line) */
+#define PORT_SEEN_THREADS 1024
+struct port_seen_thread
+{
+	unsigned long id, low, top, main;
+	/* 1 once its numbers are in; 1 once its line is written (by the
+	   thread itself, or by the start-up for a thread seen before the
+	   setting was read) */
+	volatile long ready, written;
+};
+static struct port_seen_thread port_seen[PORT_SEEN_THREADS];
+static volatile long port_seen_count;
+/* the setting: -1 until the start-up has read it, then 0 or 1 */
+static volatile long port_seen_lines = -1;
+
+/* a thread's line, once */
+static void port_seen_say(struct port_seen_thread *seen)
+{
+	char text[120], *at = text;
+	if (__atomic_exchange_n(&seen->written, 1, __ATOMIC_SEQ_CST) != 0)
+		return;
+	at = port_text(at, "port windows: new thread ");
+	at = port_hex(at, seen->id);
+	if (seen->main)
+		at = port_text(at, " (the main thread)");
+	at = port_text(at, "; stack ");
+	at = port_hex(at, seen->low);
+	at = port_text(at, " to ");
+	at = port_hex(at, seen->top);
+	at = port_text(at, "\n");
+	*at = 0;
+	port_say(text);
+}
+
+/* the thread-local callback: reason 1 the image's load (on the main
+   thread), 2 a thread's start, 3 a thread's end. A thread's information
+   block holds its id at 0x24, its stack's top at 4 and the lowest address
+   reserved for its stack at 0xe0c */
+static void __stdcall port_thread_seen(void *image, unsigned long reason, void *reserved)
+{
+	struct port_seen_thread own, *seen = &own;
+	long place;
+	(void)image;
+	(void)reserved;
+	if (reason < 1 || reason > 3)
+		return;
+	if (reason == 3)
+	{
+		unsigned long id;
+		char text[60], *at = text;
+		if (__atomic_load_n(&port_seen_lines, __ATOMIC_SEQ_CST) != 1)
+			return;
+		__asm__ volatile("movl %%fs:0x24, %0" : "=r"(id));
+		at = port_text(at, "port windows: ended thread ");
+		at = port_hex(at, id);
+		at = port_text(at, "\n");
+		*at = 0;
+		port_say(text);
+		return;
+	}
+	place = __atomic_fetch_add(&port_seen_count, 1, __ATOMIC_SEQ_CST);
+	if (place < PORT_SEEN_THREADS)
+		seen = &port_seen[place];
+	seen->written = 0;
+	__asm__ volatile("movl %%fs:0x24, %0" : "=r"(seen->id));
+	__asm__ volatile("movl %%fs:4, %0" : "=r"(seen->top));
+	__asm__ volatile("movl %%fs:0xe0c, %0" : "=r"(seen->low));
+	seen->main = reason == 1;
+	__atomic_store_n(&seen->ready, 1, __ATOMIC_SEQ_CST);
+	/* the setting read: the line now. Otherwise the start-up writes it
+	   when it reads the setting (one of the two sees the other's mark) */
+	if (__atomic_load_n(&port_seen_lines, __ATOMIC_SEQ_CST) == 1)
+		port_seen_say(seen);
+}
+
+#pragma section(".CRT$XLB", read)
+__declspec(allocate(".CRT$XLB")) __attribute__((used))
+const port_tls_callback port_thread_seen_callback = port_thread_seen;
+
+/* the setting, read once by the entry point (the C library's environment
+   is there by then): on, the lines of every thread seen so far */
+static void port_seen_threads_start(void)
+{
+	const char *setting = getenv("HALO2_PORT_WINDOWS_NEW_THREADS");
+	long count, i;
+	int on = setting && setting[0] == '1' && !setting[1];
+	__atomic_store_n(&port_seen_lines, on, __ATOMIC_SEQ_CST);
+	if (!on)
+		return;
+	count = __atomic_load_n(&port_seen_count, __ATOMIC_SEQ_CST);
+	for (i = 0; i < count && i < PORT_SEEN_THREADS; i++)
+		if (__atomic_load_n(&port_seen[i].ready, __ATOMIC_SEQ_CST))
+			port_seen_say(&port_seen[i]);
+}
+
 /* the fallback, started before the places are read: should the places
    not be done in PORT_PLACES_SECONDS (a thread held still that never
    gives its registers), or the exit-time functions after them not in
@@ -1291,6 +1409,9 @@ void __cdecl port_windows_start(void)
 		ExitProcess(255);
 	}
 	SetConsoleCtrlHandler(port_console_event, 1);
+	/* the threads' lines (HALO2_PORT_WINDOWS_NEW_THREADS), before the
+	   start-up's own threads begin */
+	port_seen_threads_start();
 	limit = getenv("HALO2_PORT_WINDOWS_SECONDS");
 	if (limit)
 		seconds = strtol(limit, 0, 10);

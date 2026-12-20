@@ -2240,6 +2240,24 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // address 153 and the fallback loop doing so 153 (both fold to the same code); restricted and failed in one
 // declaration 153; the not-cached early return through the result 153; the failure flag or-ed into its global 154.
 // Body unchanged at 153.
+// M3 lane 16 r288 (fast screens with 0x12c960, 0x12c990 and 0x12ccf0 MATCH each run; control 153 at 661/658 B,
+// +0x16). Frame reading: the 4-byte homes pack by references, the result (7 references, uncoloured in most of
+// its pieces) ahead of `restricted` (4), so the swapped homes follow from the result staying in memory; retail
+// keeps it in ESI and, after the load call, a zero in EBX for the byte tests, the wait clear and the switch's
+// first case. A forced-ranking search over 16 decisions found nothing under 152. Forms: the fallback loop passing
+// priority 2 153; `loaded != NULL` and `unscaled == false` 153; the switch on `(long)bitmap->type` 153; `waited`
+// initialised false 153 (all the same code); the fallback guard testing `flags & 4` again 219 (651 B). Body
+// unchanged at 153.
+// M3 lane GA r174 (12 untried compiled fast trials with all 9 matched peers 0x12c960, 0x12ccf0, 0x12c990, 0x12c450,
+// 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted, 0 caveats; control 153 at 661/658 B, +0x16;
+// body unchanged): on the 153 base, a cross-file default-texture helper in the non-SSE texture file, an inline
+// physical-block touch member on the allocator struct, separate `if (!loaded && !unscaled)`, and a flipped throttle
+// condition with swapped fallback loop stores all tie 153 (661 B, same code); signed `short flags` on the bitmap
+// record ties 153 while breaking 0x12c820 (1); a NONE-guarded touch member ties 153 while breaking 0x12c990 (77);
+// single-exit `goto done` scores 169 (679 B); a named restricted-format bool with nested `if (wait) { if (!result) }`
+// scores 187 (665 B). On the retail-shaped base (getter result ahead of build, byte wait clear, `failed = true`
+// switch, loop priority 2), signed `short flags` (breaks 0x12c820), the cross-file default-texture helper, separate
+// `if (!loaded && !unscaled)`, and single-exit `goto done` all score 220 (669 B, +0xe). Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

@@ -1655,6 +1655,7 @@ static inline bool results_machine_is_connected(byte const *address)
 }
 
 /* starts the game results: clears them and fills in the options, the players, the teams and the machines */
+// score 265 (was 265): the first body below; what differs and what was tried follow.
 // First body, from the listing (2026-12-17; unmatched, 265 in a build with stand-in SDK headers). The variant tests are 0x193470 and 0x1934b0, inlined. Left: retail
 // computes the two flags they give in ECX and stores CL, ours stores 0 or 1 to each byte; and the team entry's setup, where
 // retail keeps the team times 3 in EBX for the store to unknown04. g_510ca4 and g_510ca8 are fields of the results object: as
@@ -1702,6 +1703,19 @@ static inline bool results_machine_is_connected(byte const *address)
 // 161; a short beside the long in place of the char 196 (1114 B); the +8 clear as a 4-byte memset of 0xff 2 (the same
 // code) and with unknown04 cleared first 3; the two clears in one comma statement 2. The two flags without locals:
 // `? 1 : 0` to a byte destination 286 (1116 B), `(byte)(long)` of the call 265. Body unchanged.
+// M3 lane 15 r246 (fast screen with 0x196470, 0x196780, 0x1967d0 and 0x195ed0, all MATCH each run; control 265, 1100 B,
+// aligned rows 129): file-local copies of the two variant tests returning `long`, stored into the flags as bytes with no
+// local, 265 (the same code: the inlined value is still stored as 0 then 1 in the arm, so only a named local keeps it in a
+// register); the team test nested as 0x195ed0 has it (`if (team != NONE)`, the entry, then `if (!entry->active)`) 309 (1054
+// B, first +0x3b); both player-loop counters `long` 290 (1084 B, aligned 165); the team loop's record reached through the
+// input view as 0x195ed0 forms it 265 (the same code); the address loop's counter `long` 259 (1109 B, aligned 207: not a
+// gain). Body unchanged.
+// M3 lane 16 r289 (fast screen with 0x196470, 0x196780, 0x1967d0 and 0x195ed0, all MATCH each run; control 265, 1100 B).
+// On the 2 form (flag locals, names pointer, char-first team), the two flag bytes declared `byte` in the results
+// header in place of the byte casts at the stores 2 (same code). On that: the +8 clear through the long index 184
+// (first +0x2, frame back to 0x10); the copy arm's +4 store through the entry 134 (first +0x1a8); the +4 clear through
+// the entry 151 (1105 B); the entry pointer taken from a reference to the table element 2 (same code); the copy arm's
+// +4 store through the long index 154 (1087 B). The two lea stay in our order. Body unchanged.
 // @retail 0x195a40
 void function_195a40(void)
 {

@@ -1013,7 +1013,7 @@ static inline long ratings_party_spread(s_surface_description *variant)
 	if (variant->type == 4 && variant->flag_604) return *(long *)variant->unknown610;
 	return 0;
 }
-// score 830 (was 855): The frame is 0xd0 versus 0xb4, 2812/2828 B, ret 4. Kept in M3 lane GA r157 (plain-confirmed
+// score 791 (was 830): The frame is 0xd0 versus 0xb4, 2808/2828 B, ret 4. Kept in M3 lane GA r157 (plain-confirmed
 // across all 22 same-file functions, all 18 peers and 4 watch functions, 0 lost, masked code diffs 928 -> 732):
 // replaced the four file-local duplicate helpers and raw team-type tests with the five existing matched functions
 // (0x193440, 0x1933d0, 0x1933a0, 0x1934b0, 0x1934d0) including `if (function_1934d0(variant)) maximum =
@@ -2958,6 +2958,18 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // histogram 959 (2676 B), with the player loop's lookup through 0x192e60 962 (2660 B); the summary read ahead of the
 // lookup 823 at 2828 B (the session then arrives on the stack, `ret 8`: 0x6d4c0 242, 0x73530 8; not kept), that with
 // the NONE guard 892 (2724 B). Body unchanged at 830.
+// M3 lane 1 r264 (fast screens with 0x6d4c0 and 0x73530, MATCH each run; control 830 at 2812/2828 B, +0x2). Kept: the
+// adding-group flag assigned directly from the party test (`adding_group = ... && parties > 0 && parties <
+// function_193440(variant);`, then `if (adding_group)`) in place of a flag started false and set inside that test,
+// 791 at 2808 B (the same 791 with the flag declared at that test). Forms on 830: the variant
+// index `long const` 830 (same code); the highest-value lookup on the output's group 854 (2796 B); the group loop
+// bounded by the summary's machine count 834, all three group loops 827. On 791: the type-5 scan returning false from
+// the loop 835; no `use_parties` local 848 (2812 B); the player loop through 0x63220 972 (2648 B, still a call); the
+// team count and size as initialiser ternaries 838 (2828 B); the two mask clears chained 791 (same code).
+// M3 lane 16 r289 (fast screen with 0x6d4c0 and 0x73530, MATCH each run; control 791 at 2808/2828 B, +0x2): the machine
+// ids declared inside the group loop's body 791; the group loop's inner player scan bounded by the summary's player count
+// 833; the rating read after the identity and group copies 791; the adjusted rating's NONE test on the summary's first
+// value 791; the histogram fill through a named count 791 (the 791s the same code). Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
@@ -2985,7 +2997,7 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 	out->maximum = 0;
 	out->minimum = 127;
 	out->average = 0;
-	bool adding_group = false;
+	bool adding_group;
 	for (long i = 0; i < out->player_count; i++)
 	{
 		long rating = summary->first[i];
@@ -3078,9 +3090,9 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 	}
 	out->group_mask = 0;
 	out->add_mask = 0;
-	if (function_1934d0(variant) && parties > 0 && parties < function_193440(variant))
+	adding_group = function_1934d0(variant) && parties > 0 && parties < function_193440(variant);
+	if (adding_group)
 	{
-		adding_group = true;
 		for (long count = function_1933d0(variant); count <= function_1933a0(variant); count++)
 			if (last - count <= ratings_party_spread(variant) && count - first <= ratings_party_spread(variant))
 				out->group_mask |= 1 << (count - 1);
