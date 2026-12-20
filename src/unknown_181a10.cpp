@@ -2040,6 +2040,12 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // declared ahead of origin 229 (origin stays below hit), origin's x through `n[0]` with y and z as members read from a
 // const pointer 312, origin renamed to sort ahead of hit 230 (same code: slot order here does not follow names);
 // friction and restitution declared ahead of the entity lookup 238 (same code). Body unchanged.
+// M3 lane 1 r265 (fast screens with 0x1829b0, 0x1821d0, 0x182800, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300,
+// 0x1cf280, 0x1cf300 and 0x1ee410, all MATCH each run; control 238). On main: the root's entity through the file's
+// existing query_node_entity on the second node (one walk and the type test in the helper) 362 (1225 B). On lane 15
+// r241's material-at-the-top lead (rebuilt at 230, +0x1a): friction and restitution declared beside it 230; the plane
+// declared beside it 230 (both the same code); distance, then hit, then origin 306 (1245 B); `second` read ahead of
+// `first` (retail's load order at entry) 236 (+0xb). Body unchanged.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

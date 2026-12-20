@@ -7138,9 +7138,14 @@ bool function_13450(s_depth_parameters_13450 const *parameters)
 extern dword g_4b82f8, g_4b8324;
 #endif
 extern byte g_4c19c0;
-extern dword g_4c1a04;
 struct s_2e9e0_saved { long tag; point3f position; };
-extern s_2e9e0_saved g_4c19c4[4];
+/* the saved records and their count: one block, the count right behind the four records */
+struct s_2e9e0_saved_records
+{
+    s_2e9e0_saved records[4];
+    dword count;
+};
+extern s_2e9e0_saved_records g_4c19c4;
 struct s_2e3f0_record;
 long __stdcall function_2e9e0(byte const *context, s_2e3f0_record const *record);
 void function_46ea0(long tag, point3f const *position);
@@ -7202,10 +7207,10 @@ void function_2df00()
     function_1c590((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x54), 0);
     function_1c710(g_51f0f0);
     g_4c19c0 = false;
-    g_4c1a04 = 0;
+    g_4c19c4.count = 0;
     function_20bb0(g_4b9ed4, 0xf, NULL, 0, false, (visibility_draw_callback)function_2e9e0);
-    for (long i = 0; i < (long)g_4c1a04; ++i)
-        function_46ea0(g_4c19c4[i].tag, &g_4c19c4[i].position);
+    for (long i = 0; i < (long)g_4c19c4.count; ++i)
+        function_46ea0(g_4c19c4.records[i].tag, &g_4c19c4.records[i].position);
 }
 
 struct s_501e0

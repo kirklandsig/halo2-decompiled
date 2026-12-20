@@ -4039,6 +4039,16 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // 479 (2420 B); case 5's else arm as a nested `if` 399 (same code); case 10 as `if (unknown8c) local_3 = false;` 399
 // (same code); case 11 as `if (... == 14) local_3 = false;` 400 (2416 B); case 20's found target named for its two
 // stores and its test 399 (same code). Body unchanged.
+// M3 lane 1 r265 (fast screen with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and 0x259d90, all MATCH each run;
+// control 399; case 2's turn facing as retail's aggregate copy rebuilt at 607: that copy's rows are retail's apart from
+// the actor's register). Allocator ledger on that form: the state ranks 178 in its third pass (the request cases 6 and
+// 18 give it 40 each, the tail block 80) over the actor's 167 in its fourth (187 in the first: the tail block drops
+// from 108 to 60 as candidates there are settled); on main the turn facing's three-value assign gives the actor 54 in
+// case 2's block (32 with the aggregate copy) and the state splits to 91. A forced-ranking search of 16 decisions on the
+// aggregate form found nothing under 607. Forms: on main, the busy call's result named and tested through a `bool const
+// &` 401, named alone 399 (same code; the 0x6d4 pair still starts at EAX); on the aggregate form, case 7/8's flag as
+// `a == b ? member : true` 591, cases 9 and 11 tested actor field first 607, case 4 reading the state's facing at each
+// use 623 (2384 B) (the actor stays in EDI in each). Body unchanged.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {
