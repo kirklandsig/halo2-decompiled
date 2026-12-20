@@ -4771,6 +4771,14 @@ void function_48010(real const *color);
 // one too 241 (the same code each). Diagnostic: one and three more expansions of that stipple inline ahead of the
 // format test (317, 466) leave the same five 0x222d0 calls and the one expanded program setter, so what the link
 // expands is not a growth allowance shared by the whole function. Body unchanged.
+// M3 lane 15 r246 (fast screens with 0x4fe20 MATCH each run; control 202 at 1392 B, +0x135, 116 aligned differing
+// rows): the mode test as `switch (mode)` with case 0 (the zero arm, still written first) and default (the rest)
+// 201 (1392 B, +0x135, 75 aligned rows): the zero arm is then laid out last behind `cmp ebp, edi; je`, as retail
+// has it, with no arm swap; not kept (one point). On that: format and mode unsigned 201 (the same code); `switch
+// (format)` with 0 and 2 on the 0x54 arm, 1, and an unreachable default 241 (1405 B, +0x13b), case 1 written first
+// 241 (the same code); case 0 and default as copies of the 0x54 arm (match-only: identical arms) 169 (1412 B,
+// +0x21e): both dispatches are then retail's, and what is left is the 4/5 arm's blend op expanded where retail
+// calls 0x222d0 and the program setter called where retail expands it in each arm. Body unchanged.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6066,6 +6074,13 @@ dword g_4b8430;
 // basis 340 (2383 B). The pair after the grow call is emitted in piece order (forward.k, forward.j, then the
 // product), and a forced-ranking search over scheduler heights, ready times and alias ids (16 links) found nothing
 // below 2. Body unchanged.
+// M3 lane 15 r246 (fast screens with 0x4ebd0 MATCH each run; control 127, 8 aligned rows). Plain: the entry as a
+// const pointer to a const tag reference (`*const entry`, one use) 127 (the same code: the +4 load stays fused).
+// On the reference form with the split sign test (2 at +0x736, match-only), each meant to renumber the split pieces
+// without changing what is computed: the stream fields read through the definition at each argument (no stream
+// local) 2; the cell centre as one initialiser 2; the coordinate word read at each of its three uses 2; the settings
+// row reached without the group local 2 (the same code each: after the second grow call ours still reloads
+// forward.j ahead of the spilled up.i * size product). Body unchanged.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7439,6 +7454,14 @@ void function_47ea0(short stage, byte flags);
 // radius local for both bounds 317 (aligned 42). Diagnostic, not kept (the normalize body written out): the segment
 // length as the square root of basis_dot_xzy with the scale written out 295 (1594 B; loop 1's length then matches
 // retail and only the perspective test is left there). Body unchanged.
+// M3 lane 15 r246 (fast screens with 0x4f010 and 0x501e0 MATCH each run; control 317 at 1592 B, +0x7f, aligned rows
+// 90). Loop 2's radius: a `real const &radius` bound to the field at the loop top and used for every read 316
+// (aligned 76; the walking base becomes points + 0x10 as retail's, match-only and loop 1's perspective test is still
+// missing); bound there but used only for the two bounds 319 (base + 0xc); the element as a `s_501e0 const &` for
+// every read 319. A value local for the radius at the loop top 287, scoped to the depth arm 283: not gains, the
+// value needs a stack slot across the calls (frame 0x20bc against retail's 0x20b8, 1601 and 1600 B) and the aligned
+// rows rise to 160 and 172; the count falls only because the extra code puts the rows after loop 1's two-row shift
+// back in step. Retail re-reads the field after the calls. Body unchanged.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)

@@ -2773,6 +2773,11 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // and indexed in it 546 (first +0x0; 0xd4080 402 at 1871 B); the entry's flags named in the scan 516 (re-measured);
 // the length, the lightmap copy and the bias read ahead of the normal copy 523 (2171 B); the bias read ahead of the
 // lightmap copy 390 (same code); the second turn's sine and cosine named where computed 394. Body unchanged.
+// M3 lane 1 r264 (fast screens with 0xd4080 226 and 0x3db00, 0x3dfe0 and 0x117c80 MATCH unless given; control 390).
+// The ordered normalize helper as a statement macro at both uses 477 (2173 B); the doubled reflection built straight
+// into the record's colour 2 and the colour-1 term added in place 594 (2217 B; 0x3db00 8, 0x3dfe0 14, 0xd4080 491); the
+// query cast at both uses with no normal-pointer local 392; the block parameter as a pointer to const 390 (same code);
+// both degree-to-radian products constant first 390 (same code). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
