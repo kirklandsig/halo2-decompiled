@@ -70,11 +70,14 @@
 +42t    stick left 0 0             # stop
 +9t     stick left 0 -1            # back, past the console's far side
 +33t    stick left 0 0             # stop
+# drive: hand over volume 5 (run.py --drive, round 402: the driver steps into volume 5 by the game's reads
+# in place of the two legs to the next line, then gives the lines after it back; a run without it plays them)
 +5t     stick left 1 0             # strafe right: the control and the guide ahead
 +18t     stick left 0 0             # stop (round 400: 3 ticks short of s8's 21, so the route's ends, which
                                    # varied 0.67 along the console's face in round 399, centre on the box)
 +1t     stick left 0 1             # forward into volume 5, up to the console
 +12t     stick left 0 0             # stop (the console stops the player)
+# drive: given back
 +241t   stick right 0 0            # wait for the device test (the guide's walk and lines)
 +0       stick right 0 -0.5         # device test: the view down at half to its stop (30 s)
 +30      stick right 0 0.5          # up at half 16 s: about 12 degrees below level (the view turns by seconds)
@@ -311,6 +314,8 @@
 +49t      press x-button 6t     # the action button, held as in s8 (in ticks)
 +49t      press x-button 5t     # the action button, held as in s8 (in ticks)
 +16t      stick right 0 0            # centred at the end
+# drive: hand over volume 0 (run.py --drive, round 402: once the lines above are made, the driver walks
+# round the console's end and through the doorway into volume 0 in place of the route to the next line)
 +16t      stick left 0 -1            # volume 0 (script 72): back off the console's face
 +13t     stick left 0 0             # stop
 +3t     stick left -1 0            # left along the console
@@ -325,10 +330,14 @@
 +13t     stick left 0 0             # stop
 +4t     stick left -0.7 0.7        # forward and left: along the wall, past the guide's front, through the doorway
 +34t    stick left 0 0             # stop: in volume 0, on the lift
+# drive: given back
+# drive: hand over volume 3 (run.py --drive, round 402: once the lift is up, the driver walks back off it into
+# volume 3 in place of the steps to the next line; round 402's h, i and j stepped back 0.2 short of it)
 +3061t    stick left 1 0             # volume 3 (script 73): once the lift is up, a step right on its top first
 +6t     stick left 0 0             # stop (round 398's q8 and r8 stood 0.5 further left, where the way back is blocked)
 +3t     stick left 0 -1            # back off the lift onto the level above, through volume 3
 +55t    stick left 0 0             # stop inside volume 3 (s8 stopped 0.95 into its 1.74; the script wants the player in it with the second character)
+# drive: given back
 
 # The next level (rounds 400 and 401). The car ride ends the level by
 # itself; the next level's opening scene plays (about 216 s of the run

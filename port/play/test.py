@@ -17,7 +17,9 @@ run writes (frames kept at the numbers and seconds asked, the stop's
 function, offset, source file and call chain, the gamepad's steps with
 their screens, the files by game path with map files by letter and never
 by name, the scratch root deleted); the frame picture's counts and PNG
-copy; and the clean-up of kept frames. Nothing here reads the game's data:
+copy; the clean-up of kept frames; and the driver (drive.py) walked
+through a made-up world, with run.py --drive's command and the wrapper's
+words (round 402). Nothing here reads the game's data:
 every HALO2_PORT_DRIVE_* setting is cleared first. Python 3, standard
 library only; scratch files go to a temporary folder under build/play.
 """
@@ -1673,6 +1675,343 @@ def map_letters_side_by_side():
         assert not os.path.exists(old + ".lock")
     finally:
         shutil.rmtree(work)
+
+
+# ---------------------------------------------------------------- the driver (round 402)
+
+def load_drive():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("play_drive_test", os.path.join(HERE, "drive.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class ToyWorld:
+    """A made-up world for drive.py, with no game: a point that walks by the move stick's lines of a
+    followed script (seconds, +seconds, +Nt and level5 mark, as the runtime reads them, at 27 ticks a
+    second), walls it slides along and floors at three heights. First a second level (7 trigger volumes)
+    whose device box (volume 5) is in front of a console wall, then, once the driver has given back its held
+    lines and they have run, the next level (52 volumes): an opening scene, the play from tick 2, and boxes
+    for the waits in drive.GOALS, a device that reads 0, and script globals 21 and 37 set and cleared after
+    the unit's first time in volume 12."""
+
+    RATE = 27
+
+    def __init__(self, drive, path, start=780.0):
+        self.d, self.path, self.sec, self.T = drive, path, start, 0
+        self.start = start
+        self.read_to, self.queue, self.last_due = 0, [], 0
+        self.stick = (0.0, 0.0)
+        self.level, self.level_T = 2, 0
+        self.pos = [-2.0, 0.0, 0.0]
+        self.given_back_T = None
+        self.inside5_at_give_back = self.inside0_at_give_back = self.inside3_at_give_back = None
+        self.lift_up, self.in0_since = False, None
+        self.in12 = None
+        self.in13_early = 0
+        self.mark_lines = []
+        self.made_line = None
+
+    # the script
+    def read_lines(self):
+        with open(self.path) as f:
+            lines = f.read().split("\n")[:-1]
+        new = lines[self.read_to:]
+        first_read = self.read_to > 0
+        self.read_to = len(lines)
+        due = self.T if first_read else 0
+        for k, raw in enumerate(new):
+            l = raw.split("#")[0].strip()
+            if not l:
+                continue
+            number = self.read_to - len(new) + k + 1
+            w = l.split()
+            if w[0] == "level5":
+                self.mark_lines.append(len(self.queue))
+                self.queue.append(["mark", None, w, number])
+                continue
+            if re.match(r"^\d+(\.\d+)?$", w[0]):
+                due = max(0, int((float(w[0]) - self.start) * self.RATE))
+            elif w[0].endswith("t"):
+                due += int(w[0][1:-1])
+            else:
+                due += int(float(w[0][1:]) * self.RATE)
+            self.queue.append(["at", due, w[1:], number])
+
+    def step_queue(self):
+        while self.queue:
+            kind, due, w, number = self.queue[0]
+            if kind == "mark":
+                if self.level != 5 or self.T < self.play_T:
+                    return
+                self.queue.pop(0)
+                # the lines after the mark count from it
+                base = self.T
+                for q in self.queue:
+                    if q[0] == "at" and q[1] is not None:
+                        q[1] = q[1] - self.mark_base + base
+                continue
+            if due > self.T:
+                return
+            self.queue.pop(0)
+            self.made_line = max(self.made_line or 0, number)
+            if w[0] == "stick" and w[1] == "left":
+                self.stick = (float(w[2]), float(w[3]))
+
+    # the places
+    def walls(self):
+        if self.level == 2:
+            return [(0.1, -10, 3, 10)]                          # the console's face at x 0.1
+        return [(14, -2, 15, 9.5), (9, -3, 15, -2), (14, 12, 22, 13), (-5, 13, 30, 14), (20, 6, 21, 12)]
+
+    def height(self, x, y):
+        if self.level == 2:
+            # the lift: volume 0's floor, and the floor above it to volume 3, at 4 once it is up
+            return 4.0 if self.lift_up and -6.0 <= x <= -1.5 and 4.0 <= y <= 5.5 else 0.0
+        if 16 < x <= 19 and 0 <= y <= 5:
+            return -2.0
+        if 19 < x <= 23 and 0 <= y <= 5:
+            return -2.0 - (x - 19) / 2.0
+        return -4.0 if x > 16 and y < 12 else -2.0 if x > 4 else 0.0
+
+    def blocked(self, x, y):
+        return any(a <= x <= c and b <= y <= d for a, b, c, d in self.walls()) or \
+            self.height(x, y) - self.pos[2] > 0.3
+
+    BOXES5 = {27: ((5, -1, -3), (6, 4, 4)), 28: ((9, 1, -3), (5, 6, 2)), 12: ((18, -5, -5), (12, 16, 4.2)),
+              13: ((25, -4, -4.5), (4, 4, 1.5)), 7: ((16.5, 1, -2.5), (2, 3, 1.4)), 8: ((6, 0, -2.5), (2, 0.8, 1.3)),
+              0: ((22, -14, -5), (5, 4, 3))}
+    BOXES2 = {5: ((-0.62, -3.2, -0.5), (0.72, 0.72, 2.0)), 0: ((-3.0, 4.0, -0.5), (1.5, 1.5, 2.0)),
+              3: ((-5.5, 4.0, 3.5), (1.5, 1.5, 1.5))}
+
+    def inside(self, n):
+        boxes = self.BOXES2 if self.level == 2 else self.BOXES5
+        if n not in boxes:
+            return False
+        (cx, cy, cz), (ex, ey, ez) = boxes[n]
+        x, y, z = self.pos
+        return cx <= x <= cx + ex and cy <= y <= cy + ey and cz <= z <= cz + ez
+
+    def reads(self):
+        d = self.d
+        boxes = self.BOXES2 if self.level == 2 else self.BOXES5
+        r = {d.PLACE: struct.pack("<3f", *self.pos), d.FACING: struct.pack("<3f", 1.0, 0.0, 0.0),
+             d.VOLUMES: 7 if self.level == 2 else 52, d.DEVICE_VALUE: struct.pack("<2f", 0.0, 0.0),
+             d.VITALITY: struct.pack("<4f", 1.0, 1.0, 1.0, 1.0)}
+        for n, (corner, ext) in boxes.items():
+            for field, v in zip(d.BOX_FIELDS, ((1, 0, 0), (0, 0, 1), corner, ext)):
+                r[d.box_spec(n, field)] = struct.pack("<3f", *v)
+        if self.level == 5:
+            g21 = self.in12 is not None and self.T >= self.in12 + 200
+            g37 = 0 if self.in12 is not None and self.T >= self.in12 + 800 else 1
+            r[d.global_spec(21)], r[d.global_spec(37)] = int(g21), g37
+            if self.inside(13) and g37:
+                self.in13_early += 1
+        return r
+
+    def game_time(self):
+        if self.level == 2:
+            return 3000 + self.T
+        if self.T < self.play_T:
+            return 6000 + self.T - self.level_T
+        return 2 + self.T - self.play_T
+
+    def run(self, driver, samples):
+        for _ in range(samples):
+            self.sec += 1.0
+            driver.made_line = self.made_line
+            driver.sample(self.sec, self.game_time(), self.reads(), (self.game_time(), []))
+            self.read_lines()
+            for _ in range(self.RATE):
+                self.T += 1
+                self.step_queue()
+                vx, vy = self.stick[1] * 0.066, -self.stick[0] * 0.066
+                nx, ny = self.pos[0] + vx, self.pos[1] + vy
+                if not self.blocked(nx, ny):
+                    self.pos[0], self.pos[1] = nx, ny
+                elif not self.blocked(nx, self.pos[1]):
+                    self.pos[0] = nx
+                elif not self.blocked(self.pos[0], ny):
+                    self.pos[1] = ny
+                self.pos[2] = self.height(self.pos[0], self.pos[1])
+                if self.level == 2 and not self.lift_up and self.inside(0) and \
+                        driver.s.get("l2", {}).get("phase") in ("wait3", "walk3"):
+                    self.in0_since = self.in0_since or self.T
+                    if self.T >= self.in0_since + 60:
+                        self.lift_up = True
+                        self.pos[2] = self.height(self.pos[0], self.pos[1])
+                if self.level == 5 and self.inside(12) and self.in12 is None:
+                    self.in12 = self.T
+            phase = driver.s.get("l2", {}).get("phase")
+            if self.level == 2 and phase == "wait0" and self.inside5_at_give_back is None:
+                self.inside5_at_give_back = self.inside(5)
+            if self.level == 2 and phase == "wait3" and self.inside0_at_give_back is None:
+                self.inside0_at_give_back = self.inside(0)
+            if self.level == 2 and self.given_back_T is None and not driver.held and phase == "done":
+                self.given_back_T = self.T
+                self.inside3_at_give_back = self.inside(3)
+            if self.level == 2 and self.given_back_T is not None and self.T > self.given_back_T + 400:
+                # the level ends; the next one's opening, then its play
+                self.level, self.level_T, self.play_T = 5, self.T, self.T + 5 * self.RATE
+                self.pos, self.stick = [0.0, 0.0, 0.0], (0.0, 0.0)
+                self.mark_base = self.queue[self.mark_lines[0] if self.mark_lines else 0][1] or 0 \
+                    if self.queue else 0
+            s = driver.s
+            if s.get("goal") is not None and self.d.GOALS[s["goal"]] == "end":
+                return True
+        return False
+
+
+@check
+def driver_toy_world():
+    drive = load_drive()
+    work = os.path.join(scratch(), "toy")
+    os.makedirs(work, exist_ok=True)
+    kept = "\n".join([
+        "825     stick left 0 -1     # the second level: a step back",
+        "+10t    stick left 0 0",
+        "+20t    stick left 1 0      # right, past the box",
+        "+60t    stick left 0 0",
+        run.HAND_OVER + " volume 5 (the toy's)",
+        "+5t     stick left 1 0      # replaced by the driver",
+        "+18t    stick left 0 0",
+        run.GIVEN_BACK,
+        "+30t    stick left 0 0      # held, then given back",
+        run.HAND_OVER + " volume 0 (the toy's lift)",
+        "+20t    stick left 0 1      # replaced by the driver's walk into volume 0",
+        run.GIVEN_BACK,
+        "+40t    stick left 0 0      # the second part held",
+        run.HAND_OVER + " volume 3 (the toy's floor above)",
+        "+30t    stick left 0 -1     # replaced by the driver's walk into volume 3",
+        run.GIVEN_BACK,
+        "level5 mark",
+        "+300t   stick left 0 1      # the next level's own step",
+        "+40t    stick left 0 0",
+        ""])
+    first, held, replaced = run.drive_cut(kept)
+    assert replaced == 4 and len(held) == 7 and held[1].startswith(run.HAND_OVER + " volume 0") and \
+        held[3].startswith(run.HAND_OVER + " volume 3") and held[4] == "level5 mark", (replaced, held)
+    assert run.HAND_OVER not in first and "replaced by" not in first and first.endswith("+60t    stick left 0 0\n")
+    followed = os.path.join(work, "followed.txt")
+    with open(followed, "w") as f:
+        f.write(first)
+    log = []
+    sent = []
+
+    def send(lines):
+        sent.extend(lines)
+        with open(followed, "a") as f:
+            f.write("".join(l + "\n" for l in lines))
+
+    driver = drive.Driver(send, lambda: open(followed).read(), log.append, held, drive.parse_opts(["cell=1.0", "hints=0", "fire=0"]))
+    world = ToyWorld(drive, followed)
+    done = world.run(driver, 1500)
+    text = "".join(log)
+    assert world.given_back_T is not None, "the held lines were never given back:\n" + text[-3000:]
+    assert world.inside5_at_give_back, "given back outside volume 5:\n" + text[-3000:]
+    assert world.inside0_at_give_back, "given back outside volume 0:\n" + text[-3000:]
+    assert world.inside3_at_give_back, "given back outside volume 3:\n" + text[-3000:]
+    assert "inside volume 5" in text and "the held lines (1) given back" in text and "the next hand-over: volume 0" in text
+    assert "the runtime made line" in text and "the next hand-over: volume 3" in text and "the lift is up" in text
+    assert "the held lines (3) given back to the script: inside volume 3" in text
+    assert done, "the walk did not reach the waits' end:\n" + "\n".join(text.splitlines()[-40:])
+    passed = [g for g, _ in driver.s["passed"]]
+    assert passed == [27, 28, "device", 12, 13, 7, 8, 0], passed
+    assert world.in13_early == 0, "inside volume 13 before global 37 read 0"
+    assert "standing on the ramp" in text and "to the door from" in text
+    assert all(re.match(r"^\+\d+t? (stick left -?\d\.\d{3} -?\d\.\d{3}|stick left 0 0|stick left 0 1|"
+                        r"press right-trigger 150t|stick left 0 0)$", l) or l in held for l in sent), sent[:20]
+    # the reads the driver needs are all among its watches; the options
+    for spec in (drive.PLACE, drive.FACING, drive.VOLUMES, drive.DEVICE_VALUE, drive.VITALITY, drive.global_spec(37),
+                 drive.box_spec(47, 0x30)):
+        assert spec in drive.WATCHES, spec
+    assert len(set(drive.WATCHES)) == len(drive.WATCHES)
+    o = drive.parse_opts(["hold13_max=10", "stand13=1,2", "avoid=1,2,3/4,5,6", "hints=0"])
+    assert o["hold13_max"] == 10 and o["stand13"] == (1.0, 2.0) and o["avoid"] == ((1, 2, 3), (4, 5, 6))
+    for bad in (["nothing=1"], ["stand13=1"], ["avoid=1,2"], ["cell"]):
+        try:
+            drive.parse_opts(bad)
+            raise AssertionError("a bad driver option was taken: %s" % bad)
+        except ValueError:
+            pass
+    assert drive.step_ticks(first) == (825.0, 90, True)
+    assert drive.level5_ticks(kept) == 340
+    # the second level ended before the driver's part: every held part goes back at once
+    d2 = drive.Driver(lambda lines: sent2.extend(lines), lambda: "", lambda text: None, held, drive.parse_opts([]))
+    sent2 = []
+    d2.s["l2"] = {"phase": "wait"}
+    d2.sample(900.0, 5, {drive.VOLUMES: 52}, None)
+    assert sent2 == [l for l in held if not l.startswith("#")] and not d2.held, sent2
+    # inside volume 3 for a sample, then carried off by the car: the driver gives back at once, not before
+    sent3, log3 = [], []
+    d3 = drive.Driver(lambda lines: sent3.extend(lines), lambda: "", log3.append, ["level5 mark"],
+                      drive.parse_opts([]))
+    d3.s["l2"], d3.s["origin"], d3.s["fa"] = {"phase": "walk3", "z0": 0.0}, (0.0, 0.0, 0.0), 0.0
+    toy = ToyWorld(drive, "")
+    toy.level = 2
+    for i, (place, gone) in enumerate((((-4.75, 4.75, 3.94), False), ((-1.5, 4.75, 3.94), False),
+                                       ((5.0, 4.75, 3.94), True))):
+        toy.pos = list(place)
+        d3.sample(1000.0 + i, 3000 + 30 * i, toy.reads(), None)
+        assert (d3.s["l2"]["phase"] == "done") == gone and ("level5 mark" in sent3) == gone, (place, sent3, log3)
+    assert sent3[-1] == "level5 mark" and any("the ride has begun" in t for t in log3), (sent3, log3)
+
+
+@check
+def driver_dry_run_and_wrapper():
+    out = os.path.join(scratch(), "drive-dry")
+    code, text = capture(["--script", "tutorial", "--name", "drv", "--seconds", "90", "--out", out, "--drive",
+                          "--drive-opt", "hold13_max=4000", "--dry-run"])
+    assert code == 0
+    words = line(text, "command: ").split()
+    assert os.path.samefile(words[1], run.DRIVE_LINK)
+    assert os.path.samefile(words[words.index("--drive-link") + 1], os.path.join(ROOT, "port", "link.py"))
+    followed = words[words.index("--drive-script") + 1]
+    assert followed == os.path.join(out, "drv", "followed.txt")
+    assert words[words.index("--pad-script") + 1] == followed, "the runtime must follow the run's copy"
+    assert words[words.index("--drive-opt") + 1] == "hold13_max=4000"
+    assert words[words.index("--sample") + 1] == "1.0"
+    assert words.count("--watch") == len(load_drive().WATCHES)
+    assert "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1" in line(text, "run environment: ")
+    settings = json.loads(line(text, "settings: "))
+    assert settings["drive"] == {"opts": ["hold13_max=4000"], "held": settings["drive"]["held"], "replaced": 22}
+    assert settings["drive"]["held"] > 100
+    assert not os.path.exists(followed), "a dry run writes no file"
+    for bad in (["--drive"], ["--script", "campaign", "--drive-opt", "cell=2"],
+                ["--script", "tutorial", "--drive", "--drive-opt", "nothing=1"]):
+        try:
+            run.main(["--name", "drv", "--out", out, "--dry-run"] + bad)
+            raise AssertionError("taken: %s" % bad)
+        except SystemExit:
+            pass
+    for text_ in (run.HAND_OVER + "\n+1t stick left 0 0\n", run.GIVEN_BACK + "\n" + run.HAND_OVER + "\n",
+                  run.HAND_OVER + "\n" + run.HAND_OVER + "\n" + run.GIVEN_BACK + "\n"):
+        try:
+            run.drive_cut(text_)
+            raise AssertionError("a broken hand-over was taken")
+        except ValueError:
+            pass
+    assert run.drive_cut("1 press a-button\n") == ("1 press a-button\n", [], 0)
+    # the wrapper's words: its own taken out, link.py's left in order
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("play_drive_link", run.DRIVE_LINK)
+    dl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dl)
+    own, rest = dl.split_words(["--drive-link", "L", "--compiler", "clang", "--drive-script=S", "--drive-log", "G",
+                                "--drive-opt", "a=1", "--watch", "x", "--drive-opt=b=2"])
+    assert own["--drive-link"] == "L" and own["--drive-script"] == "S" and own["--drive-log"] == "G"
+    assert own["--drive-opt"] == ["a=1", "b=2"] and rest == ["--compiler", "clang", "--watch", "x"]
+    try:
+        dl.split_words(["--drive-link", "L"])
+        raise AssertionError("the wrapper ran without its script and log")
+    except SystemExit:
+        pass
+    # the report's lines from the driver's log
+    logp = os.path.join(scratch(), "drive.log")
+    with open(logp, "w") as f:
+        f.write("drive: 1.0 s tick 3 volumes 7 pos - goal -\ndrive: 9.0 s t20: goal 27 done (inside 120 ticks)\n")
+    assert run.driver_lines(logp) == ["9.0 s t20: goal 27 done (inside 120 ticks)"]
 
 
 def main():
