@@ -58,7 +58,10 @@ unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places);
    stack for its crash report (windows/start.c: the main thread, and each
    thread the host layer starts), and the call does nothing: it returns 1
    when the program has the start-up, 0 without. Not from a signal
-   handler. */
+   handler. Defined in sse_fixup.c (Linux) and host_windows.c (Windows):
+   port/online's build test links sse_fixup.c by name into its native
+   programs for this call, so if the definition moves to another file,
+   tell lane 14 in the round's report. */
 int PORT_HOST_CALL port_host_fault_stack(void);
 
 /* Ends the run the way the host's Ctrl+C does, for the port's own code

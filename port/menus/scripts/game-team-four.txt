@@ -1,0 +1,92 @@
+# port/menus/scripts/game-team-four.txt: a scripted gamepad (port/runtime's
+# format) that starts a split screen team game with four players, puts two of
+# them on the other team, and ends it by one team's leave (round 253): lane 3's
+# slow presses to the main menu, gamepads 2, 3 and 4 in, split screen, each
+# other player's sign-in with a new profile (as split-screen-four.txt); in the
+# lobby the squad settings, the game types, three ups to the fifth type (engine
+# 1: teams always on, team changes allowed), A, A on its first variant (back to
+# the lobby, the second entry focused), one left to the start entry and A: the
+# countdown. In the game (steps counted from the level's start, each a tap):
+# the second player's start (its pause screen in channel 5's window 1), three
+# downs to change teams (0xc6) and A, one down and A on the next team; the
+# fourth player the same (window 3): players 1 and 3 on team 0, 2 and 4 on team
+# 1 (the runner reads each slot's team and the session's player records). The
+# third player opens its own change teams page, B back and B. Then the fourth
+# player quits through its pause screen's first entry and dialog: three
+# players on two teams are left and the game goes on; then the second player
+# quits: two players are left, both on one team, and the game ends by itself
+# (function_158c00 counts the teams with an active player, not the players:
+# fewer than two ends the round, function_158d20). The post-game statistics' B
+# back to the lobby, the third player's B there (it signs out), B out to the
+# main menu.
+# Needs the player's executable (port/menus/README.md, "A game start").
+# menus: --seconds 1750 --game-start --cache menus-game
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
+195   pad 3 plug              # [any]: the third gamepad goes into port 3
+200   pad 4 plug              # [any]: the fourth gamepad goes into port 4
+210   tap dpad-down           # main menu [0x6]: focus to the second entry
+235   tap dpad-down           # main menu [0x6]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6]: A on split screen
+272   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A: its own profile choice
+297   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the new profile (the first entry)
+322   pad 2 press start-button 8 # profile name keyboard [0xa7]: the second player's start (the offered name)
+347   pad 2 press b-button 8  # profile edit menu [0x26]: the second player's B closes its new profile's menu
+372   pad 3 press a-button 8  # sign-in [0x1e]: the third gamepad's A: its own profile choice
+397   pad 3 press a-button 8  # choose profile [0xa]: the third player's A on the new profile (the first entry)
+422   pad 3 press start-button 8 # profile name keyboard [0xa7]: the third player's start (the offered name)
+447   pad 3 press b-button 8  # profile edit menu [0x26]: the third player's B closes its new profile's menu
+472   pad 4 press a-button 8  # sign-in [0x1e]: the fourth gamepad's A: its own profile choice
+497   pad 4 press a-button 8  # choose profile [0xa]: the fourth player's A on the new profile (the first entry)
+522   pad 4 press start-button 8 # profile name keyboard [0xa7]: the fourth player's start (the offered name)
+547   pad 4 press b-button 8  # profile edit menu [0x26]: the fourth player's B closes its new profile's menu
+572   press a-button 8        # sign-in [0x1e]: A goes on (four controllers signed in)
+597   tap dpad-right          # split screen lobby [0xe]: focus right to its second entry (the squad settings)
+609   press a-button 8        # split screen lobby [0xe]: A on the second entry
+634   tap dpad-down           # squad settings [0x17]: focus to its second entry (the game type)
+646   press a-button 8        # squad settings [0x17]: A on the game type
+671   tap dpad-up             # game types [0xcf]: focus up from the first type to the seventh (the list wraps)
+683   tap dpad-up             # game types [0xcf]: focus up to the sixth
+695   tap dpad-up             # game types [0xcf]: focus up to the fifth (engine 1: teams always on)
+707   press a-button 8        # game types [0xcf]: A on it (its variants)
+732   press a-button 8        # the type's variants [0xd0]: A on the focused (first) variant (back to the lobby, the second entry focused)
+757   tap dpad-left           # split screen lobby [0xe]: focus left to the start entry
+769   press a-button 8        # split screen lobby [0xe]: A on the start entry: the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++60   pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen
++15   pad 2 tap dpad-down     # pause screen [0xc3]: the second player's focus to the second entry
++5    pad 2 tap dpad-down     # pause screen [0xc3]: to the third
++5    pad 2 tap dpad-down     # pause screen [0xc3]: to the fourth (change teams)
++1    pad 2 tap a-button      # pause screen [0xc3]: the second player's A on change teams
++20   pad 2 tap dpad-down     # change teams [0xc6]: the second player's focus down to the next team
++1    pad 2 tap a-button      # change teams [0xc6]: its A picks it (the page and the pause screen close)
++20   pad 4 tap start-button  # in the game [any]: the fourth player's start opens its pause screen
++15   pad 4 tap dpad-down     # pause screen [0xc3]: the fourth player's focus to the second entry
++5    pad 4 tap dpad-down     # pause screen [0xc3]: to the third
++5    pad 4 tap dpad-down     # pause screen [0xc3]: to the fourth (change teams)
++1    pad 4 tap a-button      # pause screen [0xc3]: the fourth player's A on change teams
++20   pad 4 tap dpad-down     # change teams [0xc6]: the fourth player's focus down to the next team
++1    pad 4 tap a-button      # change teams [0xc6]: its A picks it (the page and the pause screen close)
++20   pad 3 tap start-button  # in the game [any]: the third player's start opens its pause screen
++15   pad 3 tap dpad-down     # pause screen [0xc3]: the third player's focus to the second entry
++5    pad 3 tap dpad-down     # pause screen [0xc3]: to the third
++5    pad 3 tap dpad-down     # pause screen [0xc3]: to the fourth (change teams)
++1    pad 3 tap a-button      # pause screen [0xc3]: the third player's A on change teams
++20   pad 3 tap b-button      # change teams [0xc6]: the third player's B back to its pause screen
++15   pad 3 tap b-button      # pause screen [0xc3]: the third player's B closes it
++15   pad 4 tap start-button  # in the game [any]: the fourth player's start opens its pause screen
++15   pad 4 tap a-button      # pause screen [0xc3]: the fourth player's A on its first entry (quit): its dialog
++15   pad 4 tap dpad-up       # dialog, quit [0x7]: focus to the first choice (it opens on the second)
++1    pad 4 tap a-button      # dialog, quit [0x7]: the fourth player's A: it leaves; three players on two teams, the game goes on
++45   pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen (the game still going)
++15   pad 2 tap a-button      # pause screen [0xc3]: the second player's A on its first entry (quit): its dialog
++15   pad 2 tap dpad-up       # dialog, quit [0x7]: focus to the first choice (it opens on the second)
++1    pad 2 tap a-button      # dialog, quit [0x7]: the second player's A: it leaves; one team left, the game ends by itself
++157  tap b-button            # post-game statistics [0x10]: B, the host's way back to the lobby
++40   pad 3 tap b-button      # split screen lobby [0xe]: the third player's B signs it out (two signed in)
++25   tap b-button            # split screen lobby [0xe]: B leaves (one player signed in)
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap b-button            # main menu [0x6]: B asks whether to sign out (a dialog)
++25   tap b-button            # dialog, sign out [0x7]: B keeps the profile signed in
