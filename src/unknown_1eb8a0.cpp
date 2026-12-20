@@ -1411,6 +1411,11 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // +0x5), both delta lengths through it 668; n2 as one conditional 578 (2880 B); the unlimited target written in one
 // expression per axis (no store and reload of the dt step) 730 (2855 B); the settle minimum as `MAX(dist, 0.001f)` 569;
 // the settle length clamp as `MIN(len, m)` 568. Body unchanged at 567.
+// M3 lane 16 r288 (fast with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50 MATCH each run; control 567 at
+// 2877/2881 B, +0x9). Forms: the closing flags write as the other arm under the negated test 567; the remaining time
+// compared as `(real)(s->duration - counter) > 4.f` 567 (same code each); the first clamp's `e` set in both arms of
+// an if/else (no default store) 689 (2879 B); `n` as one conditional 677 (2876 B); the first clamp's floor
+// as `MAX(rem, 0.f)` 568. Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

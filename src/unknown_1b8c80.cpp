@@ -1591,6 +1591,16 @@ extern "C" void _ReadWriteBarrier(void);
 // same code); the barrier moved from after the lookup to the NONE block's head 43 (208 B, first +0xd); the point copied
 // through a by-value `point3f` local in the flags arm 41 (209 B); the named bool with the barrier at the NONE block's
 // head 43 (208 B). The slot still loads after the busy branch in every form. Body unchanged.
+// M3 lane 5 r343 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6). Diagnostics, each reverted
+// at once: the state from a volatile read of the slot parameter at the top with the barrier 29; the same read after
+// the lookup with no barrier 49 (210 B); a forced-ranking search on the 29 form over 20 single decisions found none
+// below 29. Forms with the barrier unless said: the `(word)` index lookup re-measured 10 without the barrier and 48 with
+// it; that with the volatile slot read (diagnostic) 32 (206 B); the pool's data named first, then the state, then the
+// written-out lookup, then the barrier 6; the flags byte in a named byte after the barrier re-measured 6; the 0x50c
+// test as a condition declaration (`else if (bool const engaged = ...)`) 6; the 0x86 and 0x50c arms nested in an else
+// block with the 0x86 field in a `short const` there 6; no state local at the top, the flags test through the cast
+// slot and the state declared inside the flags arm 6; the 0x86 test as a condition declaration 6 (each 6 at 205 B,
+// first +0xd). The slot still loads after the busy branch. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3440,6 +3450,11 @@ void function_1f86a0(long actor_index);
 // `byte &` 122 (first +0x51: the loop's flag tests change); the waiting arm's seat read through a const reference to
 // the rider object in its own braces 3 (same code); the slot byte tested as the state's byte member 3 (same code).
 // Body unchanged.
+// M3 lane 1 r265 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3): the waiting arm's
+// seat store through a file-local inline setter taking the seat by `short const &` 3; the seat stored through a `short
+// &` bound to the selection's seat field in the inner block 3; the seat read through a file-local inline getter
+// returning `short const &` to the unit's seat field 3; the joint index typed `dword` 3; no slot-state local, every
+// use through the slot cast 3 (the same code each). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

@@ -23,13 +23,23 @@
    facing every fourth work call (MOVING names the work calls and the
    frames each renders). The mixer renders each work call's frames in
    blocks of 256 and a rest, so test.py knows which block follows each
-   move: there a placed voice's gains glide from the old to the new. With
+   move: from there a placed voice's gains glide from the old to the new,
+   for as long as the move before is old. With
    "restarting" the voice starts its sound again from the first frame at a
    new position every fourth work call, with new data given while it
    plays; with "stopping" it is stopped, moved and played on from where it
    was: a sound that starts has its own place from its first frame, with
-   no glide from the place the buffer's last sound had. It builds for
-   Linux. */
+   no glide from the place the buffer's last sound had. With "pacing" one
+   voice goes through the positions at an uneven pace (the table below:
+   moves 40, 20, 60, 5, 160 and 80 ms apart, then four after more than
+   half a second at rest, the last with a work call of 1 ms after it),
+   each move made as the game makes its own,
+   deferred and then committed, with the device's commit call made before
+   every work call as the game makes it every frame, so the glides'
+   lengths by the voice's pace and by the game's, their least and most,
+   and a move that comes before the last has arrived are all in one
+   capture (PACING names the work calls, their milliseconds and the
+   moves). It builds for Linux. */
 #define _GNU_SOURCE
 #include "checks.h"
 #include <float.h>
@@ -43,6 +53,7 @@ ENTRY(DirectSoundUseLightHRTF4Channel, 0);
 ENTRY(IDirectSound_GetSpeakerConfig, 8);
 ENTRY(IDirectSound_SetPosition, 20);
 ENTRY(IDirectSound_SetOrientation, 32);
+ENTRY(IDirectSound_CommitDeferredSettings, 4);
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 ENTRY(IDirectSoundBuffer_SetMixBins, 8);
 ENTRY(IDirectSoundBuffer_SetPosition, 20);
@@ -74,7 +85,36 @@ static int16_t sample(unsigned i)
     return (int16_t)(i % 2 ? -value : value);
 }
 
-static int16_t sound[frames], long_sound[move_steps * step_frames];
+/* "pacing": each work call's milliseconds on the test clock, and whether
+   the voice moves to the next position before it. REST is 20 ms at rest. */
+#define REST {20, 0}
+static const struct { unsigned short ms, move; } pace[] = {
+    REST, REST,                                     /* placed: 40 ms at the first position */
+    {20, 1}, REST,                                  /* a move 40 ms after the start, 40 ms to the next */
+    {20, 1},                                        /* 40 ms after the last, the next one 20 ms on */
+    {20, 1}, REST, REST,                            /* 20 ms after the last, then 60 ms at rest */
+    {5, 1},                                         /* 60 ms after the last, the next one 5 ms on */
+    {5, 1},                                         /* 5 ms after the last: under a block */
+    {20, 1}, REST, REST, REST, REST, REST, REST, REST,  /* 5 ms after the last; then 160 ms at rest */
+    {20, 1}, REST, REST, REST,                      /* 160 ms after the last, the next one 80 ms on */
+    {20, 1}, REST, REST, REST,                      /* 80 ms after the last: arrives; then 600 ms at rest: */
+    REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
+    REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
+    {20, 1}, REST,                                  /* at rest over half a second: the game's pace, 20 ms */
+    {5, 0},                                         /* 550 ms at rest, the last frame of the game 5 ms: */
+    REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
+    REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST, {5, 0},
+    {20, 1},                                        /* the game's pace, under a block */
+    {600, 0},                                       /* one frame of the game of 600 ms */
+    {20, 1}, REST, REST, REST, REST,                /* the game's pace, over half a second: 500 ms to arrive */
+    REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
+    REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
+    {5, 0},                                         /* 505 ms at rest, the last frame of the game 5 ms: */
+    {1, 1}, REST, REST,                             /* a block, though the block after the move is 48 frames */
+};
+enum { pace_steps = sizeof(pace) / sizeof(pace[0]), pace_ms = 2726, position_count = 10 };
+
+static int16_t sound[frames], long_sound[move_steps * step_frames], pace_sound[pace_ms * (rate / 1000)];
 
 /* The listener's facings for "turning", +Y up: ahead, to each side,
    behind and between. */
@@ -179,12 +219,60 @@ static int play_moving(LPDIRECTSOUND device, enum moving_kind kind)
     return 1;
 }
 
-static int run(int light, int turned, int room, enum moving_kind moving)
+/* One voice through the positions (round and round) at the table's pace,
+   begun 0.1 s after the device (so the device's frame count is not the
+   voice's age: the first move is timed from the voice's first block).
+   Each move is the game's kind, a deferred position; the device's commit
+   comes before every work call, as the game's does every frame. */
+static int play_pacing(LPDIRECTSOUND device)
+{
+    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
+    DSMIXBINVOLUMEPAIR pairs[5] = {{6, 0}, {8, 0}, {7, 0}, {9, 0}, {10, 0}};
+    DSMIXBINS bins = {5, pairs};
+    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &format, NULL, 0};
+    LPDIRECTSOUNDBUFFER b = NULL;
+    unsigned at = 0, total = 0, moves = 0;
+    for (unsigned step = 0; step < pace_steps; ++step) {
+        total += pace[step].ms;
+        moves += pace[step].move;
+    }
+    printf("PACING %d %u %u\n", pace_steps, total, moves);
+    if (total != pace_ms || sizeof(positions) / sizeof(positions[0]) != position_count)
+        return 0;
+    DirectSoundCreateBuffer(&desc, &b);
+    if (!b)
+        return 0;
+    IDirectSoundBuffer_SetMixBins(b, &bins);
+    IDirectSoundBuffer_SetMaxDistance(b, FLT_MAX, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetMinDistance(b, FLT_MAX, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetRolloffFactor(b, 0, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetPosition(b, positions[0][0], positions[0][1], positions[0][2], DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetBufferData(b, pace_sound, sizeof(pace_sound));
+    test_advance(gap_ms);
+    DirectSoundDoWork();
+    for (unsigned step = 0; step < pace_steps + after_steps; ++step) {
+        if (step < pace_steps && pace[step].move) {
+            const float *to = positions[++at % position_count];
+            IDirectSoundBuffer_SetPosition(b, to[0], to[1], to[2], DS3D_DEFERRED);
+        }
+        IDirectSound_CommitDeferredSettings(device);
+        if (!step)
+            IDirectSoundBuffer_Play(b, 0, 0, 0);
+        test_advance(step < pace_steps ? pace[step].ms : step_ms);
+        DirectSoundDoWork();
+    }
+    IDirectSoundBuffer_Release(b);
+    return 1;
+}
+
+static int run(int light, int turned, int room, enum moving_kind moving, int pacing)
 {
     for (unsigned i = 0; i < frames; ++i)
         sound[i] = sample(i);
     for (unsigned i = 0; i < move_steps * step_frames; ++i)
         long_sound[i] = sample(i);
+    for (unsigned i = 0; i < sizeof(pace_sound) / sizeof(pace_sound[0]); ++i)
+        pace_sound[i] = sample(i);
     test_clock(0);
     LPDIRECTSOUND device = NULL;
     if (DirectSoundCreate(NULL, &device, NULL) != S_OK || !device) {
@@ -216,7 +304,11 @@ static int run(int light, int turned, int room, enum moving_kind moving)
             return 1;
         }
     }
-    for (unsigned i = 0; !moving && i < sizeof(positions) / sizeof(positions[0]); ++i) {
+    if (pacing && !play_pacing(device)) {
+        printf("FAIL no buffer\n");
+        return 1;
+    }
+    for (unsigned i = 0; !moving && !pacing && i < sizeof(positions) / sizeof(positions[0]); ++i) {
         printf("POSITION %u %.9g %.9g %.9g\n", i, positions[i][0], positions[i][1], positions[i][2]);
         if (!play_at(positions[i], room ? room_gap_ms : gap_ms)) {
             printf("FAIL no buffer %u\n", i);
@@ -233,15 +325,17 @@ int main(int argc, char **argv)
         (strcmp(argv[2], "light") && strcmp(argv[2], "plain")) ||
         (strcmp(argv[3], "ahead") && strcmp(argv[3], "turned")) ||
         (argc == 5 && strcmp(argv[4], "room") && strcmp(argv[4], "moving") && strcmp(argv[4], "turning") &&
-         strcmp(argv[4], "restarting") && strcmp(argv[4], "stopping"))) {
-        printf("usage: positions_test positions light|plain ahead|turned [room|moving|turning|restarting|stopping]\n");
+         strcmp(argv[4], "restarting") && strcmp(argv[4], "stopping") && strcmp(argv[4], "pacing"))) {
+        printf("usage: positions_test positions light|plain ahead|turned "
+               "[room|moving|turning|restarting|stopping|pacing]\n");
         return 2;
     }
     const char *more = argc == 5 ? argv[4] : "";
     enum moving_kind moving = !strcmp(more, "moving") ? moving_source : !strcmp(more, "turning") ? turning_listener :
                               !strcmp(more, "restarting") ? restarting_sound :
                               !strcmp(more, "stopping") ? stopping_sound : not_moving;
-    int code = run(!strcmp(argv[2], "light"), !strcmp(argv[3], "turned"), !strcmp(more, "room"), moving);
+    int code = run(!strcmp(argv[2], "light"), !strcmp(argv[3], "turned"), !strcmp(more, "room"), moving,
+                   !strcmp(more, "pacing"));
     printf("DONE\n");
     fflush(stdout);
     return code;

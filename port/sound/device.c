@@ -113,11 +113,16 @@ void WINAPI DirectSoundDoWork(void)
     sound_pump();
 }
 
-/* function_21ee80 commits listener and source changes after its environment update. */
+/* function_21ee80 commits listener and source changes after its environment
+   update, once a frame of the game: the frames between two commits are the
+   game's pace, which a placed voice's glide goes by when the voice has no
+   pace of its own (routing.c). */
 ENTRY(IDirectSound_CommitDeferredSettings, 4);
 void WINAPI IDirectSound_CommitDeferredSettings(LPDIRECTSOUND sound)
 {
     sound_lock();
+    sound->pace = sound->frame - sound->committed_at;
+    sound->committed_at = sound->frame;
     sound->listener = sound->staged;
     for (LPDIRECTSOUNDBUFFER b = sound->buffers; b; b = b->next)
         b->spatial = b->staged;

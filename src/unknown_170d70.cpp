@@ -2012,6 +2012,14 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // copy 200 (1469 B); the differences written k, j, i 201; the second axis declared beside the matrix 199; the
 // reciprocal, the original direction, the differences and the half angle each renamed to sort the other way among
 // same-size cells 199 each (same code); the floor test as `limit >= dot` 303 (1466 B). Body unchanged.
+// M3 lane 16 r288 (fast screens with 0x1726d0, 0x170fd0 and 0x171d00 MATCH unless noted; control 199 at 1468/1464
+// B, +0x2a): the ratio statement moved to the end 347 (+0x9); the original direction copied just ahead of the first
+// rotation 200 (1469 B); the floor test without the `limit` local 330; the second rotation transforming the up
+// vector before the forward vector 196 (its forward and up pointers trade EAX and ECX against retail, which
+// transforms the forward vector first: register noise, and a statement-order form under the keep bar); the same
+// swap in the first rotation 372 (1484 B; 0x1726d0 1, 0x170fd0 442); the original copy `const` 199, the differences
+// as `inv * original.*` 199 and the matrix declared ahead of the copy 199 (all the same code); a function-scope
+// pointer to the forward vector at every use 371 (1481 B). Body unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

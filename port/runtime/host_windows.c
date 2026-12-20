@@ -39,6 +39,13 @@ PORT_IMPORT int __stdcall VirtualFreeEx(void *process, void *address, size_t siz
 PORT_IMPORT int __stdcall VirtualProtectEx(void *process, void *address, size_t size, unsigned long protection,
 	unsigned long *old_protection);
 PORT_IMPORT void __stdcall GetSystemTimePreciseAsFileTime(uint64_t *time);
+/* a thread's times (its creation, its end, its time in kernel mode and in
+   user mode, the last two in units of 100 ns), for the processor-time
+   clocks */
+PORT_IMPORT int __stdcall GetThreadTimes(void *thread, uint64_t *creation, uint64_t *end, uint64_t *kernel,
+	uint64_t *user);
+/* SYSTEM_INFO (36 bytes for x86): its processors' count is the word at 20 */
+PORT_IMPORT void __stdcall GetSystemInfo(void *information);
 PORT_IMPORT int __stdcall GetDiskFreeSpaceExW(const unsigned short *path, uint64_t *available, uint64_t *total,
 	uint64_t *free_bytes);
 PORT_IMPORT int __stdcall MultiByteToWideChar(unsigned int code_page, unsigned long flags, const char *text,
@@ -491,8 +498,15 @@ int port_host_fnmatch(const char *pattern, const char *name, int flags)
 /* 100-nanosecond units from 1601 to 1970 */
 #define PORT_UNIX_EPOCH_UNITS 116444736000000000LL
 
-int port_host_clock_gettime(int clock, struct timespec *now)
+static int port_thread_clock_time(void *thread, struct timespec *now);
+static void *port_thread_clock_handle(clockid_t clock);
+
+int port_host_clock_gettime(clockid_t clock, struct timespec *now)
 {
+	if (clock == CLOCK_THREAD_CPUTIME_ID)
+		return port_thread_clock_time(GetCurrentThread(), now);
+	if ((clock & 3) == 2)
+		return port_thread_clock_time(port_thread_clock_handle(clock), now);
 	if (clock == CLOCK_MONOTONIC)
 	{
 		int64_t counter = 0, frequency = 1;
@@ -826,8 +840,10 @@ int pthread_attr_setdetachstate(pthread_attr_t *attributes, int state)
    glibc's join waits for the thread's end. Without that wait, a library
    (a DLL) built with the host layer could not be unloaded safely after
    joining its threads: a thread joined a moment before could still be in
-   port_thread_entry, which lives in the library. pthread_detach closes
-   the handle. */
+   port_thread_entry, which lives in the library. A thread detached while
+   it runs keeps its handle until it ends (it closes the handle itself, as
+   it frees its record), so its processor-time clock can be read until
+   then; pthread_detach closes the handle of a thread that has ended. */
 struct port_thread_record
 {
 	void *(*routine)(void *);
@@ -864,13 +880,20 @@ static void port_thread_run(struct port_thread_record *record)
 	result = record->routine(record->argument);
 	AcquireSRWLockExclusive(&port_threads_lock);
 	if (record->detached)
-		free(record);
-	else
 	{
-		record->result = result;
-		record->finished = 1;
-		WakeAllConditionVariable(&port_threads_changed);
+		/* its handle, kept since pthread_detach (null for a thread made
+		   detached, whose handle is the C library's), closed here; the
+		   thread goes on to its end */
+		void *handle = record->handle;
+		free(record);
+		ReleaseSRWLockExclusive(&port_threads_lock);
+		if (handle)
+			NtClose(handle);
+		return;
 	}
+	record->result = result;
+	record->finished = 1;
+	WakeAllConditionVariable(&port_threads_changed);
 	ReleaseSRWLockExclusive(&port_threads_lock);
 }
 
@@ -953,10 +976,14 @@ int pthread_detach(pthread_t thread)
 	if (!record)
 		return 0; /* detached from its start */
 	AcquireSRWLockExclusive(&port_threads_lock);
-	handle = record->handle;
-	record->handle = NULL;
+	/* a thread that has ended: its record and handle go now; one that
+	   runs keeps both, and closes them at its end (port_thread_run) */
+	handle = NULL;
 	if (record->finished)
+	{
+		handle = record->handle;
 		free(record);
+	}
 	else
 		record->detached = 1;
 	ReleaseSRWLockExclusive(&port_threads_lock);
@@ -968,6 +995,44 @@ int pthread_detach(pthread_t thread)
 int sched_yield(void)
 {
 	SleepEx(0, 0);
+	return 0;
+}
+
+/* a thread's processor-time clock: its record's address with 2 in its two
+   low bits (a record, from calloc, is aligned to 8 at least), which no
+   other clock's number has (0, 1 and 3 are the header's clocks); the
+   record's handle is read when the clock is (until the thread ends) */
+int pthread_getcpuclockid(pthread_t thread, clockid_t *clock)
+{
+	uintptr_t record = (uintptr_t)thread;
+	if (!record || (record & 3))
+		return ESRCH;
+	*clock = (clockid_t)(record | 2);
+	return 0;
+}
+
+static void *port_thread_clock_handle(clockid_t clock)
+{
+	struct port_thread_record *record =
+		(struct port_thread_record *)((uintptr_t)(unsigned int)clock & ~(uintptr_t)3);
+	return record ? record->handle : NULL;
+}
+
+/* a thread's processor time: its time in kernel and in user mode (in the
+   system's units of 100 ns, counted at its scheduler's ticks); -1 with
+   errno EINVAL when the thread's handle is gone or its times cannot be
+   read */
+static int port_thread_clock_time(void *thread, struct timespec *now)
+{
+	uint64_t creation, end, kernel, user, units;
+	if (!thread || !GetThreadTimes(thread, &creation, &end, &kernel, &user))
+	{
+		errno = EINVAL;
+		return -1;
+	}
+	units = kernel + user;
+	now->tv_sec = (int64_t)(units / 10000000u);
+	now->tv_nsec = (long)(units % 10000000u) * 100;
 	return 0;
 }
 
@@ -988,6 +1053,23 @@ void port_host_set_thread_value(long slot, void *value)
 }
 
 /* ---- memory ---- */
+
+/* sysconf by name (the header): the page, and the system's count of
+   logical processors (SYSTEM_INFO's word at 20; for a 32-bit program
+   the system gives 32 at most) */
+long port_host_sysconf(int name)
+{
+	if (name == _SC_PAGESIZE)
+		return 4096L;
+	if (name == _SC_NPROCESSORS_ONLN)
+	{
+		unsigned long information[9] = {0};
+		GetSystemInfo(information);
+		return information[5] ? (long)information[5] : 1L;
+	}
+	errno = EINVAL;
+	return -1L;
+}
 
 void *port_host_virtual_alloc(void *address, size_t size, unsigned long type, unsigned long protection)
 {
