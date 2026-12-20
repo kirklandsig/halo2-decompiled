@@ -8801,6 +8801,15 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // after each of the three calls 296 (the same code, third site still a call); the helper returning the flag 296 (the same
 // code); the record index as `(word)character_index` at the first test and the offset 339 (1092 B); an entry pointer inside
 // the removal helper 296 (the same code). Body unchanged.
+// M3 lane 5 r344: MATCH at 1133 bytes, held as a patch (not kept). The body read every field through file-local
+// accessors (character record, header, slot read and write, ring entry, ring empty test, ring step, pixel address,
+// glyph and bitmap width and height), the remove-first helper __forceinline over a clear-by-index helper, `x = 1`
+// ahead of the row advance, the wait value set by a test, the clip edges in a short_rectangle2d (near edges through
+// max, far edges by a ternary on the named sum) and a typed bitmap local. Each piece was needed: the other wrap order
+// 287 (1149 B), the wait as a select 249, the ring step as a long 27, all four edges named 2, a plain inline remove
+// helper leaves the third site a call, and without the two bitmap size accessors 2 (the same two bytes at +0x352).
+// Not kept: the size accessors only move the compiler's value numbers ahead of the fill (the effect the unused locals
+// above had), and __forceinline on the remove-first helper is the steering form recorded above. Body unchanged.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {

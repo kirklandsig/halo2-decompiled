@@ -3799,6 +3799,17 @@ real function_30bf0(vector3f *vector);
 // limited copy 122; plus the mobile flag started false and set under the test 112 (1871 bytes, first +0x140: every
 // instruction through the colour2 floors equal; left: the angle load hoisted above the blend, the rotation's product
 // operand order, the scale and luminance registers). Held as a patch. Body unchanged.
+// M3 lane 5 r344 (fast screen with 0xd37f0 390 and the 11 matched peers MATCH each run; control 204 at 1870 B; body
+// unchanged). Diagnostic on the shared-rotation lead (the match-pursuit body through the existing
+// rotate_vector_170d70 with no direction local, 25 at 1870 B today; the private-rotation base 2): 9 to 72 unused
+// initialised longs at the top, each one screened, give 27 to 80 (best 27 at 11 and 12; the pattern repeats every
+// 32), never below the lead's own 25, so no symbol count turns the shared helper's products; with r238's 1 to 8 that
+// closes the count for this base. On main's body, the square's declaration alone moved earlier: at the top of the
+// fallback block 150; ahead of the direction1 negate 132; right after it 133; after the limited copy 132; after the
+// limited pins 391; at the top of the function 442 (1874 B). The square after the negate with the limited pins per
+// component (the form main had before the assign helper) 80 (1870 B); that with the mobile flag started false and
+// set under the test 73 (1871 B). NOT kept: a moved declaration, a pin form picked by score and a flag set under a
+// test, all match-only, and the match is still blocked by the rotation's operand order (the axis-rotation family).
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
