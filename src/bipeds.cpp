@@ -6172,6 +6172,17 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `dot < 0.98f` 408 (same code); the planar facing copied i and j one at a time with k zeroed 609 (2728 B); `left`
 // declared where the sine test sets it 408 (same code); the wall fallback as `!function_30bf0(&facing)` 408 (same
 // code); the stationary test written `cosine <= limit` 408 (same code). Body unchanged.
+// M3 lane GB r177 (14 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0,
+// 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e, fr=0x78;
+// body unchanged): typed `s_biped` fields replacing raw `+0x10c/+0x10e/+0x110/+0x112/+0x12a/+0x15c/+0x180/+0x18c/+0x3ec`
+// offsets and `biped->up.k * ... + biped->up.j * ... + ... * biped->up.i` overshoot both tie 408 (2722 B); unnested
+// `switch` on animation state with `bool special` 405 (2726 B, -3, not kept; `changed` stays +0x12); `heading` pointer
+// after `biped_rotate` for pitch and tail copies 419 (2722 B, pitch unchanged, tail copy order differs); default-first
+// `0.99f` override at both mode-2 `rate` and stationary `limit` 435 (2722 B) and stationary `limit` alone 507 (2724 B,
+// removes diamond branch); `wall1` `cross3f` facing-only 544 (2727 B), side-only 567 (2720 B), and both 587 (2712/2712
+// B); `if (changed && biped->physics_mode != 6)` with pre-check `bool special` 565 (2712/2712 B) and with inline `wall`
+// bit tests 571 (2701 B); `heading` pointer scoped around look/rotate 573/593 (2760/2765 B, fr=0x84) and with
+// stationary `0.99f` override 616 (2765 B, fr=0x84). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

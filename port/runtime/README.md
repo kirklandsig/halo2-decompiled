@@ -1064,14 +1064,26 @@ got a stand-in function for each, so the first use of such a variable
 would have read through a wrong address (not seen in a run: with no game
 data no draw is queued). `start.c` now defines all four
 (`_tls_used`, `_tls_start` and `_tls_end` around the compiler's `.tls$`
-section, `_tls_index`, and `_tls_array` as the number 0x2c), with an
-empty list of thread-local callbacks between two markers, so a port
+section, `_tls_index`, and `_tls_array` as the number 0x2c), with a
+list of thread-local callbacks between two markers (empty until round
+295, which put the threads' own one in it, below), so a port
 file may use `__thread` on Windows as on Linux and the system makes
 each thread's block at its start, however the thread was started. The
 linker finds the directory by its name and puts it in the image's
 header (16 bytes of `.CRT` and a `.tls` section more). The test: a
 variable with an initial value and one without, on the main thread and
-on a second thread, each thread its own copy. The runtime's thread
+on a second thread, each thread its own copy. Since round 294 that
+second thread waits for the program's end instead of returning: `main`
+exits a few lines later, and under Wine a process that exits while one
+of its threads is still ending can lose its exit status. On a busy host
+(two whole-game runs beside it) 21 of 2,520 runs of the test's first
+mode ended with status 0 in place of `main`'s 7 (16 of 1,320 under
+Wine's trace of calls, 5 of 1,200 without), every check of the run
+passing, and one of them failed a run of test.py; with the thread kept
+waiting, 0 of 2,400. It is the race "A timed run" describes, at a
+thread's end instead of its start: a test that starts a thread and
+exits soon after must keep that thread waiting, or wait until it is
+gone. The runtime's thread
 slots stay as they are. The whole game as a Windows program, the kept
 units in place, before and after (60 s under Wine, headless, no game
 data): 2 names missing and 2 stand-ins before, none of either after
@@ -1107,6 +1119,48 @@ line and counts the lists written on request; `port/link.py`'s reader
 takes every thread line in the output as the time limit's, so a run
 read by it should not set the switch until it reads by that line (asked
 of lane 7, round 293).
+
+**The threads as they start** (round 295, lane 6's round 341 request).
+Lane 6's runs ended twice with the host's signal 11 in the host C
+library, on a thread whose stack the host's record gives but whose owner
+it does not: the program's, or a host library's. The system calls an
+image's thread-local callbacks on each thread as it begins (the main
+thread before the entry point) and as it ends, before any of the
+thread's own code and however the thread was made, so `start.c` has one
+(`port_thread_seen`, in `.CRT$XLB`, between the list's two markers): it
+keeps each thread's id and its stack's range from the thread's own
+information block (the lowest address reserved for its stack at 0xe0c,
+its top at 4), without a lock and without a call. With
+`HALO2_PORT_WINDOWS_NEW_THREADS=1` the start-up writes a line for each
+on the standard error, `port windows: new thread 0x0000091c (the main
+thread); stack 0x00430000 to 0x00530000`, and `port windows: ended
+thread 0x00001a88` at a thread's end: the threads seen before the entry
+point reads the setting (right after the C library's start) when it
+reads it, every later one as it begins, the start-up's own among them.
+Each line is written once: the thread writes its own once the setting
+is read, the entry point those it finds kept before, and one of the two
+always sees the other's mark. A fault's stack pointer inside the range
+of a thread that has not ended is the program's thread; one in no range
+is a host library's or Wine's own (a program thread running host code
+inside Wine uses Wine's separate stack for it, which these lines do not
+give). The size does not tell them apart: the game's image is linked
+with an 8 MB stack (`port/link.py`'s `/STACK`), as a host library's
+thread has by default. Unset, nothing is written and the callback calls
+nothing. The lines begin with neither `port windows: thread` nor `port
+windows: the threads`, so the readers of the threads' places do not
+take them for places.
+
+The answer to lane 6's question that came with it: the start-up reads
+another thread's registers only in `port_main_thread_place` (the main
+thread, at the time limit) and `port_thread_place` (each thread, from
+`port_threads_places`: at the time limit, a crash or a request), holding
+the thread still meanwhile; nothing in the runtime sets another thread's
+registers, ends one, queues work on one or signals one. Under Wine each
+hold is itself a host signal Wine sends to that thread and takes in its
+own handler (so a run whose samples ask for the places once a second
+sends one to every program thread each second), and the SSE fix-up's
+handler changes the faulting thread's own instruction pointer and one
+vector register in its own exception.
 
 **The link.** `/ENTRY:port_windows_start /SUBSYSTEM:CONSOLE
 /NODEFAULTLIB`, the objects (the port's own first, `start.c` and the
@@ -1185,10 +1239,18 @@ The trace of the start-up's calls now has its two new questions to the
 environment (`HALO2_PORT_WINDOWS_STACK_WORDS`,
 `HALO2_PORT_WINDOWS_PLACES_FILE`) after the time limit's. With these the
 start-up's test is 30 modes, 120 runs over its four programs (96
-before), every one as it must be with each DLL (2026-12-18). The gamepad
+before), every one as it must be with each DLL (2026-12-18). Round 295
+added `new-threads` (`HALO2_PORT_WINDOWS_NEW_THREADS=1`: main says its
+thread's id and a word of its stack's address, starts a thread that says
+the same and ends, and waits for that end; test.py checks every thread
+line's form, one line a thread, the main thread's marked and only it,
+each word inside its line's range, the second thread's end line after
+its start line, and that no other run writes such a line) and its
+question to the environment, first in the trace: 31 modes, 124 runs. The gamepad
 test's crash run and its two stack overflow runs now print the stand-in
 library's line for a motor stop twice (before the list and after it):
-5 checks more, 719 in all.
+5 checks more, 719 in all (725 since round 294, with the scripted
+gamepad's six new checks of a level begun again).
 Seven more modes
 (2026-12-13) are for the one ending thread and the console's events:
 
@@ -1381,9 +1443,10 @@ its frame file over the last one). Memory seen at two addresses comes
 through `host_memory.h` (above), whose Windows form is the host layer's
 `port_host_shared_new`, `_map`, `_unmap` and `_close`. Not given: a new
 process (port/README.md, "Linking", lists what each file of those
-folders needs). `windows/host_layer_test.c` has 84 checks of 44
-of these calls (70 of 42 on Linux, where 14 are Windows's alone; round
-280's count), and `test.py` adds one more, below; it is plain
+folders needs). `windows/host_layer_test.c` has 97 checks of 47
+of these calls (81 of 45 on Linux, where 16 are Windows's alone; round
+295's count, with `sysconf`'s and the thread clock's), and `test.py`
+adds one more, below; it is plain
 C that includes the ordinary headers, so the
 same file is checked against the host's own library on Linux (`test.py`,
 its own family) and against the host layer under Wine. One of the checks
@@ -1400,11 +1463,45 @@ unloading such a library right after joining its threads could pull that
 code from under a thread. A thread that may be joined is now made with
 `_beginthreadex`, its handle kept in its record, and `pthread_join`
 waits on the handle (ntdll's wait, since `WaitForSingleObject` is a game
-name) before it closes it; `pthread_detach` closes it; a detached thread
-is made with `_beginthread` as before. The host layer's test joins 200
+name) before it closes it; `pthread_detach` closes it (since round 295
+only for a thread that has ended: one that still runs keeps it and closes
+it itself at its end, below); a thread made detached is made with
+`_beginthread` as before. The host layer's test joins 200
 threads and looks at each at once: none may still be running (a thread
 that has ended can no longer be opened by its id, or its handle is
 signalled).
+
+**The processors, and a thread's processor time** (round 295, lane 2's
+round 251 request). `sysconf` was a macro that answered 4096 (the page)
+whatever it was asked, so the graphics device's question for the
+processors online got 4096 on a Windows build and its drawing threads
+took their cap of 16 on any host. It is now a call that answers by name:
+`_SC_PAGESIZE` 4096, `_SC_NPROCESSORS_ONLN` the system's count of
+logical processors (`GetSystemInfo`; a 32-bit program is told 32 at
+most), and -1 with `errno` `EINVAL` for any other name, as POSIX has it
+(Linux's numbers for the two names). And the header now has the clocks
+of a thread's processor time: `CLOCK_THREAD_CPUTIME_ID` (the calling
+thread's) and `pthread_getcpuclockid` (another thread's, made by
+`pthread_create`, for `clock_gettime`), with `clockid_t`, both from the
+thread's times in kernel and user mode (`GetThreadTimes`; the system
+counts them at its scheduler's ticks, about 16 ms on Windows and 10 ms
+under Wine, which reads the host's count, so a reading is good to a
+tick). A thread's clock is its record's address with 2 in its two low
+bits, which no other clock's number has. The graphics device's
+follow of the free processors (lane 2's round 251) reads its drawing
+threads' clocks that way, after it has detached them; so a thread
+detached while it runs keeps its handle until it ends and closes it
+then, as it frees its record, and its clock can be read until then, as
+POSIX has it for a detached thread's id. Lane 2's round 251 file
+compiles with the follow on over this header (its object then calls
+`sysconf`, `pthread_getcpuclockid` and `clock_gettime`; over round
+294's header none of them). `windows/host_layer_test.c` checks it on
+both hosts: the page, the processors (one at least, not 4096, and on
+Windows the count the system's environment gives), an unknown name; the
+calling thread's clock grows while it works (0.1 s) and by less than
+0.1 s while it sleeps 0.3 s; a busy thread detached at its start shows
+its 0.2 s of work to another thread's read of its clock, and a sleeping
+thread's clock grows by little.
 
 **The system's wave calls: one loader for the sound device and the
 voice headset** (round 278, the request of lanes 11 and 14). The sound
@@ -1939,6 +2036,28 @@ at any time, long after the last step, become steps. Without the switch
 a script ends after its last step, as before, so a run's log still says
 when it did.
 
+**Dropping the steps that still wait** (round 295, lane 3's round 401
+request). An added line is made at its own time whatever the lines
+before it still wait for: `+0` after a `level5 mark` that has not come
+yet is made at once, since a followed file's new lines count from the
+moment they were read. What a program beside the run could not do was
+stop those earlier lines: they were made at their times too, on top of
+its own steps, so lane 3's driver counted their ticks and waited them
+out. The action `drop` (no words after it) drops them: when it is made,
+every step of its pad (the first pad's, or `pad N drop`) from a line
+before it that is not made yet is dropped and never made, whatever its
+clock, so `+0 drop` and then the program's own lines take the pad over
+at once. Two things stay: the release of a press already made (a
+dropped release would leave the button down), and the steps of the lines
+after it. A drop changes nothing on the pad itself, sends nothing, and
+does not plug in a pad that has had no step. Its log line counts what it
+dropped and from which lines (`... 13.31 s (line 45): drop (2 steps not
+made yet dropped, of lines 42 to 44); a press's release kept`); the
+dropped steps get no line of their own. A drop is one step for
+`port_gamepad_script_check`. It works in a file that is not followed
+too (a script's later part replacing what is left of its earlier one at
+a given time).
+
 `gamepad_script_test.cpp` (on Linux and under Wine with each C library
 DLL) also checks the reads' times (the test makes every read itself, so
 it knows their number): a button let go two reads after a step in
@@ -1948,7 +2067,12 @@ after a step in reads and two reads after that; and the followed file: a
 line added while the script runs, with its `+0.4` counted from when it
 was read, a line without its end not read until the end comes, a time
 that has passed made at once, and `+0r` before the next read; and that
-`plug` in reads, a hold of `0r` and `2.5r` are refused.
+`plug` in reads, a hold of `0r` and `2.5r` are refused. Since round 295
+it checks a drop too (seven checks, 89 to 96): `+0 drop` added while a
+press is held and a later step in seconds and a step at the next level
+wait keeps the press's release and drops the other two (the later
+button never down, the tap not made at the next level's start), and
+`pad 2 drop` leaves the first pad's tap and plugs nothing in.
 
 **A second pad, and up to four** (round 283, lane 13's round 243
 request, for a second player on the split-screen sign-in). `pad N` (1 to
@@ -1991,9 +2115,8 @@ a step counts 30 ticks from when that step was made (from its time when
 that is in ticks too, as `+3r` after a step in reads); `press a-button
 90t` holds the button for 90 ticks. A slow frame runs several ticks at
 once, so a step is made at the first look at or past its tick, and the
-log gives the tick it was made at. A level that goes back to an earlier
-tick (a saved state restored) is not a new level; its replayed ticks
-count again. But a level's end and the next one's start can both come
+log gives the tick it was made at. A level's end and the next one's
+start can both come
 between two looks (round 292, lane 3's round 399 request: a watch of the
 globals' first byte read it set at every second from 3 s to 520 s, across
 two level starts the script did not count, so on a fast load it is clear
@@ -2011,11 +2134,74 @@ frame's ticks count the time from the frame before it, which may have
 begun before the last look: 3 ticks at once, 4.5 after 50 ms, 6 after
 100 ms. So 5,697 back to 3 is a new level, whose log line says how it was
 counted (the test's: `level 3 began (the game's tick count back to 2 from
-103 in 0.000 s, no more than the game runs in that time: the last level's
-end not seen; 147 ticks counted)`), and a restored state, which goes back
-to the tick it was saved at, is not. What the rule cannot tell: a state saved in a level's
-first few ticks and restored (the level's start replayed) reads as a new
-level, and a frame the game lets run past that most (the network's ticks,
+1003 in 0.000 s, no more than the game runs in that time: the last
+level's end not seen; 1047 ticks counted)`).
+
+**A level begun again from its start** (round 294; lane 3's round 400
+and lane 13's rounds 251 and 252 said the count still missed most level
+starts). A level with an opening scene begins twice. The game sets the
+level up at tick 0, the opening plays, and when it ends the tick count
+goes back to the level's first ticks with the first byte set throughout
+and the level's scenario unchanged: the play's start lane 3 saw about
+216 s after the level after the tutorial began. That is a saved state
+restored, not the level set up again. A level set up again shows tick 0
+while it loads (levels 2 to 4 below); here the count came back as 1, the
+tick the save was made at. The game's revert (the main loop's,
+src/unknown_12ba30.cpp) reads the saved game state back over the game
+state's memory, and the time globals lie in that memory (the game's
+start-up takes them from the game state's allocator), so they come back
+as they were saved.
+
+Whether round 292's rule covered the lanes' cases was measured in the
+whole game, with lane 3's own script and the game's data (2026-12-19,
+two runs side by side to the time limit, 2,150 s, headless; one built
+from round 292's files, one from round 294's). Both counted the same
+five levels, none missed:
+
+| Level | Round 292's files | Round 294's files | What began |
+| --- | --- | --- | --- |
+| 1 | 2.27 s, the globals set up (tick 0) | 2.27 s, the same | the menus |
+| 2 | 185.88 s, the globals set up (tick 0) | 185.92 s, back to 0 from 5,497 | the first campaign level |
+| 3 | 377.68 s, back to 0 from 5,732 | 378.01 s, back to 0 from 5,732 | the second campaign level |
+| 4 | 1,348.78 s, back to 0 from 18,651 | 1,360.64 s, back to 0 from 19,624 | the next level, at its opening |
+| 5 | 1,563.53 s, back to 1 from 6,416 | 1,575.40 s, back to 1 from 6,416 | the same level's play: the save restored |
+
+Each "back to" line was seen 0.010 or 0.011 s after the look before it
+(the script has steps waiting on the game, so it looks every 10 ms), and
+level 5 came 214.75 and 214.76 s after level 4, at the opening's tick
+6,416 in both. So round 292's rule does count the level changes and
+this play's start: the lanes' runs missed them because their trees did
+not have round 292's commit yet (lane 3's round 400 and lane 13's rounds
+251 and 252 are not its descendants; it reached main with pull request
+#2201). Lane 3's "back to 2 to 9" was its own watch's first sample after
+the restore; the count itself goes back to 1.
+
+But round 292's rule counts a restored save only by accident of that
+tick: it takes a count that goes back to no more than 3 ticks and what
+the game runs between two looks, so a save made at a level's tick 1 is
+counted (unless the game ran the very most it can between the two
+looks), one made at ticks 2 to 4 is counted or not by the look's
+timing, and one made later is not. Since round 294 a level therefore
+also begins when the tick count goes back into a level's first 30 ticks
+(its first second at the game's own pace: to no more than 30 and the
+ticks the game can have run since the last look), whatever the look's
+timing. Its log line says so (the test's: `level 4 began (the game's
+tick count back to 9 from 2000 in 0.000 s, within a level's first 30
+ticks: a state saved at the level's start restored, the play's start
+after an opening; 3054 ticks counted)`). A level with an opening so
+counts twice, at its opening and at its play, in every run alike;
+`level mark` and then `+525t` after the second comes at the play's tick
+525, since a level step's ticks count from its level's tick 0, not from
+the tick the restore was seen at. What it costs: a checkpoint made within
+a level's first second and restored later (the player dies before the
+next one) counts as a level too, as round 292's rule already counted one
+made at tick 1. A tick count that goes back further is a later save
+restored: not a new level, its replayed ticks count again, and the log
+now says so (the test's: `the game's tick count went back to 600 from
+2000 in 0.008 s, past a level's first 30 ticks: a saved state restored,
+not a new level (level 4 goes on; 5045 ticks counted)`); the run above
+on round 294's files wrote no such line. What the rule still cannot tell: a
+frame the game lets run past its most (the network's ticks,
 or its unlimited flag) right at a level's start would be read as a
 restored state. The script reads the game's tick at each of the game's
 reads of a pad and every 10 ms while a step waits on it, and counts the
@@ -2045,12 +2231,15 @@ names pad 2; and, with time globals of its own under the game's name,
 `level1` made at once once level 1 has begun, `level mark` made at level
 2's start and `+3t` after it not at that level's tick 2 but at its tick
 3, `+5t` reached through a level that goes back to an earlier tick (from
-103 to 101: not counted as a new level), a `level` step made when the
-tick count goes back to 2 from 103 with the first byte set throughout
-(level 3, its last level's end not seen), a `level` step not made when it
-goes back to 60 from 200, and the refusals (`pad 5`, `pad` with no
+1,003 to 1,001: not counted as a new level), a `level` step made when the
+tick count goes back to 2 from 1,003 with the first byte set throughout
+(level 3, its last level's end not seen), a `level mark` made when it
+goes back to 9 from 2,000 (level 4: a save made at the level's start
+restored) and `+11t` after that mark made at that level's tick 11, not 11
+ticks after the restore was seen, a `level` step not made when it
+goes back to 600 from 2,000, and the refusals (`pad 5`, `pad` with no
 number, `level0`, `+level`, `2.5t`, the first pad's `plug` in reads, a
-mark with more words).
+mark with more words): 89 checks on each host (83 before round 294).
 
 **Who owns the first port.** While `HALO2_PORT_GAMEPAD_SCRIPT` names a
 file that can be opened, the script owns the first port from the
