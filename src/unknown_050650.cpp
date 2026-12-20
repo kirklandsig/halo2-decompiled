@@ -3254,6 +3254,21 @@ struct s_actor_looking_turn_request
 // the side test as `first == A || first == B` with `current_side = first != B` inside 487; the desired side as
 // `!(yaw <= 0.f)` 487; the animation record through a named pointer 442; case 2-4's cosine stored before the allow
 // flag 442 (same code each where 442). BLOCKED-BY 0x1fdd90 stands. Body unchanged.
+// M3 lane 5 r344 (reduced-image screens with 0x1fdd90, 0x2973f0, 0x297600, 0x2967b0, 0x2980d0, 0x2982f0, 0x296d60,
+// 0x297560, 0x110ab0, 0x30bf0, 0xb8d30, 0x10f630 and 0x1f8660, MATCH each run; control 442 at 2016/2020 B, 308 of
+// retail's 532 rows equal once aligned with stack offsets masked, 425 with registers masked too; body unchanged).
+// Three causes the rounds above do not list, each ruled out. (1) Symbol count (diagnostic): 4, 16, 28, 32 or 40
+// unused initialised locals at the top 442 each (same code), and 16 or 32 of them on the out-of-line form (r131's
+// implied `animation_state != 6 &&` ahead of the 0x1fdd90 call, 591 at 1952 B) 591 each, so no numbering threshold
+// moves this body. (2) Callee write summaries (diagnostic: the result written through a pointer to the callee's own
+// local): in 0x1fdd90 on the out-of-line form 591 (same code); in 0x1f8660 on main 442 and on the out-of-line form
+// 591 (same code each), both callees still MATCH; so no reload in this body waits on either callee's summary.
+// (3) The scratch register turn in the turn block: the unit index pushed for 0x110ab0 goes through EDX on main,
+// through ECX on the out-of-line form and through EAX in retail, and the request's forward copy runs one register
+// out the same way; the out-of-line form (315 rows equal, 439 with registers masked) is one scratch pick from
+// retail's turn there, which fits lane 2's reading that one more temporary ahead of it is missing. In 0x1fc7e0 the
+// 0x1fe0e0 call from the same callee file is likewise one site level from retail's (this round's note there).
+// Still BLOCKED-BY 0x1fdd90 (expanded here, called in retail: inliner calibration, r131).
 // @retail 0x298370
 void function_298370(long actor_index)
 {

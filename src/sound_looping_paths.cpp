@@ -2121,6 +2121,21 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // of the inside-repair tag compare 652 (`3327 B, +0x27`); fade `!(fabs(gain) >= 0.0001f)` 263 (`3327 B, +0x2a6,
 // al=288, mk=45`, NOT kept: flipped compare emitting spurious `fxch st(1)` and `jae` absent in retail, purely
 // re-aligning the 1-insn fade approach shift). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane 5 r344 (reduced-image screens with 0x18bb80, 0x188f90, 0x18a5a0, 0x126660, 0x18a5e0, 0x16b840, 0x2195f0,
+// 0x2197b0, 0x2197f0, 0x219650, 0x14b240, 0x13cb40, 0x18d730, 0x18dc90 and 0x12aff0, MATCH each run unless named;
+// control 302). The r309 lead re-measured after this round's 0x1f5c0 match changed the image: still 293 in the fast
+// and plain checks with every peer matching, and the plain check still loses layout flipper 0x24cf66 (2 at +0x3bd,
+// and 0x41640), so it stays HELD and main's body is back. Forms: the portal file's fraction helper written with
+// 0x12aff0's own clamp statements (`if (t < 0.0f) t = 0.0f; else if (t > 1.0f) t = 1.0f;`), to see whether one
+// shared helper could serve both files: 0x18d730 and 0x18dc90 162 each (4 B longer), so that file needs its ternary
+// pin while this function's blend block needs 0x12aff0's statements, and the two cannot share one helper body; the
+// blend block's two pins through that file's fixed-range pin (`0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value)`)
+// in place of loop_path_pin with constant limits 302 (same code); the fraction's pin alone that way 302 (same code);
+// both with a named two-use square 305. A likely reading of the lead's last register difference in the target loop
+// (listener in DL, cluster in CX, source in DL for retail's CL, DX, CL): the scratch registers are handed out in
+// turn, and ours takes one more ahead of those three, for the load of the floor global that the new target's store
+// copies, where retail stores an immediate; so that difference goes with the floor store and is not a cause of its
+// own. Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

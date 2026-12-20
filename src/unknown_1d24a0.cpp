@@ -1851,6 +1851,29 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // residual 531 (4253 B); `function_1d24a7` `vector3f_add_scaled` 545 (4269 B); `fabsf` on the two `> 0.001f`
 // thresholds 789 (4217 B, +0x9); `fabsf` or `(real)fabs` at all four inline abs sites 792 each (4173 B, confirming
 // retail uses the inline ternary at all four sites). Body unchanged at 381.
+// M3 lane GB r177 (40 untried compiled fast trials across 3 batches with all 8 matched peers 0xbadc0, 0x142eb0,
+// 0x1cf9f0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1d1260 and 0x1eb550 MATCH every run, 0 caveats on 0x1d24a0; control 381
+// at 4262/4259 B, +0x14, fr=0x1d4; body unchanged): on 381 HEAD (14), `dot3f_kij` in `function_1d24a7` alone or with
+// Block 3 379 (4262 B, -2 under keep bar); tail `bit_vector_set` on bit 13, record bits 2/1/25/26 via
+// `bit_vector_test`, and Block 4 shared `vector3f_scale` + `vector3f_add` all tie 381 (4262 B); split entry mask
+// bits 20 and 14 387 (4261 B); tail `if/else if` clamps 417 (4260 B); Block 3 `vector3f_assign` 549 (4268 B); Block 2
+// velocity `dot3f_kij` alone 602 (4259/4259 B, +0x198); `real_point3d_set` on `local_28` 611 (4259/4259 B, shifts
+// Block 2/3 dots to retail `(j+i)+k` with `L,L,R` on `forward`); Block 2 velocity `dot_product2d_stepwise` + `.k`
+// alone 624 (4251 B); factoring common `vector3d_from_points3d` out of Block 1/2 clamp branches 791 (4180 B);
+// `bit_vector_test` on entry bit 13 (alone or with record/tail bits) 941 (4263 B, +0x1). On the clean shared-helper
+// base (`double function_1d24a1`, free `havok_component_rigid_body_mass_get`, direct inline abs, inline `(1 << type)`,
+// plain `dot3f`/`vector3f_scale`/`vector3f_add`, 14 trials): base, `real_point3d_set` on `local_28`, `hkVector4`
+// motion read, forward-first `dot3f` (with or without `real_point3d_set`), and reversed `vector3f_add` all 679
+// (4254 B, `disp=R,L,L`, `vel=L,L,L`, `b3=L,L,L`); typed `s_havok_object *` + `real_point3d_set` + `copy_vector` on
+// `local_25` 641 (4253 B); manual `local_0` sub in `function_1d24a7` (with or without `real_point3d_set`),
+// `basis_dot_xzy`, and `dot3f_kij` all 698 (4251/4248 B, `L,L,L`); struct-copy `local_28` 713 (4242 B); inlining
+// `function_1d24a7` directly into Block 2 (12 trials) shifts both Block 2 `forward` projections to `R,L,L` while
+// Block 3 stays `L,L,L` at 691 (4254 B, same with `real_point3d_set`, dropped `local_38`/`local_39`, separate
+// `local_44`, `rotation.forward`, or Block 3 `dot3f_kij`), 672 at exact 4259/4259 B keeping `function_1d24a3` (with or
+// without `function_1d24a2`, dropped `local_38`/`local_39`, separate `local_44`, or `real_point3d_set`), 698 (4251 B)
+// with named Block 2 dots, and 696 (4237 B) with `dot_product2d` + `.k` at all 3 forward dots (`d=R,L,R`, `v=R,L,R`,
+// `b3=L,L,R`, showing plain `vector3f_scale` inherits `.i/.j` pointer rank vs direct `.k` field rank). Body unchanged
+// at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

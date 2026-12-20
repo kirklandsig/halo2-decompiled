@@ -2787,6 +2787,17 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // `hit_player` declared just ahead of the loop 1005; the arming switch with `armed = true` at its declaration and no
 // default arm 998; the head's contrail index passed to both release calls through a `long const &` 1041 (4704 B).
 // Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
+// M3 lane GB r177 (14 untried compiled /Ob1 fast trials on the 976 base with all 12 matched peers 0xfaa30, 0x24590,
+// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030 and 0xb9c60 MATCH and 0xfaa60
+// 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682 B, +0x2, fr=0x114; body unchanged): existing
+// `point_offset_along_vector` on `end_point`, `bit_vector_set` + `TEST_FIELD_BIT` on tail `case 2` `object_flags`, and
+// `bit_vector_set` on collision flags 11 and 2 all tie 976 (4682 B, fr=0x114); existing `rotate_vector_170d70` on roll
+// alone 1021 (4689 B, fr=0x110), guidance alone 1034 (4712 B, fr=0x114), spin alone 1091 (4595 B, fr=0x104), and all
+// four rotations 1106 (4574 B, fr=0x104); `vector3f_add_scaled` in speed curve (alone or bundled with guidance
+// `vector3d_from_points3d` and `point_offset_along_vector` on `end_point`) 1028 (4661 B); loop-head `speed` via
+// `basis_dot_xzy` 1037 (4663 B) and via `dot3f_kij` 1037 (4702 B); arming flag 5 via `bit_vector_set` 1049 (4718 B);
+// guidance `axis` via `cross3f_staged` 1052 (4718 B, +0x6, fr=0x118); definition flags via `bit_vector_test` 1054
+// (4718 B). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3670,6 +3681,20 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // (4808 B, 0xf8eb0 995); `dot3f_kij` on `impact_cosine` 1187 (4840 B) and on all four dots 1192 (4844 B);
 // `vector3f_negate_ab` + `dot3f` for `impact_cosine` 1224 (4860 B). Still BLOCKED-BY 0xfaa30 (/Ob1) and
 // `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged at 1112.
+// M3 lane GB r177 (14 untried compiled /Ob1 fast trials on the 1112 base with all 10 matched peers 0xfaa30, 0xfbfd0,
+// 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0 and 0xfc330 MATCH and 0xf8eb0 976 every run, 0
+// caveats on 0xfaa60; control 1112 at 4812/4828 B, +0x2, fr=0x21c; body unchanged): swapped symmetric
+// `function_11ce20(&direction, &collision->normal)` (fixes `ecx`/`edx` call setup), typed `s_projectile` and
+// `s_projectile_definition` fields replacing raw offsets, and `effect_type = NONE` without `goto no_effects` all tie
+// 1112 (4812 B, fr=0x21c); two-statement falloff `*=` with `(real)((sqrt(...) + dist) / speed)` then `PIN` 1117
+// (4792 B) and with `(real)(1.0 - ...)` 1144 (4792 B); bounce velocity via `vector3f_add_scaled` + `vector3f_add` 1133
+// (4828/4828 B); bounce inline friction keeping scale locals 1150 (4792 B), paired with stop-arm `bit_vector_set` 1133
+// (4828/4828 B), and direct `1.0f - parallel/perpendicular_friction` without scale locals 1144 (4828/4828 B, fr=0x228);
+// single-statement `PIN` in `scale_effects_by` case 1 1153 (4808 B); single-call `bit_vector_set` water toggle 1154
+// (4808 B); stop-arm `bit_vector_set` alone 1164 (4856 B); `impact_cosine` noise via `function_259d0(..., 0.0f,
+// response->velocity_noise)` 1198 (4808 B); direct `+0x14c` read + direct bounce friction + stop-arm `bit_vector_set`
+// 1260 (4884 B, fr=0x228). Still BLOCKED-BY 0xfaa30 (/Ob1) and `projectile_effect_parameters_initialize` `flags = 0`
+// (0xfcbc0). Body unchanged at 1112.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
