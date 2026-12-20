@@ -2769,6 +2769,10 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // lightmap pin, rebuilt on this tree, is still 149 at +0x2b (2189 B; match-only, its statements are moved); on it
 // the colour pin macro 286 (2199 B; 0xd4080 221), and that with the negate macro (used by 0xd4080 only there) 286
 // (2199 B; 0xd4080 222 at 1872 B). Body unchanged.
+// M3 lane 1 r263 (fast screens with 0xd4080 226; control 390 at 2189 B). Forms: the entry array named ahead of the scan
+// and indexed in it 546 (first +0x0; 0xd4080 402 at 1871 B); the entry's flags named in the scan 516 (re-measured);
+// the length, the lightmap copy and the bias read ahead of the normal copy 523 (2171 B); the bias read ahead of the
+// lightmap copy 390 (same code); the second turn's sine and cosine named where computed 394. Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

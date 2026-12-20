@@ -3442,6 +3442,14 @@ void function_1f86a0(long actor_index);
 // test of it going to the failed path 130 (870 B, +0x51); the slot's timer cleared between the read and the copy 142
 // (865 B, +0x51). A forced-ranking search over 24 alias, last-use and cut decisions on the lead found none below 2.
 // Body unchanged.
+// M3 lane 1 r263 (fast screen; control 3). Allocation reading: the default arm's object-index load is scratch
+// temporary 20 of 34; the picks after it (the radii, the far radius, the post-arm shift) are preferred or find EAX
+// busy, so retail differs from this build only at that one pick: it needs the cursor one step on, EDX busy over the
+// load, or the load bound to EAX. Forms: the element's object index bound to a `long const &` and copied 3 (same
+// code); the selection's object field through a `long &` 3 (same code); the default arm's flags update through a
+// `byte &` 122 (first +0x51: the loop's flag tests change); the waiting arm's seat read through a const reference to
+// the rider object in its own braces 3 (same code); the slot byte tested as the state's byte member 3 (same code).
+// Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
