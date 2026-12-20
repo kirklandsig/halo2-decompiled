@@ -475,7 +475,9 @@ s_node_view *function_26be30(s_iterator *iterator);
 // the stack, the frame stays 0xa4 against retail's 0xa0 and the body 1620 bytes against retail's 1616; the two callees
 // that held this one back now match, so what is left is the actor index's home and the frame.
 // MiniMax E (11-16): no new form, no lower score (412): the frame is still 0xa4 against retail's 0xa0 and retail still takes the actor index in EAX where ours loads the argument from the stack, so the body stays four bytes longer than retail's.
-// score 404 (was 404; 412 before lane 14 r124): the frame is 0xa4 against retail's 0xa0; retail takes the actor
+// score 338 (was 404): the actor index arrives in EAX and the frame is retail's 0xa0 since lane JB's change (below);
+// left are the record and cell homes and three link-time inline decisions. Earlier first line, at 404
+// (was 404; 412 before lane 14 r124): the frame is 0xa4 against retail's 0xa0; retail takes the actor
 // MiniMax H (11-20): no new form, no lower score (404): retail takes the actor index in EAX (mov ebx, eax right after the first push) while ours reads it from its stack home at esp+0xac; that difference follows from the inlined 0x2641c0, whose noinline declaration sits in another lane file, so the forms of this body cannot move it; the frame stays 0xa4 against retail 0xa0 and the body 1624 bytes against retail 1616.
 // Earlier at 404 (was 412): the frame is 0xa4 against retail's 0xa0; retail takes the actor
 // index in EAX where ours loads the argument from the stack. The body is 1620 bytes
@@ -1842,6 +1844,18 @@ s_node_view *function_26be30(s_iterator *iterator);
 // 5/12 or 3/4 of a pass, the tail at 1 or 5), and the callees' spellings move their sizes by one or two at most. The records
 // tie at six references each and need one more on the context. With the tail calls and case 2's expansion forced, these
 // three forms and a named 0x2683f0 result reach 121 at retail's 1616 bytes. Body unchanged.
+// M3 lane 5 r344 (reduced-image screens with 0x1e34e0 and 24 callees and neighbours, MATCH each run; control 338 at
+// 1624/1616 B, 365 of retail's 443 rows equal once aligned with stack offsets masked, 389 with registers masked too;
+// body unchanged). Lane JF's three retail-shaped forms taken together, which its entry gives one at a time or with
+// the inline decisions pinned: (i) the count advanced, the maximum stored and a return in the increment arm (retail's
+// three exits), (ii) case 2's target through a `point3f const *`, (iii) the changed view through 0x25d740. Alone 361
+// (1644 B), 347 (1628 B) and 345 (1628 B), re-measured; (i) with (ii) 370 (1648 B, 372 rows equal, 397 masked); (i)
+// with (iii) 371 (1648 B, 364 / 398); (ii) with (iii) 348 (1632 B, 360 / 393); all three 372 (1652 B, 366 / 400); all
+// three with the 0x2683f0 result named in cases 0 and 4 372 (same code). Each adds retail rows, but the count rises
+// with every one while the two tail 0x25d700 sites stay expanded and case 2's 0x25d740 stays a call, so none is
+// kept. Retail's tail tests the walk's current prop for NONE again ahead of its second 0x25d700 call (`cmp esi, -1`
+// twice), which is this body's two separate tests, so the tail's nesting is retail's and the two calls there are the
+// link-time inliner's decision alone. Still blocked by those three inline decisions.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

@@ -8528,6 +8528,20 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // read once ahead of it 966 (5087 B); the first inertia product reading the state's rotation directly, the copy made
 // after it for the transpose 961 (5088 B, retail's 1179 instructions); the driver lookup starting from the vehicle
 // already held, no second table lookup 1179 (5075 B). Body unchanged.
+// M3 lane GA r173 (14 untried compiled fast trials with all 11 matched peers 0xf44a0, 0xf4360, 0xf42f0, 0xf4250,
+// 0xf1380, 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH every run, 0 caveats; control 948 at
+// 5094/5094 B, +0x2, fr=0xf8; body unchanged): on HEAD (7 trials), `else if (turn_bank < 0.0f)` in bank merge ties
+// 948 (`5094 B`, same code); `lift *= 1.0f - 0.2f * PIN(...)` 959 (`5094 B`); `strafe_bank >= 0.0f` bank merge 1004
+// (`5094 B`); single-ternary `slip_bank` with `MIN`/`MAX` 1050 (`5075 B, fr=0xf4`, dropping `slip_bank`'s 4-byte stack
+// slot); `0.0f - vehicle->speed / ...` reverse throttle 1057 (`5094 B`); `0xf44a0`-style `vehicle_turn_toward` (no
+// `angle` local, `cosine` first) + `vehicle_turn_about` + `turn_bank < 0.0f` 1076 (`5043 B`); `MIN(MAX(0.0f, ...),
+// 0.58904862f)` climb 1125 (`5107 B`). On the clean `0xd8` + plain `for (i = 0; 3 > i; i++)` rolled-reversal base
+// with `0xf44a0`-style `vehicle_turn_toward`/`vehicle_turn_about` (7 trials, dropping `fld st(0)` in both turns and
+// emitting x87 `desired.forward` + SSE `desired.up`): ternary reversal 1120 (`5062 B, +0x19, fr=0xd8, flp=0xc4`), +
+// split driver trig 1122 (`5062 B`), + `cross3f_staged`/`vehicle_dot`/`vector3f_scale` torque 1115 (`5065 B`), +
+// direct `state->matrix.rotation` first inertia product 1122 (`5062 B`), + late `speed`/`force` and `drift` sharing
+// `target` 1123 (`5046 B, fr=0xd8, fac=0x78, flp=0xc4`); plain `if` reversal 1140 (`5046 B, fr=0xd8`), + ternary
+// `slip_bank`, direct rotation copy and recomputed `spin` turn rate 1157 (`5030 B, fr=0xd4`). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

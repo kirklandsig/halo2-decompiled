@@ -4935,6 +4935,19 @@ enum
 // flags as `(flags & 0x10) == 0` and `(flags & 0x40) == 0` 309 (same code); the damage test written `0.0f < damage` 309
 // (same code); the node test written `node_index > NONE` 372 (1890 B); the friendly bit or'ed by a conditional
 // expression 405 (1889 B). Body unchanged.
+// M3 lane GA r173 (15 untried compiled fast trials with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70, 0xd82e0,
+// 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on 0xd7b80;
+// control 309 at 1885/1880 B, +0x21; body unchanged): on HEAD (7 trials), a typed 20-byte model region-entry struct
+// (with `c_type_47f957` at `+0x10`) and splitting the `0xdb210` check into nested `if`s both tie 309 (`1885 B`, same
+// code); a file-local inline region-absorbs predicate 332 (`1883 B`); `FLOOR(CEILING(object->body_vitality, 1.0f),
+// 0.0f)` 359 (`1903 B`); writing only `body_vitality` or only `shield_vitality` in the kill block via `current->` 407
+// / 402 (`1888`/`1904 B`); a file-local plain-inline kill helper 492 (`1825 B`, out of line under `/Ob1`, recovering
+// `lea eax, [esi - 1]`). On the rebuilt held `229` lead (`1881/1880 B, +0x32, 534/533 insns`; 8 trials): the typed
+// region-entry struct, combined shield `if`, and split `0xdb210` `if` all tie 229 (`1881 B`, same code); writing
+// `body_vitality` via `DAMAGE_OBJECT(current_index)` 277 (`1903 B`) or `current->` 349 (`1890 B`) drops `object`'s
+// second kill-block ref and eliminates the post-kill `info` reload (`info` stays in `ESI`), while `current->` on
+// `shield_vitality` scores 345 (`1903 B`); `0 <= i` with `FLOOR(CEILING(...))` 292 (`1901 B`); the region-absorbs
+// helper with `(dword)` definition arithmetic 299 (`1880/1880 B`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

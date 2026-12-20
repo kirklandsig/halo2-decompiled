@@ -743,6 +743,28 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // `face_index == edge->faces[1]` 296; the gather walk's far vertex through a `vertex` local as in the clipping walk
 // 296; the adjacency test as `clipped && gather` 296; the secondary store and its count step as two statements 296
 // (the same code each). Body unchanged.
+// M3 lane GA r174 (38 valid untried compiled fast trials across 6 batches with all 15 matched peers 0x17e490,
+// 0x17d9a0, 0x17d900, 0x17ed70, 0x17ee20, 0x17ef10, 0x17fd20, 0x22bbca, 0x120790, 0x14a300, 0x11cf50, 0x11e5e0,
+// 0x23a6f0, 0x11cb00 and 0x1689b0 MATCH unless noted and 0x16a8e0 unchanged at 343 unless noted, 0 caveats; control
+// 296 at 1783/1799 B, +0x12; body unchanged): on the 296 base, `__cdecl` and `__stdcall` on decal_project_point_17d9a0
+// and an inline vertex-position member on the mesh view (used across 0x17d900 and 0x17dd80) all tie 296 (same code);
+// flipping the outer angle/distance `if/else` 298; adding an index local (with x/y locals, direct stores, or y-first
+// plus dot_product2d) inside decal_project_point_17d9a0 302 each (breaks 0x17d9a0 to 172/191; with separate
+// bsp3d_get_plane 365); 2-use inverse_determinant local 401; 4-use output vertex pointer 444 (1740 B); an inline
+// 2D plane helper matching 0x239b80's shape on 296 scores 396 (with vector2d_from_points2d + cross_product2d UV) or
+// 410 (original UV), and with separate bsp3d_get_plane and the mesh vertex-position member 397 (1815 B). Held
+// match-only leads (held as a patch, NOT kept: one-use first-pass vertex pointer, and diagnostic `inline` on
+// 0x120790): on separate bsp3d_get_plane + first-pass vertex pointer + next-edge-first latch (without touching
+// 0x120790), 0x239b80's valid-flag clip block scores 227 (1815 B, same with cross_product2d UV) and the inline 2D
+// plane helper matching 0x239b80's shape scores 216 (original UV) or 215 (vector2d_from_points2d + cross_product2d
+// UV); adding `inline` on 0x120790's definition gives 180 (inline valid-flag block, original UV, 1799/1799 B, +0x91),
+// 76 (inline valid-flag block + vector2d_from_points2d + cross_product2d UV; u-first or inv-left 76, direct UV
+// 183/184, negate-at-store 81, dot_product2d_stepwise 83, edges[0]-first cross 84), and with the inline 2D plane
+// helper matching 0x239b80's shape + vector2d_from_points2d + cross_product2d UV drops to **18** at exact 1799/1799 B,
+// first difference +0x443 (first 263 insns and closing 138 insns byte-exact; all 15 peers MATCH, 0x16a8e0 343;
+// swapped cross-product operand order or y-first 2D difference ties 18; u-first or direct delta/UV 169..172;
+// diagnostic 0x120790 parameter reorder drops the 5-insn call setup for **13** at +0x443 while regressing 0x16a8e0
+// 343 -> 520, leaving only the 13-insn delta.x/delta.y XMM0/XMM1 swap in UV). Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
