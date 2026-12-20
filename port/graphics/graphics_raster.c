@@ -73,6 +73,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <xmmintrin.h>
+#include <emmintrin.h>   /* round 252: the list copy's streaming stores */
 
 #include "graphics.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
@@ -112,17 +113,172 @@ static void port_triangle_of(struct port_triangle *out, struct port_vertex_out c
    drawn: so 0x901 drops the triangles that turn the other way, and 0x900
    (function_116b00 writes it as 0x901 - 1) those that turn clockwise. The
    turn is taken from the corners in the window, y downwards. */
+/* (round 252: the turn's test as a call of its own, the cull's and the
+   assembly's: 1 when the mode drops a triangle with these corners) */
+static inline __attribute__((always_inline)) int port_cull_drops(float x0, float y0, float x1, float y1, float x2,
+	float y2, DWORD mode)
+{
+	float area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+	int clockwise = area > 0.0f;
+	return (mode == D3DCULL_CCW && !clockwise) || (mode == D3DCULL_CW && clockwise);
+}
+
+/* ---- round 252 (speed): the cull at the assembly ----
+
+   A draw's triangles were written three times on the device's thread:
+   put together from the vertices (port_assemble: every triangle, 348
+   bytes each), moved down over the ones the cull dropped (port_cull: a
+   copy of each one kept after the first one dropped), and copied into the
+   queue. In map C's steady scene the cull drops about half of what the
+   assembly makes.
+
+   port_assemble now leaves out, as it goes, a triangle the cull would
+   drop: it is never written and the kept ones are never moved. The test
+   is the cull's own (port_cull_drops, on the vertices' places, which are
+   the triangle's corners bit for bit). Between the assembly and the cull
+   the device may cut the list (graphics_target.c: at the near plane with
+   the depth test on w, at the depth range on z with
+   D3DRS_DEPTHCLIPCONTROL's bit 0, at the eye's plane with no depth test)
+   and counts the triangles on z with a corner at or behind the eye. Each
+   cut takes a triangle wholly inside its bound as it is, in its place in
+   the order, so a triangle left out here is one that:
+   - has every corner's x, y, z and w finite (the eye's cut leaves out the
+     others first and counts them apart);
+   - has every w at or past the eye's plane (PORT_EYE_NEAR, so above 0:
+     not one of those counted on z) and, with D3DRS_ZENABLE 2, at or past
+     the near plane the device will cut at (the device's plane as
+     port_pixel_clip_planes reads it, 1 where it has none);
+   - with D3DRS_ZENABLE 1 and the depth clip's bit set, has every corner
+     inside both bounds of the depth range (port_depth_bound_distance, the
+     cut's own test).
+   Such a triangle reaches the cull unchanged whichever cut comes, and the
+   cull drops it; left out here, the list the cull leaves is the same,
+   triangle for triangle. The states are read here as the device reads
+   them a few lines later, on the same thread with no call of the game's
+   between. Where a list would come out empty its first triangle is put
+   back for the cull to drop, so the device takes the same path as before
+   (a draw with no triangle put together is counted apart). The count of
+   culled triangles is the same: those left out here are added to it.
+
+   HALO2_PORT_RASTER_CULL: unset or 1, this; 0, every triangle put
+   together and the cull alone drops; check, every triangle put together,
+   the ones this would leave out kept beside the list, and at the cull
+   each of them looked for, in order, among the triangles the cull drops:
+   one not found there bit for bit is counted and told on the error output
+   ("graphics: raster cull check: ..."; the counts are also in the
+   "raster cull:" notes line every 4096 waits, with the queue's notes).
+
+   Measured (a 420 s campaign run alone on the machine, map C's steady
+   scene of 697 draws a frame, the device's thread's processor time a
+   frame by function, the round's start files against this):
+   - 132 million of the run's 138 million culled triangles were left out
+     here (96%; the others are on lines and points' draws, or near a cut);
+   - port_cull 0.29 ms a frame to 0.09; port_assemble 1.24 ms to 1.21:
+     its writes of the dropped triangles went to a list the cache holds,
+     and reading the vertices, which it still does for every triangle, is
+     most of its time;
+   - the device's thread 29.98 ms a frame to 29.62 with the named copy
+     below (port_raster_list_copy); 26.35 frames a second to 26.54, the
+     runs' own spread.
+   Tried forms: none other; the test on the vertices' places is the
+   cull's own, so the dropped list is the same bit for bit. */
+struct port_early_cull
+{
+	int on;             /* 0 off, 1 leaves out, 2 the check */
+	DWORD mode;         /* D3DRS_CULLMODE */
+	float w_least;      /* every corner's w at least this */
+	int z_range;        /* the cut at the depth range may come */
+	unsigned left;      /* triangles left out so far in this list */
+	struct port_vertex_out const *first[3];   /* the first one left out */
+};
+
+static int port_early_mode_value = -1;
+/* the triangles left out at the assembly; the check's: those compared at
+   the cull, and those of them the cull did not drop as they were */
+static unsigned long port_early_left, port_early_checked, port_early_different;
+/* the check's copies of the triangles the assembly would leave out */
+static struct port_triangle *port_early_kept;
+static unsigned port_early_kept_count, port_early_kept_room;
+
+static __attribute__((noinline)) int port_early_mode_read(void)
+{
+	char const *asked = getenv("HALO2_PORT_RASTER_CULL");
+	int mode = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
+	port_early_mode_value = mode;
+	return mode;
+}
+
+static inline __attribute__((always_inline)) int port_early_mode(void)
+{
+	int mode = port_early_mode_value;
+	return mode >= 0 ? mode : port_early_mode_read();
+}
+
+static void port_early_report(char const *when)
+{
+	fprintf(stderr, "graphics: raster cull check: %s%lu triangles the assembly would leave out, %lu of them not "
+		"dropped by the cull as they were\n", when, port_early_checked, port_early_different);
+}
+
+__attribute__((destructor)) static void port_early_last_report(void)
+{
+	if (port_early_mode_value == 2)
+		port_early_report("at the end, ");
+}
+
+/* the check, at the cull: every triangle the assembly kept a copy of is
+   one the cull drops now, the same bits, in the same order */
+static __attribute__((noinline)) void port_early_check(struct port_triangle const *triangles, unsigned count, DWORD mode)
+{
+	unsigned next = 0, i;
+	unsigned long different;
+	for (i = 0; i < count && next < port_early_kept_count; i++)
+	{
+		struct port_triangle const *t = &triangles[i];
+		if ((mode == D3DCULL_CW || mode == D3DCULL_CCW) &&
+			port_cull_drops(t->x[0], t->y[0], t->x[1], t->y[1], t->x[2], t->y[2], mode) &&
+			!memcmp(t, &port_early_kept[next], sizeof(*t)))
+			next++;
+	}
+	different = port_early_kept_count - next;
+	port_early_checked += port_early_kept_count;
+	port_early_different += different;
+	port_early_kept_count = 0;
+	if (different && port_early_different - different < 20)
+		port_early_report("");
+}
+
+/* the check's copy of a triangle the assembly would leave out */
+static __attribute__((noinline)) void port_early_keep(struct port_triangle const *triangle)
+{
+	if (port_early_kept_count == port_early_kept_room)
+	{
+		unsigned room = port_early_kept_room ? 2 * port_early_kept_room : 256;
+		struct port_triangle *more = realloc(port_early_kept, (size_t)room * sizeof(*more));
+		if (!more)
+		{
+			/* no room for the copy: told as a triangle not found */
+			port_early_checked++;
+			port_early_different++;
+			return;
+		}
+		port_early_kept = more;
+		port_early_kept_room = room;
+	}
+	port_early_kept[port_early_kept_count++] = *triangle;
+}
+
 unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode)
 {
 	unsigned kept = 0, i;
+	if (port_early_mode_value == 2)
+		port_early_check(triangles, count, mode);
 	if (mode != D3DCULL_CW && mode != D3DCULL_CCW)
 		return count;
 	for (i = 0; i < count; i++)
 	{
 		struct port_triangle const *t = &triangles[i];
-		float area = (t->x[1] - t->x[0]) * (t->y[2] - t->y[0]) - (t->x[2] - t->x[0]) * (t->y[1] - t->y[0]);
-		int clockwise = area > 0.0f;
-		if ((mode == D3DCULL_CCW && !clockwise) || (mode == D3DCULL_CW && clockwise))
+		if (port_cull_drops(t->x[0], t->y[0], t->x[1], t->y[1], t->x[2], t->y[2], mode))
 		{
 			port_pixel_counts.culled++;
 			continue;
@@ -320,6 +476,14 @@ void port_eye_counts(unsigned long counts[2])
    time: lo 1 keeps z w >= 0, lo 0 keeps z w <= largest w; a corner on
    neither side of a bound (w and z w both 0) has no window place, and the
    rasteriser drops its triangle (port_snap_with). */
+/* (round 252: a corner's distance from a bound, the cut's and the
+   assembly's: inside where it is not below 0) */
+static inline __attribute__((always_inline)) float port_depth_bound_distance(float z, float w, int lo, float largest)
+{
+	float zw = z * w;
+	return lo ? zw : largest * w - zw;
+}
+
 static unsigned port_clip_depth_bound(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
 	int lo, float largest)
 {
@@ -335,8 +499,7 @@ static unsigned port_clip_depth_bound(struct port_triangle const *triangles, uns
 		   centre, so it changes evenly along an edge as that place does */
 		for (i = 0; i < 3; i++)
 		{
-			float zw = triangle->z[i] * triangle->w[i];
-			distance[i] = lo ? zw : largest * triangle->w[i] - zw;
+			distance[i] = port_depth_bound_distance(triangle->z[i], triangle->w[i], lo, largest);
 			inside[i] = distance[i] >= 0.0f;
 		}
 		if (inside[0] && inside[1] && inside[2])
@@ -667,10 +830,105 @@ int port_primitive_culled(D3DPRIMITIVETYPE primitive)
 		primitive == D3DPT_QUADLIST;
 }
 
+/* round 252 (speed): the near plane and the depth clip as the pixel stage
+   and the device read them (graphics_pixel.c) */
+int port_pixel_clip_planes(float *near_plane, float *far_plane);
+
+/* round 252 (speed): what the cull at the assembly needs of a draw (the
+   note above port_cull): the states the device's cuts and its cull will
+   read */
+static void port_early_begin(struct port_early_cull *early, D3DPRIMITIVETYPE primitive)
+{
+	DWORD mode = D3D__RenderState[D3DRS_CULLMODE];
+	early->on = 0;
+	early->left = 0;
+	if (port_early_mode_value == 2)
+		port_early_kept_count = 0;
+	if (!port_early_mode() || !port_primitive_culled(primitive) || (mode != D3DCULL_CW && mode != D3DCULL_CCW))
+		return;
+	early->on = port_early_mode();
+	early->mode = mode;
+	early->w_least = PORT_EYE_NEAR;
+	early->z_range = D3D__RenderState[D3DRS_ZENABLE] == 1 && (D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] & 1);
+	if (D3D__RenderState[D3DRS_ZENABLE] == 2)
+	{
+		/* the near plane the device cuts at with the depth test on w
+		   (graphics_target.c): the pixel state's when it is above 0, else 1 */
+		float near_plane, far_plane, near = 1.0f;
+		if (port_pixel_clip_planes(&near_plane, &far_plane) && near_plane > 0.0f)
+			near = near_plane;
+		if (near > early->w_least)
+			early->w_least = near;
+	}
+}
+
+/* a vertex's x, y, z and w lie in a row (read four at once below) */
+typedef char port_vertex_place_in_a_row[offsetof(struct port_vertex_out, w) ==
+	offsetof(struct port_vertex_out, x) + 3 * sizeof(float) ? 1 : -1];
+
+/* 1 when the cull drops the triangle of these vertices and no cut before
+   the cull can touch it */
+static inline __attribute__((always_inline)) int port_early_drops(struct port_early_cull const *early,
+	struct port_vertex_out const *a, struct port_vertex_out const *b, struct port_vertex_out const *c)
+{
+	__m128 pa, pb, pc, sum;
+	if (!port_cull_drops(a->x, a->y, b->x, b->y, c->x, c->y, early->mode))
+		return 0;
+	if (!(a->w >= early->w_least && b->w >= early->w_least && c->w >= early->w_least))
+		return 0;
+	/* every x, y, z and w finite: a number less itself is 0 then, and no
+	   number otherwise, which the sums keep */
+	pa = _mm_loadu_ps(&a->x);
+	pb = _mm_loadu_ps(&b->x);
+	pc = _mm_loadu_ps(&c->x);
+	sum = _mm_add_ps(_mm_add_ps(_mm_sub_ps(pa, pa), _mm_sub_ps(pb, pb)), _mm_sub_ps(pc, pc));
+	if (_mm_movemask_ps(_mm_cmpeq_ps(sum, _mm_setzero_ps())) != 15)
+		return 0;
+	if (early->z_range)
+	{
+		float const largest = (float)PORT_DEPTH_MAX;
+		if (!(port_depth_bound_distance(a->z, a->w, 1, 0.0f) >= 0.0f &&
+			port_depth_bound_distance(b->z, b->w, 1, 0.0f) >= 0.0f &&
+			port_depth_bound_distance(c->z, c->w, 1, 0.0f) >= 0.0f &&
+			port_depth_bound_distance(a->z, a->w, 0, largest) >= 0.0f &&
+			port_depth_bound_distance(b->z, b->w, 0, largest) >= 0.0f &&
+			port_depth_bound_distance(c->z, c->w, 0, largest) >= 0.0f))
+			return 0;
+	}
+	return 1;
+}
+
+/* a triangle of the list: put together into out (1), or left out (0) */
+static inline __attribute__((always_inline)) unsigned port_assemble_one(struct port_early_cull *early,
+	struct port_triangle *out, struct port_vertex_out const *a, struct port_vertex_out const *b,
+	struct port_vertex_out const *c)
+{
+	if (early->on && port_early_drops(early, a, b, c))
+	{
+		if (early->on == 1)
+		{
+			if (!early->left++)
+			{
+				early->first[0] = a;
+				early->first[1] = b;
+				early->first[2] = c;
+			}
+			return 0;
+		}
+		port_triangle_of(out, a, b, c);
+		port_early_keep(out);
+		return 1;
+	}
+	port_triangle_of(out, a, b, c);
+	return 1;
+}
+
 unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
 	struct port_triangle *out, unsigned room, float stroke_width, int sprites)
 {
 	unsigned made = 0, i;
+	struct port_early_cull early;
+	port_early_begin(&early, primitive);
 	switch ((int)primitive)
 	{
 	case D3DPT_POINTLIST:
@@ -687,19 +945,19 @@ unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const 
 		break;
 	case D3DPT_TRIANGLELIST:
 		for (i = 0; i + 2 < count && made < room; i += 3)
-			port_triangle_of(&out[made++], &vertices[i], &vertices[i + 1], &vertices[i + 2]);
+			made += port_assemble_one(&early, &out[made], &vertices[i], &vertices[i + 1], &vertices[i + 2]);
 		break;
 	case D3DPT_TRIANGLESTRIP:
 		/* every other triangle turned round, so all keep one winding */
 		for (i = 0; i + 2 < count && made < room; i++)
 			if (i & 1)
-				port_triangle_of(&out[made++], &vertices[i + 1], &vertices[i], &vertices[i + 2]);
+				made += port_assemble_one(&early, &out[made], &vertices[i + 1], &vertices[i], &vertices[i + 2]);
 			else
-				port_triangle_of(&out[made++], &vertices[i], &vertices[i + 1], &vertices[i + 2]);
+				made += port_assemble_one(&early, &out[made], &vertices[i], &vertices[i + 1], &vertices[i + 2]);
 		break;
 	case D3DPT_TRIANGLEFAN:
 		for (i = 1; i + 1 < count && made < room; i++)
-			port_triangle_of(&out[made++], &vertices[0], &vertices[i], &vertices[i + 1]);
+			made += port_assemble_one(&early, &out[made], &vertices[0], &vertices[i], &vertices[i + 1]);
 		break;
 	case D3DPT_QUADLIST:
 		/* a quad's four corners in order: two triangles over its first
@@ -707,12 +965,25 @@ unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const 
 		   rectangles given corner after corner) */
 		for (i = 0; i + 3 < count && made + 1 < room; i += 4)
 		{
-			port_triangle_of(&out[made++], &vertices[i], &vertices[i + 1], &vertices[i + 2]);
-			port_triangle_of(&out[made++], &vertices[i], &vertices[i + 2], &vertices[i + 3]);
+			made += port_assemble_one(&early, &out[made], &vertices[i], &vertices[i + 1], &vertices[i + 2]);
+			made += port_assemble_one(&early, &out[made], &vertices[i], &vertices[i + 2], &vertices[i + 3]);
 		}
 		break;
 	default:
 		break;
+	}
+	/* round 252: the triangles left out are the cull's (counted as it
+	   counts them); a list left empty gets its first one back, for the
+	   cull to drop */
+	if (early.left)
+	{
+		if (!made)
+		{
+			port_triangle_of(&out[made++], early.first[0], early.first[1], early.first[2]);
+			early.left--;
+		}
+		port_pixel_counts.culled += early.left;
+		port_early_left += early.left;
 	}
 	return made;
 }
@@ -4662,6 +4933,11 @@ void port_raster_finish(void)
 		fprintf(stderr, "raster pipe flight: %u draws in flight at most, %u in the queue at most\n", port_pipe_flight,
 			(unsigned)PORT_RASTER_QUEUE_DRAWS);
 	}
+	/* round 252: the cull at the assembly */
+	if (port_raster_queue_notes && !(port_raster_queue_finishes & 4095))
+		fprintf(stderr, "raster cull: mode %d, %lu triangles left out at the assembly; check: %lu compared at the "
+			"cull, %lu of them not dropped as they were\n", port_early_mode_value, port_early_left, port_early_checked,
+			port_early_different);
 	if (port_raster_queue_notes && !(port_raster_queue_finishes & 4095))
 		fprintf(stderr, "raster threads: %u started, %u of them with a fault stack of the runtime's\n",
 			__atomic_load_n(&port_raster_stacks_asked, __ATOMIC_RELAXED),
@@ -4733,6 +5009,98 @@ static void port_raster_slot_filled(void)
 
 /* the draw into the queue; 0 when it cannot be (no thread, no memory for
    its triangles): then it is drawn at once */
+/* round 252 (speed): the draw's triangles copied into its slot, as a call
+   of this file's own, so a sampled run shows the copy under its name (it
+   was the C library's copy, one of several on the device's thread that
+   the samples could not tell apart: about 8 million bytes a frame in map
+   C's steady scene, 348 for each triangle). Words moved by the
+   processor's own string move, which is what the library's copy comes to
+   for a list this long; the bytes are the same.
+   Measured (a run alone, map C's steady scene, the device's thread a
+   frame): the C library's copies 2.51 ms before, 0.83 ms after with this
+   at 1.54 ms; so this copy was about 1.7 ms of the 2.5, and the string
+   move is no slower. The other 0.8 ms are the library's other copies and
+   fills on that thread (the pixel state's 2,952 bytes cleared and copied
+   for each draw, a cut's triangles). The queue taking the list in place
+   of the copy was tried (the note above port_raster_enqueue): no gain. */
+static int port_raster_stream_value = -1;
+
+/* round 252 (speed): the copy with streaming stores (kept;
+   HALO2_PORT_RASTER_STREAM, on unless 0, which is the string move
+   alone). The slot's list is read by the drawing threads and never by
+   this thread again, so its lines need not come into this thread's cache
+   before they are written. A run alone, map C's steady scene, against
+   the string move: the copy 1.48 ms a frame to 1.00, the device's thread
+   29.53 ms a frame to 28.51, 26.66 frames a second to 27.40, the drawing
+   threads' work the same (0.713 processor-seconds a frame and 0.720) */
+static __attribute__((noinline)) int port_raster_stream_read(void)
+{
+	char const *asked = getenv("HALO2_PORT_RASTER_STREAM");
+	port_raster_stream_value = !(asked && !strcmp(asked, "0"));
+	return port_raster_stream_value;
+}
+
+static __attribute__((noinline)) void port_raster_list_copy(struct port_triangle *to, struct port_triangle const *from,
+	unsigned count)
+{
+	typedef char port_triangle_in_words[sizeof(struct port_triangle) % 4 == 0 ? 1 : -1];
+	size_t words = (size_t)count * (sizeof(*from) / 4);
+	(void)sizeof(port_triangle_in_words);
+	if (port_raster_stream_value < 0 ? port_raster_stream_read() : port_raster_stream_value)
+	{
+		/* the words up to the first 16-byte boundary of the slot's list
+		   one at a time, then 16 bytes a store past the caches, then the
+		   rest: the same bits (moves of whole words, no arithmetic); the
+		   fence makes the streamed stores seen before the slot is
+		   published (port_raster_slot_filled) */
+		unsigned *t = (unsigned *)to;
+		unsigned const *f = (unsigned const *)from;
+		while (words && ((size_t)t & 15))
+		{
+			*t++ = *f++;
+			words--;
+		}
+		while (words >= 4)
+		{
+			_mm_stream_si128((__m128i *)t, _mm_loadu_si128((__m128i const *)f));
+			t += 4;
+			f += 4;
+			words -= 4;
+		}
+		while (words)
+		{
+			*t++ = *f++;
+			words--;
+		}
+		_mm_sfence();
+		return;
+	}
+	__asm__ __volatile__("rep movsl" : "+D"(to), "+S"(from), "+c"(words) : : "memory");
+}
+
+/* round 252 (speed), tried and not kept: the queue's slot taking the
+   caller's list in place of a copy of it (a call port_raster_take, with
+   the device's list made just as long as the primitive needs and handed
+   over at each queued draw, lane 4's part held as a diff, never in its
+   files). A trade allocates nothing; the device's next list is then the
+   slot's old one. Two forms, each run alone on the machine (420 s
+   campaign, map C's steady scene, the device's thread a frame):
+   - trading only where the list's room was at most twice the count and
+     64, or at most the slot's old room: 21,617 lists taken of about 8.4
+     million draws (once the device held a long list, from a slot or a
+     cut, every short draw after it was copied); 29.31 ms, the copy still
+     1.71 ms;
+   - trading always: every list taken (6.0 million draws, 269 million
+     triangles), the copy gone, but port_assemble 1.13 ms to 2.43 and
+     2.62 (it now writes into a list the drawing threads read last, not
+     into one this thread's cache holds); 32.47 ms (a run with other load
+     on the machine, 22.99 frames a second) and 29.90 ms (26.31 frames a
+     second) against this form's 29.53 ms (26.66); and the image's peak
+     memory 596 and 594 million bytes against 550 (the lists circulate
+     and each grows to the longest draw it meets).
+   So the copy's cost is the slot's lines coming to this thread, whoever
+   writes them; what would take it away is a draw that does not write its
+   triangles at all (the queue keeping the vertices and their order). */
 static int port_raster_enqueue(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel)
 {
@@ -4751,7 +5119,7 @@ static int port_raster_enqueue(struct port_target const *target, struct port_tri
 		q->triangles = more;
 		q->room = room;
 	}
-	memcpy(q->triangles, triangles, (size_t)count * sizeof(*triangles));
+	port_raster_list_copy(q->triangles, triangles, count);
 	q->target = *target;
 	q->count = count;
 	q->x0 = x0;

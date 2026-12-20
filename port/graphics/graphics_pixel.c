@@ -911,6 +911,22 @@ DWORD port_pixel_lookup_needs(DWORD const modes[PORT_TEXTURE_STAGES], DWORD read
 
 /* ---- the draw's state ---- */
 
+/* round 252 (speed): the device's near and far clip planes as the depth
+   test reads them (port_pixel_begin below: function_13450 sets them); 1
+   when they are a pair it takes (the far one past the near one, the near
+   one not below 0), 0 when it keeps its own (no near plane, the largest
+   depth word as the far one). A call of its own so that the cull at the
+   assembly (graphics_raster.c, port_assemble) knows the near plane a draw
+   on w will be cut at from the same reads and the same test. */
+int port_pixel_clip_planes(float *near_plane, float *far_plane)
+{
+	if (!port_graphics.device)
+		return 0;
+	memcpy(near_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_NEAR, sizeof(float));
+	memcpy(far_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_FAR, sizeof(float));
+	return *far_plane > *near_plane && *near_plane >= 0.0f;
+}
+
 int port_pixel_begin(struct port_pixel_state *state)
 {
 	DWORD stage;
@@ -1070,13 +1086,11 @@ int port_pixel_begin(struct port_pixel_state *state)
 				state->depth_near = 0.0f;
 				state->depth_near_test = 0.0f;
 				state->depth_far = 16777215.0f;
-				if (port_graphics.device)
 				{
 					float near_plane, far_plane;
-					memcpy(&near_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_NEAR,
-						sizeof(float));
-					memcpy(&far_plane, (unsigned char const *)port_graphics.device + PORT_DEVICE_CLIP_FAR, sizeof(float));
-					if (far_plane > near_plane && near_plane >= 0.0f)
+					/* (round 252: the planes read by port_pixel_clip_planes,
+					   which the cull at the assembly asks too) */
+					if (port_pixel_clip_planes(&near_plane, &far_plane))
 					{
 						state->depth_near = near_plane;
 						state->depth_far = far_plane;
