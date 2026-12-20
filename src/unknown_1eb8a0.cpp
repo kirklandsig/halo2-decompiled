@@ -1411,6 +1411,27 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // +0x5), both delta lengths through it 668; n2 as one conditional 578 (2880 B); the unlimited target written in one
 // expression per axis (no store and reload of the dt step) 730 (2855 B); the settle minimum as `MAX(dist, 0.001f)` 569;
 // the settle length clamp as `MIN(len, m)` 568. Body unchanged at 567.
+// M3 lane 16 r288 (fast with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50 MATCH each run; control 567 at
+// 2877/2881 B, +0x9). Forms: the closing flags write as the other arm under the negated test 567; the remaining time
+// compared as `(real)(s->duration - counter) > 4.f` 567 (same code each); the first clamp's `e` set in both arms of
+// an if/else (no default store) 689 (2879 B); `n` as one conditional 677 (2876 B); the first clamp's floor
+// as `MAX(rem, 0.f)` 568. Body unchanged at 567.
+// M3 lane GA r174 (13 untried compiled fast trials with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50 MATCH every
+// run, 0 caveats; control 567 at 2877/2881 B, +0x9; body unchanged): on clean 567 HEAD (11 trials), retail's `j,k,i`
+// order for `w` alone and `k,j,i` order for `s->alignment` alone both tie 567 (`2877 B`); existing `distance3d(pos,
+// &s->target)` scores 569 (`2877 B`); forming `down` before `up` via `0.5f * ((e - third) * 3.f)` and `0.5f * (e * 4.f)`
+// at both ramps scores 579 (`2876 B`, still scheduling `step - up` ahead of `down`); explicit `j,i,k` settle arm-1
+// position stores with existing `scale_particle_vector_2b` score 593 (`2883 B`); retail's `j,k,i` `align` dot alone or
+// with all three dot orders scores 612 (`2889 B`, `614` with `scale_particle_vector_2b` + `particle_direction_squared_2b`,
+// `616` also on the `564` paired `point_offset_along_vector` + `vector3d_from_points3d` base); non-folding `0.5f * (...)`
+// `hi` before `lo` scores 673 (`2873 B`); `point_offset_along_vector` on activation plus the first refresh target only
+// (paired with `vector3d_from_points3d`) scores 685 (`2872 B, +0x5`). On the held match-pursuit lead with a plain
+// inline 3-site step helper (`(distance, fast)`), existing `particle_direction_squared_2b(&qr)`, existing
+// `scale_particle_vector_2b`, non-folding `0.5f * (...)` `hi`/`lo` and `down`/`up`, conditional-dereference `qr`,
+// fail-first `0.001f >= e3`, and `f = third3` if-clamp (2 trials, held as a patch, NOT kept: one-caller helper and
+// match-only forms): keeping `third3` scores 541 (`2883/2881 B, +0x1d, al=419, mk=172`, `0x1eb6f0` MATCH, killing the
+// hoisted zero without a separate length helper), and inlining `e3 * 0.33333334f` scores 561 (`2865 B, +0x1d, mk=169`).
+// Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
