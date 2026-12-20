@@ -290,7 +290,7 @@ long g_5093e8;
 real g_5093ec, g_5093f0;
 extern bool g_5093f4;
 extern real g_4b8940[9], g_4b8964[9], g_4b8988[9];
-void function_022750(real const *a, long size, real const *b, real *out, real t);
+void function_022750(real const *first, real const *second, long size, real t, real *out);
 real *function_143600(real *result, real const *rotation, real const *coefficients, unsigned long order);
 
 /* whether the structure's lighting sample set exists and belongs to the
@@ -328,7 +328,7 @@ struct s_22850_bsp
 
 typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 : -1];
 
-// score 84 (was 124): 987/987 B. Spilling the angle for both x87 loads leaves a 0x6c frame against 0x68.
+// score 80 (was 84): 987/987 B. Spilling the angle for both x87 loads leaves a 0x6c frame against 0x68.
 // Retail keeps 1 in XMM6 and reloads the cosine. The index product and first and last interpolation setups differ.
 // Earlier (was 173; was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through
 // the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
@@ -555,6 +555,22 @@ typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 :
 // XMM1-3, j in XMM4; ours j XMM3, k XMM4, the squares XMM0-2: the allocator colours the three squares ahead of the
 // two sine products on equal priority), the count and source homes swapped, the tail's index product and the first
 // and third 0x22750 setups, so three or more forced decisions are still needed. Body unchanged.
+// M3 lane 16 r287 (fast screens with 0x22750, 0x22cf0, 0x22c30, 0x24550, 0x143600, 0x12a50, 0x2ca00 and 0x23690;
+// control 86 at 987 B; kept form confirmed in the fast and the plain check, every listed neighbour still MATCH).
+// KEPT 86 -> 80: (1) the blend 0x22750 declared (first, second, size, t, out) in place of (second, size, first, out,
+// t): retail's three calls here form the second sample's address ahead of the first's push (`lea ecx, [esi + 0xe8]`
+// before `push edx`; the third call `lea ecx, [esi + 0x130]; push; add esi, 0x54; push esi`), as do the three in
+// 0x22cf0; 0x22750 itself still matches and all three setups here are then retail's, 86 -> 80 (0x22cf0 418 -> 417).
+// Not kept (a local copy of the global is match-only): (2) the clamped phase read once into `position` at the head of the interpolating arm for the index and the
+// fraction: the index product then copies the inverse (`movaps xmm3, xmm2; mulss xmm3, xmm0`) as retail does, 80 ->
+// 77 (83 without the reorder); declared after the clamp ahead of the count test 77 (the same code), declared after
+// the inverse 80. (3) With that local the sample loop as a plain `for (i = 0; i < count; ++i)` is the same code as
+// the countdown it replaces (77), so the separate `remaining` counter could go; the plain loop without the local 116
+// (989 B), with the reorder only 111. Left: the 0x6c frame (the angle's stack copy) and the rotation's registers.
+// Also on the reordered base: `inverse * g_5093f0` 80 (the same code); the phase clamped in its own local with a
+// second store in the clamp and the tail reading it 86. On the kept form: the angle field read at all three uses 193
+// (first +0x50); that with the literal zero 190; that with sinf/cosf 186 (first +0xbc: retail's frame and loop head,
+// then the loop zero's register and the sine products' registers as the earlier rounds describe).
 // @retail 0x22850
 void function_22850(void)
 {
@@ -615,9 +631,9 @@ void function_22850(void)
             real fraction = (g_5093f0 - index * step) * inverse;
             s_22850_sample const *first = &source->samples[index];
             s_22850_sample const *second = &source->samples[index + 1];
-            function_022750(second->red, 3, first->red, g_4b8940, fraction);
-            function_022750(second->green, 3, first->green, g_4b8964, fraction);
-            function_022750(second->blue, 3, first->blue, g_4b8988, fraction);
+            function_022750(first->red, second->red, 3, fraction, g_4b8940);
+            function_022750(first->green, second->green, 3, fraction, g_4b8964);
+            function_022750(first->blue, second->blue, 3, fraction, g_4b8988);
         }
     }
     else
