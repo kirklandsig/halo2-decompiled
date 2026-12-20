@@ -2242,6 +2242,18 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // the vehicle dot as one z, x, y expression 703; the self unit picked by a ternary 888 (first +0xb); the restricted
 // spheres bool assigned from its bit with the no-obstacle test under `!restricted_spheres` 868 (3726 B, first
 // +0x1). Body unchanged at 702.
+// M3 lane GA r174 (11 valid untried compiled fast trials with all 12 matched peers 0x2c0d00, 0x2c1c00, 0x2c1c70,
+// 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH every run;
+// control 702 at 3727/3731 B, +0x4a; body unchanged): on the 702 base, wrapping the sphere body in positive Z-guards
+// plus distance `if`, and keeping Z-guard `continue` while wrapping the 1-expr distance/moving/add body in a
+// positive `if`, both score 701 (3727 B, -1 under bar); typed `s_ai_object *` entry `unit`/`self_unit`, `while`
+// marker loops, and a 4-site inline tag-bytes lookup helper all tie 702 (3727 B, same code); `short moving` 707
+// (3725 B); negated Z-guard comparisons `!(<=)`/`!(>=)` 711 (3727 B); reusing `type` only at the vehicle bitmask
+// test 743 (3731 B, +0x1); `while` outer and sphere loops with post-increment index copy 782 (3759 B); unified
+// sphere transform matrix pointer 910 (3680 B). On the held match-only `else straight = true;` + direct `+0x248`
+// base, combining direct pool lookups at `unit_index`/`object` with `k,j,i` `distance_squared`-first `!(<=)`,
+// hoisted `enabled`, 1-expr sphere `!(<=)`, direction-first vehicle velocity dots, and grouped flags scores 403
+// (3710 B, +0x91; held as a patch, NOT kept: redundant store and match-only forms). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

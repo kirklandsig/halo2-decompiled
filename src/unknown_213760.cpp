@@ -2770,6 +2770,11 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // declared at the top of the size-mismatch block (re-measured); the empty header there (re-measured); the type loop's
 // two file-time pointers declared stored first; the type's availability read into a named `bool const` ahead of the
 // two pointers; a `default: break;` arm in the cleanup's slot switch; the slot loop stepped `++index`. Body unchanged.
+// M3 lane 16 r289 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B). Forms on main: the checksum as `valid = false;` then `if (stored == read) valid = true;` inside `if (valid)` 67;
+// the header check written `valid = function_213800(...) != false;` 77 (931 B, first +0x146); the checksum guard written
+// `if (valid == true)` 70; the write count declared at the loop body's top 7; the empty header declared at the loop
+// body's top 7 (both the same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

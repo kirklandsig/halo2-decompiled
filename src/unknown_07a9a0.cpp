@@ -2966,6 +2966,10 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // bounded by the summary's machine count 834, all three group loops 827. On 791: the type-5 scan returning false from
 // the loop 835; no `use_parties` local 848 (2812 B); the player loop through 0x63220 972 (2648 B, still a call); the
 // team count and size as initialiser ternaries 838 (2828 B); the two mask clears chained 791 (same code).
+// M3 lane 16 r289 (fast screen with 0x6d4c0 and 0x73530, MATCH each run; control 791 at 2808/2828 B, +0x2): the machine
+// ids declared inside the group loop's body 791; the group loop's inner player scan bounded by the summary's player count
+// 833; the rating read after the identity and group copies 791; the adjusted rating's NONE test on the summary's first
+// value 791; the histogram fill through a named count 791 (the 791s the same code). Body unchanged.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
