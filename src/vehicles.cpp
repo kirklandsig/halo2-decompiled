@@ -4238,6 +4238,25 @@ real g_47ff30 = 2.5f;
 // facing pointer 691 (3223 B, retail's 756 instructions); that with the left row written out from the vehicle's up
 // members 679 (3244 B, diagnostic: a helper's body by hand); that with the up copied row by row 695 (3251 B). The up
 // still goes through a formed address in every one. Body unchanged.
+// M3 lane GB r178 (17 valid untried compiled fast trials across 2 batches plus 2 ablations checking all 13 matched
+// peers 0x30bf0, 0xba1d0, 0xd1210, 0x11d790, 0x141590, 0x141f60, 0x142a60, 0x2053c0, 0x2056e0, 0xeec90, 0xef070,
+// 0xef4f0 and 0xf44a0 MATCH every run, 0 caveats; control 672 at 3244/3244 B, +0x2, fr=0x100, al=731, mk=506; body
+// unchanged): on the clean non-re-read `rt=edx, 1.0f=XMM7` base (`PIN/max`, squared-weights `vector3f` masses,
+// `vector3f_assign`/`normalize3d`, `vehicle_dot`/`vehicle_cross`/`vehicle_turn_about`, by-value negated-force/named-
+// lower `vehicle_friction`, inline torque, `vector3f_scale` end), adding a typed physics parameter struct at `+0x1f4`
+// reaches `647` at exact `3244/3244 B` (`fr=0xf8, al=389, mk=425`, held as a patch; NOT kept: relies on match-only
+// grouped `vector3f` masses and negated-force/named-lower `vehicle_friction` whose parts regress alone; ablating
+// `vector3f` masses back to three scalars gives `730` at `3194 B, fr=0xfc, +0x66`, and restoring original
+// `vehicle_friction` too gives `758` at `3182 B, fr=0xfc`); on that `rt=edx` base: `forward, left, up` force order
+// `661` (`3220 B, fr=0xf8, al=362, mk=420`), 4-factor `vehicle_friction` `664` (`3220 B, mk=417`), friction passed
+// directly to `vector3f_add_scaled` `665` (`3219 B`, same `665` with 4-factor, `649` at `3231 B, al=378, mk=412` with
+// the typed struct, `648` also with `forward, left, up`), parenthesized `-(facing->k * facing->i)` `669` (`3212 B`),
+// typed struct + `memcpy` planar copies/`cross_product2d` `715` (`3266 B, +0x66, fr=0xfc`), `vector3f_scale`+
+// `vector3f_add_scaled` force sum `732` (`3266 B, +0x58, fr=0xfc`), written-out `forward_speed` + `dot3f` `up`/`left`
+// `739` (`3188 B, fr=0xf4`), and all combined with `0x141710` transform order and planar copies `744` (`3281 B, +0x66,
+// fr=0xfc`). On HEAD: typed `+0x1f4` physics struct + `normalize3d(&up)` `667` (`3247 B, fr=0x100`, -5 under bar),
+// + `vector3f_scale` end `712` (`3252 B, +0x66, fr=0xfc`), and typed struct + 4-factor negated `vehicle_friction`
+// `721` (`3244 B, fr=0x100`). Body unchanged at 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {

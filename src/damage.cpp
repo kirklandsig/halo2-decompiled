@@ -3447,6 +3447,18 @@ struct s_unit_event
 // 0xdb760 lose their matches); the object through a file-local getter taking an unused type mask 581 (1896 B, +0x2).
 // Kept: the two attached-object notifications through the existing function_a7a30 in place of its body written out
 // twice 420 (same code).
+// M3 lane GB r178 (12 untried compiled fast trials checking all 20 matched peers 0xd6800, 0xdaa50, 0xda860, 0xdb110,
+// 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0, 0xe68c0, 0xe6900, 0xcbd50,
+// 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B, +0xc, al=258, mk=57; body
+// unchanged): on clean HEAD (`&region_index` kept): two-arm `bool destroyed` with single `accumulator->flags |= 1` and
+// a `word *` region-destroyed pointer both tie `420` (`1868 B`); shared single-body `bool destroy` `433` (`1868 B`),
+// + existing `function_e6900` `455` (`1868 B`, same `455` with `function_138860`/`function_138880`/`function_cbd50`);
+// single-call `weapon_index = NONE` on `0x60` alone or `0x300` alone scores `359` each (`1868 B`, NOT kept: positional
+// realignment only, raising `al 258 -> 267/261` and `mk 57 -> 65`, and asymmetric across parallel blocks); existing
+// `function_1e77c0` + `function_138860`/`function_138880` + `function_cbd50` `450` (`1872 B`); `word *` section mask
+// pointer `462` (`1880 B`); two-arm `goto` into destroy body `487` (`1868 B`); hoisted `bool in_campaign =
+// g_4e6948->state == 1` `532` (`1900 B`). Diagnostic on the held `29` base: single-call `do_call`/`players_only`/`kill`
+// with positive `flags & 1` first scores `309` (`1884 B, +0x76`, still drops `mov esi, 1`). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
