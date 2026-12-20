@@ -12,6 +12,8 @@ files the game opened (game path and result) and where the run stopped
     python3 port/play/run.py --script campaign --seconds 600 --every 10 --name first
     python3 port/play/run.py --script campaign --xbe FILE --name first
                           # with the player's executable: past the physics start-up (never named)
+    python3 port/play/run.py --script tutorial --xbe FILE --drive --name walk
+                          # port/play/drive.py beside the run, walking the levels it knows (round 402)
     python3 port/play/run.py --no-data --seconds 20           # start-up and frame loop only
     python3 port/play/run.py --script campaign --dry-run      # the command and settings, no run
     python3 port/play/run.py --clean                          # delete every kept frame and scratch root
@@ -187,6 +189,64 @@ def runtime_steps(steps):
     """How many steps the runtime makes of a script's lines: a press is two
     (its release is a step of its own), every other action one."""
     return sum(2 if s["action"] == "press" else 1 for s in steps)
+
+
+DRIVE_LINK = os.path.join(HERE, "drive_link.py")
+# a kept script's hand-over to the driver (run.py --drive): the lines from
+# HAND_OVER to GIVEN_BACK are the driver's to replace, the lines after it
+# are held until the driver gives them back; a run without --drive reads
+# both markers as comments
+HAND_OVER = "# drive: hand over"
+GIVEN_BACK = "# drive: given back"
+
+
+def drive_cut(text):
+    """(the followed script's first text, the held lines, the lines the driver replaces) of a kept script's
+    text: all of it and nothing held when it has no hand-over. A script may hand over more than once: the
+    lines after the first hand-over's end are held, each later hand-over's lines are left out of them and
+    its HAND_OVER line kept, which tells the driver where its next part begins. Markers that do not
+    alternate (a hand-over, its end, a hand-over, its end...) are refused."""
+    lines = text.split("\n")
+    marks = [(i, l.strip()) for i, l in enumerate(lines) if l.strip().startswith(("# drive: hand", "# drive: given"))]
+    if not marks:
+        return text, [], 0
+    kinds = [m[1].startswith(HAND_OVER) for m in marks]
+    if len(kinds) % 2 or kinds != [k % 2 == 0 for k in range(len(kinds))]:
+        raise ValueError("each hand-over line (%s) followed by its end (%s), in turn" % (HAND_OVER, GIVEN_BACK))
+    replaced, held = 0, []
+    for k in range(0, len(marks), 2):
+        a, b = marks[k][0], marks[k + 1][0]
+        replaced += len([l for l in lines[a + 1:b] if l.split("#")[0].strip()])
+        end = marks[k + 2][0] if k + 2 < len(marks) else len(lines)
+        if k:
+            held.append(lines[a].strip())
+        held += [l for l in lines[b + 1:end] if l.split("#")[0].strip()]
+    return "\n".join(lines[:marks[0][0]]) + "\n", held, replaced
+
+
+def drive_module():
+    """port/play/drive.py, loaded for its watches and options."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("play_drive", os.path.join(HERE, "drive.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def driver_lines(path):
+    """The driver's log's milestones, for the report: the levels it saw, its hand-back, the waits passed,
+    set-backs and stands."""
+    keep = ("the second level (", "the held lines", "inside volume 5", "the play begins", ": goal ", "set back",
+            "no way to volume", "standing on the ramp", "to the door from", "did not load", "failed at")
+    out = []
+    try:
+        with open(path) as f:
+            for line in f:
+                if any(k in line for k in keep):
+                    out.append(line.rstrip("\n").replace("drive: ", "", 1))
+    except OSError:
+        pass
+    return out
 
 
 def find_script(name):
@@ -877,6 +937,12 @@ def report_text(settings, summary, frames):
             ", ".join(settings.get("env") or []) or "none", " ".join(settings.get("link_args") or []) or "none")
     if settings.get("cache"):
         lines[-1] += "; the cache drives z: and n: kept in build/play/cache/%s" % settings["cache"]
+        how = settings.get("cache_preferences") or "kept"
+        if how.startswith(("put back", "saved", "not there to save")):
+            lines[-1] += " (the game's preferences file on z: %s: --freeze-preferences)" % how
+        elif how != "kept":
+            lines[-1] += (" (the game's preferences file on z: %s: --forget-preferences; the game's start-up "
+                          "then deletes its map copies)" % how)
     if settings.get("xbe"):
         lines[-1] += ("; the player's executable named for the physics library's start-up values (%s; "
                       "raw fault words left out of the logs)" % XBE_SETTING)
@@ -933,6 +999,14 @@ def report_text(settings, summary, frames):
     if summary.get("held"):
         lines.append("")
         lines += held_text(summary["held"])
+    if settings.get("drive"):
+        d = settings["drive"]
+        lines.append("")
+        lines.append("the driver (port/play/drive.py; options %s; %d script lines replaced, %d held for it to "
+                     "give back), from its log:" % (" ".join(d.get("opts") or []) or "none", d.get("replaced", 0),
+                                                    d.get("held", 0)))
+        for l in summary.get("driver") or ["(nothing logged)"]:
+            lines.append("  %s" % l)
     if frames:
         lines.append("")
         lines.append("frames kept (number, run second, size, pixels not black, colours, checksum, why):")
@@ -986,8 +1060,16 @@ NO_LIMIT_SECONDS = 10 * 365 * 24 * 3600
 DISPLAY_SETTINGS = ("DISPLAY", "WAYLAND_DISPLAY")
 
 
-def link_command(args, tag, script, port_root, use_frame_file):
-    cmd = [sys.executable, args.link, "--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs),
+def link_command(args, tag, script, port_root, use_frame_file, drive=None):
+    """link.py's command; with drive ({"script", "log", "held", "opts"}) drive_link.py's, which runs link.py
+    with the driver beside its sampler."""
+    head = [sys.executable, args.link]
+    if drive:
+        head = [sys.executable, DRIVE_LINK, "--drive-link", args.link, "--drive-script", drive["script"],
+                "--drive-log", drive["log"], "--drive-held", drive["held"]]
+        for o in drive["opts"]:
+            head += ["--drive-opt", o]
+    cmd = head + ["--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs),
            "--reuse", "--port-opt", args.port_opt, "--run",
            "%g" % args.seconds if args.seconds else str(NO_LIMIT_SECONDS),
            "--port-root", port_root, "--stack-words", "256"]
@@ -1149,6 +1231,72 @@ def cache_unlock(lock):
     """Gives back a lock cache_lock or run_locks took (None: nothing)."""
     if lock:
         shutil.rmtree(lock, ignore_errors=True)
+
+
+# Since round 401 (lane 13's round 252): the game writes its preferences
+# file on z: again as each game starts, with that game's settings (the
+# session variant's name among them), so on a kept cache a later run's
+# lobby opens on the last game's type. --forget-preferences deletes the
+# file from the kept z: before the run, once the run holds the cache's lock
+# (so never under a run going now). It is not the default, because the map
+# copies go with it: the game's start-up (function_2136c0,
+# src/unknown_2136c0.cpp) compares the stored language and version with its
+# own, and without the file the defaults (no language, version 0) differ,
+# so it deletes cache000 to cache005 on both drives (function_2138f0) and
+# the run copies its maps again (seen in round 401: a run on a kept cache
+# left all six cache files as they were, the next, with the file deleted,
+# made all six again in its start-up).
+# --freeze-preferences is the way that keeps the copies: the first run that
+# names it saves the file as the run before left it (preferences.kept,
+# beside the two drives' folders), and every run that names it after that
+# puts the saved file back over z:'s before it starts. So each run begins
+# from the same preferences, and the stored language and version stay the
+# game's own. The file to save is one a run left after it started a game:
+# the game stores its language and version only then (a run that never
+# left the menus leaves a file with neither, and the next start-up deletes
+# the copies whatever is put back).
+CACHE_PREFERENCES = "preferences.dat"
+CACHE_PREFERENCES_KEPT = "preferences.kept"
+
+
+def forget_preferences(folder):
+    """Deletes the game's preferences file from a kept cache's z: (its name
+    in any letter case; a link is left alone). Returns how many files went."""
+    z = os.path.join(folder, "z")
+    gone = 0
+    if os.path.isdir(z):
+        for name in sorted(os.listdir(z)):
+            p = os.path.join(z, name)
+            if name.lower() == CACHE_PREFERENCES and os.path.isfile(p) and not os.path.islink(p):
+                os.unlink(p)
+                gone += 1
+    return gone
+
+
+def freeze_preferences(folder):
+    """Puts a kept cache's saved preferences file back over z:'s, or, when
+    none is saved yet, saves z:'s (its name in any letter case; links are
+    left alone). Returns ("put back", bytes), ("saved", bytes) or
+    ("none", 0) when there is no file to save."""
+    z = os.path.join(folder, "z")
+    kept = os.path.join(folder, CACHE_PREFERENCES_KEPT)
+    live = []
+    if os.path.isdir(z):
+        live = [os.path.join(z, name) for name in sorted(os.listdir(z)) if name.lower() == CACHE_PREFERENCES and
+                os.path.isfile(os.path.join(z, name)) and not os.path.islink(os.path.join(z, name))]
+    if os.path.isfile(kept) and not os.path.islink(kept):
+        with open(kept, "rb") as f:
+            data = f.read()
+        os.makedirs(z, exist_ok=True)
+        target = live[0] if live else os.path.join(z, CACHE_PREFERENCES)
+        with open(target + ".new", "wb") as f:
+            f.write(data)
+        os.replace(target + ".new", target)
+        return "put back", len(data)
+    if live:
+        shutil.copyfile(live[0], kept)
+        return "saved", os.path.getsize(kept)
+    return "none", 0
 
 
 # Since round 394 (lane 6's round 330): two runs at once with one --tag
@@ -1377,9 +1525,25 @@ def main(argv=None):
                          "build/play/cache/NAME from run to run, so a later run finds the maps an earlier one "
                          "copied there (the lobbies' wait for the map copies); they hold copies of the user's "
                          "maps: --clean deletes them; two runs at once need names of their own")
+    ap.add_argument("--forget-preferences", action="store_true",
+                    help="with --cache: delete the game's preferences file from the kept z: before the run, so "
+                         "the run's lobbies open on the game's defaults, not on the last run's game type; the "
+                         "game's start-up then deletes its map copies too (its stored language and version go "
+                         "with the file), so the run copies its maps again")
+    ap.add_argument("--freeze-preferences", action="store_true",
+                    help="with --cache: begin every run from the same preferences and keep the map copies: the "
+                         "first run that names it saves the kept z:'s preferences file as the run before left "
+                         "it, and each later one puts the saved file back before it starts (save it after a run "
+                         "that started a game: the game stores its language and version only then)")
     ap.add_argument("--xbe", default=os.environ.get(XBE_SETTING), metavar="FILE",
                     help="the player's own executable, for port/library's loader of the physics library's "
                          "start-up values (default: %s from the environment); never named in a report" % XBE_SETTING)
+    ap.add_argument("--drive", action="store_true",
+                    help="port/play/drive.py beside the run (drive_link.py in link.py's place): the script is "
+                         "followed from a copy in the run's folder, its hand-over cut out and held for the driver, "
+                         "the driver's watches added and a sample every second unless --sample says otherwise")
+    ap.add_argument("--drive-opt", action="append", default=[], metavar="NAME=VALUE",
+                    help="a driver option (drive.py's DEFAULTS; repeatable)")
     ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
     ap.add_argument("--link-arg", action="append", default=[], help="any other link.py option (repeatable)")
     ap.add_argument("--jobs", type=int, default=12)
@@ -1434,7 +1598,28 @@ def main(argv=None):
     port_root = os.path.join(run_dir, "root")
     tag_dir = os.path.join(args.port_out, tag)
     use_frame_file = bool(args.frames or args.every or args.at)
-    cmd = link_command(args, tag, script, port_root, use_frame_file)
+    drive = None
+    if args.drive_opt and not args.drive:
+        raise SystemExit("run.py: --drive-opt goes with --drive")
+    if args.drive:
+        if not script:
+            raise SystemExit("run.py: --drive needs a --script (the driver adds to a copy of it)")
+        try:
+            mod = drive_module()
+            mod.parse_opts(args.drive_opt)
+            with open(script) as f:
+                first, held, replaced = drive_cut(f.read())
+        except ValueError as e:
+            raise SystemExit("run.py: --drive: %s" % e)
+        drive = {"script": os.path.join(run_dir, "followed.txt"), "log": os.path.join(run_dir, "drive.log"),
+                 "held": os.path.join(run_dir, "held.txt"), "opts": list(args.drive_opt), "first": first,
+                 "held_lines": held}
+        args.watch = args.watch + [w for w in mod.WATCHES if w not in args.watch]
+        if not args.sample:
+            args.sample = 1.0
+        if not any(e.partition("=")[0] == "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW" for e in args.env):
+            args.env = args.env + ["HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1"]
+    cmd = link_command(args, tag, drive["script"] if drive else script, port_root, use_frame_file, drive)
     env = run_environment(args)
     settings = {"name": args.name, "tag": tag, "script": os.path.relpath(script, ROOT) if script else None,
                 "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
@@ -1442,6 +1627,17 @@ def main(argv=None):
                 "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at,
                 "env": args.env, "link_args": args.link_arg, "online_loopback": loopback, "steps": len(steps),
                 "cache": args.cache, "xbe": bool(args.xbe)}
+    if drive:
+        settings["drive"] = {"opts": drive["opts"], "held": len(drive["held_lines"]), "replaced": replaced}
+    if args.forget_preferences and not args.cache:
+        raise SystemExit("run.py: --forget-preferences goes with --cache (a run without one has a fresh z:)")
+    if args.freeze_preferences and not args.cache:
+        raise SystemExit("run.py: --freeze-preferences goes with --cache (a run without one has a fresh z:)")
+    if args.freeze_preferences and args.forget_preferences:
+        raise SystemExit("run.py: --freeze-preferences and --forget-preferences: one or the other")
+    if args.cache:
+        settings["cache_preferences"] = "deleted before the run" if args.forget_preferences else \
+            "put back as saved, or saved now" if args.freeze_preferences else "kept"
     if args.report_only and os.path.exists(os.path.join(run_dir, "settings.json")):
         # the report of a run already made: its own settings, not today's
         with open(os.path.join(run_dir, "settings.json")) as f:
@@ -1480,6 +1676,17 @@ def main(argv=None):
             raise
         for letter in CACHE_DRIVES:
             os.makedirs(os.path.join(folder, letter), exist_ok=True)
+        if args.forget_preferences:
+            # the lock is this run's now: no run going has the file open
+            gone = forget_preferences(folder)
+            settings["cache_preferences"] = "deleted before the run (%d file%s)" % (gone, "" if gone == 1 else "s") \
+                if gone else "not there to delete"
+        if args.freeze_preferences:
+            what, size = freeze_preferences(folder)
+            settings["cache_preferences"] = {
+                "put back": "put back as an earlier run saved it (%d bytes)" % size,
+                "saved": "saved for later runs to begin from (%d bytes)" % size,
+                "none": "not there to save"}[what]
     letters = MapLetters(os.path.join(args.out, "map-letters.tsv"))
     keeper = FrameKeeper(os.path.join(tag_dir, "run", "frame.bmp"), os.path.join(run_dir, "frames"),
                          args.frames, args.every, args.at, args.png)
@@ -1489,6 +1696,13 @@ def main(argv=None):
                 if os.path.isdir(os.path.join(run_dir, sub)):
                     shutil.rmtree(os.path.join(run_dir, sub))
         os.makedirs(port_root)
+        if drive:
+            # the run's own copy: the driver appends to it, the kept script is never written
+            with open(drive["script"], "w") as f:
+                f.write(drive["first"])
+            with open(drive["held"], "w") as f:
+                f.write("".join(l + "\n" for l in drive["held_lines"]))
+            open(drive["log"], "w").close()
         with open(os.path.join(run_dir, "settings.json"), "w") as f:
             json.dump(settings, f, indent=1, sort_keys=True)
         launched = time.time()
@@ -1594,6 +1808,8 @@ def main(argv=None):
         work = work_per_frame(notes, start, args.profile_to)
         if work:
             summary["work per frame"] = work
+    if settings.get("drive"):
+        summary["driver"] = driver_lines(os.path.join(run_dir, "drive.log"))
     with open(os.path.join(run_dir, "report.json"), "w") as f:
         json.dump({"settings": settings, "summary": summary, "frames": frames}, f, indent=1, sort_keys=True)
     text = report_text(settings, summary, frames)

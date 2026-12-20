@@ -687,6 +687,258 @@ def ahead_counts(run_dir):
     return got
 
 
+FOLLOW_LINE = re.compile(r"raster pipe follow: mode (\d+), (\d+) of (\d+) drawing threads at work \((\d+) at least, "
+                         r"(\d+) at most, (\d+) hundredths on average\); (\d+) looks: (\d+) put more to work, "
+                         r"(\d+) fewer, (\d+) none, (\d+) found the threads asleep; the threads were awake (\d+) ms "
+                         r"and (\d+) ms of that without a processor")
+FOLLOW_KEYS = ("mode", "threads at work", "threads started", "least at work", "most at work",
+               "mean at work in hundredths", "looks", "looks that put more to work", "looks that put fewer to work",
+               "looks that changed nothing", "looks that found the threads asleep", "ms awake",
+               "ms awake without a processor")
+FLIGHT_LINE = re.compile(r"raster pipe flight: (\d+) draws in flight at most, (\d+) in the queue at most")
+FLIGHT_KEYS = ("draws in flight at most", "draws in the queue at most")
+
+
+def follow_counts(run_dir):
+    """Round 251: the drawing threads at work (graphics_raster.c,
+    HALO2_PORT_RASTER_FOLLOW: as many threads started as the host has
+    processors, those past the sixteenth at work only while the threads at
+    work get a processor nearly whenever they are ready to run), one line
+    printed with the queue's notes. The last line's counts, with the
+    threads at work at each line the run printed under "at work, line by
+    line" (how the count moved through the run), and the draws in flight
+    and in the queue at most when the run printed that line (the second
+    of the round's lines); or None for a run that printed no such line."""
+    last, moved, flight = None, [], None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("raster pipe follow: "):
+                    m = FOLLOW_LINE.search(line)
+                    if m:
+                        last = m
+                        moved.append(int(m.group(2)))
+                elif line.startswith("raster pipe flight: "):
+                    m = FLIGHT_LINE.search(line)
+                    if m:
+                        flight = m
+    if not last:
+        return None
+    got = dict(zip(FOLLOW_KEYS, (int(v) for v in last.groups())))
+    got["at work, line by line"] = moved
+    if flight:
+        got.update(zip(FLIGHT_KEYS, (int(v) for v in flight.groups())))
+    return got
+
+
+def follow_lines(follow):
+    """The table section of follow_counts' counts."""
+    lines = ["## The drawing threads at work and the draws in flight (round 251)", "",
+             "As many drawing threads are started as the host has processors (32 at most), and those past the "
+             "sixteenth are at work only while the threads at work get a processor nearly whenever they are ready "
+             "to run (HALO2_PORT_RASTER_FOLLOW; mode 0 a fixed count, 1 following, 2 the test's cycle); the draws "
+             "in flight at once are HALO2_PORT_RASTER_FLIGHT's. The last counts the run printed with the queue's "
+             "notes:", "",
+             "| Count | Value |", "| --- | --- |"]
+    for k in FOLLOW_KEYS:
+        if k == "mean at work in hundredths":
+            lines.append("| Mean at work | %.2f |" % (follow[k] / 100.0))
+        else:
+            lines.append("| %s | %d |" % (k[0].upper() + k[1:], follow[k]))
+    for k in FLIGHT_KEYS:
+        if k in follow:
+            lines.append("| %s | %d |" % (k[0].upper() + k[1:], follow[k]))
+    lines.append("")
+    if follow["ms awake"]:
+        lines.append("The drawing threads had no processor %.1f%% of the time they were awake." % (
+            100.0 * follow["ms awake without a processor"] / follow["ms awake"]))
+    moved = follow["at work, line by line"]
+    if len(moved) > 40:
+        step = (len(moved) + 39) // 40
+        moved = moved[::step]
+    lines.append("Threads at work at the notes' lines, first to last%s: %s." % (
+        "" if len(moved) == len(follow["at work, line by line"]) else " (%d of %d lines)" % (
+            len(moved), len(follow["at work, line by line"])), " ".join(str(v) for v in moved)))
+    lines.append("")
+    return lines
+
+
+CULL_LINE = re.compile(r"raster cull: mode (\d+), (\d+) triangles left out at the assembly; check: (\d+) compared at "
+                       r"the cull, (\d+) of them not dropped as they were")
+CULL_KEYS = ("mode", "triangles left out at the assembly", "triangles compared at the cull",
+             "triangles not dropped as they were")
+CULL_CHECK_LINE = re.compile(r"graphics: raster cull check: (?:at the end, )?(\d+) triangles the assembly would leave "
+                             r"out, (\d+) of them not dropped by the cull as they were")
+
+
+def cull_counts(run_dir):
+    """Round 252: the cull at the assembly (graphics_raster.c,
+    HALO2_PORT_RASTER_CULL: a triangle the cull would drop, which no cut
+    before the cull can touch, is left out as the list is put together),
+    one line printed with the queue's notes; and, in a run under the cull's check, the
+    check's own last line (the triangles the assembly would leave out,
+    and how many of them the cull did not drop as they were). The last
+    line's counts of each, or None for a run that printed neither."""
+    last = check = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("raster cull: "):
+                    m = CULL_LINE.search(line)
+                    if m:
+                        last = m
+                elif line.startswith("graphics: raster cull check: "):
+                    m = CULL_CHECK_LINE.search(line)
+                    if m:
+                        check = m
+    if not last and not check:
+        return None
+    got = {}
+    if last:
+        got.update(zip(CULL_KEYS, (int(v) for v in last.groups())))
+    if check:
+        got["check: triangles the assembly would leave out"] = int(check.group(1))
+        got["check: of them not dropped by the cull as they were"] = int(check.group(2))
+    return got
+
+
+def cull_lines(cull):
+    """The table section of cull_counts' counts."""
+    lines = ["## The cull at the assembly (round 252)", "",
+             "A triangle the cull would drop, and that no cut before the cull can touch, is left out as the draw's "
+             "list is put together (HALO2_PORT_RASTER_CULL; mode 0 off, 1 on, 2 the check: every triangle put "
+             "together, the ones mode 1 would leave out looked for among those the cull drops). The last counts the "
+             "run printed:", "",
+             "| Count | Value |", "| --- | --- |"]
+    for k in CULL_KEYS + ("check: triangles the assembly would leave out",
+                          "check: of them not dropped by the cull as they were"):
+        if k in cull:
+            lines.append("| %s | %d |" % (k[0].upper() + k[1:], cull[k]))
+    lines.append("")
+    return lines
+
+
+def scene_summary(run_dir, image, draws, tolerance=0.02, every=2.0):
+    """Round 252: the frames of one scene, told by their draw calls and not
+    by the clock (a run beside other runs reaches a scene later than a run
+    alone, so a span of seconds does not name the same frames in both).
+    The run is cut into windows of EVERY seconds; those whose draw calls a
+    frame lie within TOLERANCE (a share) of DRAWS are the scene's. Over
+    them: the frames, the seconds, the main thread's samples by function
+    and by owner, and the other sampled threads' samples; so the main
+    thread's processor time a frame, which does not move with the host's
+    load, compares between runs. Returns a dict, or None for a run with
+    no such window."""
+    header, samples = read_samples(os.path.join(run_dir, "samples.bin"))
+    maps = read_maps(os.path.join(run_dir, "samples.bin.maps"))
+    progress = frames_at(read_tsv(os.path.join(run_dir, "progress.tsv")))
+    interval = header["interval_us"] / 1e6
+    main_tid = header["pid"]
+    end = max([r[0] for r in progress] + [0.0])
+    picked = []
+    frames = seconds = triangles = 0.0
+    for _, a, b in slices(end, every):
+        if b - a < every:
+            continue
+        f = value_at(progress, b, 1) - value_at(progress, a, 1)
+        d = value_at(progress, b, 2) - value_at(progress, a, 2)
+        if f <= 0 or abs(d / float(f) - draws) > tolerance * draws:
+            continue
+        picked.append((a, b))
+        frames += f
+        seconds += b - a
+        triangles += value_at(progress, b, 3) - value_at(progress, a, 3)
+    if not picked or not frames:
+        return None
+    starts = [a for a, _ in picked]
+    kept, others = [], 0
+    for ms, tid, address in samples:
+        sec = ms / 1000.0
+        i = bisect.bisect_right(starts, sec) - 1
+        if i < 0 or sec >= picked[i][1]:
+            continue
+        if tid == main_tid:
+            kept.append(address)
+        else:
+            others += 1
+    namer = Namer(maps, image)
+    names = namer.name_all(kept)
+    by_function = collections.Counter((names[a][1], names[a][0]) for a in kept)
+    by_owner = collections.Counter(owner_of(names[a][0]) for a in kept)
+    pretty = demangle(set(n for n, _ in by_function))
+    ms = 1000.0 * interval / frames
+    return {"draws": draws, "windows": len(picked), "first": picked[0][0], "last": picked[-1][1],
+            "frames": int(frames), "seconds": seconds, "fps": frames / seconds,
+            "triangles a frame": triangles / frames,
+            "main ms a frame": len(kept) * ms, "others processor-seconds a frame": others * interval / frames,
+            "owners": sorted(((o, n * ms) for o, n in by_owner.items()), key=lambda x: -x[1]),
+            "functions": sorted(((pretty.get(n, n)[:90], stage, c * ms) for (n, stage), c in by_function.items()),
+                                key=lambda x: -x[2])}
+
+
+def scene_lines(name, scene, top=30):
+    """The table of scene_summary's dict for one run."""
+    lines = ["# port/speed: %s, the scene of about %g draw calls a frame" % (name, scene["draws"]), "",
+             "%d windows of the run between %g and %g s: %d frames in %g s, %.2f frames a second, %.0f triangles a "
+             "frame. The main thread's processor time: %.2f ms a frame; the other sampled threads': %.3f "
+             "processor-seconds a frame." % (
+                 scene["windows"], scene["first"], scene["last"], scene["frames"], scene["seconds"], scene["fps"],
+                 scene["triangles a frame"], scene["main ms a frame"], scene["others processor-seconds a frame"]), "",
+             "## The main thread by owner", "", "| Owner | Milliseconds a frame |", "| --- | --- |"]
+    for owner, ms in scene["owners"]:
+        lines.append("| %s | %.2f |" % (owner, ms))
+    lines += ["", "## The main thread's functions (the %d largest)" % top, "",
+              "| Function | Stage | Milliseconds a frame |", "| --- | --- | --- |"]
+    for function, stage, ms in scene["functions"][:top]:
+        lines.append("| `%s` | %s | %.3f |" % (function, stage, ms))
+    lines.append("")
+    return lines
+
+
+def scene_compare(named, top=30):
+    """Round 252: runs' scenes side by side, [(name, scene_summary's dict)]:
+    the frames, the frames a second, the main thread's milliseconds a
+    frame and the other threads' processor-seconds a frame of each, then
+    the main thread's owners and its functions (the TOP largest in any
+    run), a column a run."""
+    names = [n for n, _ in named]
+    lines = ["| | %s |" % " | ".join(names), "| --- |%s" % (" --- |" * len(names))]
+    for label, key, form in (("Frames", "frames", "%d"), ("Frames a second", "fps", "%.2f"),
+                             ("Triangles a frame", "triangles a frame", "%.0f"),
+                             ("Main thread, ms a frame", "main ms a frame", "%.2f"),
+                             ("Other threads, processor-seconds a frame", "others processor-seconds a frame",
+                              "%.3f")):
+        lines.append("| %s | %s |" % (label, " | ".join(form % s[key] for _, s in named)))
+    lines += ["", "| Main thread by owner, ms a frame | %s |" % " | ".join(names),
+              "| --- |%s" % (" --- |" * len(names))]
+    owners = []
+    for _, s in named:
+        for o, _ in s["owners"]:
+            if o not in owners:
+                owners.append(o)
+    for o in owners:
+        lines.append("| %s | %s |" % (o, " | ".join("%.2f" % dict(s["owners"]).get(o, 0.0) for _, s in named)))
+    most = {}
+    for _, s in named:
+        for function, stage, ms in s["functions"]:
+            most[(function, stage)] = max(most.get((function, stage), 0.0), ms)
+    lines += ["", "| Main thread's function, ms a frame | Stage | %s |" % " | ".join(names),
+              "| --- | --- |%s" % (" --- |" * len(names))]
+    for (function, stage), _ in sorted(most.items(), key=lambda x: -x[1])[:top]:
+        cells = []
+        for _, s in named:
+            cells.append("%.3f" % sum(ms for f, st, ms in s["functions"] if f == function and st == stage))
+        lines.append("| `%s` | %s | %s |" % (function, stage, " | ".join(cells)))
+    lines.append("")
+    return lines
+
+
 def threads_busy(threads, a, b, hz=100):
     """Round 249: each thread's processor time from A to B seconds over the
     seconds it covers (the sampler's thread rows, every two seconds: from
@@ -1322,6 +1574,12 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
             lines.append("%.1f%% of the draws handed over were set up by another thread than the queue's." % (
                 100.0 * ahead["draws set up by another thread"] / ahead["draws handed over"]))
         lines.append("")
+    follow = follow_counts(run_dir)
+    if follow:
+        lines += follow_lines(follow)
+    cull = cull_counts(run_dir)
+    if cull:
+        lines += cull_lines(cull)
     census = read_census(run_dir)
     if census:
         lines += census_lines(census)
@@ -1578,6 +1836,10 @@ def main(argv=None):
     ap.add_argument("--thread", help="with --analyse and --lines: one thread's samples alone (main, or a thread id), "
                     "with the thread's samples by owner (round 242)")
     ap.add_argument("--compare", metavar="NAME", nargs="+", help="kept runs side by side, window by window")
+    ap.add_argument("--scene", metavar="DRAWS", type=float, help="with --analyse (round 252): the frames of the "
+                    "scene with about DRAWS draw calls a frame, wherever in the run they are: the main thread's "
+                    "milliseconds a frame by owner and by function, into scene-DRAWS.md; with --compare: the runs' "
+                    "scenes side by side")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--play", default=PLAY, help=argparse.SUPPRESS)
     ap.add_argument("--out", default=OUT, help=argparse.SUPPRESS)
@@ -1590,12 +1852,32 @@ def main(argv=None):
         if not m or float(m.group(1)) >= float(m.group(2)):
             raise SystemExit("speed: --span is START-END in seconds, START before END")
         span = (float(m.group(1)), float(m.group(2)))
+    if args.compare and args.scene is not None:
+        named = []
+        for name in args.compare:
+            run_dir = os.path.join(args.out, name)
+            image = os.path.join(run_dir, "image-run.elf")
+            scene = scene_summary(run_dir, image if os.path.exists(image) else None, args.scene)
+            if scene is None:
+                raise SystemExit("speed: %s has no window of about %g draw calls a frame" % (name, args.scene))
+            named.append((name, scene))
+        print("\n".join(scene_compare(named, max(args.top, 30))), end="")
+        return 0
     if args.compare:
         print(compare(args.compare, args.out, span), end="")
         return 0
     if args.analyse:
         run_dir = os.path.join(args.out, args.analyse)
         image = os.path.join(run_dir, "image-run.elf")
+        if args.scene is not None:
+            scene = scene_summary(run_dir, image if os.path.exists(image) else None, args.scene)
+            if scene is None:
+                raise SystemExit("speed: no window of about %g draw calls a frame" % args.scene)
+            text = "\n".join(scene_lines(args.analyse, scene, max(args.top, 30)))
+            with open(os.path.join(run_dir, "scene-%g.md" % args.scene), "w") as f:
+                f.write(text)
+            print(text, end="")
+            return 0
         if args.lines is not None:
             if not os.path.exists(image):
                 raise SystemExit("speed: --lines needs the run's image-run.elf")

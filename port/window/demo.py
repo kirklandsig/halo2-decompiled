@@ -80,7 +80,8 @@ left out too where the game source fills it itself).
 
 A keyboard and mouse map of your own (HALO2_PORT_WINDOW_MAP or
 HALO2_PORT_WINDOW_MAP_FILE, --map-file), the mouse's sensitivity
-(HALO2_PORT_WINDOW_MOUSE, --mouse) and the picture's settings
+(HALO2_PORT_WINDOW_MOUSE, --mouse), how far the walk key lets the left
+stick's keys push it (HALO2_PORT_WINDOW_WALK, --walk) and the picture's settings
 (HALO2_PORT_WINDOW_FIT, HALO2_PORT_WINDOW_ASPECT,
 HALO2_PORT_WINDOW_FULLSCREEN_KEY, HALO2_PORT_WINDOW_RENDERER without
 --renderer, HALO2_PORT_WINDOW_FILTER without --filter,
@@ -140,12 +141,32 @@ The graphics device hands each presented frame to the window itself
 (port/graphics/graphics_target.c). In a tree whose device does not (no
 call of port_window_present in port/graphics), there is nothing to show:
 demo.py then refuses to run, and its dry run says so.
+
+Whether the window opens (round 345; README.md, "Whether the window
+opened"). The game is a 32-bit x86 program, so its window needs the host
+window library's 32-bit form, which many 64-bit desktops lack. Before the
+build demo.py looks for it the way the system's loader would (the folders
+of LD_LIBRARY_PATH, the loader's cache as ldconfig lists it, the usual
+32-bit library folders; or the file HALO2_PORT_WINDOW_LIBRARY names) and
+reads each file's header for its kind. With none of the 32-bit kind it
+refuses to start (exit 2, nothing built) and says what to install; its
+dry run names the file found, or says a run would stop there. While the
+game runs, the window writes its state at the game's first frame to a
+file (HALO2_PORT_WINDOW_STATE_FILE, set to build/port/TAG/window-state.txt;
+the game's own output goes to the link's log, which is read only after
+the run), and demo.py prints it at once: the window's opening line, or why
+there is no window. With no window, demo.py ends the run the way Ctrl+C
+does (the game would go on with nothing to see), and says why last of all,
+with what to do; it then ends with status 4. In a run of the Windows image
+(the link's --windows-run after --) the file is not set: the link hands the
+Windows program host paths only for the settings it knows.
 """
 
 import argparse
 import os
 import pathlib
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -160,6 +181,7 @@ TAG = "window-demo"
 # test.py checks that these pairs are the default map's, all of them
 CONTROLS = [
     ("W, A, S, D", ["-lefty:w", "-leftx:a", "+lefty:s", "+leftx:d"], "left stick (move)"),
+    ("left shift, held", ["walk:lshift"], "walk: W, A, S, D push the left stick half way (--walk for another part)"),
     ("mouse", ["rightx:mousex", "righty:mousey"], "right stick (look)"),
     ("I, J, K, L", ["-righty:i", "-rightx:j", "+righty:k", "+rightx:l"], "right stick, by keys"),
     ("left mouse button", ["righttrigger:mouseleft"], "right trigger"),
@@ -184,7 +206,46 @@ CONTROLS = [
 # script sets itself
 REMOVED = ("HALO2_PORT_SOUND_WAV", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_SOUND_QUEUE_MS", "HALO2_PORT_GAMEPAD_SCRIPT",
            "HALO2_PORT_LINK_PAD", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_FRAME_NUMBER", "HALO2_PORT_WINDOW",
-           "HALO2_PORT_WINDOW_SCALE", "HALO2_PORT_WINDOW_DRIVER")
+           "HALO2_PORT_WINDOW_SCALE", "HALO2_PORT_WINDOW_DRIVER", "HALO2_PORT_WINDOW_STATE_FILE")
+# the host's window library (window_library.c loads it at run time by this
+# name, or the file or name HALO2_PORT_WINDOW_LIBRARY gives). The game is a
+# 32-bit x86 program, so only the library's 32-bit x86 form can be loaded
+# into it. demo.py looks for it before the build as the system's loader
+# would: the folders of LD_LIBRARY_PATH, the loader's cache (ldconfig's
+# list), then the usual folders of 32-bit libraries on the common systems
+# (each file's ELF header read for its kind, so a 64-bit file in one of
+# them is told apart)
+WINDOW_LIBRARY_NAME = "libSDL2-2.0.so.0"
+WINDOW_LIBRARY_SETTING = "HALO2_PORT_WINDOW_LIBRARY"
+LIBRARY_DIRS = ("/lib/i386-linux-gnu", "/usr/lib/i386-linux-gnu", "/lib32", "/usr/lib32", "/lib", "/usr/lib",
+                "/usr/local/lib", "/usr/lib/i686-linux-gnu")
+LDCONFIG_PLACES = ("/sbin/ldconfig", "/usr/sbin/ldconfig")
+ELF_32_X86, ELF_64_X86, ELF_OTHER = "32-bit x86", "64-bit x86", "another machine's"
+# what a player does without the library's 32-bit form
+WINDOW_LIBRARY_ADVICE = [
+    "The port is a 32-bit x86 program, so it loads the 32-bit form of the window library (version 2 of the open-source "
+    "SDL library). Install your system's 32-bit package of it:",
+    "  on Debian and Ubuntu: sudo dpkg --add-architecture i386; sudo apt update; sudo apt install libsdl2-2.0-0:i386",
+    "  on Fedora: sudo dnf install %s (a library's file name alone names its 32-bit package there)" %
+    WINDOW_LIBRARY_NAME,
+    "  elsewhere: the 32-bit (i386 or i686) package of the SDL 2 library;",
+    "or name a 32-bit copy of the library's file with %s=/path/to/%s." % (WINDOW_LIBRARY_SETTING, WINDOW_LIBRARY_NAME),
+]
+# the window's state at the game's first frame (window.c,
+# port_window_state_write): the file HALO2_PORT_WINDOW_STATE_FILE names
+# gets one line, "open: " and the window's opening line, or "none: " and
+# why there is no window; demo.py names it in the link's output folder and
+# reads it while the run goes. A run the window could not open is ended
+# (the game would go on with nothing to see), and demo.py then ends with
+# this status
+WINDOW_STATE_SETTING = "HALO2_PORT_WINDOW_STATE_FILE"
+WINDOW_STATE_FILE = "window-state.txt"
+WINDOW_STATE_RE = re.compile(r"^(open|none): (.*)$")
+NO_WINDOW_STATUS = 4
+# the link's options that run the Windows image (the file's host path
+# would not reach it: the link hands the Windows program host paths only
+# for the settings it knows, port/link.py's WINDOWS_PATH_SETTINGS)
+WINDOWS_RUN_OPTION = "--windows-run"
 # the sound's host outputs (port/sound/output.c's table, and auto: the
 # first of them that opens); pulse and alsa on Linux, windows in the
 # Windows image
@@ -739,6 +800,112 @@ def start_up_values(xbe, environment, data, loader):
                "copy of the game's executable (or put it at the root of the data folder as %s)" % XBE_NAME
 
 
+def elf_kind(path):
+    """a library file's kind by its ELF header: ELF_32_X86, ELF_64_X86,
+    ELF_OTHER (another machine's or class), or None when it is not there,
+    cannot be read or is not an ELF file"""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(20)
+    except OSError:
+        return None
+    if len(head) < 20 or head[:4] != b"\x7fELF" or head[5] not in (1, 2):
+        return None
+    machine = int.from_bytes(head[18:20], "little" if head[5] == 1 else "big")
+    if head[4] == 1 and machine == 3:
+        return ELF_32_X86
+    if head[4] == 2 and machine == 62:
+        return ELF_64_X86
+    return ELF_OTHER
+
+
+def loader_cache(name):
+    """the files the system loader's cache lists for a library's name
+    (ldconfig -p: a line "NAME (flags) => PATH" for each), in its order;
+    [] where there is no ldconfig or it gives nothing"""
+    tool = shutil.which("ldconfig") or next((p for p in LDCONFIG_PLACES if os.access(p, os.X_OK)), None)
+    if not tool:
+        return []
+    try:
+        p = subprocess.run([tool, "-p"], capture_output=True, text=True, errors="replace", timeout=30,
+                           stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    paths = []
+    for line in p.stdout.splitlines():
+        line = line.strip()
+        if line.startswith(name + " (") and " => " in line:
+            paths.append(line.split(" => ", 1)[1].strip())
+    return paths
+
+
+def window_library(environment, cache=None, dirs=LIBRARY_DIRS):
+    """where the run's window library would be loaded from: (its file,
+    None) for the first file of the 32-bit x86 kind, or (None, why) when
+    there is none. HALO2_PORT_WINDOW_LIBRARY names another file (a path) or
+    name (searched as the default name is); "system" (Windows's own calls)
+    has nothing on Linux. A name is searched in the folders of
+    LD_LIBRARY_PATH, then the loader's cache (cache: its files for the
+    name; None reads ldconfig's), then dirs"""
+    setting = environment.get(WINDOW_LIBRARY_SETTING, "")
+    if setting == "system":
+        return None, "%s=system asks for Windows's own window calls, which the Linux image does not have" % \
+            WINDOW_LIBRARY_SETTING
+    name = setting or WINDOW_LIBRARY_NAME
+    if "/" in name:
+        kind = elf_kind(name)
+        if kind == ELF_32_X86:
+            return name, None
+        return None, "the file %s names, %s, %s" % (
+            WINDOW_LIBRARY_SETTING, name, "is not there or is not a library" if kind is None else
+            "is a %s library, which the port, a 32-bit x86 program, cannot load" % kind)
+    candidates = [os.path.join(d, name) for d in environment.get("LD_LIBRARY_PATH", "").split(":") if d]
+    candidates += loader_cache(name) if cache is None else list(cache)
+    candidates += [os.path.join(d, name) for d in dirs]
+    others = []
+    for path in candidates:
+        kind = elf_kind(path)
+        if kind == ELF_32_X86:
+            return path, None
+        real = os.path.realpath(path)
+        if kind and real not in [os.path.realpath(p) for p, _ in others]:
+            others.append((path, kind))
+    if others:
+        return None, "the window library %s is on this host only in another form (%s), which the port, a 32-bit " \
+            "x86 program, cannot load" % (name, "; ".join("%s: %s" % (kind, path) for path, kind in others))
+    return None, "the window library %s is not on this host" % name
+
+
+def window_state(path):
+    """the window's state from the file the game's window writes at its
+    first frame: {"kind": "open" or "none", "words": the rest of the
+    line}, or None while the file is not there or its line not whole"""
+    try:
+        with open(path, "r", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return None
+    if not text.endswith("\n"):
+        return None
+    m = WINDOW_STATE_RE.match(text.splitlines()[0]) if text.splitlines() else None
+    return {"kind": m.group(1), "words": m.group(2)} if m else None
+
+
+def no_window_advice(words):
+    """what a player can do about a window that did not open, by the
+    window's own words for it (window_library.c)"""
+    if "is not there" in words or "lacks a call" in words:
+        return ["The window library could not be loaded into the game (its 32-bit form is not there, or a library "
+                "it needs in turn is not), or the file is not the library."] + WINDOW_LIBRARY_ADVICE
+    if "no display" in words:
+        return ["The window library found no display to open the window on. Run demo.py in a terminal of your "
+                "desktop session (where DISPLAY or WAYLAND_DISPLAY is set); if SDL_VIDEODRIVER is set in your "
+                "environment, it names the library's display driver (x11 or wayland), so check it."]
+    if "could not open a window" in words:
+        return ["The display did not give the window library a window; its own words for why are above."]
+    return []
+
+
 def running_game(link_pid, out):
     """the game the link has started, among the link's descendants: the
     process whose program lies in the link's output folder (its process
@@ -778,7 +945,7 @@ def ignores_interrupt(pid):
     return False
 
 
-def run_link(command, tree, env, out):
+def run_link(command, tree, env, out, state=None, window=None):
     """runs the link in a session of its own and waits for it. An
     interrupt, hang-up or termination signal to this script ends the
     running game the way the link takes it: where the game ignores the
@@ -788,6 +955,10 @@ def run_link(command, tree, env, out):
     game does not, it goes to the game as an interrupt (the end the
     window's close gives; the link then ends its run as usual). With no
     game yet, or at a later signal, it goes to the link's whole session.
+    state: the file the game's window writes its state to at the first
+    frame (WINDOW_STATE_SETTING), read while the link goes; its line is
+    printed at once, put in window (a dict: window_state's), and a window
+    that could not open ends the run as a first interrupt would.
     Returns the link's exit status."""
     asked = []
     names = [signal.SIGINT, signal.SIGTERM] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else [])
@@ -795,12 +966,25 @@ def run_link(command, tree, env, out):
     link = subprocess.Popen(command, cwd=tree, env=env, start_new_session=True)
     handled = 0
     to_link = False             # the link ends the run itself at an interrupt
+    if window is None:
+        window = {}
     try:
         while True:
             try:
                 return link.wait(timeout=0.2)
             except subprocess.TimeoutExpired:
                 pass
+            said = window_state(state) if state is not None and not window else None
+            if said:
+                window.update(said)
+                if said["kind"] == "open":
+                    print("demo.py: the window is open: " + said["words"])
+                else:
+                    # nothing to see: the run ends here, as at Ctrl+C
+                    print("demo.py: the window could not open (%s); ending the run, which would go on with nothing "
+                          "to see" % said["words"])
+                    asked.append("no window")
+                sys.stdout.flush()
             if len(asked) == handled:
                 continue
             handled = len(asked)
@@ -895,6 +1079,9 @@ def main():
     ap.add_argument("--graphics", choices=("vulkan", "software"), default="vulkan",
                     help="the graphics device's drawing path (default vulkan, the faster one)")
     ap.add_argument("--mouse", type=float, default=None, metavar="S", help="the mouse's sensitivity (default 1)")
+    ap.add_argument("--walk", type=float, default=None, metavar="PART", help="how far W, A, S, D push the left stick "
+                    "while the walk key (left shift) is held: the part of the stick's travel the game sees, above 0 "
+                    "and up to 1 (default 0.5)")
     ap.add_argument("--fullscreen", action="store_true", help="start in full screen (F11 or Alt+Enter switches)")
     ap.add_argument("--renderer", choices=RENDERERS, help="how the window draws: auto (the default: the window "
                     "library's accelerated 2-D renderer where it makes one, else the window's surface), accelerated, "
@@ -952,6 +1139,9 @@ def main():
     if args.scale != "auto" and not (args.scale.isdigit() and 1 <= int(args.scale) <= 16):
         print("demo.py: --scale is auto or a whole number from 1 to 16", file=sys.stderr)
         return 2
+    if args.walk is not None and not 0.0 < args.walk <= 1.0:
+        print("demo.py: --walk is a number above 0 and up to 1", file=sys.stderr)
+        return 2
     if args.sound_queue is not None and args.sound is None:
         print("demo.py: --sound-queue goes with --sound (the sound is off without it)", file=sys.stderr)
         return 2
@@ -1003,6 +1193,8 @@ def main():
         env.pop("HALO2_PORT_GRAPHICS", None)
     if args.mouse is not None:
         settings["HALO2_PORT_WINDOW_MOUSE"] = "%g" % args.mouse
+    if args.walk is not None:
+        settings["HALO2_PORT_WINDOW_WALK"] = "%g" % args.walk
     if args.fullscreen:
         settings["HALO2_PORT_WINDOW_FULLSCREEN"] = "1"
     if args.renderer:
@@ -1034,6 +1226,22 @@ def main():
               "in a desktop session's terminal (or, for a check that shows nothing, with --driver dummy)",
               file=sys.stderr)
         return 2
+    # the window library's 32-bit form, before anything is built (the
+    # Linux image runs in every demo; the Windows image uses the system's
+    # own calls where it has no library of its own)
+    library, library_why = window_library(env)
+    if library is None and not args.dry_run:
+        print("demo.py: the window could not open in this run, so nothing was built or started: %s." % library_why,
+              file=sys.stderr)
+        print("\n".join(WINDOW_LIBRARY_ADVICE), file=sys.stderr)
+        return 2
+    # the window's state at the first frame, read while the run goes (not
+    # in a run of the Windows image, which would get the host's path)
+    out = ROOT / "build" / "port" / args.tag
+    windows_run = any(word == WINDOWS_RUN_OPTION or word.startswith(WINDOWS_RUN_OPTION + "=") for word in args.link)
+    state = None if windows_run else out / WINDOW_STATE_FILE
+    if state is not None:
+        settings[WINDOW_STATE_SETTING] = str(state)
     env.update(settings)
 
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse", "--port-opt", "3"]
@@ -1062,6 +1270,12 @@ def main():
     for note in level_notes:
         print("  note: " + note)
     print("  the physics library's start-up values: " + values_said)
+    print("  the window library: " + ("%s (%s), loaded by the game at its first frame" % (library, ELF_32_X86)
+                                      if library else "none found (%s): a run stops here, before the build"
+                                      % library_why))
+    print("  the window's state: " + ("written by the game at its first frame to %s; demo.py prints it at once, and "
+                                      "ends the run there if the window could not open" % state if state else
+                                      "not watched in a run of the Windows image (%s after --)" % WINDOWS_RUN_OPTION))
     print("  command: " + " ".join(command))
     print("the controls (the default map; closing the window or Ctrl+C here ends the run):")
     print("\n".join("  " + line for line in controls_table()))
@@ -1069,11 +1283,22 @@ def main():
         return 0
 
     sys.stdout.flush()
+    if state is not None:
+        try:
+            state.unlink()
+        except OSError:
+            pass
+    window = {}
     began = time.time()
-    status = run_link(command, ROOT, env, ROOT / "build" / "port" / args.tag)
+    status = run_link(command, ROOT, env, out, state, window)
     if status < 0:
         status = 128 - status       # the link ended by a signal: the shell's number for it
-    report_run(ROOT / "build" / "port" / args.tag, began, sound)
+    report_run(out, began, sound)
+    if window.get("kind") == "none":
+        # last of all: why the run ended early, and what to do about it
+        print("demo.py: ended the run, as at Ctrl+C, because the window could not open: " + window["words"])
+        print("\n".join(no_window_advice(window["words"])))
+        return NO_WINDOW_STATUS
     return status
 
 

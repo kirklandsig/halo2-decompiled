@@ -277,6 +277,19 @@ PRESENT_MOVE_MODE = "vulkan-present-moves"
 # find some through the hint and compare none, the check compare every
 # one it found that way, none different
 HINT_CHECK_MODE = "vulkan-hint-check"
+# round 365: the pixel stage's descriptor sets are kept, one for each
+# uniform slot, and written again when the slot is used again
+# (HALO2_PORT_VULKAN_SETS_KEPT), where a set was made at every draw and
+# the pool reset when its commands were done. This run of pixel_test.cpp
+# on Vulkan sets the switch to 0 (as before); its frames, drawn checksums
+# and depth words must be the headless device's, as the plain run's must.
+# The "descriptor sets" line gives the sets made, the kept sets taken
+# again and the pools' resets: the plain run must take some again and
+# reset none, the run with the switch at 0 take none again and reset some.
+# The same run sets HALO2_PORT_VULKAN_STATE_KEPT=0 too (every state command
+# recorded at every draw, as before): its "state commands" line (recorded,
+# left out as already recorded) must leave none out, the plain run's some
+SETS_PER_DRAW_MODE = "vulkan-sets-per-draw"
 # round 356 (lane 8's request of its round 331): the frame file without a
 # number holds whatever frame the once-a-second write last landed on, so
 # under load it can be any frame. It is now checked as the frame its notes
@@ -640,6 +653,7 @@ def run_host_test(test, objs, log):
         return None
     env = dict(os.environ)
     for name in ("HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_FOUR", "HALO2_PORT_VERTEX_WIDE", "HALO2_PORT_GRAPHICS",
+                 "HALO2_PORT_VERTEX_ROWS", "HALO2_PORT_VERTEX_BLOCK",
                  "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
                  "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE", "HALO2_PORT_VULKAN_BUSY_OWN",
                  "HALO2_PORT_VULKAN_PRESENT_EPOCH", "HALO2_PORT_VULKAN_TEXTURE_HINT"):
@@ -757,10 +771,13 @@ def run_frame_tests(objs, log, report, require_vulkan):
         apart = {}
         depth_words = {}
         window_off = []
+        window_left_out = 0
         early = {}
         epochs = {}
         flat_lods = {}
         hints = {}
+        sets = {}
+        states = {}
         texture_bytes = {}
         first_lanes = {}
         busy_own = {}
@@ -774,14 +791,14 @@ def run_frame_tests(objs, log, report, require_vulkan):
                      DRAWN_MODE, "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES + VERTEX_MODES + (
                          NOTES_MODE, HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE,
                          WHOLE_OFF_MODE, BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE,
-                         PRESENT_MOVE_MODE, HINT_CHECK_MODE):
+                         PRESENT_MOVE_MODE, HINT_CHECK_MODE, SETS_PER_DRAW_MODE):
             if (mode in EVERY_MODES or mode == NOTES_MODE) and stem != "frame_test":
                 continue
             if mode == DRAWN_MODE and not by_drawn:
                 continue
             if mode in (HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
                         BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE, PRESENT_MOVE_MODE,
-                        HINT_CHECK_MODE) and \
+                        HINT_CHECK_MODE, SETS_PER_DRAW_MODE) and \
                     stem != "pixel_test":
                 continue
             if mode in VERTEX_MODES and stem == "frame_test":
@@ -874,6 +891,9 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 env["HALO2_PORT_VULKAN_PRESENT_EPOCH"] = "1"
             if mode == HINT_CHECK_MODE:
                 env["HALO2_PORT_VULKAN_TEXTURE_HINT"] = "check"
+            if mode == SETS_PER_DRAW_MODE:
+                env["HALO2_PORT_VULKAN_SETS_KEPT"] = "0"
+                env["HALO2_PORT_VULKAN_STATE_KEPT"] = "0"
             if mode == TURNS_MODE:
                 env["HALO2_PORT_VULKAN_RING_PARTS"] = "1"
                 env["HALO2_PORT_VULKAN_RING_ROOM"] = str(TURNS_ROOM)
@@ -921,11 +941,17 @@ def run_frame_tests(objs, log, report, require_vulkan):
             window = next(([int(x) for x in line.split()[1:7]] for line in result["output"].splitlines()
                            if re.match(r"^window \d+ \d+ \d+ \d+ \d+ -?\d+$", line)), None)
             said = [line[8:] for line in result["output"].splitlines() if line.startswith("stderr: port window")]
+            # round 365: the device's calls of the window's answer, made
+            # and left out ("window answers <made> <left out>", test.h)
+            answers = next(([int(x) for x in line.split()[2:4]] for line in result["output"].splitlines()
+                            if re.match(r"^window answers \d+ \d+$", line)), None)
             if mode not in WINDOW_MODES:
                 # off: no frame shown, nothing said (the library is loaded only
-                # when a window is asked for)
+                # when a window is asked for); round 365: and the window's
+                # answer never called from the draws (left out at each one)
                 window_off.append((mode, window is not None and window[0] == 0 and window[1] == 0 and window[5] == 0
-                                   and not said))
+                                   and not said and answers is not None and answers[0] == 0))
+                window_left_out += answers[1] if answers is not None else 0
             else:
                 try:
                     presented = max(len(times_file.read_text().splitlines()) - 1, 0)
@@ -940,16 +966,19 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     # path's frame is copied in the queue's order and shown
                     # at the next present
                     low = presented - (1 if mode == "headless-window" else 2)
+                    # round 365: and the window's answer called from the
+                    # draws, never left out
                     fine = window is not None and window[0] == 1 and presented > 0 and \
                         low <= window[1] <= presented and window[5] == 1 and \
-                        len([line for line in said if " x " in line and "video driver %s" % WINDOW_DRIVER in line]) == 1
+                        len([line for line in said if " x " in line and "video driver %s" % WINDOW_DRIVER in line]) == 1 \
+                        and answers is not None and answers[0] > 0 and answers[1] == 0
                     report.append("window (%s, %s): %s" % (
                         test, "headless" if mode == "headless-window" else backend,
                         "shown %d of %d presented frames%s, the window %d x %d at the end, on the library's %s "
-                        "driver (no display)" % (window[1], presented, "" if window[1] == presented else
-                                                 " (a frame behind the present)", window[2], window[3],
-                                                 WINDOW_DRIVER) if fine else
-                        "FAILS (state %r, %d presented, said %r)" % (window, presented, said[:3])))
+                        "driver (no display); its answer called %d times from the draws" % (
+                            window[1], presented, "" if window[1] == presented else " (a frame behind the present)",
+                            window[2], window[3], WINDOW_DRIVER, answers[0]) if fine else
+                        "FAILS (state %r, %d presented, said %r, answers %r)" % (window, presented, said[:3], answers)))
                     if not fine:
                         status = 1
             if mode in ("headless", "vulkan") and (mode == "headless" or backend.startswith("vulkan")):
@@ -1233,6 +1262,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 (", the vertex words' busy tests on their first page" if mode == BUSY_PAGE_MODE else "") +
                 (", the presents moving the memory's epoch (as before round 363)" if mode == PRESENT_MOVE_MODE else "") +
                 (", the texture table's hint checked against its search" if mode == HINT_CHECK_MODE else "") +
+                (", a descriptor set made and every state command recorded at every draw (as before round 365)" if mode == SETS_PER_DRAW_MODE
+                 else "") +
                 (", the vertex stage as before round 352" if mode == "headless-vertex-words" else "") +
                 (", the vertex plan's check" if mode == "headless-vertex-check" else ""),
                 good, sum(1 for state, _ in depth_checks if state == "PASS"),
@@ -1286,6 +1317,17 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 counted = [line.split()[2:] for line in result["output"].splitlines()
                            if line.startswith("texture hints ")]
                 hints[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 4 and \
+                    all(x.isdigit() for x in counted[0]) else None
+            if mode in ("vulkan", SETS_PER_DRAW_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 365: the descriptor sets made, kept sets taken
+                # again, pools reset
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("descriptor sets ")]
+                sets[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 3 and \
+                    all(x.isdigit() for x in counted[0]) else None
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("state commands ")]
+                states[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 2 and \
                     all(x.isdigit() for x in counted[0]) else None
             if mode in ("vulkan", LANES_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
                 # round 360: the first lane's flat numbers (plain run on
@@ -1391,6 +1433,31 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 "FAILS (%r)" % hints))
             if not fine:
                 status = 1
+        if sets:
+            # round 365: the plain run takes kept sets again and resets no
+            # pool; with the switch at 0 a set is made at every draw (none
+            # taken again) and the pools are reset
+            plain, per_draw = sets.get("vulkan"), sets.get(SETS_PER_DRAW_MODE)
+            fine = plain is not None and per_draw is not None and plain[0] > 0 and plain[1] > 0 and \
+                plain[2] == 0 and per_draw[0] > plain[0] and per_draw[1] == 0 and per_draw[2] > 0
+            report.append("descriptor sets (%s): %s" % (test, (
+                "on Vulkan %d made and %d kept ones taken again, no pool reset; with HALO2_PORT_VULKAN_SETS_KEPT=0 "
+                "%d made (one a draw), none taken again, %d pool resets" % (
+                    plain[0], plain[1], per_draw[0], per_draw[2])) if fine else "FAILS (%r)" % sets))
+            if not fine:
+                status = 1
+        if states:
+            # round 365: the plain run leaves out state commands the
+            # command buffer held already; with the switch at 0 every one
+            # is recorded
+            plain, per_draw = states.get("vulkan"), states.get(SETS_PER_DRAW_MODE)
+            fine = plain is not None and per_draw is not None and plain[0] > 0 and plain[1] > 0 and \
+                per_draw[1] == 0 and per_draw[0] == plain[0] + plain[1]
+            report.append("state commands (%s): %s" % (test, (
+                "on Vulkan %d recorded and %d left out as already recorded; with HALO2_PORT_VULKAN_STATE_KEPT=0 all "
+                "%d recorded" % (plain[0], plain[1], per_draw[0])) if fine else "FAILS (%r)" % states))
+            if not fine:
+                status = 1
         if flat_lods:
             # round 359: the plain run (the default, the old way) works out
             # none on the flat stages alone; the check works out every
@@ -1475,7 +1542,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
         # round 350: the window off in every run without the switch
         off_fine = bool(window_off) and all(fine for _, fine in window_off)
         report.append("window (%s): %s" % (test, "off in the %d runs without the switch: no frame shown, nothing "
-                                           "said, the library not loaded" % len(window_off) if off_fine else
+                                           "said, the library not loaded, the window's answer left out at the "
+                                           "draws (%d times)" % (len(window_off), window_left_out) if off_fine else
                                            "FAILS off in %s" % ", ".join(m for m, fine in window_off if not fine)))
         if not off_fine:
             status = 1
@@ -1517,7 +1585,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
             others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check", TURNS_MODE, HASH_MODE, EARLY_OFF_MODE,
                                                           EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
                                                           BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE,
-                                                          BUSY_PAGE_MODE, PRESENT_MOVE_MODE, HINT_CHECK_MODE) +
+                                                          BUSY_PAGE_MODE, PRESENT_MOVE_MODE, HINT_CHECK_MODE,
+                                                          SETS_PER_DRAW_MODE) +
                       WINDOW_MODES + VERTEX_MODES and mode in files]
             same = bool(first) and all(drawn[mode] == first for mode in others)
             # equal checksums are the whole frame byte for byte; else the run
@@ -1647,6 +1716,7 @@ def run_names(modes):
               else "with the vertex words' busy tests on their first page" if mode == BUSY_PAGE_MODE
               else "with the presents moving the memory's epoch (as before round 363)" if mode == PRESENT_MOVE_MODE
               else "with the texture table's hint checked against its search" if mode == HINT_CHECK_MODE
+              else "with a descriptor set made and every state command recorded at every draw (as before round 365)" if mode == SETS_PER_DRAW_MODE
               else "plain"
               for mode in modes if mode.startswith("vulkan")]
     names = ["the Vulkan backend's (%s)" % " and ".join(vulkan)] if vulkan else []

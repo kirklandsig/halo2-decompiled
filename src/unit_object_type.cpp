@@ -8111,6 +8111,12 @@ public:
 // 591 (`1866 B`); entry `unit_at_masked_index` + no `magazine_count` with early `held_definition` 497 (`1803 B`) or
 // with `memset` + `function_101240` 505 (`1767 B`). Every trial keeps `fr=0x40` and expands `0x106030` at both loops.
 // Still BLOCKED-BY `0x106030` and held-pair escape / symbol-count residuals. Body unchanged at 495.
+// M3 lane 15 r247 (plain checks only: the reduced image builds this function and 0x159dd0 differently; control 495
+// at 1815 B). Forms: the slot loop's 0x106030 answer named in a bool as 0x1008f0 names it 495 (same code); one
+// function-scope hand counter for the four hand loops 495; the two definition locals renamed 495 (same code); the
+// second-hand bit read at its test inside the dual-wield block with no local 527; the held and dual pairs declared at
+// the if-block top 495. Body unchanged; still BLOCKED-BY 0x106030 (expanded at the slot loop, so the weapon's
+// definition index stays in a frame cell across it where retail re-reads it after the call).
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -10950,6 +10956,10 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // declared after the NONE locals 127; the material declared after them 127; the seat byte ahead of the hit index 127;
 // the normal ahead of the start point 127 (the same code each); the 0xcbd50 lookup declared ahead of the definition
 // lookup 358 (+0x0, 2232 B). Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged at 127.
+// M3 lane 15 r247 (plain checks only; control 127). Forms: the ray as a braced initialiser 130; the seat group byte
+// typed byte 127 (same code); 0x11d000 and the normalise as two statements 556 (2265 B); the up extent scaled ahead of
+// across 127 (same code); the melee entry pointer set in a `default:` arm with no initialiser 127 (same code). Still
+// BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
