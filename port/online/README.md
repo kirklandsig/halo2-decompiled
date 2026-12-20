@@ -28,8 +28,8 @@ source.
 | `online_service_test.cpp`, `online_service_test.py` | The online service past start-up, through the game's own code: one copy of the whole game with the switch on starts up with its link up, makes every sign-in, presence and service call it makes after start-up, the way its screens and frame make them, and checks that each answer leaves it offline cleanly (66 checks). The script builds it with `system_link_test.py`'s steps and runs it. |
 | `online_native_test.cpp`, `online_native_test_host.c`, `online_native_test_server.c` | The native test: 287 checks on the loopback interface, making the calls the way the game's callers do, including the accounts and sign-in (17, round 247), the online service's probe (4, round 249), a session's host and a client in two processes (with a port another socket holds: 2, round 249), the speakers (13, rounds 250 and 251), the system link broadcasts, and the voice engine driven as the game's voice code drives it (91 checks: the frames, their order when they come shuffled, voice mail as the voice message screen records and plays it, and the sound headset with sound files and with a sound server, whose two threads must have the runtime's stack for a fault's report: round 263) and the worse link (10). The host file plays the far end of a TCP connection, which the game never does itself, sets the port's settings, makes and reads the sound files and starts the second process (a fork on a POSIX host; on Windows the program is started again, with what the client needs in its environment). The server file is a stand-in for the host's sound library, built as a library the test names: the sound server's client library on a POSIX host, the wave devices' on Windows. So the test never opens a real microphone. Since round 255 it also takes the sound device's output (any rate, one or two channels, and on Windows the output's pause and restart), so one copy of it can serve a whole game's sound output and headset at once (`system_link_game_test.py --host-sound`), and it numbers every stream it opens in one count for the process. On a POSIX host its stream calls run on the headset's own threads, so it can write what alternate signal stack such a thread has, and run one's stack out when a run asks for that (round 263). |
 | `system_link_test.cpp`, `system_link_test_host.c`, `system_link_test.py` | The system link test: copies of the whole game (`port/link.py --online-native`) find each other on the loopback network through the game's own code, a host's session answering a client's system link search. In join mode the client then joins the session as the network squad browser does, with a stand-in for the one piece the port build lacks (the network's memory stage, named in the test and below), and checks that each stream names the message types by the object's address (round 250). The script links the game, builds the test in place of the port's start-up (its `build_program`, which the online service and game tests use too), and runs five copies. With `PORT_ONLINE_TEST_JOIN_FRAME_MS` the join runs at a slower frame (round 247, "Why a join fails" below). With `--windows` the copies are Windows programs under Wine (its `build_windows_program`, which the other two tests use too), and with `--mixed` some are and some are not (see "The whole game as a Windows program"). `system_link_test_host.c` is the whole-game tests' host side (sleeping, the clock, files, and a fault report that names every code address on the stack, which the game test uses, with a fix-up of aligned SSE moves at addresses not on a 16-byte boundary: stop 10). It has a Windows part, where the fix-up is the runtime's own. |
-| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). With `--host-sound` every copy's sound output and headset play through the host's own sound calls, one library serving both (round 255). With `--voice` every copy's walk keeps off drops, and the host's places for the voice turns keep 2 from the other players and out of the map's kill volumes (round 256). With `--actions 3` and `--actions 4` the host's places beside a vehicle and in front of one keep the same two rules, and a seat try gives each vehicle to one player for the whole try (round 257). The host also reports where the map's kill volumes stand against the vehicles; with `--kill-edge` it moves the fire's first vehicle to a kill volume's edge, so that the place rules must refuse places in the volume; a vehicle on its side or back is not used for the seat tries; and a copy's seat tries at a vehicle that no player got into in that seat window are set apart (rounds 258 and 260). The host puts a player for a seat try only at a place where the game's own seat-entry test would offer it a seat of that vehicle, and each copy prints what the game's own calls said of each try that got no seat (round 261). With the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). The game source now answers stop 5 itself, so the script asks `port/link.py` for no stand-in (round 262). |
-| `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). With `--windows` the copies are Windows programs under Wine, and with `--windows-copy NAME` only the named ones: their names come from the image's map file, and each ends itself, since the runner signals no Windows copy (round 263). |
+| `system_link_game_test.cpp`, `system_link_game_test.py` | A system link game played through the game's own code, with the game's maps on each copy's `d:` drive (the user's own copy, read only): a host and one to three clients, each a copy of the whole game that runs the game's whole start-up and its main loop's pass without the drawing; one more copy loads the main menu as the game does first. In the map every copy walks its own player with a scripted gamepad; the host checks that every player walks on the ground, and each client that it has the players where the host has them and that the host has its own player's walk. The host then ends the game, takes the session back to the lobby and starts a second game. Each copy prints the steps it reaches and a `stop:` line where it stops (below), and counts the game's betrayal boot requests it sees in the map (round 250: none may come). With `--speak FILE --speakers` the last client has no headset, and its game must play the host's talk on its speakers, through the sound device (round 251). With `--host-sound` every copy's sound output and headset play through the host's own sound calls, one library serving both (round 255). With `--voice` every copy's walk keeps off drops, and the host's places for the voice turns keep 2 from the other players and out of the map's kill volumes (round 256). With `--actions 3` and `--actions 4` the host's places beside a vehicle and in front of one keep the same two rules, and a seat try gives each vehicle to one player for the whole try (round 257). The host also reports where the map's kill volumes stand against the vehicles; with `--kill-edge` it moves the fire's first vehicle to a kill volume's edge, so that the place rules must refuse places in the volume; a vehicle on its side or back is not used for the seat tries; and a copy's seat tries at a vehicle that no player got into in that seat window are set apart (rounds 258 and 260). The host puts a player for a seat try only at a place where the game's own seat-entry test would offer it a seat of that vehicle, and each copy prints what the game's own calls said of each try that got no seat (round 261). With the player's executable in `HALO2_PORT_XBE` the test runs on the game source as it is (round 252). The game source now answers stop 5 itself, so the script asks `port/link.py` for no stand-in (round 262). With `--host-sound` on a POSIX host the sound output's thread must have the runtime's stack for a fault's report, as the headset's two must (round 264). |
+| `menu_run.py` | Copies of the whole game with the port's own start-up (`port/link.py`'s run image), driven through the game's menus on the loopback network (round 245; "The online service from the menus" below). Each copy follows a plan of presses made when it shows the screen a press is for: the runner reads the screens from the copy's memory (the window manager's screen objects, named by their classes' tables in the image) and tells `menu_pad.c` what to press. It keeps each copy's output with times, its frames as pictures, and a summary: the screens, the presses, the online service calls in order with the game functions that made them, the maps each copy's cache holds (round 246), and where the copy stopped. A run can start each copy with another run's map cache (`--root-from RUN/COPY --root-files GLOB`) and end once given cache slots hold finished copies (`--until-cached`). `--join-failures 1` stops a plan at its first failed join, and the plan `xbox-live-sign-in` signs a profile in with one of the port's accounts (round 247); `xbox-live-sign-in-cancel`, `-troubleshooter` and `-continue` answer what the game shows after it (round 248). The summary gives each copy's frame times, also over each join, and `--end-after-join` ends a run soon after its join (round 248). With `--windows` the copies are Windows programs under Wine, and with `--windows-copy NAME` only the named ones: their names come from the image's map file, and each ends itself, since the runner signals no Windows copy (round 263). The plans take the title's list of profiles as they find it: a new profile and its name on a new drive, the saved profile on a drive a run kept, so a run can start from another run's whole drives; `--profile kept` or `new` says which one a run is to have (round 264). The step reads the list from the copy's memory, its items, their profiles' names and the accounts they remember, and the focus, and moves the focus a checked tap at a time: `--profile-name NAME` takes a saved profile by its name on a drive with several (round 265). |
 | `menu_pad.c` | The gamepad for `menu_run.py`: with `PORT_ONLINE_MENU_PAD` naming a file, a thread plugs one gamepad in and makes each press a line added to the file asks for, through the runtime's backend calls: a hold of some seconds, or a tap that is down for exactly one of the game's reads of the gamepad (the menus repeat a dpad direction held 250 ms); a tap of up to four buttons in turn, each going down at the read the one before is let go (round 248: a move and a choice together). The line `end` makes the program end itself the way the host's Ctrl+C ends it, for a copy the runner must not signal (round 263). The thread asks the runtime for its stack for a fault's report first of all (round 263). Host code; without the variable it does nothing. |
 | `build_test.py` | Builds the code and the tests: game files with `port/probe.py`'s command, host files with `RUNTIME_CC` (with SSE2 floating point since round 256, as the port's link builds them). It links them with the host's C library, runs the tests, and lists the names defined. With `--windows` it builds both tests as Windows programs instead, the way the port's Windows build builds this folder, and with `--wine` it runs them under Wine. With `--native` the programs link the runtime's file with the fault calls too, and the native test is run twice more, each time with one of the headset's threads made to run its stack out: the run must write the runtime's line for it and then end by the fault (round 263). |
 
@@ -2070,7 +2070,9 @@ How it is tested:
   file as it was, 0 bytes and no line.
 - **In the whole game** (`system_link_game_test.py --host-sound` on a
   POSIX host): each copy's headset threads' lines are read too, and a
-  headset thread without the stack fails the run.
+  headset thread without the stack fails the run. (The sound output's
+  thread, the sound device's own, had none then; it has since round 264
+  and is judged the same way: next section.)
 
 The test's own stand-in library keeps one thread without the call: on
 Windows its wave devices have a thread each, in a library of its own
@@ -2163,8 +2165,379 @@ machine's load, which was 12 to 16 in these runs.
 - A real Windows machine: Wine's sockets do not send the "datagram not
   delivered" notice, so that path is still unproven.
 - A plan for a drive that already has a profile (the title's list of
-  profiles): the plans are written for a new drive, so a run seeded with
-  a copy's whole drives waits there (run WG).
+  profiles): the plans were written for a new drive, so a run seeded with
+  a copy's whole drives waited there (run WG). Done in round 264 (next
+  section).
+
+## Runs from kept drives: the title's list of profiles, and the sound output's thread (round 264)
+
+Round 264 did the two things round 263 left: it read the sound output's
+thread's stack again on main's link, and it gave the menu plans a step
+for the title's list of profiles, so that a run can start from the whole
+drives another run kept.
+
+### The sound output's thread
+
+Round 263's game test told the alternate signal stack of the sound
+output's thread beside the headset's two, and on that round's base it
+had none (0 bytes in every copy). With main merged, the link gives every
+thread the port's code starts the runtime's stack for a fault's report,
+and the sound device's own two files ask for it as well. The same run
+(`system_link_game_test.py --host-sound`, a POSIX host, two clients, one
+game on map A) now reads 65,536 bytes for the sound output's thread in
+all three copies, beside 65,536 for each headset thread. Since the
+thread has it, the test judges it: a sound output thread with less
+fails the run, as a headset thread does. The control is the same run
+with `HALO2_PORT_FAULT_STACK=0`: every thread reads 0 bytes and the run
+fails, the copy with no headset by the new judgment alone ("the sound
+output's thread with none"). (On Windows the host layer's thread start
+keeps the room on each thread's own stack, so there is no line to
+read.)
+
+### What the game does with the list
+
+Read from the game's matched code:
+
+- The list is filled and then given its focus each time it is shown
+  (`c_list_24a64d::v1`, 0x249fa3).
+- **The items** (`function_24a190`, 0x24a190). First "create new
+  profile", an item with no profile behind it, left out only while a
+  session is not ready. Then each profile file of the drive that no
+  other gamepad's slot has in use.
+- **The focus** (`function_249fcc`, 0x249fcc). The global preferences
+  keep the name of the profile each gamepad took last (`function_120df0`,
+  0x120df0, writes it at every choice). The list looks that name up
+  among the drive's profiles (`function_120e20`, 0x120e20) and puts the
+  focus on the one it finds. With no such profile the focus stays on
+  the first item.
+- **A on "create new profile"** (`c_list_24a64d::function_24a30e`,
+  0x24a30e): the game takes the next free name of its own
+  (`function_148c3e`, 0x148c3e), opens the name screen with it, and the
+  list leaves. START on the name screen takes the name; B goes back to
+  the title, and no profile is made.
+- **A on a saved profile**: the game loads it, gives it to the gamepad's
+  slot, writes its name into the preferences and signs the slot in
+  locally; no name is asked and no online service call is made. A
+  profile that does not load gets a dialog instead.
+- Either way the "sign in to Xbox Live" list follows, with the account
+  list call, as on a new drive.
+
+### What decides the focus, measured
+
+| The copy's drives at the start | The list | The focus | What A does | Runs |
+| --- | --- | --- | --- | --- |
+| a new drive | "create new profile" alone | on it | the name screen | C1, C2, C3, N1, N6 |
+| the whole of a kept drive (the profile in `u/`, `z/preferences.dat`, the cache slots) | "create new profile", then the saved profile | on the saved profile | takes it, no name asked | KG, K2, K3, WKG, XKG, S1, S2, KG2, WKG2, KG3, KG4, K5 |
+| the profile and the preferences, no cache slots | the same | on the saved profile | takes it | N4 |
+| the profile without the preferences | the same | on "create new profile" | the name screen | N3, E2, N5, WN5, N7, N5b |
+| the cache slots and the preferences without the profile (round 246's form) | "create new profile" alone | on it | the name screen | round 263's WG2, XG, PG |
+
+So the focus follows the preferences file, not the profile alone. Two
+runs with gamepad scripts of fixed times filled in the rest. In E1 (a
+new drive) B on the name screen brought the title back alone. In E2
+(the profile without the preferences) one move down and A took the
+saved profile with no name asked: it is the item under "create new
+profile".
+
+### The plans' profile step
+
+Every plan now passes the title's list with one step (`("profile",)` in
+`menu_run.py`, in place of the two presses written for a new drive):
+
+- It presses A on the item in focus and reads what follows. The name
+  screen means a new profile: START takes the name the game offers. No
+  name screen and the list gone means a saved profile was taken. The
+  plan goes on from the screen after it in both cases.
+- `--profile any` (the default) takes either. `--profile new` stops the
+  plan when a saved profile was taken. `--profile kept` wants a saved
+  one: when the name screen follows and the drive had a saved profile
+  at the start, the step presses B (the title again, no name taken),
+  START, and then one move down and A as one tap of the two; when the
+  drive had none, the plan stops at the name screen.
+- The runner counts the saved profiles on each copy's `u:` drive before
+  the copy starts (the runtime keeps each save as a folder with its
+  display name beside the game's files), and the summary has a line for
+  each copy: `profile: a saved profile of the drive, taken from the
+  title's list with no name asked, at 28.3 s; the drive had 1 saved at
+  the start`.
+- A plan that stops before its end now reads `plan: stopped at step 2
+  of 9 (1 done)` in the summary; it read "9 of 9 steps done" before.
+
+A kept drive stays as it was: after a run from C1's drives (K2) the
+drive held the same one profile, and a run from K2's drives (K3) took it
+again the same way. After the `--profile kept` detour (N7, drives kept)
+the drive still held its one profile, byte for byte the seed's. A game
+leaves it alone as well: after KG3 (a game from C1's drives, ended in
+the map at the time limit) each copy's profile and preferences files
+were the seed's bytes, and KG4, each copy from its own KG3 drives, went
+into the game again step for step.
+
+### The runs (round 264)
+
+One link for both kinds (`port/link.py --compiler clang --online-native
+--windows`, 81 s, no name missing), software graphics, the loopback
+network, one run at a time. Times are seconds from the run's start. The
+seven game runs name the player's executable for the physics start-up
+values, read in place, as the game test does. The runs up to S1 were
+made while the step was being written. From S2 on the step is the
+finished one, and the last four (C3, K5, N2c, N5b) are on the runner's
+file as it is at the round's end: after KG4 one more change went in,
+which asks for a dialog before the list's leaving is read as a profile
+taken.
+
+| Run | Copies | Drives at the start | Plan | What it showed |
+| --- | --- | --- | --- | --- |
+| C1 | one, POSIX | new | a system link lobby, until the cache holds slots 0 to 3; drives kept | the name screen at 22.1, a new profile; the lobby at 101.6; the four slots held at 105; 0.05 s a frame |
+| KG | two, POSIX | each the whole of C1's | the host starts the game after the join | both took the saved profile (the list at 10.1, A at 19.2, the account list at 20.2, no name screen); the lobby at 91.4; joined at the first press, 122.7; the host's start at 154.1; **both in map J from 165.2 to the end at 250**, 2562 ticks each (30 a second); no fault line; 10 of 10 and 9 of 9 steps |
+| WKG | two, Windows | the same | the same (round 263's run WG, which waited at the list) | the same steps: the lobby at 91.2, joined at 122.5, in map J from 165.9 to the end at 250, 2506 and 2504 ticks; each ended itself at the pad's `end` line; 0.07 s a frame |
+| XKG | a Windows host, a POSIX client | the same | the same | the lobby at 91.3, joined at 122.7, in map J from 166.1 to the end, 2530 and 2531 ticks |
+| K2 | one, POSIX | the whole of C1's; drives kept | `--profile kept`, a lobby | the saved profile at 28.2; the lobby at 90.6; one saved profile on the drive afterwards |
+| K3 | one, POSIX | the whole of K2's | the same | the same, at 28.1 |
+| E1 | one, POSIX | new | a gamepad script of fixed times: START, A, then B on the name screen | the name screen at 23.1; after B the title alone again, at 35.1 |
+| E2 | one, POSIX | C1's profile alone | a gamepad script: START, one move down, A | the account list at 28.1, no name screen: the saved profile is the item under the first |
+| N1, N6 | one, POSIX | new | `--profile kept` | the name screen at 22; the plan stops at step 2, no name taken (the drive has no saved profile) |
+| N2 | one, POSIX | the whole of C1's | `--profile new` | the saved profile was taken at 28.2; the plan stops at step 2 |
+| N3 | one, POSIX | C1's profile alone | `--profile kept`, before the detour was written | the name screen: the plan stopped at step 2 (N5 is the same run with the detour) |
+| N4 | one, POSIX | C1's profile and preferences | `--profile kept` | the saved profile at 30.1 |
+| N5 | one, POSIX | C1's profile alone | `--profile kept` | the name screen at 22; B at 30.1, START at 39.2, down and A at 48.2; the saved profile taken at 57.3; the lobby at 119.7 |
+| WN5 | one, Windows | the same | the same | the same presses at the same times; the lobby at 119.7 |
+| N7 | one, POSIX | the same; drives kept | the same | the same; one profile on the drive afterwards, the seed's own bytes |
+| S1 | one, POSIX | the whole of C1's; drives kept | sign in with a port account | the saved profile at 28.2; the sign-in task at 73.5, the network problems dialog at 74.5; 17 online service calls, the ones a new drive's run makes (round 263's P1) |
+| S2 | one, POSIX | the whole of S1's | the same | the same screens at the same times and the same 17 calls from the same game functions |
+| C2 | one, POSIX | new | `--profile new`, a lobby, until the cache holds slots 0 to 3 | C1 again: the name screen at 22.1, the lobby at 101.6, the four slots at 105 |
+| N2b | one, POSIX | the whole of C1's | `--profile new` | N2 again; the summary reads "plan: stopped at step 2 of 9 (1 done)" |
+| KG2 | two, POSIX | each the whole of C1's | `--profile kept`, the host starts the game after the join | KG again: the lobby at 91.4, joined at 122.7, the host's start at 154.0, both in map J from 165.1 to the end at 250, 2548 and 2547 ticks; no fault line |
+| WKG2 | two, Windows | the same | the same | WKG again: the lobby at 91.3, joined at 122.6, in map J from 166.0 to the end, 2521 ticks each; each ended itself at the `end` line |
+| KG3 | two, POSIX | each the whole of C1's; drives kept | the same, a shorter last wait | in map J from 165.2 to the end at 220, 1657 and 1655 ticks; each drive afterwards: one profile and the preferences, the seed's bytes |
+| KG4 | two, POSIX | each copy its own KG3 drives | the same | the lobby at 91.3, joined at 122.7, in map J from 165.1 to the end at 220, 1651 and 1650 ticks; no fault line |
+| C3 | one, POSIX | new; drives kept | a lobby, until the cache holds slots 0 to 3 | C1 again: the name screen at 22.1, the lobby at 101.6, the four slots at 105 |
+| K5 | one, POSIX | the whole of C3's | `--profile kept`, a lobby | the saved profile at 28.1; the lobby at 90.6 |
+| N2c | one, POSIX | the whole of C3's | `--profile new` | the saved profile taken at 28.1; the plan stopped at step 2 |
+| N5b | one, POSIX | C3's profile alone | `--profile kept` | N5 again: B at 30.1, START at 39.2, down and A at 48.2, the saved profile at 57.3, the lobby at 119.7 |
+
+Against round 263 the same forms are quicker with main's graphics work:
+a menu frame took 0.04 to 0.08 s in a POSIX copy and 0.07 to 0.09 s in
+a Windows copy (0.10 to 0.27 then), a POSIX copy filled the cache from a
+new drive in 105 s (a Windows copy in 166 s then), and the game time
+went at the game's own 30 ticks a second in both copies of every game
+run (13 to 21 then).
+
+**The sign-in from kept drives.** A profile that has signed in with an
+account could bring that account back at the title. It does not here:
+the port's sign-in ends in the network problems dialog (no service
+answers), and such a sign-in writes nothing to the drive. After S1 the
+profile file and the preferences file were byte for byte the seed's,
+and S2 from S1's drives was S1 again.
+
+### What is left
+
+- A real Windows machine: Wine's sockets do not send the "datagram not
+  delivered" notice, so that path is still unproven.
+- A drive with several saved profiles: the step takes the one in focus,
+  or with `--profile kept` after the name screen the first one. Taking
+  a profile by its name needs the list's items and focus read from the
+  copy's memory.
+- A saved profile that remembers an account: not reached while no
+  sign-in ends connected.
+
+## Profiles by name, and a profile that remembers an account (round 265)
+
+Round 265 took the two items round 264 left for profiles: taking a saved
+profile by its name on a drive with several, with the title's list read
+from the copy's memory, and a saved profile that remembers an account,
+as far as this host can take it.
+
+### The list in a copy's memory
+
+`menu_run.py`'s `ProfileList` reads the title's list of profiles
+(`c_profile_mode_screen`) the way the game keeps it. The offsets are
+those of the matched classes as the port's clang lays them out
+(Microsoft's layout, which is the console's), measured with `offsetof`
+through `port/probe.py`'s clang command:
+
+| What | Where |
+| --- | --- |
+| the list (`c_unknown_249fa3`) | the screen object + 0x614 (after `c_screen_with_menu`) |
+| its item widgets, in order | the list's `child` (+0x14), then each item's `next` (+0x18) |
+| an item's datum in the list's pool | the item + 0x70 (NONE for an item not in use) |
+| the pool (`s_record_pool`) | the list + 0x70; a datum's size at +0x24, the data at +0x44, the count in use at +0x3c |
+| a datum's profile | the datum + 4: a profile's file index, NONE for "create new profile" |
+| the shown items' profiles | the list + 0x2a8: four entries of 0x248 bytes (`c_list_24a64d::v24` fills them), each with its file index, the name at +0xc (32 wide characters) and the account the profile remembers at +0x4c |
+| the focus | the item that is the focus of one of the window manager's windows, or holds it (`is_in_window`: a window's `focus`, +0x34, and that widget's parents) |
+
+What the reads showed:
+
+- **The game's own profile.** Every list, a new drive's too, has a
+  profile named "Default" that is no file of the drive: its file index
+  has bit 21 set, a cached location (`function_215900` adds the cached
+  ones to the list the title asks for). A run can take it like any
+  other (N3: the gamepad's slot then holds "Default").
+- **The order.** `function_215900` sorts the list with
+  `function_2163d0`: the drive's profiles by their file index, whose low
+  part is the profile's place in the drive's list of saves, then the
+  cached ones. So the order of a drive's profiles is the host's order of
+  the save folders. The same drive gave Halo0002 before Halo0001 in a
+  POSIX copy (N1: the directory's own order) and Halo0001 before Halo0002
+  in a Windows copy (WN1: Wine's order). A plan that must take one
+  profile names it; a count of moves would not hold on both hosts.
+- **The focus** starts on the profile the global preferences name for
+  the gamepad (round 264), as the reads show directly: on "create new
+  profile" when the drive's preferences name none (P2, N1), and on
+  Halo0001 in every run from SC1's and S1's drives, whose last choice
+  it was (A0 to A3, AL1, NW1, WA2, WN2, G2, G3). When the game writes
+  the preferences is below.
+
+### The step, by name
+
+The plans' profile step (`("profile",)`) now reads the list each time
+it acts, picks the item it wants, and taps the dpad one move at a time,
+reading the focus again after each before the next; A goes only with
+the focus on the item wanted. A move that the focus does not follow
+within 6 s is tapped again, and the plan stops after 8 such taps, or
+after twice the list's length in moves.
+
+- `--profile-name [COPY=]NAME` takes the saved profile of that name (for
+  every copy, or for one). No item of that name: the plan stops, and its
+  note lists the items (N4).
+- `--profile new` moves to "create new profile" (NW1: two moves up from
+  Halo0001, the name screen, a third profile beside the two).
+- `--profile kept` moves to the first of the drive's own profiles when
+  the focus is not on one; the cached "Default" does not count, so on a
+  new drive the plan still stops (KP2).
+- `--profile any` (the default) takes the item in focus, as before.
+- Without a list read (a copy whose memory cannot be read), the step
+  does what round 264's did.
+
+The summary has the list as read each time the step acted, for example
+`1 create new profile; 2 Halo0002 (file 515899392) [focus]; 3 Halo0001
+(file 515899648); 4 Default (the game's own, cached 517996544)`, and the
+profile line names the profile taken and the moves made. The by-name
+runs with a watch (N1, WN1, N3, K1, WN2) were checked from the game's
+side as well: `--watch 'g_54e8e0+0x20c:4'` and
+`--watch 'g_54e8e0+0x218:0x40'` (gamepad 0's slot profile: its file
+index and its name) changed to the named profile's at the A.
+
+Two plans were added for these runs: `main-menu` (the title, the list,
+"don't sign in", and the main menu) and `title-profile` (the title and
+the list, then 60 s of whatever the game opens).
+
+### When the game writes its preferences
+
+The global preferences (each gamepad's last profile, and the record of
+the map cache's slots) reach the drive only from the main loop's
+`function_121120`, and only while `g_510819` is set; the menus set it
+when a main menu item is chosen (`c_main_menu_list::handle_item`). A run
+that stops at the main menu without choosing (P1, P2, K1) leaves the
+preferences file the game wrote at its start. A later run from such
+drives then starts with the focus on "create new profile", and the
+game copies the cache's slots again: G1's copies, from K1's drives with
+slots 0 and 1 finished, finished them again at 97 and 220 s (round 246
+saw the same with no preferences file at all). A seed for later runs must choose a main
+menu item before it ends; SC1 (the Xbox Live item) did, and every run
+from its drives started with the focus on its last profile.
+
+### A profile that remembers an account
+
+What the game does (read from the matched source):
+
+- **Remembering.** When a sign-in ends connected,
+  `s_player_slot_profile::task_succeeded` calls `function_190001`, which
+  writes the account's gamertag into the profile's settings at +0x48
+  (16 bytes) and, at the menus, saves the profile to its file
+  (`player_slot_change_profile` -> `player_slot_store_profile`). A local
+  sign-in writes an empty name there.
+- **Using it.** The title opens the list for the online service when
+  the transport has started (`function_1905bf`, `function_8d7c0`), as it
+  has in every run here. A on a saved profile then asks
+  `function_24ab0c` for the account the profile remembers. That looks
+  only when the console's automatic sign-in is on (`function_24aae8`:
+  the console's setting for it gives 1; on the port,
+  `HALO2_PORT_AUTO_LOGON=1`), and then finds the account by its gamertag
+  in the account list. Found, the
+  gamepad's slot takes it and signs in to the service at once, with no
+  list of accounts; not found, the list of accounts follows as for a
+  profile that remembers none. While the automatic sign-in is on, the
+  list's text also shows the account after the profile's name
+  (`function_24a691`): run AL1's last picture reads "Create New Profile,
+  Halo0002, Halo0001 (PortPlayer), Default", the focus on the third, the
+  same order and focus as the read from memory.
+
+**Making one needs a sign-in that ends connected**, and no sign-in in
+the repository ends so (the native sign-in task ends in status 4: no
+service answers). Run SC1 used a scratch tree outside the repository's
+files, as round 248 did, with three answers no service gives here: the
+task ends in status 1 (connected) after 1 s, the logged-on users call
+gives the account at gamepad 0's place, and the service information
+call gives S_OK (the service probe ends with round 249's answer). From
+P2's drives, Halo0001 taken by name, the Xbox Live item and the account
+PortPlayer: `task_succeeded` at 81.3 s, and within 2 s the profile's
+file on the drive was rewritten with "PortPlayer" at byte 0x48; the
+seed's file has zeros there. That drive is the seed of the runs below.
+
+**From that drive, on the repository's own image** (A runs; the
+account and the automatic sign-in as each row says):
+
+| Run | Automatic sign-in | Accounts | What followed A on Halo0001 |
+| --- | --- | --- | --- |
+| A1, A2 (POSIX), WA2 (Windows) | on | PortPlayer | the list read "Halo0001 (..., remembers the account PortPlayer) [focus]"; the account list call from `function_24ab0c`, then the sign-in call from `sign_in_live` <- `sign_in` <- `function_24a30e`, with no list of accounts: the online task screen, then the network problems dialog of a sign-in that fails (status 4) |
+| A0 | off | PortPlayer | the list of accounts, as for any profile |
+| A3 | on | none | the list of accounts: the remembered account is not on this machine |
+
+So on this host a profile that remembers an account goes as far as the
+sign-in that the service does not answer, and the step reads that case
+as a profile taken and signed in at once (the online task screen after
+A). With the scratch answers the same start goes through: SC2 (the
+scratch image, A2's settings) signed in connected and reached the main
+menu with the signed-in overlay (`c_screen_45bcd0`) at 23.3 s, with no
+list of accounts and no "press A to continue" screen.
+
+### The runs (round 265)
+
+One link of the repository's files (`port/link.py --tag l14r265
+--compiler clang --online-native --windows`, 135 s, 0 names missing in
+the run image and both Windows images) and one of the scratch tree (POSIX
+only, 0 names missing). One copy each unless the row says two; times are
+seconds from each run's start.
+
+| Run | Image | Drives at the start | Asked | What it showed |
+| --- | --- | --- | --- | --- |
+| P1 | repository | new | plan `main-menu` | the list: "create new profile" [focus], "Default" (cached); the name screen; Halo0001 made |
+| P2 | repository | P1's | `--profile new` | create new [focus], Halo0001, Default; Halo0002 made |
+| N1 | repository | P2's | `--profile-name Halo0002` | create new [focus], Halo0002, Halo0001, Default; one move, A; the slot: Halo0002 |
+| WN1 | repository, Windows | P2's | `--profile-name Halo0001` | create new [focus], Halo0001, Halo0002, Default (Wine's order); one move, A; the slot: Halo0001 |
+| N3 | repository | P2's | `--profile-name Default` | three moves, A; the slot: "Default", the cached file index |
+| N4 | repository | P2's | `--profile-name Nobody` | the plan stopped at the list: no item of that name |
+| K1 | repository | P2's | `--profile-name Halo0001`, a long stay at the main menu | two moves; cache slots 2, 0 and 1 finished (slot 3 waits for a lobby); the preferences file not rewritten |
+| SC1 | scratch | P2's | `--profile-name Halo0001`, sign in with PortPlayer | connected; the profile file holds PortPlayer at 0x48 |
+| A1 | repository | SC1's | automatic sign-in on, PortPlayer | the sign-in at once, then the network problems dialog; the step (then) stopped there |
+| A2 | repository | SC1's | the same, on the step that reads this case | the same; the plan went on |
+| WA2 | repository, Windows | SC1's | A2's settings | the same as A2: the sign-in at once, the network problems dialog |
+| A0 | repository | SC1's | automatic sign-in off | the list of accounts |
+| A3 | repository | SC1's | automatic sign-in on, no accounts | the list of accounts |
+| SC2 | scratch | SC1's | A2's settings | connected at once; the main menu at 23.3 s |
+| AL1 | repository | SC1's | automatic sign-in on, `--profile-name Nobody` (the plan stops at the list) | the list's picture: "Halo0001 (PortPlayer)" in focus |
+| NW1 | repository | SC1's | `--profile new` | two moves up from Halo0001; a third profile made |
+| KP1 | repository | P2's | `--profile kept` | one move down to the drive's first profile (Halo0002) |
+| KP2 | repository | new | `--profile kept` | the plan stopped: no profile of the drive ("Default" does not count) |
+| G1 | repository, two copies | each K1's | `--profile-name host=Halo0002 --profile-name client=Halo0001`, a system link game | each took its own profile by name (one move and two); the client joined the host's lobby at 132.2; the host started the game at 163.8, and the start waited for the map: K1's preferences file had no record of the cache, so both copies were copying their slots again |
+| S1 | repository | P2's | `--profile-name Halo0001`, a system link lobby until the cache holds slots 0 to 3; drives kept | two moves; the main menu's choice wrote the preferences; the four slots held at 223.9 |
+| G2 | repository, two copies | each S1's | G1's names and plans, without the player's executable named for the loader | both took their profiles (host one move up from Halo0001, the preferences' focus; client none); joined at 123.9; the host stopped in the map at 166.2 in the physics library's solver, which needs the start-up values the loader reads from the executable (the game test names it; round 264's game runs did) |
+| WN2 | repository, Windows | S1's | `--profile-name Halo0002` | create new, Halo0001 [focus], Halo0002, Default (Wine's order; the POSIX copies of the same drive read Halo0002 first); one move down; the slot: Halo0002 |
+| G3 | repository, two copies | each S1's | G2 with the executable named (`HALO2_PORT_XBE`) | the same choices; joined at 123.8; both in map J from 166.2 to the end at 251; 2536 and 2534 ticks (30 a second); no fault line |
+
+### What is left
+
+- A seed for later runs must choose a main menu item before it ends
+  (S1 does): without it the next run copies the cache again (G1).
+- The order of a drive's profiles in the list is the host's order of
+  the save folders (not the same under POSIX and Wine). The step does
+  not depend on it, but a plan of fixed presses would.
+- A profile that remembers an account signs in at once and then meets
+  the service that does not answer. Going further needs a sign-in that
+  ends connected, which takes an online service (scratch answers only,
+  SC1 and SC2).
+- A real Windows machine for the "datagram not delivered" path (Wine's
+  sockets do not give it).
 
 ## A system link game, as far as it goes
 
@@ -3504,6 +3877,19 @@ Output goes to the tag's `windows` folder.
         --root-files 'z/cache00[01].map' --root-files 'n/cache00[23].map' --root-files z/preferences.dat \
         --copy host=system-link-host-start \
         --copy client=system-link-join --taps --last-stay 900   # the game from the menus
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host \
+        --copy host=system-link-host-start --copy client=system-link-join \
+        --taps --last-stay 900                                 # the same from the seed's whole drives: each copy takes its saved profile (round 264)
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host --profile kept \
+        --copy host=system-link-host --taps                    # a saved profile or none: the plan stops where the drive has none
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host --profile-name host=NAME \
+        --profile-name client=OTHER --copy host=system-link-host-start \
+        --copy client=system-link-join --taps                 # each copy a saved profile by its name (round 265)
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host --profile new \
+        --copy one=main-menu --taps --keep                    # one more profile beside the saved ones, then the main menu
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from seed/host --profile-name NAME \
+        --copy one=title-profile --env HALO2_PORT_AUTO_LOGON=1 \
+        --env PORT_ONLINE_ACCOUNTS=ACCOUNT --taps             # a profile that remembers ACCOUNT signs in at once (round 265)
     python3 port/online/menu_run.py --tag T --drive-d DIR --windows --copy host=system-link-host \
         --copy client=system-link-join --taps                 # the copies as Windows programs, under Wine (round 263)
     python3 port/online/menu_run.py --tag T --drive-d DIR --windows --windows-library ucrtbase \
@@ -3545,7 +3931,10 @@ Since round 246:
   again from nothing (round 246, run g1). The profile (`u/`) is left out,
   so every copy still makes a profile of its own from the title. The
   slot files are made at their full size, mostly holes, so the empty
-  slots are not worth copying.
+  slots are not worth copying. Since round 264 the plans also start from
+  a copy's whole drives (no `--root-files`): the title's list then has
+  the saved profile in focus, and the plans take it ("Runs from kept
+  drives").
 - `--taps` makes every press a tap. At two to five seconds a frame a 2 s
   hold can fall between two reads of the gamepad and be lost; a tap
   stays down until a read has seen it.
@@ -3572,6 +3961,16 @@ Since round 246:
   `xbox-live-sign-in-continue` presses A on the profile screen a
   connected sign-in leads to (only reached with scratch answers:
   "Sign-in past the presence cache").
+- `--profile any|kept|new` (round 264): what a plan takes from the
+  title's list of profiles. `any` (the default) takes the item in focus.
+  `kept` takes a saved profile, also when the focus starts on "create
+  new profile" (B on the name screen, START, one move down, A), and
+  stops the plan when the drive has none. `new` stops the plan when a
+  saved profile was taken (seed the drives without `u/` for a new one).
+  The summary's `profile:` line says which a copy took and how many
+  saved profiles its drives had at the start.
+- A plan that stops before its end says so in the summary: "plan:
+  stopped at step N of M" (round 264; it read "M of M steps done").
 - The copies get no display variables, so no window opens.
 
 The three whole-game scripts take `--windows` (and `--windows-library
