@@ -571,6 +571,21 @@ typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 :
 // second store in the clamp and the tail reading it 86. On the kept form: the angle field read at all three uses 193
 // (first +0x50); that with the literal zero 190; that with sinf/cosf 186 (first +0xbc: retail's frame and loop head,
 // then the loop zero's register and the sine products' registers as the earlier rounds describe).
+// M3 lane 15 r246 (fast screens with 0x22750 and 0x143600, both MATCH each run; control 80, aligned rows 89). The matched
+// 0x224fd0 inlines the same rotation builder through its own text: the sine products as `sine * axis` (vector3f_scale)
+// and the i-j term `(axis->j * t) * axis->i`, which is retail's order here too (`mulss xmm1, xmm5; mulss xmm1, [i]` on j).
+// Diagnostic file-local copies (twins, not keepable): the sine products sine-first with main's `(t * i) * j` 78 (987 B,
+// aligned 87); 0x224fd0's text as is 109 (988 B); the sine-first copy with sinf/cosf on the angle local 78; with the field
+// read at all three uses and the named zero 195 (976 B); that with sinf/cosf 180 (retail's frame and loop head, first
+// +0x97, aligned 62); that with the literal zero 188 (aligned 54: the constant 1 whole in XMM6 and the cosine reloaded, as
+// retail); 0x224fd0's text on those two 180/188 (aligned 62/54). Allocator reading: with the named zero the global is
+// itself a candidate referenced in the rotation block (at no cost, through the calls), so that block counts 18
+// candidates, the cosine ranks 288 like the constant's rotation piece and wins it on its stamp; with the literal zero
+// the block counts 17, the cosine falls to 272 and the constant's piece takes XMM6. The tail's 1.0 is not the cause (the
+// tail's divides on another value leave the rotation as it is). Left on the literal-zero copy: the zero's register
+// in the loop (retail compares with the pooled constant), the squares ahead of the sine products (retail colours the
+// k product first into XMM0, then the squares into XMM1-3), the count and source homes swapped and the tail's index
+// product; a forced-ranking search (40 single decisions) finds nothing near. Body unchanged.
 // @retail 0x22850
 void function_22850(void)
 {

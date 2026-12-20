@@ -2773,6 +2773,11 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // and indexed in it 546 (first +0x0; 0xd4080 402 at 1871 B); the entry's flags named in the scan 516 (re-measured);
 // the length, the lightmap copy and the bias read ahead of the normal copy 523 (2171 B); the bias read ahead of the
 // lightmap copy 390 (same code); the second turn's sine and cosine named where computed 394. Body unchanged.
+// M3 lane 1 r264 (fast screens with 0xd4080 226 and 0x3db00, 0x3dfe0 and 0x117c80 MATCH unless given; control 390).
+// The ordered normalize helper as a statement macro at both uses 477 (2173 B); the doubled reflection built straight
+// into the record's colour 2 and the colour-1 term added in place 594 (2217 B; 0x3db00 8, 0x3dfe0 14, 0xd4080 491); the
+// query cast at both uses with no normal-pointer local 392; the block parameter as a pointer to const 390 (same code);
+// both degree-to-radian products constant first 390 (same code). Body unchanged.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3799,6 +3804,17 @@ real function_30bf0(vector3f *vector);
 // limited copy 122; plus the mobile flag started false and set under the test 112 (1871 bytes, first +0x140: every
 // instruction through the colour2 floors equal; left: the angle load hoisted above the blend, the rotation's product
 // operand order, the scale and luminance registers). Held as a patch. Body unchanged.
+// M3 lane 5 r344 (fast screen with 0xd37f0 390 and the 11 matched peers MATCH each run; control 204 at 1870 B; body
+// unchanged). Diagnostic on the shared-rotation lead (the match-pursuit body through the existing
+// rotate_vector_170d70 with no direction local, 25 at 1870 B today; the private-rotation base 2): 9 to 72 unused
+// initialised longs at the top, each one screened, give 27 to 80 (best 27 at 11 and 12; the pattern repeats every
+// 32), never below the lead's own 25, so no symbol count turns the shared helper's products; with r238's 1 to 8 that
+// closes the count for this base. On main's body, the square's declaration alone moved earlier: at the top of the
+// fallback block 150; ahead of the direction1 negate 132; right after it 133; after the limited copy 132; after the
+// limited pins 391; at the top of the function 442 (1874 B). The square after the negate with the limited pins per
+// component (the form main had before the assign helper) 80 (1870 B); that with the mobile flag started false and
+// set under the test 73 (1871 B). NOT kept: a moved declaration, a pin form picked by score and a flag set under a
+// test, all match-only, and the match is still blocked by the rotation's operand order (the axis-rotation family).
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

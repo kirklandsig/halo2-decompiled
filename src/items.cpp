@@ -2080,6 +2080,16 @@ struct s_item_flags_view_10b850
 // the bit-29 set through bit_vector_set 854 (4097 B); the definition looked up after the active test 763 (4098 B,
 // +0x0); the collision record and its NONE word declared ahead of the carrier call (retail stores the word there) 747.
 // Still BLOCKED-BY 0x16a040. Body unchanged.
+// M3 lane GB r177 (14 untried compiled fast trials on the 748 base with all 15 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70,
+// 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2, fr=0x14c; body
+// unchanged): `normalize3d(&flow)` 744 (4096 B, -4 under keep bar; emits a static copy where retail calls `0x30bf0`);
+// `TEST_FIELD_BIT(item->flags_c1 & 1)` in the spin guard, `dot3f` on settle alone, `vector3f_add_scaled` on bounce
+// alone, and `vector3f_add_scaled` on both flow adds all tie 748 (4096 B, fr=0x14c); `rotate_vector_170d70` on the
+// `else` item branch alone 774 (4096 B) and on the marker branch alone 818 (4115 B); `real_point3d_set` on nudge 1
+// alone 806 (4107 B) and on predicted `position` alone 807 (4107 B); `dot3f_kij` on flow dots alone 808 (4106 B);
+// existing `item_cross_product` on marker both 808 (4102 B), marker and tail `forward` 816 (4110 B), tail both 816
+// (4110 B), and tail `forward` alone 818 (4111 B). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
