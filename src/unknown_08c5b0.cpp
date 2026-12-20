@@ -1025,6 +1025,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // and narrowing it to a short in its test, plain read, 32; the index read at the head of each arm of the kind test
 // written in place, plain read, 32; the kind test through a file-local accessor on the request returning a bool that
 // the selector takes, the bool first or the index first, plain read, 32 each. Body unchanged.
+// M3 lane 16 r287 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the whole body as a
+// file-local `__forceinline` function taking the request pointer, the handler returning its result, existing read 4
+// (the same code), plain read 32 (95 B, folded compare); that function taking the request by `const &` 4 (the same
+// code); both reads through one file-local inline that fills the kind and the index by reference, kind first,
+// existing read 4 (the same code), plain read 32 (95 B); the selection as a bool-returning inline that writes the
+// delivered block's setting through a pointer, the handler storing 1 when it returns false, existing read 11, plain
+// read 32 (95 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
