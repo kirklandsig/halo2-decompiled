@@ -1710,6 +1710,12 @@ static inline bool results_machine_is_connected(byte const *address)
 // B, first +0x3b); both player-loop counters `long` 290 (1084 B, aligned 165); the team loop's record reached through the
 // input view as 0x195ed0 forms it 265 (the same code); the address loop's counter `long` 259 (1109 B, aligned 207: not a
 // gain). Body unchanged.
+// M3 lane 16 r289 (fast screen with 0x196470, 0x196780, 0x1967d0 and 0x195ed0, all MATCH each run; control 265, 1100 B).
+// On the 2 form (flag locals, names pointer, char-first team), the two flag bytes declared `byte` in the results
+// header in place of the byte casts at the stores 2 (same code). On that: the +8 clear through the long index 184
+// (first +0x2, frame back to 0x10); the copy arm's +4 store through the entry 134 (first +0x1a8); the +4 clear through
+// the entry 151 (1105 B); the entry pointer taken from a reference to the table element 2 (same code); the copy arm's
+// +4 store through the long index 154 (1087 B). The two lea stay in our order. Body unchanged.
 // @retail 0x195a40
 void function_195a40(void)
 {

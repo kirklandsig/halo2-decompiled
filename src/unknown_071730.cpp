@@ -1271,6 +1271,11 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // parameter's owner, the owner local kept for its +0x3c pointer, 317 (the same code each); the data getter called
 // ahead of the surface lookup 423 (1568 B). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1`
 // boundary. Body unchanged at 317.
+// M3 lane 15 r247 (fast screens; control 317). Forms: the start-elapsed time written at its one use 415 (1589 B by
+// coincidence, the getter still expanded); the high-water elapsed time computed after the missing-input tests 428
+// (1581 B); the player-count test ahead of the ratings flag 317 (same code); the deadline test as `local_17 >=
+// local_27` 318; the timeout flag at function scope 462 (1601 B). Still BLOCKED-BY 0x5b080 (the only retail caller
+// that keeps it out of line). Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
