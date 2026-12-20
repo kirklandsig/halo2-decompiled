@@ -251,6 +251,13 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // the current weapon by one conditional initialiser in place of the if / else 2 (the same code); the crouch latch
 // assigned the test itself, no `? 1 : 0`, 18 (3774 B, first +0x72); the end's gamepad state as one conditional
 // initialiser in place of NULL plus an if 2 (the same code). None moves the reload pair after pow(). Body unchanged.
+// M3 lane 5 r343 (plain checks, the whole image, with 0x186ab0, 0x24cf66 and 0x1c4590, all MATCH each run; control 2).
+// Forms: the no-input arm's three zero stores as one chained assignment 4 (the pair stays and one more pair turns); both
+// look-limit blends through a new file-local `__forceinline` taking the lower bound, the upper bound and the fraction
+// (two callers) 878 (3784 B, first +0x72); the input-state pointer chosen by if / else in place of the ternary 595
+// (3784 B, first +0x72); the seat's upper speed bound named beside the lower one, the range taken as upper minus lower,
+// 2 (the same code); the action record zeroed by `= { 0 }` in place of its memset 1042 (3833 B, first +0x18). None
+// moves the reload pair after pow(). Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {

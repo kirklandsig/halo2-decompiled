@@ -2416,6 +2416,14 @@ struct s_actor_looking_structure_view
 // loop's dot3f score on the late pointer with the two-statement clamp 146 (928 B, first +0x55), also for the selected
 // test 137 (928 B); the score through a file-local grouped `(i + k) + j` dot, no pointer, two-statement clamp 141 (928
 // B); that on the late pointer with the clamp as an if statement 141 (928 B). Body unchanged.
+// M3 lane 5 r343 (fast screen with 0x296e60, 0x146320 and 0x2980d0, MATCH each run; control 4). Forms: the direction
+// counter and the best index both `long` 217 (901 B, first +0x2); the candidate copy through memcpy re-measured 123 (928
+// B, first +0x55); the actor's facing copied once into a `vector3f const` ahead of forward and used for forward and the
+// candidate copies 215 (935 B, first +0x2); the actor pointer declared `* const` 4; the loop score grouped `(j + i) + k`
+// re-measured 6 (first +0x20c); a `found` flag set beside the best index and tested in place of `best_index != NONE` 148
+// (932 B, first +0x33); the best direction kept as a by-value copy taken at each new best, the tail working on the copy,
+// 175 (947 B, first +0x2); the eight candidates rotated in a loop of their own ahead of the trace-and-score loop 229
+// (938 B, first +0x2). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

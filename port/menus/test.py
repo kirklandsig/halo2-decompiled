@@ -239,6 +239,33 @@ def scripts_never_choose_the_campaign():
                 moved = True
             if button in ("a-button", "start-button"):
                 assert moved, "%s line %d chooses the campaign" % (os.path.basename(path), s["line"])
+    # the focus itself (round 253): the menu's five entries wrap, a choice
+    # is kept (c_main_menu_list::handle_item: g_main_menu_last_item) and
+    # the menu selects it when it shows again (c_main_menu_screen::v19), so
+    # after B back from the settings the focus is on the settings, not on
+    # the campaign: no A or start may come with the focus on entry 0
+    with open(os.path.join(ROOT, "src", "main_menu.cpp")) as f:
+        source = f.read()
+    again = source[source.index("void c_main_menu_screen::v19()"):]
+    again = again[:again.index("\n}")]
+    assert "list.select_item((short)g_main_menu_last_item);" in again, again
+    assert re.search(r"long index = \*item & 0xffff;\s*g_main_menu_last_item = index;", source)
+    chosen = 0
+    for path in scripts():
+        focus = 0
+        for s in presses(steps_of(path)):
+            if menus.expected_screen(s["note"]) != 6:
+                continue
+            button = s["words"][0]
+            if button == "dpad-up":
+                focus = (focus - 1) % 5
+            elif button == "dpad-down":
+                focus = (focus + 1) % 5
+            elif button in ("a-button", "start-button"):
+                assert focus != 0, "%s line %d: A with the main menu's focus on the campaign" % (
+                    os.path.basename(path), s["line"])
+                chosen += 1
+    assert chosen >= len(scripts()) - 2, chosen
 
 
 def lobby_problems(steps, game_start=False):
@@ -762,8 +789,8 @@ def read_buttons_follow_the_games_order():
 def dry_run_commands():
     """Gated runs (the default) leave link.py's sampler off, since it stops
     and resumes the game itself; ungated runs read the screens with it."""
-    out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run"], cwd=ROOT,
-                         capture_output=True, text=True)
+    out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--level-mark", "runner"],
+                         cwd=ROOT, capture_output=True, text=True)
     assert out.returncode == 0, out.stdout + out.stderr
     lines = out.stdout.splitlines()
     assert len(lines) == len(scripts()), lines
@@ -778,8 +805,10 @@ def dry_run_commands():
     # whole goes as it is; and a dry run writes no copy (a run in progress
     # may be following one of that name)
     held = dict((os.path.basename(path), bool(menus.split_held(path, PLAY)[1])) for path in scripts())
-    # a game-start script runs from its copy too: its steps in the game are
-    # held back until the runner reads the level's start (round 251)
+    # with the runner's level mark (round 251) a game-start script runs from
+    # its copy too: its steps in the game are held back until the runner
+    # reads the level's start; with the runtime's own mark (round 253) it
+    # goes whole (below)
     game = dict((os.path.basename(path), menus.level_offsets(path)[1] is not None) for path in scripts())
     # the second-player scripts at least, while port/play's reader knows no
     # pad word (main up to round 250); none once it knows both forms (lane
@@ -793,9 +822,17 @@ def dry_run_commands():
         copied = held[name] or game[name]
         assert follows == copied and ("/run-scripts/" in line) == copied, (name, held[name], game[name], line)
         assert ("--cache" in line) == game[name], line
+    out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--level-mark", "runtime"],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    for line in out.stdout.splitlines():
+        name = re.search(r"--name menus-(\S+)", line).group(1) + ".txt"
+        follows = "--env=%s" % menus.FOLLOW_ENV in line
+        assert follows == held[name] and ("/run-scripts/" in line) == held[name], (name, held[name], line)
+        assert ("--cache" in line) == game[name], line
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--menus-out", d],
-                             cwd=ROOT, capture_output=True, text=True)
+        out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--menus-out", d,
+                              "--level-mark", "runner"], cwd=ROOT, capture_output=True, text=True)
         assert out.returncode == 0, out.stdout + out.stderr
         assert os.path.join(d, "run-scripts") in out.stdout, out.stdout
         assert not os.path.exists(os.path.join(d, "run-scripts")), "a dry run wrote the run copies"
@@ -1785,6 +1822,109 @@ def team_bits_from_the_source():
         assert re.search(r"#define k_game_finish_countdown_seconds 7\.0f", f.read())
 
 
+@check
+def session_player_records_in_the_consoles_layout():
+    """Round 253's reading of the session's player records
+    (read_session_players) under the console's layout (clang): the mask and
+    the records in the session, a record's member, slot and two property
+    blocks, the team and the handicap in a block, this copy's member and
+    the host's; and the source's writers: the player's own copy writes the
+    first block, the host the second, from the slot's team and handicap."""
+    clang = shutil.which("clang++")
+    if not clang:
+        raise Skip("no clang++")
+    lines = ['#include "unknown_058ee0.h"', '#include "unknown_059ad0.h"',
+             "typedef char r0[(offsetof(c_class_58d20, player_mask) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYER_MASK,
+             "typedef char r1[(offsetof(c_class_58d20, players) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYER_RECORDS,
+             "typedef char r2[(sizeof(s_network_session_player) == 0x%x) ? 1 : -1];" % menus.PLAYER_RECORD_SIZE,
+             "typedef char r3[(sizeof(((c_class_58d20 *)0)->players) == %d * sizeof(s_network_session_player)) "
+             "? 1 : -1];" % menus.PLAYER_RECORD_COUNT,
+             "typedef char r4[(offsetof(s_network_session_player, member_index) == 0x%x) ? 1 : -1];" %
+             menus.PLAYER_RECORD_MEMBER,
+             "typedef char r5[(offsetof(s_network_session_player, slot) == 0x%x) ? 1 : -1];" % menus.PLAYER_RECORD_SLOT,
+             "typedef char r6[(offsetof(s_network_session_player, properties18) == 0x%x) ? 1 : -1];" %
+             menus.PLAYER_RECORD_ASKED,
+             "typedef char r7[(offsetof(s_network_session_player, propertiesa8) == 0x%x) ? 1 : -1];" %
+             menus.PLAYER_RECORD_SET,
+             "typedef char r8[(sizeof(s_player_properties) == sizeof(((s_network_session_player *)0)->properties18)) "
+             "? 1 : -1];",
+             "typedef char r9[(offsetof(s_player_properties, team) == 0x%x) ? 1 : -1];" % menus.PROPERTIES_TEAM,
+             "typedef char ra[(offsetof(s_player_properties, unknown7d) == 0x%x) ? 1 : -1];" %
+             menus.PROPERTIES_HANDICAP,
+             "typedef char rb[(offsetof(c_class_58d20, member_index) == 0x%x) ? 1 : -1];" % menus.SESSION_HOST_MEMBER,
+             "typedef char rc[(offsetof(c_class_58d20, current_member) == 0x%x) ? 1 : -1];" %
+             menus.SESSION_OWN_MEMBER,
+             "typedef char rf[(offsetof(c_class_58d20, value50) == 0x%x) ? 1 : -1];" % menus.SESSION_LEADER_MEMBER,
+             # the variant the settings edit, in the window manager
+             '#include "unknown_234c64.h"',
+             "typedef char rd[(offsetof(c_window_manager, edited_variant) == 0x%x) ? 1 : -1];" %
+             menus.EDITED_VARIANT,
+             "typedef char re[(offsetof(s_game_variant, flags48) == 0x%x) ? 1 : -1];" % menus.VARIANT_FLAGS]
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        src = os.path.join(d, "records.cpp")
+        with open(src, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        cmd = [clang, "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2",
+               "-std=gnu++98", "-fsyntax-only", "-fms-extensions", "-fms-compatibility", "-fasm-blocks",
+               "-Xclang", "-fno-wchar", "-fno-exceptions", "-fno-rtti", "-fmax-type-align=4", "-w",
+               "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude", src]
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr[-2000:]
+    with open(os.path.join(ROOT, "src", "unknown_059ad0.cpp")) as f:
+        session = f.read()
+    # the leader (round 254): the pause list's end game asks whether this
+    # copy's member is the leader's, and removing the leader's member makes
+    # member 0 the leader
+    with open(os.path.join(ROOT, "src", "unknown_059670.cpp")) as f:
+        leader = f.read()
+    end_game = leader[leader.index("function_592f1("):]
+    assert "arg_0->current_member == arg_0->value50" in end_game[:end_game.index("\n}")], end_game[:400]
+    assert "if (session->value50 == member_index)\n\t\tsession->value50 = 0;" in session
+    asked = session[session.index("bool network_session_player_set_properties("):]
+    asked = asked[:asked.index("\n}")]
+    assert "memcpy(player->properties18, properties" in asked and "propertiesa8" not in asked, asked
+    set_ = session[session.index("bool network_session_host_set_player_properties("):]
+    set_ = set_[:set_.index("\n}")]
+    assert "memcpy(session->players[player_index].propertiesa8, properties" in set_ and \
+        "properties18" not in set_, set_
+    # this copy's member and the host's (the field names read the other way
+    # round: round 253's first reading marked a guest's records wrongly): a
+    # copy adds its own players on current_member, sends its leave to
+    # member_index, and a copy that takes the session over keeps
+    # member_index as the previous host and sets it to its own member
+    assert "network_session_add_local_player(session, session->current_member, slot, identity);" in session
+    assert ("network_session_send_to_member(session, session->member_index, 2, "
+            "_network_message_type_leave_session,") in session
+    took = session[session.index("void __stdcall function_061570("):]
+    took = took[:took.index("\n}")]
+    assert "long previous_host = session->member_index;" in took and \
+        "session->member_index = session->current_member;" in took, took
+    # the slot's handicap and team go into the record the player's copy sends
+    with open(os.path.join(ROOT, "src", "unknown_190001.cpp")) as f:
+        record = f.read()
+    body = record[record.index("void function_18fd94("):]
+    body = body[:body.index("\n}")]
+    assert "record->value7d = (char)controller->unknown200;" in body and \
+        "team = controller->unknown1fc;" in body, body
+    # the host's rule for the team it sets in a custom game
+    with open(os.path.join(ROOT, "src", "unknown_054fe0.cpp")) as f:
+        host = f.read()
+    body = host[host.index("void network_session_interface_update_player_properties("):]
+    body = body[:body.index("\n}")]
+    assert re.search(r"if \(team == NONE\)\s*properties\.team = team;\s*else if \(parameters\[0x48\] & 1\)", body), body
+    assert "properties.team = (char)i;" in body and "team_value > 7" in body, body
+    # the rule that ends a team game: the teams with an active player are
+    # counted, one a team (function_158c00), and fewer than two ends it
+    with open(os.path.join(ROOT, "src", "unknown_157450.cpp")) as f:
+        engine = f.read()
+    body = engine[engine.index("void function_158c00("):]
+    body = body[:body.index("\n}")]
+    assert re.search(r"if \(!\(field_c_2 & bit\)\)\s*\{\s*field_c_2 \|= bit;\s*active_counted\+\+;", body), body
+    body = engine[engine.index("bool function_158d20("):]
+    body = body[:body.index("\n}")]
+    assert "result = active_count < 2;" in body, body
+
+
 class FakeMemory(object):
     """A stand-in for /proc/PID/mem: a byte buffer read at addresses."""
 
@@ -1813,7 +1953,7 @@ def facts_from_a_stand_in_memory():
     addrs = {menus.SESSION_MANAGER: 0x100, menus.PLAYER_SLOTS: 0x1000, menus.GAME_OPTIONS: 0x200,
              menus.TIME_GLOBALS: 0x210, menus.MANAGER: 0x8000, menus.TAGS: 0x220, menus.SAVED_CACHE: 0x230}
     assert menus.read_facts(mem, addrs) == {"variant": None, "players": [None] * 4, "finish": None, "tick": None,
-                                            "options": None}
+                                            "options": None, "session players": None, "edited variant": None}
     mem.put(0x100 + menus.MANAGER_INITIALIZED, 1, 1)
     mem.put(0x100 + menus.MANAGER_SESSION, 0x20000)
     mem.put(0x20000 + menus.SESSION_STATE, 5)
@@ -1841,9 +1981,52 @@ def facts_from_a_stand_in_memory():
         if setting is not None:
             mem.put(0x80000 + (index & 0xffff) * menus.TAG_SIZE + menus.TAG_DATA, 0x90000 + i * 0x100)
             mem.put(0x90000 + i * 0x100, setting)
+    # the session's player records (round 253): records 0 and 2 in use, the
+    # first this copy's and the host's (team 1 asked and set, handicap 3),
+    # the other on member 1 (no team asked, team 0 set by the host)
+    mem.put(0x20000 + menus.SESSION_OWN_MEMBER, 0)
+    mem.put(0x20000 + menus.SESSION_HOST_MEMBER, 0)
+    mem.put(0x20000 + menus.SESSION_LEADER_MEMBER, 0)
+    mem.put(0x20000 + menus.SESSION_PLAYER_MASK, 0b101)
+    for record, member, slot, asked, set_ in ((0, 0, 0, (1, 3), (1, 3)), (2, 1, 0, (0xff, 2), (0, 2))):
+        at = 0x20000 + menus.SESSION_PLAYER_RECORDS + record * menus.PLAYER_RECORD_SIZE
+        mem.put(at + menus.PLAYER_RECORD_MEMBER, member)
+        mem.put(at + menus.PLAYER_RECORD_SLOT, slot)
+        for block, (team, handicap) in ((menus.PLAYER_RECORD_ASKED, asked), (menus.PLAYER_RECORD_SET, set_)):
+            mem.put(at + block + menus.PROPERTIES_TEAM, team, 1)
+            mem.put(at + block + menus.PROPERTIES_HANDICAP, handicap, 1)
     facts = menus.read_facts(mem, addrs)
+    session_players = {"own": 0, "host": 0, "leader": 0, "players": [[0, 0, 0, 1, 3, 1, 3], [2, 1, 0, -1, 2, 0, 2]]}
     assert facts == {"variant": [1, 1], "players": [None, [-1, 3], None, None], "finish": [1, 205], "tick": 1234,
-                     "options": [window, 0x16, [0x2, 0x16, None]]}, facts
+                     "options": [window, 0x16, [0x2, 0x16, None]], "session players": session_players,
+                     "edited variant": None}, facts
+    assert menus.session_players_words(session_players) == "0 0.0 1/3 *hl | 2 1.0 none>0/2", \
+        menus.session_players_words(session_players)
+    # a reading kept before round 254 has no leader: no 'l'
+    old_reading = dict(session_players)
+    del old_reading["leader"]
+    assert menus.session_players_words(old_reading) == "0 0.0 1/3 *h | 2 1.0 none>0/2", \
+        menus.session_players_words(old_reading)
+    # on a guest's copy the two members differ: its own records are those on
+    # its own member, the host's those on the host's
+    mem.put(0x20000 + menus.SESSION_OWN_MEMBER, 1)
+    guest = menus.read_facts(mem, addrs)["session players"]
+    assert (guest["own"], guest["host"], guest["leader"]) == (1, 0, 0), guest
+    assert menus.session_players_words(guest) == "0 0.0 1/3 hl | 2 1.0 none>0/2 *", menus.session_players_words(guest)
+    # round 254's take-over with two guests: the guest that took the session
+    # over (member 0 after the old host's leave) kept the lead and handed the
+    # host's part to the other guest (member 1), on whose copy this is read
+    mem.put(0x20000 + menus.SESSION_HOST_MEMBER, 1)
+    split = menus.read_facts(mem, addrs)["session players"]
+    assert (split["own"], split["host"], split["leader"]) == (1, 1, 0), split
+    assert menus.session_players_words(split) == "0 0.0 1/3 l | 2 1.0 none>0/2 *h", menus.session_players_words(split)
+    mem.put(0x20000 + menus.SESSION_HOST_MEMBER, 0)
+    mem.put(0x20000 + menus.SESSION_OWN_MEMBER, 0)
+    # a record's change is a new reading
+    moved = dict(facts, **{"session players": dict(session_players, players=[[0, 0, 0, 1, 3, 1, 3],
+                                                                             [2, 1, 0, 1, 2, 1, 2]])})
+    assert menus.facts_key(moved) != menus.facts_key(facts)
+    assert "session players 0 0.0 1/3 *hl | 2 1.0 none>0/2" in menus.facts_words((12.5, facts))
     words = menus.facts_words((12.5, facts))
     for part in ("12.5: lobby variant engine 1, teams;", "players (team/handicap) - -1/3 - -",
                  "finish countdown on, 205 ticks left", "tick 1234",
@@ -1852,6 +2035,26 @@ def facts_from_a_stand_in_memory():
     # a session not live (state 2 or 9) has no variant for the menus
     mem.put(0x20000 + menus.SESSION_STATE, 9)
     assert menus.read_facts(mem, addrs)["variant"] is None
+    assert menus.read_facts(mem, addrs)["session players"] is None
+    # the variant the settings edit (round 253): read from the window
+    # manager while an editing screen is on top of a window and no session
+    # is live (the stand-in's options screen is a lobby's, 0xde: not one)
+    mem.put(0x8000 + menus.EDITED_VARIANT + menus.VARIANT_ENGINE, 1)
+    mem.put(0x8000 + menus.EDITED_VARIANT + menus.VARIANT_FLAGS, 0xf9b)
+    assert menus.read_facts(mem, addrs)["edited variant"] is None
+    for sid in menus.EDIT_SCREENS:
+        mem.put(0x60000 + menus.SCREEN_ID, sid)
+        assert menus.read_facts(mem, addrs)["edited variant"] == [1, 1], sid
+    mem.put(0x8000 + menus.EDITED_VARIANT + menus.VARIANT_FLAGS, 0xf9b | 0x40)
+    edited = menus.read_facts(mem, addrs)
+    assert edited["edited variant"] == [1, 0x41] and menus.facts_key(edited) != menus.facts_key(
+        dict(edited, **{"edited variant": [1, 1]}))
+    assert "variant under edit engine 1, teams + team changes" in menus.facts_words((3.0, edited)), \
+        menus.facts_words((3.0, edited))
+    mem.put(0x20000 + menus.SESSION_STATE, 5)
+    assert menus.read_facts(mem, addrs)["edited variant"] is None      # a live session: the lobby's own variant
+    mem.put(0x20000 + menus.SESSION_STATE, 9)
+    mem.put(0x60000 + menus.SCREEN_ID, 0xde)
     # the key leaves the tick and the countdown's ticks out
     a = dict(facts, tick=1, finish=[1, 100])
     b = dict(facts, tick=2, finish=[1, 99])
@@ -1981,6 +2184,76 @@ def guard_stops_a_lobby_start():
 
 
 @check
+def level_mark_by_the_runtime():
+    """Round 253: a game-start script's level mark is the runtime's own when
+    the tree's runtime counts a level whose start came between two looks
+    (lane 12's round 292: its source has the log line's phrase), else the
+    runner's append; the table gives the runtime's level lines and its
+    making of the mark from port/play's report, beside the runner's own
+    level reading."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        old = runtime_file(d, True)
+        new = os.path.join(d, "gamepad_script_292.c")
+        with open(new, "w") as f:
+            f.write('/* a stand-in */\nint pad_word(const char *w) { return strcmp(w, "pad") == 0; }\n'
+                    'const char *line = "level %%d began (...: %s; ...)";\n' % menus.RUNTIME_LEVEL_COUNT)
+        assert menus.runtime_counts_levels(new) is True and menus.runtime_counts_levels(old) is False
+        assert menus.runtime_counts_levels(os.path.join(d, "none.c")) is None
+        script = os.path.join(d, "start.txt")
+        with open(script, "w") as f:
+            f.write("# a test path for a game start\n# menus: --game-start --cache test-game\n"
+                    "1     press start-button 8    # split screen lobby [0xe]: start\n"
+                    "level mark                    # [any]: the level begins\n"
+                    "+60   tap start-button        # in the game [any]: start\n"
+                    "+15   tap b-button            # pause screen [0xc3]: B\n")
+        run = [sys.executable, os.path.join(HERE, "run.py"), script, "--dry-run", "--menus-out",
+               os.path.join(d, "menus")]
+        for more, whole in ((["--runtime", new], True), (["--runtime", old], False),
+                            (["--runtime", new, "--level-mark", "runner"], False),
+                            (["--runtime", old, "--level-mark", "runtime"], True)):
+            out = subprocess.run(run + more, cwd=ROOT, capture_output=True, text=True, timeout=50)
+            assert out.returncode == 0, out.stdout + out.stderr
+            assert (" --script %s " % script in out.stdout) == whole, (more, out.stdout)
+            assert (menus.FOLLOW_ENV in out.stdout) == (not whole), (more, out.stdout)
+    # the tree's own runtime has the count (lane 12's round 292 is on main)
+    if os.path.exists(menus.RUNTIME_SCRIPT):
+        assert menus.runtime_counts_levels() is True, "the tree's runtime does not count a level between two looks"
+    # port/play's report: the runtime's level lines, its making of the mark
+    report = {"summary": {"gamepad": [
+        {"what": "start.txt: 6 lines, 4 steps; a gamepad in the first port (at 0.1 s of the run)"},
+        {"what": "2.29 s: level 1 began (the game's tick count set up again; its tick 0 when seen, 0 ticks "
+                 "counted) (at 2.4 s of the run)"},
+        {"line": 3, "what": "start-button down", "run second": 1.1, "script second": 1.0, "note": ""},
+        {"what": "527.10 s: level 2 began (the game's tick count back to 0 from 15810 in 0.050 s, no more than the "
+                 "game runs in that time: %s; 15810 ticks counted) (at 527.2 s of the run)" %
+                 menus.RUNTIME_LEVEL_COUNT},
+        {"line": 4, "what": "mark", "run second": 527.2, "script second": 527.1, "note": "", "level": 2, "tick": 0},
+        {"line": 5, "what": "start-button tap", "run second": 587.2, "script second": 587.1, "note": ""}]}}
+    levels = menus.runtime_levels(report)
+    assert levels == [[2.4, 1, "seen"], [527.2, 2, "tick back"]], levels
+    mark = menus.mark_made(report)
+    assert mark == {"line": 4, "run second": 527.2, "level": 2, "tick": 0}, mark
+    assert menus.mark_made({"summary": {"gamepad": report["summary"]["gamepad"][:4]}}) is None
+    words = menus.level_mark_words("runtime", [[2.3, 0], [527.0, 0]], levels, mark, None, 2)
+    for part in ("on the runtime's own level mark (line 4), made at 527.2 s of the run at level 2's tick 0",
+                 "by its tick count gone back, the last level's end not seen",
+                 "the runner's own reading of a level start nearest to it: 527.0 s (-0.2 s)"):
+        assert part in words, (part, words)
+    assert "which was not made (2 steps after it; the runtime's level starts: 2.4 s: level 1)" in \
+        menus.level_mark_words("runtime", [[2.3, 0]], levels[:1], None, None, 2)
+    assert menus.level_mark_words("runner", [[2.3, 0]], [], None, {"second": 527.0, "lines": {"7": 5, "8": 6}}, 2) \
+        == "2 appended to the followed script at 527.0 s of the run (the level start read after the game's start)"
+    assert menus.level_mark_words("runner", [], [], None, None, 2).startswith("not appended")
+    # the table's lines
+    text = menus.table_text("start", {"level mark": "runtime"}, [], [], report,
+                            {"levels": [[2.3, 0], [527.0, 0]], "runtime levels": levels, "mark": mark,
+                             "after mark": 2})
+    assert "the runtime's level starts (run second: level, how it counted it): 2.4: level 1 (the time globals " \
+           "seen set up), 527.2: level 2 (its tick count gone back: the last level's end not seen)" in text, text
+    assert "steps in the game: on the runtime's own level mark (line 4), made at 527.2 s" in text, text
+
+
+@check
 def game_start_scripts():
     """A script that starts a game (round 251) says so with --game-start
     on its settings line, and only such a script takes a lobby's start
@@ -2039,6 +2312,108 @@ def game_start_scripts():
         assert mark == 4 and offsets == {5: 60.0, 6: 75.0}, (mark, offsets)
 
 
+def in_game_seconds(path, screen, button, words=""):
+    """A game-start script's steps after its level mark on a screen (by the
+    id its note names) with a button, and a phrase of the note when given:
+    their seconds after the level's start, in order."""
+    offsets, _ = menus.level_offsets(path)
+    return [offsets[s["line"]] for s in presses(steps_of(path))
+            if s["line"] in offsets and s["words"][0] == button
+            and menus.expected_screen(s["note"]) == screen and words in s["note"]]
+
+
+def menu_seconds(path, screen, button, words=""):
+    """A script's steps before its level mark on a screen with a button (and
+    a phrase of the note): their times, seconds after the game's start."""
+    offsets, mark = menus.level_offsets(path)
+    return [s["time"] for s in presses(steps_of(path))
+            if (mark is None or s["line"] < mark) and s["words"][0] == button
+            and menus.expected_screen(s["note"]) == screen and words in s["note"]]
+
+
+@check
+def link_games_keep_their_order():
+    """Round 254's system link games play their steps in the order the game
+    needs, counted on each copy from its own level start (the copies of a
+    game that starts with every guest in its lobby begin their levels
+    together: within 2.3 s in round 254's runs), and each copy names the
+    other copies' bases. In each three-copy game the third copy joins the
+    lobby before the second and the host's A on its start entry comes 60 s
+    after the second join at least (both in). The team game
+    (game-link-three-host, -guest, -third): both guests pick the next team
+    (A on change teams, 0xc6) before the second copy quits, the second
+    copy quits 60 s before the third at least (the game goes on between:
+    team 1 keeps the third copy's player), the host never quits, and its B
+    on the post-game statistics comes 60 s after the third copy's quit at
+    least (round 254's finish countdown took 14.2 s). The host's quit with
+    one guest (game-link-host-quits, game-link-guest-takes-over): the
+    guest's B on the post-game statistics comes 60 s after the host's A on
+    its quit dialog at least (round 254: the take-over, then the finish
+    countdown, 16.2 s, then the statistics). The host's quit with two
+    guests (game-link-three-quit-host, -guest, -third; round 254's second
+    run: the third copy, the first to join, took the session over and kept
+    the lead, the host's part going on to the second copy): each guest's
+    start after the quit comes 60 s after it at least; the second copy sets
+    its handicap (end game is the leader's) 40 s before the third copy's end
+    game at least; the second copy's B on the post-game statistics comes
+    30 s after that end game at least (the finish countdown), and the third
+    copy's B there 10 s after the second copy has left the session (its A
+    on the leave choice) at least, so the leader's lobby is its own."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    groups = [("game-link-three-host", "game-link-three-guest", "game-link-three-third"),
+              ("game-link-host-quits", "game-link-guest-takes-over"),
+              ("game-link-three-quit-host", "game-link-three-quit-guest", "game-link-three-quit-third")]
+    for group in groups:
+        for name in group:
+            assert name in paths, "%s.txt is not a script here" % name
+        own = dict((n, PLAY.online_loopback(menus.script_settings(paths[n])[0]["--online-loopback"][-1]))
+                   for n in group)
+        for n in group:
+            assert sorted(own[n][1:]) == sorted(own[m][0] for m in group if m != n), (n, own)
+            assert menus.GAME_START in menus.script_settings(paths[n])[0], n
+    for host, second, third in (groups[0], groups[2]):
+        joins = dict((n, menu_seconds(paths[n], 0xd, "a-button", "joins")) for n in (second, third))
+        assert len(joins[second]) == 1 and len(joins[third]) == 1, joins
+        assert joins[third][0] < joins[second][0], joins
+        start = menu_seconds(paths[host], 0xe, "a-button", "start entry")
+        assert start and start[-1] >= joins[second][0] + 60, (host, start, joins)
+    host, second, third = (paths[n] for n in groups[0])
+    leave = {}
+    for path in (second, third):
+        picks = in_game_seconds(path, 0xc6, "a-button", "picks")
+        quits = in_game_seconds(path, 0x7, "a-button", "leaves the game")
+        assert len(picks) == 1 and len(quits) == 1, (path, picks, quits)
+        leave[path] = (picks[0], quits[0])
+    assert max(leave[second][0], leave[third][0]) < leave[second][1], leave
+    assert leave[second][1] + 60 <= leave[third][1], leave
+    back = in_game_seconds(host, 0x10, "b-button")
+    assert back and back[0] >= leave[third][1] + 60, (back, leave)
+    assert not in_game_seconds(host, 0x7, "a-button"), "the hosting copy never quits the three-copy team game"
+    host_q, guest_q = (paths[n] for n in groups[1])
+    quit_ = in_game_seconds(host_q, 0x7, "a-button", "leaves the game")
+    assert len(quit_) == 1, quit_
+    back = in_game_seconds(guest_q, 0x10, "b-button")
+    assert len(back) == 1 and back[0] >= quit_[0] + 60, (back, quit_)
+    host_q, second, third = (paths[n] for n in groups[2])
+    quit_ = in_game_seconds(host_q, 0x7, "a-button", "leaves the game")
+    assert len(quit_) == 1, quit_
+    for path in (second, third):
+        offsets, _ = menus.level_offsets(path)
+        starts = [offsets[s["line"]] for s in presses(steps_of(path))
+                  if s["line"] in offsets and s["words"][0] == "start-button" and offsets[s["line"]] > quit_[0]]
+        assert len(starts) == 1 and starts[0] >= quit_[0] + 60, (path, starts, quit_)
+    handicap = in_game_seconds(second, 0x2d, "a-button")
+    ends = in_game_seconds(third, 0x7, "a-button", "ends the game")
+    assert len(handicap) == 1 and len(ends) == 1 and ends[0] >= handicap[0] + 40, (handicap, ends)
+    assert not in_game_seconds(second, 0x7, "a-button", "ends the game"), "the second copy does not lead"
+    back_second = in_game_seconds(second, 0x10, "b-button")
+    leaves = in_game_seconds(second, 0x7, "a-button", "leaves the session")
+    back_third = in_game_seconds(third, 0x10, "b-button")
+    assert len(back_second) == 1 and back_second[0] >= ends[0] + 30, (back_second, ends)
+    assert len(leaves) == 1 and leaves[0] > back_second[0], (leaves, back_second)
+    assert len(back_third) == 1 and back_third[0] >= leaves[0] + 10, (back_third, leaves)
+
+
 @check
 def guard_lets_a_game_start_go_on():
     """With --game-start the guard lets the lobby's start, the session
@@ -2070,12 +2445,15 @@ def guard_lets_a_game_start_go_on():
                     "+15   tap b-button            # pause screen [0xc3]: B\n")
         env = dict(os.environ, MENUS_TEST_GAME=image)
         out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
+        # round 251's way first: the runner holds the steps after the mark
+        # back and appends them at its own level reading
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
-                            "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
-                           capture_output=True, text=True, env=env, timeout=50)
+                            "--menus-out", mout, "--port-out", os.path.join(d, "port"), "--level-mark", "runner"],
+                           cwd=ROOT, capture_output=True, text=True, env=env, timeout=50)
         assert p.returncode == 0, p.stdout + p.stderr
         with open(os.path.join(mout, "start.json")) as f:
             data = json.load(f)
+        assert data["settings"]["level mark"] == "runner", data["settings"]
         assert data["guard"] and data["guard"]["screen"] == 0xda, data["guard"]
         assert 3.5 < data["guard"]["second"] < 8, data["guard"]
         states = [row[1] for row in data["sessions"]]
@@ -2119,15 +2497,36 @@ def guard_lets_a_game_start_go_on():
         if again_env.pop("HALO2_PORT_XBE", None) is None:
             again_env["HALO2_PORT_XBE"] = "/nonexistent/stand-in"
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--table-only", "--play", fake,
-                            "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
+                            "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port"),
+                            "--level-mark", "runtime"], cwd=ROOT,
                            capture_output=True, text=True, env=again_env, timeout=50)
         assert p.returncode == 0, p.stdout + p.stderr
         with open(os.path.join(mout, "start.json")) as f:
             again = json.load(f)
         assert again["settings"]["game start"] == data["settings"]["game start"], again["settings"]
         assert again["settings"]["preferences"] == "none kept", again["settings"]
+        assert again["settings"]["level mark"] == "runner", again["settings"]
         for key in ("facts", "builtins", "levels", "game", "presses"):
             assert again[key] == data[key], (key, again[key], data[key])
+        # round 253's way: the runtime's own level mark. The script goes to
+        # port/play whole (no followed copy), the runner still reads the level
+        # starts, and the table says the mark was not made (the stand-in has
+        # no runtime to make it)
+        mout2 = os.path.join(d, "menus-runtime")
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
+                            "--menus-out", mout2, "--port-out", os.path.join(d, "port"), "--level-mark", "runtime"],
+                           cwd=ROOT, capture_output=True, text=True, env=env, timeout=50)
+        assert p.returncode == 0, p.stdout + p.stderr
+        assert " --script %s " % script in p.stdout and menus.FOLLOW_ENV not in p.stdout, p.stdout
+        assert not os.path.exists(os.path.join(mout2, "run-scripts")), os.listdir(mout2)
+        with open(os.path.join(mout2, "start.json")) as f:
+            whole = json.load(f)
+        assert whole["settings"]["level mark"] == "runtime" and whole["game"] is None, whole["settings"]
+        assert len(whole["levels"]) == 2 and whole["levels"][1][1] <= 3, whole["levels"]
+        assert whole["guard"] and whole["guard"]["screen"] == 0xda, whole["guard"]
+        with open(os.path.join(mout2, "start.txt")) as f:
+            text = f.read()
+        assert "steps in the game: on the runtime's own level mark, which was not made (2 steps after it" in text, text
 
 
 # a stand-in game for the game-start guard check: a lobby whose countdown

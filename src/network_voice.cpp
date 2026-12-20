@@ -3153,6 +3153,12 @@ finish:
 // lost); the two shared lookups defined ahead of their first user with no forward declaration 2; the two lookups
 // `inline` without `static` 2; the scan's two pointer locals declared at the function's top 2; the lookups defined
 // first and `inline` without `static` together 2 (the 2s the same code). Body unchanged.
+// M3 lane 5 r343 (plain checks, the whole image; 0x53610 and 0xc2d00 MATCH each run; control 2, the same pair after
+// the formatting call): the scan's stored-identity pointer typed `const void *` 2; the scan's flag assigned the compare
+// (`changed = memcmp(...) != 0; if (changed) break;`) 146 (595 B, first +0x9a); the scan's two pointer locals declared
+// at the head of the else block and assigned in the loop 2; the copy loop's source chosen into a pointer that defaults
+// to the zero identity, with one copy call, 395 (347 B: the copy loop is no longer unrolled); a named `const` player
+// pointer for the copy loop's player arm 2 (the three 2s the same pair). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

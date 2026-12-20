@@ -2764,6 +2764,12 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // goes to the resize call); the handle pointer declared `s_file_handle *const` 7; the cache-file pointer declared
 // `s_cache_file *const` 7; the empty header declared at the top of the size-mismatch block 7; the size limit held in a
 // `dword const` 7 (the four 7s the same code). Body unchanged.
+// M3 lane 5 r343 (fast screen with 0x213760, 0x213800 and 0x2138f0, all MATCH each run; control 7 at 930 B). Forms on
+// main, each 7 at 930 B (first +0x1e1): the write count declared at the top of the size-mismatch block; `written`
+// declared at the loop body's top beside `valid`; the query size declared ahead of `valid` (re-measured); `resized`
+// declared at the top of the size-mismatch block (re-measured); the empty header there (re-measured); the type loop's
+// two file-time pointers declared stored first; the type's availability read into a named `bool const` ahead of the
+// two pointers; a `default: break;` arm in the cleanup's slot switch; the slot loop stepped `++index`. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

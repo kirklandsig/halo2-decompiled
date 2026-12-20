@@ -1032,6 +1032,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // existing read 4 (the same code), plain read 32 (95 B); the selection as a bool-returning inline that writes the
 // delivered block's setting through a pointer, the handler storing 1 when it returns false, existing read 11, plain
 // read 32 (95 B). Body unchanged.
+// M3 lane 15 r246 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), plain reads unless said: the
+// selector's test as `kind == true` 32 (95 B, folded); as `(kind & 0xffff) == 1` 32 (95 B, folded); as `(kind ^ 1) == 0`
+// 5 (98 B: the word load stays unfolded with no volatile read, but the index loads first, the request keeps EAX and the
+// kind loads into AX after it, then `xor ax, 1`); that with the existing read 31 (101 B); that with the index read first
+// 5 (the same code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
