@@ -293,8 +293,10 @@ game time, and the frame's picture (samples.tsv, scripts.tsv; a script
 thread's expression to --script-depth levels of calls); with --watch, values
 reached through pointers, offsets and indexes read from other watched
 values or from expressions of their own, as whole numbers, floats or
-doubles (watch.tsv). A fault's
-report also follows the frame pointer chain from the faulting frame, so
+doubles (watch.tsv); with --sample-command (round 338), a program of the
+caller's called after each sample, the run going on again, with the
+run's process id, the sample's seconds and number and the game time. A
+fault's report also follows the frame pointer chain from the faulting frame, so
 the callers above a function with a large frame are named (run.txt's
 frame rows). The fault handler runs on a thread's alternate signal stack
 where the thread has one (the port runtime gives its threads one), and a
@@ -364,11 +366,14 @@ image is not linked, and link.py exits with status 3 after its lists.
 --allow-left-out lets a link go on without the file, still named. The
 compiler layer's file and the runtime's own are needed by every Windows
 image, whatever the flag. Files left out by rule are listed too and fail
-nothing.
+nothing. A Windows image that lacks a name one of the port's own files
+refers to fails its step too (round 338): each such name on a line of its
+own, no Windows run, link.py's status 4; --allow-missing lets it go on.
 
 --source PORTFILE=FILE builds FILE in PORTFILE's place in the Linux link
-and its run (--windows-source does the same for the Windows image): a
-scratch form of a port file, linked and run without changing the tree.
+and its run (--windows-source does the same for the Windows image, the
+start-up's files among them since round 338): a scratch form of a port
+file, linked and run without changing the tree.
 FILE takes PORTFILE's command and object name, with PORTFILE's folder on
 the include path so its folder's headers stay in reach; the summary, the
 log and results.json say which file was built. PORTFILE must be a file the
@@ -388,6 +393,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import signal
 import shutil
 import struct
@@ -926,8 +932,12 @@ def with_host_fp(cmd, mode):
     not name yet, added at its end, unless it names an -mfpmath of its own
     or an -mno-sse flag; for 'folder' the command as it is. (Linux code
     that the game's code calls needs -mstackrealign with SSE2: every
-    folder's command and PORT_C_FLAGS have it. Windows code needs nothing:
-    clang realigns the stack for the Microsoft ABI's 4-byte alignment.)"""
+    folder's command and PORT_C_FLAGS have it. That realigns the frame but
+    not the arguments, which clang still takes for 16-byte aligned: a
+    function the game calls with 16 bytes of arguments or more reads them
+    one by one, as port/link/game_runtime.c's PORT_GAME_READ does since
+    round 338. Windows code needs nothing: clang realigns the stack for
+    the Microsoft ABI's 4-byte alignment.)"""
     if mode == "folder" or any(f.startswith(("-mfpmath=", "-mno-sse")) for f in cmd):
         return list(cmd)
     return list(cmd) + [f for f in HOST_FP_FLAGS if f not in cmd]
@@ -3024,6 +3034,16 @@ RUN_WAIT_STEP = 0.25               # run_image_wait looks for the run's end and 
 # lists (Ctrl+C's status comes first).
 LEFT_OUT_STATUS = 3
 LEFT_OUT_FLAG = "--allow-left-out"
+# A Windows image that lacks a name one of the port's own files refers to
+# (round 338, lane 6's request: two images on main fe77423b9 linked with a
+# thread-local variable's names missing, exited 0, and faulted at its first
+# read). Each such name gets a line of its own under its image's line, and
+# unless --allow-missing the Windows step fails: the Windows run is not
+# made, and link.py exits with this status after its lists (Ctrl+C's and
+# a left-out file's statuses come first). A name only game objects refer
+# to fails nothing: the run gives it a stand-in, as before.
+MISSING_STATUS = 4
+MISSING_FLAG = "--allow-missing"
 PAGE_FAULT_TRAP = 14               # the processor's page fault; its error code says the access
 PROTECTION_TRAP = 13               # a general protection fault: the processor gives no address
 INVALID_OPCODE_TRAP = 6            # an instruction the processor does not run (ud2 among them)
@@ -4328,6 +4348,14 @@ def stop_and_snapshot(pid, snap):
 # stop: its tracer would take it, so a thread that is running then gives no
 # place.
 SAMPLE_STACK_BYTES = 8192
+# --sample-command (round 338, lane 3's round 401 request): a program link.py
+# calls after each Linux sample, once the run goes on again, with the run's
+# process id, the sample's seconds, its number and the game time read (or
+# '-') as its last four arguments; link.py waits for it (the next sample
+# and the progress reads wait too) up to SAMPLE_COMMAND_SECONDS, then stops
+# it. Its output goes to sample-command.log beside run.txt.
+SAMPLE_COMMAND_SECONDS = 60
+SAMPLE_COMMAND_LOG = "sample-command.log"
 SAMPLE_CHAIN_LINKS = 128
 SAMPLE_STACK_SPAN = 0x400000      # how far above a frame its caller's frame may be
 
@@ -5153,13 +5181,19 @@ class Sampler:
     or None). With bodies (a ScriptBodies, --script-body) each sample
     also reads the scripts' bodies asked for."""
 
-    def __init__(self, image, every, unlink=None, sym_obj=None, frame_file=None, watch=(), bodies=None):
+    def __init__(self, image, every, unlink=None, sym_obj=None, frame_file=None, watch=(), bodies=None,
+                 command=None, log=None):
         self.every, self.frame_file = every, frame_file
         self.code = ImageCode(image, unlink, sym_obj)
         self.script_addrs = script_globals(image)
         self.watches, self.watch_bad, self.watch_why = watch_globals(image, watch) if watch else ([], [], {})
         self.watched, self.bodies = [], bodies
         self.samples, self.last, self.stops = [], 0.0, 0
+        # --sample-command: the program (an argument list) and its log's
+        # path, emptied for this run
+        self.command, self.command_log, self.command_runs = command, log, []
+        if command and log is not None:
+            open(log, "w").close()
 
     def due(self, now):
         return now - self.last >= self.every
@@ -5227,6 +5261,44 @@ class Sampler:
             except OSError:
                 pass
         self.samples.append((seconds, rows, scripts, picture))
+        if self.command:
+            self.run_command(pid, seconds, scripts)
+
+    def run_command(self, pid, seconds, scripts):
+        """--sample-command: the program called once a sample is taken and
+        the run goes on again, with the run's process id, the sample's
+        seconds, its number (1 up) and the game time read ('-' when none)
+        after its own arguments; waited for up to SAMPLE_COMMAND_SECONDS,
+        then stopped. Its output and status go to its log; command_runs
+        keeps (seconds, status, wall seconds), the status a number, or
+        'stopped' or 'not started'."""
+        game_time = scripts[0] if scripts and scripts[0] is not None else None
+        argv = list(self.command) + [str(pid), "%.3f" % seconds, str(len(self.samples)),
+                                     "-" if game_time is None else str(game_time)]
+        t = time.time()
+        with open(self.command_log, "a") as log:
+            log.write("== sample %d at %.3f s: %s\n" % (len(self.samples), seconds, " ".join(argv)))
+            log.flush()
+            try:
+                status = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                        timeout=SAMPLE_COMMAND_SECONDS).returncode
+            except subprocess.TimeoutExpired:
+                status = "stopped"
+            except OSError as e:
+                status = "not started"
+                log.write("not started: %s\n" % e)
+            log.write("== status %s, %.2f s\n" % (status, time.time() - t))
+        self.command_runs.append((seconds, status, time.time() - t))
+
+    def command_words(self):
+        """run.txt's words for --sample-command's calls."""
+        runs = self.command_runs
+        bad = [r for r in runs if r[1] != 0]
+        return "the sample command (%s) called %d time%s, %s, the longest %.2f s (%s)" % (
+            " ".join(self.command), len(runs), "" if len(runs) == 1 else "s",
+            "each with status 0" if not bad else "%d not with status 0 (the first at %.1f s: %s)" % (
+                len(bad), bad[0][0], bad[0][1]),
+            max([r[2] for r in runs] or [0.0]), SAMPLE_COMMAND_LOG)
 
 
 def write_script_bodies(out, bodies, code, addrs):
@@ -5352,6 +5424,8 @@ def write_samples(out, sampler, where, game_code):
             len(sampler.samples), sampler.every, sampler.stops) if threads else \
             "%d samples every %g s (samples.tsv), read while the run went (it is never stopped, so one sample's " \
             "values are read a moment apart; no thread's place is read)" % (len(sampler.samples), sampler.every)
+    if getattr(sampler, "command", None):
+        note += "; " + sampler.command_words()
     if nmain:
         top = ", ".join("%s %d%%" % (n, 100 * c // nmain) for n, c in main_counts.most_common(12))
         inner = ", ".join("%s %d%%" % (n, 100 * c // nmain) for n, c in inner_counts.most_common(8))
@@ -6087,6 +6161,9 @@ def remove_run_files(proot, before, extra=()):
 
 
 PAD_LINE_RE = re.compile(r"^port link: pad: (.*)$", re.M)
+# port/link/start.cpp's line at the end of a run (round 338): the port
+# runtime's SSE fix-up's moves in the whole run and the places it made them
+FIXUP_END_RE = re.compile(r"^port link: sse fix-up: (\d+) moves made unaligned in the run, at (\d+) places?$", re.M)
 # the port runtime's scripted gamepad (port/runtime/gamepad_script.c,
 # HALO2_PORT_GAMEPAD_SCRIPT): each step it makes, as it writes it
 RUNTIME_PAD_RE = re.compile(r"^port runtime: gamepad script: (.*)$", re.M)
@@ -7175,9 +7252,12 @@ WINDOWS_OBJECT_FOLDERS = ("obj", "port", "keep")   # what --reuse keeps of windo
 # the run's settings that name a host file: the Windows program gets each
 # one given as a host path as a path on Wine's drive Z: (windows_run_env),
 # as it gets the HALO2_PORT_DRIVE_<LETTER> folders. HALO2_PORT_XBE names the
-# player's executable, which the port's loader reads in place
+# player's executable, which the port's loader reads in place. The window's
+# scripted keys and its library (lane 8's round 344 request, round 338):
+# a library named without a '/' (SDL2.dll, system) is left as it is
 WINDOWS_PATH_SETTINGS = ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_XBE",
-                         "HALO2_PORT_WINDOWS_PLACES_FILE")
+                         "HALO2_PORT_WINDOWS_PLACES_FILE", "HALO2_PORT_WINDOW_KEY_SCRIPT",
+                         "HALO2_PORT_WINDOW_LIBRARY")
 WINDOWS_DRIVE_PREFIX = "HALO2_PORT_DRIVE_"
 WINDOWS_FIND_EVERY = 0.5           # seconds between two searches for the Windows run's process
 WINDOWS_MAP_SECTION_RE = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{8}$")   # a map row's section:offset
@@ -7947,7 +8027,8 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     for key, name in [("start", rt.WINDOWS_START)] + sorted(rt.WINDOWS_START_LIBRARY.items()):
         src = name if name.startswith("port/") else "port/runtime/" + name
         obj = win / ("start_" + key + ".obj")
-        if wrun(wcc["runtime"] + ["-c", src, "-o", str(obj)]).returncode != 0:
+        # --windows-source may name these too (round 338, lane 6's question)
+        if wrun(wcc["runtime"] + source_args(src) + ["-o", str(obj)]).returncode != 0:
             (win / "link.log").write_text("\n".join(log))
             return ["windows link: not made: the start-up's %s does not compile (windows/link.log)" % src]
         start[key] = obj
@@ -8003,6 +8084,7 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
                 if t in "DBRGSCV":
                     elf_data[name] = max(elf_data.get(name, 0), size or 0)
     missing_all = collections.defaultdict(dict)      # name -> {library: referencing objects}
+    missing_port = {}                                # name -> [library], a port file referring to it
     twice_all = collections.defaultdict(dict)        # name -> {library: (definers, what the image kept)}
     per_library = []
     for library in libraries:
@@ -8103,14 +8185,55 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
                              len(port_kept), ", ".join(wdem.get(n, n) for n in port_kept[:3]))
                          if dup else "", len(namesakes) - len(wrong), len(namesakes),
                          " (not: %s)" % ", ".join(wrong) if wrong else "", ", ".join(pulled) or "none"))
+        # each name a port file refers to that this image lacks, on a line of
+        # its own (MISSING_STATUS): the port file's call or read of it is
+        # the image's fault waiting
+        for name, line in windows_port_missing(image.name, mine):
+            missing_port.setdefault(name, []).append(library)
+            lines.append(line)
     lines.append("  (windows/undefined.tsv, duplicates.tsv; %.0f s)" % (time.time() - t0))
+    args.windows_missing = sorted(missing_port)
+    missing_allowed = bool(getattr(args, "allow_missing", False))
 
     # 7. the run under Wine, with stand-ins (--windows-run)
-    if args.windows_run:
+    if args.windows_run and missing_port and not missing_allowed:
+        lacking = ["image-%s.exe" % l for l in libraries if any(l in ls for ls in missing_port.values())]
+        lines.append("  windows run: not made: %s lack%s %d name%s the port's own files refer to (%s lets the "
+                     "run go on)" % (" and ".join(lacking), "s" if len(lacking) == 1 else "", len(missing_port),
+                                     "" if len(missing_port) == 1 else "s", MISSING_FLAG))
+    elif args.windows_run:
         lines += windows_run(args, probe, rt, win, wrun, link, libraries[0], urows, elf_defined, elf_data,
                              tables, wdem)
     (win / "link.log").write_text("\n".join(log))
     return lines
+
+
+def windows_port_missing(image_name, rows):
+    """[(name, line)] for each name of an image's missing-name rows (the
+    rows of windows/undefined.tsv for that image: group, name, mangled,
+    objects, the sources that refer to it, where it is defined) that one of
+    the port's own files refers to: the summary's line of its own for it
+    (MISSING_STATUS)."""
+    got = []
+    for r in rows:
+        port_refs = [x for x in r[4].split(", ") if x.startswith("port/")]
+        if port_refs:
+            got.append((r[1], "    missing from %s: %s (%s), referred to by %s; %s" % (
+                image_name, r[1], r[0], ", ".join(port_refs), r[5])))
+    return got
+
+
+def windows_missing_line(names, allowed):
+    """The summary's line for the names the port's own files refer to that
+    a Windows image lacks: the step failed (link.py's MISSING_STATUS), or
+    let go on by --allow-missing."""
+    return "%s: %d name%s the port's own files refer to missing from the Windows image (each on a line " \
+           "above): %s%s" % (
+               "windows link: names missing (%s lets the step go on)" % MISSING_FLAG if allowed else
+               "windows link: failed, names missing", len(names), "" if len(names) == 1 else "s",
+               ", ".join(names[:10]) + (", ..." if len(names) > 10 else ""),
+               "" if allowed else "; the Windows run is not made and link.py exits with %d (%s lets the step "
+               "go on)" % (MISSING_STATUS, MISSING_FLAG))
 
 
 def windows_work_entry_text(target):
@@ -10156,6 +10279,13 @@ def main():
                          "chain too where the start-up answers a request for them (%s: it holds each "
                          "thread still in turn for its own read; a start-up that reads no such setting "
                          "gives none)" % WINDOWS_PLACES_FILE_SETTING)
+    ap.add_argument("--sample-command", default=None, metavar="'PROGRAM [ARGUMENTS]'",
+                    help="with --run and --sample: call PROGRAM after each sample of the Linux run, once the "
+                         "run goes on again, with ARGUMENTS (split as a shell would, but no shell runs) and "
+                         "then the run's process id, the sample's seconds, its number (1 up) and the game "
+                         "time read ('-' when none); link.py waits for it, up to %d s, before it reads on. "
+                         "Its output and status: %s beside run.txt; run.txt's sample line counts the calls. "
+                         "Not for the Windows run" % (SAMPLE_COMMAND_SECONDS, SAMPLE_COMMAND_LOG))
     ap.add_argument("--watch", action="append", default=[],
                     metavar="[LABEL=]NAME[+OFFSET|-OFFSET|->OFFSET|+[INDEX&MASK]*SCALE...][:SIZE|:float[N]|:double]",
                     help="with --sample: also read a value at each sample, from the global NAME (its name "
@@ -10206,8 +10336,17 @@ def main():
                          "the same for the Windows image")
     ap.add_argument("--windows-source", action="append", default=[], metavar="PORTFILE=FILE",
                     help="with --windows: FILE built in PORTFILE's place in the Windows image (a scratch "
-                         "form of a port file that has no Windows build yet, measured without changing "
-                         "it; repeatable)")
+                         "form of a port file, measured without changing it; repeatable). The start-up's "
+                         "files (port/runtime/windows/start.c and its part for each C library DLL) may be "
+                         "named too since round 338; port/probe.py's own Windows builds (its "
+                         "windows_start_objects) and port/runtime/test.py's still take the tree's files")
+    ap.add_argument(MISSING_FLAG, action="store_true",
+                    help="with --windows: go on when a Windows image lacks a name one of the port's own "
+                         "files refers to. Without it each such name is said on a line of its own under "
+                         "its image's line, the Windows run (--windows-run) is not made, and link.py exits "
+                         "with %d after its lists. A name only game objects refer to fails nothing (the "
+                         "run gives it a stand-in); windows/undefined.tsv lists every name missing"
+                         % MISSING_STATUS)
     ap.add_argument("--windows-run", nargs="?", type=float, const=30.0, default=None, metavar="SECONDS",
                     help="with --windows: link the Windows image once more with a stand-in for every "
                          "missing name and run it under Wine for SECONDS (default 30; the program ends "
@@ -10290,6 +10429,14 @@ def main():
             sys.exit("--script-body: %s" % wrong)
         if not args.sample:
             sys.exit("--script-body goes with --sample: the bodies are read at the samples")
+    if args.sample_command:
+        if not args.sample or args.run is None:
+            sys.exit("--sample-command goes with --run and --sample: it is called after each sample")
+        try:
+            if not shlex.split(args.sample_command):
+                sys.exit("--sample-command: no program named")
+        except ValueError as e:
+            sys.exit("--sample-command: %s" % e)
     if args.stack_limit is not None:
         if args.run is None:
             sys.exit("--stack-limit goes with --run: it is the run's stack limit")
@@ -11241,8 +11388,9 @@ def main():
                 for name, t, size in osyms:
                     if t in STRONG_TYPES or t in WEAK_TYPES or t in "tw":
                         sym_obj.setdefault(name, obj_src.get(obj, obj))
-            sampler = Sampler(rimage, args.sample, unlink, sym_obj, frame_file, args.watch, script_bodies(args)) \
-                if args.sample else None
+            sampler = Sampler(rimage, args.sample, unlink, sym_obj, frame_file, args.watch, script_bodies(args),
+                              shlex.split(args.sample_command) if args.sample_command else None,
+                              out / SAMPLE_COMMAND_LOG) if args.sample else None
             stamps = []
             if count_obj:
                 caddr = symbol_address(rimage, COUNT_TABLE)
@@ -11378,6 +11526,10 @@ def main():
                     if cwords:
                         run_note += "; " + cwords
                         run_lines.append(("threads", "census", cwords, "", ""))
+                    fixup = FIXUP_END_RE.search(errs)
+                    if fixup:
+                        run_note += "; the runtime's SSE fix-up made %s aligned moves unaligned in the run, at %s " \
+                            "place%s" % (fixup.group(1), fixup.group(2), "" if fixup.group(2) == "1" else "s")
                     tnote = time_end_note(ended, errs, where)
                     if tnote:
                         run_note += "; " + tnote
@@ -12039,6 +12191,10 @@ def main():
                 if not args.allow_left_out else
                 "every Windows image needs %s" % ", ".join(getattr(args, "left_out_needed", [])))
             if left_out_fails else ""))
+    windows_missing = getattr(args, "windows_missing", [])
+    missing_fails = bool(windows_missing) and not args.allow_missing
+    if windows_missing:
+        lines.append(windows_missing_line(windows_missing, args.allow_missing))
     if interrupted:
         lines.append("interrupted (Ctrl+C): %s; the lists above are whole, link.py exits with %d" % (
             "; ".join(interrupted), INTERRUPT_STATUS))
@@ -12053,6 +12209,7 @@ def main():
                    "run": run_note, "interrupted": interrupted,
                    "left_out": [dict(zip(LEFT_OUT_COLUMNS, r)) for r in left_out],
                    "left_out_fails": left_out_fails,
+                   "windows_missing": windows_missing, "windows_missing_fails": missing_fails,
                    "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),
                    "shadows": shadows, "host_check": len(host_check),
                    "replaced": [r[0] for r in replace_rows if r[5].startswith("replaced")],
@@ -12061,7 +12218,8 @@ def main():
                                                 counters.get("counts") else None})
                                         for i, r in enumerate(runtime_rows))}, f, indent=1)
     sys.stdout.write(summary)
-    return INTERRUPT_STATUS if interrupted else LEFT_OUT_STATUS if left_out_fails else 0
+    return INTERRUPT_STATUS if interrupted else LEFT_OUT_STATUS if left_out_fails else \
+        MISSING_STATUS if missing_fails else 0
 
 
 if __name__ == "__main__":

@@ -1306,6 +1306,49 @@ static void report(const char *name, int calls, bool good, bool same_sp, const c
 	say(line);
 }
 
+/* A call from a stack 4 bytes past a 16-byte boundary, as the game's code
+   can make one (its stack is kept 4-byte aligned only): the 16 bytes of
+   arguments copied to the stack's top, the function called through its
+   address, the stack put back; what it returns in EDX:EAX, or the x87
+   stack's top stored through top when that is not null. A wrapper that
+   takes its arguments for 16-byte aligned faults here (link.py's images
+   have the runtime's fix-up; this test's has none, so the run ends). */
+static unsigned long long off_boundary_call(unsigned long function, const unsigned long *arguments, double *top)
+{
+	unsigned long eax = function, edx = 0;
+	const unsigned long *ecx = arguments;
+	if (top)
+		__asm__ __volatile__(
+			"movl %%esp, %%esi\n\t"
+			"andl $-16, %%esp\n\t"
+			"subl $28, %%esp\n\t"
+			"movl 0(%%ecx), %%edx\n\tmovl %%edx, 0(%%esp)\n\t"
+			"movl 4(%%ecx), %%edx\n\tmovl %%edx, 4(%%esp)\n\t"
+			"movl 8(%%ecx), %%edx\n\tmovl %%edx, 8(%%esp)\n\t"
+			"movl 12(%%ecx), %%edx\n\tmovl %%edx, 12(%%esp)\n\t"
+			"call *%%eax\n\t"
+			"fstpl (%%edi)\n\t"
+			"movl %%esi, %%esp"
+			: "+a"(eax), "+d"(edx), "+c"(ecx)
+			: "D"(top)
+			: "esi", "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7");
+	else
+		__asm__ __volatile__(
+			"movl %%esp, %%esi\n\t"
+			"andl $-16, %%esp\n\t"
+			"subl $28, %%esp\n\t"
+			"movl 0(%%ecx), %%edx\n\tmovl %%edx, 0(%%esp)\n\t"
+			"movl 4(%%ecx), %%edx\n\tmovl %%edx, 4(%%esp)\n\t"
+			"movl 8(%%ecx), %%edx\n\tmovl %%edx, 8(%%esp)\n\t"
+			"movl 12(%%ecx), %%edx\n\tmovl %%edx, 12(%%esp)\n\t"
+			"call *%%eax\n\t"
+			"movl %%esi, %%esp"
+			: "+a"(eax), "+d"(edx), "+c"(ecx)
+			:
+			: "esi", "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7");
+	return ((unsigned long long)edx << 32) | eax;
+}
+
 /* the arguments come through volatile objects, so the compiler folds no call */
 static volatile double v_half = 0.5, v_one = 1.0, v_two = 2.0, v_three = 3.0, v_ten = 10.0;
 static volatile long v_count = 37;
@@ -1475,9 +1518,30 @@ PORT_TEST_MATH(log, log(v_one), r == 0.0, "")
 PORT_TEST_MATH(log10, log10(v_ten * v_ten * v_ten), near(r, 3.0), "")
 PORT_TEST_MATH(floor, floor(-v_three / v_two), r == -2.0, "toward minus infinity")
 PORT_TEST_MATH(ceil, ceil(-v_three / v_two), r == -1.0, "toward plus infinity")
-PORT_TEST_MATH(atan2, atan2(v_one, -v_one), near(r, 2.356194490192345), "the second quadrant")
-PORT_TEST_MATH(pow, pow(v_two, v_ten), r == 1024.0, "")
-PORT_TEST_MATH(fmod, fmod(-v_ten + v_three, v_three), r == -1.0, "the sign of the first argument")
+/* the two-argument ones, 16 bytes of arguments: called again from a stack
+   4 bytes off a 16-byte boundary (off_boundary_call), the same result */
+#define PORT_TEST_MATH2(name, x_value, y_value, check, detail) \
+	static void t_##name(void) \
+	{ \
+		long a, b; \
+		char text[128]; \
+		union { double d[2]; unsigned long u[4]; } arguments; \
+		double off = 0.0; \
+		double (__cdecl *function)(double, double) = name; \
+		arguments.d[0] = x_value; \
+		arguments.d[1] = y_value; \
+		PORT_TEST_SP(a); \
+		double r = name(arguments.d[0], arguments.d[1]); \
+		PORT_TEST_SP(b); \
+		off_boundary_call((unsigned long)function, arguments.u, &off); \
+		snprintf(text, sizeof(text), "%.17g %s%sagain from a stack 4 bytes off 16, %s", r, detail, \
+			detail[0] ? "; " : "", off == r ? "the same" : "differs"); \
+		report(#name, 2, (check) && off == r, a == b, text); \
+	}
+
+PORT_TEST_MATH2(atan2, v_one, -v_one, near(r, 2.356194490192345), "the second quadrant")
+PORT_TEST_MATH2(pow, v_two, v_ten, r == 1024.0, "")
+PORT_TEST_MATH2(fmod, -v_ten + v_three, v_three, r == -1.0, "the sign of the first argument")
 
 static void t_time(void)
 {
@@ -1799,7 +1863,12 @@ static void t_debug_files(void)
 	CHECK(n_fseek, r == 0 && r == port_test_host_fseek(host, 2, 0));
 	GAME_CALL(n_ftell, t = ftell(mine));
 	CHECK(n_ftell, t == 2 && t == port_test_host_ftell(host));
-	GAME_CALL(n_fwrite, n = fwrite("XY", 1, 2, mine));
+	{
+		/* from a stack 4 bytes off a 16-byte boundary: four arguments, 16 bytes */
+		size_t (__cdecl *function)(const void *, size_t, size_t, FILE *) = fwrite;
+		unsigned long arguments[4] = { (unsigned long)"XY", 1, 2, (unsigned long)mine };
+		GAME_CALL(n_fwrite, n = (size_t)off_boundary_call((unsigned long)function, arguments, 0));
+	}
 	CHECK(n_fwrite, n == 2 && n == port_test_host_fwrite("XY", 1, 2, host));
 	GAME_CALL(n_fseek, r = fseek(mine, 0, 2));
 	CHECK(n_fseek, r == 0 && r == port_test_host_fseek(host, 0, 2));
@@ -1831,7 +1900,12 @@ static void t_debug_files(void)
 	CHECK(n_fread, n == 4 && n == port_test_host_fread(host_bytes, 1, 4, host) && same_bytes(bytes, host_bytes, 16));
 	GAME_CALL(n_fseek, r = fseek(mine, 8, 0));
 	CHECK(n_fseek, r == 0 && r == port_test_host_fseek(host, 8, 0));
-	GAME_CALL(n_fread, n = fread(bytes, 1, 4, mine));     /* two bytes are left */
+	{
+		/* two bytes are left; from a stack 4 bytes off a 16-byte boundary */
+		size_t (__cdecl *function)(void *, size_t, size_t, FILE *) = fread;
+		unsigned long arguments[4] = { (unsigned long)bytes, 1, 4, (unsigned long)mine };
+		GAME_CALL(n_fread, n = (size_t)off_boundary_call((unsigned long)function, arguments, 0));
+	}
 	CHECK(n_fread, n == 2 && n == port_test_host_fread(host_bytes, 1, 4, host) && same_bytes(bytes, host_bytes, 16));
 	GAME_CALL(n_fread, n = fread(bytes, 1, 4, mine));     /* none: 0, the game's end */
 	CHECK(n_fread, n == 0 && n == port_test_host_fread(host_bytes, 1, 4, host));
@@ -1923,6 +1997,8 @@ void __cdecl port_test_host_delete_array(void *block);
 long long __cdecl port_test_host_divdi3(long long dividend, long long divisor);
 unsigned long long __cdecl port_test_host_udivdi3(unsigned long long dividend, unsigned long long divisor);
 int __cdecl port_test_host_pure_virtual_status(void);
+long long __cdecl __divdi3(long long dividend, long long divisor);   /* the compiler's own helpers, by address */
+unsigned long long __cdecl __udivdi3(unsigned long long dividend, unsigned long long divisor);
 int __cdecl fork(void);
 int __cdecl waitpid(int pid, int *status, int options);
 void __cdecl _exit(int status);
@@ -2132,6 +2208,18 @@ static void t_divide(void)
 		}
 	unsigned long long ux = udividends[1], uy = udivisors[0];
 	LINUX_CALL(l_udivdi3, u = ux / uy);
+	LINUX_CHECK(l_udivdi3, u == 0x5555555555555555ULL);
+	/* each from a stack 4 bytes off a 16-byte boundary: two 8-byte arguments */
+	union { long long q[2]; unsigned long long u[2]; unsigned long words[4]; } arguments;
+	long long (__cdecl *divide)(long long, long long) = __divdi3;
+	arguments.q[0] = dividends[0];
+	arguments.q[1] = divisors[0];
+	LINUX_CALL(l_divdi3, q = (long long)off_boundary_call((unsigned long)divide, arguments.words, 0));
+	LINUX_CHECK(l_divdi3, q == -2);
+	unsigned long long (__cdecl *udivide)(unsigned long long, unsigned long long) = __udivdi3;
+	arguments.u[0] = udividends[1];
+	arguments.u[1] = udivisors[0];
+	LINUX_CALL(l_udivdi3, u = off_boundary_call((unsigned long)udivide, arguments.words, 0));
 	LINUX_CHECK(l_udivdi3, u == 0x5555555555555555ULL);
 }
 
@@ -3692,6 +3780,132 @@ def check_leftout(link, out):
     return 0
 
 
+def check_windows_missing(link, out):
+    """Round 338 (lane 6's request): a name the port's own files refer to
+    that a Windows image lacks gets a line of its own under the image's
+    line (windows_port_missing, on made-up rows of windows/undefined.tsv)
+    and fails the Windows step unless --allow-missing (windows_missing_line;
+    link.py's MISSING_STATUS, apart from its other statuses). The number
+    of failures (0 or 1)."""
+    if not hasattr(link, "windows_port_missing"):
+        print("FAIL winmissing: port/link.py has no windows_port_missing")
+        return 1
+    fails = []
+    rows = [("platform", "port_thread_slot", "_port_thread_slot", 2,
+             "port/runtime/threads.c, port/runtime/windows/start.c", "no object or import library defines it",
+             "msvcrt"),
+            ("game-not-emitted", "game_function", "_game_function", 1, "src/unknown_000100.cpp",
+             "src/unknown_000100.cpp defines it in the Linux link; its COFF object does not", "msvcrt"),
+            ("runtime", "_tls_index", "__tls_index", 3, "src/a.cpp, port/runtime/threads.c",
+             "no object or import library of this link defines it", "msvcrt")]
+    got = link.windows_port_missing("image-msvcrt.exe", rows)
+    if [n for n, line in got] != ["port_thread_slot", "_tls_index"]:
+        fails.append("windows_port_missing named %s (expected the two a port file refers to)" % [n for n, l in got])
+    elif not got[0][1].startswith("    missing from image-msvcrt.exe: port_thread_slot (platform), referred to by "
+                                  "port/runtime/threads.c, port/runtime/windows/start.c; ") or \
+            "src/a.cpp" in got[1][1] or "referred to by port/runtime/threads.c;" not in got[1][1]:
+        fails.append("windows_port_missing's lines: %r" % [line for n, line in got])
+    refused = link.windows_missing_line(["_tls_index", "port_thread_slot"], False)
+    allowed = link.windows_missing_line(["_tls_index"], True)
+    if not refused.startswith("windows link: failed, names missing: 2 names") or \
+            "exits with %d" % link.MISSING_STATUS not in refused or link.MISSING_FLAG not in refused:
+        fails.append("windows_missing_line, refused: %r" % refused)
+    if "failed" in allowed or link.MISSING_FLAG not in allowed or "1 name the port's" not in allowed:
+        fails.append("windows_missing_line, allowed: %r" % allowed)
+    if link.MISSING_STATUS in (0, link.LEFT_OUT_STATUS, link.INTERRUPT_STATUS, link.TIME_STATUS):
+        fails.append("MISSING_STATUS %d is another status's" % link.MISSING_STATUS)
+    if fails:
+        print("FAIL winmissing: " + "; ".join(fails))
+        return 1
+    print("ok   winmissing: of 3 names an image lacks, the 2 a port file refers to each on a line of its own (the "
+          "game file's own referrer left out of the line); the step's line says failed and link.py's status %d "
+          "without %s, and only names them with it" % (link.MISSING_STATUS, link.MISSING_FLAG))
+    return 0
+
+
+SAMPLE_COMMAND_PROGRAM = r"""
+# generated by port/link/link_test.py: a --sample-command program
+import sys, time
+with open(sys.argv[1], "a") as f:
+    f.write(" ".join(sys.argv[2:]) + "\n")
+print("called with %d arguments" % (len(sys.argv) - 1))
+if sys.argv[2] == "fail":
+    sys.exit(3)
+if sys.argv[2] == "slow":
+    time.sleep(30)
+"""
+
+
+def check_sample_command(link, out):
+    """Round 338 (lane 3's request): --sample-command's call after each
+    Linux sample (Sampler.run_command, command_words): the program's own
+    arguments, then the run's process id, the sample's seconds, its number
+    and the game time ('-' when none read); its output and status in the
+    log; a failing status counted; a program that outlasts
+    SAMPLE_COMMAND_SECONDS stopped; one that does not start named. The
+    number of failures (0 or 1)."""
+    if not hasattr(link, "SAMPLE_COMMAND_SECONDS"):
+        print("FAIL samplecmd: port/link.py has no --sample-command")
+        return 1
+    sdir = out / "samplecmd"
+    if sdir.exists():
+        shutil.rmtree(sdir)
+    sdir.mkdir(parents=True)
+    program, calls, log = sdir / "program.py", sdir / "calls.txt", sdir / "sample-command.log"
+    program.write_text(SAMPLE_COMMAND_PROGRAM)
+    fails = []
+
+    def sampler(first):
+        s = link.Sampler.__new__(link.Sampler)
+        s.command, s.command_log, s.command_runs = [sys.executable, str(program), str(calls), first], log, []
+        s.samples = []
+        return s
+    good = sampler("ok")
+    for n, scripts in enumerate([(1234, []), None, (None, [])]):
+        good.samples.append(None)
+        good.run_command(4321, 2.5 * (n + 1), scripts)
+    got = calls.read_text().splitlines() if calls.exists() else []
+    if got != ["ok 4321 2.500 1 1234", "ok 4321 5.000 2 -", "ok 4321 7.500 3 -"]:
+        fails.append("the arguments: %s" % got)
+    if [r[1] for r in good.command_runs] != [0, 0, 0] or "called 3 times, each with status 0" not in \
+            good.command_words():
+        fails.append("three good calls: %s; %r" % (good.command_runs, good.command_words()))
+    bad = sampler("fail")
+    bad.samples.append(None)
+    bad.run_command(4321, 1.0, None)
+    if [r[1] for r in bad.command_runs] != [3] or "1 not with status 0 (the first at 1.0 s: 3)" not in \
+            bad.command_words():
+        fails.append("a failing call: %s; %r" % (bad.command_runs, bad.command_words()))
+    kept = link.SAMPLE_COMMAND_SECONDS
+    link.SAMPLE_COMMAND_SECONDS = 1
+    try:
+        slow = sampler("slow")
+        slow.samples.append(None)
+        t = time.time()
+        slow.run_command(4321, 1.0, None)
+        took = time.time() - t
+    finally:
+        link.SAMPLE_COMMAND_SECONDS = kept
+    if [r[1] for r in slow.command_runs] != ["stopped"] or took > 10:
+        fails.append("a call past the limit: %s after %.1f s" % (slow.command_runs, took))
+    absent = sampler("ok")
+    absent.command = [str(sdir / "no-such-program")]
+    absent.samples.append(None)
+    absent.run_command(4321, 1.0, None)
+    text = log.read_text() if log.exists() else ""
+    if [r[1] for r in absent.command_runs] != ["not started"] or "called with 6 arguments" not in text or \
+            "== status 3," not in text or "not started:" not in text:
+        fails.append("a program that is not there: %s; the log %r" % (absent.command_runs, text[-300:]))
+    shutil.rmtree(sdir)
+    if fails:
+        print("FAIL samplecmd: " + "; ".join(fails))
+        return 1
+    print("ok   samplecmd: the program's own arguments, then the run's process id, the sample's seconds, its "
+          "number and the game time ('-' when none); its output and status in the log; status 3 counted, a "
+          "call past the limit stopped, a program that is not there named")
+    return 0
+
+
 def check_bridge(link, compile_cmd, out, drv, asm, compiler):
     """A Linux-named link's bridge (port/link.py's linux_names): the game
     file's calls reach the port's Microsoft-named definitions through the
@@ -3924,9 +4138,14 @@ def check_runtime(link, compile_cmd, out, drv, asm, compiler, ms_names):
         return 1
     src = ROOT / "port" / "link" / "game_runtime.c"
     pobj = rdir / "game_runtime.o"
-    # built as port/link.py builds the port's C files (build_port_sources)
-    pcmd = link.folder_c_command("port/link") or (
+    # built as port/link.py builds the port's C files (build_port_sources),
+    # in SSE2 arithmetic as its default --host-fp has them: the form whose
+    # copy of a wrapper's arguments took them for 16-byte aligned (the
+    # host reference file below keeps the plain command, x87's: it is the
+    # test's own, called from the game file's 4-byte-aligned stack too)
+    hcmd = link.folder_c_command("port/link") or (
         (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
+    pcmd = link.with_host_fp(hcmd, "sse")
     q = link.run(pcmd + linux_defs + ["-c", "-o", rel(pobj), rel(src)])
     if q.returncode != 0:
         print("FAIL runtime: port/link/game_runtime.c does not compile: %s" % q.stderr[-500:])
@@ -3934,7 +4153,7 @@ def check_runtime(link, compile_cmd, out, drv, asm, compiler, ms_names):
     # the host library's own functions, the reference for the names no run reaches
     hsrc, hobj = rdir / "runtime-host.c", rdir / "runtime-host.o"
     hsrc.write_text(RUNTIME_HOST)
-    q = link.run(pcmd + linux_defs + ["-c", "-o", rel(hobj), rel(hsrc)])
+    q = link.run(hcmd + linux_defs + ["-c", "-o", rel(hobj), rel(hsrc)])
     if q.returncode != 0:
         print("FAIL runtime: the host reference file does not compile: %s" % q.stderr[-500:])
         return 1
@@ -5931,8 +6150,17 @@ def check_windows_work(link, out):
     want = {"HALO2_PORT_XBE": "Z:/srv/player/game.xbe", "HALO2_PORT_DRIVE_D": "Z:/data",
             "HALO2_PORT_GAMEPAD_SCRIPT": "Z:/s/pad.txt", "HALO2_PORT_FRAME_FILE": "rel/f.bmp",
             "HALO2_PORT_ROOT": "Z:/r", "HALO2_PORT_OTHER": "/x", "HOME": "/srv/player"}
-    if env != want:
-        print("FAIL winwork: the settings as the Windows program gets them: %s" % env)
+    # the window's settings (round 338, lane 8's request): a key script and a
+    # library named by a host path; a library named by its file or "system"
+    # stays as it is
+    window = [link.windows_run_env({"HALO2_PORT_WINDOW_KEY_SCRIPT": "/s/keys.txt",
+                                    "HALO2_PORT_WINDOW_LIBRARY": "/l/SDL2.dll"}),
+              link.windows_run_env({"HALO2_PORT_WINDOW_LIBRARY": "SDL2.dll"}),
+              link.windows_run_env({"HALO2_PORT_WINDOW_LIBRARY": "system"})]
+    window_want = [{"HALO2_PORT_WINDOW_KEY_SCRIPT": "Z:/s/keys.txt", "HALO2_PORT_WINDOW_LIBRARY": "Z:/l/SDL2.dll"},
+                   {"HALO2_PORT_WINDOW_LIBRARY": "SDL2.dll"}, {"HALO2_PORT_WINDOW_LIBRARY": "system"}]
+    if env != want or window != window_want:
+        print("FAIL winwork: the settings as the Windows program gets them: %s; the window's: %s" % (env, window))
         return 1
     # the "ended" row's kind, in the order the status row's words are chosen
     kinds = [(a, link.windows_end_kind(*a[:6]), a[6]) for a in (
@@ -5943,7 +6171,8 @@ def check_windows_work(link, out):
     if any(got != w for a, got, w in kinds):
         print("FAIL winwork: the ended row's kinds: %s" % [(got, w) for a, got, w in kinds if got != w])
         return 1
-    said = ["3 host-path settings as Z: paths (HALO2_PORT_XBE among them), a relative one and the others left alone",
+    said = ["3 host-path settings as Z: paths (HALO2_PORT_XBE among them), a relative one and the others left alone; "
+            "the window's key script and library as Z: paths, a library named by its file or 'system' left alone",
             "%d ended kinds" % len(kinds)]
     # the counting entry in a COFF link
     nm, objcopy, lld = link.find_tool("llvm-nm"), link.find_tool("llvm-objcopy"), link.find_tool("lld-link")
@@ -6833,6 +7062,10 @@ def main():
     failures += check_windows_sample(link, out)
     # winplaces: the threads' places the Windows start-up writes at its time limit
     failures += check_windows_places(link, out)
+    # winmissing: a name a port file refers to that a Windows image lacks fails the step
+    failures += check_windows_missing(link, out)
+    # samplecmd: --sample-command's call after each sample of a Linux run
+    failures += check_sample_command(link, out)
     # reuse: --reuse's comparison of commands and times, and the Windows run's wait at Ctrl+C
     failures += check_reuse(link, out)
     # leftout: the port files a link leaves out, and Ctrl+C as a run ends by itself

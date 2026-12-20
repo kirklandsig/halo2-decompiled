@@ -431,6 +431,21 @@ debugger read another process's memory). Each sample has:
   `--script-body` without `--sample` is refused before anything is built.
   Through port/play's `run.py`: `--sample 5 --link-arg=--script-body=59,61`
   (the file is then in `build/port/TAG/`, beside the files run.py copies).
+- **`--sample-command 'PROGRAM [ARGUMENTS]'`** (round 338, lane 3's request
+  of its round 401): after each sample of the Linux run, once the run goes
+  on again, link.py calls PROGRAM with its ARGUMENTS (split as a shell
+  would split them; no shell runs) and then four more: the run's process
+  id, the sample's seconds (`%.3f`), its number (1 up) and the game time
+  the sample read (`-` when none). It waits for the program, up to 60 s
+  (then stops it), before it reads on, so the next sample and the
+  progress reads wait too: a driver that reads the run's memory or writes
+  the next presses sees the game where the sample left it. Its output and
+  each call's status go to `sample-command.log` beside run.txt, and
+  run.txt's sample line ends with the calls' count, those not with status
+  0 and the longest call. It needs `--run` and `--sample`; the Windows run
+  does not call it. link_test.py's `samplecmd` check covers the arguments,
+  the log, a failing status, a call past the limit and a program that is
+  not there.
 
 `samples.tsv` has one row a thread a sample (with the game time and the
 picture on the main thread's row), `scripts.tsv` one row each time a
@@ -529,7 +544,11 @@ Since round 326 (lane 8's requests), each of `HALO2_PORT_DRIVE_<LETTER>`,
 that is given as a host path (one that starts with `/`) reaches the
 program as a path on Wine's drive Z: (`windows_run_env`). So
 `HALO2_PORT_XBE=/path/to/your/copy`, the player's executable that the
-loader reads in place, needs no `Z:` path typed by hand. `windows/run.txt`
+loader reads in place, needs no `Z:` path typed by hand. Since round 338
+(lane 8's request of its round 344) the window's two settings that name a
+file do the same: `HALO2_PORT_WINDOW_KEY_SCRIPT` (the scripted keyboard
+and mouse) and `HALO2_PORT_WINDOW_LIBRARY` given as a host path; a library
+named by its file alone (`SDL2.dll`) or as `system` is left as it is. `windows/run.txt`
 also has the Linux run's `ended` row, `ended<TAB>KIND<TAB>NOTE`. KIND is
 one of missing function, fault (the start-up's crash report), interrupt,
 time limit or exit, or `no status` when a desktop run's status file
@@ -984,7 +1003,28 @@ the same before and after.
 
 `--windows-source PORTFILE=FILE` builds a scratch form of a port file in
 its place, to measure a file that has no Windows build yet without
-changing it.
+changing it. Since round 338 (lane 6's question of its round 341) it may
+name the start-up's own files too, `port/runtime/windows/start.c` and its
+part for each C library DLL, which link.py builds itself in its step 3;
+`port/probe.py`'s own Windows builds (its `windows_start_objects`) and
+`port/runtime/test.py`'s still take the tree's files.
+
+**A name the port's own files refer to that an image lacks fails the
+Windows step (round 338, lane 6's request of its round 341).** On main
+fe77423b9 two images linked with a thread-local variable's names missing,
+link.py exited 0 and said so only inside the image's long line, and both
+faulted at their first read of it. Now each such name gets a line of its
+own under its image's line (`    missing from image-msvcrt.exe: NAME
+(GROUP), referred to by port/...; where it is defined`), the summary ends
+with `windows link: failed, names missing: N names ...`, the Windows run
+(`--windows-run`) is not made, and link.py exits with 4 after its lists
+(an interrupt's 130 and a left-out file's 3 come first). `--allow-missing`
+lets the step go on as before (the lines stay, the last one says the flag
+let it go on). A name only game objects refer to fails nothing: the run
+gives it a stand-in, as before; `windows/undefined.tsv` lists every name
+missing either way. `results.json` has `windows_missing` (the names) and
+`windows_missing_fails`. link_test.py's `winmissing` check covers the
+lines and the status words on made-up rows.
 
 A tree whose probe or runtime test lacks one of the names above gets one
 line saying which, and no Windows link (main before lane 12's round 266
@@ -1077,8 +1117,10 @@ measure what the bridge and the replaced tables of a Linux-named link fix,
 "Linux names (the bridge)" below), `--no-host-link`, `--no-types`, `--reuse`,
 `--source PORTFILE=FILE` (a scratch form of a port file in the Linux link,
 below), `--windows`, `--windows-library NAME`, `--windows-dlls DIR`,
-`--windows-source PORTFILE=FILE`, `--windows-run [SECONDS]` and
-`--windows-desktop [WxH]` (the Windows image, below). Without
+`--windows-source PORTFILE=FILE`, `--windows-run [SECONDS]`,
+`--allow-missing` and `--windows-desktop [WxH]` (the Windows image,
+below), and `--sample-command 'PROGRAM [ARGUMENTS]'` (a program called
+after each sample, below). Without
 port/probe.py it uses a copy of the probe's GCC command.
 
 What it writes under `build/port/<tag>/`:
@@ -2936,6 +2978,27 @@ the stack before it calls the host: the game's code keeps 4 bytes, as
 Microsoft's ABI does, and the host's 32-bit library is built for 16 (the
 port's runtime is built with `-mstackrealign` for the same reason).
 
+**The arguments themselves stay on the game's stack (round 338, lane 4's
+request of its round 365).** A realigned frame does not move them, and
+clang takes a realigned function's incoming arguments for 16-byte aligned
+all the same: where they make 16 bytes or more it handed them on to the
+host's function in one aligned 16-byte move (`movaps 0x8(%ebp)`), which
+faults on the game's stack at every call. Seven definitions had that
+move: `atan2`, `pow` and `fmod` (two doubles), `fread` and `fwrite` (four
+4-byte arguments), and in a Linux-named link `__divdi3` and `__udivdi3`
+(two 64-bit integers). The port runtime's fix-up (`port/runtime/README.md`,
+"Aligned SSE moves at addresses that are not aligned") made each of those
+moves after its fault, a signal and two system calls each time: three of
+the four places it reported in round 337's data runs were `atan2`, `pow`
+and `fmod` (the fourth is `_aulldiv`, `port/compat/msvc_runtime.c`'s, lane
+12's), over a million moves a run. Each of the seven now reads its
+arguments one by one into volatile locals (`PORT_GAME_READ`): a load of 8
+bytes or less is never an aligned 16-byte move, and volatile copies are
+not joined into one. GCC never made the move (it knows a realigned
+function's incoming stack is 4-byte aligned). Checked on every build
+(clang's msvc-elf and linux targets, GCC; -O0 to -O3): no aligned move
+reads the stack in the file.
+
 `port/link/link_test.py`'s `runtime` check calls each of the 46 from a
 game file built as the game's are, through the plan's link, and checks the
 meaning above and the stack pointer around each call, that the game
@@ -2958,6 +3021,19 @@ the check on each of them by name. A Linux-named build names two of the
 46 only where its compiler calls them by itself: GCC copies the test's
 aggregate inline (no `memcpy`), and both Linux targets register a static
 object's destructor through `__cxa_atexit` (no `atexit`).
+
+Since round 338 the check builds `game_runtime.c` as link.py does, in SSE2
+arithmetic (`--host-fp sse`, the default; it was built on the x87 before,
+where clang makes no SSE move, so the check could not see the fault), and
+calls each of the seven above once more from a stack 4 bytes past a
+16-byte boundary (`off_boundary_call`, through the function's address:
+the arguments copied below the stack's top, the call, the stack put back),
+holding the result to the first call's. Its image has no fix-up, so
+round 337's file ends the check's run with SIGSEGV in clang's two builds
+(in its `atan2` test, the first of the seven it reaches); this round's
+passes in all three. The host
+reference file stays on the x87 command: it is the test's own, called from
+the game file's stack too.
 
 What the counts change: the port compiler's link still leaves only host
 names undefined, since the port's own code (`port/link/game_runtime.c`
@@ -3344,7 +3420,28 @@ through and explained. `--no-game-reach` leaves the check out, and the
 other compilers and targets skip it (the list is the port compiler's;
 clang's linux target builds four game files fewer).
 
-## Current numbers (2026-12-19, 1,828 game files)
+## Current numbers (2026-12-20, 1,828 game files)
+
+Round 338 (main 6401fe65d, no define): every list the same at its start
+and end in each link (1,828, 1,824 and 339 objects; 183, 222 and 444
+names undefined; 0 platform names; the one weak override), and both
+Windows images link with no name missing. What changed is the port
+runtime's SSE fix-up count, now said at a run's end (start.cpp): with
+this round's `game_runtime.c` ("The arguments themselves stay on the
+game's stack") a 240 s data run of the unoptimised build makes **4,472
+fix-up moves at one place**, `_aulldiv` (`port/compat/msvc_runtime.c`'s,
+one a frame: 4,471 frames), where its start passed 1,000,000 at four
+places (`atan2`, `pow`, `fmod` and `_aulldiv`; the same objects with round
+337's file given by `--source`: 2,675,966 moves, about 626 a frame); the
+optimised data run makes 135, and a level run to map C (lane 3's menu
+script, the Vulkan backend, `--game-opt 2 --port-opt 3`, the player's
+executable read in place; the level at 186.9 s, 4,416 frames in 260 s)
+134, where round 337's passed 1,000,000 at four places. Frames: 4,471
+and 4,401 in the data runs (4,320 and 4,287 at the start), 1,794 in the
+30 s run; the census the same (22 threads; 72 in the level run, every one
+with the runtime's alternate stack). The Windows runs: 30 s with samples,
+1,800 frames, 15 of 16 requests answered; 60 s with the game's data, 663
+frames, the game time to 1,589 ticks, 12 of 12 answered.
 
 Main has every port lane's layer (lane 12's compiler layer and probe,
 lane 4's system services, graphics device and runtime, lane B's sound
@@ -4227,3 +4324,14 @@ In order of what each brings in (the port's compiler):
     either), and a library that makes its threads without the C
     library's thread start (none in today's runs: the census would show
     it as a thread with no row).
+13. The SSE fix-ups left (round 338). This lane's seven definitions that
+    took the game's arguments for 16-byte aligned read them one by one
+    now ("The arguments themselves stay on the game's stack"), so the
+    runs' fix-ups fell from over a million to one a frame or fewer. The
+    one place left is `_aulldiv+0x16` in lane 12's
+    `port/compat/msvc_runtime.c`, with the same move in `_alldiv`,
+    `_allrem` and `_aullrem` (two 8-byte arguments each, `movaps
+    0x8(%ebp)` as link.py builds the file); the same per-argument read
+    there would take it to none (lane 12's). A Windows image that lacks a
+    name a port file refers to fails its step since round 338 (item 6,
+    lane 6's request; `--allow-missing`).
