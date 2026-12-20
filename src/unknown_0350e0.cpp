@@ -5658,8 +5658,16 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // rests on moved statements and is not kept either. Widths and origin spellings on the 88 (origin first, negated
 // origin, `-(origin - far)`, a reference, the pointer declared after the clamps) all 88; the mapping in a file-local
 // inline helper 683 or 211 (__forceinline); a per-axis helper 194 or 159.
+// M3 lane 1 r263 (fast screens; control 196). No matched function reads the rectangle through a pointer local (its
+// nine other readers, all matched, read it directly or copy it whole), and retail has no out-of-line function that
+// returns its address. On the held form (clamps in place, later resource test, both defaults and the mapping reading
+// one rectangle), without the pointer: the shorts read directly at each use 211 (1382 B); the mapping from main's
+// four short locals with the defaults direct 210 (1391 B, first +0xc6); the shorts read as `(&rectangle)->member` 211
+// and as a short array through a cast of its address 211 (both folded to direct reads: the same code); four short
+// locals at the top shared by the mapping and both defaults 335 (1390 B, first +0x2). Body unchanged.
+// The index comes first: both open callers (0x404b0, 0x32350) set its register last, which only this order gives.
 // @retail 0x4a1e0
-void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
+void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *camera,
     s_view_flags *flags, real unused_scale, bool enabled, real scale)
 {
     /* the unused scale stays on the stack */
@@ -6618,7 +6626,7 @@ void function_31170(long tag, s_view_camera *camera, long resource, s_view_sourc
     byte *definition = g_4e3b44[tag & 0xffff].bytes;
     function_40e90(0);
     if (enabled) enabled = (g_4c1a48[2].flags & 0x400) != 0;
-    function_4a1e0(source, camera, resource, (s_view_flags *)definition, 1024.0f, enabled, scale);
+    function_4a1e0(resource, source, camera, (s_view_flags *)definition, 1024.0f, enabled, scale);
     g_4ba018 = 1;
     g_4ba014 = 0;
     if ((!g_510c50 || !((byte *)g_510c50)[5]) && *(short *)(definition + 4) == 0)
@@ -7336,7 +7344,7 @@ bool __stdcall function_32350(long index, real input_alpha)
                         g_4c5008 = g_47fda0;
                         g_4ba014 = 0x14;
                         function_30ca0(false, 5);
-                        function_4a1e0((s_view_source *)g_47fd18, (s_view_camera *)shape, NONE,
+                        function_4a1e0(NONE, (s_view_source *)g_47fd18, (s_view_camera *)shape,
                             (s_view_flags *)g_47fda0, 1.0f, true, 1.0f);
                         function_48ee0(g_47fd18, shape, g_47fda0);
                         g_485a30 = alpha;
