@@ -1781,7 +1781,10 @@ class ToyWorld:
 
     BOXES5 = {27: ((5, -1, -3), (6, 4, 4)), 28: ((9, 1, -3), (5, 6, 2)), 12: ((18, -5, -5), (12, 16, 4.2)),
               13: ((25, -4, -4.5), (4, 4, 1.5)), 7: ((16.5, 1, -2.5), (2, 3, 1.4)), 8: ((6, 0, -2.5), (2, 0.8, 1.3)),
-              0: ((22, -14, -5), (5, 4, 3))}
+              9: ((16.5, -7, -5), (3, 3, 3)), 10: ((17, -11, -5), (3, 2, 3)), 0: ((22, -14, -5), (5, 4, 3)),
+              45: ((27, -16, -5), (2, 2, 3)), 16: ((26, -19, -5), (3, 3, 3)), 46: ((29, -21, -5), (2, 2, 3)),
+              2: ((22, -21, -5), (3, 3, 3)),
+              4: ((17, -25, -5), (3, 3, 3))}
     BOXES2 = {5: ((-0.62, -3.2, -0.5), (0.72, 0.72, 2.0)), 0: ((-3.0, 4.0, -0.5), (1.5, 1.5, 2.0)),
               3: ((-5.5, 4.0, 3.5), (1.5, 1.5, 1.5))}
 
@@ -1917,7 +1920,7 @@ def driver_toy_world():
     assert "the held lines (3) given back to the script: inside volume 3" in text
     assert done, "the walk did not reach the waits' end:\n" + "\n".join(text.splitlines()[-40:])
     passed = [g for g, _ in driver.s["passed"]]
-    assert passed == [27, 28, "device", 12, 13, 7, 8, 0], passed
+    assert passed == [27, 28, "device", 12, 13, 7, 8, 9, 10, 0, 45, 16, 46, 2, 4], passed
     assert world.in13_early == 0, "inside volume 13 before global 37 read 0"
     assert "standing on the ramp" in text and "to the door from" in text
     assert all(re.match(r"^\+\d+t? (stick left -?\d\.\d{3} -?\d\.\d{3}|stick left 0 0|stick left 0 1|"
@@ -1929,6 +1932,50 @@ def driver_toy_world():
     assert len(set(drive.WATCHES)) == len(drive.WATCHES)
     o = drive.parse_opts(["hold13_max=10", "stand13=1,2", "avoid=1,2,3/4,5,6", "hints=0"])
     assert o["hold13_max"] == 10 and o["stand13"] == (1.0, 2.0) and o["avoid"] == ((1, 2, 3), (4, 5, 6))
+    # the retreat goes back along the trail walked with a full shield, 4 or more from where the shield fell,
+    # and further back when the body still falls there (round 403)
+    out = []
+    dr = drive.Driver(out.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
+    for x in range(0, 11):
+        dr.s["vit_now"] = (1.0, 1.0, 1.0, 1.0)
+        assert not dr.shield(1.0, x * 10, (float(x), 0.0, 0.0), (1.0, 0.0, 0.0))
+    dr.s["vit_now"] = (1.0, 1.0, 1.0, 0.3)
+    assert dr.shield(2.0, 120, (10.5, 0.0, 0.0), (1.0, 0.0, 0.0))
+    trail = dr.s["trail"]
+    assert trail[dr.s["retreat_i"]][0] == 6.0 and [p[0] for p in dr.s["retreat_path"]] == [9.0, 8.0, 7.0, 6.0]
+    assert out[-2] in ("+0 stick left 0.000 -1.000", "+0 stick left -0.000 -1.000"), out[-3:]
+    dr.s.pop("pending")
+    assert dr.shield(2.5, 200, (9.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and dr.s["retreat_path"][0][0] == 8.0
+    for k, x in enumerate((8.0, 7.0)):
+        dr.s.pop("pending")
+        assert dr.shield(2.6 + k / 10, 220 + 20 * k, (x, 0.0, 0.0), (1.0, 0.0, 0.0))
+    dr.s.pop("pending")
+    dr.s["vit_now"] = (1.0, 1.0, 0.7, 0.0)
+    assert dr.shield(3.0, 300, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    assert trail[dr.s["retreat_i"]][0] == 5.0 and [p[0] for p in dr.s["retreat_path"]] == [5.0], dr.s["retreat_path"]
+    # a way file in port/winplay's form: its ways replace the driver's, its avoid lines add to the option's
+    wf = os.path.join(work, "ways.txt")
+    with open(wf, "w") as f:
+        f.write("# made up\nlevel 52\nstart 1 2 3 4\nstand 28  1 1 -2\nway 12  1 2 -2  3 4 -2\n"
+                "way 12  5 6 -2\nhold 13  global 21 not 0  most 600\nway 0  7 8 -4\navoid 0  9 9 1.5\n")
+    ways, avoid = drive.read_ways(wf)
+    assert ways == {12: [(1, 2), (3, 4), (5, 6)], 0: [(7, 8)]} and avoid == [(9, 9, 1.5)], (ways, avoid)
+    dw = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts(["ways=" + wf]))
+    assert dw.hints[12] == [(1, 2), (3, 4), (5, 6)] and dw.hints[13] == drive.HINTS[13]
+    assert (9, 9, 1.5) in dw.o["avoid"] and drive.DEFAULTS["avoid"][0] in dw.o["avoid"]
+    # a way's place with a height (round 403): the nearest place counts the height 4 times
+    dw.s["origin"], dw.s["fa"] = (0.0, 0.0, 0.0), 0.0
+    assert dw.nearest_point([(0.0, 0.0, -3.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -4.0)) == 1
+    assert dw.nearest_point([(0.0, 0.0, -3.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -3.1)) == 0
+    assert dw.nearest_point([(0.0, 0.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -4.0)) == 0
+    with open(wf, "a") as f:
+        f.write("way 7  1 2\n")
+    for bad in (["ways=" + wf], ["ways=" + os.path.join(work, "none.txt")]):
+        try:
+            drive.parse_opts(bad)
+            raise AssertionError("a bad way file was taken: %s" % bad)
+        except (ValueError, OSError):
+            pass
     for bad in (["nothing=1"], ["stand13=1"], ["avoid=1,2"], ["cell"]):
         try:
             drive.parse_opts(bad)
@@ -2005,6 +2052,40 @@ def driver_dry_run_and_wrapper():
     try:
         dl.split_words(["--drive-link", "L"])
         raise AssertionError("the wrapper ran without its script and log")
+    except SystemExit:
+        pass
+    # --difficulty (round 403): taps of the direction pad before the difficulty screen's press, normal none
+    for name in ("campaign", "campaign-slow", "tutorial"):
+        with open(os.path.join(HERE, "scripts", name + ".txt")) as f:
+            kept = f.read()
+        assert run.with_difficulty(kept, "normal") == kept
+        press = [l for l in kept.split("\n") if run.DIFFICULTY_LINE in l.partition("#")[2]][0]
+        at = float(press.split()[0])
+        for diff, way, n in (("easy", "dpad-up", 1), ("heroic", "dpad-down", 1), ("legendary", "dpad-down", 2)):
+            got = run.with_difficulty(kept, diff).split("\n")
+            i = got.index(press)
+            assert len(got) == len(kept.split("\n")) + n
+            for k in range(n):
+                w = got[i - n + k].split()
+                assert float(w[0]) == at - run.DIFFICULTY_LEAD + k and w[1:3] == ["tap", way], got[i - n + k]
+    for bad in (("1 press a-button 8  # the title\n", "easy"), ("180 press a-button  # choose difficulty\n", "hard")):
+        try:
+            run.with_difficulty(*bad)
+            raise AssertionError("taken: %r" % (bad,))
+        except ValueError:
+            pass
+    code, text = capture(["--script", "campaign", "--name", "dif", "--seconds", "90", "--out", out,
+                          "--difficulty", "legendary", "--dry-run"])
+    assert code == 0 and json.loads(line(text, "settings: "))["difficulty"] == "legendary"
+    words = line(text, "command: ").split()
+    assert words[words.index("--pad-script") + 1] == os.path.join(out, "dif", "script.txt")
+    assert not os.path.exists(os.path.join(out, "dif", "script.txt")), "a dry run writes no file"
+    code, text = capture(["--script", "tutorial", "--name", "dif2", "--seconds", "90", "--out", out, "--drive",
+                          "--difficulty", "easy", "--dry-run"])
+    assert code == 0 and json.loads(line(text, "settings: "))["difficulty"] == "easy"
+    try:
+        run.main(["--name", "dif3", "--out", out, "--dry-run", "--difficulty", "easy"])
+        raise AssertionError("--difficulty taken with no script")
     except SystemExit:
         pass
     # the report's lines from the driver's log
