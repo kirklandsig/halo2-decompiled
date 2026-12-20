@@ -342,6 +342,17 @@ int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_
 int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_out *const outs[], int n);
 int port_program_block_lanes(void);
 unsigned long port_program_block_count(void);
+/* round 366: a block runs in rows (each part of each register one row of
+   the block's groups, each step's operands planned once per program and
+   read where they lie), each vertex bit for bit as round 365's runner
+   gives it; HALO2_PORT_VERTEX_ROWS=0 runs round 365's runner.
+   port_program_rows_choose: the runner the next blocks take (1 the rows,
+   0 round 365's), the one before returned (for host/program_test.c);
+   port_program_row_counts: the blocks each has run, and the rows' plans
+   made (one at the first block after a program is loaded or another
+   selected) */
+int port_program_rows_choose(int rows);
+void port_program_row_counts(unsigned long *rows, unsigned long *groups, unsigned long *plans);
 /* round 357: the runs of four lanes, and the vertices they ran */
 void port_program_four_counts(unsigned long *runs, unsigned long *lanes);
 /* round 358: the four-lane runs' scalar steps done on all four lanes at

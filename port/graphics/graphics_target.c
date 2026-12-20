@@ -1410,6 +1410,13 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 		PORT_NOTE(file, "scalar steps of the runs four at once: on all four lanes at once, lane by lane\t%lu, %lu\n",
 			wide, lanes);
 	}
+	/* round 366 */
+	{
+		unsigned long rows, groups, plans;
+		port_program_row_counts(&rows, &groups, &plans);
+		PORT_NOTE(file, "vertex blocks run in rows, by round 365's runner (HALO2_PORT_VERTEX_ROWS=0), and the rows' "
+			"plans made (one a program loaded or selected and then run)\t%lu, %lu, %lu\n", rows, groups, plans);
+	}
 	{
 		unsigned long draws, checked, different;
 		port_stream_plan_counts(&draws, &checked, &different);

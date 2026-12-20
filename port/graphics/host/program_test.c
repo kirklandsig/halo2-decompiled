@@ -13,8 +13,12 @@
    interpreter too and compared bit for bit by the stage itself
    (port_program_check_counts). Round 365: random programs run in blocks
    of 1 to 16 vertices too, each vertex compared with the words'
-   interpreter and with the same vertices run four at a time. Each check
-   prints "PASS program <what>" or
+   interpreter and with the same vertices run four at a time. Round 366:
+   random programs (the position, temporary 12, and output 0 written more
+   often) run in blocks of 1 to 16 by the rows (the default runner) and by
+   round 365's runner (port_program_rows_choose), each vertex compared
+   between the two bit for bit and both with the words' interpreter. Each
+   check prints "PASS program <what>" or
    "FAIL program <what>"; the counts follow on a line of their own. */
 
 #define _GNU_SOURCE
@@ -78,6 +82,8 @@ int main(void)
 	/* round 365: the blocks' phase */
 	static float block_inputs[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
 	unsigned long checked3, different3, blocks0, blocks1, block_lanes = 0, block_different = 0;
+	/* round 366: the rows' phase */
+	unsigned long checked4, different4, rows0, groups0, plans0, rows1, groups1, plans1, row_lanes = 0, row_different = 0;
 	long p;
 	int round, l, k;
 	setenv("HALO2_PORT_VERTEX_PLAN", "check", 1);
@@ -241,6 +247,81 @@ int main(void)
 	}
 	port_program_check_counts(&checked3, &different3);
 	blocks1 = port_program_block_count();
+	/* round 366: programs of up to 32 instructions, now and then a result
+	   into the position (temporary 12) or an output into output 0, in
+	   blocks of 1 to 16, each block run by the rows and by round 365's
+	   runner on the same inputs; the stage's check compares each vertex of
+	   both with the words' interpreter */
+	test_state = 88172645463325252ull ^ 0x6a09e667u;
+	port_program_row_counts(&rows0, &groups0, &plans0);
+	for (p = 0; p < TEST_PROGRAMS / 2; p++)
+	{
+		DWORD count = 1 + test_next() % 32, i;
+		words[0] = count << 16;
+		for (i = 0; i < count; i++)
+		{
+			DWORD *w = &words[1 + 4 * i];
+			DWORD vector_op = test_next() % 14;
+			w[0] = 0;
+			w[1] = (test_next() & 0x0fffffffu & ~(0xfu << 21)) | (vector_op << 21);
+			w[2] = test_next();
+			w[3] = (test_next() & ~1u) | (1u << 11);
+			if (test_next() % 3 == 0)
+				w[3] &= ~(0xfu << 12);
+			if (test_next() % 5 == 0)
+				w[3] = (w[3] & ~(0xfu << 20)) | (12u << 20);
+			if (test_next() % 6 == 0)
+				w[3] &= ~(0xffu << 3);
+			if (i == count - 1)
+				w[3] |= 1u;
+		}
+		port_program_load(words, 0);
+		port_program_select(0);
+		for (k = 0; k < PORT_VERTEX_CONSTANTS; k++)
+			for (l = 0; l < 4; l++)
+				port_graphics.vertex_constants[k][l] = test_value();
+		if (!port_program_four_ready())
+			continue;
+		for (round = 0; round < TEST_ROUNDS; round++)
+		{
+			static struct port_vertex_out row_outs[PORT_PROGRAM_BLOCK], group_outs[PORT_PROGRAM_BLOCK];
+			float const (*in[PORT_PROGRAM_BLOCK])[4];
+			struct port_vertex_out *out[PORT_PROGRAM_BLOCK];
+			int n = 1 + (int)(test_next() % PORT_PROGRAM_BLOCK), lanes = (n + 3) & ~3;
+			memset(row_outs, 0, sizeof(row_outs));
+			memset(group_outs, 0, sizeof(group_outs));
+			for (l = 0; l < PORT_PROGRAM_BLOCK; l++)
+				for (k = 0; k < PORT_VERTEX_REGISTERS; k++)
+				{
+					block_inputs[l][k][0] = test_value();
+					block_inputs[l][k][1] = test_value();
+					block_inputs[l][k][2] = test_value();
+					block_inputs[l][k][3] = test_value();
+				}
+			for (l = 0; l < lanes; l++)
+			{
+				in[l] = (float const (*)[4])block_inputs[l < n ? l : 0];
+				out[l] = &row_outs[l < n ? l : PORT_PROGRAM_BLOCK - 1];
+			}
+			port_program_rows_choose(1);
+			port_program_run_block(in, out, n);
+			for (l = 0; l < lanes; l++)
+				out[l] = &group_outs[l < n ? l : PORT_PROGRAM_BLOCK - 1];
+			port_program_rows_choose(0);
+			port_program_run_block(in, out, n);
+			port_program_rows_choose(1);
+			row_lanes += (unsigned long)n;
+			for (l = 0; l < n; l++)
+				if (memcmp(&row_outs[l], &group_outs[l], sizeof(row_outs[l])) != 0)
+					row_different++;
+		}
+	}
+	port_program_check_counts(&checked4, &different4);
+	port_program_row_counts(&rows1, &groups1, &plans1);
+	test_check("random programs run in blocks of 1 to 16 vertices by the rows and by round 365's runner: each "
+		"vertex the same from both, bit for bit, and the words' interpreter's",
+		row_lanes > 0 && checked4 - checked3 == 2 * row_lanes && different4 == different3 && row_different == 0 &&
+		rows1 - rows0 == groups1 - groups0 && rows1 > rows0 && plans1 > plans0);
 	test_check("random programs run in blocks of 1 to 16 vertices (groups of four): each vertex the words' "
 		"interpreter's and the four-lane run's, bit for bit",
 		block_lanes > 0 && checked3 - checked2 == 2 * block_lanes && different3 == different2 &&
@@ -255,9 +336,13 @@ int main(void)
 	printf("random programs %d (%lu refused), vertices four at once %lu in %lu runs, alone %lu, compared %lu, "
 		"different %lu; scalar steps on all lanes %lu, lane by lane %lu; blocks (round 365) %lu vertices in %lu "
 		"runs with their four-lane runs, compared with the words' interpreter %lu and with the four-lane run %lu, "
-		"different %lu and %lu\n", TEST_PROGRAMS, refused, lanes1 - lanes0,
+		"different %lu and %lu; rows (round 366) %lu vertices in %lu blocks, each block by round 365's runner too "
+		"(%lu blocks), %lu plans, compared with it %lu and with the words' interpreter %lu, different %lu and %lu\n",
+		TEST_PROGRAMS, refused, lanes1 - lanes0,
 		runs1 - runs0, checked2 - checked1, checked2 - checked0, different2 - different0, wide, lane_steps,
-		block_lanes, blocks1 - blocks0, checked3 - checked2, block_lanes, different3 - different2, block_different);
+		block_lanes, blocks1 - blocks0, checked3 - checked2, block_lanes, different3 - different2, block_different,
+		row_lanes, rows1 - rows0, groups1 - groups0, plans1 - plans0, row_lanes, checked4 - checked3, row_different,
+		different4 - different3);
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }

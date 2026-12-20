@@ -142,6 +142,19 @@ static int port_vulkan_check;            /* HALO2_PORT_GRAPHICS_CHECK: the memor
 #ifndef PORT_VK_COPY_INLINE
 #define PORT_VK_COPY_INLINE(to, from, size) memcpy((to), (from), (size))
 #endif
+/* round 366: zeros the same way (the record's levels' planes where the
+   triangle has none) */
+#if defined(__has_builtin)
+#if __has_builtin(__builtin_memset_inline)
+#define PORT_VK_ZERO_INLINE(to, size) __builtin_memset_inline((to), 0, (size))
+#endif
+#endif
+#ifndef PORT_VK_ZERO_INLINE
+#define PORT_VK_ZERO_INLINE(to, size) memset((to), 0, (size))
+#endif
+/* round 366: four floats in one SSE register, for the triangle loop's
+   four divisions in one (each lane's quotient is its own division's) */
+typedef float port_vk_four __attribute__((vector_size(16)));
 
 static void *port_vulkan_library;
 static char port_vulkan_name[256];
@@ -6229,21 +6242,31 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 				   less a half with the planes' (the plane of 1/w below has
 				   the same) */
 				float z_plane[5] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
-				if (pixel->depth == 2)
-					port_triangle_depth_plane(triangle, plane);
-				else if (shape->depth == 1)
-				{
+				/* round 366 (speed): the levels' planes first, and the
+				   depth plane only where they are not made. Where they
+				   are, their plane of 1/w was copied over the depth's (or
+				   the z plane's copy) anyway, so the depth plane was
+				   worked out for nothing. And no clearing of the planes
+				   (a call of the C library's for 220 bytes, 2.4% of the
+				   main thread on map C): where the planes are made, every
+				   number in them is written (both of graphics_raster.c's
+				   forms); where they are not, none is read but the
+				   record's copy below, which then writes zeros, as the
+				   cleared planes gave it. The record's bytes are the same. */
+				int made = port_triangle_lod_planes(triangle, pixel, &lod_planes);
+				if (pixel->depth != 2 && shape->depth == 1)
 					port_triangle_z_plane(triangle, pixel, z_plane);
-					memcpy(plane, z_plane, sizeof(z_plane));
-				}
-				port_triangle_texture_planes(triangle, dtdx, dtdy);
-				memset(&lod_planes, 0, sizeof(lod_planes));
 				per_pixel = 0;
-				if (port_triangle_lod_planes(triangle, pixel, &lod_planes))
+				if (made)
 				{
 					memcpy(plane, lod_planes.q, sizeof(lod_planes.q));
 					per_pixel = lod_planes.stages;
 				}
+				else if (pixel->depth == 2)
+					port_triangle_depth_plane(triangle, plane);
+				else if (shape->depth == 1)
+					memcpy(plane, z_plane, sizeof(z_plane));
+				port_triangle_texture_planes(triangle, dtdx, dtdy);
 				/* round 359: the levels (the stages worked out at each pixel
 				   -1 in their place) and the count, either way */
 				if (port_vk_triangle_lods(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy, per_pixel, lods) &&
@@ -6257,10 +6280,27 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 				int through_w = port_triangle_perspective(triangle);
 				float first_corner = (float)(port_vk_vertex_used / sizeof(float) + (size_t)t * PORT_VULKAN_TRIANGLE_FLOATS);
 				long step_x[3] = { 0, 0, 0 }, step_y[3] = { 0, 0, 0 };
+				/* round 366 (speed): one over each corner's w and one over
+				   the area (below) in one division of four lanes, where
+				   they were four divisions; each lane's quotient is the
+				   same as its own division's (1, 1, 1 and 0 where the
+				   triangle is not weighed through 1/w, as before) */
+				port_vk_four over = { 1.0f, 1.0f, 1.0f, 0.0f };
+				long long area = 0;
 				/* lane 2's round 250: the three corners' steps at once
 				   (the rounding read once for the six numbers) */
 				if (through_w)
+				{
+					port_vk_four ones = { 1.0f, 1.0f, 1.0f, 1.0f }, under;
 					port_raster_snap_corners(triangle->x, triangle->y, step_x, step_y);
+					area = (long long)(step_x[1] - step_x[0]) * (step_y[2] - step_y[0]) -
+						(long long)(step_y[1] - step_y[0]) * (step_x[2] - step_x[0]);
+					under[0] = triangle->w[0];
+					under[1] = triangle->w[1];
+					under[2] = triangle->w[2];
+					under[3] = (float)(area < 0 ? -area : area);
+					over = ones / under;
+				}
 				for (i = 0; i < 3; i++, corner += PORT_PIXEL_CORNER_FLOATS)
 				{
 					float w = even ? 1.0f : triangle->w[i];
@@ -6285,7 +6325,7 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 					   path works it out once a triangle (graphics_raster.c's
 					   port_raster_band, over_w), where the shader divided at
 					   every pixel */
-					corner[PORT_PIXEL_CORNER_OVER_W] = through_w ? 1.0f / triangle->w[i] : 1.0f;
+					corner[PORT_PIXEL_CORNER_OVER_W] = over[i];
 					/* the place as the software path takes it: as it is
 					   for its planes, in steps for its edges */
 					corner[PORT_PIXEL_CORNER_X] = triangle->x[i];
@@ -6306,17 +6346,13 @@ static int port_vulkan_pixel_draw_timed(struct port_target const *target, struct
 				   over_area), with the area's sign; the shader worked the
 				   area out again at every pixel (the same bits: a float
 				   turned is exact) */
-				record[PORT_PIXEL_RECORD_OVER_AREA] = 0.0f;
-				if (through_w)
-				{
-					long long area = (long long)(step_x[1] - step_x[0]) * (step_y[2] - step_y[0]) -
-						(long long)(step_y[1] - step_y[0]) * (step_x[2] - step_x[0]);
-					float over = 1.0f / (float)(area < 0 ? -area : area);
-					record[PORT_PIXEL_RECORD_OVER_AREA] = area < 0 ? -over : over;
-				}
+				record[PORT_PIXEL_RECORD_OVER_AREA] = area < 0 ? -over[3] : over[3];
 				/* round 361: copied in line (PORT_VK_COPY_INLINE), where
 				   it was a call of the C library's for every triangle */
-				PORT_VK_COPY_INLINE(record + PORT_PIXEL_RECORD_LOD_PLANES, lod_planes.p, sizeof(lod_planes.p));
+				if (made)
+					PORT_VK_COPY_INLINE(record + PORT_PIXEL_RECORD_LOD_PLANES, lod_planes.p, sizeof(lod_planes.p));
+				else
+					PORT_VK_ZERO_INLINE(record + PORT_PIXEL_RECORD_LOD_PLANES, sizeof(lod_planes.p));
 				record[PORT_PIXEL_RECORD_Z_PLANE] = z_plane[0];
 				record[PORT_PIXEL_RECORD_Z_PLANE + 1] = z_plane[1];
 				record[PORT_PIXEL_RECORD_Z_PLANE + 2] = z_plane[2];
