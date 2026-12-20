@@ -1037,6 +1037,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // 5 (98 B: the word load stays unfolded with no volatile read, but the index loads first, the request keeps EAX and the
 // kind loads into AX after it, then `xor ax, 1`); that with the existing read 31 (101 B); that with the index read first
 // 5 (the same code). Body unchanged.
+// M3 lane 16 r289 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the selector as two early
+// returns (`kind != 1`, then the block unavailable) with a plain read 36 (104 B), with the existing read 40 (107 B);
+// the availability tested first as an early return, then the kind, existing read 36 (105 B, first +0x0), plain read
+// 36 (105 B); the existing read cast through `short const volatile *` 4 (same code; a diagnostic, reverted). Body
+// unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
