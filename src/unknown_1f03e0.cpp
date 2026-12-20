@@ -2427,6 +2427,15 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // && !flying;` 397 (3067 B); the history maximum written `g_47ffb0 + magnitude3d(&change)` 110; the history output sum
 // as `vector3f_add(&offset, &relative, ...)` 110; the damping fraction computed once at the head of the general arm 515
 // (3048 B, +0x2); the ground push test with the tick test first and the 0xa8 flag second 353 (3038 B). Body unchanged.
+// M3 lane 16 r289 (fast screen with 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0 and 0x1f1460, all MATCH each run;
+// control 110 at 3047 B, +0xd). Allocator reading on main: the damping bit's temporary and the gravity bit's tie at
+// priority 64 in the entry block (gravity first on its stamp, EDX); damping, not live beside direct, then takes ECX, so
+// retail's EDX needs direct live over it (the direct-first declaration). Forms on main: the damping bit as `(flags &
+// 0x10) != 0` 110; all three bits as `(flags & mask) != 0` 110; both speed bands with `+ 1.0f` written last 110 (the
+// 110s the same code); the three bits as `(flags >> n) & 1` converted with no `!= 0` 97 (3048 B, first +0xd: the entry
+// unchanged, crosses and bands flip both ways), each bit alone that way 511/370/511 (3051 B), so a numbering shift,
+// not kept; on the 97 form the flying flag without `!= 0` 97, direct declared ahead of damping 93 (3048 B, first +0x16d:
+// entry exact; declaration order, match-only). Body unchanged.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

@@ -1601,6 +1601,11 @@ extern "C" void _ReadWriteBarrier(void);
 // block with the 0x86 field in a `short const` there 6; no state local at the top, the flags test through the cast
 // slot and the state declared inside the flags arm 6; the 0x86 test as a condition declaration 6 (each 6 at 205 B,
 // first +0xd). The slot still loads after the busy branch. Body unchanged.
+// M3 lane 16 r289 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6 at 205 B): with the barrier,
+// the flags arm's stores ordered 0x44d, point, 0x420, 0x41c 39 (207 B); the flags and 0x86 arms each ending in their own
+// 0x450 store and `return`, the later tests as plain `if`s, 14 (209 B), the same without the barrier 46 (212 B); the
+// flags arm alone ending in its own store and `return` 14 (209 B); the point bound to a `point3f const &` after the
+// barrier with the state there 6 (same code). The slot still loads after the busy branch. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
