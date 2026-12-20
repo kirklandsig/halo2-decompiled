@@ -3395,6 +3395,18 @@ real magnitude3d(vector3f const *v);
 // fallback at the end dropped) 620 (2883 B, first +0x2c); both averages copied out and divided in place (`*out =
 // face_sum; out->x /= face_count; ...`) 630 (2926 B); `amount` as `-dot3f(...)` 343 (same code); each tally's count
 // ahead of its radius update 363 (2912 B). Body unchanged at 343.
+// M3 lane GA r173 (14 untried compiled fast trials with all 8 matched peers 0x120790, 0x2469b0, 0x1689b0, 0x1696d0,
+// 0x1697c0, 0x16a440, 0x17a380 and 0xc2d00 MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e, fr=0xb964,
+// cur=ebx; body unchanged): on HEAD (9 trials), passing `&first.x`/`&second.x`/`&prism->plane.i` to `function_120790`,
+// `byte use_normal`, `vector3f` `positive`/`negative`/`middle`, and `(dword)flags` with ternary radius minimums all
+// tie 343 (`2896 B`, same code); file-local inline pointer-returning or void midpoint helpers (negative-first or
+// positive-first) all score 465 (`2872 B, fr=0xb964, 629/629 insns`, tail-merging negative hit while keeping
+// reciprocal-first average exits); `s_prism const *prisms = shapes.prisms` 524 (`2925 B, fr=0xb95c, rel=0xec`);
+// reversed `shapes.counts[2] > index` and `count > vertex` loop bounds 606 (`2909 B`). On the held match-only `112`
+// and `164` leads (5 trials): on `112`, `short use_normal` with `byte inside` 139 (`2875 B, 629/629 insns, cur=ebx`),
+// `s_prism const *prisms` 388 (`2892 B, fr=0xb95c, rel=0xec`), and file-local pointer-returning or void positive-first
+// midpoint helpers 447 each (`2871 B, 629/629 insns`); on `164`, the void midpoint helper with `count > vertex` 572
+// (`2878 B, 630/629 insns, rel=0xec, cur=ebx`). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

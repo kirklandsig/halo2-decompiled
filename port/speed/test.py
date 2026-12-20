@@ -557,6 +557,63 @@ def test_ahead_counts():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_follow_counts():
+    """Round 251: the drawing threads at work read from a made-up run log
+    in the stage's own wording (the last line's counts, and the count at
+    work line by line), its table section, none for a run without the
+    line."""
+    base = os.path.join(OUT, "follow-counts")
+    shutil.rmtree(base, ignore_errors=True)
+    for name in ("with", "without"):
+        os.makedirs(os.path.join(base, name))
+    follow = ("raster pipe follow: mode %d, %d of %d drawing threads at work (%d at least, %d at most, %d hundredths "
+              "on average); %d looks: %d put more to work, %d fewer, %d none, %d found the threads asleep; the "
+              "threads were awake %d ms and %d ms of that without a processor\n")
+    flight = "raster pipe flight: %d draws in flight at most, %d in the queue at most\n"
+    for name in ("no-flight",):
+        os.makedirs(os.path.join(base, name))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write(follow % (1, 16, 32, 16, 16, 1600, 0, 0, 0, 0, 0, 0, 0) + flight % (256, 512) + "other output\n" +
+                follow % (1, 24, 32, 16, 28, 2150, 40, 9, 3, 28, 5, 200000, 9000) + flight % (256, 512) +
+                follow % (1, 30, 32, 16, 32, 2475, 90, 15, 4, 71, 6, 500000, 20000) + flight % (256, 512))
+    with open(os.path.join(base, "no-flight", "run.out"), "w") as f:
+        f.write(follow % (0, 16, 16, 16, 16, 1600, 0, 0, 0, 0, 0, 0, 0))
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("raster threads: 17 started, 17 of them with a fault stack of the runtime's\n")
+    got = run.follow_counts(os.path.join(base, "with"))
+    check("the threads at work (round 251): the last line's counts",
+          got is not None and got.get("mode") == 1 and got.get("threads at work") == 30 and
+          got.get("threads started") == 32 and got.get("least at work") == 16 and got.get("most at work") == 32 and
+          got.get("mean at work in hundredths") == 2475 and got.get("looks") == 90 and
+          got.get("looks that put more to work") == 15 and got.get("looks that put fewer to work") == 4 and
+          got.get("looks that changed nothing") == 71 and got.get("looks that found the threads asleep") == 6 and
+          got.get("ms awake") == 500000 and got.get("ms awake without a processor") == 20000, str(got))
+    check("the threads at work: the count at each line the run printed, in order",
+          got is not None and got.get("at work, line by line") == [16, 24, 30], str(got))
+    lines = run.follow_lines(got) if got else []
+    check("the threads at work: the table section has the mean, the share without a processor and the count's path",
+          "| Mean at work | 24.75 |" in lines and
+          "The drawing threads had no processor 4.0% of the time they were awake." in lines and
+          any(line.endswith("first to last: 16 24 30.") for line in lines), "\n".join(lines))
+    many = dict(got or {})
+    many["at work, line by line"] = list(range(100))
+    lines = run.follow_lines(many) if got else []
+    check("the threads at work: a long path is thinned to 40 lines or fewer and says so",
+          any("(34 of 100 lines): 0 3 6 " in line for line in lines), "\n".join(lines[-3:]))
+    check("the draws in flight (round 251): the number in flight and in the queue at most, in the counts and the "
+          "table section",
+          got is not None and got.get("draws in flight at most") == 256 and
+          got.get("draws in the queue at most") == 512 and "| Draws in flight at most | 256 |" in lines and
+          "| Draws in the queue at most | 512 |" in lines, str(got))
+    alone = run.follow_counts(os.path.join(base, "no-flight"))
+    check("the draws in flight: a run with the threads' line alone has no such keys, and its section no such rows",
+          alone is not None and "draws in flight at most" not in alone and alone.get("threads at work") == 16 and
+          not any("in flight at most |" in line for line in run.follow_lines(alone)), str(alone))
+    check("the threads at work: none in a run without the line",
+          run.follow_counts(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_code_stage():
     """Round 243: samples in the mapping graphics_pixel.c names for its
     machine code are the software pixel stage's (lane 2's), apart from
@@ -761,6 +818,98 @@ def test_threads_busy():
           g.get("thread image-run.elf", 0) is None and g.get("main thread", 0) is None, str(g))
 
 
+def test_cull_counts():
+    """Round 252: the cull at the assembly, read from a
+    made-up run log in the stage's own wording (the last line's counts,
+    the check's own last line), the table section, none for a run without
+    the lines."""
+    base = os.path.join(OUT, "cull-counts")
+    shutil.rmtree(base, ignore_errors=True)
+    for name in ("with", "check", "without"):
+        os.makedirs(os.path.join(base, name))
+    cull = ("raster cull: mode %d, %d triangles left out at the assembly; check: %d compared at the cull, %d of them "
+            "not dropped as they were\n")
+    check_line = ("graphics: raster cull check: %s%d triangles the assembly would leave out, %d of them not dropped "
+                  "by the cull as they were\n")
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write(cull % (1, 100, 0, 0) + "other output\n" + cull % (1, 5000, 0, 0))
+    with open(os.path.join(base, "check", "run.out"), "w") as f:
+        f.write(cull % (2, 0, 700, 0) + check_line % ("", 300, 1) + check_line % ("at the end, ", 800, 2))
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("raster threads: 17 started, 17 of them with a fault stack of the runtime's\n")
+    got = run.cull_counts(os.path.join(base, "with"))
+    check("the cull at the assembly (round 252): the last line's counts",
+          got is not None and got.get("mode") == 1 and got.get("triangles left out at the assembly") == 5000 and
+          got.get("triangles compared at the cull") == 0 and got.get("triangles not dropped as they were") == 0 and
+          "check: triangles the assembly would leave out" not in got, str(got))
+    lines = run.cull_lines(got) if got else []
+    check("the cull at the assembly: the table section has the mode's counts and no check rows",
+          "| Triangles left out at the assembly | 5000 |" in lines and "| Mode | 1 |" in lines and
+          not any(line.startswith("| Check: ") for line in lines), "\n".join(lines))
+    got = run.cull_counts(os.path.join(base, "check"))
+    check("the cull's check: the check's own last line beside the notes' counts",
+          got is not None and got.get("mode") == 2 and got.get("triangles compared at the cull") == 700 and
+          got.get("check: triangles the assembly would leave out") == 800 and
+          got.get("check: of them not dropped by the cull as they were") == 2 and
+          "| Check: of them not dropped by the cull as they were | 2 |" in run.cull_lines(got), str(got))
+    check("the cull at the assembly: none in a run without the lines",
+          run.cull_counts(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_scene():
+    """Round 252: the frames of a scene told by their draw calls: a made-up
+    run whose middle part has 7 draw calls a frame and whose ends have 3;
+    the scene's frames, its main thread's milliseconds a frame, the other
+    threads' processor time a frame, the table and the side-by-side form."""
+    d = os.path.join(OUT, "scene")
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    pid = 2000
+    # 0-10 s and 20-30 s: 3 draws a frame, 4 frames a second; 10-20 s: 7
+    # draws a frame, 2 frames a second. Samples (2000 us each): the main
+    # thread one every 100 ms all through, another thread one every 50 ms
+    rows = [(i * 100, pid, 0x10) for i in range(300)] + [(i * 50 + 1, 2001, 0x20) for i in range(600)]
+    write_samples(os.path.join(d, "samples.bin"), rows, pid)
+    with open(os.path.join(d, "samples.bin.maps"), "w") as f:
+        f.write("")
+    with open(os.path.join(d, "progress.tsv"), "w") as f:
+        f.write("seconds\tframes presented\tdraw calls\ttriangles\n")
+        frames = draws = 0
+        for sec in range(0, 31):
+            f.write("%d.00\t%d\t%d\t%d\n" % (sec, frames, draws, frames * 10))
+            if 10 <= sec < 20:
+                frames += 2
+                draws += 14
+            else:
+                frames += 4
+                draws += 12
+    scene = run.scene_summary(d, None, 7)
+    check("the scene's frames (round 252): the windows of about 7 draw calls a frame alone, wherever they are",
+          scene is not None and scene["windows"] == 5 and scene["first"] == 10 and scene["last"] == 20 and
+          scene["frames"] == 20 and abs(scene["fps"] - 2.0) < 1e-9, str(scene))
+    check("the scene: the main thread's milliseconds a frame and the other threads' processor time a frame",
+          scene is not None and abs(scene["main ms a frame"] - 100 * 2.0 / 20) < 1e-6 and
+          abs(scene["others processor-seconds a frame"] - 200 * 0.002 / 20) < 1e-9 and
+          abs(sum(ms for _, ms in scene["owners"]) - scene["main ms a frame"]) < 1e-6 and
+          abs(sum(ms for _, _, ms in scene["functions"]) - scene["main ms a frame"]) < 1e-6, str(scene))
+    other = run.scene_summary(d, None, 3)
+    check("the scene: another draw count picks the other windows", other is not None and other["windows"] == 10 and
+          other["frames"] == 80 and abs(other["main ms a frame"] - 200 * 2.0 / 80) < 1e-6, str(other))
+    check("the scene: none where no window has about that many draw calls",
+          run.scene_summary(d, None, 50) is None)
+    lines = run.scene_lines("made-up", scene) if scene else []
+    check("the scene: the table names the frames and has the owners' and the functions' rows",
+          any("20 frames in 10 s, 2.00 frames a second" in line and "10.00 ms a frame" in line for line in lines) and
+          "## The main thread by owner" in lines and "## The main thread's functions (the 30 largest)" in lines,
+          "\n".join(lines[:6]))
+    both = run.scene_compare([("a", scene), ("b", other)]) if scene and other else []
+    check("the scenes side by side: a column a run, the frames a second and the main thread's milliseconds a frame",
+          "| | a | b |" in both and "| Frames a second | 2.00 | 4.00 |" in both and
+          "| Main thread, ms a frame | 10.00 | 5.00 |" in both, "\n".join(both[:8]))
+    shutil.rmtree(d, ignore_errors=True)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name in ("HALO2_PORT_DRIVE_D",):
@@ -782,6 +931,9 @@ def main():
     test_queue_counts()
     test_pipe_counts()
     test_ahead_counts()
+    test_follow_counts()
+    test_cull_counts()
+    test_scene()
     test_code_stage()
     test_compare_span()
     test_census()

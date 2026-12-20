@@ -1299,6 +1299,27 @@ struct s_flagged_keys
 // through it 51 (the release and allocate calls that take the same parameter do not count as stores), and each of
 // those with the parameter self-store in the walk's body 0 (MATCH 393/393 B, diagnostic): the test is by symbol, a
 // store through the name the scan reads through, in the step or in the caller. Body unchanged at 65.
+// M3 lane 16 r288 (fast screens with 0x19c6d0 and 0x19c190 MATCH each run; control 65 at 400/393 B, +0x91): the
+// entry key in a local used for the empty test and the sorted-keys store (the flagged store still reading the
+// field) 65; the sort element size as `sizeof(keys[0])` 65; the walk's flag set after `if (search == NONE)
+// continue;` 65; the walk stepping through a const pointer to the iterator 65; the entry bound by reference
+// (`s_entry_c &entry = *get_entry_c(...)`) 65 (all the same code). The F575 cursor's open test (the same scan at
+// every walk that now re-reads the bound through a volatile read) cannot be finished from machine 3: four of
+// those walks (0x6b4a0, 0x6b800, 0x6b890, 0x6b950) are contributor code. Body unchanged at 65.
+// M3 lane GA r174 (12 untried compiled fast trials with all 18 matched peers in this file MATCH every run, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (6 trials), `s_data_datum_iterator` with
+// `data_datum_iterator_next_inlined` and no datum local ties 65 (`400 B`, same code); a 16-bit index/salt handle
+// union in Loop 2 scores 41 (`393/393 B, +0x91`, NOT kept: emits `movzx` instead of retail's `and eax, 0xffff` and
+// still hoists `data->high_water_index` into `edi`, dropping Loop 3's alignment pad); wrapping each flagged element in
+// a struct with a converting constructor from `long` moves the key load ahead of the count update and fixes Loop 2 and
+// `sort_4byte` registers but shifts Loop 1 `b_valid` hoisting at `+0x1a` (`123` with an index-adding member, `122`
+// with an explicit index, both `393 B`); a force-inline function template append outlines at `137` (`393 B, +0x0`); a
+// `< 50` capacity check scores `140` (`401 B, +0x11`). On the match-only key-before-count 51 base (`+0x11d`, 6 trials):
+// `s_data_datum_iterator` with no datum local, declaring a local `s_record_pool_iterator` copy, a 2-field cursor, or a
+// second pool pointer inside `if (start >= 0 && start < data->high_water_index)` without a separate start helper, and
+// putting `if (index == NONE)` first in the step all tie 51 (`400 B`, still hoisting `high_water_index` into `edi`);
+// passing a 2-field cursor by value into a force-inline scan helper after the guard emits retail's memory guard compare
+// plus a redundant inner loop compare at `52` (`400 B, +0x11d`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

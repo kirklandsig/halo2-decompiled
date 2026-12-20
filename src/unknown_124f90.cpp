@@ -4722,6 +4722,12 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // rows 447 (2300 B); the seat's scale read ahead of the position query 554 (2352 B); the velocity query after the
 // location lookup and its fallback 436 (2291 B); the seat word named once for the test and the seat row 488 (2331 B);
 // the unit definition pointer not named (cast in the seat row) 472 (2283 B). Body unchanged at 336.
+// M3 lane 15 r247 (fast screens; control 336). Allocator reading: the 0x155760 result gets no register (its weight is
+// not positive) because the loop-top NONE is one candidate across the player arm and counts in every block between
+// the result's definition and its test. Forms: the velocity rows in plain axis order 336 (identical code); the
+// 0x155760 result read ahead of the unit index 371; the position's zero stores dropped 433 (2268 B); the seat factor
+// read ahead of the 0xcaf60 call 554 (2352 B); the rotation declared at the seat block top 336 (same code). Body
+// unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
