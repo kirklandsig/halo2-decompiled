@@ -5665,6 +5665,12 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // four short locals with the defaults direct 210 (1391 B, first +0xc6); the shorts read as `(&rectangle)->member` 211
 // and as a short array through a cast of its address 211 (both folded to direct reads: the same code); four short
 // locals at the top shared by the mapping and both defaults 335 (1390 B, first +0x2). Body unchanged.
+// M3 lane 1 r264 (fast screens; control 196). On the held form (index first): the rectangle copied whole into a
+// local for the mapping and both defaults 262 (1370 B, first +0x2); the two default arms through one file-local
+// inline helper taking the rectangle, the mapping reading it directly, 211 (1382 B: the parameter folds to direct
+// reads). On main's body: the four clamps written in place ahead of the mapping, the y pair from the existing top and
+// bottom, 230 (1381 B); that with a later resource test for the flag and centre stores 223 (1387 B), with the null
+// case first 223 (so the 88 above rests on the saved-y0 clamp order, not on the tail). Body unchanged.
 // The index comes first: both open callers (0x404b0, 0x32350) set its register last, which only this order gives.
 // @retail 0x4a1e0
 void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *camera,

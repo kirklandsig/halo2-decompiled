@@ -736,6 +736,13 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // definition as well (the held lead above) 172 at 1783 B in three latch orders, 0x1689b0 still MATCH and 0x16a8e0
 // unchanged at 343. The first vertex's index in a long local 296 (same code); the first pass tested ahead of the
 // buffer selection 430. Body unchanged at 296.
+// M3 lane 1 r264 (plain checks: the reduced image builds this function differently, 411 there; with 0x17e490, 0x17d9a0,
+// 0x17d900, 0x17ed70, 0x17fd20, 0x17ee20, 0x22bbca, 0x120790, 0x11cf50, 0x14a300, 0x23a6f0 and 0x1689b0 MATCH and
+// 0x16a8e0 343 each run; control 296 at 1783/1799 B). The plane lookup as its own statement with `&plane.n` passed to
+// 0x11cf50, alone (no other part of the 263 lead), 381 at 1799 B (first +0x4a); the walk's orientation test written
+// `face_index == edge->faces[1]` 296; the gather walk's far vertex through a `vertex` local as in the clipping walk
+// 296; the adjacency test as `clipped && gather` 296; the secondary store and its count step as two statements 296
+// (the same code each). Body unchanged.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

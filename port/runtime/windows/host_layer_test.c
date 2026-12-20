@@ -177,6 +177,67 @@ static void at_exit(void)
 		return;
 }
 
+/* ---- a thread's processor time ---- */
+
+static pthread_mutex_t g_clock_guard = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_clock_changed = PTHREAD_COND_INITIALIZER;
+/* 1: the busy thread has done its work; 2: it may end; 3: it is ending */
+static int g_clock_stage;
+/* the busy thread's own clock once its work was done, in seconds */
+static double g_clock_own;
+static volatile unsigned long g_spin;
+
+/* a clock's time in seconds, or -1 when it cannot be read */
+static double clock_seconds(clockid_t clock)
+{
+	struct timespec now;
+	if (clock_gettime(clock, &now) != 0)
+		return -1.0;
+	return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
+}
+
+/* works until the calling thread's processor time has grown by AMOUNT
+   seconds (20 s on the steady clock at most); its processor time then */
+static double work_for(double amount)
+{
+	double start = clock_seconds(CLOCK_MONOTONIC), from = clock_seconds(CLOCK_THREAD_CPUTIME_ID), now;
+	do
+	{
+		int i;
+		for (i = 0; i < 100000; i++)
+			g_spin++;
+		now = clock_seconds(CLOCK_THREAD_CPUTIME_ID);
+	} while (from >= 0 && now >= 0 && now - from < amount && clock_seconds(CLOCK_MONOTONIC) - start < 20.0);
+	return now;
+}
+
+/* works for 0.2 s of its own processor time, says so, and waits to be
+   let go */
+static void *work_then_wait(void *argument)
+{
+	double own = work_for(0.2);
+	(void)argument;
+	pthread_mutex_lock(&g_clock_guard);
+	g_clock_own = own;
+	g_clock_stage = 1;
+	pthread_cond_broadcast(&g_clock_changed);
+	while (g_clock_stage < 2)
+		pthread_cond_wait(&g_clock_changed, &g_clock_guard);
+	g_clock_stage = 3;
+	pthread_cond_broadcast(&g_clock_changed);
+	pthread_mutex_unlock(&g_clock_guard);
+	return NULL;
+}
+
+/* sleeps 0.4 s */
+static void *sleep_a_while(void *argument)
+{
+	struct timespec moment = {0, 400 * 1000000L};
+	(void)argument;
+	nanosleep(&moment, NULL);
+	return NULL;
+}
+
 int main(void)
 {
 	const char *root = getenv("HALO2_PORT_ROOT");
@@ -576,6 +637,76 @@ int main(void)
 			pthread_cond_wait(&g_ready, &g_guard);
 		pthread_mutex_unlock(&g_guard);
 		TEST_CHECK("pthread_cond_wait", "a statically initialized condition wakes its waiter", g_stage == 1);
+	}
+
+	/* ---- the system's numbers by name ---- */
+	{
+		long page = sysconf(_SC_PAGESIZE), processors = sysconf(_SC_NPROCESSORS_ONLN), other;
+		const char *count = getenv("NUMBER_OF_PROCESSORS");
+		errno = 0;
+		other = sysconf(12345);
+		TEST_CHECK("sysconf", "the page is 4096 bytes", page == 4096);
+		TEST_CHECK("sysconf", "the processors online: one at least, and not the page's 4096",
+			processors >= 1 && processors < 4096);
+		printf("NOTE sysconf: %ld processors online\n", processors);
+		if (count && *count)
+			TEST_CHECK("sysconf", "the processors as the system's environment counts them",
+				processors == strtol(count, NULL, 10));
+		TEST_CHECK("sysconf", "-1 with errno EINVAL for a name it does not know", other == -1 && errno == EINVAL);
+	}
+
+	/* ---- a thread's processor time: the calling thread's clock, and
+	   another thread's through pthread_getcpuclockid (the graphics
+	   device's drawing threads are detached at their start and their
+	   clocks read later) ---- */
+	{
+		pthread_t busy, idle;
+		clockid_t busy_clock = 0, idle_clock = 0;
+		int made_busy, made_idle, have_busy, have_idle;
+		double start, worked, slept, before, after, used, own;
+		struct timespec rest = {0, 300 * 1000000L};
+		start = clock_seconds(CLOCK_THREAD_CPUTIME_ID);
+		worked = work_for(0.1);
+		nanosleep(&rest, NULL);
+		slept = clock_seconds(CLOCK_THREAD_CPUTIME_ID);
+		TEST_CHECK("clock_gettime", "the calling thread's processor time grows while it works (0.1 s)",
+			start >= 0 && worked - start >= 0.1);
+		TEST_CHECK("clock_gettime", "and by little while it sleeps (0.3 s)", slept >= worked && slept - worked < 0.1);
+		made_busy = pthread_create(&busy, NULL, work_then_wait, NULL) == 0;
+		made_idle = pthread_create(&idle, NULL, sleep_a_while, NULL) == 0;
+		TEST_CHECK("pthread_detach", "detaches a thread whose clock is read later", made_busy && pthread_detach(busy) == 0);
+		have_busy = made_busy && pthread_getcpuclockid(busy, &busy_clock) == 0;
+		have_idle = made_idle && pthread_getcpuclockid(idle, &idle_clock) == 0;
+		TEST_CHECK("pthread_getcpuclockid", "a clock for a running thread, detached or not", have_busy && have_idle);
+		TEST_CHECK("pthread_getcpuclockid", "each thread's its own, not the calling thread's clock",
+			have_busy && have_idle && busy_clock != idle_clock && busy_clock != CLOCK_THREAD_CPUTIME_ID &&
+			idle_clock != CLOCK_THREAD_CPUTIME_ID);
+		before = have_idle ? clock_seconds(idle_clock) : -1.0;
+		pthread_mutex_lock(&g_clock_guard);
+		while (made_busy && g_clock_stage < 1)
+			pthread_cond_wait(&g_clock_changed, &g_clock_guard);
+		own = g_clock_own;
+		pthread_mutex_unlock(&g_clock_guard);
+		used = have_busy ? clock_seconds(busy_clock) : -1.0;
+		after = have_idle ? clock_seconds(idle_clock) : -1.0;
+		printf("NOTE pthread_getcpuclockid: the busy thread's clock %.3f s (its own reading %.3f s), the sleeping "
+			"thread's %.3f s to %.3f s\n", used, own, before, after);
+		TEST_CHECK("clock_gettime", "a detached busy thread's clock, read from another: its work (0.2 s)",
+			own >= 0.2 && used >= own);
+		TEST_CHECK("clock_gettime", "a sleeping thread's clock grows by little", before >= 0 && after >= before &&
+			after < 0.1);
+		TEST_CHECK("pthread_join", "joins the thread whose clock was read", made_idle && pthread_join(idle, NULL) == 0);
+		/* the busy thread let go; it ends on its own */
+		pthread_mutex_lock(&g_clock_guard);
+		g_clock_stage = made_busy ? 2 : 3;
+		pthread_cond_broadcast(&g_clock_changed);
+		while (g_clock_stage < 3)
+			pthread_cond_wait(&g_clock_changed, &g_clock_guard);
+		pthread_mutex_unlock(&g_clock_guard);
+#ifdef _WIN32
+		TEST_CHECK("pthread_getcpuclockid", "ESRCH for a thread made detached (no pthread_t)",
+			pthread_getcpuclockid(0, &idle_clock) == ESRCH);
+#endif
 	}
 
 	/* ---- a library loaded at run time: the C library's own cos ---- */

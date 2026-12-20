@@ -3037,77 +3037,199 @@ def room_send_checks(host, nm, objects, device_objects, env, log):
     return lines, len(passed), not failed
 
 
-# A placed voice's gains glide (2026-12-18, round 267). The game moves a
-# source or turns the listener at its own calls, some blocks apart, so a
-# placed 3D voice's four gains used to change in one step at a block's
-# first frame. Now, once the game has selected the positional processing,
-# each positional gain goes from the gain the block before ended with to
-# the new one in a straight line through the block that follows the move,
-# so the level on a speaker has no jump. positions_test.c plays one voice
-# for 0.4 s: with "moving" it goes through the positions, a new one every
-# second work call; with "turning" it stays at (1, 0, 2) while the listener
-# turns to a new facing every fourth. Each work call renders 960 frames in
-# blocks of 256, 256, 256 and 192, and a move is made between two work
-# calls, so the block after it is the first 256 frames of the next. Every
-# sample of every channel is checked against this file's working of the
-# device's gains, the glide with the same operations in the same order;
-# where a gain did not move, the glide's formula gives the gain itself, as
-# the device's plain path does. Without the game's selection the gains
-# step as before. A sound that starts has no gain to glide from: with
+# A placed voice's gains glide (2026-12-18, round 267; to the next move,
+# 2026-12-19, round 268). The game moves a source or turns the listener at
+# its own calls, once a frame of its own, so a placed 3D voice's four gains
+# used to change in one step at a block's first frame. Once the game has
+# selected the positional processing, a positional gain that a block finds
+# moved sets out from the gain it has reached, in a straight line, and takes
+# as long over it as the voice's last move is old (its first placed block
+# counts as a move): at an even pace it arrives as the next move comes, so a
+# steady move is one line. A voice at rest for more than half a second takes
+# one frame of the game instead, the frames between the game's last two
+# commits of its deferred settings. Either time is at least a block (256
+# frames) and at most half a second (24,000). positions_test.c plays one voice for
+# 0.4 s: with "moving" it goes through the positions, a new one every
+# second work call (1,920 frames: each glide takes all of them); with
+# "turning" it stays at (1, 0, 2) while the listener turns to a new facing
+# every fourth (3,840 frames). Each work call renders 960 frames in blocks
+# of 256, 256, 256 and 192, and a move is made between two work calls.
+# Every sample of every channel is checked against this file's working of
+# the device's gains (PlacedVoice: the glide with the same operations in
+# the same order; a gain that has arrived is the gain itself, as the
+# device's plain path has it). Without the game's selection the gains step
+# as before. A sound that starts has no gain to glide from: with
 # "restarting" the voice is given its data again while it plays and played
 # from the first frame at a new position every fourth work call, with
 # "stopping" it is stopped, moved and played on from where it was, and in
-# both the new place's gains must be there from the first frame.
+# both the new place's gains must be there from the first frame. With
+# "pacing" the voice moves at an uneven pace (PACE, positions_test.c's
+# table), each move deferred as the game's are and the device's commit made
+# before every work call, as the game makes it every frame: the glides'
+# lengths must be PACE_GLIDES (the time since the move before, 160 ms among
+# them; a block at the least where two moves are 5 ms apart; after more
+# than half a second at rest the game's frame: 20 ms, a block where it was
+# 5 ms, half a second where it was 600 ms, and a block again where the
+# block that follows the move is only 48 frames long: the glide goes on
+# through the next), four moves come before the last has arrived and set
+# out from where the gain is, and no gain changes by more than 1/256 of
+# full level from one frame to the next.
 MOVE_STEPS, MOVE_STEP_FRAMES, MOVE_BLOCK = 20, 960, 256
 MOVE_AFTER = 5      # the work calls after the last move ("restarting": the last start's sound plays on in them)
 MOVE_FACINGS = tuple(((single(x), single(y), single(z)), (0.0, 1.0, 0.0))
                      for x, y, z in ((0, 0, 1), (1, 0, 0), (0, 0, -1), (-1, 0, 0), (0.6, 0, 0.8)))
+GLIDE_LEAST, GLIDE_MOST = 256, 24000
+# (a work call's milliseconds, whether the voice moves before it)
+REST = (20, 0)
+PACE = ((REST,) * 2 + ((20, 1), REST, (20, 1), (20, 1), REST, REST, (5, 1), (5, 1), (20, 1)) + (REST,) * 7 +
+        ((20, 1),) + (REST,) * 3 + ((20, 1),) + (REST,) * 29 + ((20, 1), REST, (5, 0)) + (REST,) * 25 +
+        ((5, 0), (20, 1), (600, 0), (20, 1)) + (REST,) * 24 + ((5, 0), (1, 1), REST, REST))
+# each move's glide: its frames, and how many of them were rendered when the next move came (or the sound ended)
+PACE_GLIDES = ((1920, 1920), (1920, 960), (960, 960), (2880, 240), (256, 240), (256, 256), (7680, 3840),
+               (3840, 3840), (960, 960), (256, 256), (24000, 24000), (256, 256))
 
 
-def moving_problems(data, width, listener, light, mode, glide, lines):
-    """MODE: positions_test's word. GLIDE: whether the gains are to glide
-    (with the selection, where the voice goes on playing)."""
+class PlacedVoice:
+    """routing.c's glide of one placed voice: for each positional bin the
+    pair of gains it is going to, the pair it set out from, the glide's
+    frames and how many are rendered. SCALE is each bin's share of its
+    speaker (the stereo pair's fold; 1 with six speakers); a bin plays the
+    left gain of its pair (6, 8) or the right (7, 9)."""
+    SIDE = {6: 0, 7: 1, 8: 0, 9: 1}
+
+    def __init__(self, scale):
+        self.scale = scale
+        self.routes = None          # bin: [from pair, to pair, frames, done]
+        self.placed_at = self.moved_at = self.committed_at = self.pace = 0
+        self.glides = []            # each move: [frames, rendered]
+        self.steepest = 0.0         # the largest change of a gain from one frame to the next
+
+    def start(self):
+        """A sound starts: nothing to glide from."""
+        self.routes = None
+
+    def commit(self, frame):
+        """The game's commit at the device's FRAME: its pace."""
+        self.pace, self.committed_at = frame - self.committed_at, frame
+
+    @staticmethod
+    def back(k, total, unit):
+        return (total - 1 - k) * unit if k < total else 0.0
+
+    def block(self, frame, frames, target):
+        """One block of FRAMES frames at the device's FRAME, each bin's
+        pair of gains now TARGET's: each frame's gain of each bin."""
+        if self.routes is None or self.placed_at != frame:
+            self.routes = {b: [pair, pair, 0, 0] for b, pair in target.items()}
+            self.moved_at = frame
+        else:
+            since = frame - self.moved_at
+            length = min(max(self.pace if since > GLIDE_MOST else since, GLIDE_LEAST), GLIDE_MOST)
+            moves = False
+            for b, pair in target.items():
+                route = self.routes[b]
+                if route[1] != pair:
+                    start, to, total, done = route
+                    if done and done < total:
+                        back = self.back(done - 1, total, 1.0 / total)
+                        to = tuple(to[s] - (to[s] - start[s]) * back for s in (0, 1))
+                    self.routes[b] = [to, pair, length, 0]
+                    moves = True
+            if moves:
+                self.moved_at = frame
+                self.glides.append([length, 0])
+        rows = [dict() for _ in range(frames)]
+        gliding = False
+        for b, route in self.routes.items():
+            start, to, total, done = route
+            side, scale = self.SIDE[b], self.scale[b]
+            if done < total:
+                gliding = True
+                first, last, unit = start[side] * scale, to[side] * scale, 1.0 / total
+                for i in range(frames):
+                    rows[i][b] = last - (last - first) * self.back(done + i, total, unit)
+                self.steepest = max(self.steepest, abs(last - first) * unit)
+                route[3] = min(done + frames, total)
+            else:
+                gain = to[side] * scale
+                for i in range(frames):
+                    rows[i][b] = gain
+        if gliding and self.glides:
+            self.glides[-1][1] = min(self.glides[-1][1] + frames, self.glides[-1][0])
+        self.placed_at = frame + frames
+        return rows
+
+
+def placed_pairs(g):
+    """position_gains' four as the device's pairs: bins 6 and 7 share the
+    front pair, 8 and 9 the rear one."""
+    return {6: (g[6], g[7]), 7: (g[6], g[7]), 8: (g[8], g[9]), 9: (g[8], g[9])}
+
+
+def moving_problems(data, width, listener, light, mode, lines):
+    """MODE: positions_test's word. With the selection (LIGHT) the gains
+    glide where the voice goes on playing."""
     samples = array.array("h", data[:len(data) - len(data) % (2 * width)])
     if sys.byteorder != "little":
         samples.byteswap()
-    if f"MOVING {MOVE_STEPS} {MOVE_STEP_FRAMES}" not in lines:
-        return ["the voice was not played"]
+    if mode == "pacing":
+        if f"PACING {len(PACE)} {sum(ms for ms, _ in PACE)} {sum(move for _, move in PACE)}" not in lines:
+            return ["the voice was not played at the pace"], None
+        calls = [(ms * 48, move, False, number) for number, (ms, move) in enumerate(PACE)]
+        length = sum(frames for frames, _, _, _ in calls)
+    else:
+        if f"MOVING {MOVE_STEPS} {MOVE_STEP_FRAMES}" not in lines:
+            return ["the voice was not played"], None
+        steps = MOVE_STEPS + (MOVE_AFTER if mode == "restarting" else 0)
+        calls = [(MOVE_STEP_FRAMES, False, mode in ("restarting", "stopping") and step % 4 == 0 and
+                  step < MOVE_STEPS, step) for step in range(steps)]
+        length = MOVE_STEPS * MOVE_STEP_FRAMES
+    count = sum(frames for frames, _, _, _ in calls)
     runs = position_runs(samples, width)
-    steps = MOVE_STEPS + (MOVE_AFTER if mode == "restarting" else 0)
-    count = steps * MOVE_STEP_FRAMES
     if len(runs) != 1 or runs[0][1] - runs[0][0] != count:
-        return [f"runs of sound {runs[:4]} where one of {count} frames was played"]
+        return [f"runs of sound {runs[:4]} where one of {count} frames was played"], None
     start = runs[0][0]
-    values = [3000 + ((i * 7919) & 0xffffffff) % 5000 for i in range(MOVE_STEPS * MOVE_STEP_FRAMES)]
+    values = [3000 + ((i * 7919) & 0xffffffff) % 5000 for i in range(length)]
     sound = [-v if i % 2 else v for i, v in enumerate(values)]
-    fold = {6: 1, 7: 1, 8: FOLD_SURROUND, 9: FOLD_SURROUND}
-    before, moves = None, 0
-    for step in range(steps):
-        began = min(step // 4, MOVE_STEPS // 4 - 1)     # the start ("restarting", "stopping") the step belongs to
+    fold = {6: 1.0, 7: 1.0, 8: FOLD_SURROUND, 9: FOLD_SURROUND} if width == 2 else {6: 1.0, 7: 1.0, 8: 1.0, 9: 1.0}
+    voice = PlacedVoice(fold)
+    k, at, began, before, moves = 0, 0, 0, None, 0
+    for frames, move, starts, step in calls:
+        at += move
+        if starts:
+            began = k
+            voice.start()
+        if mode == "pacing":
+            voice.commit(k)
         if mode == "turning":
-            g = position_gains((1, 0, 2), MOVE_FACINGS[step // 4], light)
+            g = position_gains((1, 0, 2), MOVE_FACINGS[min(step // 4, len(MOVE_FACINGS) - 1)], light)
+        elif mode == "moving":
+            g = position_gains(POSITIONS[min(step // 2, len(POSITIONS) - 1)], listener, light)
+        elif mode == "pacing":
+            g = position_gains(POSITIONS[at % len(POSITIONS)], listener, light)
         else:
-            g = position_gains(POSITIONS[step // 2 if mode == "moving" else began], listener, light)
-        if width == 2:
-            g = {b: g[b] * fold[b] for b in g}
+            g = position_gains(POSITIONS[min(step // 4, MOVE_STEPS // 4 - 1)], listener, light)
         moves += before is not None and g != before
-        for j in range(MOVE_STEP_FRAMES):
-            k = step * MOVE_STEP_FRAMES + j
-            x = sound[(step - 4 * began) * MOVE_STEP_FRAMES + j if mode == "restarting" else k]
-            if glide and before is not None and j < MOVE_BLOCK:
-                back = (MOVE_BLOCK - 1 - j) / MOVE_BLOCK
-                now = {b: g[b] - (g[b] - before[b]) * back for b in g}
-            else:
-                now = g
-            if width == 6:
-                want = (round(now[6] * x), round(now[7] * x), 0, 0, round(now[8] * x), round(now[9] * x))
-            else:
-                want = (round(now[6] * x + now[8] * x), round(now[7] * x + now[9] * x))
-            frame = tuple(samples[width * (start + k):width * (start + k) + width])
-            if frame != want:
-                return [f"work call {step}, frame {j}: {frame}, not {want}"]
         before = g
-    return [] if moves else ["no gain moved"]
+        done = 0
+        while done < frames:
+            block = min(MOVE_BLOCK, frames - done)
+            if light:
+                rows = voice.block(k, block, placed_pairs(g))
+            else:
+                rows = [{b: g[b] * fold[b] for b in g}] * block
+            for j, now in enumerate(rows):
+                x = sound[k + j - began if mode == "restarting" else k + j]
+                if width == 6:
+                    want = (round(now[6] * x), round(now[7] * x), 0, 0, round(now[8] * x), round(now[9] * x))
+                else:
+                    want = (round(now[6] * x + now[8] * x), round(now[7] * x + now[9] * x))
+                frame = tuple(samples[width * (start + k + j):width * (start + k + j) + width])
+                if frame != want:
+                    return [f"work call {step}, frame {done + j}: {frame}, not {want}"], voice
+            k += block
+            done += block
+    return ([] if moves else ["no gain moved"]), voice
 
 
 def moving_checks(host, nm, objects, device_objects, env, log):
@@ -3120,21 +3242,32 @@ def moving_checks(host, nm, objects, device_objects, env, log):
             shutil.rmtree(out)
         out.mkdir(parents=True)
         base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
-        glides = "every gain glides through the block after each move"
-        cases = (("six speakers, the source through the ten positions: " + glides, "6", "light", "ahead", "moving"),
-                 ("six speakers, the same with the listener facing +X: " + glides, "6", "light", "turned", "moving"),
-                 ("six speakers, the listener turning through five facings: " + glides, "6", "light", "ahead",
-                  "turning"),
-                 ("the stereo pair, the source through the ten positions: " + glides, "2", "light", "ahead",
-                  "moving"),
-                 ("the stereo pair, the listener turning: " + glides, "2", "light", "ahead", "turning"),
+        glides = "every gain glides from each move to the next, "
+        cases = (("six speakers, the source through the ten positions: " + glides + "1,920 frames", "6", "light",
+                  "ahead", "moving", [[1920, 1920]] * 9),
+                 ("six speakers, the same with the listener facing +X: " + glides + "1,920 frames", "6", "light",
+                  "turned", "moving", [[1920, 1920]] * 9),
+                 ("six speakers, the listener turning through five facings: " + glides + "3,840 frames", "6",
+                  "light", "ahead", "turning", [[3840, 3840]] * 4),
+                 ("the stereo pair, the source through the ten positions: " + glides + "1,920 frames", "2", "light",
+                  "ahead", "moving", [[1920, 1920]] * 9),
+                 ("the stereo pair, the listener turning: " + glides + "3,840 frames", "2", "light", "ahead",
+                  "turning", [[3840, 3840]] * 4),
                  ("six speakers without the game's selection: the gains step as before", "6", "plain", "ahead",
-                  "moving"),
+                  "moving", []),
                  ("six speakers, the playing voice given its sound again at a new place: the new place's gains "
-                  "from the first frame", "6", "light", "ahead", "restarting"),
+                  "from the first frame", "6", "light", "ahead", "restarting", []),
                  ("six speakers, the voice stopped, moved and played on: the new place's gains from the first "
-                  "frame", "6", "light", "ahead", "stopping"))
-        for number, (label, channels, light, listener, mode) in enumerate(cases, 1):
+                  "frame", "6", "light", "ahead", "stopping", []),
+                 ("six speakers, moves at an uneven pace: each glide as long as the move before is old, after half "
+                  "a second at rest one frame of the game, a block at the least, half a second at the most, a move "
+                  "before the last arrived sets out from where the gain is", "6", "light", "ahead", "pacing",
+                  [list(g) for g in PACE_GLIDES]),
+                 ("the stereo pair, moves at an uneven pace: the same through the fold", "2", "light", "ahead",
+                  "pacing", [list(g) for g in PACE_GLIDES]),
+                 ("six speakers without the game's selection, moves at an uneven pace: the gains step", "6",
+                  "plain", "ahead", "pacing", []))
+        for number, (label, channels, light, listener, mode, glides_wanted) in enumerate(cases, 1):
             wave = out / f"run{number}.wav"
             result = capture("positions_test", ["positions", light, listener, mode], out,
                              dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=channels), log)
@@ -3146,12 +3279,20 @@ def moving_checks(host, nm, objects, device_objects, env, log):
                 problems.append("said " + result.stderr.strip())
             data = wave.read_bytes() if wave.exists() else b""
             header = 68 if channels == "6" else 44
-            problems += moving_problems(data[header:], int(channels), listener, light == "light", mode,
-                                        light == "light" and mode in ("moving", "turning"), lines)
+            found, voice = moving_problems(data[header:], int(channels), listener, light == "light", mode, lines)
+            problems += found
+            note = "every frame of the sound, every channel"
+            if voice and not found and light == "light":
+                if voice.glides != glides_wanted:
+                    problems.append(f"the glides (frames, rendered) are {voice.glides}, not {glides_wanted}")
+                if voice.steepest > 1 / GLIDE_LEAST:
+                    problems.append(f"a gain changes by {voice.steepest:.6f} of full level in one frame")
+                if glides_wanted:
+                    note += f"; {len(voice.glides)} glides, the steepest {voice.steepest * 32768:.1f} steps of 16 " \
+                            "bits a frame at full level"
             wave.unlink(missing_ok=True)
             (failed if problems else passed).append(
-                f"gliding gains: {label} (every frame of the sound, every channel)" +
-                (": " + "; ".join(problems) if problems else ""))
+                f"gliding gains: {label} ({note})" + (": " + "; ".join(problems) if problems else ""))
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         failed.append(str(error)[-2000:])
     lines = [f"gliding gains: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
