@@ -1122,6 +1122,40 @@ checks in 144 runs, every one passing with each DLL (714 in 120 at the
 round's start), 120 of the runs the start-up's own
 (`runtime/README.md`, "The threads at a crash", "Thread-local
 variables", "The threads on request").
+Round 294 (2026-12-19): the scripted gamepad's level count. Lane 3's
+round 400 and lane 13's rounds 251 and 252 said it still missed most
+level starts; their trees did not have round 292's rule yet. Two runs of
+the whole game with lane 3's own script (2,150 s each, one built from
+round 292's files and one from round 294's) counted the same five
+levels, none missed: the menus, the first two campaign levels, the next
+level at its opening and, 214.8 s later, the same level's play, where
+the game restores the state saved at the level's start and the tick
+count goes back to 1. Round 292's rule counts that restore only because
+the save was made at tick 1; since round 294 a level also begins when
+the tick count goes back into a level's first 30 ticks, whatever the
+look's timing, and a count that goes back further (a later save
+restored) is written to the log as not a new level
+(`runtime/README.md`, "A level begun again from its start"). The
+script's test has 89 checks (83 before), so the 17 Windows programs now
+make 725 checks in 144 runs, every one passing with each DLL. One of
+those runs had failed once in the round, by a cause of round 293's: the
+start-up test's second thread (the thread-local checks) ended as `main`
+exited, and under Wine such a process can lose its exit status (21 of
+2,520 runs of that mode on a busy host); the thread now waits for the
+program's end (0 of 2,400).
+Round 295 (2026-12-19): the Windows host layer answers how many
+processors are at work and how much processor time any thread has used
+(lane 2's round 251 request, for its draws' threads; until then its
+followed draws had no clock on Windows), a thread made detached while it
+runs keeps its handle until it ends, the Windows start-up writes one line
+per thread as it starts and ends when `HALO2_PORT_WINDOWS_NEW_THREADS`
+is `1` (lane 6's round 341 request), and a followed script's `drop` line
+drops the steps of the lines before it that wait (lane 3's round 401
+request). The host layer's test has 97 checks (84 before), the
+script's 96 (89) and the start-up's 31 modes (30), so the 17 Windows
+programs make 745 checks in 148 runs, every one passing with each DLL
+(`runtime/README.md`, "The processors, and a thread's processor time",
+"The threads as they start", "Dropping the steps that still wait").
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1244,7 +1278,9 @@ the level plays, on the software device and on the Vulkan backend: lane
 script's steps can wait for a level's start and count its ticks (`level3
 mark`, then `+525t`; [runtime/README.md](runtime/README.md), "A scripted
 gamepad"); the script counts the main menu as its first level, so the
-campaign's first level is its `level2` and the second its `level3`. In a
+campaign's first level is its `level2` and the second its `level3`, and
+a level with an opening scene counts twice (the level after those two is
+`level4` at its opening and `level5` at its play, round 294). In a
 run through port/play (round 284: the player's executable read in place,
 `--stand-in g_484b38`, Vulkan, a load near 180) the campaign's first
 level began at 238 s, the second at 448 s after the first's 5,732 ticks,
@@ -1287,14 +1323,15 @@ reads it.
 | `HALO2_PORT_GAMEPAD_SWAP_XY` | `runtime/` | `1`: X and Y swapped, for drivers that name the face buttons by position |
 | `HALO2_PORT_GAMEPAD_LIBRARY` | `runtime/` | on Windows, another library with the system gamepad library's calls |
 | `HALO2_PORT_GAMEPAD_SCRIPT` | `runtime/` | a file of timed presses for a gamepad in the first port, and with `pad N` in the other three: times in seconds, in the game's reads or its ticks, or at a level's start; exact taps |
-| `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW` | `runtime/` | `1`: lines added to that file while the game runs become steps |
+| `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW` | `runtime/` | `1`: lines added to that file while the game runs become steps (since round 295 a `drop` line drops the steps of the lines before it not made yet, so a program beside the run can take the pad over) |
 | `HALO2_PORT_WINDOWS_SECONDS` | `runtime/` (Windows start-up) | a time limit: the program ends itself with status 5 |
 | `HALO2_PORT_WINDOWS_STACK_WORDS` | `runtime/` (Windows start-up; round 284) | the stack words each thread's line gives at that time limit and, since round 293, at a crash, from its stack pointer up (default 256, at most 4,096; `0`: the pointers alone) |
 | `HALO2_PORT_WINDOWS_PLACES_FILE` | `runtime/` (Windows start-up; round 293) | a file's path: whenever that file is there, the start-up writes every thread's place on the standard error (the time limit's lines, under `the threads at request N`) and removes the file, so a run's samples can ask where its threads are (`runtime/README.md`, "The threads on request") |
+| `HALO2_PORT_WINDOWS_NEW_THREADS` | `runtime/` (Windows start-up; round 295) | `1`: a line on the standard error for each thread of the program as it begins (its id, the main thread marked, and its stack's range) and as it ends, so a host's record of a fault tells the program's threads from a host library's (`runtime/README.md`, "The threads as they start") |
 | `HALO2_PORT_GRAPHICS` | `graphics/` | `vulkan`: draw with the host's graphics card (default the software device) |
 | `HALO2_PORT_GRAPHICS_CHECK` | `graphics/` | the Vulkan backend and the software device side by side, every frame compared |
 | `HALO2_PORT_GRAPHICS_TIMES` | `graphics/` | a file with a row of the backend's times per presented frame |
-| `HALO2_PORT_RASTER_THREADS` | `graphics/` | how many threads share a large draw in the software stage (1: none) |
+| `HALO2_PORT_RASTER_THREADS` | `graphics/` | how many threads share a large draw in the software stage (1: none); for the queued draws up to 32, all at work (lane 2, round 251) |
 | `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
 | `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
 | `HALO2_PORT_PIXEL_CODE` | `graphics/` (lane 2, round 243) | unset or `1`: a draw's combiners run as machine code, written once for the draw; `0`: never (the C combiners for every span); `check`: each span run both ways from the same registers and compared bit for bit, with a count every 500 draws |
@@ -1306,6 +1343,10 @@ reads it.
 | `HALO2_PORT_RASTER_PIPE` | `graphics/` (lane 2, round 248) | unset or `1`: the queued draws go to the bands, each band drawing its part of every draw in the draws' order, so several draws are drawn at once (a draw waits for an earlier one it reads from, or writes laid out another way; no pixel changes); `0`: round 247's one queue thread, a draw at a time; `check`: as `1`, with each draw's texture stages' bytes hashed when the bands get it and again when it is done, and the waits counted by what the draw met (with the queue's notes). With fewer than two drawing threads the queue's thread draws each draw itself |
 | `HALO2_PORT_RASTER_PIPE_TAKE` | `graphics/` (lane 2, round 248) | a measurement: the draws a thread draws from a band before it lets the band go and looks at the next (default, unset or `0`: every draw waiting there) |
 | `HALO2_PORT_RASTER_PIPE_SPIN` | `graphics/` (lane 2, round 248) | a measurement: how many times a thread with nothing to draw looks again before it sleeps (default 4,000; `0`: none) |
+| `HALO2_PORT_RASTER_FOLLOW` | `graphics/` (lane 2, round 251) | unset or `1`: as many drawing threads are started as the host has processors (32 at most), 16 always at work and the others only while the threads at work get a processor nearly whenever they are ready to run; `0`: round 250's threads (16 at most, all at work); `shake`: a test, the count changed at every hand-over; no pixel changes. A build whose host headers have no clock for a thread's processor time has `0`'s threads; a Windows build has that clock since lane 12's round 295 |
+| `HALO2_PORT_RASTER_FLIGHT` | `graphics/` (lane 2, round 251) | a measurement: the queued draws in flight at once, 8 to 128 (default 64; no pixel changes) |
+| `HALO2_PORT_RASTER_AHEAD` | `graphics/` (lane 2, round 250) | unset or `1`: a queued draw set up by whichever drawing thread has no band to draw; `0`: by the queue's thread alone (no pixel changes) |
+| `HALO2_PORT_RASTER_CLEAR` | `graphics/` (lane 2, round 250) | unset or `1`: the device's clear, the present's copy for the window and the wait for one memory taken in the queue's order (the device's calls of lane 4's round 364); `0`: none of them queued, the device waits and works on the memory itself |
 | `HALO2_PORT_RASTER_BAND` | `graphics/` (lane 2, round 246) | unset or `1`: the band walk's cheaper forms (a shared draw's triangles' corners worked out once, by the drawing thread, for every band; the depth and stencil compares in line; a row's columns trimmed at both ends to those the edges keep); `0`: the forms before; `check`: the new forms compared with the old at every triangle and pixel, the counts on the error output |
 | `HALO2_PORT_PIXEL_FLAT` | `graphics/` (lane 2, round 246) | unset or `1`: a draw whose texture stages are all flat textures takes the stages' loop's flat form; `0`: the loop (`HALO2_PORT_PIXEL_PLAN=check` compares either with the interpreter) |
 | `HALO2_PORT_PIXEL_LEVEL_SLOTS` | `graphics/` (lane 2, round 246) | unset or `1`: a stage's odd levels keep their compressed blocks' palettes and alpha values in four slots of their own, so the two levels a pixel weighs do not put out each other's blocks (the values read are the same); `0`: every level in the same four, as before |
@@ -1318,6 +1359,7 @@ reads it.
 | `HALO2_PORT_VERTEX_WIDE` | `graphics/` (lane 4, round 358) | `0`: the four-vertex run's scalar operations (the move, the reciprocal, the clamped reciprocal, the reciprocal square root) done lane by lane, as in round 357 (default: on all four lanes at once, with the same bits) |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
+| `HALO2_PORT_VULKAN_TEXTURE_HINT` | `graphics/` (lane 4, round 364) | unset or `1`: a hint of 512 slots, by the texture's address, in front of the texture table's search (the search is made where the hint names nothing or another texture); `0`: the search alone, as before; `check`: the search made too wherever the hint names an entry, the two answers compared and a difference counted and told |
 | `HALO2_PORT_VULKAN_TEXTURE_EPOCH` | `graphics/` (lane 4, round 357) | unset or `1`: a texture's bytes compared with its kept copy once in each of the memory's epochs (the epoch moves on wherever the game or the device may change the memory; a draw in the epoch of the texture's last compare or filling takes its image as it is); `0`: compared at every draw, as before; `check`: compared at every draw, with the compares the epoch would leave out counted, and those of them that found a change |
 | `HALO2_PORT_VULKAN_WHOLE_BITS` | `graphics/` (lane 4, round 359) | unset or `1`: the pixel stage shaders take a float to a whole number from the float's bits, in whole-number steps, as the processor converts it (exact for every float; 0x80000000 out of range); `0`: the host device's own conversion, as before |
 | `HALO2_PORT_VULKAN_FLAT_LODS` | `graphics/` (lane 4, round 359) | unset or `0`: a triangle's levels of detail worked out on every stage, as before; `1`: on the stages that stay flat alone (those worked out at each pixel take the record's mark with no logarithm); `check`: both, compared bit for bit, a difference counted and told on the error output; check both ways and compare before changing it |
