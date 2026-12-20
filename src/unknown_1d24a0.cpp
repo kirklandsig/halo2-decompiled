@@ -1843,6 +1843,14 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // Block 3's dot through dot3f 381 (same code); Block 3's scale through the file's three-row scale helper 623
 // (4260 B); Block 2's projected velocity through that helper 381 (same code); Block 1's absolute limit declared ahead
 // of its test 388; Block 4's clamp length as field times step 381. Body unchanged at 381.
+// M3 lane GB r173 (10 untried compiled fast trials with all 8 matched peers 0xbadc0, 0x142eb0, 0x1cf9f0, 0x1d2280,
+// 0x1d2070, 0x1d1e40, 0x1d1260 and 0x1eb550 MATCH every run, 0 caveats; control 381 at 4262/4259 B, +0x14; body
+// unchanged): `PIN(local_10->field_1, 0, local_14->rigid_bodies.size)` for `local_16`, `/ 2.0f` for `local_69`/
+// `local_70`, explicit `(double)` on both operands in `function_1d24a1`, `local_24.matrix.rotation.forward` at all six
+// sites, and `TEST_FIELD_BIT` on all five shifted dword flags all tie 381 (4262 B); Block 4 `vector3f_add_scaled`
+// residual 531 (4253 B); `function_1d24a7` `vector3f_add_scaled` 545 (4269 B); `fabsf` on the two `> 0.001f`
+// thresholds 789 (4217 B, +0x9); `fabsf` or `(real)fabs` at all four inline abs sites 792 each (4173 B, confirming
+// retail uses the inline ternary at all four sites). Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

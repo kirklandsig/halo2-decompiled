@@ -2736,6 +2736,34 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // `if (valid_types[type]) valid = ...` 68 (932 B); the two file-time pointer locals dropped (both passed in the call) 7
 // (same code); the type-check guard as `index != 0 && index != 1 && valid` 79 (932 B); the cache-file pointer declared
 // after the path buffer 7 (same code); `valid` declared at the loop body's top 7 (same code). Body unchanged.
+// M3 lane 5 r339 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at
+// 930 B): `valid = true` moved into an else arm of the slot-range test (no store ahead of it) 7; the type-loop guard
+// as `!(index == 0 || index == 1)` 7; the cleanup as `if (valid) continue;` ahead of the memset and switch 7; the
+// close's handle store through `file` 7; the checksum through a file-local bool inline returning the compare (its
+// result coalesces into `valid`, the load stays EDX) 7 (the five the same code). Body unchanged.
+// M3 lane 15 r242 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Allocator reading on main: the scratch picks run resize handle ECX, header address EDX, write handle EAX,
+// close copy ECX, checksum EDX, and the write's flags zero is coloured ahead of them (EAX, nothing else live there), so
+// the handle load cannot be hoisted. Forms: the handle pointer declared right after `file`, ahead of the path buffer 7;
+// the completion flag declared at the loop body's top ahead of the path buffer 7; `written` given no initialiser and
+// assigned in both arms of `if (resized)` 7; the close's argument through the cache file's own handle member 7; `valid`
+// declared bare and cleared on the next line 7 (the five the same code). Body unchanged.
+// M3 lane 15 r243 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Forms on main: the cleanup's slot switch as an if / else-if chain 39 (936 B); the type loop's check as one
+// ternary on the slot-table entry 59 (934 B, first +0x146); the stored file time addressed as a `FILETIME const *` from
+// +0x184 plus the type 7; the header-read test written `!= false` 7; the outer loop bounded by the table's file count
+// macro 7 (the three 7s the same code). Body unchanged.
+// M3 lane 15 r244 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Forms on main: the outer slot counter declared ahead of the `for` 7; the file's wait helper taking the
+// completion flag by reference 7; the header-strings helper taking the header by reference 7; the type loop's shared
+// cache file named in a local ahead of the file-time pointer 7 (the four the same code); the slot table set by three
+// assignments in place of the memset 250 (917 B, first +0xc: three byte stores replace retail's word and byte
+// stores). Body unchanged.
+// M3 lane 15 r245 (reduced-image screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7
+// at 930 B). Forms on main: `resized` initialised `= false` 216 (917 B, first +0x1: the store is kept, since its address
+// goes to the resize call); the handle pointer declared `s_file_handle *const` 7; the cache-file pointer declared
+// `s_cache_file *const` 7; the empty header declared at the top of the size-mismatch block 7; the size limit held in a
+// `dword const` 7 (the four 7s the same code). Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

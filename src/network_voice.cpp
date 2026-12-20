@@ -3114,6 +3114,45 @@ finish:
 // pointer declared after the chosen identity's 4 (the pair, and the scan's first two setup moves turn); both bit
 // tests written `(mask & (1 << i)) != 0` 2; the flag a `long` set to 1 2; the chosen identity typed `const dword *` 2.
 // Body unchanged.
+// M3 lane 5 r339 (plain checks, the whole image; the twelve users of the two lookups, 0x53610, 0x53de0, 0x55060,
+// 0x560e0 and 0xc2d00 MATCH each run; control 2): the body's two loop counters named `player_index` 2; the zero
+// identity named `empty_identity` 2; the players and mask locals named `session_players` and `player_mask` 2; the
+// stored and chosen identity pointers named `stored_identity` and `current_identity` 2; the stored identity addressed
+// as `g_4c9878.unknown24 + i * 3` 2 (all the same pair). Body unchanged.
+// M3 lane 16 r284 (plain checks, the whole image; 0x53610, 0xc2d00, 0x53de0, 0x55060 and 0x560e0 MATCH each run;
+// control 2, the same pair after the formatting call each time): the change message formatted inside the scan, just
+// ahead of the flag and the break, 2; one function-scope counter for both loops 2; a single exit with the flag started
+// true, cleared for the scan, and the publish and reset under `if (changed)` 2; the mask held as a `long` like the
+// stored field (no cast at the compare) 2; both lookups `__forceinline` (the eleven other users MATCH) 2. Body
+// unchanged.
+// M3 lane 5 r340 (plain checks, the whole image; 0x53610, 0x53de0, 0x55060, 0x560e0 and 0xc2d00 MATCH each run;
+// control 2; the reduced image matches main's body, so it only showed which forms change code): the stored identity
+// named once in the copy loop for both copies 2; the zero identity typed `long` like the stored table 2; the scan's
+// identity choice passed straight to the compare (no identity local) 2 (the three the same pair); the scan's stored
+// identity addressed at the compare (no pointer local) 4 (first +0x9d); the bit named in each loop (`dword bit = 1 <<
+// i;`) 2. Body unchanged.
+// M3 lane 15 r243 (plain checks, the whole image; 0x53610 and 0xc2d00 MATCH each run; control 2; the reduced image
+// with the lookups' users listed matches main's body with a caveat, so it was not used). Forms: both loops bounded by
+// the session header's player-count macro 2; the scan's bit test as `(mask >> i) & 1` 174 (588 B, first +0xe); the
+// reason's first byte cleared after the zero identity's memset, declarations in place, 6 (the clears' stores turn, the
+// pair stays); the scan's identity ternary with the cast on the zero identity's arm 2 (same code); the mask published
+// at the end of each arm in place of after the join 3 (the mask's reload then goes first, ahead of the zero word and
+// the players: retail's order needs the players' reload ahead of the mask's with no use between). Body unchanged.
+// M3 lane 15 r244 (plain checks, the whole image; 0x53610 and 0xc2d00 MATCH each run; control 2, the same pair after
+// the formatting call). Reading of retail's scan: the compare clobbers the mask's register and zeroes the players'
+// one, so both are reloaded from their homes after the scan, and the two reloads are sunk below the formatting call.
+// Forms: the mask published after the copy loop 189 (592 B, first +0xf); the reason buffer initialised `= ""` at its
+// declaration 196 (597 B: the whole buffer is zero-filled); the scan as a `while` with the index stepped at its end 2
+// (same code); both loops bounded `i != 16` 319 (379 B: the copy loop is no longer unrolled); the two shared lookups
+// assigning their result by a conditional expression on the membership pointer 174, with eight of the lookups'
+// matched users lost. Diagnostic, reverted: one, two and three unused locals at the top 2 each (the same pair), so
+// the pair does not follow this function's own symbol count. Body unchanged.
+// M3 lane 15 r245 (plain checks, the whole image, with the file's other functions, 0xc2d00, 0x24cf66 and 0x1c4590
+// listed; all MATCH unless noted; control 2, the same pair after the formatting call): the availability test's two
+// reads written plainly, without their volatile casts, 159 (first +0x6, and fifteen of the file's matched functions
+// lost); the two shared lookups defined ahead of their first user with no forward declaration 2; the two lookups
+// `inline` without `static` 2; the scan's two pointer locals declared at the function's top 2; the lookups defined
+// first and `inline` without `static` together 2 (the 2s the same code). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

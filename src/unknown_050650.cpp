@@ -2377,6 +2377,45 @@ struct s_actor_looking_structure_view
 // cosine)` 4 (0x146320 6); axis before v in the signature and all callers 15 (fixes +0x209 but flips the dot's
 // v.j*a.j load); cosine before sine breaks 0x296e60 (291). Peers need: dot first, rows in i, j, k order, crosses
 // after the projection in ijk, jik or jki, sine before cosine. Body unchanged.
+// M3 lane 16 r284 (fast screen with 0x146320, 0x296e60 and 0x2980d0, MATCH each run; control 4, the two products of
+// the inlined rotation at +0x1ee and +0x209). The rotation through the existing header twins: the cross-i-first one 129
+// (927 B, first +0x55), the one with the vector's k named 244 (894 B, first +0x2); the candidate copied from the facing
+// member by member, i, j, k, 92 (931 B, first +0x55); diagnostic, not kept: an identical copy of the shared rotation
+// as a file-local inline in this file 4 (the same code, so a header home for the helper would not move the ranks); the
+// angle product written constant first 4 (same code). Body unchanged.
+// M3 lane 5 r340 (fast screen with 0x296e60, 0x146320 and 0x2980d0, all MATCH unless noted; control 4). Forms: the up
+// axis in a `vector3f const *` local declared at the function's top 179 (first +0x2), declared ahead of forward 165
+// (first +0x2); re-measured on this base, forward declared bare and then assigned 4 (same code). In the shared
+// rotation helper: the vector's three members read into named reals at its top 467 (671 B; 0x146320 149, 0x296e60
+// 299), those and the axis's three 464 (674 B; 0x146320 149, 0x296e60 349); the helper `__forceinline` 4 (same code).
+// Body unchanged.
+// M3 lane 15 r243 (fast screen with 0x296e60, 0x146320 and 0x2980d0, all MATCH each run; control 4): the loop's hit test
+// read through a `bool` view of the first byte 4 (same code); the best-index test written `NONE != best_index` 4 (same
+// code); the loop score read through a `vector3f const &` bound to the element just ahead of it 146 (928 B, first
+// +0x55); the selected test written `!(dot3f(best, &forward) >= 0.7f)` 38 (first +0x55); the best test written
+// `!(score <= best_score)` 68 (928 B). Body unchanged.
+// M3 lane 15 r244 (fast screen with 0x296e60, 0x146320 and 0x2980d0, all MATCH each run; control 4, the rotation's
+// two products at +0x1ee and +0x209): the publication arm storing the vector ahead of the type 12; the best-index test
+// and the selected dot joined in one `&&` test, the `best` pointer formed inside the arm, 142 (927 B, first +0x55); the
+// loop counter declared ahead of the `for` 4 (same code); `result = true` set ahead of the world-space call and the
+// publication 15; the entry tests as two guard clauses returning the result 143 (942 B, first +0x55). The two
+// products stay in every form. Body unchanged.
+// M3 lane 15 r245 (fast screen with 0x296e60, 0x146320, 0x297660, 0x2980d0 and 0x24590, MATCH each run; control 4).
+// Rank reading of the last sort (levels in 0x2000 steps, vector i, j, k / axis i, j, k): retail's rotation needs the
+// axis k under the projection local (level 0), the axis i at 1 or 2, the vector's k above the axis j and the axis j at
+// or above the vector's i and j. Lane 6 r325's 15 form (late const pointer, dot3f score, two-statement clamp) reads
+// 2,2,4 / 1,2,0, which fits, so only its loop score's order is left there. Every grouped score (inline or through a
+// file-local helper, in each spelling and clamp shape read) gives the level pattern vector i = vector k = axis j, so
+// its rotation cannot be retail's; the flat dot gives vector i = vector j = axis j with the vector's k two levels above
+// (retail's pattern), but that sum is sorted, and forward's i and j get late numbers in member order (its k is numbered
+// at the clear), which puts the k product first: retail's i, k, j would need forward's j numbered before its i with
+// the k's number plus 0x100 between them. Level knobs read: a file-local pathfinding getter with early returns lowers
+// the axis i one step, the actor lookup written out here raises it one step, a pointer formed for the copy raises the
+// five address temporaries two levels. Forms: that getter with the score through dot3f 197 (927 B, first +0x38: the
+// getter's select becomes a branch); forward read through a `vector3f const *` local declared beside the array for the
+// loop's dot3f score on the late pointer with the two-statement clamp 146 (928 B, first +0x55), also for the selected
+// test 137 (928 B); the score through a file-local grouped `(i + k) + j` dot, no pointer, two-statement clamp 141 (928
+// B); that on the late pointer with the clamp as an if statement 141 (928 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

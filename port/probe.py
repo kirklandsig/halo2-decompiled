@@ -2190,6 +2190,11 @@ def windows_game_run(args, win, run, link, missing_info, linux_names, seconds, l
         if m.group(6):
             stop += "; the image's addresses on the stack, most recent first: " + ", ".join(
                 where_in_map(rows, int(w, 16) - base + 0x400000) for w in m.group(6).split()[:6])
+        # the threads' places the start-up writes after the crash line
+        # (round 293)
+        places = windows_thread_places(output, rows, image)
+        if places:
+            stop += "; " + places
     if not stop and "still running after" in output:
         stop = "still running after %d s (it ended itself)" % int(seconds)
         places = windows_thread_places(output, rows, image)
@@ -2226,32 +2231,44 @@ def windows_game_run(args, win, run, link, missing_info, linux_names, seconds, l
     return lines
 
 
-# the start-up's lines at its time limit (port/runtime/windows/start.c,
-# port_threads_places): their count, then one line a thread
-WINDOWS_THREADS_HEAD_RE = re.compile(r"port windows: the threads at the time limit: (\d+) ")
+# the start-up's lines at its time limit and, since round 293, at a crash
+# (port/runtime/windows/start.c, port_threads_places): when, their count,
+# then one line a thread, then the line that ends the list. A run may hold
+# lists written on request too, each under a line of its own
+WINDOWS_THREADS_HEAD_RE = re.compile(r"port windows: the threads at the (time limit|crash): (\d+) ")
+WINDOWS_THREADS_END = "port windows: the threads' places end"
+WINDOWS_THREADS_REQUEST_RE = re.compile(r"^port windows: the threads at request \d+: ", re.M)
 WINDOWS_THREAD_PLACE_RE = re.compile(r"^port windows: thread 0x[0-9a-f]{8}( \(the main thread\))? at 0x([0-9a-f]{8}) "
                                      r"\(image base 0x([0-9a-f]{8})\)", re.M)
 
 
 def windows_thread_places(output, rows, image):
-    """a few words on the threads' places a timed Windows run wrote at its
-    limit: how many, how many of them in the image's code, and the main
-    thread's function (port/link.py names each one's stack words); None
-    when the run wrote none"""
+    """a few words on the threads' places a Windows run wrote at its time
+    limit or at a crash: how many, how many of them in the image's code,
+    and the main thread's function (port/link.py names each one's stack
+    words); None when the run wrote none. The lines read are that one
+    list's, from its first line to its last: the lists a run wrote on
+    request (HALO2_PORT_WINDOWS_PLACES_FILE) are counted, not read"""
+    requests = len(WINDOWS_THREADS_REQUEST_RE.findall(output))
+    asked = "%d list%s written on request" % (requests, "" if requests == 1 else "s")
     head = WINDOWS_THREADS_HEAD_RE.search(output)
     if not head:
-        return None
+        return "the threads' places: " + asked if requests else None
     size = pe_image_size(image)
     places = []
-    for main, at, base in WINDOWS_THREAD_PLACE_RE.findall(output):
+    end = output.find(WINDOWS_THREADS_END, head.end())
+    for main, at, base in WINDOWS_THREAD_PLACE_RE.findall(output[head.start():end if end >= 0 else len(output)]):
         address = int(at, 16) - int(base, 16) + 0x400000
         places.append((bool(main), address, 0x400000 <= address < 0x400000 + size))
-    text = "the threads' places at the limit: %s listed, %d read, %d in the image's code" % (
-        head.group(1), len(places), sum(1 for p in places if p[2]))
+    text = "the threads' places at the %s: %s listed, %d read, %d in the image's code" % (
+        "limit" if head.group(1) == "time limit" else "crash", head.group(2), len(places),
+        sum(1 for p in places if p[2]))
     for main, address, inside in places:
         if main:
             text += ", the main thread %s" % ("in " + where_in_map(rows, address) if inside
                                               else "outside the image (in a system DLL)")
+    if requests:
+        text += "; besides, " + asked
     return text
 
 

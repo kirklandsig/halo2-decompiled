@@ -2208,6 +2208,38 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // wait = false;` 161 (`658/658 B, +0x97`, matching all 48 opening insns verbatim with `bitmap=EBP`, `result=ESI`), with
 // nested `if (g_4e6470 > 0)` 162 (`658 B, +0x97`). Still blocked by `0x12c960` getter order and `0x12c990` loop
 // `time`/`EBX` hoisting + single `and 0xffff`. Body unchanged at 153.
+// M3 lane 1 r260 (fast screen with 0x12c960 and 0x12c990; control 153 at 661/658 B, +0x16). The bitmap is coloured in
+// the allocator's third pass with only ESI free; the result's pieces stay uncoloured or take EBP, and the result and
+// `restricted` homes are swapped against retail (+0x8 and +0xc). `restricted` renamed `throttled` 153 and `result`
+// renamed `texture` 153 (same code: the names do not move the two homes); `bool waited;` declared with the entry flags
+// or beside `restricted` 153 each (same code); the priority chain under `if (!restricted)` with no empty arm 189 (648
+// B). Body unchanged at 153.
+// M3 lane AO r19 (fast with 0x12c960 and 0x12c990 MATCH each run; control 153 at 661/658 B, +0x16). Retail's standalone
+// 0x12c990 masks the block index once per branch, so the fallback loop's two masks are not that function's inlined
+// branch as written. Forms: the bias scale as one expression (same grouping) 155; the minimum-scale test as a negated
+// less-than 188; the level passed in the call (no local) 213 (651 B); the three request flags as implicit bool
+// conversions 153; the default-texture switch with its default first 153; the pending count read once into a named
+// local for both tests 153; the fallback candidate declared ahead of the loop 153; the restriction mode read once into
+// a named local 154. Body unchanged at 153.
+// M3 lane 1 r262 (reduced-image screens with the 28 other functions of this file, MATCH each run; control 153 at
+// 661/658 B, +0x16). Macro forms, which leave out the inliner's argument and result copies: the cache entry accessor
+// as an expression macro 153 (same code); the shared-texture getter's body as one statement macro expanded by both
+// 0x12c960 and this function (0x12c960 MATCH each time): into a `shared` local copied to `result` 153 (same code),
+// straight into `result` 157 (first difference +0xe); with the result set ahead of the build call, into the local 177
+// and straight into `result` 173; that order with the local and the wait cleared by `else if (shared &&
+// !(bitmap->flags & 0x80)) wait = false;` 209 (651 B), and with the default-texture switch also ending in `failed =
+// true;` 220 (669 B); straight into `result` with that order, the byte wait clear and the switch 186 (656 B); the
+// first macro form with the byte wait clear reading `shared` 190 (646 B). Each macro form scores what the inline call
+// scores in the same pairing, so the inliner's copies are not what keeps the bitmap in ESI and the result in memory.
+// Re-measured on today's base: the byte wait clear 190, with the switch 191, with the loop passing priority 2 and
+// `waited` initialised 191, with the getter order 220, the switch alone 169. Body unchanged at 153.
+// M3 lane 1 r263 (fast screens with 0x12c960 and 0x12c990 MATCH; control 153 at 661/658 B, +0x16). Allocator reading:
+// the result's first piece is coloured in the first pass (8) and takes EBP; the bitmap is a candidate only in the
+// fifth pass (6: 62 subtracted over 33 live blocks), when only ESI is left. Retail's EBP bitmap and ESI result fit the
+// bitmap coloured ahead of that first result piece. Forms: the switch reading the bitmap through the parameter's
+// address 153 and the fallback loop doing so 153 (both fold to the same code); restricted and failed in one
+// declaration 153; the not-cached early return through the result 153; the failure flag or-ed into its global 154.
+// Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

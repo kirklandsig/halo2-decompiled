@@ -3,7 +3,9 @@
      resized or full-screen window, full
      screen and the display's size, the two ways to draw, the picture's
      filter (sharp or smooth pixels), the wait for the display's refresh,
-     the keyboard and mouse map, its
+     the window answered within a long frame, the close,
+     the keyboard and mouse map, playing with the keyboard and mouse,
+     the scripted keyboard and mouse, its
      calls, how it is tested, the checklist for a person at a real
      display, and what it needs from the other port lanes. -->
 
@@ -17,7 +19,7 @@ as before (frames only to the frame file, `port/graphics/README.md`).
 | File | What it is |
 | --- | --- |
 | `window.h` | the calls for the graphics device and other host code (below) |
-| `window.c` | the part both hosts share: the settings, the keyboard and mouse map, the gamepad, the close, the picture's fit and its drawing on the processor (each filter: "Sharp or smooth pixels") |
+| `window.c` | the part both hosts share: the settings, the keyboard and mouse map, the gamepad, the scripted keyboard and mouse, the close, the picture's fit and its drawing on the processor (each filter: "Sharp or smooth pixels") |
 | `window_library.c` | the window through the host's window library, loaded at run time: the open-source SDL library, version 2 (`libSDL2-2.0.so.0` on Linux, `SDL2.dll` on Windows); the frames drawn by its 2-D renderer on the graphics card or into its surface of the window ("Two ways to draw") |
 | `window_system.c` | Windows only: the window through Windows's own window calls, loaded at run time, when no library DLL is there |
 | `window_backend.h` | what the common part and the two backends share |
@@ -190,6 +192,44 @@ time limit, which ends without the exit-time calls).
 | tab | back |
 | F11, Alt+Enter | full screen on and off (the window's own: never the game's) |
 
+**Playing with the keyboard and mouse.** The game knows only its
+gamepad, so each key stands for one of the gamepad's controls, and does
+whatever the game gives that control: the game's own settings screen
+shows its button layout, and a layout changed there moves the keys with
+the buttons. With the game's default layout:
+
+| To | Press |
+| --- | --- |
+| move the menu's focus | the arrow keys (the pad's directions); W, A, S, D work too (the left stick) |
+| choose in a menu | Enter or space (A) |
+| go back in a menu | Backspace or Q (B) |
+| start from the title screen; in a level, open and close the pause menu | Escape (start); in the pause menu Backspace or Q also closes it |
+| walk | W, A, S, D (the left stick, always at its end: a key has no half push) |
+| look | the mouse (the right stick; faster motion turns faster, up to the stick's end at 1,000 pixels a second), or I, J, K, L |
+| jump | space (A) |
+| the action button | E or R (X) |
+| fire | the left mouse button (the right trigger) |
+| throw a grenade | the right mouse button (the left trigger) |
+| the melee hit | Q (B) |
+| Y | 1, or a notch of the mouse wheel |
+| black and white | G and F |
+| press the left stick, press the right stick | left Control or C; the middle mouse button or Z |
+| back | Tab |
+
+(Jump, melee, the action button, fire and the grenade are the names the
+other port lanes' level notes use for A, B, X and the triggers; what Y,
+black, white, back and the stick presses do is the game's to say, on its
+settings screen.)
+
+Two keys at once are two controls at once (W with A walks at an angle,
+both mouse buttons are both triggers). To change a key, give a map line
+("The map"); to make the mouse turn faster or slower, set
+`HALO2_PORT_WINDOW_MOUSE` (below), and the game's own look sensitivity
+applies on top. Round 343 pressed every one of these through the window
+in the whole game with nobody at the keyboard ("A scripted keyboard and
+mouse"): the keys alone went from the title into the first level, and
+each control arrived in the game's own input state.
+
 The mouse is captured while the window has the focus; another window
 taking the focus (Alt+Tab) frees it, and a click in the game's window
 takes it again. The window answers its events once a frame, so while the
@@ -204,13 +244,17 @@ For a check that shows nothing anywhere, `--driver dummy` (or
 `offscreen`) names one of the window library's drivers without a display
 and takes the display's variables out of the run's environment.
 
-**The first campaign level** needs two things the game source does not
-give yet (`port/link/README.md`, "Where the run stops"). Stop 8, the
-physics solver's scratch block, which nothing in the source sets:
-`demo.py` passes the link's stand-in for it (`--stand-in g_484b38`)
-while the tree's `port/link/stand_ins.cpp` offers it, and its dry run
-says so (`--no-stand-ins` leaves it out). Where the tree's game source
-fills the block itself (a start-up registration whose record holds the
+**The first campaign level** needed two things the game source did not
+give (`port/link/README.md`, "Where the run stops"). Stop 8, the
+physics solver's scratch block: main's game source makes it itself
+since 2026-12-16 (the start-up registration in `src/unknown_2d7540.cpp`),
+so on main `demo.py` passes no stand-in and its dry run says why;
+round 340 ran the first level on main that way ("Measured with the
+whole game", nineteenth round). In a tree whose source does not make
+the block, `demo.py` passes the link's stand-in for it (`--stand-in
+g_484b38`) while the tree's `port/link/stand_ins.cpp` offers it, and
+its dry run says so (`--no-stand-ins` leaves it out). Where the tree's
+game source fills the block itself (a start-up registration whose record holds the
 block's global, `&g_484b38` in a game file; comments, strings and a
 field's address through it do not count), `demo.py` leaves the stand-in
 out and its dry run names the file and line: the registration makes
@@ -281,6 +325,7 @@ below). For a run of lane 7's link:
 | `HALO2_PORT_WINDOW_MOUSE=S` | the mouse's sensitivity, 0 to 100 (default 1: 1,000 pixels a second is the right stick's end) |
 | `HALO2_PORT_WINDOW_CAPTURE=0` | never capture the mouse (default: captured while the window has the focus) |
 | `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | the keyboard and mouse map (below) |
+| `HALO2_PORT_WINDOW_KEY_SCRIPT=FILE` | for a run with nobody at the keyboard: a file of timed key and mouse steps that the window plays through its own map and port ("A scripted keyboard and mouse"); default none |
 | `HALO2_PORT_WINDOW_LIBRARY` | the window library's file in place of the default; on Windows `system` takes Windows's own calls |
 | `HALO2_PORT_WINDOW_DRIVER` | the library's video driver (its own name for it); unset, the library picks one |
 | `HALO2_PORT_WINDOW_COUNTS=N` | three lines on the standard error every N frames shown: frames, with the frames a second since the last line (before the first, since the window opened: the rate the game presents at), events, the game's reads of the window's port, and the window's own time since the last line ("The window's own cost"); then the last picture's size and place in the window's inside, whether the window is full screen, the full-screen switches, the frames shown again, the times full screen was put over its display again and the frames not drawn (the window hidden or minimised); then the frame itself: its number, the seconds since the window opened, its size, how many of its pixels are not black (a pixel whose blue, green and red are all 0 is black) and a checksum of its colours (the 32-bit FNV-1a sum of every pixel's blue, green and red in the order of the rows: two frames with the same sum are the same picture). The frame's line is worked out only when a line of counts is due, outside the window's own time (default none) |
@@ -358,7 +403,27 @@ driver, the map and the gamepad port.
   system's Ctrl+C gives, 0xC000013A). One line of the window's says so
   first, and the runtime's own line after it. The library's own handlers of the interrupt and
   termination signals are turned off before it starts, so Ctrl+C and the
-  port's own signals (lane 7's time limit) keep their meaning.
+  port's own signals (lane 7's time limit) keep their meaning, and a
+  handler the program sets for the interrupt (lane 7's Linux start-up
+  has none yet) stays its own: the close then runs that handler, as
+  Ctrl+C would, and the run ends by that handler's way.
+- **The window done with at the close** (since round 339). The program
+  may go on for a while after the close: on Windows the exit-time
+  functions run (the sound's output drains and closes, the gamepads'
+  motors stop) while the game's threads go on, and on Linux a handler of
+  the program's own runs instead of the signal's default. So, before it
+  ends the run, the close lets the mouse go (the capture ends: the
+  pointer is shown and free again), hides the window at once (it leaves
+  the display, rather than standing there unanswered until the process
+  ends), and leaves its gamepad plugged in with nothing held: every key,
+  button, wheel notch and the mouse's motion let go, and the state
+  handed to the runtime at once, so the game sees no gamepad go and
+  nothing pressed. After the close no frame is shown or counted, no
+  event is taken (the keys, buttons, focus and full-screen key that
+  come in the same turn of the queue after it change nothing), and the
+  title is not set again; a second close does nothing.
+  `port_window_read_status` says the window was hidden
+  (`hidden_at_close`).
 - **The display kept on and sharp.** While the window is open the
   display does not go to its screen saver or sleep for want of the
   user's input (a gamepad's does not count as the user's there): the
@@ -414,6 +479,143 @@ Tested by `script`, `script-first` and `script-missing` (Linux, the
 runtime's own script running beside the window) and by `script` under
 Wine (the script's file named by its Windows path, as `port/link.py`'s
 Windows runs name it); the whole game in "Measured with the whole game".
+
+## A scripted keyboard and mouse
+
+For a run with nobody at the keyboard (a headless run, a test) whose
+input must still come the keyboard's way, `HALO2_PORT_WINDOW_KEY_SCRIPT`
+names a plain-text file of timed key and mouse steps (round 343). It has
+the form of the runtime's gamepad script (`port/runtime/README.md`, "A
+scripted gamepad") with the map's key and mouse names in the buttons'
+place, and the window plays it into itself: each step goes through the
+calls a backend makes for a real key, button, motion or wheel notch, so
+the map, the taps, the mouse's speed and the window's own port are all
+in the path, on every backend. (The gamepad script writes the gamepad's
+state straight into the runtime and passes the window by.) One step a
+line; `#` starts a comment:
+
+    # seconds after the window opened
+    30    press escape 8        # down at 30 s, up 8 s later (default 0.5)
+    +25   press enter           # 25 s after the step before
+    100   down w                # held from 100 s
+    105   up w
+    110   tap down              # down and up at once: one read of the game's
+    +2r   tap down              # 2 of the game's reads after the step before
+    600r  press space 4r        # after the 600th read, down for exactly 4 reads
+    120   mouse 400 0           # the mouse moving right at 400 pixels a second
+    125   mouse 0 -300          # now up at 300 (x right, y down), until told again
+    130   mouse 0 0
+    135   wheel up              # a notch of the wheel (wheel down: the other way)
+    140   release               # every key and button up, the mouse still
+
+- **Names** are the map's: the keys (`w`, `space`, `escape`, `up`,
+  `lctrl`, `f11`, `key57`, ...) and the mouse's buttons (`mouseleft`,
+  `mousemiddle`, `mouseright`, `mouse4`, `mouse5`).
+- **Times** are seconds after the window opened, or after the step
+  before with a `+`. With an `r` after a whole number they count the
+  game's reads of the window's port: `600r` is made just before the read
+  that follows the 600th, so that read sees it first; `+3r` is three
+  reads after the step before. A hold takes either (`press space 4r` is
+  down for exactly four reads).
+- **Order.** The steps are made in the file's order, each when its time
+  has come and the step before it is made. (The gamepad script sorts its
+  steps by time; a press's release is not a step here, so presses may
+  overlap.)
+- **A tap** is the key down and up within one taking of the events,
+  which the window's own tap rule ("The map") shows to exactly one read.
+  A tap waits until the tap before it has been read and let go (two
+  reads), so two taps are two presses.
+- **The mouse** moves at the speed given until the next `mouse` step:
+  the script adds its motion at each taking of the events, parts of a
+  pixel too, and up to the very instant the window samples the speed
+  at, so the window measures the script's own speed at every read, the
+  first and the last of a motion too, however busy the host is. (The
+  first form took the script's time and the sample's time apart: the
+  last read of a motion came out a little low, 5 and 8 in 14941 in the
+  Linux runs and, once, 522 in the Windows program on a host at load
+  42, which failed the comparison below. With the one instant, 48 copies of the
+  test at once gave the same 20883 and 14941 at every read of every
+  copy.)
+- **Where the steps are made:** on the presenting thread, at each taking
+  of the window's events (a frame's, a read's, an answer's), after the
+  backend's own events. After the player's close nothing more is made.
+- **What it writes:** a line when the file is read (`port window: key
+  script: 71 steps read, 0 lines left out`), a line for each line it
+  cannot read with the reason (the line is left out), a line for each
+  step as it is made and for each press's release (`port window: key
+  script: 30.00 s (line 3, read 149): escape down`), and one when the
+  last step is made. A file that cannot be read is said once and the
+  window opens as without one. `port_window_read_status` gives the steps
+  read, made and left out (`key_script_steps`, `key_script_made`,
+  `key_script_refused`).
+
+The setting passes through `demo.py` and the link's run from the
+environment, and works in the Windows image (the file named by a path
+the Windows program can open).
+
+**The same answers as the gamepad script.** The `keys` test runs the
+runtime's scripted gamepad in port 0 and the window's scripted keyboard
+and mouse in port 1 with the same 42 steps on the game's reads: every
+button of the gamepad through the default map's key for it, the pad's
+four directions as taps, both ends of every stick axis, both triggers at
+once, A while the left stick is up. Each of the 118 reads of the two
+ports gave the game the same state, on both of the library's drivers.
+The one difference allowed for: a stick's low end is -32768 from a key
+and -32767 from the gamepad script. The game's own dead zone
+(`unknown_1248b0.cpp`) takes -32768 as the axis's end, so the key gives
+the game its full -32768 where the gamepad script's value comes out at
+-32766. Then the steps a gamepad script has no twin for:
+
+| Step | The game reads |
+| --- | --- |
+| the mouse at 500 pixels a second to the right, 10 reads | the right stick's x at 20883 (the dead zone's 9000 and half the travel past it), which the game's dead zone makes half the stick's travel |
+| the mouse at 250 pixels a second up | the right stick's y at 14941, a quarter of the travel |
+| a notch of the wheel up, one down | Y for two reads each |
+| Enter, Backspace, R, C, Z (the map's second keys) | A, B, X, the left stick pressed, the right stick pressed, two reads each |
+| a press timed and held in seconds | B, about 0.2 s of reads |
+
+Under Wine the Windows program runs the same key script through the
+system's own calls, and its reads give the same states as the Linux
+program's, read for read ("Tests"): 179 reads up to the last step timed
+on the reads, every one the same on the two hosts and on both of the
+library's drivers, the mouse's measured speed too.
+
+**In the whole game** (round 343, "Measured with the whole game",
+twenty-second round): with no gamepad script and no gamepad, a key
+script alone took the game from the title into the first level with the
+ten presses the gamepad timeline uses, as Escape (start) and Enter or
+space (A). The run's frames show the same screens at the same rows as
+the run beside it that pressed the gamepad's buttons (the same count of
+pixels not black at each of rows 300 to 1,400), and the level's own
+picture from the same row. In the level the script then held every
+control in turn for 14 s while the link read the game's own input state
+(the game's gamepad record after its dead zone: `g_4e61b8`) every 5 s:
+
+| Held | The game's own state showed |
+| --- | --- |
+| W with I, S with K, A with J, D with L | the left and the right stick together at each end in turn: up (32767), down (-32768), left (-32768), right (32767) |
+| the mouse at 400 pixels a second right, then 300 up | the right stick's x at 13105 of 32767 (0.400 of its travel), then its y at 9829 (0.300) |
+| both mouse buttons | both triggers at 255 |
+| E with 1; G with F; space with Q | X and Y; black and white; A and B, at 255 |
+| left Control with the middle button; C with Z | both stick presses, counted as held frame after frame |
+| up with left, down with right | the pad's up and left, then down and right |
+| Tab; R | back; X |
+| Escape | start, and the game's time stood still (the pause menu: the same tick at three readings 5 s apart, and one still picture) |
+| Backspace | B, and the game's time went on again (the pause menu closed) |
+
+The picture changed with the first key held (until then every row of the
+level had one black pixel; from the first key none), so the keys moved
+the view, and the gamepad run beside it, which pressed nothing in the
+level, kept its picture to the end.
+
+**No gap was found in the default map:** every control the menu and
+level scripts of this tree press (all sixteen buttons, both sticks) has
+a key, and reaches the game as the gamepad script's press does. What a
+key cannot give is a stick pushed part of the way: the left stick is
+always at its end from W, A, S, D (two keys held are the corner, both
+axes at their ends); the right stick has part pushes from the mouse's
+speed. The scripts of this tree push the left stick part of the way only
+as a diagonal.
 
 ## The picture: resizing and full screen
 
@@ -624,7 +826,10 @@ chosen when the window opens (`HALO2_PORT_WINDOW_RENDERER`):
   at its own size (the game's 640 x 480) into a texture of the renderer,
   in the device's own byte order and with its rows' room skipped, and
   the renderer clears the window's inside black (the bars) and draws
-  the texture at the picture's place, scaled by the nearest texel. The
+  the texture at the picture's place, scaled by the nearest texel (the
+  library's software renderer leaves the clear out when the picture
+  covers the whole inside: round 341, "A frame's hand-off to the
+  window"). The
   window's own work a frame is the copy into the texture, whatever the
   window's size; the scaling is the graphics card's. The renderer is
   the library's own choice for the display (its OpenGL one on Linux,
@@ -880,7 +1085,14 @@ person at the supervised run, reads it without the run's log:
 - **What it costs.** One short text a second handed to the window's
   system; it falls in the window's own time for the frame's events
   ("The window's own cost"), once a second rather than at every frame.
-  It was not timed on its own here.
+  Timed in round 342 ("Where the events' time goes"): on the library's
+  drivers about a microsecond a frame in the level; under Wine, whose own
+  desktop draws the window's caption again at each call, about 0.4 ms a
+  call when the machine is quiet and 8 to 20 ms in the level on a busy
+  one, so 1.4 to 2.0 ms of each frame there. A rate whose text the title
+  already reads is not handed to the system again (counted in
+  `title_same`): in a pause of the game, where the title stays at `0.0
+  frames a second`, that is every call after the first.
 - **The status** (`port_window_read_status`): `title_rate` (the setting
   on), `title_updates`, and the last rate's `title_frames` and
   `title_microseconds` (its frames and their time by the window's
@@ -976,6 +1188,30 @@ and the sum of it all in seconds. The first two parts are inside
 `port_window_present`, so they are inside the frame; the reads' part is
 inside the game's own read of the port.
 
+Since round 341 the showing is also split into its parts, in the status
+(`copy_microseconds`, `draw_microseconds`, `handover_microseconds`) and
+in the line (`showing S ms a frame (the frame's copy C, drawing D,
+hand-over H)`): the frame's copy is its pixels read into memory of the
+window's or the library's (the window's surface drawn, the renderer's
+texture taken, the system's stretch from the frame), the drawing is the
+picture made from there (the library's conversion into a surface of
+another format, the renderer's clear and copy, the bars), the hand-over
+is the picture given to the display (the surface's update, the
+renderer's present, the system's device context let go). The parts are
+most of the showing; the picture's fit and the backend's own questions
+are the rest. "A frame's hand-off to the window" has them measured in
+the first level.
+
+Since round 342 the events are split too, by where they are taken (at
+the frames, at the reads, in answers) and by part (the queue's asks that
+gave a message and those that found it empty, the messages' handling,
+the backend's own checks, the gamepad state, the title), with the
+messages counted by kind and the frames whose events were left to the
+game's next read: in the status (`event_part_microseconds`, `takings`,
+`messages`, `left_to_read`) and in a second line after each counts line
+("Where the events' time goes", which has them measured alone and in
+the first level).
+
 The same line gives the frame rate itself: `N frames shown (R a second
 over the last K)`, the K frames since the line before over the wall
 clock between the two lines (for the first line, since the window
@@ -1036,6 +1272,457 @@ driver costs several times the dummy driver's time for the same frames
 (its own hand-over); it is the tests' second driver and not a measure
 of a display.
 
+## A frame's hand-off to the window
+
+Round 341 followed a finished frame from the graphics device's picture
+to the window's present in the first level, on both of the library's
+drivers here and on both of the device's paths, and cut the copies and
+conversions of the window's own that a direct write could skip. Every
+presented picture stayed byte for byte what it was.
+
+The way a frame goes:
+
+- **The software path:** the frame the window gets is the device's back
+  buffer itself (the game's 640 x 480, four bytes a pixel, the fourth
+  not a colour, room after each row); the device copies nothing for the
+  window.
+- **The Vulkan path:** the present's own commands copy the finished
+  image into memory the host can read (lane 4's code, recorded only
+  while a window is wanted), and the window takes that copy a frame
+  later, waiting for the device only when the copy is not done yet. On
+  this host's software Vulkan driver the copy took 4.8 to 5.9 ms a
+  frame of the device's time (the device's own clock: timestamps
+  written round the copy's command), on the device's threads, not the
+  game's.
+- **The window, the same for both paths.** With the window's surface
+  (the dummy driver's choice under `auto`): one pass writes each of the
+  frame's pixels N x N into the library's surface with the fourth byte
+  made opaque (the frame's copy), and the library hands the surface on
+  (nothing on the dummy driver; the off-screen driver copies the
+  surface into a texture of its own and draws it, 3.4 to 4.9 ms a frame
+  in the cost mode, its own hand-over). With the renderer (the
+  off-screen driver's choice under `auto`, its OpenGL one on Mesa's
+  llvmpipe here): the library copies the frame's rows into its texture
+  as they are (the frame's copy: on OpenGL the upload), the window
+  clears and draws the texture at the picture's place (the drawing),
+  and the library presents (the hand-over). Under Windows the system's
+  stretch reads the frame itself into the window (one call, the frame's
+  copy).
+
+Measured in the first level: the whole game at `--port-opt 3` through
+`demo.py` (the window at scale 2, the gamepad script pressing into the
+level, no sound, no display variable, the executable read in place;
+the drives emptied by the link, nothing left; no picture kept), with
+scratch timers in copies of the port (never in it): the device's
+timestamps round its copy, the wall clock round the window's fetch of
+the Vulkan copy and round its present, the window's own counts every
+100 frames. The level's stretch (from about 440 s of a 780 s run:
+1,000 frames on the software path, 1,100 to 1,200 on the Vulkan path),
+UTC 09:10 to 09:46 on 2026-12-17, loads of 36 to 89 with four runs
+side by side; the window's code as it was before the cuts below, with
+the parts timed (the cuts change the dummy driver's surface rows):
+
+| Path, driver, the window's way | Frames a second | The device's copy (its own clock) | The window's fetch of it (its waits) | The window's showing: the frame's copy, drawing, hand-over |
+| --- | --- | --- | --- | --- |
+| software, dummy, surface | 2.69 | none | none | 0.97 ms: 0.955, 0.005, 0.005 |
+| software, off-screen, OpenGL renderer | 2.74 | none | none | 5.53 ms: 5.40, 0.006, 0.12 |
+| Vulkan, dummy, surface | 3.62 | 4.75 ms | 44.0 ms a frame (598 waits in 1,100 frames) | 1.30 ms: 1.29, 0.001, 0.010 |
+| Vulkan, off-screen, OpenGL renderer | 3.63 | 5.87 ms | 42.1 ms a frame (653 waits in 1,200 frames) | 8.82 ms: 8.42, 0.011, 0.57 |
+
+What it says. The window's own work is small beside a frame of 130 to
+370 ms: about 1 ms a frame on the dummy driver, the frame's copy nearly
+all of it (the frame read from memory the device's threads have just
+written, so not in this processor's cache: the same copy takes 0.2 to
+0.4 ms in the cost mode). The OpenGL renderer's upload, 5 to 9 ms, is
+mostly the upload waiting for llvmpipe to finish drawing the frame
+before (the off-screen driver's buffer swap does not make it start;
+the library's software renderer on the same driver copies the same
+frame in 0.2 ms); a graphics card does the drawing itself. On the
+Vulkan path the window's fetch waits for the device's copy of the frame
+before in about half the frames, 26 to 80 ms each time with the load:
+the software driver's queue is the slowest part of the frame here (the
+device's own frame times in those runs: 285 to 300 ms a frame, of which
+186 to 190 ms its waits for the driver), so whatever waits first waits
+for it, and the device would wait for the same frame a little later.
+
+Two pairs of runs side by side (UTC 09:56 to 10:12, loads of 24 to 68,
+the same presses; the level's stretch from 460 s to 775 s of each)
+give what the hand-off costs the frame rate as a whole: the Vulkan path
+with the window and with none (the link's run with no window asked
+for), and the software path with this round's window and with the one
+before the cuts:
+
+| | Frames in the level (a second) | The device's frame | Of it, the device's waits | The window's present |
+| --- | --- | --- | --- | --- |
+| Vulkan path, the window on (dummy driver, scale 2) | 2,387 (7.58) | 132.0 ms | 76.1 ms | 1.03 ms |
+| the same, no window | 2,475 (7.86) | 127.2 ms | 73.0 ms | none |
+| software path, this round's window | 954 (3.03) | 330.4 ms | none | 0.83 ms |
+| the same, the window before the cuts | 945 (3.00) | 333.5 ms | none | 0.96 ms |
+
+So on the Vulkan path the whole hand-off (the device's copy, the
+window's fetch and its showing) cost 3.6% of the level's frames here,
+4.8 ms a frame: the window's own present 1.0 ms, and the device's waits
+3 ms longer (in that run the device's copy took 1.7 ms of its time, and
+the window's fetch waited in 1,309 of 2,400 frames, 14.2 ms a frame).
+On the software path the cuts took the window's showing in the level
+from 0.95 to 0.82 ms a frame (the frame's copy from 0.94 to 0.81); the
+frame rate is the same within what two runs differ by. Under Wine the
+Windows image's showing at scale 1 (the system's stretch) took 0.71 ms
+a frame in the level (the stretch 0.68), its events 5.6 ms (Wine's
+server; 900 s from UTC 09:40, load about 70).
+
+The cuts (each a few lines of `window.c` or `window_library.c`):
+
+- **The pixel as one word:** the window read each pixel's blue, green
+  and red as three bytes and put them together with shifts; it now
+  reads the four bytes as one 32-bit word and sets the fourth byte
+  opaque with one bit-or, the same bytes on a little-endian host (a
+  big-endian build keeps the byte way). A row at scale 1 is then a
+  plain copy with one or a pixel, which the compiler does several
+  pixels at a time. The cost mode on the dummy driver, the window built
+  at `-O3`, the old and the new built side by side and run in turn
+  three times each (UTC 09:15 to 09:25, loads 45 to 55): the frame's
+  copy 188 to 197 us against 115 to 142 us at scale 1, 380 to 444 us
+  against 263 to 385 us at scale 2, and 248 to 301 us against 119 to
+  188 us on the off-screen driver at scale 1.
+- **Scales 3 and 4 written out:** as scale 2 already was (each pixel's
+  word stored N times, a repeated row copied whole), not by the general
+  loop: 1,528 to 1,916 us against 911 to 1,268 us at scale 3 and 2,796
+  to 3,648 us against 2,101 to 2,466 us at scale 4 (the same bench).
+  These are a 1440p and a 4K display's whole scales for the game's
+  frame.
+- **The software renderer's clear:** where the library's renderer draws
+  on the processor and the picture covers the whole inside (no bars),
+  the window no longer clears the inside black before the copy that
+  writes every pixel of it anyway. The same bench on the dummy driver's
+  software renderer: the showing 489 to 654 us against 323 to 435 us a
+  frame (the present 362 to 555 us against 173 to 243 us). An
+  accelerated renderer keeps the clear: on a graphics card it is next
+  to free, and a card that draws in tiles reloads the old picture
+  without it.
+
+Not cut, and why:
+
+- The surface's one write is the direct one: the library's surface is
+  the library's memory, so the frame has to be written into it once,
+  and at scale N that write is the scaling itself. A twin-row write
+  (each pixel's word stored into both rows of a scale-2 pair in one
+  pass, in place of a row written and then copied) was tried and was
+  slower: 658 to 1,124 us against 337 to 467 us at scale 2.
+- The renderer's texture copy is the direct one: the library takes the
+  frame's rows as they are (its texture's format leaves the fourth byte
+  out, the rows' room is skipped by their length), so there is nothing
+  to convert. Writing into the texture's own memory in place of handing
+  the rows over saves nothing on the software renderer (one copy either
+  way) and adds one on OpenGL (the library keeps its own copy to upload
+  from).
+- The off-screen driver's copy of the window's surface into a texture
+  of its own is the library's hand-over, not the window's; the renderer
+  is the direct way on that driver, and `auto` takes it.
+- The Vulkan copy into host memory is lane 4's, and the window reads
+  that memory itself, with no copy between ("Requests": where the
+  memory could be quicker to read on a graphics card).
+
+Held byte for byte:
+
+- `test.py`'s new `identical` mode reads every presented picture whole
+  (the surface's every byte, the renderer's picture by its colours)
+  after frames of noise in both formats, at the player's sizes with
+  bars, back at the first size and at another frame size; on the
+  dummy driver's surface at scales 1 to 4, the off-screen driver's at 1
+  and 2, the default renderer at 1 to 3 and the software renderer at 1
+  and 2 (77 pictures). The window's files of the round before and of
+  this round, each built at `-O1` and at `-O3` from the same test
+  program: all 77 checksums the same in all four builds.
+- In the game, a scratch check in copies of the port drew every frame
+  the old way beside the new and compared the two: the surface's whole
+  picture against the old drawing's (software path at scale 2, 3,200
+  frames; Vulkan path at scale 3, 3,700 frames), and the software
+  renderer without the clear against the old way's clear and copy over
+  a picture filled with another colour first (Vulkan path at scale 2,
+  3,800 frames): none differed, the first level in each. With a fault
+  planted the same check found every frame different (200 of 200).
+- Faults planted in scratch copies of the window, each run through
+  `test.py`'s modes: the opaque byte left out (the `identical` mode, 8
+  of its 8 checks failing at scale 1 and at 2), a pixel off at scale 3
+  or at scale 4 (6 of 8 each), the clear left out where there are bars
+  (the `renderer` mode on both drivers, 2 of 24: bars where the frame
+  before had its picture are black again; `identical` does not see
+  that one), the frame's copy's part not told (the `cost` mode, 2 of
+  9: the parts); with no fault, every check passed.
+
+## Answered within a long frame
+
+The window takes its events at each frame the device presents and at
+each of the game's reads of its gamepad on the presenting thread, so a
+frame that takes seconds leaves it unanswered that long: the close
+button, a drag of its edges and the full-screen key wait, and a desktop
+calls a window that does not answer for some seconds (about five on
+Windows and on the common Linux desktops) not responding and offers to
+end it. On this machine's processor-drawn graphics such frames come in a
+level: the link's progress tables of the first level's whole-game runs
+(rounds 337 and 338; a row about every 0.1 s, so to a tenth of a second)
+show waits for a new frame of up to 5.6 s in a 360 s Linux run (over 2 s
+21 times, over 5 s once), 5.0 s in another, and 3.2 s in the Windows
+image's 960 s run under Wine; the menus' longest was 2.4 s. The link's
+samples of the main thread place most of such a frame inside the
+graphics device's drawing, which here is the processor's work on the
+presenting thread itself: in round 339's first-level runs (below) the
+window, counting from the last frame or read, went more than half a
+second unanswered 91 times in the run's last 110 s, in the level (18 of them over a
+second, the longest 2.3 s), and as often (96 times) with the device's
+waits for its finished work answered in 20 ms steps: those waits are
+not where the time goes. A real graphics card makes such frames far
+shorter, but a load or a slow machine can still make one.
+
+`port_window_answer()` (`window.h`) is for those frames: the graphics
+device calls it on the presenting thread at each of the game's draws
+(lane 4's two calls, on main since its round 363: "On main since round
+343" below; before that, with the two calls in scratch copies
+of its files, round 339's run had no stretch of the level unanswered
+for half a second, while its frames still took up to 2.9 s; round 340
+measured the two calls alone on main: three stretches of the whole
+600 s run went half a second unanswered, the longest 0.52 s and none
+in the level, against 119 without them, the longest 1.78 s; "Measured
+with the whole game", eighteenth and nineteenth rounds), and the
+window takes its waiting
+events as a frame's are (keys, buttons, the mouse, the focus, the
+full-screen key, the player's resizing and the close, which then ends
+the run as at a frame), and gives the title's rate again once a second,
+so the title then shows the game's frames a second falling (to `0.0
+frames a second` in a wait of two seconds or more). Nothing is drawn: a
+window resized during the wait gets the next frame at its new size. It
+takes them at most every 50 ms (since they were last taken by a frame,
+a read or an answer), so a caller may call it as often as it likes:
+anything sooner returns at once (a lock and a clock read), as does a
+call on another thread or with no window open (off, failed or
+closed). In round 339's level run the calls at each draw had taken
+the events 1,696 times by 181 s (against 608 frames and 477 reads by
+then); in round 340's on main, 3,511 times by 582 s (3,031 frames,
+2,902 reads), 50 ms in them all. The cost: in the `answer`
+test 41 answers of a 2.5 s wait took 0.5 to 0.8 ms in all on Linux;
+under Wine one answer takes several milliseconds of Wine's server (35
+or 36 answers, 0.25 to 0.30 s in all, at a load of about 140), which
+the 50 ms keeps under a tenth of the waiting thread's time.
+`port_window_read_status` counts them (`answers`,
+`answer_microseconds`).
+
+**On main since round 343.** Lane 4's round 363 put the two calls in
+(`port/graphics/graphics_target.c`, `port_target_draw_on`, and
+`port/graphics/graphics_draw.c`, `port_push_run`), and the window now
+counts how long it goes unanswered itself: each stretch between two
+takings of its events (a frame's, a read's or an answer's; a frame left
+to the read is not a taking). `port_window_read_status` gives the
+longest stretch and the stretches of half a second or more
+(`unanswered_longest_microseconds`, `unanswered_half_seconds`), and with
+`HALO2_PORT_WINDOW_COUNTS` a line after each line of the events by part
+gives both since the last line and in the run, and the answers so far:
+
+    port window: unanswered: the longest stretch between two takings of the events 0.303 s since the last line (0.385 s in the run); stretches of half a second or more 0 since the last line (0 in the run); 4059 answers within frames so far (0.057 s in them)
+
+Round 343's runs on main, into the first level, each pair side by side
+(the second of each pair a scratch copy with lane 4's two calls taken
+out; "Measured with the whole game", twenty-second round):
+
+| Run | Frames | Stretches of half a second or more | The longest stretch | Answers, and their time (by the last line of counts) |
+| --- | --- | --- | --- | --- |
+| Linux image, 660 s, main | 4,343 | 0 | 0.385 s | 4,059, 0.057 s |
+| Linux image, 660 s, the calls taken out | 4,391 | 53 (2 in the menus, 51 in the level's load and opening; none in the level) | 1.597 s | none |
+| Windows image under Wine, 900 s, main | 7,116 | 0 | 0.377 s | 4,971, 3.9 s (0.8 ms each) |
+| Windows image under Wine, 900 s, the calls taken out | 7,246 | 25 (5 in the menus, 20 in the load and opening; none in the level) | 1.031 s | none |
+
+So on main a long frame no longer leaves the window unanswered for half
+a second, on either host, while the frames themselves still wait: the
+longest wait for a new frame was 1.2 s in the Linux run and 1.4 s in the
+Windows one (the link's progress tables). The runs with the calls
+presented 1 to 2 in 100 fewer frames than the runs beside them (one pair
+each, so within what two runs of one build differ by). Under Wine the
+answers took 3.9 s of the 900, and the frames' and reads' own events
+took less with them, as in round 340's scratch runs: the window's other
+time was 6.1 s with the calls against 9.3 s without, so 10.0 s against
+9.3 s with the answers counted. What the longest stretch left (about
+0.38 s) is was not measured; a part of a frame with no draw in it would
+give it.
+
+Tested by `answer` on both drivers and under Wine (with no frame and no
+read: an answer 50 ms after the last events takes a key and a button
+waiting and the next read has them; 100 calls back to back take nothing;
+a call on another thread takes nothing; an answer at once after a frame,
+or after a read, takes nothing, since they took the events themselves; a 2.5 s wait with the call every
+20 ms takes the events at most every 50 ms and gives the title's rate
+again at 0.0 frames a second, its first rate there counting only the
+frames handed before it (on Linux); on Linux the close taken by an answer ends
+the window, after which an answer does nothing; since round 343 the
+window's own count of its unanswered stretches: none of half a second in
+the answered 2.5 s, and 0.7 s with no frame, read or answer counted as
+one, the longest stretch then at least that long), and by the fallback
+modes (no window: nothing). `events` checks the line of the unanswered
+stretches after each line of counts.
+
+## Where the events' time goes
+
+Round 341's first-level run of the Windows image under Wine counted the
+frames' events at 5.6 ms a frame against a showing of 0.71 ms. Round
+342 split the events into their parts, measured each part alone and in
+the level, and cut what the window can leave out without changing what
+the game reads.
+
+**What is counted.** Where the events are taken (at a frame, at a read
+of the window's port, in an answer within a long frame), and at each, by
+part:
+
+- *the queue asked*: the call that gives the next waiting message (the
+  system's own, or the library's poll), each time it gave one;
+- *found empty*: the same call when it found none (the last ask of each
+  taking), and, at a frame, the question whether anything waits (below);
+- *messages handled*: the window's own handling of each message (the
+  system's dispatch into the window's procedure, or the library's event
+  turned into the window's calls);
+- *the window kept*: the system backend's own checks after the queue
+  (full screen kept over its display, the cut size asked again);
+- *the gamepad state*: the mouse's speed sampled and the keys and buttons
+  handed to the runtime through the map;
+- *the title*: the frame rate set in the title ("The frame rate in the
+  title"), at a frame or an answer.
+
+The messages are counted by kind: input (keys, the mouse's buttons,
+motion, the wheel), the window's own (its size, place, a repaint, the
+focus, the close, a change of the display) and any other. With
+`HALO2_PORT_WINDOW_COUNTS=N` a second line follows each counts line:
+
+    port window: the events by part since the last line: at the frames (T takings, L left to the next read) the queue asked A, found empty E, messages handled H, the window kept K, the gamepad state G, the title I ms a frame (messages ...); at the reads (T takings) the queue asked ... us a read (messages ...)
+
+`port_window_read_status` gives the same sums (`event_part_microseconds`,
+`takings`, `messages`, `left_to_read`, `title_same`; "The calls").
+
+**The calls alone under Wine** (a scratch copy of the Windows test on
+Wine's own desktop with no display driver, the window open at 640 x 480,
+2026-12-17, loads of 5 to 55):
+
+| Call | Back to back | After the thread's own work (a pause of 2 to 30 ms) |
+| --- | --- | --- |
+| the queue asked, nothing there | 1.3 us | median 6 to 34 us, but a mean of 0.4 to 1.2 ms: one ask in ten waits 1.5 to 4 ms, the longest 5 to 10 ms |
+| the queue asked, a message there | 15 to 18 us (a private message or a key) | a mean of 0.4 ms, as above |
+| the same with the flag that asks the system not to yield | the same | the same (0.6 to 1.1 ms mean) |
+| a wait for messages of no time | median 18 us; a mean of 48 us, and 257 us at a load of 55 | |
+| the system's status of the queue (which kinds wait) | 0.4 us | 5 to 9 us mean |
+| the system's call that sets the window's text | median 330 to 390 us, mean 0.8 to 1.1 ms, up to 7 to 16 ms | 8 to 20 ms within frames at a load of 55 |
+| the same text again | median 370 us (Wine draws the caption again) | |
+
+So under Wine a taking of the events costs about one wait of Wine's
+own, the first ask after the thread did something else, whether it
+finds a message or not; the messages themselves are about 15 us each.
+What a frame's events cost under Wine is how many times they are taken,
+and the title.
+
+**In the level, before the cuts** (round 342, the Windows image under
+Wine for 900 s, the first level from about 440 to 460 s; the counts from
+460 s to the end, about 3,400 frames; a scratch copy of the window
+posted keys, the mouse's buttons and the wheel to the window from 520 s
+on a fixed schedule of the game's reads, 760 messages for the reads and
+360 for the frames): the frames' events 3.84 ms a frame, of which the
+title 1.98, the asks that took the posted messages 1.53 and the empty
+asks 0.32; the reads' 2.23 ms a read, of which the asks with messages
+1.86 ms and the empty asks 0.28 ms; the messages' own handling 1 us. In
+a run without the posts for the frames (at a load of 72): the frames'
+events 1.75 ms a frame, the title 1.44 of it and the empty asks 0.30.
+The game read the window's port once every frame.
+
+**The cuts:**
+
+- **A frame's events left to the game's next read** (the system's own
+  calls). When a read of the window's port took the events since the
+  last frame (the game reads every frame) and the system's status of the
+  queue says no message of any kind waits, the frame does not ask the
+  queue: that ask would take nothing, and the read's own taking comes
+  before the game reads anything. The mouse's speed is sampled at the
+  frame as before, so every read's answer is the one it was. A message
+  that comes after the frame is taken by the read, as it was before
+  (the frame's ask was already past); a frame that finds a message
+  waiting takes it, and a frame with no read since the last one takes
+  the events as before. `left_to_read` counts the frames.
+- **A title whose text is the same is not set again.** The rate's text
+  is formatted and compared with the title as the window last set it;
+  the same text is counted as given (`title_updates`, `title_same`)
+  without the system's call. In a pause of the game, where the title
+  reads `0.0 frames a second` for as long as it lasts, that is every
+  second's call; in the level, where the rate's one decimal changes
+  from second to second, few.
+
+**In the level, after the cuts** (the same run, the same posts, beside
+the run before; 3,400 frames in the same stretch, 7.56 against 7.59
+frames a second): 3,080 of the 3,400 frames left their events to the
+read (the 320 others found the posted messages waiting); the frames'
+empty asks 0.12 ms a frame against 0.32; the frames' events 3.41 ms a
+frame against 3.84; the window's events in all 42.8 ms of each second
+of the level against 46.1. The reads are as they were (2.24 ms a read
+against 2.23). A third run with the cuts and nothing posted, on a
+quieter machine (loads of 4 to 33, 11.95 frames a second in the level):
+all 3,600 frames of the level left their events to the read; the
+frames' events 0.87 ms a frame, 0.86 of it the title and 0.010 the
+question of the queue; the reads 33 us a read (29 of it the empty
+ask).
+
+**The same answers.** The tests' answers are the same with the cuts on
+both drivers and under Wine (`events`, `input`, `answer`, `title`,
+`frames` and every other mode: "Tests"), and the game reads the same
+input in the level: the scratch copy wrote every one of 1,600 reads'
+states (buttons, the eight analog values and the four stick axes) from
+520 s, and the two runs, before and after, wrote the same 1,600 lines.
+
+**Not cut:**
+
+- *The read's own taking.* It is where the game's input comes from, and
+  its last, empty ask is the one moment a frame where the thread is idle
+  for Wine. Asking only the queue's status at the read was not tried:
+  nothing here can show what Wine on a real display does when the
+  thread's asks stop.
+- *The title's changing text.* Once a second, 1.4 to 2.0 ms of each
+  frame in the level under Wine (about 10 to 15 ms of each second, one
+  call a second at 8 to 20 ms): Wine draws its own desktop's window
+  caption again. Setting the title less often when the call is slow was
+  tried and left out: under load the `answer` test's 2.5 s wait then
+  went without its `0.0 frames a second`. The title can be left out
+  altogether with `demo.py --no-title-rate`
+  (`HALO2_PORT_WINDOW_TITLE_RATE=0`).
+- *The flag that asks the system not to yield*, and *a wait for messages
+  of no time* in place of the status: no gain, and slower than the
+  status.
+- *The library's pump on Linux*: it is how the library reads the
+  display's events, so it is made at every frame and read, and costs
+  about 1 us when nothing waits.
+
+**The Linux backends beside it** (the same level, 780 s runs on the
+Vulkan path at scale 1, nothing posted, loads of 17 to 58; the counts
+from 460 s):
+
+| Backend | Showing | Frames' events | Of them: empty asks, title | Reads | Of them: empty asks, gamepad state |
+| --- | --- | --- | --- | --- | --- |
+| the library's dummy driver | 0.26 to 0.31 ms | 0.010 ms | 0.006 to 0.008, 0.001 to 0.002 ms | 2.7 to 3.5 us | 0.9, 1.2 to 1.3 us |
+| the library's off-screen driver | 4.6 to 5.0 ms | 0.007 to 0.014 ms | 0.005 to 0.010, 0.001 ms | 2.7 to 3.7 us | 0.8 to 1.2, 1.5 to 2.2 us |
+| the system's own calls under Wine, before the cuts | 0.51 ms | 3.84 ms | 0.32, 1.98 ms | 2,226 us | 284 us (and 1,857 for the asks that took messages) |
+| the same after the cuts | 0.51 ms | 3.41 ms | 0.12, 1.85 ms | 2,242 us | 328 us (1,835) |
+
+The `events` test gives the same side by side with messages: on the
+library's drivers a frame's events 4.7 to 18 us and a read's 1.4 to
+2.2 us; under Wine before the cuts 0.91 to 1.0 ms a frame (the empty
+asks 0.52 to 0.65), after them 0.016 ms a frame with every frame left
+to the read, and 0.25 ms where the title was set.
+
+**When the read comes.** A frame left to the read has its events taken
+at the game's next read of the window's port, which comes early in the
+game's next frame. A timer in a scratch copy of the window, from a
+frame's events to the first read after it, in the level (from 460 s):
+on Linux (the dummy driver, 2,000 reads) a mean of 0.19 ms, 98% within
+0.5 ms, the longest 8.1 ms; in the Windows image under Wine (3,600
+reads) a mean of 1.0 ms, 91% within 0.5 ms, the longest 26 ms; every
+frame of the level had a read before the next. Before the level, 133
+frames in 2,999 on Linux and 132 in 3,099 under Wine had no read before
+the next frame (loading, the menus' pauses): those took their own events
+as before. Should Wine on a real display show a window's drawing only at
+the thread's next empty ask (nothing here can show it), that ask is now
+the read's, about a millisecond after the frame's in the level.
+
 ## The calls (`window.h`)
 
 C calling convention, no platform type, so host code and a game object
@@ -1045,13 +1732,15 @@ can both include the header.
 | --- | --- | --- |
 | `port_window_present(pixels, width, height, pitch, format)` | shows one presented frame (rows top first, `pitch` bytes apart; format 0x12 or 0x1e), fitted into the window as it is now ("The picture"); the first opens the window and plugs the gamepad in; takes the window's events (and shows the frame again when they changed the window's size). 1 when shown; 0 with no window, or a format it does not show, or a pitch shorter than a row, or while the window is hidden or minimised (nothing drawn: "What it does"). Call it on the presenting thread, once a frame. | `frames` (both drivers), `frame-file`, `resize`, `fullscreen`, every mode |
 | `port_window_wanted()` | 1 while a window is asked for and has not failed: a caller that must read the frame back first (the Vulkan backend's image) can skip that when it is 0 | `frames`, `off`, `no-library`, `no-display` |
-| `port_window_system_stand_in(name, call)` | (`window_backend.h`, Windows only, for tests) one of the system backend's five calls for the display's place and the free room handed to a stand-in from now on (and at a later opening); `NULL` gives the system's own back; 1 when the name is one of the five | `display-fail`, `display-none`, `cut` (`--wine`) |
+| `port_window_answer()` | the window answered within a long frame ("Answered within a long frame"): on the presenting thread, while the window is open and at least 50 ms since its events were last taken (by a frame, a read or an answer), takes the waiting events as a frame's are and gives the title's rate again once a second; draws nothing. 0 at once otherwise (another thread, no window, closed, too soon); 1 when it took them. The graphics device calls it at each of the game's draws (lane 4's round 363) | `answer` (both drivers), `answer` (`--wine`), `off`, `no-library`, `no-display` |
+| `port_window_system_stand_in(name, call)` | (`window_backend.h`, Windows only, for tests) one of the system backend's five calls for the display's place and the free room, or its call that sets the window's text (round 342), handed to a stand-in from now on (and at a later opening); `NULL` gives the system's own back; 1 when the name is one of the six | `display-fail`, `display-none`, `cut`, `events` (`--wine`) |
+| `port_window_on_event_part(part, seconds)`, `port_window_on_message(kind)` | (`window_backend.h`, round 342) a backend's pump times each ask of its queue (`PORT_WINDOW_EVENT_ASK` when it gave a message, `PORT_WINDOW_EVENT_EMPTY` when not), each message's handling (`PORT_WINDOW_EVENT_HANDLE`) and its own checks after the queue (`PORT_WINDOW_EVENT_KEEP`), and counts each message by kind (`PORT_WINDOW_MESSAGE_...`), added where the events are being taken; and the backend's `waiting` call, 0 when its queue holds nothing now (the system's own calls; the library has none and is always pumped: "Where the events' time goes") | `events` (both drivers, and `--wine`) |
 | `port_window_system_asked_again()` | (`window_backend.h`, Windows only, for tests) how many times the system backend asked again for a size the system cut while the display read no size | `cut` (`--wine`) |
 | `port_window_library_renderer()` | (`window_backend.h`) the name of the library's 2-D renderer while it draws the frames, `NULL` while the window's surface does ("Two ways to draw") | `renderer` |
 | `port_window_library_keep_drawn(on)`, `port_window_library_drawn(width, height)` | (`window_backend.h`, for tests) from now on each frame the renderer draws is read back before its hand-over to the display; the last one's pixels and size, `NULL` when none was read | `renderer` |
 | `port_window_smoothing(frame_width, frame_height, picture_width, picture_height, factor_x, factor_y)`, `port_window_filter_name()` | (`window_backend.h`) what a picture of a given size needs by the filter: the nearest pixel (the nearest filter, linear at the frame's own size, sharp at a whole multiple both ways), linear from the frame, or sharp with the whole factors of its first step; and the filter's name for the opening line ("Sharp or smooth pixels") | `filter`, and `filter-linear`, `filter-sharp` (`--wine`) |
 | `port_window_refresh_wanted()`, `port_window_on_refresh_wait(waits, hertz)`, `port_window_on_waited(seconds)`, `port_window_clock()` | (`window_backend.h`) the wait for the display's refresh between `window.c` and a backend: asked for (`HALO2_PORT_WINDOW_VSYNC=1`); the backend's drawing waits from now on, at the rate it knows (0: not known), or no longer; a waiting hand-over's seconds, timed by the window's steady clock ("Waiting for the display's refresh") | `vsync` (six runs), `vsync` (`--wine`) |
-| `port_window_read_status(status)` | what the window is doing: off, open, failed or closed, its inside's size and the scale, the last frame's size, the picture's place and size, full screen, whether the player gave the window its size, the full-screen switches, the frames shown again and the times full screen was put over its display again ("Full screen and the display's size"), the gamepad port and the port left to a gamepad script ("A gamepad script beside the window"), focus and capture, frames, events and reads counted, the library's number for the window, the library and driver, the window's own time by part ("The window's own cost"), the frames not drawn (`undrawn`: the window hidden or minimised), and the wait for the display's refresh (`refresh_wait`, `refresh_hertz`, and `wait_microseconds`, the hand-overs' time while the wait is on: "Waiting for the display's refresh"), and the frame rate in the title (`title_rate`, `title_updates`, the last rate's `title_frames` and `title_microseconds`, and the `title` as the window last set it: "The frame rate in the title") | every mode; `resize`, `fullscreen`, `cost`, `vsync`, `title` |
+| `port_window_read_status(status)` | what the window is doing: off, open, failed or closed, its inside's size and the scale, the last frame's size, the picture's place and size, full screen, whether the player gave the window its size, the full-screen switches, the frames shown again and the times full screen was put over its display again ("Full screen and the display's size"), the gamepad port and the port left to a gamepad script ("A gamepad script beside the window"), focus and capture, frames, events and reads counted, the library's number for the window, the library and driver, the window's own time by part ("The window's own cost"), the showing's parts (`copy_microseconds`, `draw_microseconds`, `handover_microseconds`: "The window's own cost"), the frames not drawn (`undrawn`: the window hidden or minimised), and the wait for the display's refresh (`refresh_wait`, `refresh_hertz`, and `wait_microseconds`, the hand-overs' time while the wait is on: "Waiting for the display's refresh"), and the frame rate in the title (`title_rate`, `title_updates`, the last rate's `title_frames` and `title_microseconds`, and the `title` as the window last set it: "The frame rate in the title"), whether the player's close hid the window (`hidden_at_close`), and the answers within frames and their time (`answers`, `answer_microseconds`: "Answered within a long frame"), and the events by where they were taken and by part (`event_part_microseconds`, `takings`, `messages`, the frames left to the game's next read `left_to_read`, and of the title's rates those whose text the title already read, `title_same`: "Where the events' time goes"), how long the window went unanswered (`unanswered_longest_microseconds`, `unanswered_half_seconds`: "Answered within a long frame"; round 343), and the scripted keyboard and mouse's steps read, made and left out (`key_script_steps`, `key_script_made`, `key_script_refused`: "A scripted keyboard and mouse"; round 343) | every mode; `resize`, `fullscreen`, `cost`, `vsync`, `title`, `close-handler`, `answer`, `events`, `keys` |
 
 ## Tests
 
@@ -1084,10 +1773,12 @@ its state).
 | `frames` | (off-screen and dummy drivers, scale 2) the window's size, every pixel of three frames read back (a pitch with room after the rows, both formats, a smaller frame resizing the window), a format not shown and a short pitch refused, 300 more frames; the display's screen saver held off while the window is open; the window hidden by the library's own call (the test's drivers cannot minimise a window, and hidden is the same to the window): 10 frames, none drawn and each counted as not drawn, the surface left as it was, a key's press still taken; shown again, the next frame drawn whole |
 | `input` | (both drivers) the gamepad's port and insertion, every default key and button, keys reaching the read with no frame between, both halves held, a key and a button tapped between two reads held at the next one and let go at the one after, the mouse's motion past the dead zone, slower motion smaller, a still mouse centred, the wheel's press over two hand-overs, the focus lost letting go of everything (a key that went down just before it too) and the capture, the focus back |
 | `script`, `script-first`, `script-missing` | a gamepad script (the runtime's own, holding start from 0.3 s to 0.9 s) beside the window: the window takes port 1 and leaves port 0 to the script, when it opens before the game's input start (the whole game's order) and after it; the game sees both gamepads come and none go; over 1.5 s of frames every 10 ms the script's start reaches the game in port 0 and is let go again while the window's port stays at rest, and a key reaches the window's port and not the script's; the opening line names both ports. A script whose file is not there: the window takes port 0, only its gamepad comes |
+| `keys`, `keys-missing` | (round 343, both drivers; "A scripted keyboard and mouse") the window's scripted keyboard and mouse in port 1 beside the runtime's scripted gamepad in port 0, `test.py` writing both scripts from one list of 42 steps on the game's reads (each gamepad press and the default map's key for it): the window reads its script (54 steps, 8 lines it cannot read each left out with a line that says why); a frame every 10 ms and after each a read of both ports: every read gives the game the same state in both (a stick's low end -32768 from a key and -32767 from the gamepad script allowed), the keys reach all eight digital buttons, all eight analog buttons at 255, both ends of each stick axis, both triggers at once and A with the left stick up; then the steps with no twin, by runs of reads: the mouse at 500 pixels a second right (the right stick's x at 20883 at every one of the ten reads, the first and the last too) and at 250 up (14941 at every read), a wheel notch up and one down (Y for two reads each), the map's second keys (two reads each), a press timed and held in seconds; the gamepad script's port at rest meanwhile; a line for each step as it is made, for each press's release and for the last step. `keys-missing`: a key script that cannot be read is said once and the window opens as without one |
 | `late-input` | the whole game's order: the window opens at the first frame and the game starts its input after it, so another backend's start takes the runtime's own call before a read; the window's call is kept for its port alone (`port_gamepad_port_calls`), so both reads of that port go through it. A held key reaches the game's read after the frame's events and stays until the next frame's; a key and a button tapped within one frame read as held for that frame and let go after the next; a wheel notch is held for two frames |
 | `map`, `map-file` | the last keyboard line rules over an earlier one and a gamepad line, keys and buttons it does not bind do nothing, `keyN`, `mouse5`, a turned-round axis, two pairs reported; a map file's line; with the library named by a long path (`map-file`'s run loads it through a link to the host's own 32-bit library, found in the system's library list, in a deep folder), the opening line names its file alone and keeps the version and the video driver |
 | `beside` | a gamepad of the event-device backend (a pipe, `port_evdev_attach`) beside the keyboard's port: each reads its own |
-| `cost` | (dummy driver at scale 1 and 2, off-screen at 2, and off-screen at 2 with the default `auto`, which takes its accelerated renderer where the host has one) 240 frames of the game's size and 2,000 reads, timed from outside the calls and by the window's own account: the account lies inside the calls' time and is most of it, the opening is counted apart, every frame and read is counted, `HALO2_PORT_WINDOW_COUNTS` prints its line; the numbers are printed and kept in `summary.txt` (the checks are of the account, not of the speed) |
+| `cost` | (dummy driver at scale 1 and 2, off-screen at 2, and off-screen at 2 with the default `auto`, which takes its accelerated renderer where the host has one) 240 frames of the game's size and 2,000 reads, timed from outside the calls and by the window's own account: the account lies inside the calls' time and is most of it, the opening is counted apart, every frame and read is counted, `HALO2_PORT_WINDOW_COUNTS` prints its line; the numbers are printed and kept in `summary.txt` (the checks are of the account, not of the speed); since round 341 also the showing's parts: they lie inside the showing and the frame's copy is never nothing, and a line gives each part a frame |
+| `identical` | (round 341; the dummy driver's surface at scales 1 to 4, the off-screen driver's at 1 and 2, the default renderer at 1 to 3, which is the off-screen driver's accelerated one here, and the library's software renderer at 1 and 2) every presented picture byte for byte: frames of noise, their fourth bytes and their rows' room noise too, both formats, at the window's first size, at two of the player's sizes with bars (above and below, at the sides), at the first size again (no bars where bars were drawn) and a frame of another size the window follows; after each one the whole picture as drawn is read: the surface's every byte (the picture's pixels the frame's nearest with the fourth byte opaque, the bars black and opaque) or the renderer's read-back by its colours (a tie on an edge between two frame pixels allowed off whole scales). A checksum of each picture's bytes goes to `summary.txt`, so two builds of the window can be held against each other on the same frames ("A frame's hand-off to the window") |
 | `rate` | (dummy driver) 90 frames a pause of 10 ms apart with `HALO2_PORT_WINDOW_COUNTS=30`: a line every 30 frames, each with the frames a second over its own 30; no line gives more than the pause allows (the first line's 30 frames have 29 pauses, the others 30, which no busy host can change), and each agrees with the test's own clock for the same frames within a quarter |
 | `summary` | (dummy driver) six frames made by rules with `HALO2_PORT_WINDOW_COUNTS=1`: a black frame, a frame with one colour byte at 1, a pattern of the pixel's place twice (with other fourth bytes, other room after the rows and the other format the second time), the pattern at another size, and a frame with three pixels lit in one colour byte each (the blue, the green, the red). Each frame's line is held against numbers `test.py` works out itself in Python from the rule: the frame's number and size, the pixels not black (0, 1, 3, and its own count of the pattern's), the checksum; the same picture gives the same line whatever its fourth bytes, row room and format, and each other picture a checksum of its own; the seconds since the window opened start at the first frame and grow by at least the test's pause after each frame |
 | `resize` | (dummy and off-screen drivers, scale 2; and on the dummy driver with `HALO2_PORT_WINDOW_FIT=whole` and with `HALO2_PORT_WINDOW_ASPECT=16:9`) the window opens at its natural size and follows a frame of another size; the player's sizes (made through the library's own size call, as the window system's would be): 1000 x 500, 400 x 700, 200 x 150 (smaller than the frame), 1001 x 777, every pixel of the picture and the bars checked against the rule of "The picture", a frame of another shape fitted again, the player's resize just before a frame of another size kept; a change of size or an uncovered part in a frame's events shows the frame again at once (and nothing else does); the frames' size given back by the player: the window follows them again |
@@ -1098,6 +1789,9 @@ its state).
 | `title` | the game's frame rate in the title ("The frame rate in the title"), 260 frames of 640 x 480 a pause of 10 ms apart, the last 110 with the window hidden: `HALO2_PORT_WINDOW_TITLE_RATE=1` on the dummy and the off-screen driver (each time the status says the title had a new rate: the title reads `Halo 2 (native port), R frames a second` with R the window's frames over its seconds to one decimal, the library's own reading of the window's title is the same, the rate counts exactly the frames the test handed over since the one before (the first: since the window opened, its first frame too), the hidden window's frames as well; at least two rates in the 2.6 s, the first not before about a second, none within 0.9 s of another, none more than 2 s apart by the test's clock; no rate after the first above one frame a pause, each within a quarter of the test's own count over its clock), unset, `0` and an unknown word (the title the window's own all along, as the library reads it; the word said once). Each: every frame handed over, the hidden ones not drawn; the opening line names the rate in the title only when it is on; no line says the library lacks the call |
 | `scale` | `HALO2_PORT_WINDOW_SCALE=auto` (160 x 120 and 320 x 240 frames on the dummy driver, the game's 640 x 480 on the off-screen one; both drivers give a usable area of 1024 x 768, so 1008 x 704 of free room): the scale is the largest whole one whose window fits the room, worked out again by the test from the library's usable area (5, 2 and 1 here: for 320 x 240, scale 3 at 720 high would fit only without the frame's allowance), the window that size and the picture in it, the opening line says so with the same room; a frame of half the size later: the window follows it at the same scale |
 | `close`, `quit` | the window's close and the library's quit: one line, then the program ends by the interrupt signal |
+| `answer` | `port_window_answer` ("Answered within a long frame"), on both drivers with `HALO2_PORT_WINDOW_TITLE_RATE=1`: with no frame and no read, 50 ms after the last events, an answer takes a key and a button waiting (the events counted, no read) and the game's next read has them; 100 calls back to back take nothing (at most 5 allowed for a call the host held up); a call on another thread takes nothing; an answer at once after a frame, or after a read, takes nothing; a 2.5 s wait with the call every 20 ms: 25 to 50 answers, the first rate given within it counting just the frames handed before it, and the title given again at `0.0 frames a second` with no frame counted; the keys let go within it read as let go; the close taken by an answer (the program's own interrupt handler set): the handler runs once, the window closed and hidden; an answer after it does nothing. `off`, `no-library` and `no-display` check that it does nothing with no window |
+| `events` | (round 342, both drivers, with `HALO2_PORT_WINDOW_TITLE_RATE=1` and a line of counts every 40 frames; "Where the events' time goes") 80 frames each followed by a read, 15 ms apart: every frame and every read took the events once, the parts lie inside the frames' and the reads' times, the empty asks and the gamepad state took time, the title was set within the frames' events; W, D, the left button, a motion, a repaint of the window and an event of no kind the window knows put in the queue, then a read: it takes 4 input, 1 of the window's own and 1 other, and gives the left stick up and right and the right trigger as the `input` mode does; their releases, then a frame: it takes the 3 input and the next read holds nothing; a pause with an answer every 20 ms: the rates of `0.0 frames a second` after the first are the title's text already, given without the library's call, and the library keeps that title; `test.py` reads the two lines of counts and the two of the events by part (40 frames each, none left to the read) |
+| `close-handler`, `quit-handler` | the same in a program that sets its own handler of the interrupt signal before the window opens (as a start-up may), the close on the off-screen and the dummy driver, the quit on the off-screen one: the library leaves the handler in place when it starts; with the window focused and W, the left button, a wheel notch and the mouse's motion all reaching the game's read, the close (followed, in the same turn of the queue, by D, the right button, the full-screen key and the focus back): the handler runs once and the call comes back to the program; the window closed and hidden (the library's own flags, and `hidden_at_close`), the mouse let go and not asked for again, no full-screen switch, the game's read nothing held; a frame after it not shown nor counted, no event taken, `port_window_wanted` 0, nothing held at later reads, no second interrupt at a second close, the gamepad still plugged in; one line of the window's and one of the runtime's; the program then ends by itself |
 | `frame-file` | (`--frame-file`) a frame file of the graphics device shown pixel for pixel |
 | `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, `HALO2_PORT_WINDOW_RENDERER` only with `--renderer` (and refuses a word that is not one of its four), takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the tree: it builds in the tree itself when the graphics device calls the window, and where it does not (a made-up tree) a run is refused with one line and nothing built while the dry run says so; the first level: the link's stand-in for stop 8 passed once while the tree's link offers it (read with the link's own reader, and both forms of the file's test), left out with `--no-stand-ins`, not doubled when given after `--`; where the game source fills the block itself (made-up game files in a made-up tree whose link offers the stand-in): a registration's record that takes `&g_484b38` found with its file and line, in `src/*.cpp` and in `include/*.h`, and not in a comment, a string, a logical and, a field's address through it or a longer name; the dry run then leaves the stand-in out and names the place, passes it with only the look-alikes, and passes one given after `--` once, as given, with one note that the game's own block is then not made; the physics library's start-up values: `--xbe`'s file set as `HALO2_PORT_XBE`, a file that is not there refused, the environment's passed through, the loader's own find at the data folder's root named, none found said (stop 9), a tree with no loader said (made-up empty files only); the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 1000 ms where the tree's sound device has its own clock and 2000 ms where it does not (the limits read from `port/sound/host_output.c` and the clock from `port/sound/mixer.c`, each checked against the test's own reading; in made-up trees: 1000 with the clock, the tree's most below that, 2000 without it or with the clock's setting at 0) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; where the tree's host output marks its own default as measured for the whole game (`whole_game_queue_ms` in `port/sound/host_output.c`; this tree's reading checked against the test's own, then made-up trees: the name and its number read, a look-alike name not), no queue set and the output's own default named in the dry run's sound line, for the Windows image after `--` (`--windows`, `--windows-run=N`) and `--sound windows` as on Linux, the environment's queue and `--sound-queue` still ruling, and a tree without the name keeping 1000 ms (2000 without the clock) for the windows output too; the window's and the sound's lines and the first level's (the link's stand-in, the loader's word on the start-up values) picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; how a run ended: the link's own note picked out of made-up reports in the link's words (a fault, a signal, Ctrl+C, the time limit in both its forms, an exit, a missing function, the Windows program's status row; none from a report that does not say, from a later row or from a note that only holds the words), and the link's `ended` row read whole before the first line's note (a signal's note with the runtime's refusal after it; an empty row passed over), with the `end` row's words after a time limit's, what `demo.py` adds to it (stop 9 and `--xbe` only after a memory fault in a run whose loader found no start-up values; the close only after the interrupt signal in a run whose window said it was closed; `--seconds` at the time limit), the reports read only when written since the run began, and end to end with a stand-in link in a made-up tree: after a run that stops in a fault `demo.py`'s last three lines are the heading, the link's note and the hint, and after a link that fails before any run nothing is said of an older run's end; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end; with a link that starts the game with the interrupt ignored and ends the run itself (lane 7's since its round 322) it reaches the link, which ends the game as at its time limit and goes on to its own end; and with no game yet it stops the link; the frames table: one row for each frame line of the window's counts with the frames a second since the row before (none in the first row), a black frame and the same picture twice told by their columns, a line that only looks like a frame line left out, the frame lines kept out of the window's first and last four lines; a table of 90 rows cut to its first 20 and last 40 with a line that says 30 rows were left out; the run's stretches: rows in a row that are black, the same picture or changing pictures (split where the share lit moves by more than 10 points from the row before, and not by a slow drift of less each row), each with its frames, seconds, rows, frames a second from the row before it (from the window's opening for the first, worked out again by the test) and its least and most share of pixels not black (a few lit pixels said as under a tenth of a percent, not none), 50 stretches cut to their first and last 20 with a line that says 10 were left out; the whole table as tab-separated text, a row for each line of counts with what it shows; `--frames LOG` on made-up logs (the whole table of 90 rows and its stretches; a log with no lines of counts status 1, one that cannot be read status 2, the others still printed); and after a made-up run (a run's log and a Windows program's beside the link's report) the stretches after the table, the whole table written beside each log and named, and the run's end still said last; a made-up long run whose standard error the link cut (its last part in `run.log`, the whole in `run-stderr.txt`, named in the stream's heading): the stream read whole after the run and with `--frames` and said so, the opening line, all 30 frames, the loader's line and the stop-9 hint after a fault there, and a whole file older than the run or not ending with the kept part not read; the same for a made-up long Windows run (its last part in `windows/run.log` under a heading that does not say so, the program's whole stream with its carriage returns in `windows/run/stderr.txt`, with and without Wine's own stream after it in the log): the stream read whole, all 30 frames and the opening line, the standard output that was not cut left as it is, and a whole file older than the run or not ending with the kept part not read |
 | `windows` | (`--wine`) the Windows backend on the system's own calls, under Wine with no display (below) |
@@ -1121,7 +1815,7 @@ messages posted to them, and nothing reaches any display. `test.py
 (plain C over the runtime's host layer, the runtime's four gamepad calls
 as stand-ins that keep the state the window hands over) with the
 runtime's `host_windows.c` and the port's Windows start-up, against
-import libraries made from the export lists of Wine's DLLs, and runs fifteen
+import libraries made from the export lists of Wine's DLLs, and runs eighteen
 modes: `no-display` on the ordinary desktop (the system refuses the
 window: one line, the run goes on, no gamepad plugged in; the line names
 both backends, the library's DLL first), and on the desktop without a
@@ -1175,8 +1869,42 @@ the frame's events, once, says so in one line, and the next frame is
 shown whole; the player's own size is kept, and a later cut goes back
 to it; "The picture: resizing and full screen"), `script` (a gamepad script's file by
 its Windows path: port 0 plugged in for it, the window in port 1, no
-state of the window's given to port 0) and `close` (one line, then the program's status is the
-one the system's Ctrl+C gives, 0xC000013A). The checks that expect full
+state of the window's given to port 0) and `close` (with the window
+focused, the mouse captured and W and the left button held: one line,
+then the program's status is the one the system's Ctrl+C gives,
+0xC000013A; the start-up's exit, which the close starts on a thread of
+its own, runs the test's own exit-time function, which finds the window
+hidden (its style; `hidden_at_close`), the mouse let go (the pointer's
+hold ended, where the hold took effect on that desktop: the pointer's
+room no longer the window's, and larger) and nothing held at the game's
+read), and `answer` (`port_window_answer` on the system's own calls:
+the waiting messages taken with no frame and no read, nothing taken
+back to back, on another thread or at once after a frame or a read, a 2.5 s wait answered at most every
+50 ms with the title, as the system reads it, at `0.0 frames a
+second`; "Answered within a long frame"), and `events` (round 342,
+"Where the events' time goes": in the game's rhythm, a frame, 2 ms, a
+read and 30 ms of the game's work, every read takes the events and at
+least three frames in four leave theirs to the read; a read takes 3
+input, the window's repaint and 1 other message; a frame takes 3 input
+messages that wait; after a frame left to the read, a tap of Q and the
+right button pressed after the frame come through the read (B and the
+left trigger held) and are let go at the read after; in a pause
+the title's repeated text is given without the system's call (the calls
+a counting stand-in sees are the rates less those) and the system reads
+the same title; frames again give rates, each one the title's text
+already or one call; `test.py` checks that each line of the events by
+part counts its 40 frames as takings and frames left to the read, and
+the first leaves some to the read), and `keys` (round 343: the key
+script of the Linux `keys` mode, named by its Windows path, played
+through the system's own calls in the game's rhythm, a frame and then a
+read: the window reads its 54 steps and leaves the 8 other lines out,
+makes every step, and each read's state is the one the Linux program's
+read of the same number gave, the mouse's measured speed too, up to the
+last step timed on the reads;
+then the press timed in seconds, B for some reads); `answer` also
+checks the window's count of its unanswered stretches (0.7 s with
+nothing taken is one stretch of half a second or more); `no-display` also checks that an
+answer does nothing there. The checks that expect full
 screen wait for it up to a second (frames every 40 ms), so a switch that
 falls in a moment the display reads as another's still passes once the
 window is over the display's own size; the expected size is read by the
@@ -1292,12 +2020,19 @@ of the next run will carry each stretch's frame rate themselves.
    Backspace (B), the arrow keys (the pad's directions), Escape (start),
    Tab (back). A short tap must count. On a keyboard of another layout
    the keys are by place (the key where W is on a US keyboard).
-   No input-method window should appear while typing.
+   No input-method window should appear while typing. In the level, the
+   table of "Playing with the keyboard and mouse": every control was
+   pressed through the window headless in round 343 and arrived in the
+   game's own state, so what is left for a person is the feel (the
+   mouse's speed against `HALO2_PORT_WINDOW_MOUSE`, walking only at the
+   stick's end) and a real keyboard's and mouse's own events.
 6. **A real gamepad** plugged in beside: it works in its own port, the
    keyboard in its own.
 7. **The ways out.** The window's close button: one line ("the window was
-   closed"), the run ends, the link writes its report ("the run ended by
-   signal 2"), `demo.py` ends. Ctrl+C in the terminal: `demo.py` says
+   closed"), the window goes from the screen at once and the pointer is
+   free again, the run ends, the link writes its report ("the run ended
+   by signal 2"), `demo.py` ends. In the Windows image the window also
+   goes at once, while the program still takes its moment to end. Ctrl+C in the terminal: `demo.py` says
    "the interrupt goes to the link", the link's report says "the run was
    interrupted (Ctrl+C)" and `demo.py` ends with 130. Alt+F4: the same as
    the close button. No game process is left after any of them.
@@ -1360,10 +2095,13 @@ of the next run will carry each stretch's frame rate themselves.
    Note: the frame rate in the level (the counts lines); whether the
    look follows the mouse smoothly or a frame late, and the sensitivity
    (`--mouse S`); any key that does nothing; F11 and Escape (start) in
-   the level. After the run, `demo.py`'s "the first level's lines" must
-   name the stand-in for stop 8 (`port link: stand-in: g_484b38 ...`)
-   and must not hold the loader's line that the start-up values were
-   not found; with it, the level's first physics step ends the run
+   the level. Before the run, on main, the dry run's "the first level"
+   line must say there is no stand-in for stop 8 (the game source fills
+   the block itself; a tree without the record names the link's
+   stand-in there and in "the first level's lines" after the run), and
+   after it "the first level's lines" must not hold the loader's line
+   that the start-up values were not found; with it, the level's first
+   physics step ends the run
    (stop 9). A run without the executable shows that end: the window
    plays the whole load, its fade leaves one or two black frames, and
    the window goes away with the game within a third of a second of
@@ -1372,7 +2110,10 @@ of the next run will carry each stretch's frame rate themselves.
    names stop 9 and `--xbe`. Note there whether the window went away
    cleanly: no frozen picture left behind, the pointer free again, and
    from full screen the display as it was.
-14. **Record:** the opening line; the frame rate the title gives in each
+14. **Record:** the counts' `unanswered` lines (round 343): on a real
+    display with a graphics card they should stay at no stretch of half
+    a second or more, and the title bar should never read "not
+    responding"; and the opening line; the frame rate the title gives in each
    stretch (the menus, the load, the level: read while it runs, it is
    the number the graphics card's frame rate question needs); counts
    lines from each stretch of the
@@ -2654,50 +3395,339 @@ scratch tree: this worktree's `port/` with lane 11's round 261
   ignored, the environment's queue ignored where the name is, and a
   tree without the name taking the default.
 
+**Eighteenth round (round 339): the window done with at the close, and
+answered within a long frame.** (Round 339 ended before its report;
+round 340 checked its logs and wrote this.) Every run here had no
+display variable, the dummy or off-screen driver or a Wine desktop with
+no display driver, no sound, and the drives emptied by the link (0
+files left); where the executable was named for the port's loader it
+was read in place, and nothing it holds was printed or kept.
+
+- **The close in the whole game, on Linux** (the menus; the window
+  library replaced, through `HALO2_PORT_WINDOW_LIBRARY`, by a scratch
+  library of round 339's linked to the real one, which adds the
+  library's quit event 60 s after the window's first poll and times
+  the hide call; the dummy driver): the quit came 60.46 s in, the
+  window was hidden 0.0 ms after it (the call took 0.04 ms; the
+  library's flags then said hidden), one line of the window's said it
+  was closed, and the run ended by the interrupt signal, as `demo.py`
+  and the link's report said (239 frames).
+- **The close in the Windows image under Wine** (the menus; a scratch
+  line in a copy of the system backend made the close 60.5 s after the
+  window's first pump, as the window's procedure does at the close
+  message): the close's own work before the interrupt (the mouse let
+  go, the window hidden, the gamepad's state handed over) took 180 ms
+  under Wine, the exit-time functions began 181 ms after the close with
+  the window hidden, and the program ended with the status the system's
+  Ctrl+C gives (0xC000013A; 227 frames).
+- **How long the window went unanswered in the first level** (three
+  runs of 360 s at loads of 82 to 97, the first two side by side, the
+  third 9 minutes later beside the two runs on main below: the link's
+  gamepad script pressing into the first campaign level, the window in
+  port 1, the dummy driver, the link's stand-in for stop 8; a scratch
+  line in a copy of `window.c` printed each stretch of more than 0.5 s
+  between two takings of the window's events):
+
+  | | as the tree is | the fences' waits in 20 ms steps, an answer between them | the same and an answer at each draw (`port_target_draw_on`, `port_push_run`) |
+  | --- | --- | --- | --- |
+  | Stretches over 0.5 s from 250 s (the level) | 91 | 96 | 0 |
+  | of them over 1 s; the longest | 18; 2.3 s | 14; 2.3 s | none |
+  | Stretches over 0.5 s before 250 s (the menus, the loading); the longest | 90; 1.6 s | 81; 2.1 s | 37; 0.95 s |
+  | Frames presented; the longest wait for a new frame (the link's table) | 1,807; 2.4 s | 1,807; 2.4 s | 1,020; 2.9 s |
+
+  The answers at the draws had taken the events 1,696 times by 181 s
+  (608 frames and 477 reads by then). The third run was slower all
+  through (its menus too), beside two other whole-game runs, so its
+  frames are not a measure of the calls' cost.
+- **Main with the game's own record for stop 8** (merged into main at
+  15:20 UTC that day; a scratch tree of main as it was, whose `demo.py`
+  was round 336's and did not yet look for the record): two runs side
+  by side on the off-screen driver with the presses, the executable
+  and the block watched, 420 s and then 560 s. With `--no-stand-ins`
+  the block was the game's own at 15 s (a 16 KB buffer), and both runs
+  reached the level and ended at their time limits through the
+  exit-time functions, with no fault (about 1,900 and 2,400 frames). Without
+  it, that `demo.py` passed the link's stand-in: the watch read the
+  stand-in's record (size 0) at 15 s and a 16 KB block of the game's
+  from 211 s (256 s in the longer run), and both ended the same way.
+- **The window's tests** at round 339's end: every check passed
+  natively, with the `close-handler`, `quit-handler` and `answer` modes
+  new, and with `--wine` (`close` with its three checks at the exit,
+  and `answer`). Faults put into scratch copies: the close's, 8 of 9
+  caught natively (the one not caught, the wheel's notch left going at
+  the close, cannot reach the game's reads: the close's own hand-over
+  takes what is left of the notch, and every read works the state out
+  again) and 3 of 3 under Wine; the answer's, 6 of 6.
+
+**Nineteenth round (round 340): main with the game's own stop 8, and
+the window answered at each draw.** Main now has the record that makes
+the physics solver's scratch block at start-up ("Requests", done), so
+`demo.py` leaves the link's stand-in out by itself there ("the first
+level: no stand-in for stop 8 ... through a start-up registration",
+naming the file and line). Three runs side by side, 600 s each, UTC
+00:05 to 00:18 on 2026-12-17 at loads of 13 to 50: `demo.py --driver
+offscreen --xbe FILE -- --press ...` with no option on the stand-in
+(the link's gamepad script pressing into the first campaign level in
+port 0, the window in port 1, no sound, no display variable; the
+executable read in place by the port's loader, nothing it holds printed
+or kept; the drives emptied by the link, 0 files left; no picture
+made), each sampled every 15 s with the block's pointer, its buffer's
+size and its flag watched:
+
+| | main exactly (`git archive`) | this tree (round 339's window), a scratch line printing each stretch of more than 0.5 s between two takings of the window's events | the same and lane 4's request made in scratch: `port_window_answer()` in `port_target_draw_on` and `port_push_run`, exactly where "Requests" says, nothing else |
+| --- | --- | --- | --- |
+| Stand-in for stop 8 | none (`demo.py`'s own choice) | none | none |
+| The block (the watch) | the game's own from 15 s (a 16 KB buffer), unchanged to the end | the same | the same |
+| Where it ended | the time limit, through the exit-time functions; no fault | the same | the same |
+| Frames presented; draw calls | 3,084; 962,690 | 3,053; 938,855 | 3,129; 988,298 |
+| The game time | started again at 225.7 s (the level's load) and at 421.4 s (the level after its opening) | 225.6 s and 421.2 s | 225.8 s and 421.4 s |
+| Stretches over 0.5 s unanswered (from 2 s after the window opened) | (not printed) | 119: 13 before 225 s (the longest 0.84 s), 101 in the opening (14 over a second, the longest 1.78 s), 5 in the level (one over a second, 1.02 s) | 3 in all, the longest 0.52 s (2 before 225 s, 1 in the opening, none in the level) |
+| Answers | (none) | 0 | 3,511 by 582 s, 0.050 s in them all |
+| Longest wait for a new frame (the link's table) | 2.5 s | 1.8 s | 1.9 s |
+
+What the frames showed (the window's lines of counts every 100 frames,
+the same in all three): the menus to about 180 s, the loading screen
+(a fifth of the picture lit) to about 215 s, the level's letterboxed
+opening (three quarters lit) from about 230 s, and the level itself
+(the whole picture) from about 450 s to the end at about 5 frames a
+second. So the game's own block carries the first level on main with
+no stand-in. And lane 4's two calls alone, without the fences' steps
+that round 339's third run also had, keep the window answered: no
+stretch of the level, and only three of the whole run, went half a
+second without its events taken, while the frames themselves still
+waited up to 1.9 s; 3,511 answers cost 50 ms in all, and the run with
+them presented as many frames as the two without.
+
+The Windows image of the same three trees under Wine (`demo.py --driver
+dummy --xbe FILE --seconds 5 -- --press ... --windows --windows-library
+msvcrt --windows-run 900 --windows-desktop`, round 338's command without
+the sound and with the block watched; a desktop of Wine's own with no
+display driver, Wine's sound drivers off for the process; main's from
+00:18 UTC beside the others' builds, the other two side by side from
+00:22, loads 12 to 41; the system's own window calls, the window in port
+1 beside the script):
+
+| | main exactly | this tree, the scratch line | the same and lane 4's two calls |
+| --- | --- | --- | --- |
+| Stand-in for stop 8; the block | none; null at 1 s, the game's own (16 KB) from 16 s, unchanged to the end | the same | the same |
+| Where it ended | the time limit (900 s), status 5 from the start-up; no fault | the same | the same |
+| Frames presented; draw calls | 8,516; 3,870,084 | 8,469; 4,110,761 | 8,322; 4,052,556 |
+| The level (the whole picture lit) | from 376 s, about 9 frames a second | from 338 s, 9.05 a second | from 339 s, 8.97 a second |
+| Longest wait for a new frame (the link's table) | 6.1 s (at the level's load), 5.3 s (at the start); 10 over 2 s | 0.9 s | 1.1 s |
+| Stretches over 0.5 s unanswered | (not printed) | 9, the longest 0.87 s, none in the level | none |
+| Answers | (none) | 0 | 5,190 by 882 s, 8.4 s in them (1.6 ms each, under Wine's server) |
+| The window's own time at its last counts (frames and reads) | | 19.4 s (the frame's events 0.94 ms a frame) | 8.9 s (0.42 ms a frame) |
+
+So the Windows image also reaches the level on main with the game's own
+block and no stand-in. The main run's waits of 5 to 6 s (it ran first,
+beside the other two's builds) are the length at which a desktop calls a
+window not responding; a run with the calls has none such. Under Wine
+an answer costs about 1.6 ms, and 5,190 of them about 1% of the run's
+900 s, but they take the events the frames would otherwise take (the
+frames' own events halved), so the window's time in all was 17.3 s with
+them against 19.4 s without; the run with them presented 1.7% fewer
+frames, within what two runs side by side differ by.
+
+**Twentieth round (round 341): a frame's hand-off to the window, timed in
+the level.** Nineteen runs of 780 s and one of the Windows image (900
+s) into the first level on this tree's base (main with this lane's
+rounds 339 and 340), UTC 09:10 to 10:12 on 2026-12-17, up to six side
+by side at loads of 24 to 89: `demo.py --driver dummy` or `--driver
+offscreen`, `--graphics software` or `--graphics vulkan`, `--scale 2`
+(and 3), `--xbe FILE`, `-- --press ...` (round 340's presses), with
+`HALO2_PORT_WINDOW_COUNTS=100` and the device's frame times; one run
+through the link alone with no window. Scratch copies of the port only:
+timers round the device's copy for the window (its own timestamps), the
+window's fetch and its present; and a check that drew each frame the
+old way beside the new and compared them. The first timer of the
+device's copy read the timestamps back with a wait for the whole
+device, which this host's software Vulkan driver makes on every read:
+two Vulkan runs with it went to the end and two were ended early by an
+interrupt (`demo.py` hands it to the link, which ends the run as at its
+time limit); none of the four is used, and the timestamps were then
+copied into host memory by the device itself, with no wait. Every
+other run ended at its time limit through the exit-time functions, no
+fault; the drives emptied by the link in all (0 files left, no `z/` or
+`n/`); no picture kept. What they measured, and the cuts they held
+byte for byte, are in "A frame's hand-off to the window". The first
+level came at about 440 to 460 s in each.
+
+**Twenty-first round (round 342): where the events' time goes.** Seven
+runs into the first level on this tree's base (main with this lane's
+round 341), UTC 18:20 to 18:53 on 2026-12-17, up to four side by side at
+loads of 17 to 73: the Windows image under Wine for 900 s (three: the
+window's accounting alone, then the accounting and the cuts side by
+side) and the Linux image for 780 s on the library's dummy and
+off-screen drivers (four: the accounting alone, then with the cuts);
+and two more with the cuts and a timer from each frame's events to the
+next read, UTC 18:57 to 19:12 at loads of 4 to 33 (the Windows image
+for 760 s, nothing posted, and the Linux image on the dummy driver for
+660 s). All through `demo.py` with `--scale 1`, round 340's presses and
+`HALO2_PORT_WINDOW_COUNTS=100`, the Linux ones on the Vulkan path.
+Scratch copies of the window only: in the first three Windows runs a
+schedule of keys, the mouse's buttons and the wheel posted to the
+window by the game's reads from 520 s, and each of 1,600 reads' states
+written down.
+Every run ended at its time limit through the exit-time functions, no
+fault; the drives emptied by the link in all (0 files left, no `z/` or
+`n/`); no picture kept. What they measured is in "Where the events'
+time goes"; the two Windows runs with the same posts, before and after
+the cuts, wrote the same 1,600 reads' states line for line.
+
+**Twenty-second round (round 343): main with lane 4's answer calls, and
+the game by the keyboard alone.** Five runs side by side on this tree
+(round 342's branch with main at 8994d9a0f merged, which holds lane 4's
+round 363), UTC 06:44 to 07:01 on 2026-12-18 at loads of 16 to 55, all
+through `demo.py` with `--scale 1`, the dummy driver, the Vulkan path,
+`--xbe` and `HALO2_PORT_WINDOW_COUNTS=100`:
+
+- **The Linux image for 660 s, twice,** with the gamepad timeline's ten
+  presses (the window in port 1): the tree as it is, and a scratch copy
+  with lane 4's two `port_window_answer()` calls taken out.
+- **The Windows image under Wine for 900 s, twice** (a desktop of Wine's
+  own with no display driver, twelve presses): the same pair.
+- **The Linux image for 840 s with no gamepad script:** the window's
+  key script alone, the window in port 0, the link reading the game's
+  own input state every 5 s.
+
+All five ended at their time limit through the exit-time functions, no
+fault; the link emptied every run's drives (0 files left, no `z/` or
+`n/`); no picture was kept. The pairs are in "Answered within a long
+frame" ("On main since round 343"): no stretch of half a second
+unanswered with the calls, 53 and 25 without. All five reached the
+first level's own picture (the Linux runs at row 2,800, 410 to 415 s
+after the window opened; the Windows ones at rows 2,700 and 2,800, 341
+and 349 s). The keyboard run is in "A
+scripted keyboard and mouse": the same menu screens row for row as the
+gamepad run, every control in the game's own state in the level, the
+pause menu opened by Escape and closed by Backspace. It presented 8,846
+frames (the gamepad pair 4,343 and 4,391 in 660 s): from 530 s on, with
+the view turned by its keys, it drew 12 to 22 frames a second where the
+runs that pressed nothing in the level stayed near 6.
+
+The keyboard run was made once more at the round's end, alone (UTC
+11:51 to 12:07, load 16 to 24), on the round's final code, in which the
+scripted mouse is given the instant its speed is sampled at ("A
+scripted keyboard and mouse"). All 71 steps were made; the level's own
+picture came at row 3,900, 396 s after the window opened; the picture
+changed with the first key held; the game's own state showed the same
+controls as in the first run (the same analog buttons, buttons counted
+as held and stick ends, the mouse again at 13105 and 9829), the game's
+time stood still under Escape for three readings and went on under
+Backspace. It presented 13,100 frames in 837 s (15 to 30 a second from
+530 s), with no stretch of half a second unanswered (the longest
+0.311 s; 4,958 answers in 0.057 s), ended at its time limit with no
+fault and left its drives empty.
+
+The window's buffers for the frame's copy, which lane 4's round 363
+also made of cached memory (round 341's request): this host's software
+Vulkan driver keeps all its memory in the processor's, so the copy part
+is as before (0.25 to 0.33 ms a frame on Linux here, 0.41 to 0.55 under
+Wine); a graphics card would show the difference.
+
 ## Requests
 
-Open:
+Open: none.
 
-- **The game source (stop 8; Codex lane B's game-build work, through the
-  coordinator):** the physics solver's scratch block is made at start-up
-  by a sixth physics service registration that the source lacks
-  (`port/link/README.md`, "Declaration questions": retail's record
-  0x466dd8 with the create function 0x3724b0, which is on main as
-  `function_3724b0`). In `src/unknown_2d7540.cpp`, inside its
-  `#if GAME_BUILD` block, after its last line
-  (`static lane_a_registration_link g_461ee0_link(&g_461ee0);`): a
-  declaration of the block's global as the solver's file has it
-  (`struct scratch_31c100; extern scratch_31c100 *g_484b38;`), of
-  `c_sized_reference_a9ef0 *__cdecl function_3724b0();`, the record
-  `lane_a_registration g_466dd8 = { function_3724b0, 0,
-  (c_sized_reference_a9ef0 **)&g_484b38 };` and its link
-  `static lane_a_registration_link g_466dd8_link(&g_466dd8);`. The
-  record's three words and the place of its initialiser among retail's
-  (0x379630, 0x379650 or 0x379670, after the five at 0x378ad0 to
-  0x378c00) are for the owner to verify against retail's bytes (this
-  lane does not read them). Round 337 ran the whole game with exactly
-  these lines in a scratch copy of that file, with no stand-in: the
-  block was made at start-up (a 16 KB buffer) and the first level ran
-  with it ("Measured with the whole game", sixteenth round).
-- **Lane 7 (`port/link/stand_ins.cpp`, `port/link.py`), once that record
-  is on main:** the stand-in for `g_484b38` sets the global before the
-  game's main runs, and the registration makes its block only into an
-  empty global, so with both the game's own block is never made (round
-  337's scratch run with `--stand-in g_484b38` named anyway: the stand-in's
-  record of size 0, not the game's). Retire the stand-in then, or have
-  `link.py --stand-in g_484b38` refuse (or say so) where a game file
-  takes the global's address. `demo.py` already leaves it out in such a
-  tree and says why.
+Done in round 343 (lane 4's round 363, on main since the port's pull
+request #2201, 2026-12-18; checked in the whole game, "Measured with the
+whole game", twenty-second round):
+
+- **Lane 4 (`port/graphics/`), for "Answered within a long frame"
+  (round 339):** at each of the game's draws on the presenting thread,
+  call `port_window_answer()` (`port/window/window.h`). It returns at
+  once (a lock and a clock read) when there is no window, on another
+  thread, or within 50 ms of the window's last events, so a call at
+  every draw costs next to nothing:
+  - `port/graphics/graphics_target.c`, `port_target_draw_on` (the
+    definition, not the declaration above it), after its declarations
+    (after the line `int pixel_on;`);
+  - `port/graphics/graphics_draw.c`, `port_push_run`, after its
+    declarations (after the line `static int running;`); that file
+    then includes `../window/window.h` after its own includes (after
+    the line `#include <string.h>`; `graphics_target.c` already
+    includes it, for `port_window_present`).
+  Measured in scratch copies (round 339, "Measured with the whole
+  game", eighteenth round): with these two calls (and the fences' waits
+  below) no stretch of the first level went unanswered for half a
+  second, against 91 such stretches (18 over a second, the longest
+  2.3 s) without them, although its frames still took up to 2.9 s.
+  Waiting for the device's fences in 20 ms steps with the call between
+  them, as this request asked at first, did not help (96 stretches, the
+  longest 2.3 s): the long frames are the device's drawing, not its
+  waits. Round 340 measured the two calls alone, placed exactly as
+  above, in a scratch copy of main (with lane 4's rounds 357 and 358)
+  and round 339's window (nineteenth round): in 600 s with the first
+  level from about 450 s, three stretches went half a second
+  unanswered, the longest 0.52 s and none in the level, against 119
+  (the longest 1.78 s) without the calls in the run beside it; 3,511
+  answers took 50 ms in all, and the run presented as many frames
+  (3,129 against 3,053 and main's own 3,084). In the Windows image
+  under Wine (900 s each): none against 9 (the longest 0.87 s); 5,190
+  answers took 8.4 s (1.6 ms each under Wine's server), but the
+  frames' own events took less with them (the window's time in all
+  17.3 s against 19.4 s), and the run presented 8,322 frames against
+  8,469. Both calls are in lane 4's files as asked; on main the
+  window went no half second unanswered in 660 s on Linux or 900 s under
+  Wine ("Answered within a long frame", "On main since round 343").
+- **Lane 4 (`port/graphics/graphics_vulkan.c`), for "A frame's hand-off
+  to the window" (round 341):** the buffers the present's commands copy
+  the window's frame into are read by the processor once a frame (the
+  window's pass over the whole frame), but they are made with the plain
+  host-visible kind of memory, which on a graphics card is usually
+  memory the processor does not cache, where such reads are several
+  times slower. In `port_vk_window_record`, at its call of
+  `port_vk_host_buffer` (inside `if (copy->size < size)`, after the old
+  buffer's release), ask first for memory that is host-visible,
+  coherent and cached, and fall back to today's kind when the host has
+  none: for example a `port_vk_host_buffer` that takes the wanted
+  memory kinds, or a second `port_vk_allocate` try in it for this
+  buffer only. The device's other host buffers (the carry state, the
+  uniforms, the staging ring) are written by the processor and read by
+  the device, so they stay as they are. This host's software Vulkan
+  driver keeps all its memory in the processor's (cached either way),
+  so it cannot show the difference: a supervised run on a graphics card
+  can, by the window's counts line (the frame's copy part) before and
+  after. Nothing in the window changes. Done: `port_vk_window_record`
+  asks for host-visible, coherent and cached memory first.
+
+Done in round 342:
+
+- **Lane 7 (`port/link/stand_ins.cpp`, `port/link.py`), the stand-in for
+  stop 8 (round 340's request):** lane 7's round 332 retired the link's
+  stand-in for `g_484b38` (on main with lane 7's round 333 commit,
+  a5d14b3b8): the link offers no stand-in now, and a `--stand-in` naming
+  it is left out with a line. `demo.py` already left it out on main,
+  where the game's own record fills the block; nothing more is needed.
+
+Done in round 340:
+
+- **The game source (stop 8):** the record that makes the physics
+  solver's scratch block at start-up is on main (`src/unknown_2d7540.cpp`,
+  `g_466dd8`; commit 52cf5503f, merged at 15:20 UTC on 2026-12-16).
+  `demo.py` finds it and leaves the link's stand-in out; round 340 ran
+  the whole game on main that way ("Measured with the whole game",
+  nineteenth round).
 - **Lane 11 (`port/sound`), for `demo.py`'s sound queue:** lane 11's
-  round 260 marks its output's whole-game default in
-  `port/sound/host_output.c` (`whole_game_queue_ms`); `demo.py` reads
-  that name since round 336 and then leaves the queue unset, and since
-  round 338 for the Windows image too (lane 11's round 261: "One
-  command", the sound). On lane 11's branch until the next port pull
-  request (rounds 258 to 261); main's tree has no such name, so
-  `demo.py` keeps asking for 1000 ms there, and takes the output's
-  default with no edit once they land. Nothing more is needed of lane
-  11.
+  rounds 258 to 262 are on main, with `whole_game_queue_ms` in
+  `port/sound/host_output.c`, so `demo.py --sound` leaves the queue to
+  the output's own default (200 ms) on main, on Linux and for the
+  Windows image (round 340's dry runs). Nothing more is needed.
+
+Done in round 339:
+
+- **Lane 12, round 286 (relayed), for when lane 7's Linux start-up has
+  a Ctrl+C handler:** the window's close on Linux goes through the
+  runtime's `port_host_interrupt` (since round 333), which leaves a
+  program's own handler in place, and the window library's own signal
+  handlers are off before it starts (its "no signal handlers" setting),
+  so it takes nothing over. Round 339 tests that case (`close-handler`,
+  `quit-handler`: the program's handler set before the window opens
+  stays in place, runs once at the close and the program goes on), and
+  makes the window ready for it: the program goes on after the close
+  until its handler ends the run, so the close now hides the window, lets
+  the mouse go and leaves its gamepad with nothing held first ("What it
+  does"). Nothing more is needed of lane 12 or lane 7 for it.
 
 Done in round 338:
 

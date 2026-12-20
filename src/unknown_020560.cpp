@@ -766,12 +766,12 @@ bool function_022710(void)
 
 /* inline: both retail callers (0x22850, 0x22cf0) keep the fraction in memory and reload XMM0 before every call */
 // @retail 0x22750
-inline void function_022750(const real *a, long size, const real *b, real *out, real t)
+inline void function_022750(const real *first, const real *second, long size, real t, real *out)
 {
 	long count = size * size;
 
 	for (long i = 0; i < count; i++)
-		out[i] = (a[i] - b[i]) * t + b[i];
+		out[i] = (second[i] - first[i]) * t + first[i];
 }
 
 // @retail 0x22c30
@@ -833,7 +833,7 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
     *direction = sample->direction;
 }
 
-// score 418 (was 418; 439 earlier): The 0x1c frame lacks the second scan's offset spill and pass counter at retail's 0x2c.
+// score 417 (was 418; 439 earlier): The 0x1c frame lacks the second scan's offset spill and pass counter at retail's 0x2c.
 // M3 lane GB r3 (fast with 0x22750, 0x22c30, 0x24550, all MATCH unless noted; control 418, 2094/2122 B, +0x2, frame 0x1c; 18 compiled trials, body unchanged): real_point3d_set for delta/offset on 418 base 418/418 (same code), for delta on source->entries + first ahead 554 (2112 B, frame 0x20); union .n[0..2] for delta on entries 554, for offset on 418 base 433 (2122 B, frame 0x28); direct delta members on entries + first ahead 554; entries + first ahead + second=NULL then if 554; shared 2-caller forwarding helper point3f_difference with 0x22c30 (breaks 0x22c30 at 36, diagnostic only) on entries + first ahead 401 (2124 B, +0x9, frame 0x2c, al 119), with samples for delta/first/second and entries in scan 2 401 (same code), with late first 564 (2130 B, +0x9, frame 0x2c, al 117), on 418 base 417 (2112 B, frame 0x28), with length_sq3f of second diff 550 (frame 0x20: loses offset home when distance_sq3f is replaced by local length_sq3f); nested count==1 else + vector3f_assign fallback 419; typed s_light_sample_source count read 418; first from entries before samples 439; opposite before scan 1 on 418 572; consistent samples before count==1 625; entries + distance_sq3f(position, sample) 561.
 // MiniMax A (11-20): no new form, no lower score (418): the fast check's reduced image leaves two of this function's calls unresolved, so it builds 1121 bytes against retail's 2122 and cannot measure the body at all - the plain score stays 418 with the 0x18 frame against retail's 0x2c (retail's homes: the opposite sample, the nearest index, a pass counter, the sample list, the offset vector and the delta vector), the query input, the native vector and ordinal and the fraction homes, and the scans' registers; the position input still arrives in EAX where retail's caller sets it in EDX, a parameter order that may not change here.
 // Earlier (418, was 418; 439 earlier):
@@ -2540,6 +2540,34 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // ahead of the samples local and the delta 593 (2095 B); the interpolation chain as `<= 0`, then `< 1` with the blend,
 // the second sample's copy last 419 (2102 B); the opposite scan's update storing the index first 418 (same code). Body
 // unchanged.
+// M3 lane GB r176 (16 untried compiled fast trials + 1 repro across 2 batches checking all 5 matched peers/caller
+// 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690 MATCH every run, 0 caveats; control 418 at 2094/2122 B, +0x2,
+// fr=0x1c; body unchanged): on HEAD (4), union-member `offset.n[0..2]` dot read with `inline 0x22c30`, dropping
+// `__stdcall` (plain fastcall with `0x23690` decl updated), and a file-local force-inline block-element getter for
+// `g_4e0344->bsp + 0x38` with `inline 0x22c30` all tie 418 (`2094 B, fr=0x1c`); `first` ahead of `second = NULL` with
+// nested `if (opposite != NONE)` fraction setup and single `copy_light_sample(first)` (`inline 0x22c30`) gives 440
+// (`2088 B`). On clean `source->entries` + single `offset` + `inline 0x22c30` + `if (second) ... else` (3): reading
+// `offset.n[0..2]` in both dot and squared length 633 (`2051 B, fr=0x20, m00=5`), in squared length only 635, and
+// reading `delta.n[0..2]` in dot with `length_sq3f(&offset)` 635 (union-member reads on one `offset` do not pin
+// `offset.i`). On the rebuilt 393 base (`source->entries` + late `first` + 2nd-diff `length_sq3f` + `if (second) ...
+// else` + `inline 0x22c30` + retail `0x22750` order, repro 393 at `2124 B, +0x9, fr=0x2c, m00=5, ox28=5`; 9): `while`
+// loops in Scan 1 or Scan 2 tie 393 (`2124 B, fr=0x2c`); `nearest` and `closest_distance` ahead of `count == 1` 394
+// (`2124 B, fr=0x2c`); early `first` with `vector3f_negate_ab` `delta` 455 (`2144 B, fr=0x20`); inline `k, i, j`
+// Scan 1 dropping `distance_sq3f` 540 (`2122 B, fr=0x20`, showing Scan 1's `distance_sq3f` is what keeps `fr=0x2c`);
+// nested `if (opposite != NONE)` fraction setup 548 (`2112 B, fr=0x20`); loop-local `sample` pointer inside
+// `if (i != nearest)` 559 (`2109 B, fr=0x20`); `samples` before `delta` used for `second` only 639 (`2196 B,
+// fr=0x1c`); `vector3f_negate_ab` on `offset` 800 (`2328 B, fr=0x20`). Body unchanged at 418.
+// M3 lane 5 r341 (fast screens with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH each run; control 418
+// at 2094/2122 B, +0x2, frame 0x1c against retail's 0x2c, aligned rows 205, register-masked 135): the direction blend
+// written first-plus (`first + (second - first) * fraction`) 418 (same code); the fraction set in an if/else with no
+// initialiser 418 (same code); the samples pointer declared `const *const` 418 (same code); the single sample passed as
+// `&source->entries[0]` 418 (same code); scan 1's update as `if (distance >= closest_distance) continue;` 428 (2094 B).
+// Body unchanged.
+// M3 lane 16 r287 (fast and plain checks with 0x22750, 0x22c30, 0x24550, 0x146020 and 0x23690, all MATCH): KEPT 418 ->
+// 417, the blend 0x22750 declared (first, second, size, t, out), r169's lead: 0x22750 still matches, the three call
+// setups here are then retail's (`lea edx, [ebp + ..]; lea ecx, [ebx + ..]; push edx`: the second sample's address is
+// formed ahead of the first's push, which the old order (second, size, first, out, t) could not give), and the other
+// caller 0x22850 falls by six. Only the three call lines changed in this body.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
@@ -2598,9 +2626,9 @@ void __stdcall function_22cf0(s_light_sample_source const *source, real *red, re
                 copy_light_sample(second, order, red, green, blue, direction);
             else
             {
-                function_022750(second->red, order, first->red, red, fraction);
-                function_022750(second->green, order, first->green, green, fraction);
-                function_022750(second->blue, order, first->blue, blue, fraction);
+                function_022750(first->red, second->red, order, fraction, red);
+                function_022750(first->green, second->green, order, fraction, green);
+                function_022750(first->blue, second->blue, order, fraction, blue);
                 direction->i = (second->direction.i - first->direction.i) * fraction + first->direction.i;
                 direction->j = (second->direction.j - first->direction.j) * fraction + first->direction.j;
                 direction->k = (second->direction.k - first->direction.k) * fraction + first->direction.k;

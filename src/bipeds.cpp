@@ -3776,6 +3776,13 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // getter's result bound to a `long const &` 52; the component held by reference (`.` member call) 52; the result
 // assigned inside the NONE test (`(rigid_body = ...) != NONE`) 52; `settled` declared at the function's top 52
 // (same code each). Body unchanged.
+// M3 lane 16 r283 (fast screen with 0x1d5120, 0x1c3770, 0xe0d70 and 0xe0e00, MATCH each run; control 63 at 245 B,
+// +0x1a; lane 4 r290's lead rebuilt at 2, 245 B, +0x66; lane 12 r219's getter form 52, 249 B). On the lead: the char
+// bound as a `char const &` to the field, both tests on it and no long reference, 52 (249 B, the size in a borrowed
+// EBP); the short itself tested against NONE and passed to the call, no long, 47 (245 B, +0x38); the selection read
+// through a const view of the component 2; the short declared at the function's top 2; the char declared at the
+// function's top and set after the lookup 2 (same code each). Re-run by mistake, scores as recorded: the reference
+// bound to the field 2, a `short const &` 50 (247 B), the reference after the short 2. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -6151,6 +6158,20 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // Forms: the wall flag read at each of its three uses 438 (2721 B); `turned` copied ahead of the turn trig 408 (same
 // code); `left` set by an if/else on the sine 408 (same code); the first two together 438; the mode tests nested (the
 // grab flag, then the mode-6 test inside the mode-3 test) with the wall flag at each use 439 (2722 B). Body unchanged.
+// M3 lane GB r173 (12 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0,
+// 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats; control 408 at 2722/2712 B, +0x4e; body unchanged):
+// `object_header_get` for both biped lookups and `(left && 0.0f > overshoot) || (!left && overshoot > 0.0f)` both tie
+// 408 (2722 B); mode-6 `if/else if` yaw/pitch clamps 496 (2717 B); `TEST_FIELD_BIT` on `control_flags` bit 3 and
+// `biped.flags` bit 0 498 (2717 B); `real_point3d_set` on planar clamp `turned` 519 (2728 B); `vector3f_assign` on
+// planar `facing` 600 (2719 B); `bit_vector_test` on the three shifted dword flags or `wall` alone 606 (2730 B) and on
+// all five dword flags 620 (2712/2712 B); `vector3f_assign` on planar turn 626 (2744 B); `cross3f` + `dot3f_kij` on
+// both wall triple products 629 (2746 B); `scale_vector_by_double` in `biped_rotate` 642 (2601 B, +0x2). Body
+// unchanged at 408.
+// M3 lane 5 r341 (fast screens with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100, 0x1faf80 and 0x1197b0, all MATCH
+// each run; control 408 at 2722/2712 B, +0x4e, aligned rows 228, register-masked 85): the 0.98 test written
+// `dot < 0.98f` 408 (same code); the planar facing copied i and j one at a time with k zeroed 609 (2728 B); `left`
+// declared where the sine test sets it 408 (same code); the wall fallback as `!function_30bf0(&facing)` 408 (same
+// code); the stationary test written `cosine <= limit` 408 (same code). Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -9100,6 +9121,14 @@ void __stdcall function_b8600(long object_index, long unknown);
 // move test 477 (2257 B); both 627; the crouch toggle as `(!crouched && crouching) || (crouched && !crouching &&
 // released)` 553 (2247 B); the +0xd4 notify through one named biped lookup used twice 470 (2251 B, -4, under the bar);
 // that with the named mode 473. Body unchanged.
+// M3 lane GB r173 (11 untried compiled fast trials with all 16 matched peers 0xdd300, 0xdd7d0, 0xddfb0, 0xe2e90,
+// 0xe6f90, 0xb87b0, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0, 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0, 0x1e67a0 and
+// 0x241620 MATCH every run, 0 caveats; control 474 at 2254/2190 B, +0x3a; body unchanged): object_header_get or
+// object_get for all five biped lookups, ternary settle test (`> 0`), mode-1 `vector3f_add_scaled(..., -1.0f, ...)`,
+// negated idle branch, and inline grab offsets all tie 474 (2254 B); `fabsf` bounds 483 (2244 B); `PIN` bounds 555
+// (2308 B); `bit_vector_test` on all six dword flag tests 604 (2265 B, +0x5e); a file-local inline motion-apply
+// helper matching the tail setter shape stays out of line at 681 (1909 B, +0x5e; with simplified branches 677 at
+// 1913 B). Body unchanged at 474.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

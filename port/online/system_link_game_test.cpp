@@ -122,12 +122,15 @@
    the last client's program just ends after its frames in the map, and
    with 2 the host's: the others' game must go on without it, and one of
    the clients become the host, before the game is ended (vanish below).
+   With PORT_TEST_KILL_EDGE 1 and the fire (round 258) the host moves the
+   fire's first vehicle to a kill volume's edge before the first cycle,
+   and must refuse places in the volume (kill_edge_move below).
 
    Settings (system_link_game_test.py sets them from its options):
    PORT_TEST_MAP_SECONDS, PORT_TEST_VARIANT (the default variant's type,
    0 to 6), PORT_TEST_ACTIONS, PORT_TEST_CLIENT_STICK, PORT_TEST_END_GAME,
    PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_SPEAK,
-   PORT_TEST_SPEAKERS, PORT_TEST_LATE, PORT_TEST_VANISH, PORT_TEST_MEMBERS (how many machines the session has,
+   PORT_TEST_SPEAKERS, PORT_TEST_LATE, PORT_TEST_VANISH, PORT_TEST_KILL_EDGE, PORT_TEST_MEMBERS (how many machines the session has,
    2 to 4) and PORT_TEST_CLIENT (which client a copy is, 1 to 3: its name
    is "client", "client2" or "client3").
 
@@ -170,6 +173,7 @@
 #include "data_array.h"
 #include "network_voice.h"
 #include "kill_volumes.h"
+#include "object_markers.h"
 #include "online_host.h"   /* the scripted headset's push to talk and what was heard */
 #include <math.h>
 #include <stdio.h>
@@ -1519,6 +1523,7 @@ enum
 	PLACE_KILL_VOLUME,
 	PLACE_NEAR_PLAYER,	/* within PLACE_APART of a player that stays */
 	PLACE_NEAR_PLACE,	/* within PLACE_APART of a place given before it */
+	PLACE_SEAT_TEST,	/* the seat tries only (round 261): the game's own seat-entry test offers no seat of the vehicle there */
 	PLACE_REASONS
 };
 static bool ground_at(real x, real y, real z, real *ground_z);
@@ -1567,10 +1572,11 @@ static void note_refused(long *refused, int reason, const real *place, long volu
 /* the host's totals of the game, at its end */
 static void place_rules_report(void)
 {
-	printf("%sthe place rules: %ld places beside a vehicle refused (%ld in a kill volume, %ld within %.0f of a player that stays, %ld of a place given before it), %ld times a player was not put; %ld ways in front of a vehicle refused (%ld in a kill volume, %ld near a player that stays), %ld fires with nobody put\n",
-		who, beside_refused[PLACE_KILL_VOLUME] + beside_refused[PLACE_NEAR_PLAYER] + beside_refused[PLACE_NEAR_PLACE],
+	printf("%sthe place rules: %ld places beside a vehicle refused (%ld in a kill volume, %ld within %.0f of a player that stays, %ld of a place given before it, %ld by the game's own seat-entry test), %ld times a player was not put; %ld ways in front of a vehicle refused (%ld in a kill volume, %ld near a player that stays), %ld fires with nobody put\n",
+		who, beside_refused[PLACE_KILL_VOLUME] + beside_refused[PLACE_NEAR_PLAYER] + beside_refused[PLACE_NEAR_PLACE] +
+		beside_refused[PLACE_SEAT_TEST],
 		beside_refused[PLACE_KILL_VOLUME], beside_refused[PLACE_NEAR_PLAYER], PLACE_APART, beside_refused[PLACE_NEAR_PLACE],
-		beside_unplaced, front_ways_refused[PLACE_KILL_VOLUME] + front_ways_refused[PLACE_NEAR_PLAYER],
+		beside_refused[PLACE_SEAT_TEST], beside_unplaced, front_ways_refused[PLACE_KILL_VOLUME] + front_ways_refused[PLACE_NEAR_PLAYER],
 		front_ways_refused[PLACE_KILL_VOLUME], front_ways_refused[PLACE_NEAR_PLAYER], front_unplaced);
 	if (refused_volume != NONE)
 		printf("%s  the first place refused for a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, refused_first[0],
@@ -1596,21 +1602,49 @@ static long placed_count[SAMPLED_PLAYERS];
 static real placed_where[SAMPLED_PLAYERS][3];
 static long vehicles_seen;
 
+/* the table of places beside a vehicle: a side (eighths of a turn from
+   the vehicle's left) and a distance from its origin, the places that got
+   a seat in round 235's runs first */
+static const struct { byte side; real distance; } BESIDE_PLACES[] =
+{
+	{0, 0.9f}, {1, 1.3f}, {4, 0.9f}, {2, 1.3f}, {0, 1.3f}, {7, 1.3f}, {3, 1.3f}, {4, 1.3f},
+	{2, 0.9f}, {0, 1.8f}, {1, 0.9f}, {5, 1.3f}, {6, 1.3f}, {2, 1.8f}, {4, 1.8f}, {1, 1.8f},
+	{7, 0.9f}, {3, 0.9f}, {5, 0.9f}, {6, 0.9f}, {3, 1.8f}, {5, 1.8f}, {6, 1.8f}, {7, 1.8f}
+};
+enum { BESIDE_PLACE_COUNT = sizeof(BESIDE_PLACES) / sizeof(BESIDE_PLACES[0]) };
+
+/* place n of the table beside a vehicle whose origin is centre: on the
+   ground under it, or (none within 4 under the vehicle's origin and 1
+   above it) at the height of the origin; the angle of its side (round
+   258: put_beside_vehicle and the place survey share it) */
+static double beside_place(const point3f *centre, const real *vehicle_forward, long n, real *ground)
+{
+	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
+		(double)BESIDE_PLACES[n].side * 0.7853982;
+	ground[0] = centre->x + BESIDE_PLACES[n].distance * (real)cos(angle);
+	ground[1] = centre->y + BESIDE_PLACES[n].distance * (real)sin(angle);
+	if (!ground_at(ground[0], ground[1], centre->z, &ground[2]))
+		ground[2] = centre->z;
+	return angle;
+}
+
+/* the game's own seat-entry test at a place (round 261; defined with the
+   seat tries below): whether a player standing there, facing as its copy
+   will face, would be offered a seat of the vehicle; *why gets the line
+   on the nearest miss */
+static bool seat_test_at_place(long vehicle, long unit_index, const real *ground, char *why, size_t why_size);
+static void measure_eye_height(void);
+
 /* puts player i's unit beside a vehicle, facing it: the place is the k-th
    of the table (a side, in eighths of a turn from the vehicle's left, and
    a distance from its origin), or the first after it that keeps the rules
    (place_refused, with moving[] and the places given in this go, to which
-   it adds its own); slot and count only go into the line it prints.
-   Whether the player was put */
+   it adds its own; in the seat tries, seat_test, also the game's own
+   seat-entry test: seat_test_at_place); slot and count only go into the
+   line it prints. Whether the player was put */
 static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, long this_try, long slot, long count,
-	const bool *moving, real given[][3], long *given_count)
+	const bool *moving, real given[][3], long *given_count, bool seat_test = false)
 {
-	static const struct { byte side; real distance; } places[24] =
-	{
-		{0, 0.9f}, {1, 1.3f}, {4, 0.9f}, {2, 1.3f}, {0, 1.3f}, {7, 1.3f}, {3, 1.3f}, {4, 1.3f},
-		{2, 0.9f}, {0, 1.8f}, {1, 0.9f}, {5, 1.3f}, {6, 1.3f}, {2, 1.8f}, {4, 1.8f}, {1, 1.8f},
-		{7, 0.9f}, {3, 0.9f}, {5, 0.9f}, {6, 0.9f}, {3, 1.8f}, {5, 1.8f}, {6, 1.8f}, {7, 1.8f}
-	};
 	byte *object = object_data(vehicle);
 	long ticks = g_510c54 ? g_510c54->game_time : 0;
 	if (!object)
@@ -1623,25 +1657,32 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 			(now[1] - placed_where[i][1]) * (now[1] - placed_where[i][1])));
 	function_b9dd0(vehicle, &centre);
 	const real *vehicle_forward = (const real *)(object + 0x70);
-	long side = 0, refused[PLACE_REASONS] = {0, 0, 0, 0};
+	long side = 0, refused[PLACE_REASONS] = {0, 0, 0, 0, 0};
 	real distance = 0.0f, ground[3] = {0.0f, 0.0f, 0.0f}, first_killing[3] = {0.0f, 0.0f, 0.0f};
 	double angle = 0.0;
-	long first_volume = NONE, skipped = 0;
+	long first_volume = NONE, skipped = 0, first_refused_side = NONE;
+	real first_refused_distance = 0.0f;
+	char first_seat_why[512] = "";
 	bool found = false;
 	placed_try[i] = this_try;
-	for (long n = 0; n < 24 && !found; n++)
+	for (long n = 0; n < BESIDE_PLACE_COUNT && !found; n++)
 	{
-		side = places[(k + n) % 24].side;
-		distance = places[(k + n) % 24].distance;
-		angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 + (double)side * 0.7853982;
-		ground[0] = centre.x + distance * (real)cos(angle);
-		ground[1] = centre.y + distance * (real)sin(angle);
-		/* the ground under it, or (none within 4 under the vehicle's
-		   origin and 1 above it) the height of the origin */
-		if (!ground_at(ground[0], ground[1], centre.z, &ground[2]))
-			ground[2] = centre.z;
+		side = BESIDE_PLACES[(k + n) % BESIDE_PLACE_COUNT].side;
+		distance = BESIDE_PLACES[(k + n) % BESIDE_PLACE_COUNT].distance;
+		angle = beside_place(&centre, vehicle_forward, (k + n) % BESIDE_PLACE_COUNT, ground);
 		long volume = NONE;
 		int reason = place_refused(ground, moving, given, *given_count, &volume);
+		char why[512] = "";
+		if (reason == PLACE_TAKEN && seat_test && !seat_test_at_place(vehicle, unit_index, ground, why, sizeof(why)))
+		{
+			reason = PLACE_SEAT_TEST;
+			if (first_refused_side == NONE)
+			{
+				first_refused_side = side;
+				first_refused_distance = distance;
+				memcpy(first_seat_why, why, sizeof(first_seat_why));
+			}
+		}
 		if (reason == PLACE_TAKEN)
 		{
 			found = true;
@@ -1657,9 +1698,12 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 		note_refused(beside_refused, reason, ground, volume);
 	}
 	if (skipped)
-		printf("%splayer %ld: %ld places beside vehicle 0x%lx were refused in try %ld: %ld in a kill volume, %ld within %.0f of a player that stays, %ld within it of a place given before it%s\n",
+		printf("%splayer %ld: %ld places beside vehicle 0x%lx were refused in try %ld: %ld in a kill volume, %ld within %.0f of a player that stays, %ld within it of a place given before it, %ld by the game's own seat-entry test%s\n",
 			who, i, skipped, (unsigned long)vehicle, this_try, refused[PLACE_KILL_VOLUME], refused[PLACE_NEAR_PLAYER],
-			PLACE_APART, refused[PLACE_NEAR_PLACE], found ? "" : "; none was left, it is not put in this try");
+			PLACE_APART, refused[PLACE_NEAR_PLACE], refused[PLACE_SEAT_TEST], found ? "" : "; none was left, it is not put in this try");
+	if (first_refused_side != NONE && (placed_count[i] < 6 || placed_count[i] % 8 == 0 || !found))
+		printf("%s  the first place the seat-entry test refused: side %ld, %.1f away: %s\n", who, first_refused_side,
+			first_refused_distance, first_seat_why);
 	if (first_volume != NONE)
 		printf("%s  the first place in a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, first_killing[0],
 			first_killing[1], first_killing[2], first_volume);
@@ -1733,7 +1777,9 @@ static void place_by_vehicles(long this_try, long only, bool armed = false)
      own (one player to a vehicle) that nobody rides, that stands within
      SEAT_HOME of its first place, and that is low (its first place no
      more than SEAT_RAISED above the lowest vehicle's); a player left
-     over waits for the next try;
+     over waits for the next try. Since round 261 the place is one the
+     game's own seat-entry test accepts for that vehicle
+     (seat_test_at_place);
    - a copy holds X in a try only while its player is alive, seatless and
      within SEAT_NEAR of such a vehicle, and the seat check counts a miss
      only when the player had such a try and never sat;
@@ -1747,6 +1793,7 @@ enum
 #define SEAT_HOME 3.0f		/* how far a vehicle may be from its first place */
 #define SEAT_RAISED 2.0f	/* how much higher than the lowest vehicle's first place a raised one starts */
 #define SEAT_NEAR 3.0f		/* how close the player must be to the vehicle */
+#define SEAT_UPRIGHT 0.5f	/* the least upward part of a vehicle's up (at 0x7c) for a seat try: round 260, map E, vehicles left on their backs (-0.9) */
 static long first_vehicles[SEAT_FIRST_PLACES];
 static real first_places[SEAT_FIRST_PLACES][3];
 static long first_count;
@@ -1784,7 +1831,8 @@ static void note_vehicle_places(void)
 }
 
 /* the vehicles a seat try may use, in the order the copy finds them:
-   ridden by no player, within SEAT_HOME of their first place, and low */
+   ridden by no player, within SEAT_HOME of their first place, low, and
+   upright (round 260: not on its side or back) */
 static long seat_vehicles(long *out)
 {
 	long vehicles[MAXIMUM_VEHICLES];
@@ -1811,7 +1859,9 @@ static long seat_vehicles(long *out)
 		point3f centre;
 		function_b9dd0(vehicles[v], &centre);
 		real dx = centre.x - first_places[k][0], dy = centre.y - first_places[k][1], dz = centre.z - first_places[k][2];
-		if (ridden || dx * dx + dy * dy + dz * dz > SEAT_HOME * SEAT_HOME)
+		byte *object = object_data(vehicles[v]);
+		if (ridden || dx * dx + dy * dy + dz * dz > SEAT_HOME * SEAT_HOME || !object ||
+			((const real *)(object + 0x7c))[2] < SEAT_UPRIGHT)
 			continue;
 		out[found++] = vehicles[v];
 	}
@@ -1851,6 +1901,55 @@ static long seat_given_try = NONE;
 static long seat_given[MAXIMUM_VEHICLES];
 static long seat_given_count;
 
+/* each vehicle (by its first place) in the seat tries: the host's puts
+   beside it, and on every copy the frames of the tries in which a player
+   rode it (round 258: on map E one of three vehicles parked about 2 apart
+   got puts in try after try and no rider), in the game and in the seat
+   window under way (one a VARIED_CYCLE), and this copy's tries in that
+   window that met every condition at it. Round 260: when a window ends,
+   this copy's tries in it at a vehicle that no player got into in that
+   window are set apart, as the lost tries are, if some other vehicle was
+   ridden in the window (on map E nobody got into the middle one of the
+   three in any game's first window, while its neighbours stood beside
+   it; in the second window, after one of them had been driven off,
+   players did); when no vehicle was ridden in the window they count */
+static long vehicle_puts[SEAT_FIRST_PLACES];
+static long vehicle_ridden[SEAT_FIRST_PLACES];
+static long window_ridden[SEAT_FIRST_PLACES];
+static long window_tries_at[SEAT_FIRST_PLACES];
+static long seat_window = NONE;		/* the window under way (its cycle from the game's start), or NONE */
+static long unentered_tries;		/* tries set apart, in the game */
+static long unentered_windows;		/* windows with such tries */
+static long unentered_vehicle = NONE;	/* the first such vehicle's first place */
+static long unentered_counted;		/* tries at a vehicle nobody got into, in windows with no vehicle ridden: counted */
+static long counted_at[SEAT_FIRST_PLACES];	/* this copy's tries that count, at each vehicle, in the game */
+
+static long first_place_of(long vehicle)
+{
+	for (long k = 0; k < first_count; k++)
+		if (first_vehicles[k] == vehicle)
+			return k;
+	return NONE;
+}
+
+/* the host's line for each vehicle at the end of a game's seat tries */
+static void seat_vehicles_report(void)
+{
+	real lowest = 0.0f;
+	for (long k = 0; k < first_count; k++)
+		if (k == 0 || first_places[k][2] < lowest)
+			lowest = first_places[k][2];
+	for (long k = 0; k < first_count; k++)
+	{
+		byte *object = object_data(first_vehicles[k]);
+		long gunner_seats = 0, seats = object ? vehicle_seats(object, &gunner_seats) : 0;
+		printf("%sseat vehicle 0x%lx (%ld seats, %ld of them a gunner's): first at (%.3f %.3f %.3f)%s, its up %.2f; put beside it %ld times in the seat tries, ridden in %ld frames of them\n",
+			who, (unsigned long)first_vehicles[k], seats, gunner_seats, first_places[k][0], first_places[k][1],
+			first_places[k][2], first_places[k][2] > lowest + SEAT_RAISED ? ", raised" : "",
+			object ? ((const real *)(object + 0x7c))[2] : 0.0f, vehicle_puts[k], vehicle_ridden[k]);
+	}
+}
+
 /* the host, in each frame of a seat try: each seatless living player not
    yet dealt with in the try (in an order that turns with the tries, so a
    player left over is another one each time) beside a vehicle of its own
@@ -1860,6 +1959,7 @@ static void place_by_free_vehicles(long this_try)
 {
 	long free_vehicles[MAXIMUM_VEHICLES], vehicles[MAXIMUM_VEHICLES];
 	long free_count = seat_vehicles(free_vehicles), count = 0;
+	measure_eye_height();
 	if (seat_given_try != this_try)
 	{
 		seat_given_try = this_try;
@@ -1892,10 +1992,58 @@ static void place_by_free_vehicles(long this_try)
 	{
 		long w = (j + this_try) % waiting;
 		long i = seatless[w];
-		if (put_beside_vehicle(i, units[w], vehicles[j], placed_count[i], this_try, j, count, moving, given, &given_count) &&
-			seat_given_count < MAXIMUM_VEHICLES)
-			seat_given[seat_given_count++] = vehicles[j];
+		if (put_beside_vehicle(i, units[w], vehicles[j], placed_count[i], this_try, j, count, moving, given, &given_count, true))
+		{
+			long k = first_place_of(vehicles[j]);
+			if (k != NONE)
+				vehicle_puts[k]++;
+			if (seat_given_count < MAXIMUM_VEHICLES)
+				seat_given[seat_given_count++] = vehicles[j];
+		}
 	}
+}
+
+/* every copy, in each frame of a seat try: the vehicles a player rides */
+static void count_vehicle_riders(void)
+{
+	for (long k = 0; k < first_count; k++)
+		if (vehicle_rider(first_vehicles[k]) != NONE)
+		{
+			vehicle_ridden[k]++;
+			window_ridden[k]++;
+		}
+}
+
+/* every copy, as a seat window ends (the next one begins, or the game's
+   end): this copy's tries in it at a vehicle no player got into in it */
+static void close_seat_window(void)
+{
+	long ridden = 0, apart = 0;
+	for (long k = 0; k < first_count; k++)
+		if (window_ridden[k] > 0)
+			ridden++;
+	for (long k = 0; k < first_count; k++)
+	{
+		if (window_ridden[k] > 0 || !ridden)
+			counted_at[k] += window_tries_at[k];
+		if (window_ridden[k] > 0 || window_tries_at[k] == 0)
+			continue;
+		if (!ridden)
+		{
+			unentered_counted += window_tries_at[k];
+			continue;
+		}
+		apart += window_tries_at[k];
+		if (unentered_vehicle == NONE)
+			unentered_vehicle = k;
+	}
+	if (apart)
+	{
+		unentered_tries += apart;
+		unentered_windows++;
+	}
+	memset(window_ridden, 0, sizeof(window_ridden));
+	memset(window_tries_at, 0, sizeof(window_tries_at));
 }
 
 /* this copy's own player, alive and seatless in a seat try: turned
@@ -2142,6 +2290,508 @@ static bool ground_at(real x, real y, real z, real *ground_z)
 	down.j = 0.0f;
 	down.k = -5.0f;
 	return collision_ray(FOOTSTEP_RAY, &from, &down, NONE, NONE, ground_z);
+}
+
+/* ---- the game's own seat-entry test (round 261) ----
+   Round 260 left misses on map E that no rule of places explained (a
+   player put in the 2.5 gap between two of its three side-by-side
+   vehicles held X, turned to the nearer one and got no seat), so the
+   seat tries now judge a place by the game's own test. A player's X
+   takes the target the game's own search offers it (function_151110
+   0x151110, which the player's control calls each tick; the press goes
+   to function_151c90 0x151c90). For a vehicle that is the best seat
+   function_c8bb0 0xc8bb0 finds (through function_c8ef0 0xc8ef0), and a
+   seat is one only when
+   - the unit may have it at all (function_c8bb0): a unit whose +0x13c is
+     set (a player's) none of a vehicle whose +0x134 has bit 12, and a
+     seat whose flags lack bit 16 (bit 17 for a unit whose +0x13c is
+     NONE); a seat with bit 9 only once the vehicle has a driver (+0x248);
+   - function_c6fb0 0xc6fb0 holds: for one of the seat's entry markers (at
+     most four, the marker named at the seat's +0xc, function_b8d30
+     0xb8d30, in the world), function_c9040 0xc9040: the marker nearer the
+     unit's eye point (function_cafc0 0xcafc0) than the seat's +0x98, the
+     angle between the unit's facing (its +0x168) and the way to the
+     marker no more than the seat's +0xa0, the marker facing the unit (pi
+     less the angle between its forward and that way no more than the
+     seat's +0x9c), and the unit's and the vehicle's speeds no further
+     apart than the seat's +0xa4;
+   - the unit has an entry animation for it, and function_c92c0 0xc92c0
+     lets it in: the seat free, the unit's weapons fit it, the riders
+     right for it (a grouped seat, flags bit 11, with a partner seat at
+     its +0x3e only beside a rider of another team in that seat: the
+     seats a player boards; one with no partner and bit 14 only with
+     such a rider aboard; any other seat only with no such rider aboard),
+     and for a player a clear line from its point (function_b9ef0
+     0xb9ef0) to the vehicle's, by the game's ray with the flags 0x80080d,
+     the unit and the vehicle left out.
+   The host judges each place of the table by all but the animation, with
+   the eye and the line's point at the place and the facing its copy will
+   give it there (both at rest), for the vehicle as a seat try finds it,
+   with no rider (seat_vehicles); the copies check what the game's own
+   calls say once their players stand there (seat_check_frame). Round
+   261's first runs judged by the markers alone and refused nothing: on
+   the low vehicles of maps E and B only one seat (the driver's, seat 0)
+   is open while nobody rides them, its marker is near the middle with a
+   reach of 1.25, and the boarding seats' markers (reach 1.5 to 3) passed
+   in every frame of every try that got no seat, where function_c92c0
+   refused them */
+bool __stdcall function_c6fb0(long unit_index, long a, short seat_index);
+bool __stdcall function_c92c0(long unit_index, long vehicle_index, short seat_index, long *blocker_index, bool *grouped);
+void function_cafc0(long unit_index, point3f *position);
+void __stdcall function_151110(long player_index, void *output);
+void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+point3f *function_b9ef0(long object_index, point3f *result);
+bool function_101380(long weapon_index);
+bool function_1013e0(long weapon_index);
+
+static const long SEAT_LINE_RAY = 0x80080d;	/* function_c92c0's flags for a player's line to the vehicle */
+
+enum { SEAT_ENTRY_MARKERS = 4 };	/* as many as function_c6fb0 asks function_b8d30 for */
+
+/* a seat's 0xb0 bytes in the vehicle's tag (vehicle_seats), or NULL */
+static const byte *seat_definition(const byte *object, long seat)
+{
+	long definition_index = *(const long *)object;
+	const byte *definition = g_4e3b44 && definition_index != NONE ? g_4e3b44[definition_index & 0xffff].bytes : NULL;
+	if (!definition || seat < 0 || seat >= *(const long *)(definition + 0x1c8))
+		return NULL;
+	const byte *seats = *(byte *const *)(definition + 0x1cc);
+	return seats ? seats + seat * 0xb0 : NULL;
+}
+
+/* whether function_c8bb0 looks at a seat's markers for this unit at all */
+static bool seat_offered_to(const byte *vehicle_object, const byte *seat, const byte *unit_object)
+{
+	dword flags = *(const dword *)seat;
+	bool player = *(const long *)(unit_object + 0x13c) != NONE;
+	if (player && ((*(const dword *)(vehicle_object + 0x134) >> 12) & 1))
+		return false;
+	if (player ? ((flags >> 16) & 1) : ((flags >> 17) & 1))
+		return false;
+	if (((flags >> 9) & 1) && *(const long *)(vehicle_object + 0x248) == NONE)
+		return false;
+	return true;
+}
+
+/* function_c92c0's leave but for the line, for a vehicle with no rider
+   (the seats taken, the partners and the riders aboard all none): a
+   grouped seat with a partner refused, one without a partner refused
+   when its flags have bit 14; a seat with bit 2 refused while a weapon in
+   one of the unit's two hands (the slots at its +0x212 and +0x213 of the
+   four at +0x218) is one function_101380 0x101380 holds for, a seat with
+   bit 3 while one is one function_1013e0 0x1013e0 holds for */
+static bool seat_open_when_empty(const byte *seat, const byte *unit_object)
+{
+	dword flags = *(const dword *)seat;
+	if ((flags >> 11) & 1)
+	{
+		if (*(const short *)(seat + 0x3e) != NONE || ((flags >> 14) & 1))
+			return false;
+	}
+	for (long hand = 0; hand < 2; hand++)
+	{
+		long slot = *(const signed char *)(unit_object + 0x212 + hand);
+		long weapon = slot >= 0 && slot < 4 ? *(const long *)(unit_object + 0x218 + slot * 4) : NONE;
+		if (weapon != NONE && ((((flags >> 2) & 1) && function_101380(weapon)) || (((flags >> 3) & 1) && function_1013e0(weapon))))
+			return false;
+	}
+	return true;
+}
+
+/* one entry marker against function_c9040's three tests of place */
+struct s_seat_marker_test
+{
+	long seat;		/* NONE: no marker looked at */
+	real distance, reach;	/* from the eye; the seat's +0x98 */
+	real facing, facing_limit;	/* the facing's angle to the way to the marker; the seat's +0xa0 */
+	real cone, cone_limit;	/* pi less the marker forward's angle to that way; the seat's +0x9c */
+	int failed;		/* how many of the three fail */
+	real excess;		/* by how much, added up */
+};
+
+/* the angle between two unit vectors, as function_11cf50 0x11cf50 */
+static real vector_angle(const real *a, const real *b)
+{
+	if (a[0] == b[0] && a[1] == b[1] && a[2] == b[2])
+		return 0.0f;
+	real d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+	d = d < -1.0f ? -1.0f : d > 1.0f ? 1.0f : d;
+	return (real)acos((double)d);
+}
+
+static void seat_marker_test(const byte *seat, long seat_index, const s_object_marker *marker, const real *eye,
+	const real *facing, s_seat_marker_test *test)
+{
+	real way[3] = {marker->matrix.position.x - eye[0], marker->matrix.position.y - eye[1], marker->matrix.position.z - eye[2]};
+	real length = (real)sqrt((double)(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]));
+	if (!(fabs(length) < 0.0001f))
+	{
+		real scale = 1.0f / length;
+		way[0] *= scale;
+		way[1] *= scale;
+		way[2] *= scale;
+	}
+	else
+		length = 0.0f;
+	const real forward[3] = {marker->matrix.forward.i, marker->matrix.forward.j, marker->matrix.forward.k};
+	test->seat = seat_index;
+	test->distance = length;
+	test->reach = *(const real *)(seat + 0x98);
+	test->facing = vector_angle(facing, way);
+	test->facing_limit = *(const real *)(seat + 0xa0);
+	test->cone = 3.1415927f - vector_angle(forward, way);
+	test->cone_limit = *(const real *)(seat + 0x9c);
+	test->failed = 0;
+	test->excess = 0.0f;
+	if (!(test->reach > test->distance))
+	{
+		test->failed++;
+		test->excess += test->distance - test->reach;
+	}
+	if (!(test->facing_limit >= test->facing))
+	{
+		test->failed++;
+		test->excess += test->facing - test->facing_limit;
+	}
+	if (!(test->cone_limit >= test->cone))
+	{
+		test->failed++;
+		test->excess += test->cone - test->cone_limit;
+	}
+}
+
+/* every entry marker of the vehicle's seats the unit may have (with
+   open_only, only those seat_open_when_empty leaves open), for an eye
+   point and a facing: whether one passes the three tests of place; *best
+   gets that one, or the one nearest to passing */
+static bool seat_markers_test(long vehicle, const byte *unit_object, const real *eye, const real *facing,
+	s_seat_marker_test *best, bool open_only = false)
+{
+	byte *object = object_data(vehicle);
+	bool passes = false;
+	memset(best, 0, sizeof(*best));
+	best->seat = NONE;
+	best->failed = 4;
+	if (!object || !unit_object)
+		return false;
+	long count = vehicle_seats(object);
+	for (long s = 0; s < count && !passes; s++)
+	{
+		const byte *seat = seat_definition(object, s);
+		if (!seat || !seat_offered_to(object, seat, unit_object) || (open_only && !seat_open_when_empty(seat, unit_object)))
+			continue;
+		s_object_marker markers[SEAT_ENTRY_MARKERS];
+		short found = function_b8d30(vehicle, *(const long *)(seat + 0xc), markers, SEAT_ENTRY_MARKERS, false);
+		for (short m = 0; m < found && !passes; m++)
+		{
+			s_seat_marker_test test;
+			seat_marker_test(seat, s, &markers[m], eye, facing, &test);
+			if (test.failed < best->failed || (test.failed == best->failed && test.excess < best->excess))
+				*best = test;
+			passes = test.failed == 0;
+		}
+	}
+	return passes;
+}
+
+static int seat_marker_text(char *text, const s_seat_marker_test *test)
+{
+	if (test->seat == NONE)
+		return sprintf(text, "no entry marker of a seat it may have");
+	return sprintf(text, "the nearest entry marker to passing is seat %ld's: %.2f from the eye (reach %.2f), facing off %.2f (limit %.2f), its cone %.2f (limit %.2f)",
+		test->seat, test->distance, test->reach, test->facing, test->facing_limit, test->cone, test->cone_limit);
+}
+
+/* how high a standing player's eye point (function_cafc0) and its line's
+   point (function_b9ef0) are above the ground under it, as the host
+   measures them on the players themselves (on foot, not crouching, not
+   falling; the last measure kept); 0 until there is one */
+static real seat_eye_height;
+static real seat_line_height;
+static long seat_eye_measures;
+
+static void measure_eye_height(void)
+{
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long parent = NONE;
+		long unit_index = player_unit(i, &parent);
+		byte *unit = object_data(unit_index);
+		real position[3], ground_z = 0.0f;
+		if (unit_index == NONE || parent != NONE || !unit || !player_unit_position(i, position))
+			continue;
+		vector3f velocity;
+		function_ba1d0(unit_index, &velocity, NULL);
+		if (*(const real *)(unit + 0x2c4) != 0.0f || fabs(velocity.k) > 0.05f)
+			continue;
+		point3f from;
+		vector3f down;
+		from.x = position[0];
+		from.y = position[1];
+		from.z = position[2] + 1.0f;
+		down.i = 0.0f;
+		down.j = 0.0f;
+		down.k = -5.0f;
+		if (!collision_ray(FOOTSTEP_RAY, &from, &down, unit_index, NONE, &ground_z))
+			continue;
+		point3f eye, line;
+		function_cafc0(unit_index, &eye);
+		function_b9ef0(unit_index, &line);
+		real height = eye.z - ground_z, line_height = line.z - ground_z;
+		if (height > 0.2f && height < 2.0f && line_height > 0.0f && line_height < 2.0f)
+		{
+			if (!seat_eye_measures)
+				printf("%sthe seat-entry test: a standing player's eye is %.3f above the ground under it, its line's point %.3f (%.3f across from its position; player %ld)\n",
+					who, height, line_height, (real)sqrt((double)((line.x - position[0]) * (line.x - position[0]) +
+					(line.y - position[1]) * (line.y - position[1]))), i);
+			seat_eye_height = height;
+			seat_line_height = line_height;
+			seat_eye_measures++;
+		}
+	}
+}
+
+static bool seat_test_at_place(long vehicle, long unit_index, const real *ground, char *why, size_t why_size)
+{
+	byte *unit = object_data(unit_index);
+	if (!unit || seat_eye_height <= 0.0f)
+	{
+		sprintf(why, "the eye's height is not measured yet: not judged");
+		return true;
+	}
+	/* the facing its copy will give it there (face_seat_vehicle) */
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = seat_vehicles(vehicles), faced = NONE;
+	real nearest = SEAT_NEAR, facing[3] = {0.0f, 0.0f, 0.0f};
+	for (long k = 0; k < count; k++)
+	{
+		point3f centre;
+		function_b9dd0(vehicles[k], &centre);
+		real dx = centre.x - ground[0], dy = centre.y - ground[1];
+		real d = (real)sqrt((double)(dx * dx + dy * dy));
+		if (d < nearest && d > 0.01f)
+		{
+			nearest = d;
+			facing[0] = dx / d;
+			facing[1] = dy / d;
+			faced = vehicles[k];
+		}
+	}
+	if (faced == NONE)
+	{
+		sprintf(why, "no vehicle a try may use within %.0f there: its copy would not ask", SEAT_NEAR);
+		return false;
+	}
+	const real eye[3] = {ground[0], ground[1], ground[2] + seat_eye_height};
+	s_seat_marker_test best;
+	if (!seat_markers_test(vehicle, unit, eye, facing, &best, true))
+	{
+		int n = faced == vehicle ? sprintf(why, "facing it, of the seats open while nobody rides it ") :
+			sprintf(why, "facing vehicle 0x%lx, %.2f away, of the seats open while nobody rides it ", (unsigned long)faced, nearest);
+		if (n > 0 && (size_t)n < why_size)
+			seat_marker_text(why + n, &best);
+		return false;
+	}
+	/* function_c92c0's line, from the unit's point at the place to the
+	   vehicle's (its collision result's +0x24 set to NONE, as there) */
+	point3f from, to;
+	vector3f along;
+	from.x = ground[0];
+	from.y = ground[1];
+	from.z = ground[2] + seat_line_height;
+	function_b9ef0(vehicle, &to);
+	along.i = to.x - from.x;
+	along.j = to.y - from.y;
+	along.k = to.z - from.z;
+	union
+	{
+		byte bytes[0x100];
+		struct { long type; real t; real point[3]; } hit;
+	} result;
+	memset(&result, 0, sizeof(result));
+	*(short *)(result.bytes + 0x24) = NONE;
+	if (function_1697c0(SEAT_LINE_RAY, &from, &along, unit_index, vehicle, (s_collision_result_1697c0 *)&result))
+	{
+		sprintf(why, "seat %ld's marker passes, but the line from there to the vehicle hits something (kind %ld) %.2f of the way",
+			best.seat, result.hit.type, result.hit.t);
+		return false;
+	}
+	return true;
+}
+
+/* each copy, in each frame of a seat try while its own player holds X at
+   a vehicle (pad_frame): the game's own verdict on that player where it
+   stands. The game's own search (function_151110: a seat when its
+   priority is 4 to 6), the game's own marker test (function_c6fb0) and
+   leave (function_c92c0) for each seat of the vehicle the player may
+   have, and this file's copy of the marker test's place part
+   (seat_markers_test) beside them; one line as a try's presses end with
+   no seat (a few lines for tries that got one, to compare). A try with
+   no frame in which the game's own two calls let the player into some
+   seat is one whose place the game's own test refuses */
+static long check_try = NONE;
+static long check_vehicle = NONE;
+static long check_frames;	/* frames of the try with X held at a vehicle */
+static long check_offered;	/* of them, frames the game's own search offered a seat */
+static long check_markers;	/* frames function_c6fb0 held for a seat of the vehicle */
+static long check_refused;	/* frames function_c92c0 refused every seat whose markers held */
+static long check_enterable;	/* frames both let it into some seat */
+static long check_open;		/* frames this file's place test passed for a seat open while nobody rides the vehicle */
+static long check_differs;	/* frames this file's place test and function_c6fb0 disagreed */
+static bool check_sat;
+static short check_priority;
+static short check_seat;
+static long check_object = NONE;
+static real check_speeds;	/* how far apart the unit's and the vehicle's speeds were, at most */
+static real check_eye[3];
+static real check_facing[3];
+static s_seat_marker_test check_nearest;
+static s_seat_marker_test check_open_nearest;
+static long checks_printed_sat;
+static long game_refused_tries;	/* tries with no seat whose place the game's own test refused (no frame with check_enterable) */
+static long game_offered_tries;	/* tries with no seat in which it let the player into some seat in a frame */
+
+static void seat_check_end(void)
+{
+	if (check_try != NONE && check_frames > 0 && (!check_sat || checks_printed_sat < 3))
+	{
+		char nearest[512];
+		seat_marker_text(nearest, &check_open_nearest);
+		printf("%sseat try %ld at vehicle 0x%lx: %s; X held in %ld frames, the game's own search offered a seat in %ld (the last: priority %d, object 0x%lx, seat %d), its marker test held in %ld, its leave refused in %ld, both let the player into a seat in %ld; this file's place test disagreed with the marker test in %ld, passed for a seat open with no rider in %ld; at the last: the eye at (%.3f %.3f %.3f), facing (%.2f %.2f %.2f), of the seats open with no rider %s; speeds apart %.2f at most\n",
+			who, check_try, (unsigned long)check_vehicle, check_sat ? "it got a seat" : "no seat", check_frames, check_offered,
+			check_priority, (unsigned long)check_object, check_seat, check_markers, check_refused, check_enterable, check_differs,
+			check_open, check_eye[0], check_eye[1], check_eye[2], check_facing[0], check_facing[1], check_facing[2], nearest,
+			check_speeds);
+		if (check_sat)
+			checks_printed_sat++;
+	}
+	if (check_try != NONE && check_frames > 0 && !check_sat)
+	{
+		if (check_enterable)
+			game_offered_tries++;
+		else
+			game_refused_tries++;
+	}
+	check_try = NONE;
+	check_vehicle = check_object = NONE;
+	check_frames = check_offered = check_markers = check_refused = check_differs = check_enterable = check_open = 0;
+	check_sat = false;
+	check_priority = 0;
+	check_seat = NONE;
+	check_speeds = 0.0f;
+}
+
+static void seat_check_frame(long own, long this_try, bool holding, long vehicle, bool seated)
+{
+	if (this_try != check_try)
+	{
+		seat_check_end();
+		check_try = this_try;
+	}
+	if (seated)
+		check_sat = true;
+	long unit_index = holding ? player_unit(own, NULL) : NONE;
+	byte *unit = object_data(unit_index), *object = object_data(vehicle);
+	if (!unit || !object)
+		return;
+	check_frames++;
+	check_vehicle = vehicle;
+	byte offer[16];
+	memset(offer, 0, sizeof(offer));
+	function_151110(own, offer);
+	check_priority = *(const short *)offer;
+	check_seat = *(const short *)(offer + 2);
+	check_object = *(const long *)(offer + 4);
+	if (check_priority >= 4 && check_priority <= 6)
+		check_offered++;
+	point3f eye;
+	function_cafc0(unit_index, &eye);
+	check_eye[0] = eye.x;
+	check_eye[1] = eye.y;
+	check_eye[2] = eye.z;
+	memcpy(check_facing, unit + 0x168, sizeof(check_facing));
+	bool place = seat_markers_test(vehicle, unit, check_eye, check_facing, &check_nearest);
+	if (seat_markers_test(vehicle, unit, check_eye, check_facing, &check_open_nearest, true))
+		check_open++;
+	bool markers = false, leave = false;
+	long count = vehicle_seats(object);
+	for (long s = 0; s < count; s++)
+	{
+		const byte *seat = seat_definition(object, s);
+		if (!seat || !seat_offered_to(object, seat, unit) || !function_c6fb0(vehicle, unit_index, (short)s))
+			continue;
+		markers = true;
+		long blocker = NONE;
+		bool grouped = false;
+		if (function_c92c0(unit_index, vehicle, (short)s, &blocker, &grouped))
+			leave = true;
+	}
+	if (markers)
+		check_markers++;
+	if (markers && !leave)
+		check_refused++;
+	if (leave)
+		check_enterable++;
+	vector3f unit_velocity, vehicle_velocity;
+	function_ba1d0(unit_index, &unit_velocity, NULL);
+	function_ba1d0(vehicle, &vehicle_velocity, NULL);
+	real dx = unit_velocity.i - vehicle_velocity.i, dy = unit_velocity.j - vehicle_velocity.j,
+		dz = unit_velocity.k - vehicle_velocity.k;
+	real speeds = (real)sqrt((double)(dx * dx + dy * dy + dz * dz));
+	if (speeds > check_speeds)
+		check_speeds = speeds;
+	/* this file's test is the place part alone (function_c6fb0 also asks
+	   for the speeds): a place it passes counts against the game's only
+	   with the player at rest */
+	if ((markers && !place) || (place && !markers && speeds < 0.05f))
+		check_differs++;
+}
+
+/* the host, once a game: each low seat vehicle's seats as the seat-entry
+   test reads them, and where their entry markers are now, in the
+   vehicle's own frame (forward, left, up from function_b9dd0's point) and
+   which way they face */
+static void seat_entries_report(void)
+{
+	real lowest = 0.0f;
+	for (long k = 0; k < first_count; k++)
+		if (k == 0 || first_places[k][2] < lowest)
+			lowest = first_places[k][2];
+	for (long k = 0; k < first_count; k++)
+	{
+		long vehicle = first_vehicles[k];
+		byte *object = object_data(vehicle);
+		if (!object || first_places[k][2] > lowest + SEAT_RAISED)
+			continue;
+		const real *forward = (const real *)(object + 0x70), *up = (const real *)(object + 0x7c);
+		const real left[3] = {up[1] * forward[2] - up[2] * forward[1], up[2] * forward[0] - up[0] * forward[2],
+			up[0] * forward[1] - up[1] * forward[0]};
+		point3f centre;
+		function_b9dd0(vehicle, &centre);
+		long count = vehicle_seats(object);
+		for (long s = 0; s < count; s++)
+		{
+			const byte *seat = seat_definition(object, s);
+			if (!seat)
+				continue;
+			s_object_marker markers[SEAT_ENTRY_MARKERS];
+			short found = function_b8d30(vehicle, *(const long *)(seat + 0xc), markers, SEAT_ENTRY_MARKERS, false);
+			printf("%sthe seat-entry test: vehicle 0x%lx seat %ld: flags 0x%lx, reach %.2f, facing limit %.2f, cone %.2f, speeds %.2f; %d entry markers",
+				who, (unsigned long)vehicle, s, (unsigned long)*(const dword *)seat, *(const real *)(seat + 0x98),
+				*(const real *)(seat + 0xa0), *(const real *)(seat + 0x9c), *(const real *)(seat + 0xa4), found);
+			for (short m = 0; m < found; m++)
+			{
+				const real d[3] = {markers[m].matrix.position.x - centre.x, markers[m].matrix.position.y - centre.y,
+					markers[m].matrix.position.z - centre.z};
+				const real f[3] = {markers[m].matrix.forward.i, markers[m].matrix.forward.j, markers[m].matrix.forward.k};
+				printf("%s at (%.2f %.2f %.2f) facing (%.2f %.2f %.2f)", m ? "," : ":",
+					d[0] * forward[0] + d[1] * forward[1] + d[2] * forward[2], d[0] * left[0] + d[1] * left[1] + d[2] * left[2],
+					d[0] * up[0] + d[1] * up[1] + d[2] * up[2], f[0] * forward[0] + f[1] * forward[1] + f[2] * forward[2],
+					f[0] * left[0] + f[1] * left[1] + f[2] * left[2], f[0] * up[0] + f[1] * up[1] + f[2] * up[2]);
+			}
+			printf("\n");
+		}
+	}
 }
 
 /* the host, once a cycle, when the shooter sits: every other player whose
@@ -2401,6 +3051,358 @@ static long place_before_vehicle(long shooter, long vehicle)
 	return count;
 }
 
+/* ---- the place survey (round 258): which of the places the host may
+   give stand in a kill volume, for every vehicle as it stands when the
+   seat tries begin (all the vehicles) or when the fire lists them (the
+   ones its shooters take a seat in). Round 257's runs refused no place
+   for a kill volume on maps B, E, K and M, so the rule's kill volume
+   path had not run; the survey says on which map and beside which
+   vehicle it can. The host, once a game; it puts nobody. Beside a
+   vehicle: the BESIDE_PLACE_COUNT places of the table, on the ground as
+   put_beside_vehicle finds it. In front of one: every way out the fire
+   tries (FIRE_DISTANCES distances, eight headings, three shifts) that
+   has the ground under it, with front_place's places for the players
+   the fire puts there ---- */
+static bool places_surveyed;
+static long survey_beside;	/* places beside a vehicle in a kill volume, in the game's survey */
+static long survey_front;	/* ways in front of a vehicle with a place in one */
+
+bool function_11c380(long trigger_volume_index, transform4x3f *matrix);
+
+/* how far a point is from a trigger volume's box (0 inside it), measured
+   in the box's own space as function_11c470 brings a point into it (the
+   box runs from its matrix's position along its forward, left and up for
+   the volume's extents, at 0x30 of its 0x44 bytes); and the box's centre.
+   -1 when the volume has no place now (the object it names is gone) */
+static real volume_distance(long volume, const real *point, real *centre)
+{
+	transform4x3f matrix;
+	if (!g_4e0350 || !function_11c380(volume, &matrix) || matrix.scale == 0.0f)
+		return -1.0f;
+	const real *extents = (const real *)(*(byte **)((byte *)g_4e0350 + 0x10c) + volume * 0x44 + 0x30);
+	real x = point[0] - matrix.position.x, y = point[1] - matrix.position.y, z = point[2] - matrix.position.z;
+	real local[3] =
+	{
+		(matrix.forward.i * x + matrix.forward.j * y + matrix.forward.k * z) / matrix.scale,
+		(matrix.left.i * x + matrix.left.j * y + matrix.left.k * z) / matrix.scale,
+		(matrix.up.i * x + matrix.up.j * y + matrix.up.k * z) / matrix.scale
+	};
+	real outside = 0.0f;
+	for (int axis = 0; axis < 3; axis++)
+	{
+		real over = local[axis] < 0.0f ? -local[axis] : local[axis] > extents[axis] ? local[axis] - extents[axis] : 0.0f;
+		outside += over * over;
+	}
+	centre[0] = matrix.position.x + matrix.scale * 0.5f * (matrix.forward.i * extents[0] + matrix.left.i * extents[1] + matrix.up.i * extents[2]);
+	centre[1] = matrix.position.y + matrix.scale * 0.5f * (matrix.forward.j * extents[0] + matrix.left.j * extents[1] + matrix.up.j * extents[2]);
+	centre[2] = matrix.position.z + matrix.scale * 0.5f * (matrix.forward.k * extents[0] + matrix.left.k * extents[1] + matrix.up.k * extents[2]);
+	return matrix.scale * (real)sqrt((double)outside);
+}
+
+/* the map's kill volumes (the list kill_volume_at reads), each with how
+   far the nearest of the surveyed vehicles' origins is from its box */
+static void survey_kill_volumes(const long *vehicles, long vehicle_count)
+{
+	if (!g_4e0350 || !g_51e9c8)
+	{
+		printf("%sthe place survey: no scenario or no kill volume bits\n", who);
+		return;
+	}
+	byte *scenario = (byte *)g_4e0350;
+	long count = *(long *)(scenario + 0x230);
+	short *volumes = *(short **)(scenario + 0x234);
+	long trigger_volumes = *(long *)(scenario + 0x108), on = 0;
+	for (long index = 0; volumes && index < count && index < 256; index++)
+	{
+		short volume = volumes[index];
+		if ((g_51e9c8->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
+			continue;
+		on++;
+		real centre[3] = {0.0f, 0.0f, 0.0f}, nearest = -1.0f;
+		long nearest_vehicle = NONE;
+		for (long v = 0; v < vehicle_count; v++)
+		{
+			point3f origin;
+			function_b9dd0(vehicles[v], &origin);
+			real at[3] = {origin.x, origin.y, origin.z};
+			real d = volume_distance(volume, at, centre);
+			if (d >= 0.0f && (nearest < 0.0f || d < nearest))
+			{
+				nearest = d;
+				nearest_vehicle = vehicles[v];
+			}
+		}
+		const real *extents = (const real *)(*(byte **)(scenario + 0x10c) + volume * 0x44 + 0x30);
+		if (nearest < 0.0f)
+			printf("%sthe place survey: kill volume %ld (trigger volume %d) has no place now\n", who, index, volume);
+		else
+			printf("%sthe place survey: kill volume %ld (trigger volume %d), its box's centre at (%.3f %.3f %.3f), %.1f by %.1f by %.1f: the nearest vehicle 0x%lx is %.2f from it\n",
+				who, index, volume, centre[0], centre[1], centre[2], extents[0], extents[1], extents[2],
+				(unsigned long)nearest_vehicle, nearest);
+	}
+	printf("%sthe place survey: %ld kill volumes in the scenario's list, %ld of them on\n", who, count, on);
+}
+
+static void survey_places(bool armed, long others)
+{
+	static const int turns[8] = {0, 1, -1, 2, -2, 3, -3, 4};
+	static const real shifts[3] = {0.0f, FIRE_APART, -FIRE_APART};
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = find_vehicles(vehicles, armed);
+	if (!count)
+		return;
+	places_surveyed = true;
+	survey_beside = survey_front = 0;
+	long ways_with_ground = 0;
+	for (long v = 0; v < count; v++)
+	{
+		byte *object = object_data(vehicles[v]);
+		if (!object)
+			continue;
+		point3f centre;
+		function_b9dd0(vehicles[v], &centre);
+		const real *vehicle_forward = (const real *)(object + 0x70);
+		char list[BESIDE_PLACE_COUNT * 4 + 1];
+		long beside = 0, beside_volume = NONE;
+		list[0] = 0;
+		for (long n = 0; n < BESIDE_PLACE_COUNT; n++)
+		{
+			real ground[3];
+			beside_place(&centre, vehicle_forward, n, ground);
+			long volume = kill_volume_at(ground);
+			if (volume == NONE)
+				continue;
+			sprintf(list + strlen(list), " %ld", n);
+			if (beside_volume == NONE)
+				beside_volume = volume;
+			beside++;
+		}
+		double heading = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]);
+		long ways = 0, front = 0, front_volume = NONE;
+		real first_front[3] = {0.0f, 0.0f, 0.0f};
+		for (int a = 0; a < FIRE_DISTANCES; a++)
+			for (int d = 0; d < 8; d++)
+			{
+				double angle = heading + (double)turns[d] * 0.7853982;
+				real x = (real)cos(angle), y = (real)sin(angle);
+				for (int m = 0; m < 3; m++)
+				{
+					real z = 0.0f;
+					if (!ground_at(centre.x + x * FIRE_AHEAD[a] - y * shifts[m], centre.y + y * FIRE_AHEAD[a] + x * shifts[m], centre.z, &z))
+						continue;
+					ways++;
+					for (long t = 0; t < others; t++)
+					{
+						real place[3];
+						front_place(&centre, x, y, FIRE_AHEAD[a], shifts[m], t, others, z, place);
+						long volume = kill_volume_at(place);
+						if (volume == NONE)
+							continue;
+						if (front_volume == NONE)
+						{
+							memcpy(first_front, place, sizeof(first_front));
+							front_volume = volume;
+						}
+						front++;
+						break;
+					}
+				}
+			}
+		survey_beside += beside;
+		survey_front += front;
+		ways_with_ground += ways;
+		long gunner_seats = 0, seats = vehicle_seats(object, &gunner_seats);
+		printf("%sthe place survey: vehicle 0x%lx (%ld seats, %ld of them a gunner's) at (%.3f %.3f %.3f), its up %.2f: %ld of %d places beside it in a kill volume%s%s",
+			who, (unsigned long)vehicles[v], seats, gunner_seats, centre.x, centre.y, centre.z, ((const real *)(object + 0x7c))[2],
+			beside, (int)BESIDE_PLACE_COUNT,
+			beside ? " (the table's" : "", list);
+		if (beside)
+			printf("; trigger volume %ld)", beside_volume);
+		printf("; %ld of %ld ways in front of it with the ground there have a place in one (for %ld players)", front, ways,
+			others);
+		if (front)
+			printf(", the first at (%.3f %.3f %.3f), trigger volume %ld", first_front[0], first_front[1], first_front[2],
+				front_volume);
+		printf("\n");
+	}
+	printf("%sthe place survey of %ld %svehicles: %ld places beside them and %ld of %ld ways in front of them in a kill volume\n",
+		who, count, armed ? "armed " : "", survey_beside, survey_front, ways_with_ground);
+	survey_kill_volumes(vehicles, count);
+}
+
+/* ---- the kill volume edge (round 258; PORT_TEST_KILL_EDGE 1, with the
+   fire, PORT_TEST_ACTIONS 4). The place survey found no place beside or
+   in front of a vehicle in a kill volume where the vehicles stand, so in
+   a plain run the place rules' kill volume path does not run. With this
+   switch the host moves the fire's first vehicle (the first armed one,
+   which the first cycle's shooter is put beside) once, at game time
+   KILL_EDGE_TICKS, onto the ground just outside a kill volume, its left
+   towards the volume's box, so that the shooter's first places beside it
+   (on its left, 0.9 and 1.3 away) and the others' places on the forward
+   way's left stand in the volume, and the rules must pass them over. The
+   spot: along each upright side of each kill volume's box (every
+   KILL_EDGE_STEP, at heights from its top down to its bottom), the
+   nearest to the vehicle (a metre up or down counting as KILL_EDGE_CLIMB
+   along the level, so that a spot at the vehicle's own height comes
+   first; on map E the nearest that keeps the rules below is on a roof 21
+   above the street, where the fire still passes, though a player put in
+   front of the vehicle there drops off and dies before it) that is
+   KILL_EDGE_OUT[] outside the side, has ground under it no more than
+   KILL_EDGE_DROP below the ground under the vehicle (round 260: on map
+   A the only spot left was at the foot of the cliffs, 26 below, beside
+   the box under the whole map, and the shooter put there died before
+   the fire), stands in no kill volume
+   itself, has level ground under the vehicle (1.5 ahead and behind along
+   the side and 1.2 to its right, within KILL_EDGE_LEVEL of the spot's
+   height and in no kill volume: on map A a spot on a slope beside a small
+   volume let the vehicle slide into the pit below, with a player it
+   struck), and puts the first place of the table (on its left, 0.9 away)
+   in this volume. When no spot keeps all that, nothing is moved and the
+   check below is not made. The game's own call moves it (0xb75a0, as the
+   seat tries move a unit); its height above the ground is kept */
+#define KILL_EDGE_TICKS 150
+#define KILL_EDGE_STEP 2.0f
+#define KILL_EDGE_CLIMB 4.0f
+#define KILL_EDGE_LEVEL 0.3f
+#define KILL_EDGE_DROP 8.0f
+static const real KILL_EDGE_OUT[] = {0.6f, 0.5f, 0.7f};
+static bool kill_edge_done;
+static long kill_edge_vehicle = NONE;	/* the vehicle moved, in this game */
+
+static void kill_edge_move(void)
+{
+	kill_edge_done = true;
+	long vehicles[MAXIMUM_VEHICLES];
+	if (!g_4e0350 || !g_51e9c8 || !find_vehicles(vehicles, true))
+	{
+		printf("%sthe kill volume edge: no armed vehicle or no kill volume list; nothing moved\n", who);
+		return;
+	}
+	long vehicle = vehicles[0];
+	point3f origin;
+	function_b9dd0(vehicle, &origin);
+	real below = 0.0f, height = 0.0f;
+	if (ground_at(origin.x, origin.y, origin.z, &below))
+		height = origin.z - below;
+	byte *scenario = (byte *)g_4e0350;
+	long count = *(long *)(scenario + 0x230);
+	short *volumes = *(short **)(scenario + 0x234);
+	long trigger_volumes = *(long *)(scenario + 0x108);
+	real best = -1.0f, best_spot[3] = {0.0f, 0.0f, 0.0f}, best_out[2] = {0.0f, 0.0f}, best_offset = 0.0f;
+	long best_index = NONE, best_volume = NONE, sides = 0, spots = 0;
+	for (long index = 0; volumes && index < count && index < 256; index++)
+	{
+		short volume = volumes[index];
+		if ((g_51e9c8->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
+			continue;
+		transform4x3f matrix;
+		if (!function_11c380(volume, &matrix) || matrix.scale != 1.0f || matrix.up.k < 0.9f)
+			continue;	/* placed on an object, scaled or not upright */
+		const real *extents = (const real *)(*(byte **)(scenario + 0x10c) + volume * 0x44 + 0x30);
+		const vector3f *axes[2] = {&matrix.forward, &matrix.left};
+		for (int a = 0; a < 2; a++)
+			for (int far_side = 0; far_side < 2; far_side++)
+			{
+				/* the side across axis a, at 0 or at its extent; out is
+				   its outward normal on the level */
+				int b = 1 - a;
+				real sign = far_side ? 1.0f : -1.0f;
+				real out[2] = {sign * axes[a]->i, sign * axes[a]->j};
+				real length = (real)sqrt((double)(out[0] * out[0] + out[1] * out[1]));
+				if (length < 0.5f)
+					continue;
+				out[0] /= length;
+				out[1] /= length;
+				sides++;
+				long steps = (long)(extents[b] / KILL_EDGE_STEP);
+				for (long n = 0; n <= steps && n < 512; n++)
+				{
+					real along = steps ? extents[b] * (real)n / (real)steps : extents[b] * 0.5f;
+					for (real up = extents[2]; up > -4.0f; up -= 4.0f)
+					{
+						real local[3];
+						local[a] = far_side ? extents[a] : 0.0f;
+						local[b] = along;
+						local[2] = up < 0.0f ? 0.0f : up;
+						real edge[3] =
+						{
+							matrix.position.x + matrix.forward.i * local[0] + matrix.left.i * local[1] + matrix.up.i * local[2],
+							matrix.position.y + matrix.forward.j * local[0] + matrix.left.j * local[1] + matrix.up.j * local[2],
+							matrix.position.z + matrix.forward.k * local[0] + matrix.left.k * local[1] + matrix.up.k * local[2]
+						};
+						bool taken = false;
+						for (unsigned int k = 0; k < sizeof(KILL_EDGE_OUT) / sizeof(KILL_EDGE_OUT[0]) && !taken; k++)
+						{
+							real spot[3] = {edge[0] + out[0] * KILL_EDGE_OUT[k], edge[1] + out[1] * KILL_EDGE_OUT[k], 0.0f};
+							if (!ground_at(spot[0], spot[1], edge[2], &spot[2]) || spot[2] < origin.z - height - KILL_EDGE_DROP)
+								continue;
+							real dx = spot[0] - origin.x, dy = spot[1] - origin.y, dz = spot[2] + height - origin.z;
+							real move = (real)sqrt((double)(dx * dx + dy * dy)) + KILL_EDGE_CLIMB * (dz < 0.0f ? -dz : dz);
+							if (best >= 0.0f && move >= best)
+								continue;
+							if (kill_volume_at(spot) != NONE)
+								continue;
+							/* level ground under the vehicle: (out, along) */
+							static const real feet[3][2] = {{0.0f, 1.5f}, {0.0f, -1.5f}, {1.2f, 0.0f}};
+							bool level = true;
+							for (int f = 0; f < 3 && level; f++)
+							{
+								real foot[3] =
+								{
+									spot[0] + out[0] * feet[f][0] - out[1] * feet[f][1],
+									spot[1] + out[1] * feet[f][0] + out[0] * feet[f][1],
+									0.0f
+								};
+								level = ground_at(foot[0], foot[1], spot[2] + 0.5f, &foot[2]) &&
+									foot[2] - spot[2] < KILL_EDGE_LEVEL && spot[2] - foot[2] < KILL_EDGE_LEVEL &&
+									kill_volume_at(foot) == NONE;
+							}
+							if (!level)
+								continue;
+							real first[3] = {spot[0] - out[0] * 0.9f, spot[1] - out[1] * 0.9f, spot[2]};
+							if (!ground_at(first[0], first[1], spot[2] + height, &first[2]))
+								first[2] = spot[2] + height;
+							if (kill_volume_at(first) != volume)
+								continue;
+							spots++;
+							taken = true;
+							best = move;
+							memcpy(best_spot, spot, sizeof(best_spot));
+							best_out[0] = out[0];
+							best_out[1] = out[1];
+							best_offset = KILL_EDGE_OUT[k];
+							best_index = index;
+							best_volume = volume;
+						}
+						if (taken)
+							break;
+					}
+				}
+			}
+	}
+	if (best_volume == NONE)
+	{
+		printf("%sthe kill volume edge: no spot found along %ld sides of the kill volumes for vehicle 0x%lx; nothing moved\n",
+			who, sides, (unsigned long)vehicle);
+		return;
+	}
+	/* its left (the forward turned a quarter to the left) towards the box */
+	point3f place;
+	vector3f forward;
+	place.x = best_spot[0];
+	place.y = best_spot[1];
+	place.z = best_spot[2] + height + 0.05f;
+	forward.i = -best_out[1];
+	forward.j = best_out[0];
+	forward.k = 0.0f;
+	function_b9a50(vehicle);
+	function_b75a0(vehicle, &place, &forward, g_4687b0, NULL, false);
+	kill_edge_vehicle = vehicle;
+	printf("%sthe kill volume edge: vehicle 0x%lx moved from (%.3f %.3f %.3f) to (%.3f %.3f %.3f), %.1f outside a side of kill volume %ld (trigger volume %ld), its left towards it, at game time %ld (%ld sides looked at, %ld spots nearer than the one before)\n",
+		who, (unsigned long)vehicle, origin.x, origin.y, origin.z, place.x, place.y, place.z, best_offset, best_index,
+		best_volume, g_510c54 ? g_510c54->game_time : -1L, sides, spots);
+}
+
 /* the shooter's copy: its player turned to its target (the point 0.5
    above that unit's origin, from its own unit's place). The target is the
    nearest other player at the fire's first frame, and is held from then
@@ -2441,6 +3443,8 @@ static void pad_fire(bool hosting, s_pad_state *pad)
 {
 	long ticks = g_510c54 ? g_510c54->game_time : 0;
 	long players = port_link_test_setting_number("PORT_TEST_MEMBERS", 2);
+	if (hosting && !kill_edge_done && ticks >= KILL_EDGE_TICKS && port_link_test_setting_number("PORT_TEST_KILL_EDGE", 0) != 0)
+		kill_edge_move();
 	if (ticks < 300 || players < 2 || players > SAMPLED_PLAYERS)
 		return;
 	long cycle_ticks = FIRE_CYCLE * 30 / 1000;
@@ -2486,6 +3490,8 @@ static void pad_fire(bool hosting, s_pad_state *pad)
 					chosen ? " (one the shooters take a seat in)" : "");
 			}
 		}
+		if (hosting && !places_surveyed)
+			survey_places(true, players - 1);
 		if (hosting)
 			place_by_vehicles(1000 + k * 16 + (long)(c / VARIED_TRY), shooter, true);
 		unsigned int t = c % VARIED_TRY;
@@ -3767,14 +4773,25 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 			   VARIED_TRY */
 			long ticks = g_510c54 ? g_510c54->game_time : 0;
 			long this_try = (ticks - 300) / (VARIED_CYCLE * 30 / 1000) * 16 + (long)((c - VARIED_SEAT_FROM) / VARIED_TRY) + 1;
+			long window = (ticks - 300) / (VARIED_CYCLE * 30 / 1000);
+			if (window != seat_window)
+			{
+				if (seat_window != NONE)
+					close_seat_window();
+				seat_window = window;
+			}
 			unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
 			bool pressing = t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
+			if (hosting && !places_surveyed)
+				survey_places(false, port_link_test_setting_number("PORT_TEST_MEMBERS", 2) - 1);
 			if (hosting)
 				place_by_free_vehicles(this_try);
+			count_vehicle_riders();
 			long faced = NONE;
 			if (alive && !seated)
 				faced = face_seat_vehicle(own, local_index);
 			asks = faced != NONE;
+			seat_check_frame(own, this_try, pressing && asks && !seated, faced, seated);
 			if (seated && seat_try_last == this_try)
 				seat_try_vehicle = NONE;	/* it sat: the try stands */
 			if (pressing && asks && seat_try_last != this_try)
@@ -3782,6 +4799,9 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 				seat_tries++;
 				seat_try_last = this_try;
 				seat_try_vehicle = faced;
+				long k = first_place_of(faced);
+				if (k != NONE)
+					window_tries_at[k]++;
 			}
 			else if (pressing && seat_try_last == this_try && seat_try_vehicle != NONE && !seated &&
 				(!alive || !seat_vehicle_free(seat_try_vehicle)))
@@ -3793,6 +4813,9 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 				seat_tries--;
 				seat_lost++;
 				seat_lost_to = vehicle_rider(seat_try_vehicle);
+				long k = first_place_of(seat_try_vehicle);
+				if (k != NONE && window_tries_at[k] > 0)
+					window_tries_at[k]--;
 				seat_try_vehicle = NONE;
 			}
 			else if (pressing && alive && !seated && !asks && seat_wait_last != this_try && seat_try_last != this_try)
@@ -3898,8 +4921,22 @@ static void in_the_map(const char *directory)
 	memset(front_ways_refused, 0, sizeof(front_ways_refused));
 	beside_unplaced = front_unplaced = 0;
 	refused_volume = NONE;
+	places_surveyed = false;
+	survey_beside = survey_front = 0;
+	kill_edge_done = false;
+	kill_edge_vehicle = NONE;
 	seat_given_try = NONE;
 	seat_given_count = 0;
+	memset(vehicle_puts, 0, sizeof(vehicle_puts));
+	memset(vehicle_ridden, 0, sizeof(vehicle_ridden));
+	memset(window_ridden, 0, sizeof(window_ridden));
+	memset(window_tries_at, 0, sizeof(window_tries_at));
+	seat_window = unentered_vehicle = NONE;
+	unentered_tries = unentered_windows = unentered_counted = 0;
+	memset(counted_at, 0, sizeof(counted_at));
+	check_try = NONE;
+	seat_check_end();
+	checks_printed_sat = game_refused_tries = game_offered_tries = 0;
 	safe_walk_held = 0;
 	safe_walk_told = false;
 	safe_walk_off = false;
@@ -4005,15 +5042,52 @@ static void in_the_map(const char *directory)
 			printf("%sthe seat tries lost: %ld that met every condition at their first press, then the vehicle went to another player (the last to player %ld; -1: nobody, it left its place or this copy's player died) before this copy's player sat; not counted above\n",
 				who, seat_lost, seat_lost_to);
 		if (hosting)
+		{
 			place_rules_report();
+			seat_vehicles_report();
+			seat_entries_report();
+		}
+		/* the try under way when the seat windows ended, and the game's own
+		   verdict on the tries with no seat (seat_check_frame) */
+		seat_check_end();
+		if (game_refused_tries || game_offered_tries)
+			printf("%sthe seat-entry test on this copy's tries with no seat: in %ld the game's own test (function_c6fb0 and function_c92c0) let its player into no seat in any frame with X down, in %ld it did in some frame\n",
+				who, game_refused_tries, game_offered_tries);
+		/* the tries at a vehicle no player got into in its window, while
+		   another was ridden in it: set apart (close_seat_window) */
+		if (seat_window != NONE)
+			close_seat_window();
+		seat_window = NONE;
+		if (unentered_tries)
+		{
+			byte *object = object_data(first_vehicles[unentered_vehicle]);
+			printf("%sthe seat tries at a vehicle no player got into in that seat window, while another was ridden in it: %ld in %ld windows (the first at vehicle 0x%lx, first at (%.3f %.3f %.3f), its up now %.2f); not counted as misses\n",
+				who, unentered_tries, unentered_windows, (unsigned long)first_vehicles[unentered_vehicle],
+				first_places[unentered_vehicle][0], first_places[unentered_vehicle][1], first_places[unentered_vehicle][2],
+				object ? ((const real *)(object + 0x7c))[2] : 0.0f);
+		}
+		if (unentered_counted)
+			printf("%sthe seat tries at a vehicle no player got into in a seat window in which no vehicle was ridden: %ld, counted\n",
+				who, unentered_counted);
+		long counted_tries = seat_tries - unentered_tries;
 		if (vehicles_seen > 0)
 		{
-			if (!own_seat && seat_tries)
-				printf("%sstop: this copy's player %ld got no seat in a vehicle in %ld tries that met every condition\n", who, own, seat_tries);
+			if (!own_seat && counted_tries)
+			{
+				printf("%sstop: this copy's player %ld got no seat in a vehicle in %ld tries that met every condition\n", who, own, counted_tries);
+				for (long k = 0; k < first_count; k++)
+					if (counted_at[k])
+					{
+						byte *object = object_data(first_vehicles[k]);
+						printf("%s  %ld of them at vehicle 0x%lx (first at (%.3f %.3f %.3f), ridden in %ld frames of the tries, its up now %.2f)\n",
+							who, counted_at[k], (unsigned long)first_vehicles[k], first_places[k][0], first_places[k][1],
+							first_places[k][2], vehicle_ridden[k], object ? ((const real *)(object + 0x7c))[2] : 0.0f);
+					}
+			}
 			else if (!own_seat)
-				printf("%sthis copy's player %ld had no try that met every condition: no miss is counted\n", who, own);
-			check(own_seat > 0 || seat_tries == 0,
-				"this copy's own player takes a seat in a vehicle with its gamepad, if it had a try that met every condition (alive and seatless beside a free low vehicle near its first place, the X button held)");
+				printf("%sthis copy's player %ld had no try that met every condition at a vehicle some player got into in that window: no miss is counted\n", who, own);
+			check(own_seat > 0 || counted_tries == 0,
+				"this copy's own player takes a seat in a vehicle with its gamepad, if it had a try that met every condition (alive and seatless beside a free low vehicle near its first place, the X button held; tries at a vehicle no player got into in that window, while another was ridden in it, set apart)");
 		}
 	}
 	if (acting == 4)
@@ -4133,6 +5207,9 @@ static void in_the_map(const char *directory)
 				check(sat > 0 && fired > 0, "a cycle's shooter takes a seat in a vehicle with its gamepad and fires from it (a barrel of its weapon fires)");
 				check(hurt > 0, "a player who fires from a vehicle's seat hurts another player (a shield or body goes down, or it is killed)");
 			}
+			if (kill_edge_vehicle != NONE)
+				check(beside_refused[PLACE_KILL_VOLUME] + front_ways_refused[PLACE_KILL_VOLUME] > 0,
+					"with a vehicle moved to a kill volume's edge, the host refuses a place in the kill volume (beside the vehicle or in front of it)");
 			char fire_file[1024];
 			path(fire_file, directory, numbered("host-fire"));
 			check(port_link_test_write(fire_file, &own_fire, (int)sizeof(own_fire)) == 0, "the host's fire cycles are written for the client");

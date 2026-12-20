@@ -2918,6 +2918,46 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // +0x7`) or with `session_summary_get_player_value` 911 (`2892 B, fr=0xb4, +0x7`); `bool ok` 5-check merge + scoped
 // `long histogram[16]` with `session_summary_get_player_value` 974 (`2920 B, fr=0xb4`) or on 830 with loop `0x192e60`
 // 1026 (`3000 B`). Still BLOCKED on top `0x192e60` cross-TU expansion. Body unchanged at 830.
+// M3 lane 1 r260 (fast screen with 0x6d4c0 and 0x73530; control 830 at 2812/2828 B, +0x2). Retail's frame is 13
+// scalar dwords plus one 128-byte block at +0x44 that the machine ids and a 16-entry histogram share (cleared twice by
+// `rep stosd`). An empty `do {} while (false);` after the top lookup 830 (same code, diagnostic); the output cleared
+// right after the top lookup 820 at 2828 B, but the session moves to the stack and the function returns with `ret 8`
+// (callers 0x6d4c0 242, 0x73530 8), not kept; the validity chain split three and two 830 (same code); the capacity read
+// ahead of the summary 804 at 2840 B, again `ret 8` with both callers broken; the rating read after the identity and
+// group copies 830; `bool result = true;` after the clear 830 (same code each). Body unchanged at 830.
+// M3 lane AO r18 (reduced-image screens with 0x73530 and 0x63220 MATCH unless given; control 830): the bound tests
+// written bound-first 830, `!variant` ahead of the count test 830 (same code each); the capacity read after the clear
+// 851 (2772 B); the player loop bounded by the summary's count 841 (2808 B; 0x73530 8); the histogram cleared by
+// memset in place of its initialiser 851 (2796 B); the machine scan's exit as `return false` 830. Body unchanged.
+// M3 lane AO r20 (reduced-image screens with 0x6d4c0, 0x73530 and 0x63220 MATCH unless given; control 830). Read:
+// retail's party scan keeps the spread inside the loop (`cmove` for the first count, then the subtraction) and its
+// histogram is a 16-long array cleared with `rep stosd`. Forms: the rated range as two plain ifs 847 (2800 B); the
+// adjusted rating copied from the rating already read 839 (2808 B); the rated test on the summary's identity 834; the
+// group sums read from the summary's ratings 839 (2772 B); the group membership on the summary's machine index 839
+// (2772 B); the two team-size blocks merged into one 838; the rated count stepped ahead of the sum 830 (same code); the
+// histogram as `long` alone 877 (2768 B). Re-measured: the spread computed once after the scan under a first-count
+// test 782 at 2828 B (not retail's shape: retail computes it in the loop, so not kept). Body unchanged.
+// M3 lane 1 r262 (reduced-image screens with 0x6d4c0, 0x73530, 0x63220, 0x631f0, 0x91e30, 0x91f00, the capacity
+// helpers' other callers 0x66050, 0x90880, 0x705f0, 0x72330, 0x73360, 0x6e910 and the 34 functions of the accessor
+// file, MATCH unless given; control 830 at 2812/2828 B, +0x2, frame 0xd0). Re-measured on today's base: the validity
+// test clearing the result with an exit test after it, the type-5 scan, and a second exit test outside the scan's
+// block, with the player value through 0x63220: 994 (2948 B; 0x6d4c0 242, 0x73530 8); that with the opening lookup
+// under an always-true `if (result)` (diagnostic) 904 (2872 B, frame 0xd4, callers MATCH): six of retail's seven calls
+// in place, 0x193300 still called and 0x193250 still expanded; the 0x63220 call alone 1023 (2596 B); the two exit
+// tests alone 1002 (2964 B, callers lost). New, in the accessor file: the capacity selection that 0x193300 and
+// 0x193250 shared through a forced-inline copy written as one statement macro 830 (same code, all MATCH); 0x193300
+// with the selection in its own body and 0x193250 returning it from grouped `case 1: case 3:` labels 830 with
+// 0x193250 at 15; 0x193300 with its own body and 0x193250 returning `function_193300(p)` at its shared label 830,
+// all MATCH (kept there: the forced-inline copy is gone). On that kept form: the diagnostic lead 904 and the band
+// form 994 (0x73530 6), the same call sets; with the macro the lead 903. The helpers' spelling does not move this
+// function's three differing choices (opening 0x192e60 and 0x193250 expanded, 0x193300 called). Body unchanged at 830.
+// M3 lane 1 r263 (fast screens with 0x6d4c0 and 0x73530, MATCH unless given; control 830 at 2812/2828 B, +0x2).
+// Retail expands 0x193300 and calls 0x1932c0 from the same `||` chain at the top, though the two selectors have the
+// same shape, and calls 0x192e60 at the top while expanding it in the player loop: inliner calibration, not spelling.
+// Forms: the top lookup under a NONE guard 893 (2724 B: 0x192e60 then a call, 0x193300 still a call), with the long
+// histogram 959 (2676 B), with the player loop's lookup through 0x192e60 962 (2660 B); the summary read ahead of the
+// lookup 823 at 2828 B (the session then arrives on the stack, `ret 8`: 0x6d4c0 242, 0x73530 8; not kept), that with
+// the NONE guard 892 (2724 B). Body unchanged at 830.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

@@ -1066,6 +1066,36 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // branches 1691 (`7112 B, fr=0x1a0`); clean combined bundle (direct inline jump stores at 77/77 calls, `normalize3d`,
 // `function_1f50e0`, `function_e70b0` at both `0x346` sites, case-1/6 positive `if/else`, `handled` reuse, `unit_index`,
 // `short ticks`, case-6 `target`/`up`, and `case 0` aggregate copies) 1615 (`7096 B, fr=0x1ac`). Body unchanged at 1509.
+// M3 lane GB r176 (15 untried compiled fast trials checking all 10 matched peers 0x1f38c0, 0x1c83c0, 0x1e2f50,
+// 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run, 0 caveats; control 1509 at
+// 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls; body unchanged): `scale * throttle.*`, weave `unknown6fa + unknown6fa`,
+// positive `if / else if` pending jump (no early return), and kind-4 outer `offset` + `object` local all tie 1509
+// (`7132 B`, same code); kind-1 target dropping `reach` local (`actor->position.* + v.* * (along * 2.0f)`) 1508
+// (`7132 B`, -1 under bar); `throttle.k/j/i *= scale` 1512 (`7132 B`); `switch (action)` in `entry->type == 2` 1514
+// (`7132 B`); a file-local inline surface lookup returning the pathfinding pointer at both `action == 0` sites 1516
+// (`7140 B, c=78/77`); `short surface_index` in `entry->type != NONE` 1591 (`7120 B`); weave `long half` without
+// `short` casts 1594 (`7116 B`); a file-local inline surface getter at both `action == 0` sites 1595 (`7108 B,
+// c=80/77`); case-6 single `vector3f up` reused across `function_1fa600`, `function_26d100`, `!function_210770` and
+// `actor->unknown648` 1598 (`7116 B`); nesting `mode == 0x4000089` inside `if (mode != NONE)` 1659 (`7148 B`); combining
+// `short surface_index`, single `up`, positive `if / else if` pending jump and nested `mode != NONE` scores 1651
+// (`7144 B`) on HEAD and 1660 (`7140 B`) with `normalize3d`, `function_1f50e0`, `function_e70b0`, `vector3f_scale`,
+// `vector3f_add` and `handled` reuse. Body unchanged at 1509.
+// M3 lane 16 r285 (fast screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650,
+// 0x1fa600 and 0xe70b0, all MATCH each run; control 1509 at 7132/7132 B, +0x2). Reading of the entry's own movement
+// block: retail keeps `surface` in EBX from its NULL store through the case 1/6 surface tests and passes `pathfinding`
+// through ECX to its stack cell; ours gives `pathfinding` EBX (priority 25 over that block) and splits `surface` into
+// three pieces (the NULL/lookup piece, the case 1/6 piece in EDI, and one with no register), so the surface tests
+// reload it from the stack. Forms: the pending animation's dot with its last term as `actor->unknown290.i *
+// direction.i` 1509 (same code); `surface = NULL` declared ahead of the `pathfinding` fetch 1510; `handled = true`
+// ahead of the fetch 1511; the transition's node flags read in place (no `node` local) 1597 (7116 B); `*facing_out`
+// stored ahead of `*type_out` 1509 (the output stores reorder, no gain). Body unchanged at 1509.
+// Lane AO r21 (fast with the 10 matched peers listed above, all MATCH; control 1509 at 7132 B). Reading: retail forms
+// the unit's action address with `add eax, ecx` before the 0x36 read at both sites, where its matched siblings
+// 0x1e3b60 and 0x1f4a20 fold the same spelling into one address. Forms: the arrival radius as one conditional value
+// 1592 (7120 B); the busy-unit and 0x6000084 stop arms joined into one test 1649 (7072 B); the weapon block's unit read
+// from its local at every use 1590 (7120 B), from the actor at every use (no local) 1596 (7116 B); the zero-distance
+// fallback from the facing copy 1591 (7120 B); the pending animation's two clears swapped, the weave's near test
+// written distance-first, the armed flag set from its tests 1509 each. Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

@@ -1841,6 +1841,29 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // (`887 B`), and on held 103 opening (or `record` + held 103 opening + both `random_unit_vector`) 108 each (`887 B,
 // fr=0x1c`, matching all 68 opening and 56 tail instructions while `axis.i` still ranks above `projected` and takes
 // `xmm6`). Body unchanged at 114.
+// M3 lane GB r175 (16 untried compiled fast trials with all 8 matched peers 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 differ / 0 demoted; control 114 at 884/880 B, +0x2,
+// fr=0x1c, 209/209 insns; body unchanged): on HEAD (11 trials): `(real)rate * (real)g_510c54->game_time` after
+// `fraction` ties 114 (`884 B`, same code); chaining `random_unit_vector`'s returned pointer into `function_30bf0` at
+// the first draw alone (`887 B`) and `(real)((double)fraction * oscillation * oscillation * 0.15f)` (`884 B`) both
+// score 119; `long rate` with `time` ahead of `fraction` keeping `real oscillation` 121 (`884 B`); file-local inline
+// rotation helpers shaped like 0x11d3b0 or the `(1.0f - cosine) * dot3f` / `axis->* * dot` form 140 each (`884 B,
+// 210/209 insns`), with existing `basis_dot_xzy` 148 (`880 B`) or `dot3f_kij` 157 (`880 B, fr=0x18`); dropping `short
+// rate` for `(long)g_510c54->field_2_3` after `fraction` 163 (`881 B`); `long rate` alone on HEAD 185 (`881 B`); `long
+// rate` with `function_146650()` after `fraction` 198 (`884 B`). On the held `103` verbatim opening (5 trials):
+// chaining `random_unit_vector` into `function_30bf0` at the first draw alone 108 (`887 B, fr=0x1c`, matches opening
+// lines 16..77 and retail's `axis.j/k/i` stores while `g_55ecd4.j` stays in memory and `axis.i` takes `xmm6`);
+// file-local inline rotation helpers shaped like 0x11d3b0 or `(1.0f - cosine) * dot3f` / `axis->* * dot` 129 each
+// (`884 B`), with `basis_dot_xzy` 137 (`880 B`), or `dot3f_kij` 146 (`880 B, fr=0x18`). Body unchanged at 114.
+// M3 lane AO r20 (reduced-image screens with 0x118140, 0x117c80, 0x30bf0, 0x1eb640 and 0x1ecf50 MATCH each run; the
+// screen needs 0x1eb640 or 0x1ecf50 in its list, or the rotation stays a call: 615 B, 414; control 114). Read: retail's
+// cells are time 8, angle 0xc, the magnitude temporary and one rotation spill 0x10, the sine 0x14, the draw's integer,
+// a second rotation spill and the wave's rounding stores 0x18, the axis 0x1c; ours spills the rotation once (axis.i
+// held in a register), so the wave shares the sine's cell, the draw's integer shares 0x10 and the frame is one cell
+// short. Forms: the axis passed to the rotation through the draw's returned pointer 162 (863 B); the axis renamed 114;
+// `time` renamed to sort after the angle 114; the oscillation through the float cosine 114; the drift step
+// constant-first 114; the strength as a real 114; the first draw's magnitude in a named local 162 (863 B); the first
+// draw through the existing unit-vector draw 119 (887 B). Re-measured: `long rate` 185. Body unchanged.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

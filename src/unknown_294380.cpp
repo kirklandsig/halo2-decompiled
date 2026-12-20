@@ -750,6 +750,36 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // scaled initialisation at each of the other 16 places among the opening declarations 9 to 54 (the held place is the
 // best); the avoidance arms swapped (`if (!(strength > 0)) { ... } else`) 84 (3720 B); the wander add with the steering
 // vector as the first operand 5 (same code). Body unchanged.
+// M3 lane 15 r241 (reduced-image screens, control 164 at 3716 B, +0x14c): the nearest point declared ahead of the
+// nearest distance 164 (same code); the speed vector's three zero stores chained 166 (3716 B); the speed floor as
+// `if (local_18 >= local_12)` 291 (3712 B); the flying reset chained (`local_6.k = local_19.k = 0.0f`) 166 (3716 B); the
+// hold threshold named where it is computed, then tested 318 (3705 B). Body unchanged.
+// M3 lane 1 r260 (fast screen, control 164 at 3716 B, +0x14c). Left: the opening's initialiser order, the steering
+// vector's reload after the walk (ours k, j, i; retail i, k, j), the reset code's previous-dot i term at both sites
+// (retail multiplies from memory where ours loads first: a one-row shift for about 140 rows) and the request's four
+// stores. The previous dot through the existing `dot3f_kij` 171, both dots 468 (3712 B), the previous dot through
+// `basis_dot_xzy` 465 (3712 B); `local_13` declared ahead of `local_10` 162 (+0x192), with `local_15` ahead of both 160
+// (+0x43d: the whole opening matches; a declaration move of 4 points, lead only), with `local_15` after the second
+// neighbour vector 164; the 160 form with the previous dot written direction-first 381 (3712 B), with both direction
+// locals declared first 381, with the path direction declared first 160 (same code). Body unchanged at 164.
+// M3 lane 16 r286 (fast screens listing 0x293b30, 0x293d30, 0x294050, 0x295600, 0x11c380 and 0x293130, all MATCH each
+// run; control 164 at 3716 B, +0x14c, aligned 25). Left: the opening's copy and store order, the previous-direction
+// dot's i term at both reset sites, the scaled centre's y and z loads, the request's last forward store. The reset
+// helper with the zero point's address named once 463 (3716 B, aligned 30: the second site's previous dot then
+// multiplies from memory as retail, but the first site's current dot loads its i first and the walk's alignment i
+// term flips; one more symbol a site, the dead-local count effect again); the reset value passed as a third parameter
+// 463 (the same code); the centroid sum reached through one vector pointer in the walk and at the scale 493 (3726 B);
+// the object's forward through one pointer at its three uses 573 (3708 B); the wander strength accumulated with `+=`
+// 164 (same code). Body unchanged.
+// M3 lane 1 r263 (fast screens with 0x293d30, 0x294050 and 0x295600, all MATCH; control 164 at 3716 B, +0x14c). At
+// both reset sites the previous vector's i term loads that vector first and multiplies by the direction where retail
+// multiplies the direction in place. Forms: the reset as a per-vector inline helper called for both wander vectors
+// 164 (same code), that helper taking the direction first 388 (3711 B, first +0x96); the previous vector through a
+// named pointer in the reset helper 387 (first +0x96); the speed vector zeroed ahead of the steering scale 170; the request's speed vector copied
+// ahead of its forward 160 (the request's stores then retail's; a statement order, lead only); that with the count
+// and the alignment sum declared ahead of the nearest distance (lane 1 r260's opening) 156 (first +0x43d; left: the
+// steering reload after the walk, both reset sites' previous i term and the shift after it, the scaled centre's early
+// y and z loads). Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

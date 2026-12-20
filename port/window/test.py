@@ -38,10 +38,32 @@ its video part only). The modes:
                the game's input start or after it, and the script's presses
                reach the game through the window's frames; a script that
                cannot be read leaves the first port to the window
+  keys, keys-missing  the window's scripted keyboard and mouse
+               (HALO2_PORT_WINDOW_KEY_SCRIPT, README.md "A scripted
+               keyboard and mouse") beside the runtime's scripted gamepad,
+               the same steps on the game's reads through the default
+               map: every read of the two ports gives the game the same
+               state, on both drivers; then the mouse's speed, the wheel,
+               the map's second keys and a press in seconds; a script
+               that cannot be read is said once. With --wine also the same
+               key script through the system's own calls: each read's
+               state the Linux program's
   map, map-file  a map from HALO2_PORT_WINDOW_MAP and from a file
   beside       the keyboard's port beside a gamepad of the event-device backend
-  cost         the window's own time a frame and a read, by its own account
-               (the numbers are printed and kept in summary.txt)
+  cost         the window's own time a frame and a read, by its own account,
+               and its showing's parts (the frame's copy, the drawing, the
+               hand-over; the numbers are printed and kept in summary.txt)
+  identical    every presented picture byte for byte (round 341): frames
+               of noise with noise in their fourth bytes and their rows'
+               room, both formats, at the window's first size, two of the
+               player's sizes with bars, the first size again and a frame
+               of another size; the whole picture as drawn read back after
+               each (the surface's every byte, the fourth opaque; the
+               renderer's read-back by its colours), on both drivers, the
+               surface at scales 1 to 4 (dummy) and 1 and 2 (off-screen),
+               the default renderer at 1 to 3 and the software renderer at
+               1 and 2; a checksum of each picture goes to summary.txt, so
+               two builds of the window can be held against each other
   rate         the frames a second in the window's lines of counts
                (HALO2_PORT_WINDOW_COUNTS), against the test's own clock and
                against the pause the test leaves between its frames
@@ -123,6 +145,35 @@ its video part only). The modes:
                that scale
   close, quit  the window closed: the program ends as at Ctrl+C (the
                interrupt signal's default)
+  close-handler, quit-handler  the same in a program with its own
+               interrupt handler (on both drivers): the library left it
+               in place, it runs once and the program goes on; the window
+               hidden at once, the mouse let go, the gamepad plugged in
+               with nothing held (what was held before, and what came in
+               after the close in the same turn of the queue), no frame
+               shown and no event taken after it
+  answer       port_window_answer, the window answered within a long frame
+               (README.md "Answered within a long frame"), on both drivers:
+               with no frame and no read, 50 ms after the last events, an
+               answer takes the waiting ones and the game's read has them;
+               called again at once nothing; on another thread nothing; a
+               frame of 2.5 s with the answer called every 20 ms keeps
+               taking the events at most every 50 ms and gives the title's
+               rate again at no frame a second, and the window counts no
+               stretch of half a second unanswered in it; 0.7 s with
+               nothing taken counted as one such stretch; the
+               close taken by an answer ends the window as at a frame; with
+               no window (off, no library, no display) it does nothing
+  events       the events' time by where they are taken and by part
+               (README.md "Where the events' time goes"), on both
+               drivers: frames and reads each take the events once, the
+               parts lie inside their times, the messages counted by kind
+               where they were taken (a read, then a frame), the read's
+               answers as in input; in a pause the title's repeated text
+               is given without the library's call. With --wine also the
+               frames left to the next read in the game's rhythm, a tap
+               after such a frame reaching the read, and the system's
+               title calls counted by a stand-in
   interrupt, terminate  Ctrl+C's signal and the termination signal sent
                after the library started: each still ends the program
                (the library's own handlers stay off)
@@ -154,7 +205,10 @@ window opens, takes drawing and gives its pixels back. The program ends
 itself (a 90 s watchdog of its own); nothing of Wine is ever stopped, and
 it runs only in a prefix that needs no update (port/probe.py's
 wine_ready). Its modes: frames, input, close on that desktop, and
-no-display on Wine's ordinary desktop, which has no display here.
+no-display on Wine's ordinary desktop, which has no display here. Its
+close also checks, in an exit-time function of the test's that the
+close's exit runs, that the window was hidden, the mouse let go and the
+gamepad's state nothing held.
 
 With --wine the Windows test also resizes the window (the system's own
 size call, as the player's drag), switches full screen with F11 and
@@ -250,7 +304,8 @@ WINDOWS_TEST = "window_test_windows.c"
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
-              "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close")
+              "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
+              "events", "keys")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -266,6 +321,104 @@ MAP_LINES = "\n".join([
 # the game's input start
 SCRIPT_LINES = "# the window test's gamepad script\n0.3   press start-button 0.6\n"
 MAP_FILE_LINES = "# a keyboard map: the last keyboard line rules\nkeyboard,early,x:e,\nkeyboard,file map,x:a,\n"
+# round 343, the keys mode (README.md "A scripted keyboard and mouse"): the
+# same steps for the runtime's scripted gamepad (port 0) and for the
+# window's scripted keyboard and mouse (port 1), timed on the game's reads:
+# (time, the gamepad script's action, the key script's). The key script's
+# words are the default map's keys for the gamepad's: every button, both
+# ends of every stick axis (each move one key down or up), two at once.
+KEYS_TWINS = (
+    ("4r", "press start-button 3r", "press escape 3r"),
+    ("+5r", "press a-button 4r", "press space 4r"),
+    ("+6r", "tap dpad-down", "tap down"),
+    ("+2r", "tap dpad-down", "tap down"),
+    ("+3r", "tap dpad-up", "tap up"),
+    ("+3r", "tap dpad-left", "tap left"),
+    ("+3r", "tap dpad-right", "tap right"),
+    ("+3r", "press b-button 2r", "press q 2r"),
+    ("+4r", "press x-button 2r", "press e 2r"),
+    ("+4r", "press y-button 2r", "press 1 2r"),
+    ("+4r", "press black-button 2r", "press g 2r"),
+    ("+4r", "press white-button 2r", "press f 2r"),
+    ("+4r", "press left-trigger 2r", "press mouseright 2r"),
+    ("+4r", "press right-trigger 2r", "press mouseleft 2r"),
+    ("+4r", "press back-button 2r", "press tab 2r"),
+    ("+4r", "press left-thumb 2r", "press lctrl 2r"),
+    ("+4r", "press right-thumb 2r", "press mousemiddle 2r"),
+    ("+4r", "stick left 0 1", "down w"),
+    ("+2r", "stick left -1 1", "down a"),
+    ("+2r", "stick left -1 0", "up w"),
+    ("+2r", "stick left -1 -1", "down s"),
+    ("+2r", "stick left 0 -1", "up a"),
+    ("+2r", "stick left 1 -1", "down d"),
+    ("+2r", "stick left 1 0", "up s"),
+    ("+2r", "stick left 0 0", "up d"),
+    ("+2r", "stick right 0 1", "down i"),
+    ("+2r", "stick right 1 1", "down l"),
+    ("+2r", "stick right 1 0", "up i"),
+    ("+2r", "stick right 1 -1", "down k"),
+    ("+2r", "stick right 0 -1", "up l"),
+    ("+2r", "stick right -1 -1", "down j"),
+    ("+2r", "stick right -1 0", "up k"),
+    ("+2r", "stick right 0 0", "up j"),
+    ("+2r", "down right-trigger", "down mouseleft"),
+    ("+1r", "down left-trigger", "down mouseright"),
+    ("+2r", "up right-trigger", "up mouseleft"),
+    ("+1r", "up left-trigger", "up mouseright"),
+    ("+2r", "press a-button 3r", "press space 3r"),
+    ("+1r", "stick left 0 1", "down w"),
+    ("+3r", "stick left 0 0", "up w"),
+    ("+2r", "down x-button", "down e"),
+    ("+2r", "release", "release"),
+)
+# the key script's steps with no twin: the mouse's motion (pixels a second,
+# right and down), the wheel, the map's second keys, a press in seconds
+KEYS_ALONE = (
+    "+6r mouse 500 0", "+10r mouse 0 0", "+4r mouse 0 -250", "+10r mouse 0 0", "+4r wheel up", "+6r wheel down",
+    "+6r press enter 2r", "+4r press backspace 2r", "+4r press r 2r", "+4r press c 2r", "+4r press z 2r   # a comment",
+    "+0.3 press q 0.2",
+)
+# and eight lines it cannot read, each left out with a line that says why
+KEYS_REFUSED = ("12 jump space", "soon press space", "5 press nokey", "5 mouse 3", "5 press space 0", "2.5r tap up",
+                "5 wheel sideways", "7")
+
+
+def keys_scripts():
+    """the keys mode's two scripts: (the gamepad script's text, the key
+    script's)"""
+    return ("# the keys mode's gamepad script (port 0)\n" + "".join("%s %s\n" % (t, pad) for t, pad, _ in KEYS_TWINS),
+            "# the keys mode's key script (the window's port)\n\n" +
+            "".join("%s %s\n" % (t, keys) for t, _, keys in KEYS_TWINS) +
+            "".join(line + "\n" for line in KEYS_ALONE + KEYS_REFUSED))
+
+
+# a read's state as the keys mode writes it (both test programs): its
+# number, the digital buttons, the eight analog buttons, the four stick axes
+STATE_RE = re.compile(r"^STATE (\d+) ([0-9a-f]{4}) ([0-9a-f]{16}) (-?\d+) (-?\d+) (-?\d+) (-?\d+)$", re.M)
+
+
+def key_states(text):
+    """the reads' states of a keys run, in order, up to the last read with
+    the right stick pressed (bit 0x80: the last step timed on the game's
+    reads; the press after it is timed in seconds), and those after it"""
+    states = [(m.group(2), m.group(3)) + tuple(int(m.group(i)) for i in (4, 5, 6, 7)) for m in STATE_RE.finditer(text)]
+    last = max([i for i, state in enumerate(states) if int(state[0], 16) & 0x80], default=-1)
+    return states[:last + 1], states[last + 1:]
+
+
+def key_states_differ(ours, theirs):
+    """the first read at which two runs of the same key script differ, or
+    None: the buttons and each stick axis the same, the mouse's measured
+    speed too (the scripted mouse is given up to the instant its speed is
+    sampled at, so a busy host changes no read)"""
+    if len(ours) != len(theirs):
+        return "%d reads against %d" % (len(ours), len(theirs))
+    for number, (a, b) in enumerate(zip(ours, theirs), 1):
+        if a[:2] != b[:2]:
+            return "read %d: buttons %s %s against %s %s" % (number, a[0], a[1], b[0], b[1])
+        if a[2:] != b[2:]:
+            return "read %d: sticks %s against %s" % (number, a[2:], b[2:])
+    return None
 
 
 def run(cmd, log, **kw):
@@ -1594,8 +1747,11 @@ def wine_checks(probe, win_objs, log):
             mode_env = dict(env, HALO2_PORT_WINDOW_FILTER=mode[len("filter-"):])
         elif mode in ("scale-auto", "display-fail", "display-none"):
             mode_env = dict(env, HALO2_PORT_WINDOW_SCALE="auto")
-        elif mode == "title":
+        elif mode in ("title", "answer"):
             mode_env = dict(env, HALO2_PORT_WINDOW_TITLE_RATE="1")
+        elif mode == "events":
+            # round 342: the title's rate on, a line of counts every 40 frames
+            mode_env = dict(env, HALO2_PORT_WINDOW_TITLE_RATE="1", HALO2_PORT_WINDOW_COUNTS="40")
         elif mode == "frames":
             # its 103 frames with a line of counts every 50 (the frame rate
             # by the Windows clock)
@@ -1606,6 +1762,11 @@ def wine_checks(probe, win_objs, log):
             script = out / "gamepad-script.txt"
             script.write_text(SCRIPT_LINES)
             mode_env = dict(env, HALO2_PORT_GAMEPAD_SCRIPT=windows_path(script))
+        elif mode == "keys":
+            # round 343: the key script the Linux test runs, by its Windows path
+            script = out / "keys-key-script.txt"
+            script.write_text(keys_scripts()[1])
+            mode_env = dict(env, HALO2_PORT_WINDOW_KEY_SCRIPT=windows_path(script))
         with open(out / (mode + ".wine.out"), "wb") as o, open(out / (mode + ".wine.err"), "wb") as e:
             process = subprocess.Popen(cmd, cwd=ROOT, env=mode_env, stdin=subprocess.DEVNULL, stdout=o, stderr=e)
         return mode, cmd, process, result, errors, status_file
@@ -1640,6 +1801,13 @@ def wine_checks(probe, win_objs, log):
                            % (WINDOWS_CLOSE_STATUS, "0x%X" % status if status is not None else "none")))
             said = sum("the window was closed" in line for line in error_text.splitlines())
             checks.append(("PASS" if said == 1 else "FAIL", "windows", "close: one line says the window was closed"))
+            # the test's exit-time checks (the window hidden, the mouse let
+            # go, nothing held): made at the exit the close started, so they
+            # must all be there
+            at_exit = sum(bool(re.match(r"^(PASS|FAIL) close at the exit after the close: ", line))
+                          for line in text.splitlines())
+            checks.append(("PASS" if at_exit == 3 else "FAIL", "windows",
+                           "close: the test's three checks at the exit the close started were made (%d)" % at_exit))
         else:
             checks.append(("PASS" if status == 0 and "\ndone 0" in "\n" + text else "FAIL", "windows",
                            "%s: the program ends by itself, every check passed (status %s)" % (mode, status)))
@@ -1708,6 +1876,45 @@ def wine_checks(probe, win_objs, log):
                            "map" in opening[0] and not any("call to set the window's title" in line for line in lines)
                            else "FAIL", "windows", "title: the opening line names the frame rate in the title, and "
                                                    "no line says the system lacks the call that sets it"))
+        if mode == "events":
+            # round 342: the line of the events by part beside each line of
+            # counts, each counting the 40 frames' takings
+            counts = [line for line in error_text.splitlines() if " frames shown (" in line]
+            parts = [m for m in map(EVENTS_RE.match, error_text.splitlines()) if m]
+            checks.append(("PASS" if len(counts) >= 2 and len(parts) == len(counts) and
+                           all(int(m.group(1)) + int(m.group(2)) == 40 for m in parts) and
+                           int(parts[0].group(2)) > 0 else "FAIL", "windows",
+                           "events: with HALO2_PORT_WINDOW_COUNTS=40 a line of the events by part follows each line "
+                           "of counts, each counting the 40 frames' takings and those left to the next read, and the "
+                           "first, in the game's rhythm, has frames left to the read (%d lines; the first %s)" % (
+                               len(parts), "%s and %s" % parts[0].group(1, 2) if parts else "none")))
+        if mode == "keys":
+            # round 343: the Windows program's reads of the key script
+            # against the Linux program's (window_test.cpp's keys mode, there
+            # equal read for read to the runtime's scripted gamepad)
+            steps = len(KEYS_TWINS) + len(KEYS_ALONE)
+            lines = [line for line in error_text.splitlines() if line.startswith("port window: key script: ")]
+            checks.append(("PASS" if "port window: key script: %d steps read, %d lines left out" % (
+                steps, len(KEYS_REFUSED)) in lines and
+                           any("the last step is made (%d steps)" % steps in line for line in lines) else "FAIL",
+                           "windows", "keys: the window's lines give the script's %d steps, the %d lines left out "
+                           "and the last step made" % (steps, len(KEYS_REFUSED))))
+            theirs, after = key_states(text)
+            native = OUT / "keys-dummy.out"
+            ours = key_states(native.read_text(errors="replace"))[0] if native.exists() else []
+            if not ours:
+                notes.append("windows under Wine, keys: no Linux run of the keys mode to compare with (no window "
+                             "library on this host); the Windows program's %d reads not compared" % len(theirs))
+            else:
+                differ = key_states_differ(ours, theirs)
+                checks.append(("PASS" if differ is None and len(theirs) >= 150 else "FAIL", "windows",
+                               "keys: the Windows program's reads of the key script, through the system's own calls, "
+                               "give the states the Linux program's reads give, read for read, up to the last step "
+                               "timed on the reads (%d reads; %s)" % (len(theirs), differ or "none differs")))
+            held = [state for state in after if state[1] != "0" * 16 or state[0] != "0000"]
+            checks.append(("PASS" if held and all(state[1] == "00ff000000000000" and state[0] == "0000"
+                                                  for state in held) else "FAIL", "windows",
+                           "keys: the press timed and held in seconds after them: B, for some reads (%d)" % len(held)))
         if mode == "script":
             checks.append(("PASS" if "as a gamepad in port 1 (port 0 left to the gamepad script)" in error_text
                            else "FAIL", "windows", "script: the opening line says the window's port and the one "
@@ -1858,7 +2065,7 @@ def vsync_runs(exe, driver, offscreen_auto, accelerates, log):
         checks.append(("PASS" if (len(own) == 1 and said in own[0] if said else not own) else "FAIL", "vsync",
                        "%s: %s" % (label, "one line says so (%s)" % said if said else "no line of the wait's")))
         counts = [line for line in lines if " frames shown (" in line]
-        waiting = [re.search(r"showing ([\d.]+) ms a frame, .*; of the showing, the hand-over that waits for the "
+        waiting = [re.search(r"showing ([\d.]+) ms a frame[ ,].*; of the showing, the hand-over that waits for the "
                              r"display's refresh ([\d.]+) ms a frame$", line) for line in counts]
         waiting = [(float(m.group(1)), float(m.group(2))) for m in waiting if m]
         checks.append(("PASS" if len(counts) == 3 and len(waiting) == (3 if value == "1" else 0) and
@@ -1902,10 +2109,38 @@ def window_lines(err):
     return [line for line in err.splitlines() if line.startswith("port window: ")]
 
 
+# round 342: the line of the events by part that follows each line of
+# counts: the takings at the frames and the frames left to the next read,
+# then the parts there and at the reads
+EVENTS_RE = re.compile(r"^port window: the events by part since the last line: at the frames \((\d+) takings, (\d+) left to "
+                       r"the next read\) the queue "
+                       r"asked [\d.]+, found empty [\d.]+, messages handled [\d.]+, the window kept [\d.]+, the "
+                       r"gamepad state [\d.]+, the title [\d.]+ ms a frame \(messages \d+ input, \d+ window, \d+ "
+                       r"other\); at the reads \((\d+) takings\) ")
+
+
+# round 343: the line of the unanswered stretches after it: the longest
+# stretch between two takings of the events since the last line and in the
+# run, the stretches of half a second or more since the last line and in
+# the run, and the answers within frames so far
+UNANSWERED_RE = re.compile(r"^port window: unanswered: the longest stretch between two takings of the events ([\d.]+) s "
+                           r"since the last line \(([\d.]+) s in the run\); stretches of half a second or more (\d+) "
+                           r"since the last line \((\d+) in the run\); (\d+) answers within frames so far "
+                           r"\(([\d.]+) s in them\)$")
+
+
 # the frame rate in the window's lines of counts ("N frames shown (R a
 # second over the last K)") and the rate mode's own account of the same
 # frames (window_test.cpp, mode_rate)
 RATE_RE = re.compile(r"^port window: (\d+) frames shown \(([\d.]+) a second over the last (\d+)\)")
+# round 341, the identical mode: (driver, scale, HALO2_PORT_WINDOW_RENDERER;
+# None the default, which takes the off-screen driver's accelerated
+# renderer where the host has one)
+IDENTICAL_RUNS = (("dummy", "1", "surface"), ("dummy", "2", "surface"), ("dummy", "3", "surface"),
+                  ("dummy", "4", "surface"),
+                  ("offscreen", "1", "surface"), ("offscreen", "2", "surface"),
+                  ("offscreen", "1", None), ("offscreen", "2", None), ("offscreen", "3", None),
+                  ("dummy", "1", "software"), ("dummy", "2", "software"))
 RATE_NOTE_RE = re.compile(r"^NOTE rate: frames (\d+) to (\d+) took (\d+) us by the test's clock \(a pause of (\d+) us")
 RATE_SLACK = 0.25
 
@@ -2127,6 +2362,47 @@ def main():
                                "%s: the opening line says the window's port and the one left to the script" % label))
                 checks.append(("PASS" if "port runtime: gamepad script: " in err and "a gamepad in the first port" in err
                                else "FAIL", "script", "%s: the runtime's script ran in the first port" % label))
+            # round 343: the scripted keyboard and mouse beside the scripted
+            # gamepad, the same steps: every read the same state (README.md,
+            # "A scripted keyboard and mouse")
+            pad_script = OUT / "keys-gamepad-script.txt"
+            pad_script.write_text(keys_scripts()[0])
+            key_script = OUT / "keys-key-script.txt"
+            key_script.write_text(keys_scripts()[1])
+            for name in ("dummy", "offscreen"):
+                label = "keys-%s" % name
+                c, out, err = run_mode(exe, label, ["keys", str(len(KEYS_TWINS))],
+                                       dict(driver(name), HALO2_PORT_GAMEPAD_SCRIPT=str(pad_script),
+                                            HALO2_PORT_WINDOW_KEY_SCRIPT=str(key_script)), log)
+                checks += c
+                notes += ["%s: %s" % (label, line[11:]) for line in out.splitlines()
+                          if line.startswith("NOTE keys: ") and " run " not in line]
+                lines = window_lines(err)
+                steps = len(KEYS_TWINS) + len(KEYS_ALONE)
+                checks.append(("PASS" if "port window: key script: %d steps read, %d lines left out" % (
+                    steps, len(KEYS_REFUSED)) in lines and
+                               sum(" left out: " in line and "key script: line " in line for line in lines) ==
+                               len(KEYS_REFUSED) else "FAIL", "keys",
+                               "%s: the window's line gives the script's %d steps, and one line for each of the %d "
+                               "lines left out says why" % (label, steps, len(KEYS_REFUSED))))
+                made = [line for line in lines if re.match(r"^port window: key script: [\d.]+ s \(line \d+, read \d+\): ",
+                                                           line)]
+                # each step's own line, a press's release too (17 timed
+                # presses among the twins, 6 among the others)
+                presses = sum(1 for _, _, keys in KEYS_TWINS if keys.startswith("press ")) + \
+                    sum(1 for line in KEYS_ALONE if " press " in line)
+                checks.append(("PASS" if len(made) == steps + presses and
+                               any("the last step is made (%d steps)" % steps in line for line in lines) else "FAIL",
+                               "keys", "%s: a line for each step as it is made and for each press's release (%d of "
+                               "%d), and one when the last step is made" % (label, len(made), steps + presses)))
+            c, out, err = run_mode(exe, "keys-missing", ["script-missing"],
+                                   dict(driver("dummy"), HALO2_PORT_WINDOW_KEY_SCRIPT=str(OUT / "no-such-keys.txt")),
+                                   log)
+            checks += c
+            checks.append(("PASS" if any("key script: the file" in line and "cannot be read; no key is scripted" in line
+                                         for line in window_lines(err)) else "FAIL", "keys",
+                           "keys-missing: a key script that cannot be read is said once, and the window opens as "
+                           "without one"))
             c, out, err = run_mode(exe, "script-missing", ["script-missing"],
                                    dict(driver("offscreen"), HALO2_PORT_GAMEPAD_SCRIPT=str(OUT / "no-such-script.txt")),
                                    log)
@@ -2180,6 +2456,49 @@ def main():
                 checks.append(("PASS" if len(counts) == 2 else "FAIL", "cost",
                                "%s: HALO2_PORT_WINDOW_COUNTS=120 prints the window's own time every 120 "
                                "frames (%d lines for 241 frames)" % (label, len(counts))))
+            # round 342: where the events' time goes, on each driver (the
+            # events by part, the takings, the messages by kind; the line of
+            # the events by part beside each line of counts)
+            for name in ("dummy", "offscreen"):
+                label = "events-%s" % name
+                c, out, err = run_mode(exe, label, ["events"],
+                                       dict(driver(name), HALO2_PORT_WINDOW_COUNTS="40",
+                                            HALO2_PORT_WINDOW_TITLE_RATE="1"), log)
+                checks += c
+                notes += ["%s: %s" % (label, line[13:]) for line in out.splitlines() if line.startswith("NOTE events: ")]
+                counts = [line for line in window_lines(err) if "the window's own time" in line]
+                parts = [m for m in map(EVENTS_RE.match, window_lines(err)) if m]
+                # round 343: the line of the unanswered stretches after it
+                waits = [m for m in map(UNANSWERED_RE.match, window_lines(err)) if m]
+                checks.append(("PASS" if len(waits) == len(counts) == 2 and
+                               all(float(m.group(1)) <= float(m.group(2)) and int(m.group(3)) <= int(m.group(4))
+                                   for m in waits) else "FAIL",
+                               "events", "%s: a line of the unanswered stretches follows each line of counts: the "
+                               "longest since the last line no longer than the run's, the stretches of half a second "
+                               "or more, and the answers within frames (%s)" % (
+                                   label, "; ".join("%s s of %s s, %s of %s, %s answers" % m.group(1, 2, 3, 4, 5)
+                                                    for m in waits) or "no line")))
+                checks.append(("PASS" if len(counts) == 2 and len(parts) == 2 and
+                               [(int(m.group(1)), int(m.group(2))) for m in parts] == [(40, 0), (40, 0)] else "FAIL",
+                               "events", "%s: with HALO2_PORT_WINDOW_COUNTS=40 a line of the events by part follows each "
+                               "line of counts, each counting 40 takings at the frames and none left to the next read "
+                               "(the library's own pump is always made) (%s)" % (
+                                   label, ", ".join("%s and %s" % m.group(1, 2) for m in parts) or "no line")))
+            # round 341: every presented picture byte for byte, each way of
+            # drawing on each driver, the surface at scales 1 to 4 (the
+            # window's rows written at scale 1, 2, 3 and 4), the renderers at
+            # 1 to 3 (the software renderer's clear left out under a
+            # covered picture)
+            for name, scale, how in IDENTICAL_RUNS:
+                label = "identical-%s-%s-%s" % (name, scale, how or "auto")
+                c, out, err = run_mode(exe, label, ["identical"],
+                                       dict(driver(name), HALO2_PORT_WINDOW_SCALE=scale, HALO2_PORT_WINDOW_RENDERER=how),
+                                       log)
+                checks += c
+                sums = [line for line in out.splitlines() if line.startswith("NOTE identical: ") and " checksum " in line]
+                notes += ["%s: %s" % (label, line[16:]) for line in sums]
+                checks.append(("PASS" if len(sums) == 7 else "FAIL", "identical",
+                               "%s: a checksum of each of the 7 pictures as drawn (%d)" % (label, len(sums))))
             c, out, err = run_mode(exe, "rate", ["rate"], dict(driver("dummy"), HALO2_PORT_WINDOW_COUNTS="30"), log)
             checks += c + rate_checks(out, err)
             notes += [line[5:] for line in out.splitlines() if line.startswith("NOTE rate: ")]
@@ -2317,6 +2636,25 @@ def main():
                 checks += c
                 checks.append(("PASS" if any("the window was closed" in line for line in window_lines(err)) else "FAIL",
                                "close", "%s: one line says the window was closed" % label))
+            # the close in a program with its own interrupt handler: the
+            # program ends itself after its checks; one line of the window's
+            # and one of the runtime's
+            for label, name in (("close-handler", "offscreen"), ("close-handler-dummy", "dummy"),
+                                ("quit-handler", "offscreen")):
+                c, out, err = run_mode(exe, label, [label.replace("-dummy", "")], driver(name), log)
+                checks += [(state, part, "%s: %s" % (label, what)) if part == "close" else (state, part, what)
+                           for state, part, what in c]
+                said = sum("the window was closed" in line for line in window_lines(err))
+                interrupts = sum(line.startswith("port runtime: an interrupt from the program") for line in err.splitlines())
+                checks.append(("PASS" if said == 1 and interrupts == 1 else "FAIL", "close",
+                               "%s: one line says the window was closed, and one the runtime's interrupt (%d, %d)"
+                               % (label, said, interrupts)))
+            # the window answered within a long frame (port_window_answer)
+            for label, name in (("answer", "offscreen"), ("answer-dummy", "dummy")):
+                c, out, err = run_mode(exe, label, ["answer"], dict(driver(name), HALO2_PORT_WINDOW_TITLE_RATE="1"), log)
+                checks += [(state, part, "%s: %s" % (label, what)) if part == "answer" else (state, part, what)
+                           for state, part, what in c]
+                notes += ["%s: %s" % (label, line[12:]) for line in out.splitlines() if line.startswith("NOTE answer: ")]
             for label, number in (("interrupt", 2), ("terminate", 15)):
                 c, out, err = run_mode(exe, label, [label], driver("offscreen"), log, expect_signal=number)
                 checks += [(state, "signals" if part == "close" else part, what.replace(
@@ -2331,10 +2669,10 @@ def main():
                         print(line[5:])
         else:
             skipped = ["no window library on this host: no-display", "frames", "input", "late-input", "script",
-                       "script-first", "script-missing", "map", "map-file",
+                       "script-first", "script-missing", "keys", "keys-missing", "map", "map-file",
                        "beside",
-                       "cost", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync", "title", "scale",
-                       "close", "quit",
+                       "cost", "events", "identical", "rate", "summary", "resize", "fullscreen", "renderer", "filter", "vsync",
+                       "title", "scale", "close", "quit", "close-handler", "quit-handler", "answer",
                        "interrupt",
                        "terminate"] + \
                 (["frame-file"] if args.frame_file else [])

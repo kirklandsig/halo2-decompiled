@@ -31,13 +31,17 @@ HRESULT WINAPI IDirectSound_GetCaps(LPDIRECTSOUND sound, DSCAPS *caps)
     return S_OK;
 }
 
-/* sound_driver_query_surround selects the ordinary output path for zero flags. */
+/* sound_driver_query_surround selects the ordinary output path for zero
+   flags, and surround when the low word is 2 and bit 16 is set: so six
+   speakers (HALO2_PORT_SOUND_CHANNELS=6, set when the device opened its
+   output) answer that, and the game routes its effects and its sends for
+   them as it does with surround speakers. */
 ENTRY(IDirectSound_GetSpeakerConfig, 8);
 HRESULT WINAPI IDirectSound_GetSpeakerConfig(LPDIRECTSOUND sound, DWORD *config)
 {
     if (!sound || !config)
         return E_FAIL;
-    *config = 0;
+    *config = sound_output_channels() == 6 ? 0x10000 | 2 : 0;
     return S_OK;
 }
 

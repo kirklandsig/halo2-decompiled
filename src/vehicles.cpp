@@ -4229,6 +4229,15 @@ real g_47ff30 = 2.5f;
 // The three mass products moved ahead of the up vector's rows 670; the up normalised through the existing
 // normalize3d (`real length = normalize3d(&up);`, then the zero test) 669 (3246 B); both 711; through normalize_inline
 // 721 (3223 B); the reciprocal named ahead of the first clamp 704. Body unchanged.
+// M3 lane 16 r286 (fast screens with 0x2056e0, 0x2053c0, 0xef4f0, 0xf44a0, 0x142a60, 0x141590, 0x141f60 and 0x11d790
+// MATCH each run; control 672 at 3244 B, +0x2, 767/756 instructions). Reading of the current transform's setup:
+// retail forms the forward's address once (copy and cross both go through it), reads the up's three words straight
+// from the vehicle base (i and k inside the cosine's latency, j after the sine, no address formed) and clears the
+// position with three float stores of the zero register. Forms: a forward pointer declared just ahead of the setup
+// 672 (same code); that with the position as three zero stores 682; the forward pointer declared at the top with the
+// facing pointer 691 (3223 B, retail's 756 instructions); that with the left row written out from the vehicle's up
+// members 679 (3244 B, diagnostic: a helper's body by hand); that with the up copied row by row 695 (3251 B). The up
+// still goes through a formed address in every one. Body unchanged.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -6946,6 +6955,15 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // each run; control 534 at 2974 B, +0xf). In the 0xb000597 arm: the vehicle flags word named once for both 0xf8070
 // tests, the forward-velocity dot named ahead of the moving ratio, the speed chosen by if/else, the first two together,
 // and velocity and speed chosen by one if/else, all 534 (same code). Body unchanged.
+// M3 lane GB r173 (10 untried compiled fast trials with all 8 matched peers 0xf78e0, 0xf78b0, 0xf8070, 0x24590,
+// 0xf5d70, 0xe6fe0, 0xd1210 and 0x11d580 MATCH every run, 0 caveats; control 534 at 2974/2974 B, +0xf; body
+// unchanged): `TAG_GET` without `tags` local, `0xd000586` `cross3f(&vehicle->up, &vehicle->forward, &left)` +
+// `dot3f_kij`, `0xb000713` `/ 2.0f` with `0x1400058b` `speed + steering_angle` and `0x14000599` `unknown374 * result`,
+// and explicit `if/else if` tail clamp all tie 534 (2974 B); `dot3f_kij` on `0xb000587` and `0x10000585` 535 (2974 B);
+// `basis_dot_xzy` on all four dots 537 (2974 B); `0xe00057c` `MIN(0.0f, vehicle->speed)` 542 (2974 B); `fabsf`
+// replacing `(real)fabs` across all cases 696 (2956 B); `bit_vector_test` on `control_flags` bits 12 and 1 739
+// (2976 B); `TEST_FIELD_BIT` on `control_flags` bits 12/1 and shifted `flags348` bit 5 764 (3000 B). Still BLOCKED-BY
+// 0xf8070 (contributor). Body unchanged at 534.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
@@ -8472,6 +8490,25 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // from its argument slot after the loop); that with `bool boosting` 1092 (5094 B); that with the first product in a
 // block-scoped matrix 1131 (5046 B, frame 0xd8). `i <= 2` 948 (unrolled, same code). Lead: `3 > i` is a plain loop
 // that keeps retail's shape; every piece is match-only (operand order, named bool). Body unchanged.
+// M3 lane GB r175 (12 untried compiled fast trials with all 11 matched peers 0xf44a0, 0xf4360, 0xf42f0, 0xf4250,
+// 0xf1380, 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH every run, 0 caveats; control 948 at
+// 5094/5094 B, +0x2, fr=0xf8, 1182/1179 insns; body unchanged): on HEAD, `point_offset_along_vector` on both brake
+// terms, `vector3f_add_scaled` on both brake terms, `dive` first in `climb`, and `cross3f` at all three cross sites
+// all tie 948 (`5094 B, fr=0xf8`); `normalize3d(&axis)` alone 959 (`5094 B`); dropping the `maximum_turn_rate` local
+// (inlining the turn-rate product at both `rate` and `spin`) 1035 (`5094 B, fr=0xf4`); two-step in-place subtract +
+// `vector3f_add` in strafe 1039 (`5077 B`); `normalize_inline(&desired.up)` alone 1122 (`5012 B`); nested `MAX`/`MIN`
+// lift alone 1151 (`5187 B`). On the clean `0xd8` base with matched `0xf44a0` and plain `for (i = 0; 3 > i; i++)`
+// rolled reversal (with `bool boosting`, `MAX`/`MIN` lift, `normalize_inline(&desired.up)`, block-scoped `difference`,
+// `normalize3d(&axis)`): 1063 (`5110 B, +0x33, fr=0xd8, 1178/1179 insns, idx=esi, mk=315`, getting retail's frame and
+// index register without a hand-inverted loop); + reusing `facing` as `desired` 1067 (`5080 B, fr=0xd4, 1179/1179
+// insns`); + dropping `maximum_turn_rate`, splitting trig around vector setup, and two-step strafe add 1076 (`5094/5094
+// B, fr=0xd4, 1180/1179 insns, mk=321`). Body unchanged at 948.
+// M3 lane 16 r286 (fast screens with 0xf44a0, 0xf4360, 0xf42f0, 0xf4250, 0xf1380 and 0x2056e0 MATCH each run; control
+// 948 at 5094 B, +0x2). Forms: the flip output's left row read through one pointer at its 23 uses 1069 (5059 B); the
+// frame velocity through one pointer at the velocity correction 948 (5094 B); the tail's point loop storing a mass
+// read once ahead of it 966 (5087 B); the first inertia product reading the state's rotation directly, the copy made
+// after it for the transpose 961 (5088 B, retail's 1179 instructions); the driver lookup starting from the vehicle
+// already held, no second table lookup 1179 (5075 B). Body unchanged.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

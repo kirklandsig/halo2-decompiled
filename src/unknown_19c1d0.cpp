@@ -1247,6 +1247,58 @@ struct s_flagged_keys
 // local iterator copy both tie 51 (`400 B`); a force-inline guard setting `iterator->data` directly without a local
 // copy scores 50 (`398 B`, folding `add edi, [ebx+0x44]`); an outer `iterator.index + 1 < data->high_water_index`
 // `while` guard scores 82 (`419 B, +0x114`). Body unchanged at 65.
+// M3 lane GB r174 (12 untried compiled fast trials with all 18 matched peers in this file MATCH every run, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (8 trials), plain-inline slot-add + `operator[]`,
+// plain-inline slot-add + slot-pointer dereference, plain-inline reference-returning slot allocator, plain-inline
+// count-clearing member, `TEST_FIELD_BIT` on a 1-bit `s_entry_c` flag bitfield, `const` `table`/`entry` pointers, a
+// shared 2-caller plain-inline `bool`-dispatched sort-and-refill helper with `0x19c6d0`, and aggregate-initialized
+// `s_record_pool_iterator` (`{ data, NONE, NONE }`) all tie 65 (`400 B`, same code). On the match-only key-before-
+// count 51 base (+0x11d, 4 trials, all still hoisting `data->high_water_index` into EDI): aggregate-initialized
+// `s_record_pool_iterator`, a scoped iterator wrapper with an inline destructor, and Loop-2 pointer arithmetic
+// `(s_level_datum *)data->data + slot` all tie 51 (`400 B, +0x11d`); walking via `data_next_absolute_index_inlined`
+// plus `data_datum_index` scores 122 (`449 B, +0x114`). Body unchanged at 65.
+// M3 lane 1 r260 (fast screen with 0x19c6d0 and 0x19c190; control 65 at 400/393 B, +0x91). Re-measured, the one-use
+// `long key = entry->key;` ahead of the count store 51 (+0x11d, match-only). On that form the hoisted bound is an
+// allocator candidate at priority 20, and a forced-ranking search over 140 ranking and reload decisions and 237 pick
+// and cut decisions finds nothing under 45 and no match, so the bound's hoist into EDI is the optimizer's
+// loop-invariant load, not a register choice. The walk in its own `{}` block 65 (51 on the key form); the walk under a
+// folded `if (iterator.index == NONE)` 51 on the key form (diagnostic); the iterator declared first 65 (51 on the key
+// form). Body unchanged at 65.
+// M3 lane AO r19 (fast with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400/393 B, +0x91). Forms: the flag
+// bit compared `== 1` 65; the sorted keys as `dword` 65; loop 1's bound written count-first 67; the key count declared
+// after the flagged count's clear 65; `&keys[0]` and a `size_t` count for qsort 65 each; the iterator's two NONE
+// fields chained 65; `NONE != entry->key` 65 (all the same code). Re-measured: `(flagged.count += 1) - 1` 152, the
+// search `>= 0` 64, the word-cast handle 41. Body unchanged at 65.
+// M3 lane 1 r262 (reduced-image screens with 0x19c6d0 and 0x19c190, MATCH each run unless given; control 65 at
+// 400/393 B, +0x91; the one-use key lead re-measured 51 at +0x11d). Survey of retail's inlined bitmap scans: 154
+// hold the bound in a register, 9 read it again ahead of the latch's increment (0x6b800, 0x6b890, 0x123680,
+// 0x12c530, 0x12d0a0, 0x12ddd0, 0x1fb6f0, 0x1fb760 and this one; main matches the other eight through a volatile
+// read), and 0x14c090 keeps a merged bound that lost its register in a frame cell. So the nine are not a lost
+// register: the optimizer never merged their two reads. It is also not register pressure here (EDI and EBP are idle
+// in this scan), not a store or a call in the walk's body (0x1073c0 merges with a call and a byte store to its datum
+// there, 0x209290 with the pool passed to a release call there), and not a break out of the walk (0x6b4a0 breaks and
+// merges). Probes on the key lead with a file-local copy of the step (diagnostic; the copy alone 51): a self-store
+// through the step's own pool local (`data->valid = data->valid`, or the same of the maximum count) in the not-found
+// arm, or in the found arm, 0 each (MATCH 393/393 B: the known redundant-store lead; not kept, a store that emits
+// nothing in a copy of the shared step); that self-store at the top of the step 135 (401 B, 0x19c190 lost); through
+// the function's parameter in the walk's body 51; through the iterator's pool field in the body 51; the scan reading
+// the bound, the bitmap, or both through the iterator's pool field 51 each; both through the field with the
+// self-store through the local 51; no pool local at all (every read through the field) 51, and that with the
+// self-store through the field in the not-found arm 51, with the parameter self-store in the body 51 or after the
+// walk 51, or with the field self-store in the body 51; the local scan with the field self-store in the not-found
+// arm 51; the pool local assigned a second time ahead of the element address 51, or right after the scan 51, or
+// first assigned through a pointer to itself 51. So only a store through the very local the scan reads its bound
+// through keeps the two reads apart, wherever it stands after the scan; a second definition of that local, or the
+// same store through another name for the pool, does not. New natural form: the walk through an iterator wrapper
+// holding the found datum ahead of the iterator (0x123680's layout) with begin, next and datum members around the
+// shared step 65, and 51 on the key lead (the same code both times); that wrapper around a step copy with no pool
+// local 51 on the key lead. The step copy declared ahead of the function and defined after it (expanded only when
+// the whole image is built), kept forceinline 51 on the key lead (the same code as the copy defined first); left a
+// plain file-local function 82 (368 B, first +0xd: it stays a call), and with external linkage 82 (the same code).
+// The step copy given the function's own pool parameter as a second argument: the scan through it 51, every read
+// through it 51 (the release and allocate calls that take the same parameter do not count as stores), and each of
+// those with the parameter self-store in the walk's body 0 (MATCH 393/393 B, diagnostic): the test is by symbol, a
+// store through the name the scan reads through, in the step or in the caller. Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

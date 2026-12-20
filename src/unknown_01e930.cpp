@@ -1370,6 +1370,28 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `function_1358c0` + chained stores 253 (`1085 B`); `open_flags` without sound-interface local 256 (`1108 B`); literal
 // 10 in `function_1358c0` alone 260 (`1083 B`); `g_4e9188.permanent_memory_size` inside retry call 297 (`1117 B,
 // fr=0x34`). Still blocked by `/arch:SSE`, frame `0x3c` vs `0x40`, and the two entry `ebx` stores. Body unchanged at 245.
+// M3 lane AO r18 (reduced-image screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0 MATCH each run;
+// control 245). Retail keeps `flags & 0x100` as a dword in a frame cell, builds the size branchless from it, holds the
+// size in EBP and the block in ESI. Forms: the attempt counter declared at the top with the block 261; that and the
+// texture data zeroed at the top 293 (1107 B); the texture size zeroed at the top 291 (1107 B); the first gate's
+// result compared `== false` 245 (same code); include/unknown_080e10.h's function_80e14 for the retry loop on this
+// body 298 (1084 B); `dword large = flags & 0x100` 275 (1102 B); no `large` local, the mask written at both uses 260;
+// the size set by an `if` over a default 273. Body unchanged.
+// M3 lane 1 r261 (fast screens in a file of its own with /arch:SSE, the allowed move, screened only; 0x155e50, 0x1565e0,
+// 0x1566c0, 0x156620 and 0x1568d0 MATCH each run; in place unchanged at 245). Lane GA's function_80e14 lead rebuilt:
+// 294 at 1087 B (first +0x15). On it: the copy flags stored through a 32-bit-wide bit-field view of the member 294
+// (same code: a plain immediate store, so `mov edx, 3` is not a bit-field store); the surround bins and volumes as
+// one pair of four-element arrays at function scope shared by both arms 320 (1067 B, first +0x2); the second
+// loading query through the existing 0x163870 294 (same code); the texture outputs declared data first 294 (same
+// code); the copy flags stored ahead of the width and height 293; a dword `large = flags & 0x100` for the size
+// conditional and the movie open 279 (1100 B). None matches, so the file is as it was. Body unchanged.
+// M3 lane 16 r287 (fast screens in place with 0x155e50, 0x1565e0, 0x1566c0, 0x156620, 0x1568d0, 0x163870, 0x12d2f0 and
+// 0x12c600, all MATCH each run; control 245 at 1098 B). The size by arithmetic with the `bool large` kept for the movie
+// open: `((flags & 0x100) | 0x40) << 16` 277, `0x400000 | ((flags & 0x100) << 16)` 277 and `0x400000 + ((flags & 0x100)
+// << 16)` 277, one code for the three (retail's and / or 0x40 / shl 16 with the size stored ahead of the two zero
+// stores, but the bool is then computed apart by shr / and and kept as a byte); a megabyte count `large ? 20 : 4`
+// shifted left by 20, 269; the count as `4 + ((flags & 0x100) >> 4)` 253; a signed dword mask with `0x400000 + (large
+// << 16)` used for the size and the movie open 270. Body unchanged.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

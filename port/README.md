@@ -658,6 +658,7 @@ Windows program yet.
 | `atexit` (22), `printf` (1), `fscanf` (1), `sprintf` (1), `vsprintf` (1) | `ucrtbase.dll` exports none of them (`msvcrt.dll` has all five): today's C library defines the print and scan calls inline in its headers, and `atexit` in its static part. A build against it needs Microsoft's out-of-line print and scan library (`legacy_stdio_definitions.lib`) for the four print and scan calls the game makes by name, and should check with `/VERBOSE` that the member it takes for them defines nothing the runtime defines (below). The port's links with `ucrtbase.dll` (since 2026-12-13) take them from the start-up's part for that DLL, `runtime/windows/start_ucrtbase.c`, linked into that image only, each over the call the DLL exports for it (`_crt_atexit`, `__stdio_common_vfprintf`, `__stdio_common_vfscanf`, `__stdio_common_vsprintf`), with the DLL's set-up of the program's arguments, which Microsoft's start-up asks for. Before, `sprintf` and `vsprintf` were not even counted missing: the link took them from `ntdll.dll`'s export list (its small C library of its own), and so it did the host layer's `_vscprintf` (no longer used), whose call crashed under Wine. A build against `msvcrt.dll` needs none of this. |
 | `sinf`, `cosf`, `tanf`, `expf`, `logf`, `fmodf`, `sqrtf`, `powf` (21 objects) | Neither DLL exports them for 32-bit x86 (`ucrtbase.dll` has `powf`): now defined in `compat/math.h` (above). |
 | `time` (10) | `ucrtbase.dll` has only `_time32` and `_time64`: `compat/time.h` now links `time` to `_time32` on a Windows target. |
+| `__tls_index`, `__tls_array` (2 objects, since lane 2's round 248) | The static part of Microsoft's C library defines them, with the image's thread-local directory, for code with a `__thread` variable. Since round 293 the port's start-up defines them (`runtime/windows/start.c`: `_tls_used`, `_tls_start`, `_tls_end`, `_tls_index`, and `_tls_array` as the number 0x2c), so a port file may use `__thread` on Windows; with the two graphics files that do (a queued draw's fog colour, a drawing thread's first band) the whole game's Windows link, the kept units in place, went from 2 names missing to none with each DLL, and its 60 s run under Wine needs no stand-in (2 before). |
 | nothing from the runtime (since 2026-12-12) | It used to need `stderr` in the host header's form (a Windows header makes it a call) and `__tls_index` and `__tls_array` for the thread-local `rand` state (the C library's thread-local support, in its static part). Now the part a Windows build takes calls only plain C functions: `_purecall` writes its message with `_write` to handle 2, and `rand`, `memcpy` and the wide calls, which a Windows build takes from its C library, are built for an ELF host only. Every C library's headers for 32-bit x86 declare those functions alike, so the host's headers compile it as Windows's would. The runtime's integers do not use the host's `snprintf`, which neither DLL exports (Microsoft's older library spells it `_snprintf`). |
 
 The names the link used to lack apart from those (2026-12-12, before the
@@ -1092,11 +1093,35 @@ of a game thread, where the crash filter's own thread must stop them
 and each thread first checks the room the start-up keeps at its stack's
 bottom: `runtime/README.md`, "A stack overflow") and
 the host layer's test. With the start-up's own four programs (its
-"overflow" run since round 287), 17 Windows programs make 705 checks in
-120 runs on 2026-12-16, every one passing with each DLL (686 in 114
+"overflow" run since round 287), 17 Windows programs make 707 checks in
+120 runs on 2026-12-16, every one passing with each DLL (705 before
+round 290's check of `port_host_fault_stack` in the fix-up's two runs;
+686 in 114
 before the stack overflow runs; 672 in 112 before the two console-event
 runs). Until round 287 a stack overflow under Wine ended a program with
 no report at all (Wine's own guard page left the crash filter no room).
+On Linux the same held until round 290: the kernel cannot put a signal's
+frame on a stack that is used up, so it ended the process by SIGSEGV
+with no handler run; now the main thread, each thread the runtime
+starts and each host thread that calls `port_host_fault_stack` have an
+alternate signal stack, and the runtime's fault handler writes the
+overflow's line there before the fault goes on (`runtime/README.md`, "A
+stack overflow on Linux"). With lane 7's round 333 on main too (port pull
+request #2186), the run image's own report then goes on whole: a Linux
+run of the whole game with its main thread's stack limited to 32 KB
+ended with status 99, the runtime's line first, then the report's signal
+and register lines and its 64 stack words (2026-12-17, round 292).
+Round 293 (2026-12-18): the Windows start-up writes every thread's
+place after a crash line, as at its time limit (lane 7's round 334
+request), defines what a thread-local variable needs in a Windows image
+(lane 2's round 248 graphics files use two: the whole game's Windows
+link named `__tls_index` and `__tls_array` as missing until then), and
+writes the threads' places whenever a request file appears
+(`HALO2_PORT_WINDOWS_PLACES_FILE`); the 17 Windows programs now make 719
+checks in 144 runs, every one passing with each DLL (714 in 120 at the
+round's start), 120 of the runs the start-up's own
+(`runtime/README.md`, "The threads at a crash", "Thread-local
+variables", "The threads on request").
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1183,20 +1208,20 @@ first level ([speed/README.md](speed/README.md)). `port/speed/run.py
 --analyse NAME --lines` gives a kept run's samples by source line (lane
 2's round 241), and `port/speed/run.py --analyse NAME --lines --thread
 main` the main thread's alone, by owner (the game's code, each port
-lane's files, the host's libraries), by function and by line (round 242,
-on lane 2's branch). `port/speed/run.py --compare A B --span START-END`
+lane's files, the host's libraries), by function and by line (round
+242). `port/speed/run.py --compare A B --span START-END`
 puts kept runs side by side over one part of them: the frames, the
 frames a second and the work a frame (the main thread's busy time and
 every other thread's processor time, the measure that does not move
 with the host's load), summed over the graphics device's two-second
-windows inside that part (round 243, on lane 2's branch).
-`HALO2_PORT_PIXEL_CODE` (round 243, on lane 2's branch) runs the
+windows inside that part (round 243).
+`HALO2_PORT_PIXEL_CODE` (round 243) runs the
 software pixel stage's combiners as machine code written once a draw:
 `0` turns it off, `check` runs every span both ways and compares them
-bit for bit. `HALO2_PORT_PIXEL_SPAN_LODS` (round 244, on lane 2's
-branch) works out a span's levels of detail four pixels at once
+bit for bit. `HALO2_PORT_PIXEL_SPAN_LODS` (round 244) works out a
+span's levels of detail four pixels at once
 (`0`: a pixel at a time). `HALO2_PORT_RASTER_QUEUE`
-(lane 2's draw queue, round 242, on lane 2's branch) has the software
+(lane 2's draw queue, round 242) has the software
 path's draws drawn behind the device's thread while the game goes on;
 it is off unless asked. The graphics device's
 Vulkan backend
@@ -1234,17 +1259,24 @@ folder's README says more. None changes the game's source: they choose
 the host's way of doing a thing, turn on a measurement or a check, or
 name a file or a folder. Unset is the default. Every switch here is on
 main (2026-12-16: the port pull requests #2163 and #2166 brought the
-ones lanes had on their branches) but those marked *lane 2's branch*
-or *lane 4's branch* (committed on that lane's branch, not in a pull
-request yet; the round that made each is given) or *round 284* (this
-lane's, on its branch); the test programs' own (`HALO2_PORT_TEST_*`)
-are left out.
+ones lanes had on their branches, and #2174 lane 2's rounds 242 to 245,
+lane 4's 357 to 359, lane 11's 259 and this lane's 283 to 287; 2026-12-17:
+#2186 lane 4's rounds 360 and 361 and this lane's 290; 2026-12-18: #2201
+lane 2's rounds 246 to 248 and lane 4's 362 and 363); the test
+programs' own (`HALO2_PORT_TEST_*`) are left out. The list is checked
+against the code: every `HALO2_PORT_` name a C or Python file under
+`port/` reads has a row (the window's by its one row, the tests' drive
+letters by the drives' row). One switch is retired:
+`HALO2_PORT_VULKAN_NO_BORDER` (lane 4, round 339) went with the custom
+border colour extension in round 342 (`graphics/README.md`), and no code
+reads it.
 
 | Switch | Folder | What it does |
 | --- | --- | --- |
 | `HALO2_PORT_TYPE_CHECKS` | `probe.py`, `link.py` (build) | `1`, or a list of `bool`, `call`, `stack`: build the game with clang's checks of what the two compilers do differently ("The type checks") |
 | `HALO2_PORT_ASSUME_STOP` | `compat/` | `1`: stop at the first `__assume(0)` the game reaches (default: report each place once and go on) |
 | `HALO2_PORT_SSE_FIXUP` | `runtime/` | `0`: no fix-up of aligned SSE moves at unaligned addresses (default on) |
+| `HALO2_PORT_FAULT_STACK` | `runtime/` (Linux; round 290) | `0`: no alternate signal stack for a thread (default: the main thread, the game's threads, the gamepad threads and each host thread that asks have one, so a stack overflow there is reported before the fault goes on) |
 | `HALO2_PORT_ROOT` | `runtime/` | the folder that holds the console's drives (default the user's data folder) |
 | `HALO2_PORT_DRIVE_D` (and any `HALO2_PORT_DRIVE_X`) | `runtime/`, `library/` | the host folder a drive letter maps to: `d:` is the game's data, read only |
 | `HALO2_PORT_XBE` | `library/` | the executable the physics library's start-up values are read from (default `default.xbe` in `d:`) |
@@ -1257,27 +1289,42 @@ are left out.
 | `HALO2_PORT_GAMEPAD_SCRIPT` | `runtime/` | a file of timed presses for a gamepad in the first port, and with `pad N` in the other three: times in seconds, in the game's reads or its ticks, or at a level's start; exact taps |
 | `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW` | `runtime/` | `1`: lines added to that file while the game runs become steps |
 | `HALO2_PORT_WINDOWS_SECONDS` | `runtime/` (Windows start-up) | a time limit: the program ends itself with status 5 |
-| `HALO2_PORT_WINDOWS_STACK_WORDS` | `runtime/` (Windows start-up; *round 284*) | the stack words each thread's line gives at that time limit, from its stack pointer up (default 256, at most 4,096; `0`: the pointers alone) |
+| `HALO2_PORT_WINDOWS_STACK_WORDS` | `runtime/` (Windows start-up; round 284) | the stack words each thread's line gives at that time limit and, since round 293, at a crash, from its stack pointer up (default 256, at most 4,096; `0`: the pointers alone) |
+| `HALO2_PORT_WINDOWS_PLACES_FILE` | `runtime/` (Windows start-up; round 293) | a file's path: whenever that file is there, the start-up writes every thread's place on the standard error (the time limit's lines, under `the threads at request N`) and removes the file, so a run's samples can ask where its threads are (`runtime/README.md`, "The threads on request") |
 | `HALO2_PORT_GRAPHICS` | `graphics/` | `vulkan`: draw with the host's graphics card (default the software device) |
 | `HALO2_PORT_GRAPHICS_CHECK` | `graphics/` | the Vulkan backend and the software device side by side, every frame compared |
 | `HALO2_PORT_GRAPHICS_TIMES` | `graphics/` | a file with a row of the backend's times per presented frame |
 | `HALO2_PORT_RASTER_THREADS` | `graphics/` | how many threads share a large draw in the software stage (1: none) |
 | `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
 | `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
-| `HALO2_PORT_PIXEL_CODE` | `graphics/` (lane 2; *lane 2's branch*, round 243) | unset or `1`: a draw's combiners run as machine code, written once for the draw; `0`: never (the C combiners for every span); `check`: each span run both ways from the same registers and compared bit for bit, with a count every 500 draws |
-| `HALO2_PORT_PIXEL_SPAN_LODS` | `graphics/` (lane 2; *lane 2's branch*, round 244) | unset or `1`: a span's levels of detail worked out four pixels at once where a triangle needs them at each pixel, its textures read once the span's last pixel has come (a span with a value that is not a number is done again a pixel at a time); `0`: each pixel's level as it comes, a pixel at a time |
+| `HALO2_PORT_PIXEL_CODE` | `graphics/` (lane 2, round 243) | unset or `1`: a draw's combiners run as machine code, written once for the draw; `0`: never (the C combiners for every span); `check`: each span run both ways from the same registers and compared bit for bit, with a count every 500 draws |
+| `HALO2_PORT_PIXEL_SPAN_LODS` | `graphics/` (lane 2, round 244) | unset or `1`: a span's levels of detail worked out four pixels at once where a triangle needs them at each pixel, its textures read once the span's last pixel has come (a span with a value that is not a number is done again a pixel at a time); `0`: each pixel's level as it comes, a pixel at a time |
 | `HALO2_PORT_RASTER_CENSUS` | `graphics/` (lane 2) | a file the software stage rewrites every two seconds: its draws counted by shape, with their pixels and time (a measurement only) |
 | `HALO2_PORT_RASTER_SHARED` | `graphics/` (lane 2) | the pixels of a draw's triangles' box below which the drawing thread draws it alone (default 16,384; a measurement switch, no pixel changes) |
 | `HALO2_PORT_RASTER_BANDS` | `graphics/` (lane 2) | the bands a shared draw may have, taken by the threads in turn (default four a thread, at most 64; no pixel changes) |
-| `HALO2_PORT_RASTER_QUEUE` | `graphics/` (lane 2; *lane 2's branch*, round 242) | `1`: the software path's draws queued behind the device's thread, drawn in order while the game's main thread goes on, until the device's next wait (no pixel changes); `notes`: the same with a line of counts every 4,096 waits; `check`: the same with each queued draw's texture bytes compared when it is drawn. Off unless set (unset or `0`: every draw drawn at once) |
+| `HALO2_PORT_RASTER_QUEUE` | `graphics/` (lane 2, rounds 242 and 247) | unset or `1`: the software path's draws queued behind the device's thread, drawn in order while the game's main thread goes on, until the device's next wait (no pixel changes); `notes`: the same with a line of counts every 4,096 waits; `check`: the same with each queued draw's texture bytes compared when it is drawn; `0`: every draw drawn at once. On unless `0` since round 247 (off unless set before) |
+| `HALO2_PORT_RASTER_PIPE` | `graphics/` (lane 2, round 248) | unset or `1`: the queued draws go to the bands, each band drawing its part of every draw in the draws' order, so several draws are drawn at once (a draw waits for an earlier one it reads from, or writes laid out another way; no pixel changes); `0`: round 247's one queue thread, a draw at a time; `check`: as `1`, with each draw's texture stages' bytes hashed when the bands get it and again when it is done, and the waits counted by what the draw met (with the queue's notes). With fewer than two drawing threads the queue's thread draws each draw itself |
+| `HALO2_PORT_RASTER_PIPE_TAKE` | `graphics/` (lane 2, round 248) | a measurement: the draws a thread draws from a band before it lets the band go and looks at the next (default, unset or `0`: every draw waiting there) |
+| `HALO2_PORT_RASTER_PIPE_SPIN` | `graphics/` (lane 2, round 248) | a measurement: how many times a thread with nothing to draw looks again before it sleeps (default 4,000; `0`: none) |
+| `HALO2_PORT_RASTER_BAND` | `graphics/` (lane 2, round 246) | unset or `1`: the band walk's cheaper forms (a shared draw's triangles' corners worked out once, by the drawing thread, for every band; the depth and stencil compares in line; a row's columns trimmed at both ends to those the edges keep); `0`: the forms before; `check`: the new forms compared with the old at every triangle and pixel, the counts on the error output |
+| `HALO2_PORT_PIXEL_FLAT` | `graphics/` (lane 2, round 246) | unset or `1`: a draw whose texture stages are all flat textures takes the stages' loop's flat form; `0`: the loop (`HALO2_PORT_PIXEL_PLAN=check` compares either with the interpreter) |
+| `HALO2_PORT_PIXEL_LEVEL_SLOTS` | `graphics/` (lane 2, round 246) | unset or `1`: a stage's odd levels keep their compressed blocks' palettes and alpha values in four slots of their own, so the two levels a pixel weighs do not put out each other's blocks (the values read are the same); `0`: every level in the same four, as before |
+| `HALO2_PORT_PIXEL_WRAP` | `graphics/` (lane 2, round 245) | unset or `1`: the bilinear texture readers bring a coordinate the wrap mode takes back into a level whose size is a power of two there before they choose how to read the four texels; `0`: as before |
+| `HALO2_PORT_RASTER_SETUP` | `graphics/` (lane 2, round 245) | unset or `1`: the triangle setup's cheaper forms (four numbers at once, exact; a triangle whose numbers are not all numbers worked again one at a time), and a triangle's levels take the logarithm only where a stage's rule reads it; `0`: the forms before; `check`: both, compared bit for bit, the counts on the error output |
 | `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
 | `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
-| `HALO2_PORT_STREAM_PLAN` | `graphics/` (lane 4; *lane 4's branch*, round 358) | unset or `1`: a draw from the vertex streams works out once where each attribute lies in its vertex 0, with its stream's vertex size, type and count, and each vertex then reads only its attributes; `0`: all of it worked out again at every vertex, as before; `check`: both at every vertex, the registers compared bit for bit and the differences counted |
-| `HALO2_PORT_VERTEX_FOUR` | `graphics/` (lane 4; *lane 4's branch*, round 357) | `0`: one vertex at a time (default: a draw from the vertex streams runs four vertices at once, one a lane of the host's four-wide registers, each the same steps as a vertex alone, when its program writes no constant and every operation is one the four-wide run knows) |
-| `HALO2_PORT_VERTEX_WIDE` | `graphics/` (lane 4; *lane 4's branch*, round 358) | `0`: the four-vertex run's scalar operations (the move, the reciprocal, the clamped reciprocal, the reciprocal square root) done lane by lane, as in round 357 (default: on all four lanes at once, with the same bits) |
+| `HALO2_PORT_STREAM_PLAN` | `graphics/` (lane 4, round 358) | unset or `1`: a draw from the vertex streams works out once where each attribute lies in its vertex 0, with its stream's vertex size, type and count, and each vertex then reads only its attributes; `0`: all of it worked out again at every vertex, as before; `check`: both at every vertex, the registers compared bit for bit and the differences counted |
+| `HALO2_PORT_VERTEX_FOUR` | `graphics/` (lane 4, round 357) | `0`: one vertex at a time (default: a draw from the vertex streams runs four vertices at once, one a lane of the host's four-wide registers, each the same steps as a vertex alone, when its program writes no constant and every operation is one the four-wide run knows) |
+| `HALO2_PORT_VERTEX_WIDE` | `graphics/` (lane 4, round 358) | `0`: the four-vertex run's scalar operations (the move, the reciprocal, the clamped reciprocal, the reciprocal square root) done lane by lane, as in round 357 (default: on all four lanes at once, with the same bits) |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
-| `HALO2_PORT_VULKAN_TEXTURE_EPOCH` | `graphics/` (lane 4; *lane 4's branch*, round 357) | unset or `1`: a texture's bytes compared with its kept copy once in each of the memory's epochs (the epoch moves on wherever the game or the device may change the memory; a draw in the epoch of the texture's last compare or filling takes its image as it is); `0`: compared at every draw, as before; `check`: compared at every draw, with the compares the epoch would leave out counted, and those of them that found a change |
+| `HALO2_PORT_VULKAN_TEXTURE_EPOCH` | `graphics/` (lane 4, round 357) | unset or `1`: a texture's bytes compared with its kept copy once in each of the memory's epochs (the epoch moves on wherever the game or the device may change the memory; a draw in the epoch of the texture's last compare or filling takes its image as it is); `0`: compared at every draw, as before; `check`: compared at every draw, with the compares the epoch would leave out counted, and those of them that found a change |
+| `HALO2_PORT_VULKAN_WHOLE_BITS` | `graphics/` (lane 4, round 359) | unset or `1`: the pixel stage shaders take a float to a whole number from the float's bits, in whole-number steps, as the processor converts it (exact for every float; 0x80000000 out of range); `0`: the host device's own conversion, as before |
+| `HALO2_PORT_VULKAN_FLAT_LODS` | `graphics/` (lane 4, round 359) | unset or `0`: a triangle's levels of detail worked out on every stage, as before; `1`: on the stages that stay flat alone (those worked out at each pixel take the record's mark with no logarithm); `check`: both, compared bit for bit, a difference counted and told on the error output; check both ways and compare before changing it |
+| `HALO2_PORT_VULKAN_FIRST_LANE` | `graphics/` (lane 4, round 360) | unset (anything but `0`): on llvmpipe the pixel stage's shaders read a triangle's flat numbers from their subgroup's first lane (the instance at Vulkan 1.1); `0`: each lane its own, as before |
+| `HALO2_PORT_VULKAN_TEXTURE_BYTES` | `graphics/` (lane 4, round 360) | `1`: a texture whose every channel is a whole number over its divisor is made as an image of bytes, the shaders dividing as the software path does (the same texel values); unset (anything but `1`): four floats for every texture, as before (the default, for speed) |
+| `HALO2_PORT_VULKAN_BUSY_OWN` | `graphics/` (lane 4, round 362) | unset or `1`: a busy test of a texture or a surface marks that resource's own memory alone as changed (whole pages), and any other header's moves the whole memory's epoch; `2`: a header with no size (the geometry cache's vertex words) also marks its first page alone; `0`: every busy test moves the whole epoch, as before round 362 |
+| `HALO2_PORT_VULKAN_PRESENT_EPOCH` | `graphics/` (lane 4, rounds 362 and 363) | unset (anything but `1`): a present leaves the memory's epoch where it is, so a texture drawn in several frames is compared again only after one of the other waits (the default since round 363); `1`: a present moves the epoch, as from round 357 |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |
@@ -1292,9 +1339,11 @@ are left out.
 | `HALO2_PORT_WINDOW_FRAME_FILE` | `graphics/` | the frame handed to the window, written to a file (the window's test) |
 | `HALO2_PORT_PUSH_RECORD`, `HALO2_PORT_VISIBILITY_LOG` | `graphics/` | files of the push buffer's words and of the visibility tests (measurements) |
 | `HALO2_PORT_SOUND_OUTPUT`, `HALO2_PORT_SOUND_ALSA_DEVICE`, `HALO2_PORT_SOUND_QUEUE_MS` | `sound/` | the host's sound output (`pulse`, `alsa`, Windows's), its device, and the queue's length |
-| `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY` | `sound/` | another library with the same calls in the host's place (the tests' stand-ins) |
+| `HALO2_PORT_SOUND_CHANNELS` | `sound/` (lane 11) | `6`: six speakers; `2`: the stereo pair; unset or `auto`: a host output asks its host how many speakers it has (a wave file takes the pair); anything else gives the pair and is said once |
+| `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY` | `sound/` | another library with the same calls in the host's place (the tests' stand-ins; the last for the question to Windows of how many speakers it has) |
 | `HALO2_PORT_SOUND_WAV` | `sound/` | the game's sound written to a wave file |
 | `HALO2_PORT_SOUND_TICK_MS` | `sound/` | how often the device's own thread renders while a host output plays (default 10 ms, 1 to 1,000; `0`: only at the game's calls, as before) |
+| `HALO2_PORT_SOUND_FOLLOW` | `sound/` (lane 11, round 259) | `0`: the host output does not follow the sound device's own clock (default: where the host's queue level moves by more than a quarter of the lead, single frames are left out or repeated until it is back) |
 | `HALO2_PORT_WINDOW` and the `HALO2_PORT_WINDOW_*` switches | `window/` | the window on the host's display, the keyboard and mouse as a gamepad, and their settings (`window/README.md`) |
 | `HALO2_PORT_LINK_PAD` | `link/` | the link's own scripted pad (`--press`) |
 | `HALO2_PORT_WINPLAY_PREFIX` | `winplay/` (lane 6) | the folder of the Windows run harness's own Wine prefix (default: one in the user's cache folder; the harness refuses a folder inside the checkout) |
@@ -1314,7 +1363,10 @@ in the table.
 | `__asm { }` and `__asm op` statements (149 source files and 10 headers) | cannot parse them | parses them (`-fasm-blocks`) | parses them |
 | fastcall as the default calling convention (`/Gr`, every file) | no option | `-fdefault-calling-conv=fastcall` | the same, and the convention is part of each C++ name, so a mismatch fails to link |
 | a `goto` past an initialised variable (about 20 files fail on it first) | error, even with `-fpermissive` (it covers only a variable with a destructor); `msvc.h` makes every `goto label;` a computed `goto *&&label;`, which GCC does not check and compiles as the plain jump | accepted (`-fms-compatibility`) | accepted |
-| a pointer to a member function of a single-inheritance class (`c_screen_delegate::method` and `list_item_method` in `include/screen_widgets.h`, `session_choice_method` in `include/session_lobby_screen.h`; the screen classes hold them, so the lobby, dialog and message-send screens' size and offset checks) | 8 bytes, 2 files fail, 4 with the platform layer in place (`session_lobby_screen.cpp` and `unknown_250155.cpp` at `include/session_lobby_screen.h:98`, `window_manager_events.cpp:43`, `xbox_live_message_send_screen.cpp` at `include/xbox_live_message_send_screen.h:105`: `c_screen_with_menu` is 1,560 bytes, not 1,556); no option or attribute changes GCC's representation, and the members' types are the game's own declarations | 8 bytes, the same files fail | 4 bytes, as on the console (Microsoft's layout; the game marks `c_class_1473c9` `__single_inheritance`) |
+| a pointer to a member function of a single-inheritance class (five classes hold one: `c_screen_delegate` and `c_list_item_handler` in `include/screen_widgets.h`, `c_session_choice_handler` in `include/session_lobby_screen.h`, and the button handlers of `start_prompt_screen.cpp` and `unknown_2c8f36.cpp`; every screen has the first, every list the second) | 8 bytes, so each of those classes is 28 bytes, not 24, and every screen and list grows; 4 files fail (with `--strip-asm`): `session_lobby_screen.cpp` and `unknown_250155.cpp` at `include/session_lobby_screen.h:98` (the lobby screen is 0x1480 bytes, not 0x1474: its screen delegate and its two choice handlers), `window_manager_events.cpp:46` (the dialog screen's `dialog_id` at 0x614, not 0x610: the screen delegate), `xbox_live_message_send_screen.cpp` at `include/xbox_live_message_send_screen.h:105` (its list at 0x618, not 0x614: the screen delegate; its next check, `opener`, also needs the list's item handler). No option or attribute changes the representation. A held change to the game source (round 291, below) gives the first three classes a one-word form; with it the four compile | 8 bytes, the same 4 files fail; clang refuses Microsoft's C++ ABI on a Linux target (`-fc++-abi=microsoft`); the held change: all four compile | 4 bytes, as on the console (Microsoft's layout; the game marks `c_class_1473c9` `__single_inheritance`); the held change leaves every object byte for byte the same |
+| `dword` bitfields followed by a 1- or 2-byte field (`dword flag0 : 1; ... byte x;`; 6 structures, and one union's alignment) | the field shares the bitfields' word: `s_controller_settings`' `invert`, `look_mode` and `sensitivity` at 1 to 3, not 4 to 6, `unknown_190001.cpp`'s player profile `name` at 6, not 8, a seat view's `camera` at 93, not 96, a player slot's `unknown004` at 1, not 4; no size check catches it | the same; `-mms-bitfields` gives Microsoft's rule (all seven the same) | Microsoft's rule: the field starts after the bitfields' whole `dword` |
+| a base class's last bytes of padding (`c_session_state`: 14 bytes of fields in 16) | the Itanium C++ ABI puts a derived class's first small field there: the session states' `flag10` and the fields after it at 0xe, not 0x10, so `s_session_states` (the global at 0x527330) is 4 bytes shorter from its in-game state on; the game's own views of the states (`include/unknown_058ee0.h`) keep the console's offsets, so a state's methods and those views would disagree. No option changes it; a second held change (round 291) names the two bytes for compilers without `_MSC_VER` | the same | Microsoft's rule: a derived class starts after its base's whole size |
+| a class with 16-byte members whose first field follows its table pointer (`c_havok_body_motion_state`, `motion_2db880`) | the first field (a placeholder array) at 4, not 16; every named field at the same offset, the size the same | the same | the table pointer takes 16 bytes |
 | `wchar_t` as `unsigned short` | distinct type; 1 file fails, the rest pass by `-fpermissive` (a `wchar_t` macro for `unsigned short` costs 2 files: `L""` text stays GCC's own type) | the same type with `-fno-wchar` | the same |
 | `__assume(0)` in a switch's default that the game does reach (171 in 94 files) | undefined behaviour with the compiler's own; `msvc.h` gives it one meaning (next section) | the same | the same |
 | a `bool` parameter that carries a 4-byte value: read back as `*(long *)&p`, or handed on to another call (the slot handlers' choosers, 13 functions in 12 files, the type `t_slot_choose`, and the command script's chooser in `actor_behavior_x87.cpp`; "Parameters that carry more than their type") | the address is a copy of the one byte; the other three are whatever lies beside it, and a call hands on the byte alone | the same | the same (stop 15: a write through the result) |
@@ -1323,6 +1375,47 @@ in the table.
 | a `__stdcall` destructor declared in its class and defined outside (1 file, `unknown_215541.cpp`) | accepted | accepted | error in C++98, accepted from C++11 (Microsoft's ABI makes it `__thiscall`, in every file alike) |
 | a case value that does not fit the switch's type (`case 0x8007000e:` on an `HRESULT`, 1 file) | accepted in C++98 (an error from C++11) | accepted with `-Wno-c++11-narrowing` (the port's flags) | the same |
 | placement array new, `new (address) T[count]` (1 file) | needs the standard placement form, which `compat/new` declares | accepted (Microsoft mode falls back to the single-object form; `compat/new` now gives the array form) | the same |
+
+### The host's layout, class by class (2026-12-17, round 291)
+
+The four files that fail on the host's layout are the only place a size
+check catches it, so round 291 compared every class: clang's record
+layouts of every game file on `i686-linux-gnu` and on
+`i686-pc-windows-msvc-elf` (the probe's flags, every complete class and
+structure each file has), each class's size, alignment and the offsets of
+its own fields, file by file. 8,714 classes and structures in 1,828 files;
+in five files clang's dump of every class stops at one of the game's
+templates (`include/unknown_044e90.h`), so theirs (496) come from the dump
+at code generation.
+
+| The host's layout | Classes whose size or alignment differs | Fields at another offset |
+| --- | --- | --- |
+| the game source as it is | 157 | 309 |
+| with `-mms-bitfields` | 156 | 297 |
+| with the first held change (three member-function holders) | 7 | 39 |
+| with both held changes | 1 (the union's alignment) | 14 (the bitfields' and the two placeholders) |
+| with both and `-mms-bitfields` | 0 | 2 (the two placeholders, last row of the table above) |
+
+The held changes are for the game source's owner; the port does not make
+them. The first is the smallest that makes the four files compile: a
+template for compilers without `_MSC_VER` that keeps a member-function
+pointer in one word (the function; the adjustment of `this` is 0 for every
+method the game keeps, and a nonzero one stops the program), with an
+`operator->*` for GCC, which does not convert the holder by itself there,
+and the three holders' fields declared through it. The second covers the
+other two holders and names `c_session_state`'s last two bytes. With
+`_MSC_VER` defined (the console's compiler and clang on Microsoft's
+targets) the files read the same apart from one `typedef` for the screen
+delegate's method, every class keeps its layout and every msvc-elf object
+is byte for byte the same at -O1 and -O0. The holder was tested apart (its
+block of the header, the delegates' three forms, a virtual method, a method
+cast from a derived class, a copy, an assignment, and a method that needs
+an adjustment) under GCC and clang at -O0 and -O2.
+
+The port keeps Microsoft's layout (clang `msvc` and `msvc-elf`), which needs
+none of this. A build on the host's layout would need both held changes and
+`-mms-bitfields`; GCC `--strip-asm` then compiles 1,823 files and clang
+linux 1,828.
 
 ## `__assume(0)`: places the game says it never reaches
 
