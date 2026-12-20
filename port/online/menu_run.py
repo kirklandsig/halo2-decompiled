@@ -82,9 +82,24 @@ asked. So a run can start from another run's whole drives. The summary
 says which a copy took, and how many saved profiles its drives had at the
 start. --profile new stops a plan that took a saved profile; --profile
 kept takes a saved profile even when the focus starts on "create new
-profile" (drives seeded with u/ and without the preferences: back from
-the name screen with B, then the item under the first), and stops a plan
-only when the drive has none.
+profile" (drives seeded with u/ and without the preferences), and stops a
+plan only when the drive has none.
+
+The step reads the list from the copy's memory (round 265: ProfileList):
+its items in order, the profile each stands for (its name, and the
+account it remembers), and the item in focus. It moves the focus onto
+the item it wants with one dpad tap at a time, each checked in memory
+before the next, and presses A only with the focus on it. So
+--profile-name NAME takes a saved profile by its name on a drive with
+several (the plan stops when no item has the name), --profile new moves
+to "create new profile" (a new profile beside the saved ones), and
+--profile kept moves to the first saved profile. The list also holds the
+game's own "Default" profile (a cached one, not a file of the drive:
+function_215900), which the game sorts among the drive's. The summary
+lists the list as read each time the step acted. When the list cannot be
+read the step presses A on the item in focus, as before, and --profile
+kept goes back from the name screen with B and takes the item under the
+first.
 
 With --windows (round 263) the copies are Windows programs, run under
 Wine: the tag's Windows image (port/link.py --windows builds it beside the
@@ -331,9 +346,9 @@ class Screens:
         later = [a for a in syms if self.manager is not None and a > self.manager]
         self.size = min(min(later) - self.manager, 0x2000) if later else 0x1400
 
-    def read(self, copy):
-        """The class names of the screens the copy's window manager holds,
-        or None."""
+    def objects(self, copy):
+        """{class name: the addresses of its screen objects} the copy's
+        window manager points at, or None."""
         where = copy.memory()
         if self.manager is None or where is None:
             return None
@@ -342,7 +357,7 @@ class Screens:
             with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
                 mem.seek(self.manager + moved)
                 data = mem.read(self.size)
-                found = set()
+                found = {}
                 for (pointer,) in struct.iter_unpack("<I", data[:len(data) // 4 * 4]):
                     if pointer < 0x10000:
                         continue
@@ -354,10 +369,147 @@ class Screens:
                     if len(word) == 4:
                         name = self.tables.get(struct.unpack("<I", word)[0] - moved)
                         if name:
-                            found.add(name)
-                return tuple(sorted(found))
+                            found.setdefault(name, set()).add(pointer)
+                return found
         except OSError:
             return None
+
+    def read(self, copy):
+        """The class names of the screens the copy's window manager holds,
+        or None."""
+        found = self.objects(copy)
+        return None if found is None else tuple(sorted(found))
+
+
+# The title's list of profiles in a copy's memory (round 265): the list's
+# items in its order, the profile each one stands for, and the item in
+# focus. The offsets are those of the matched classes as the port's clang
+# lays them out (Microsoft's layout, which is the console's), measured
+# with offsetof() through port/probe.py's clang command.
+PROFILE_SCREEN_LIST = 0x614       # c_profile_mode_screen::menu (c_unknown_249fa3), after c_screen_with_menu
+WIDGET_PARENT = 0x10              # c_class_1a2c81::parent
+WIDGET_CHILD = 0x14               # c_class_1a2c81::child: the list's first item widget
+WIDGET_NEXT = 0x18                # c_class_1a2c81::next
+ITEM_DATUM = 0x70                 # c_class_14750b::value70: the item's datum in the list's pool, or NONE
+LIST_POOL = 0x70                  # c_class_1474e8::data: the list's record pool (function_24a190 fills it)
+POOL_SIZE = 0x24                  # s_record_pool::size: one datum's bytes
+POOL_COUNT = 0x3c                 # s_record_pool::actual_count: the data in use
+POOL_DATA = 0x44                  # s_record_pool::data
+DATUM_INDEX = 4                   # s_datum_24a763::index: the profile's file index, NONE for "create new profile"
+LIST_ENTRIES = 0x2a8              # c_unknown_249fa3::profiles: the shown items' profiles (c_list_24a64d::v24)
+LIST_ENTRY_SIZE = 0x248           # s_profile_list_entry
+LIST_ENTRY_COUNT = 4              # c_unknown_249fa3::get_items: always four
+ENTRY_INDEX = 0                   # s_entry_24a64d::index: the profile's file index, or NONE
+ENTRY_NAME = 0xc                  # the profile's name, 32 wide characters (settings +0x8)
+ENTRY_ACCOUNT = 0x4c              # the account the profile remembers, 16 bytes (settings +0x48: function_190001
+                                  # writes the gamertag there when a sign-in ends connected, task_succeeded)
+WINDOW_FOCUS = 0x34               # c_window_channel::focus (function_148d91)
+# c_window_manager's windows: default_window, windows_5[5], windows_3[5],
+# windows_1[5], window_0, window_4 and window_2
+MANAGER_WINDOWS = [0x2c] + [0x94 + 0x40 * i for i in range(5)] + [0x1d4 + 0x38 * i for i in range(5)] + \
+    [0x2ec + 0x38 * i for i in range(5)] + [0x404, 0x448, 0x610]
+NONE_WORD = 0xffffffff
+
+
+class ProfileList:
+    """The title's list of profiles (c_profile_mode_screen) as a copy's
+    memory holds it. The items are the list's item widgets in their order
+    (c_class_1474e8::child, then each one's next), each with its datum in
+    the list's pool: the datum's index is a profile's file index, or NONE
+    for "create new profile" (function_24a190). The name and the account a
+    profile remembers come from the list's four entries, which
+    c_list_24a64d::v24 fills for the items shown. The item in focus is the
+    one the focus of a window of the window manager is in
+    (c_class_1a2c81::is_in_window: the window's focus or one of its
+    parents)."""
+
+    def __init__(self, screens):
+        self.screens = screens
+
+    @staticmethod
+    def peek(mem, address, size):
+        try:
+            mem.seek(address)
+            data = mem.read(size)
+        except (OSError, ValueError, OverflowError):
+            return None
+        return data if len(data) == size else None
+
+    def word(self, mem, address):
+        data = self.peek(mem, address, 4)
+        return None if data is None else struct.unpack("<I", data)[0]
+
+    def read(self, copy):
+        """{"items": [{"index", "name", "account"}...] in the list's order
+        ("index" None for "create new profile"), "focus": the position of
+        the item in focus or None, "data": the data the list's pool holds},
+        or None when the copy shows no list or it cannot be read."""
+        found = self.screens.objects(copy)
+        if not found or PROFILE_LIST not in found:
+            return None
+        where = copy.memory()
+        if where is None:
+            return None
+        pid, moved = where
+        screen = min(found[PROFILE_LIST])
+        try:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                lst = screen + PROFILE_SCREEN_LIST
+                pool = self.word(mem, lst + LIST_POOL)
+                if not pool:
+                    return None
+                size, count, data = (self.word(mem, pool + o) for o in (POOL_SIZE, POOL_COUNT, POOL_DATA))
+                raw = self.peek(mem, lst + LIST_ENTRIES, LIST_ENTRY_SIZE * LIST_ENTRY_COUNT)
+                if None in (size, count, data, raw) or not 4 <= size <= 0x100:
+                    return None
+                profiles = {}
+                for k in range(LIST_ENTRY_COUNT):
+                    e = raw[k * LIST_ENTRY_SIZE:(k + 1) * LIST_ENTRY_SIZE]
+                    index = struct.unpack_from("<i", e, ENTRY_INDEX)[0]
+                    if index != -1:
+                        name = e[ENTRY_NAME:ENTRY_NAME + 64].decode("utf-16-le", "replace").split("\0")[0]
+                        account = e[ENTRY_ACCOUNT:ENTRY_ACCOUNT + 16].split(b"\0")[0].decode("ascii", "replace")
+                        profiles[index] = (name, account)
+                items = []
+                widget = self.word(mem, lst + WIDGET_CHILD)
+                while widget and len(items) < 16:
+                    datum = self.word(mem, widget + ITEM_DATUM)
+                    if datum is None:
+                        return None
+                    if datum != NONE_WORD:
+                        value = self.word(mem, data + (datum & 0xffff) * size + DATUM_INDEX)
+                        if value is None:
+                            return None
+                        index = None if value == NONE_WORD else value
+                        name, account = profiles.get(index, (None, None)) if index is not None \
+                            else ("create new profile", "")
+                        items.append({"widget": widget, "index": index, "name": name, "account": account})
+                    widget = self.word(mem, widget + WIDGET_NEXT)
+                chain = set()
+                for offset in MANAGER_WINDOWS:
+                    w = self.word(mem, self.screens.manager + moved + offset + WINDOW_FOCUS)
+                    for _ in range(32):
+                        if not w or w in chain:
+                            break
+                        chain.add(w)
+                        w = self.word(mem, w + WIDGET_PARENT)
+                focus = [i for i, item in enumerate(items) if item["widget"] in chain]
+                return {"items": items, "focus": focus[0] if len(focus) == 1 else None, "data": count}
+        except OSError:
+            return None
+
+    @staticmethod
+    def describe(view):
+        parts = []
+        for i, item in enumerate(view["items"]):
+            text = item["name"] if item["name"] is not None else "(no name read)"
+            if item["index"] is not None:
+                text = "%s (%s %d%s)" % (text, "the game's own, cached" if (item["index"] >> 21) & 1 else "file",
+                                         item["index"],
+                                          ", remembers the account %s" % item["account"] if item["account"] else "")
+            parts.append("%d %s%s" % (i + 1, text, " [focus]" if view["focus"] == i else ""))
+        return "; ".join(parts) + ("" if view["focus"] is not None else "; the focus not read") + \
+            ("" if view["data"] == len(view["items"]) else "; %d in the list's pool" % view["data"])
 
 
 # A plan: the steps a copy's gamepad takes through the menus, each made when
@@ -402,11 +554,15 @@ class Screens:
 #   ("stay", SECONDS): wait
 #   ("profile",): the title's list of profiles (c_profile_mode_screen), on a
 #       new drive or on one a run kept (round 264). The game puts "create
-#       new profile" first and the drive's saved profiles after it
-#       (function_24a190), and the focus on the profile the global
-#       preferences name as the gamepad's last (function_249fcc; on the
-#       first item when there is none). The step presses A on the item in
-#       focus and reads what follows: the name screen
+#       new profile" first and the drive's saved profiles after it, with
+#       its own cached "Default" profile among them (function_24a190,
+#       function_215900's sorted list), and the focus on the profile the
+#       global preferences name as the gamepad's last (function_249fcc; on
+#       the first item when there is none). Round 265: the step reads the
+#       list from the copy's memory (ProfileList) and moves the focus onto
+#       the item it wants first (--profile-name, --profile new and kept),
+#       a dpad tap at a time, each checked in memory. The step presses A
+#       on the item in focus and reads what follows: the name screen
 #       (c_virtual_keyboard_screen) for a new profile, where START takes
 #       the name the game offers, or no name screen and the list gone for
 #       a saved profile, which the game loads and signs in as it is
@@ -432,6 +588,7 @@ PROFILE_WANT = "any"              # --profile: any, kept (a saved profile) or ne
 PROFILE_LIST = "c_profile_mode_screen"
 PROFILE_NAME = "c_virtual_keyboard_screen"
 PROFILE_DIALOGS = ("c_dialog_choice_screen", "c_dialog_ok_screen")
+PROFILE_TASK = "c_online_task_screen"    # the sign-in's wait (function_1487c3), after A on a profile that remembers an account
 # the profile step's button when nothing changed after a press, by its phase
 PROFILE_AGAIN = {"chosen": "a-button", "named": "start-button", "cancel": "b-button", "title": "start-button"}
 MENU_RESULTS = (("c_screen_458a00", 0), ("c_gamertag_select_screen", 1), ("c_4way_signin_screen", None),
@@ -473,6 +630,19 @@ PLANS = {
     "xbox-live": TO_MAIN_MENU + [
         ("menu", 1),                                                 # Xbox Live
         ("press", "c_gamertag_select_screen", "a-button", 2),        # the first item
+        ("stay", 60),
+    ],
+    # the title's list of profiles and the main menu after it, then the run
+    # ends (round 265: drives with several profiles, made one run at a time)
+    "main-menu": TO_MAIN_MENU + [
+        ("stay", 5),
+    ],
+    # the title's list of profiles alone, and whatever the game opens after
+    # it for 60 s (round 265: a profile that remembers an account, with the
+    # console's automatic sign-in on, goes to the sign-in at once)
+    "title-profile": [
+        ("press", "c_press_start_screen", "start-button", 3),
+        ("profile",),
         ("stay", 60),
     ],
     # the sign-in and what the game makes of its end (round 248, with the
@@ -528,6 +698,14 @@ class Planner:
         self.profile = None        # a "profile" step under way: its phase, the screens and the time at its press, the presses
         self.profile_moved = False  # --profile kept: the step went back to the title and moved down the list once
         self.profile_taken = None  # what the step found: "kept" (a saved profile) or "new" (the name screen), and when
+        self.read_list = None      # () -> the list of profiles as the copy's memory holds it (ProfileList.read), or None
+        self.profile_name = None   # --profile-name: the saved profile to take, by its name
+        self.list_views = []       # (time, ProfileList.describe) each time the step read the list and acted
+        self.profile_moves = 0     # dpad taps the step made in the list
+        self.moving_from = None    # the focus before the last of them
+        self.moving_button = None  # and its button
+        self.profile_item = None   # the item A was pressed on, as the list read then
+        self.profile_signed_in = False  # the game signed the profile taken in at once (the online task screen after A)
 
     def halt(self):
         """The plan stops where it is (its note says why): no step after
@@ -624,14 +802,109 @@ class Planner:
             else:
                 self.pressed = (t, screens, 1)
 
+    def profile_target(self, view):
+        """The position of the item the step wants in the list as read, or
+        (None, why not)."""
+        items, focus = view["items"], view["focus"]
+        # the drive's own profiles: not "create new profile", and not the game's cached "Default"
+        # (bit 21 of the file index: function_215900's cached locations)
+        saved = [i for i, item in enumerate(items) if item["index"] is not None and not (item["index"] >> 21) & 1]
+        if self.profile_name is not None:
+            named = [i for i, item in enumerate(items) if item["name"] == self.profile_name]
+            if named:
+                return named[0], None
+            if view["data"] > len(items):
+                return None, "more"      # not shown yet: the list holds more than its items show
+            return None, "no item of the list is named %r" % self.profile_name
+        if PROFILE_WANT == "new":
+            new = [i for i, item in enumerate(items) if item["index"] is None]
+            return (new[0], None) if new else \
+                (None, "the list has no \"create new profile\" (function_24a190 leaves it out while a session "
+                       "is not ready)")
+        if PROFILE_WANT == "kept":
+            if focus in saved:
+                return focus, None
+            return (saved[0], None) if saved else (None, "the list has no saved profile of the drive")
+        return focus, None
+
+    def profile_read(self, t, screens):
+        """The list as the copy's memory holds it: the step's next press
+        (A on the item it wants, or one dpad tap towards it). False when the
+        list cannot be read, so the step presses A on the item in focus."""
+        view = self.read_list() if self.read_list else None
+        if view is None or not view["items"] or view["focus"] is None:
+            if self.read_list and not self.list_views:
+                self.note(t, "the list of profiles: not read from the copy's memory%s; A on the item in focus" % (
+                    "" if view is None else " (%s)" % ProfileList.describe(view)))
+            return False
+        text = ProfileList.describe(view)
+        if not self.list_views or self.list_views[-1][1] != text:
+            self.list_views.append((t, text))
+            self.note(t, "the list of profiles (the copy's memory): " + text)
+        target, why = self.profile_target(view)
+        limit = 2 * max(view["data"], len(view["items"])) + 2
+        if target is None and why != "more":
+            self.note(t, "the list of profiles: %s: the plan stops at step %d" % (why, self.index + 1))
+            self.halt()
+            return True
+        if target == view["focus"]:
+            self.profile_item = dict(view["items"][target])
+            self.press(t, "a-button", 2, "step %d, the list of profiles: %s, in focus" % (
+                self.index + 1, self.profile_item["name"]))
+            self.profile = ["chosen", screens, t, 1]
+            return True
+        if self.profile_moves >= limit:
+            self.note(t, "the list of profiles: %d moves and the focus not on the item wanted: the plan stops at "
+                         "step %d" % (self.profile_moves, self.index + 1))
+            self.halt()
+            return True
+        button = "dpad-down" if target is None or target > view["focus"] else "dpad-up"
+        with open(self.pad_file, "a") as f:
+            f.write("tap %s\n" % button)
+        self.note(t, "tap %s (step %d, the list of profiles: from item %d towards %s)" % (
+            button, self.index + 1, view["focus"] + 1,
+            "item %d" % (target + 1) if target is not None else "an item not shown yet"))
+        self.profile_moves += 1
+        self.moving_from = view["focus"]
+        self.moving_button = button
+        self.profile = ["moving", screens, t, 1]
+        return True
+
     def profile_step(self, t, screens, settled):
         if self.profile is None:
             if not settled or PROFILE_LIST not in screens:
+                return
+            if self.profile_read(t, screens):
+                return
+            if self.profile_name is not None:
+                self.note(t, "--profile-name needs the list read from the copy's memory: the plan stops at step %d"
+                          % (self.index + 1))
+                self.halt()
                 return
             self.press(t, "a-button", 2, "step %d, the list of profiles: the item in focus" % (self.index + 1))
             self.profile = ["chosen", screens, t, 1]
             return
         phase, before, at, count = self.profile
+        if phase == "moving":
+            # a dpad tap in the list: wait until the focus the copy's memory holds has moved, then read again
+            view = self.read_list() if PROFILE_LIST in screens else None
+            if view is not None and view["focus"] is not None and view["focus"] != self.moving_from:
+                self.profile = None
+                self.profile_step(t, screens, True)
+            elif PROFILE_LIST not in screens and screens != before:
+                self.note(t, "the list of profiles left during a move: the plan stops at step %d" % (self.index + 1))
+                self.halt()
+            elif t - at >= MOVE_WAIT:
+                if count >= PRESSES:
+                    self.note(t, "the focus did not move after %d taps: the plan stops at step %d" % (
+                        count, self.index + 1))
+                    self.halt()
+                    return
+                with open(self.pad_file, "a") as f:
+                    f.write("tap %s\n" % self.moving_button)
+                self.note(t, "the focus did not move: the tap again (step %d)" % (self.index + 1))
+                self.profile = ["moving", before, t, count + 1]
+            return
         if screens == before or not settled:
             if screens == before and t - at >= CHANGE_WAIT:
                 if count >= PRESSES:
@@ -642,6 +915,11 @@ class Planner:
                 self.profile = [phase, screens, t, count + 1]
             return
         if phase == "chosen":
+            if PROFILE_NAME in screens and self.profile_name is not None:
+                self.note(t, "the list of profiles: the name screen follows A on the item named %r: the plan stops "
+                          "at step %d, no name taken" % (self.profile_name, self.index + 1))
+                self.halt()
+                return
             if PROFILE_NAME in screens:
                 if PROFILE_WANT == "kept":
                     # the focus was on "create new profile": the preferences name no profile of the
@@ -665,6 +943,22 @@ class Planner:
                 self.note(t, "the list of profiles: the name screen follows: a new profile")
                 self.press(t, "start-button", 2, "step %d, the name the game offers: done" % (self.index + 1))
                 self.profile = ["named", screens, t, 1]
+            elif any(n in screens for n in PROFILE_DIALOGS) and any(
+                    PROFILE_TASK in shown for when, shown in self.copy.screen_log if when >= at):
+                # the online task screen came between A and the dialog (round 265): the game took the
+                # profile and signed it in at once with the account it remembers (function_24a30e, the
+                # console's automatic sign-in on: function_24ab0c), and the dialog is that sign-in's end
+                self.profile_taken = ("kept", t)
+                self.profile_signed_in = True
+                self.note(t, "the list of profiles: the list gone, the online task screen, then a dialog: a saved "
+                          "profile taken and signed in at once with the account it remembers; the dialog is the "
+                          "sign-in's end")
+                self.profile = None
+                if PROFILE_WANT == "new":
+                    self.note(t, "--profile new asked for a new profile: the plan stops at step %d" % (self.index + 1))
+                    self.halt()
+                    return
+                self.index += 1
             elif any(n in screens for n in PROFILE_DIALOGS):
                 # asked before the list's leaving is read as a profile taken: a dialog is neither outcome
                 self.note(t, "the list of profiles: a dialog follows (a saved profile that does not load, or a "
@@ -672,8 +966,11 @@ class Planner:
                 self.halt()
             elif PROFILE_LIST not in screens:
                 self.profile_taken = ("kept", t)
+                self.profile_signed_in = any(PROFILE_TASK in shown for when, shown in self.copy.screen_log
+                                             if when >= at)
                 self.note(t, "the list of profiles: no name screen, the list gone: a saved profile of the drive, "
-                          "taken as it is")
+                          "taken as it is" + (" and signed in at once with the account it remembers (the online "
+                                              "task screen came after A)" if self.profile_signed_in else ""))
                 self.profile = None
                 if PROFILE_WANT == "new":
                     self.note(t, "--profile new asked for a new profile (a drive seeded without u/ has none saved): "
@@ -1235,12 +1532,24 @@ def summarise(copy, names, seconds):
                 min(copy.planner.index, len(copy.planner.steps)), len(copy.planner.steps), len(presses)))
         for t, n in presses:
             out.append("    %7.1f s  %s" % (t, n))
+        if copy.planner.list_views:
+            out.append("  the title's list of profiles, read from the copy's memory each time the step acted:")
+            for t, text in copy.planner.list_views:
+                out.append("    %7.1f s  %s" % (t, text))
         if copy.planner.profile_taken:
             what, when = copy.planner.profile_taken
+            item = copy.planner.profile_item
             out.append("  profile: %s, at %.1f s%s" % (
                 ("a saved profile of the drive, taken from the title's list with no name asked" +
+                 (" (%s, %s %d%s)" % (item["name"], "the game's own cached profile" if (item["index"] >> 21) & 1
+                                       else "file", item["index"], ", by its name after %d move%s" % (
+                     copy.planner.profile_moves, "" if copy.planner.profile_moves == 1 else "s")
+                     if copy.planner.profile_name is not None else "")
+                  if item and item["index"] is not None else "") +
                  (" (after B on the name screen and one move down: the focus started on the first item)"
-                  if copy.planner.profile_moved else "")) if what == "kept"
+                  if copy.planner.profile_moved else "") +
+                 ("; the game signed it in at once with the account it remembers (the online task screen "
+                  "after A: the console's automatic sign-in)" if copy.planner.profile_signed_in else "")) if what == "kept"
                 else "a new one, made at the title (the name screen)", when,
                 "" if copy.saved_profiles is None else "; the drive had %d saved at the start" % copy.saved_profiles))
     steps = [(t, STEP_RE.search(l).group(1)) for t, l in copy.lines if STEP_RE.search(l)]
@@ -1315,6 +1624,10 @@ def main():
                          "the name screen for a new one follows, back with B and the item under the first; the "
                          "plan stops when the drive has none) or new (a plan stops when a saved profile was "
                          "taken)")
+    ap.add_argument("--profile-name", action="append", default=[], metavar="[COPY=]NAME",
+                    help="take the saved profile named NAME from the title's list of profiles (every copy's, "
+                         "or COPY's only; repeatable): the list is read from the copy's memory and the focus "
+                         "moved onto it a tap at a time; the plan stops when no item has the name")
     ap.add_argument("--watch", action="append", default=[], metavar="NAME[+OFFSET][->OFFSET2]:SIZE",
                     help="log a global's bytes (or, with ->OFFSET2, the bytes it points at) in each copy to "
                          "<copy>/watch.txt when they change")
@@ -1335,6 +1648,12 @@ def main():
     args = ap.parse_args()
     PRESS_TAPS = args.taps
     PROFILE_WANT = args.profile
+    profile_names = {}
+    for spec in args.profile_name:
+        copy_name, eq, name = spec.partition("=")
+        profile_names[copy_name if eq else None] = name if eq else spec
+    if profile_names and PROFILE_WANT == "new":
+        sys.exit("--profile-name takes a saved profile; --profile new asks for a new one")
     if args.join_failures < 1:
         sys.exit("--join-failures: 1 or more")
     JOIN_FAILURES = args.join_failures
@@ -1343,6 +1662,9 @@ def main():
     run_image = os.path.join(tagdir, "image-run.elf")
     windows_image = os.path.join(tagdir, "windows", "image-%s.exe" % args.windows_library)
     copy_names = [spec.partition("=")[0] for spec in args.copy]
+    for name in profile_names:
+        if name is not None and name not in copy_names:
+            sys.exit("--profile-name %s=...: no copy of that name" % name)
     unknown = [n for n in args.windows_copy if n not in copy_names]
     if unknown:
         sys.exit("--windows-copy %s: no copy of that name" % ", ".join(unknown))
@@ -1439,6 +1761,11 @@ def main():
         copies.append(c)
     # each kind of copy has its image's names; the frame counts are kept together
     screens = dict((k, Screens(i)) for k, i in images.items())
+    lists = dict((k, ProfileList(s)) for k, s in screens.items())
+    for c in copies:
+        if c.planner:
+            c.planner.read_list = (lambda c=c: lists[c.windows is not None].read(c))
+            c.planner.profile_name = profile_names.get(c.name, profile_names.get(None))
     watch = dict((k, Watch(i, args.watch)) for k, i in images.items()) if args.watch else None
     cache = CacheSlots()
     frame_samples = {}
