@@ -4089,6 +4089,21 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // re-indexing `&definition->tracks[i]` inside `while (next != previous)` 729 (`2460 B, fr=0x40, track=EBP`, breaking
 // `track_definition` out of `ESI` into scratch `EAX`); 5-`if` from `0` with `s_type_06b94f &track` 711 (`2458 B,
 // track=ESI, track_definition=EBP`). Body unchanged at 495.
+// M3 lane GB r180 (13 untried compiled fast trials + 1 repro with all 10 matched peers 0x18a7b0, 0x21d630, 0x21aeb0,
+// 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 MATCH every run, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr=0x3c, al=458, mk=127; body unchanged): on HEAD (10 untried), declaring `seed` ahead of
+// `track_definition` and `track` 493 (`2504 B`, -2 under bar and declaration order); direct ternary `next_state` in
+// reset and crossfade without reading `field_c_4` back and a `start_faded` bool in the start arm both tie 495 (`2504 B`,
+// same code); a `combine_sources`-only source pointer local 498 (`2504 B`); `0.f != fade_duration` 500 (`2499 B`); early
+// `return result` after only the tail `function_21b070` 552 (`2521 B`) or only the first `function_21b070` 558
+// (`2521 B`); dropping `byte *reference` in the transition walk (`offset != NONE`) 581 (`2519 B`); calling existing
+// `function_21b910` in the playback arm 682 (`2478 B`); `long`-loop integer zero clear of `listener_gains` 712
+// (`2518 B`). On the reference-returning 1-byte phase wrapper + interleaved 5-`if` impulse stack (repro 657 at `2507 B,
+// fr=0x3c, mk=114`; 3 untried): dropping `byte *reference` and `end_flags` 615 (`2511 B, fr=0x38`); adding guard-scoped
+// `alternate`, 4-element `memset` loop, `(bool)` alternate compares, `else replacement = NONE`, no `end_flags`, early
+// `return result` after the first `function_21b070`, and `sound_class` after the source copy 709 (`2506 B, +0x1c,
+// fr=0x3c, mk=109`); re-indexing `&definition->tracks[i]` inside the active arm on that stack 725 (`2486 B, +0x1c,
+// fr=0x3c, al=414, mk=79`, loop-top `track_definition` still holding `ESI` through the start arm). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

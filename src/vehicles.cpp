@@ -8542,6 +8542,26 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // direct `state->matrix.rotation` first inertia product 1122 (`5062 B`), + late `speed`/`force` and `drift` sharing
 // `target` 1123 (`5046 B, fr=0xd8, fac=0x78, flp=0xc4`); plain `if` reversal 1140 (`5046 B, fr=0xd8`), + ternary
 // `slip_bank`, direct rotation copy and recomputed `spin` turn rate 1157 (`5030 B, fr=0xd4`). Body unchanged at 948.
+// M3 lane GB r180 (18 untried compiled fast trials across 2 batches with all 11 matched peers 0xf44a0, 0xf4360,
+// 0xf42f0, 0xf4250, 0xf1380, 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH every run, 0 caveats;
+// control 948 at 5094/5094 B, +0x2, fr=0xf8, 1182/1179 insns, al=1306, mk=478; body unchanged): on HEAD (12 trials),
+// nested `else { if (turn_bank >= 0.0f) ... else ... }` bank merge ties 948 (`5094 B`, `mk=470`, -8 masked diffs);
+// `MIN`/`MAX` `change` with explicit `vehicle->unknown374 = vehicle->unknown374 + change` 960 (`5094 B`); dropping
+// `forward` pointer everywhere 967 (`5094 B`); `vector3f_rotate_into_axes` + `vector3f_scale` on `torque` dropping
+// `torque_scale` local 969 (`5094 B, al=1144, mk=457`, matching retail's three-row sum followed by late scale);
+// `vector3f_scale` on `local_461a4b` after the angular velocity subtraction 1015 (`5094 B, mk=475`); hand-written
+// three-row `torque` + late `vector3f_scale` 1023 (`5095 B, al=1149, mk=462`); recomputed `spin` turn rate + nested
+// bank merge 1025 (`5107 B`); combined torque scale + angular-accel scale + nested bank merge 1047 (`5107 B, mk=455`),
+// with `vector3f_rotate_into_axes` + explicit hover add 1048 (`5107 B`); nested bank merge + single-ternary `slip_bank`
+// 1050 (`5075 B, fr=0xf4, mk=460`); nested `MAX(vehicle_magnitude(...))` `fastest` alone 1115 (`5155 B`) and with
+// `MIN`/`MAX` lift + nested bank merge 1118 (`5157 B`). On the clean `0xd8` landmark stack (`bool boosting`,
+// block-scoped `difference`, plain `for (i = 0; 3 > i; i++)` ternary reversal, `MAX`/`MIN` lift, nested bank merge,
+// single-ternary `slip_bank`, `normalize_inline(&desired.up)`, `normalize3d(&axis)`, late `speed`/`force`, no
+// `forward`; 6 trials): keeping hand-written turns 1066 (`5046 B, fr=0xd4, al=1180, mk=387`); with
+// `vehicle_turn_about`/`vehicle_turn_toward` + recomputed `spin` turn rate 1100 (`5015 B, +0x19, fr=0xd8, mk=401`),
+// with `vector3f_rotate_into_axes` + `vector3f_scale` torque 1103 (`5015 B, fr=0xd4, mk=379`), base stack 1105
+// (`5014 B, fr=0xd4, mk=400`), reusing `target` for `drift` 1126 (`4998 B, fr=0xd4`), and keeping `forward`/early
+// `speed` 1186 (`4998 B, fr=0xd4`). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
