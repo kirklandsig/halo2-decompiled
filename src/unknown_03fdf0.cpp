@@ -156,7 +156,7 @@ void __stdcall function_14b60(dword flags, dword color, real depth, byte stencil
 bool __stdcall function_44370(long mode);
 void __stdcall function_174220(bool enabled);
 bool function_c17f0(long light_index, s_light_shape_ab *shape, bool respect_engine);
-void function_4a1e0(s_view_source *source, s_view_camera *camera, long resource_index,
+void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *camera,
     s_view_flags *flags, real unused_scale, bool enabled, real scale);
 
 /* Retail keeps `first` in a frame slot of its own (shared later with the material) and gives the entry pointer the
@@ -855,8 +855,8 @@ bool function_404b0(long mode)
                 parent = *(long *)(*(byte **)(g_4e0300->data + (parent & 0xffff) * 12 + 8) + 0x14);
         }
         function_402b0(cache_index, mode);
-        /* the frame first, the shape second (retail: eax and ecx) */
-        function_4a1e0((s_view_source *)(light + 0x84), (s_view_camera *)&shape, light_index,
+        /* the frame first, the shape second, the light index last (retail: eax, ecx, then edx) */
+        function_4a1e0(light_index, (s_view_source *)(light + 0x84), (s_view_camera *)&shape,
             (s_view_flags *)definition, 1024.0f, false, 1.0f);
         g_4ba018 = true;
         dword flags = (short)shape.kind == 0 ? 1 : 0;
