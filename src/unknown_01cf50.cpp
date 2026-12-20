@@ -4779,6 +4779,16 @@ void function_48010(real const *color);
 // 241 (the same code); case 0 and default as copies of the 0x54 arm (match-only: identical arms) 169 (1412 B,
 // +0x21e): both dispatches are then retail's, and what is left is the 4/5 arm's blend op expanded where retail
 // calls 0x222d0 and the program setter called where retail expands it in each arm. Body unchanged.
+// M3 lane GA r177 (15 compiled untried fast trials with 0x4fe20, 0x1f2b0, 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0,
+// 0x1c590, 0x1c710, 0x48010 and 0x1c290 all MATCH every run, 0 caveats; control 202 at 1392/1392 B, +0x135): a program
+// pointer local at all five binds ties 202 (same code); explicit mode 1..8 range guard 214 (1405 B); switch(mode) case
+// 0/default with inner combiner switch 257 (1436 B) or with the C device-pointer program setter 238 (1428 B); format
+// switch with case 1 then default fallthrough into case 0 (as 0x132d0) 240 (1405 B, +0x13b), with switch(mode) 241,
+// plus 5-arm member program setter 268 (1340 B); single function_1c590 after format tag switch 242 (1405 B, +0x13b);
+// switch(mode) with one C or member program setter after the switch 258 each (1328 B); factored blend enable/source/op
+// with ternary destination 261 (1324 B); 5-arm C device-pointer program setter on HEAD 262 (1324 B), on switch(mode)
+// 261 (1325 B), and 5-arm member program setter or a file-local forced-inline program bind on switch(mode) 261 each
+// (1325 B; all five expand and merge the entire bind tail whole). Body unchanged.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -8838,6 +8848,17 @@ PRIVATE inline void glyph_remove_first_1f5c0(bool *removed)
 // helper leaves the third site a call, and without the two bitmap size accessors 2 (the same two bytes at +0x352).
 // Not kept: the size accessors only move the compiler's value numbers ahead of the fill (the effect the unused locals
 // above had), and __forceinline on the remove-first helper is the steering form recorded above. Body unchanged.
+// M3 lane GA r177 (26 compiled untried fast trials across 4 batches with 0x1f2b0, 0x1f490, 0x1eff0, 0x141c0, 0x226c0,
+// 0x140960, 0x140cd0 and 0x1d5e0 all MATCH every run, 0 caveats; control 296 at 1108/1133 B, +0xa): MATCH (296 -> 0,
+// 1133/1133 B, exact) without forced-inline, fake size accessors, unused parameters or cast macros, held as a patch
+// (NOT kept: costs layout flipper 0x41640 at 0 -> 4 in the full check, though it also regains 0x185be0 2 -> 0; main's
+// body is back). The clean byte-matching form replaces the file-local remove-first helper with plain inline shared
+// multi-caller helpers (ring entry, ring clear, character record get, slot get/set and header get, shared with
+// 0x1f2b0 and 0x1f490) plus plain inline pixel-address, ring-not-empty and ring-step helpers, a multi-use typed
+// bitmap local and a short_rectangle2d clip (near edges via max, far edges via ternary on named sum). Also tried:
+// replacing the third site only with clear/step leaves 296-368; shared record/ring helpers with plain remove-first
+// still keeps site 3 a call (326-368); dropping the ring-clear helper gives 296; wait as ternary 251; ring step
+// returning long 27; removing either the slot-get or slot-set helper 2 (the +0x352 register swap). Body unchanged.
 // @retail 0x1f5c0
 void __stdcall function_1f5c0(long character_index)
 {
