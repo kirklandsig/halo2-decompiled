@@ -1897,6 +1897,19 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // sixth parameter as `bool` (callers' declarations too, callers MATCH) 417 (1771 B); with the copy helper as (out, in)
 // returning `out` and the axes ray through vector3f_scale 395 (1773 B; those two alone 357 again); with the tail guard
 // testing the radius product first 353; with world_hit left below the seed block 361. Body unchanged.
+// M3 lane GB r179 (12 untried compiled fast trials across 2 batches with all 9 matched peers 0x17e490, 0x17d9a0,
+// 0x17d900, 0x17ed70, 0x17fd20, 0x17ee20, 0x22bbca, 0x17a8a0 and 0x23aad0 MATCH every run, 0 caveats on 0x17e670;
+// control 363 at 1787/1787 B, +0x1; body unchanged): on HEAD (5): explicit subtracted start point, post-seed chained
+// `excluded = cluster = -1`, and post-seed `cluster = excluded` all tie 363 (`1787 B`, identical code); `0xc8` mesh
+// record base with `+ 0x70` at both 0x17ee20 calls plus axes `point_offset_along_vector`, `vector3f_scale`, `dword`
+// counter and top-of-loop `world` 385 (`1769 B`, frame `0x1174`); enclosing `if (g_46dd48)` with pre-seed chained `-1`
+// and axes helpers 394 (`1774 B`). On r156's held 245 lead with pre-seed `world_hit`/`excluded`/`cluster` (7, frame
+// `0x1170` unless noted): pre-seed `cluster = excluded`, pre-seed chained `excluded = cluster = -1`, and passing
+// `excluded` for both `-1` query arguments all score 385 (`1787 B, +0x11`: `-1` still beats `bool deterministic` for
+// EBP across the five uses including `unknown24`, shifting `vector` to EBX); nested `if (radius * 2 > 0.2f) { if
+// (!deterministic && ...) }` 350 (`1787 B, +0x11`); split `if (deterministic)` restore arms inside and after the
+// radius guard (with `short` or `word` `unknown24`) 440/440 (`1765 B`, frame `0x1108`); enclosing `if (g_46dd48)` with
+// nested restore 442 (`1749 B`). Body unchanged at 363.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

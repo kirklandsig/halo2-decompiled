@@ -6091,6 +6091,16 @@ dword g_4b8430;
 // local) 2; the cell centre as one initialiser 2; the coordinate word read at each of its three uses 2; the settings
 // row reached without the group local 2 (the same code each: after the second grow call ours still reloads
 // forward.j ahead of the spilled up.i * size product). Body unchanged.
+// M3 lane GB r181 (17 untried compiled fast trials + 1 repro across 2 batches with 0x4ebd0, 0x4ede0, 0x4efa0,
+// 0x4ca00, 0x4dd70, 0x4dcd0, 0x4efb0, 0x3f220, 0x11d000, 0x141ce0 and 0x12de70 MATCH every run; control 127 at
+// 2406/2406 B, +0xc2, aligned 8; body unchanged): on HEAD, a template tag-block accessor with no geometry local 500
+// (2421 B), and a two-use shift local with nested stipple and no geometry local 477 (2406 B). On the clean-bounds 2
+// base (entry reference as 0x4ebd0, no geometry local, no split sign test; repro 2 at +0x736): nested stipple,
+// nested geometry-cache tests, three-use half-cell constant, basis.rotation union, definition reference, cross3f_staged,
+// real_point3d_set on center, vector3f_assign on both rotated axes, non-compound position addition, their shared-helper
+// combo, and 3 diagnostic unused longs before the loop all tie 2 (g3 stays forward.k, forward.j, up.i * size, size);
+// non-compound position and light together 8 (+0x3a1), switch on the stipple mode 63 (+0x14), and a two-use shift
+// local (alone or with table-before-node entry order and nested checks) 448 (+0x113). Body unchanged at 127.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7477,6 +7487,17 @@ void function_47ea0(short stage, byte flags);
 // value needs a stack slot across the calls (frame 0x20bc against retail's 0x20b8, 1601 and 1600 B) and the aligned
 // rows rise to 160 and 172; the count falls only because the extra code puts the rows after loop 1's two-row shift
 // back in step. Retail re-reads the field after the calls. Body unchanged.
+// M3 lane GB r181 (16 untried compiled fast trials across 2 batches with 0x480a0, 0x484b0, 0x4fe20, 0x501e0, 0x4f010
+// and 0x508d0 MATCH every run; control 317 at 1592/1592 B, +0x7f, aligned 89; body unchanged): a plain inline ordered
+// normalizer (the existing form of lighting_normalize_ordered without force-inlining) with basis_dot_xzy matches loop
+// 1's x87 length verbatim (239 alone at 1603 B, al=80, NOT kept: grows +11 B past retail and only phase-aligns loop 2;
+// with basis_dot_xzy depth, position before depth and direct PIN on the field 317 at 1593 B, al=26, base +0x10; with a
+// two-use radius local and PIN or clamp_callback 316 at 1592 B, al=23, base +0xc; same 316 with reversed width test,
+// plain if/else width, or direct delta subtractions at al=59; with direct-field clamp_callback 317 at 1593 B, al=41,
+// base +0xc). On HEAD: real angle local, point2f size union in s_501e0, forming both bounds before plain if/else-if
+// clamps (al=85), and plain if/else width tie 317 (1592 B); width initialized to height then raised 315 (1593 B); loop
+// 1 index-address syntax and inline basis_dot_xzy with vector3f_scale 319 (1592/1603 B); loop 2 basis_dot_xzy with
+// position before depth and direct PIN 329 (1577 B, al=30, base +0x10). Body unchanged at 317.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
