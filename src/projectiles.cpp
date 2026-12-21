@@ -2824,6 +2824,19 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // plain `cross3f(&up, &forward, &left)` + `cross3f(&forward, &left, &up)` on guidance basis 1019 (4693 B); speed-curve
 // `average_velocity` via `vector3f_add` + `scale_particle_vector_2b` 1020 (4703 B); speed-curve velocity step via
 // `point_offset_along_vector` 1028 (4661 B). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
+// M3 lane GB r190 (14 untried compiled /Ob1 fast trials on the 976 base with all 13 matched peers 0xfaa30, 0x24590,
+// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60 and 0xfa170 MATCH and
+// 0xfaa60 unchanged at 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682 B, +0x2, fr=0x114; body
+// unchanged): prefix `++projectile->unknown1aa` with explicit timer additions, a 1-bit bitfield view on
+// `projectile->unknownc1` (keeping `0xfc330` MATCH), commuted `function_1e9700(19) * turn_rate`, mixed `cross3f` +
+// `cross3f_staged` pairs on the guidance basis (either order), `dword` wake player loop index, and
+// `object->object_flags.unknown0` bitfield in tail `case 2` all tie `976` (`4682 B, fr=0x114`); negated arming
+// `!(projectile->unknown158 < 1.0f)` scores `1003` (`4682 B`); 2-use range `travel = average_speed * remaining`
+// scores `1003` (`4663 B`); 2-use speed-curve `scale = projectile->unknown16c` scores `1007` (`4663 B`); reusing
+// the outer `while`-loop `forward` in the speed curve scores `1022` (`4644 B, fr=0x108`); shared `one_minus_t`
+// weighted collision velocity lerp scores `1029` (`4709 B`); movement `left`-only `cross3f_staged(&up, &forward,
+// &left)` scores `1031` (`4666 B`); cached `cosine`/`sine` in the rotating branch scores `1034` (`4647 B`). Still
+// BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3751,6 +3764,21 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // `1.0f - (...)` in `damage_scale` 1205 (4840 B) and two-statement without `else` 1212 (4796 B); `bit_vector_set` on
 // drift bit 13 and case-0 bit 9 1215 (4792 B). Still BLOCKED-BY 0xfaa30 (/Ob1) and
 // `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged at 1112.
+// M3 lane GB r190 (14 untried compiled /Ob1 fast trials on the 1112 base with all 12 matched peers 0xfaa30, 0xfbfd0,
+// 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0, 0xfc330, 0xfcea0 and 0xfd0e0 MATCH and 0xf8eb0
+// unchanged at 976 every run, 0 caveats on 0xfaa60; control 1112 at 4812/4828 B, +0x2, fr=0x21c; body unchanged):
+// declaring `s_sound_position`/`s_sound_request` ahead of the sounds loop, existing `dot3f` on bounce dot alone,
+// existing `vector3d_from_points3d` on falloff offset alone, typed `definition->flag_bits.unknown4` +
+// `projectile->flags.unknown13`/`unknown9` bitfields, existing `point_offset_along_vector` on water `end_point` alone,
+// existing `vector3f_assign` on settle zeroing alone, existing `s_object_header_datum::type` in response flag tests,
+// and `damage.material_index = c_type_47f957(collision->unknown24)` at the second damage site all tie `1112` (`4812 B,
+// fr=0x21c`); inline bounce `parallel * parallel_scale` (alone or with both `parallel`/`perpendicular` scales inline)
+// scores `1150` each (`4792 B`); dropping `parameters->flags = 0` in `projectile_effect_parameters_initialize`
+// (`0xfcbc0` `= 4`) with scoped `parameters` alone (`1154`), with scoped `markers` + `parameters` (`1156`), or with
+// `tag_index`/`owner.unknown4` order in `projectile_impact_effect_parameters` + scoped `parameters` (`1145`) all keep
+// `fr=0x21c` (`4756 B`); `0.0f - dot3f(&collision->normal, velocity)` on `impact_cosine` scores `1192` (`4844 B`).
+// Still BLOCKED-BY 0xfaa30 (/Ob1) and `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged
+// at 1112.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

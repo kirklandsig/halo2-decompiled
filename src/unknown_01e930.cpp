@@ -1441,6 +1441,19 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // + `texture` before `unknown54` base (`1087 B, +0x15, fr=0x40`), `bool ready = function_163870()`, `g_55ece8` dims in
 // size, and `bool loading = function_2148b0(NULL)` with started-true skip flag (both `cmp al, bl` exact) all score
 // `294`, and `short format = 10` with `copy_flags = 3` ahead of `height` scores `293`. Body and flags unchanged at 245.
+// M3 lane GB r189 (11 valid untried compiled fast trials: 8 in place on the 245 base, 3 screened with `/arch:SSE` on
+// this file and restored; all 16 non-caveat matched peers 0x155e50, 0x155f60, 0x1565e0, 0x156560, 0x1566c0, 0x156620,
+// 0x156690, 0x156710, 0x156810, 0x156ab0, 0x1568d0, 0x156040, 0x163870, 0x12d2f0, 0x12c600 and 0x2148b0 MATCH every
+// run, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place on 245
+// (8): `bink_update_memory_available(bool)` ties `245` (`1098 B`, same code); combining `open_flags` (`if (large)
+// open_flags = 0x8002000;`) with `height * width` in a local, `bink_update_memory_available(bool)`, or an
+// `s_bink_bitmap *` pointer all score `240` (`1098 B`, -5 under keep bar, NOT kept); `void *block = NULL;` declared
+// right before `large` `257` (`1098 B`, `261` with `open_flags`); `open_flags` + a `bool` for `(flags & 0x200) != 0`
+// `292` (`1109 B`); `open_flags` + unrotated `do/while (!block)` retry `297` (`1064 B`). Screened with `/arch:SSE` on
+// this file (3, restored) on the `function_80e14` + `large_mask` + interleaved surround + per-arm open + positive final
+// texture + `texture` before `unknown54` base (`fr=0x40`): `bink_update_memory_available(bool)` `280` (`1100 B, +0x15,
+// al=52, mk=45`); a file-local `{ long format; dword copy_flags; }` pair helper after width/height `283` (`1100 B,
+// +0x15, al=48, mk=26`), and declared at the top `305` (`1114 B, fr=0x48, al=46`). Body and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

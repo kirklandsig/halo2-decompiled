@@ -2045,6 +2045,18 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // kept): `axis->i * axis->k` / `axis->j * axis->k` order and returning `matrix3x3 *` both tie 181 (`1473 B, al=141,
 // mk=125`), + `cross_product_170c00` and `dot3f_kij` 172 (`1468 B, al=131, mk=118`), and + the second `function_2477b1`
 // return pointer 335 (`1464 B`). Body and header unchanged at 199.
+// M3 lane GB r188 (14 valid untried compiled fast trials checking all 9 matched peers 0x1726d0, 0x170fd0, 0x3ea30,
+// 0x24590, 0x16ebf0, 0x1701f0, 0x170630, 0x171d00 and 0x1c3770 MATCH every run plus 0x22850=78 fast, 0 caveats on
+// 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50, al=189, mk=141; body and header unchanged): single-file on
+// HEAD (6 trials): `vertical_field_of_view` first ahead of `original`/`ratio` or `ratio`/`original` 200 each (`1469 B,
+// al=179, mk=139`); `dot3f_kij` with a `vector3f const *` forward pointer for `dot` and `diff` 207 (`1465 B, al=201,
+// mk=114`); `dot3f_kij` + ternary clamp 302 (`1464 B`); `dot3f_kij` + `vector3f_scale` + `vector3d_from_points3d`
+// `diff` 336 (`1464 B`); `double half` 374 (`1498 B`). Shared `rotation_from_axis_sine_cosine` header trials (8
+// trials, restored): `sine_axis` ahead of `squares` on HEAD 343 (`1464 B, 0x22850=190`) and on the `0x39e50`-style
+// accumulator form 335 (`1467 B, 0x22850=180`, + `dot3f_kij` 325 at `1464 B`); carrying `tk = t * axis->k` in
+// `forward.k` 341 (`1464 B, 0x22850=111`) or `left.k` 317 (`1464 B, 0x22850=83`); early `tk` before `left.j` on the
+// accumulator form 349 (`1474 B, 0x22850=96`); hybrid `forward.j` accumulator keeping `tk`/`tki`/`tkj` 336 (`1479 B,
+// 0x22850=83`); row-ordered accumulator 302 (`1477 B, 0x22850=96`). Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

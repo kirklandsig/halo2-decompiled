@@ -1890,6 +1890,20 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // 197 (857 B, fr=0x18), with `function_259a0` 219 (860 B, 0x259a0 MATCH); splitting `angle *= 0.15f` 132 (884 B) and
 // `angle = function_x82e52f(...); angle = ...` 129 (884 B). On the held 103 verbatim opening: existing `function_293133`
 // 155 (880 B) and `function_29c9ee` 123 (882 B). Body unchanged at 114.
+// M3 lane GB r188 (18 untried compiled fast trials with all 8 matched peers 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B, +0x2, fr=0x1c,
+// 209/209 insns; body unchanged): on HEAD (10 trials): compound `*=` steps for `angle` (3-step or 2-step keeping
+// `fraction` and `oscillation`) and flipped `!(0.0001f > fabs(...))` all tie 114 (same code); `(real)function_146650()
+// * (real)rate` after `fraction`, double `0.15` literal with `real oscillation`, and splitting `double speed =
+// fabs(g_55ecd0) + 0.0075f` all score 119 (884..887 B, fr=0x1c); `(real)function_146650() * (real)g_510c54->field_2_3`
+// ahead of `fraction` (direct or with 2-step `*=`) scores 121 (884 B, fr=0x1c), paired with existing `function_x84d9e8`
+// 125 (888 B) or cross-TU `rotate_vector_146320` 126 (887 B). File-local plain-inline rotation helpers without scalar
+// direction/axis copies (8 trials): 2-step `(j+k)+i` dot with `cross_j/k/i` on HEAD ties 114 (same code); existing
+// `basis_dot_xzy` 148 (880 B, fr=0x1c), existing `dot3f_kij` 157 (880 B, fr=0x18), and scalar axis-cross-direction
+// with `+ cross * sine` 153 on HEAD / 152 on the 103 opening (880 B, fr=0x18); on the 103 opening, a `1.f - cosine`
+// local with `(j+k)+i` dot and `cross_j/k/i` or with reference parameters both score 108 (887 B, fr=0x1c, same code
+// shape as cross-TU `rotate_vector_146320`), while inlining `cross_i` drops to 153 (863 B, fr=0x18). Body unchanged at
+// 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

@@ -1361,6 +1361,21 @@ struct s_flagged_keys
 // helper with an inline `for` loop (`131` at `396 B`), `do-while` over `data_find_index` +
 // `data_datum_iterator_set_current` (`137` at `382 B`), and an inline `bit_vector_test` walk (`137` at `382 B`) all
 // hoist the bound and break `0x19c190`. Body unchanged at 65.
+// M3 lane GB r190 (11 untried compiled fast trials across 2 batches with all 18 matched peers in this file MATCH
+// unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (7 trials), existing
+// `bit_vector_test` on `entry->flags`, 1-argument `get_entry_c` calling `get_table_c` inside (shared with `0x19c580`
+// and `0x19c5f0`), plain-inline post-increment slot-adding and `operator[]` members on `s_flagged_keys`, and declaring
+// `table` and `count` ahead of `keys` and `flagged` all tie `65` (`400 B`, same code); `short count` in
+// `s_flagged_keys` scores `73` (`403 B, +0x30`); `word` or `short` index parameter on `level_datum_get` (shared with
+// `0x19c6d0`) scores `41` (`393 B, +0x91`, breaking `0x19c6d0` via `movzx`); a plain-inline 2-field pool-and-slot
+// cursor with start and advance methods inside the walk loop (no `__forceinline`, no `volatile`) reproduces both
+// `[ebx+0x38]` bound reads and scores `14` (`393/393 B, +0x91`, NOT kept: per-site cursor copy of the shared walk and
+// hand-inverted `do-while`). On the match-only key-before-count 51 base (+0x11d, 4 trials): a shared 2-caller
+// plain-inline sort-and-refill helper with `0x19c6d0` ties `51` (`400 B`, `0x19c6d0` MATCH); a plain-inline free start
+// helper on a local `s_record_pool_iterator` copy with a `for` loop scores `53` (`400 B, +0x11d`, still hoisting
+// `[ebx+0x38]`); the plain-inline 2-field cursor start and advance methods inside the walk loop reach `0` (`MATCH
+// 393/393 B`, all 18 peers `MATCH`, without `__forceinline` or `volatile`; NOT kept: per-site cursor copy of the
+// shared walk, hand-inverted `do-while` and one-use key). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {
