@@ -39,6 +39,11 @@ extern "C" int __cdecl host_clock_gettime(int clock, long *seconds_and_nanosecon
 typedef void (__cdecl *host_handler)(int number);
 extern "C" host_handler __cdecl host_signal(int number, host_handler handler) __asm__("signal");
 
+/* round 346: the calling thread's counts so far of the host's clock reads
+   and lock takings, from every object of the program (window_test_calls.c,
+   the calls wrapped by the linker: test.py) */
+extern "C" void __cdecl window_test_calls(unsigned long *clock_reads, unsigned long *lock_takings);
+
 /* the library backend's 2-D renderer, for tests (window_backend.h) */
 extern "C" const char *__cdecl port_window_library_renderer(void);
 extern "C" void __cdecl port_window_library_keep_drawn(int on);
@@ -2295,12 +2300,33 @@ static void mode_cost()
    title is set. The window's account by where the events were taken and
    by part must lie inside its own times for them, count every taking and
    each message by its kind, and leave the answers as they were: the state
-   each read gives is the input mode's */
+   each read gives is the input mode's. Round 346: the parts are read in
+   nanoseconds (window.h, event_part_nanoseconds): the whole microseconds
+   are cut from running sums, so one read's handling of a few events, under
+   a microsecond, could leave them unchanged (a check below failed so in
+   about one run of twenty) */
 static void events_parts(const struct port_window_status &a, const struct port_window_status &b, int source,
 	double *parts)
 {
 	for (int i = 0; i < PORT_WINDOW_EVENT_PARTS; i++)
-		parts[i] = (b.event_part_microseconds[source][i] - a.event_part_microseconds[source][i]) * 1e-6;
+		parts[i] = (unsigned long)(b.event_part_nanoseconds[source][i] - a.event_part_nanoseconds[source][i]) * 1e-9;
+}
+
+/* the same parts in whole microseconds agree with them: within a
+   microsecond each, both being cut from the same sums */
+static bool events_parts_agree(const struct port_window_status &a, const struct port_window_status &b)
+{
+	for (int source = 0; source < PORT_WINDOW_SOURCES; source++)
+		for (int i = 0; i < PORT_WINDOW_EVENT_PARTS; i++)
+		{
+			double nanoseconds = (unsigned long)(b.event_part_nanoseconds[source][i] -
+				a.event_part_nanoseconds[source][i]);
+			double microseconds = (double)(b.event_part_microseconds[source][i] -
+				a.event_part_microseconds[source][i]);
+			if (nanoseconds / 1000.0 - microseconds > 1.0 || microseconds - nanoseconds / 1000.0 > 1.0)
+				return false;
+		}
+	return true;
 }
 
 static bool events_ends_with(const char *text, const char *tail)
@@ -2351,6 +2377,8 @@ static void mode_events()
 		b.takings[PORT_WINDOW_AT_ANSWER] == a.takings[PORT_WINDOW_AT_ANSWER]);
 	TEST_CHECK("events", "the frames' events by part lie inside the frames' events, and the queue's empty asks took "
 		"time", events_sum(frame_parts) <= events + 0.001 && frame_parts[PORT_WINDOW_EVENT_EMPTY] > 0);
+	TEST_CHECK("events", "the parts in nanoseconds agree with the parts in whole microseconds (within one each)",
+		events_parts_agree(a, b));
 	TEST_CHECK("events", "the reads' events by part lie inside the reads' time, and the gamepad state took time",
 		events_sum(read_parts) <= reads + 0.001 && read_parts[PORT_WINDOW_EVENT_STATE] > 0);
 	TEST_CHECK("events", "with the frame rate in the title, the title was set within the frames' events (over a "
@@ -2409,22 +2437,37 @@ static void mode_events()
 	/* the title's cut (README.md "Where the events' time goes"): in a
 	   pause with answers every 20 ms the rates of 0.0 frames a second after
 	   the first are the title's text already, so they are given without
-	   asking the library, which keeps the same title */
+	   asking the library, which keeps the same title. Round 346: the
+	   pause's first rate may still count the frames before it, and when
+	   those took about a rate's second it can read as the title already
+	   does (55.0 twice): the loop then stopped on a rate that was not 0.0
+	   (2 of 40 runs of round 345's build here). So it waits for the
+	   pause's first rate of 0.0 and then for one more */
 	port_window_read_status(&a);
 	double began = host_seconds(HOST_CLOCK_STEADY);
+	struct port_window_status zero = a;
+	bool zero_seen = false;
 	do
 	{
 		port_window_answer();
 		host_usleep(20000);
 		port_window_read_status(&b);
-	} while (host_seconds(HOST_CLOCK_STEADY) - began < 9.0 && b.title_same == a.title_same);
+		if (!zero_seen && events_ends_with(b.title, ", 0.0 frames a second"))
+		{
+			zero_seen = true;
+			zero = b;
+		}
+	} while (host_seconds(HOST_CLOCK_STEADY) - began < 9.0 && !(zero_seen && b.title_same > zero.title_same));
 	const char *kept = g_get_title ? g_get_title(g_window_from_id(b.window_id)) : NULL;
-	printf("NOTE events: a pause with answers: %lu rates, %lu of them the title's text already; the title \"%s\", the "
-		"library keeps \"%s\"\n", b.title_updates - a.title_updates, b.title_same - a.title_same, b.title,
-		kept ? kept : "(not read)");
+	printf("NOTE events: a pause with answers: %lu rates, %lu of them the title's text already (before the first of "
+		"0.0: %lu, %lu of those the title's text already); the title \"%s\", the library keeps \"%s\"\n",
+		b.title_updates - a.title_updates, b.title_same - a.title_same,
+		zero_seen ? zero.title_updates - a.title_updates - 1 : b.title_updates - a.title_updates,
+		zero_seen ? zero.title_same - a.title_same : b.title_same - a.title_same, b.title, kept ? kept : "(not read)");
 	TEST_CHECK("events", "in a pause the rates of 0.0 frames a second after the first are the title's text already: "
 		"given without asking the library, which keeps the same title",
-		b.title_same > a.title_same && events_ends_with(b.title, ", 0.0 frames a second") && kept && test_same(kept, b.title));
+		zero_seen && b.title_same > zero.title_same && events_ends_with(b.title, ", 0.0 frames a second") && kept &&
+		test_same(kept, b.title));
 }
 
 /* round 341: every presented picture byte for byte (README.md "The
@@ -2905,6 +2948,36 @@ static void mode_signal(int number)
 	TEST_CHECK("signals", "the signal ended the program", false);
 }
 
+/* round 346 (lane 4's round 365): with no window open, an answer reads
+   only the window's flag: the calls' counts on this thread (the host's
+   clock and its lock, window_test_calls.c) over many answers, none taking
+   the events, stay as they were. No time is measured */
+static bool answers_free(int count)
+{
+	unsigned long clocks, locks, clocks_after, locks_after;
+	int taken = 0;
+	window_test_calls(&clocks, &locks);
+	for (int i = 0; i < count; i++)
+		taken += port_window_answer();
+	window_test_calls(&clocks_after, &locks_after);
+	printf("NOTE answer: %d answers with no window open: %d took the events, %lu clock reads, %lu lock takings\n",
+		count, taken, clocks_after - clocks, locks_after - locks);
+	return taken == 0 && clocks_after == clocks && locks_after == locks;
+}
+
+/* the counts move as the window's own calls make them: a read of the
+   window's status takes its lock */
+static bool calls_counted()
+{
+	struct port_window_status status;
+	unsigned long clocks, locks, clocks_after, locks_after;
+	window_test_calls(&clocks, &locks);
+	port_window_read_status(&status);
+	host_seconds(HOST_CLOCK_STEADY);
+	window_test_calls(&clocks_after, &locks_after);
+	return locks_after > locks && clocks_after > clocks;
+}
+
 /* the window answered within a long frame (port_window_answer, README.md
    "Answered within a long frame"): with no frame and no read, an answer
    on the presenting thread 50 ms after the last events takes the waiting
@@ -3047,6 +3120,8 @@ static void mode_answer()
 		"hidden", closing == 1 && g_interrupts == 1 && status.state == PORT_WINDOW_CLOSED && status.hidden_at_close == 1);
 	host_usleep(60000);
 	TEST_CHECK("answer", "after the close an answer does nothing (0)", port_window_answer() == 0);
+	TEST_CHECK("answer", "after the close 1000 answers read no clock and take no lock (round 346)",
+		answers_free(1000));
 	host_signal(2, before);
 }
 
@@ -3061,6 +3136,10 @@ static void mode_without(const char *why)
 		port_window_wanted() == 0);
 	host_usleep(20000);
 	TEST_CHECK("fallback", "with no window port_window_answer does nothing (0)", port_window_answer() == 0);
+	TEST_CHECK("fallback", "the test counts this thread's clock reads and lock takings (a status read moves them)",
+		calls_counted());
+	TEST_CHECK("fallback", "with no window 1000 answers read no clock and take no lock (round 346)",
+		answers_free(1000));
 	DWORD insertions = 0, removals = 0;
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
 	TEST_CHECK("fallback", "no keyboard gamepad is plugged in", insertions == 0 && status.port == -1);
@@ -3078,6 +3157,8 @@ static void mode_off()
 	host_usleep(20000);
 	TEST_CHECK("fallback", "without the switch port_window_answer does nothing (0), and loads nothing",
 		port_window_answer() == 0 && port_window_wanted() == 0);
+	TEST_CHECK("fallback", "without the switch 1000 answers read no clock and take no lock (round 346)",
+		calls_counted() && answers_free(1000));
 	TEST_CHECK("fallback", "without the switch the window library is not loaded", !library_mapped());
 }
 
