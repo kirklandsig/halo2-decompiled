@@ -117,6 +117,19 @@ PAD_STEP_RE = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+
 # lines of the run's own that the report repeats (the port's layers name
 # themselves at the start of a line)
 SAID_RE = re.compile(r"^(port [a-z]+|graphics|sound|online|window): ")
+# lane 12's round 295: with NEW_THREADS_SETTING=1 (--new-threads) the
+# Windows start-up writes a line for each thread of the program as it
+# begins (its id and its stack's range, the main thread marked; the threads
+# that began before the start-up read the setting come when it reads it)
+# and one as it ends. Only the program's threads have lines, so a host's
+# record of a fault (its stack pointer) tells them from a host library's
+# threads; every game or port thread has an 8 MB stack (the link's /STACK),
+# so the size alone does not. The report keeps them apart from the 60
+# lines of what the layers said.
+NEW_THREADS_SETTING = "HALO2_PORT_WINDOWS_NEW_THREADS"
+THREAD_LINE_RE = re.compile(r"^port windows: (new|ended) thread 0x([0-9a-f]{8})( \(the main thread\))?"
+                            r"(?:; stack 0x([0-9a-f]{8}) to 0x([0-9a-f]{8}))?\s*$")
+THREAD_ROWS_KEPT = 80
 # what port/library's loader of the physics library's start-up values says
 # when it found none (it reads them from the player's own executable,
 # named by HALO2_PORT_XBE; it says nothing when it has them)
@@ -250,6 +263,8 @@ def build_settings(args):
            "link_args": list(args.link_arg)}
     if getattr(args, "allow_left_out", False):
         got["allow_left_out"] = True
+    if getattr(args, "allow_missing", False):
+        got["allow_missing"] = True
     return got
 
 
@@ -264,6 +279,8 @@ def link_command(args, tag):
         cmd += ["--define", d]
     if getattr(args, "allow_left_out", False) and link_knows(args.link, LEFT_OUT_FLAG):
         cmd.append(LEFT_OUT_FLAG)
+    if getattr(args, "allow_missing", False) and link_knows(args.link, MISSING_FLAG):
+        cmd.append(MISSING_FLAG)
     cmd += args.link_arg
     return cmd
 
@@ -349,17 +366,51 @@ def names_missing_text(stop, missing):
     return []
 
 
+# the link's summary line when its Windows step failed: a port file that
+# does not compile ("windows link: failed, not linked ...", LEFT_OUT_FLAG
+# lets it go on) or, since lane 7's round 338, names an image lacks
+# ("windows link: failed, names missing: N names ...", MISSING_FLAG lets it
+# go on; each name has a line "missing from image-LIB.exe: NAME (GROUP),
+# referred to by ..." under its image's DLL line)
+LINK_FAILED = "windows link: failed"
+LINK_NOT_LINKED = "windows link: failed, not linked"
+LINK_NAMES_MISSING = "windows link: failed, names missing"
+MISSING_FLAG = "--allow-missing"
+MISSING_LINE_RE = re.compile(r"^\s*missing from (image-\w+\.exe): (\S+) \(([^)]*)\)")
+
+
 def link_refusal(log_path):
-    """The link's own line when it linked no Windows image for a port file
-    that does not compile, or None."""
+    """The link's own line when its Windows step failed (either kind,
+    LINK_FAILED), or None."""
     try:
         with open(log_path, errors="replace") as f:
             for line in f:
-                if line.startswith("windows link: failed, not linked"):
+                if line.startswith(LINK_FAILED):
                     return line.strip()
     except OSError:
         pass
     return None
+
+
+def refusal_flag(refusal):
+    """The link's option that lets a failed Windows step go on, for its
+    summary line (link_refusal)."""
+    return MISSING_FLAG if refusal and refusal.startswith(LINK_NAMES_MISSING) else LEFT_OUT_FLAG
+
+
+def link_missing_lines(log_path):
+    """The names the link says an image lacks (lane 7's round 338 lines):
+    [(image, name, group)] in the log's order."""
+    got = []
+    try:
+        with open(log_path, errors="replace") as f:
+            for line in f:
+                m = MISSING_LINE_RE.match(line)
+                if m:
+                    got.append(m.groups())
+    except OSError:
+        pass
+    return got
 
 
 def image_files(port_out, tag, library):
@@ -624,6 +675,8 @@ def run_environment(args, prefix, root, script, frame_file, side=None):
         env["HALO2_PORT_DRIVE_D"] = wine_path(side or args.data)
     if args.xbe and not side:
         env[LOADER_SETTING] = wine_path(args.xbe)
+    if getattr(args, "new_threads", False):
+        env[NEW_THREADS_SETTING] = "1"
     if args.graphics == "vulkan":
         env["HALO2_PORT_GRAPHICS"] = "vulkan"
     if script:
@@ -702,7 +755,46 @@ def then_lines(then, delay):
     return lines
 
 
-def delayed_script(script, delay, out, hold=0.0, then=None):
+# --difficulty (round 343): the campaign's difficulty screen has four
+# entries and opens on the second (port/play's round 389 frames; lane 3's
+# round 403 chose by taps of the direction pad before the screen's press,
+# and its five runs on the first entry all came through the next level's
+# low room into trigger volume 0, where every run on the second had died).
+# The script's line that chooses there names the screen in its comment
+# (DIFFICULTY_LINE); the taps go DIFFICULTY_LEAD seconds before that
+# press, one a second, up for the first entry, down for the third and
+# fourth. They are added after the script's own lines, at their own times
+# (the runtime makes the steps in the order of their times), so each of
+# the script's lines keeps its number for the report's notes.
+DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
+DIFFICULTY_LINE = "choose difficulty"
+DIFFICULTY_LEAD = 8.0
+
+
+def difficulty_lines(lines, name):
+    """The lines that choose difficulty NAME on its screen, for a script
+    copy whose lines are LINES (times already moved): [] for normal (the
+    entry the screen opens on). ValueError for no such difficulty or no
+    line naming the screen (DIFFICULTY_LINE in its comment, a time in
+    seconds)."""
+    if name not in DIFFICULTIES:
+        raise ValueError("a difficulty is one of: %s" % ", ".join(DIFFICULTIES))
+    moves = DIFFICULTIES.index(name) - 1
+    if not moves:
+        return []
+    for line in lines:
+        text, _, note = line.partition("#")
+        words = text.split()
+        if DIFFICULTY_LINE in note and words and re.match(r"^\d+(\.\d+)?$", words[0]):
+            at = float(words[0]) - DIFFICULTY_LEAD
+            way = "dpad-up" if moves < 0 else "dpad-down"
+            return ["%g tap %s  # --difficulty %s: the difficulty screen's entry %d of %d" % (
+                at + k, way, name, DIFFICULTIES.index(name) + 1, len(DIFFICULTIES)) for k in range(abs(moves))]
+    raise ValueError("no line of the script names the difficulty screen (%r in its comment, a time in seconds)"
+                     % DIFFICULTY_LINE)
+
+
+def delayed_script(script, delay, out, hold=0.0, then=None, difficulty=None):
     """A copy of a gamepad script with every step DELAY seconds later (the
     times counted from the script's start move; a +SECONDS time, counted
     from the step before, stays) and, with HOLD, every press held HOLD
@@ -737,6 +829,8 @@ def delayed_script(script, delay, out, hold=0.0, then=None):
             if changed:
                 text = " ".join(words) + (" " if mark else "")
             lines.append(text + mark + note)
+    if difficulty:
+        lines += difficulty_lines(lines, difficulty)
     if then:
         then["first_line"] = len(lines) + 1
         lines += then_lines(then, delay)
@@ -1003,6 +1097,15 @@ WATCH_KINDS = {"u8": ("<B", 1), "u16": ("<H", 2), "u32": ("<I", 4), "i32": ("<i"
 # campaign level, not the next)
 UNIT_HEADERS = "g_4e0300"
 UNIT_HEADER_SIZE, UNIT_HEADER_OBJECT, UNIT_CENTRE = 12, 8, 0x30
+# round 343: an object's vitality and team, as src/damage.cpp's view of an
+# object reads them: the maximum body and shield vitality at +0xe4 and
+# +0xe8, the body and shield vitality at +0xec and +0xf0 (four floats from
+# +0xe4), and a unit's team (a short) at +0x138; the object headers' type
+# byte is 0 for a biped and 1 for a vehicle (src/unit_object_type.cpp's
+# biped test, src/unknown_1bf990.cpp's vehicle test)
+OBJECT_VITALITY, OBJECT_TEAM = 0xe4, 0x138
+OBJECT_UNIT_TYPES = (0, 1)
+OBJECT_MOST = 4096
 # names for groups of specs: the render camera (include/camera_storage.h, at
 # the start of g_render_view_storage): its point (field_0) and its first
 # vector (field_c), three floats each; and the count of the game's sound work calls
@@ -1218,6 +1321,59 @@ class Watcher:
         raw = self._read(self.mem, address, 12)
         return list(struct.unpack("<3f", raw)) if raw else None
 
+    def object_address(self, handle):
+        """The address of the object whose handle this is (its low 16 bits
+        the object's index), through the object headers; None for -1 or
+        what cannot be read."""
+        headers = self.addresses.get(UNIT_HEADERS)
+        if headers is None or handle is None or handle == -1 or self.mem is None:
+            return None
+        address = headers + self.base - IMAGE_BASE
+        for offset in (0x44, UNIT_HEADER_SIZE * (handle & 0xffff) + UNIT_HEADER_OBJECT):
+            raw = self._read(self.mem, address, 4)
+            address = struct.unpack("<I", raw)[0] if raw else 0
+            if not address:
+                return None
+            address += offset
+        raw = self._read(self.mem, address, 4)
+        return struct.unpack("<I", raw)[0] or None if raw else None
+
+    def read_at(self, address, size):
+        """SIZE bytes of the run's process at ADDRESS, or None."""
+        if self.mem is None or not address:
+            return None
+        return self._read(self.mem, address, size)
+
+    def objects(self, types=OBJECT_UNIT_TYPES, most=OBJECT_MOST):
+        """The objects of the given types (the header's type byte: 0 a
+        biped, 1 a vehicle) the object headers hold now: [(index, type,
+        object address)]. The headers are a data array (include/
+        data_array.h: its count at +0x20, the highest index used at +0x38,
+        its elements at +0x44; include/object_dispatch.h: 12 bytes an
+        element, its identifier at +0, its type at +3, the object's address
+        at +8); an element with identifier 0 or no address holds none."""
+        headers = self.addresses.get(UNIT_HEADERS)
+        if headers is None or self.mem is None:
+            return []
+        raw = self._read(self.mem, headers + self.base - IMAGE_BASE, 4)
+        pool = struct.unpack("<I", raw)[0] if raw else 0
+        head = self._read(self.mem, pool, 0x48) if pool else None
+        if head is None:
+            return []
+        count, high = struct.unpack_from("<i", head, 0x20)[0], struct.unpack_from("<i", head, 0x38)[0]
+        data = struct.unpack_from("<I", head, 0x44)[0]
+        n = max(0, min(count, high, most))
+        rows = self._read(self.mem, data, UNIT_HEADER_SIZE * n) if n and data else None
+        if rows is None:
+            return []
+        got = []
+        for i in range(n):
+            ident, flags, kind = struct.unpack_from("<hBB", rows, UNIT_HEADER_SIZE * i)
+            obj = struct.unpack_from("<I", rows, UNIT_HEADER_SIZE * i + UNIT_HEADER_OBJECT)[0]
+            if ident and obj and kind in types:
+                got.append((i, kind, obj))
+        return got
+
     def find(self, session):
         """Find the image's process with nothing to read yet (the live pad's
         search needs it)."""
@@ -1275,6 +1431,7 @@ SCRIPTS_EVERY = 2.0         # --scripts' default: seconds between two reads of t
 SCRIPTS_TIME_BACK = 50          # ticks: a read this far below the one before is the game time set again
 SCRIPTS_TIME_BACK_KEPT = 40     # such steps the report keeps
 SCRIPT_FAULTS_MOST = 20     # the reader stops after this many faults of its own (the run goes on)
+PLACES_REQUEST = "places-request"   # --script-places: the request file, in the run folder
 
 
 def script_expression(code, t):
@@ -1309,16 +1466,49 @@ class ScriptReader:
     when and what each thread did at the last read. A fault of the
     reader's own ends the reading, not the run."""
 
-    def __init__(self, link, map_file, every=SCRIPTS_EVERY, bodies=False, live=None):
+    def __init__(self, link, map_file, every=SCRIPTS_EVERY, bodies=False, live=None, places=None):
         from pathlib import Path
         self.link, self.every, self.live = link, every, live
+        # --script-places (lane 7's round 337): each read also asks the
+        # Windows start-up for every thread's place, through a request file
+        # in the run folder (link.py's WindowsPlaceRequests; the run's
+        # environment names it, places_setting), so a read's rows give
+        # each thread where it was; the answer is taken by poll() between
+        # reads, so no read waits for it
+        self.requests, self.places_setting = None, None
+        if places and hasattr(link, "WindowsPlaceRequests") and hasattr(link, "WINDOWS_PLACES_FILE_SETTING"):
+            self.requests = link.WindowsPlaceRequests(places, os.path.join(os.path.dirname(places), "stderr.txt"))
+            self.places_setting = link.WINDOWS_PLACES_FILE_SETTING
+        more = {"requests": self.requests} if self.requests is not None else {}
         self.sampler = link.WindowsSampler(Path(map_file), every, None, (),
-                                           link.ScriptBodies(None) if bodies else None)
+                                           link.ScriptBodies(None) if bodies else None, **more)
         self.moved, self.faults, self.fault, self.shown = False, 0, None, {}
         if live and os.path.exists(live):
             os.unlink(live)         # a run started again begins its rows anew
         self.problem = None if self.sampler.script_addrs else \
             "the image's map lacks the script runtime's globals (%s)" % ", ".join(link.SCRIPT_GLOBALS)
+
+    def environment(self, env):
+        """The run's setting that names the request file (--script-places),
+        as the Windows program sees the path; nothing without requests."""
+        if self.requests is not None:
+            if os.path.exists(str(self.requests.file)):
+                os.unlink(str(self.requests.file))      # a request left by a run before
+            env[self.places_setting] = wine_path(str(self.requests.file))
+        return env
+
+    def finish(self, pid):
+        """After the program's end: the request still out is answered or
+        dropped (link.py's poll with last), and its file goes."""
+        if self.requests is None:
+            return
+        try:
+            self.sampler.poll(pid, last=True)
+        except Exception as e:      # the reader's own fault
+            self.faults += 1
+            self.fault = "%s: %s" % (type(e).__name__, e)
+        if os.path.exists(str(self.requests.file)):
+            os.unlink(str(self.requests.file))
 
     def poll(self, watcher, now, second):
         s = self.sampler
@@ -1327,6 +1517,13 @@ class ScriptReader:
         if not self.moved:
             s.at(watcher.base)
             self.moved = True
+        if self.requests is not None:
+            # the answer to the request that is out, before a new read
+            try:
+                s.poll(watcher.pid)
+            except Exception as e:
+                self.faults += 1
+                self.fault = "%s: %s" % (type(e).__name__, e)
         if not s.due(now):
             return
         mem = watcher.mem
@@ -1430,6 +1627,9 @@ class ScriptReader:
         from pathlib import Path
         got = {"every": self.every, "reads": len(self.sampler.samples), "problem": self.problem,
                "faults": self.faults, "fault": self.fault, "bodies": self.sampler.bodies is not None}
+        if self.requests is not None:
+            got["places"] = self.requests.words()
+            got["reads with threads"] = sum(1 for x in self.sampler.samples if x[1])
         if self.sampler.samples:
             try:
                 got["note"] = self.link.write_samples(Path(run_dir), self.sampler, lambda a: "0x%x" % a,
@@ -1459,6 +1659,9 @@ def scripts_text(sc):
         "; the reader's own faults: %d, the last %s" % (sc["faults"], sc["fault"]) if sc.get("faults") else "")]
     if sc.get("note"):
         lines.append("  %s" % sc["note"])
+    if sc.get("places"):
+        lines.append("  the threads' places asked of the start-up at each read (--script-places): %s; %d reads "
+                     "have a row a thread" % (sc["places"], sc.get("reads with threads", 0)))
     if sc.get("game time"):
         (s0, g0), (s1, g1) = sc["game time"]
         lines.append("  the game time: tick %d at %.1f s to tick %d at %.1f s" % (g0, s0, g1, s1))
@@ -4318,6 +4521,7 @@ LEVEL_WAITS_KEPT = 60           # the waits the report keeps
 # within a second of the answer's first walk toward another script's
 # volume (4 runs of 4), its position at 0.82 to 0.95 to the limit
 LEVEL_STAND_MOST = 600.0        # seconds stood for one script at most; then the other scripts' waits
+LEVEL_SLEEP_FINISHED = -1       # a script thread's sleep once it has run to its end
 # round 340: in 1 run of 6 the machine's wait did not pass in a 600 s stand
 # at the usual place (the clusters the game keeps active are the ones the
 # players see). So after LEVEL_STAND_LOOK seconds of a stand the view is
@@ -4497,6 +4701,48 @@ WAY_HOLD_MOST = 900.0           # seconds a hold lasts at most when its line giv
 WAY_SETTLED = 0.5               # degrees and distance within which two reads in a row are a settled start
 WAY_FRAME_WAIT = 10.0           # seconds the level answer waits for that settled read before its first push
 LEVEL_WAY_FILE = "ways/level-way.txt"        # beside this file: the kept way of the level after the second
+# round 343: what kills the player's unit. Round 342's units died in the
+# room beyond volume 13's door in 17 of 26 entries and near trigger volume
+# 0 in 6 runs of 6, by what was never read. So the level answer reads,
+# every LEVEL_VITALS_EVERY seconds, the player's unit's body and shield
+# vitality (OBJECT_VITALITY) and every other unit the object headers hold
+# (Watcher.objects: a biped or a vehicle with a body above 0): how many
+# stand within 5, 10 and 20 of it (flat), on its team and on another, and
+# the nearest LEVEL_NEAR_KEPT of another team within LEVEL_NEAR_UNITS
+# (distance, height, place in the player's start frame, body and shield).
+# A read whose shield fell LEVEL_HIT_DROP or more, or whose body fell, is
+# a hit; a set back of the level after its reads is a death, kept with the
+# last reads before it. Counts, distances and places only: no name.
+PLAYER_UNIT_HANDLE = "g_4e8c24->0x44->0x2c:i32"
+LEVEL_WAY_FIRST = True          # a wait the way file has a way for (near the unit) goes before any other
+LEVEL_VITALS_EVERY = 1.0
+LEVEL_NEAR_UNITS = 25.0
+LEVEL_NEAR_KEPT = 6
+LEVEL_HIT_DROP = 0.1
+LEVEL_VITAL_ROWS = 800          # reads kept for the report (each one that changed)
+LEVEL_HITS_KEPT = 400
+LEVEL_RECENT = 6                # reads kept for a death's record
+# The retreat (round 343, as port/play's driver of lane 3's round 403):
+# with its shield under LEVEL_SHIELD_LOW the unit goes back along its own
+# track (its places LEVEL_TRACK_STEP apart) to the latest place it stood
+# at with a full shield LEVEL_RETREAT_MIN or more back along the track,
+# stands there until its shield is LEVEL_SHIELD_FULL again or
+# LEVEL_RETREAT_MOST seconds have gone, and then walks on (a kept way
+# joined again at its nearest place); a place of the track not reached in
+# LEVEL_RETREAT_PUSHES pushes is passed over; a body that falls
+# LEVEL_RETREAT_BODY more while it stands sends it further back. No
+# retreat within LEVEL_RETREAT_NEAR of the box's middle (the unit goes in).
+LEVEL_RETREAT = True
+LEVEL_SHIELD_LOW = 0.45
+LEVEL_SHIELD_FULL = 0.95
+LEVEL_TRACK_STEP = 0.5
+LEVEL_TRACK_KEPT = 240
+LEVEL_RETREAT_MIN = 4.0
+LEVEL_RETREAT_MOST = 40.0
+LEVEL_RETREAT_PUSHES = 2
+LEVEL_RETREAT_BODY = 0.2
+LEVEL_RETREAT_NEAR = 2.5
+LEVEL_RETREATS_KEPT = 80
 SCRIPT_GLOBAL = "g_4f9380->0x44->0x%x:i32"      # a script global's value: its record at 0x20ec + 8 N (volume_specs)
 
 
@@ -4930,6 +5176,9 @@ class LevelAnswer(VolumeAnswer):
         self.changes = []           # each structure change gone for, for the report
         self.tables = []            # the level's table of structure changes as read: [{run second, now, rows}]
         self.go_on = set()          # the scripts a stand ended for because they wait on the structure index
+        # round 343: the structures the answer's own changes left (cleared
+        # at a set back); a row back to one is not gone for
+        self.structures_left, self.backs_noted = set(), set()
         self.searches = []          # each search's summary, for the report
         self.no_gain = 0            # straight walks in a row that brought the unit no nearer the box's middle
         self.time_high = None       # the highest game time the script reads gave (ticks)
@@ -4949,6 +5198,17 @@ class LevelAnswer(VolumeAnswer):
         self.distances = {}         # (script, volume): the box's middle from the unit (flat) when first read
         self.stand_for = None       # [script, run second] whose wait passed last: stand while it goes on
         self.stands = []            # [{script, from, to, why, waits}] each stand, for the report
+        self.way_first, self.way_firsts = LEVEL_WAY_FIRST, set()    # round 343: a wait with a way near first
+        # round 343: the player's unit's vitality and the units near it
+        # (read_vitals), each hit and each death, and the retreat
+        self.vital, self.vital_at, self.vital_rows = None, None, []
+        self.vital_recent = []      # the last few reads, for a death's record
+        self.fresh_before, self.fresh_at = None, None
+        self.hits, self.deaths = [], []
+        self.track = []             # the unit's places LEVEL_TRACK_STEP apart: {"at", "full", "second"}
+        self.retreat, self.retreats = None, []
+        self.retreat_on = LEVEL_RETREAT
+        self.retreat_quiet = None   # no new retreat before this run second (after one that stood its most)
 
     def read(self, samples, after=None):
         """The newest read with the camera (not idle) and the unit's centre,
@@ -5027,6 +5287,12 @@ class LevelAnswer(VolumeAnswer):
             why = "script %d waits for volume %s" % (script, ", ".join(str(v) for _, v in own))
         elif not mine:
             why = "script %d's thread ended" % script
+        elif all(sleep == LEVEL_SLEEP_FINISHED for _, _, _, _, sleep, _ in mine):
+            # round 343: a thread that has run to its end stays in the
+            # list, its sleep -1 (batch A: script 337 finished as the
+            # structure changed and the answer stood 602 s beside volume 0
+            # while other scripts waited for volumes 15 and 16)
+            why = "script %d's thread has finished" % script
         elif any(LEVEL_SLEEP_UNTIL in chain and expr_calls(expr) & set(LEVEL_GO_ON) for _, _, _, expr, _, chain
                  in mine):
             # a wait on which of the level's structures is the current one
@@ -5055,7 +5321,234 @@ class LevelAnswer(VolumeAnswer):
         if stand is not None:
             stand["to"], stand["why"] = round(second, 1), why
             self._row(second, "the stand ends: %s" % why, newest)
+        elif why.endswith("has finished"):
+            self._row(second, "no stand: %s" % why, newest)
         return own or tests or []
+
+    def frame_place(self, point):
+        """A world point in the player's start frame, rounded (or the
+        world point when there is no frame)."""
+        if point is None:
+            return None
+        return [round(x, 2) for x in (world_to_frame(self.frame, point) if self.frame is not None else point)]
+
+    def read_vitals(self, second):
+        """The player's unit's vitality and the units near it, read every
+        LEVEL_VITALS_EVERY seconds (above); a hit kept when the shield or
+        the body fell. Returns the newest read or None."""
+        w = self.watcher
+        if w is None or getattr(w, "mem", None) is None or not hasattr(w, "objects"):
+            return self.vital
+        if self.vital_at is not None and second - self.vital_at < LEVEL_VITALS_EVERY:
+            return self.vital
+        self.vital_at = second
+        handle = self.watch_value(PLAYER_UNIT_HANDLE)
+        me = w.object_address(handle) if handle not in (None, -1) else None
+        if not me:
+            return self.vital
+        raw, at, tm = w.read_at(me + OBJECT_VITALITY, 16), w.read_at(me + UNIT_CENTRE, 12), \
+            w.read_at(me + OBJECT_TEAM, 2)
+        if raw is None or at is None:
+            return self.vital
+        mb, ms, body, shield = struct.unpack("<4f", raw)
+        centre = list(struct.unpack("<3f", at))
+        team = struct.unpack("<h", tm)[0] if tm else None
+        others, mine = [], (handle & 0xffff)
+        for idx, kind, obj in w.objects():
+            if idx == mine:
+                continue
+            oc, ov = w.read_at(obj + UNIT_CENTRE, 12), w.read_at(obj + OBJECT_VITALITY, 16)
+            if oc is None or ov is None:
+                continue
+            ovs = struct.unpack("<4f", ov)
+            if not ovs[2] > 0.0:
+                continue            # no body left (dead), or none to begin with
+            ot = w.read_at(obj + OBJECT_TEAM, 2)
+            oc = list(struct.unpack("<3f", oc))
+            others.append({"distance": flat(centre, oc), "kind": kind, "same team": ot is not None and team is not None
+                           and struct.unpack("<h", ot)[0] == team, "height": oc[2] - centre[2], "at": oc,
+                           "body": ovs[2], "shield": ovs[3]})
+        others.sort(key=lambda o: o["distance"])
+        foes = [o for o in others if not o["same team"]]
+        v = {"second": round(second, 1), "game time": self.scripts.game_time() if hasattr(self.scripts, "game_time")
+             else None, "body": round(body, 3), "shield": round(shield, 3), "max body": round(mb, 2),
+             "max shield": round(ms, 2), "team": team, "place": self.frame_place(centre), "centre": centre,
+             "others within": [sum(1 for o in foes if o["distance"] <= d) for d in (5.0, 10.0, 20.0)],
+             "team within": [sum(1 for o in others if o["same team"] and o["distance"] <= d) for d in (5.0, 10.0, 20.0)],
+             "units": len(others) + 1,
+             "nearest": [[round(o["distance"], 2), o["kind"], round(o["height"], 2), self.frame_place(o["at"]),
+                          round(o["body"], 2), round(o["shield"], 2)]
+                         for o in foes if o["distance"] <= LEVEL_NEAR_UNITS][:LEVEL_NEAR_KEPT]}
+        before, self.vital = self.vital, v
+        self.vital_recent = (self.vital_recent + [v])[-LEVEL_RECENT:]
+        if before is None or abs(before["body"] - v["body"]) >= 0.01 or abs(before["shield"] - v["shield"]) >= 0.05 \
+                or before["others within"] != v["others within"]:
+            if len(self.vital_rows) < LEVEL_VITAL_ROWS:
+                self.vital_rows.append([v["second"], v["game time"], v["body"], v["shield"], v["place"],
+                                        v["others within"], v["nearest"][0][0] if v["nearest"] else None])
+        if before is not None and (before["shield"] - v["shield"] >= LEVEL_HIT_DROP or
+                                   before["body"] - v["body"] >= 0.01):
+            hit = {"run second": v["second"], "game time": v["game time"], "body": v["body"], "shield": v["shield"],
+                   "fell": [round(before["body"] - v["body"], 3), round(before["shield"] - v["shield"], 3)],
+                   "place": v["place"], "others within": v["others within"], "nearest": v["nearest"],
+                   "answering": None if self.target is None else list(self.target), "state": self.state,
+                   "way place": None if self.kept is None else [self.kept["volume"], self.kept["at"] + 1]}
+            if len(self.hits) < LEVEL_HITS_KEPT:
+                self.hits.append(hit)
+        # the track for the retreat
+        if not self.track or flat(self.track[-1]["at"], centre) >= LEVEL_TRACK_STEP:
+            self.track = (self.track + [{"at": centre, "full": shield >= LEVEL_SHIELD_FULL or ms <= 0.0,
+                                         "second": v["second"]}])[-LEVEL_TRACK_KEPT:]
+        elif shield >= LEVEL_SHIELD_FULL:
+            self.track[-1]["full"] = True
+        return v
+
+    def note_death(self, second, gt):
+        """The level was set back after the unit's reads: a death (or a
+        revert), kept with the last reads before it."""
+        # only reads made by the last script read that still showed the old
+        # game time: a read after the level reloaded is of the checkpoint,
+        # and carries the old game time until the next script read (round
+        # 343: deaths "with full body and shield" at one place, the same
+        # units at the same distances each time, were such reads)
+        cut = self.fresh_before
+        before = [r for r in self.vital_recent if cut is None or r["second"] <= cut + 0.05]
+        if not before:
+            self.vital_recent = []
+            return
+        # the newest read of the lowest body: the one nearest the death
+        lowest = min(r["body"] for r in before)
+        last = [r for r in before if r["body"] <= lowest + 0.01][-1]
+        hits = [h for h in self.hits if h["run second"] >= second - 30.0]
+        self.deaths.append({"run second": round(second, 1), "game time": [self.time_high, gt],
+                            "last read": {k: last[k] for k in ("second", "body", "shield", "place", "others within",
+                                                               "team within", "nearest")},
+                            "lowest body read": round(lowest, 3), "hits in the last 30 s": len(hits),
+                            "answering": None if self.target is None else list(self.target), "state": self.state,
+                            "way place": None if self.kept is None else [self.kept["volume"], self.kept["at"] + 1],
+                            "retreating": self.retreat is not None})
+        self.vital_recent = []
+
+    def retreat_step(self, view, pad, now, second, r):
+        """The retreat (above): True while it moves or stands the unit (the
+        walk waits), False otherwise."""
+        import math
+        if not self.retreat_on:
+            return False
+        v, u = self.vital, r.get("unit centre")
+        if u is None:
+            return False
+        if self.retreat is None:
+            if v is None or v["max shield"] <= 0.0 or v["shield"] >= LEVEL_SHIELD_LOW or \
+                    second - v["second"] > 2.5 * LEVEL_VITALS_EVERY:
+                return False
+            if self.centre is not None and flat(u, self.centre) <= LEVEL_RETREAT_NEAR:
+                return False
+            if self.retreat_quiet is not None and second < self.retreat_quiet:
+                return False
+            if not self.begin_retreat(second, r, len(self.track) - 1):
+                return False
+        rt = self.retreat
+        if rt["stand"] is not None:
+            why = None
+            if v is not None and v["shield"] >= LEVEL_SHIELD_FULL:
+                why = "the shield is full again (%.2f)" % v["shield"]
+            elif second - rt["stand"] >= LEVEL_RETREAT_MOST:
+                why = "stood %.0f s (the shield %s)" % (second - rt["stand"], "-" if v is None else
+                                                       "%.2f" % v["shield"])
+            elif v is not None and v["body"] <= rt["body"] - LEVEL_RETREAT_BODY and rt["from"] > 0:
+                self._row(second, "the body fell to %.2f while standing: further back" % v["body"], r)
+                rt["note"]["further"] = rt["note"].get("further", 0) + 1
+                if self.begin_retreat(second, r, rt["from"] - 1, rt["note"]):
+                    return True
+                why = "no place further back"
+            if why is None:
+                return True
+            self.end_retreat(why, second, r)
+            return False
+        places = rt["places"]
+        while rt["at"] < len(places) and flat(u, places[rt["at"]]) <= WAY_AT + 0.15:
+            rt["at"], rt["tries"] = rt["at"] + 1, 0
+        if rt["at"] < len(places) and rt["tries"] >= LEVEL_RETREAT_PUSHES:
+            rt["at"], rt["tries"] = rt["at"] + 1, 0
+            rt["note"]["passed over"] += 1
+        if rt["at"] >= len(places):
+            rt["stand"] = second
+            rt["note"]["stood at"] = self.frame_place(u)
+            self._row(second, "the retreat: back %.1f along the track; standing until the shield is full" %
+                      rt["note"]["back"], r)
+            return True
+        goal = places[rt["at"]]
+        left = flat(u, goal)
+        rate = max(self.rate_best, self.walk_rate, 0.01)
+        reads = max(2, min(LEVEL_SEARCH_READS, int(round(left / rate))))
+        want = math.radians(off(angles(r["direction"])[1], bearing(u, goal)))
+        rt["tries"] += 1
+        rt["note"]["pushes"] += 1
+        self.walks += 1
+        self._push(view, pad, now, second, r, "walk",
+                   [("stick", ["left", "%.2f" % -math.sin(want), "%.2f" % math.cos(want)]),
+                    ("stick", ["left", "0", "0"], "+%dr" % reads)],
+                   "the level: the retreat, place %d of %d back along the track (%d reads, %.2f to it)" % (
+                       rt["at"] + 1, len(places), reads, left), reads=reads, retreat=rt)
+        return True
+
+    def begin_retreat(self, second, r, last, note=None):
+        """A retreat along the track from its place LAST back: True when
+        there is a place LEVEL_RETREAT_MIN or more back."""
+        u = r["unit centre"]
+        path, length, prev, choice = [], 0.0, u, None
+        for k in range(min(last, len(self.track) - 1), -1, -1):
+            p = self.track[k]["at"]
+            length += flat(prev, p)
+            prev = p
+            path.append(p)
+            if length >= LEVEL_RETREAT_MIN and self.track[k]["full"]:
+                choice = k
+                break
+        if choice is None:
+            if not path or length < LEVEL_RETREAT_MIN:
+                return False
+            choice = 0
+        v = self.vital or {}
+        if note is None:
+            note = {"run second": round(second, 1), "shield": v.get("shield"), "body": v.get("body"),
+                    "place": self.frame_place(u), "others within": v.get("others within"),
+                    "nearest": (v.get("nearest") or [None])[0], "back": 0.0, "places": 0, "pushes": 0,
+                    "passed over": 0, "stood at": None, "ended": None, "to": None,
+                    "answering": None if self.target is None else list(self.target)}
+            if len(self.retreats) < LEVEL_RETREATS_KEPT:
+                self.retreats.append(note)
+        note["back"] = round(note["back"] + length, 1)
+        note["places"] += len(path)
+        self.retreat = {"places": path, "at": 0, "tries": 0, "stand": None, "from": choice,
+                        "body": v.get("body", 1.0), "note": note}
+        self._row(second, "the shield is %.2f (body %.2f): the retreat goes back %.1f along the track (%d places)%s" % (
+            v.get("shield") or 0.0, v.get("body") or 0.0, length, len(path),
+            "" if not v.get("nearest") else "; the nearest unit of another team %.1f away" % v["nearest"][0][0]), r)
+        return True
+
+    def end_retreat(self, why, second, r):
+        """The retreat is over: the walk goes on (a kept way joined again
+        at its place nearest the unit)."""
+        rt, self.retreat = self.retreat, None
+        if rt is None:
+            return
+        rt["note"]["ended"], rt["note"]["to"] = why, round(second, 1)
+        self._row(second, "the retreat ends: %s; the walk goes on" % why, r)
+        # a retreat that did not bring the shield back: none again for a while (the walk goes on as it is)
+        self.retreat_quiet = None if why.startswith("the shield is full") else second + LEVEL_RETREAT_MOST
+        self.blocked, self.no_gain = 0, 0
+        self.goal_best, self.goal_best_at = None, second
+        k = self.kept
+        if k is not None and r is not None and r.get("unit centre") is not None:
+            u = r["unit centre"]
+            near = [(flat(u, q), j) for j, q in enumerate(k["places"]) if abs(u[2] - q[2]) <= WAY_HIGH]
+            if near:
+                d, j = min(near)
+                if d <= WAY_JOIN:
+                    k["at"], k["fails"], k["backs"] = j, 0, 0
+                    k["note"]["rejoined"] = k["note"].get("rejoined", 0) + 1
 
     def watch_value(self, spec):
         """One value through the run's watcher by a watch's spec; None
@@ -5117,6 +5610,20 @@ class LevelAnswer(VolumeAnswer):
         late, script, wanted = waiting[0]
         rows = [r for r in table if r["from"] == now_at and r["to"] not in (now_at, VOLUME_NONE) and
                 r["volume"] != VOLUME_NONE]
+        # round 343: not back to a structure the answer's own change left
+        # (batch A: after volume 0 changed it from 0 to 2, a script that
+        # waits on the index in a loop asked for 0 again, and the answer
+        # went for the row back by volume 2, 25.5 away, before the new
+        # scripts' waits for volumes 15 and 16)
+        back = [r for r in rows if r["to"] in self.structures_left]
+        for r in back:
+            if (script, r["row"]) not in self.backs_noted:
+                self.backs_noted.add((script, r["row"]))
+                self._row(second, "script %d waits for the structure index %s: row %d (volume %d, %d to %d) leads "
+                                  "back to a structure the answer's own change left, and is not gone for" % (
+                                      script, "?" if wanted is None else wanted, r["row"], r["volume"],
+                                      r["from"], r["to"]), None)
+        rows = [r for r in rows if r["to"] not in self.structures_left]
 
         def away(r):
             return 0 if wanted is None or abs(r["to"] - wanted) < abs(now_at - wanted) else 1
@@ -5266,23 +5773,17 @@ class LevelAnswer(VolumeAnswer):
                        s["volume"], reads, left), reads=reads)
         return True
 
-    def begin_way(self, vol, count, second, r):
-        """The way file's way to volume VOL, joined at its place nearest
-        the unit; None (the wait is answered as without a way) when there
-        is none, the frame is not read or no place of it is near."""
-        self.kept = None
-        ways = self.ways_here(count)
-        places = ways["ways"].get(vol) if ways else None
-        if not places or self.frame is None:
-            return
-        # The file's ways that lead to this one's first place go before
-        # it (each one's last place within WAY_LINK of the next one's
-        # first): a unit set back to an earlier place of the level joins
-        # there and walks the whole way, where this way's own nearest
-        # place may lie behind a wall (round 342's batch A: 9 joins of 9
-        # after a set back were at a place of the stair from the floor
-        # above it, and every push failed).
-        places, linked = list(places), [vol]
+    @staticmethod
+    def linked_way(vol, ways):
+        """The way file's places to volume VOL with the file's ways that
+        lead to its first place before it (each one's last place within
+        WAY_LINK of the next one's first): a unit set back to an earlier
+        place of the level joins there and walks the whole way, where this
+        way's own nearest place may lie behind a wall (round 342's batch
+        A: 9 joins of 9 after a set back were at a place of the stair from
+        the floor above it, and every push failed). Returns (places in the
+        start frame, [VOL, then each way linked before it])."""
+        places, linked = list(ways["ways"][vol]), [vol]
         while True:
             for v, q in sorted(ways["ways"].items()):
                 if v not in linked and q and flat(q[-1], places[0]) <= WAY_LINK and \
@@ -5291,6 +5792,33 @@ class LevelAnswer(VolumeAnswer):
                     break
             else:
                 break
+        return places, linked
+
+    def way_near(self, vol, count, u):
+        """How far the unit at U is (flat) from the nearest place of the
+        way file's own way to volume VOL whose height fits, when that is
+        within WAY_JOIN; else None (no way, another level's file, no
+        frame, or no place near). Only the way's own places: the ways
+        linked before it reach back to the level's first rooms (round
+        343's batch A: with them, the structure row for volume 0 went
+        first as soon as volume 27's wait passed, by a place of the
+        upper floor 7.7 away behind a wall, in 3 runs of 6)."""
+        ways = self.ways_here(count)
+        if not ways or not ways["ways"].get(vol) or self.frame is None or u is None:
+            return None
+        near = [flat(u, w) for w in (frame_to_world(self.frame, q) for q in ways["ways"][vol])
+                if abs(u[2] - w[2]) <= WAY_HIGH]
+        return min(near) if near and min(near) <= WAY_JOIN else None
+
+    def begin_way(self, vol, count, second, r):
+        """The way file's way to volume VOL, joined at its place nearest
+        the unit; None (the wait is answered as without a way) when there
+        is none, the frame is not read or no place of it is near."""
+        self.kept = None
+        ways = self.ways_here(count)
+        if not ways or not ways["ways"].get(vol) or self.frame is None:
+            return
+        places, linked = self.linked_way(vol, ways)
         world = [frame_to_world(self.frame, q) for q in places]
         u = r["unit centre"]
         near = [(flat(u, q), k) for k, q in enumerate(world) if abs(u[2] - q[2]) <= WAY_HIGH]
@@ -5455,6 +5983,10 @@ class LevelAnswer(VolumeAnswer):
         tests = self.note_waits(threads, second) if at is not None else None
         fresh = at is not None and at != self.last_read
         self.last_read = at
+        if fresh:
+            # the run seconds of the last two fresh script reads: a set back
+            # is seen at the second, so the reload came after the first
+            self.fresh_before, self.fresh_at = self.fresh_at, second
         if fresh and hasattr(self.scripts, "game_time"):
             gt = self.scripts.game_time()
             if gt is not None:
@@ -5465,6 +5997,7 @@ class LevelAnswer(VolumeAnswer):
                     return
                 if self.time_high is None or gt > self.time_high or gt < self.time_high - REVERT_BACK:
                     self.time_high = gt
+        self.read_vitals(second)
         newest = self.read(samples)
         if newest is None:
             return
@@ -5500,6 +6033,7 @@ class LevelAnswer(VolumeAnswer):
                 self.stand_for = [self.target[0], second]
                 self.hop["passed at"] = self.change["done at"] = round(second, 1)
                 self.change["became"] = now_at
+                self.structures_left.add(self.change["from"])
                 self._row(second, "the level's structure index went from %d to %d: the change is done" % (
                     self.change["from"], now_at), newest)
                 self.end_search("the structure changed", second)
@@ -5597,6 +6131,13 @@ class LevelAnswer(VolumeAnswer):
                 for script, vol, row, first in self.structure_waits(threads, second):
                     # (a row that leads away from the index waited for after the others)
                     wanted.append(((0 if first else 2) + 0.5 * row["away"], script, vol, row))
+            # round 343: a wait the way file has a way for (one of its
+            # places within WAY_JOIN of the unit) before any other, however
+            # near (round 342's batch C: after a set back near volume 0
+            # script 338 waited for volume 8 or volume 9; the answer took
+            # volume 9, nearer, with no way kept, behind a wall, and searched
+            # for it to the run's end in 4 runs of 4, while the way to
+            # volume 8 began beside the unit)
             for rank, script, vol, row in wanted:
                 if (script, vol) in self.passed or (script, vol) in self.left:
                     continue
@@ -5608,9 +6149,19 @@ class LevelAnswer(VolumeAnswer):
                                                                     box["volume up"], box["volume extents"]))
                     if row is None:
                         self.distances.setdefault((script, vol), round(far, 2))
-                order.append((rank, far is None, far or 0.0, script, vol, box, row))
-            order.sort(key=lambda o: o[:3])
-            for _, _, _, script, vol, box, row in order:
+                no_way = 0 if self.way_first and self.way_near(vol, box.get("volume count"),
+                                                               newest["unit centre"]) is not None else 1
+                order.append((no_way, rank, far is None, far or 0.0, script, vol, box, row))
+            order.sort(key=lambda o: o[:4])
+            if order and order[0][0] == 0 and [o for o in order[1:] if o[0] == 1 and (o[1], o[2], o[3]) < (
+                    order[0][1], order[0][2], order[0][3])]:
+                key = (order[0][4], order[0][5])
+                if key not in self.way_firsts:
+                    self.way_firsts.add(key)
+                    self._row(second, "script %d's wait for volume %d goes first: the way file has a way to it near "
+                                      "the unit, and none to the nearer wait%s" % (
+                                          key[0], key[1], "s" if len(order) > 2 else ""), None)
+            for _, _, _, _, script, vol, box, row in order:
                 count, obj = box.get("volume count"), box.get("volume object")
                 if any(box.get(k) is None for k in ("volume forward", "volume up", "volume position",
                                                     "volume extents")) or (count is not None and
@@ -5764,6 +6315,11 @@ class LevelAnswer(VolumeAnswer):
         wait again for what they waited for then, so the waits passed and
         left alone are forgotten and read anew; the sticks are let go, the
         search and the stand end."""
+        self.note_death(second, gt)
+        if self.retreat is not None:
+            self.retreat["note"]["ended"], self.retreat["note"]["to"] = "the level was set back", round(second, 1)
+            self.retreat = None
+        self.track = []
         self.backs.append({"run second": round(second, 1), "game time": [self.time_high, gt],
                            "passed": len(self.passed), "left alone": len(self.left),
                            "answering": None if self.target is None else list(self.target),
@@ -5789,6 +6345,7 @@ class LevelAnswer(VolumeAnswer):
         self.target, self.box, self.centre, self.state, self.gone = None, None, None, "reading", 0
         self.blocked, self.no_gain = 0, 0
         self.change, self.go_on = None, set()
+        self.structures_left = set()
         # the walk across the set back moved the unit to the checkpoint's
         # place: the free walk's size is learnt again
         self.rate_best, self.rate_walks = 0.0, 0
@@ -5891,6 +6448,8 @@ class LevelAnswer(VolumeAnswer):
                 ways["avoid"].get(self.index, [])]
 
     def act(self, view, pad, now, second, r):
+        if self.retreat_step(view, pad, now, second, r):
+            return
         if self.kept is not None and self.search is None:
             if self.follow_way(view, pad, now, second, r):
                 return
@@ -6025,6 +6584,9 @@ class LevelAnswer(VolumeAnswer):
             return
         moved = flat(before["unit centre"], r["unit centre"])
         self.learn_rate(moved, p["reads"])
+        if p.get("retreat") is not None:
+            self.blocked = 0
+            return
         if p.get("kept") is not None:
             k, at = p["kept"]
             if k is self.kept and at < len(k["places"]):
@@ -6106,7 +6668,64 @@ class LevelAnswer(VolumeAnswer):
                 "distances": [[k[0], k[1], d] for k, d in sorted(self.distances.items())],
                 "walks": self.walks, "turns": self.turns,
                 "steps aside": self.steps_aside, "stalls": self.stalls, "seconds inside": round(inside, 1),
-                "pushes": len(self.rows), "problem": self.problem, "stands": self.stands}
+                "pushes": len(self.rows), "problem": self.problem, "stands": self.stands,
+                "way first": sorted(list(k) for k in self.way_firsts),
+                "vitality": {"reads kept": self.vital_rows, "last": None if self.vital is None else {
+                    k: self.vital[k] for k in ("second", "body", "shield", "max body", "max shield", "place",
+                                               "others within", "team within", "units", "nearest")},
+                    "hits": self.hits, "deaths": self.deaths, "retreats": self.retreats,
+                    "retreat": self.retreat_on}}
+
+
+def vitality_text(vt):
+    """The report's lines for the player's unit's vitality, hits, deaths
+    and retreats (round 343)."""
+    lines = []
+    if not vt or not (vt.get("reads kept") or vt.get("last")):
+        return lines
+    rows, hits, deaths, rts = vt.get("reads kept") or [], vt.get("hits") or [], vt.get("deaths") or [], \
+        vt.get("retreats") or []
+    last = vt.get("last") or {}
+    lines.append("  the player's unit (every %g s: body and shield vitality, and the other units of another team "
+                 "within 5, 10 and 20, flat): %d reads kept, %d hits, %d deaths (set backs after its reads), %d "
+                 "retreats%s" % (LEVEL_VITALS_EVERY, len(rows), len(hits), len(deaths), len(rts),
+                                 "" if vt.get("retreat", True) else " (the retreat off)"))
+    if last:
+        lines.append("    the last read at %.1f s: body %.2f of %.2f, shield %.2f of %.2f at %s in the start frame; "
+                     "units of another team within 5, 10, 20: %s; of its own: %s; units in all %s" % (
+                         last["second"], last["body"], last["max body"], last["shield"], last["max shield"],
+                         " ".join("%.2f" % x for x in last["place"] or []), ", ".join(str(n) for n in
+                                                                                     last["others within"]),
+                         ", ".join(str(n) for n in last["team within"]), last.get("units")))
+
+    def nearest_words(near):
+        return "; ".join("%.1f away (%s, %+.1f high, at %s, body %.2f)" % (
+            n[0], "a biped" if n[1] == 0 else "a vehicle", n[2], " ".join("%.1f" % x for x in n[3][:2]), n[4])
+            for n in near[:3]) or "none within %g" % LEVEL_NEAR_UNITS
+    for d in deaths[:12]:
+        lr = d["last read"]
+        lines.append("    death at %.1f s (game time %s to %s, %s%s): the last read at %.1f s, body %.2f, shield %.2f "
+                     "at %s; %d hits in the 30 s before; units of another team within 5, 10, 20: %s; nearest: %s" % (
+                         d["run second"], d["game time"][0], d["game time"][1],
+                         "answering volume %d" % d["answering"][1] if d.get("answering") else "no wait answered",
+                         ", way %d place %d" % tuple(d["way place"]) if d.get("way place") else "",
+                         lr["second"], lr["body"], lr["shield"], " ".join("%.2f" % x for x in lr["place"] or []),
+                         d["hits in the last 30 s"], ", ".join(str(n) for n in lr["others within"]),
+                         nearest_words(lr["nearest"])))
+    if hits:
+        lines.append("    the first hits (run second, body, shield, the fall, place, nearest of another team):")
+        for h in hits[:8]:
+            lines.append("      %.1f s  body %.2f  shield %.2f  -%.2f/-%.2f  at %s  %s" % (
+                h["run second"], h["body"], h["shield"], h["fell"][0], h["fell"][1],
+                " ".join("%.2f" % x for x in h["place"] or []), nearest_words(h["nearest"])))
+    for rt in rts[:10]:
+        lines.append("    retreat at %.1f s (shield %.2f, body %.2f, at %s): back %.1f, %d pushes, %d places passed "
+                     "over; %s at %s" % (
+                         rt["run second"], rt["shield"] or 0.0, rt["body"] or 0.0,
+                         " ".join("%.2f" % x for x in rt["place"] or []), rt["back"], rt["pushes"],
+                         rt["passed over"], rt["ended"] or "still going",
+                         "-" if rt["to"] is None else "%.1f s" % rt["to"]))
+    return lines
 
 
 def level_text(v):
@@ -6116,6 +6735,10 @@ def level_text(v):
                      "" if len(v["tests"]) == 1 else "s", ", ".join(str(t) for t in v["tests"]),
                      "-" if v.get("began at run second") is None else "%.0f" % v["began at run second"],
                      v["state at the end"], v["walks"], v["turns"], v["steps aside"], v["stalls"])]
+    lines += vitality_text(v.get("vitality"))
+    for script, vol in v.get("way first") or []:
+        lines.append("  script %d's wait for volume %d went first: the way file has a way to it near the unit, and "
+                     "none to a nearer wait" % (script, vol))
     wf = v.get("way file")
     if wf:
         lines.append("The way file %s (for a level of %s trigger volumes): ways to volume%s %s; holds on %s; stand "
@@ -7398,8 +8021,13 @@ def summarise(run_dir, settings, places, letters, script_steps, status, harness_
     out["reached"] = reached
     notes = dict((s["line"], s["note"]) for s in script_steps)
     pad, said = [], []
+    threads = thread_lines([(when - origin, line) for when, line in reader_lines])
+    if threads["rows"]:
+        out["threads"] = threads
     for when, line in reader_lines:
         m = PAD_STEP_RE.match(line)
+        if THREAD_LINE_RE.match(line):
+            continue
         if m:
             pad.append({"script second": float(m.group(1)), "line": int(m.group(2)), "what": m.group(3),
                         "run second": when - origin, "note": notes.get(int(m.group(2)), "")})
@@ -7418,6 +8046,57 @@ def summarise(run_dir, settings, places, letters, script_steps, status, harness_
         "asked for" if settings.get("xbe") else "not asked for"
     out["output"] = {"standard output lines": len(outs.splitlines()), "standard error lines": len(errs.splitlines())}
     return out
+
+
+def thread_lines(lines):
+    """The start-up's lines of the program's threads (--new-threads,
+    THREAD_LINE_RE) among LINES [(run second, line)]: {"rows": [[second,
+    "new" or "ended", id, main, stack low, stack top]] (the first
+    THREAD_ROWS_KEPT), "new", "ended", "most at once", "main", "running"
+    (the ids begun and not ended), "stacks": {size in KB: count}}."""
+    got = {"rows": [], "new": 0, "ended": 0, "most at once": 0, "main": None, "running": [], "stacks": {}}
+    live = []
+    for second, line in lines:
+        m = THREAD_LINE_RE.match(line.strip())
+        if not m:
+            continue
+        kind, tid = m.group(1), "0x" + m.group(2)
+        low = "0x" + m.group(4) if m.group(4) else None
+        top = "0x" + m.group(5) if m.group(5) else None
+        if len(got["rows"]) < THREAD_ROWS_KEPT:
+            got["rows"].append([None if second is None else round(second, 1), kind, tid, bool(m.group(3)), low, top])
+        if kind == "new":
+            got["new"] += 1
+            if m.group(3):
+                got["main"] = tid
+            if tid not in live:
+                live.append(tid)
+            if low and top:
+                size = "%d" % ((int(top, 16) - int(low, 16)) // 1024)
+                got["stacks"][size] = got["stacks"].get(size, 0) + 1
+        else:
+            got["ended"] += 1
+            if tid in live:
+                live.remove(tid)
+        got["most at once"] = max(got["most at once"], len(live))
+    got["running"] = live
+    return got
+
+
+def threads_text(t):
+    """The report's lines for the program's threads (--new-threads)."""
+    lines = ["", "the program's threads (the start-up's lines, --new-threads): %d began, %d ended, at most %d at "
+                 "once, %d still running at the end; the main thread %s; stack sizes %s" % (
+                     t["new"], t["ended"], t["most at once"], len(t["running"]), t["main"] or "not marked",
+                     ", ".join("%s KB: %d" % (k, v) for k, v in sorted(t["stacks"].items(), key=lambda kv: int(kv[0])))
+                     or "none given")]
+    for second, kind, tid, main, low, top in t["rows"][:24]:
+        lines.append("  %s  %-5s %s%s%s" % ("%7.1f s" % second if second is not None else "      -", kind, tid,
+                                           " (the main thread)" if main else "",
+                                           "; stack %s to %s" % (low, top) if low else ""))
+    if len(t["rows"]) > 24:
+        lines.append("  ... %d more lines in the run's report.json" % (len(t["rows"]) - 24))
+    return lines
 
 
 def stop_text(stop):
@@ -7629,6 +8308,8 @@ def report_text(settings, summary, frames, files, play):
                     summary["menu frame seconds"],
                     "; --script-hold %d would hold each press across it" % (int(summary["menu frame seconds"]) + 2)
                     if [p for p in lost if not p.get("lost")] else ""))
+    if summary.get("threads"):
+        lines += threads_text(summary["threads"])
     if summary.get("said"):
         lines.append("")
         lines.append("what the port's layers said (run second, line):")
@@ -7898,7 +8579,7 @@ def one_run(args, play, library, name, tag, script, steps):
     follow = args.pad == "follow"
     # a followed script is always a copy: the harness adds lines to it
     run_script = os.path.join(run_dir, "gamepad-script.txt") if then or follow or (script and (
-        delay or args.script_hold or live_pad)) else script
+        delay or args.script_hold or live_pad or getattr(args, "difficulty", None))) else script
     pad_dll, pad_note, layout = None, None, None
     if live_pad:
         # the harness plays the pad: the run gets the stand-in library and
@@ -7928,6 +8609,9 @@ def one_run(args, play, library, name, tag, script, steps):
                 "restarts": [], "watch": list(args.watch), "watch_every": args.watch_every if args.watch else None,
                 "wine_debug": wine_channels(args), "image_note": why,
                 "fault_record": bool(getattr(args, "fault_record", False)),
+                "new_threads": bool(getattr(args, "new_threads", False)),
+                "difficulty": getattr(args, "difficulty", None) or "normal",
+                "retreat": not getattr(args, "no_retreat", False),
                 "pad": args.pad, "pad_library": pad_note, "answer_view": bool(args.answer_view),
                 "look_by": getattr(args, "look_by", None) if args.answer_view else None,
                 "skip_scenes": bool(getattr(args, "skip_scenes", False)),
@@ -8028,7 +8712,8 @@ def one_run(args, play, library, name, tag, script, steps):
         if os.path.exists(os.path.join(run_dir, old)):
             os.unlink(os.path.join(run_dir, old))
     if run_script != script:
-        delayed_script(script, delay, run_script, args.script_hold, None if follow else then)
+        delayed_script(script, delay, run_script, args.script_hold, None if follow else then,
+                       getattr(args, "difficulty", None))
         if then and not follow:
             settings["then"]["later_line"] = then["later_line"]
     # 1. the image
@@ -8036,10 +8721,17 @@ def one_run(args, play, library, name, tag, script, steps):
         status = build_image(args, tag, os.path.join(run_dir, "link.out"))
         if status != 0 or not os.path.isfile(image):
             refusal = link_refusal(os.path.join(run_dir, "link.out"))
-            raise SystemExit("run.py: the link made no %s image (exit %s; %s)%s" % (
+            flag = refusal_flag(refusal)
+            allowed = args.allow_missing if flag == MISSING_FLAG else args.allow_left_out
+            missing = [m for m in link_missing_lines(os.path.join(run_dir, "link.out"))
+                       if m[0] == "image-%s.exe" % library]
+            raise SystemExit("run.py: the link made no %s image (exit %s; %s)%s%s" % (
                 library, status, os.path.relpath(os.path.join(run_dir, "link.out"), ROOT),
                 ": %s; with %s the harness has it link the image without them, for a scratch run only" % (
-                    refusal, LEFT_OUT_FLAG) if refusal and not args.allow_left_out else ""))
+                    refusal, flag) if refusal and not allowed else "",
+                "; this image lacks %d name%s: %s" % (len(missing), "" if len(missing) == 1 else "s",
+                                                     ", ".join("%s (%s)" % (n, g) for _, n, g in missing[:12]))
+                if missing else ""))
         settings["image_note"] = "built for this run"
         settings["link_line"] = link_summary(os.path.join(run_dir, "link.out"), library)
     settings["image_bytes"] = os.path.getsize(image)
@@ -8084,7 +8776,11 @@ def one_run(args, play, library, name, tag, script, steps):
         watcher = Watcher(image, map_file, args.watch, args.watch_every) \
             if args.watch or live_pad or args.scripts else None
         scripts = ScriptReader(link_module, map_file, args.scripts, args.script_bodies,
-                               os.path.join(run_dir, "scripts-live.tsv")) if args.scripts else None
+                               os.path.join(run_dir, "scripts-live.tsv"),
+                               os.path.join(run_dir, PLACES_REQUEST) if getattr(args, "script_places", False)
+                               else None) if args.scripts else None
+        if scripts is not None:
+            scripts.environment(env)
         reader = ErrorReader(os.path.join(run_dir, "stderr.txt"))
         fault = FaultRecord(run_dir) if args.fault_record else None
         pad, answer = None, None
@@ -8135,6 +8831,7 @@ def one_run(args, play, library, name, tag, script, steps):
                             "unit centre": names.index(WATCH_ALIASES["player"][0])}
                     leveller = LevelAnswer(cols, scripts, watcher, args.level_tests, args.level_cell,
                                            args.level_fine, getattr(args, "ways", None))
+                    leveller.retreat_on = not getattr(args, "no_retreat", False)
                 # the counts by their watches; the camera alone when the
                 # image's map has no such global (a stand-in's)
                 counts = tuple(names.index(n) for n in LOOK_COUNTS) if args.look_by == "counts" and not \
@@ -8224,6 +8921,8 @@ def one_run(args, play, library, name, tag, script, steps):
                 raise
             finally:
                 signal.signal(signal.SIGTERM, previous)
+                if scripts is not None:
+                    scripts.finish(watcher.pid if watcher else None)
                 if watcher:
                     watcher.close()
                 if pad:
@@ -8240,7 +8939,8 @@ def one_run(args, play, library, name, tag, script, steps):
                                       args.title_margin)
         settings["script_delay"], settings["script_delay_why"] = delay, delay_why
         run_script = os.path.join(run_dir, "gamepad-script.txt")
-        delayed_script(script, delay, run_script, args.script_hold, None if follow else then)
+        delayed_script(script, delay, run_script, args.script_hold, None if follow else then,
+                       getattr(args, "difficulty", None))
         env = run_environment(args, args.prefix, root, None if live_pad else run_script, frame_file, side)
         if live_pad:
             env["HALO2_PORT_GAMEPAD_LIBRARY"] = wine_path(pad_dll)
@@ -8629,6 +9329,10 @@ def main(argv=None):
                          "(link.py's %s, passed on when the link knows it; an older link leaves such a file out "
                          "by itself): an image for a scratch run only, and the report lists what it lacks" %
                          LEFT_OUT_FLAG)
+    ap.add_argument("--allow-missing", action="store_true",
+                    help="have the link make the image even when it lacks names (link.py's %s, passed on when the "
+                         "link knows it; lane 7's round 338): an image for a scratch run only, which faults where "
+                         "it reads such a name" % MISSING_FLAG)
     ap.add_argument("--frames", default="", help="frame numbers to keep, a comma list (each: the first frame "
                                                 "file written at or after it)")
     ap.add_argument("--exact-frame", action="store_true", help="with one frame in --frames: have the device "
@@ -8663,6 +9367,21 @@ def main(argv=None):
                          "registers and the mapped ranges and files and none of the process's memory (the host is "
                          "told to leave all of it out first), it is written only while the process's folder is "
                          "inside the run's, and it is read into the report and deleted after the run")
+    ap.add_argument("--no-retreat", action="store_true",
+                    help="with --answer-level: no retreat when the player's shield runs low (the unit's vitality "
+                         "and the units near it are read all the same)")
+    ap.add_argument("--difficulty", choices=DIFFICULTIES,
+                    help="the campaign's difficulty: taps of the direction pad before the script's press on the "
+                         "difficulty screen (the line whose comment names it), added to the run's script copy; "
+                         "normal adds nothing")
+    ap.add_argument("--script-places", action="store_true",
+                    help="with --scripts: each read of the script threads also asks the Windows start-up for every "
+                         "thread's place (lane 7's round 337: link.py's WindowsPlaceRequests through a request file "
+                         "in the run folder), so samples.tsv has a row a thread")
+    ap.add_argument("--new-threads", action="store_true",
+                    help="have the Windows start-up write a line for each thread of the program as it begins and "
+                         "ends (%s=1, lane 12's round 295: its id and stack range): the report counts them apart "
+                         "from the layers' other lines" % NEW_THREADS_SETTING)
     ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
     ap.add_argument("--prefix", default=default_prefix(),
                     help="the harness's Wine prefix: a folder outside the checkout that the harness made or will "
@@ -8751,6 +9470,14 @@ def main(argv=None):
     if problems:
         raise SystemExit("run.py: %s: %s" % (os.path.relpath(script, ROOT), "; ".join(
             "line %d: %s" % p for p in problems)))
+    if getattr(args, "difficulty", None):
+        if not script:
+            raise SystemExit("run.py: --difficulty needs a --script (its press on the difficulty screen)")
+        with open(script) as f:
+            try:
+                difficulty_lines(f.read().split("\n"), args.difficulty)
+            except ValueError as e:
+                raise SystemExit("run.py: --difficulty: %s" % e)
     args.then_steps = []
     if args.then:
         args.then = find_then(args.then)
