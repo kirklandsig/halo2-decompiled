@@ -1109,6 +1109,18 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // with single `switch (override_axis)` + inline jump stores 1608 (`7112 B, fr=0x1ac`). Standalone on HEAD: existing
 // `copy_vector(&turned, &v)` only 1591 (`7120 B, fr=0x1ac`); ternary weave `angle` scale 1591 (`7120 B, fr=0x1ac`);
 // direct `&actor->unknown648` in case 6's `function_210770` 1552 (`7132 B, fr=0x1ac`). Body unchanged at 1509.
+// On the 1320 body (#2228, #2229): the weave copy is an integer struct copy in retail followed by an in-place turn of
+// `turned`; with `vector3f_assign` LTCG forwards v's cells, and every existing rotation spelling (function_x84d9e8,
+// rotate_vector_170d70, rotate_vector_146320's or rotate_direction's body, 0x23d260's staged rows) gives the same code
+// (1364 on the 1364 body); main's `vector3f turned = v;` copy back 1606 (fr=0x1ac); spellings that copy the axis into a
+// local stay out of line (80 calls) 1766. The jump-pending helper stays out of line (79/77 calls): IL size 37, inline
+// cost 15 at two sites of frequency 0.002/0.0009 (c2's (cost/freq + 6*cost)/7 test, limit 71: 1109/2520); typed fields,
+// chained stores and a 3-argument form are 37-45; `__forceinline` (not kept) gives 77/77 calls but 1685. A typed
+// `s_actor_path_jump` record copy in the tail 1331 (on the 1335 body: lea base pointers, not retail's load/store order).
+// About 2800 content combinations on 1320 plateau at 1316-1318; the 1316 one needs a declaration move (match-only).
+// Remaining drift: the facing switch's bounds check (+19), the case 1/6 splice (+29/-35), the pending block (+8/-6),
+// the weave copy (-6). Splitting the pending-jump `||` guard 1488 on the 1509 body (duplicates the shared exit). Body
+// unchanged at 1320.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
