@@ -23,7 +23,7 @@ stopped.
 A script may carry its own run settings on a comment line that starts
 with '# menus:' (port/play/run.py options: --seconds, --tag, --env,
 --link-arg, --graphics, --port-opt, --sample, --every, --online-loopback,
---cache; and the runner's own --game-start). Frames are kept
+--cache; and the runner's own --game-start and --preferences). Frames are kept
 only as numbers: once a table is written the run's frame folder is deleted
 unless --look asks to keep it (delete it with --clean). Python 3, standard
 library only; paths are taken from this file's place.
@@ -41,12 +41,16 @@ in the game count from the level's start (the runtime's 'level mark').
 Since round 252 it also reads the session's game variant (its engine and
 team bits), each player's team and handicap, the finish countdown, a game
 options screen's rows and the built-in variants, and before each run that
-keeps port/play's cache it deletes the kept preferences file, so the lobby
-starts from the game's defaults.
+keeps port/play's cache the kept preferences file is deleted, so the lobby
+starts from the game's defaults (since round 255 by port/play's own
+--forget-preferences; --preferences frozen hands it --freeze-preferences
+instead, which keeps the map copies, and --preferences kept does nothing).
 Since round 253 a game-start script's level mark is the runtime's own
 (lane 12's round 292 counts a level whose start falls between two of its
-looks; --level-mark runner brings back the runner's append), the table
-gives the runtime's level lines beside the runner's own readings, and the
+looks), and the table gives the runtime's level lines; the runner's own
+reading of a level's start and its append of the steps after the mark
+(round 251) went in round 255, once every game run of three rounds had
+shown the runtime's mark made. The
 runner reads the session's player records (each player's member, slot,
 and the team and handicap its own copy asked for and the host set), so a
 copy's table shows the other copies' players.
@@ -144,11 +148,11 @@ DPAD = ("dpad-up", "dpad-down", "dpad-left", "dpad-right")
 GATE_MARGIN = 0.1
 
 # the run settings a script's '# menus:' line may give (the number of
-# values each takes); --game-start is the runner's own (below), the others
-# go to port/play/run.py
+# values each takes); --game-start and --preferences are the runner's own
+# (below), the others go to port/play/run.py
 SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--graphics": 1,
                   "--port-opt": 1, "--sample": 1, "--every": 1, "--online-loopback": 1, "--cache": 1,
-                  "--game-start": 0}
+                  "--game-start": 0, "--preferences": 1}
 # A game start (round 251): a script whose settings line gives --game-start
 # starts a game from a lobby on purpose (split screen or system link, never
 # the campaign), so the guard there stops the run only at a campaign screen,
@@ -159,33 +163,29 @@ SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--gr
 # physics library's start-up values (port/play's --xbe, which it takes from
 # HALO2_PORT_XBE: the runner passes the environment on and never names it).
 GAME_START = "--game-start"
-# The level's start as the runner reads it (round 251): the game's time
-# globals (g_510c54 points to them, include/globals.h): their first byte is
-# set while a level runs, and the long at +8 counts the level's ticks from
-# 0. The runtime's own 'level' counts a level only when it sees that byte
-# clear between two levels (port/runtime/gamepad_script.c, every 50 ms),
-# which round 251's first game run never saw between the main menu's level
-# and the game's (lane 3's round 399 saw it miss between two campaign levels
-# as well), so the runner also counts a level when the tick count goes back.
-# It holds a game-start script's steps after its 'level mark' back (comments
-# in the followed copy) and appends them, without the mark, at the first
-# level start it reads once the session manager has left its pre-game state
-# (START_STATES): '+SECONDS' then counts from that moment, as from the mark.
+# The game's time globals (g_510c54 points to them, include/globals.h):
+# their first byte is set while a level runs, and the long at +8 counts the
+# level's ticks from 0. The runner reads the tick for its finish countdown
+# lines (read_facts). Rounds 251 and 252 also read a level's start from them
+# (the tick count gone back) and appended a game-start script's steps after
+# its 'level mark' then, because the runtime's own level count missed a
+# game's start from a lobby; lane 12's round 292 made the runtime count it,
+# and that reading went in round 255 (below).
 TIME_GLOBALS = "g_510c54"
 TIME_ACTIVE = 0x0
 TIME_TICK = 0x8
-# Who makes a game-start script's 'level mark' (round 253). Lane 12's round
-# 292 (on main) has the runtime count a level whose end and next start both
-# fall between two of its looks (the tick count gone back to no more than
-# the game can have run since the last look), which is the case of every
-# game start from a lobby. So with that runtime ("runtime", the default when
-# its source has the count: RUNTIME_LEVEL_COUNT is a phrase of its log line)
-# the script goes to port/play whole and the runtime makes the mark and
-# the '+SECONDS' steps after it; "runner" keeps round 251's way (the mark and
-# the steps after it held back, appended at the runner's own level reading).
-# Either way the runner reads the level starts itself, and the table gives
-# the runtime's level lines (port/play's report keeps them) beside them.
-LEVEL_MARKS = ("runtime", "runner")
+# A game-start script's 'level mark' is the runtime's own (round 253). Lane
+# 12's round 292 (on main) has the runtime count a level whose end and next
+# start both fall between two of its looks (the tick count gone back to no
+# more than the game can have run since the last look), which is the case of
+# every game start from a lobby, so the script goes to port/play whole and
+# the runtime makes the mark and the '+SECONDS' steps after it. The runner
+# checks that the tree's runtime has the count (RUNTIME_LEVEL_COUNT is a
+# phrase of its log line) and refuses a game-start script without it; the
+# table gives the runtime's level lines (port/play's report keeps them).
+# Round 251's way, the runner's own level reading and append (--level-mark
+# runner), went in round 255: every game run of rounds 253 to 255 had the
+# runtime's mark made (lane 12's round 294 says it can go).
 RUNTIME_LEVEL_COUNT = "the last level's end not seen"
 RUNTIME_LEVEL_RE = re.compile(r"^(?P<own>[\d.]+) s: level (?P<level>\d+) began \((?P<how>.*)\) "
                               r"\(at (?P<run>[\d.]+) s of the run\)$")
@@ -771,36 +771,6 @@ def play_copy(path, play, out_dir, write=True):
     return copy, lines, line_map
 
 
-def game_copy(path, copy, out_dir, appended=0, write=True):
-    """A game-start script's run copy: COPY's lines (the script itself, or
-    play_copy's copy) with its 'level mark' line and every step after it as
-    comments, line for line, written in OUT_DIR (not with WRITE false: a dry
-    run); and those steps without the mark, which the runner appends once it
-    reads the level's start, with {copy line: script line} (after APPENDED
-    lines appended before them). Nothing for a script with no mark."""
-    offsets, mark = level_offsets(path)
-    if mark is None:
-        return copy, [], {}
-    with open(copy) as f:
-        lines = f.read().splitlines()
-    out, held = [], []
-    for number, raw in enumerate(lines, 1):
-        text = raw.strip()
-        if number >= mark and text and not text.startswith("#"):
-            out.append(HELD_COMMENT + text)
-            if number != mark:
-                held.append((number, text))
-            continue
-        out.append(raw)
-    target = os.path.abspath(os.path.join(out_dir, os.path.basename(path)))
-    if write:
-        os.makedirs(out_dir, exist_ok=True)
-        with open(target, "w") as f:
-            f.write("\n".join(out) + "\n")
-    base = len(out) + appended
-    return target, ["%s\n" % t for _, t in held], dict((base + i + 1, n) for i, (n, _) in enumerate(held))
-
-
 def runtime_knows_pad(path=RUNTIME_SCRIPT):
     """Whether the tree's runtime reads the pad word (its gamepad script's
     source names it), or None when there is no source to look at."""
@@ -846,16 +816,14 @@ def mark_made(report):
     return None
 
 
-def level_mark_words(mode, levels, runtime, mark, game, after):
-    """The table's line on a game-start script's steps in the game: who
-    made the level mark (MODE), when, and how far the runtime's level start
-    was from the runner's own reading. AFTER is the count of steps after
-    the mark."""
+def level_mark_words(runtime, mark, after, mode="runtime"):
+    """The table's line on a game-start script's steps in the game: when
+    the runtime made the level mark and how it counted that level. AFTER is
+    the count of steps after the mark; MODE "runner" is a table kept from
+    rounds 251 and 252, whose runner appended the steps itself."""
     if mode != "runtime":
-        if game:
-            return "%d appended to the followed script at %.1f s of the run (the level start read after the " \
-                   "game's start)" % (len(game.get("lines") or {}), game["second"])
-        return "not appended (no level start read after the game's start)"
+        return "appended by the runner of rounds 251 and 252 at its own reading of the level's start (this " \
+               "runner has no such reading: the runtime makes the mark)"
     if not mark:
         return "on the runtime's own level mark, which was not made (%d steps after it; the runtime's level " \
                "starts: %s)" % (after, ", ".join("%.1f s: level %d" % (at, n) for at, n, _ in runtime) or "none")
@@ -867,10 +835,6 @@ def level_mark_words(mode, levels, runtime, mark, game, after):
             text += " (the runtime counted that level %s)" % (
                 "by its tick count gone back, the last level's end not seen" if how == "tick back"
                 else "when it saw the time globals set up")
-    near = min(levels or [], key=lambda row: abs(row[0] - mark["run second"]), default=None)
-    if near is not None:
-        text += "; the runner's own reading of a level start nearest to it: %.1f s (%+.1f s)" % (
-            near[0], near[0] - mark["run second"])
     return text
 
 
@@ -930,8 +894,13 @@ def check_script(play, path):
     presses = [s for s in steps if s["action"] == "press"]
     if not presses or presses[0]["words"][0] != "start-button" or presses[0].get("pad", 1) != 1:
         problems.append((0, "the first press is not start (lane 3's presses to the main menu)"))
-    _, sp = script_settings(path)
+    own, sp = script_settings(path)
     problems += sp
+    for value in own.get("--preferences", []):
+        if value not in PREFERENCES:
+            problems.append((0, "--preferences takes %s, not %s" % (", ".join(PREFERENCES), value)))
+    if "--preferences" in own and "--cache" not in own:
+        problems.append((0, "--preferences goes with --cache (a run without one has a fresh z:)"))
     return steps, problems
 
 
@@ -1497,21 +1466,18 @@ def table_text(name, settings, rows, order, report, extra=None):
     if extra.get("paused"):
         lines.append("the gate held the game %.1f s in all" % extra["paused"])
     if extra.get("taps") and extra["taps"].get("second") is not None:
-        # (the line map holds a game-start script's steps in the game too)
         lines.append("held-back lines (taps, other pads): %d appended to the followed script at %.1f s of the run" % (
-            len(extra["taps"].get("lines") or {}) - len((extra.get("game") or {}).get("lines") or {}),
-            extra["taps"]["second"]))
-    if extra.get("levels") is not None:
-        lines.append("level starts read (second: the tick count when read): %s" % (", ".join(
-            "%.1f: %d" % (at, tick) for at, tick in extra["levels"]) or "none"))
+            len(extra["taps"].get("lines") or {}), extra["taps"]["second"]))
+    if settings.get("level mark"):
+        # a game-start script: the runtime's level lines and its mark
         if extra.get("runtime levels"):
             lines.append("the runtime's level starts (run second: level, how it counted it): %s" % ", ".join(
                 "%.1f: level %d (%s)" % (at, n, "its tick count gone back: the last level's end not seen"
                                          if how == "tick back" else "the time globals seen set up")
                 for at, n, how in extra["runtime levels"]))
         lines.append("steps in the game: %s" % level_mark_words(
-            settings.get("level mark", "runner"), extra["levels"], extra.get("runtime levels") or [],
-            extra.get("mark"), extra.get("game"), extra.get("after mark", 0)))
+            extra.get("runtime levels") or [], extra.get("mark"), extra.get("after mark", 0),
+            settings["level mark"]))
     if extra.get("saves"):
         lines.append("save folders on the writable drives (second: count): %s" % ", ".join(
             "%.1f: %d" % (at, n) for at, n in extra["saves"]))
@@ -1646,8 +1612,7 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
             "guard": guard, "seen": [[row[0], row[1], row[2] if len(row) > 2 else {}] for row in seen],
             "reads": reads, "saves": [list(x) for x in saves], "sessions": [list(x) for x in sessions],
             "slots": slots, "paused": paused, "frame time": ft, "frames": watched.get("frames"), "every frame": every,
-            "taps": taps or None, "levels": watched.get("levels"), "game": watched.get("game"),
-            "runtime levels": levels_runtime or None, "mark": mark,
+            "taps": taps or None, "runtime levels": levels_runtime or None, "mark": mark,
             "facts": watched.get("facts"), "builtins": watched.get("builtins")}
     with open(os.path.join(out_dir, name + ".json"), "w") as f:
         json.dump(data, f, indent=1, sort_keys=True)
@@ -1675,12 +1640,11 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
                                                             "reads_known": bool(reads), "names": names,
                                                             "saves": saves, "sessions": sessions,
                                                             "slots": slots, "every frame": every, "taps": taps,
-                                                            "levels": watched.get("levels"),
                                                             "runtime levels": levels_runtime, "mark": mark,
                                                             "after mark": after_mark,
                                                             "facts": watched.get("facts"),
                                                             "builtins": watched.get("builtins"),
-                                                            "game": watched.get("game"), "stop": data["stop"]})
+                                                            "stop": data["stop"]})
     with open(os.path.join(out_dir, name + ".txt"), "w") as f:
         f.write(text)
     return data, text
@@ -2193,6 +2157,69 @@ def builtins_words(builtins):
 # copy, and never while another run holds the cache's lock): each run's
 # lobby starts from the game's own defaults.
 PREFERENCES_FILE = ("z", "preferences.dat")
+# Round 255 (lane 3's round 401, this lane's request of round 252): port/play
+# has the deletion as its own option, --forget-preferences, done once the
+# run holds the cache's lock, and a second one, --freeze-preferences, which
+# gives every run the preferences file an earlier run left (saved beside the
+# cache's drives the first time) and so keeps the map copies: lane 3 found
+# that the game's start-up deletes all six copies when the file is gone
+# (its stored language and version go with it), so a reset run copies its
+# maps again. What a run does with a kept cache's preferences is the
+# runner's --preferences, or a script's own on its settings line:
+#   reset   the file is deleted before the run (the default: each lobby
+#           starts from the game's defaults; the maps are copied again):
+#           port/play's --forget-preferences when the harness has it, else
+#           the runner's own deletion (rounds 252 to 254)
+#   frozen  port/play's --freeze-preferences: the map copies stay, and the
+#           lobby opens as the saved file has it (the last game type of the
+#           run that left it), the same in every run after
+#   kept    nothing is done: the file is the last run's
+PREFERENCES = ("reset", "frozen", "kept")
+PLAY_FORGET = ("--forget-preferences", "forget_preferences")
+PLAY_FREEZE = ("--freeze-preferences", "freeze_preferences")
+# port/play's own words for what it did, in its report's settings
+PLAY_PREFERENCES = "cache_preferences"
+
+
+def play_has(play, command, function):
+    """Whether the harness the runner calls (COMMAND, a run.py) has
+    FUNCTION: only when it is the file the module PLAY was read from (a
+    stand-in for the harness, or an older reader, takes no such option)."""
+    try:
+        same = os.path.samefile(getattr(play, "__file__", None) or "", command)
+    except (OSError, TypeError, ValueError):
+        same = False
+    return same and callable(getattr(play, function, None))
+
+
+def preferences_plan(mode, play, command):
+    """What a run that keeps a cache does about its preferences: (the
+    option port/play gets or None, whether the runner deletes the file
+    itself, a problem or None)."""
+    if mode not in PREFERENCES:
+        return None, False, "--preferences takes %s" % ", ".join(PREFERENCES)
+    if mode == "kept":
+        return None, False, None
+    if mode == "frozen":
+        if not play_has(play, command, PLAY_FREEZE[1]):
+            return None, False, ("--preferences frozen needs port/play's %s (lane 3's round 401)" % PLAY_FREEZE[0])
+        return PLAY_FREEZE[0], False, None
+    if play_has(play, command, PLAY_FORGET[1]):
+        return PLAY_FORGET[0], False, None
+    return None, True, None
+
+
+def play_preferences(run_dir, since=None):
+    """port/play's own words for what it did with the kept preferences
+    file, from the run's report (None without a fresh one)."""
+    path = os.path.join(run_dir, "report.json")
+    if not fresh(path, since):
+        return None
+    try:
+        with open(path) as f:
+            return (json.load(f).get("settings") or {}).get(PLAY_PREFERENCES)
+    except (OSError, ValueError):
+        return None
 
 
 def reset_preferences(play_out, cache, play=None):
@@ -2335,7 +2362,7 @@ def append_taps(copy, lines):
 
 
 def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screens_every=0.1, saves_root=None,
-                frame_file=None, taps=None, game_lines=None, read_levels=False):
+                frame_file=None, taps=None):
     """Runs port/play/run.py and, while the game runs, reads it: its
     windows' screens every SCREENS_EVERY seconds and when a button is first
     read, and its gamepads' frames-down counts every TICK seconds.
@@ -2373,18 +2400,11 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     later; it reads the lines either way); the dict's 'taps' gives the
     second and the line map.
 
-    GAME_LINES (copy, lines, {copy line: script line}; a game-start script,
-    game_copy): the time globals are read with the screens, and each level
-    start (the active byte set after a reading without it, or the tick
-    count gone back) goes into the dict's 'levels' [(second, tick when
-    seen)]; at the first one read once the session manager has left its
-    pre-game state the lines are appended to the copy, and the dict's
-    'game' gives that second (the line map joins the taps'). READ_LEVELS
-    (a game-start script on the runtime's own level mark, round 253): the
-    level starts are read the same way and nothing is appended."""
+    A game-start script's steps in the game are the runtime's to play (its
+    own level mark): the runner reads no level start (rounds 251 and 252
+    did, and appended those steps; that went in round 255)."""
     holds = holds or {}
     tapped = None
-    levels, gamed, started, timeg, level_seen = [], None, False, None, None
     frames = FrameReader(frame_file, time.time()) if frame_file else None
     last_frames = 0.0
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL)
@@ -2453,7 +2473,6 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                 inp = symbol_address(image, INPUT)
                 sess = symbol_address(image, SESSION_MANAGER)
                 slot_base = symbol_address(image, PLAYER_SLOTS)
-                timeg = symbol_address(image, TIME_GLOBALS) if game_lines or read_levels else None
                 addrs = dict((n, symbol_address(image, n)) for n in (
                     MANAGER, SESSION_MANAGER, PLAYER_SLOTS, TIME_GLOBALS, GAME_OPTIONS, TAGS, SAVED_CACHE))
                 t0 = process_start(game) or time.time()
@@ -2488,20 +2507,6 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
                         last_builtins = now
                         if not builtins or builtins[-1][1] != got:
                             builtins.append((second(), got))
-                if timeg is not None:
-                    if reading and reading[0] in START_STATES:
-                        started = True
-                    now_level = read_level(mem, timeg)
-                    if now_level is not None:
-                        if now_level[0] and (level_seen is None or not level_seen[0] or now_level[1] < level_seen[1]):
-                            levels.append((second(), now_level[1]))
-                            if game_lines and started and gamed is None and level_seen is not None:
-                                append_taps(game_lines[0], game_lines[1])
-                                gamed = {"second": second(), "lines": dict((str(k), v) for k, v in
-                                                                           game_lines[2].items())}
-                                tapped = dict(tapped or {}, lines=dict((tapped or {}).get("lines") or {},
-                                                                       **gamed["lines"]))
-                        level_seen = now_level
                 if state is not None and guard:
                     hit = sorted(s for s in state[0].values() if s in GUARD_SCREENS)
                     words = session_start(reading) if guard != "screens" else None
@@ -2568,13 +2573,12 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     return {"status": proc.returncode, "guard": stop, "seen": seen, "reads": reads, "saves": saves,
             "sessions": sessions, "slots": slots, "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1),
             "frames": frames.frames if frames is not None else None, "taps": tapped,
-            "levels": levels if game_lines or read_levels else None, "game": gamed,
             "facts": [[at, f] for at, f in facts], "builtins": [[at, b] for at, b in builtins]}
 
 
 # ---------------------------------------------------------------- the runs
 
-def play_command(args, path, name, own, gated=False, follow=False):
+def play_command(args, path, name, own, gated=False, follow=False, play=None):
     """port/play/run.py's command for a script. A gated run leaves link.py's
     sampler off (it stops and resumes the game every few seconds, which
     would end the gate's stops early): the runner reads the screens itself."""
@@ -2595,6 +2599,15 @@ def play_command(args, path, name, own, gated=False, follow=False):
     for opt in ("--graphics", "--port-opt", "--online-loopback", "--cache"):
         if opt in own:
             cmd += [opt, own[opt][-1]]
+    plan = None
+    if "--cache" in own:
+        # the kept cache's preferences (PREFERENCES): port/play's own option
+        # when the harness called has it
+        mode = own.get("--preferences", [getattr(args, "preferences", None) or PREFERENCES[0]])[-1]
+        option, by_runner, problem = preferences_plan(mode, play, args.play)
+        if option:
+            cmd.append(option)
+        plan = {"mode": mode, "option": option, "runner": by_runner, "problem": problem}
     for opt in ("--env", "--link-arg"):
         for v in own.get(opt, []):
             cmd.append("%s=%s" % (opt, v))
@@ -2612,6 +2625,8 @@ def play_command(args, path, name, own, gated=False, follow=False):
     settings = {"seconds": seconds, "tag": tag, "sample": sample, "every": every, "gate": gated,
                 "every frame": bool(getattr(args, "every_frame", False)),
                 "own": dict((k, v) for k, v in own.items())}
+    if plan:
+        settings["preferences plan"] = plan
     if GAME_START in own:
         # whether port/play gets the player's executable (never its name)
         settings["game start"] = {"executable": bool(os.environ.get("HALO2_PORT_XBE"))}
@@ -2669,10 +2684,11 @@ def main(argv=None):
                     "among these tags (comma-separated, e.g. menus,menus-b), one thread each")
     ap.add_argument("--parallel", action="store_true", help="play the scripts of each link tag in a thread of "
                     "their own (two tags: two runs at once)")
-    ap.add_argument("--level-mark", choices=LEVEL_MARKS, help="who makes a game-start script's level mark: "
-                    "'runtime' (the script goes to port/play whole; the default when the tree's runtime counts a "
-                    "level whose start came between two looks) or 'runner' (the steps after the mark held back "
-                    "and appended at the runner's own level reading)")
+    ap.add_argument("--preferences", choices=PREFERENCES, help="what a run that keeps a cache (--cache) does "
+                    "with the game's kept preferences file when its script does not say: 'reset' (deleted before "
+                    "the run, port/play's --forget-preferences: the lobby opens on the game's defaults and the maps "
+                    "are copied again; the default), 'frozen' (port/play's --freeze-preferences: every run begins "
+                    "from the file an earlier run left and the map copies stay) or 'kept' (left as it is)")
     ap.add_argument("--check", action="store_true", help="check the scripts' format only")
     ap.add_argument("--dry-run", action="store_true", help="print each run's command; no run")
     ap.add_argument("--table-only", action="store_true", help="write the tables again from the last runs")
@@ -2777,13 +2793,22 @@ def main(argv=None):
             own = dict(own, **{"--tag": [spread_tags[path]]})
         copy, tap_lines, line_map = play_copy(path, play, os.path.join(args.menus_out, "run-scripts"),
                                               write=not (args.dry_run or args.table_only))
-        game_lines, level_mark = [], None
+        level_mark = None
         if GAME_START in own:
-            level_mark = args.level_mark or ("runtime" if runtime_counts_levels(args.runtime) else "runner")
-            if level_mark == "runner":
-                copy, game_lines, game_map = game_copy(path, copy, os.path.join(args.menus_out, "run-scripts"),
-                                                       len(tap_lines), write=not (args.dry_run or args.table_only))
-        cmd, settings = play_command(args, copy, name, own, gated, follow=bool(tap_lines or game_lines))
+            # the runtime makes the script's level mark (round 253); a tree
+            # whose runtime counts no level between two looks would never
+            # make it at a game's start from a lobby
+            level_mark = "runtime"
+            if runtime_counts_levels(args.runtime) is False and not (args.dry_run or args.table_only):
+                say("menus/run.py: %s starts a game, and this tree's runtime does not count a level whose start "
+                    "falls between two of its looks (port/runtime/gamepad_script.c, lane 12's round 292), so "
+                    "its level mark would not be made; run it from a tree that has it" % os.path.basename(path))
+                return None
+        cmd, settings = play_command(args, copy, name, own, gated, follow=bool(tap_lines), play=play)
+        plan = settings.pop("preferences plan", None)
+        if plan and plan["problem"]:
+            say("menus/run.py: %s: %s" % (name, plan["problem"]))
+            return None
         if level_mark:
             settings["level mark"] = level_mark
         if tap_lines:
@@ -2800,8 +2825,6 @@ def main(argv=None):
                        "frames": frames, "taps": taps_from_table(os.path.join(args.menus_out, name + ".json")),
                        "slots": taps_from_table(os.path.join(args.menus_out, name + ".json"), "slots"),
                        "dashboard": taps_from_table(os.path.join(args.menus_out, name + ".json"), "dashboard"),
-                       "levels": taps_from_table(os.path.join(args.menus_out, name + ".json"), "levels"),
-                       "game": taps_from_table(os.path.join(args.menus_out, name + ".json"), "game"),
                        "runtime levels": taps_from_table(os.path.join(args.menus_out, name + ".json"),
                                                          "runtime levels"),
                        "mark": taps_from_table(os.path.join(args.menus_out, name + ".json"), "mark"),
@@ -2814,8 +2837,10 @@ def main(argv=None):
                 if key in ran:
                     settings[key] = ran[key]
         else:
-            if own.get("--cache"):
+            if plan and plan["runner"]:
                 settings["preferences"] = reset_preferences(play_out, own["--cache"][-1], play)
+            elif plan:
+                settings["preferences"] = plan["mode"]
             say("menus/run.py: %s: %s" % (name, " ".join(shlex.quote(c) for c in cmd)))
             since = time.time()
             image = os.path.join(args.port_out, settings["tag"], "image-run.elf")
@@ -2827,12 +2852,7 @@ def main(argv=None):
                                       saves_root=os.path.join(run_dir, "root"),
                                       frame_file=os.path.join(args.port_out, settings["tag"], "run", "frame.bmp")
                                       if args.every_frame else None,
-                                      taps=(copy, tap_lines, line_map) if tap_lines else None,
-                                      game_lines=(copy, game_lines, game_map) if game_lines else None,
-                                      read_levels=bool(level_mark))
-                if game_lines and not watched.get("game"):
-                    say("menus/run.py: %s: no level start was read after the game's start, so its %d steps in "
-                        "the game were not appended" % (name, len(game_lines)))
+                                      taps=(copy, tap_lines, line_map) if tap_lines else None)
                 if tap_lines and not watched.get("taps"):
                     say("menus/run.py: %s: the game never ran, so its %d taps were not appended" % (
                         name, len(tap_lines)))
@@ -2843,6 +2863,10 @@ def main(argv=None):
                     name, guard["second"], guard_words(guard)))
             elif status:
                 say("menus/run.py: %s: port/play/run.py ended with status %d" % (name, status))
+        if plan and plan["option"] and not args.table_only:
+            # port/play's own words for what it did (its report's settings)
+            settings["preferences"] = "%s (port/play's %s: %s)" % (
+                plan["mode"], plan["option"], play_preferences(run_dir, since) or "no word in its report")
         if not fresh(os.path.join(run_dir, "report.json"), since) and not watched.get("guard"):
             if not watched.get("seen") and not watched.get("reads") and not watched.get("saves"):
                 say("menus/run.py: %s: no run report" % name)

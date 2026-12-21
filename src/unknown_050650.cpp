@@ -2430,6 +2430,13 @@ struct s_actor_looking_structure_view
 // (the rotation products still differ, and the selected test's products swap operands); the candidate copied from the
 // facing through the existing three-value setter 162 (first +0x55); the published vector written through that setter
 // 132 (927 B). Body unchanged.
+// M3 lane 1 r267 (fast screen with 0x146320, 0x296e60 and 0x2980d0, MATCH each run; control 4): the clamp through a
+// file-local inline maximum of two reals taken by value, `looking_real_max(0.6f, score)`, on main's grouped score 4
+// (same code); that inline on `dot3f(&directions[i], &forward)` in one statement with the fraction product 127 (928 B,
+// first +0x55); that with the pathfinding pointer read through a file-local inline getter 33 (924 B, first +0x55);
+// that with both traces through a file-local seven-argument inline forwarding to the eight-argument declaration 36
+// (924 B); the getter and the seven-argument inline with the inline maximum on main's grouped score 127 (927 B). Body
+// unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

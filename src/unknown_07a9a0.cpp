@@ -2984,6 +2984,18 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // `function_1934b0` in `add_mask` 885 (2768 B, fr=0xb0), + result-first `ratings_party_spread` 888 (2756 B, fr=0xb0).
 // Every upstream form shifts the tail out of 791's coincidental `add_mask` alignment while top 0x192e60 still expands
 // and 0x193300/0x631f0 stay calls. Body unchanged at 791.
+// M3 lane GB r182 (14 compiled untried fast trials on the 791 base with all 18 matched peers 0x6d4c0, 0x73530,
+// 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0,
+// 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH every run, 0 caveats on 0x7e210; control 791 at 2808/2828 B,
+// +0x2, ret 4, al=629, mk=289; body unchanged): `do`-`while` lower scan matching `function_1931a0`, early `return
+// result;` in `available > 0`, opening `{ result = false; return result; }`, and nested `if (variant->type != 5)` in
+// `add_mask` all tie 791 (`2808 B`, same code); excess `return false;` 799 (`2796 B, al=627, mk=287`); pre-read group
+// player rating before the guest check 832 (`2828 B`); `switch`-based `ratings_party_spread` 837 (`2828 B`); merged
+// single `if (function_1934b0(variant))` team/balance block 838 (`2812 B`); `if`-form excess 843 (`2808 B`); existing
+// `function_193f50()` in player loop 844 (`2808 B`); existing `function_192db0` 852 (`2764 B`); `!function_193490` in
+// `add_mask` 855 (`2796 B`); `memset` on `word histogram[16]` 866 (`2792 B`); existing `function_192e60` in player
+// loop 904 (`2744 B`). Top `0x192e60` still expands and `0x193300`/`0x631f0` stay calls throughout. Body unchanged at
+// 791.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

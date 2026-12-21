@@ -56,9 +56,11 @@
    the standard error with the move, its address and the callers found on
    the frame pointer chain (the game's code keeps a frame pointer at -O0;
    only return addresses inside the program's image are named),
-   and a count at 1000 moves and each power of ten after; the first 64
-   places are kept (port_sse_fixup_moves). The text is made and written
-   without the C library's print (a fault can come in the middle of it).
+   and a count at 1000 moves and each power of ten after ("N moves made
+   unaligned so far, at P places": "at 1 place" for one, since round 296,
+   and "places or more" once the list is full); the first 64 places are
+   kept (port_sse_fixup_moves). The text is made and written without the
+   C library's print (a fault can come in the middle of it).
 
    The switch. HALO2_PORT_SSE_FIXUP=0 turns it off (the moves fault as
    before); any other value, or none, leaves it on.
@@ -537,12 +539,14 @@ static void port_sse_made(uint32_t at, const struct port_sse_move *move, uint32_
 			power *= 10;
 		if (power == total)
 		{
+			/* read once: another thread may add a place meanwhile */
+			unsigned long places = port_sse_places_kept;
 			line.length = 0;
 			port_sse_put(&line, "port runtime: sse fix-up: ");
 			port_sse_put_number(&line, total);
 			port_sse_put(&line, " moves made unaligned so far, at ");
-			port_sse_put_number(&line, port_sse_places_kept);
-			port_sse_put(&line, port_sse_places_kept == PORT_SSE_PLACES ? " places or more" : " places");
+			port_sse_put_number(&line, places);
+			port_sse_put(&line, places == PORT_SSE_PLACES ? " places or more" : places == 1 ? " place" : " places");
 			port_sse_say(&line);
 		}
 	}

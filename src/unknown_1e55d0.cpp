@@ -1356,6 +1356,15 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // full input/move/shape accessor views (with or without direct init) 215 (`1164 B`, same two SIBs); flattening the
 // shape block into `function_1e55d0` with one 2-site motion helper 237 (`1172 B, cav=2`, breaks 6 peers). Body
 // unchanged at 262.
+// M3 lane GA r184 (11 untried compiled clean fast trials on HEAD with all 16 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70, 0xdc370,
+// 0x1ec690 and 0x241620 MATCH every run, 0 caveats on 0x1e55d0; control 262 at 1192/1164 B, +0xbb; body unchanged):
+// existing `point_offset_along_vector` keeping `rate` local, origin-first position integration, inline `i*i + j*j +
+// k*k` wake check, existing `dot3f_kij` wake check, shifted `(bool)` active bit-8 test alone, post-decrement
+// `state[1]--`, ternary `radius` assignment inside `capsule_update_1e55d0`, and `<=` world-bounds polarity all tie
+// 262 (`1192 B`, identical code); chained `out[8] = out[0x54] = false` 264 (`1192 B, +0x79`); shifted `(bool)` on
+// both `0x20` and active bit 8 277 (`1204 B`); typed `hkRigidBody *` with explicit `if/else` reloading `current` in
+// both arms 294 (`1220 B`). Still BLOCKED-BY `0xb7430` (`/Ob1`). Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {
