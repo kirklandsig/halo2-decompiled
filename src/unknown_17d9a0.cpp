@@ -1910,6 +1910,24 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // (!deterministic && ...) }` 350 (`1787 B, +0x11`); split `if (deterministic)` restore arms inside and after the
 // radius guard (with `short` or `word` `unknown24`) 440/440 (`1765 B`, frame `0x1108`); enclosing `if (g_46dd48)` with
 // nested restore 442 (`1749 B`). Body unchanged at 363.
+// M3 lane GA r181 (13 untried compiled fast trials with all 9 matched peers 0x17e490, 0x17d9a0, 0x17d900, 0x17ed70,
+// 0x17fd20, 0x17ee20, 0x22bbca, 0x17a8a0 and 0x23aad0 MATCH every run, 0 caveats on 0x17e670; control 363 at 1787/1787
+// B, +0x1; body unchanged): on HEAD (7 trials), existing `c_type_47f957` + explicit subtracted start + axes
+// `point_offset_along_vector` + `vector3f_scale` + `dword` counter scores 357 (`1787 B`, -6 under bar); inline
+// `search_radius * 2.0f` in axes `vector3f_scale` + `point_offset_along_vector` + `dword` counter scores 357 (`1787 B`,
+// -6 under bar); `bool deterministic` parameter (updating both callers' declarations) + `c_type_47f957` + axes helpers
+// + `dword` counter scores 386 (`1772 B`, frame `0x1174`); chaining `function_1427f0` directly into `function_17ee20`
+// scores 388 (`1787 B`, frame `0x1184`); axes `point_offset_along_vector` + manual right-hand `axes[j] * length` +
+// `dword` counter scores 388 (`1791 B`); plain struct assignment `collision = *placement` scores 401 (`1788 B`, inline
+// block copy instead of calling `0x17ed70`); shared search-block `origin` + reusing `direction` in axes via
+// `vector3f_scale` scores 417 (`1760 B`, frame `0x1160`). On r156's held 245 lead (6 trials, frame `0x1170` unless
+// noted): splitting neighbour `length = search_radius * 2.0f` between `origin.x` and `origin.y` ties 245 (`1787 B,
+// +0x4e`, same three length-first multiplies); axes `point_offset_along_vector` + manual right-hand `axes[j] * length`
+// scores 247 (`1787 B, +0x21`, anchors pointer at `axes[0].i` instead of `axes[0].k`); chaining `function_1427f0` with
+// a shared search-block `origin` scores 249 (`1772 B, +0x21`); reusing `direction` in axes via `vector3f_scale` scores
+// 249 (`1771 B`, frame `0x1164`); pre-seed `world_hit`/`excluded`/`cluster` with either `c_type_47f957` + subtracted
+// start or passing `(excluded, cluster)` to the first `function_1697c0` both score 344 (`1787 B, +0x11`, `-1` still
+// promoted to EBP). Body unchanged at 363.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
