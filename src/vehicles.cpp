@@ -8581,6 +8581,22 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // with `vector3f_rotate_into_axes` + `vector3f_scale` torque 1103 (`5015 B, fr=0xd4, mk=379`), base stack 1105
 // (`5014 B, fr=0xd4, mk=400`), reusing `target` for `drift` 1126 (`4998 B, fr=0xd4`), and keeping `forward`/early
 // `speed` 1186 (`4998 B, fr=0xd4`). Body unchanged at 948.
+// M3 lane GA r184 (16 untried compiled fast trials across 2 batches with all 11 matched peers 0xf44a0, 0xf4360,
+// 0xf42f0, 0xf4250, 0xf1380, 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH every run, 0 caveats;
+// control 948 at 5094/5094 B, +0x2, fr=0xf8; body unchanged): on HEAD (12 trials), `(PIN(...) * dive)` + existing
+// `magnitude2d` 946 (`5094 B`, NOT kept: -2 under bar and float-grouping parens, since `magnitude2d` alone ties 948);
+// explicit `vehicle->unknown374 = vehicle->unknown374 + change`, `angle += angle` on quaternion angle, and
+// definition-first strafe deceleration product all tie 948 (`5094 B`); dropping `forward` + `vector3f_scale` forward
+// target 967 (`5094 B`); three-row `torque` scaled in place by `torque_scale` 1023 (`5095 B`); componentwise `k,j,i`
+// `axis` copy 1042 (`5088 B`); `vector3f_scale` + `vector3d_from_points3d` + direct `1.0f / rate` `vector3f_scale` on
+// `local_461a4b` 1051 (`5107 B`); `vector3f_scale` on `force` + `strafe_velocity` 1054 (`5075 B`); `vector3f_add_scaled`
+// on `drift` alone 1067 (`5107 B`); uninitialized `slip_bank` with `else { slip_bank = 0.0f; }` 1070 (`5059 B,
+// fr=0xf4`, dropping `slip_bank`'s stack slot cleanly). On the clean `0xd8` base (`bool boosting`, no `forward`, late
+// `speed` + `vector3f_scale` target, `3 > i` reversal, block-scoped `difference`; 4 trials): + uninitialized
+// `slip_bank` + recomputed `spin` turn rate + late in-place `torque` scale 1044 (`5050 B, +0x19, fr=0xd8`); +
+// `normalize_inline(&desired.up)` + `vector3f_scale`/`vector3d_from_points3d` angular accel + explicit `spin` add 1121
+// (`4983 B, fr=0xd8`); + reusing `target` for `drift` + late `force` 1143 (`4966 B, fr=0xd8`); + `MAX`/`MIN` lift +
+// `vehicle_turn_toward`/`vehicle_turn_about` 1095 (`5018 B, fr=0xd8`). Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {

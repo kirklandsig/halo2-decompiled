@@ -8128,6 +8128,20 @@ public:
 // chained `modes[0] = modes[1] = modes[2] = modes[3] = false;` at top clear 548 (`1831 B`); `long state` in hand loop
 // 556 (`1841 B`); `short state` in hand loop 576 (`1857 B`). Every trial keeps `fr=0x40` and expands `0x106030` at
 // both loops. Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals. Body unchanged at 495.
+// M3 lane GA r184 (13 untried compiled clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
+// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
+// and 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged):
+// existing `s_tag_array` on the weapon magazine block (`+0x2c0`, no `magazine_count`) 493 (`1815 B, fr=0x40`, -2 under
+// keep bar), paired with existing `unit_at_masked_index` on entry `unit` or all lookups 488 each (`1785/1785 B,
+// fr=0x40`, -7 under keep bar), on all three magazine blocks 527 (`1815 B`); per-arm `long rounds` + `if (rounds > 0)`
+// in the slot loop 488 (`1815 B, fr=0x40`, NOT kept: -7 under bar and duplicates post-branch update across both arms);
+// direct `modes` clear in the `weapon_empty` loop without mutating `dual[hand]` 493 (`1815 B, fr=0x44`, -2 and larger
+// frame); named `held_weapon->unknown20c[0]` state read, looped `dual[hand] = held[1 - hand] != NONE`, combined single
+// `if` without `continue` in the first-slot loop, and breaking on denied engine check ahead of `function_1060a0` all
+// tie 495 (`1815 B, fr=0x40`, identical code); `if (player_index == NONE) ... else` ternary engine check 505 (`1817
+// B`); plain `!= 0`/`== 0` bit tests without `TEST_FIELD_BIT` 510 (`1767 B`); ternary `hand == 0` weapon slot read
+// 518 (`1758 B, fr=0x38`). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY `0x106030` and
+// held-pair escape / symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

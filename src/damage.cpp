@@ -4961,6 +4961,19 @@ enum
 // retail); explicit `if/else if/else` body-vitality clamp on HEAD scores 330 (`1901 B`); plain bitfield tests
 // without `TEST_FIELD_BIT` on `object->damage_flags` score 361 (`1880/1880 B`); inline effect-flag predicates plus
 // a node-region helper score 473 (`1902 B`). Body unchanged at 309.
+// M3 lane GA r182 (14 untried compiled fast trials + 1 repro with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
+// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on
+// 0xd7b80; control 309 at 1885/1880 B, +0x21; repro of held 229 lead 229 at 1881/1880 B, +0x32; body unchanged): on
+// HEAD (7), empty-increment `for` parent walk, a file-local inline pool-type accessor at both type checks, a bitfield
+// union on `s_damage_region_accumulator::flags`, and De Morgan inner guards on shield/vehicle checks all tie 309
+// (`1885 B`); `0.0f` on the left of all float zero checks 310 (`1885 B`); file-local inline clamp and maximum helpers
+// 306 (`1882 B`, -3 under bar, reads `body_vitality` once where retail reads it twice, NOT kept); a file-local
+// template tag-pointer helper across all 3 tag lookups 555 (`1855 B`, out of line under `/Ob1`). On rebuilt `229` (7),
+// empty-increment `for` parent walk, the inline pool-type accessor, and the accumulator flags bitfield union all tie
+// 229 (`1881 B`); all 7 `accumulator.field_4_2` reads with the pool-type accessor and a file-local inline owner setter
+// after `kill` 283 (`1880 B`, loses event `ax`); reusing `current` across the `damage > 0` tests 464 (`1849 B`);
+// `if (object_count > 0) do ... while` pass loop 479 (`1881 B`, emits `test esi, esi; jle; dec esi`); combined
+// left-hand zero checks, De Morgan guards and template tag helper 563 (`1848 B`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

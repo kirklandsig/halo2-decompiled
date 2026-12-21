@@ -3005,6 +3005,16 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // not flip the Pass 4 `state`/`first` reload pair (`146..224` with a `maximum` pointer local); on true 14, inner
 // `now = g_4ba034` ties 14 (`1324 B`), and `bool` locals (`active`, `ok`, `trim`) score 100 (`1327 B`) / 109 on
 // true 2 (`1335 B`, pair still `first` before `state`). Body unchanged at 245.
+// M3 lane GA r182 (29 untried compiled fast trials across 3 batches with 0x4b160 and 0x13cb40 MATCH every run, 0
+// caveats; control 245 at 1324/1324 B, +0x33; body unchanged): on clean HEAD (7 trials): an index-taking swap helper
+// alone or with function_13cb40() and while-rewritten passes 2 and 4 tie 245 (1324 B, same code); a stepped output
+// pointer while loop 272 (1324 B); clamp_cached_input without its maximum pointer, a fully typed input record union
+// (flags, key, maximum), and pass 1 reading flags directly without a pointer local 301 each (1324 B). On the pass-3
+// repeated-guard and function_13cb40() leads (22 trials across inline-clamp, initial-pointer decay and commuted-decay
+// variants): the index-taking swap helper (with or without entry pointers), typed input record union, unary `-step`,
+// direct pass-1 flags, reference-taking clamp_cached_input with `i >= 1`, while/guarded/memcpy output copies, two-bool
+// gate helpers, and bool pass-1 flags score 121..478 (1245..1338 B) and leave pass 4's post-swap reload pair reversed
+// (`first` before `state`). Body unchanged at 245.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
