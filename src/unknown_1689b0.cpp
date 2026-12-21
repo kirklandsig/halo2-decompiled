@@ -3467,7 +3467,7 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 				{
 					vector3f perpendicular;
 					cross3f(&edge, &prism->plane.n, &perpendicular);
-					real amount = 0.0f - dot3f(&perpendicular, &relative);
+					real amount = 0.0f - basis_dot_xzy(&perpendicular, &relative);
 					point3f candidate;
 					point_offset_along_vector(&projected, &perpendicular, amount, &candidate);
 					real along = (candidate.x - first.x) * edge.i +
@@ -3505,7 +3505,7 @@ bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 				if (!(fabs(distance) < 0.01f && inside))
 				{
 					vector3d_from_points3d(point, &closest, &direction);
-					if (normalize_inline(&direction) > 0.01f)
+					if (normalize3d(&direction) > 0.01f)
 						use_normal = false;
 				}
 				if (use_normal)
