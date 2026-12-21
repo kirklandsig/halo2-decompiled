@@ -1096,6 +1096,18 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // from its local at every use 1590 (7120 B), from the actor at every use (no local) 1596 (7116 B); the zero-distance
 // fallback from the facing copy 1591 (7120 B); the pending animation's two clears swapped, the weave's near test
 // written distance-first, the armed flag set from its tests 1509 each. Body unchanged at 1509.
+// M3 lane GB r178 (12 untried compiled fast trials checking all 10 matched peers 0x1f38c0, 0x1c83c0, 0x1e2f50,
+// 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run, 0 caveats; control 1509 at
+// 7132/7132 B, +0x2, fr=0x1ac; body unchanged): combining aggregate `turned = { v.i, v.j, v.k }` (recovering retail
+// `fr=0x1b0` and `+0x13`) with existing `function_e70b0` at both `0x346` sites gives 1573 (`7132/7132 B, fr=0x1b0`),
+// with the 5 existing helpers (`normalize3d`, `function_e70b0`, `function_1f50e0`, `vector3f_scale`, `vector3f_add`)
+// 1574 (`7116 B, fr=0x1b0`), with `moved` outside `switch (entry->type)` 1586 (`7136 B, fr=0x1b0`), with `play`+`valid`
+// pending-animation CFG 1592 (`7152 B, fr=0x1b0`), with direct inline pending-jump stores (`77/77` calls) 1647 (`7196 B,
+// fr=0x1b0`), with both the 5 helpers and inline jump stores 1624 (`7188 B, fr=0x1b0`), and with all plus 16-byte jump
+// copy 1656 (`7212 B, fr=0x1b0`); aggregate `turned` with `function_1f50e0` veto alone 1593 (`7108 B, fr=0x1ac`) and
+// with single `switch (override_axis)` + inline jump stores 1608 (`7112 B, fr=0x1ac`). Standalone on HEAD: existing
+// `copy_vector(&turned, &v)` only 1591 (`7120 B, fr=0x1ac`); ternary weave `angle` scale 1591 (`7120 B, fr=0x1ac`);
+// direct `&actor->unknown648` in case 6's `function_210770` 1552 (`7132 B, fr=0x1ac`). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
@@ -1288,38 +1300,25 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		actor->unknown5d0 = false;
 		actor->unknown620 = (short)real_to_long(g_510c54->field_2_3 * 2.0f);
 
-		bool play = false;
-		bool wait = false;
-		if (!actor->unknown6cc)
+		vector3f direction;
+		if (actor->unknown6cc &&
+			(actor->unknown686 <= 0 || actor->unknown684 < 1 ||
+			!function_2967b0(actor_index, (s_type_952051 *)actor->unknown688, false, &direction, NULL, NULL) ||
+			(direction.k = 0.0f, !(function_30bf0(&direction) > 0.0f))))
 		{
-			play = true;
+			actor->unknown6c8 = 0;
+			actor->unknown6cc = false;
 		}
-		else if (actor->unknown686 > 0 && actor->unknown684 >= 1)
+		else if (!actor->unknown6cc || actor->unknown290.j * direction.j + actor->unknown290.k * direction.k +
+			direction.i * actor->unknown290.i > 0.98f)
 		{
-			vector3f direction;
-			if (function_2967b0(actor_index, (s_type_952051 *)actor->unknown688, false, &direction, NULL, NULL))
-			{
-				direction.k = 0.0f;
-				if (function_30bf0(&direction) > 0.0f)
-				{
-					if (actor->unknown290.j * direction.j + actor->unknown290.k * direction.k +
-						direction.i * actor->unknown290.i > 0.98f)
-						play = true;
-					else
-						wait = true;
-				}
-			}
-		}
-		if (wait)
-		{
-			actor->unknown44d = true;
+			function_1f57f0(actor_index, actor->unknown6c8, NULL);
+			actor->unknown6c8 = 0;
+			actor->unknown6cc = false;
 		}
 		else
 		{
-			if (play)
-				function_1f57f0(actor_index, actor->unknown6c8, NULL);
-			actor->unknown6c8 = 0;
-			actor->unknown6cc = false;
+			actor->unknown44d = true;
 		}
 	}
 	else
@@ -1367,7 +1366,8 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 			if (element && *(real const *)(element + 0x3c) > 0.0f && *(real const *)(element + 0x38) > 0.0f &&
 				(function_26c180(actor_index), actor->unknown27c.unknown10 != NONE))
 			{
-				vector3f turned = v;
+				vector3f turned;
+				vector3f_assign(&turned, v.i, v.j, v.k);
 				real angle = *(real const *)(element + 0x38);
 				long ticks = function_1469f0(*(real const *)(element + 0x3c));
 				if (1.6f > distance)

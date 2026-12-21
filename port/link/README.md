@@ -446,6 +446,57 @@ debugger read another process's memory). Each sample has:
   does not call it. link_test.py's `samplecmd` check covers the arguments,
   the log, a failing status, a call past the limit and a program that is
   not there.
+- **`--sample-module 'FILE [WORDS]'`** (round 339, lane 3's request of its
+  round 402): link.py loads the Python file FILE once, before anything is
+  built (a file that is not there, does not load or has no `sample`
+  function stops link.py then), and after each sample of the Linux run,
+  once the run goes on again, calls its `sample(view)`. The call is made
+  on the thread that takes the samples, so the next sample and the
+  progress reads wait for it. Where the file has them, `begin(view)` is
+  called as the run starts, before the first sample, and `end(view)` once
+  the run has ended. The view holds what the sample read, so the file
+  reads nothing of the run's memory again:
+
+  | Field | What it holds |
+  | --- | --- |
+  | `reads` | each `--watch`'s text as given, with its value: a whole number, the bytes of a float or double kind, `None` when not read |
+  | `texts` | the same values as `watch.tsv` writes them |
+  | `labels` | the value of each watch given with `LABEL=`, by its label |
+  | `game_time`, `scripts` | the game time read (`None` when none), and the script threads as `scripts.tsv` is written from them: the game time, then a row a thread |
+  | `threads` | a row a thread of the run: its id, whether it is the main thread, the system call it waits in (`None` when running), its stack pointer, instruction pointer and call chain; `view.sampler.code.function(address)` names a code address |
+  | `picture` | with `--frame`: the frame file's checksum, pixels not black and distinct colours |
+  | `output`, `errors` | the lines the run's standard output and standard error wrote since the last call, without their line ends |
+  | `streams` | the run's two stream readers (output, then error), whose `chunks` hold every line so far |
+  | `pid`, `seconds`, `number` | the run's process (in `begin` and `end` of a run under `--trace-files`, its tracer's), the sample's seconds and its number (1 up; 0 in `begin` and `end`) |
+  | `words`, `folder` | WORDS (split as a shell would split them), and the tag's folder |
+  | `link`, `sampler`, `say(text)` | link.py's own names (its helpers), the sampler, and a line of the file's own into `sample-module.log` |
+
+  A file as short as this one writes a line a sample to the log:
+
+  ```python
+  def sample(view):
+      view.say("%.1f s: game time %s, %d watched values, %d new lines" % (
+          view.seconds, view.game_time, len(view.reads), len(view.errors)))
+  ```
+
+  In `begin` and `end` the sample's fields are empty; `end` gets the
+  streams' last lines. A call that raises is written to
+  `sample-module.log` beside run.txt with its traceback (the first five,
+  then one in a hundred) and counted, and the run goes on. run.txt's
+  sample line ends with the calls' count, how many raised (with the
+  first one's last line) and the longest call. It needs `--run` and
+  `--sample`; the Windows run does not call it. Beside
+  `--sample-command` it gives the sample's own values (the command gets
+  four numbers and must read the run again), the run's streams as they
+  come, and one process that keeps what it knows between calls. A caller
+  that loads link.py as a module and wraps the sampler's `take` and the
+  stream reader's constructor, as port/play's driver does, still works:
+  both keep their arguments. Through port/play's `run.py` the option goes
+  in one argument, `--link-arg="--sample-module=FILE WORDS"`.
+  link_test.py's `samplemod` check covers the loading and its refusals, a
+  sampled run of the test program (each view's values, and a wrapped
+  `take` that sees the same ones), a program's two streams given line by
+  line, and a `sample` that raises.
 
 `samples.tsv` has one row a thread a sample (with the game time and the
 picture on the main thread's row), `scripts.tsv` one row each time a
@@ -548,7 +599,12 @@ loader reads in place, needs no `Z:` path typed by hand. Since round 338
 (lane 8's request of its round 344) the window's two settings that name a
 file do the same: `HALO2_PORT_WINDOW_KEY_SCRIPT` (the scripted keyboard
 and mouse) and `HALO2_PORT_WINDOW_LIBRARY` given as a host path; a library
-named by its file alone (`SDL2.dll`) or as `system` is left as it is. `windows/run.txt`
+named by its file alone (`SDL2.dll`) or as `system` is left as it is.
+Since round 339 (lane 8's request of its round 345) two more of the
+window's settings do: `HALO2_PORT_WINDOW_STATE_FILE` (the one line the
+window writes at its first frame, saying whether it opened) and
+`HALO2_PORT_WINDOW_MAP_FILE` (the key map), so a harness on the host reads
+the Windows program's state file at the host path it gave. `windows/run.txt`
 also has the Linux run's `ended` row, `ended<TAB>KIND<TAB>NOTE`. KIND is
 one of missing function, fault (the start-up's crash report), interrupt,
 time limit or exit, or `no status` when a desktop run's status file
@@ -839,8 +895,13 @@ takes (a C or C++ file in a folder of `port/`, no test); FILE is named
 from where link.py was started, or by its whole path, and must end as
 PORTFILE does (the ending picks the command). FILE is built with
 PORTFILE's own command and under its object name, with PORTFILE's folder
-added to the include path, so a form that lies elsewhere still finds its
-folder's headers. The option can be given once for each file. A pair
+in reach of its quoted includes (`-iquote`), so a form that lies
+elsewhere still finds its folder's headers. (Until round 339 the folder
+was a plain include path, in front of the host's headers too: a form of
+`port/compat/msvc_runtime.c`, whose folder's headers are named as the C
+library's, read those in the host's place and did not compile, so that
+one file could not be tried from a form. `--windows-source` had the same
+flag and has the same change.) The option can be given once for each file. A pair
 link.py cannot take stops it before anything is built, with the reason
 (a test, a file the link does not take, a FILE that is not there, a pair
 given twice, another ending). The summary and the first lines say which
@@ -1119,8 +1180,10 @@ measure what the bridge and the replaced tables of a Linux-named link fix,
 below), `--windows`, `--windows-library NAME`, `--windows-dlls DIR`,
 `--windows-source PORTFILE=FILE`, `--windows-run [SECONDS]`,
 `--allow-missing` and `--windows-desktop [WxH]` (the Windows image,
-below), and `--sample-command 'PROGRAM [ARGUMENTS]'` (a program called
-after each sample, below). Without
+below), `--sample-command 'PROGRAM [ARGUMENTS]'` (a program called
+after each sample, below) and `--sample-module 'FILE [WORDS]'` (a Python
+file whose `sample` function is called then with what the sample read,
+below). Without
 port/probe.py it uses a copy of the probe's GCC command.
 
 What it writes under `build/port/<tag>/`:
@@ -1152,6 +1215,7 @@ What it writes under `build/port/<tag>/`:
 | `run/frame.bmp`, `frame-counts.tsv` | with `--frame`: the frame file and its counts file, deleted once `run.txt` has their numbers unless `--keep-run-files`; a copy of the counts |
 | `run/gamepad-script.txt` | with `--press`: the presses as the runtime's scripted gamepad reads them |
 | `samples.tsv`, `scripts.tsv`, `watch.tsv`, `script-bodies.txt` | with `--sample`: each thread's place and call chain at each sample (with the game time and the picture), the game's script threads' changes, (`--watch`) the watched values' changes, and (`--script-body`, round 329) the whole bodies of the scripts asked for by index |
+| `sample-command.log`, `sample-module.log` | with `--sample-command` (round 338): each call's arguments, output and status; with `--sample-module` (round 339): the file's own lines (`view.say`) and the calls that raised, with their tracebacks |
 | `run-stdout.txt`, `run-stderr.txt` | with `--run`, when a stream is longer than `run.log` keeps (its last 20,000 characters): the whole of it, each byte as the run wrote it (the prints a scratch root adds to the game's code); deleted by a later run of the tag whose stream fits |
 | `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (the code addresses on its stack; at a fault, what kind of access, or for a fault with no address the faulting instruction; at the time limit, every thread, what it waited in and the image's code on its stack), the files it opened (with `--trace-files`), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
 | `progress.tsv`, `progress/` | with `--run`: what the run reached, read from the port's devices while it ran: frames presented, clears, immediate primitives, draw calls (lane 4's device) and the sound mixer's frame (lane B's), a row each time one changed; and the helpers that measured the fields' offsets |
@@ -3421,6 +3485,33 @@ other compilers and targets skip it (the list is the port compiler's;
 clang's linux target builds four game files fewer).
 
 ## Current numbers (2026-12-20, 1,828 game files)
+
+Round 339 (main b16a1870b, no define): every list the same at its start
+and end in each link (1,828, 1,824 and 339 objects; 184, 223 and 445
+names undefined, each one more than round 338's: `pthread_getcpuclockid`,
+a runtime name only `port/graphics/graphics_raster.c` names; 0 platform
+names; the one weak override), and both Windows images link with no name
+missing (9,055,232 and 9,055,744 bytes). The SSE fix-up still has one
+place, `_aulldiv` (`port/compat/msvc_runtime.c`, one move a frame): 3,868
+moves in a 240 s data run of the unoptimised build (3,867 frames; 5,038
+and 5,036 at the round's start, under a lighter load), 134 in the
+optimised one (3,607 frames) and 135 in a level run to map C (the level
+at 232.3 s, 1,645 frames in 260 s). With a scratch form of that file
+given by `--source`, its four 64-bit division helpers reading each
+argument into a volatile local, the unoptimised data run and the level
+run both end with **0 moves at 0 places** (the level at 217.3 s); the
+form is lane 12's to take. The census: 38 threads (22 in round 338: the
+software raster starts 32 helpers where it started 16), 72 in the level
+run, every one with the runtime's alternate stack. The Windows runs: 30 s
+with samples, 1,788 frames, 15 of 16 requests answered; 60 s with the
+game's data, the game time to 1,720 ticks, 12 of 13 answered (in each
+the last request is made as the time limit ends the run), 379 frames
+under a load of about 80 where the start's run made 686 under about 15.
+New this round: `--sample-module` (a 60 s data run sampled every 5 s
+calls the file's begin, its sample 11 times with the game time from 75
+to 1,588 ticks, and its end; no call raises), the window's state file
+and key map file among the Windows path settings, and `--source`'s
+`-iquote`.
 
 Round 338 (main 6401fe65d, no define): every list the same at its start
 and end in each link (1,828, 1,824 and 339 objects; 183, 222 and 444

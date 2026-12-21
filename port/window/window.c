@@ -548,6 +548,12 @@ static struct
 	unsigned long unanswered_halves, counted_halves;
 } port_window;
 
+/* round 346 (lane 4's round 365): 1 while the window is open, set and
+   cleared with the state (under the lock) and read by port_window_answer
+   before anything else, so that with no window (off, failed, closed) an
+   answer costs one load: no clock read and no lock */
+static int port_window_answerable;
+
 static double port_window_now(void)
 {
 	struct timespec now;
@@ -1012,6 +1018,7 @@ void port_window_on_close(void)
 		return;
 	}
 	port_window.state = PORT_WINDOW_CLOSED;
+	__atomic_store_n(&port_window_answerable, 0, __ATOMIC_RELEASE);
 	port_window.focused = 0;
 	port_window_let_go();
 	port_window.wheel_down_left = port_window.wheel_up_left = 0;
@@ -2522,6 +2529,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		int opened = port_window_open(width, height);
 		pthread_mutex_lock(&port_window_lock);
 		port_window.state = opened ? PORT_WINDOW_OPEN : PORT_WINDOW_FAILED;
+		__atomic_store_n(&port_window_answerable, opened ? 1 : 0, __ATOMIC_RELEASE);
 		pthread_mutex_unlock(&port_window_lock);
 		if (!opened)
 			return 0;
@@ -2616,11 +2624,14 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 /* the window answered within a long frame (window.h): the events taken
    as a frame's are, on the presenting thread, while the window is open,
    at most every PORT_WINDOW_ANSWER_EVERY; the title's rate too, with no
-   frame at hand. Nothing is drawn */
+   frame at hand. Nothing is drawn. With no window open the flag alone is
+   read (round 346): no clock, no lock */
 int PORT_WINDOW_CALL port_window_answer(void)
 {
 	double began, ended;
 	int answer, closed;
+	if (!__atomic_load_n(&port_window_answerable, __ATOMIC_ACQUIRE))
+		return 0;
 	began = port_window_now();
 	pthread_mutex_lock(&port_window_lock);
 	answer = port_window.state == PORT_WINDOW_OPEN &&
@@ -2704,8 +2715,12 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 		for (source = 0; source < PORT_WINDOW_SOURCES; source++)
 		{
 			for (part = 0; part < PORT_WINDOW_EVENT_PARTS; part++)
+			{
 				status->event_part_microseconds[source][part] =
 					(unsigned long)(port_window.event_part[source][part] * 1e6);
+				status->event_part_nanoseconds[source][part] =
+					(unsigned long)(unsigned long long)(port_window.event_part[source][part] * 1e9);
+			}
 			for (part = 0; part < PORT_WINDOW_MESSAGE_KINDS; part++)
 				status->messages[source][part] = port_window.messages[source][part];
 			status->takings[source] = port_window.takings[source];
