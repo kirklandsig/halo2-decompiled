@@ -3407,6 +3407,17 @@ real magnitude3d(vector3f const *v);
 // `s_prism const *prisms` 388 (`2892 B, fr=0xb95c, rel=0xec`), and file-local pointer-returning or void positive-first
 // midpoint helpers 447 each (`2871 B, 629/629 insns`); on `164`, the void midpoint helper with `count > vertex` 572
 // (`2878 B, 630/629 insns, rel=0xec, cur=ebx`). Body unchanged at 343.
+// M3 lane GA r176 (12 untried compiled fast trials with all 8 matched peers 0x120790, 0x2469b0, 0x1689b0, 0x1696d0,
+// 0x1697c0, 0x16a440, 0x17a380 and 0xc2d00 MATCH every run, 0 caveats; control 343 at 2896/2882 B, +0x2e; body
+// unchanged): a 2-site inline division average-output helper, a 2-site inline fallback-output helper, and inline
+// `s_prism` count-clamp and next-vertex helpers all tie 343 (`2896 B`, same code); a 2-site inline tally-accumulate
+// helper scores 490 (`2880 B, +0x2e`); a 2-site inline vertex-unprojection helper wrapping `function_120790` scores
+// 519 (`2921 B, +0x1`); a `short vertex` inner loop counter scores 589 (`2908 B, +0x2e`); a 2-site inline
+// reciprocal-multiply average-output helper scores 611 (`2909 B, +0x2e`); `along` via `vector3d_from_points3d` +
+// `dot3f(&edge, &step)` scores 618 (`2895 B, +0x1`); uninitialized `separation` with the 2-site division average and
+// tally helpers scores 624 (`2902 B, +0x1`); a 2-site inline ray-cast helper for the `else` arm's positive and
+// negative casts scores 630 (`2928 B, +0x1`); a named reciprocal `scale` local on both average exits (alone or with
+// uninitialized `separation`) scores 640 (`2921 B, +0x1`). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)

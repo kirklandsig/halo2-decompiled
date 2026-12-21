@@ -105,11 +105,11 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-20, after batches 681 to 685,
-andrewnakas's #2207, Roasted-Codes's #2209 and the port merge #2216, every
-object compiles and
+The whole-game build is tracked too. On 2026-12-21, after batches 686 and 687,
+DigitalEpidemic's #2199 and Scarlet-Noble's #2220 and #2221, every object
+compiles and
 the game links with the stub files; 8 functions with source are not reachable
-yet, and 15 of 2740 named globals are not at retail's starting value yet.
+yet, and 15 of 2739 named globals are not at retail's starting value yet.
 Seven of them are the physics library's
 license data, left out on purpose. The other eight are start-up values:
 retail's image leaves them at zero and its startup code sets them, while the
@@ -167,6 +167,7 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-18, after batch 678 (#2191), #2190, #2193, #2194 and #2197 (r1560) | all 1890 | yes | 17 | 8 | 15 of 2740 |
 | 2026-12-19, after batches 679 and 680 (#2200, #2203), #2202, #2205 and the port merges #2201 and #2204 (r1565) | all 1890 | yes | 17 | 8 | 15 of 2740 |
 | 2026-12-20, after batches 681 to 685 (#2208, #2212 to #2215), #2207, #2209 and the port merge #2216 (r1572) | all 1890 | yes | 17 | 8 | 15 of 2740 |
+| 2026-12-21, after batches 686 and 687 (#2218, #2219), #2199, #2220 and #2221 (r1577) | all 1890 | yes | 17 | 8 | 15 of 2739 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
@@ -293,6 +294,18 @@ So the work runs in stages:
    compares every decompiled function with the retail bytes, and writes each
    function's status (`matched`, `near` or `todo`) back to
    `config/functions.csv`. It exits 1 while any function differs.
+   A clean build can compile several sources at once with
+   `python tools/check.py --jobs 4`. To check selected addresses against the
+   same full image, use e.g. `python tools/check.py --jobs 4 0x1a8080`.
+   Ordinary checks compile one source at a time by default. The link still
+   runs once, in the same order. Extra workers help when several sources
+   need compiling. Reduce the count if memory is tight.
+   After an interrupted build, rerun the check in the same checkout. It
+   waits for outstanding SDK writers and rebuilds unfinished outputs.
+   Use a local filesystem for the checkout and build outputs. Recovery
+   relies on OS file locks that survive the process that started the build.
+   Use separate checkouts for simultaneous checking or permutation runs:
+   each check updates the checkout's reports and function inventory.
 6. Pick work with `python tools/ready.py`, following
    [docs/DECOMPILING.md](docs/DECOMPILING.md). `--claims` takes a saved copy
    of the [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)

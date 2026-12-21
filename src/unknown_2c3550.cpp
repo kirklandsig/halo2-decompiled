@@ -1816,6 +1816,18 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `*complete` read after the actor block 626; the pathfinding pointer after the radius clamp (re-measured) 626; `result
 // = true` after the radius clamp 626; the actor pointer declared first 741; first_output declared at entry between the
 // height and the flags (retail's store order) 740. Body unchanged at 625.
+// M3 lane GB r179 (14 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and 0 caveats on
+// 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88; body unchanged): `inverse * direction->y` and `*=
+// inverse` in `avoidance_normalize2d` (0x2c3680 stays MATCH), separate `++obstacles->count` before `++flag0_count`,
+// existing `actor_datum_get`, and `local_search` declared first all tie 625 (same code); `++flag0_count` before
+// `++obstacles->count` 624 (-1 under bar); node walk storing `output_index` and stepping `parent` before `type`/
+// `link_index`/`unknown02` with late `++inserted_count` 625 (reorders node walk onto `cx`); writing retry searches into
+// `result` directly (or all three searches into `result`) 731 (`3004 B, fr=0x1f8c`), with `*out_count >= 4` as `break`
+// 686 (`2953 B, fr=0x1f8c`, 775/775 insns, snaps `result` to `[esp+0x13]`), plus the node-walk order 686, plus
+// `obstacles`/`search` ahead of `last` 687, and with a local copy-out count 847 (`3048 B, fr=0x1f88`); copy-out loop
+// guarding `i >= 0 && !truncated` without `break` 797 (`3029 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged
+// at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
