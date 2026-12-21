@@ -4257,6 +4257,25 @@ real g_47ff30 = 2.5f;
 // fr=0xfc`). On HEAD: typed `+0x1f4` physics struct + `normalize3d(&up)` `667` (`3247 B, fr=0x100`, -5 under bar),
 // + `vector3f_scale` end `712` (`3252 B, +0x66, fr=0xfc`), and typed struct + 4-factor negated `vehicle_friction`
 // `721` (`3244 B, fr=0x100`). Body unchanged at 672.
+// M3 lane GB r183 (22 untried compiled fast trials across 2 batches checking all 13 matched peers 0x30bf0, 0xba1d0,
+// 0xd1210, 0x11d790, 0x141590, 0x141f60, 0x142a60, 0x2053c0, 0x2056e0, 0xeec90, 0xef070, 0xef4f0 and 0xf44a0 MATCH
+// every run, 0 caveats; control 672 at 3244/3244 B, +0x2, fr=0x100, rt=ebx, al=688, mk=477; body unchanged): on HEAD,
+// replacing the three friction `vector3f_add_scaled` calls with existing `vector3f_scale` + `vector3f_add` reproduces
+// retail's batched three-store friction-add sequence keeping `force.j`/`force.k` in registers at `682` (`3230 B,
+// 762/756 insns, al=642, mk=376`, identical `682` for both `vector3f_add` operand orders; + existing
+// `vehicle_turn_about` `683`, + `normalize3d(&up)` and `real_point3d_set` `693`, + `vector3f_scale`/`vector3f_add` bank
+// rotation `672` at `3244 B`, bank `vector3f_scale`/`vector3f_add` alone `695` at `mk=399`); typing `definition` as a
+// single struct extending `s_unit_definition` `673` (`3244 B`; + `normalize3d(&up)` and `vector3f_scale`/`vector3f_add`
+// friction `732`); `0xf44a0`-style `up` via `vector3f_scale` + `vector3d_from_points3d` `711` (literal z-axis) / `824`
+// (`*g_4687b0`); ternary `boost` with init-declared `maximum_speed` ties `672` (+ inline `elevation` `737`). Clean
+// scalar-mass `dot3f` + `vector3f_scale` end without grouped `vector3f` masses: `714` (HEAD negation), `733`
+// (`-facing->k * facing->i`, `fr=0xfc, +0x66`), `716` (with `vector3f_scale`/`vector3f_add` friction, `fr=0xfc, al=469,
+// mk=299`; also `716` with `vehicle_turn_about`, `normalize3d`, `real_point3d_set` and inline torque), and `707` with
+// macro-ABS 4-factor friction (`fr=0xfc, rt=edx, 754/756 insns, mk=269`). Match-pursuit with `vector3f` masses and
+// `vector3f_scale`/`vector3f_add` friction: macro-ABS `685` (`fr=0xf8, rt=edx`) / `718` (with `PIN/max`, `forward,
+// left, up` forces and `memcpy` planar copies); pointer-friction + embedded reciprocal + transform builder `652` (base) /
+// `682` (with `vector3f_scale`/`vector3f_add` friction, `743/756 insns`) / `652` (+ `memcpy` planar copies). Body
+// unchanged at 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
