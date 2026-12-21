@@ -11,7 +11,9 @@
      ended by one team's leave, the session's player records, a variant
      edited in the settings and a game of it, a three-copy system link
      team game and the host's quit with the session taken over, the
-     online entry,
+     session's lead handed to a guest (one that starts the game, a host
+     or a leader that then quits, a leader with two players) and a
+     two-player guest taking a session over, the online entry,
      profiles and each of their edit pages, B back out), a runner that
      plays them through port/play's harness and tables the screens each press
      reached (and, on request, every frame's pixel counts), and its test. -->
@@ -47,7 +49,10 @@ copy's table showing the other copies' players (the session's player
 records), since round 254 a team game across three system link copies
 (a team whose players are on the two other machines leaving) and a
 system link game whose host quits with one or two guests in (a guest
-takes the session over),
+takes the session over), since round 255 the session's lead handed to a
+guest on the squad leader screen (the guest starts the game; the host
+quits without the lead, or the leader quits; a leader with two players)
+and a guest with two players taking a session over,
 the online entry (which must fail politely with no network
 service), making, picking and deleting profiles (and the delete the game
 refuses, the signed-in profile's), each page of a profile's edit menu
@@ -60,7 +65,7 @@ image and changes no game file.
 | File | What it is for |
 | --- | --- |
 | `scripts/*.txt` | one scripted gamepad per path, in the runtime's format (port/runtime/README.md, "A scripted gamepad"); each starts with port/play's three presses to the main menu |
-| `run.py` | the runner: plays each script through port/play/run.py, reads the game's screens and its reads of each press while the run goes, stops a run that reaches a campaign screen or asks a lobby for a game start (the guard; a game-start script lets the lobby's start go on, and its in-game steps count from the game's level: the runtime's own level mark since round 253, the runner's append before), gives the game each line port/play's reader cannot read (a tap while it knows none, round 245; a second gamepad's step, round 246) through the runtime's followed script, and writes a table per path under `build/menus/` |
+| `run.py` | the runner: plays each script through port/play/run.py, reads the game's screens and its reads of each press while the run goes, stops a run that reaches a campaign screen or asks a lobby for a game start (the guard; a game-start script lets the lobby's start go on, and its in-game steps count from the game's level: the runtime's own level mark, round 253; the runner's own level reading and append of rounds 251 and 252 went in round 255), gives the game each line port/play's reader cannot read (a tap while it knows none, round 245; a second gamepad's step, round 246) through the runtime's followed script, and writes a table per path under `build/menus/` |
 | `test.py` | checks the scripts and the runner with no game data present |
 
 ## Running it
@@ -81,6 +86,10 @@ headless anyway):
     python3 port/menus/run.py join-host-waits join-guest-pick-saved --parallel   # a guest's second player picks its saved profile
     python3 port/menus/run.py game-link-three-host game-link-three-guest game-link-three-third --parallel   # a three-copy team game
     python3 port/menus/run.py game-link-host-quits game-link-guest-takes-over --parallel   # the host quits; the guest takes over (menus-f, menus-g)
+    python3 port/menus/run.py game-link-lead-host game-link-lead-guest game-link-lead-third --parallel   # the lead handed to a guest, then the host quits
+    python3 port/menus/run.py game-link-leader-quits-host game-link-leader-quits-guest game-link-leader-quits-third --parallel   # the same hand-over, then the leader quits
+    python3 port/menus/run.py game-link-lead-two-host game-link-lead-two-guest game-link-lead-two-third --parallel   # the lead handed to a guest with two players
+    python3 port/menus/run.py game-link-two-player-host game-link-two-player-guest --parallel --preferences frozen   # a two-player guest; the kept caches' map copies stay
     python3 port/menus/run.py --dpad-hold auto   # d-pad holds scaled from the newest runs' frame time
     python3 port/menus/run.py --no-gate --dpad-hold 3.5   # no gate: d-pad held 3.5 s (2 to 3.5 s a frame)
     python3 port/menus/run.py --parallel         # one thread per link tag
@@ -130,8 +139,9 @@ new tag links its own image first).
 
 A script can carry its own run settings on a comment line starting with
 `# menus:` (port/play/run.py's `--seconds`, `--tag`, `--env`, `--link-arg`,
-`--graphics`, `--port-opt`, `--sample`, `--every`, `--online-loopback`);
-the runtime's reader skips it as a comment.
+`--graphics`, `--port-opt`, `--sample`, `--every`, `--online-loopback`,
+`--cache`, and the runner's own `--game-start` and `--preferences`); the
+runtime's reader skips it as a comment.
 
 ## How the runner reads the game
 
@@ -354,50 +364,44 @@ holds every other script to the lobby rules above.
   move). In the game every press is a tap: one read, so one press at any
   frame rate, and no held button acts in the game after its screen closes
   (B and A are the melee and the jump there).
-- **The runner reads the level's start itself.** The runtime counts a
-  level only when it sees the time globals' active byte clear between two
-  levels (polled every 50 ms), and round 251's first game run showed it
-  never saw the game's level begin: no press after the mark reached the
-  game in 530 s of play. The game clears that byte and sets the new
-  level's globals up within one call (`function_18e8b0`:
-  `function_18eb80` stops the old level's clock, `game_time_stop`, and
-  `function_18f000` sets the new one up, `game_time_globals_initialize`,
-  before the level's own load), so the byte is clear for far less than
-  the poll. So for a `--game-start` script the runner gives port/play a
-  copy (`build/menus/run-scripts/NAME.txt`) with the mark and every step
-  after it as comments, line for line, and the follow setting; it reads
-  the time globals (`g_510c54`: the active byte, the tick count at +8)
-  with the screens, counts a level start when the byte is set after a
-  reading without it or when the tick count goes back, and at the first
-  one it reads after the session manager has left its pre-game state it
-  appends the steps (without the mark), so their `+SECONDS` count from
-  there. The table gives each level start read and the second the steps
-  were appended. The scripts keep the mark, so the runtime's own count
-  takes them once it sees such a level (the request in round 251's
-  report).
-- **Since round 253 the level mark is the runtime's own.** Lane 12's
-  round 292 (on main) has the runtime count a level whose end and next
-  start both fall between two of its looks: the tick count gone back to
-  no more than the game can have run since the last look. So when the
-  tree's runtime has that count (the runner looks for its log line's
-  phrase in `port/runtime/gamepad_script.c`), a game-start script goes
-  to port/play whole, with no followed copy, and the runtime makes the
-  mark and the `+SECONDS` steps after it. The runner still reads the
-  level starts itself, and the table gives both: the runner's readings,
-  the runtime's level lines as port/play's report keeps them (the run
-  second, the level's number and how the runtime counted it: the time
-  globals seen set up, or the tick count gone back with the last
-  level's end not seen), and the mark's making (its line, second, level
-  and tick) with the runner's nearest level reading beside it.
-  `--level-mark runner` brings back round 251's way (and is the default
-  on a tree whose runtime lacks the count); `--level-mark runtime`
-  forces the runtime's.
+- **The level mark is the runtime's own (round 253).** Lane 12's round
+  292 (on main) has the runtime count a level whose end and next start
+  both fall between two of its looks: the tick count gone back to no more
+  than the game can have run since the last look. That is every game
+  start from a lobby: the game stops the old level's clock and sets the
+  new one up within one call (`function_18e8b0`: `function_18eb80`,
+  `game_time_stop`, then `function_18f000`,
+  `game_time_globals_initialize`), far inside the runtime's 50 ms look.
+  So a game-start script goes to port/play whole, with no followed copy,
+  and the runtime makes the mark and the `+SECONDS` steps after it. The
+  table gives the runtime's level lines as port/play's report keeps them
+  (the run second, the level's number and how the runtime counted it:
+  the time globals seen set up, or the tick count gone back with the last
+  level's end not seen) and the mark's making (its line, second, level
+  and tick). A level that has an opening counts twice (the opening, then
+  the play: lane 12's round 294); the lobbies' games here have none.
+- **The runner's own level reading went in round 255.** Rounds 251 and
+  252 had no such count in the runtime (round 251's first game run: no
+  press after the mark reached the game in 530 s of play), so the runner
+  read the time globals itself, held the steps after the mark back in a
+  followed copy and appended them at the level start it read
+  (`--level-mark runner`, kept as a fallback through round 254). Every
+  game run of rounds 253 to 255 had the runtime's mark made, so the
+  fallback, its option and the table's own level readings are gone (lane
+  12's round 294 says they can go). The runner still looks for the
+  count's log phrase in `port/runtime/gamepad_script.c` and refuses to
+  run a game-start script on a runtime without it, since its mark would
+  never be made; it reads the time globals only for the tick beside the
+  finish countdown.
 - **The map copies are kept.** port/play's `--cache NAME` (on the
   settings line, one name per link tag: test.py) keeps the game's two
-  cache drives under `build/play/cache/NAME` from run to run, so only the
-  first run on a name waits for the copies ("The lobby's wait for the map
-  copies" in port/play/README.md); they hold copies of the user's maps, so
-  `--clean` deletes them at the end of a round.
+  cache drives under `build/play/cache/NAME` from run to run ("The
+  lobby's wait for the map copies" in port/play/README.md); they hold
+  copies of the user's maps, so `--clean` deletes them at the end of a
+  round. Whether a later run finds the copies depends on the kept
+  preferences file (`--preferences`, "The kept cache's preferences"
+  below): with the default, `reset`, the game's start-up makes all six
+  copies again; `--preferences frozen` keeps them.
 - **The physics library's start-up values** need the player's own
   executable: port/play takes it from `HALO2_PORT_XBE` (`--xbe`), and the
   runner passes its environment on, so set that variable for these runs
@@ -422,18 +426,21 @@ holds every other script to the lobby rules above.
   screen and the player settings (0xc4, `c_mp_player_settings_screen`)
   on system link (`mp_pause_game_controller_settings_only` picks); B on
   that page and on the handicap goes back to the pause screen. One up from its first entry (the list wraps) is end
-  game for the host. End game's dialog (0xaf) and quit's dialog open on
+  game for the leader. End game's dialog (0xaf) and quit's dialog open on
   their second choice, so up and A take the first. Quit's dialog offline
   (`mp_pause_game_list_choose_quit`) is 0xb0 when the session has one
-  player, else 0xa1 on the session's host's copy and 0x37 on another
+  player, else 0xa1 on the session's leader's copy and 0x37 on another
   copy (round 254: the function's `host` local is the player count being
-  one, `function_199ebc`, and its `live` local the session's host,
+  one, `function_199ebc`, and its `live` local the leader's test,
   `function_592f0`; round 251 read 0xb0 as the host's, but every quit
-  the runs made with another player in gave 0xa1 or 0x37).
+  the runs made with another player in gave 0xa1 or 0x37; rounds 251 to
+  254 called 0xa1 the host's, the same copy until round 255 handed the
+  lead to a guest: a host that does not lead reads 0x37).
 - **The post-game statistics** (0x10, `c_postgame_statistics_screen`):
-  B or back takes the session's host back to its lobby
-  (`handle_back`: `function_19a942`); a copy that is not the host gets
-  the leave choice dialog 0x98 instead.
+  B or back takes the session's leader back to its lobby
+  (`handle_back`: `function_19a942`); a copy that does not lead gets
+  the leave choice dialog 0x98 instead (the leader is the host unless
+  the lead was handed on or the host's part moved: rounds 254 and 255).
 
 | Script | Path |
 | --- | --- |
@@ -617,7 +624,8 @@ order.
   (since round 252 it keeps the run's own `game start` and
   `preferences` settings, which only the run knew; since round 253 the
   run's `level mark` setting, the runtime's level lines and the mark's
-  making too);
+  making too; a table kept from rounds 251 and 252, whose runner appended
+  the steps itself, says so);
 - when the game asked for the dashboard (main's runtime writes its reason
   and page on the standard error, which port/play keeps in `run.log`),
   the page and reason in the stop (`dashboard_ask`): the port has no
@@ -724,6 +732,179 @@ copies at once ran at 7.8 to 11.8 frames a second in the game.
 | `game-link-three-host.txt`, `game-link-three-guest.txt`, `game-link-three-third.txt` | a three-copy system link team game (tags menus-c, menus-d, menus-e; bases 51500, 51600, 51700): the host picks the fifth game type's first variant (engine 1); the third copy joins at 520 s and the second at 545 s; the host starts at 640 s; both guests pick the next team (team 1: two players on two other machines); the second copy quits (the game goes on), then the third (one team left: the game ends by itself); the host's B on the post-game statistics back to its lobby and out to the main menu |
 | `game-link-host-quits.txt`, `game-link-guest-takes-over.txt` | a two-copy system link game (tags menus-f, menus-g; bases 51800, 51900) the host quits with the guest in: the host's quit dialog (0xa1), its first choice, the leave task and the main menu; the guest takes the session over, the game ends by itself (one player left), and its B on the post-game statistics takes it to its own lobby, then out to the main menu |
 | `game-link-three-quit-host.txt`, `game-link-three-quit-guest.txt`, `game-link-three-quit-third.txt` | a three-copy system link game (tags menus-c, menus-d, menus-e) the host quits with both guests in: the third copy joins at 420 s and the second at 445 s, the host starts at 540 s and quits (0xa1, its first choice); the third copy takes the session over and the lead (the host's part going on to the second copy or staying); the second copy's pause list ends at the handicap (set to 3), the third's at end game, whose first choice ends the game; on the post-game statistics the second copy's B gives the leave choice (0x98), whose first choice leaves the session, and the third's B goes back to its lobby, which it leaves alone; both out to the main menu |
+
+## The lead handed on, a host that does not lead and two players on a guest (round 255)
+
+Since round 255 the scripts hand the session's lead to a guest on the
+squad leader screen and let that guest start the game; then the host
+quits without the lead, or the leader quits, or the leader is a copy
+with two players; and a guest with two players takes a session over.
+The three-copy groups run on menus-c, menus-d and menus-e and the pair
+on menus-f and menus-g, as round 254's, so a group and the pair run
+side by side.
+
+- **The squad leader screen lists the last record first.** The leader's
+  B on a lobby of three copies opens the squad leader screen (0xb1,
+  round 246; `function_2511b6`: a copy with one player that leads).
+  Its list (`c_potential_squad_leader_player_list::fill`) gathers the
+  other copies' players by record, 0 to 15, and adds them from the last
+  one down, so its first entry is the last player of the last copy to
+  join. A on an entry (`handle_item` > `function_19a179` >
+  `network_session_interface_kick_player`, which hands the lead on
+  whatever its name says: `network_session_delegate_leader`) makes that
+  player's copy the leader: a leader that hosts sets the session's
+  leader member itself, and one that does not asks the host, which takes
+  the request from the leader only
+  (`network_session_handle_delegate_leader`). Every copy's table shows
+  the `l` at the new leader's record from its next reading on (the
+  host's own within 0.4 s of its press), the `h` staying at the host's. The
+  round's first run had the two guests' parts the other way round (the
+  first joiner pressing A on its lobby): nothing came of the press,
+  since the lobby's entries are the leader's alone.
+- **A leader that does not host starts the game.** The lobby shows its
+  two entries to the leader and enables them for the leader of a custom
+  game's session (`c_session_lobby_screen::function_250dae`); the guest
+  made the leader finds the first of them (the start) focused, and its
+  A asks the host for the countdown (`function_25106c` >
+  `function_19a78e` > `network_session_interface_start_countdown`). The
+  countdown's flag came on in all three tables and the three levels
+  started within 4 s of each other on the copies' own clocks. The host
+  never touches its lobby after the hand-over.
+- **The quit dialog follows the lead, not the host's part.**
+  `mp_pause_game_list_choose_quit` gives 0xb0 to a session of one
+  player, 0xa1 to the copy that leads and 0x37 to every other copy: the
+  host that had handed the lead on read 0x37, the guest that led 0xa1
+  (before the host's quit and after it), the other guest 0x37; and when
+  the leader had quit, the host read 0xa1 again. The same holds for the
+  pause list's end game (the leader's last entry; the other copies' list
+  ends at the handicap) and the post-game statistics' B (the leader's
+  goes back to its lobby, another copy's opens the leave choice 0x98).
+- **The host's quit while a guest leads.** The lead stays where it is,
+  and the host's part goes to the copy the host picks
+  (`function_61ac0`, the host leaving state's update): every other
+  member that has acknowledged the newest membership is a candidate,
+  and one candidate comes before another when it reaches more of the
+  members, then when its machine has fewer players, then when a score of
+  two measured figures puts it ahead by more than 0.3; otherwise the
+  member with the lower number keeps its place (`function_619b0`).
+  Neither the join order nor the lead is asked. With one player on each
+  guest the host's part went to the leader (the last copy to join) in
+  round 255's run, where round 254's two runs gave it to the first
+  joiner: the measured score decides between equals. The leader's copy
+  then shows the joining screen (0xe7) for 1.5 s over its game, which
+  goes on at its own tick; its session goes through the take-over (state
+  8), one more check of the choice with itself as the first candidate
+  (state 7 for 0.1 s; `function_61e00`) and hosting (5), with the old
+  host's record gone and its own marked `*hl`. The other guest starts
+  its game again at tick 0 behind a second joining screen, as round 254.
+  The game went on with two players; the leader's pause list kept end
+  game, and its dialog's first choice ended the game for both.
+- **The leader's quit hands the lead back in the game.** The first
+  choice of the leader's quit dialog (0xa1) leaves the session
+  (`mp_pause_game_quit_confirmed`, as any copy's with one player): the
+  leader's session goes to its leaving state (4) and closes 0.8 s later,
+  and its copy shows the leave task (0xb6) and the main menu. The host
+  removes the member, and a session whose leader's member goes gives
+  the lead to member 0 (`network_session_remove_member`): the host
+  here, whose record reads `*hl` again in its next record reading and
+  `hl` in the other guest's. No copy that stays shows a
+  joining screen, and their game goes on at its tick. From then the
+  host's quit dialog is 0xa1 (0x37 before), its pause list ends at end
+  game, and its B on the post-game statistics goes back to its lobby.
+  This is the only way the lead moves during a game without Xbox Live:
+  the squad leader screen opens from the lobby's B alone, and the
+  in-game player list's entry that would hand the lead on
+  (`function_2b5f2e`, the selected player's seventh item) is filled only
+  while the friends list task runs and for a player with a user id.
+- **A leader with two players, and a host's part that goes elsewhere.**
+  The squad leader screen's first entry is then the second copy's
+  second player (the last record), and A on it marks both of that
+  copy's records `l`: the lead is a machine's, not a player's. The
+  copy's first gamepad takes the lobby's start entry as before. When
+  the host quits, its part goes to the one-player guest and not to the
+  leader's two-player copy (fewer players come first, above): the third
+  copy reads state 8 with its record `*h`, then 7 and 5 within 0.4 s,
+  and its game goes on at its tick behind a joining screen of 1.3 s. The
+  leader's copy stays a member (state 3) and the leader (`*l` on both
+  its records, the `h` on the third copy's): it shows the joining screen
+  twice, 3 s in all, and starts its game again at tick 0 as the new
+  host's client, both players' halves with it. After that each of its
+  players' quit dialogs reads 0xa1 (the second player's in its own
+  window, 5.1), the new host's reads 0x37 and its pause list still ends
+  at the handicap, and the leader's end game ends the game for all
+  three players. When the third copy, the host, leaves through the
+  post-game statistics' leave choice, the leader's copy takes the
+  host's part as well (hosting alone, both records `*hl`), and its B
+  goes back to its lobby. There a B signs its own player out while two
+  are signed in (round 249), so the second player's B comes before the
+  first's, which leaves the lobby alone.
+- **A guest with two players in a take-over** (two copies). Both of the
+  guest's players are records of the one member (`1.0` and `1.1`: member
+  and slot). When the host quits, the guest's session reads state 8 with
+  both records marked the host's (`*h`) and the old host's record still
+  the leader's, and 0.4 to 0.5 s later state 5 with one member, two players and
+  both records renumbered member 0 and marked `*hl`. Two players are
+  left, so no finish countdown comes on: the game goes on at its tick
+  behind a joining screen of 2 s, on both players' halves of the screen.
+  The second player's start opens its own pause screen (window 5.1) and
+  its quit dialog reads 0xa1 (the copy leads). Its first choice takes
+  only that player out: `mp_pause_game_quit_confirmed` leaves the
+  session only when the copy has one player of its own or one
+  signed-in controller, and otherwise signs the asking player's profile
+  out. The slot's sign-in was gone and the session's players were one in
+  the same reading, the finish countdown came on at once (the first
+  player is the game's last) and ran out 22 to 25 s later; the
+  post-game statistics' B took the copy, the leader, back to its lobby,
+  with one player signed in.
+- **A host that vanishes from a lobby a guest leads** (the first run's
+  three copies sat in the lobby, the lead on the second copy, when the
+  host's run reached its time limit): the first joiner held the
+  election (state 9) 24 s after the host's end, took the session over
+  (8) 6 s later, and 12 s after that checked the choice (7, for 0.8 s)
+  and hosted (5); the
+  second copy went through the election (9) back to a member's state
+  (3) and kept the lead (`*l`), so the two lobby entries stayed its own.
+- **The kept cache's preferences** (`--preferences reset`, `frozen` or
+  `kept`, on the command line or a script's settings line; only with
+  `--cache`). The game keeps its preferences file on the first cache
+  drive beside the map copies, and a lobby opens on the game type the
+  last game left there. `reset` (the default) has port/play forget the
+  file before the run (its `--forget-preferences`), so every run's lobby
+  opens the same; the game's start-up then finds no stored language and
+  version and makes all six map copies again (round 255's three-copy
+  runs on kept caches: the copies' files written from 67 s to 8.7
+  minutes into the run, as on a new cache). `frozen` has port/play give
+  every run the same saved file (its `--freeze-preferences`: the first
+  such run saves the file it finds, each later one puts it back), which
+  keeps the copies: two later runs on the two caches a pair's first run
+  made (the pair again, then round 254's pair) left all six copies'
+  files with the first run's write times, and the pair's second tables
+  read the same screens and session states as its first. `kept`
+  leaves the file as the last run left it (the lobby then opens on the
+  last game's type). The table's settings say which was used and
+  port/play's own words for what it did (deleted before the run; saved
+  for later runs to begin from; put back as an earlier run saved it). On
+  a port/play without the two options the runner deletes the file itself
+  for `reset`, as round 252 did, and refuses `frozen`.
+- **The runner's own level reading is gone.** Rounds 251 and 252 read
+  the game's time globals to find a level's start and appended the
+  in-game steps themselves; round 253 moved the scripts to the runtime's
+  own level mark and kept the old way as a fallback. The runtime counts
+  a level whose start it never sees clear when the tick count goes back
+  to 0 (port/runtime/README.md), and round 255's runs show that rule
+  making the mark (on several of the round's game copies, where the
+  level's start was never seen clear, and for most returns to the
+  menus), so the fallback, its option and its table lines went. A
+  game-start script on a runtime that does not
+  count levels is refused before any run; a table kept from rounds 251
+  to 253 still words its mark as it was made.
+
+| Script | Path |
+| --- | --- |
+| `game-link-lead-host.txt`, `game-link-lead-guest.txt`, `game-link-lead-third.txt` | a three-copy system link game (tags menus-c, menus-d, menus-e): the third copy joins at 420 s and the second at 445 s; the host's B (480 s) and A on the squad leader screen's first entry (505 s) hand the lead to the second copy, whose A on the lobby's start entry (540 s) starts the game; each copy opens its quit dialog once and closes it (0x37 on the host and the third copy, 0xa1 on the second); the host quits; the second copy's dialog again (0xa1), the third's handicap (its list has no end game), the second's end game; on the post-game statistics the third copy's B gives the leave choice (0x98), whose first choice leaves, and the second's B goes back to its lobby, which it leaves alone |
+| `game-link-leader-quits-host.txt`, `game-link-leader-quits-guest.txt`, `game-link-leader-quits-third.txt` | the same lobby and hand-over; in the game the second copy, the leader, quits (0xa1, its first choice): the lead goes back to the host, whose quit dialog is 0x37 before and 0xa1 after; the third copy's handicap, the host's end game, the third's leave choice and the host's B back to its lobby and out |
+| `game-link-lead-two-host.txt`, `game-link-lead-two-guest.txt`, `game-link-lead-two-third.txt` | the first group with two players on the second copy (a second gamepad signs in before the join): the squad leader screen's first entry is that copy's second player; the second copy starts the game, the host quits, and the host's part goes to the one-player guest before the leader's two-player copy; each of the leader's players opens the quit dialog (0xa1) and closes it, the third copy's reads 0x37 though it hosts, and the leader ends the game |
+| `game-link-two-player-host.txt`, `game-link-two-player-guest.txt` | a two-copy system link game (tags menus-f, menus-g) whose guest has two players: the host starts at 505 s and quits (0xa1); the guest takes the session over with both players and the game goes on; the second player's quit (0xa1 in its own window, the first choice) takes only that player out, the game ends by itself, and the first player's B on the post-game statistics goes back to the lobby and out |
 
 ## Script rules
 
@@ -861,6 +1042,31 @@ copies at once ran at 7.8 to 11.8 frames a second in the game.
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 255 reached
+
+Round 255 ran its eleven new scripts in seven runs (five of a three-copy
+group on menus-c, menus-d and menus-e, two of a pair on menus-f and
+menus-g beside them), one earlier pair on the changed runner, and five
+earlier scripts on tag `menus`. Main's port/play and port/runtime, the Vulkan backend,
+`--port-opt 3`, no file trace, `--xbe` for the games, the runtime's own
+level mark, port/play's two preferences options. No run faulted or
+stalled; every run went to its time limit. The games ran at 4.4 to 9.4
+frames a second (up to six copies at once on a busy machine). 510 of
+514 presses came on the screen named (the four misses are the first
+two-player leader run's way out of its lobby), and all 99 d-pad taps
+moved once.
+
+| Path | Screens in order (in the game in brackets) | Presses on the screen named | The game |
+| --- | --- | --- | --- |
+| `game-link-lead-host` (menus-c), `game-link-lead-guest` (menus-d), `game-link-lead-third` (menus-e), first run (the guests' parts the other way round) | host: ... 0xd > 0xe > 0xb1 > 0xe; guests: ... 0xd > 0xcc > 0xe | 11 of 11, 10 of 10, 11 of 11 | no game: the host's A on the squad leader screen's first entry at 505.7 s gave the lead to the second copy (the last to join), while the scripts had the third copy press A on its lobby; the three sat in the lobby until the host's time limit, and the first joiner then took the session over (election 24 s after the host's end, hosting 19 s later) with the lead still the second copy's |
+| the same three, again (the second copy the leader) | host: ... 0xd > 0xe > 0xb1 > 0xe > [game > 0xc3 > 0x7 (0x37) > 0xc3 > 0x7 (0x37)] > 0xb6 > 0x6 > 0x7 (0x30) > 0x6 ...; second copy: ... 0xd > 0xcc > 0xe > [game > 0xc3 > 0x7 (0xa1) > 0xe7 > 0xc3 > 0x7 (0xa1) > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6; third copy: ... 0xe > [game > 0xc3 > 0x7 (0x37) > 0xe7 > 0xe7 > 0xc3 > 0x2d > 0xc3] > 0x10 > 0x7 (0x98) > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 20 of 20, 25 of 25, 24 of 24 | the guests in at 422.1 s (third) and 446.8 s (second); the host's B at 480.5 s (0xb1) and A at 505.3 s: the `l` on the second copy's record in every table by 505.3 s; the second copy's A on its start entry at 540 s, the countdown's flag in all three by 541.0 s, the levels at 553.9, 554.0 and 553.6 s (each copy's clock); the host's quit at 735.2 s (state 7, closed at 736.4 s); the second copy, the leader: state 8 with `*hl` at 735.4 s, 7 at 735.8 s, 5 at 735.9 s, the joining screen 1.5 s, its tick kept; the third copy a second joining screen and its game again at tick 0; the third's handicap 3 at 821 s; the leader's end game at 896.7 s (the finish countdown 207 ticks, 23 s); the third's leave choice (0x98) and leave at 962.3 s; the leader's lobby at 974.6 s |
+| `game-link-leader-quits-host` (menus-c), `game-link-leader-quits-guest` (menus-d), `game-link-leader-quits-third` (menus-e) | host: ... 0xe > 0xb1 > 0xe > [game > 0xc3 > 0x7 (0x37) > 0xc3 > 0x7 (0xa1) > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6; second copy: ... 0xe > [game > 0xc3 > 0x7 (0xa1)] > 0xb6 > 0x6 > 0x7 (0x30) > 0x6 ...; third copy: ... 0xe > [game > 0xc3 > 0x7 (0x37) > 0xc3 > 0x2d > 0xc3] > 0x10 > 0x7 (0x98) > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 25 of 25, 18 of 18, 24 of 24 | the lead to the second copy at 505.4 s; the levels at 556.7, 553.1 and 555.0 s; the leader's quit at 654.4 s (its state 4, closed at 655.2 s, its main menu then); the host's record `*hl` again and two members at 658.5 s, `hl` in the third copy's table at 656.6 s; no joining screen on either, their ticks kept; the host's quit dialog 0x37 at 632.2 s and 0xa1 at 741.9 s; the third's handicap 3 at 762.4 s; the host's end game at 839.4 s (24.8 s to the post-game statistics); the third's leave at 903.4 s; the host's lobby at 929.0 s |
+| `game-link-lead-two-host` (menus-c), `game-link-lead-two-guest` (menus-d), `game-link-lead-two-third` (menus-e), first run | host: as the lead group's; second copy: ... 0x1e > 0xa > 0xa7 > 0x26 > 0x1e > 0xd > 0xcc > 0xe > [game > 0xc3 > 0x7 (0xa1) > 0xe7 > 0xe7 > 0xc3 > 0x7 (0xa1) > 0xc3 (5.1) > 0x7 (0xa1, 5.1) > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe; third copy: ... 0xe > [game > 0xc3 > 0x7 (0x37) > 0xe7 > 0xc3 > 0x7 (0x37) > 0xc3 > 0x2d > 0xc3] > 0x10 > 0x7 (0x98) > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 20 of 20, 27 of 31, 26 of 26 | four players on three copies by 449.9 s; the `l` on both of the second copy's records at 505.7 s; the levels at 554.6, 552.4 and 551.7 s; the host's quit at 735.7 s: the third copy (one player) state 8 with `*h` at 733.1 s, 5 at 733.5 s, its tick kept; the second copy (two players) still a member and the leader, its game again at tick 0 at 734.5 s; the leader's end game at 944.8 s; the third's leave at 1024.8 s, the leader's copy hosting alone with both records `*hl` at 1025.5 s and in its lobby at 1039.6 s; its first player's B there (1079.4 s) signed that player out and left the second in the lobby, so the four steps written for the way out met the lobby |
+| the same three, again (the leader's way out of its lobby put right) | host and third copy as the first run; second copy: as the first run to the lobby, then ... 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 20 of 20, 32 of 32, 26 of 26 | the same take-over: the third copy hosting (state 5) at 734.3 s with `*h`, the second copy a member with `*l` on both records and its game again at tick 0 at 734.5 s; its players' dialogs 0xa1 at 797.7 s (window 5.0) and 857.4 s (5.1), the third's 0x37 at 792.9 s; the leader's end game at 944.6 s (208 ticks, 20.9 s); the third's leave at 1025.7 s: the leader's copy state 8 with both records `*hl` at 1025.9 s and hosting alone at 1026.0 s; its lobby at 1039.6 s; the second player's B there at 1079.4 s signed it out (one player), and the first player's B at 1104.3 s left the lobby: the leave task, the games list, the sign-in and the main menu |
+| `game-link-two-player-host` (menus-f), `game-link-two-player-guest` (menus-g) | host: ... 0xd > 0xe > [game > 0xc3 > 0x7 (0xa1)] > 0xb6 > 0x6 > 0x7 (0x30) > 0x6 ...; guest: ... 0x1e > 0xa > 0xa7 > 0x26 > 0x1e > 0xd > 0xcc > 0xe > [game > 0xc3 > 0xe7 > 0xc3 (5.1) > 0x7 (0xa1, 5.1)] > 0x10 > 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 17 of 17, 24 of 24 | three players on two copies at 442.9 s; the levels at 517.8 and 513.3 s; the host's quit at 609.5 s; the guest: state 8 with both records `*h` at 605.0 s (its clock), state 5 with one member, two players and both records `*hl` at 605.5 s, its tick going on (599 to 600), no finish countdown; the second player's dialog 0xa1 in window 5.1 at 679.2 s and its first choice at 695.1 s: that slot signed out, one player, the finish countdown on (208 ticks), out 24.7 s later; the post-game statistics' B to the lobby at 851.4 s |
+| the same pair, again on its kept caches with `--preferences frozen` | as the first run | 17 of 17, 24 of 24 | port/play saved the preferences file (508 bytes) and the six map copies' files kept the first run's write times; the levels at 517.1 and 517.3 s; the take-over at 608.8 s (state 8), 609.2 s (state 5, both records `*hl`); the second player's quit at 698.7 s, the finish countdown 22.8 s |
+| earlier scripts on the changed runner | `game-link-host-quits` and `game-link-guest-takes-over` (menus-f, menus-g; `--preferences frozen` on the same caches: port/play put the saved file back, the map copies' files still the first run's); `game-split-screen-two`, `profiles`, `system-link`, `split-screen`, `online` (tag menus) as before | 17 of 17, 17 of 17; 22 of 22, 21 of 21, 10 of 10, 12 of 12, 10 of 10 | the pair's levels at 491.6 and 490.2 s, the take-over and the game's own end as round 254; `game-split-screen-two`: the level at 408.1 s (counted by the runtime when the tick count went back to 0); `online`: the online entry's dialog and B back, the polite failure |
 
 ## What round 254 reached
 
@@ -1622,7 +1828,7 @@ doubled with the frame time.
 
 `python3 port/menus/test.py` (Python 3, standard library; clang for
 nine checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
-needs no game data. 36 checks (one new in round 254, two in round 253, four in round 252, two in round 251), which pass with
+needs no game data. 38 checks (two new in round 255, one in round 254, two in round 253, four in round 252, two in round 251), which pass with
 this tree's port/play reader (lane 3's, which knows taps since its round
 395 and the pad word since its round 397, on main since round 251's
 base), with the older one that knew none (rounds 246 to 248 ran them in
@@ -1714,14 +1920,46 @@ scratch tree (round 250):
   reading, and the table's words;
 - since round 253, the level mark: whether a runtime source has lane
   12's count of a level between two looks; the dry run's command for a
-  game-start script with and without it and with `--level-mark` either
-  way (whole and unfollowed on the runtime's mark, a followed copy on
-  the runner's); the runtime's level lines and its making of the mark
-  read from a stand-in report, and the table's two lines; and in the
-  guard check below a second run on the runtime's mark (no copy
-  written, the level starts still read, the table saying the mark was
-  not made, since the stand-in has no runtime) and a `--table-only`
-  rewrite that keeps the run's own level mark setting;
+  game-start script (whole and unfollowed, whatever the runtime); since
+  round 255 a run of one on a runtime without the count refused before
+  the harness is called, and `--level-mark` refused as an option the
+  runner no longer has; the runtime's level lines and its making of the
+  mark read from a stand-in report, the table's two lines (and no line
+  of the runner's own level readings), and the words for a table kept
+  from rounds 251 and 252; and in the guard check below the run on the
+  runtime's mark (no copy written, the table saying the mark was not
+  made, since the stand-in has no runtime) and a `--table-only` rewrite
+  that keeps the run's own level mark setting;
+- since round 255, the order of the round's system link games: the lead
+  handed to a guest in the lobby (each copy names the other two's bases;
+  the third copy joins before the second, whose player is then the last
+  record and the squad leader list's first entry, the list's last-first
+  order checked in the game source; the host's B and A on the squad
+  leader screen after both joins, the second copy's A on the start entry
+  25 s after that, and no start from the host or the third copy), each
+  copy that stays opening and closing its quit dialog before anyone
+  quits, the next starts 40 s after the quit (the host's in one group,
+  the leader's in the other), the leading copy's end game 40 s after the
+  third copy's handicap, the third copy's post-game B 30 s after it and
+  the leader's 10 s after the third copy has left; the two-player
+  guest (its second pad signed in before the join, the host's start 60 s
+  after the join, only the second pad quitting, 40 s after the host's
+  quit, and the first pad's post-game B 60 s after that); and the
+  leader with two players (the first group's rules; its second pad
+  signed in before the join, opening and closing its own quit dialog
+  between the host's quit and the game's end, and its B on the lobby
+  before the first pad's; the host's order of the copies that may take
+  its part, peers reached and then the fewer players, checked in the
+  game source);
+- since round 255, the kept cache's preferences through port/play: the
+  tree's harness has the forget and freeze options and its settings word;
+  `reset` hands it the first, `frozen` the second and `kept` neither;
+  a stand-in for the harness, or an older one, gets none (the runner's
+  own deletion stays for `reset`, and `frozen` is refused); the dry
+  run's commands for every script under each word (the option only on a
+  run with a cache); a script's own word wins over the runner's, a word
+  that is none of the three or one without a cache is a format problem;
+  and port/play's own words read from a stand-in report;
 - since round 252, the kept cache's preferences: before a run that keeps
   a cache the runner deletes the kept z: drive's preferences file alone
   (every map copy on both drives kept), says `none kept` when there is
@@ -1733,11 +1971,10 @@ scratch tree (round 250):
   level), and which opens a pause screen with a choice dialog over it in
   channel 5's second window and then the campaign options; the runner
   lets the start go on, names the pause screen and the dialog (0xaf) in
-  that window, appends the steps after the script's level mark to the
-  followed copy at the level start it read (the mark and the steps are
-  comments in the copy, line for line, and the table maps the appended
-  lines back; since round 253 this is the run with `--level-mark
-  runner`), and stops the run at the campaign options;
+  that window, hands port/play the script whole (no followed copy: the
+  steps after the level mark are the runtime's; rounds 251 to 254 also
+  checked the runner's own append here), and stops the run at the
+  campaign options;
 - a native-network script goes through port/play's `--online-loopback` on
   a base none of lane 3's files uses, with a tag of its own, one base per
   tag (scripts on two tags may run at once), and a copy that names another
@@ -1762,9 +1999,8 @@ scratch tree (round 250):
 - the session rule's words: a countdown flag on a live session or the
   manager past its pre-game state is a start, a lobby at rest is not;
 - the dry run's commands: a script with a line port/play's reader cannot
-  read names its run copy and the follow setting (and a game-start
-  script on the runner's level mark, with its cache; on the runtime's
-  mark, round 253, it goes whole), one it reads whole goes
+  read names its run copy and the follow setting (a game-start script
+  goes whole, with its cache), one it reads whole goes
   as it is, and a dry run writes no run copy (a run in progress may
   be following the copy of that name: round 245's first test pass, made
   while runs went, rewrote them; no run lost a tap, as each table shows);
