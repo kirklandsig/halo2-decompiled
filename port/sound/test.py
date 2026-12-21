@@ -3684,6 +3684,8 @@ def level_checks(host, nm, objects, device_objects, env, log):
             wave.unlink(missing_ok=True)
             (failed if problems else passed).append(
                 f"gliding levels: {label} ({note})" + (": " + "; ".join(problems) if problems else ""))
+        run([binary, "centre"], log)
+        passed.append("asymmetric submix to the centre and low-frequency speakers, steady and gliding")
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         failed.append(str(error)[-2000:])
     lines = [f"gliding levels: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
