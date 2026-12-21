@@ -2020,7 +2020,7 @@ void function_3eec0()
 
 extern void *g_509438;
 extern real const g_45dc10;
-real g_525924 = g_45dc10;
+real g_525924;
 struct s_octree_output
 {
     long node;
@@ -2034,7 +2034,10 @@ public:
     void function_3f970(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const;
 };
 extern real const g_45dc98;
-real g_525930 = g_45dc98;
+real g_525930;
+// Retail startup at 0x376550 and 0x3765b0 copies the two octree radii.
+static bool const initialize_octree_radii =
+    (g_525924 = g_45dc10, g_525930 = g_45dc98, true);
 
 // @retail 0x3f830
 void __stdcall function_3f830(byte const *tree, point3f const *center)
