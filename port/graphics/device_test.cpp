@@ -42,8 +42,26 @@ static volatile long g_vblank_calls;
 static volatile DWORD g_vblank_last_word4;
 static volatile DWORD g_vblank_changes;
 
+/* round 363: the calling thread's alternate signal stack as the host's C
+   library tells it (Linux, 32-bit: the stack's start, its flags, its
+   size; flag 2 when the thread has none), asked on the vertical blank's
+   thread at its first call: 1 it has one, 0 none, -1 not asked yet */
+struct test_signal_stack
+{
+	void *start;
+	int flags;
+	unsigned long size;
+};
+extern "C" int __cdecl sigaltstack(const test_signal_stack *stack, test_signal_stack *old);
+static volatile long g_vblank_alternate = -1;
+
 static void __cdecl vblank_callback(D3DVBLANKDATA *data)
 {
+	if (g_vblank_alternate < 0)
+	{
+		test_signal_stack stack;
+		g_vblank_alternate = sigaltstack(NULL, &stack) == 0 && !(stack.flags & 2) ? 1 : 0;
+	}
 	DWORD word4 = ((DWORD const *)data)[1];
 	if (g_vblank_calls > 0 && word4 != g_vblank_last_word4)
 		g_vblank_changes++;
@@ -399,6 +417,11 @@ int main()
 		usleep(60000);
 		TEST_CHECK("D3DDevice_Swap", "a swap changes the vertical blank data's +4 (function_14280)",
 			g_vblank_changes == changes + 1);
+		/* round 363: the thread that calls it took the runtime's alternate
+		   signal stack first (lane 12's round 290) */
+		TEST_CHECK("D3DDevice_SetVerticalBlankCallback", "the vertical blank's thread has the runtime's alternate "
+			"signal stack (port_host_fault_stack gave it one, and the C library says so on that thread)",
+			port_vblank_fault_stack() == 1 && g_vblank_alternate == 1);
 	}
 
 	/* ---- function_128c0 with a device: the reset ---- */
@@ -663,6 +686,9 @@ int main()
 		D3DDevice_SetViewport(&part);
 		D3DDevice_Clear(0, NULL, 0x80, 0x00ffffff, 1.0f, 0);
 		D3DDevice_SetViewport(&saved);
+		/* (lane 2's round 250: the game locks before it reads: a clear may
+		   still be in the software path's queue) */
+		D3DSurface_LockRect(back, &cleared, NULL, 0);
 		TEST_CHECK("D3DDevice_Clear", "one channel's flag (function_14b60's 0x80) changes that byte of each pixel only",
 			inside[16] == 0x00112233 && inside[47] == 0x00112233 && inside[48] == 0);
 		D3DDevice_SetBackBufferScale(1.0f, 1.0f);

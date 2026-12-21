@@ -17,20 +17,26 @@ run writes (frames kept at the numbers and seconds asked, the stop's
 function, offset, source file and call chain, the gamepad's steps with
 their screens, the files by game path with map files by letter and never
 by name, the scratch root deleted); the frame picture's counts and PNG
-copy; and the clean-up of kept frames. Nothing here reads the game's data:
+copy; the clean-up of kept frames; and the driver (drive.py) walked
+through a made-up world, with run.py --drive's command and the wrapper's
+words (round 402). Nothing here reads the game's data:
 every HALO2_PORT_DRIVE_* setting is cleared first. Python 3, standard
 library only; scratch files go to a temporary folder under build/play.
 """
 
 import argparse
+import itertools
 import json
+import math
 import os
+import re
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -40,7 +46,7 @@ sys.dont_write_bytecode = True  # no __pycache__ left in port/play
 import run  # noqa: E402  (port/play/run.py)
 
 for _name in list(os.environ):
-    if _name.startswith("HALO2_PORT_DRIVE_"):
+    if _name.startswith("HALO2_PORT_DRIVE_") or _name == run.XBE_SETTING:
         del os.environ[_name]
 
 CHECKS = []
@@ -90,11 +96,14 @@ def scripts_read():
         name = os.path.relpath(path, ROOT)
         assert not problems, "%s: %s" % (name, problems)
         assert steps, "%s has no step" % name
-        times = [s["time"] for s in steps]
-        assert times == sorted(times), "%s: steps out of time order" % name
+        # each clock's own times in order (lane 12's round 280: a step on the
+        # other clock than the line before has a time only the run knows)
+        for clock in ("seconds", "reads"):
+            times = [s["time"] for s in steps if s["clock"] == clock and s["time"] is not None]
+            assert times == sorted(times), "%s: %s steps out of time order" % (name, clock)
         for s in steps:
             assert s["note"], "%s line %d: no comment naming the screen it is for" % (name, s["line"])
-            if s["action"] in ("press", "down", "up"):
+            if s["action"] in ("press", "down", "up", "tap"):
                 assert s["words"][0] in run.BUTTONS
         with open(path) as f:
             first = f.readline()
@@ -129,6 +138,424 @@ def campaign_order(path):
     for a, b in zip(presses, presses[1:]):
         assert b["time"] - a["time"] >= 20, "presses at %g and %g s are too close" % (a["time"], b["time"])
         assert a["time"] + float(a["words"][1] if len(a["words"]) > 1 else 0.5) < b["time"]
+    # round 391 (lanes 2 and 13): every press held long enough for a read of
+    # a slow frame to see it, at least 12 s up between two, and the first
+    # press after the title screen has drawn in every run so far (by 31 s
+    # with no file trace, main's device at a load of 90; by about 50 s
+    # under the trace, the slow script's case)
+    for p in presses:
+        hold = float(p["words"][1] if len(p["words"]) > 1 else 0.5)
+        assert hold >= 6, "line %d: a press held %g s can fall between two reads of a slow frame" % (p["line"], hold)
+    for a, b in zip(presses, presses[1:]):
+        assert b["time"] - a["time"] - float(a["words"][1]) >= 12, "too little time up between lines %d and %d" % (
+            a["line"], b["line"])
+    first = 55 if os.path.basename(path) == "campaign-slow.txt" else 28
+    assert presses[0]["time"] >= first, "%s: the first press at %g s can come before the title screen" % (
+        os.path.basename(path), presses[0]["time"])
+    assert buttons.count("a-button") >= 8, "the five forward A presses and three spares"
+
+
+@check
+def scripts_tutorial():
+    """Rounds 395 to 399: tutorial.txt has campaign.txt's presses at its
+    times first; nothing in the second level before 600 s (its first look
+    test begins at about its game tick 456, 322 to 566 s into round 396's
+    runs); four look pushes in seconds (the look turns by the run's
+    seconds, not by ticks), up, down, up and down (round 397: main starts
+    the look threshold at its retail value, so the first test, up, no longer
+    passes by itself), pitch only, full, 15 s apart or more, the first three
+    let go after 4 to 6 of the game's reads (round 398: a full push speeds
+    up by frames, and the next test begins 6 or more reads after a pass;
+    a push held on past its test's pass runs into the next test, which
+    wants the other way, and the tests count the look inverted or reset the
+    count: round 395's v4 and w4, round 397's c7 and i7, round 398's k8 and
+    l8, whose pushes in seconds ran on at a faster pace) and the fourth
+    held 3 s or more
+    (round 394's t8: a short last push at a slow pace left the view above
+    level); then the walk test's step forward and, from there on, every step
+    timed in the game's ticks (round 399: the player moves by the ticks, and
+    legs counted in reads went half as far at 25 ticks a second as at 10, so
+    round 399's a9 and b9 missed the place and device tests): a route of the
+    move stick (right, forward and back only), ending with a strafe right and a push forward
+    into the console (round 396: into trigger volume 5, which the device
+    test's loop wants the player in); a wait of 200 ticks or more for the
+    device test; only then the look stick, at half deflection or less and
+    timed in seconds (round 399: at half deflection the view turns by
+    seconds, not by the game's ticks), and
+    the action button (X), each press held 4 of the game's ticks or more
+    (round 397: the control takes a hold of several reads, not a tap), with
+    X pressed before any step; then steps along the console (across the
+    volume wherever the route ended), right and left, both ways, each
+    followed by a push forward into the console, every push stopped after
+    8 ticks or fewer; the look stick centred; then (round 397) a route to
+    trigger volume 0 (the next script's wait), begun with a step back off the
+    console, its moves left, forward and back and a last full push forward
+    and left (left at 0.6 or more), and, 2,500 ticks or more later, once the
+    lift is up, a step right of 4 to 12 ticks on its top and one back off it
+    of 45 to 70 ticks (into volume 3, stopping in it: its wait wants the
+    player and the second character in it at once; round 399), every stop
+    counted in ticks; both sticks centred at the end, nothing else pressed. Then (rounds 400 and 401) one
+    `level5 mark` (the next level's play is the fifth level the runtime counts: lane 12's round 292) and that
+    level's steps counted from it. Steps are taken in the file's order (the runtime's
+    order for lines chained by +TIME)."""
+    menu = run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0]
+    path = os.path.join(run.SCRIPTS, "tutorial.txt")
+    steps, problems = run.read_script(path)
+    assert not problems, problems
+    with open(path) as f:
+        lines = f.readlines()
+
+    def delay(s, clock="reads"):
+        """The +N of a step timed in reads (or ticks), as a whole number."""
+        text = lines[s["line"] - 1].split()[0]
+        assert s["clock"] == clock and text.startswith("+") and text.endswith(clock[0]), (s["line"], text)
+        return int(text[1:-1])
+    key = [(s["time"], s["action"], s["words"]) for s in steps[:len(menu)]]
+    assert key == [(s["time"], s["action"], s["words"]) for s in menu], "the menus' presses differ from campaign.txt"
+    level = steps[len(menu):]
+    assert level and level[0]["time"] is not None and level[0]["time"] >= 600, \
+        "a push in the second level before its look tests begin"
+    # round 401: one mark, at the fifth level the runtime counts (the next
+    # level's play), for that level's steps to count from
+    marks = [s for s in level if s["action"] == "mark"]
+    assert len(marks) == 1 and marks[0]["clock"] == "levels" and marks[0]["time"] == 5, \
+        "not one `level5 mark` (the next level's play is the runtime's fifth level of the run: round 401)"
+    for s in level:
+        assert s["action"] in ("stick", "press", "mark"), s
+        if s["action"] == "press":
+            assert s["words"][0] == "x-button", s
+
+    def pushed(s):
+        return s["words"][1:] != ["0", "0"]
+
+    def stick(s, which):
+        return s["action"] == "stick" and s["words"][0] == which
+    left = [s for s in level if stick(s, "left")]
+    walk = left[0]
+    assert pushed(walk) and walk["words"][1:] == ["0", "1"], "the walk test's step is not forward"
+    looks = [s for s in level if stick(s, "right") and s["line"] < walk["line"]]
+    pushes = [s for s in looks if pushed(s)]
+    assert [float(s["words"][2]) > 0 for s in pushes] == [True, False, True, False], \
+        "the look tests want up, down, up, down"
+    assert all(s["words"][1] == "0" and abs(float(s["words"][2])) == 1 for s in pushes), "a look push not straight"
+    assert all(s["clock"] == "seconds" and s["time"] is not None for s in pushes), "look pushes begin at a second"
+    for a, b in zip(pushes, pushes[1:]):
+        assert b["time"] - a["time"] >= 15, "look pushes at %g and %g s are too close" % (a["time"], b["time"])
+    last_end = [s for s in looks if s["line"] > pushes[-1]["line"]][0]
+    assert last_end["clock"] == "seconds" and last_end["time"] - pushes[-1]["time"] >= 3, \
+        "the last look push held under 3 s"
+    for p in pushes[:-1]:
+        end = [s for s in looks if s["line"] > p["line"]][0]
+        assert end["line"] == p["line"] + 1 and end["clock"] == "reads", \
+            "line %d: a look push not let go a number of reads after it (round 398)" % p["line"]
+        assert 4 <= delay(end) <= 6, \
+            "line %d: a look push let go after under 4 reads (short of its test) or over 6 (the next test " \
+            "begins 6 or more reads after a pass and wants the other way)" % p["line"]
+    # the wait: the first centred look stick after the walk test, in reads
+    wait = [s for s in level if stick(s, "right") and s["line"] > walk["line"]][0]
+    assert wait["words"] == ["right", "0", "0"] and wait["clock"] == "ticks", wait
+    assert delay(wait, "ticks") >= 200, "the wait for the device test is under 200 ticks"
+    right = [s for s in level if stick(s, "right")]
+    assert right[-1]["words"][1:] == ["0", "0"], "the look stick left pushed"
+    route = [s for s in left if s["line"] < wait["line"]]
+    steps_after = [s for s in left if wait["line"] < s["line"] < right[-1]["line"]]
+    after_look = [s for s in left if s["line"] > right[-1]["line"]]
+    # rounds 400 and 401: the next level's steps are the ones after the mark
+    to_lift = [s for s in after_look if s["line"] < marks[0]["line"]]
+    next_level = [s for s in after_look if s["line"] > marks[0]["line"]]
+    assert next_level, "no steps for the next level (round 400)"
+    assert all(s["line"] < marks[0]["line"] for s in level if s["action"] == "press" or stick(s, "right")), \
+        "a press or a look push after the mark (the next level's steps are walks)"
+    assert steps_after, "no steps along the console after the wait (round 396)"
+    for moves in (route, steps_after, to_lift):
+        for a, b in zip(moves, moves[1:]):
+            assert pushed(a) != pushed(b), "line %d: a move not stopped before the next" % b["line"]
+        assert moves and not pushed(moves[-1]), "the move stick left pushed"
+        assert all(s["clock"] == "ticks" for s in moves[1:]), "a step after the walk test not timed in ticks (round 399)"
+    assert all(s["words"][1:] in (["1", "0"], ["0", "1"], ["0", "-1"]) for s in route if pushed(s)), \
+        "a move of the route that is not right, forward or back"
+    moved = [s for s in route if pushed(s)]
+    assert len(moved) >= 5, "no route after the walk test"
+    assert moved[-1]["words"][1:] == ["0", "1"] and moved[-2]["words"][1:] == ["1", "0"], \
+        "the route does not end with a strafe right and a push forward into the console (volume 5)"
+    stepped = [s for s in steps_after if pushed(s)]
+    assert all(s["words"][1:] in (["1", "0"], ["-1", "0"], ["0", "1"]) for s in stepped), \
+        "a step that is not right, left or forward"
+    side = [s for s in stepped if s["words"][2] == "0"]
+    assert set(s["words"][1] for s in side) == set(["1", "-1"]), "the steps do not cross back"
+    for a, b in zip(stepped, stepped[1:]):
+        assert (a["words"][2] == "0") != (b["words"][2] == "0"), \
+            "line %d: a step to the side not followed by a push forward into the console" % b["line"]
+    assert stepped[0]["words"][2] == "0", "the steps begin with a push forward"
+    assert all(delay(s, "ticks") <= 8 for s in steps_after if not pushed(s)), "a step longer than 8 ticks"
+    for s in level:
+        if s["action"] == "press" or (stick(s, "right") and s["line"] > walk["line"]):
+            assert s["line"] >= wait["line"], "line %d: the look or X before the route's end" % s["line"]
+        if stick(s, "right") and s["line"] > walk["line"]:
+            assert all(abs(float(v)) <= 0.5 for v in s["words"][1:]), "line %d: the look past half" % s["line"]
+        first_x = min(x["line"] for x in level if x["action"] == "press")
+        if stick(s, "right") and wait["line"] < s["line"] < first_x:
+            assert s["clock"] == "seconds", \
+                "line %d: the device test's look not timed in seconds (round 399's e9: at half deflection the " \
+                "view turns by seconds, and 155 ticks at 25 a second left it 40 degrees short)" % s["line"]
+    presses = [s for s in level if s["action"] == "press"]
+    assert presses, "no action press for the device test"
+    if stepped:
+        assert presses[0]["line"] < stepped[0]["line"], "no X while still, before the steps"
+    for p in presses:
+        held = p["words"][1]
+        assert held.endswith("t") and int(held[:-1]) >= 4, \
+            "line %d: X held under 4 of the game's ticks (the control wants a hold)" % p["line"]
+        assert p["clock"] == "ticks", "line %d: X not timed in ticks (round 399)" % p["line"]
+    # round 397: the route to volume 0 after the steps along the console, then the step off the lift
+    lift = [s for s in to_lift if pushed(s)]
+    diagonal = [i for i, s in enumerate(lift) if "0" not in s["words"][1:]]
+    assert len(diagonal) == 1 and diagonal[0] >= 2, \
+        "the route to volume 0 does not end with one push forward and left (round 397)"
+    to_volume, off_lift = lift[:diagonal[0] + 1], lift[diagonal[0] + 1:]
+    assert to_volume[0]["words"][1:] == ["0", "-1"], "the route to volume 0 does not begin with a step back"
+    assert all(s["words"][1:] in (["-1", "0"], ["0", "1"], ["0", "-1"]) for s in to_volume[:-1]), \
+        "a move of the route to volume 0 that is not left, forward or back"
+    x, y = [float(v) for v in to_volume[-1]["words"][1:]]
+    assert x <= -0.6 and y > 0 and abs(x * x + y * y - 1) < 0.05, \
+        "the last push is not a full one forward and left, left at 0.6 or more (round 397's f7 stalled beside the guide)"
+    assert [s["words"][1:] for s in off_lift] == [["1", "0"], ["0", "-1"]], \
+        "not a step right on the lift's top and then one back off it (into volume 3; round 398)"
+    assert delay(off_lift[0], "ticks") >= 2500, \
+        "the steps off the lift less than 2,500 ticks after the route: the lift is not up yet"
+    stops = [s for s in to_lift if s["line"] > off_lift[0]["line"] and not pushed(s)]
+    assert 4 <= delay(stops[0], "ticks") <= 12, \
+        "the step right on the lift's top not 4 to 12 ticks (round 398: about 0.5)"
+    assert 45 <= delay(stops[1], "ticks") <= 70, \
+        "the step back off the lift not 45 to 70 ticks (round 398's s8: 55 put the player 0.95 into volume 3's 1.74)"
+    assert stops[1] is to_lift[-1], "a step between the stop in volume 3 and the next level's"
+    # round 400: the next level (script 337): a full push forward and left
+    # into trigger volume 27, a stop, a wait of 60 ticks or more (its test
+    # every 10 ticks, then two devices and a 15-tick sleep), a full push
+    # forward and left on into volume 28 and a stop, all in ticks (script
+    # 334's device wait wants the player still there)
+    assert all(s["clock"] == "ticks" for s in next_level), "a step of the next level not timed in ticks"
+    assert next_level[0]["line"] == marks[0]["line"] + 1 and 250 <= delay(next_level[0], "ticks") <= 450, \
+        "the next level's first step not 250 to 450 ticks after its play's start (round 401: the player can " \
+        "move from about its tick 250)"
+    assert [pushed(s) for s in next_level[:4]] == [True, False, True, False], \
+        "the next level does not begin with two pushes, each stopped (volume 27, then volume 28)"
+    for s in next_level[0:4:2]:
+        x, y = [float(v) for v in s["words"][1:]]
+        bearing = math.degrees(math.atan2(-x, y))
+        assert abs(x * x + y * y - 1) < 0.05 and 20 <= bearing <= 40, \
+            "line %d: not a full push 20 to 40 degrees left of forward (volumes 27 and 28; round 400: the frame " \
+            "from the start's settled facing)" % s["line"]
+    walks = [delay(s, "ticks") for s in next_level[1:4:2]]
+    assert 70 <= walks[0] <= 140, "the walk into volume 27 not 70 to 140 ticks (its near side about 4.5 away, its middle 9.4)"
+    assert 80 <= walks[1] <= 140, \
+        "the walk on into volume 28 not 80 to 140 ticks (from volume 27's stop its middle is about 7.9 on, at 0.055 to 0.067 a tick)"
+    assert delay(next_level[2], "ticks") >= 60, "the wait in volume 27 under 60 ticks"
+    # round 401: whatever follows the stand in volume 28 begins 450 ticks or
+    # more after it (the device took 357 to 460 ticks to come down while the
+    # player stood), is full pushes, and ends stopped
+    rest = next_level[4:]
+    if rest:
+        assert pushed(rest[0]) and delay(rest[0], "ticks") >= 450, \
+            "line %d: a step under 450 ticks after the stand in volume 28 (the device wait)" % rest[0]["line"]
+        for s in rest:
+            x, y = [float(v) for v in s["words"][1:]]
+            assert not pushed(s) or abs(x * x + y * y - 1) < 0.05, "line %d: not a full push" % s["line"]
+        assert not pushed(rest[-1]), "the move stick left pushed at the end"
+
+
+@check
+def scripts_main_menu():
+    """The main-menu script presses start on the title, A on the profile
+    choice and start on the name keyboard, each held longer than a slow
+    menu frame and 30 s apart or more, and nothing after that: the game
+    then waits on the main menu."""
+    path = os.path.join(run.SCRIPTS, "main-menu.txt")
+    steps, problems = run.read_script(path)
+    assert not problems, problems
+    presses = [s for s in steps if s["action"] == "press"]
+    assert [p["words"][0] for p in presses] == ["start-button", "a-button", "start-button"]
+    assert len(steps) == len(presses), "only presses: the gamepad is left with every button up"
+    assert presses[0]["time"] >= 15, "the title screen takes start only once it is up"
+    for p in presses:
+        assert float(p["words"][1]) >= 4, "a press held shorter than a slow menu frame can be missed"
+    for a, b in zip(presses, presses[1:]):
+        assert b["time"] - a["time"] >= 30, "presses at %g and %g s are too close" % (a["time"], b["time"])
+    assert "main menu" in presses[-1]["note"]
+
+
+@check
+def scripts_lobbies():
+    """The split-screen and system-link scripts begin with main-menu.txt's
+    three presses at its times, then move the focus with d-pad downs held
+    3 s or more and press A, 30 s apart or more, and end with A on the
+    pregame lobby's first tab; the system-link one answers the native
+    build's sign-in offer before its first d-pad step."""
+    first = run.read_script(os.path.join(run.SCRIPTS, "main-menu.txt"))[0]
+    for name, downs in (("split-screen", 2), ("system-link", 3)):
+        steps, problems = run.read_script(os.path.join(run.SCRIPTS, name + ".txt"))
+        assert not problems, (name, problems)
+        assert all(s["action"] == "press" for s in steps), name
+        head = [(s["time"], s["words"]) for s in steps[:3]]
+        assert head == [(s["time"], s["words"]) for s in first], (name, head)
+        rest = steps[3:]
+        buttons = [s["words"][0] for s in rest]
+        assert buttons.count("dpad-down") == downs, (name, buttons)
+        assert set(buttons) <= {"a-button", "dpad-down"}, (name, buttons)
+        for s in rest:
+            if s["words"][0] == "dpad-down":
+                assert float(s["words"][1]) >= 3, (name, s["time"])
+        for a, b in zip(steps, steps[1:]):
+            assert b["time"] - a["time"] >= 30, (name, a["time"], b["time"])
+        assert buttons[-1] == "a-button" and "pregame lobby" in rest[-1]["note"], name
+        if name == "system-link":
+            assert buttons[0] == "a-button" and "sign-in" in rest[0]["note"]
+
+
+@check
+def scripts_two_copies():
+    """The two-copy system link scripts: the same steps, at the same times,
+    up to the system-link profile choice (start, A, start, A on the native
+    build's sign-in offer, then the main menu's move: two short presses up,
+    since its list wraps round from the first entry to the last, each held
+    under 1 s so that no more than two of the game's reads see it, then A on
+    system link and A on its profile choice). Then the host makes a new game
+    (A on the list's first entry) and starts it from the lobby only after
+    the joining copy has pressed A on its game, which one push of the left
+    stick down, under 250 ms, has focused on the list (the new-game entry
+    is first, the games found after it; the menus repeat a stick's move
+    only after 250 ms). Presses 20 s apart or more."""
+    host = run.read_script(os.path.join(run.SCRIPTS, "system-link-host.txt"))
+    join = run.read_script(os.path.join(run.SCRIPTS, "system-link-join.txt"))
+    for steps, problems in (host, join):
+        assert not problems, problems
+        assert all(s["action"] in ("press", "stick") for s in steps)
+        presses = [s for s in steps if s["action"] == "press" or s["words"][1:] != ["0", "0"]]
+        for a, b in zip(presses, presses[1:]):
+            assert b["time"] - a["time"] >= 20, (a["time"], b["time"])
+    host, join = host[0], join[0]
+
+    def key(s):
+        return (s["time"], s["words"])
+    shared = [key(s) for s in host[:8]]
+    assert shared == [key(s) for s in join[:8]], "the two copies part before the list of games found"
+    assert [w[0] for _, w in shared] == ["start-button", "a-button", "start-button", "a-button",
+                                         "dpad-up", "dpad-up", "a-button", "a-button"], shared
+    assert "sign-in" in host[3]["note"]
+    for s in host[4:6]:
+        assert 0.3 <= float(s["words"][1]) < 1, "one move: one or two of the game's reads, not three"
+    assert "system link" in host[6]["note"]
+    # the host: A on the list's first entry (a new game), then the start in the lobby
+    assert [s["words"][0] for s in host[8:]] == ["a-button", "a-button"]
+    assert "new game" in host[8]["note"] and "pregame lobby" in host[9]["note"]
+    # the joining copy: the left stick down and back under 250 ms, then A on the game found
+    assert [(s["action"], s["words"]) for s in join[8:10]] == [("stick", ["left", "0", "-1"]),
+                                                              ("stick", ["left", "0", "0"])]
+    assert 0 < join[9]["time"] - join[8]["time"] < 0.25, "a longer push can move the focus twice"
+    assert join[10]["action"] == "press" and join[10]["words"][0] == "a-button" and "join" in join[10]["note"]
+    assert len(join) == 11
+    assert join[8]["time"] - host[8]["time"] >= 60, "the host's game needs time to answer the list's search"
+    assert host[9]["time"] - join[10]["time"] >= 60, "the host starts once the joining copy is in the lobby"
+
+
+@check
+def scripts_two_copies_slow():
+    """Round 392: the two-copy scripts paced for main's graphics device
+    (menu frames of 1 to 4 s with two copies at once): the same screens and
+    presses as the faster pair, the same steps at the same times to the
+    system-link profile choice, the first press at 55 s or later (after the
+    title on that device), presses 40 s apart or more, start and A held 6 s
+    or more, each of the main menu's two moves up a d-pad press of 2 to 4 s
+    (one or two of the game's reads at that pace), the joining copy's list
+    move one d-pad press down of 0.5 to 1.5 s (a stick push can fall
+    between two reads there) at least 45 s after the host's new game, its A
+    0.5 to 2 s after the move is let go (a later read than the move's, and
+    before the host's game can drop out of the list, which puts the focus
+    back on the first entry), and the host's start at least 90 s after the
+    joining copy's A."""
+    host = run.read_script(os.path.join(run.SCRIPTS, "system-link-host-slow.txt"))
+    join = run.read_script(os.path.join(run.SCRIPTS, "system-link-join-slow.txt"))
+    fast = run.read_script(os.path.join(run.SCRIPTS, "system-link-join.txt"))[0]
+    for steps, problems in (host, join):
+        assert not problems, problems
+        assert all(s["action"] == "press" for s in steps)
+        assert steps[0]["time"] >= 55, "the first press before the title on main's device is lost"
+        for a, b in zip(steps, steps[1:]):
+            if a["words"][0] == "dpad-down":
+                gap = b["time"] - a["time"] - float(a["words"][1])
+                assert 0.5 <= gap <= 2, "A on a later read than the move's, before the list changes again"
+            else:
+                assert b["time"] - a["time"] >= 40, (a["time"], b["time"])
+        for s in steps:
+            if s["words"][0] in ("start-button", "a-button"):
+                assert float(s["words"][1]) >= 6, s
+    host, join = host[0], join[0]
+
+    def key(s):
+        return (s["time"], s["words"])
+    shared = [key(s) for s in host[:8]]
+    assert shared == [key(s) for s in join[:8]], "the two copies part before the list of games found"
+    assert [w[0] for _, w in shared] == [s["words"][0] for s in fast[:8]], "not the faster pair's screens"
+    assert [s["note"] for s in host[:8]] == [s["note"] for s in fast[:8]]
+    for s in host[4:6]:
+        assert 2 <= float(s["words"][1]) <= 4, "one move: one or two of the game's reads at 1 to 4 s a frame"
+    assert [s["words"][0] for s in host[8:]] == ["a-button", "a-button"]
+    assert "new game" in host[8]["note"] and "pregame lobby" in host[9]["note"]
+    assert [s["words"][0] for s in join[8:]] == ["dpad-down", "a-button"] and len(join) == 10
+    assert 0.5 <= float(join[8]["words"][1]) <= 1.5, "one or two reads of the list's frames"
+    assert "join" in join[9]["note"]
+    assert join[8]["time"] - host[8]["time"] >= 45, "the host's game needs time to answer the list's search"
+    assert host[9]["time"] - join[9]["time"] >= 90, "the host starts once the joining copy is in the lobby"
+
+
+@check
+def online_loopback():
+    """--online-loopback: link.py's --online-native, the loopback address,
+    this copy's base and the other copies' bases; a later --env wins;
+    bad bases are refused."""
+    out = os.path.join(scratch(), "dry")
+    code, text = capture(["--script", "system-link-host", "--name", "host", "--online-loopback", "47300,47400",
+                          "--out", out, "--dry-run"])
+    assert code == 0
+    words = line(text, "command: ").split()
+    assert words.count("--online-native") == 1
+    env = line(text, "run environment: ")
+    for item in ("PORT_ONLINE_ADDRESS=127.0.0.1", "PORT_ONLINE_PORT_BASE=47300", "PORT_ONLINE_LINK_BASES=47400"):
+        assert item in env, (item, env)
+    settings = json.loads(line(text, "settings: "))
+    assert settings["online_loopback"] == [47300, 47400]
+    code, text = capture(["--name", "one", "--online-loopback", "47300", "--link-arg=--online-native",
+                          "--env", "PORT_ONLINE_PORT_BASE=47500", "--out", out, "--dry-run"])
+    assert line(text, "command: ").split().count("--online-native") == 1
+    ns = argparse.Namespace(data=None, graphics="vulkan", keep_display=False,
+                            env=json.loads(line(text, "settings: "))["env"])
+    env = run.run_environment(ns)
+    assert env["PORT_ONLINE_PORT_BASE"] == "47500" and "PORT_ONLINE_LINK_BASES" not in env
+    for bad in ("47300,47300", "x", "", "64530", "-1"):
+        try:
+            run.main(["--name", "bad", "--online-loopback", bad, "--out", out, "--dry-run"])
+            raise AssertionError("--online-loopback %r was taken" % bad)
+        except SystemExit:
+            pass
+    # round 391: a run's own base must have the game's seven ports free; one
+    # held by another process is named and the run refused before anything
+    # is built or started
+    import socket
+    base = next(b for b in range(52000, 60000, 10) if not run.ports_in_use(b))
+    held = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        held.bind((run.GAME_PORTS_ADDRESS, base + 1003))
+        assert run.ports_in_use(base) == [base + 1003]
+        try:
+            run.main(["--name", "busy", "--no-data", "--online-loopback", "%d,%d" % (base, base + 100),
+                      "--out", out, "--port-out", os.path.join(out, "port")])
+            raise AssertionError("a run on a base whose port is held was started")
+        except SystemExit as e:
+            assert str(base + 1003) in str(e), e
+        assert not os.path.exists(os.path.join(out, "busy")), "the refused run made its folder"
+    finally:
+        held.close()
+    assert run.ports_in_use(base) == []
 
 
 @check
@@ -168,7 +595,16 @@ def scripts_runtime_reader():
         with open(bad, "w") as f:
             f.write("1 press a-button\n2 press z-button\nlater press a-button\n3 press a-button 0\n"
                     "4 stick left 2 0\n5 jump\n6 down left-trigger 0.5\n+1 up left-trigger\n")
-        paths = scripts() + [bad]
+        reads = os.path.join(work, "reads.txt")
+        with open(reads, "w") as f:
+            f.write(READ_FORMS_GOOD)
+        paths = scripts() + [bad, reads]
+        if '"mark"' in open(src).read():
+            # lane 12's round 283 forms, once the runtime reads them
+            pads = os.path.join(work, "pads.txt")
+            with open(pads, "w") as f:
+                f.write(PAD_FORMS_GOOD)
+            paths.append(pads)
         p = subprocess.run([exe] + paths, capture_output=True, text=True)
         counts = [int(x) for x in p.stdout.split()]
         for path, count in zip(paths, counts):
@@ -217,6 +653,141 @@ def reader_refusals():
         shutil.rmtree(work)
 
 
+# lane 12's round 280 forms: the lines both readers take, and the ones they refuse
+READ_FORMS_GOOD = textwrap.dedent("""\
+    8 press start-button 6     # seconds
+    600r tap start-button      # after the game's 600th read
+    +3r tap dpad-down          # 3 reads later
+    +2r press a-button 4r      # held 4 reads
+    +0.5 stick left 0 1        # seconds after a line in reads: known only in the run
+    +1 stick left 0 0          # the same clock as the line before, also known only in the run
+    20 release                 # seconds again
+    +2r tap x-button           # reads after a line in seconds
+    """)
+READ_FORMS_BAD = textwrap.dedent("""\
+    30r plug
+    31 press a-button 0r
+    32 press a-button 2.5r
+    33 tap a-button 2
+    34r press z-button 4r
+    """)
+
+
+@check
+def reader_reads():
+    """Lane 12's round 280 script forms in run.py's reader (its diff for
+    port/play, adapted): times and holds in the game's reads (600r, +3r,
+    press X 4r) and tap; a +TIME on the other clock than the line before
+    has no time before the run (None), nor has a +TIME after it on its
+    clock; plug in reads, a hold of 0r or 2.5r, a tap with a hold and an
+    unknown button are refused."""
+    work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
+    try:
+        path = os.path.join(work, "s.txt")
+        with open(path, "w") as f:
+            f.write(READ_FORMS_GOOD + READ_FORMS_BAD)
+        steps, problems = run.read_script(path)
+        assert [s["line"] for s in steps] == list(range(1, 9)), steps
+        assert [s["time"] for s in steps] == [8, 600, 603, 605, None, None, 20, None], [s["time"] for s in steps]
+        assert [s["clock"] for s in steps] == ["seconds", "reads", "reads", "reads", "seconds", "seconds",
+                                               "seconds", "reads"]
+        assert [s["action"] for s in steps] == ["press", "tap", "tap", "press", "stick", "stick", "release", "tap"]
+        assert steps[3]["words"] == ["a-button", "4r"]
+        assert run.runtime_steps(steps) == 10, "a press is two steps, a tap one"
+        assert [n for n, _ in problems] == [9, 10, 11, 12, 13], problems
+        assert "plug takes a time in seconds" in problems[0][1]
+    finally:
+        shutil.rmtree(work)
+
+
+# lane 12's round 283 forms (lane 13's round 246 and lane 12's round 284
+# requests): the lines run.py's reader takes, and the ones the runtime refuses
+PAD_FORMS_GOOD = textwrap.dedent("""\
+    300 pad 2 tap a-button     # the second pad
+    level mark                 # the next level's start
+    +525t tap a-button         # that level's tick 525
+    +30t press a-button 90t    # 30 ticks later, held 90 ticks
+    level3 mark                # the third level since the script started
+    +2r pad 4 plug             # the fourth pad's plug may be in reads
+    20 pad 1 release           # pad 1 is the first pad
+    """)
+PAD_FORMS_BAD = textwrap.dedent("""\
+    40 pad 5 tap a-button
+    41 pad tap a-button
+    level0 mark
+    +level mark
+    2.5t tap a-button
+    42 mark now
+    43r pad 1 plug
+    44 pad 2
+    """)
+
+
+@check
+def reader_pads_and_ticks():
+    """Round 397 (lane 13's round 246, lane 12's round 284): run.py's reader
+    takes lane 12's round 283 forms as the runtime on lane 12's branch
+    does: 'pad N' (1 to 4) before the action (the step keeps its pad), times
+    and holds on the game's ticks (525t, +30t, press X 90t), level and
+    levelN, and mark (an action with nothing after it); and refuses pad 5,
+    pad with no number, level0, +level, 2.5t, a mark with more words, the
+    first pad's plug in reads and a pad with no action. A level line's +Nt
+    after it has no time before the run."""
+    work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
+    try:
+        path = os.path.join(work, "s.txt")
+        with open(path, "w") as f:
+            f.write(PAD_FORMS_GOOD + PAD_FORMS_BAD)
+        steps, problems = run.read_script(path)
+        assert [s["line"] for s in steps] == list(range(1, 8)), steps
+        assert [s["pad"] for s in steps] == [2, 1, 1, 1, 1, 4, 1]
+        assert [s["clock"] for s in steps] == ["seconds", "levels", "ticks", "ticks", "levels", "reads", "seconds"]
+        assert [s["time"] for s in steps] == [300, None, None, None, 3, None, 20], [s["time"] for s in steps]
+        assert [s["action"] for s in steps] == ["tap", "mark", "tap", "press", "mark", "plug", "release"]
+        assert steps[3]["words"] == ["a-button", "90t"] and steps[0]["words"] == ["a-button"]
+        assert run.runtime_steps(steps) == 8, "a press is two steps, a mark one"
+        assert [n for n, _ in problems] == list(range(8, 16)), problems
+        assert problems[0][1] == problems[1][1] == "pad takes a number from 1 to 4"
+        assert "plug takes a time in seconds" in problems[6][1]
+        assert run.read_script(os.path.join(run.SCRIPTS, "campaign.txt"))[0][0]["pad"] == 1
+        # 'level' alone as the script's first line: the next level, the first after the start
+        with open(path, "w") as f:
+            f.write("level mark\n+3t tap a-button\n")
+        steps, problems = run.read_script(path)
+        assert not problems and [(s["time"], s["clock"]) for s in steps] == [(1, "levels"), (None, "ticks")]
+        # scripts_runtime_reader counts these lines with the runtime too once
+        # its reader knows them (lane 12's round 283 on main)
+    finally:
+        shutil.rmtree(work)
+
+
+@check
+def network_bases():
+    """Round 395 (lane 13's rounds 242 and 243): port/play names the
+    network port bases its runs take (PLAY_BASES) and those other lanes'
+    runs take (OTHER_LANE_BASES); no two clash (a base takes the game's
+    ports 1000 to 1006 above it), every base a command in the README or
+    run.py gives is one of port/play's, and the README's table lists
+    them all."""
+    assert run.bases_clash(48300, 48306) and not run.bases_clash(48300, 48307)
+    assert run.bases_clash(48306, 48300) and run.bases_clash(48300, 48300)
+    for a, b in itertools.combinations(list(run.PLAY_BASES) + list(run.OTHER_LANE_BASES), 2):
+        assert not run.bases_clash(a, b), "bases %d and %d share a game port" % (a, b)
+    for b in list(run.PLAY_BASES) + list(run.OTHER_LANE_BASES):
+        assert 0 <= b <= run.LOOPBACK_BASE_MAX, b
+    assert 48400 not in run.PLAY_BASES and 48300 not in run.PLAY_BASES
+    readme = open(os.path.join(HERE, "README.md")).read()
+    text = readme + open(os.path.join(HERE, "run.py")).read()
+    given = [int(b) for m in re.finditer(r"--online-loopback (\d+(?:,\d+)*)", text) for b in m.group(1).split(",")]
+    assert given, "no command with --online-loopback found"
+    for b in given:
+        assert b in run.PLAY_BASES, "a command on base %d, not one of port/play's (PLAY_BASES)" % b
+    table = readme[readme.index("**Network port bases**"):]
+    table = table[:table.index("\n\n", table.index("| Base |"))]
+    for b in list(run.PLAY_BASES) + list(run.OTHER_LANE_BASES):
+        assert str(b) in table, "the README's bases table leaves out %d" % b
+
+
 # ---------------------------------------------------------------- the harness
 
 _SCRATCH = []
@@ -257,17 +828,18 @@ def harness_dry_run():
     assert os.path.samefile(script, os.path.join(run.SCRIPTS, "campaign.txt"))
     root = words[words.index("--port-root") + 1]
     assert root == os.path.join(out, "dry", "root"), root
-    env = text.splitlines()[1]
+    env = line(text, "run environment: ")
     assert "HALO2_PORT_DRIVE_D" not in env, "a run with no data asked must not get a d: folder"
     assert "HALO2_PORT_GRAPHICS=vulkan" in env
-    settings = json.loads(text.splitlines()[2][len("settings: "):])
+    assert line(text, "display settings: ").startswith("taken out")
+    settings = json.loads(line(text, "settings: "))
     assert settings["data"] is False and settings["steps"] == len(run.read_script(script)[0])
     # data asked: d: is the folder; a folder without a maps folder is refused
     data = os.path.join(scratch(), "data")
     os.makedirs(os.path.join(data, "maps"), exist_ok=True)
     code, text = capture(["--name", "dry", "--out", out, "--data", data, "--graphics", "software",
                           "--no-trace", "--dry-run"])
-    env = text.splitlines()[1]
+    env = line(text, "run environment: ")
     assert "HALO2_PORT_DRIVE_D=(the data folder)" in env and "GRAPHICS" not in env
     assert "--trace-files" not in text.splitlines()[0] and "--frame" not in text.splitlines()[0]
     try:
@@ -275,6 +847,43 @@ def harness_dry_run():
         raise AssertionError("a data folder without maps was taken")
     except SystemExit:
         pass
+    # no time limit: link.py's run gets one it never reaches
+    code, text = capture(["--script", "main-menu", "--name", "dry", "--seconds", "0", "--out", out, "--dry-run",
+                          "--env", "PORT_ONLINE_ADDRESS=127.0.0.1", "--link-arg=--online-native"])
+    words = line(text, "command: ").split()
+    assert int(words[words.index("--run") + 1]) == run.NO_LIMIT_SECONDS >= 10 ** 8
+    # a run setting and a link.py option given on the command line are shown and kept with the run
+    assert "--online-native" in words
+    assert "PORT_ONLINE_ADDRESS=127.0.0.1" in line(text, "run environment: ")
+    settings = json.loads(line(text, "settings: "))
+    assert settings["env"] == ["PORT_ONLINE_ADDRESS=127.0.0.1"] and settings["link_args"] == ["--online-native"]
+    report = run.report_text(settings, {}, [])
+    assert "run settings PORT_ONLINE_ADDRESS=127.0.0.1; link.py options --online-native" in report
+    try:
+        run.main(["--name", "dry", "--out", out, "--seconds", "-1", "--dry-run"])
+        raise AssertionError("a time limit below 0 was taken")
+    except SystemExit:
+        pass
+    # the display settings stay only when asked
+    saved = os.environ.get("DISPLAY")
+    os.environ["DISPLAY"] = ":99"
+    try:
+        ns = argparse.Namespace(data=None, graphics="vulkan", env=[], keep_display=False)
+        assert "DISPLAY" not in run.run_environment(ns)
+        ns.keep_display = True
+        assert run.run_environment(ns)["DISPLAY"] == ":99"
+    finally:
+        if saved is None:
+            del os.environ["DISPLAY"]
+        else:
+            os.environ["DISPLAY"] = saved
+
+
+def line(text, prefix):
+    """The dry run's line that starts with PREFIX, without it."""
+    found = [x[len(prefix):] for x in text.splitlines() if x.startswith(prefix)]
+    assert len(found) == 1, (prefix, text)
+    return found[0]
 
 
 FAKE_LINK = r'''
@@ -287,9 +896,23 @@ here = os.path.dirname(os.path.abspath(__file__))
 out = os.path.join(here, "port-out", opt("--tag"))
 rdir = os.path.join(out, "run")
 os.makedirs(out, exist_ok=True)
+kept = os.environ.get("HALO2_PORT_DRIVE_N")
+kept_z = os.environ.get("HALO2_PORT_DRIVE_Z")
 with open(os.path.join(here, "seen.json"), "w") as f:
     json.dump({"args": args, "drive": os.environ.get("HALO2_PORT_DRIVE_D"),
-               "graphics": os.environ.get("HALO2_PORT_GRAPHICS")}, f)
+               "graphics": os.environ.get("HALO2_PORT_GRAPHICS"),
+               "cache": [kept_z, kept],
+               "cached": sorted(os.listdir(kept)) if kept and os.path.isdir(kept) else None,
+               "cached z": sorted(os.listdir(kept_z)) if kept_z and os.path.isdir(kept_z) else None,
+               "preferences": open(os.path.join(kept_z, "preferences.dat")).read()
+               if kept_z and os.path.isfile(os.path.join(kept_z, "preferences.dat")) else None}, f)
+if kept:
+    with open(os.path.join(kept, "cache000.map"), "w") as f:   # a copy the game would make
+        f.write("x")
+if kept_z and os.path.isdir(kept_z):
+    for name in ("preferences.dat", "cache001.map"):           # what the game writes on z: as a game starts
+        with open(os.path.join(kept_z, name), "w") as f:
+            f.write("y")
 time.sleep(0.6)                       # the link
 os.makedirs(rdir, exist_ok=True)
 root = opt("--port-root")
@@ -318,10 +941,15 @@ with open(os.path.join(out, "run.txt"), "w") as f:
             "d: 3 files (secret_name.map)\n")
     f.write("pad\truntime\t8.00 s (line 6): start-button down (at 8.4 s of the run)\t\t\n")
     f.write("pad\truntime\t11.00 s (line 6): start-button up (at 11.5 s of the run)\t\t\n")
+    f.write("pad\truntime\t12.00 s (line 7, read 61): dpad-down tap (at 12.5 s of the run)\t\t\n")
+    f.write("pad\truntime\t13.00 s (line 9, tick 525 of level 3): pad 2: a-button tap (at 13.5 s of the run)\t\t\n")
+    f.write("pad\truntime\t14.00 s (line 8, level 3, its tick 0): mark (at 14.5 s of the run)\t\t\n")
     f.write("signal\t11\tfunction_31c100+0x2d (src/unknown_31c100.cpp)\ta write at address 0x10\t\n")
     f.write("stack\t\tfunction_3193c0+0x88 (src/lane_a_motion_leaves.cpp)\t\t\n")
     f.write("frame\t1\tfunction_3193c0+0x88 (src/lane_a_motion_leaves.cpp)\t\t\n")
     f.write("frame\t2\tsimulation_316a20::function_316a20+0x1f1 (src/unknown_316a20.cpp)\t\t\n")
+with open(os.path.join(out, "script-bodies.txt"), "w") as f:
+    f.write("script 0 type 0 return 4\n")
 with open(os.path.join(out, "progress.tsv"), "w") as f:
     f.write("seconds\tframes presented\tclears\timmediate primitives\tdraw calls\tmixer frame\n")
     f.write("0.00\t0\t0\t0\t0\t0\n1.10\t5\t5\t0\t7\t3\n2.50\t12\t12\t0\t40\t9\n3.90\t12\t12\t0\t40\t9\n")
@@ -379,6 +1007,18 @@ def harness_whole_run():
     assert stop["at"]["source"] == "src/unknown_31c100.cpp"
     assert [c["function"] for c in stop["chain"]] == ["function_3193c0", "simulation_316a20::function_316a20"]
     assert s["gamepad"][0]["note"] == "title screen" and s["gamepad"][0]["run second"] == 8.4
+    # a step timed in the game's reads (lane 12's round 280 log form) keeps its read
+    assert "read" not in s["gamepad"][0]
+    assert s["gamepad"][2]["line"] == 7 and s["gamepad"][2]["read"] == 61 and s["gamepad"][2]["run second"] == 12.5
+    # lane 12's round 283 log forms: a step on the game's ticks or levels gives
+    # its tick and level, a step of another pad names it (round 397)
+    g = s["gamepad"][3]
+    assert (g["line"], g["tick"], g["level"], g["pad"], g["what"], g["run second"]) == (
+        9, 525, 3, 2, "a-button tap", 13.5), g
+    g = s["gamepad"][4]
+    assert (g["line"], g["tick"], g["level"], g["what"]) == (8, 0, 3, "mark") and "pad" not in g, g
+    # lane 7's round 329: the script bodies the link wrote are kept with the run
+    assert os.path.exists(os.path.join(run_dir, "script-bodies.txt")), "script-bodies.txt not kept"
     paths = [run.game_path(f) for f in s["files"]]
     assert paths[0] == "d:\\maps\\[map A]" and paths[1] == "d:\\maps\\[map B]", paths
     assert run.file_result(s["files"][2]).startswith("opened 0, failed 1 (ENOENT)")
@@ -387,6 +1027,7 @@ def harness_whole_run():
     for secret in ("secret_name", "other_secret"):
         assert secret not in report and secret not in json.dumps(rep), "a map file named in the report"
     assert "function_31c100+0x2d (src/unknown_31c100.cpp)" in report
+    assert "pad 2: a-button tap" in report and "tick 525 of level 3" in report
     # the letters stay with their maps from run to run
     letters = run.MapLetters(os.path.join(work, "play", "map-letters.tsv"))
     assert letters.letter("maps/other_secret.map") == "map B" and letters.letter("x/new.map") == "map C"
@@ -398,6 +1039,40 @@ def harness_whole_run():
     assert run.clean(os.path.join(work, "play")) >= 1
     assert not os.path.exists(os.path.join(run_dir, "frames"))
     assert os.path.exists(os.path.join(run_dir, "report.txt"))
+
+
+@check
+def ended_row():
+    """Round 396 (lane 7's round 326): run.txt's `ended` row (its kind in
+    field 1, its words in field 2) gives the stop when no signal or missing
+    function row does, in place of the summary line's words; the summary
+    line's words stay the fallback for a run.txt without the row, and a
+    signal row's stop keeps the ended row beside it. The report shows it."""
+    work = os.path.join(scratch(), "ended")
+    letters = run.MapLetters(os.path.join(work, "letters.tsv"))
+
+    def stop_of(name, rows, note):
+        tag_dir = os.path.join(work, name)
+        os.makedirs(tag_dir)
+        with open(os.path.join(tag_dir, "run.txt"), "w") as f:
+            f.write(note + "\n" + "".join("\t".join(r) + "\n" for r in rows))
+        return run.summarise(tag_dir, letters)["stop"]
+    note = "image-run.elf linked; the run ended by itself with status 3 after 9 s; 2 threads"
+    s = stop_of("a", [("ended", "exit", "the program ended through exit with status 3 after 9 s")], note)
+    assert s["text"] == "the program ended through exit with status 3 after 9 s", s
+    assert s["ended"] == {"kind": "exit", "words": "the program ended through exit with status 3 after 9 s"}
+    s = stop_of("b", [], note)
+    assert s["text"] == "the run ended by itself with status 3 after 9 s" and "ended" not in s, s
+    s = stop_of("c", [("signal", "11", "function_31c100+0x2d (src/unknown_31c100.cpp)", "a fault"),
+                      ("ended", "signal", "signal 11 in the game's code")], note)
+    assert s["signal"] == 11 and s["at"]["function"] == "function_31c100", s
+    assert s["ended"]["kind"] == "signal", s
+    s = stop_of("d", [("ended", "time limit")], note)
+    assert s["text"] == "time limit" and s["ended"]["words"] == "", s
+    text = run.report_text({"name": "e", "script": None, "seconds": 9, "graphics": "software",
+                            "port_opt": "3", "data": False, "stand_ins": [], "defines": [], "trace": False},
+                           {"stop": stop_of("e", [("ended", "exit", "the words")], note)}, [])
+    assert "stopped: the words" in text and "ended (run.txt's ended row): exit: the words" in text, text
 
 
 HANGING_LINK = r'''
@@ -412,6 +1087,283 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "child.pid"),
     f.write(str(child.pid))
 time.sleep(300)
 '''
+
+
+@check
+def kept_cache():
+    """Round 392: --cache NAME points the game's cache drives z: and n: at
+    build/play/cache/NAME (HALO2_PORT_DRIVE_Z and _N) and keeps them from
+    run to run (a second run finds what the first left there), takes a
+    lock no second live run can take (one a gone process left is taken
+    over), gives it back after the run, makes nothing in a dry run, refuses
+    a bad name, and --clean deletes the kept drives."""
+    work = os.path.join(scratch(), "cache")
+    os.makedirs(work)
+    fake = os.path.join(work, "link.py")
+    with open(fake, "w") as f:
+        f.write(FAKE_LINK)
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "maps"))
+    play = os.path.join(work, "play")
+    folder = os.path.join(play, "cache", "host")
+    common = ["--tag", "t", "--seconds", "3", "--data", data, "--link", fake, "--out", play,
+              "--port-out", os.path.join(work, "port-out"), "--cache", "host"]
+    code, text = capture(["--name", "dry", "--dry-run"] + common)
+    assert code == 0 and not os.path.exists(os.path.join(play, "cache")), "a dry run made the cache"
+    env = line(text, "run environment: ")
+    assert "HALO2_PORT_DRIVE_Z=%s" % os.path.join(folder, "z") in env, env
+    assert "HALO2_PORT_DRIVE_N=%s" % os.path.join(folder, "n") in env, env
+    assert json.loads(line(text, "settings: "))["cache"] == "host"
+    for bad in ("a/b", "..", "x y", ""):
+        try:
+            run.main(["--name", "bad", "--dry-run", "--out", play, "--cache", bad])
+            raise AssertionError("--cache %r was taken" % bad)
+        except SystemExit:
+            pass
+    # round 401 (lane 13's round 252): the kept z: keeps the game's
+    # preferences file with the map copies unless --forget-preferences, which
+    # deletes that one file once the run holds the lock (never a map copy)
+    prefs = os.path.join(folder, "z", run.CACHE_PREFERENCES)
+    for n, cached, cached_z, more, note in (
+            (1, [], [], [], None),
+            (2, ["cache000.map"], ["cache001.map", "preferences.dat"], [], None),
+            (3, ["cache000.map"], ["cache001.map"], ["--forget-preferences"], "deleted before the run (1 file)")):
+        code, text = capture(["--name", "c%d" % n] + common + more)
+        assert code == 0
+        seen = json.load(open(os.path.join(work, "seen.json")))
+        assert seen["cache"] == [os.path.join(folder, "z"), os.path.join(folder, "n")], seen
+        assert seen["cached"] == cached, (n, seen["cached"])
+        assert seen["cached z"] == cached_z, (n, seen["cached z"])
+        assert "the cache drives z: and n: kept in build/play/cache/host" in text
+        assert ("the game's preferences file on z:" in text) == (note is not None), (n, text)
+        assert note is None or "the game's preferences file on z: %s" % note in text, (n, text)
+        assert os.path.exists(prefs), "the run's own preferences file is kept after it"
+        assert not os.path.exists(folder + ".lock"), "the lock was not given back"
+    # a dry run deletes nothing, and says what a run would do
+    code, text = capture(["--name", "dry", "--dry-run", "--forget-preferences"] + common)
+    assert code == 0 and os.path.exists(prefs), "a dry run deleted the preferences file"
+    assert json.loads(line(text, "settings: "))["cache_preferences"] == "deleted before the run"
+    code, text = capture(["--name", "dry", "--dry-run"] + common)
+    assert json.loads(line(text, "settings: "))["cache_preferences"] == "kept"
+    try:
+        run.main(["--name", "dry", "--dry-run", "--out", play, "--forget-preferences"])
+        raise AssertionError("--forget-preferences without --cache was taken")
+    except SystemExit as e:
+        assert "--forget-preferences goes with --cache" in str(e), e
+    # the file's name in another letter case goes too; a folder of that name stays; no cache, nothing
+    os.rename(prefs, os.path.join(folder, "z", "Preferences.DAT"))
+    assert run.forget_preferences(folder) == 1 and os.listdir(os.path.join(folder, "z")) == ["cache001.map"]
+    os.mkdir(prefs)
+    assert run.forget_preferences(folder) == 0 and os.path.isdir(prefs)
+    os.rmdir(prefs)
+    assert run.forget_preferences(os.path.join(play, "cache", "none")) == 0
+    with open(prefs, "w") as f:
+        f.write("y")
+    # --freeze-preferences (round 401): the first run that names it saves the
+    # file as the run before left it, beside the drives' folders, and each
+    # later one finds that file on z: again whatever the game wrote since
+    # (the stand-in link writes "y" in every run); the map copies stay
+    kept_file = os.path.join(folder, run.CACHE_PREFERENCES_KEPT)
+    with open(prefs, "w") as f:
+        f.write("first")
+    for n, more, found, note in ((5, ["--freeze-preferences"], "first", "saved for later runs to begin from (5 bytes)"),
+                                 (6, [], "y", None),
+                                 (7, ["--freeze-preferences"], "first", "put back as an earlier run saved it (5 bytes)"),
+                                 (8, ["--freeze-preferences"], "first", "put back as an earlier run saved it (5 bytes)")):
+        code, text = capture(["--name", "c%d" % n] + common + more)
+        assert code == 0
+        seen = json.load(open(os.path.join(work, "seen.json")))
+        assert seen["preferences"] == found, (n, seen["preferences"])
+        assert seen["cached z"] == ["cache001.map", "preferences.dat"], (n, seen["cached z"])
+        assert ("the game's preferences file on z:" in text) == (note is not None), (n, text)
+        assert note is None or "the game's preferences file on z: %s: --freeze-preferences" % note in text, (n, text)
+        assert "then deletes its map copies" not in text, (n, text)
+        assert open(kept_file).read() == "first" and open(prefs).read() == "y", n
+    # a dry run saves nothing and puts nothing back; the option needs --cache and excludes --forget-preferences
+    os.unlink(kept_file)
+    code, text = capture(["--name", "dry", "--dry-run", "--freeze-preferences"] + common)
+    assert code == 0 and not os.path.exists(kept_file) and open(prefs).read() == "y", "a dry run froze the file"
+    assert json.loads(line(text, "settings: "))["cache_preferences"] == "put back as saved, or saved now"
+    for words, why in ((["--out", play, "--freeze-preferences"], "--freeze-preferences goes with --cache"),
+                       (common + ["--freeze-preferences", "--forget-preferences"], "one or the other")):
+        try:
+            run.main(["--name", "dry", "--dry-run"] + words)
+            raise AssertionError("%s was taken" % " ".join(words[-2:]))
+        except SystemExit as e:
+            assert why in str(e), e
+    # no file yet: nothing saved; a saved file with z: empty is put back under the game's name; a link is not read
+    os.unlink(prefs)
+    assert run.freeze_preferences(folder) == ("none", 0) and not os.path.exists(kept_file)
+    assert run.freeze_preferences(os.path.join(play, "cache", "none")) == ("none", 0)
+    with open(kept_file, "w") as f:
+        f.write("saved")
+    assert run.freeze_preferences(folder) == ("put back", 5) and open(prefs).read() == "saved"
+    os.rename(prefs, os.path.join(folder, "z", "Preferences.DAT"))
+    with open(kept_file, "w") as f:
+        f.write("again")
+    assert run.freeze_preferences(folder) == ("put back", 5)
+    assert sorted(os.listdir(os.path.join(folder, "z"))) == ["Preferences.DAT", "cache001.map"], \
+        "the file in another letter case was not the one written"
+    assert open(os.path.join(folder, "z", "Preferences.DAT")).read() == "again"
+    os.rename(os.path.join(folder, "z", "Preferences.DAT"), prefs)
+    os.unlink(kept_file)
+    with open(prefs, "w") as f:
+        f.write("y")
+    # the lock: a live holder refuses, a gone one is taken over
+    lock = run.cache_lock(folder)
+    with open(os.path.join(lock, "pid"), "w") as f:
+        f.write("%d\n" % os.getppid())
+    try:
+        run.cache_lock(folder)
+        raise AssertionError("a cache held by a live process was taken")
+    except SystemExit as e:
+        assert "in use by process %d" % os.getppid() in str(e), e
+    # a run refused for the lock leaves the holder's preferences file alone
+    try:
+        run.main(["--name", "c4", "--forget-preferences"] + common)
+        raise AssertionError("a run took a cache held by a live process")
+    except SystemExit as e:
+        assert "in use by process %d" % os.getppid() in str(e), e
+    assert os.path.exists(prefs), "a refused run deleted the holder's preferences file"
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    with open(os.path.join(lock, "pid"), "w") as f:
+        f.write("%d\n" % gone.pid)
+    assert run.cache_lock(folder) == lock
+    run.cache_unlock(lock)
+    assert not os.path.exists(lock)
+    assert run.clean(play) >= 1 and not os.path.exists(os.path.join(play, "cache")), "--clean left the cache"
+    assert os.path.exists(os.path.join(play, "c2", "report.txt")), "--clean took a report"
+
+
+# added to FAKE_LINK for player_executable: what the run was given, and a
+# run.log and standard output that name the executable and hold raw fault
+# words, as link.py's do at a fault
+XBE_LINK_TAIL = r'''
+xbe = os.environ.get("HALO2_PORT_XBE")
+with open(os.path.join(here, "xbe.json"), "w") as f:
+    json.dump({"xbe": xbe}, f)
+with open(os.path.join(out, "run.log"), "w") as f:
+    f.write("image-run.elf, 3.9 s, exit 99\n# standard error\n")
+    f.write("port example: could not read %s\n" % xbe)
+    f.write("port link: signal 0x0000000b at 0x08714cb3, address 0x00000000\n")
+    f.write("port link: registers eax 0x51515151 ecx 0x52525252\n")
+    for w in range(5):
+        f.write("port link: stack 0x%08x\n" % (0x41414141 + w))
+    f.write("port link: frames by the frame pointers follow\n")
+print("stand-in link: the run had %s" % xbe)
+'''
+
+
+@check
+def player_executable():
+    """Round 393: --xbe FILE hands the player's own executable to the run
+    (HALO2_PORT_XBE, port/library's loader of the physics library's
+    start-up values) and never names it: not in the dry run's lines, the
+    settings, the report or the logs kept (link.py's own and the copies),
+    where link.py's raw register and stack words at a fault are taken out
+    too; --env cannot name it, a missing file is refused, and a run
+    without --xbe gets no HALO2_PORT_XBE, even one from the environment."""
+    work = os.path.join(scratch(), "xbe")
+    os.makedirs(work)
+    fake = os.path.join(work, "link.py")
+    with open(fake, "w") as f:
+        f.write(FAKE_LINK + XBE_LINK_TAIL)
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "maps"))
+    exe = os.path.join(work, "secret-folder", "player-executable.bin")
+    os.makedirs(os.path.dirname(exe))
+    with open(exe, "wb") as f:
+        f.write(b"\0" * 16)       # a made-up file: the harness only passes its path on
+    play = os.path.join(work, "play")
+    port_out = os.path.join(work, "port-out")
+    common = ["--tag", "t", "--seconds", "3", "--data", data, "--link", fake, "--out", play,
+              "--port-out", port_out]
+    code, text = capture(["--name", "dry", "--dry-run", "--xbe", exe] + common)
+    assert code == 0
+    assert "secret-folder" not in text, "the dry run named the executable"
+    assert "%s=%s" % (run.XBE_SETTING, run.XBE_SHOWN) in line(text, "run environment: ")
+    assert json.loads(line(text, "settings: "))["xbe"] is True
+    for bad in (["--env", "%s=%s" % (run.XBE_SETTING, exe)], ["--xbe", exe + ".gone"]):
+        try:
+            run.main(["--name", "bad", "--out", play, "--link", fake, "--port-out", port_out] + bad)
+            raise AssertionError("%s was taken" % bad)
+        except SystemExit:
+            pass
+    code, text = capture(["--name", "x", "--xbe", exe] + common)
+    assert code == 0
+    assert json.load(open(os.path.join(work, "xbe.json")))["xbe"] == exe, "the run did not get the executable"
+    assert "secret-folder" not in text
+    run_dir = os.path.join(play, "x")
+    kept = [os.path.join(run_dir, n) for n in os.listdir(run_dir) if os.path.isfile(os.path.join(run_dir, n))]
+    kept += [os.path.join(port_out, "t", n) for n in ("run.log", "run.txt")]
+    for p in kept:
+        body = open(p, errors="replace").read()
+        assert "secret-folder" not in body, "%s names the executable" % os.path.basename(p)
+        assert "0x41414141" not in body and "0x51515151" not in body, "%s keeps raw words" % os.path.basename(p)
+    log = open(os.path.join(run_dir, "run.log")).read()
+    assert "port play: 6 lines of raw register and stack words taken out" in log, log
+    assert "could not read %s" % run.XBE_SHOWN in log and "frames by the frame pointers follow" in log
+    assert "the player's executable named" in open(os.path.join(run_dir, "report.txt")).read()
+    assert "player-executable" not in open(os.path.join(run_dir, "settings.json")).read()
+    # without --xbe: nothing named, the raw words stay, a stray setting is not passed on
+    os.environ[run.XBE_SETTING] = exe
+    try:
+        code, text = capture(["--name", "y", "--xbe", ""] + common)
+    finally:
+        del os.environ[run.XBE_SETTING]
+    assert code == 0 and json.load(open(os.path.join(work, "xbe.json")))["xbe"] is None
+    assert "0x41414141" in open(os.path.join(play, "y", "run.log")).read()
+    assert "the player's executable" not in open(os.path.join(play, "y", "report.txt")).read()
+    assert run.hide_executable(os.path.join(play, "y", "run.log"), None) == 0
+    ns = argparse.Namespace(data=None, graphics="vulkan", env=[], keep_display=False, xbe=None)
+    os.environ[run.XBE_SETTING] = exe
+    try:
+        assert run.XBE_SETTING not in run.run_environment(ns)
+    finally:
+        del os.environ[run.XBE_SETTING]
+
+
+BIND_LINK_TAIL = r'''
+with open(os.path.join(out, "run.log"), "w") as f:
+    f.write("image-run.elf, 3.0 s, exit 0\n# standard error\n")
+    f.write("port online: ERROR: cannot bind the game's port 6000 (in use)\n")
+'''
+
+
+@check
+def bind_failure_line():
+    """Round 394 (lane 14's round 249): a run whose standard error has
+    port/online's bind-failure line is a failed run: run.py exits 1 and the
+    report says so on its own line, also when written again; a run without
+    the line exits 0, and a bind-failure line an earlier run on the tag
+    left (run-stderr.txt older than the run) does not count."""
+    work = os.path.join(scratch(), "bind")
+    os.makedirs(work)
+    fake, plain = os.path.join(work, "link.py"), os.path.join(work, "plain.py")
+    with open(fake, "w") as f:
+        f.write(FAKE_LINK + BIND_LINK_TAIL)
+    with open(plain, "w") as f:
+        f.write(FAKE_LINK)
+    data = os.path.join(work, "data")
+    os.makedirs(os.path.join(data, "maps"))
+    play, port_out = os.path.join(work, "play"), os.path.join(work, "port-out")
+    common = ["--tag", "t", "--seconds", "3", "--data", data, "--out", play, "--port-out", port_out]
+    code, text = capture(["--name", "b", "--link", fake] + common)
+    assert code == 1, code
+    assert "run.py: the run failed: the game's port could not be bound" in text
+    report = open(os.path.join(play, "b", "report.txt")).read()
+    assert "failed: the game's port could not be bound: port online: ERROR: cannot bind" in report
+    assert json.load(open(os.path.join(play, "b", "report.json")))["summary"]["failed"].startswith(run.BIND_FAILURE)
+    code, text = capture(["--name", "b", "--report-only", "--link", fake] + common)
+    assert code == 1 and "failed: the game's port could not be bound" in text
+    stale = os.path.join(port_out, "t", "run-stderr.txt")
+    with open(stale, "w") as f:
+        f.write(run.BIND_FAILURE + " 6000\n")
+    os.utime(stale, (time.time() - 600, time.time() - 600))
+    code, text = capture(["--name", "c", "--link", plain] + common)
+    assert code == 0 and "failed:" not in text, text[-400:]
+    assert "failed" not in json.load(open(os.path.join(play, "c", "report.json")))["summary"]
 
 
 @check
@@ -449,6 +1401,166 @@ def harness_stopped():
         os.kill(child, signal.SIGKILL)
         raise AssertionError("the run's child outlived the stopped harness")
     assert not os.path.exists(os.path.join(out, "s", "root")), "the scratch root was left"
+
+
+@check
+def run_locks():
+    """Round 394 (lane 6's round 330): while a run goes, a second run with
+    its --name or its --tag is refused before anything is built or
+    written (two runs of one tag share link.py's folder, two of one name
+    the run's folder and scratch root); --clean leaves the live run's
+    scratch root; the locks are given back when the run is stopped; a
+    lock a gone process left is taken over; a dry run takes none."""
+    import signal
+    import time
+    work = os.path.join(scratch(), "locks")
+    os.makedirs(work)
+    fake = os.path.join(work, "link.py")
+    with open(fake, "w") as f:
+        f.write(HANGING_LINK)
+    out = os.path.join(work, "play")
+    port_out = os.path.join(work, "port-out")
+    common = ["--no-data", "--seconds", "300", "--link", fake, "--out", out, "--port-out", port_out]
+    code, _ = capture(["--name", "dry", "--tag", "tg", "--dry-run"] + common)
+    assert code == 0 and not os.path.exists(os.path.join(out, run.LOCKS)), "a dry run took a lock"
+    proc = subprocess.Popen([sys.executable, os.path.join(HERE, "run.py"), "--name", "first", "--tag", "tg"] +
+                            common, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    pid_file = os.path.join(work, "child.pid")
+    try:
+        for _ in range(200):
+            if os.path.exists(pid_file) and os.path.getsize(pid_file):
+                break
+            time.sleep(0.05)
+        child = int(open(pid_file).read())
+        name_lock, tag_lock = run.run_lock_paths(out, "first", "tg")
+        assert run.lock_holder(name_lock) == proc.pid and run.lock_holder(tag_lock) == proc.pid
+        for argv, words in ((["--name", "first", "--tag", "other"], "--name first is in use by process %d"),
+                            (["--name", "second", "--tag", "tg"], "--tag tg is in use by process %d")):
+            try:
+                run.main(argv + common)
+                raise AssertionError("a second run was taken: %s" % argv)
+            except SystemExit as e:
+                assert words % proc.pid in str(e), e
+        assert not os.path.exists(os.path.join(out, "second")), "the refused run wrote its folder"
+        assert not os.path.exists(run.run_lock_paths(out, "second", "tg")[0]), "the refused run kept its name lock"
+        assert os.path.getsize(pid_file) and int(open(pid_file).read()) == child, "the refused run started link.py"
+        run.clean(out)
+        assert os.path.isdir(os.path.join(out, "first", "root")), "--clean took a live run's scratch root"
+    finally:
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(60)
+    for _ in range(100):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    assert not os.path.exists(name_lock) and not os.path.exists(tag_lock), "the locks were not given back"
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    os.makedirs(tag_lock)
+    with open(os.path.join(tag_lock, "pid"), "w") as f:
+        f.write("%d\n" % gone.pid)
+    held = run.run_locks(out, "third", "tg")
+    assert held == list(run.run_lock_paths(out, "third", "tg")), held
+    for lock in held:
+        run.cache_unlock(lock)
+    assert not os.listdir(os.path.join(out, run.LOCKS)), os.listdir(os.path.join(out, run.LOCKS))
+
+
+@check
+def time_per_frame():
+    """The time per frame from link.py's samples: the window's frames from
+    progress.tsv, each group's share of the main thread's samples and its
+    milliseconds per frame, the game's call into the port, stale return
+    addresses ('?') left out, and the frame loop named once."""
+    key = "calls (innermost first; ? a return address that may be stale)"
+    loop = " <- function_2234e0+0x2a3 (src/a.cpp) <- function_12b450+0x31d (src/b.cpp) <- main+0x28 (port/link/start.cpp)"
+    flush = ("port_vk_flush+0x13 (port/graphics/graphics_vulkan.c) <- c_text_widget::v4+0x1a8 (src/c.cpp)" + loop)
+    draw = ("_D3DDevice_DrawIndexedVertices@12+0x2d (port/graphics/graphics_draw.c) <- "
+            "function_4daa0+0x2cd (src/d.cpp) <- old_function+0x10 (src/e.cpp)? <- function_2b790+0x1 (src/d.cpp)"
+            + loop)
+    game = "function_2b790+0x40 (src/d.cpp)" + loop
+    samples = []
+    for i in range(40):
+        t = 10 + i * 0.5
+        chain, at, doing = ((flush, "0xecdce1ec (outside the image's code)", "waiting (a futex)") if i % 4 < 2 else
+                            (draw, "port_stream_draw+0x4 (port/graphics/graphics_draw.c)", "running (stopped)")
+                            if i % 4 == 2 else (game, "function_9+0x1 (src/d.cpp)", "running (stopped)"))
+        samples.append({"seconds": "%.2f" % t, "thread": "100 (main)", "doing": doing, "at": at, key: chain})
+        samples.append({"seconds": "%.2f" % t, "thread": "101", "doing": "waiting (a futex)", "at": "", key: ""})
+    progress = [{"seconds": "0.00", "frames presented": "0"}, {"seconds": "10.00", "frames presented": "100"},
+                {"seconds": "29.50", "frames presented": "139"}, {"seconds": "40.00", "frames presented": "150"}]
+    ft = run.frame_time(samples, progress, 10.0, 29.5)
+    assert ft["frames"] == 39 and ft["samples"] == 40 and abs(ft["ms per frame"] - 500.0) < 0.1, ft
+    assert ft["in every sample"] == ["function_12b450", "function_2234e0"], ft["in every sample"]
+    calls = dict((t["name"], (t["share"], t["ms per frame"])) for t in ft["game call into the port"])
+    assert calls["c_text_widget::v4+0x1a8 -> port_vk_flush"] == (50.0, 250.0), calls
+    assert calls["function_4daa0+0x2cd -> _D3DDevice_DrawIndexedVertices@12"] == (25.0, 125.0), calls
+    assert calls["function_9+0x1 itself (game code)"] == (25.0, 125.0), calls
+    under = dict((t["name"], t["share"]) for t in ft["under game function"])
+    assert under["function_2b790"] == 50.0 and "old_function" not in under, under
+    doing = dict((t["name"], t["share"]) for t in ft["doing"])
+    assert doing == {"waiting": 50.0, "running": 50.0}, doing
+    text = "\n".join(run.frame_time_text(ft))
+    assert "39 frames in 19.5 s" in text and "250.0 ms  c_text_widget::v4+0x1a8 -> port_vk_flush" in text, text
+    assert run.frame_time(samples, progress, 50.0) is None, "a window with no sample gives nothing"
+    # the device's work per frame from two kept frames' notes
+    work = tempfile.mkdtemp(prefix="notes-", dir=scratch())
+    try:
+        notes = []
+        for second, frame, draws, copies in ((5.0, 90, 100, 3), (12.0, 100, 600, 3), (20.0, 104, 2600, 7),
+                                             (30.0, 110, 9000, 9)):
+            path = os.path.join(work, "frame-%06d.bmp.txt" % frame)
+            with open(path, "w") as f:
+                f.write("backend\tvulkan: a device\nframe\t%d\nsize\t640 x 480\ndraws\t%d\ncopies\t%d\n"
+                        "still\t5\nmixed\t1, 2\n" % (frame, draws, copies))
+            notes.append((second, path))
+        w = run.work_per_frame(notes, 10.0, 25.0)
+        assert (w["from frame"], w["to frame"], w["frames"]) == (100, 104, 4), w
+        assert w["counters"] == [{"name": "draws", "per frame": 500.0}, {"name": "copies", "per frame": 1.0}], w
+        assert run.work_per_frame(notes, 25.0, 40.0) is None, "one note gives no difference"
+    finally:
+        shutil.rmtree(work)
+
+
+@check
+def held_frames_and_pace():
+    """Round 392: each press's frames while held, from progress.tsv's count
+    of frames presented (several frames between two rows at that row's
+    second), with the pace around it; a button's down is paired with its
+    own up, a stick push with that stick's centring, a step with no up or
+    no run second is left out, and the report prints the section."""
+    progress = [{"seconds": "%.2f" % t, "frames presented": str(n)} for t, n in (
+        (0.0, 0), (98.0, 1), (100.5, 2), (101.5, 3), (103.5, 4), (104.5, 5), (106.0, 7), (108.0, 8),
+        (110.0, 8), (112.0, 9))]
+    assert run.frame_instants(progress) == [98.0, 100.5, 101.5, 103.5, 104.5, 106.0, 106.0, 108.0, 112.0]
+    pad = [{"line": 3, "what": "dpad-up down", "run second": 100.0, "note": "main menu: up one"},
+           {"line": 4, "what": "left stick 0.00 -1.00", "run second": 101.0, "note": "the list: down"},
+           {"line": 3, "what": "dpad-up up", "run second": 103.0, "note": "main menu: up one"},
+           {"line": 5, "what": "left stick 0.00 0.00", "run second": 101.2, "note": "the list: back"},
+           {"line": 6, "what": "a-button down", "run second": 105.0, "note": "A"},
+           {"line": 6, "what": "a-button up", "run second": None, "note": "A"},
+           {"line": 7, "what": "b-button down", "run second": 109.0, "note": "never let go"},
+           {"what": "the script ended"}]
+    for p in pad:
+        if "line" in p:
+            p["script second"] = (p["run second"] or 105.0) - 0.1
+    held = run.held_frames(pad, progress, around=5.0)
+    assert [(h["line"], h["press"], h["frames"]) for h in held] == [
+        (3, "dpad-up", 2), (4, "left stick 0.00 -1.00", 0)], held
+    d = held[0]
+    # instants from 95 to 108 s: 98, 100.5, 101.5, 103.5, 104.5, 106, 106, 108
+    assert (d["from"], d["to"], d["longest gap"], d["shortest two"]) == (100.0, 103.0, 2.5, 1.5), d
+    assert d["median gap"] == 1.5, d
+    text = "\n".join(run.held_text(held))
+    assert "line 3   dpad-up" in text and "2 frames; pace 1.50 / 2.50 / 1.50  main menu: up one" in text, text
+    summary = {"gamepad": pad, "held": held}
+    settings = {"name": "x", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": 3, "data": "",
+                "stand_ins": [], "defines": [], "trace": False}
+    assert "presses and the frames presented while each was held" in run.report_text(settings, summary, [])
+    assert run.held_frames(pad, []) == [
+        dict(h, **{"frames": 0, "median gap": None, "longest gap": None, "shortest two": None}) for h in held]
 
 
 @check
@@ -495,8 +1607,663 @@ def map_letters_text():
         assert letters.letter("m29.map") == "map AF"
         again = run.MapLetters(os.path.join(work, "k.tsv"))
         assert again.letter("maps/two.map") == "map B"
+        assert [run.letter_label(n) for n in (0, 25, 26, 31, 701, 702)] == ["A", "Z", "AA", "AF", "ZZ", "AAA"]
+        assert all(run.label_index(run.letter_label(n)) == n for n in range(800))
+        assert run.label_index("a") == run.label_index("") == run.label_index("A1") == -1
     finally:
         shutil.rmtree(work)
+
+
+LETTERS_CHILD = r"""
+import json, os, random, sys, time
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import run
+key, go, seed = sys.argv[2], sys.argv[3], int(sys.argv[4])
+names = ["map%02d.map" % i for i in range(int(sys.argv[5]))]
+random.Random(seed).shuffle(names)
+while not os.path.exists(go):
+    time.sleep(0.001)
+letters = run.MapLetters(key)
+print(json.dumps(dict((n, letters.letter("maps/" + n)) for n in names)))
+"""
+
+
+@check
+def map_letters_side_by_side():
+    """Runs side by side share build/play's key (two copies of a system link
+    game start together and letter the same maps at once): eight processes
+    letter the same 40 names in eight orders at the same moment, and the
+    key ends with each name once, each letter once, and every process's
+    letter for a name the key's. A key from before (a name written twice
+    with two letters) keeps the first, the next letter follows the last in
+    use, and a lock left by a killed run is taken over."""
+    work = tempfile.mkdtemp(prefix="letters2-", dir=scratch())
+    try:
+        key = os.path.join(work, "k.tsv")
+        go = os.path.join(work, "go")
+        count = 40
+        procs = [subprocess.Popen([sys.executable, "-c", LETTERS_CHILD, HERE, key, go, str(seed), str(count)],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+                 for seed in range(8)]
+        open(go, "w").close()
+        views = []
+        for p in procs:
+            out, err = p.communicate(timeout=120)
+            assert p.returncode == 0, err
+            views.append(json.loads(out))
+        rows = [line.rstrip("\n").split("\t") for line in open(key)]
+        assert len(rows) == count, "%d lines in the key for %d maps" % (len(rows), count)
+        assert sorted(r[0] for r in rows) == sorted(run.letter_label(i) for i in range(count)), "a letter given twice"
+        assert len(set(r[1] for r in rows)) == count, "a map lettered twice"
+        file_key = dict((r[1], "map " + r[0]) for r in rows)
+        for view in views:
+            assert view == file_key, "a run's letters differ from the key's"
+        assert not os.path.exists(key + ".lock"), "the lock was left behind"
+
+        old = os.path.join(work, "old.tsv")
+        with open(old, "w") as f:
+            f.write("A\tone.map\nB\ttwo.map\nC\tone.map\n")
+        letters = run.MapLetters(old)
+        assert letters.letter("ONE.MAP") == "map A"
+        assert letters.letter("three.map") == "map D", "the next letter follows the last one in the file"
+
+        os.mkdir(old + ".lock")
+        past = time.time() - run.LETTERS_LOCK_STALE - 5
+        os.utime(old + ".lock", (past, past))
+        assert run.MapLetters(old).letter("four.map") == "map E"
+        assert not os.path.exists(old + ".lock")
+    finally:
+        shutil.rmtree(work)
+
+
+# ---------------------------------------------------------------- the driver (round 402)
+
+def load_drive():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("play_drive_test", os.path.join(HERE, "drive.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class ToyWorld:
+    """A made-up world for drive.py, with no game: a point that walks by the move stick's lines of a
+    followed script (seconds, +seconds, +Nt and level5 mark, as the runtime reads them, at 27 ticks a
+    second), walls it slides along and floors at three heights. First a second level (7 trigger volumes)
+    whose device box (volume 5) is in front of a console wall, then, once the driver has given back its held
+    lines and they have run, the next level (52 volumes): an opening scene, the play from tick 2, and boxes
+    for the waits in drive.GOALS, a device that reads 0, and script globals 21 and 37 set and cleared after
+    the unit's first time in volume 12."""
+
+    RATE = 27
+
+    def __init__(self, drive, path, start=780.0):
+        self.d, self.path, self.sec, self.T = drive, path, start, 0
+        self.start = start
+        self.read_to, self.queue, self.last_due = 0, [], 0
+        self.stick = (0.0, 0.0)
+        self.level, self.level_T = 2, 0
+        self.pos = [-2.0, 0.0, 0.0]
+        self.given_back_T = None
+        self.inside5_at_give_back = self.inside0_at_give_back = self.inside3_at_give_back = None
+        self.lift_up, self.in0_since = False, None
+        self.in12 = None
+        self.in13_early = 0
+        self.mark_lines = []
+        self.made_line = None
+
+    # the script
+    def read_lines(self):
+        with open(self.path) as f:
+            lines = f.read().split("\n")[:-1]
+        new = lines[self.read_to:]
+        first_read = self.read_to > 0
+        self.read_to = len(lines)
+        due = self.T if first_read else 0
+        for k, raw in enumerate(new):
+            l = raw.split("#")[0].strip()
+            if not l:
+                continue
+            number = self.read_to - len(new) + k + 1
+            w = l.split()
+            if w[0] == "level5":
+                self.mark_lines.append(len(self.queue))
+                self.queue.append(["mark", None, w, number])
+                continue
+            if re.match(r"^\d+(\.\d+)?$", w[0]):
+                due = max(0, int((float(w[0]) - self.start) * self.RATE))
+            elif w[0].endswith("t"):
+                due += int(w[0][1:-1])
+            else:
+                due += int(float(w[0][1:]) * self.RATE)
+            self.queue.append(["at", due, w[1:], number])
+
+    def step_queue(self):
+        while self.queue:
+            kind, due, w, number = self.queue[0]
+            if kind == "mark":
+                if self.level != 5 or self.T < self.play_T:
+                    return
+                self.queue.pop(0)
+                # the lines after the mark count from it
+                base = self.T
+                for q in self.queue:
+                    if q[0] == "at" and q[1] is not None:
+                        q[1] = q[1] - self.mark_base + base
+                continue
+            if due > self.T:
+                return
+            self.queue.pop(0)
+            self.made_line = max(self.made_line or 0, number)
+            if w[0] == "stick" and w[1] == "left":
+                self.stick = (float(w[2]), float(w[3]))
+
+    # the places
+    def walls(self):
+        if self.level == 2:
+            return [(0.1, -10, 3, 10)]                          # the console's face at x 0.1
+        return [(14, -2, 15, 9.5), (9, -3, 15, -2), (14, 12, 22, 13), (-5, 13, 30, 14), (20, 6, 21, 12)]
+
+    def height(self, x, y):
+        if self.level == 2:
+            # the lift: volume 0's floor, and the floor above it to volume 3, at 4 once it is up
+            return 4.0 if self.lift_up and -6.0 <= x <= -1.5 and 4.0 <= y <= 5.5 else 0.0
+        if 16 < x <= 19 and 0 <= y <= 5:
+            return -2.0
+        if 19 < x <= 23 and 0 <= y <= 5:
+            return -2.0 - (x - 19) / 2.0
+        return -4.0 if x > 16 and y < 12 else -2.0 if x > 4 else 0.0
+
+    def blocked(self, x, y):
+        return any(a <= x <= c and b <= y <= d for a, b, c, d in self.walls()) or \
+            self.height(x, y) - self.pos[2] > 0.3
+
+    BOXES5 = {27: ((5, -1, -3), (6, 4, 4)), 28: ((9, 1, -3), (5, 6, 2)), 12: ((18, -5, -5), (12, 16, 4.2)),
+              13: ((25, -4, -4.5), (4, 4, 1.5)), 7: ((16.5, 1, -2.5), (2, 3, 1.4)), 8: ((6, 0, -2.5), (2, 0.8, 1.3)),
+              9: ((16.5, -7, -5), (3, 3, 3)), 10: ((17, -11, -5), (3, 2, 3)), 0: ((22, -14, -5), (5, 4, 3)),
+              15: ((23.5, -13, -5), (2, 2, 3)),
+              45: ((27, -16, -5), (2, 2, 3)), 16: ((26, -19, -5), (3, 3, 3)), 46: ((29, -21, -5), (2, 2, 3)),
+              2: ((22, -21, -5), (3, 3, 3)),
+              43: ((19.5, -24, -5), (2, 2, 3)), 42: ((17, -23.5, -5), (2, 2, 3)), 17: ((20, -27, -5), (2, 2, 3)),
+              41: ((23, -28, -5), (2, 2, 3)), 40: ((26, -27, -5), (2, 2, 3)), 39: ((26, -31, -5), (2, 2, 3)),
+              18: ((22, -32, -5), (2, 2, 3)), 24: ((19, -32, -5), (2, 2, 3)), 19: ((19, -35, -5), (2, 2, 3)),
+              20: ((22, -35, -5), (2, 2, 3)), 32: ((25, -35, -5), (2, 2, 3)), 34: ((25, -38, -5), (2, 2, 3)),
+              35: ((22, -38, -5), (2, 2, 3)), 4: ((18, -41, -5), (3, 3, 3))}
+    BOXES2 = {5: ((-0.62, -3.2, -0.5), (0.72, 0.72, 2.0)), 0: ((-3.0, 4.0, -0.5), (1.5, 1.5, 2.0)),
+              3: ((-5.5, 4.0, 3.5), (1.5, 1.5, 1.5))}
+
+    def inside(self, n):
+        boxes = self.BOXES2 if self.level == 2 else self.BOXES5
+        if n not in boxes:
+            return False
+        (cx, cy, cz), (ex, ey, ez) = boxes[n]
+        x, y, z = self.pos
+        return cx <= x <= cx + ex and cy <= y <= cy + ey and cz <= z <= cz + ez
+
+    def reads(self):
+        d = self.d
+        boxes = self.BOXES2 if self.level == 2 else self.BOXES5
+        r = {d.PLACE: struct.pack("<3f", *self.pos), d.FACING: struct.pack("<3f", 1.0, 0.0, 0.0),
+             d.VOLUMES: 7 if self.level == 2 else 52, d.DEVICE_VALUE: struct.pack("<2f", 0.0, 0.0),
+             d.VITALITY: struct.pack("<4f", 1.0, 1.0, 1.0, 1.0)}
+        for n, (corner, ext) in boxes.items():
+            for field, v in zip(d.BOX_FIELDS, ((1, 0, 0), (0, 0, 1), corner, ext)):
+                r[d.box_spec(n, field)] = struct.pack("<3f", *v)
+        if self.level == 5:
+            g21 = self.in12 is not None and self.T >= self.in12 + 200
+            g37 = 0 if self.in12 is not None and self.T >= self.in12 + 800 else 1
+            r[d.global_spec(21)], r[d.global_spec(37)] = int(g21), g37
+            if self.inside(13) and g37:
+                self.in13_early += 1
+        return r
+
+    def game_time(self):
+        if self.level == 2:
+            return 3000 + self.T
+        if self.T < self.play_T:
+            return 6000 + self.T - self.level_T
+        return 2 + self.T - self.play_T
+
+    def run(self, driver, samples):
+        for _ in range(samples):
+            self.sec += 1.0
+            driver.made_line = self.made_line
+            driver.sample(self.sec, self.game_time(), self.reads(), (self.game_time(), []))
+            self.read_lines()
+            for _ in range(self.RATE):
+                self.T += 1
+                self.step_queue()
+                vx, vy = self.stick[1] * 0.066, -self.stick[0] * 0.066
+                nx, ny = self.pos[0] + vx, self.pos[1] + vy
+                if not self.blocked(nx, ny):
+                    self.pos[0], self.pos[1] = nx, ny
+                elif not self.blocked(nx, self.pos[1]):
+                    self.pos[0] = nx
+                elif not self.blocked(self.pos[0], ny):
+                    self.pos[1] = ny
+                self.pos[2] = self.height(self.pos[0], self.pos[1])
+                if self.level == 2 and not self.lift_up and self.inside(0) and \
+                        driver.s.get("l2", {}).get("phase") in ("wait3", "walk3"):
+                    self.in0_since = self.in0_since or self.T
+                    if self.T >= self.in0_since + 60:
+                        self.lift_up = True
+                        self.pos[2] = self.height(self.pos[0], self.pos[1])
+                if self.level == 5 and self.inside(12) and self.in12 is None:
+                    self.in12 = self.T
+            phase = driver.s.get("l2", {}).get("phase")
+            if self.level == 2 and phase == "wait0" and self.inside5_at_give_back is None:
+                self.inside5_at_give_back = self.inside(5)
+            if self.level == 2 and phase == "wait3" and self.inside0_at_give_back is None:
+                self.inside0_at_give_back = self.inside(0)
+            if self.level == 2 and self.given_back_T is None and not driver.held and phase == "done":
+                self.given_back_T = self.T
+                self.inside3_at_give_back = self.inside(3)
+            if self.level == 2 and self.given_back_T is not None and self.T > self.given_back_T + 400:
+                # the level ends; the next one's opening, then its play
+                self.level, self.level_T, self.play_T = 5, self.T, self.T + 5 * self.RATE
+                self.pos, self.stick = [0.0, 0.0, 0.0], (0.0, 0.0)
+                self.mark_base = self.queue[self.mark_lines[0] if self.mark_lines else 0][1] or 0 \
+                    if self.queue else 0
+            s = driver.s
+            if s.get("goal") is not None and self.d.GOALS[s["goal"]] == "end":
+                return True
+        return False
+
+
+@check
+def driver_toy_world():
+    drive = load_drive()
+    work = os.path.join(scratch(), "toy")
+    os.makedirs(work, exist_ok=True)
+    kept = "\n".join([
+        "825     stick left 0 -1     # the second level: a step back",
+        "+10t    stick left 0 0",
+        "+20t    stick left 1 0      # right, past the box",
+        "+60t    stick left 0 0",
+        run.HAND_OVER + " volume 5 (the toy's)",
+        "+5t     stick left 1 0      # replaced by the driver",
+        "+18t    stick left 0 0",
+        run.GIVEN_BACK,
+        "+30t    stick left 0 0      # held, then given back",
+        run.HAND_OVER + " volume 0 (the toy's lift)",
+        "+20t    stick left 0 1      # replaced by the driver's walk into volume 0",
+        run.GIVEN_BACK,
+        "+40t    stick left 0 0      # the second part held",
+        run.HAND_OVER + " volume 3 (the toy's floor above)",
+        "+30t    stick left 0 -1     # replaced by the driver's walk into volume 3",
+        run.GIVEN_BACK,
+        "level5 mark",
+        "+300t   stick left 0 1      # the next level's own step",
+        "+40t    stick left 0 0",
+        ""])
+    first, held, replaced = run.drive_cut(kept)
+    assert replaced == 4 and len(held) == 7 and held[1].startswith(run.HAND_OVER + " volume 0") and \
+        held[3].startswith(run.HAND_OVER + " volume 3") and held[4] == "level5 mark", (replaced, held)
+    assert run.HAND_OVER not in first and "replaced by" not in first and first.endswith("+60t    stick left 0 0\n")
+    followed = os.path.join(work, "followed.txt")
+    with open(followed, "w") as f:
+        f.write(first)
+    log = []
+    sent = []
+
+    def send(lines):
+        sent.extend(lines)
+        with open(followed, "a") as f:
+            f.write("".join(l + "\n" for l in lines))
+
+    driver = drive.Driver(send, lambda: open(followed).read(), log.append, held, drive.parse_opts(["cell=1.0", "hints=0", "fire=0"]))
+    world = ToyWorld(drive, followed)
+    done = world.run(driver, 1500)
+    text = "".join(log)
+    assert world.given_back_T is not None, "the held lines were never given back:\n" + text[-3000:]
+    assert world.inside5_at_give_back, "given back outside volume 5:\n" + text[-3000:]
+    assert world.inside0_at_give_back, "given back outside volume 0:\n" + text[-3000:]
+    assert world.inside3_at_give_back, "given back outside volume 3:\n" + text[-3000:]
+    assert "inside volume 5" in text and "the held lines (1) given back" in text and "the next hand-over: volume 0" in text
+    assert "the runtime made line" in text and "the next hand-over: volume 3" in text and "the lift is up" in text
+    assert "the held lines (3) given back to the script: inside volume 3" in text
+    assert done, "the walk did not reach the waits' end:\n" + "\n".join(text.splitlines()[-40:])
+    passed = [g for g, _ in driver.s["passed"]]
+    assert passed == [27, 28, "device", 12, 13, 7, 8, 9, 10, 0, 15, 45, 16, 46, 2, 43, 42, 17, 41, 40, 39,
+                      18, 24, 19, 20, 32, 34, 35, 4], passed
+    # a game that was going when volume 15 became a goal (round 404): a goal 45 counted within 60 ticks of
+    # goal 0 is taken back, one counted later keeps its place with volume 15 put in before it
+    for t45, want_goal, want_n in ((7010, 15, 10), (7900, 16, 12)):
+        dm = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
+        dm.s.update({"origin": (0.0, 0.0, 0.0), "fa": 0.0, "fa_settled": True, "max_tick": 8000, "play": 1.0,
+                     "passed": [(g, 100 * k) for k, g in enumerate((27, 28, "device", 12, 13, 7, 8, 9, 10))] +
+                     [(0, 7000), (45, t45)], "goal": 11})
+        dm.play(9000.0, 8000, {}, None, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        assert drive.GOALS[dm.s["goal"]] == want_goal and len(dm.s["passed"]) == want_n, dm.s["passed"]
+    assert world.in13_early == 0, "inside volume 13 before global 37 read 0"
+    assert "standing on the ramp" in text and "to the door from" in text
+    assert all(re.match(r"^\+\d+t? (stick left -?\d\.\d{3} -?\d\.\d{3}|stick left 0 0|stick left 0 1|"
+                        r"press right-trigger 150t|stick left 0 0)$", l) or l in held for l in sent), sent[:20]
+    # the reads the driver needs are all among its watches; the options
+    for spec in (drive.PLACE, drive.FACING, drive.VOLUMES, drive.DEVICE_VALUE, drive.VITALITY, drive.global_spec(37),
+                 drive.global_spec(36), drive.TEAM, drive.device_specs(445)[3], drive.device_specs(446)[3],
+                 drive.box_spec(47, 0x30)):
+        assert spec in drive.WATCHES, spec
+    assert len(set(drive.WATCHES)) == len(drive.WATCHES)
+    o = drive.parse_opts(["hold13_max=10", "stand13=1,2", "avoid=1,2,3/4,5,6", "hints=0"])
+    assert o["hold13_max"] == 10 and o["stand13"] == (1.0, 2.0) and o["avoid"] == ((1, 2, 3), (4, 5, 6))
+    # the retreat goes back along the trail walked with a full shield, 4 or more from where the shield fell,
+    # and further back when the body still falls there (round 403)
+    out = []
+    dr = drive.Driver(out.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
+    for x in range(0, 11):
+        dr.s["vit_now"] = (1.0, 1.0, 1.0, 1.0)
+        assert not dr.shield(1.0, x * 10, (float(x), 0.0, 0.0), (1.0, 0.0, 0.0))
+    dr.s["vit_now"] = (1.0, 1.0, 1.0, 0.3)
+    assert dr.shield(2.0, 120, (10.5, 0.0, 0.0), (1.0, 0.0, 0.0))
+    trail = dr.s["trail"]
+    assert trail[dr.s["retreat_i"]][0] == 6.0 and [p[0] for p in dr.s["retreat_path"]] == [9.0, 8.0, 7.0, 6.0]
+    assert out[-2] in ("+0 stick left 0.000 -1.000", "+0 stick left -0.000 -1.000"), out[-3:]
+    dr.s.pop("pending")
+    assert dr.shield(2.5, 200, (9.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and dr.s["retreat_path"][0][0] == 8.0
+    for k, x in enumerate((8.0, 7.0)):
+        dr.s.pop("pending")
+        assert dr.shield(2.6 + k / 10, 220 + 20 * k, (x, 0.0, 0.0), (1.0, 0.0, 0.0))
+    dr.s.pop("pending")
+    dr.s["vit_now"] = (1.0, 1.0, 0.7, 0.0)
+    assert dr.shield(3.0, 300, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    assert trail[dr.s["retreat_i"]][0] == 5.0 and [p[0] for p in dr.s["retreat_path"]] == [5.0], dr.s["retreat_path"]
+    # the waits before volumes 2 and 17 (round 404): for global 36 or device 416, and for devices 445 and
+    # 446, each at most its option's ticks after the goal before; none where nothing of them is read
+    dh = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
+    dh.s["passed"] = [(46, 1000)]
+    assert dh.hold(2, 1100) is None and dh.hold(17, 1100) is None and dh.hold(4, 1100) is None
+    dh.s["g36"], dh.s["dev"] = 0, {416: 0.0, 445: 0.0, 446: None}
+    assert "global 36" in dh.hold(2, 1100) and "445" in dh.hold(17, 1100)
+    assert dh.hold(2, 1000 + drive.DEFAULTS["hold2_max"]) is None and dh.s["hold_open"] == 2
+    dh.s.pop("hold_open")
+    dh.s["g36"] = 1
+    assert dh.hold(2, 1100) is None
+    dh.s.pop("hold_open")
+    dh.s["g36"], dh.s["dev"][416] = 0, 0.8
+    assert dh.hold(2, 1100) is None
+    dh.s.pop("hold_open")
+    assert dh.hold(17, 1000 + drive.DEFAULTS["hold17_max"] - 1) and dh.hold(17, 1000 + drive.DEFAULTS["hold17_max"]) is None
+    dh.s.pop("hold_open")
+    dh.s["dev"][446] = 0.2
+    assert dh.hold(17, 1100) is None and dh.s["hold_open"] == 17
+    dh.s["dev"][446] = 0.0
+    assert dh.hold(17, 1101) is None            # (once open, the walk goes on though the door shuts again)
+    # a restored state: the first set back to a save stands only until the shield is full, a later one
+    # restore_stand ticks more for each before it, and a shield falling under 0.7 ends the stand
+    logr = []
+    dr2 = drive.Driver(lambda l: None, lambda: "", logr.append, [], drive.parse_opts([]))
+    dr2.s["origin"], dr2.s["fa"] = (0.0, 0.0, 0.0), 0.0
+    dr2.s["vit_now"], dr2.s["restored"] = (1.0, 1.0, 1.0, 1.0), {"tick": 5000, "n": 1}
+    assert not dr2.restored(1.0, 5001, (0.0, 0.0, 0.0)) and "restored" not in dr2.s
+    dr2.s["vit_now"], dr2.s["restored"] = (1.0, 1.0, 1.0, 0.8), {"tick": 5000, "n": 1}
+    assert dr2.restored(1.0, 5001, (0.0, 0.0, 0.0)) and dr2.restored(1.0, 5599, (0.0, 0.0, 0.0))
+    assert not dr2.restored(1.0, 5600, (0.0, 0.0, 0.0))
+    dr2.s["vit_now"], dr2.s["restored"] = (1.0, 1.0, 1.0, 1.0), {"tick": 5000, "n": 3}
+    assert dr2.restored(1.0, 5001, (0.0, 0.0, 0.0)) and dr2.restored(1.0, 5599, (0.0, 0.0, 0.0))
+    assert not dr2.restored(1.0, 5600, (0.0, 0.0, 0.0))
+    dr2.s["restored"] = {"tick": 5000, "n": 3}
+    assert dr2.restored(1.0, 5001, (0.0, 0.0, 0.0))
+    dr2.s["vit_now"] = (1.0, 1.0, 1.0, 0.6)
+    assert not dr2.restored(1.0, 5050, (0.0, 0.0, 0.0)) and "falling" in logr[-1]
+    # the actors read: those in use with a unit, by squad and team, the nearest to the log
+    loga = []
+    da = drive.Driver(lambda l: None, lambda: "", loga.append, [], drive.parse_opts([]))
+    ra = {drive.TEAM: 1}
+    for i, (salt, squad, team, place) in enumerate(((0x8001, 60, 3, (4.0, 3.0, 1.0)), (0, 61, 2, (1.0, 0.0, 0.0)),
+                                                    (0x8003, 61, 2, (0.0, -2.0, 0.0)))):
+        sp = drive.actor_specs(i)
+        ra[sp[0]], ra[sp[2]], ra[sp[4]], ra[sp[3]] = salt, 0x40000 | squad, team, struct.pack("<3f", *place)
+    got = da.actors(1.0, 300, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    assert [(a[0], a[1], a[2]) for a in got] == [(0, 60, 3), (2, 61, 2)] and da.s["team"] == 1, got
+    assert "2 read (own team 1; by team 2: 1, 3: 1)" in loga[-1] and "squad 61 team 2 2.0 away at -90 degrees" in \
+        loga[-1] and "squad 60 team 3 5.1 away at +37 degrees, +1.0 high" in loga[-1], loga
+    assert all(w in drive.WATCHES for i in range(drive.ACTORS_WATCHED) for w in drive.actor_specs(i))
+    # the fight: no fight without a hit or an enemy very near; then the walk's steps dropped, a look push
+    # to the side the enemy is on, the trigger once the view is on it and no friend is in the line, the
+    # stick's rate learned from what a push turned, and its end when no enemy is near
+    sentf, logf = [], []
+    df = drive.Driver(sentf.extend, lambda: "", logf.append, [], drive.parse_opts([]))
+    df.s["origin"], df.s["fa"], df.s["team"] = (0.0, 0.0, 0.0), 0.0, 1
+    df.s["actors"] = [(0, 60, 3, (0.0, 6.0, 0.25)), (1, 61, 2, (3.0, 0.0, 0.0))]
+    here, ahead = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)
+    assert not df.fight(1.0, 100, here, ahead) and not sentf       # (not hit, and none within fight_near)
+    assert df.enemy(3) and not df.enemy(2) and not df.enemy(1)
+    df.s["hit_at"], df.s["pending"] = 95, {"t0": 90, "n": 60}
+    assert df.fight(2.0, 110, here, ahead) and "pending" not in df.s
+    assert sentf[:3] == ["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"], sentf
+    assert sentf[3] == "+0 stick right -0.75 0" and sentf[4] == "+8t stick right 0 0", sentf   # 90 degrees left
+    assert df.fight(2.5, 115, here, ahead) and len(sentf) == 5      # (the push not over yet)
+    left60 = (0.5, math.sqrt(0.75), 0.0)
+    assert df.fight(3.0, 121, here, left60)                        # the push turned 60 degrees in 8 ticks
+    assert abs(df.s["fight"]["rate"]["x0.75"] - (0.5 * 3.5 + 0.5 * 60.0 / 8)) < 0.01, df.s["fight"]["rate"]
+    assert sentf[5] == "+0 stick right -0.50 0" and "press" not in " ".join(sentf), sentf
+    del sentf[:]
+    df.s["fight"].pop("push")
+    assert df.fight(4.0, 140, here, (0.0, 1.0, 0.0))                 # the view on it: the trigger
+    assert sentf == ["+0 press right-trigger 15t"], sentf
+    del sentf[:]
+    df.s["actors"].append((2, 61, 2, (0.0, 3.0, 0.0)))              # a friend in the line: no trigger
+    assert df.fight(5.0, 150, here, (0.0, 1.0, 0.0)) and not sentf, sentf
+    df.s["actors"] = [(1, 61, 2, (3.0, 0.0, 0.0))]
+    for k in range(3):
+        on = df.fight(6.0 + k, 160 + 10 * k, here, (0.0, 1.0, 0.0))
+    assert not on and sentf[-1] == "+0 stick right 0 0" and "the fight ends (no enemy near)" in logf[-1], (sentf, logf[-1])
+    assert not df.fight(9.0, 200, here, ahead)
+    # the rest after a fight: not cut short by an enemy near alone, but by a hit since the fight's end
+    df.s["actors"] = [(0, 60, 3, (0.0, 2.0, 0.25))]
+    assert df.s["fight"]["rest_until"] == 180 + 200 and not df.fight(9.5, 210, here, ahead)
+    df.s["hit_at"] = 215
+    assert df.fight(9.6, 220, here, ahead) and "a fight begins" in logf[-2], logf[-2:]
+    df.fight_end(230, "the test")
+    # a fight of a later game time (the level set back since): its ticks are dropped, its rates kept
+    df.s["actors"] = [(0, 60, 3, (0.0, 6.0, 0.25))]
+    df.s["fight"].update({"on": True, "since": 5000, "push": {"t0": 5040, "n": 8}, "said": 5040})
+    df.s["hit_at"], rates = 5050, dict(df.s["fight"]["rate"])
+    assert not df.fight(9.65, 240, here, ahead) and df.s["fight"]["rate"] == rates and "hit_at" not in df.s
+    assert "on" not in df.s["fight"] and "push" not in df.s["fight"] and sentf[-1] == "+0 stick right 0 0"
+    # at a retreat's end, still hit: shield() says it stands there, and a fight with stand set begins
+    # though the rest after the last fight is not over
+    df.s["vit_now"], df.s["retreat"], df.s["retreat_path"] = (1.0, 1.0, 1.0, 0.3), 250, []
+    assert df.shield(9.66, 260, here, ahead) and df.s["retreat_stood"] == 260
+    df.s["actors"] = [(0, 60, 3, (0.0, 6.0, 0.25))]
+    df.s["hit_at"], df.s["fight"]["rest_until"] = 255, 900
+    assert not df.fight(9.67, 260, here, ahead) and df.fight(9.67, 260, here, ahead, True)
+    df.fight_end(270, "the test")
+    for k in ("retreat", "retreat_path", "retreat_stood", "vit_now", "trail", "trail_full"):
+        df.s.pop(k, None)
+    # the last target is kept while no other is much nearer; one 2.0 away is taken before it at 7.0
+    df.s["actors"] = [(0, 60, 3, (7.0, 0.0, 0.25)), (5, 62, 3, (6.0, 1.0, 0.25))]
+    df.s["hit_at"], df.s["fight"]["rest_until"], df.s["fight"]["target"] = 295, 0, 0
+    assert df.fight(9.7, 300, here, ahead) and df.s["fight"]["target"] == 0
+    df.s["actors"].append((6, 62, 3, (-2.0, 0.0, 0.25)))
+    df.s["fight"].pop("push", None)
+    assert df.fight(9.8, 310, here, ahead) and df.s["fight"]["target"] == 6
+    df.fight_end(320, "the test")
+    # a push that goes the other way twice turns the stick's sign over
+    df.s["actors"] = [(0, 60, 3, (0.0, 6.0, 0.25))]
+    df.s["hit_at"], df.s["fight"]["rest_until"] = 990, 0
+    df.s["actors"] = [(0, 60, 3, (6.0, 4.0, 0.25))]                 # 34 degrees left: half deflection
+    assert df.fight(10.0, 1000, here, ahead) and sentf[-2] == "+0 stick right -0.50 0", sentf[-3:]
+    right10 = (math.cos(math.radians(10)), -math.sin(math.radians(10)), 0.0)
+    assert df.fight(11.0, 1012, here, right10) and df.s["fight"]["sign"]["x"] == -1.0
+    right15 = (math.cos(math.radians(15)), -math.sin(math.radians(15)), 0.0)
+    assert df.fight(12.0, 1024, here, right15) and df.s["fight"]["sign"]["x"] == 1.0
+    assert sentf[-2] == "+0 stick right 0.50 0", sentf[-3:]
+    df.fight_end(1030, "the test")
+    assert drive.parse_opts(["friends=2,5", "fight=0"])["friends"] == "2,5"
+    # a crawling game (under pace_low ticks a second for 20 seconds): the view is turned away, once in 30
+    # seconds, and not in a game at its usual pace
+    sentp = []
+    dp = drive.Driver(sentp.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
+    assert not any(dp.pace(100.0 + k, 5000 + 10 * k) for k in range(40)) and not sentp
+    turned = [dp.pace(140.0 + k, 5400 + k) for k in range(50)]
+    assert turned.count(True) == 2 and turned.index(True) >= 14, turned
+    assert sentp == ["+0 stick right 0.75 0", "+12t stick right 0 0"] * 2, sentp
+    # after a retreat: forward again along the places it went back by, then the way from its nearest place
+    outr = []
+    db = drive.Driver(outr.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
+    db.s["origin"], db.s["fa"] = (0.0, 0.0, 0.0), 0.0
+    assert not db.returning(100, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    db.s["return"], db.s["return_from"], db.s["hint_i"] = [(1.0, 0.0, 0.0), (2.0, 0.0, 0.0)], 100, 7
+    assert db.returning(100, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and outr[-2] == "+0 stick left -0.000 1.000", outr
+    db.s.pop("pending")
+    assert db.returning(130, (1.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and db.s["return"] == [(2.0, 0.0, 0.0)]
+    db.s.pop("pending")
+    assert not db.returning(160, (2.0, 0.1, 0.0), (1.0, 0.0, 0.0)) and "return" not in db.s and "hint_i" not in db.s
+    # a way file in port/winplay's form: its ways replace the driver's, its avoid lines add to the option's
+    wf = os.path.join(work, "ways.txt")
+    with open(wf, "w") as f:
+        f.write("# made up\nlevel 52\nstart 1 2 3 4\nstand 28  1 1 -2\nway 12  1 2 -2  3 4 -2\n"
+                "way 12  5 6 -2\nhold 13  global 21 not 0  most 600\nway 0  7 8 -4\navoid 0  9 9 1.5\n")
+    ways, avoid = drive.read_ways(wf)
+    assert ways == {12: [(1, 2), (3, 4), (5, 6)], 0: [(7, 8)]} and avoid == [(9, 9, 1.5)], (ways, avoid)
+    dw = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts(["ways=" + wf]))
+    assert dw.hints[12] == [(1, 2), (3, 4), (5, 6)] and dw.hints[13] == drive.HINTS[13]
+    assert (9, 9, 1.5) in dw.o["avoid"] and drive.DEFAULTS["avoid"][0] in dw.o["avoid"]
+    # a way's place with a height (round 403): the nearest place counts the height 4 times
+    dw.s["origin"], dw.s["fa"] = (0.0, 0.0, 0.0), 0.0
+    assert dw.nearest_point([(0.0, 0.0, -3.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -4.0)) == 1
+    assert dw.nearest_point([(0.0, 0.0, -3.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -3.1)) == 0
+    assert dw.nearest_point([(0.0, 0.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -4.0)) == 0
+    # a unit under a way's place again and again: four tries from the nearest place, then the way is given
+    # up for the search (round 404)
+    logu = []
+    du = drive.Driver(lambda l: None, lambda: "", logu.append, [], drive.parse_opts([]))
+    du.s["origin"], du.s["fa"] = (0.0, 0.0, 0.0), 0.0
+    far_box = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (30.0, 30.0, -1.0), (2.0, 2.0, 2.0))
+    for k in range(6):
+        du.s.pop("pending", None)
+        du.approach(99, far_box, (1.2, 0.0, 0.0), (1.0, 0.0, 0.0), 100 * k, 1.0 * k, {99: [(1.0, 0.0, -2.0)]})
+    assert du.s.get("hint_off") and du.s["hint_restarts"] == 4, du.s
+    assert sum("under or over the known way's point" in t for t in logu) == 4 and \
+        any("is blocked before its point 1" in t for t in logu), logu
+    with open(wf, "a") as f:
+        f.write("way 7  1 2\n")
+    for bad in (["ways=" + wf], ["ways=" + os.path.join(work, "none.txt")]):
+        try:
+            drive.parse_opts(bad)
+            raise AssertionError("a bad way file was taken: %s" % bad)
+        except (ValueError, OSError):
+            pass
+    for bad in (["nothing=1"], ["stand13=1"], ["avoid=1,2"], ["cell"]):
+        try:
+            drive.parse_opts(bad)
+            raise AssertionError("a bad driver option was taken: %s" % bad)
+        except ValueError:
+            pass
+    assert drive.step_ticks(first) == (825.0, 90, True)
+    assert drive.level5_ticks(kept) == 340
+    # the second level ended before the driver's part: every held part goes back at once
+    d2 = drive.Driver(lambda lines: sent2.extend(lines), lambda: "", lambda text: None, held, drive.parse_opts([]))
+    sent2 = []
+    d2.s["l2"] = {"phase": "wait"}
+    d2.sample(900.0, 5, {drive.VOLUMES: 52}, None)
+    assert sent2 == [l for l in held if not l.startswith("#")] and not d2.held, sent2
+    # inside volume 3 for a sample, then carried off by the car: the driver gives back at once, not before
+    sent3, log3 = [], []
+    d3 = drive.Driver(lambda lines: sent3.extend(lines), lambda: "", log3.append, ["level5 mark"],
+                      drive.parse_opts([]))
+    d3.s["l2"], d3.s["origin"], d3.s["fa"] = {"phase": "walk3", "z0": 0.0}, (0.0, 0.0, 0.0), 0.0
+    toy = ToyWorld(drive, "")
+    toy.level = 2
+    for i, (place, gone) in enumerate((((-4.75, 4.75, 3.94), False), ((-1.5, 4.75, 3.94), False),
+                                       ((5.0, 4.75, 3.94), True))):
+        toy.pos = list(place)
+        d3.sample(1000.0 + i, 3000 + 30 * i, toy.reads(), None)
+        assert (d3.s["l2"]["phase"] == "done") == gone and ("level5 mark" in sent3) == gone, (place, sent3, log3)
+    assert sent3[-1] == "level5 mark" and any("the ride has begun" in t for t in log3), (sent3, log3)
+
+
+@check
+def driver_dry_run_and_wrapper():
+    out = os.path.join(scratch(), "drive-dry")
+    code, text = capture(["--script", "tutorial", "--name", "drv", "--seconds", "90", "--out", out, "--drive",
+                          "--drive-opt", "hold13_max=4000", "--dry-run"])
+    assert code == 0
+    words = line(text, "command: ").split()
+    assert os.path.samefile(words[1], run.DRIVE_LINK)
+    assert os.path.samefile(words[words.index("--drive-link") + 1], os.path.join(ROOT, "port", "link.py"))
+    followed = words[words.index("--drive-script") + 1]
+    assert followed == os.path.join(out, "drv", "followed.txt")
+    assert words[words.index("--pad-script") + 1] == followed, "the runtime must follow the run's copy"
+    assert words[words.index("--drive-opt") + 1] == "hold13_max=4000"
+    assert words[words.index("--sample") + 1] == "1.0"
+    assert words.count("--watch") == len(load_drive().WATCHES)
+    assert "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1" in line(text, "run environment: ")
+    settings = json.loads(line(text, "settings: "))
+    assert settings["drive"] == {"opts": ["hold13_max=4000"], "held": settings["drive"]["held"], "replaced": 22}
+    assert settings["drive"]["held"] > 100
+    assert not os.path.exists(followed), "a dry run writes no file"
+    for bad in (["--drive"], ["--script", "campaign", "--drive-opt", "cell=2"],
+                ["--script", "tutorial", "--drive", "--drive-opt", "nothing=1"]):
+        try:
+            run.main(["--name", "drv", "--out", out, "--dry-run"] + bad)
+            raise AssertionError("taken: %s" % bad)
+        except SystemExit:
+            pass
+    for text_ in (run.HAND_OVER + "\n+1t stick left 0 0\n", run.GIVEN_BACK + "\n" + run.HAND_OVER + "\n",
+                  run.HAND_OVER + "\n" + run.HAND_OVER + "\n" + run.GIVEN_BACK + "\n"):
+        try:
+            run.drive_cut(text_)
+            raise AssertionError("a broken hand-over was taken")
+        except ValueError:
+            pass
+    assert run.drive_cut("1 press a-button\n") == ("1 press a-button\n", [], 0)
+    # the wrapper's words: its own taken out, link.py's left in order
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("play_drive_link", run.DRIVE_LINK)
+    dl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dl)
+    own, rest = dl.split_words(["--drive-link", "L", "--compiler", "clang", "--drive-script=S", "--drive-log", "G",
+                                "--drive-opt", "a=1", "--watch", "x", "--drive-opt=b=2"])
+    assert own["--drive-link"] == "L" and own["--drive-script"] == "S" and own["--drive-log"] == "G"
+    assert own["--drive-opt"] == ["a=1", "b=2"] and rest == ["--compiler", "clang", "--watch", "x"]
+    try:
+        dl.split_words(["--drive-link", "L"])
+        raise AssertionError("the wrapper ran without its script and log")
+    except SystemExit:
+        pass
+    # --difficulty (round 403): taps of the direction pad before the difficulty screen's press, normal none
+    for name in ("campaign", "campaign-slow", "tutorial"):
+        with open(os.path.join(HERE, "scripts", name + ".txt")) as f:
+            kept = f.read()
+        assert run.with_difficulty(kept, "normal") == kept
+        press = [l for l in kept.split("\n") if run.DIFFICULTY_LINE in l.partition("#")[2]][0]
+        at = float(press.split()[0])
+        for diff, way, n in (("easy", "dpad-up", 1), ("heroic", "dpad-down", 1), ("legendary", "dpad-down", 2)):
+            got = run.with_difficulty(kept, diff).split("\n")
+            i = got.index(press)
+            assert len(got) == len(kept.split("\n")) + n
+            for k in range(n):
+                w = got[i - n + k].split()
+                assert float(w[0]) == at - run.DIFFICULTY_LEAD + k and w[1:3] == ["tap", way], got[i - n + k]
+    for bad in (("1 press a-button 8  # the title\n", "easy"), ("180 press a-button  # choose difficulty\n", "hard")):
+        try:
+            run.with_difficulty(*bad)
+            raise AssertionError("taken: %r" % (bad,))
+        except ValueError:
+            pass
+    code, text = capture(["--script", "campaign", "--name", "dif", "--seconds", "90", "--out", out,
+                          "--difficulty", "legendary", "--dry-run"])
+    assert code == 0 and json.loads(line(text, "settings: "))["difficulty"] == "legendary"
+    words = line(text, "command: ").split()
+    assert words[words.index("--pad-script") + 1] == os.path.join(out, "dif", "script.txt")
+    assert not os.path.exists(os.path.join(out, "dif", "script.txt")), "a dry run writes no file"
+    code, text = capture(["--script", "tutorial", "--name", "dif2", "--seconds", "90", "--out", out, "--drive",
+                          "--difficulty", "easy", "--dry-run"])
+    assert code == 0 and json.loads(line(text, "settings: "))["difficulty"] == "easy"
+    try:
+        run.main(["--name", "dif3", "--out", out, "--dry-run", "--difficulty", "easy"])
+        raise AssertionError("--difficulty taken with no script")
+    except SystemExit:
+        pass
+    # the report's lines from the driver's log
+    logp = os.path.join(scratch(), "drive.log")
+    with open(logp, "w") as f:
+        f.write("drive: 1.0 s tick 3 volumes 7 pos - goal -\ndrive: 9.0 s t20: goal 27 done (inside 120 ticks)\n")
+    assert run.driver_lines(logp) == ["9.0 s t20: goal 27 done (inside 120 ticks)"]
 
 
 def main():

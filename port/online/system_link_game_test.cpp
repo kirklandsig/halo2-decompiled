@@ -35,12 +35,15 @@
    menu's load stopped), and the test then makes the memory stage and the
    interface heap itself. Then both take the steps the game's own screens
    would take, by the game's own functions:
-   1. the join's stand-ins, as system_link_test.cpp has them (its head
-      comment says why): the streams' message types, checked again after
-      each map's load (a stage that builds the connections anew drops
-      them); with "direct", also the network's memory stage
+   1. with "direct", the join's stand-ins, as system_link_test.cpp has
+      them (its head comment says why): the network's memory stage
       (function_81780 0x81780; with a map, the stage table runs it) and
-      the user interface heap (function_1a474c 0x1a474c). The connections
+      the user interface heap (function_1a474c 0x1a474c). Each stream
+      the game hands out names the message types g_528000.collection by
+      its address (network_stream_allocate 0x82150, the game source since
+      2026-12-16; the stand-in that put that address in place of retail's
+      0x528588 is gone): every frame looks at them once the stage has run,
+      and each game's frames in the map end with one check. The connections
       keep the game's own clients: since 2026-12-12 the game source gives
       their class (c_base_450d40) the eight slots of retail's table at
       0x450d40, so the eight-slot stand-in of rounds 228 to 230 is gone;
@@ -108,18 +111,26 @@
 
    With PORT_TEST_SPEAK (round 242; how long, in milliseconds) the copies
    have the sound headset instead, and the host speaks a sound file in the
-   lobby, which the script compares with what the clients wrote. With
+   lobby, which the script compares with what the clients wrote; with no
+   gamepad actions and map frames long enough the host speaks it again in
+   the map, with the others put inside its reach (round 251). A copy
+   given PORT_TEST_SPEAKERS 1 as well (round 251) has no headset: its game
+   must play the host on the speakers (the engine's port 4), and its sound
+   device's voice source must take the talk and play it, both times. With
    PORT_TEST_LATE 1 the last client joins when the others are in the game
    (late_comer_arrives below). With PORT_TEST_VANISH 1
    the last client's program just ends after its frames in the map, and
    with 2 the host's: the others' game must go on without it, and one of
    the clients become the host, before the game is ended (vanish below).
+   With PORT_TEST_KILL_EDGE 1 and the fire (round 258) the host moves the
+   fire's first vehicle to a kill volume's edge before the first cycle,
+   and must refuse places in the volume (kill_edge_move below).
 
    Settings (system_link_game_test.py sets them from its options):
    PORT_TEST_MAP_SECONDS, PORT_TEST_VARIANT (the default variant's type,
    0 to 6), PORT_TEST_ACTIONS, PORT_TEST_CLIENT_STICK, PORT_TEST_END_GAME,
    PORT_TEST_SECOND_GAME, PORT_TEST_VOICE, PORT_TEST_SPEAK,
-   PORT_TEST_LATE, PORT_TEST_VANISH, PORT_TEST_MEMBERS (how many machines the session has,
+   PORT_TEST_SPEAKERS, PORT_TEST_LATE, PORT_TEST_VANISH, PORT_TEST_KILL_EDGE, PORT_TEST_MEMBERS (how many machines the session has,
    2 to 4) and PORT_TEST_CLIENT (which client a copy is, 1 to 3: its name
    is "client", "client2" or "client3").
 
@@ -161,6 +172,8 @@
 #include "player_queries.h"
 #include "data_array.h"
 #include "network_voice.h"
+#include "kill_volumes.h"
+#include "object_markers.h"
 #include "online_host.h"   /* the scripted headset's push to talk and what was heard */
 #include <math.h>
 #include <stdio.h>
@@ -284,9 +297,10 @@ static void start_up(void)
 static bool leave_out_main_menu;
 static bool direct_way_in;
 
-/* the join's stand-ins, once on, are put back after each map's load */
-static bool stand_ins_on;
-static void stand_ins_after_load(void);
+/* once the memory stage has made the streams, each frame looks at the
+   message types of those handed out, after a map's load */
+static bool streams_made;
+static void streams_after_load(void);
 
 /* the end of a frame, as function_223240 0x223240 ends it: the vertical
    blank the frame asked for (function_12b0e0 0x12b0e0 keeps it, one more
@@ -322,7 +336,7 @@ static void frame(void)
 	if (g_4ed294 != 2 && g_4ed294 != 5 && !g_4ed39d && !leave_out_main_menu)
 		function_18f1c0(0);
 	function_18e810();
-	stand_ins_after_load();
+	streams_after_load();
 	if (main_globals.unknown72)
 		function_12bad0();
 	if (main_globals.unknown6f)
@@ -465,7 +479,7 @@ void __stdcall function_1a474c(long stage);
 static void stand_in_memory_stage(void)
 {
 	/* with the main menu loaded, its stage has run the table (the memory
-	   stage and the interface heap): only the streams are stood in */
+	   stage and the interface heap): nothing is stood in */
 	if (leave_out_main_menu)
 	{
 		function_81780(1);
@@ -473,7 +487,7 @@ static void stand_in_memory_stage(void)
 		   it before the system link list; here the sign-in's dialog needs it) */
 		function_1a474c(1);
 	}
-	stand_ins_on = true;
+	streams_made = true;
 	if (leave_out_main_menu)
 		printf("%sjoin stand-in: the memory stage function_81780(1) and the interface heap function_1a474c(1), %ld connections with the game's own clients\n",
 			who, g_4d87d0);
@@ -495,26 +509,40 @@ static bool main_menu_first(void)
 	return loaded;
 }
 
-static void stand_in_streams(void)
+/* the streams' message types: network_stream_allocate 0x82150 stores the
+   address of g_528000.collection in each stream it hands out (active). A
+   map's load may run the stage table again (function_18ef00 0x18ef00);
+   function_81780 0x81780 then builds the connections and their streams
+   anew. Once the memory stage has run, each frame looks at the active
+   streams right after the load (function_18e810 0x18e810), before the
+   network's update uses them; the most active at once and the frames
+   that found one naming anything else (the first is printed) go to one
+   check at the end of each game's frames in the map */
+static long streams_active_most;
+static long streams_other_frames;
+static void streams_after_load(void)
 {
+	if (!streams_made)
+		return;
+	long active = 0, other = 0;
 	for (long i = 0; i < g_4d87d0; i++)
 	{
 		s_network_stream_header *stream = network_stream_get(i);
-		if (stream->unknown0c == (void *)0x528588)
-			stream->unknown0c = &g_528000.collection;
+		if (!stream->active)
+			continue;
+		active++;
+		if (stream->unknown0c != &g_528000.collection)
+		{
+			if (!other && !streams_other_frames)
+				printf("%sstream %ld names the message types at %p, not g_528000.collection at %p\n",
+					who, i, stream->unknown0c, (void *)&g_528000.collection);
+			other++;
+		}
 	}
-}
-
-/* a map's load may run the stage table again (function_18ef00 0x18ef00);
-   function_81780 0x81780 then builds the connections and their streams
-   anew. Once the stand-ins are on, each frame checks the streams right
-   after the load (function_18e810 0x18e810), before the network's update
-   uses them */
-static void stand_ins_after_load(void)
-{
-	if (!stand_ins_on)
-		return;
-	stand_in_streams();
+	if (active > streams_active_most)
+		streams_active_most = active;
+	if (other)
+		streams_other_frames++;
 }
 
 /* ---- the game's functions the steps call, as their files declare them ---- */
@@ -830,6 +858,15 @@ static void sample_players(void)
 				sample->seat_mask |= 1 << i;
 			if (unit_index != sampled_units[i])
 				ground_under(i, unit_index, sample->position[i]);
+		}
+		/* a unit lost (round 256): the player died; it has none until it
+		   comes back */
+		if (unit_index == NONE && sampled_units[i] != NONE && own_samples.count >= 2 &&
+			(own_samples.samples[own_samples.count - 2].unit_mask & (1 << i)))
+		{
+			const real *was = own_samples.samples[own_samples.count - 2].position[i];
+			printf("%splayer %ld has lost its unit 0x%lx at game time %ld: it was last at (%.3f %.3f %.3f)\n", who, i,
+				(unsigned long)sampled_units[i], g_510c54 ? g_510c54->game_time : -1L, was[0], was[1], was[2]);
 		}
 		sampled_units[i] = unit_index;
 	}
@@ -1333,8 +1370,9 @@ static long find_vehicles(long *vehicles, bool armed = false)
 }
 
 /* the gamepad in the varied cycle; seated is whether this copy's own
-   player rides in something */
-static void pad_varied(unsigned int c, bool seated, s_pad_state *pad)
+   player rides in something, and asks whether it holds X in a seat try
+   (alive, seatless, beside a vehicle a try may use: face_seat_vehicle) */
+static void pad_varied(unsigned int c, bool seated, bool asks, s_pad_state *pad)
 {
 	if (c < 2000)
 	{
@@ -1395,7 +1433,7 @@ static void pad_varied(unsigned int c, bool seated, s_pad_state *pad)
 	else if (c < VARIED_SEAT_TO)
 	{
 		unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
-		if (!seated && t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO)
+		if (asks && t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO)
 			pad->analog[2] = 255;
 	}
 	else if (c < VARIED_DRIVE_TO)
@@ -1434,6 +1472,117 @@ static void pad_varied(unsigned int c, bool seated, s_pad_state *pad)
 	}
 }
 
+bool function_11c470(long trigger_volume_index, point3f const *point);
+
+/* the kill volume a unit put on the ground at a place would stand in, or
+   NONE (round 256: on map B a place the rays took as level ground killed
+   the player put there on the next tick, so its turn's talker had no
+   unit). The game tests a unit's centre against the scenario's list of
+   kill volumes (function_1ec500 0x1ec500: the list's count at 0x230 of
+   the scenario and its trigger volume indices at 0x234; a volume whose
+   bit is set in g_51e9c8 is off), one volume a tick; the test asks the
+   game's own test of a point in a trigger volume (function_11c470
+   0x11c470) for every volume that is on, at heights up to 1 above the
+   ground */
+static long kill_volume_at(const real *ground)
+{
+	if (!g_4e0350 || !g_51e9c8)
+		return NONE;
+	byte *scenario = (byte *)g_4e0350;
+	long count = *(long *)(scenario + 0x230);
+	short *volumes = *(short **)(scenario + 0x234);
+	long trigger_volumes = *(long *)(scenario + 0x108);
+	for (long index = 0; volumes && index < count && index < 256; index++)
+	{
+		short volume = volumes[index];
+		if ((g_51e9c8->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
+			continue;
+		for (int step = 0; step < 4; step++)
+		{
+			point3f point;
+			point.x = ground[0];
+			point.y = ground[1];
+			point.z = ground[2] + 0.1f + 0.3f * (real)step;
+			if (function_11c470(volume, &point))
+				return volume;
+		}
+	}
+	return NONE;
+}
+
+/* ---- the places the host gives in the seat tries and the vehicle fire
+   keep the voice turns' rules (round 257): no place in a kill volume, and
+   none within PLACE_APART of a player that stays where it is or of a
+   place given before it in the same go (place_refused). Round 256 found
+   both faults in the voice turns' places on map B, where a player put in
+   a kill volume lost its unit on the next tick ---- */
+static const real PLACE_APART = 2.0f;	/* as VOICE_APART */
+enum
+{
+	PLACE_TAKEN,
+	PLACE_KILL_VOLUME,
+	PLACE_NEAR_PLAYER,	/* within PLACE_APART of a player that stays */
+	PLACE_NEAR_PLACE,	/* within PLACE_APART of a place given before it */
+	PLACE_SEAT_TEST,	/* the seat tries only (round 261): the game's own seat-entry test offers no seat of the vehicle there */
+	PLACE_REASONS
+};
+static bool ground_at(real x, real y, real z, real *ground_z);
+
+/* whether a unit put on the ground at a place keeps the rules: from the
+   players whose moving[] is false (moving[] marks the one to be put there
+   and the others put in the same go) and from the given places;
+   PLACE_TAKEN, or why not (the kill volume in *volume) */
+static int place_refused(const real *place, const bool *moving, real given[][3], long given_count, long *volume)
+{
+	*volume = kill_volume_at(place);
+	if (*volume != NONE)
+		return PLACE_KILL_VOLUME;
+	for (long j = 0; j < SAMPLED_PLAYERS; j++)
+	{
+		real there[3];
+		if (!moving[j] && player_unit_position(j, there) && separation(there, place) < PLACE_APART)
+			return PLACE_NEAR_PLAYER;
+	}
+	for (long k = 0; k < given_count; k++)
+		if (separation(given[k], place) < PLACE_APART)
+			return PLACE_NEAR_PLACE;
+	return PLACE_TAKEN;
+}
+
+/* the places refused in a game, by reason, and the goes that left a
+   player with no place (this copy's host: the seat tries' and the fire's
+   places beside a vehicle, and the fire's places in front of one) */
+static long beside_refused[PLACE_REASONS];
+static long beside_unplaced;
+static long front_ways_refused[PLACE_REASONS];
+static long front_unplaced;
+static real refused_first[3];	/* the first place refused for a kill volume in the game, */
+static long refused_volume = NONE;	/* and its trigger volume */
+
+static void note_refused(long *refused, int reason, const real *place, long volume)
+{
+	refused[reason]++;
+	if (reason == PLACE_KILL_VOLUME && refused_volume == NONE)
+	{
+		memcpy(refused_first, place, sizeof(refused_first));
+		refused_volume = volume;
+	}
+}
+
+/* the host's totals of the game, at its end */
+static void place_rules_report(void)
+{
+	printf("%sthe place rules: %ld places beside a vehicle refused (%ld in a kill volume, %ld within %.0f of a player that stays, %ld of a place given before it, %ld by the game's own seat-entry test), %ld times a player was not put; %ld ways in front of a vehicle refused (%ld in a kill volume, %ld near a player that stays), %ld fires with nobody put\n",
+		who, beside_refused[PLACE_KILL_VOLUME] + beside_refused[PLACE_NEAR_PLAYER] + beside_refused[PLACE_NEAR_PLACE] +
+		beside_refused[PLACE_SEAT_TEST],
+		beside_refused[PLACE_KILL_VOLUME], beside_refused[PLACE_NEAR_PLAYER], PLACE_APART, beside_refused[PLACE_NEAR_PLACE],
+		beside_refused[PLACE_SEAT_TEST], beside_unplaced, front_ways_refused[PLACE_KILL_VOLUME] + front_ways_refused[PLACE_NEAR_PLAYER],
+		front_ways_refused[PLACE_KILL_VOLUME], front_ways_refused[PLACE_NEAR_PLAYER], front_unplaced);
+	if (refused_volume != NONE)
+		printf("%s  the first place refused for a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, refused_first[0],
+			refused_first[1], refused_first[2], refused_volume);
+}
+
 /* the host, while the gamepads ask for a seat: at the start of each try
    every player whose unit rides in nothing is put beside a vehicle, facing
    it, the way the game's own teleporters move a unit (teleporters.cpp:
@@ -1444,68 +1593,489 @@ static void pad_varied(unsigned int c, bool seated, s_pad_state *pad)
    a seat in round 235's runs first. A try at another vehicle is a long
    way off, which matters for a client's player: in one of those runs the
    host's short moves of one (0.7 round the same vehicle) did not hold,
-   the unit was back at its place in the next frame (why is not known) */
+   the unit was back at its place in the next frame (why is not known).
+   A place of the table that breaks the rules (place_refused) is passed
+   over for the next one; when all 24 do, the player is not put in this
+   try. placed_try is the last try that dealt with the player, put or not */
 static long placed_try[SAMPLED_PLAYERS];
 static long placed_count[SAMPLED_PLAYERS];
 static real placed_where[SAMPLED_PLAYERS][3];
 static long vehicles_seen;
 
+/* the table of places beside a vehicle: a side (eighths of a turn from
+   the vehicle's left) and a distance from its origin, the places that got
+   a seat in round 235's runs first */
+static const struct { byte side; real distance; } BESIDE_PLACES[] =
+{
+	{0, 0.9f}, {1, 1.3f}, {4, 0.9f}, {2, 1.3f}, {0, 1.3f}, {7, 1.3f}, {3, 1.3f}, {4, 1.3f},
+	{2, 0.9f}, {0, 1.8f}, {1, 0.9f}, {5, 1.3f}, {6, 1.3f}, {2, 1.8f}, {4, 1.8f}, {1, 1.8f},
+	{7, 0.9f}, {3, 0.9f}, {5, 0.9f}, {6, 0.9f}, {3, 1.8f}, {5, 1.8f}, {6, 1.8f}, {7, 1.8f}
+};
+enum { BESIDE_PLACE_COUNT = sizeof(BESIDE_PLACES) / sizeof(BESIDE_PLACES[0]) };
+
+/* place n of the table beside a vehicle whose origin is centre: on the
+   ground under it, or (none within 4 under the vehicle's origin and 1
+   above it) at the height of the origin; the angle of its side (round
+   258: put_beside_vehicle and the place survey share it) */
+static double beside_place(const point3f *centre, const real *vehicle_forward, long n, real *ground)
+{
+	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
+		(double)BESIDE_PLACES[n].side * 0.7853982;
+	ground[0] = centre->x + BESIDE_PLACES[n].distance * (real)cos(angle);
+	ground[1] = centre->y + BESIDE_PLACES[n].distance * (real)sin(angle);
+	if (!ground_at(ground[0], ground[1], centre->z, &ground[2]))
+		ground[2] = centre->z;
+	return angle;
+}
+
+/* the game's own seat-entry test at a place (round 261; defined with the
+   seat tries below): whether a player standing there, facing as its copy
+   will face, would be offered a seat of the vehicle; *why gets the line
+   on the nearest miss */
+static bool seat_test_at_place(long vehicle, long unit_index, const real *ground, char *why, size_t why_size);
+static void measure_eye_height(void);
+
+/* puts player i's unit beside a vehicle, facing it: the place is the k-th
+   of the table (a side, in eighths of a turn from the vehicle's left, and
+   a distance from its origin), or the first after it that keeps the rules
+   (place_refused, with moving[] and the places given in this go, to which
+   it adds its own; in the seat tries, seat_test, also the game's own
+   seat-entry test: seat_test_at_place); slot and count only go into the
+   line it prints. Whether the player was put */
+static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, long this_try, long slot, long count,
+	const bool *moving, real given[][3], long *given_count, bool seat_test = false)
+{
+	byte *object = object_data(vehicle);
+	long ticks = g_510c54 ? g_510c54->game_time : 0;
+	if (!object)
+		return false;
+	point3f centre, place;
+	vector3f forward;
+	real now[3] = {0.0f, 0.0f, 0.0f}, off = 0.0f;
+	if (placed_count[i] && placed_try[i] == this_try - 1 && player_unit_position(i, now))
+		off = (real)sqrt((double)((now[0] - placed_where[i][0]) * (now[0] - placed_where[i][0]) +
+			(now[1] - placed_where[i][1]) * (now[1] - placed_where[i][1])));
+	function_b9dd0(vehicle, &centre);
+	const real *vehicle_forward = (const real *)(object + 0x70);
+	long side = 0, refused[PLACE_REASONS] = {0, 0, 0, 0, 0};
+	real distance = 0.0f, ground[3] = {0.0f, 0.0f, 0.0f}, first_killing[3] = {0.0f, 0.0f, 0.0f};
+	double angle = 0.0;
+	long first_volume = NONE, skipped = 0, first_refused_side = NONE;
+	real first_refused_distance = 0.0f;
+	char first_seat_why[512] = "";
+	bool found = false;
+	placed_try[i] = this_try;
+	for (long n = 0; n < BESIDE_PLACE_COUNT && !found; n++)
+	{
+		side = BESIDE_PLACES[(k + n) % BESIDE_PLACE_COUNT].side;
+		distance = BESIDE_PLACES[(k + n) % BESIDE_PLACE_COUNT].distance;
+		angle = beside_place(&centre, vehicle_forward, (k + n) % BESIDE_PLACE_COUNT, ground);
+		long volume = NONE;
+		int reason = place_refused(ground, moving, given, *given_count, &volume);
+		char why[512] = "";
+		if (reason == PLACE_TAKEN && seat_test && !seat_test_at_place(vehicle, unit_index, ground, why, sizeof(why)))
+		{
+			reason = PLACE_SEAT_TEST;
+			if (first_refused_side == NONE)
+			{
+				first_refused_side = side;
+				first_refused_distance = distance;
+				memcpy(first_seat_why, why, sizeof(first_seat_why));
+			}
+		}
+		if (reason == PLACE_TAKEN)
+		{
+			found = true;
+			break;
+		}
+		if (reason == PLACE_KILL_VOLUME && first_volume == NONE)
+		{
+			memcpy(first_killing, ground, sizeof(first_killing));
+			first_volume = volume;
+		}
+		refused[reason]++;
+		skipped++;
+		note_refused(beside_refused, reason, ground, volume);
+	}
+	if (skipped)
+		printf("%splayer %ld: %ld places beside vehicle 0x%lx were refused in try %ld: %ld in a kill volume, %ld within %.0f of a player that stays, %ld within it of a place given before it, %ld by the game's own seat-entry test%s\n",
+			who, i, skipped, (unsigned long)vehicle, this_try, refused[PLACE_KILL_VOLUME], refused[PLACE_NEAR_PLAYER],
+			PLACE_APART, refused[PLACE_NEAR_PLACE], refused[PLACE_SEAT_TEST], found ? "" : "; none was left, it is not put in this try");
+	if (first_refused_side != NONE && (placed_count[i] < 6 || placed_count[i] % 8 == 0 || !found))
+		printf("%s  the first place the seat-entry test refused: side %ld, %.1f away: %s\n", who, first_refused_side,
+			first_refused_distance, first_seat_why);
+	if (first_volume != NONE)
+		printf("%s  the first place in a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, first_killing[0],
+			first_killing[1], first_killing[2], first_volume);
+	if (!found)
+	{
+		beside_unplaced++;
+		return false;
+	}
+	memcpy(given[*given_count], ground, sizeof(ground));
+	(*given_count)++;
+	place.x = ground[0];
+	place.y = ground[1];
+	place.z = centre.z + 0.3f;
+	forward.i = -(real)cos(angle);
+	forward.j = -(real)sin(angle);
+	forward.k = 0.0f;
+	function_b9a50(unit_index);
+	function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
+	if (placed_count[i] < 6 || placed_count[i] % 8 == 0)
+		printf("%splayer %ld is put beside vehicle 0x%lx (%ld of %ld here, at %.3f %.3f %.3f): side %ld, %.1f away, at game time %ld (try %ld; it stood %.2f from its last place)\n",
+			who, i, (unsigned long)vehicle, slot, count, centre.x, centre.y, centre.z, side,
+			distance, ticks, placed_count[i], off);
+	placed_where[i][0] = place.x;
+	placed_where[i][1] = place.y;
+	placed_where[i][2] = place.z;
+	placed_count[i]++;
+	return true;
+}
+
 static void place_by_vehicles(long this_try, long only, bool armed = false)
 {
-	static const struct { byte side; real distance; } places[24] =
-	{
-		{0, 0.9f}, {1, 1.3f}, {4, 0.9f}, {2, 1.3f}, {0, 1.3f}, {7, 1.3f}, {3, 1.3f}, {4, 1.3f},
-		{2, 0.9f}, {0, 1.8f}, {1, 0.9f}, {5, 1.3f}, {6, 1.3f}, {2, 1.8f}, {4, 1.8f}, {1, 1.8f},
-		{7, 0.9f}, {3, 0.9f}, {5, 0.9f}, {6, 0.9f}, {3, 1.8f}, {5, 1.8f}, {6, 1.8f}, {7, 1.8f}
-	};
 	long vehicles[MAXIMUM_VEHICLES];
 	long count = find_vehicles(vehicles, armed);
-	long ticks = g_510c54 ? g_510c54->game_time : 0;
 	if (count > vehicles_seen)
 		vehicles_seen = count;
 	if (!count)
 		return;
+	bool moving[SAMPLED_PLAYERS];
+	long units[SAMPLED_PLAYERS];
+	real given[SAMPLED_PLAYERS][3];
+	long given_count = 0;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long parent = NONE;
+		units[i] = player_unit(i, &parent);
+		moving[i] = units[i] != NONE && parent == NONE && placed_try[i] != this_try && (only == NONE || i == only);
+	}
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		if (!moving[i])
+			continue;
+		long k = placed_count[i];
+		put_beside_vehicle(i, units[i], vehicles[(i + k) % count], k / count, this_try, (i + k) % count, count, moving, given,
+			&given_count);
+	}
+}
+
+/* ---- the varied cycle's seat tries (round 248, after lane 12's round
+   277): a check of the game's seats, not of the schedule. Lane 12 found
+   two things in four-player games on map L. A player killed by a
+   teammate who presses X while dead asks the game to boot the killer's
+   machine (retail's own betrayal boot, game_engine_boot_player), and
+   when the killer was the host's player the host booted itself; the test
+   held X on every seatless copy, dead or not. And the seat check failed
+   on where the schedule put the players: two of the five vehicles stand
+   raised and are seldom entered from the places used, and in the second
+   window the low ones were ridden or driven off. So now:
+   - every copy presses X only while its own player is alive (pad_frame,
+     in every action cycle);
+   - the host puts each seatless living player beside a vehicle of its
+     own (one player to a vehicle) that nobody rides, that stands within
+     SEAT_HOME of its first place, and that is low (its first place no
+     more than SEAT_RAISED above the lowest vehicle's); a player left
+     over waits for the next try. Since round 261 the place is one the
+     game's own seat-entry test accepts for that vehicle
+     (seat_test_at_place);
+   - a copy holds X in a try only while its player is alive, seatless and
+     within SEAT_NEAR of such a vehicle, and the seat check counts a miss
+     only when the player had such a try and never sat;
+   - a try whose vehicle goes to another player (a placed player beside
+     the same vehicle got in first), leaves its place, or whose player
+     dies before it sits is a lost try, printed apart and not a miss. */
+enum
+{
+	SEAT_FIRST_PLACES = 64
+};
+#define SEAT_HOME 3.0f		/* how far a vehicle may be from its first place */
+#define SEAT_RAISED 2.0f	/* how much higher than the lowest vehicle's first place a raised one starts */
+#define SEAT_NEAR 3.0f		/* how close the player must be to the vehicle */
+#define SEAT_UPRIGHT 0.5f	/* the least upward part of a vehicle's up (at 0x7c) for a seat try: round 260, map E, vehicles left on their backs (-0.9) */
+static long first_vehicles[SEAT_FIRST_PLACES];
+static real first_places[SEAT_FIRST_PLACES][3];
+static long first_count;
+static long seat_tries;		/* this copy's tries that met every condition */
+static long seat_try_last;
+static long seat_waits;		/* tries with the player alive and seatless, no such vehicle beside it */
+static long seat_wait_last;
+static long seat_dead;		/* tries with the player dead (no unit): the X button stays up */
+static long seat_dead_last;
+static long seat_try_vehicle;	/* the vehicle of the try's first press, until the player sits */
+static long seat_lost;		/* tries that met every condition at their first press, then lost the vehicle before the player sat */
+static long seat_lost_to;	/* the player riding the last lost vehicle, or NONE */
+
+/* each vehicle's first place on this copy (the vehicles that ride in
+   nothing, as the copy first sees them) */
+static void note_vehicle_places(void)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = find_vehicles(vehicles);
+	for (long v = 0; v < count; v++)
+	{
+		bool known = false;
+		for (long k = 0; k < first_count && !known; k++)
+			known = first_vehicles[k] == vehicles[v];
+		if (known || first_count >= SEAT_FIRST_PLACES)
+			continue;
+		point3f centre;
+		function_b9dd0(vehicles[v], &centre);
+		first_vehicles[first_count] = vehicles[v];
+		first_places[first_count][0] = centre.x;
+		first_places[first_count][1] = centre.y;
+		first_places[first_count][2] = centre.z;
+		first_count++;
+	}
+}
+
+/* the vehicles a seat try may use, in the order the copy finds them:
+   ridden by no player, within SEAT_HOME of their first place, low, and
+   upright (round 260: not on its side or back) */
+static long seat_vehicles(long *out)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = find_vehicles(vehicles), found = 0;
+	if (count > vehicles_seen)
+		vehicles_seen = count;
+	real lowest = 0.0f;
+	for (long k = 0; k < first_count; k++)
+		if (k == 0 || first_places[k][2] < lowest)
+			lowest = first_places[k][2];
+	for (long v = 0; v < count; v++)
+	{
+		long k = 0;
+		while (k < first_count && first_vehicles[k] != vehicles[v])
+			k++;
+		if (k == first_count || first_places[k][2] > lowest + SEAT_RAISED)
+			continue;
+		bool ridden = false;
+		for (long i = 0; i < SAMPLED_PLAYERS && !ridden; i++)
+		{
+			long parent = NONE;
+			ridden = player_unit(i, &parent) != NONE && parent == vehicles[v];
+		}
+		point3f centre;
+		function_b9dd0(vehicles[v], &centre);
+		real dx = centre.x - first_places[k][0], dy = centre.y - first_places[k][1], dz = centre.z - first_places[k][2];
+		byte *object = object_data(vehicles[v]);
+		if (ridden || dx * dx + dy * dy + dz * dz > SEAT_HOME * SEAT_HOME || !object ||
+			((const real *)(object + 0x7c))[2] < SEAT_UPRIGHT)
+			continue;
+		out[found++] = vehicles[v];
+	}
+	return found;
+}
+
+/* whether a vehicle is still one a seat try may use (seat_vehicles) */
+static bool seat_vehicle_free(long vehicle)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = seat_vehicles(vehicles);
+	for (long k = 0; k < count; k++)
+		if (vehicles[k] == vehicle)
+			return true;
+	return false;
+}
+
+/* the player riding a vehicle, or NONE */
+static long vehicle_rider(long vehicle)
+{
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long parent = NONE;
+		if (player_unit(i, &parent) != NONE && parent == vehicle)
+			return i;
+	}
+	return NONE;
+}
+
+/* the vehicles given to a player in the seat try under way: one player
+   to a vehicle for the whole try. The host calls place_by_free_vehicles
+   in every frame of a try, and until round 257 a player left over in its
+   first frame was put beside a vehicle given in it in the next frame, one
+   a frame (round 257, map L: four players beside one vehicle in four
+   frames) */
+static long seat_given_try = NONE;
+static long seat_given[MAXIMUM_VEHICLES];
+static long seat_given_count;
+
+/* each vehicle (by its first place) in the seat tries: the host's puts
+   beside it, and on every copy the frames of the tries in which a player
+   rode it (round 258: on map E one of three vehicles parked about 2 apart
+   got puts in try after try and no rider), in the game and in the seat
+   window under way (one a VARIED_CYCLE), and this copy's tries in that
+   window that met every condition at it. Round 260: when a window ends,
+   this copy's tries in it at a vehicle that no player got into in that
+   window are set apart, as the lost tries are, if some other vehicle was
+   ridden in the window (on map E nobody got into the middle one of the
+   three in any game's first window, while its neighbours stood beside
+   it; in the second window, after one of them had been driven off,
+   players did); when no vehicle was ridden in the window they count */
+static long vehicle_puts[SEAT_FIRST_PLACES];
+static long vehicle_ridden[SEAT_FIRST_PLACES];
+static long window_ridden[SEAT_FIRST_PLACES];
+static long window_tries_at[SEAT_FIRST_PLACES];
+static long seat_window = NONE;		/* the window under way (its cycle from the game's start), or NONE */
+static long unentered_tries;		/* tries set apart, in the game */
+static long unentered_windows;		/* windows with such tries */
+static long unentered_vehicle = NONE;	/* the first such vehicle's first place */
+static long unentered_counted;		/* tries at a vehicle nobody got into, in windows with no vehicle ridden: counted */
+static long counted_at[SEAT_FIRST_PLACES];	/* this copy's tries that count, at each vehicle, in the game */
+
+static long first_place_of(long vehicle)
+{
+	for (long k = 0; k < first_count; k++)
+		if (first_vehicles[k] == vehicle)
+			return k;
+	return NONE;
+}
+
+/* the host's line for each vehicle at the end of a game's seat tries */
+static void seat_vehicles_report(void)
+{
+	real lowest = 0.0f;
+	for (long k = 0; k < first_count; k++)
+		if (k == 0 || first_places[k][2] < lowest)
+			lowest = first_places[k][2];
+	for (long k = 0; k < first_count; k++)
+	{
+		byte *object = object_data(first_vehicles[k]);
+		long gunner_seats = 0, seats = object ? vehicle_seats(object, &gunner_seats) : 0;
+		printf("%sseat vehicle 0x%lx (%ld seats, %ld of them a gunner's): first at (%.3f %.3f %.3f)%s, its up %.2f; put beside it %ld times in the seat tries, ridden in %ld frames of them\n",
+			who, (unsigned long)first_vehicles[k], seats, gunner_seats, first_places[k][0], first_places[k][1],
+			first_places[k][2], first_places[k][2] > lowest + SEAT_RAISED ? ", raised" : "",
+			object ? ((const real *)(object + 0x7c))[2] : 0.0f, vehicle_puts[k], vehicle_ridden[k]);
+	}
+}
+
+/* the host, in each frame of a seat try: each seatless living player not
+   yet dealt with in the try (in an order that turns with the tries, so a
+   player left over is another one each time) beside a vehicle of its own
+   from seat_vehicles, one not given in this try; one whose vehicle has no
+   place that keeps the rules is not put */
+static void place_by_free_vehicles(long this_try)
+{
+	long free_vehicles[MAXIMUM_VEHICLES], vehicles[MAXIMUM_VEHICLES];
+	long free_count = seat_vehicles(free_vehicles), count = 0;
+	measure_eye_height();
+	if (seat_given_try != this_try)
+	{
+		seat_given_try = this_try;
+		seat_given_count = 0;
+	}
+	for (long v = 0; v < free_count; v++)
+	{
+		bool given_before = false;
+		for (long g = 0; g < seat_given_count && !given_before; g++)
+			given_before = seat_given[g] == free_vehicles[v];
+		if (!given_before)
+			vehicles[count++] = free_vehicles[v];
+	}
+	long seatless[SAMPLED_PLAYERS], units[SAMPLED_PLAYERS], waiting = 0;
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
 		long parent = NONE;
 		long unit_index = player_unit(i, &parent);
-		if (unit_index == NONE || parent != NONE || placed_try[i] == this_try || (only != NONE && i != only))
+		if (unit_index == NONE || parent != NONE || placed_try[i] == this_try)
 			continue;
-		long k = placed_count[i];
-		long vehicle = vehicles[(i + k) % count];
-		byte *object = object_data(vehicle);
-		if (!object)
-			continue;
-		point3f centre, place;
-		vector3f forward;
-		real now[3] = {0.0f, 0.0f, 0.0f}, off = 0.0f;
-		if (k && placed_try[i] == this_try - 1 && player_unit_position(i, now))
-			off = (real)sqrt((double)((now[0] - placed_where[i][0]) * (now[0] - placed_where[i][0]) +
-				(now[1] - placed_where[i][1]) * (now[1] - placed_where[i][1])));
-		function_b9dd0(vehicle, &centre);
-		const real *vehicle_forward = (const real *)(object + 0x70);
-		long side = places[(k / count) % 24].side;
-		real distance = places[(k / count) % 24].distance;
-		double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
-			(double)side * 0.7853982;
-		place.x = centre.x + distance * (real)cos(angle);
-		place.y = centre.y + distance * (real)sin(angle);
-		place.z = centre.z + 0.3f;
-		forward.i = -(real)cos(angle);
-		forward.j = -(real)sin(angle);
-		forward.k = 0.0f;
-		function_b9a50(unit_index);
-		function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
-		if (k < 6 || k % 8 == 0)
-			printf("%splayer %ld is put beside vehicle 0x%lx (%ld of %ld here, at %.3f %.3f %.3f): side %ld, %.1f away, at game time %ld (try %ld; it stood %.2f from its last place)\n",
-				who, i, (unsigned long)vehicle, (i + k) % count, count, centre.x, centre.y, centre.z, side,
-				distance, ticks, k, off);
-		placed_where[i][0] = place.x;
-		placed_where[i][1] = place.y;
-		placed_where[i][2] = place.z;
-		placed_try[i] = this_try;
-		placed_count[i]++;
+		seatless[waiting] = i;
+		units[waiting++] = unit_index;
 	}
+	bool moving[SAMPLED_PLAYERS] = {false, false, false, false};
+	real given[SAMPLED_PLAYERS][3];
+	long given_count = 0;
+	for (long j = 0; j < waiting && j < count; j++)
+		moving[seatless[(j + this_try) % waiting]] = true;
+	for (long j = 0; j < waiting && j < count; j++)
+	{
+		long w = (j + this_try) % waiting;
+		long i = seatless[w];
+		if (put_beside_vehicle(i, units[w], vehicles[j], placed_count[i], this_try, j, count, moving, given, &given_count, true))
+		{
+			long k = first_place_of(vehicles[j]);
+			if (k != NONE)
+				vehicle_puts[k]++;
+			if (seat_given_count < MAXIMUM_VEHICLES)
+				seat_given[seat_given_count++] = vehicles[j];
+		}
+	}
+}
+
+/* every copy, in each frame of a seat try: the vehicles a player rides */
+static void count_vehicle_riders(void)
+{
+	for (long k = 0; k < first_count; k++)
+		if (vehicle_rider(first_vehicles[k]) != NONE)
+		{
+			vehicle_ridden[k]++;
+			window_ridden[k]++;
+		}
+}
+
+/* every copy, as a seat window ends (the next one begins, or the game's
+   end): this copy's tries in it at a vehicle no player got into in it */
+static void close_seat_window(void)
+{
+	long ridden = 0, apart = 0;
+	for (long k = 0; k < first_count; k++)
+		if (window_ridden[k] > 0)
+			ridden++;
+	for (long k = 0; k < first_count; k++)
+	{
+		if (window_ridden[k] > 0 || !ridden)
+			counted_at[k] += window_tries_at[k];
+		if (window_ridden[k] > 0 || window_tries_at[k] == 0)
+			continue;
+		if (!ridden)
+		{
+			unentered_counted += window_tries_at[k];
+			continue;
+		}
+		apart += window_tries_at[k];
+		if (unentered_vehicle == NONE)
+			unentered_vehicle = k;
+	}
+	if (apart)
+	{
+		unentered_tries += apart;
+		unentered_windows++;
+	}
+	memset(window_ridden, 0, sizeof(window_ridden));
+	memset(window_tries_at, 0, sizeof(window_tries_at));
+}
+
+/* this copy's own player, alive and seatless in a seat try: turned
+   towards the nearest vehicle of seat_vehicles within SEAT_NEAR; that
+   vehicle, or NONE */
+static long face_seat_vehicle(long own, long local_index)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = seat_vehicles(vehicles), chosen = NONE;
+	real position[3];
+	if (own == NONE || local_index == NONE || !player_unit_position(own, position))
+		return NONE;
+	real best = SEAT_NEAR;
+	vector3f forward;
+	for (long k = 0; k < count; k++)
+	{
+		point3f centre;
+		function_b9dd0(vehicles[k], &centre);
+		real dx = centre.x - position[0], dy = centre.y - position[1];
+		real d = (real)sqrt((double)(dx * dx + dy * dy));
+		if (d < best && d > 0.01f)
+		{
+			best = d;
+			forward.i = dx / d;
+			forward.j = dy / d;
+			forward.k = 0.0f;
+			chosen = vehicles[k];
+		}
+	}
+	if (chosen != NONE)
+		function_1874b0(local_index, &forward);
+	return chosen;
 }
 
 /* this copy's own player, as it asks for a seat: turned towards the
@@ -1626,7 +2196,7 @@ struct s_fire_cycle
 	long objects_most;
 	long shot_frames;	/* frames of the fire with a barrel of the vehicle's weapon firing */
 	long target;		/* the player the shooter aims at, the nearest at the fire's first frame (or NONE) */
-	long placed;		/* the host put the others in front (how many) */
+	long placed;		/* the host put the others in front (how many; -1: no way kept the place rules) */
 	long judged;		/* the fire's end was seen (silent_vehicles) */
 	long units[SAMPLED_PLAYERS];	/* each other player's unit when the fire began, or NONE */
 	real shield_start[SAMPLED_PLAYERS];
@@ -1722,6 +2292,508 @@ static bool ground_at(real x, real y, real z, real *ground_z)
 	return collision_ray(FOOTSTEP_RAY, &from, &down, NONE, NONE, ground_z);
 }
 
+/* ---- the game's own seat-entry test (round 261) ----
+   Round 260 left misses on map E that no rule of places explained (a
+   player put in the 2.5 gap between two of its three side-by-side
+   vehicles held X, turned to the nearer one and got no seat), so the
+   seat tries now judge a place by the game's own test. A player's X
+   takes the target the game's own search offers it (function_151110
+   0x151110, which the player's control calls each tick; the press goes
+   to function_151c90 0x151c90). For a vehicle that is the best seat
+   function_c8bb0 0xc8bb0 finds (through function_c8ef0 0xc8ef0), and a
+   seat is one only when
+   - the unit may have it at all (function_c8bb0): a unit whose +0x13c is
+     set (a player's) none of a vehicle whose +0x134 has bit 12, and a
+     seat whose flags lack bit 16 (bit 17 for a unit whose +0x13c is
+     NONE); a seat with bit 9 only once the vehicle has a driver (+0x248);
+   - function_c6fb0 0xc6fb0 holds: for one of the seat's entry markers (at
+     most four, the marker named at the seat's +0xc, function_b8d30
+     0xb8d30, in the world), function_c9040 0xc9040: the marker nearer the
+     unit's eye point (function_cafc0 0xcafc0) than the seat's +0x98, the
+     angle between the unit's facing (its +0x168) and the way to the
+     marker no more than the seat's +0xa0, the marker facing the unit (pi
+     less the angle between its forward and that way no more than the
+     seat's +0x9c), and the unit's and the vehicle's speeds no further
+     apart than the seat's +0xa4;
+   - the unit has an entry animation for it, and function_c92c0 0xc92c0
+     lets it in: the seat free, the unit's weapons fit it, the riders
+     right for it (a grouped seat, flags bit 11, with a partner seat at
+     its +0x3e only beside a rider of another team in that seat: the
+     seats a player boards; one with no partner and bit 14 only with
+     such a rider aboard; any other seat only with no such rider aboard),
+     and for a player a clear line from its point (function_b9ef0
+     0xb9ef0) to the vehicle's, by the game's ray with the flags 0x80080d,
+     the unit and the vehicle left out.
+   The host judges each place of the table by all but the animation, with
+   the eye and the line's point at the place and the facing its copy will
+   give it there (both at rest), for the vehicle as a seat try finds it,
+   with no rider (seat_vehicles); the copies check what the game's own
+   calls say once their players stand there (seat_check_frame). Round
+   261's first runs judged by the markers alone and refused nothing: on
+   the low vehicles of maps E and B only one seat (the driver's, seat 0)
+   is open while nobody rides them, its marker is near the middle with a
+   reach of 1.25, and the boarding seats' markers (reach 1.5 to 3) passed
+   in every frame of every try that got no seat, where function_c92c0
+   refused them */
+bool __stdcall function_c6fb0(long unit_index, long a, short seat_index);
+bool __stdcall function_c92c0(long unit_index, long vehicle_index, short seat_index, long *blocker_index, bool *grouped);
+void function_cafc0(long unit_index, point3f *position);
+void __stdcall function_151110(long player_index, void *output);
+void function_ba1d0(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
+point3f *function_b9ef0(long object_index, point3f *result);
+bool function_101380(long weapon_index);
+bool function_1013e0(long weapon_index);
+
+static const long SEAT_LINE_RAY = 0x80080d;	/* function_c92c0's flags for a player's line to the vehicle */
+
+enum { SEAT_ENTRY_MARKERS = 4 };	/* as many as function_c6fb0 asks function_b8d30 for */
+
+/* a seat's 0xb0 bytes in the vehicle's tag (vehicle_seats), or NULL */
+static const byte *seat_definition(const byte *object, long seat)
+{
+	long definition_index = *(const long *)object;
+	const byte *definition = g_4e3b44 && definition_index != NONE ? g_4e3b44[definition_index & 0xffff].bytes : NULL;
+	if (!definition || seat < 0 || seat >= *(const long *)(definition + 0x1c8))
+		return NULL;
+	const byte *seats = *(byte *const *)(definition + 0x1cc);
+	return seats ? seats + seat * 0xb0 : NULL;
+}
+
+/* whether function_c8bb0 looks at a seat's markers for this unit at all */
+static bool seat_offered_to(const byte *vehicle_object, const byte *seat, const byte *unit_object)
+{
+	dword flags = *(const dword *)seat;
+	bool player = *(const long *)(unit_object + 0x13c) != NONE;
+	if (player && ((*(const dword *)(vehicle_object + 0x134) >> 12) & 1))
+		return false;
+	if (player ? ((flags >> 16) & 1) : ((flags >> 17) & 1))
+		return false;
+	if (((flags >> 9) & 1) && *(const long *)(vehicle_object + 0x248) == NONE)
+		return false;
+	return true;
+}
+
+/* function_c92c0's leave but for the line, for a vehicle with no rider
+   (the seats taken, the partners and the riders aboard all none): a
+   grouped seat with a partner refused, one without a partner refused
+   when its flags have bit 14; a seat with bit 2 refused while a weapon in
+   one of the unit's two hands (the slots at its +0x212 and +0x213 of the
+   four at +0x218) is one function_101380 0x101380 holds for, a seat with
+   bit 3 while one is one function_1013e0 0x1013e0 holds for */
+static bool seat_open_when_empty(const byte *seat, const byte *unit_object)
+{
+	dword flags = *(const dword *)seat;
+	if ((flags >> 11) & 1)
+	{
+		if (*(const short *)(seat + 0x3e) != NONE || ((flags >> 14) & 1))
+			return false;
+	}
+	for (long hand = 0; hand < 2; hand++)
+	{
+		long slot = *(const signed char *)(unit_object + 0x212 + hand);
+		long weapon = slot >= 0 && slot < 4 ? *(const long *)(unit_object + 0x218 + slot * 4) : NONE;
+		if (weapon != NONE && ((((flags >> 2) & 1) && function_101380(weapon)) || (((flags >> 3) & 1) && function_1013e0(weapon))))
+			return false;
+	}
+	return true;
+}
+
+/* one entry marker against function_c9040's three tests of place */
+struct s_seat_marker_test
+{
+	long seat;		/* NONE: no marker looked at */
+	real distance, reach;	/* from the eye; the seat's +0x98 */
+	real facing, facing_limit;	/* the facing's angle to the way to the marker; the seat's +0xa0 */
+	real cone, cone_limit;	/* pi less the marker forward's angle to that way; the seat's +0x9c */
+	int failed;		/* how many of the three fail */
+	real excess;		/* by how much, added up */
+};
+
+/* the angle between two unit vectors, as function_11cf50 0x11cf50 */
+static real vector_angle(const real *a, const real *b)
+{
+	if (a[0] == b[0] && a[1] == b[1] && a[2] == b[2])
+		return 0.0f;
+	real d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+	d = d < -1.0f ? -1.0f : d > 1.0f ? 1.0f : d;
+	return (real)acos((double)d);
+}
+
+static void seat_marker_test(const byte *seat, long seat_index, const s_object_marker *marker, const real *eye,
+	const real *facing, s_seat_marker_test *test)
+{
+	real way[3] = {marker->matrix.position.x - eye[0], marker->matrix.position.y - eye[1], marker->matrix.position.z - eye[2]};
+	real length = (real)sqrt((double)(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]));
+	if (!(fabs(length) < 0.0001f))
+	{
+		real scale = 1.0f / length;
+		way[0] *= scale;
+		way[1] *= scale;
+		way[2] *= scale;
+	}
+	else
+		length = 0.0f;
+	const real forward[3] = {marker->matrix.forward.i, marker->matrix.forward.j, marker->matrix.forward.k};
+	test->seat = seat_index;
+	test->distance = length;
+	test->reach = *(const real *)(seat + 0x98);
+	test->facing = vector_angle(facing, way);
+	test->facing_limit = *(const real *)(seat + 0xa0);
+	test->cone = 3.1415927f - vector_angle(forward, way);
+	test->cone_limit = *(const real *)(seat + 0x9c);
+	test->failed = 0;
+	test->excess = 0.0f;
+	if (!(test->reach > test->distance))
+	{
+		test->failed++;
+		test->excess += test->distance - test->reach;
+	}
+	if (!(test->facing_limit >= test->facing))
+	{
+		test->failed++;
+		test->excess += test->facing - test->facing_limit;
+	}
+	if (!(test->cone_limit >= test->cone))
+	{
+		test->failed++;
+		test->excess += test->cone - test->cone_limit;
+	}
+}
+
+/* every entry marker of the vehicle's seats the unit may have (with
+   open_only, only those seat_open_when_empty leaves open), for an eye
+   point and a facing: whether one passes the three tests of place; *best
+   gets that one, or the one nearest to passing */
+static bool seat_markers_test(long vehicle, const byte *unit_object, const real *eye, const real *facing,
+	s_seat_marker_test *best, bool open_only = false)
+{
+	byte *object = object_data(vehicle);
+	bool passes = false;
+	memset(best, 0, sizeof(*best));
+	best->seat = NONE;
+	best->failed = 4;
+	if (!object || !unit_object)
+		return false;
+	long count = vehicle_seats(object);
+	for (long s = 0; s < count && !passes; s++)
+	{
+		const byte *seat = seat_definition(object, s);
+		if (!seat || !seat_offered_to(object, seat, unit_object) || (open_only && !seat_open_when_empty(seat, unit_object)))
+			continue;
+		s_object_marker markers[SEAT_ENTRY_MARKERS];
+		short found = function_b8d30(vehicle, *(const long *)(seat + 0xc), markers, SEAT_ENTRY_MARKERS, false);
+		for (short m = 0; m < found && !passes; m++)
+		{
+			s_seat_marker_test test;
+			seat_marker_test(seat, s, &markers[m], eye, facing, &test);
+			if (test.failed < best->failed || (test.failed == best->failed && test.excess < best->excess))
+				*best = test;
+			passes = test.failed == 0;
+		}
+	}
+	return passes;
+}
+
+static int seat_marker_text(char *text, const s_seat_marker_test *test)
+{
+	if (test->seat == NONE)
+		return sprintf(text, "no entry marker of a seat it may have");
+	return sprintf(text, "the nearest entry marker to passing is seat %ld's: %.2f from the eye (reach %.2f), facing off %.2f (limit %.2f), its cone %.2f (limit %.2f)",
+		test->seat, test->distance, test->reach, test->facing, test->facing_limit, test->cone, test->cone_limit);
+}
+
+/* how high a standing player's eye point (function_cafc0) and its line's
+   point (function_b9ef0) are above the ground under it, as the host
+   measures them on the players themselves (on foot, not crouching, not
+   falling; the last measure kept); 0 until there is one */
+static real seat_eye_height;
+static real seat_line_height;
+static long seat_eye_measures;
+
+static void measure_eye_height(void)
+{
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long parent = NONE;
+		long unit_index = player_unit(i, &parent);
+		byte *unit = object_data(unit_index);
+		real position[3], ground_z = 0.0f;
+		if (unit_index == NONE || parent != NONE || !unit || !player_unit_position(i, position))
+			continue;
+		vector3f velocity;
+		function_ba1d0(unit_index, &velocity, NULL);
+		if (*(const real *)(unit + 0x2c4) != 0.0f || fabs(velocity.k) > 0.05f)
+			continue;
+		point3f from;
+		vector3f down;
+		from.x = position[0];
+		from.y = position[1];
+		from.z = position[2] + 1.0f;
+		down.i = 0.0f;
+		down.j = 0.0f;
+		down.k = -5.0f;
+		if (!collision_ray(FOOTSTEP_RAY, &from, &down, unit_index, NONE, &ground_z))
+			continue;
+		point3f eye, line;
+		function_cafc0(unit_index, &eye);
+		function_b9ef0(unit_index, &line);
+		real height = eye.z - ground_z, line_height = line.z - ground_z;
+		if (height > 0.2f && height < 2.0f && line_height > 0.0f && line_height < 2.0f)
+		{
+			if (!seat_eye_measures)
+				printf("%sthe seat-entry test: a standing player's eye is %.3f above the ground under it, its line's point %.3f (%.3f across from its position; player %ld)\n",
+					who, height, line_height, (real)sqrt((double)((line.x - position[0]) * (line.x - position[0]) +
+					(line.y - position[1]) * (line.y - position[1]))), i);
+			seat_eye_height = height;
+			seat_line_height = line_height;
+			seat_eye_measures++;
+		}
+	}
+}
+
+static bool seat_test_at_place(long vehicle, long unit_index, const real *ground, char *why, size_t why_size)
+{
+	byte *unit = object_data(unit_index);
+	if (!unit || seat_eye_height <= 0.0f)
+	{
+		sprintf(why, "the eye's height is not measured yet: not judged");
+		return true;
+	}
+	/* the facing its copy will give it there (face_seat_vehicle) */
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = seat_vehicles(vehicles), faced = NONE;
+	real nearest = SEAT_NEAR, facing[3] = {0.0f, 0.0f, 0.0f};
+	for (long k = 0; k < count; k++)
+	{
+		point3f centre;
+		function_b9dd0(vehicles[k], &centre);
+		real dx = centre.x - ground[0], dy = centre.y - ground[1];
+		real d = (real)sqrt((double)(dx * dx + dy * dy));
+		if (d < nearest && d > 0.01f)
+		{
+			nearest = d;
+			facing[0] = dx / d;
+			facing[1] = dy / d;
+			faced = vehicles[k];
+		}
+	}
+	if (faced == NONE)
+	{
+		sprintf(why, "no vehicle a try may use within %.0f there: its copy would not ask", SEAT_NEAR);
+		return false;
+	}
+	const real eye[3] = {ground[0], ground[1], ground[2] + seat_eye_height};
+	s_seat_marker_test best;
+	if (!seat_markers_test(vehicle, unit, eye, facing, &best, true))
+	{
+		int n = faced == vehicle ? sprintf(why, "facing it, of the seats open while nobody rides it ") :
+			sprintf(why, "facing vehicle 0x%lx, %.2f away, of the seats open while nobody rides it ", (unsigned long)faced, nearest);
+		if (n > 0 && (size_t)n < why_size)
+			seat_marker_text(why + n, &best);
+		return false;
+	}
+	/* function_c92c0's line, from the unit's point at the place to the
+	   vehicle's (its collision result's +0x24 set to NONE, as there) */
+	point3f from, to;
+	vector3f along;
+	from.x = ground[0];
+	from.y = ground[1];
+	from.z = ground[2] + seat_line_height;
+	function_b9ef0(vehicle, &to);
+	along.i = to.x - from.x;
+	along.j = to.y - from.y;
+	along.k = to.z - from.z;
+	union
+	{
+		byte bytes[0x100];
+		struct { long type; real t; real point[3]; } hit;
+	} result;
+	memset(&result, 0, sizeof(result));
+	*(short *)(result.bytes + 0x24) = NONE;
+	if (function_1697c0(SEAT_LINE_RAY, &from, &along, unit_index, vehicle, (s_collision_result_1697c0 *)&result))
+	{
+		sprintf(why, "seat %ld's marker passes, but the line from there to the vehicle hits something (kind %ld) %.2f of the way",
+			best.seat, result.hit.type, result.hit.t);
+		return false;
+	}
+	return true;
+}
+
+/* each copy, in each frame of a seat try while its own player holds X at
+   a vehicle (pad_frame): the game's own verdict on that player where it
+   stands. The game's own search (function_151110: a seat when its
+   priority is 4 to 6), the game's own marker test (function_c6fb0) and
+   leave (function_c92c0) for each seat of the vehicle the player may
+   have, and this file's copy of the marker test's place part
+   (seat_markers_test) beside them; one line as a try's presses end with
+   no seat (a few lines for tries that got one, to compare). A try with
+   no frame in which the game's own two calls let the player into some
+   seat is one whose place the game's own test refuses */
+static long check_try = NONE;
+static long check_vehicle = NONE;
+static long check_frames;	/* frames of the try with X held at a vehicle */
+static long check_offered;	/* of them, frames the game's own search offered a seat */
+static long check_markers;	/* frames function_c6fb0 held for a seat of the vehicle */
+static long check_refused;	/* frames function_c92c0 refused every seat whose markers held */
+static long check_enterable;	/* frames both let it into some seat */
+static long check_open;		/* frames this file's place test passed for a seat open while nobody rides the vehicle */
+static long check_differs;	/* frames this file's place test and function_c6fb0 disagreed */
+static bool check_sat;
+static short check_priority;
+static short check_seat;
+static long check_object = NONE;
+static real check_speeds;	/* how far apart the unit's and the vehicle's speeds were, at most */
+static real check_eye[3];
+static real check_facing[3];
+static s_seat_marker_test check_nearest;
+static s_seat_marker_test check_open_nearest;
+static long checks_printed_sat;
+static long game_refused_tries;	/* tries with no seat whose place the game's own test refused (no frame with check_enterable) */
+static long game_offered_tries;	/* tries with no seat in which it let the player into some seat in a frame */
+
+static void seat_check_end(void)
+{
+	if (check_try != NONE && check_frames > 0 && (!check_sat || checks_printed_sat < 3))
+	{
+		char nearest[512];
+		seat_marker_text(nearest, &check_open_nearest);
+		printf("%sseat try %ld at vehicle 0x%lx: %s; X held in %ld frames, the game's own search offered a seat in %ld (the last: priority %d, object 0x%lx, seat %d), its marker test held in %ld, its leave refused in %ld, both let the player into a seat in %ld; this file's place test disagreed with the marker test in %ld, passed for a seat open with no rider in %ld; at the last: the eye at (%.3f %.3f %.3f), facing (%.2f %.2f %.2f), of the seats open with no rider %s; speeds apart %.2f at most\n",
+			who, check_try, (unsigned long)check_vehicle, check_sat ? "it got a seat" : "no seat", check_frames, check_offered,
+			check_priority, (unsigned long)check_object, check_seat, check_markers, check_refused, check_enterable, check_differs,
+			check_open, check_eye[0], check_eye[1], check_eye[2], check_facing[0], check_facing[1], check_facing[2], nearest,
+			check_speeds);
+		if (check_sat)
+			checks_printed_sat++;
+	}
+	if (check_try != NONE && check_frames > 0 && !check_sat)
+	{
+		if (check_enterable)
+			game_offered_tries++;
+		else
+			game_refused_tries++;
+	}
+	check_try = NONE;
+	check_vehicle = check_object = NONE;
+	check_frames = check_offered = check_markers = check_refused = check_differs = check_enterable = check_open = 0;
+	check_sat = false;
+	check_priority = 0;
+	check_seat = NONE;
+	check_speeds = 0.0f;
+}
+
+static void seat_check_frame(long own, long this_try, bool holding, long vehicle, bool seated)
+{
+	if (this_try != check_try)
+	{
+		seat_check_end();
+		check_try = this_try;
+	}
+	if (seated)
+		check_sat = true;
+	long unit_index = holding ? player_unit(own, NULL) : NONE;
+	byte *unit = object_data(unit_index), *object = object_data(vehicle);
+	if (!unit || !object)
+		return;
+	check_frames++;
+	check_vehicle = vehicle;
+	byte offer[16];
+	memset(offer, 0, sizeof(offer));
+	function_151110(own, offer);
+	check_priority = *(const short *)offer;
+	check_seat = *(const short *)(offer + 2);
+	check_object = *(const long *)(offer + 4);
+	if (check_priority >= 4 && check_priority <= 6)
+		check_offered++;
+	point3f eye;
+	function_cafc0(unit_index, &eye);
+	check_eye[0] = eye.x;
+	check_eye[1] = eye.y;
+	check_eye[2] = eye.z;
+	memcpy(check_facing, unit + 0x168, sizeof(check_facing));
+	bool place = seat_markers_test(vehicle, unit, check_eye, check_facing, &check_nearest);
+	if (seat_markers_test(vehicle, unit, check_eye, check_facing, &check_open_nearest, true))
+		check_open++;
+	bool markers = false, leave = false;
+	long count = vehicle_seats(object);
+	for (long s = 0; s < count; s++)
+	{
+		const byte *seat = seat_definition(object, s);
+		if (!seat || !seat_offered_to(object, seat, unit) || !function_c6fb0(vehicle, unit_index, (short)s))
+			continue;
+		markers = true;
+		long blocker = NONE;
+		bool grouped = false;
+		if (function_c92c0(unit_index, vehicle, (short)s, &blocker, &grouped))
+			leave = true;
+	}
+	if (markers)
+		check_markers++;
+	if (markers && !leave)
+		check_refused++;
+	if (leave)
+		check_enterable++;
+	vector3f unit_velocity, vehicle_velocity;
+	function_ba1d0(unit_index, &unit_velocity, NULL);
+	function_ba1d0(vehicle, &vehicle_velocity, NULL);
+	real dx = unit_velocity.i - vehicle_velocity.i, dy = unit_velocity.j - vehicle_velocity.j,
+		dz = unit_velocity.k - vehicle_velocity.k;
+	real speeds = (real)sqrt((double)(dx * dx + dy * dy + dz * dz));
+	if (speeds > check_speeds)
+		check_speeds = speeds;
+	/* this file's test is the place part alone (function_c6fb0 also asks
+	   for the speeds): a place it passes counts against the game's only
+	   with the player at rest */
+	if ((markers && !place) || (place && !markers && speeds < 0.05f))
+		check_differs++;
+}
+
+/* the host, once a game: each low seat vehicle's seats as the seat-entry
+   test reads them, and where their entry markers are now, in the
+   vehicle's own frame (forward, left, up from function_b9dd0's point) and
+   which way they face */
+static void seat_entries_report(void)
+{
+	real lowest = 0.0f;
+	for (long k = 0; k < first_count; k++)
+		if (k == 0 || first_places[k][2] < lowest)
+			lowest = first_places[k][2];
+	for (long k = 0; k < first_count; k++)
+	{
+		long vehicle = first_vehicles[k];
+		byte *object = object_data(vehicle);
+		if (!object || first_places[k][2] > lowest + SEAT_RAISED)
+			continue;
+		const real *forward = (const real *)(object + 0x70), *up = (const real *)(object + 0x7c);
+		const real left[3] = {up[1] * forward[2] - up[2] * forward[1], up[2] * forward[0] - up[0] * forward[2],
+			up[0] * forward[1] - up[1] * forward[0]};
+		point3f centre;
+		function_b9dd0(vehicle, &centre);
+		long count = vehicle_seats(object);
+		for (long s = 0; s < count; s++)
+		{
+			const byte *seat = seat_definition(object, s);
+			if (!seat)
+				continue;
+			s_object_marker markers[SEAT_ENTRY_MARKERS];
+			short found = function_b8d30(vehicle, *(const long *)(seat + 0xc), markers, SEAT_ENTRY_MARKERS, false);
+			printf("%sthe seat-entry test: vehicle 0x%lx seat %ld: flags 0x%lx, reach %.2f, facing limit %.2f, cone %.2f, speeds %.2f; %d entry markers",
+				who, (unsigned long)vehicle, s, (unsigned long)*(const dword *)seat, *(const real *)(seat + 0x98),
+				*(const real *)(seat + 0xa0), *(const real *)(seat + 0x9c), *(const real *)(seat + 0xa4), found);
+			for (short m = 0; m < found; m++)
+			{
+				const real d[3] = {markers[m].matrix.position.x - centre.x, markers[m].matrix.position.y - centre.y,
+					markers[m].matrix.position.z - centre.z};
+				const real f[3] = {markers[m].matrix.forward.i, markers[m].matrix.forward.j, markers[m].matrix.forward.k};
+				printf("%s at (%.2f %.2f %.2f) facing (%.2f %.2f %.2f)", m ? "," : ":",
+					d[0] * forward[0] + d[1] * forward[1] + d[2] * forward[2], d[0] * left[0] + d[1] * left[1] + d[2] * left[2],
+					d[0] * up[0] + d[1] * up[1] + d[2] * up[2], f[0] * forward[0] + f[1] * forward[1] + f[2] * forward[2],
+					f[0] * left[0] + f[1] * left[1] + f[2] * left[2], f[0] * up[0] + f[1] * up[1] + f[2] * up[2]);
+			}
+			printf("\n");
+		}
+	}
+}
+
 /* the host, once a cycle, when the shooter sits: every other player whose
    unit rides in nothing is put FIRE_AHEAD[0] from the shooter's vehicle,
    FIRE_APART from each other, facing it, with the calls the seat tries
@@ -1740,7 +2812,13 @@ static bool ground_at(real x, real y, real z, real *ground_z)
    a vehicle stopped the line to the right-hand place, and the left-hand
    one was clear). When no way out is clear at that distance, the same ways are
    tried at each farther one of FIRE_AHEAD; when none is clear at any, the
-   others stand at the first distance in the vehicle's forward */
+   others stand at the first distance in the vehicle's forward. Since
+   round 257 every place also keeps the place rules (place_refused): a
+   way with a place in a kill volume or within PLACE_APART of a player
+   that stays is passed over like one that is not clear; when no way is
+   clear, the forward is taken only if its places keep the rules, or else
+   the first way with the ground there whose places do, and when none
+   does nobody is put (the cycle's placed is -1) */
 static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, real distance, real x, real y, real across,
 	real ground_z, s_ray_hit *what = NULL)
 {
@@ -1758,6 +2836,40 @@ static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, r
 	return !collision_ray(SHOT_RAY, &from, &along, vehicle, player_unit(shooter, NULL), NULL, what);
 }
 
+/* the fire's place t of count in front of a vehicle: FIRE_APART apart
+   across the way (x, y) at a distance from the vehicle's origin, moved
+   shift to the side; on the ground under it, or at ground_z when there is
+   none within 4 */
+static void front_place(const point3f *centre, real x, real y, real distance, real shift, long t, long count, real ground_z,
+	real *place)
+{
+	real across = shift + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
+	place[0] = centre->x + x * distance - y * across;
+	place[1] = centre->y + y * distance + x * across;
+	if (!ground_at(place[0], place[1], ground_z, &place[2]))
+		place[2] = ground_z;
+}
+
+/* whether all of a way's places keep the rules (place_refused; they are
+   FIRE_APART from each other already): PLACE_TAKEN, or why the first that
+   does not is refused, and where it is */
+static int front_way_refused(const point3f *centre, real x, real y, real distance, real shift, long count, real ground_z,
+	const bool *moving, real *where, long *volume)
+{
+	for (long t = 0; t < count; t++)
+	{
+		real place[3];
+		front_place(centre, x, y, distance, shift, t, count, ground_z, place);
+		int reason = place_refused(place, moving, NULL, 0, volume);
+		if (reason != PLACE_TAKEN)
+		{
+			memcpy(where, place, sizeof(place));
+			return reason;
+		}
+	}
+	return PLACE_TAKEN;
+}
+
 static long place_before_vehicle(long shooter, long vehicle)
 {
 	static const int turns[8] = {0, 1, -1, 2, -2, 3, -3, 4};
@@ -1772,11 +2884,17 @@ static long place_before_vehicle(long shooter, long vehicle)
 	real fx = 1.0f, fy = 0.0f, ground_z = centre.z, distance = FIRE_AHEAD[0], shift = 0.0f;
 	int chosen = -1;
 	long others[SAMPLED_PLAYERS], count = 0;
+	bool moving[SAMPLED_PLAYERS] = {false, false, false, false};
+	long refused[PLACE_REASONS] = {0, 0, 0, 0}, first_volume = NONE;
+	real first_killing[3] = {0.0f, 0.0f, 0.0f};
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
 		long parent = NONE;
 		if (i != shooter && player_unit(i, &parent) != NONE && parent == NONE)
+		{
+			moving[i] = true;
 			others[count++] = i;
+		}
 	}
 	for (int a = 0; a < FIRE_DISTANCES && chosen < 0; a++)
 	{
@@ -1795,6 +2913,20 @@ static long place_before_vehicle(long shooter, long vehicle)
 						shifts[m] + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART, z);
 				if (!clear)
 					continue;
+				real where[3];
+				long volume = NONE;
+				int reason = front_way_refused(&centre, x, y, FIRE_AHEAD[a], shifts[m], count, z, moving, where, &volume);
+				if (reason != PLACE_TAKEN)
+				{
+					refused[reason]++;
+					note_refused(front_ways_refused, reason, where, volume);
+					if (reason == PLACE_KILL_VOLUME && first_volume == NONE)
+					{
+						memcpy(first_killing, where, sizeof(first_killing));
+						first_volume = volume;
+					}
+					continue;
+				}
 				chosen = d;
 				fx = x;
 				fy = y;
@@ -1804,15 +2936,62 @@ static long place_before_vehicle(long shooter, long vehicle)
 			}
 		}
 	}
+	/* when no way is clear: the vehicle's forward at the first distance as
+	   before, if its places keep the rules, or else the first way (in the
+	   same order) with the ground there whose places do, its lines not
+	   clear; when none does, nobody is put */
+	real hx = (real)cos(heading), hy = (real)sin(heading);
+	bool unclear_turned = false, put = true;
 	if (chosen < 0)
 	{
-		fx = (real)cos(heading);
-		fy = (real)sin(heading);
+		fx = hx;
+		fy = hy;
+		real where[3];
+		long volume = NONE;
+		int reason = front_way_refused(&centre, fx, fy, distance, 0.0f, count, ground_z, moving, where, &volume);
+		if (reason != PLACE_TAKEN)
+		{
+			refused[reason]++;
+			note_refused(front_ways_refused, reason, where, volume);
+			if (reason == PLACE_KILL_VOLUME && first_volume == NONE)
+			{
+				memcpy(first_killing, where, sizeof(first_killing));
+				first_volume = volume;
+			}
+			put = false;
+			for (int a = 0; a < FIRE_DISTANCES && !put; a++)
+				for (int d = 0; d < 8 && !put; d++)
+				{
+					double angle = heading + (double)turns[d] * 0.7853982;
+					real x = (real)cos(angle), y = (real)sin(angle);
+					for (int m = 0; m < 3 && !put; m++)
+					{
+						real z = 0.0f;
+						if (!ground_at(centre.x + x * FIRE_AHEAD[a] - y * shifts[m], centre.y + y * FIRE_AHEAD[a] + x * shifts[m], centre.z, &z) ||
+							front_way_refused(&centre, x, y, FIRE_AHEAD[a], shifts[m], count, z, moving, where, &volume) != PLACE_TAKEN)
+							continue;
+						put = unclear_turned = true;
+						fx = x;
+						fy = y;
+						ground_z = z;
+						distance = FIRE_AHEAD[a];
+						shift = shifts[m];
+					}
+				}
+		}
 	}
+	if (refused[PLACE_KILL_VOLUME] + refused[PLACE_NEAR_PLAYER])
+		printf("%sthe ways out from vehicle 0x%lx refused by the place rules: %ld with a place in a kill volume, %ld with one within %.0f of a player that stays\n",
+			who, (unsigned long)vehicle, refused[PLACE_KILL_VOLUME], refused[PLACE_NEAR_PLAYER], PLACE_APART);
+	if (first_volume != NONE)
+		printf("%s  the first place in a kill volume: (%.3f %.3f %.3f), trigger volume %ld\n", who, first_killing[0],
+			first_killing[1], first_killing[2], first_volume);
 	/* the vehicle's nose up (or down, below 0) in degrees: a weapon its
 	   driver fires points where the vehicle points (round 238) */
 	double nose = asin(vehicle_forward[2] < -1.0f ? -1.0 : vehicle_forward[2] > 1.0f ? 1.0 : (double)vehicle_forward[2]) * 57.29578;
 	printf("%sthe way out from vehicle 0x%lx: %s, at %.0f, %.0f to the side (its nose %.1f degrees up)\n", who, (unsigned long)vehicle,
+		!put ? "none is clear and none keeps the place rules: nobody is put" :
+		unclear_turned ? "none is clear, and its forward breaks the place rules: the first way that keeps them, not clear" :
 		chosen < 0 ? "none is clear, its forward" : chosen == 0 ? "its forward, clear" : "an eighth of a turn or more off its forward, clear",
 		distance, shift, nose);
 	for (int a = 0; chosen < 0 && a < FIRE_DISTANCES; a++)
@@ -1820,7 +2999,7 @@ static long place_before_vehicle(long shooter, long vehicle)
 		/* what stops the forward lines, at each distance: the level, or an
 		   object (a body or a weapon a killed player left there is one) */
 		real z = centre.z;
-		if (!ground_at(centre.x + fx * FIRE_AHEAD[a], centre.y + fy * FIRE_AHEAD[a], centre.z, &z))
+		if (!ground_at(centre.x + hx * FIRE_AHEAD[a], centre.y + hy * FIRE_AHEAD[a], centre.z, &z))
 		{
 			printf("%s  at %.0f ahead: no ground\n", who, FIRE_AHEAD[a]);
 			continue;
@@ -1830,7 +3009,7 @@ static long place_before_vehicle(long shooter, long vehicle)
 			s_ray_hit what;
 			memset(&what, 0, sizeof(what));
 			real across = ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
-			if (shot_line_clear(shooter, vehicle, &centre, FIRE_AHEAD[a], fx, fy, across, z, &what))
+			if (shot_line_clear(shooter, vehicle, &centre, FIRE_AHEAD[a], hx, hy, across, z, &what))
 				printf("%s  at %.0f ahead, %.1f to the side: clear\n", who, FIRE_AHEAD[a], across);
 			else if (what.object_index != NONE)
 			{
@@ -1844,18 +3023,22 @@ static long place_before_vehicle(long shooter, long vehicle)
 					FIRE_AHEAD[a], across, what.type, what.t * 100.0f, what.point[0], what.point[1], what.point[2]);
 		}
 	}
+	if (!put)
+	{
+		front_unplaced++;
+		return -1;
+	}
 	for (long t = 0; t < count; t++)
 	{
 		long unit_index = player_unit(others[t], NULL);
 		real across = shift + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
 		point3f place;
 		vector3f forward;
-		real z = ground_z;
-		place.x = centre.x + fx * distance - fy * across;
-		place.y = centre.y + fy * distance + fx * across;
-		if (!ground_at(place.x, place.y, ground_z, &z))
-			z = ground_z;
-		place.z = z + 0.3f;
+		real ground[3];
+		front_place(&centre, fx, fy, distance, shift, t, count, ground_z, ground);
+		place.x = ground[0];
+		place.y = ground[1];
+		place.z = ground[2] + 0.3f;
 		forward.i = -fx;
 		forward.j = -fy;
 		forward.k = 0.0f;
@@ -1866,6 +3049,358 @@ static long place_before_vehicle(long shooter, long vehicle)
 			place.z, g_510c54 ? g_510c54->game_time : -1L);
 	}
 	return count;
+}
+
+/* ---- the place survey (round 258): which of the places the host may
+   give stand in a kill volume, for every vehicle as it stands when the
+   seat tries begin (all the vehicles) or when the fire lists them (the
+   ones its shooters take a seat in). Round 257's runs refused no place
+   for a kill volume on maps B, E, K and M, so the rule's kill volume
+   path had not run; the survey says on which map and beside which
+   vehicle it can. The host, once a game; it puts nobody. Beside a
+   vehicle: the BESIDE_PLACE_COUNT places of the table, on the ground as
+   put_beside_vehicle finds it. In front of one: every way out the fire
+   tries (FIRE_DISTANCES distances, eight headings, three shifts) that
+   has the ground under it, with front_place's places for the players
+   the fire puts there ---- */
+static bool places_surveyed;
+static long survey_beside;	/* places beside a vehicle in a kill volume, in the game's survey */
+static long survey_front;	/* ways in front of a vehicle with a place in one */
+
+bool function_11c380(long trigger_volume_index, transform4x3f *matrix);
+
+/* how far a point is from a trigger volume's box (0 inside it), measured
+   in the box's own space as function_11c470 brings a point into it (the
+   box runs from its matrix's position along its forward, left and up for
+   the volume's extents, at 0x30 of its 0x44 bytes); and the box's centre.
+   -1 when the volume has no place now (the object it names is gone) */
+static real volume_distance(long volume, const real *point, real *centre)
+{
+	transform4x3f matrix;
+	if (!g_4e0350 || !function_11c380(volume, &matrix) || matrix.scale == 0.0f)
+		return -1.0f;
+	const real *extents = (const real *)(*(byte **)((byte *)g_4e0350 + 0x10c) + volume * 0x44 + 0x30);
+	real x = point[0] - matrix.position.x, y = point[1] - matrix.position.y, z = point[2] - matrix.position.z;
+	real local[3] =
+	{
+		(matrix.forward.i * x + matrix.forward.j * y + matrix.forward.k * z) / matrix.scale,
+		(matrix.left.i * x + matrix.left.j * y + matrix.left.k * z) / matrix.scale,
+		(matrix.up.i * x + matrix.up.j * y + matrix.up.k * z) / matrix.scale
+	};
+	real outside = 0.0f;
+	for (int axis = 0; axis < 3; axis++)
+	{
+		real over = local[axis] < 0.0f ? -local[axis] : local[axis] > extents[axis] ? local[axis] - extents[axis] : 0.0f;
+		outside += over * over;
+	}
+	centre[0] = matrix.position.x + matrix.scale * 0.5f * (matrix.forward.i * extents[0] + matrix.left.i * extents[1] + matrix.up.i * extents[2]);
+	centre[1] = matrix.position.y + matrix.scale * 0.5f * (matrix.forward.j * extents[0] + matrix.left.j * extents[1] + matrix.up.j * extents[2]);
+	centre[2] = matrix.position.z + matrix.scale * 0.5f * (matrix.forward.k * extents[0] + matrix.left.k * extents[1] + matrix.up.k * extents[2]);
+	return matrix.scale * (real)sqrt((double)outside);
+}
+
+/* the map's kill volumes (the list kill_volume_at reads), each with how
+   far the nearest of the surveyed vehicles' origins is from its box */
+static void survey_kill_volumes(const long *vehicles, long vehicle_count)
+{
+	if (!g_4e0350 || !g_51e9c8)
+	{
+		printf("%sthe place survey: no scenario or no kill volume bits\n", who);
+		return;
+	}
+	byte *scenario = (byte *)g_4e0350;
+	long count = *(long *)(scenario + 0x230);
+	short *volumes = *(short **)(scenario + 0x234);
+	long trigger_volumes = *(long *)(scenario + 0x108), on = 0;
+	for (long index = 0; volumes && index < count && index < 256; index++)
+	{
+		short volume = volumes[index];
+		if ((g_51e9c8->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
+			continue;
+		on++;
+		real centre[3] = {0.0f, 0.0f, 0.0f}, nearest = -1.0f;
+		long nearest_vehicle = NONE;
+		for (long v = 0; v < vehicle_count; v++)
+		{
+			point3f origin;
+			function_b9dd0(vehicles[v], &origin);
+			real at[3] = {origin.x, origin.y, origin.z};
+			real d = volume_distance(volume, at, centre);
+			if (d >= 0.0f && (nearest < 0.0f || d < nearest))
+			{
+				nearest = d;
+				nearest_vehicle = vehicles[v];
+			}
+		}
+		const real *extents = (const real *)(*(byte **)(scenario + 0x10c) + volume * 0x44 + 0x30);
+		if (nearest < 0.0f)
+			printf("%sthe place survey: kill volume %ld (trigger volume %d) has no place now\n", who, index, volume);
+		else
+			printf("%sthe place survey: kill volume %ld (trigger volume %d), its box's centre at (%.3f %.3f %.3f), %.1f by %.1f by %.1f: the nearest vehicle 0x%lx is %.2f from it\n",
+				who, index, volume, centre[0], centre[1], centre[2], extents[0], extents[1], extents[2],
+				(unsigned long)nearest_vehicle, nearest);
+	}
+	printf("%sthe place survey: %ld kill volumes in the scenario's list, %ld of them on\n", who, count, on);
+}
+
+static void survey_places(bool armed, long others)
+{
+	static const int turns[8] = {0, 1, -1, 2, -2, 3, -3, 4};
+	static const real shifts[3] = {0.0f, FIRE_APART, -FIRE_APART};
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = find_vehicles(vehicles, armed);
+	if (!count)
+		return;
+	places_surveyed = true;
+	survey_beside = survey_front = 0;
+	long ways_with_ground = 0;
+	for (long v = 0; v < count; v++)
+	{
+		byte *object = object_data(vehicles[v]);
+		if (!object)
+			continue;
+		point3f centre;
+		function_b9dd0(vehicles[v], &centre);
+		const real *vehicle_forward = (const real *)(object + 0x70);
+		char list[BESIDE_PLACE_COUNT * 4 + 1];
+		long beside = 0, beside_volume = NONE;
+		list[0] = 0;
+		for (long n = 0; n < BESIDE_PLACE_COUNT; n++)
+		{
+			real ground[3];
+			beside_place(&centre, vehicle_forward, n, ground);
+			long volume = kill_volume_at(ground);
+			if (volume == NONE)
+				continue;
+			sprintf(list + strlen(list), " %ld", n);
+			if (beside_volume == NONE)
+				beside_volume = volume;
+			beside++;
+		}
+		double heading = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]);
+		long ways = 0, front = 0, front_volume = NONE;
+		real first_front[3] = {0.0f, 0.0f, 0.0f};
+		for (int a = 0; a < FIRE_DISTANCES; a++)
+			for (int d = 0; d < 8; d++)
+			{
+				double angle = heading + (double)turns[d] * 0.7853982;
+				real x = (real)cos(angle), y = (real)sin(angle);
+				for (int m = 0; m < 3; m++)
+				{
+					real z = 0.0f;
+					if (!ground_at(centre.x + x * FIRE_AHEAD[a] - y * shifts[m], centre.y + y * FIRE_AHEAD[a] + x * shifts[m], centre.z, &z))
+						continue;
+					ways++;
+					for (long t = 0; t < others; t++)
+					{
+						real place[3];
+						front_place(&centre, x, y, FIRE_AHEAD[a], shifts[m], t, others, z, place);
+						long volume = kill_volume_at(place);
+						if (volume == NONE)
+							continue;
+						if (front_volume == NONE)
+						{
+							memcpy(first_front, place, sizeof(first_front));
+							front_volume = volume;
+						}
+						front++;
+						break;
+					}
+				}
+			}
+		survey_beside += beside;
+		survey_front += front;
+		ways_with_ground += ways;
+		long gunner_seats = 0, seats = vehicle_seats(object, &gunner_seats);
+		printf("%sthe place survey: vehicle 0x%lx (%ld seats, %ld of them a gunner's) at (%.3f %.3f %.3f), its up %.2f: %ld of %d places beside it in a kill volume%s%s",
+			who, (unsigned long)vehicles[v], seats, gunner_seats, centre.x, centre.y, centre.z, ((const real *)(object + 0x7c))[2],
+			beside, (int)BESIDE_PLACE_COUNT,
+			beside ? " (the table's" : "", list);
+		if (beside)
+			printf("; trigger volume %ld)", beside_volume);
+		printf("; %ld of %ld ways in front of it with the ground there have a place in one (for %ld players)", front, ways,
+			others);
+		if (front)
+			printf(", the first at (%.3f %.3f %.3f), trigger volume %ld", first_front[0], first_front[1], first_front[2],
+				front_volume);
+		printf("\n");
+	}
+	printf("%sthe place survey of %ld %svehicles: %ld places beside them and %ld of %ld ways in front of them in a kill volume\n",
+		who, count, armed ? "armed " : "", survey_beside, survey_front, ways_with_ground);
+	survey_kill_volumes(vehicles, count);
+}
+
+/* ---- the kill volume edge (round 258; PORT_TEST_KILL_EDGE 1, with the
+   fire, PORT_TEST_ACTIONS 4). The place survey found no place beside or
+   in front of a vehicle in a kill volume where the vehicles stand, so in
+   a plain run the place rules' kill volume path does not run. With this
+   switch the host moves the fire's first vehicle (the first armed one,
+   which the first cycle's shooter is put beside) once, at game time
+   KILL_EDGE_TICKS, onto the ground just outside a kill volume, its left
+   towards the volume's box, so that the shooter's first places beside it
+   (on its left, 0.9 and 1.3 away) and the others' places on the forward
+   way's left stand in the volume, and the rules must pass them over. The
+   spot: along each upright side of each kill volume's box (every
+   KILL_EDGE_STEP, at heights from its top down to its bottom), the
+   nearest to the vehicle (a metre up or down counting as KILL_EDGE_CLIMB
+   along the level, so that a spot at the vehicle's own height comes
+   first; on map E the nearest that keeps the rules below is on a roof 21
+   above the street, where the fire still passes, though a player put in
+   front of the vehicle there drops off and dies before it) that is
+   KILL_EDGE_OUT[] outside the side, has ground under it no more than
+   KILL_EDGE_DROP below the ground under the vehicle (round 260: on map
+   A the only spot left was at the foot of the cliffs, 26 below, beside
+   the box under the whole map, and the shooter put there died before
+   the fire), stands in no kill volume
+   itself, has level ground under the vehicle (1.5 ahead and behind along
+   the side and 1.2 to its right, within KILL_EDGE_LEVEL of the spot's
+   height and in no kill volume: on map A a spot on a slope beside a small
+   volume let the vehicle slide into the pit below, with a player it
+   struck), and puts the first place of the table (on its left, 0.9 away)
+   in this volume. When no spot keeps all that, nothing is moved and the
+   check below is not made. The game's own call moves it (0xb75a0, as the
+   seat tries move a unit); its height above the ground is kept */
+#define KILL_EDGE_TICKS 150
+#define KILL_EDGE_STEP 2.0f
+#define KILL_EDGE_CLIMB 4.0f
+#define KILL_EDGE_LEVEL 0.3f
+#define KILL_EDGE_DROP 8.0f
+static const real KILL_EDGE_OUT[] = {0.6f, 0.5f, 0.7f};
+static bool kill_edge_done;
+static long kill_edge_vehicle = NONE;	/* the vehicle moved, in this game */
+
+static void kill_edge_move(void)
+{
+	kill_edge_done = true;
+	long vehicles[MAXIMUM_VEHICLES];
+	if (!g_4e0350 || !g_51e9c8 || !find_vehicles(vehicles, true))
+	{
+		printf("%sthe kill volume edge: no armed vehicle or no kill volume list; nothing moved\n", who);
+		return;
+	}
+	long vehicle = vehicles[0];
+	point3f origin;
+	function_b9dd0(vehicle, &origin);
+	real below = 0.0f, height = 0.0f;
+	if (ground_at(origin.x, origin.y, origin.z, &below))
+		height = origin.z - below;
+	byte *scenario = (byte *)g_4e0350;
+	long count = *(long *)(scenario + 0x230);
+	short *volumes = *(short **)(scenario + 0x234);
+	long trigger_volumes = *(long *)(scenario + 0x108);
+	real best = -1.0f, best_spot[3] = {0.0f, 0.0f, 0.0f}, best_out[2] = {0.0f, 0.0f}, best_offset = 0.0f;
+	long best_index = NONE, best_volume = NONE, sides = 0, spots = 0;
+	for (long index = 0; volumes && index < count && index < 256; index++)
+	{
+		short volume = volumes[index];
+		if ((g_51e9c8->bits[index >> 5] & (1u << (index & 31))) || volume < 0 || volume >= trigger_volumes)
+			continue;
+		transform4x3f matrix;
+		if (!function_11c380(volume, &matrix) || matrix.scale != 1.0f || matrix.up.k < 0.9f)
+			continue;	/* placed on an object, scaled or not upright */
+		const real *extents = (const real *)(*(byte **)(scenario + 0x10c) + volume * 0x44 + 0x30);
+		const vector3f *axes[2] = {&matrix.forward, &matrix.left};
+		for (int a = 0; a < 2; a++)
+			for (int far_side = 0; far_side < 2; far_side++)
+			{
+				/* the side across axis a, at 0 or at its extent; out is
+				   its outward normal on the level */
+				int b = 1 - a;
+				real sign = far_side ? 1.0f : -1.0f;
+				real out[2] = {sign * axes[a]->i, sign * axes[a]->j};
+				real length = (real)sqrt((double)(out[0] * out[0] + out[1] * out[1]));
+				if (length < 0.5f)
+					continue;
+				out[0] /= length;
+				out[1] /= length;
+				sides++;
+				long steps = (long)(extents[b] / KILL_EDGE_STEP);
+				for (long n = 0; n <= steps && n < 512; n++)
+				{
+					real along = steps ? extents[b] * (real)n / (real)steps : extents[b] * 0.5f;
+					for (real up = extents[2]; up > -4.0f; up -= 4.0f)
+					{
+						real local[3];
+						local[a] = far_side ? extents[a] : 0.0f;
+						local[b] = along;
+						local[2] = up < 0.0f ? 0.0f : up;
+						real edge[3] =
+						{
+							matrix.position.x + matrix.forward.i * local[0] + matrix.left.i * local[1] + matrix.up.i * local[2],
+							matrix.position.y + matrix.forward.j * local[0] + matrix.left.j * local[1] + matrix.up.j * local[2],
+							matrix.position.z + matrix.forward.k * local[0] + matrix.left.k * local[1] + matrix.up.k * local[2]
+						};
+						bool taken = false;
+						for (unsigned int k = 0; k < sizeof(KILL_EDGE_OUT) / sizeof(KILL_EDGE_OUT[0]) && !taken; k++)
+						{
+							real spot[3] = {edge[0] + out[0] * KILL_EDGE_OUT[k], edge[1] + out[1] * KILL_EDGE_OUT[k], 0.0f};
+							if (!ground_at(spot[0], spot[1], edge[2], &spot[2]) || spot[2] < origin.z - height - KILL_EDGE_DROP)
+								continue;
+							real dx = spot[0] - origin.x, dy = spot[1] - origin.y, dz = spot[2] + height - origin.z;
+							real move = (real)sqrt((double)(dx * dx + dy * dy)) + KILL_EDGE_CLIMB * (dz < 0.0f ? -dz : dz);
+							if (best >= 0.0f && move >= best)
+								continue;
+							if (kill_volume_at(spot) != NONE)
+								continue;
+							/* level ground under the vehicle: (out, along) */
+							static const real feet[3][2] = {{0.0f, 1.5f}, {0.0f, -1.5f}, {1.2f, 0.0f}};
+							bool level = true;
+							for (int f = 0; f < 3 && level; f++)
+							{
+								real foot[3] =
+								{
+									spot[0] + out[0] * feet[f][0] - out[1] * feet[f][1],
+									spot[1] + out[1] * feet[f][0] + out[0] * feet[f][1],
+									0.0f
+								};
+								level = ground_at(foot[0], foot[1], spot[2] + 0.5f, &foot[2]) &&
+									foot[2] - spot[2] < KILL_EDGE_LEVEL && spot[2] - foot[2] < KILL_EDGE_LEVEL &&
+									kill_volume_at(foot) == NONE;
+							}
+							if (!level)
+								continue;
+							real first[3] = {spot[0] - out[0] * 0.9f, spot[1] - out[1] * 0.9f, spot[2]};
+							if (!ground_at(first[0], first[1], spot[2] + height, &first[2]))
+								first[2] = spot[2] + height;
+							if (kill_volume_at(first) != volume)
+								continue;
+							spots++;
+							taken = true;
+							best = move;
+							memcpy(best_spot, spot, sizeof(best_spot));
+							best_out[0] = out[0];
+							best_out[1] = out[1];
+							best_offset = KILL_EDGE_OUT[k];
+							best_index = index;
+							best_volume = volume;
+						}
+						if (taken)
+							break;
+					}
+				}
+			}
+	}
+	if (best_volume == NONE)
+	{
+		printf("%sthe kill volume edge: no spot found along %ld sides of the kill volumes for vehicle 0x%lx; nothing moved\n",
+			who, sides, (unsigned long)vehicle);
+		return;
+	}
+	/* its left (the forward turned a quarter to the left) towards the box */
+	point3f place;
+	vector3f forward;
+	place.x = best_spot[0];
+	place.y = best_spot[1];
+	place.z = best_spot[2] + height + 0.05f;
+	forward.i = -best_out[1];
+	forward.j = best_out[0];
+	forward.k = 0.0f;
+	function_b9a50(vehicle);
+	function_b75a0(vehicle, &place, &forward, g_4687b0, NULL, false);
+	kill_edge_vehicle = vehicle;
+	printf("%sthe kill volume edge: vehicle 0x%lx moved from (%.3f %.3f %.3f) to (%.3f %.3f %.3f), %.1f outside a side of kill volume %ld (trigger volume %ld), its left towards it, at game time %ld (%ld sides looked at, %ld spots nearer than the one before)\n",
+		who, (unsigned long)vehicle, origin.x, origin.y, origin.z, place.x, place.y, place.z, best_offset, best_index,
+		best_volume, g_510c54 ? g_510c54->game_time : -1L, sides, spots);
 }
 
 /* the shooter's copy: its player turned to its target (the point 0.5
@@ -1908,6 +3443,8 @@ static void pad_fire(bool hosting, s_pad_state *pad)
 {
 	long ticks = g_510c54 ? g_510c54->game_time : 0;
 	long players = port_link_test_setting_number("PORT_TEST_MEMBERS", 2);
+	if (hosting && !kill_edge_done && ticks >= KILL_EDGE_TICKS && port_link_test_setting_number("PORT_TEST_KILL_EDGE", 0) != 0)
+		kill_edge_move();
 	if (ticks < 300 || players < 2 || players > SAMPLED_PLAYERS)
 		return;
 	long cycle_ticks = FIRE_CYCLE * 30 / 1000;
@@ -1953,6 +3490,8 @@ static void pad_fire(bool hosting, s_pad_state *pad)
 					chosen ? " (one the shooters take a seat in)" : "");
 			}
 		}
+		if (hosting && !places_surveyed)
+			survey_places(true, players - 1);
 		if (hosting)
 			place_by_vehicles(1000 + k * 16 + (long)(c / VARIED_TRY), shooter, true);
 		unsigned int t = c % VARIED_TRY;
@@ -2138,6 +3677,10 @@ enum
 };
 static const real VOICE_EDGE = 1.0f;
 static const real VOICE_MARGIN = 0.25f;
+/* how far a place must be from every other player and from every place
+   given before it in the same turn (round 256: two listeners were often
+   put on nearly the same spot, 0.31 to 1.84 apart) */
+static const real VOICE_APART = 2.0f;
 
 static bool voice_asked;
 
@@ -2219,7 +3762,6 @@ static void voice_wait_in_the_lobby(const char *directory)
 		port_link_test_milliseconds() - waited < 10000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 	}
 	printf("%svoice: this copy's game has players %04lx, its own %04lx, and members %04lx connected, %u ms after the lobby's wait began\n", who,
@@ -2241,7 +3783,6 @@ static void voice_wait_in_the_lobby(const char *directory)
 			while (!file_there(directory, numbered(name)) && port_link_test_milliseconds() - waited < 30000)
 			{
 				frame();
-				stand_in_streams();
 				pace();
 			}
 		}
@@ -2254,7 +3795,6 @@ static void voice_wait_in_the_lobby(const char *directory)
 		while (!file_there(directory, numbered("voice-lobby")) && port_link_test_milliseconds() - waited < 30000)
 		{
 			frame();
-			stand_in_streams();
 			pace();
 		}
 	}
@@ -2263,8 +3803,25 @@ static void voice_wait_in_the_lobby(const char *directory)
 /* the sound headset in the lobby (PORT_TEST_SPEAK, milliseconds): the
    host's microphone is a sound file, which it speaks for that long; every
    other copy must hear it through its own game. What its earpiece wrote
-   is compared with the file by system_link_game_test.py */
+   is compared with the file by system_link_game_test.py.
+
+   A client with PORT_TEST_SPEAKERS (round 251) has no headset. In the
+   lobby its game routes a remote talker by function_57960 (0x57960):
+   the local player's route is 1, a headset, only when the player has one
+   (voice_get_unknownEE, function_57d60 0x57d60), so with none it is 2,
+   the radio, and function_57eb0 (0x57eb0) gives the talker bins 0 to 2
+   on port 4, the speakers, and priority 0 there; the profile's "voice
+   through TV" (port state 1, the default 0 here) gives the same, and only
+   port state 3 gives none. So the copy must see the talker on at the
+   speakers, the host side must feed them the talk (port_voice_speakers_fed),
+   and the voice source must have played it all by the end of the listen
+   (port_voice_speakers_held 0): it holds what it was fed until the sound
+   device's mixer takes it (sound_voice_mix). The script compares the
+   copy's whole sound output (speakers.wav) with the file as well. */
 static long speak_milliseconds;
+static bool speakers_asked;
+/* a client: the player its game took as the talker in the lobby */
+static long speak_lobby_talker = NONE;
 
 static void speak_in_the_lobby(const char *directory)
 {
@@ -2273,10 +3830,25 @@ static void speak_in_the_lobby(const char *directory)
 	bool hosting = who[1] == 'h';
 	voice_wait_in_the_lobby(directory);
 	step("voice: the host speaks in the lobby");
-	check(g_476fc8.initialized && g_476fc8.communicator_present[0],
-		"voice: the game has this copy's headset (voice_xhv_create 0x55810 reads it from the engine)");
+	bool speakers = speakers_asked && !hosting;
+	if (speakers)
+		check(g_476fc8.initialized && !g_476fc8.communicator_present[0],
+			"voice: this copy has no headset, and the game's voice is up (voice_xhv_create 0x55810)");
+	else
+		check(g_476fc8.initialized && g_476fc8.communicator_present[0],
+			"voice: the game has this copy's headset (voice_xhv_create 0x55810 reads it from the engine)");
 	dword all = voice_get_player_mask(), local = voice_get_local_player_mask();
 	long talker = NONE, marked = 0, count = 0;
+	/* the speakers: each player's frames fed before the talk, the frames
+	   of the copy that found it on, and the most the voice source held */
+	unsigned int fed_before[SAMPLED_PLAYERS], held_most[SAMPLED_PLAYERS];
+	long on_frames[SAMPLED_PLAYERS];
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		fed_before[i] = port_voice_speakers_fed((unsigned int)i);
+		held_most[i] = 0;
+		on_frames[i] = 0;
+	}
 	s_voice_mark mark;
 	voice_mark(&mark);
 	unsigned int start = port_link_test_milliseconds(), now = start;
@@ -2287,7 +3859,6 @@ static void speak_in_the_lobby(const char *directory)
 		if (now - start >= (unsigned int)speak_milliseconds)
 			port_voice_talk(0, 0);
 		frame();
-		stand_in_streams();
 		pace();
 		count++;
 		for (long i = 0; !hosting && i < SAMPLED_PLAYERS; i++)
@@ -2297,6 +3868,10 @@ static void speak_in_the_lobby(const char *directory)
 				marked++;
 				talker = i;
 			}
+			if (port_voice_speakers_on((unsigned int)i))
+				on_frames[i]++;
+			if (port_voice_speakers_held((unsigned int)i) > held_most[i])
+				held_most[i] = port_voice_speakers_held((unsigned int)i);
 		}
 	}
 	if (hosting)
@@ -2309,9 +3884,28 @@ static void speak_in_the_lobby(const char *directory)
 	memset(&heard, 0, sizeof(heard));
 	if (talker != NONE)
 		port_voice_heard_from((unsigned int)talker, &heard);
-	printf("%svoice: the earpiece got %u frames from player %ld (%u given up); the game took it as talking in %ld of %ld frames\n", who,
-		heard.frames, talker, heard.lost, marked, count);
-	check(talker != NONE && heard.frames > 0, "voice: this copy hears the host speak, and its game takes it as talking");
+	speak_lobby_talker = talker;
+	/* with no headset the copy's frames are counted as not the scripted
+	   headset's (port_voice_hear), since the sound headset is not there to
+	   take them: those are the talk's frames */
+	unsigned int got = speakers ? heard.frames + heard.unknown : heard.frames;
+	printf("%svoice: the %s got %u frames from player %ld (%u given up); the game took it as talking in %ld of %ld frames\n", who,
+		speakers ? "engine" : "earpiece", got, talker, heard.lost, marked, count);
+	check(talker != NONE && got > 0, "voice: this copy hears the host speak, and its game takes it as talking");
+	if (talker == NONE)
+		return;
+	unsigned int fed = port_voice_speakers_fed((unsigned int)talker) - fed_before[talker];
+	unsigned int held = port_voice_speakers_held((unsigned int)talker);
+	printf("%sspeakers: the game had player %ld on them in %ld of %ld frames (on at the end: %d); %u of its frames were fed to "
+		"the voice source, which held at most %u samples and holds %u at the end\n", who, talker, on_frames[talker], count,
+		port_voice_speakers_on((unsigned int)talker), fed, held_most[talker], held);
+	if (!speakers)
+		return;
+	check(on_frames[talker] > 0, "speakers: with no headset the game plays the talker on the speakers (port 4's priority 0, function_57eb0 0x57eb0)");
+	check(fed > 0 && fed >= got,
+		"speakers: every frame of the talk is fed to the sound device's voice source, decoded (sound_voice_feed)");
+	check(held_most[talker] > 0 && held == 0,
+		"speakers: and the voice source has played it all by the end (its mixer takes it: sound_voice_mix)");
 }
 
 /* the lobby: every copy talks at once and must hear every other member */
@@ -2336,7 +3930,6 @@ static void voice_in_the_lobby(const char *directory)
 		if (now - start >= VOICE_LOBBY_TALK)
 			port_voice_talk(0, 0);
 		frame();
-		stand_in_streams();
 		pace();
 		if (now - start < VOICE_LOBBY_TALK)
 		{
@@ -2435,7 +4028,6 @@ static void voice_frames_for(unsigned int milliseconds, bool while_active)
 	while (port_link_test_milliseconds() - start < milliseconds && (!while_active || voice_mail_is_active(0)))
 	{
 		frame();
-		stand_in_streams();
 		pace();
 	}
 }
@@ -2521,6 +4113,23 @@ struct s_voice_turn
 static s_voice_turn voice_turns[VOICE_TURNS];
 static long voice_turn_count;
 
+/* whether a place is VOICE_APART from every player but the one to be put
+   there and the talker, and from the places given before it in this turn */
+static bool voice_place_apart(long player, long talker, const real *target, real given[][3], long given_count)
+{
+	for (long j = 0; j < SAMPLED_PLAYERS; j++)
+	{
+		real there[3];
+		if (j != player && j != talker && player_unit_position(j, there) &&
+			separation(there, target) < VOICE_APART)
+			return false;
+	}
+	for (long k = 0; k < given_count; k++)
+		if (separation(given[k], target) < VOICE_APART)
+			return false;
+	return true;
+}
+
 /* the host, when a turn of a placed round begins: every other player on
    foot is put VOICE_EDGE inside the talker's reach or VOICE_EDGE outside
    it, on the ground, unless it stands there already. The place is on the
@@ -2529,11 +4138,16 @@ static long voice_turn_count;
    that distance; when no direction has any, the same again 1.5 and then
    3 farther from the reach's edge. A move of a client's player holds on
    both copies only when it is longer than 3 (README.md), so a nearer
-   place is not taken */
+   place is not taken; and no place is taken within VOICE_APART of
+   another player (the talker aside, who is the wanted distance away) or
+   of a place given before it in this turn, nor in a kill volume
+   (kill_volume_at) */
 static void voice_place(long talker, bool inside)
 {
 	static const int turns[16] = {0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8};
 	real centre[3];
+	real given[SAMPLED_PLAYERS][3];
+	long given_count = 0;
 	long parent = NONE;
 	if (player_unit(talker, &parent) == NONE || parent != NONE || !player_unit_position(talker, centre))
 	{
@@ -2555,6 +4169,9 @@ static void voice_place(long talker, bool inside)
 		}
 		double heading = atan2((double)(centre[1] - at[1]), (double)(centre[0] - at[0])) + (double)i * 0.35;
 		bool placed = false;
+		long killing = 0;
+		real killing_at[3] = {0.0f, 0.0f, 0.0f};
+		long killing_volume = NONE;
 		for (int try_index = 0; try_index < 3 * 16 && !placed; try_index++)
 		{
 			real wanted = edge + (real)(try_index / 16) * (inside ? -1.5f : 1.5f);
@@ -2600,8 +4217,23 @@ static void voice_place(long talker, bool inside)
 				continue;
 			place.z = ground;
 			real target[3] = {place.x, place.y, place.z};
-			if (fabsf(separation(centre, target) - wanted) > VOICE_MARGIN || separation(at, target) < 3.5f)
+			if (fabsf(separation(centre, target) - wanted) > VOICE_MARGIN || separation(at, target) < 3.5f ||
+				!voice_place_apart(i, talker, target, given, given_count))
 				continue;
+			long volume = kill_volume_at(target);
+			if (volume != NONE)
+			{
+				if (!killing++)
+				{
+					memcpy(killing_at, target, sizeof(killing_at));
+					killing_volume = volume;
+				}
+				continue;
+			}
+			given[given_count][0] = target[0];
+			given[given_count][1] = target[1];
+			given[given_count][2] = target[2];
+			given_count++;
 			vector3f forward;
 			forward.i = -(real)cos(angle);
 			forward.j = -(real)sin(angle);
@@ -2609,10 +4241,13 @@ static void voice_place(long talker, bool inside)
 			place.z = ground + 0.3f;
 			function_b9a50(unit_index);
 			function_b75a0(unit_index, &place, &forward, g_4687b0, NULL, false);
-			printf("%svoice: player %ld is put %.2f from the talker, player %ld (it stood %.2f from it), at game time %ld\n", who, i,
-				wanted, talker, now, g_510c54 ? g_510c54->game_time : -1L);
+			printf("%svoice: player %ld is put %.2f from the talker, player %ld (it stood %.2f from it), at (%.3f %.3f %.3f) at game time %ld\n",
+				who, i, wanted, talker, now, place.x, place.y, ground, g_510c54 ? g_510c54->game_time : -1L);
 			placed = true;
 		}
+		if (killing)
+			printf("%svoice: %ld places for player %ld were in a kill volume and not taken, the first at (%.3f %.3f %.3f) in trigger volume %ld\n",
+				who, killing, i, killing_at[0], killing_at[1], killing_at[2], killing_volume);
 		if (!placed)
 			printf("%svoice: no level ground %s the reach of the talker, player %ld, for player %ld: it stays %.2f from it\n", who,
 				inside ? "inside" : "outside", talker, i, now);
@@ -2709,7 +4344,7 @@ static void voice_report(long own, bool placed)
 {
 	long own_turns = 0, own_given = 0, own_marked = 0, other_turns = 0, still = 0;
 	unsigned int changed = 0, swapped = 0;
-	long inside = 0, inside_heard = 0, inside_shown = 0, outside = 0, outside_silent = 0;
+	long inside = 0, inside_heard = 0, inside_shown = 0, outside = 0, outside_silent = 0, missing = 0;
 	const unsigned int talk_frames = (VOICE_TALK_TO - VOICE_TALK_FROM) / PORT_VOICE_FRAME_MILLISECONDS;
 	real reach = voice_reach();
 	printf("%svoice in the map: a talker's voice goes %.2f (the motion sensor's range %.2f and 1.5, function_57080 0x57080)\n", who,
@@ -2761,6 +4396,8 @@ static void voice_report(long own, bool placed)
 					outside++;
 					outside_silent += turn->heard.frames == 0 && turn->marked == 0;
 				}
+				else if (turn->farthest < 0.0f)
+					missing++;
 			}
 		}
 		if (whole)
@@ -2768,6 +4405,8 @@ static void voice_report(long own, bool placed)
 	}
 	printf("%svoice in the map: %ld whole turns of this copy's player and %ld of the others: %ld with the talker inside its reach (heard in %ld, taken as talking in %ld) and %ld with it outside (silent in %ld)\n",
 		who, own_turns, other_turns, inside, inside_heard, inside_shown, outside, outside_silent);
+	printf("%svoice in the map: %ld whole turns of the others with a unit missing (the talker's or this copy's player's: no distance known, so neither inside nor outside)\n",
+		who, missing);
 	check(own_turns > 0 && other_turns > 0, "voice: the map's frames hold a whole turn of this copy's player and one of another");
 	check(own_given == own_turns, "voice: in each of its turns the engine hands the game this copy's frames (more than nine in ten)");
 	check(own_marked == own_turns, "voice: and the game takes this copy's own player as talking (function_53750 0x53750)");
@@ -2786,32 +4425,411 @@ static void voice_report(long own, bool placed)
 		check(inside > 0 && outside > 0, "voice: the turns hold a talker inside its reach and one outside it");
 }
 
+/* ---- the talk in the map (round 251, with PORT_TEST_SPEAK and no
+   gamepad actions): once the map's frames have run SPEAK_MAP_PLACE ms the
+   gamepads rest, the host puts every other player on foot VOICE_EDGE
+   inside its own voice's reach (voice_place), and from SPEAK_MAP_FROM ms
+   it speaks the sound file again; every client follows the talk as in
+   the lobby, for the file's length and VOICE_LOBBY_LISTEN after. In a
+   game the game routes a remote talker by function_56df0 (0x56df0): one
+   in reach is heard by its place (route 3: function_58590 0x58590 gives
+   port 4 the bins from the talker's place, function_586f0 0x586f0), a
+   teammate by the team's radio (route 1, a headset; with no headset it
+   is 2, bins 0 to 2 on port 4: function_57d60 0x57d60). So the copy with
+   no headset (PORT_TEST_SPEAKERS) must have the talker on at the
+   speakers with the bins the game gave, the talk fed to the voice source,
+   and all of it played by the end; the others print what they had. The
+   host may find no level ground inside its reach for a player (then it
+   stays where it is), so a copy judges by where its player stood while
+   the host talked, as the voice turns do: inside the reach, those
+   checks; outside it, nothing of the talk may be fed to the speakers or
+   held there (the talker's game sends a listener out of reach nothing);
+   at the edge, only the line. The map's frames must run SPEAK_MAP_FROM
+   ms, the file and the listen, or the talk is left out */
+enum { SPEAK_MAP_PLACE = 10000, SPEAK_MAP_FROM = 12000 };
+/* the walk before the talk or the voice turns (safe_walk, below): the
+   frames it let the stick go at a drop, and whether it said so */
+static long safe_walk_held;
+static bool safe_walk_told;
+struct s_speak_map
+{
+	bool wanted;
+	bool placed;
+	bool begun;
+	bool ended;
+	long frames;		/* this copy's frames from the talk's start to the listen's end */
+	long marked[SAMPLED_PLAYERS];	/* of them, those in which the game took the player as talking */
+	long on_frames[SAMPLED_PLAYERS];	/* those in which the game had the player on the speakers */
+	unsigned int held_most[SAMPLED_PLAYERS];
+	unsigned int held_end[SAMPLED_PLAYERS];
+	unsigned int fed[SAMPLED_PLAYERS];	/* frames fed to the speakers over the talk and listen */
+	unsigned int given;	/* the host: frames its microphone gave */
+	real nearest;		/* a client: how far the lobby's talker was from its own player while it talked */
+	real farthest;
+	s_voice_mark mark;
+};
+static s_speak_map speak_map;
+
+static void speak_map_begin(long seconds, long acting)
+{
+	memset(&speak_map, 0, sizeof(speak_map));
+	speak_map.wanted = speak_milliseconds > 0 && !acting &&
+		seconds * 1000 >= SPEAK_MAP_FROM + speak_milliseconds + VOICE_LOBBY_LISTEN;
+	speak_map.nearest = 1.0e9f;
+	speak_map.farthest = -1.0f;
+}
+
+static void speak_map_frame(long own, bool hosting, unsigned int milliseconds)
+{
+	if (!speak_map.wanted || speak_map.ended)
+		return;
+	if (hosting && !speak_map.placed && milliseconds >= SPEAK_MAP_PLACE && own != NONE)
+	{
+		/* the host's player needs a unit on foot to be talked round: it
+		   waits for one (a respawn) until the talk begins */
+		long parent = NONE;
+		if ((player_unit(own, &parent) != NONE && parent == NONE) || milliseconds >= SPEAK_MAP_FROM - 200)
+		{
+			speak_map.placed = true;
+			if (safe_walk_held)
+				printf("%sthe walk let the stick go in %ld frames at a drop\n", who, safe_walk_held);
+			step("voice: the host puts the others inside its reach, to talk in the map");
+			voice_place(own, true);
+		}
+	}
+	if (milliseconds < SPEAK_MAP_FROM)
+		return;
+	unsigned int into = milliseconds - SPEAK_MAP_FROM;
+	if (!speak_map.begun)
+	{
+		speak_map.begun = true;
+		step("voice: the host speaks in the map");
+		voice_mark(&speak_map.mark);
+		for (long i = 0; i < SAMPLED_PLAYERS; i++)
+			speak_map.fed[i] = port_voice_speakers_fed((unsigned int)i);
+	}
+	if (hosting)
+		port_voice_talk(0, into < (unsigned int)speak_milliseconds);
+	if (into >= (unsigned int)speak_milliseconds + VOICE_LOBBY_LISTEN)
+	{
+		speak_map.ended = true;
+		for (long i = 0; i < SAMPLED_PLAYERS; i++)
+		{
+			speak_map.fed[i] = port_voice_speakers_fed((unsigned int)i) - speak_map.fed[i];
+			speak_map.held_end[i] = port_voice_speakers_held((unsigned int)i);
+		}
+		speak_map.given = port_voice_captured(0) - speak_map.mark.given;
+		return;
+	}
+	speak_map.frames++;
+	real a[3], b[3];
+	if (!hosting && into < (unsigned int)speak_milliseconds && speak_lobby_talker != NONE && own != NONE &&
+		voice_position(own, a) && voice_position(speak_lobby_talker, b))
+	{
+		real d = separation(a, b);
+		if (d < speak_map.nearest)
+			speak_map.nearest = d;
+		if (d > speak_map.farthest)
+			speak_map.farthest = d;
+	}
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		if (i == own)
+			continue;
+		speak_map.marked[i] += function_53750(i);
+		speak_map.on_frames[i] += port_voice_speakers_on((unsigned int)i) != 0;
+		unsigned int held = port_voice_speakers_held((unsigned int)i);
+		if (held > speak_map.held_most[i])
+			speak_map.held_most[i] = held;
+	}
+}
+
+static void speak_map_report(long own, bool hosting)
+{
+	if (!speak_map.wanted)
+		return;
+	if (!speak_map.ended)
+	{
+		/* the map's frames ended first (a slow copy): nothing to judge */
+		printf("%svoice in the map: the talk did not end within the map's frames (%ld frames of it)\n", who, speak_map.frames);
+		return;
+	}
+	if (hosting)
+	{
+		printf("%svoice in the map: the microphone gave %u frames in %ld ms of talk\n", who, speak_map.given, speak_milliseconds);
+		check(speak_map.given > 0, "voice: the host's microphone has something to say in the map");
+		return;
+	}
+	/* the talker: the lobby's, or else the player the game took as
+	   talking most */
+	long talker = speak_lobby_talker;
+	for (long i = 0; talker == NONE && i < SAMPLED_PLAYERS; i++)
+		if (i != own && speak_map.marked[i] > 0 && (talker == NONE || speak_map.marked[i] > speak_map.marked[talker]))
+			talker = i;
+	real reach = voice_reach();
+	const char *where = speak_map.farthest < 0.0f ? "no distance known" : speak_map.farthest <= reach - VOICE_MARGIN ? "inside" :
+		speak_map.nearest >= reach + VOICE_MARGIN ? "outside" : "at the edge";
+	if (talker == NONE)
+	{
+		printf("%svoice in the map: the game took nobody as talking in %ld frames, and had no talker in the lobby\n", who,
+			speak_map.frames);
+		if (speakers_asked)
+			check(false, "speakers: the game takes the host as talking (in the lobby or the map)");
+		return;
+	}
+	s_voice_heard heard;
+	voice_since(&speak_map.mark, talker, &heard);
+	unsigned int got = speakers_asked ? heard.frames + heard.changed : heard.frames;
+	unsigned int bins[PORT_VOICE_SPEAKER_BINS];
+	int volumes[PORT_VOICE_SPEAKER_BINS];
+	unsigned int count = port_voice_speakers_bins((unsigned int)talker, bins, volumes);
+	char list[160] = "";
+	for (unsigned int k = 0; k < count && k < PORT_VOICE_SPEAKER_BINS; k++)
+		sprintf(list + strlen(list), "%s%u at %d", k ? ", " : "", bins[k], volumes[k]);
+	char apart[80];
+	if (speak_map.farthest < 0.0f)
+		strcpy(apart, "no distance known");
+	else
+		sprintf(apart, "%.2f to %.2f away while it talked, %s its voice's %.2f", speak_map.nearest, speak_map.farthest, where, reach);
+	printf("%svoice in the map: the %s got %u frames from player %ld (%s); the game took it as talking in %ld of %ld frames\n",
+		who, speakers_asked ? "engine" : "earpiece", got, talker, apart, speak_map.marked[talker], speak_map.frames);
+	printf("%sspeakers in the map: the game had player %ld on them in %ld of %ld frames, with its last bins %u (%s); %u of its frames were fed to the voice source, which held at most %u samples and holds %u at the end\n",
+		who, talker, speak_map.on_frames[talker], speak_map.frames, count, count ? list : "none", speak_map.fed[talker],
+		speak_map.held_most[talker], speak_map.held_end[talker]);
+	if (!speakers_asked || where[0] == 'a' || where[0] == 'n')
+		return;
+	if (where[0] == 'o')
+	{
+		check(speak_map.fed[talker] == 0 && speak_map.held_end[talker] == 0,
+			"speakers: a talker that stays outside the copy's reach in the map is not fed to the speakers, nor held there (function_57080 0x57080)");
+		return;
+	}
+	check(got > 0, "speakers: this copy hears the host speak in the map, and its game takes it as talking");
+	check(speak_map.on_frames[talker] > 0 && count > 0,
+		"speakers: in the map the game plays the talker on the speakers, with bins it gives (function_57eb0 0x57eb0, function_58590 0x58590)");
+	check(speak_map.fed[talker] > 0 && speak_map.fed[talker] >= got,
+		"speakers: every frame of the talk in the map is fed to the voice source, decoded (sound_voice_feed)");
+	check(speak_map.held_most[talker] > 0 && speak_map.held_end[talker] == 0,
+		"speakers: and the voice source has played it all by the end (sound_voice_mix, at the game's bins)");
+}
+
+/* ---- the betrayal boot's requests (round 250, for lane 12's map L
+   games): when a dead player's action has X (action flag 2) inside the
+   boot window (function_162c50 0x162c50), function_14d3a0 0x14d3a0 sets
+   flag 0x200 in that player's flags word (+2) and asks to boot the
+   betrayer (game_engine_boot_player 0x162d00, or function_2259a0's
+   request to the host). The gamepads press X only while their own player
+   is alive, so no copy should see the flag go on: each frame in the map
+   looks at the first four players' flags on every copy (the host also
+   sees each client's player there) and counts the times it does. The
+   same function sets flag 0x400 when the dead player's X is up inside
+   the window (and only an X press there clears it), so that flag's first
+   rise in a game shows the window opened for that player: counted too,
+   to show whether a run tested the gate at all */
+static long boot_requests;
+static long boot_windows;
+static bool boot_flag_on[SAMPLED_PLAYERS];
+static bool boot_window_on[SAMPLED_PLAYERS];
+static void look_for_boot_requests(void)
+{
+	if (!g_4e8c24)
+		return;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		byte *player = datum_get_absolute_inlined(g_4e8c24, i);
+		word flags = player ? *(word *)(player + 2) : 0;
+		bool on = (flags & 0x200) != 0, window = (flags & 0x400) != 0;
+		if (on && !boot_flag_on[i])
+		{
+			boot_requests++;
+			printf("%sa betrayal boot's request: player %ld's flag 0x200 went on (function_14d3a0 0x14d3a0), game time %ld\n",
+				who, i, g_510c54 ? g_510c54->game_time : -1L);
+		}
+		if (window && !boot_window_on[i])
+		{
+			boot_windows++;
+			printf("%sa betrayal boot's window opened for player %ld, the X button up (flag 0x400), game time %ld\n",
+				who, i, g_510c54 ? g_510c54->game_time : -1L);
+		}
+		boot_flag_on[i] = on;
+		boot_window_on[i] = window;
+	}
+}
+
 /* this copy's gamepad for a frame that many milliseconds into the map: the
    walk, and after ten seconds the actions when they are asked for (the
    client's half a second behind the host's; the varied ones by the game
    time on every copy) */
+/* the host's walk when the talk in the map is wanted (round 255): the
+   talker must still have its unit when the talk begins. From some of its
+   first places on map A the walk took the host's player off a ledge to
+   its death (2 runs of 4 in round 255); it came back only after the talk
+   had begun, so the host moved nobody and the talk in the map was not
+   tested. So in such a run the host's player faces the world's x axis
+   from the walk's first push on (the game's call for a local player's
+   facing, as the seat tries use it, made every frame, so a new unit
+   faces it too), which makes the stick's directions known on the map:
+   its forward the world's x, its right the world's -y. The stick is let
+   go in every frame whose step would end more than WALK_DROP below the
+   ground under the player, or over no ground; the player stands there
+   until the stick's next direction leads somewhere safe.
+   The voice turns (--voice, with no gamepad actions; round 256) need it
+   on every copy: each player talks in its turn and is placed round the
+   other talkers, and a player that died in the walk has no unit for a
+   turn or more (a turn with a unit missing is counted neither inside the
+   talker's reach nor outside it), so there every copy's walk, the
+   host's and the clients', keeps off drops this way.
+   Two more rules since round 256, when a host that began in a nook of
+   map A had its stick let go in 260 of its walk's frames and went 0.17,
+   so the walk's own checks failed: the ray from 1 above the player that
+   looks for the ground ahead finds nothing when it starts inside a wall
+   or a step up, which stops the player and does it no harm, so then a
+   ray from WALK_HIGH above decides, and ground that it finds at 1 or
+   more above the player's is a wall or a step, not a drop; and when the
+   player has gone less than WALK_LEAST in all by WALK_GIVE_UP ms into
+   the walk, the safe walk lets go of it for the rest of the walk, which
+   goes on as before (a line says so), since the walk is checked too. */
+#define WALK_AHEAD 1.2f
+#define WALK_DROP 1.0f
+#define WALK_HIGH 3.0f
+#define WALK_LEAST 2.0f
+#define WALK_GIVE_UP 7000u
+static bool safe_walk_off;	/* it let go for the rest of the walk */
+static bool safe_walk_begun;
+static real safe_walk_last[3];	/* the player's place at the last frame */
+static real safe_walk_path;	/* how far the player went in the walk */
+
+static void safe_walk(long own, long local_index, unsigned int milliseconds, s_pad_state *pad)
+{
+	real at[3], here, there;
+	long parent = NONE;
+	if (safe_walk_off || own == NONE || local_index == NONE || player_unit(own, &parent) == NONE || parent != NONE ||
+		!player_unit_position(own, at))
+		return;
+	if (safe_walk_begun)
+		safe_walk_path += separation(safe_walk_last, at);
+	safe_walk_begun = true;
+	memcpy(safe_walk_last, at, sizeof(safe_walk_last));
+	if (pad->left_x == 0 && pad->left_y == 0)
+		return;
+	if (milliseconds >= WALK_GIVE_UP && safe_walk_path < WALK_LEAST)
+	{
+		safe_walk_off = true;
+		printf("%sthe walk found no safe way on: player %ld went %.2f in %u ms, to (%.3f %.3f %.3f), the stick let go in %ld frames; it walks on as before\n",
+			who, own, safe_walk_path, milliseconds, at[0], at[1], at[2], safe_walk_held);
+		return;
+	}
+	vector3f forward;
+	forward.i = 1.0f;
+	forward.j = 0.0f;
+	forward.k = 0.0f;
+	function_1874b0(local_index, &forward);
+	real dx = pad->left_y > 0 ? 1.0f : pad->left_y < 0 ? -1.0f : 0.0f;
+	real dy = pad->left_x > 0 ? -1.0f : pad->left_x < 0 ? 1.0f : 0.0f;
+	real ax = at[0] + dx * WALK_AHEAD, ay = at[1] + dy * WALK_AHEAD, high = 0.0f;
+	if (!ground_at(at[0], at[1], at[2], &here))
+		here = at[2];
+	bool found = ground_at(ax, ay, at[2], &there);
+	if (found && there >= here - WALK_DROP)
+		return;
+	if (!found && ground_at(ax, ay, at[2] + WALK_HIGH - 1.0f, &high) && high >= at[2] + 1.0f)
+		return;	/* a wall or a step up */
+	pad->left_x = 0;
+	pad->left_y = 0;
+	if (!safe_walk_told)
+	{
+		char why[64];
+		if (found)
+			sprintf(why, "a drop of %.2f", here - there);
+		else
+			strcpy(why, "no ground within 4 below");
+		printf("%sthe walk lets the stick go at a drop: player %ld at (%.3f %.3f %.3f), the step %s (%.1f %.1f): %s %s\n",
+			who, own, at[0], at[1], at[2], dx > 0 ? "forward" : dx < 0 ? "back" : dy < 0 ? "right" : "left", dx, dy, why,
+			voice_asked ? "(the voice turns need every player's unit)" : "(the talk in the map needs the talker's unit)");
+	}
+	safe_walk_told = true;
+	safe_walk_held++;
+}
+
 static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 {
 	s_pad_state pad;
 	memset(&pad, 0, sizeof(pad));
+	long local_index = NONE, parent = NONE;
+	long own = own_player(&local_index);
+	/* alive: the player has a unit (a dead one has none until it comes
+	   back: function_14d3a0 takes X from such a player as its betrayal
+	   boot's request) */
+	bool alive = own != NONE && player_unit(own, &parent) != NONE;
+	if (acting == 3)
+		note_vehicle_places();
 	if (acting == 3 && milliseconds >= 10000)
 	{
 		unsigned int c = varied_phase();
-		long local_index = NONE, parent = NONE;
-		long own = own_player(&local_index);
-		bool seated = own != NONE && player_unit(own, &parent) != NONE && parent != NONE;
+		bool seated = alive && parent != NONE, asks = false;
 		if (c >= VARIED_SEAT_FROM && c < VARIED_SEAT_TO)
 		{
 			/* which try this is, counted from the game's start: one a
 			   VARIED_TRY */
 			long ticks = g_510c54 ? g_510c54->game_time : 0;
 			long this_try = (ticks - 300) / (VARIED_CYCLE * 30 / 1000) * 16 + (long)((c - VARIED_SEAT_FROM) / VARIED_TRY) + 1;
+			long window = (ticks - 300) / (VARIED_CYCLE * 30 / 1000);
+			if (window != seat_window)
+			{
+				if (seat_window != NONE)
+					close_seat_window();
+				seat_window = window;
+			}
+			unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
+			bool pressing = t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
+			if (hosting && !places_surveyed)
+				survey_places(false, port_link_test_setting_number("PORT_TEST_MEMBERS", 2) - 1);
 			if (hosting)
-				place_by_vehicles(this_try, NONE);
-			if (!seated)
-				face_nearest_vehicle(own, local_index);
+				place_by_free_vehicles(this_try);
+			count_vehicle_riders();
+			long faced = NONE;
+			if (alive && !seated)
+				faced = face_seat_vehicle(own, local_index);
+			asks = faced != NONE;
+			seat_check_frame(own, this_try, pressing && asks && !seated, faced, seated);
+			if (seated && seat_try_last == this_try)
+				seat_try_vehicle = NONE;	/* it sat: the try stands */
+			if (pressing && asks && seat_try_last != this_try)
+			{
+				seat_tries++;
+				seat_try_last = this_try;
+				seat_try_vehicle = faced;
+				long k = first_place_of(faced);
+				if (k != NONE)
+					window_tries_at[k]++;
+			}
+			else if (pressing && seat_try_last == this_try && seat_try_vehicle != NONE && !seated &&
+				(!alive || !seat_vehicle_free(seat_try_vehicle)))
+			{
+				/* the vehicle of the try's first press went to another
+				   player (or left its place, or this copy's player died)
+				   before this copy's player sat: the try no longer met
+				   every condition */
+				seat_tries--;
+				seat_lost++;
+				seat_lost_to = vehicle_rider(seat_try_vehicle);
+				long k = first_place_of(seat_try_vehicle);
+				if (k != NONE && window_tries_at[k] > 0)
+					window_tries_at[k]--;
+				seat_try_vehicle = NONE;
+			}
+			else if (pressing && alive && !seated && !asks && seat_wait_last != this_try && seat_try_last != this_try)
+			{
+				seat_waits++;
+				seat_wait_last = this_try;
+			}
+			else if (pressing && !alive && seat_dead_last != this_try)
+			{
+				seat_dead++;
+				seat_dead_last = this_try;
+			}
 		}
-		pad_varied(c, seated, &pad);
+		pad_varied(c, seated, asks, &pad);
 	}
 	else if (acting == 4 && milliseconds >= 10000)
 		pad_fire(hosting, &pad);
@@ -2825,12 +4843,24 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 	}
 	else if (acting && milliseconds >= 10000)
 		pad_actions(milliseconds - 10000 + (hosting ? 0 : 15500), &pad);
-	else if (voice_asked && milliseconds >= 10000)
-		;	/* the voice turns: the players stand where the host puts them */
+	else if ((voice_asked && milliseconds >= 10000) || (speak_map.wanted && milliseconds >= SPEAK_MAP_PLACE))
+		;	/* the voice turns, and the talk in the map: the players stand where the host puts them */
 	else if (hosting)
+	{
 		host_stick(milliseconds, &pad);
+		if (speak_map.wanted || (voice_asked && !acting))
+			safe_walk(own, local_index, milliseconds, &pad);
+	}
 	else
+	{
 		client_stick(milliseconds, &pad);
+		if (voice_asked && !acting)
+			safe_walk(own, local_index, milliseconds, &pad);
+	}
+	/* X only while this copy's own player is alive (round 248, lane 12's
+	   round 277: a dead player's X asks for the betrayal boot) */
+	if (!alive)
+		pad.analog[2] = 0;
 	port_gamepad_set_state(0, pad.buttons, pad.analog, pad.left_x, pad.left_y, pad.right_x, pad.right_y);
 }
 
@@ -2882,8 +4912,41 @@ static void in_the_map(const char *directory)
 	memset(placed_try, 0, sizeof(placed_try));
 	memset(placed_count, 0, sizeof(placed_count));
 	vehicles_seen = 0;
+	first_count = 0;
+	boot_requests = boot_windows = 0;
+	memset(boot_flag_on, 0, sizeof(boot_flag_on));
+	memset(boot_window_on, 0, sizeof(boot_window_on));
+	seat_tries = seat_waits = seat_dead = seat_lost = 0;
+	memset(beside_refused, 0, sizeof(beside_refused));
+	memset(front_ways_refused, 0, sizeof(front_ways_refused));
+	beside_unplaced = front_unplaced = 0;
+	refused_volume = NONE;
+	places_surveyed = false;
+	survey_beside = survey_front = 0;
+	kill_edge_done = false;
+	kill_edge_vehicle = NONE;
+	seat_given_try = NONE;
+	seat_given_count = 0;
+	memset(vehicle_puts, 0, sizeof(vehicle_puts));
+	memset(vehicle_ridden, 0, sizeof(vehicle_ridden));
+	memset(window_ridden, 0, sizeof(window_ridden));
+	memset(window_tries_at, 0, sizeof(window_tries_at));
+	seat_window = unentered_vehicle = NONE;
+	unentered_tries = unentered_windows = unentered_counted = 0;
+	memset(counted_at, 0, sizeof(counted_at));
+	check_try = NONE;
+	seat_check_end();
+	checks_printed_sat = game_refused_tries = game_offered_tries = 0;
+	safe_walk_held = 0;
+	safe_walk_told = false;
+	safe_walk_off = false;
+	safe_walk_begun = false;
+	safe_walk_path = 0.0f;
+	seat_try_last = seat_wait_last = seat_dead_last = NONE;
+	seat_try_vehicle = seat_lost_to = NONE;
 	memset(voice_turns, 0, sizeof(voice_turns));
 	voice_turn_count = 0;
+	speak_map_begin(seconds, acting);
 	memset(&own_fire, 0, sizeof(own_fire));
 	fire_listed = false;
 	silent_count = 0;
@@ -2903,11 +4966,13 @@ static void in_the_map(const char *directory)
 			pad_frame(port_link_test_milliseconds() - start, hosting, acting);
 		frame();
 		sample_players();
+		look_for_boot_requests();
 		pace();
 		if (own == NONE)
 			own = own_player();
 		if (voice_asked)
 			voice_frame(own, hosting && !acting);
+		speak_map_frame(own, hosting, port_link_test_milliseconds() - start);
 		if (acting && g_4e0300 && port_link_test_milliseconds() - start >= 10000)
 		{
 			/* the objects when the actions begin, and the most at any
@@ -2925,16 +4990,29 @@ static void in_the_map(const char *directory)
 	}
 	if (has_pad)
 		pad_release();
-	if (voice_asked)
+	if (voice_asked || speak_map.wanted)
 		port_voice_talk(0, 0);
 	world_status("in the map, at the end");
 	long after = g_510c54 ? g_510c54->game_time : -1;
 	printf("%sin the map: game time %ld ticks, then %ld after %ld s of frames\n", who, before, after, seconds);
 	check(after > before, "the game runs in the map (the game time advances, g_510c54)");
+	printf("%sthe streams: %ld active at most; %ld frame(s) found one naming other message types\n", who,
+		streams_active_most, streams_other_frames);
+	check(streams_active_most > 0 && streams_other_frames == 0,
+		"each stream network_stream_allocate 0x82150 hands out names the message types g_528000.collection by its address");
+	printf("%sthe betrayal boot's requests seen on this copy: %ld (its windows seen opening: %ld)\n", who, boot_requests,
+		boot_windows);
+	check(boot_requests == 0,
+		"no player asks for the game's betrayal boot (function_14d3a0 0x14d3a0, flag 0x200): the gamepads press X only while their own player is alive");
 	none_hangs();
 	printf("%sthis copy's own player is %ld (g_4e8c20)\n", who, own);
 	if (voice_asked && seconds > 10 + 2 * VOICE_TURN / 1000)
+	{
+		if (!acting)
+			printf("%sthe walk before the voice turns let the stick go in %ld frames at a drop\n", who, safe_walk_held);
 		voice_report(own, !acting);
+	}
+	speak_map_report(own, hosting);
 	if ((acting == 1 || acting == 3 || acting == 4) && has_pad && seconds > 13)
 	{
 		printf("%sthe actions: %ld objects when they began, %ld at most after\n", who, objects_before, objects_most);
@@ -2958,11 +5036,58 @@ static void in_the_map(const char *directory)
 				own_seat = sat;
 		}
 		printf("%sthe vehicles: %ld on this copy when the gamepads asked for a seat\n", who, vehicles_seen);
+		printf("%sthe seat tries: %ld with this copy's player alive and seatless beside a vehicle nobody rode, near its first place and low, the X button down; %ld alive and seatless with no such vehicle beside it, and %ld dead, the X button up in both\n",
+			who, seat_tries, seat_waits, seat_dead);
+		if (seat_lost)
+			printf("%sthe seat tries lost: %ld that met every condition at their first press, then the vehicle went to another player (the last to player %ld; -1: nobody, it left its place or this copy's player died) before this copy's player sat; not counted above\n",
+				who, seat_lost, seat_lost_to);
+		if (hosting)
+		{
+			place_rules_report();
+			seat_vehicles_report();
+			seat_entries_report();
+		}
+		/* the try under way when the seat windows ended, and the game's own
+		   verdict on the tries with no seat (seat_check_frame) */
+		seat_check_end();
+		if (game_refused_tries || game_offered_tries)
+			printf("%sthe seat-entry test on this copy's tries with no seat: in %ld the game's own test (function_c6fb0 and function_c92c0) let its player into no seat in any frame with X down, in %ld it did in some frame\n",
+				who, game_refused_tries, game_offered_tries);
+		/* the tries at a vehicle no player got into in its window, while
+		   another was ridden in it: set apart (close_seat_window) */
+		if (seat_window != NONE)
+			close_seat_window();
+		seat_window = NONE;
+		if (unentered_tries)
+		{
+			byte *object = object_data(first_vehicles[unentered_vehicle]);
+			printf("%sthe seat tries at a vehicle no player got into in that seat window, while another was ridden in it: %ld in %ld windows (the first at vehicle 0x%lx, first at (%.3f %.3f %.3f), its up now %.2f); not counted as misses\n",
+				who, unentered_tries, unentered_windows, (unsigned long)first_vehicles[unentered_vehicle],
+				first_places[unentered_vehicle][0], first_places[unentered_vehicle][1], first_places[unentered_vehicle][2],
+				object ? ((const real *)(object + 0x7c))[2] : 0.0f);
+		}
+		if (unentered_counted)
+			printf("%sthe seat tries at a vehicle no player got into in a seat window in which no vehicle was ridden: %ld, counted\n",
+				who, unentered_counted);
+		long counted_tries = seat_tries - unentered_tries;
 		if (vehicles_seen > 0)
 		{
-			if (!own_seat)
-				printf("%sstop: this copy's player %ld got no seat in a vehicle (put beside one, its X button held)\n", who, own);
-			check(own_seat > 0, "this copy's own player takes a seat in a vehicle with its gamepad (put beside one, the X button held)");
+			if (!own_seat && counted_tries)
+			{
+				printf("%sstop: this copy's player %ld got no seat in a vehicle in %ld tries that met every condition\n", who, own, counted_tries);
+				for (long k = 0; k < first_count; k++)
+					if (counted_at[k])
+					{
+						byte *object = object_data(first_vehicles[k]);
+						printf("%s  %ld of them at vehicle 0x%lx (first at (%.3f %.3f %.3f), ridden in %ld frames of the tries, its up now %.2f)\n",
+							who, counted_at[k], (unsigned long)first_vehicles[k], first_places[k][0], first_places[k][1],
+							first_places[k][2], vehicle_ridden[k], object ? ((const real *)(object + 0x7c))[2] : 0.0f);
+					}
+			}
+			else if (!own_seat)
+				printf("%sthis copy's player %ld had no try that met every condition at a vehicle some player got into in that window: no miss is counted\n", who, own);
+			check(own_seat > 0 || counted_tries == 0,
+				"this copy's own player takes a seat in a vehicle with its gamepad, if it had a try that met every condition (alive and seatless beside a free low vehicle near its first place, the X button held; tries at a vehicle no player got into in that window, while another was ridden in it, set apart)");
 		}
 	}
 	if (acting == 4)
@@ -3023,7 +5148,7 @@ static void in_the_map(const char *directory)
 					real other_ground = walked(&own_samples, i, true);
 					printf("%sa client's player %ld went %.3f across on the host (%.3f of it on the ground), %ld units, fell %.3f\n",
 						who, i, across, other_ground, other_units, other_fell);
-					if (across > 1.0f && other_ground > 1.0f && (other_units == 1 || acting || voice_asked))
+					if (across > 1.0f && other_ground > 1.0f && (other_units == 1 || acting || voice_asked || speak_map.wanted))
 					{
 						++walking;
 						if (own_samples.second == NONE)
@@ -3076,11 +5201,15 @@ static void in_the_map(const char *directory)
 			}
 			printf("%sthe vehicle fire: %ld cycles, %ld with the shooter in a seat, %ld of those fired, %ld hurt another player; "
 				"%ld vehicles on this copy\n", who, own_fire.count, sat, fired, hurt, vehicles_seen);
+			place_rules_report();
 			if (vehicles_seen > 0)
 			{
 				check(sat > 0 && fired > 0, "a cycle's shooter takes a seat in a vehicle with its gamepad and fires from it (a barrel of its weapon fires)");
 				check(hurt > 0, "a player who fires from a vehicle's seat hurts another player (a shield or body goes down, or it is killed)");
 			}
+			if (kill_edge_vehicle != NONE)
+				check(beside_refused[PLACE_KILL_VOLUME] + front_ways_refused[PLACE_KILL_VOLUME] > 0,
+					"with a vehicle moved to a kill volume's edge, the host refuses a place in the kill volume (beside the vehicle or in front of it)");
 			char fire_file[1024];
 			path(fire_file, directory, numbered("host-fire"));
 			check(port_link_test_write(fire_file, &own_fire, (int)sizeof(own_fire)) == 0, "the host's fire cycles are written for the client");
@@ -3200,7 +5329,7 @@ static void in_the_map(const char *directory)
 			real host_has = walked(&host_samples, mine, true);
 			printf("%sthe client's player %ld went %.3f across here (%.3f of it on the ground), %ld units, fell %.3f; the host has it %.3f on the ground\n",
 				who, mine, walked(&own_samples, mine, false), my_ground, my_units, my_fell, host_has);
-			check(my_ground > 1.0f && (my_units == 1 || acting || voice_asked),
+			check(my_ground > 1.0f && (my_units == 1 || acting || voice_asked || speak_map.wanted),
 				"the client's player walks on the client's ground (more than 1 across on steps that do not fall, on its one unit)");
 			if (host_has <= 1.0f)
 				printf("%sstop: the host did not see the client's player walk (%.3f on the ground there)\n", who, host_has);
@@ -3254,7 +5383,6 @@ static bool to_the_lobby(void)
 	while (g_527330.state != 1 && port_link_test_milliseconds() - start < 30000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 	}
 	session_status("in the lobby again");
@@ -3293,7 +5421,6 @@ static void end_of_game(const char *directory)
 	while (port_link_test_milliseconds() - start < 90000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 		c_class_58d20 *s = session();
 		long ticks_left = g_4e6948 && g_4e6948->flag1128 ? g_4e6948->finish_ticks_left : -1;
@@ -3582,7 +5709,6 @@ static bool arrive_late(const char *directory)
 	while (port_link_test_milliseconds() - start < LATE_LIMIT - 30000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 		unsigned int now = port_link_test_milliseconds();
 		c_class_58d20 *s = session();
@@ -3681,7 +5807,6 @@ static void to_the_map(const char *directory, unsigned int limit)
 	while (port_link_test_milliseconds() - start < limit)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 		c_class_58d20 *s = session();
 		if (s && (s->state != last_state || g_527330.state != last_owner ||
@@ -3759,7 +5884,6 @@ static int host(const char *directory, long map_id)
 	while (hosted->member_count < members_expected && port_link_test_milliseconds() - start < 60000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 	}
 	printf("%sthe session has %ld members (%ld expected)\n", who, hosted->member_count, members_expected);
@@ -3783,7 +5907,6 @@ static int host(const char *directory, long map_id)
 		while ((voice_get_current_member_value() & everyone) != everyone && port_link_test_milliseconds() - waited < 10000)
 		{
 			frame();
-			stand_in_streams();
 			pace();
 		}
 		printf("%svoice: the host's game counts members %04lx as connected, %u ms after its second of frames\n", who,
@@ -3897,12 +6020,10 @@ static int client(const char *directory)
 	step("client: joins (function_199c47 0x199c47)");
 	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_527330.state_joining;
 	function_199c47(index);
-	stand_in_streams();
 	start = port_link_test_milliseconds();
 	while (joining->unknown104 == 0 && port_link_test_milliseconds() - start < 10000)
 	{
 		frame();
-		stand_in_streams();
 		pace();
 	}
 	printf("%sthe join ended with %ld\n", who, joining->unknown104);
@@ -3945,6 +6066,7 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 		members_expected = 2;
 	voice_asked = port_link_test_setting_number("PORT_TEST_VOICE", 0) != 0;
 	speak_milliseconds = voice_asked ? 0 : port_link_test_setting_number("PORT_TEST_SPEAK", 0);
+	speakers_asked = speak_milliseconds && port_link_test_setting_number("PORT_TEST_SPEAKERS", 0) != 0;
 	vanish_asked = port_link_test_setting_number("PORT_TEST_VANISH", 0);
 	late_asked = port_link_test_setting_number("PORT_TEST_LATE", 0) != 0;
 	long client_number = port_link_test_setting_number("PORT_TEST_CLIENT", 1);

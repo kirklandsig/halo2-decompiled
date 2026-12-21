@@ -21,7 +21,7 @@ short g_470c44 = -2;
 
 short __stdcall function_257070(long actor_index);
 short __stdcall function_2570b0(long actor_index, s_slot *slot, bool active);
-short __stdcall function_2570f0(long actor_index, short level, bool active);
+short __stdcall function_2570f0(long actor_index, short level, t_slot_choice_argument active);
 
 s_slot_child g_470bf0[4] =
 {
@@ -66,7 +66,7 @@ short __stdcall function_2570b0(long actor_index, s_slot *slot, bool active)
 }
 
 // @retail 0x2570f0
-short __stdcall function_2570f0(long actor_index, short level, bool active)
+short __stdcall function_2570f0(long actor_index, short level, t_slot_choice_argument active)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = function_1a79e0(actor_index, level, active);

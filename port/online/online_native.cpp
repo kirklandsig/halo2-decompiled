@@ -1,8 +1,9 @@
 /* port: native networking for the families done so far: start-up and the
    link, the title address, the socket calls, the secure network layer's
    keys, addresses and connections, and the quality-of-service probes
-   between machines, plus the online service's start-up and the voice
-   engine with its voice mail (at the end of the file). The game side of
+   between machines, plus the online service's start-up, the accounts
+   and sign-in (round 247), and the voice engine with its voice mail (at
+   the end of the file). The game side of
    the port's own networking: built as a game file is built, so each
    definition has the declaration and decorated name the game's objects
    use (port/platform/xtl_net.h, xonline.h); the host's sockets and
@@ -448,17 +449,26 @@ long __stdcall socket(int family, int type, int protocol)
 
 /* the game binds its datagram ports on any address
    (network_link_open_endpoint 0x92ae0: ports 1000, 1001, 1005 and 1006);
-   the host port is the game's plus the base */
+   the host port is the game's plus the base. A port the host will not
+   give (another program holds it) fails as the host says, and the port
+   prints it (port_net_report_bind): the game reads no reason
+   (function_b4ed0 0xb4ed0) and shows nothing, and network_link_open
+   0x92bf0 closes the ports it had and leaves the link closed, so such a
+   copy can neither host nor see a system link game. */
 int __stdcall bind(long s, const struct sockaddr *address, int length)
 {
 	port_net_address plain;
 	unsigned base = 0;
 	if (!port_address_in(address, length, &plain))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
+	unsigned game_port = (unsigned)plain.port[0] << 8 | plain.port[1];
 	port_net_title(NULL, &base);
 	if (!port_add_base(&plain, base))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	return port_net_bind((int)s, &plain);
+	if (port_net_bind((int)s, &plain) == 0)
+		return 0;
+	port_net_report_bind(game_port, &plain);
+	return -1;
 }
 
 /* streams (function_b51b0 0xb51b0) carry no header and take the port as
@@ -561,23 +571,36 @@ int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct socka
 		if (read < 0)
 			return read;
 		if (memcmp(frame.magic, port_frame_magic, sizeof(frame.magic)) != 0)
+		{
+			port_net_trace_packet(PORT_NET_TRACE_DROP_HEADER, (int)s, &frame, buffer, read, &plain, read);
 			continue;
+		}
 		XNADDR sender;
 		memcpy(&sender, frame.sender, sizeof(sender));
+		port_net_address seen = plain;    /* as it came, for the datagram trace */
 		port_port_set(plain.port, (port_port_get(plain.port) - port_address_base(&sender)) & 0xffff);
 		if (frame.kind == PORT_NET_FRAME_SECURE)
 		{
 			XNKID kid;
 			memcpy(&kid, frame.kid, sizeof(kid));
 			if (plain.family != PORT_NET_FAMILY_IPV4 || !sender.ina.s_addr || !port_find_key(&kid))
+			{
+				port_net_trace_packet(PORT_NET_TRACE_DROP_KEY, (int)s, &frame, buffer, read, &seen, read);
 				continue;
+			}
 			port_association *entry = port_associate(&sender, &kid);
 			if (!entry)
+			{
+				port_net_trace_packet(PORT_NET_TRACE_DROP_ROOM, (int)s, &frame, buffer, read, &seen, read);
 				continue;
+			}
 			memcpy(plain.address, &entry->secure, 4);
 		}
 		else if (frame.kind != PORT_NET_FRAME_PLAIN)
+		{
+			port_net_trace_packet(PORT_NET_TRACE_DROP_KIND, (int)s, &frame, buffer, read, &seen, read);
 			continue;
+		}
 		if (!from)
 			return read;
 		int size = port_address_out(&plain, from, *from_length);
@@ -764,10 +787,22 @@ int __stdcall port_select(int ignored, fd_set *read_set, fd_set *write_set, fd_s
    identifier's top four bits itself; transport_security_register_key
    0x7a920 registers it, or a peer's, and keeps it only on 0;
    online_result_register 0xb3a70 does the same. No caller reads
-   XNetUnregisterKey's result. */
+   XNetUnregisterKey's result. The three go to the online service trace
+   (online_host.h, PORT_ONLINE_TRACE): a key created is a session this
+   copy hosts, so a run through the menus tells a game made from a game
+   joined. */
+
+namespace
+{
+unsigned long port_keys_created;
+unsigned long port_keys_registered;
+unsigned long port_keys_unregistered;
+unsigned long port_peer_addresses;
+}
 
 int __stdcall XNetCreateKey(XNKID *kid, XNKEY *key)
 {
+	port_net_trace("XNetCreateKey", __builtin_frame_address(0), ++port_keys_created);
 	if (!kid || !key)
 		return 1;
 	if (port_net_random(kid, sizeof(*kid)) == 0 && port_net_random(key, sizeof(*key)) == 0)
@@ -779,6 +814,7 @@ int __stdcall XNetCreateKey(XNKID *kid, XNKEY *key)
 
 int __stdcall XNetRegisterKey(const XNKID *kid, const XNKEY *key)
 {
+	port_net_trace("XNetRegisterKey", __builtin_frame_address(0), ++port_keys_registered);
 	if (!kid || !key)
 		return 1;
 	port_key *entry = port_find_key(kid);
@@ -806,6 +842,7 @@ int __stdcall XNetRegisterKey(const XNKID *kid, const XNKEY *key)
 /* the last release of a key also drops the associations made under it */
 int __stdcall XNetUnregisterKey(const XNKID *kid)
 {
+	port_net_trace("XNetUnregisterKey", __builtin_frame_address(0), ++port_keys_unregistered);
 	port_key *entry = kid ? port_find_key(kid) : NULL;
 	if (!entry)
 		return 1;
@@ -875,7 +912,8 @@ DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
    to 2000 ms). The port measures no bandwidth: a result gives the
    lookup's own rate upstream and the rate the target set downstream (the
    game only shows them, parse_qos 0x22d85f). XNetQosServiceLookup, the
-   online service's, still fails (online_offline.cpp). */
+   online service's probe, reaches no one: its result is complete at once,
+   with its one target not contacted (round 249; see the function). */
 
 namespace
 {
@@ -919,6 +957,8 @@ struct port_lookup
 port_lookup *port_lookups[port_qos_lookup_room];
 DWORD port_last_lookup;
 int port_qos_socket = -1;
+unsigned long port_service_probes;   /* XNetQosServiceLookup's calls, for the trace */
+bool port_qos_bind_reported;      /* its port's bind failure printed, since start-up */
 
 /* a probe: the lookup (4 bytes), the target and the probe; an answer adds
    whether data follows, the rate (4) and the data's size (2) */
@@ -965,13 +1005,22 @@ bool port_qos_open(void)
 	int s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
 	if (s < 0)
 		return false;
-	if (port_net_set_nonblocking(s, 1) || port_net_bind(s, &any))
+	if (port_net_set_nonblocking(s, 1) == 0)
 	{
-		port_net_close(s);
-		return false;
+		if (port_net_bind(s, &any) == 0)
+		{
+			port_qos_socket = s;
+			return true;
+		}
+		if (!port_qos_bind_reported)
+		{
+			/* printed once; the next probe or listen tries the port again */
+			port_net_report_bind(port_qos_game_port, &any);
+			port_qos_bind_reported = true;
+		}
 	}
-	port_qos_socket = s;
-	return true;
+	port_net_close(s);
+	return false;
 }
 
 void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid)
@@ -1242,6 +1291,65 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 	return 0;
 }
 
+/* The online service's probe. qos_service_lookup 0x7b5e0 is its one
+   caller, and function_2bb04e 0x2bb04e is that one's: while a Live
+   sign-in task's status is 1 (connected) and the game's handle (g_475338)
+   is NONE, it starts the probe, and it reports the task as still running
+   until the probe has no target pending (qos_is_complete 0x7b6c0). The
+   port has no online service, so nothing can answer the probe. A failed
+   call would leave the handle at NONE, and function_2bb04e would start
+   the probe again the next frame, every frame: nothing in the game counts
+   the tries or limits their time, so the sign-in screen would wait for
+   good (round 248's run S5). So the port answers the way a probe that
+   reached no one ends: a result for one target, complete and not
+   contacted, nothing pending. The game then counts the probe as done,
+   finds no measurement in it (qos_target_result 0x7b7b0 needs the
+   contacted flag, so function_2bb0e9 0x2bb0e9 passes nothing on and asks
+   for no NAT type) and releases it (XNetQosRelease below); the sign-in
+   task's own status and users decide the rest (function_24b869
+   0x24b869). One call a sign-in. No sign-in in the port reaches status 1
+   today (the sign-in task below ends in status 4; offline none starts),
+   so the game does not call this yet; online_native_test.cpp checks the
+   answer, and round 249's scratch runs (port/online/README.md) show the
+   game going on with it.
+   Without a free result slot the call fails (1), as XNetQosLookup's
+   does. */
+int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
+{
+	(void)zero0; (void)zero1;
+	port_net_trace("XNetQosServiceLookup", __builtin_frame_address(0), ++port_service_probes);
+	if (!result)
+		return 1;
+	*result = NULL;
+	int slot = 0;
+	while (slot < port_qos_lookup_room && port_lookups[slot])
+		slot++;
+	if (slot == port_qos_lookup_room)
+		return 1;
+	port_lookup *lookup = (port_lookup *)calloc(1, sizeof(port_lookup));
+	XNQOS *qos = (XNQOS *)calloc(1, sizeof(XNQOS));
+	if (!lookup || !qos)
+	{
+		free(lookup);
+		free(qos);
+		return 1;
+	}
+	do
+		port_last_lookup++;
+	while (!port_last_lookup || port_find_lookup(port_last_lookup));
+	lookup->id = port_last_lookup;
+	lookup->qos = qos;
+	lookup->count = 1;
+	lookup->start = port_net_milliseconds();
+	lookup->done[0] = true;                         /* no probe goes out, and none is waited for */
+	qos->cxnqos = 1;
+	qos->cxnqosPending = 0;
+	qos->axnqosinfo[0].bFlags = XNET_XNQOSINFO_COMPLETE;
+	port_lookups[slot] = lookup;
+	*result = qos;
+	return 0;
+}
+
 /* frees a result; 1 for one the port did not hand out */
 int __stdcall XNetQosRelease(XNQOS *qos)
 {
@@ -1309,6 +1417,7 @@ int __stdcall XNetCleanup(void)
 	if (port_qos_socket >= 0)
 		port_net_close(port_qos_socket);
 	port_qos_socket = -1;
+	port_qos_bind_reported = false;
 	return 0;
 }
 
@@ -1323,9 +1432,212 @@ DWORD __stdcall XNetGetEthernetLinkStatus(void)
    nothing to start natively, so XOnlineStartup returns S_OK and
    function_8d840 can start the transport. Every call past it still
    answers offline (online_offline.cpp): sign-in fails, and the game frees
-   the sign-in task (function_6c8b0 0x6c8b0). */
-HRESULT __stdcall XOnlineStartup(const XONLINE_STARTUP_PARAMS *parameters) { (void)parameters; return S_OK; }
-HRESULT __stdcall XOnlineCleanup(void) { return S_OK; }
+   the sign-in task (function_6c8b0 0x6c8b0). Both go to the online
+   service trace (online_host.h, PORT_ONLINE_TRACE) as the stand-ins'
+   recorded calls do. */
+namespace
+{
+unsigned long port_online_startups;
+unsigned long port_online_cleanups;
+}
+
+HRESULT __stdcall XOnlineStartup(const XONLINE_STARTUP_PARAMS *parameters)
+{
+	(void)parameters;
+	port_net_trace("XOnlineStartup", __builtin_frame_address(0), ++port_online_startups);
+	return S_OK;
+}
+
+HRESULT __stdcall XOnlineCleanup(void)
+{
+	port_net_trace("XOnlineCleanup", __builtin_frame_address(0), ++port_online_cleanups);
+	return S_OK;
+}
+
+/* ---- accounts and sign-in (round 247) -----------------------------------
+   The machine's accounts are the port's setting (PORT_ONLINE_ACCOUNTS,
+   online_host.h); without it there are none and every answer here is the
+   offline one (online_offline.cpp's, which leaves these five out with the
+   switch on). There is no service behind them: a sign-in with one of the
+   accounts starts a task that ends as an attempt to reach a service that
+   does not answer ends, and nobody is ever signed in.
+   - XOnlineGetUsers (online_get_users 0x6c800, from the gamertag select
+     screen 0x24ae45 and function_24ab0c 0x24ab0c, each with an array of 16
+     users): S_OK and the accounts, each a user record with its gamertag at
+     +0xc, an id that is not 0 (xuid_valid, src/unknown_24b5bc.cpp: the
+     slot profile signs in to the service only with one), no guest number
+     and no options (no pass code: online_user_requires_passcode 0x6c830)
+     and S_OK at +0x6c. The id is the gamertag's own hash, so an account
+     keeps its id from run to run. With no accounts: S_OK and 0.
+   - XOnlineLogon (function_6c8b0 0x6c8b0, from the slot profile's
+     sign_in_live 0x24b824, with four users, the signing-in one at its
+     controller's place): when one of the four is an account of this
+     machine's (its id and gamertag), S_OK and a sign-in task, which
+     function_6c8b0 keeps as g_467214 (type 0) and the online task screen
+     (function_1487c3 0x1487c3) waits for. Otherwise (no accounts, or a
+     user the machine does not have) the offline answer: a failure and no
+     task, so sign_in_live runs sign_in_failed 0x24ba33 at once.
+   - The task, each frame (function_6b4a0 0x6b4a0 -> function_6c560 ->
+     function_6c2a0 0x6c2a0): XOnlineTaskContinue (online_task_continue
+     0x6c670; its result is not read for a sign-in task), then
+     XOnlineLogonTaskGetResults (online_task_get_logon_status 0x6cd50).
+     For PORT_LOGON_ATTEMPT_MS after XOnlineLogon the task runs: both give
+     XONLINETASK_S_RUNNING (0, which online_task_get_logon_status maps to
+     status 0: still going, and the screen keeps waiting). The first
+     XOnlineTaskContinue after that ends it with
+     XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE, which both then give: status 4.
+     function_6c2a0 marks the task finished and failed with that status
+     (online_task_logon_failed), the screen's wait ends
+     (function_2bb04e 0x2bb04e: not status 1, so no service lookup), and
+     its callback function_24b869 0x24b869 runs sign_in_failed: the profile
+     stays off the service. A status of 1 (connected) is never given, so
+     the service lookup, XOnlineGetLogonUsers' users and everything behind
+     online_logon_connected() stay as they are offline.
+   - XOnlineTaskClose (function_6b640 0x6b640, as the game frees the task
+     slot): frees the sign-in task. Any other handle (none ever starts)
+     gets S_OK and XOnlineTaskContinue's offline failure. */
+
+/* the online service record and trace (online_offline.cpp), so these calls
+   show in both as the stand-ins' do */
+extern "C" void __cdecl port_online_note_call(const void *function, const char *name, const void *frame);
+#define PORT_NATIVE_CALLED(function) \
+	port_online_note_call((const void *)&function, #function, __builtin_frame_address(0))
+
+/* a sign-in task (XONLINETASK_HANDLE points at one) */
+struct port_xonlinetask
+{
+	bool used;
+	bool ended;
+	unsigned started;          /* port_net_milliseconds at XOnlineLogon */
+	HRESULT result;            /* once ended */
+};
+
+namespace
+{
+/* long enough for the online task screen to show the attempt */
+const unsigned PORT_LOGON_ATTEMPT_MS = 1000;
+const int port_logon_task_room = 4;
+port_xonlinetask port_logon_tasks[port_logon_task_room];
+
+port_xonlinetask *port_logon_task(XONLINETASK_HANDLE task)
+{
+	for (int i = 0; i < port_logon_task_room; i++)
+		if (task == &port_logon_tasks[i] && port_logon_tasks[i].used)
+			return &port_logon_tasks[i];
+	return NULL;
+}
+
+/* FNV-1a over the gamertag; never 0 */
+ULONGLONG port_account_id(const char *name)
+{
+	ULONGLONG hash = 0xcbf29ce484222325ull;
+	for (; *name; name++)
+		hash = (hash ^ (unsigned char)*name) * 0x100000001b3ull;
+	return hash ? hash : 1;
+}
+
+/* the index-th account's user record; false when there are not that many */
+bool port_account_user(int index, XONLINE_USER *user)
+{
+	char name[PORT_ONLINE_GAMERTAG_ROOM];
+	memset(name, 0, sizeof(name));
+	if (!port_online_account(index, name))
+		return false;
+	memset(user, 0, sizeof(*user));
+	user->xuid.qwUserID = port_account_id(name);
+	user->xuid.dwUserFlags = 0;
+	memcpy(user->szGamertag, name, sizeof(user->szGamertag));
+	user->dwUserOptions = 0;
+	user->hr = S_OK;
+	return true;
+}
+
+/* whether the user is one of this machine's accounts */
+bool port_is_account(const XONLINE_USER *user)
+{
+	XONLINE_USER account;
+	if (!user->xuid.qwUserID)
+		return false;
+	for (int i = 0; port_account_user(i, &account); i++)
+		if (account.xuid.qwUserID == user->xuid.qwUserID &&
+			strncmp(account.szGamertag, user->szGamertag, XONLINE_GAMERTAG_SIZE) == 0)
+			return true;
+	return false;
+}
+}
+
+HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
+{
+	PORT_NATIVE_CALLED(XOnlineGetUsers);
+	DWORD found = 0;
+	XONLINE_USER user;
+	while (found < PORT_ONLINE_ACCOUNTS_MAX && port_account_user((int)found, &user))
+	{
+		if (users)
+			memcpy(&users[found], &user, sizeof(user));   /* a constant size: no library call */
+		found++;
+	}
+	if (count)
+		*count = found;
+	return S_OK;
+}
+
+HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services, DWORD service_count, HANDLE event, PXONLINETASK_HANDLE task)
+{
+	PORT_NATIVE_CALLED(XOnlineLogon);
+	(void)services; (void)service_count; (void)event;
+	if (task)
+		*task = NULL;
+	bool known = false;
+	for (int i = 0; users && i < XONLINE_MAX_LOGON_USERS; i++)
+		known = known || port_is_account(&users[i]);
+	if (!known || !task)
+		return E_FAIL;
+	for (int i = 0; i < port_logon_task_room; i++)
+	{
+		port_xonlinetask *entry = &port_logon_tasks[i];
+		if (!entry->used)
+		{
+			entry->used = true;
+			entry->ended = false;
+			entry->started = port_net_milliseconds();
+			entry->result = XONLINETASK_S_RUNNING;
+			*task = entry;
+			return S_OK;
+		}
+	}
+	return E_FAIL;
+}
+
+HRESULT __stdcall XOnlineTaskContinue(XONLINETASK_HANDLE task)
+{
+	PORT_NATIVE_CALLED(XOnlineTaskContinue);
+	port_xonlinetask *entry = port_logon_task(task);
+	if (!entry)
+		return E_FAIL;
+	if (!entry->ended && port_net_milliseconds() - entry->started >= PORT_LOGON_ATTEMPT_MS)
+	{
+		entry->ended = true;
+		entry->result = XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE;
+	}
+	return entry->result;
+}
+
+HRESULT __stdcall XOnlineLogonTaskGetResults(XONLINETASK_HANDLE task)
+{
+	PORT_NATIVE_CALLED(XOnlineLogonTaskGetResults);
+	port_xonlinetask *entry = port_logon_task(task);
+	return entry ? entry->result : E_FAIL;
+}
+
+HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task)
+{
+	PORT_NATIVE_CALLED(XOnlineTaskClose);
+	port_xonlinetask *entry = port_logon_task(task);
+	if (entry)
+		memset(entry, 0, sizeof(*entry));
+	return S_OK;
+}
 
 /* ---- addresses ----------------------------------------------------------
    - function_07a9b0 0x7a9b0 asks for the title address until it gets one
@@ -1370,6 +1682,9 @@ int __stdcall XNetXnAddrToInAddr(const XNADDR *address, const XNKID *kid, IN_ADD
 	}
 	if (!address->ina.s_addr)
 		return 1;
+	/* only another console's address goes to the trace (a peer's, as a
+	   joined game's host is) */
+	port_net_trace("XNetXnAddrToInAddr", __builtin_frame_address(0), ++port_peer_addresses);
 	port_association *entry = port_associate(address, kid);
 	if (!entry)
 		return 1;
@@ -1461,6 +1776,13 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
    - IsTalking (voice_xhv_is_talking 0x551c0, behind the game's talker
      marks, function_53750 0x53750) is true while a talker's last frame
      came no more than port_voice_talking_milliseconds ago.
+   - The speakers are port 4 (round 250): the game turns a talker on them
+     with playback priority 0 and off with -1, and gives the talker's mix
+     bins for them (function_57eb0 0x57eb0, function_58590 0x58590). The
+     engine passes both to the host side (port_voice_speakers_enable,
+     port_voice_speakers_route), which feeds every frame of speech it is
+     handed (port_voice_play) to the sound device's voice source; that
+     plays a talker only while it is on.
    - The processing modes are the game's own table (g_52731c), four
      pointers the engine only gets back. Nothing in the game source gives
      that table values, so in the port all four are null and the engine
@@ -1954,14 +2276,29 @@ HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask
 	return S_OK;
 }
 
-HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins) { (void)xuid; (void)port; (void)bins; return S_OK; }
+/* the speakers are port 4 (PORT_VOICE_SPEAKERS): the game gives a
+   talker's mix bins for them (function_57eb0 0x57eb0, function_58590
+   0x58590, function_583c0), and the host side passes them on to the
+   sound device's voice source; a headset's port has no bins of its own.
+   The talker is the id's low dword, the player's index (voice_xuid) */
+HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins)
+{
+	if (port == PORT_VOICE_SPEAKERS)
+		port_voice_speakers_route((unsigned int)xuid.qwUserID, bins);
+	return S_OK;
+}
 
+/* the game turns a talker on with priority 0 and off with -1, on a
+   headset's port or on the speakers (port 4); the speakers' word goes to
+   the sound device's voice source, which plays the talker only while it
+   is on */
 HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority)
 {
-	(void)port;
 	port_voice_remote *entry = port_voice_find(&xuid);
 	if (entry)
 		entry->priority = priority;
+	if (port == PORT_VOICE_SPEAKERS)
+		port_voice_speakers_enable((unsigned int)xuid.qwUserID, priority != (XHV_PLAYBACK_PRIORITY)-1);
 	return S_OK;
 }
 

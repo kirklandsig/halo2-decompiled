@@ -42,12 +42,12 @@ struct s_structure_bsp_pathfinding_view
 	s_pathfinding_data *pathfinding;
 };
 
-/* function_1697c0 fills 0x5c bytes; the shared result type covers the first
-   0x4c (as path_transitions.cpp's transition buffer) */
+/* function_1697c0 fills 0x5c bytes, all of them in the shared result type
+   (include/unknown_0259a0.h); this file reads them through this
+   wrapper */
 struct s_collision_result_buffer_1697c0
 {
 	s_collision_result_1697c0 result;
-	byte unknown4c[0x5c - 0x4c];
 };
 
 /* the priority this handler always reports */

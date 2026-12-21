@@ -44,7 +44,13 @@ typedef void (__stdcall *t_slot_notify)(long actor_index, s_slot *slot, bool act
 typedef void (__stdcall *t_slot_release)(long actor_index, s_slot *slot, long index);
 struct s_slot_target_list;
 typedef void (__stdcall *t_slot_list)(long actor_index, s_slot *slot, s_slot_target_list *list);
-typedef short (__stdcall *t_slot_choose)(long actor_index, short level, bool active);
+/* The choice caller hands the evaluator its complete outgoing slot argument. */
+#if GAME_BUILD
+typedef long t_slot_choice_argument;
+#else
+typedef bool t_slot_choice_argument;
+#endif
+typedef short (__stdcall *t_slot_choose)(long actor_index, short level, t_slot_choice_argument active);
 typedef void (__stdcall *t_slot_proc4)(long actor_index, s_slot *slot, long a, long b);
 typedef short (__stdcall *t_slot_trigger)(long actor_index, s_slot *slot);
 /* the same callbacks as the query and evaluate procedures take them from the
@@ -316,7 +322,7 @@ static void __stdcall slot_release_nothing(long actor_index, s_slot *slot, long 
 short __stdcall actor_behavior_priority_minimum(long actor_index);
 short __stdcall function_1bced0(long actor_index, s_slot *slot, bool active);
 short __stdcall function_1b2d90(long actor_index, s_slot *slot, bool active);
-short __stdcall function_1a79e0(long actor_index, short level, bool active);
+short __stdcall function_1a79e0(long actor_index, short level, t_slot_choice_argument active);
 short __stdcall function_1adcd0(long actor_index);
 
 /* the prop data (unknown_25d690.cpp): g_502418 holds 0x3c byte nodes, whose

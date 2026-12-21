@@ -1,0 +1,24 @@
+# port/play/scripts/system-link-host.txt: a scripted gamepad (port/runtime's format)
+# for the hosting copy of a two-copy system link run on one machine: start-up,
+# the native build's sign-in offer, the main menu's system-link entry, a new
+# game's pregame lobby, and the start of the game there once the joining copy
+# (system-link-join.txt, started at the same time) is in the lobby. For the
+# build with port/online's native families on the loopback address, each copy
+# with a port base of its own and the other's in PORT_ONLINE_LINK_BASES
+# (README.md, "System link with two copies"). Paced for menu frames of 0.3 to
+# 1 s (the graphics device's faster frames, two copies at once): presses 25 s
+# apart, start and A held 4 s (the menus take them once, on the first read
+# that sees them down). A d-pad held across three or more of the game's reads
+# moves the focus again on the later reads, so each move is a press of 0.8 s
+# (one or two reads); the main menu's list wraps round, so two moves up from
+# its first entry reach the fourth.
+20    press start-button 4    # title screen: start
+45    press a-button 4        # choose profile: A on the new profile (the first entry)
+70    press start-button 4    # profile name keyboard: start (ends it with the offered name)
+95    press a-button 4        # online sign-in offer (native build): A on the first option (no sign-in); the main menu follows
+120   press dpad-up 0.8       # main menu: up one entry (from the first, round to the last, settings)
+145   press dpad-up 0.8       # main menu: up one more (to the fourth, system link)
+170   press a-button 4        # main menu: A on the fourth entry (system link)
+195   press a-button 4        # system link's profile choice: A (the first player joins)
+220   press a-button 4        # the list of games found: A on its first entry (a new game); the pregame lobby follows
+400   press a-button 4        # pregame lobby, the joining copy in it: A on the first tab (start the game); then the wait for the map copies

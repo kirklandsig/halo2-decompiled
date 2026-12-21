@@ -15,6 +15,7 @@
 #include <time.h>
 
 #include "graphics.h"
+#include "../runtime/host_faults.h" /* port_host_fault_stack */
 
 struct port_graphics_state port_graphics;
 
@@ -40,12 +41,26 @@ static pthread_cond_t port_blank_signal = PTHREAD_COND_INITIALIZER;
 static unsigned long port_blanks;
 static unsigned long port_shown_blank;
 
+/* round 363: what port_host_fault_stack gave the vertical blank's thread
+   (1 an alternate signal stack, 0 none), -1 before the thread first ran;
+   for the tests (port_vblank_fault_stack) */
+static volatile int port_vblank_stack = -1;
+
+int port_vblank_fault_stack(void)
+{
+	return port_vblank_stack;
+}
+
 static void *port_vblank_main(void *unused)
 {
 	struct timespec next;
 	UINT rate = port_graphics.parameters.FullScreen_RefreshRateInHz;
 	long period;
 	(void)unused;
+	/* round 363 (lane 12's request of its round 290): this thread's own
+	   alternate signal stack first, so a stack overflow on it is reported
+	   by the runtime rather than ending the run with no line */
+	port_vblank_stack = port_host_fault_stack();
 	/* the rate the game asked for (function_12490 and function_128c0 pass
 	   g_485ac0: 60, or 50 for a 50 Hz standard, function_123b0); 60 when
 	   none */
@@ -351,17 +366,50 @@ static void port_present_wait(void)
 	pthread_mutex_unlock(&port_blank_lock);
 }
 
+/* the flip (round 349): the back and front buffers exchange their memory,
+   so the frame just presented is the front buffer's and the back buffer
+   is the memory shown before it. The game follows which memory is which
+   by the parity of its frame count: function_14600 makes a texture view
+   over each buffer's memory once (g_509354[0] over the back buffer's,
+   [1] over the front buffer's, from GetBackBuffer(0) and (-1) into
+   g_50935c), and function_14f60 reads "the back buffer" as
+   g_509354[(g_485aa0 - 1) % 2] (its cases 0 and 23) and "the last frame"
+   as g_509354[g_485aa0 % 2] (case 4), where g_485aa0 starts at 1
+   (unknown_0167a0.cpp) and function_13f10 counts it up right after its
+   Swap; function_14bc0's target 0 is g_50935c[0] and its target 4
+   g_50935c[1]. The surfaces stay the same headers (the game holds them);
+   their data words and memory change places. The backend keeps an image
+   per memory, so each image goes with its memory. (Lane 3's round 388
+   found every other menu frame drawn over the never-written front
+   buffer's memory before this.) */
+static void port_flip(void)
+{
+	struct port_resource *back = port_graphics.back_buffer, *front = port_graphics.front_buffer;
+	DWORD data;
+	void *memory;
+	if (!back || !front)
+		return;
+	data = back->header.surface.Data;
+	back->header.surface.Data = front->header.surface.Data;
+	front->header.surface.Data = data;
+	memory = back->memory;
+	back->memory = front->memory;
+	front->memory = memory;
+	port_graphics.flips++;
+}
+
 /* D3DDevice_Swap(flags): function_12420 (flags 0, right after the first
    creation) and function_13f10 at the end of each frame; no result. It
    returns when the frame is shown, at the pace above. The frame then
-   counts as presented (the vertical blank data's +4 changes). The back
-   buffer stays the same memory: nothing is shown, and the game's views
-   of it (function_14600) stay right. With the push recorder on, the words
-   the game wrote so far belong to this frame. The frame is the back
-   buffer as the game left it (function_13f10 calls function_13d80, which
-   writes into it, right before this call): the target layer brings the
-   drawing backend's image up to date with it and writes the frame file
-   when one is asked for (graphics_target.c). */
+   counts as presented (the vertical blank data's +4 changes). With the
+   push recorder on, the words the game wrote so far belong to this
+   frame. The frame is the back buffer as the game left it
+   (function_13f10 calls function_13d80, which writes into it, right
+   before this call): the target layer brings the drawing backend's image
+   up to date with it and writes the frame file when one is asked for
+   (graphics_target.c). Then (round 349) the back and front buffers
+   exchange their memory, as the console's flip does (port_flip above;
+   before, the back buffer stayed the same memory). */
 PORT_GFX_EXPORT(D3DDevice_Swap, "_D3DDevice_Swap@4");
 void WINAPI port_D3DDevice_Swap(DWORD flags)
 {
@@ -369,8 +417,14 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_push_run();
 	port_record_frame();
 	port_target_present();
+	port_flip();
+	/* round 349: the wait for the interval is a part of its own, and the
+	   frame's time ends here (graphics_time.c) */
+	port_time_enter(PORT_TIME_PACE);
 	port_present_wait();
+	port_time_leave();
 	port_graphics.swaps++;
+	port_time_frame();
 }
 
 PORT_GFX_EXPORT(D3DDevice_PersistDisplay, "_D3DDevice_PersistDisplay@0");
@@ -525,6 +579,9 @@ void WINAPI port_D3DDevice_Clear(DWORD count, void const *rectangles, DWORD flag
 	if (count || rectangles)
 		port_graphics_note("graphics: a clear with rectangles (no caller in the game passes any): the viewport is cleared");
 	port_push_run();
+	/* round 349: the clear's time (graphics_time.c) */
+	port_time_enter(PORT_TIME_CLEAR);
 	port_target_clear(flags, color, z, stencil);
+	port_time_leave();
 	port_graphics.clears++;
 }

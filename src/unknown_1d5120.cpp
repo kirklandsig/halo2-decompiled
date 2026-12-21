@@ -91,7 +91,7 @@ void function_1d56f0(s_havok_component *component)
    0x1d0cf0 in src/unknown_1cec30.cpp). */
 // @retail 0x1d5120
 bool s_havok_component::function_1d5120(long arg_1, long arg_2, long arg_3,
- real arg_4, long *arg_5, long arg_6)
+ real arg_4, long arg_5, long *arg_6)
 {
  bool local_0 = false;
  _control87(0x9001f, 0x8001f);
@@ -103,14 +103,14 @@ bool s_havok_component::function_1d5120(long arg_1, long arg_2, long arg_3,
   local_1.set(havok_component_rigid_body_get(arg_1, this)->m_motion->m_transform);
   local_3.transform.set(local_1);
   local_3.shape = (void *)arg_3;
-  ((real *)&local_1.m_translation.m_quad)[2] += (real)arg_6 * arg_4;
+  ((real *)&local_1.m_translation.m_quad)[2] += (real)arg_5 * arg_4;
   local_3.filter = ((object_index + 1) << 16) | arg_2;
   local_2 = new c_contact_query_transform_volume(&local_3);
  }
  ((c_contact_query_world *)g_51e9a4)->add(local_2);
  c_contact_presence local_6;
- bool local_4 = arg_6 > 0;
- long local_5 = arg_6 - (local_4 ? 1 : -1);
+ bool local_4 = arg_5 > 0;
+ long local_5 = arg_5 - (local_4 ? 1 : -1);
  while (local_4 ? local_5 >= 0 : local_5 <= 0)
  {
   local_6.found = false;
@@ -118,7 +118,7 @@ bool s_havok_component::function_1d5120(long arg_1, long arg_2, long arg_3,
   ((c_contact_query_dispatch *)local_2)->query(&local_6);
   if (!local_6.found)
   {
-   *arg_5 = arg_6 - local_5;
+   *arg_6 = arg_5 - local_5;
    hkTransform local_7;
    local_7.m_rotation.m_col0.set(local_1.m_rotation.m_col0(0), local_1.m_rotation.m_col0(1), local_1.m_rotation.m_col0(2));
    local_7.m_rotation.m_col1.set(local_1.m_rotation.m_col1(0), local_1.m_rotation.m_col1(1), local_1.m_rotation.m_col1(2));

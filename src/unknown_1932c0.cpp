@@ -48,10 +48,19 @@ struct s_game_variant_globals
 	dword flags;
 	word count;
 	word state;
+	/* the rest of the pending message request (include/pending_messages.h,
+	   0x2c bytes in all) that the online file calls read and write */
+	long unknown0c;
+	long unknown10;
+	long values[3];
+	long pending_index;
+	void *data;
+	long size;
 };
 
 extern struct s_46dd64 g_46dd64;
-s_game_variant_globals g_47d8f4 = { (dword)&g_46dd64, 0, 4, 0 };
+/* retail's data at 0x47d8f4 (docs/unknown_06bff0.md, Data) */
+s_game_variant_globals g_47d8f4 = { (dword)&g_46dd64, 0, 4, 0, 0, NONE, { NONE, NONE, 0 }, NONE, 0, 0 };
 s_surface_description g_551ae8[16];
 // @retail 0x001932c0
 long function_1932c0(s_surface_description* p)
@@ -73,7 +82,8 @@ long function_1932c0(s_surface_description* p)
 	}
 }
 
-__forceinline long variant_upper_place(s_surface_description* p)
+// @retail 0x00193300
+long function_193300(s_surface_description* p)
 {
 	switch (p->type)
 	{
@@ -90,12 +100,6 @@ __forceinline long variant_upper_place(s_surface_description* p)
 	default:
 		__assume(0);
 	}
-}
-
-// @retail 0x00193300
-long function_193300(s_surface_description* p)
-{
-	return variant_upper_place(p);
 }
 
 // @retail 0x00193340
@@ -296,7 +300,7 @@ long function_193250(s_surface_description *p)
 		__assume(0);
 	}
 upper_place:
-	return variant_upper_place(p);
+	return function_193300(p);
 }
 
 bool matchmaking_hopper_verify_common(s_surface_description *p);

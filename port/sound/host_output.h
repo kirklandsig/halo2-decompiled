@@ -6,22 +6,34 @@
 #include "output.h"
 
 /* What an output gives the queue. play is called on the queue's own thread
-   with at most sound_host_period frames and may wait for the host; it
+   with at most sound_host_period frames (each of sound_output_channels()
+   samples, in output.h's order) and may wait for the host; it
    returns 1 when the host took every frame, 0 on a failure that ends the
    output. finish is called once at the end: with played set it first lets
-   the host play what it holds, then it releases the host. A nonzero held
-   is the most frames the host keeps ahead of what it plays; the queue then
-   counts an underrun itself when it had nothing to give for longer than
-   that. With held zero the output counts its own (sound_host_underrun). */
+   the host play what it holds, then it releases the host. reserve is the
+   most frames the host keeps ahead of what it plays: a queue that had
+   nothing to give for longer than that has let the host run dry. A nonzero
+   held (the same number) has the queue count that as an underrun itself;
+   with held zero the output counts its own (sound_host_underrun). holding,
+   when the output has it, tells on the queue's thread how many frames the
+   host has taken and not played yet (sound_host_unknown when it cannot
+   say); the queue then follows the device's own clock with it (in
+   host_output.c). */
 struct sound_host {
     const char *name;
-    int (*play)(const int16_t *stereo, unsigned frames);
+    int (*play)(const int16_t *samples, unsigned frames);
     void (*finish)(int played);
     unsigned held;
+    unsigned reserve;
+    unsigned (*holding)(void);
 };
+#define sound_host_unknown (~0u)
 
-/* Ten milliseconds: the most one host write takes. */
-enum { sound_host_period = sound_output_rate / 100 };
+/* Ten milliseconds: the most one host write takes. Fifty: the buffer the
+   server's and the kernel library's outputs ask their hosts for (the
+   server's target fill, the library's latency); the wave output keeps ten
+   blocks of ten. */
+enum { sound_host_period = sound_output_rate / 100, sound_host_reserve = sound_output_rate / 20 };
 
 /* Starts the queue and its thread for an output whose host is open; NULL
    when the thread cannot start (finish has then been called). */
@@ -36,5 +48,18 @@ void sound_host_underrun(void);
 const struct sound_sink *sound_pulse_open(void);
 const struct sound_sink *sound_alsa_open(void);
 const struct sound_sink *sound_windows_open(void);
+
+/* Each output's question to its host about its speakers, asked before the
+   output opens when HALO2_PORT_SOUND_CHANNELS asks the host (unset or
+   auto): 6 when the host's default device has the six speakers (the front
+   pair, the centre, the low frequency and a rear or side pair), 2 when it
+   has fewer, 0 when the library or the host gives no answer (the pair is
+   then played). Each loads its library at run time like its output, waits
+   at most about a second, plays nothing and says nothing. The question is
+   asked just before its output's open (output.c), which takes the library
+   the question loaded on Linux, so it is loaded once a device. */
+unsigned sound_pulse_speakers(void);
+unsigned sound_alsa_speakers(void);
+unsigned sound_windows_speakers(void);
 
 #endif

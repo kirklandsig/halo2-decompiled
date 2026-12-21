@@ -729,6 +729,61 @@ void PORT_TEST_CALL port_test_remove(const char *name)
 	remove(name);
 }
 
+/* what the sound headset's threads have for a fault's report (round 263).
+   On a POSIX host: the lines the test's stand-in for the sound library
+   wrote to the file (its PORT_TEST_SERVER_STACKS: one for each stream, at
+   its first read or write on the thread voice_sound.c started), counted,
+   with the smallest alternate signal stack of the recording streams' and
+   of the playing streams' threads in bytes (0: a thread had none, or no
+   such stream wrote a line). On Windows there are no signal stacks: the
+   host layer's thread start keeps the room on each thread's own stack
+   when the program has the port's start-up, which the runtime's call
+   says; -1 with it, -2 without. */
+#ifdef _WIN32
+#include "../runtime/host_faults.h"
+#endif
+
+int PORT_TEST_CALL port_test_thread_stacks(const char *name, unsigned long *recording, unsigned long *playing)
+{
+#ifdef _WIN32
+	(void)name;
+	*recording = *playing = 0;
+	return port_host_fault_stack() == 1 ? -1 : -2;
+#else
+	FILE *file = fopen(name, "r");
+	char line[160], kind[16];
+	int count = 0, seen[2] = { 0, 0 }, number;
+	unsigned long least[2] = { 0, 0 }, bytes;
+	*recording = *playing = 0;
+	if (!file)
+		return 0;
+	while (fgets(line, sizeof(line), file))
+	{
+		int which;
+		if (sscanf(line, "stream %d %15[a-z]: alternate signal stack %lu bytes", &number, kind, &bytes) != 3)
+			continue;
+		which = strcmp(kind, "recording") != 0;
+		if (!seen[which] || bytes < least[which])
+			least[which] = bytes;
+		seen[which] = 1;
+		count++;
+	}
+	fclose(file);
+	*recording = least[0];
+	*playing = least[1];
+	return count;
+#endif
+}
+
+/* the setting of a run whose only part is a stack overflow on one of the
+   sound headset's threads (build_test.py's runs with the stand-in's
+   PORT_TEST_SERVER_OVERFLOW): 1 when it is set */
+int PORT_TEST_CALL port_test_overflow_run(void)
+{
+	const char *kind = getenv("PORT_TEST_SERVER_OVERFLOW");
+	return kind && *kind;
+}
+
 #else
 
 /* an empty file is not valid C */

@@ -309,13 +309,15 @@ static DWORD port_align(DWORD value, DWORD alignment)
 	return (value + alignment - 1) & ~(alignment - 1);
 }
 
-static void port_level_shape(DWORD format, DWORD width, DWORD height, DWORD depth, struct port_level *out)
+/* round 366: the format's bits and whether it is compressed taken once by
+   the caller (port_format_bits searches its tables), not again at each
+   level */
+static void port_level_shape(DWORD bits, int compressed, DWORD width, DWORD height, DWORD depth, struct port_level *out)
 {
-	DWORD bits = (DWORD)port_format_bits(format);
 	out->width = width;
 	out->height = height;
 	out->depth = depth;
-	if (port_format_compressed(format))
+	if (compressed)
 	{
 		/* rows of 4x4 blocks */
 		DWORD blocks_across = (width + 3) / 4, blocks_down = (height + 3) / 4;
@@ -332,7 +334,8 @@ static void port_level_shape(DWORD format, DWORD width, DWORD height, DWORD dept
 
 int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out)
 {
-	DWORD format, levels, width, height, depth, offset = 0, face_bytes = 0;
+	DWORD format, levels, width, height, depth, offset = 0, face_bytes = 0, bits;
+	int compressed;
 	UINT i;
 	if (!container)
 		return 0;
@@ -359,10 +362,19 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 		levels = 1;
 	if (level >= levels || face >= ((container->Format & PORT_FORMAT_CUBEMAP) ? 6u : 1u))
 		return 0;
+	/* round 366 (speed): on the first face the levels after the one asked
+	   for change nothing (only a later face's place needs the whole
+	   face's bytes), so the walk stops at it; the pixel stage asks for
+	   each level of each stage's texture in turn at every draw, and the
+	   walk over every level took 2% of the main thread on map C */
+	if (face == 0)
+		levels = level + 1;
+	bits = (DWORD)port_format_bits(format);
+	compressed = port_format_compressed(format);
 	for (i = 0; i < levels; i++)
 	{
 		struct port_level shape;
-		port_level_shape(format, width >> i ? width >> i : 1, height >> i ? height >> i : 1,
+		port_level_shape(bits, compressed, width >> i ? width >> i : 1, height >> i ? height >> i : 1,
 			depth >> i ? depth >> i : 1, &shape);
 		if (i == level)
 		{
@@ -443,6 +455,18 @@ void port_resource_free(struct port_resource *resource)
 	struct port_resource **link;
 	if (!resource)
 		return;
+	/* round 363 (the coordinator's request, at the place lane 2's round 249
+	   found): a software draw still queued (graphics_raster.c) may read or
+	   write this memory, and a block given out again is zero-filled by
+	   port_video_alloc, so every queued draw is drawn first. Every path that
+	   gives the device's memory back comes here: the game's last release
+	   of a texture, a level's surface (and through it its texture), a
+	   palette or a surface (port_D3DResource_Release), and the device's
+	   own frame buffers (a new device, a reset, the device's release). A
+	   queued draw keeps only memory (its target's, the depth buffer's, each
+	   stage's texture and palette bytes), never a header, so the header
+	   freed below needs nothing more */
+	port_raster_wait();
 	pthread_mutex_lock(&port_resource_lock);
 	for (link = &port_resources; *link; link = &(*link)->next)
 		if (*link == resource)

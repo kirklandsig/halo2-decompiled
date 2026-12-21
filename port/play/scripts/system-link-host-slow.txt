@@ -1,0 +1,28 @@
+# port/play/scripts/system-link-host-slow.txt: a scripted gamepad (port/runtime's format)
+# for the hosting copy of a two-copy system link run on one machine, paced for
+# main's graphics device: the same screens and presses as system-link-host.txt
+# (start-up, the native build's sign-in offer, the main menu's system-link
+# entry, a new game's pregame lobby, and the start of the game once the joining
+# copy, system-link-join-slow.txt started at the same time, is in it), for menu
+# frames of 1 to 4 s (two copies at once on main's device). Presses 45 s apart
+# from 60 s (after the title, as campaign-slow.txt), start and A held 8 s (the
+# menus take them once, on the first read that sees them down). A d-pad press
+# moves the focus once when one or two of the game's reads see it and again on
+# every read from the third. With two copies on main's device the main menu
+# drew a frame every 1 to 6 s in round 392's runs (more at a higher machine
+# load), so no hold is one move every time; replayed against the eight copies'
+# frames, a hold of 3 or 3.5 s is one move in about 87 tries of 100 on average,
+# and 3.5 s does better at the higher loads (README.md, "Two copies on main's
+# device"). The main menu's list wraps round, so two moves up from its first
+# entry reach the fourth. The start waits until the joining copy has had a
+# minute in the lobby.
+60    press start-button 8    # title screen: start
+105   press a-button 8        # choose profile: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard: start (ends it with the offered name)
+195   press a-button 8        # online sign-in offer (native build): A on the first option (no sign-in); the main menu follows
+240   press dpad-up 3.5       # main menu: up one entry (from the first, round to the last, settings)
+285   press dpad-up 3.5       # main menu: up one more (to the fourth, system link)
+330   press a-button 8        # main menu: A on the fourth entry (system link)
+375   press a-button 8        # system link's profile choice: A (the first player joins)
+420   press a-button 8        # the list of games found: A on its first entry (a new game); the pregame lobby follows
+600   press a-button 8        # pregame lobby, the joining copy in it: A on the first tab (start the game); then the countdown and the level's load

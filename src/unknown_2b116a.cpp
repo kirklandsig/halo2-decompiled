@@ -2054,7 +2054,8 @@ struct _XUID;
 void online_feedback_send(const _XUID *xuid, unsigned long controller_index, long kind);
 void function_14800c(long channel, long index);
 
-extern byte g_4771c8[0x2580];
+struct s_presence_name_cache;
+extern s_presence_name_cache g_4771c8; /* online_presence_cache.h */
 
 /* the list waiting for the dialog's answer */
 c_feedback_list *g_51ecbc;
@@ -2081,7 +2082,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	this->mode = mode;
 	function_14887e((s_screen_settings_54dc6c *)&scratch.target);
 	xuid = feedback_target_xuid(&scratch.target);
-	if (function_8c150(g_4771c8, 0, xuid, scratch.buffer, &scratch.clan_id) && scratch.clan_id)
+	if (function_8c150(&g_4771c8, 0, xuid, scratch.buffer, &scratch.clan_id) && scratch.clan_id)
 	{
 		in_clan = true;
 	}

@@ -14,6 +14,10 @@ With a compiler layer that compiles the game's C headers (--compat), it
 also runs game_graphics_test.cpp: the game's own texture, palette and
 push buffer code (two src/ files) linked with the device.
 
+Since round 358 it also runs host/program_test.c, the vertex stage on
+random vertex programs, four vertices at once and one at a time, each
+compared with the words' interpreter bit for bit.
+
 It also runs record_test.cpp, the push recorder's checks (what the game
 writes into the push buffer itself, recorded when HALO2_PORT_PUSH_RECORD
 names a file), and frame_test.cpp, the frame's pixels (the clear within
@@ -33,7 +37,14 @@ frame the test computed itself (draw_test.cpp also prints a checksum of
 a frame of triangles with corners anywhere, which must be the same in
 every run: the headless device is the Vulkan pipeline's reference). A host with no Vulkan device gets a line
 saying the second run was not made (--require-vulkan makes that a
-failure). And it runs two screens: every name the device defines for the game is
+failure). Since round 350 the device hands each presented frame to the
+port's window (port/window, off unless HALO2_PORT_WINDOW is 1): every
+run above has no window switch, and each frame test says the window was
+off, showed no frame and loaded nothing; two more runs of each (headless
+and Vulkan) turn the window on, on the window library's dummy video
+driver with no display in the environment, so nothing reaches a screen,
+and check it showed every presented frame and that the frame file is
+still the same bytes. And it runs two screens: every name the device defines for the game is
 one the game's source uses, and each one's symbol is the one a game object
 compiled with the platform headers references (name, calling convention,
 argument bytes). Output goes to build/port/graphics/ (objects, the
@@ -58,6 +69,29 @@ TESTS = ["device_test.cpp"]
 # the push recorder's test (graphics_record.c, on with
 # HALO2_PORT_PUSH_RECORD): its checks are the recorder's, not a call's
 RECORD_TESTS = ["record_test.cpp"]
+
+# round 358: host C tests of the device's own parts, one folder down (so
+# port/link.py, which links every C file one level under port/, never
+# takes them into the game), built with the device's command and linked
+# with its objects: host/program_test.c runs random vertex programs (every
+# operation, NaNs and infinities among the values) four vertices at once
+# and one at a time with the vertex plan's check on, which compares every
+# vertex with the words' interpreter bit for bit. Round 359: host/lod_test.c
+# runs the Vulkan backend's levels of detail on the flat stages alone
+# (port_vulkan_flat_lods) on random triangles against the old way
+# (port_pixel_lods on every stage). Each test's checks are of its kind
+# (the second word of its PASS and FAIL lines), its counts on the line
+# that starts with its counts' words, and its line of the report has its
+# title
+HOST_TESTS = ["host/program_test.c", "host/lod_test.c", "host/wide_test.c",
+              "host/stream_test.c"]
+HOST_TEST_LINES = {"host/program_test.c": ("program", "random programs ", "vertex stage on random programs"),
+                   "host/lod_test.c": ("lod", "random triangles ",
+                                       "levels of detail on the flat stages alone on random triangles"),
+                   "host/wide_test.c": ("wide", "random records ",
+                                        "triangles' records in one pass on random triangles"),
+                   "host/stream_test.c": ("stream", "random streams ",
+                                          "vertex streams read into the vertex stage's rows on random attributes")}
 
 # the frame's pixels (graphics_target.c and the Vulkan drawing backend,
 # graphics_vulkan.c): run on the headless device and with the backend on.
@@ -95,6 +129,226 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
 # port/link.py reads a folder's) and linked into every test program, as
 # the whole game's link has them; they are no part of the name screens
 RUNTIME_FILES = ["port/runtime/memory.c", "port/runtime/errors.c"]
+
+# round 350: the window (port/window), which the device hands each
+# presented frame (graphics_target.c, port_window_frame). Its C files,
+# built with the window's own command (the RUNTIME_CC list in
+# port/window/test.py, read as port/link.py reads a folder's), and the
+# runtime's other files (the gamepad the window plugs in, and what that
+# calls), built with the runtime's, go into one archive linked after the
+# device, so each test program takes only the files its calls need
+WINDOW = ROOT / "port" / "window"
+# the window's runs (run_frame_tests): the library's video driver that
+# shows nothing, and no display anywhere in the environment, so no window
+# can reach a screen; every other run has no window switch at all
+WINDOW_DRIVER = "dummy"
+WINDOW_CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "SDL_VIDEO_DRIVER")
+WINDOW_MODES = ("headless-window", "vulkan-window")
+# round 351: the frame file off the frame's path (graphics_target.c): runs
+# of frame_test.cpp (which prints every presented frame's checksum) with no
+# frame number and no interval between two files, so every frame the
+# writer's thread can take is written: the file left at the end must be the
+# frame its notes name, byte for byte, and a later frame than the first
+EVERY_MODES = ("headless-every", "vulkan-every")
+# round 351: the backend's rings in parts, one for each command buffer
+# (HALO2_PORT_VULKAN_RING_PARTS=1; off without it): a run of each frame
+# test on Vulkan with the parts on and the corners' part made as small as
+# the backend takes (HALO2_PORT_VULKAN_RING_ROOM: room for seven
+# triangles), so the part is used up every few triangles and the commands
+# go on to the host device without a wait, the other buffer and its part
+# taking the next ones. Every check of the test must pass and the frame
+# file must be the headless device's, byte for byte; the notes count the
+# turns
+TURNS_MODE = "vulkan-turns"
+TURNS_ROOM = 8192
+# round 352: the vertex stage (graphics_program.c, graphics_draw.c) run the
+# way before round 352 (HALO2_PORT_VERTEX_PLAN=0: the words' interpreter;
+# HALO2_PORT_VERTEX_REUSE=0: every vertex of a draw through indices run)
+# and with the vertex plan's check (both ways at every vertex, compared bit
+# for bit, and every reused vertex run again and compared), in the frame
+# tests that draw: their frames must be the headless device's byte for
+# byte, the check must count vertices compared and none different
+VERTEX_MODES = ("headless-vertex-words", "headless-vertex-check")
+# round 358: the words' run also reads every vertex's attributes at the
+# vertex as before round 358 (HALO2_PORT_STREAM_PLAN=0) and does the
+# four-lane scalar steps lane by lane (HALO2_PORT_VERTEX_WIDE=0, unused
+# with the words); the check's run also reads them both ways at every
+# vertex (HALO2_PORT_STREAM_PLAN=check), the registers compared bit for
+# bit. draw_test.cpp prints the four-lane runs' scalar steps (on all lanes
+# at once, lane by lane) and the stream plan's draws, checked vertices and
+# differences: the headless run must have planned draws and wide steps
+# and no lane steps, the words' run none of them, the check's run the
+# same draws and steps as the headless run, every vertex it read checked,
+# none different
+# round 368: draw_test.cpp once more with the stream rows' check
+# (HALO2_PORT_STREAM_ROWS=check: each block's attributes read straight into
+# the vertex stage's rows, as in the headless run, and every register of
+# every vertex read at the vertex too and compared bit for bit). Its
+# "stream rows" line gives the blocks, the vertices compared and those that
+# differed: the headless run must read some blocks so, the words' and the
+# vertex plan's check's runs none, this run as many as the headless run
+# with every vertex of theirs compared, none different
+STREAM_ROWS_CHECK_MODE = "headless-stream-rows-check"
+# round 368: and once with the vertex code's check (HALO2_PORT_VERTEX_CODE=
+# check: each block run by its program's own machine code, as in the
+# headless run, and by the loops over the program's plan, every part a
+# vertex's result reads compared bit for bit). Its "vertex code" line gives
+# the blocks run so, the programs written, found again and refused, the
+# blocks compared and different: the headless run must run some blocks so
+# and refuse no program, the words' run none, this run compare as many as
+# the headless run has, none different
+CODE_CHECK_MODE = "headless-vertex-code-check"
+# round 352: the frame file's notes alone (HALO2_PORT_FRAME_NOTES=1), every
+# frame (no interval), in frame_test.cpp: no picture written, the notes of
+# the last frame presented left, no temporary file
+NOTES_MODE = "headless-notes"
+# round 352: the Vulkan backend with the textures' bytes hashed at each draw
+# as before round 352 (HALO2_PORT_VULKAN_TEXTURE_COMPARE=0) in place of the
+# compare with each texture's kept copy, in pixel_test.cpp (whose textures
+# are many, and one is written again between two draws of a frame): its
+# frames must be the headless device's byte for byte
+HASH_MODE = "vulkan-hash"
+# round 355: the Vulkan backend without the early depth test
+# (HALO2_PORT_VULKAN_DEPTH_READ=0), in pixel_test.cpp (whose depth draws
+# test less, less or equal and greater): its frames and depth words must
+# be the headless device's byte for byte, as the runs with the test on;
+# the test counts the shapes with the early test at its end (frame 6's
+# draws on w, less or equal and equal, among them): some in the runs on
+# Vulkan with it, none without
+EARLY_OFF_MODE = "vulkan-no-early-depth"
+# round 357 (lane 2's request 7 of its round 242): the textures' bytes are
+# compared with their kept copies once in each of the memory's epochs
+# (graphics.h's port_memory_epoch), not at every draw. This run of
+# pixel_test.cpp on Vulkan has the epoch's check
+# (HALO2_PORT_VULKAN_TEXTURE_EPOCH=check): every draw compares, as before,
+# and the compares the epoch would leave out are counted with those that
+# found a change, which must be none. Its frames must be the headless
+# device's byte for byte, and the plain Vulkan run must leave some
+# compares out (the test prints the counts at its end)
+EPOCH_CHECK_MODE = "vulkan-epoch-check"
+# round 359 (lane 2's request 4 of its round 244): the backend can work out
+# a triangle's level of detail on the stages that stay flat alone (the
+# stages worked out at each pixel take -1 with no logarithm;
+# HALO2_PORT_VULKAN_FLAT_LODS=1; the old way, every stage, stays the
+# default). This run of pixel_test.cpp on Vulkan has its check
+# (HALO2_PORT_VULKAN_FLAT_LODS=check): every triangle worked out both
+# ways, the record's levels and the count past level 0 compared, none
+# different, with some stages worked out at each pixel among them; its
+# frames must be the headless device's byte for byte, and the plain Vulkan
+# run (the default) must work out none so
+FLAT_LODS_CHECK_MODE = "vulkan-flat-lods-check"
+# round 359: the pixel stage's shaders take a float to a whole number in
+# whole-number steps on the float's bits, not by the host device's
+# conversion (HALO2_PORT_VULKAN_WHOLE_BITS). This run of pixel_test.cpp on
+# Vulkan converts as before (the switch at 0); its frames, drawn checksums
+# and depth words must be the headless device's, as the plain run's (the
+# new steps) must
+WHOLE_OFF_MODE = "vulkan-whole-convert"
+# round 360: the backend makes a texture's image of bytes where each of its
+# channels is a whole number over its divisor (255, 63, 31 or 15), and the
+# shaders divide each channel as the software path does
+# (HALO2_PORT_VULKAN_TEXTURE_BYTES=1; off by default, as on llvmpipe they
+# cost more than four floats). This run of pixel_test.cpp on Vulkan makes
+# them (the switch at 1); its frames, drawn checksums and depth words must
+# be the headless device's, as the plain run's must; it must make images
+# of bytes, none made again of floats, and the plain run none of bytes
+BYTES_MODE = "vulkan-texture-bytes"
+# round 360: on llvmpipe the pixel stage's shaders read the triangle's flat
+# numbers (its place in the corners' buffer among them) from their
+# subgroup's first lane (HALO2_PORT_VULKAN_FIRST_LANE). This run of
+# pixel_test.cpp on Vulkan reads each lane's own, as before (the switch at
+# 0); its frames, drawn checksums and depth words must be the headless
+# device's, as the plain run's must, and the plain run on llvmpipe must
+# read the first lane's
+LANES_MODE = "vulkan-own-lanes"
+# round 362: a resource's busy test marks the tested texture's or
+# surface's own memory alone (HALO2_PORT_VULKAN_BUSY_OWN), so the other
+# textures' compares stay left out in the epoch. This run of
+# pixel_test.cpp on Vulkan moves the whole epoch at every busy test, as
+# before (the switch at 0); its frames, drawn checksums and depth words
+# must be the headless device's, as the plain run's must; and one more
+# marks the geometry's vertex words' first page alone where a header of
+# type 0 is tested (the switch at 2), with the same rule. pixel_test.cpp's
+# "busy own" line gives the compares left out, the compares, the kept
+# textures marked, the busy tests of a texture on its own memory, of type
+# 0 and of any other kind on the whole epoch, and of type 0 on its first
+# page, of its busy tests' draws: the plain run must leave out the other
+# texture's second compare and mark the tested one, the run at 0 leave out
+# none and mark none, the run at 2 leave out the other's second and third
+# compares, and the headless runs mark nothing
+BUSY_WHOLE_MODE = "vulkan-busy-whole"
+BUSY_PAGE_MODE = "vulkan-busy-page"
+# round 362: with HALO2_PORT_VULKAN_PRESENT_EPOCH=0 a present leaves the
+# memory's epoch where it is; round 363 makes that the default (the game
+# writes a texture's memory only after a wait, README.md "The present's
+# move as the default (round 363)"), and the switch at 1 moves the epoch at
+# every present, as before. This run of pixel_test.cpp on Vulkan sets it
+# to 1; its frames, drawn checksums and depth words must be the headless
+# device's, as the plain run's must, and it must have more epochs than the
+# plain run (one a present more) and leave out no more of the textures'
+# compares (the test's frames write their textures through locks, so the
+# same number)
+PRESENT_MOVE_MODE = "vulkan-present-moves"
+# round 364: the texture table's entry for a texture is found through a
+# hint where the table was searched for it before
+# (HALO2_PORT_VULKAN_TEXTURE_HINT). This run of pixel_test.cpp on Vulkan
+# sets the hint's check (the search made too wherever the hint names an
+# entry, and the two compared); its frames, drawn checksums and depth
+# words must be the headless device's, as the plain run's must. The
+# "texture hints" line gives the entries found through the hint, the
+# searches, the hints compared and those different: the plain run must
+# find some through the hint and compare none, the check compare every
+# one it found that way, none different
+HINT_CHECK_MODE = "vulkan-hint-check"
+# round 365: the pixel stage's descriptor sets are kept, one for each
+# uniform slot, and written again when the slot is used again
+# (HALO2_PORT_VULKAN_SETS_KEPT), where a set was made at every draw and
+# the pool reset when its commands were done. This run of pixel_test.cpp
+# on Vulkan sets the switch to 0 (as before); its frames, drawn checksums
+# and depth words must be the headless device's, as the plain run's must.
+# The "descriptor sets" line gives the sets made, the kept sets taken
+# again and the pools' resets: the plain run must take some again and
+# reset none, the run with the switch at 0 take none again and reset some.
+# The same run sets HALO2_PORT_VULKAN_STATE_KEPT=0 too (every state command
+# recorded at every draw, as before): its "state commands" line (recorded,
+# left out as already recorded) must leave none out, the plain run's some
+SETS_PER_DRAW_MODE = "vulkan-sets-per-draw"
+# round 367: the record of a draw makes a triangle's planes of the
+# coordinates over w for the stages the shaders read them on alone
+# (HALO2_PORT_VULKAN_RECORD_PLANES; graphics_vulkan.c's
+# port_vk_record_planes_made), where lane 2's call makes all four stages'.
+# This run of pixel_test.cpp on Vulkan has its check (the switch at
+# check): every triangle's planes made both ways, the stages, the needs,
+# the plane of 1/w and each stage made compared bit for bit, none
+# different, the record taking lane 2's numbers; its frames must be the
+# headless device's byte for byte, as the plain run's (the new way) must.
+# The "record planes" line gives the triangles made the new way, the
+# stages made and left out, those handed to lane 2's call, and with the
+# check those compared and different: the plain run must make some and
+# leave some stages out
+RECORD_PLANES_CHECK_MODE = "vulkan-record-planes-check"
+# round 368: a triangle weighed through 1/w has its corners and its record
+# written in one pass from the SSE registers (HALO2_PORT_VULKAN_RECORD_WIDE;
+# graphics_vulkan.c's port_vk_record_wide). This run of pixel_test.cpp on
+# Vulkan has its check (the switch at check): each such triangle written
+# both ways, every float a shader reads and the answer past level 0
+# compared bit for bit, none different, the buffer holding the old way's;
+# its frames must be the headless device's byte for byte, as the plain
+# run's (the wide form) must. The "record wide" line gives the triangles
+# written wide, one number at a time, compared and different: the plain
+# run must write some wide, the check compare as many
+RECORD_WIDE_CHECK_MODE = "vulkan-record-wide-check"
+# round 356 (lane 8's request of its round 331): the frame file without a
+# number holds whatever frame the once-a-second write last landed on, so
+# under load it can be any frame. It is now checked as the frame its notes
+# name (the notes and the picture are written together, one frame's), by
+# that frame's line or its "drawn" line, with the notes' size (a frame
+# such as pixel_test.cpp's fifth has a drawn line and no frame line). This
+# run writes, by number, the first frame of each test known only by its
+# drawn line (draw_test.cpp's and pixel_test.cpp's fifth), and puts it
+# through the same check, so that path is tested on every run, not only
+# when the timing lands on it; tests with no such frame have no such run
+DRAWN_MODE = "headless-drawn"
 
 # a game object: the port's clang command, taken from port/probe.py's own
 # command() (the msvc-elf target, gnu++11, the fastcall default, the whole
@@ -252,6 +506,58 @@ def build_runtime_files(log):
     return objs
 
 
+def folder_cc(test_py, fallback):
+    """the RUNTIME_CC list (a literal) in a port folder's test.py, or the
+    fallback when it has none"""
+    import ast
+    try:
+        for node in ast.parse(test_py.read_text()).body:
+            if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "RUNTIME_CC"
+                                                    for target in node.targets):
+                return list(ast.literal_eval(node.value))
+    except (OSError, SyntaxError, ValueError):
+        pass
+    return list(fallback)
+
+
+def build_window_archive(log):
+    """round 350: the window's C files and the runtime's other files as one
+    archive (the device calls the window at every presented frame); None
+    when one does not build or no archive tool is there"""
+    objdir = OUT / "obj"
+    objdir.mkdir(parents=True, exist_ok=True)
+    archiver = next((tool for tool in ("llvm-ar", "llvm-ar-18", "ar") if shutil.which(tool)), None)
+    if archiver is None:
+        print("window: no archive tool found")
+        return None
+    rt_cc = runtime_cc()
+    window_cc = folder_cc(WINDOW / "test.py", rt_cc)
+    jobs = [(rt_cc, src, "runtime_") for src in sorted((ROOT / "port" / "runtime").glob("*.c"))
+            if "_test" not in src.name and str(src.relative_to(ROOT)) not in RUNTIME_FILES]
+    jobs += [(window_cc, src, "window_") for src in sorted(WINDOW.glob("*.c")) if "_test" not in src.name]
+    if not any(prefix == "window_" for _, _, prefix in jobs):
+        print("window: no port/window C files")
+        return None
+    objs = []
+    for cc, src, prefix in jobs:
+        obj = objdir / (prefix + src.stem + ".o")
+        p = run(cc + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+        if p.returncode != 0:
+            print("window: %s failed" % src.relative_to(ROOT))
+            print(p.stderr.strip()[-3000:])
+            return None
+        objs.append(str(obj))
+    archive = objdir / "window_and_runtime.a"
+    if archive.exists():
+        archive.unlink()
+    p = run([archiver, "rcs", str(archive)] + objs, log)
+    if p.returncode != 0:
+        print("window: the archive was not made")
+        print(p.stderr.strip()[-3000:])
+        return None
+    return str(archive)
+
+
 def readable(symbol):
     """the name a check uses for an exported symbol, or None for host code"""
     m = re.match(r"^_([A-Za-z0-9_]+)@(\d+)$", symbol)
@@ -378,6 +684,45 @@ def run_test(test, objs, log, env=None, tag=None):
     return {"calls": calls, "status": status, "done": "\ndone " in "\n" + output, "output": output}
 
 
+def run_host_test(test, objs, log):
+    """round 358: builds, links and runs one host C test (HOST_TESTS)"""
+    src = GRAPHICS / test
+    obj = OUT / (src.stem + ".o")
+    exe = OUT / src.stem
+    p = run(RUNTIME_CC + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+    if p.returncode != 0 or p.stderr.strip():
+        print("%s: the test did not compile cleanly" % test)
+        print(p.stderr.strip()[-3000:])
+        return None
+    p = run(LINK + [str(obj)] + objs + LINK_LIBS + ["-o", str(exe)], log)
+    if p.returncode != 0:
+        print("%s: the test did not link" % test)
+        print(p.stderr.strip()[-3000:])
+        return None
+    env = dict(os.environ)
+    for name in ("HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_FOUR", "HALO2_PORT_VERTEX_WIDE", "HALO2_PORT_GRAPHICS",
+                 "HALO2_PORT_VERTEX_ROWS", "HALO2_PORT_VERTEX_BLOCK", "HALO2_PORT_STREAM_ROWS",
+                 "HALO2_PORT_VERTEX_CODE",
+                 "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
+                 "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE", "HALO2_PORT_VULKAN_BUSY_OWN",
+                 "HALO2_PORT_VULKAN_PRESENT_EPOCH", "HALO2_PORT_VULKAN_TEXTURE_HINT",
+                 "HALO2_PORT_VULKAN_RECORD_PLANES", "HALO2_PORT_VULKAN_RECORD_WIDE"):
+        env.pop(name, None)
+    try:
+        p = run([str(exe)], log, timeout=300, env=env)
+        output, status = p.stdout, p.returncode
+    except subprocess.TimeoutExpired as e:
+        output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        status = "timeout"
+    (OUT / (src.stem + ".out")).write_text(output)
+    calls = {}
+    for line in output.splitlines():
+        m = re.match(r"^(PASS|FAIL) (\S+) (.*)$", line)
+        if m:
+            calls.setdefault(m.group(2), []).append((m.group(1), m.group(3)))
+    return {"calls": calls, "status": status, "done": "\ndone " in "\n" + output, "output": output}
+
+
 def picture_rows(path):
     """the pixels of a frame file (a 32-bit bitmap picture, bottom row
     first) as (width, height, bytes from the top row down), or None"""
@@ -404,11 +749,68 @@ def checksum(data):
     return value
 
 
+def drawn_lines(output):
+    """a test's "drawn N <checksum>" lines: {N: checksum}, the checksum of
+    what the backend held right before frame N was presented"""
+    found = {}
+    for line in output.splitlines():
+        m = re.match(r"^drawn (\d+) ([0-9a-f]{8})$", line)
+        if m:
+            found[int(m.group(1))] = int(m.group(2), 16)
+    return found
+
+
+def only_drawn(frames, drawn):
+    """the frames the test knows only by their drawn line (none, or another
+    checksum, on their frame line), lowest first"""
+    return sorted(n for n, value in drawn.items() if n not in frames or frames[n][2] != value)
+
+
+def frame_file_known(frame_file, picture, frames, drawn):
+    """round 356 (lane 8's request of its round 331): whether a frame file
+    holds, byte for byte, the frame its notes name (the notes beside it
+    and the picture are written together, one frame's): by that frame's
+    line (size and checksum), or by its drawn line (checksum) with the
+    notes' size. Returns (held, number, how)"""
+    notes = pathlib.Path(str(frame_file) + ".txt")
+    lines = notes.read_text().splitlines() if notes.exists() else []
+    number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
+    size = next((tuple(int(x) for x in line.split("\t")[1].split(" x ")) for line in lines
+                 if line.startswith("size\t")), None)
+    if picture is None or not number or size is None or picture[:2] != size:
+        return False, number, "FAILS (frame %d in the notes, size %r, picture %r)" % (
+            number, size, picture[:2] if picture else None)
+    value = checksum(picture[2])
+    if number in frames and frames[number][:2] == size and frames[number][2] == value:
+        return True, number, "its frame line"
+    if number in drawn and drawn[number] == value:
+        return True, number, "its drawn line"
+    line = frames.get(number)
+    return False, number, "FAILS (frame %d: %d x %d %08x; its frame line %s, its drawn line %s)" % (
+        number, picture[0], picture[1], value, "%d x %d %08x" % line if line else "none",
+        "%08x" % drawn[number] if number in drawn else "none")
+
+
+def frame_file_presented(picture, frames, drawn):
+    """round 356: the frames of the test a picture is, byte for byte, by
+    their frame line (size and checksum) or their drawn line (checksum,
+    with the size every frame line of the test gives), lowest first"""
+    if picture is None:
+        return []
+    sizes = set(shape[:2] for shape in frames.values())
+    value = checksum(picture[2])
+    return sorted(n for n in set(frames) | set(drawn)
+                  if (n in frames and frames[n][:2] == picture[:2] and frames[n][2] == value) or
+                  (n in drawn and drawn[n] == value and sizes == {picture[:2]}))
+
+
 def run_frame_tests(objs, log, report, require_vulkan):
     """frame_test.cpp on the headless device and with the Vulkan backend
     on; returns 0 when every check passes, both frame files hold the frame
     the test computed and the two files are the same bytes"""
     status = 0
+    unwaited = []
+    turns = []
     if not write_game_program():
         report.append("draw: the game's built-in vertex program was not found in %s" % GAME_PROGRAM[0])
         return 1
@@ -418,21 +820,151 @@ def run_frame_tests(objs, log, report, require_vulkan):
         drawn = {}
         apart = {}
         depth_words = {}
+        window_off = []
+        window_left_out = 0
+        early = {}
+        epochs = {}
+        flat_lods = {}
+        hints = {}
+        sets = {}
+        states = {}
+        record_planes = {}
+        record_wides = {}
+        stream_rows = {}
+        codes = {}
+        texture_bytes = {}
+        first_lanes = {}
+        busy_own = {}
+        fours = {}
+        wides = {}
+        plans = {}
+        # round 356: the frames the headless run knows only by their drawn
+        # line (DRAWN_MODE writes the first of them)
+        by_drawn = []
         for mode in ("headless", "headless-one-thread", "vulkan", "vulkan-check", "vulkan-host-blend", "headless-newest",
-                     "vulkan-refused"):
+                     DRAWN_MODE, "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES + VERTEX_MODES + (
+                         NOTES_MODE, HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE,
+                         WHOLE_OFF_MODE, BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE,
+                         PRESENT_MOVE_MODE, HINT_CHECK_MODE, SETS_PER_DRAW_MODE, RECORD_PLANES_CHECK_MODE,
+                         RECORD_WIDE_CHECK_MODE, STREAM_ROWS_CHECK_MODE, CODE_CHECK_MODE):
+            if (mode in EVERY_MODES or mode == NOTES_MODE) and stem != "frame_test":
+                continue
+            if mode == DRAWN_MODE and not by_drawn:
+                continue
+            if mode in (HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
+                        BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE, PRESENT_MOVE_MODE,
+                        HINT_CHECK_MODE, SETS_PER_DRAW_MODE, RECORD_PLANES_CHECK_MODE,
+                        RECORD_WIDE_CHECK_MODE) and \
+                    stem != "pixel_test":
+                continue
+            if mode in VERTEX_MODES and stem == "frame_test":
+                continue
+            if mode in (STREAM_ROWS_CHECK_MODE, CODE_CHECK_MODE) and stem != "draw_test":
+                continue
             frame_file = OUT / ("%s-%s.bmp" % (stem, mode))
             if frame_file.exists():
                 frame_file.unlink()
             env = dict(os.environ, HALO2_PORT_FRAME_FILE=str(frame_file))
+            env.pop("HALO2_PORT_WINDOW_FRAME_FILE", None)
+            if mode in WINDOW_MODES:
+                # round 350: the window's runs write no frame file (its read
+                # back would wait for the host device at that frame) but the
+                # frame the window was handed with that number, which must
+                # be the test's own frame and the headless file's bytes; on
+                # Vulkan the window gets each frame a present late, from the
+                # copy the present's commands made
+                env.pop("HALO2_PORT_FRAME_FILE")
             for name in ("HALO2_PORT_GRAPHICS", "HALO2_PORT_GRAPHICS_CHECK", "HALO2_PORT_FRAME_NUMBER",
-                         "HALO2_PORT_VULKAN_HOST_BLEND", "HALO2_PORT_VULKAN_HOST_WEIGHING"):
+                         "HALO2_PORT_VULKAN_HOST_BLEND", "HALO2_PORT_VULKAN_HOST_WEIGHING",
+                         "HALO2_PORT_FRAME_FILE_SECONDS", "HALO2_PORT_FRAME_FILE_THREAD",
+                         "HALO2_PORT_VULKAN_IMAGE_COPIES", "HALO2_PORT_VULKAN_PRESENT_WAIT",
+                         "HALO2_PORT_VULKAN_RING_PARTS", "HALO2_PORT_VULKAN_RING_ROOM",
+                         "HALO2_PORT_FRAME_NOTES", "HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_REUSE", "HALO2_PORT_VERTEX_FOUR",
+                         "HALO2_PORT_VULKAN_WIDE_INTEGERS", "HALO2_PORT_VULKAN_DEPTH_COLOUR",
+                         "HALO2_PORT_VULKAN_TEXTURE_COMPARE", "HALO2_PORT_VULKAN_DEPTH_READ",
+                         "HALO2_PORT_VULKAN_TEXTURE_EPOCH", "HALO2_PORT_STREAM_PLAN", "HALO2_PORT_STREAM_ROWS",
+                         "HALO2_PORT_VERTEX_CODE", "HALO2_PORT_VERTEX_WIDE",
+                         "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
+                 "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE", "HALO2_PORT_VULKAN_BUSY_OWN",
+                 "HALO2_PORT_VULKAN_PRESENT_EPOCH", "HALO2_PORT_VULKAN_TEXTURE_HINT",
+                 "HALO2_PORT_VULKAN_RECORD_PLANES", "HALO2_PORT_VULKAN_RECORD_WIDE"):
                 env.pop(name, None)
+            # round 350: no window in any run but the window's own, whatever
+            # the caller's environment holds
+            for name in [n for n in env if n.startswith("HALO2_PORT_WINDOW")]:
+                env.pop(name)
+            if mode in WINDOW_MODES:
+                # the window on, on the library's driver that shows nothing,
+                # with no display to reach and an empty runtime folder; the
+                # runtime's gamepad backends read no device
+                runtime_dir = OUT / "window-runtime" / ("%s-%s" % (stem, mode))
+                if runtime_dir.exists():
+                    shutil.rmtree(runtime_dir)
+                runtime_dir.mkdir(parents=True, mode=0o700)
+                for name in WINDOW_CLEARED:
+                    env.pop(name, None)
+                env.update(HALO2_PORT_WINDOW="1", HALO2_PORT_WINDOW_DRIVER=WINDOW_DRIVER, SDL_VIDEODRIVER=WINDOW_DRIVER,
+                           XDG_RUNTIME_DIR=str(runtime_dir), HALO2_PORT_GAMEPADS="0",
+                           HALO2_PORT_WINDOW_FRAME_FILE=str(frame_file))
+                assert env["HALO2_PORT_WINDOW_DRIVER"] in ("dummy", "offscreen") and \
+                    not any(name in env for name in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"))
             # the software rasteriser's drawing threads: four (shared draws
             # whatever the host's processors), or the drawing thread alone,
             # whose frame must be the same bytes
             env["HALO2_PORT_RASTER_THREADS"] = "1" if mode == "headless-one-thread" else "4"
-            if mode != "headless-newest":
-                env["HALO2_PORT_FRAME_NUMBER"] = str(FRAME_FILE_NUMBER)
+            if mode != "headless-newest" and mode not in EVERY_MODES and mode != NOTES_MODE:
+                env["HALO2_PORT_FRAME_NUMBER"] = str(by_drawn[0] if mode == DRAWN_MODE else FRAME_FILE_NUMBER)
+            if mode in EVERY_MODES or mode == NOTES_MODE:
+                env["HALO2_PORT_FRAME_FILE_SECONDS"] = "0"
+            if mode == NOTES_MODE:
+                env["HALO2_PORT_FRAME_NOTES"] = "1"
+                for leftover in (frame_file, pathlib.Path(str(frame_file) + ".txt")):
+                    if leftover.exists():
+                        leftover.unlink()
+            if mode == "headless-vertex-words":
+                env["HALO2_PORT_VERTEX_PLAN"] = "0"
+                env["HALO2_PORT_VERTEX_REUSE"] = "0"
+                env["HALO2_PORT_STREAM_PLAN"] = "0"
+                env["HALO2_PORT_VERTEX_WIDE"] = "0"
+            if mode == "headless-vertex-check":
+                env["HALO2_PORT_VERTEX_PLAN"] = "check"
+                env["HALO2_PORT_STREAM_PLAN"] = "check"
+            if mode == STREAM_ROWS_CHECK_MODE:
+                env["HALO2_PORT_STREAM_ROWS"] = "check"
+            if mode == CODE_CHECK_MODE:
+                env["HALO2_PORT_VERTEX_CODE"] = "check"
+            if mode == HASH_MODE:
+                env["HALO2_PORT_VULKAN_TEXTURE_COMPARE"] = "0"
+            if mode == EARLY_OFF_MODE:
+                env["HALO2_PORT_VULKAN_DEPTH_READ"] = "0"
+            if mode == EPOCH_CHECK_MODE:
+                env["HALO2_PORT_VULKAN_TEXTURE_EPOCH"] = "check"
+            if mode == FLAT_LODS_CHECK_MODE:
+                env["HALO2_PORT_VULKAN_FLAT_LODS"] = "check"
+            if mode == WHOLE_OFF_MODE:
+                env["HALO2_PORT_VULKAN_WHOLE_BITS"] = "0"
+            if mode == BYTES_MODE:
+                env["HALO2_PORT_VULKAN_TEXTURE_BYTES"] = "1"
+            if mode == LANES_MODE:
+                env["HALO2_PORT_VULKAN_FIRST_LANE"] = "0"
+            if mode == BUSY_WHOLE_MODE:
+                env["HALO2_PORT_VULKAN_BUSY_OWN"] = "0"
+            if mode == BUSY_PAGE_MODE:
+                env["HALO2_PORT_VULKAN_BUSY_OWN"] = "2"
+            if mode == PRESENT_MOVE_MODE:
+                env["HALO2_PORT_VULKAN_PRESENT_EPOCH"] = "1"
+            if mode == HINT_CHECK_MODE:
+                env["HALO2_PORT_VULKAN_TEXTURE_HINT"] = "check"
+            if mode == RECORD_PLANES_CHECK_MODE:
+                env["HALO2_PORT_VULKAN_RECORD_PLANES"] = "check"
+            if mode == RECORD_WIDE_CHECK_MODE:
+                env["HALO2_PORT_VULKAN_RECORD_WIDE"] = "check"
+            if mode == SETS_PER_DRAW_MODE:
+                env["HALO2_PORT_VULKAN_SETS_KEPT"] = "0"
+                env["HALO2_PORT_VULKAN_STATE_KEPT"] = "0"
+            if mode == TURNS_MODE:
+                env["HALO2_PORT_VULKAN_RING_PARTS"] = "1"
+                env["HALO2_PORT_VULKAN_RING_ROOM"] = str(TURNS_ROOM)
             if mode.startswith("vulkan"):
                 env["HALO2_PORT_GRAPHICS"] = "vulkan"
                 env.setdefault("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
@@ -458,11 +990,120 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 visibility_log.unlink()
             if stem == "pixel_test":
                 env["HALO2_PORT_VISIBILITY_LOG"] = str(visibility_log)
+            # round 349: where each frame's time went (graphics_time.c), a
+            # row per presented frame, on the headless device and on Vulkan
+            times_file = OUT / ("%s-%s-times.tsv" % (stem, mode))
+            if times_file.exists():
+                times_file.unlink()
+            env.pop("HALO2_PORT_GRAPHICS_TIMES", None)
+            if mode in ("headless", "vulkan") + WINDOW_MODES:
+                env["HALO2_PORT_GRAPHICS_TIMES"] = str(times_file)
             result = run_test(test, objs, log, env=env, tag=mode)
             if result is None:
                 report.append("%s (%s): did not build" % (test, mode))
                 return 1
             backend = next((line[8:] for line in result["output"].splitlines() if line.startswith("backend ")), "?")
+            # round 350: the window's state at the end of the run ("window
+            # <state> <frames shown> <width> <height> <scale> <library
+            # loaded>", test.h)
+            window = next(([int(x) for x in line.split()[1:7]] for line in result["output"].splitlines()
+                           if re.match(r"^window \d+ \d+ \d+ \d+ \d+ -?\d+$", line)), None)
+            said = [line[8:] for line in result["output"].splitlines() if line.startswith("stderr: port window")]
+            # round 365: the device's calls of the window's answer, made
+            # and left out ("window answers <made> <left out>", test.h)
+            answers = next(([int(x) for x in line.split()[2:4]] for line in result["output"].splitlines()
+                            if re.match(r"^window answers \d+ \d+$", line)), None)
+            if mode not in WINDOW_MODES:
+                # off: no frame shown, nothing said (the library is loaded only
+                # when a window is asked for); round 365: and the window's
+                # answer never called from the draws (left out at each one)
+                window_off.append((mode, window is not None and window[0] == 0 and window[1] == 0 and window[5] == 0
+                                   and not said and answers is not None and answers[0] == 0))
+                window_left_out += answers[1] if answers is not None else 0
+            else:
+                try:
+                    presented = max(len(times_file.read_text().splitlines()) - 1, 0)
+                except OSError:
+                    presented = 0
+                if window is not None and window[0] == 2:
+                    report.append("window (%s, %s): NOT RUN: no window here (%s)" % (
+                        test, mode, said[0] if said else "no note"))
+                else:
+                    # a frame behind the present on both paths (the last
+                    # one or two not shown when the test ends): the software
+                    # path's frame is copied in the queue's order and shown
+                    # at the next present
+                    low = presented - (1 if mode == "headless-window" else 2)
+                    # round 365: and the window's answer called from the
+                    # draws, never left out
+                    fine = window is not None and window[0] == 1 and presented > 0 and \
+                        low <= window[1] <= presented and window[5] == 1 and \
+                        len([line for line in said if " x " in line and "video driver %s" % WINDOW_DRIVER in line]) == 1 \
+                        and answers is not None and answers[0] > 0 and answers[1] == 0
+                    report.append("window (%s, %s): %s" % (
+                        test, "headless" if mode == "headless-window" else backend,
+                        "shown %d of %d presented frames%s, the window %d x %d at the end, on the library's %s "
+                        "driver (no display); its answer called %d times from the draws" % (
+                            window[1], presented, "" if window[1] == presented else " (a frame behind the present)",
+                            window[2], window[3], WINDOW_DRIVER, answers[0]) if fine else
+                        "FAILS (state %r, %d presented, said %r, answers %r)" % (window, presented, said[:3], answers)))
+                    if not fine:
+                        status = 1
+            if mode in ("headless", "vulkan") and (mode == "headless" or backend.startswith("vulkan")):
+                fine, what = frame_times_fine(times_file, mode, result)
+                # round 349: the copies back to memory, by what asked for
+                # them, add up to all of them
+                notes = pathlib.Path(str(frame_file) + ".txt")
+                lines = notes.read_text().splitlines() if notes.exists() else []
+                total = [line.split("\t")[1] for line in lines
+                         if line.startswith("copies of the backend's image to the memory\t")]
+                by = [line.split("\t")[1] for line in lines if line.startswith("of them, by what asked: a lock,")]
+                summed = bool(total) and bool(by) and int(total[0]) == sum(int(x) for x in by[0].split(", "))
+                what += "; copies back to memory by what asked: %s" % (
+                    "%s, adding up to %s" % (by[0], total[0]) if summed else "FAILS (%r, %r)" % (total, by))
+                report.append("frame times (%s, %s): %s" % (test, mode, what))
+                if not fine or not summed:
+                    status = 1
+            if mode in ("headless", "vulkan", "vulkan-check") and (mode == "headless" or backend.startswith("vulkan")):
+                # round 350: on Vulkan the present gives the frame's commands
+                # to the host device without a wait (the frame written to the
+                # file is read back, with a wait, at frame 4; a test that
+                # reads its frame back before each present leaves nothing to
+                # give then, so the count is summed over the frame tests);
+                # with the check every present waits; none on the headless
+                # device
+                notes = pathlib.Path(str(frame_file) + ".txt")
+                lines = notes.read_text().splitlines() if notes.exists() else []
+                given = [[int(x) for x in line.split("\t")[1].split(", ")] for line in lines
+                         if line.startswith("presents whose commands went to the host device without a wait")]
+                if mode == "vulkan":
+                    fine = bool(given)
+                    if fine:
+                        unwaited.append(given[0][0])
+                else:
+                    fine = bool(given) and given[0] == [0, 0, 0]
+                report.append("presents without a wait (%s, %s): %s" % (
+                    test, mode, "%d up to the frame file's frame %d, %d command buffers waited for before recording "
+                    "into them again" % (given[0][0], FRAME_FILE_NUMBER, given[0][1]) if fine else
+                    "FAILS (%r)" % given))
+                if not fine:
+                    status = 1
+                # round 354 (lane 2's request of its round 239): the device
+                # waits for the software path's queued draws at the top of
+                # every present (one a frame up to the frame file's frame,
+                # whose notes are taken at its present) and before the
+                # frame file and the locks (more in all)
+                waits = next(([int(x) for x in line.split("\t")[1].split(", ")] for line in lines
+                              if line.startswith("waits for the software path's queued draws")), None)
+                number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
+                fine = waits is not None and number == FRAME_FILE_NUMBER and waits[1] == 0 and waits[0] > 0
+                report.append("software path's waits (%s, %s): %s" % (
+                    test, mode, "%d at the tops of the %d presents up to the frame file's frame %d (the present is "
+                    "taken in the queue's order), %d in all" % (
+                        waits[1], number, FRAME_FILE_NUMBER, waits[0]) if fine else
+                    "FAILS (%r, frame %d)" % (waits, number)))
+                if not fine:
+                    status = 1
             if stem == "pixel_test" and mode in ("headless", "vulkan", "vulkan-check") and \
                     (mode == "headless" or backend.startswith("vulkan")):
                 # pixel_test.cpp's two tests: ended, then read in the other
@@ -521,28 +1162,189 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 if m:
                     frames[int(m.group(1))] = (int(m.group(2)), int(m.group(3)), int(m.group(4), 16))
             picture = picture_rows(frame_file)
+            if mode == NOTES_MODE:
+                # round 352: the notes alone, the last frame's, no picture
+                notes = pathlib.Path(str(frame_file) + ".txt")
+                lines = notes.read_text().splitlines() if notes.exists() else []
+                number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
+                written = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame files written\t")), 0)
+                alone = any(line.startswith("frame pictures\tnone") for line in lines)
+                left = [p.name for p in (pathlib.Path(str(frame_file) + ".tmp"), pathlib.Path(str(notes) + ".tmp"))
+                        if p.exists()]
+                fine = alone and not frame_file.exists() and number == len(frames) and written == len(frames) and \
+                    number > 1 and not left and result["status"] == 0 and result["done"]
+                report.append("frame notes alone (%s, headless): %s" % (
+                    test, "no picture written, the notes left are the last frame's (%d of %d presented, %d notes "
+                    "written, one a frame)" % (number, len(frames), written) if fine else
+                    "FAILS (frame %d of %d, written %d, picture %s, alone %s, left %r, exit %s)" % (
+                        number, len(frames), written, frame_file.exists(), alone, left, result["status"])))
+                if not fine:
+                    status = 1
+                continue
+            if mode in VERTEX_MODES or mode == "headless":
+                # round 352: the vertex stage's counts in the frame's notes
+                notes = pathlib.Path(str(frame_file) + ".txt")
+                lines = notes.read_text().splitlines() if notes.exists() else []
+                reuse = next(([int(x) for x in line.split("\t")[1].split(", ")] for line in lines
+                              if line.startswith("vertices of draws through indices taken from")), None)
+                plan = next(([int(x) for x in line.split("\t")[1].split(", ")] for line in lines
+                             if line.startswith("vertices run by the decoded program and by the words'")), None)
+                if mode == "headless":
+                    fine = reuse is not None and plan == [0, 0] and reuse[1:] == [0, 0]
+                    what = "%d vertices of draws through indices taken from the draw's own earlier run, up to the " \
+                        "frame file's frame %d" % (reuse[0], FRAME_FILE_NUMBER) if fine else "FAILS (%r, %r)" % (reuse, plan)
+                elif mode == "headless-vertex-words":
+                    fine = reuse == [0, 0, 0] and plan == [0, 0]
+                    what = "the words' interpreter, every vertex run (none reused)" if fine else \
+                        "FAILS (%r, %r)" % (reuse, plan)
+                else:
+                    fine = reuse is not None and plan is not None and plan[0] > 0 and plan[1] == 0 and \
+                        reuse[1] == reuse[0] and reuse[2] == 0
+                    what = "%d vertices run both ways and compared bit for bit, %d different; %d reused vertices run " \
+                        "again and compared, %d different" % (plan[0], plan[1], reuse[1], reuse[2]) if fine else \
+                        "FAILS (%r, %r)" % (reuse, plan)
+                report.append("vertex stage (%s, %s): %s" % (test, mode, what))
+                if not fine:
+                    status = 1
+            if mode == "headless":
+                # round 356: the frames known only by their drawn line
+                by_drawn = only_drawn(frames, drawn_lines(result["output"]))
             if mode == "headless-newest":
                 # without a frame number the first frame is written, then
-                # the newest at most once a second: one of the test's frames
-                held = picture is not None and any(
-                    picture[:2] == shape[:2] and checksum(picture[2]) == shape[2] for shape in frames.values())
-                report.append("frame file without a number (%s, headless): %s" % (
-                    test, "holds a frame the test presented, byte for byte" if held else "FAILS"))
+                # the newest at most once a second: one of the test's frames.
+                # Round 353 (lane 2's request): a frame the test has no copy
+                # of (draw_test.cpp's frame 5: its "frame 5" line is the
+                # test's own copy, not the picture) is known by its "drawn N"
+                # line, the checksum of what the backend held right before
+                # that frame was presented. Round 356 (lane 8's request of its
+                # round 331, the line failing under load): the file is
+                # checked as the frame its notes name, by that frame's line
+                # or its drawn line, with the notes' size (pixel_test.cpp's
+                # frame 5 has a drawn line and no frame line, so round 353's
+                # rule, which took the size from the frame line, failed it)
+                shown = drawn_lines(result["output"])
+                held, number, how = frame_file_known(frame_file, picture, frames, shown)
+                said = "holds frame %d of %d presented (the frame its notes name), byte for byte, by %s" % (
+                    number, max(list(frames) + list(shown) + [0]), how)
                 if not held:
+                    # the writer puts the picture in place, then the notes;
+                    # at exit it is given at most 5 s to finish
+                    # (port_frame_writer_finish), so on a very loaded host the
+                    # notes can be the frame before the picture's: then any
+                    # frame the test presented
+                    other = frame_file_presented(picture, frames, shown)
+                    if other:
+                        held = True
+                        said = "holds frame %d of %d presented, byte for byte, the notes beside it frame %d's (the " \
+                            "writer still had the picture's notes at exit)" % (
+                                other[0], max(list(frames) + list(shown) + [0]), number)
+                report.append("frame file without a number (%s, headless): %s" % (test, said if held else how))
+                if not held:
+                    status = 1
+                continue
+            if mode == DRAWN_MODE:
+                # round 356: the first frame known only by its drawn line,
+                # written by number and put through the check above, as if
+                # the once-a-second write had landed on it
+                held, number, how = frame_file_known(frame_file, picture, frames, drawn_lines(result["output"]))
+                fine = held and number == by_drawn[0] and how == "its drawn line" and result["status"] == 0 and \
+                    result["done"]
+                report.append("frame file at a frame known only by its drawn line (%s, headless): %s" % (
+                    test, "frame %d, the first of the frames it knows only by their drawn line (%s), passes the "
+                    "check of the frame file without a number, by its drawn line and its notes' size" % (
+                        number, ", ".join(str(n) for n in by_drawn))
+                    if fine else "FAILS (frame %d of %r: %s, exit %s)" % (number, by_drawn, how, result["status"])))
+                if not fine:
+                    status = 1
+                continue
+            if mode in EVERY_MODES:
+                # round 351: the file left at the end is the frame its notes
+                # name (on Vulkan the pixels come a present later than the
+                # notes were built), a later frame than the first (which the
+                # presenting thread writes), with no temporary file left
+                notes = pathlib.Path(str(frame_file) + ".txt")
+                lines = notes.read_text().splitlines() if notes.exists() else []
+                number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
+                written = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame files written\t")), 0)
+                shape = frames.get(number)
+                left = [p.name for p in (pathlib.Path(str(frame_file) + ".tmp"), pathlib.Path(str(notes) + ".tmp"))
+                        if p.exists()]
+                held = picture is not None and shape is not None and picture[:2] == shape[:2] and \
+                    checksum(picture[2]) == shape[2]
+                fine = held and number >= 2 and written >= 2 and not left and result["status"] == 0 and result["done"]
+                report.append("frame file off the frame's path (%s, %s): %s" % (
+                    test, backend, "the file left is frame %d of %d presented, byte for byte, with that frame's notes "
+                    "(%d files written, all but the first by the writer's thread%s)" % (
+                        number, len(frames), written,
+                        ", their pixels from the copies the presents' own commands made" if mode == "vulkan-every" else "")
+                    if fine else "FAILS (frame %d, held %s, written %d, left %r, exit %s)" % (
+                        number, held, written, left, result["status"])))
+                if not fine:
+                    status = 1
+                # round 363 (lane 12's request of its round 290): the writer's
+                # thread (these runs write through it; the others write their
+                # numbered frame on the presenting thread and start none)
+                # took the runtime's alternate signal stack first
+                # (port_host_fault_stack)
+                stacks = [line.split()[2] for line in result["output"].splitlines()
+                          if line.startswith("thread stacks ")]
+                fine = stacks == ["1"]
+                report.append("fault stack (%s, %s): %s" % (test, backend, "the frame file's writer thread ran with the "
+                              "runtime's alternate signal stack" if fine else "FAILS (%r)" % stacks))
+                if not fine:
                     status = 1
                 continue
             wanted = frames.get(FRAME_FILE_NUMBER)
             held = picture is not None and wanted is not None and picture[:2] == wanted[:2] and \
                 checksum(picture[2]) == wanted[2]
+            if mode == TURNS_MODE:
+                # round 351: how often a ring's part was used up, up to the
+                # frame file's frame (summed over the frame tests below)
+                notes = pathlib.Path(str(frame_file) + ".txt")
+                lines = notes.read_text().splitlines() if notes.exists() else []
+                turned = [int(line.split("\t")[1]) for line in lines
+                          if line.startswith("times a ring's part was used up")]
+                turns.append(turned[0] if turned else -1)
+                report.append("rings in parts (%s): %s" % (test, "a part used up %d times up to the frame file's "
+                              "frame %d, the commands going on without a wait each time" % (
+                                  turned[0], FRAME_FILE_NUMBER) if turned else "FAILS (no count in the notes)"))
+                if not turned:
+                    status = 1
             report.append("frame (%s, %s): %d checks pass (%d of them the depth buffer's, %d the draws', "
                           "%d the pixel stage's), %d fail; frame file: frame %d %s" % (
                 test, backend + (", one drawing thread" if mode == "headless-one-thread" else "") +
                 (", the host device's blend (as on a host without ordered attachment reads)"
-                 if mode == "vulkan-host-blend" else ""), good, sum(1 for state, _ in depth_checks if state == "PASS"),
+                 if mode == "vulkan-host-blend" else "") +
+                (", the window on (the library's %s driver)" % WINDOW_DRIVER if mode in WINDOW_MODES else "") +
+                (", a ring's part used up every few triangles" if mode == TURNS_MODE else "") +
+                (", the textures' hash at each draw (as before round 352)" if mode == HASH_MODE else "") +
+                (", without the early depth test (as before round 355)" if mode == EARLY_OFF_MODE else "") +
+                (", the textures compared at every draw with the epoch's check" if mode == EPOCH_CHECK_MODE else "") +
+                (", the levels of detail worked out both ways and compared" if mode == FLAT_LODS_CHECK_MODE else "") +
+                (", the shaders' whole numbers by the host device's conversion (as before round 359)"
+                 if mode == WHOLE_OFF_MODE else "") +
+                (", the textures' images of bytes" if mode == BYTES_MODE else "") +
+                (", the triangle's flat numbers from each lane (as before round 360)" if mode == LANES_MODE else "") +
+                (", every busy test moving the whole memory's epoch (as before round 362)"
+                 if mode == BUSY_WHOLE_MODE else "") +
+                (", the vertex words' busy tests on their first page" if mode == BUSY_PAGE_MODE else "") +
+                (", the presents moving the memory's epoch (as before round 363)" if mode == PRESENT_MOVE_MODE else "") +
+                (", the texture table's hint checked against its search" if mode == HINT_CHECK_MODE else "") +
+                (", a descriptor set made and every state command recorded at every draw (as before round 365)" if mode == SETS_PER_DRAW_MODE
+                 else "") +
+                (", the record's planes made both ways and compared" if mode == RECORD_PLANES_CHECK_MODE else "") +
+                (", each triangle's record written both ways and compared" if mode == RECORD_WIDE_CHECK_MODE else "") +
+                (", the streams read into the rows and at the vertex and compared" if mode == STREAM_ROWS_CHECK_MODE
+                 else "") +
+                (", the vertex programs' code and the loops compared" if mode == CODE_CHECK_MODE else "") +
+                (", the vertex stage as before round 352" if mode == "headless-vertex-words" else "") +
+                (", the vertex plan's check" if mode == "headless-vertex-check" else ""),
+                good, sum(1 for state, _ in depth_checks if state == "PASS"),
                 sum(1 for state, _ in result["calls"].get("draw", []) if state == "PASS"),
                 sum(1 for state, _ in result["calls"].get("pixel", []) if state == "PASS"), len(checks) - good,
                 FRAME_FILE_NUMBER,
-                "(%d x %d) holds the test's own frame byte for byte" % picture[:2] if held else "FAILS"))
+                "(%d x %d) holds the test's own frame byte for byte%s" % (picture[:2] + (
+                    " (the frame the window got)" if mode in WINDOW_MODES else "",)) if held else "FAILS"))
             for state, what in checks:
                 if state != "PASS":
                     report.append("  FAIL frame (%s): %s" % (mode, what))
@@ -550,7 +1352,356 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 status = 1
                 if result["status"] != 0 or not result["done"]:
                     report.append("%s (%s): stopped early or failed (exit %s)" % (test, mode, result["status"]))
-            files[mode] = frame_file
+            if frame_file.exists():
+                files[mode] = frame_file
+            if mode in ("vulkan", "vulkan-check", EARLY_OFF_MODE) and stem == "pixel_test" and \
+                    backend.startswith("vulkan"):
+                # round 355: the shapes with the early depth test, as the test
+                # counted them at its end
+                counted = [line.split()[3] for line in result["output"].splitlines()
+                           if line.startswith("early depth shapes ")]
+                early[mode] = int(counted[0]) if counted and counted[0].isdigit() else -1
+            if stem == "draw_test" and mode in ("headless", STREAM_ROWS_CHECK_MODE) + VERTEX_MODES:
+                # round 368: the blocks whose attributes were read straight
+                # into the vertex stage's rows, compared, different
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("stream rows ")]
+                stream_rows[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 3 and \
+                    all(x.isdigit() for x in counted[0]) else None
+            if stem == "draw_test" and mode in ("headless", CODE_CHECK_MODE) + VERTEX_MODES:
+                # round 368: the blocks run by their program's own code,
+                # programs written, found again, refused, compared, different
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("vertex code ")]
+                codes[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 6 and \
+                    all(x.isdigit() for x in counted[0]) else None
+            if stem == "draw_test" and mode in ("headless",) + VERTEX_MODES:
+                # round 357: the vertices run four at once, as the test
+                # counted them at its end
+                counted = [line.split()[4:] for line in result["output"].splitlines()
+                           if line.startswith("vertices four at once ")]
+                fours[mode] = [int(x) for x in counted[0]] if counted and all(x.isdigit() for x in counted[0]) \
+                    else None
+                # round 358: the scalar steps on all lanes at once and lane
+                # by lane, and the stream plan's draws, checks, differences
+                for key, store in (("scalar steps wide ", wides), ("stream plan ", plans)):
+                    counted = [line[len(key):].split() for line in result["output"].splitlines()
+                               if line.startswith(key)]
+                    store[mode] = [int(x) for x in counted[0]] if counted and counted[0] and \
+                        all(x.isdigit() for x in counted[0]) else None
+            if mode in ("vulkan", EPOCH_CHECK_MODE, PRESENT_MOVE_MODE) and stem == "pixel_test" and \
+                    backend.startswith("vulkan"):
+                # round 357: the textures' compares the memory's epoch left
+                # out (plain run), or would leave out and of them changed
+                # (the check)
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("texture epochs ")]
+                epochs[mode] = [int(x) for x in counted[0]] if counted and all(x.isdigit() for x in counted[0]) \
+                    else None
+            if mode in ("vulkan", HINT_CHECK_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 364: the texture table's hint: found through it,
+                # searched, with the check compared and different
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("texture hints ")]
+                hints[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 4 and \
+                    all(x.isdigit() for x in counted[0]) else None
+            if mode in ("vulkan", RECORD_PLANES_CHECK_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 367: the record's planes for the stages read alone:
+                # made, stages made, left out, handed to lane 2's call, with
+                # the check compared and different
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("record planes ")]
+                record_planes[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 6 and \
+                    all(x.isdigit() for x in counted[0]) else None
+            if mode in ("vulkan", RECORD_WIDE_CHECK_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 368: the triangles' records written wide, one
+                # number at a time, with the check compared and different
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("record wide ")]
+                record_wides[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 4 and \
+                    all(x.isdigit() for x in counted[0]) else None
+            if mode in ("vulkan", SETS_PER_DRAW_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 365: the descriptor sets made, kept sets taken
+                # again, pools reset
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("descriptor sets ")]
+                sets[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 3 and \
+                    all(x.isdigit() for x in counted[0]) else None
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("state commands ")]
+                states[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 2 and \
+                    all(x.isdigit() for x in counted[0]) else None
+            if mode in ("vulkan", LANES_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 360: the first lane's flat numbers (plain run on
+                # llvmpipe) and each lane's own (the switch at 0)
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("first lane ")]
+                first_lanes[mode] = (int(counted[0][0]) if counted and counted[0] and counted[0][0].isdigit() else None,
+                                     backend,
+                                     # round 361: the subgroup's lanes where the first lane is read (0 where not)
+                                     int(counted[0][1]) if counted and len(counted[0]) > 1 and counted[0][1].isdigit()
+                                     else None)
+            if stem == "pixel_test":
+                # round 362: the busy tests' draws: compares left out,
+                # compares, kept textures marked, busy tests of a texture on
+                # its own memory, of type 0 and of any other kind on the
+                # whole epoch, of type 0 on its first page
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("busy own ")]
+                busy_own[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 7 and \
+                    all(x.isdigit() for x in counted[0]) else None
+            if mode in ("vulkan", BYTES_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 360: the textures' images of four floats (plain run)
+                # and of bytes (the switch at 1)
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("texture bytes ")]
+                texture_bytes[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 4 and \
+                    all(x.isdigit() for x in counted[0]) else None
+            if mode in ("vulkan", FLAT_LODS_CHECK_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
+                # round 359: the triangles' levels of detail on the flat
+                # stages alone (plain run), and compared with the old way
+                # (the check)
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("flat lods ")]
+                flat_lods[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 5 and \
+                    all(x.isdigit() for x in counted[0]) else None
+        if fours:
+            # round 357: the stream draws' vertices four at once with the
+            # decoded program and its check, none with the words
+            plain, words, checked = fours.get("headless"), fours.get(VERTEX_MODES[0]), fours.get(VERTEX_MODES[1])
+            fine = plain is not None and words == [0, 0] and checked is not None and plain[1] > 0 and \
+                checked[1] == plain[1]
+            report.append("vertices four at once (%s): %s" % (test, (
+                "%d vertices in %d runs (the same with the vertex plan's check, which compared each with the words' "
+                "interpreter); none with the words' interpreter" % (plain[1], plain[0])) if fine else
+                "FAILS (%r)" % fours))
+            if not fine:
+                status = 1
+        if wides or plans:
+            # round 358: the scalar steps on all lanes at once, the reads
+            # worked out once a draw; neither with the words, both with the
+            # check, which read every vertex both ways and found none
+            # different
+            plain, words, checked = wides.get("headless"), wides.get(VERTEX_MODES[0]), wides.get(VERTEX_MODES[1])
+            fine = plain is not None and len(plain) == 2 and plain[0] > 0 and plain[1] == 0 and \
+                words == [0, 0] and checked == plain
+            report.append("scalar steps on four lanes at once (%s): %s" % (test, (
+                "%d steps on all lanes at once, none lane by lane (the same with the vertex plan's check, which "
+                "compared each vertex with the words' interpreter); none with the words' interpreter" % plain[0])
+                if fine else "FAILS (%r)" % wides))
+            if not fine:
+                status = 1
+            plain, words, checked = plans.get("headless"), plans.get(VERTEX_MODES[0]), plans.get(VERTEX_MODES[1])
+            four = fours.get("headless")
+            fine = plain is not None and len(plain) == 3 and plain[0] > 0 and plain[1:] == [0, 0] and \
+                words == [0, 0, 0] and checked is not None and len(checked) == 3 and checked[0] == plain[0] and \
+                four is not None and checked[1] >= four[1] and checked[2] == 0
+            report.append("stream reads worked out once a draw (%s): %s" % (test, (
+                "%d draws; with the stream plan's check %d vertices read both ways, none different; none with "
+                "the reads at every vertex" % (plain[0], checked[1])) if fine else "FAILS (%r)" % plans))
+            if not fine:
+                status = 1
+        if stream_rows:
+            # round 368: some blocks read into the rows, none with the words
+            # or the vertex plan's check; with the rows' check as many, every
+            # vertex run four at once compared, none different
+            plain, words, planned = (stream_rows.get(mode) for mode in ("headless",) + VERTEX_MODES)
+            checked, four = stream_rows.get(STREAM_ROWS_CHECK_MODE), fours.get("headless")
+            fine = plain is not None and plain[0] > 0 and plain[1:] == [0, 0] and words == planned == [0, 0, 0] and \
+                checked is not None and four is not None and checked == [plain[0], four[1], 0]
+            report.append("streams read into the vertex stage's rows (%s): %s" % (test, (
+                "%d blocks; with the check %d vertices also read at the vertex, none different; none with the words' "
+                "interpreter or the vertex plan's check" % (plain[0], checked[1])) if fine else
+                "FAILS (%r)" % stream_rows))
+            if not fine:
+                status = 1
+        if codes:
+            # round 368: some blocks run by their program's own code, none
+            # refused, none with the words; with its check as many, each
+            # also run by the loops, none different
+            plain, words, checked = codes.get("headless"), codes.get(VERTEX_MODES[0]), codes.get(CODE_CHECK_MODE)
+            fine = plain is not None and plain[0] > 0 and plain[1] > 0 and plain[3:] == [0, 0, 0] and \
+                words == [0] * 6 and checked is not None and checked[0] == plain[0] and checked[3:] == [0, plain[0], 0]
+            report.append("vertex programs as machine code (%s): %s" % (test, (
+                "%d blocks, %d programs written, none refused; with the check every block also run by the loops over "
+                "the plan, none different; none with the words' interpreter" % (plain[0], plain[1])) if fine else
+                "FAILS (%r)" % codes))
+            if not fine:
+                status = 1
+        if epochs:
+            # round 357: some compares left out on Vulkan; with the check,
+            # none left out, some it would leave out, none of them changed
+            plain, checked = epochs.get("vulkan"), epochs.get(EPOCH_CHECK_MODE)
+            # round 362: with the presents leaving the epoch, fewer epochs
+            # and as many left out at least; round 363: that is the plain
+            # run now, and the run with the presents moving it (as before)
+            # has more epochs and no more left out
+            moves = epochs.get(PRESENT_MOVE_MODE)
+            fine = plain is not None and checked is not None and plain[0] > 0 and checked[0] == 0 and \
+                checked[1] > 0 and checked[2] == 0 and moves is not None and plain[0] >= moves[0] and \
+                moves[3] > plain[3]
+            report.append("textures compared once an epoch (%s): %s" % (test, (
+                "%d compares left out on Vulkan, the presents leaving the epoch; with the check every draw "
+                "compared, %d of them in an epoch the texture was already compared or filled in, none with a "
+                "change (epochs: %d and %d); with HALO2_PORT_VULKAN_PRESENT_EPOCH=1 (as before round 363) %d left "
+                "out in %d epochs" % (
+                    plain[0], checked[1], plain[3], checked[3], moves[0], moves[3])) if fine else
+                "FAILS (%r)" % epochs))
+            if not fine:
+                status = 1
+        if hints:
+            # round 364: the plain run finds textures through the hint and
+            # compares none; the check compares every one it found that way
+            # with the search's answer, none different
+            plain, checked = hints.get("vulkan"), hints.get(HINT_CHECK_MODE)
+            fine = plain is not None and checked is not None and plain[0] > 0 and plain[2] == 0 and \
+                plain[3] == 0 and checked[0] > 0 and checked[2] == checked[0] and checked[3] == 0
+            report.append("texture table's hint (%s): %s" % (test, (
+                "%d textures found through the hint on Vulkan, %d searches; with the check %d hints compared "
+                "with the search, none different" % (plain[0], plain[1], checked[2])) if fine else
+                "FAILS (%r)" % hints))
+            if not fine:
+                status = 1
+        if record_planes:
+            # round 367: the plain run makes planes for the stages read
+            # alone and leaves some stages out; the check compares every
+            # triangle with planes, none different
+            plain, checked = record_planes.get("vulkan"), record_planes.get(RECORD_PLANES_CHECK_MODE)
+            fine = plain is not None and checked is not None and plain[0] > 0 and plain[2] > 0 and \
+                plain[4] == 0 and checked[4] > 0 and checked[4] >= checked[0] and checked[5] == 0
+            report.append("record planes (%s): %s" % (test, (
+                "on Vulkan %d triangles' planes made for the stages read alone, %d stages made, %d left out, %d "
+                "handed to lane 2's call; with the check %d triangles compared with lane 2's call, none different" % (
+                    plain[0], plain[1], plain[2], plain[3], checked[4])) if fine else "FAILS (%r)" % record_planes))
+            if not fine:
+                status = 1
+        if record_wides:
+            # round 368: the plain run writes some triangles' records wide;
+            # the check writes every triangle the old way too and compares
+            # as many as the plain run wrote wide, none different
+            plain, checked = record_wides.get("vulkan"), record_wides.get(RECORD_WIDE_CHECK_MODE)
+            fine = plain is not None and checked is not None and plain[0] > 0 and plain[2] == 0 and \
+                checked[0] == 0 and checked[2] == plain[0] and checked[1] == plain[0] + plain[1] and checked[3] == 0
+            report.append("record in one pass (%s): %s" % (test, (
+                "on Vulkan %d triangles' corners and records written from the SSE registers, %d one number at a time; "
+                "with the check %d compared with the old way, none different" % (
+                    plain[0], plain[1], checked[2])) if fine else "FAILS (%r)" % record_wides))
+            if not fine:
+                status = 1
+        if sets:
+            # round 365: the plain run takes kept sets again and resets no
+            # pool; with the switch at 0 a set is made at every draw (none
+            # taken again) and the pools are reset
+            plain, per_draw = sets.get("vulkan"), sets.get(SETS_PER_DRAW_MODE)
+            fine = plain is not None and per_draw is not None and plain[0] > 0 and plain[1] > 0 and \
+                plain[2] == 0 and per_draw[0] > plain[0] and per_draw[1] == 0 and per_draw[2] > 0
+            report.append("descriptor sets (%s): %s" % (test, (
+                "on Vulkan %d made and %d kept ones taken again, no pool reset; with HALO2_PORT_VULKAN_SETS_KEPT=0 "
+                "%d made (one a draw), none taken again, %d pool resets" % (
+                    plain[0], plain[1], per_draw[0], per_draw[2])) if fine else "FAILS (%r)" % sets))
+            if not fine:
+                status = 1
+        if states:
+            # round 365: the plain run leaves out state commands the
+            # command buffer held already; with the switch at 0 every one
+            # is recorded
+            plain, per_draw = states.get("vulkan"), states.get(SETS_PER_DRAW_MODE)
+            fine = plain is not None and per_draw is not None and plain[0] > 0 and plain[1] > 0 and \
+                per_draw[1] == 0 and per_draw[0] == plain[0] + plain[1]
+            report.append("state commands (%s): %s" % (test, (
+                "on Vulkan %d recorded and %d left out as already recorded; with HALO2_PORT_VULKAN_STATE_KEPT=0 all "
+                "%d recorded" % (plain[0], plain[1], per_draw[0])) if fine else "FAILS (%r)" % states))
+            if not fine:
+                status = 1
+        if flat_lods:
+            # round 359: the plain run (the default, the old way) works out
+            # none on the flat stages alone; the check works out every
+            # triangle both ways, some stages worked out at each pixel among
+            # them, none different
+            plain, checked = flat_lods.get("vulkan"), flat_lods.get(FLAT_LODS_CHECK_MODE)
+            fine = plain is not None and checked is not None and plain == [0, 0, 0, 0, 0] and checked[0] > 0 and \
+                checked[1] > 0 and checked[3] == checked[0] and checked[4] == 0
+            report.append("levels of detail on the flat stages alone (%s): %s" % (test, (
+                "none on Vulkan by default (the old way); with the check %d triangles worked out both ways, %d stages "
+                "worked out at each pixel among them (%d still with the logarithm for the count past level 0), "
+                "none different" % (checked[0], checked[1], checked[2])) if fine else "FAILS (%r)" % flat_lods))
+            if not fine:
+                status = 1
+        if texture_bytes:
+            # round 360: with the switch at 1 the run makes images of bytes
+            # and fills them, none made again of four floats; the plain run
+            # none of bytes
+            floats, made = texture_bytes.get("vulkan"), texture_bytes.get(BYTES_MODE)
+            fine = made is not None and floats is not None and made[0] > 0 and made[2] >= made[0] and \
+                made[3] == 0 and floats[0] == 0 and floats[2] == 0 and floats[3] == 0 and floats[1] > 0
+            report.append("textures' images of bytes (%s): %s" % (test, (
+                "with HALO2_PORT_VULKAN_TEXTURE_BYTES=1 %d images of bytes on Vulkan (%d of four floats: volumes and "
+                "depth textures), filled %d times, none made again of four floats; plain none of bytes, %d of four "
+                "floats" % (made[0], made[1], made[2], floats[1])) if fine else "FAILS (%r)" % texture_bytes))
+            if not fine:
+                status = 1
+        if first_lanes:
+            # round 360: on llvmpipe the plain run reads the first lane's
+            # flat numbers; with the switch at 0 none does
+            (plain, named, lanes) = first_lanes.get("vulkan", (None, "", None))
+            (own, _, own_lanes) = first_lanes.get(LANES_MODE, (None, "", None))
+            # round 361: the subgroup's lanes told where the first lane is
+            # read (more than one: else the read would gain nothing), 0
+            # where it is not
+            fine = own == 0 and own_lanes == 0 and plain is not None and \
+                (plain == 1 or SOFTWARE_VULKAN_DEVICE not in named) and \
+                (lanes is not None and lanes > 1 if plain == 1 else lanes == 0)
+            report.append("the triangle's flat numbers from the first lane (%s): %s" % (test, (
+                "%s on Vulkan (%s); with HALO2_PORT_VULKAN_FIRST_LANE=0 from each lane" % (
+                    "read from the subgroup's first lane (%d lanes)" % lanes if plain else "from each lane", named))
+                if fine else "FAILS (%r)" % first_lanes))
+            if not fine:
+                status = 1
+        if busy_own:
+            # round 362: the plain run on Vulkan leaves out the other
+            # texture's second compare after the tested one's busy test and
+            # marks the tested one's kept copy, and the type 0 test moves
+            # the whole epoch; with the switch at 0 every busy test moves the
+            # whole epoch (nothing left out, nothing marked); at 2 the type
+            # 0 test marks its first page alone, so the other's third
+            # compare is left out too; the headless device marks nothing (it
+            # keeps no copies); every other run is the plain run's way
+            plain, whole, page = (busy_own.get(m) for m in ("vulkan", BUSY_WHOLE_MODE, BUSY_PAGE_MODE))
+            fine = plain is not None and whole is not None and page is not None and \
+                plain[0] == 1 and plain[2] >= 1 and plain[3:] == [1, 1, 0, 0] and \
+                whole[0] == 0 and whole[2] == 0 and whole[3:] == [0, 0, 2, 0] and \
+                page[0] == 2 and page[2] >= 2 and page[3:] == [1, 0, 0, 1] and \
+                all(counts is not None and counts[3:] == [1, 1, 0, 0] and (mode.startswith("vulkan") or counts[2] == 0)
+                    for mode, counts in busy_own.items() if mode not in (BUSY_WHOLE_MODE, BUSY_PAGE_MODE))
+            report.append("a busy test on the tested texture's own memory (%s): %s" % (test, (
+                "on Vulkan the other texture's next compare left out and %d kept texture%s marked (%d compares); "
+                "with HALO2_PORT_VULKAN_BUSY_OWN=0 none left out, none marked, both busy tests on the whole epoch "
+                "(%d compares); at 2 the vertex words' test on its first page, two left out (%d compares); the "
+                "headless device marks none (%d runs)" % (
+                    plain[2], "" if plain[2] == 1 else "s", plain[1], whole[1], page[1],
+                    sum(1 for mode in busy_own if not mode.startswith("vulkan"))))
+                if fine else "FAILS (%r)" % busy_own))
+            if not fine:
+                status = 1
+        if early:
+            # round 355: the early depth test on in the runs on Vulkan, off
+            # with its switch at 0 (the frames compared above and below)
+            fine = all(count > 0 for mode, count in early.items() if mode != EARLY_OFF_MODE) and \
+                early.get(EARLY_OFF_MODE, 0) == 0 and len(early) == 3
+            report.append("early depth test (%s): %s" % (test, "%d shapes test the depth early on Vulkan, %d with "
+                          "the check, %d with HALO2_PORT_VULKAN_DEPTH_READ=0" % (
+                              early.get("vulkan", -1), early.get("vulkan-check", -1), early.get(EARLY_OFF_MODE, -1))
+                          if fine else "FAILS (%r)" % early))
+            if not fine:
+                status = 1
+        # round 350: the window off in every run without the switch
+        off_fine = bool(window_off) and all(fine for _, fine in window_off)
+        report.append("window (%s): %s" % (test, "off in the %d runs without the switch: no frame shown, nothing "
+                                           "said, the library not loaded, the window's answer left out at the "
+                                           "draws (%d times)" % (len(window_off), window_left_out) if off_fine else
+                                           "FAILS off in %s" % ", ".join(m for m, fine in window_off if not fine)))
+        if not off_fine:
+            status = 1
         if len(files) > 1:
             a = files["headless"].read_bytes()
             same = all(path.read_bytes() == a for path in files.values())
@@ -564,8 +1715,10 @@ def run_frame_tests(objs, log, report, require_vulkan):
             # with one: the same lines but the threads' own
             def counted(path):
                 notes = pathlib.Path(str(path) + ".txt")
+                # (round 349: and not the times, which differ from run to run)
                 return [line for line in notes.read_text().splitlines()
-                        if not line.startswith("draws shared between the drawing threads")] if notes.exists() else None
+                        if not line.startswith("draws shared between the drawing threads") and
+                        not line.startswith("time:")] if notes.exists() else None
             threaded, alone = counted(files["headless"]), counted(files["headless-one-thread"])
             agree = threaded is not None and threaded == alone
             report.append("frame notes (%s): with four drawing threads and with one, %s" % (
@@ -584,7 +1737,14 @@ def run_frame_tests(objs, log, report, require_vulkan):
         if any(drawn.values()):
             # the frames with no copy of their own: the same in every run
             first = drawn.get("headless", [])
-            others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check") and mode in files]
+            others = [mode for mode in drawn if mode in ("vulkan", "vulkan-check", TURNS_MODE, HASH_MODE, EARLY_OFF_MODE,
+                                                          EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
+                                                          BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE,
+                                                          BUSY_PAGE_MODE, PRESENT_MOVE_MODE, HINT_CHECK_MODE,
+                                                          SETS_PER_DRAW_MODE, RECORD_PLANES_CHECK_MODE,
+                                                          RECORD_WIDE_CHECK_MODE, STREAM_ROWS_CHECK_MODE,
+                                                          CODE_CHECK_MODE) +
+                      WINDOW_MODES + VERTEX_MODES and mode in files]
             same = bool(first) and all(drawn[mode] == first for mode in others)
             # equal checksums are the whole frame byte for byte; else the run
             # with the check has counted the pixels apart (its own checks)
@@ -596,6 +1756,21 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 "" if same else " (pixels apart, with the check: %s)" % "; ".join(
                     line[6:] for line in apart.get("vulkan-check", [])) or "?"))
             if not first:
+                status = 1
+            # round 361: a run whose switch changes only how a path works
+            # its pixels (each claimed the same, bit for bit) must draw its
+            # own path's plain frames exactly: each Vulkan run but the
+            # check's the plain Vulkan run's, each headless run the headless
+            # device's. Before, a difference was told and passed, so a
+            # fault seen only by such a run (the textures' images of bytes
+            # with a wrong divisor, unchecked) went through
+            plain = drawn.get("vulkan")
+            strays = [mode for mode in others if mode != "vulkan-check" and
+                      drawn[mode] != (plain if mode.startswith("vulkan") and plain is not None else first)]
+            if strays:
+                report.append("drawn frames (%s): FAIL, not the plain run of their own path: %s" % (
+                    test, "; ".join("%s: %s" % (mode, ", ".join(line[6:] for line in drawn[mode]) or "none printed")
+                                    for mode in strays)))
                 status = 1
             if "vulkan-host-blend" in files and drawn.get("vulkan-host-blend"):
                 # the host device's blend: what its checks allowed, in pixels
@@ -612,17 +1787,110 @@ def run_frame_tests(objs, log, report, require_vulkan):
                         "; ".join(line[6:] for line in one) or "none printed")))
                 if one != first:
                     status = 1
+    if unwaited:
+        # round 350: some present gave its commands without a wait
+        report.append("presents without a wait (the frame tests on Vulkan): %d in all%s" % (
+            sum(unwaited), "" if sum(unwaited) else " FAILS"))
+        if not sum(unwaited):
+            status = 1
+    if turns:
+        # round 351: the rings' parts were used up in the runs made for it
+        fine = all(count >= 0 for count in turns) and sum(turns) > 0
+        report.append("rings in parts (the frame tests on Vulkan, a part's room %d bytes): used up %d times in all%s" % (
+            TURNS_ROOM, sum(count for count in turns if count > 0), "" if fine else " FAILS"))
+        if not fine:
+            status = 1
     return status
+
+
+def frame_times_fine(path, mode, result):
+    """round 349: the frame times' file (HALO2_PORT_GRAPHICS_TIMES) of a
+    frame test's run: a header, then one row per presented frame numbered
+    from 1, at least up to the frame the file was asked for; each row's
+    parts add up to its time (within a microsecond each, the rounding);
+    some time in the draws (the tests give no interval to wait for: the
+    device's blank thread is not started); the backend's counts (render
+    passes, framebuffer switches, barriers, copies) after the triangles,
+    with render passes on Vulkan where there are draws and none headless;
+    on Vulkan the host device waited, by the parts that asked, and on the headless
+    device it never did while the software rasteriser drew. Returns
+    (passes, the report's words)."""
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return False, "FAILS (no file)"
+    header = lines[0].split("\t") if lines else []
+    counted = ["waits", "draws", "triangles", "passes", "switches", "barriers", "copies"]
+    parts = header[2:-len(counted)]
+    wanted = ["game", "push", "vertex", "draw", "record", "hash", "texture", "pipeline", "memory", "wait", "raster",
+              "clear", "present", "check", "file", "pace"]
+    if header[:2] != ["frame", "us"] or parts != wanted or header[-len(counted):] != counted:
+        return False, "FAILS (header %r)" % header
+    rows = []
+    for line in lines[1:]:
+        cells = line.split("\t")
+        if len(cells) != len(header) or not all(c.isdigit() for c in cells):
+            return False, "FAILS (row %r)" % line
+        rows.append([int(c) for c in cells])
+    numbers = [row[0] for row in rows]
+    if not rows or numbers != list(range(1, len(rows) + 1)) or len(rows) < FRAME_FILE_NUMBER:
+        return False, "FAILS (frames %r)" % numbers[:10]
+    column = {name: i + 2 for i, name in enumerate(parts)}
+    for row in rows:
+        if abs(sum(row[2:2 + len(parts)]) - row[1]) > len(parts) + 1:
+            return False, "FAILS (frame %d: parts %d us, frame %d us)" % (row[0], sum(row[2:2 + len(parts)]), row[1])
+    total = lambda name: sum(row[column[name]] for row in rows)
+    waits = sum(row[-7] for row in rows)
+    draws = sum(row[-6] for row in rows)
+    passes = sum(row[-4] for row in rows)
+    drawing = total("draw") + total("record") + total("raster") + total("vertex")
+    if mode == "vulkan":
+        fine = waits > 0 and total("wait") > 0 and (draws == 0 or passes > 0)
+    else:
+        fine = waits == 0 and total("wait") == 0 and passes == 0 and (draws == 0 or total("raster") > 0)
+    fine = fine and (draws == 0 or drawing > 0)
+    words = "%d rows, one per presented frame; parts add up to each frame's time; %d draws, %d waits for the host " \
+        "device, %d render passes; %s" % (len(rows), draws, waits, passes, ", ".join(
+            "%s %.1f ms" % (name, total(name) / 1000.0) for name in parts if total(name)))
+    return fine, words if fine else "FAILS (%s)" % words
 
 
 def run_names(modes):
     """The other runs a frame is compared with, in words."""
     vulkan = ["with the check" if mode == "vulkan-check" else
-              "with the check and the host device's blend" if mode == "vulkan-host-blend" else "plain"
+              "with the check and the host device's blend" if mode == "vulkan-host-blend" else
+              "with the window on (the frame the window got)" if mode == "vulkan-window" else
+              "with a ring's part used up every few triangles" if mode == TURNS_MODE else
+              "with the textures' hash at each draw (as before round 352)" if mode == HASH_MODE else
+              "without the early depth test (as before round 355)" if mode == EARLY_OFF_MODE else
+              "with the textures compared at every draw and the epoch's check" if mode == EPOCH_CHECK_MODE else
+              "with the levels of detail worked out both ways and compared" if mode == FLAT_LODS_CHECK_MODE else
+              "with the shaders' whole numbers by the host device's conversion (as before round 359)"
+              if mode == WHOLE_OFF_MODE else
+              "with the textures' images of bytes" if mode == BYTES_MODE else
+              "with the triangle's flat numbers from each lane (as before round 360)" if mode == LANES_MODE else
+              "with every busy test moving the whole memory's epoch (as before round 362)" if mode == BUSY_WHOLE_MODE
+              else "with the vertex words' busy tests on their first page" if mode == BUSY_PAGE_MODE
+              else "with the presents moving the memory's epoch (as before round 363)" if mode == PRESENT_MOVE_MODE
+              else "with the texture table's hint checked against its search" if mode == HINT_CHECK_MODE
+              else "with a descriptor set made and every state command recorded at every draw (as before round 365)" if mode == SETS_PER_DRAW_MODE
+              else "with the record's planes made both ways and compared" if mode == RECORD_PLANES_CHECK_MODE
+              else "with each triangle's record written both ways and compared" if mode == RECORD_WIDE_CHECK_MODE
+              else "plain"
               for mode in modes if mode.startswith("vulkan")]
     names = ["the Vulkan backend's (%s)" % " and ".join(vulkan)] if vulkan else []
     if "headless-one-thread" in modes:
         names.append("the headless device's with one drawing thread")
+    if "headless-window" in modes:
+        names.append("the headless device's with the window on (the frame the window got)")
+    if STREAM_ROWS_CHECK_MODE in modes:
+        names.append("the headless device's with the streams read into the rows and at the vertex and compared")
+    if CODE_CHECK_MODE in modes:
+        names.append("the headless device's with the vertex programs' code and the loops compared")
+    if "headless-vertex-words" in modes:
+        names.append("the headless device's with the vertex stage as before round 352")
+    if "headless-vertex-check" in modes:
+        names.append("the headless device's with the vertex plan's check")
     return " and ".join(names)
 
 
@@ -648,7 +1916,12 @@ def main():
         (OUT / "test.log").write_text("\n".join(log))
         print("runtime: the files the device calls did not build (build/port/graphics/test.log)")
         return 1
-    objs = objs + runtime_objs
+    window_archive = build_window_archive(log)
+    if window_archive is None:
+        (OUT / "test.log").write_text("\n".join(log))
+        print("window: the window's files did not build (build/port/graphics/test.log)")
+        return 1
+    objs = objs + runtime_objs + [window_archive]
     report = ["graphics device: %d names defined for the game (%d calls, %d data)" % (
         len(exports), len([n for n in exports if n not in DATA_NAMES and "m_PushSegmentSize" not in n]),
         len([n for n in exports if n in DATA_NAMES or "m_PushSegmentSize" in n]))]
@@ -703,6 +1976,28 @@ def main():
         for state, what in checks:
             if state != "PASS":
                 report.append("  FAIL record: %s" % what)
+        if good != len(checks) or not checks or result["status"] != 0 or not result["done"]:
+            status = 1
+            if result["status"] != 0 or not result["done"]:
+                report.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
+    for test in HOST_TESTS:
+        # round 358: the vertex stage on random programs; round 359: the
+        # backend's levels of detail on random triangles; round 368: its
+        # records of them in one pass
+        kind, counted, title = HOST_TEST_LINES[test]
+        result = run_host_test(test, objs, log)
+        if result is None:
+            status = 1
+            report.append("%s: did not build" % test)
+            continue
+        checks = result["calls"].get(kind, [])
+        good = sum(1 for state, _ in checks if state == "PASS")
+        counts = [line for line in result["output"].splitlines() if line.startswith(counted)]
+        report.append("%s (%s): %d checks pass, %d fail; %s" % (
+            title, test, good, len(checks) - good, counts[0] if counts else "no counts"))
+        for state, what in checks:
+            if state != "PASS":
+                report.append("  FAIL %s: %s" % (kind, what))
         if good != len(checks) or not checks or result["status"] != 0 or not result["done"]:
             status = 1
             if result["status"] != 0 or not result["done"]:

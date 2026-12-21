@@ -5,6 +5,15 @@
    lines; voice_sound_windows.c has the wave devices of Windows. The rest
    is shared, written against C's library and POSIX's threads, which a
    Windows build gets from the runtime's host layer (port/runtime/windows).
+   The two threads it starts call the runtime's port_host_fault_stack
+   (port/runtime/host_faults.h) first of all, as every host thread the
+   port starts itself does: on Linux that gives the thread an alternate
+   signal stack, so a stack overflow on it is reported instead of ending
+   the run with nothing written; on Windows the host layer's thread start
+   keeps the room already, and the call does nothing (round 263). A
+   program that links this file therefore links the runtime's file with
+   that call too (on Linux its fix-up of aligned SSE moves, on Windows
+   its host layer).
 
    - The microphone gives 20 ms blocks at 8,000 samples a second. A block
      is sent only while somebody speaks: while its level is well above the
@@ -46,19 +55,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../runtime/host_faults.h"
 #include "online_host.h"
 #include "voice_codec.h"
 #include "voice_sound.h"
-
-#ifdef _WIN32
-/* the Windows C library has no float form of this one for a 32-bit
-   program, and the runtime's stand-in for math.h gives none */
-static float port_voice_log10f(float x)
-{
-	return (float)log10((double)x);
-}
-#define log10f port_voice_log10f
-#endif
 
 #if PORT_VOICE_CODEC_BYTES != PORT_VOICE_HEADSET_SIZE
 #error the codec's frame is the headset's
@@ -487,11 +487,13 @@ struct port_voice_server
 static struct port_voice_server port_voice_server_in, port_voice_server_out;
 
 /* the two threads: each waits in the device, and takes the lock only for
-   a block in memory */
+   a block in memory. First of all each asks the runtime for its alternate
+   signal stack (host_faults.h), so a stack overflow on it is reported */
 static void *server_record_thread(void *unused)
 {
 	short samples[BLOCK];
 	(void)unused;
+	port_host_fault_stack();
 	while (!port_voice_server_in.stop && port_voice_device_read(port_voice_server_in.stream, samples, BLOCK) >= 0)
 	{
 		pthread_mutex_lock(&port_voice_sound_lock);
@@ -505,6 +507,7 @@ static void *server_play_thread(void *unused)
 {
 	short samples[BLOCK];
 	(void)unused;
+	port_host_fault_stack();
 	while (!port_voice_server_out.stop)
 	{
 		pthread_mutex_lock(&port_voice_sound_lock);

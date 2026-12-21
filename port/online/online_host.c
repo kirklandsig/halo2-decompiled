@@ -50,13 +50,16 @@
 #include <unistd.h>
 #endif
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
 #include "online_host.h"
 #include "online_host_system.h"
+#include "voice_codec.h"
 #include "voice_sound.h"
+#include "../sound/voice_source.h"
 
 /* ---- the last failure, per thread ---- */
 
@@ -72,6 +75,24 @@ int PORT_NET_CALL port_net_fail(int reason) { return port_net_record(reason, 0);
 
 void PORT_NET_CALL port_net_set_last(int reason, int detail)
 {
+	port_net_host_set_last(reason, detail);
+}
+
+/* a port that could not be bound (online_host.h) */
+static unsigned long port_net_bind_failures;
+
+unsigned long PORT_NET_CALL port_net_bind_reports(void) { return port_net_bind_failures; }
+
+void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_net_address *address)
+{
+	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
+	port_net_bind_failures++;
+	unsigned host_port = address ? ((unsigned)address->port[0] << 8 | address->port[1]) : 0;
+	char text[96];
+	port_net_host_error_text(detail, text, (int)sizeof(text));
+	fprintf(stderr, "port online: ERROR: cannot bind the game's port %u (the host's port %u): %s\n",
+		game_port, host_port, text);
+	fflush(stderr);
 	port_net_host_set_last(reason, detail);
 }
 
@@ -92,6 +113,11 @@ int port_net_host_last_reason(void) { return port_net_reason; }
 int port_net_host_last_detail(void) { return port_net_detail; }
 int port_net_host_invalid(void) { return EINVAL; }
 int port_net_host_would_wait(void) { return EAGAIN; }
+
+void port_net_host_error_text(int detail, char *text, int size)
+{
+	snprintf(text, (size_t)size, "%s (error %d)", strerror(detail), detail);
+}
 
 /* the reason for the host's error number */
 static int port_net_failed(void)
@@ -511,9 +537,12 @@ int PORT_NET_CALL port_net_close(int s)
 int PORT_NET_CALL port_net_send_frame(int s, const struct port_net_frame *frame, const void *buffer,
 	int length, const struct port_net_address *to)
 {
+	int result;
 	if (!frame || length < 0 || (length && !buffer))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	return port_net_host_send_frame(s, frame, buffer, length, to);
+	result = port_net_host_send_frame(s, frame, buffer, length, to);
+	port_net_trace_packet(PORT_NET_TRACE_SEND, s, frame, buffer, length, to, result);
+	return result;
 }
 
 /* ---- a worse link than the host's own, for tests (PORT_ONLINE_LAG, online_host.h) ----
@@ -667,7 +696,12 @@ int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, vo
 	if (!frame || length < 0 || (length && !buffer))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	if (!port_net_lag_on())
-		return port_net_host_read_frame(s, frame, buffer, length, from, 0);
+	{
+		int read = port_net_host_read_frame(s, frame, buffer, length, from, 0);
+		if (read >= 0)
+			port_net_trace_packet(PORT_NET_TRACE_RECEIVE, s, frame, buffer, read, from, read);
+		return read;
+	}
 	for (;;)
 	{
 		struct port_net_lag_item **at, *item = NULL;
@@ -689,6 +723,7 @@ int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, vo
 			if (from)
 				*from = item->from;
 			free(item);
+			port_net_trace_packet(PORT_NET_TRACE_RECEIVE, s, frame, buffer, read, from, read);
 			return read;
 		}
 		/* what the last look at the host's socket found: nothing more, or
@@ -961,10 +996,123 @@ static void port_voice_hear(unsigned int talker, const unsigned char *frame)
 	ear->frames++;
 }
 
+/* ---- the speakers (online_host.h, round 250) ----
+   Each talker's frames that carry speech are decoded with a decoder of
+   the talker's own and fed to the sound device's voice source, which
+   plays them only while the game has the talker on (port 4's priority; a
+   voice mail talker is on from the start). A frame the engine gave up
+   (NULL) is filled in by the decoder, as the headset fills it, once the
+   talker has spoken. Every frame goes, whether a headset takes it too or
+   not: the game decides by the priorities which of them plays. */
+static struct port_voice_decoder port_voice_speaker_decoders[PORT_VOICE_TALKERS];
+static unsigned char port_voice_speaker_started[PORT_VOICE_TALKERS];
+static unsigned int port_voice_speaker_frames[PORT_VOICE_TALKERS];
+static unsigned char port_voice_speaker_on[PORT_VOICE_MAIL_EAR];
+/* the game's mix bin list (DSMIXBINS in the platform layer's sound
+   header, 8 bytes on the port's 32-bit build): a count and a pointer to
+   that many pairs of a bin and a volume */
+struct port_voice_bin_pair
+{
+	uint32_t bin;
+	int32_t volume;
+};
+struct port_voice_bin_list
+{
+	uint32_t count;
+	const struct port_voice_bin_pair *pairs;
+};
+static struct
+{
+	unsigned int count;
+	struct port_voice_bin_pair pairs[PORT_VOICE_SPEAKER_BINS];
+} port_voice_speaker_bins[PORT_VOICE_MAIL_EAR];
+
+/* a frame of the scripted headset: its marker and a good check word */
+static int port_voice_scripted(const unsigned char *frame)
+{
+	unsigned int port = frame[0] & 3, number = port_voice_get(frame + 1);
+	return (frame[0] & ~3) == PORT_VOICE_MARKER && port_voice_get(frame + 5) == port_voice_check(port, number);
+}
+
+static void port_voice_speak(unsigned int talker, const unsigned char *frame)
+{
+	short samples[PORT_VOICE_CODEC_SAMPLES];
+	if (talker >= PORT_VOICE_TALKERS)
+		return;
+	if (frame ? port_voice_scripted(frame) : !port_voice_speaker_started[talker])
+		return;
+	if (!port_voice_speaker_started[talker])
+	{
+		port_voice_speaker_started[talker] = 1;
+		port_voice_decoder_start(&port_voice_speaker_decoders[talker]);
+	}
+	port_voice_decode(&port_voice_speaker_decoders[talker], frame, samples);
+	sound_voice_feed(talker, (const int16_t *)samples, PORT_VOICE_CODEC_SAMPLES);
+	port_voice_speaker_frames[talker]++;
+}
+
+void PORT_NET_CALL port_voice_speakers_route(unsigned int talker, const void *bins)
+{
+	if (talker < PORT_VOICE_MAIL_EAR)
+	{
+		const struct port_voice_bin_list *list = (const struct port_voice_bin_list *)bins;
+		unsigned int i;
+		port_voice_speaker_bins[talker].count = list && list->pairs ? list->count : 0;
+		for (i = 0; i < port_voice_speaker_bins[talker].count && i < PORT_VOICE_SPEAKER_BINS; i++)
+			port_voice_speaker_bins[talker].pairs[i] = list->pairs[i];
+		sound_voice_route(talker, (const struct port_dsmixbins *)bins);
+	}
+}
+
+void PORT_NET_CALL port_voice_speakers_enable(unsigned int talker, int on)
+{
+	if (talker < PORT_VOICE_MAIL_EAR)
+	{
+		port_voice_speaker_on[talker] = on != 0;
+		sound_voice_enable(talker, on);
+	}
+}
+
+unsigned int PORT_NET_CALL port_voice_speakers_fed(unsigned int talker)
+{
+	return talker < PORT_VOICE_TALKERS ? port_voice_speaker_frames[talker] : 0;
+}
+
+int PORT_NET_CALL port_voice_speakers_on(unsigned int talker)
+{
+	if (talker < PORT_VOICE_MAIL_EAR)
+		return port_voice_speaker_on[talker];
+	return talker < PORT_VOICE_TALKERS;
+}
+
+unsigned int PORT_NET_CALL port_voice_speakers_held(unsigned int talker)
+{
+	return talker < PORT_VOICE_TALKERS ? sound_voice_held(talker) : 0;
+}
+
+unsigned int PORT_NET_CALL port_voice_speakers_bins(unsigned int talker, unsigned int *bins, int *volumes)
+{
+	unsigned int i, count;
+	if (talker >= PORT_VOICE_MAIL_EAR)
+		return 0;
+	count = port_voice_speaker_bins[talker].count;
+	for (i = 0; i < count && i < PORT_VOICE_SPEAKER_BINS; i++)
+	{
+		if (bins)
+			bins[i] = port_voice_speaker_bins[talker].pairs[i].bin;
+		if (volumes)
+			volumes[i] = port_voice_speaker_bins[talker].pairs[i].volume;
+	}
+	return count;
+}
+
 void PORT_NET_CALL port_voice_play(unsigned int talker, const unsigned char *frame)
 {
 	if (talker < PORT_VOICE_MAIL_EAR)
+	{
 		port_voice_hear(talker, frame);
+		port_voice_speak(talker, frame);
+	}
 }
 
 int PORT_NET_CALL port_voice_left(unsigned int talker)
@@ -977,7 +1125,10 @@ void PORT_NET_CALL port_voice_play_mail(int port, int speakers, const unsigned c
 	if (port < 0 || port >= PORT_VOICE_PORTS)
 		return;
 	if (speakers)
+	{
 		port_voice_ears[PORT_VOICE_MAIL_EAR + port].speakers++;
+		port_voice_speak((unsigned int)(PORT_VOICE_MAIL_EAR + port), frame);
+	}
 	port_voice_hear((unsigned int)(PORT_VOICE_MAIL_EAR + port), frame);
 }
 
@@ -1061,6 +1212,45 @@ void PORT_NET_CALL port_net_reload(void)
 	port_net_settings_read = 0;
 }
 
+/* PORT_ONLINE_ACCOUNTS (online_host.h): the index-th gamertag that reads
+   whole, among the first PORT_ONLINE_ACCOUNTS_MAX */
+int PORT_NET_CALL port_online_account(int index, char *name)
+{
+	const char *text = getenv("PORT_ONLINE_ACCOUNTS");
+	int found = 0;
+	if (!text || index < 0)
+		return 0;
+	while (*text && found < PORT_ONLINE_ACCOUNTS_MAX)
+	{
+		const char *end = strchr(text, ',');
+		size_t length = end ? (size_t)(end - text) : strlen(text);
+		size_t i;
+		int whole = length >= 1 && length < PORT_ONLINE_GAMERTAG_ROOM;
+		for (i = 0; whole && i < length; i++)
+		{
+			char c = text[i];
+			whole = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ';
+		}
+		if (whole)
+		{
+			if (found == index)
+			{
+				if (name)
+				{
+					memcpy(name, text, length);
+					name[length] = 0;
+				}
+				return 1;
+			}
+			found++;
+		}
+		if (!end)
+			break;
+		text = end + 1;
+	}
+	return 0;
+}
+
 int PORT_NET_CALL port_net_broadcast(unsigned char *address, unsigned int *bases, int room)
 {
 	unsigned char host[4];
@@ -1106,6 +1296,95 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void)
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	return (unsigned int)now.tv_sec * 1000u + (unsigned int)(now.tv_nsec / 1000000);
+}
+
+/* ---- the online service trace (PORT_ONLINE_TRACE, online_host.h) ---- */
+
+static int port_net_trace_state;          /* 0: not read yet, 1: off, 2: on */
+static unsigned int port_net_trace_start;
+
+#define PORT_NET_TRACE_DEPTH 4
+#define PORT_NET_TRACE_SPAN 0x10000u   /* how far above a frame the next one may lie */
+
+void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned long count)
+{
+	const unsigned char *link = (const unsigned char *)frame;
+	char chain[PORT_NET_TRACE_DEPTH * 16 + 1];
+	size_t used = 0;
+	int depth;
+	if (port_net_trace_state == 0)
+	{
+		const char *text = getenv("PORT_ONLINE_TRACE");
+		port_net_trace_state = text && *text && strcmp(text, "0") != 0 ? 2 : 1;
+		port_net_trace_start = port_net_milliseconds();
+	}
+	if (port_net_trace_state != 2 || (count > 16 && (count & (count - 1)) != 0))
+		return;
+	chain[0] = 0;
+	/* each frame: the caller's frame pointer, then the return address */
+	for (depth = 0; link && depth < PORT_NET_TRACE_DEPTH; depth++)
+	{
+		const unsigned char *next = *(const unsigned char *const *)link;
+		const void *back = *(const void *const *)(link + sizeof(void *));
+		used += (size_t)snprintf(chain + used, sizeof(chain) - used, "%s0x%08lx", depth ? " <- " : "",
+			(unsigned long)(size_t)back);
+		if (used >= sizeof(chain) || next <= link || (size_t)(next - link) >= PORT_NET_TRACE_SPAN)
+			break;
+		link = next;
+	}
+	fprintf(stderr, "port online: call %s from %s, call %lu, at %u ms\n", name ? name : "?",
+		chain[0] ? chain : "?", count, port_net_milliseconds() - port_net_trace_start);
+	fflush(stderr);
+}
+
+/* ---- the datagram trace (PORT_ONLINE_TRACE_PACKETS, online_host.h) ---- */
+
+static int port_net_packets_state;        /* 0: not read yet, 1: off, 2: on */
+
+/* how many of a datagram's first bytes the trace shows: 16, so a short
+   message shows whole (a channel's close, 12 bytes, ends with its reason:
+   round 248) */
+#define PORT_NET_TRACE_BYTES 16
+
+void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
+	const void *buffer, int length, const struct port_net_address *peer, int result)
+{
+	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply" };
+	static const char *const whats[] = { "send", "recv", "drop (no port header)", "drop (key not registered)",
+		"drop (no room for the sender)", "drop (unknown kind)" };
+	char kind[16], head[PORT_NET_TRACE_BYTES * 2 + 1], where[32], failed[24];
+	const unsigned char *bytes = (const unsigned char *)buffer;
+	int i, shown;
+	if (port_net_packets_state == 0)
+	{
+		const char *text = getenv("PORT_ONLINE_TRACE_PACKETS");
+		port_net_packets_state = text && *text && strcmp(text, "0") != 0 ? 2 : 1;
+		if (port_net_trace_start == 0)
+			port_net_trace_start = port_net_milliseconds();
+	}
+	if (port_net_packets_state != 2)
+		return;
+	if (frame && frame->kind >= 1 && frame->kind <= 4)
+		snprintf(kind, sizeof(kind), "%s", kinds[frame->kind]);
+	else
+		snprintf(kind, sizeof(kind), "kind %d", frame ? frame->kind : -1);
+	shown = length > PORT_NET_TRACE_BYTES ? PORT_NET_TRACE_BYTES : length;
+	for (i = 0; i < shown && bytes; i++)
+		snprintf(head + i * 2, sizeof(head) - (size_t)i * 2, "%02x", bytes[i]);
+	head[bytes && shown > 0 ? shown * 2 : 0] = 0;
+	if (peer && peer->family == PORT_NET_FAMILY_IPV4)
+		snprintf(where, sizeof(where), "%u.%u.%u.%u:%u", peer->address[0], peer->address[1], peer->address[2],
+			peer->address[3], (unsigned)peer->port[0] << 8 | peer->port[1]);
+	else
+		snprintf(where, sizeof(where), "%s:%u", peer ? "ipv6" : "?",
+			peer ? ((unsigned)peer->port[0] << 8 | peer->port[1]) : 0u);
+	failed[0] = 0;
+	if (result < 0)
+		snprintf(failed, sizeof(failed), " (failed, %d)", port_net_host_last_reason());
+	fprintf(stderr, "port online: packet %s s=%d %s %d bytes%s %s %s [%s] at %u ms\n",
+		what >= 0 && what <= PORT_NET_TRACE_DROP_KIND ? whats[what] : "?", s, kind, length, failed,
+		what == PORT_NET_TRACE_SEND ? "to" : "from", where, head, port_net_milliseconds() - port_net_trace_start);
+	fflush(stderr);
 }
 
 #else

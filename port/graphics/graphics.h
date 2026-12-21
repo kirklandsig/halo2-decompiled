@@ -203,6 +203,7 @@ struct port_graphics_state
 	float back_buffer_scale[2];
 	/* presentation */
 	unsigned long swaps;
+	unsigned long flips;       /* round 349: the back and front buffers' memory exchanged (graphics_device.c) */
 	unsigned long persist_requests;
 	/* states */
 	DWORD shader_constant_mode;
@@ -314,6 +315,94 @@ void port_program_counts(unsigned long *runs, unsigned long *faults);
 /* one vertex through the selected program, the vertex registers as its
    inputs; 1 when it ran */
 int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_vertex_out *out);
+/* round 352: whether the selected program writes a constant (then each
+   vertex depends on the vertices run before it, and none is run twice
+   nor reused) */
+int port_program_writes_constants(void);
+/* round 357: whether the selected program can run four vertices at once
+   (it writes no constant and knows all its operations; not with
+   HALO2_PORT_VERTEX_FOUR=0 nor the words' interpreter), and n vertices (1
+   to 4) run so: lane l reads inputs[l] and fills outs[l], the lanes past n
+   given lane 0's inputs and a place whose result is not used */
+int port_program_four_ready(void);
+int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_out *const outs[4], int n);
+/* round 365: up to PORT_PROGRAM_BLOCK vertices (in groups of four)
+   through the program at once, each step taken out once for the block and
+   run on each group in turn, every lane the same operations in the same
+   order as the four-lane run (so every vertex bit for bit the same):
+   lane l reads inputs[l] and fills outs[l] for l below n; the caller fills
+   the lanes from n up to the next multiple of four with lane 0's inputs
+   and places whose results are not used. port_program_block_lanes: the
+   vertices a stream draw gathers for a block (PORT_PROGRAM_BLOCK, or
+   HALO2_PORT_VERTEX_BLOCK's number of them, a multiple of four from 4 to
+   PORT_PROGRAM_BLOCK; 0 gives 4, as before round 365); and the blocks run
+   (a block of one group counts as one). Round 365 measured blocks of 32
+   and 64 too, in a scratch build: slower than 16 on map C */
+#define PORT_PROGRAM_BLOCK 16
+int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_out *const outs[], int n);
+int port_program_block_lanes(void);
+unsigned long port_program_block_count(void);
+/* round 366: a block runs in rows (each part of each register one row of
+   the block's groups, each step's operands planned once per program and
+   read where they lie), each vertex bit for bit as round 365's runner
+   gives it; HALO2_PORT_VERTEX_ROWS=0 runs round 365's runner.
+   port_program_rows_choose: the runner the next blocks take (1 the rows,
+   0 round 365's), the one before returned (for host/program_test.c);
+   port_program_row_counts: the blocks each has run, and the rows' plans
+   made (one at the first block after a program is loaded or another
+   selected) */
+int port_program_rows_choose(int rows);
+void port_program_row_counts(unsigned long *rows, unsigned long *groups, unsigned long *plans);
+/* round 368: a block whose input rows the caller fills itself: fill is
+   given the caller's own word, the lanes (n rounded up to a multiple of
+   four), the input registers the program reads (a bit each) and the rows:
+   part i of register r of lane l goes to
+   rows[(4 * r + i) * PORT_PROGRAM_BLOCK + l] (graphics_draw.c reads the
+   vertex streams so). Only after port_program_four_ready and
+   port_program_rows_ready have said yes; each vertex comes out as
+   port_program_run_block gives it for the same inputs */
+typedef void port_program_fill(void const *what, int lanes, DWORD wanted, float *rows);
+int port_program_rows_ready(void);
+int port_program_run_filled(port_program_fill *fill, void const *what, struct port_vertex_out *const outs[], int n);
+/* round 368: the rows' plan written as the host's own instructions, once
+   a program (HALO2_PORT_VERTEX_CODE: 0 the loops over the plan, check both
+   compared). port_program_code_choose: the way the next blocks take (0
+   the loops, 1 the code, 2 the check), the one before returned (for
+   host/program_test.c); port_program_code_counts: blocks run by the code,
+   programs written, programs found again as they were loaded, programs
+   the writer refused (the loops run those), and with the check blocks
+   compared and different */
+int port_program_code_choose(int mode);
+void port_program_code_counts(unsigned long counts[6]);
+/* round 357: the runs of four lanes, and the vertices they ran */
+void port_program_four_counts(unsigned long *runs, unsigned long *lanes);
+/* round 358: the four-lane runs' scalar steps done on all four lanes at
+   once (operations 1 to 4) and lane by lane (the others, or all with
+   HALO2_PORT_VERTEX_WIDE=0) */
+void port_program_wide_counts(unsigned long *wide, unsigned long *lanes);
+/* round 352: with HALO2_PORT_VERTEX_PLAN=check, the vertices run both
+   ways and compared, and those that differed */
+void port_program_check_counts(unsigned long *checked, unsigned long *different);
+/* round 352: of a draw's vertices through indices, those taken from the
+   draw's own earlier run of the same index; with the vertex plan's check,
+   those also run again and compared, and those that differed */
+void port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, unsigned long *different);
+/* round 358: the draws from the streams whose reads were worked out once
+   (HALO2_PORT_STREAM_PLAN); with its check, the vertices read both ways
+   and compared, and those that differed */
+void port_stream_plan_counts(unsigned long *draws, unsigned long *checked, unsigned long *different);
+/* round 368: the blocks whose attributes were read straight into the
+   vertex stage's rows (HALO2_PORT_STREAM_ROWS); with its check, the
+   vertices read both ways and compared, and those that differed.
+   port_stream_rows_try: the check on a caller's own attributes
+   (host/stream_test.c): for each register with a format (the attribute
+   table's: the type in the low four bits, the count in the next), where
+   the first vertex's is and the vertex size; lanes (a multiple of four, at
+   most PORT_PROGRAM_BLOCK) vertices by their indices; the lanes that
+   differ */
+void port_stream_rows_counts(unsigned long *blocks, unsigned long *checked, unsigned long *different);
+unsigned port_stream_rows_try(BYTE const *const first[16], DWORD const stride[16], DWORD const format[16],
+	UINT const *index, int lanes);
 
 /* ---- triangles (graphics_raster.c) ---- */
 
@@ -349,6 +438,88 @@ int port_primitive_culled(D3DPRIMITIVETYPE primitive);
 struct port_pixel_state;
 unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel);
+/* round 354 (lane 2's request of its round 239, so the software path
+   can draw behind the device's thread): graphics_raster.c's wait until
+   every draw port_raster has queued is drawn (lane 2's; round 365: no
+   weak stand-in in graphics_target.c any more). The device
+   calls it through port_raster_wait before anything reads or writes
+   memory a queued draw may still write, or reads what it counts: a
+   software clear, the swizzled target's copy in rows (taken and given
+   back), a visibility test's count, the present and the frame file, the
+   locks of a texture, a cube map's face, a volume, a palette and a
+   surface, the device's and a resource's busy calls and the callbacks,
+   and the backend's reads and writes of the memory (graphics_target.c,
+   graphics_resources.c, graphics_visibility.c, graphics_push.c,
+   graphics_vulkan.c) */
+void port_raster_finish(void);
+void port_raster_wait(void);
+/* lane 2's round 250 (graphics_raster.c): a software clear taken in the
+   queue's order, between the draws queued before and after it (1 when it
+   is queued: the device then neither waits nor sets the pixels; 0 when it
+   is not: the device waits and clears as before), and the wait for the
+   queued draws and clears that read or write some memory alone (a
+   resource's, at its busy test) */
+int port_raster_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
+	D3DCOLOR color);
+void port_raster_wait_memory(void const *bits, size_t bytes);
+/* lane 2's round 250: a target's pixels copied in the queue's order (the
+   present's frame for the window, the device's thread going on meanwhile),
+   and the wait until the copy is whole */
+int port_raster_copy(struct port_target const *target, void *out, unsigned long *ticket);
+void port_raster_copy_wait(unsigned long ticket);
+/* round 365: graphics_raster.c (lane 2's round 250, on main with port
+   pull request 23) defines the four calls above and
+   port_raster_snap_corners; the weak stand-ins round 364 put in
+   graphics_target.c for them are gone, so the device needs lane 2's
+   file to link */
+/* round 363 (lane 12's request of its round 290): the device's own host
+   threads, the vertical blank's (graphics_device.c) and the frame file's
+   writer (graphics_target.c), each call port_host_fault_stack
+   (port/runtime/host_faults.h) first, so a stack overflow on them is
+   reported; what it gave each (1 an alternate signal stack, 0 none, -1
+   the thread not run yet), for the tests */
+int port_vblank_fault_stack(void);
+/* round 365: the window's answer within a long frame (port/window's
+   port_window_answer) from the device's draws and push runs, made only
+   while the window was wanted at the last present (graphics_target.c) */
+void port_target_window_answer(void);
+/* and the calls of the window's answer made and left out, for the tests */
+void port_target_window_answer_counts(unsigned long long counts[2]);
+int port_frame_writer_fault_stack(void);
+/* round 357 (lane 2's request 7 of its round 242): the memory's epoch, a
+   count port_memory_changes moves on at every point where the game's
+   memory under a texture may change: where the game may write it (a
+   lock or an unlock, a resource's or the device's busy test, a block on
+   a resource, a callback run; a present only with
+   HALO2_PORT_VULKAN_PRESENT_EPOCH=1, round 363) and where the device writes it
+   (a software draw or clear, the swizzled copy given back, the
+   backend's images and carried bytes brought to the memory). A game
+   that writes memory a pending draw reads only after one of those
+   waits (as the console needs, the GPU reading it later), changes no
+   texture between two of them, so the Vulkan backend compares a
+   texture's bytes with its kept copy once an epoch, not at every draw
+   (graphics_vulkan.c, HALO2_PORT_VULKAN_TEXTURE_EPOCH) */
+extern unsigned long port_memory_epoch;
+void port_memory_changes(void);
+/* round 362: the epoch moves for the memory from bits for bytes alone:
+   the kept textures over it (their bytes or their palette's) are
+   compared again at their next draw, whatever the epoch, and the others
+   keep theirs; how many it marked. A resource's busy test calls it for
+   the tested texture's or surface's own memory (graphics_resources.c's
+   port_busy_memory; HALO2_PORT_VULKAN_BUSY_OWN=0 moves the whole epoch
+   there, as before round 362). It holds where the game writes, after the
+   test, only the tested resource's memory until the next of the other
+   waits; a mark stays on a texture until its next compare, so a write
+   made any time after the test and before the texture's next draw is
+   seen at that draw */
+unsigned port_memory_changes_of(void const *bits, size_t bytes);
+/* round 362: the busy tests (graphics_resources.c's port_busy_memory):
+   those of a texture or a surface that marked its own memory, the kept
+   textures all marks marked, those of a header of type 0 (the geometry
+   cache's vertex words) that moved the whole epoch, those of any other
+   kind that did, and those of a header of type 0 that marked its first
+   page alone (HALO2_PORT_VULKAN_BUSY_OWN=2) */
+void port_busy_counts(unsigned long long counts[5]);
 /* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 none, 0x901 drops
    those whose corners turn anticlockwise on the screen, 0x900 those that
    turn clockwise), packed to the front; how many are left */
@@ -555,6 +726,11 @@ struct port_pixel_state
 
 /* the state of a draw; 1 when its pixels need the pixel stage */
 int port_pixel_begin(struct port_pixel_state *state);
+/* lane 2's round 252 (graphics_pixel.c): the device's near and far clip
+   planes as the depth test reads them; 1 when it takes them (the far one
+   past the near one, the near one not below 0), 0 when it keeps its own.
+   The cull at the assembly (graphics_raster.c) reads them through it */
+int port_pixel_clip_planes(float *near_plane, float *far_plane);
 /* one level of a sampler's texture (level 0 of one face of a cube map) as
    the pixel stage reads its texels: four floats a texel (red, green, blue,
    alpha), the level's width a row, rows from the top (the drawing
@@ -630,6 +806,28 @@ struct port_lod_planes
 	DWORD needs;                                  /* a bit per stage whose coordinates a cube map or dot-product
 	                                                 read needs at the pixel (port_pixel_lookup_needs) */
 };
+/* the largest whole number not above x, as the C library's floorf gives
+   it, without the call (round 354, lane 2's port_floor of its round 236,
+   for every file: on the 32-bit host floorf is a library call, and the
+   vertex programs' address and exp and log steps took 12.6% of the main
+   thread's time in it on Vulkan). A float of 2^23 or more in size, not a
+   number or infinite, is whole already and comes back as it is (written
+   as two compares, so that this header needs no math.h); below, the
+   truncation is exact, one less when it went up, and x itself when x is
+   whole (so -0 stays -0). The one difference from floorf: a signalling
+   not-a-number comes back unquieted, so a caller that hands it on
+   unchanged sees the signalling bit (every caller in port/graphics
+   computes with the result or converts it first). */
+static inline float port_floorf(float x)
+{
+	float f;
+	if (!(x < 8388608.0f && x > -8388608.0f))
+		return x;
+	f = (float)(long)x;
+	if (f == x)
+		return x;
+	return f > x ? f - 1.0f : f;
+}
 /* the planes of a triangle: for the stages that are on when it is weighed
    through 1/w, and for the stages a cube map or dot-product read needs;
    0 (nothing per pixel) for any other triangle */
@@ -667,9 +865,74 @@ void port_pixel_lods_at(struct port_pixel_state *state, struct port_lod_planes c
    coordinates and fog factor: the textures and the pixel program */
 int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4], float const specular[4],
 	float const texture[4][4], float fog, float out[4]);
+/* round 364 (lane 2's request after port pull request 22): the fog
+   colour a drawing thread holds for the queued draws it draws (lane 2's
+   round 248, graphics_pixel.c). A draw reads the fog register's colour
+   from the render state when it is drawn; a queued draw keeps the word as
+   it stood when it was queued (port_pixel_fog_word, the held word on a
+   thread holding one, the render state's otherwise) and each thread that
+   draws it holds that word (port_pixel_fog_hold: 1 and the word, or 0 for
+   none), so the draw reads the colour it would have read drawn at once;
+   port_pixel_fog_holding gives what the thread holds (1 and the word, or
+   0). Declared here for graphics_raster.c; the definitions are lane 2's */
+void port_pixel_fog_hold(int held, DWORD word);
+int port_pixel_fog_holding(DWORD *word);
+DWORD port_pixel_fog_word(void);
 /* the alpha test (0: the pixel is not written) and the blend with the
    target's word, into color */
 int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWORD destination);
+/* round 352, for lane 2's compiled pixel program (graphics_pixel.c, its
+   round 237; graphics_raster.c calls it): made once a draw from the
+   state, a band's part of it per band (PORT_RASTER_BANDS at most,
+   graphics_raster.c's), and a pixel through it as through
+   port_pixel_shade, port_pixel_lods_at and port_pixel_finish. The mode is
+   HALO2_PORT_PIXEL_PLAN's; port_pixel_rounds_nearest whether the host
+   rounds a channel's byte to the nearest, ties to even. Declared here so
+   the two files need no declarations of their own; the definitions are
+   lane 2's. Round 356 (lane 2's request 6 of its round 241): no thread
+   count here any more (nothing read it; since lane 2's round 239 a plan's
+   parts are the raster's bands, not its threads). */
+struct port_pixel_plan;
+int port_pixel_plan_mode(void);
+struct port_pixel_plan *port_pixel_plan_begin(struct port_pixel_state const *state);
+/* round 364 (lane 2's request after port pull request 22): a queued
+   draw's plan, the pool's plan WHICH (modulo the pool's size, lane 2's
+   round 248, graphics_pixel.c); NULL as port_pixel_plan_begin's */
+struct port_pixel_plan *port_pixel_plan_begin_at(struct port_pixel_state const *state, unsigned which);
+void port_pixel_plan_band(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state);
+void port_pixel_plan_end(struct port_pixel_plan *plan);
+int port_pixel_plan_checking(struct port_pixel_plan const *plan);
+int port_pixel_plan_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	float const diffuse[4], float const specular[4], float const texture[4][4], float fog, float out[4]);
+void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
+	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES]);
+int port_pixel_plan_finish(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state const *state,
+	float color[4], DWORD destination);
+void port_pixel_plan_bytes(struct port_pixel_plan *plan, unsigned band, int same);
+int port_pixel_rounds_nearest(void);
+/* round 354 (lane 2's request of its round 239): the plan's spans, lane
+   2's round 238 (graphics_pixel.c's part headed "round 238"): whether the
+   plan shades a row's pixels a span at a time; a pixel of the span given
+   in its lane (its textures read and its inputs kept), and the span's
+   pixels shaded together, each pixel's colour into out by lane. The
+   definitions are lane 2's. Round 356 (lane 2's request 3 of its round
+   241): with the span's width (PORT_RASTER_SPAN pixels, the same value
+   graphics_raster.c defines) and whether spans are on at all
+   (port_pixel_span_mode, HALO2_PORT_PIXEL_SPAN's answer), so lane 2's
+   two files can drop their own declarations. */
+#define PORT_RASTER_SPAN 4
+int port_pixel_span_mode(void);
+int port_pixel_plan_spans(struct port_pixel_plan const *plan);
+void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, unsigned lane,
+	struct port_pixel_state const *state, float const diffuse[4], float const specular[4], float const texture[4][4],
+	float fog);
+void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
+	struct port_pixel_state const *state, float out[][4]);
+/* round 354 (lane 2's request of its round 240): the triangle's planes set
+   out once a triangle for port_pixel_plan_lods_at (lane 2's round 240;
+   graphics_raster.c calls it where it takes the triangle's planes). The
+   definition is lane 2's. */
+void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes);
 /* with the alpha test on, how close the colour's alpha, as the byte the
    test compares, is to its reference: PORT_CLOSE_ALPHA within one step,
    PORT_CLOSE_ALPHA_FOUR within four, else 0 */
@@ -824,8 +1087,21 @@ void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *
    (flag 1) and the stencil (flag 2) */
 void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil);
 /* the game is about to read or write a resource's memory itself (a lock,
-   the pixel finder) */
-void port_target_memory_access(struct D3DPixelContainer const *container);
+   the pixel finder); why: PORT_DOWNLOAD_LOCK or PORT_DOWNLOAD_FIND (round
+   349: the copies back are counted by what asked for them) */
+void port_target_memory_access(struct D3DPixelContainer const *container, int why);
+enum port_download_why
+{
+	PORT_DOWNLOAD_LOCK,     /* a lock of a texture level or surface (graphics_resources.c's port_lock) */
+	PORT_DOWNLOAD_FIND,     /* the surface found within a texture (function_13d80, function_24970) */
+	PORT_DOWNLOAD_CLEAR,    /* a clear of some channels, done in memory */
+	PORT_DOWNLOAD_SOFTWARE, /* a draw the software path took (its target, its depth buffer) */
+	PORT_DOWNLOAD_SWIZZLED, /* a swizzled target's copy in rows */
+	PORT_DOWNLOAD_TEXTURE,  /* a texture read from a target's memory (the software path's, or the backend's) */
+	PORT_DOWNLOAD_RETIRED,  /* an image leaving the table while its memory stays: another target over it */
+	PORT_DOWNLOAD_ROOM,     /* the same, the table full: the image unused for longest */
+	PORT_DOWNLOAD_REASONS
+};
 /* a frame ends (D3DDevice_Swap): the back buffer is the frame */
 void port_target_present(void);
 /* the device's frame buffers go or change (release, reset, creation), or
@@ -841,6 +1117,7 @@ struct port_target_counts
 	unsigned long uncleared;         /* a target the device cannot work on, or no colour asked */
 	unsigned long uploads;           /* memory to the backend's image */
 	unsigned long downloads;         /* the backend's image to memory */
+	unsigned long downloads_by[PORT_DOWNLOAD_REASONS]; /* round 349: of them, by what asked */
 	unsigned long frames_written;    /* frame files */
 	unsigned long frames_checked;    /* the check: frames whose image was compared with the memory */
 	unsigned long frames_different;  /* and how many of them differed (more than below) */
@@ -886,6 +1163,10 @@ struct port_target_counts
 		DWORD width, height;
 		unsigned long draws, clears;
 	} swizzled_shapes[8];
+	/* round 354: the device's waits for the software path's queued draws
+	   (port_raster_wait: port_raster_finish called), and of them those at
+	   the top of a present */
+	unsigned long raster_waits, raster_waits_presenting;
 };
 extern struct port_target_counts port_target_counts;
 
@@ -948,7 +1229,7 @@ char const *port_vulkan_depth_format_name(void);
    newer pixels they are copied to the memory first, and the memory counts
    as newer from here on (with the check the memory is never behind, and
    what the game writes is found by comparing) */
-void port_vulkan_memory_access(DWORD physical);
+void port_vulkan_memory_access(DWORD physical, int why);
 /* the same for a read alone (a render target the pixel stage reads as a
    texture): the memory is brought up to the image, and the image stays as
    new as the memory, so the next draw into it needs no copy back */
@@ -980,6 +1261,144 @@ void port_vulkan_forget_all(void);
 unsigned port_vulkan_handed_on(DWORD physical, DWORD length);
 /* the images dropped that way since the program started */
 unsigned long port_vulkan_images_dropped(void);
+/* round 350: the presents whose commands went to the host device without
+   a wait, the command buffers waited for (their fence) before they were
+   recorded into again or for the window's frame, and the frames handed
+   to the window from its copies (graphics_vulkan.c, port_vk_submit); the
+   first none with HALO2_PORT_VULKAN_PRESENT_WAIT or with the check */
+void port_vulkan_submit_counts(unsigned long counts[3]);
+/* round 351: the targets that share memory (graphics_vulkan.c): images
+   parked with their pixels carried on the host device, images filled over
+   carried bytes, times carried bytes came to the memory (each a wait),
+   parked images taken up again, targets not filled because their first
+   use cleared all of them, copies of a target made on the host device
+   for a draw into it that reads it as a texture, and times a ring's part
+   was used up in the middle of a frame and the commands went on to the
+   host device without a wait */
+void port_vulkan_carry_counts(unsigned long counts[7]);
+/* round 352: depth buffers made colour bytes on the host device for a
+   draw that reads the depth buffer's memory as a colour texture, and such
+   reads left to the way through the memory */
+void port_vulkan_depth_colour_counts(unsigned long counts[2]);
+/* round 353: shadow maps' raw depths made on the host device for a draw
+   that reads a depth target through the shadow compare, such reads left
+   to the way through the memory, reads of raw depths made at an earlier
+   draw (the map unchanged since), and the same of a depth buffer's words */
+void port_vulkan_shadow_raw_counts(unsigned long counts[4]);
+/* round 353: depth images parked with their words carried on the host
+   device (no copy back) */
+unsigned long port_vulkan_depth_carried(void);
+/* round 352: the textures' bytes compared at a draw with the copy kept
+   from their last filling, of them found changed (the image filled
+   again), textures with no room for a copy (the hash for them), and the
+   bytes the copies hold now */
+void port_vulkan_texture_compare_counts(unsigned long counts[4]);
+/* round 357 (lane 2's request 7 of its round 242): the memory compared
+   with the backend's kept copies on the drawing thread: the textures'
+   compares at a draw and the bytes they handed to memcmp; the targets'
+   compares of their memory with the copy kept when the two were last in
+   step (port_vk_upload_changes: at the target's use and at the present),
+   of them the depth buffer's (compared whole), of them with a change
+   found, and their bytes handed to memcmp */
+void port_vulkan_memory_compare_counts(unsigned long long counts[6]);
+/* round 357: the shapes' and the pipelines' lookups at a draw, the
+   entries passed by their key's hash, and the keys compared whole */
+void port_vulkan_lookup_counts(unsigned long long counts[3]);
+/* round 357: the textures' compares the memory's epoch left out
+   (HALO2_PORT_VULKAN_TEXTURE_EPOCH); with its check, the compares it
+   would have left out and of them those that found a change; and the
+   epoch now (the epochs so far) */
+void port_vulkan_texture_epoch_counts(unsigned long long counts[4]);
+/* round 362: the kept textures whose kept copy's memory (from the first
+   byte of level 0 to past the last level of the last face) or palette
+   lies over the memory from bits for bytes: each compared again at its
+   next draw (port_memory_changes_of); how many */
+unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
+/* round 359 (lane 2's request 4 of its round 244): the triangles whose
+   levels of detail were worked out on the flat stages alone
+   (HALO2_PORT_VULKAN_FLAT_LODS), the stages worked out at each pixel
+   among them, of those the ones that still took the logarithm for the
+   count of triangles past level 0; with its check, the triangles
+   compared with the old way and those different */
+void port_vulkan_flat_lod_counts(unsigned long long counts[5]);
+/* round 367: the record's planes made for the stages the shaders read
+   alone (HALO2_PORT_VULKAN_RECORD_PLANES): triangles with planes made so,
+   stages made, stages left out, triangles handed to lane 2's call (a
+   number not a number); with its check, triangles compared with lane 2's
+   call and those different */
+void port_vulkan_record_plane_counts(unsigned long long counts[6]);
+/* round 368 (graphics_vulkan.c's port_vk_record_wide): the triangles whose
+   corners and record were written the wide way, those written one number
+   at a time, and with HALO2_PORT_VULKAN_RECORD_WIDE=check those compared
+   and those different */
+void port_vulkan_record_wide_counts(unsigned long long counts[4]);
+/* the same for the host test (host/wide_test.c): a draw of this state's
+   triangles into corners, PORT_PIXEL_TRIANGLE_FLOATS each, the first of
+   them the buffer's float number first_float; shape_depth the shape's
+   depth; wide as the switch's 0, 1 and 2; counts: the triangles past
+   level 0, written wide, one at a time, compared, different, then the
+   mask of the stages on and of those whose planes a triangle weighed
+   through 1/w takes */
+void port_vulkan_record_triangles(struct port_pixel_state const *pixel, int shape_depth, int wide,
+	struct port_triangle const *triangles, unsigned count, float *corners, size_t first_float, unsigned long counts[7]);
+/* round 360: the textures' images of bytes (HALO2_PORT_VULKAN_TEXTURE_BYTES):
+   the images made of bytes, those made of four floats (not a render
+   target's own), the fillings of bytes, and the textures made again of
+   four floats (a channel not a whole number over its divisor) */
+void port_vulkan_texture_byte_counts(unsigned long long counts[4]);
+/* round 364: the texture table's hint (HALO2_PORT_VULKAN_TEXTURE_HINT):
+   the entries found through it, the searches made, and with the check
+   the hints compared with the search and those different */
+void port_vulkan_texture_hint_counts(unsigned long long counts[4]);
+/* round 365: the pixel stage's descriptor sets
+   (HALO2_PORT_VULKAN_SETS_KEPT): the sets made, the kept sets taken again
+   for their uniform slot, and the pools' resets (none while the sets are
+   kept) */
+void port_vulkan_set_counts(unsigned long long counts[3]);
+/* round 365: the pixel stage's state commands
+   (HALO2_PORT_VULKAN_STATE_KEPT): recorded, and left out because the
+   command buffer held the same already */
+void port_vulkan_state_counts(unsigned long long counts[2]);
+/* round 360: 1 where the pixel stage's shaders read the triangle's flat
+   numbers from their subgroup's first lane (HALO2_PORT_VULKAN_FIRST_LANE) */
+int port_vulkan_first_lane(void);
+/* round 361: the lanes of the host device's subgroup where the shaders
+   read the first lane, else 0 (the notes) */
+unsigned long port_vulkan_subgroup_lanes(void);
+/* round 359: a triangle's levels of detail as port_pixel_lods gives them,
+   but on the stages worked out at each pixel (per_pixel, a bit each),
+   which take -1 with no logarithm; returns port_pixel_lods' answer (a
+   stage reads past level 0). The backend's triangle loop calls it with
+   HALO2_PORT_VULKAN_FLAT_LODS at 1 or check (the old way is the
+   default); host/lod_test.c checks it against port_pixel_lods. */
+int port_vulkan_flat_lods(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
+	DWORD per_pixel, float lods[PORT_TEXTURE_STAGES]);
+/* round 353: a clear of some channels about to be done in the memory
+   (counted by kind), and the copies back by kind as the notes' text */
+void port_vulkan_clear_kind(DWORD physical, DWORD mask);
+void port_vulkan_back_kinds_text(char *text, size_t room);
+/* round 353: a clear of some channels (mask: the colour word's bytes it
+   writes) drawn on the target's image: 0 not done, 1 done, 2 done with the
+   check (the memory is cleared too); and how many were done so */
+int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
+	D3DCOLOR color);
+unsigned long port_vulkan_clear_some_done(void);
+/* round 350: the present's part of the backend: the memory's newer pixels
+   to the back buffer's image, with window set a copy of the image into a
+   buffer of host memory for the window recorded with the frame's commands
+   (*copied 1 when it was), and the commands given to the host device
+   without a wait (with the check: waited for, and the image compared
+   with the memory, as port_vulkan_settle); 1 when there is an image */
+int port_vulkan_present(struct port_target const *target, int window, unsigned long frame, int *copied);
+/* round 350: the window's next frame among those copied after frame
+   `after`: the newest before frame `now` (this present's), its commands
+   waited for if need be; else this present's own if its commands were
+   waited for at the present (this present's is never waited for here).
+   1 with its pixels (width * 4 bytes a row, valid until the next
+   present), size, format and number; each frame is handed once, in
+   order, and any older one left is dropped */
+int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,
+	DWORD *height, DWORD *format, unsigned long *frame);
 
 /* ---- the drawing backend's shaders (graphics_shader.c) ---- */
 
@@ -1011,6 +1430,11 @@ struct port_shader_key
 	   the storage buffer, in core SPIR-V alone; 0: the host device's own
 	   weighing (graphics_vulkan.c sets it) */
 	int weigh;
+	/* round 352 (lane 2's request): 1 where the host device was opened
+	   with 64-bit integers in shaders (its shaderInt64 feature), so a
+	   shader may use them; 0 where it has none or
+	   HALO2_PORT_VULKAN_WIDE_INTEGERS is 0 (graphics_vulkan.c sets it) */
+	int wide_integers;
 	/* 1: the shader blends the pixel with the target's itself, in the
 	   software path's steps (port_pixel_finish), reading the target's
 	   pixel as an input attachment (binding 6) in the order the pixels
@@ -1018,36 +1442,93 @@ struct port_shader_key
 	   device's blend unit, or no blend (graphics_vulkan.c sets it) */
 	int blend;
 	DWORD blend_source, blend_destination, blend_operation;
+	/* round 355 (lane 2's request 1 of its round 240): the early depth
+	   test. The draw's depth compare function (0x201 to 0x204 or 0x206)
+	   where the shader works out its own depth (depth 1 or 2), reads the
+	   depth buffer's stored word at its pixel (an input attachment of the
+	   depth part alone, binding 7, in the order the pixels are drawn)
+	   and leaves the pixel out before its weighing and its texture reads
+	   when the pixel is sure to fail the test (by more than
+	   PORT_DEPTH_READ_MARGIN steps: the stored word comes back as a
+	   fraction, which the shader takes back to steps). The host device's
+	   own test after it then fails the pixel as well, so no pixel
+	   changes. 0: no early test. graphics_vulkan.c sets it, in the pass
+	   with the colour image, on a host device that reads the depth
+	   attachment in order, where the stencil leaves a pixel that fails
+	   the depth test as it was (the stencil test off, or keep both when
+	   the stencil test fails and when the depth test does) */
+	DWORD depth_read;
+	/* round 360: 1 where the shader reads the triangle's flat numbers (its
+	   place in the corners' buffer among them) from its subgroup's first
+	   lane, so the host device reads the corners once for all its lanes:
+	   on a host device whose subgroup holds one triangle's pixels alone
+	   (llvmpipe), opened for Vulkan 1.1, unless
+	   HALO2_PORT_VULKAN_FIRST_LANE is 0 (graphics_vulkan.c sets it) */
+	DWORD first_lane;
 };
+/* the steps a stored depth word read back may lie from its own value:
+   1 where the host turns it into a fraction by a product with the
+   nearest float to one over the largest word (every 24-bit value
+   checked), 0 where it divides once; the early test takes 2 */
+#define PORT_DEPTH_READ_MARGIN 2
 void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key);
-/* a pixel stage corner in the corners' buffer (graphics_vulkan.c writes
-   it, the fragment shader reads its triangle's three corners back when
-   it weighs them itself): its floats, and where the parts lie in it. The
-   place (0 to 3, its w at 3), the colour (4), the specular colour (8), the
-   four texture coordinates (12), the fog factor (40); the triangle's first
-   corner's number in the buffer and 1 for a triangle weighed through 1/w
-   (37 and 38, passed on flat); the corner's x and y in the window as the
-   software rasteriser takes them (42 and 43: its place for a triangle with
-   one w, its place in steps, port_raster_snap, for one weighed through
-   1/w); round 346: with the depth on z, the window z at the triangle's
-   first corner (the depth offset in it) and its changes across a pixel
-   in x and in y (port_triangle_z_plane's first three; 92 to 94, flat; the
-   place less a half is the planes' at 35 and 36) */
-#define PORT_PIXEL_CORNER_FLOATS 96
-#define PORT_PIXEL_CORNER_Z_PLANE 92
+/* a pixel stage triangle in the corners' buffer (graphics_vulkan.c writes
+   it; the vertex shader reads its corners and its record, and the
+   fragment shader its three corners when it weighs them itself). Round
+   354: the triangle's three corners of PORT_PIXEL_CORNER_FLOATS each, one
+   after another, then its record of PORT_PIXEL_RECORD_FLOATS, the
+   numbers that are the whole triangle's, once (before, each corner was 96
+   floats with the triangle's numbers in every one: 288 floats a triangle,
+   now 160). The triangle's first float is its number in the buffer
+   (counted from the part's start), on a whole triangle's step, so the
+   vertex shader finds it from the vertex's own number alone.
+   A corner: the place (0 to 3, its w at 3), the colour (4), the specular
+   colour (8), the four texture coordinates (12), the fog factor (28);
+   round 354: for a triangle weighed through 1/w, one over the corner's w
+   (29), as the software path works it out once a triangle
+   (graphics_raster.c); the corner's x and y in the window as the software
+   rasteriser takes them (30 and 31: its place for a triangle with one w,
+   its place in steps, port_raster_snap, for one weighed through 1/w). */
+#define PORT_PIXEL_CORNER_FLOATS 32
 #define PORT_PIXEL_CORNER_W 3
 #define PORT_PIXEL_CORNER_COLOR 4
 #define PORT_PIXEL_CORNER_SPECULAR 8
 #define PORT_PIXEL_CORNER_TEXTURE 12
-#define PORT_PIXEL_CORNER_FOG 40
-#define PORT_PIXEL_CORNER_FIRST 37
-#define PORT_PIXEL_CORNER_THROUGH_W 38
-#define PORT_PIXEL_CORNER_X 42
-#define PORT_PIXEL_CORNER_Y 43
+#define PORT_PIXEL_CORNER_FOG 28
+#define PORT_PIXEL_CORNER_OVER_W 29
+#define PORT_PIXEL_CORNER_X 30
+#define PORT_PIXEL_CORNER_Y 31
+/* the record, after the three corners: the triangle's level of detail on
+   the four stages (0); its depth plane or its plane of 1/w (4 to 8,
+   port_triangle_depth_plane's five); the triangle's first float in the
+   buffer (9) and 1 for a triangle weighed through 1/w (10); round 354:
+   for one weighed through 1/w, one over its area in steps as the software
+   path takes it, with the area's sign (11: the shader turns no edge); its
+   planes of each coordinate over w on the four stages (12 to 59,
+   port_lod_planes's numbers in order); round 346: with the depth on z,
+   the window z at the triangle's first corner (the depth offset in it)
+   and its changes across a pixel in x and in y (60 to 62,
+   port_triangle_z_plane's first three; the place less a half is the
+   plane's at 7 and 8). The vertex shader passes all of it on flat. */
+#define PORT_PIXEL_RECORD (3 * PORT_PIXEL_CORNER_FLOATS)
+#define PORT_PIXEL_RECORD_FLOATS 64
+#define PORT_PIXEL_TRIANGLE_FLOATS (PORT_PIXEL_RECORD + PORT_PIXEL_RECORD_FLOATS)
+#define PORT_PIXEL_RECORD_LODS 0
+#define PORT_PIXEL_RECORD_PLANE 4
+#define PORT_PIXEL_RECORD_FIRST 9
+#define PORT_PIXEL_RECORD_THROUGH_W 10
+#define PORT_PIXEL_RECORD_OVER_AREA 11
+#define PORT_PIXEL_RECORD_LOD_PLANES 12
+#define PORT_PIXEL_RECORD_Z_PLANE 60
 /* a corner's place in the software rasteriser's steps (PORT_RASTER_STEP
    of a pixel, the pixel's centre on the whole step); 0 for a place too far
    out to have one */
 int port_raster_snap(float value, long *out);
+/* lane 2's round 250: a triangle's three corners' places in steps at once
+   (each as port_raster_snap gives it, the rounding read once for the six);
+   a bit for each place that has a step: 1, 2, 4 the corners' x, 8, 16, 32
+   their y */
+unsigned port_raster_snap_corners(float const x[3], float const y[3], long step_x[3], long step_y[3]);
 /* the SPIR-V words (count of them in count), from malloc; NULL when out
    of memory. The vertex shader passes twenty-four vectors on (the
    place, then twenty-three to the fragment shader at locations 0 to 22:
@@ -1102,6 +1583,8 @@ unsigned long port_vulkan_weighing_shapes(void);
 /* how many blend the pixel with the target's themselves (port_shader_key's
    blend) */
 unsigned long port_vulkan_blending_shapes(void);
+/* round 355: how many test the depth early (port_shader_key's depth_read) */
+unsigned long port_vulkan_depth_reading_shapes(void);
 
 /* ---- the visibility tests (graphics_visibility.c) ----
 
@@ -1151,5 +1634,63 @@ void port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS]);
 
 /* a log line on the host's standard error, at most once per message */
 void port_graphics_note(char const *message);
+
+/* ---- where a frame's time goes (graphics_time.c, round 349) ----
+
+   The drawing thread's time by the device's parts; the time in no part
+   is the game's own. port_time_enter(part) and port_time_leave() pair up
+   around a part (nested parts take their time out of the outer one's);
+   port_time_frame() ends a frame (D3DDevice_Swap's end). */
+enum port_time_part
+{
+	PORT_TIME_GAME,     /* in no part: the game's own code and the device's small calls */
+	PORT_TIME_PUSH,     /* the push words the game wrote itself, run (their draws apart) */
+	PORT_TIME_VERTEX,   /* the vertex stage: the streams read, the game's vertex programs run */
+	PORT_TIME_DRAW,     /* a draw's triangles: put together, cut and culled (graphics_target.c) */
+	PORT_TIME_RECORD,   /* the backend's recording of a draw (its corners, its commands) */
+	PORT_TIME_HASH,     /* the bytes of each texture a draw reads, hashed to see whether they changed */
+	PORT_TIME_TEXTURE,  /* a texture's texels decoded into the staging ring for the backend */
+	PORT_TIME_PIPELINE, /* the backend's shaders and pipelines made (the host device compiles them) */
+	PORT_TIME_MEMORY,   /* the game's memory to the backend's images and back */
+	PORT_TIME_WAIT,     /* the host device working through the commands recorded (submit and wait) */
+	PORT_TIME_RASTER,   /* the software rasteriser (headless, or the check's twin of a draw) */
+	PORT_TIME_CLEAR,    /* clears */
+	PORT_TIME_PRESENT,  /* the present: the back buffer's image brought up to date */
+	PORT_TIME_CHECK,    /* the check's comparisons at a present */
+	PORT_TIME_FILE,     /* the frame file and its notes */
+	PORT_TIME_PACE,     /* D3DDevice_Swap's wait for the presentation interval */
+	PORT_TIME_PARTS
+};
+struct port_time_totals
+{
+	uint64_t ns[PORT_TIME_PARTS];      /* each part's own time */
+	uint64_t wait_ns[PORT_TIME_PARTS]; /* the waits for the host device, by the part that asked */
+	unsigned long waits[PORT_TIME_PARTS];
+	unsigned long frames;              /* frames ended */
+	uint64_t frame_ns, slowest_ns;     /* their time, and the longest one's */
+	unsigned long draws, triangles;    /* at the last frame's end (the per-frame rows) */
+	unsigned long other_threads;       /* parts entered on a thread not measured */
+	/* what the backend recorded (port_time_count): render passes begun,
+	   of them on a framebuffer other than the pass before's, layout
+	   changes (pipeline barriers), copies between buffers and images */
+	unsigned long counts[4];
+	unsigned long counts_at_frame[4];
+};
+enum port_time_counted
+{
+	PORT_COUNT_PASSES,
+	PORT_COUNT_SWITCHES,
+	PORT_COUNT_BARRIERS,
+	PORT_COUNT_COPIES
+};
+/* a render pass begun on this framebuffer (a handle's bits), a barrier or
+   a copy recorded (graphics_vulkan.c) */
+void port_time_pass(uint64_t framebuffer);
+void port_time_count(int what);
+void port_time_enter(int part);
+void port_time_leave(void);
+void port_time_frame(void);
+void port_time_totals_get(struct port_time_totals *out);
+char const *port_time_part_name(int part);
 
 #endif

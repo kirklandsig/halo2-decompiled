@@ -24,6 +24,7 @@
 #include "object_tag_definitions.h"
 #include "path.h"
 #include "axis_rotation.h"
+#include "normalize3d.h"
 #include <math.h>
 #include <string.h>
 
@@ -87,11 +88,11 @@ struct s_request_vector
 	byte unknown1c[0x20 - 0x1c];
 };
 
-/* full 0x5c-byte collision result written by function_26d100 (through +0x5a) */
+/* full 0x5c-byte collision result written by function_26d100 (through +0x5a);
+   the shared result type (include/unknown_0259a0.h) is all of it */
 struct s_collision_result_1f6090
 {
 	s_collision_result_1697c0 prefix;
-	byte tail[0x5c - 0x4c];
 };
 
 struct s_request_jump
@@ -1018,6 +1019,18 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // `function_e70b0` at both `0x346` sites + `vector3f_scale` + `vector3f_add` 1584 (`7120 B, +0x13`); existing
 // `copy_vector` on `*facing_out`/`*movement_out` 1587 (`7108 B`); existing `rotate_vector_146320` with named
 // `sine`/`cosine` locals 1596 (`7116 B`); full clean bundle 1664 (`7216 B`). Body unchanged at 1509.
+// F647. The frame still differs at +0x2. Turn input aggregate 1585 restores 0x1b0 and
+// one cosine load at +0x90. Memory copies both ways 1509. Slot owner at both path
+// gates 1568, actor_get on all four reads 1582 (both restore EDX and LEA).
+// Horizontal input pair 1693. Saved movement mode 1509, action result object 1509,
+// position into the request 1640, direct mode result 1591, valid direction before wait 1560.
+// A common next weave tick gives 1476 at 7140 B. Keeping the inactive reset separate gives
+// 1373 at 7152 B, restores ESI as zero and lines up both final jump sections. Both recover
+// 0x1b0 but load cosine twice. Held as patches. NOT kept: one-use tick, merged stores after
+// the threshold update and extra length. Conditional element with direct increment 1587.
+// Facing from the forward vector 1707, both reverse axes by component 1595, cap read once
+// 1576, common turn result 1553. Shared setup for entries 1/5/6 1669, one call for
+// targets 3/5 1622, jump request initialized with type and flag 1510.
 // M3 lane 5 r329 (8 fast trials; control 1509 at 7132/7132 B, +0x2, fr=0x1ac vs 0x1b0): retail inlines both
 // jump-pending sites (77 calls against our 79), copying the direction's i/j as two dwords and storing the distance
 // twice, and its tail copies 0x468..0x474 to 0x624..0x630 as one 16-byte record (three loads ahead of the stores, the
@@ -1026,6 +1039,102 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // (declaration order, under the keep bar); `unknown622` set ahead of the four copies 1509; the block lookup after the
 // two short reads 1510; `threshold` before `scale` 1510; `throttle` before `facing` 1600 (7120 B); `entry` before
 // `last` 1510. Body unchanged at 1509.
+// M3 lane 16 r277 (reduced-image screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0,
+// 0x146650, 0x1fa600 and 0xe70b0, all MATCH each run; control 1509 at 7132/7132 B, +0x2). Reading of the 0x267 arm:
+// retail holds zero in ESI there (`xor esi, esi`, the 0x5d6 store from SI), so its false 0x6d1 arm loads its own
+// `xor eax, eax`; ours zeroes EAX for the 0x5d6 store and sends the false arm into the true arm's byte store. Forms: the
+// request block's unit read through `actor->unknown018` (the index kept for the calls) 1596 (7116 B); the move veto's
+// NONE test through `actor`, only the call's argument through `actor_get` 1509 (same code); `distance` declared with the
+// head's locals 1509 (same code); the 0x6d1 flag cleared first and set under the test 1573 (7132 B); the block lookup's
+// index read through `actor_get` 1581 (7120 B). Body unchanged.
+// M3 lane GA r166 (13 untried compiled fast trials across 2 batches with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590,
+// 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run; control 1509 at 7132/7132 B, +0x2,
+// fr=0x1ac, 79/77 calls; body unchanged): re-reading `entry->surface_index` in the `action == 0` `else` path and
+// duplicating `actor->unknown5d0 = false` into both `unknown4ac` sub-arms tie 1509 (`7132 B`); throttle `scale`
+// ternaries 1576 (`7132 B`); kind-1 `ai_properties` `shift` ternary and pending-jump `if/else` dropping `jumped` alone
+// both 1578 (`7132 B`); dropping `unit_index` in the entry-requests block, nested weave `if` dropping the comma
+// expression with `short ticks`, and `switch (axis)` after `axis = override_axis` all 1591 (`7120 B`); dropping
+// `unit_index` in the `unknown225` block (alone or in all three blocks), existing `vector3f_add` for the timed-jump
+// target, and two `point2f` copies for the pending-jump tail all 1596 (`7116 B`); shared target-clear bool across
+// kind-1 and kind-4 1620 (`7092 B, c=78/77`). Body unchanged at 1509.
+// M3 lane GB r171 (10 untried compiled fast trials checking 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100,
+// 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run, 0 caveats; control 1509 at 7132/7132 B, +0x2,
+// fr=0x1ac, 79/77 calls; body unchanged): weave `short ticks` (keeping the comma expression) ties 1509 (`7132 B`, same
+// code); case-6 separate `vector3f up` alone 1512 (`7132 B`); passing `unit_index` to `action == 5`'s `function_e6900`
+// 1514 (`7132 B`); case-6 reusing `target` with separate `up` 1523 (`7120 B`); second-trace `case 0: direction =
+// *forward;` 1578 (`7132 B`); facing-switch `case 0: facing = v;` 1612 (`7096 B`) and with per-case `facing.k = v.k`
+// 1701 (`7024 B`); dropping `current = actor_get(actor_index)` 1624 (`7092 B`); initializing `throttle` inside the
+// branches 1691 (`7112 B, fr=0x1a0`); clean combined bundle (direct inline jump stores at 77/77 calls, `normalize3d`,
+// `function_1f50e0`, `function_e70b0` at both `0x346` sites, case-1/6 positive `if/else`, `handled` reuse, `unit_index`,
+// `short ticks`, case-6 `target`/`up`, and `case 0` aggregate copies) 1615 (`7096 B, fr=0x1ac`). Body unchanged at 1509.
+// M3 lane GB r176 (15 untried compiled fast trials checking all 10 matched peers 0x1f38c0, 0x1c83c0, 0x1e2f50,
+// 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run, 0 caveats; control 1509 at
+// 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls; body unchanged): `scale * throttle.*`, weave `unknown6fa + unknown6fa`,
+// positive `if / else if` pending jump (no early return), and kind-4 outer `offset` + `object` local all tie 1509
+// (`7132 B`, same code); kind-1 target dropping `reach` local (`actor->position.* + v.* * (along * 2.0f)`) 1508
+// (`7132 B`, -1 under bar); `throttle.k/j/i *= scale` 1512 (`7132 B`); `switch (action)` in `entry->type == 2` 1514
+// (`7132 B`); a file-local inline surface lookup returning the pathfinding pointer at both `action == 0` sites 1516
+// (`7140 B, c=78/77`); `short surface_index` in `entry->type != NONE` 1591 (`7120 B`); weave `long half` without
+// `short` casts 1594 (`7116 B`); a file-local inline surface getter at both `action == 0` sites 1595 (`7108 B,
+// c=80/77`); case-6 single `vector3f up` reused across `function_1fa600`, `function_26d100`, `!function_210770` and
+// `actor->unknown648` 1598 (`7116 B`); nesting `mode == 0x4000089` inside `if (mode != NONE)` 1659 (`7148 B`); combining
+// `short surface_index`, single `up`, positive `if / else if` pending jump and nested `mode != NONE` scores 1651
+// (`7144 B`) on HEAD and 1660 (`7140 B`) with `normalize3d`, `function_1f50e0`, `function_e70b0`, `vector3f_scale`,
+// `vector3f_add` and `handled` reuse. Body unchanged at 1509.
+// M3 lane 16 r285 (fast screens with 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650,
+// 0x1fa600 and 0xe70b0, all MATCH each run; control 1509 at 7132/7132 B, +0x2). Reading of the entry's own movement
+// block: retail keeps `surface` in EBX from its NULL store through the case 1/6 surface tests and passes `pathfinding`
+// through ECX to its stack cell; ours gives `pathfinding` EBX (priority 25 over that block) and splits `surface` into
+// three pieces (the NULL/lookup piece, the case 1/6 piece in EDI, and one with no register), so the surface tests
+// reload it from the stack. Forms: the pending animation's dot with its last term as `actor->unknown290.i *
+// direction.i` 1509 (same code); `surface = NULL` declared ahead of the `pathfinding` fetch 1510; `handled = true`
+// ahead of the fetch 1511; the transition's node flags read in place (no `node` local) 1597 (7116 B); `*facing_out`
+// stored ahead of `*type_out` 1509 (the output stores reorder, no gain). Body unchanged at 1509.
+// Lane AO r21 (fast with the 10 matched peers listed above, all MATCH; control 1509 at 7132 B). Reading: retail forms
+// the unit's action address with `add eax, ecx` before the 0x36 read at both sites, where its matched siblings
+// 0x1e3b60 and 0x1f4a20 fold the same spelling into one address. Forms: the arrival radius as one conditional value
+// 1592 (7120 B); the busy-unit and 0x6000084 stop arms joined into one test 1649 (7072 B); the weapon block's unit read
+// from its local at every use 1590 (7120 B), from the actor at every use (no local) 1596 (7116 B); the zero-distance
+// fallback from the facing copy 1591 (7120 B); the pending animation's two clears swapped, the weave's near test
+// written distance-first, the armed flag set from its tests 1509 each. Body unchanged at 1509.
+// M3 lane GB r178 (12 untried compiled fast trials checking all 10 matched peers 0x1f38c0, 0x1c83c0, 0x1e2f50,
+// 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run, 0 caveats; control 1509 at
+// 7132/7132 B, +0x2, fr=0x1ac; body unchanged): combining aggregate `turned = { v.i, v.j, v.k }` (recovering retail
+// `fr=0x1b0` and `+0x13`) with existing `function_e70b0` at both `0x346` sites gives 1573 (`7132/7132 B, fr=0x1b0`),
+// with the 5 existing helpers (`normalize3d`, `function_e70b0`, `function_1f50e0`, `vector3f_scale`, `vector3f_add`)
+// 1574 (`7116 B, fr=0x1b0`), with `moved` outside `switch (entry->type)` 1586 (`7136 B, fr=0x1b0`), with `play`+`valid`
+// pending-animation CFG 1592 (`7152 B, fr=0x1b0`), with direct inline pending-jump stores (`77/77` calls) 1647 (`7196 B,
+// fr=0x1b0`), with both the 5 helpers and inline jump stores 1624 (`7188 B, fr=0x1b0`), and with all plus 16-byte jump
+// copy 1656 (`7212 B, fr=0x1b0`); aggregate `turned` with `function_1f50e0` veto alone 1593 (`7108 B, fr=0x1ac`) and
+// with single `switch (override_axis)` + inline jump stores 1608 (`7112 B, fr=0x1ac`). Standalone on HEAD: existing
+// `copy_vector(&turned, &v)` only 1591 (`7120 B, fr=0x1ac`); ternary weave `angle` scale 1591 (`7120 B, fr=0x1ac`);
+// direct `&actor->unknown648` in case 6's `function_210770` 1552 (`7132 B, fr=0x1ac`). Body unchanged at 1509.
+// On the 1320 body (#2228, #2229): the weave copy is an integer struct copy in retail followed by an in-place turn of
+// `turned`; with `vector3f_assign` LTCG forwards v's cells, and every existing rotation spelling (function_x84d9e8,
+// rotate_vector_170d70, rotate_vector_146320's or rotate_direction's body, 0x23d260's staged rows) gives the same code
+// (1364 on the 1364 body); main's `vector3f turned = v;` copy back 1606 (fr=0x1ac); spellings that copy the axis into a
+// local stay out of line (80 calls) 1766. The jump-pending helper stays out of line (79/77 calls): IL size 37, inline
+// cost 15 at two sites of frequency 0.002/0.0009 (c2's (cost/freq + 6*cost)/7 test, limit 71: 1109/2520); typed fields,
+// chained stores and a 3-argument form are 37-45; `__forceinline` (not kept) gives 77/77 calls but 1685. A typed
+// `s_actor_path_jump` record copy in the tail 1331 (on the 1335 body: lea base pointers, not retail's load/store order).
+// About 2800 content combinations on 1320 plateau at 1316-1318; the 1316 one needs a declaration move (match-only).
+// Remaining drift: the facing switch's bounds check (+19), the case 1/6 splice (+29/-35), the pending block (+8/-6),
+// the weave copy (-6). Splitting the pending-jump `||` guard 1488 on the 1509 body (duplicates the shared exit). Body
+// unchanged at 1320.
+// M3 lane GB r183 (10 untried compiled fast trials checking all 10 matched peers 0x1f38c0, 0x1c83c0, 0x1e2f50,
+// 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run, 0 caveats; control 1509 at
+// 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls; body unchanged): standalone on HEAD: `action == 0` indexing surfaces via
+// `entry->surface_index` 1565 (`7132 B`), positive combined `&&`/`||` wrapping `case 1/6` (no `lined_up` local or
+// early `break`) 1579 (`7132 B`), `switch (entry->type)` in the first requests block 1583 (`7132 B`), inner target
+// `current->unknown5ac != NONE` (outer kept on `actor`) 1583 (`7140 B`), and staged `fi`/`fj` in the facing switch
+// 1716 (`7008 B`). Passing a file-local cast-free jump-block view at `&actor->unknown464` to the existing 3-argument
+// plain `static inline actor_path_jump_pending` auto-inlines both cold jump sites (`77/77` calls, no `__forceinline`,
+// no shared-header edit): taking `point2f const *` 1639 (`7196 B, fr=0x1ac`), taking `vector3f const *` 1650 (`7200 B,
+// fr=0x1ac`). Aggregate `turned = { v.i, v.j, v.k }` with existing `normalize3d` recovers exact retail `fr=0x1b0` and
+// `+0x13` at 1573 (`7116 B, 79/77 calls`), with existing `rotate_direction` 1569 (`7120 B, fr=0x1b0`), and combined
+// with `function_1f50e0` veto, the cast-free `point2f` jump helper (`77/77` calls), `vector3f_assign` facing, `moved`
+// outside `switch (entry->type)`, inner `current->unknown5ac != NONE` and 16-byte tail jump copy 1608 (`7100 B, +0x13,
+// fr=0x1b0, 77/77 calls`). Body unchanged at 1509.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
@@ -1043,7 +1152,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 
 	vector3f v = *input;
 	v.k = 0.0f;
-	real distance = normalize_inline(&v);
+	real distance = normalize3d(&v);
 	if (distance == 0.0f)
 		v = actor->unknown290;
 
@@ -1207,7 +1316,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		actor->unknown5d6 = 0;
 		actor->unknown6d1 = actor->unknown004 == 0xf || actor->unknown274 != NONE;
 	}
-	else if (actor_get(actor_index)->unknown018 != NONE && function_110ab0(actor_get(actor_index)->unknown018))
+	else if (function_1f50e0(actor_index))
 	{
 		actor->unknown5d0 = false;
 		actor->unknown6d1 = false;
@@ -1218,38 +1327,25 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		actor->unknown5d0 = false;
 		actor->unknown620 = (short)real_to_long(g_510c54->field_2_3 * 2.0f);
 
-		bool play = false;
-		bool wait = false;
-		if (!actor->unknown6cc)
+		vector3f direction;
+		if (actor->unknown6cc &&
+			(actor->unknown686 <= 0 || actor->unknown684 < 1 ||
+			!function_2967b0(actor_index, (s_type_952051 *)actor->unknown688, false, &direction, NULL, NULL) ||
+			(direction.k = 0.0f, !(function_30bf0(&direction) > 0.0f))))
 		{
-			play = true;
+			actor->unknown6c8 = 0;
+			actor->unknown6cc = false;
 		}
-		else if (actor->unknown686 > 0 && actor->unknown684 >= 1)
+		else if (!actor->unknown6cc || actor->unknown290.j * direction.j + actor->unknown290.k * direction.k +
+			direction.i * actor->unknown290.i > 0.98f)
 		{
-			vector3f direction;
-			if (function_2967b0(actor_index, (s_type_952051 *)actor->unknown688, false, &direction, NULL, NULL))
-			{
-				direction.k = 0.0f;
-				if (function_30bf0(&direction) > 0.0f)
-				{
-					if (actor->unknown290.j * direction.j + actor->unknown290.k * direction.k +
-						direction.i * actor->unknown290.i > 0.98f)
-						play = true;
-					else
-						wait = true;
-				}
-			}
-		}
-		if (wait)
-		{
-			actor->unknown44d = true;
+			function_1f57f0(actor_index, actor->unknown6c8, NULL);
+			actor->unknown6c8 = 0;
+			actor->unknown6cc = false;
 		}
 		else
 		{
-			if (play)
-				function_1f57f0(actor_index, actor->unknown6c8, NULL);
-			actor->unknown6c8 = 0;
-			actor->unknown6cc = false;
+			actor->unknown44d = true;
 		}
 	}
 	else
@@ -1297,7 +1393,8 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 			if (element && *(real const *)(element + 0x3c) > 0.0f && *(real const *)(element + 0x38) > 0.0f &&
 				(function_26c180(actor_index), actor->unknown27c.unknown10 != NONE))
 			{
-				vector3f turned = v;
+				vector3f turned;
+				vector3f_assign(&turned, v.i, v.j, v.k);
 				real angle = *(real const *)(element + 0x38);
 				long ticks = function_1469f0(*(real const *)(element + 0x3c));
 				if (1.6f > distance)
@@ -1376,7 +1473,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		}
 
 		/* turning in place or moving */
-		real dot = actor->unknown290.k * facing.k + actor->unknown290.j * facing.j + facing.i * actor->unknown290.i;
+		real dot = dot3f(&actor->unknown290, &facing);
 		if (actor->unknown604 && !(threshold > 0.99f))
 			threshold = 0.99f;
 		bool moving;
@@ -1663,11 +1760,11 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 				real length = function_30bf0(&offset);
 				if (length > 0.0f && block->unknown04 * 2.0f + object->unknown03c > length)
 				{
-					real along = (offset.i * v.i + v.j * offset.j + offset.k * v.k) * length;
+					real along = dot3f(&offset, &v) * length;
 					if (along > 0.0f)
 					{
 						approached = true;
-						if (actor->unknown290.k * v.k + actor->unknown290.j * v.j + v.i * actor->unknown290.i > 0.99f)
+						if (dot3f(&v, &actor->unknown290) > 0.99f)
 						{
 							s_object_definition const *definition = (s_object_definition const *)g_4e3b44[object->tag_index & 0xffff].bytes;
 							short shift = 1;

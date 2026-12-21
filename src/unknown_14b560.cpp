@@ -3194,6 +3194,56 @@ static __forceinline long player_round_ticks(real value)
 // alone 662 (`2728 B`); split `state == 2` button guards 669 (`2752 B`); enclosing `if (buttons & 0x4000000)` around the
 // grenade weapon-flag check 718 (`2764 B`). Still BLOCKED-BY contributor `0xccd20` expanding here (into `0xb8540`) and
 // `0xe68c0`'s file flags. Body unchanged at 649.
+// M3 lane 15 r233 (fast; control 649): the first 4-bit clear through the `actions` word 650; the weapon-arm and
+// seat-arm clears through `actions` 649 each, the seat `accepted` assigned in each arm 649 and the lunge offset as a
+// `vector3f` 649 (the same code each). Still BLOCKED-BY contributor `0xccd20` and `0xe68c0`'s file flags. Body
+// unchanged at 649.
+// M3 lane 16 r278 (fast screen with 0x151c10, 0x151c90, 0x151940, 0x151aa0, 0x151b80, 0xccd20 and 0x14d3a0, MATCH each
+// run; control 649 at 2740 B). Reading: retail stores into no argument home; ours packs the idle flags and the rounding
+// inputs into the dead player-index and input homes, and holds `first` in EDI through the activity calls where retail
+// keeps it in its rounding cell (re-read for the last clamp) and gives EDI to unit_index, so retail's first packing
+// needs the extra cell. Forms: the record's flags word declared without its bitfield overlay 649 (the six flag-using
+// peers MATCH; the leftover after each set is still the field address); the decayed count clamped by `if (ticks < 0)
+// ticks = 0;` alone 657 (2733 B); the lunge cooldown through the file's player_round_ticks 649 and the two idle limits
+// through it 649 (the same code each); the no-parent reset as two statements 649 (a repeat of r322's form); the record
+// getter written as a byte offset times 0x21c 649 (its 16 other users MATCH). Body unchanged; still BLOCKED-BY
+// contributor `0xccd20` expanding here and `0xe68c0`'s file flags.
+// M3 lane 15 r239 (fast screens with 0x151c10, 0x151c90, 0x151940, 0x151aa0, 0x151b80 and 0xccd20, MATCH each run;
+// control 649). The target latch at the end: retail joins the player pointer into ESI after the idle block's reset and
+// writes the latch through it (its NONE in ECX/EAX), where ours re-reads the player from its cell at each write. Forms:
+// the age step as its own statement under `else if (target != NONE)`, then the 5-second test, 649; the latch written
+// through the player fields at each use (no references) 649; the outer reset's stores in the order age, node, target
+// 683 (2775 B); the latch references declared ahead of the two weapon lookups 649; the latch test with the input's flag
+// bit first 649. Still BLOCKED-BY contributor `0xccd20` expanding here. Body unchanged at 649.
+// M3 lane 15 r247 (fast screens; control 649). Forms: the 0x20 and 0x80 arms' record fetched again for the view
+// clear 681 (2749 B); the 0x4 weapon arm as a nested if 649 (same code); the attack target as one ternary
+// initialiser 654; the idle step as one increment of the chosen field 649 (same code); the melee flags declared
+// ahead of the weapon lookup 649 (same code). Still BLOCKED-BY contributor 0xccd20. Body unchanged at 649.
+// M3 lane GA r179 (13 compiled untried clean single-file fast trials across 2 batches with all 13 matched peers
+// 0x14e970, 0x14d3a0, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0,
+// 0x101240 and 0xcd660 MATCH every run, 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c; body
+// unchanged): `(short)(lunge ? 2 : 1)` with `request_1b.type = 0x1b` after its arguments and existing
+// `function_101240(weapon)` + `rest = 0` before `idle` + `< first` cap + `(short)(lunge ? 2 : 1)` both score 645
+// (`2740 B`, -4 under keep bar); `rest = 0` before `idle` in both `remaining` clamp arms (keeping chained `else`),
+// dropping `current` to call `object_get_unchecked(unit_index)` directly in the dual-slot test, explicit `(real)`
+// casts on `remaining` and `first + second`, nesting `*(signed char *)(player + 0x40) <= 0` inside `else if (buttons
+// & 0x20)`, expanding `player_clear_weapon_view` directly at both `0x20`/`0x80` sites, and `< first` ternary on the
+// `first_activity` cap all tie 649 (`2740 B, fr=0x6c`); `ticks > 0 ? ticks : 0` with `< first` cap 654 (`2736 B`);
+// double `player_current_weapon(unit_index, 0)` with `function_101240` in the dual-wield `else` arm 655 (`2769 B`);
+// `(buttons & 0x40) || (buttons & 0x20)` 679 (`2758 B`); reusing `current` for the idle parent and airborne checks
+// 689 (`2701 B, fr=0x78`); `|=` chains on `first_activity` and `second_activity` 714 (`2756 B`). Still BLOCKED-BY
+// contributor 0xccd20 expanding here (into 0xb8540) and 0xe68c0's file flags. Body unchanged at 649.
+// M3 lane GA r184 (11 untried compiled clean single-file fast trials with all 13 matched peers 0x14e970, 0x14d3a0,
+// 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0, 0x101240 and 0xcd660 MATCH
+// every run, 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c; body unchanged): existing
+// `function_101240(weapon)` alone in the dual-wield `else` arm, `(actions & 2) || (actions & 4)` in the seat block,
+// combined single `if` under `else if (buttons & 0x20)`, existing `bit_vector_set` on button bits 28 and 26, and
+// `rest = 0` before `idle` with `second + first` in idle clamping all tie 649 (`2740 B, fr=0x6c`, identical code); two
+// melee bools (`lunge` and `cooldown`) keeping `allowed` 677 (`2758 B`), and combined with `if/else` mode +
+// `function_101240` + `rest = 0`/`second + first` 682 (`2761 B`); byte RMW at `+2` on the four `0x10` latch sites 690
+// (`2741 B`) or on all six latch sites 690 (`2751 B`); existing `byte_flags_set` on all six latch sites 690 (`2751 B`);
+// existing `bit_vector_test` on single-bit button tests 704 (`2749 B`). Still BLOCKED-BY contributor 0xccd20 expanding
+// here (into 0xb8540) and 0xe68c0's file flags. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

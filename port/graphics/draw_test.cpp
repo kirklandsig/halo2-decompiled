@@ -35,6 +35,9 @@
 
 extern "C" void *__cdecl malloc(unsigned int size);
 extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
+/* round 352: the host C library's, for the vertex stage's switches */
+extern "C" char *__cdecl getenv(const char *name);
+extern "C" int __cdecl strcmp(const char *a, const char *b);
 extern "C" int __cdecl strncmp(const char *a, const char *b, unsigned int size);
 extern "C" char *__cdecl strstr(const char *text, const char *part);
 
@@ -43,6 +46,11 @@ static D3DSurface *g_back;
 static D3DSurface *g_depth;
 static DWORD g_width = 640, g_height = 480;
 static DWORD *g_expected;
+/* the copy of the front buffer (round 349: the device flips as the
+   console does, so after a Swap the back buffer is the other memory and
+   the frame presented is the front buffer's; the two copies change places
+   at every Swap) */
+static DWORD *g_shown;
 static unsigned char *g_read;
 static int g_frames;
 
@@ -158,6 +166,9 @@ static void present(void)
 	g_frames++;
 	printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
 		(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
+	DWORD *shown = g_shown;
+	g_shown = g_expected;
+	g_expected = shown;
 }
 
 /* ---- the comparisons ---- */
@@ -176,6 +187,24 @@ static bool memory_holds_expected(void)
 	for (DWORD y = 0; y < g_height && same; y++)
 		same = memcmp((BYTE *)locked.pBits + y * locked.Pitch, g_expected + y * g_width, g_width * 4) == 0;
 	D3DSurface_UnlockRect(g_back);
+	return same;
+}
+
+/* the front buffer's memory through a lock (the backend's image comes to
+   it first) against the copy of the frame last presented */
+static bool shown_holds_expected(void)
+{
+	D3DSurface *front = NULL;
+	D3DLOCKED_RECT locked;
+	bool same = true;
+	D3DDevice_GetBackBuffer(-1, D3DBACKBUFFER_TYPE_MONO, &front);
+	if (!front)
+		return false;
+	D3DSurface_LockRect(front, &locked, NULL, 0);
+	for (DWORD y = 0; y < g_height && same; y++)
+		same = memcmp((BYTE *)locked.pBits + y * locked.Pitch, g_shown + y * g_width, g_width * 4) == 0;
+	D3DSurface_UnlockRect(front);
+	D3DResource_Release(front);
 	return same;
 }
 
@@ -214,9 +243,10 @@ int main()
 	bool checking = drawing && strstr(backend, "checked") != NULL;
 	printf("backend %s\n", backend);
 	g_expected = (DWORD *)malloc(640 * 480 * 4);
+	g_shown = (DWORD *)malloc(640 * 480 * 4);
 	g_read = (unsigned char *)malloc(640 * 480 * 4);
 	for (DWORD i = 0; i < 640 * 480; i++)
-		g_expected[i] = 0;
+		g_expected[i] = g_shown[i] = 0;
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 	D3DDevice_GetDepthStencilSurface(&g_depth);
 	D3DDevice_SetRenderTarget(g_back, g_depth);
@@ -304,7 +334,7 @@ int main()
 		TEST_CHECK("draw", "register 0 ends a vertex; four bytes in register 9 are red, green, blue and alpha; "
 			"a quad of two vertices draws nothing", backend_holds_expected());
 		present();
-		TEST_CHECK("draw", "the first frame, byte for byte", backend_holds_expected());
+		TEST_CHECK("draw", "the first frame, byte for byte", shown_holds_expected());
 	}
 
 	/* ---- frame 2: the write mask, the viewport, the target's edges,
@@ -439,13 +469,14 @@ int main()
 			backend_holds_expected() && after.undrawn == before.undrawn &&
 			(drawing ? after.backend == before.backend + 2 : after.software == before.software + 2));
 		present();
-		TEST_CHECK("draw", "the second frame, byte for byte", backend_holds_expected());
+		TEST_CHECK("draw", "the second frame, byte for byte", shown_holds_expected());
 	}
 
 	/* ---- frame 3: the game reads what was drawn (a lock) and writes
 	   into it; a draw after that keeps the game's pixels ---- */
 	{
-		TEST_CHECK("draw", "the back buffer's memory holds the draws, through a lock", memory_holds_expected());
+		TEST_CHECK("draw", "the back buffer's memory holds what was drawn into it (since the flip, the first frame's), "
+			"through a lock", memory_holds_expected());
 		D3DLOCKED_RECT locked;
 		D3DSurface_LockRect(g_back, &locked, NULL, 0);
 		for (DWORD y = 300; y < 340; y++)
@@ -460,7 +491,7 @@ int main()
 		expect_rectangle(200, 320, 260, 360, 0xffffffffu, 0xff808080);
 		TEST_CHECK("draw", "a draw after the game's own pixels keeps them around it", backend_holds_expected());
 		present();
-		TEST_CHECK("draw", "the third frame, byte for byte", backend_holds_expected());
+		TEST_CHECK("draw", "the third frame, byte for byte", shown_holds_expected());
 	}
 
 	/* ---- frame 4 (the frame file): a grid of 192 quads of 40 x 40 with
@@ -475,9 +506,15 @@ int main()
 				quad(x, y, x + 40, y + 40, color);
 				expect_rectangle(column * 40, row * 40, column * 40 + 40, row * 40 + 40, 0xffffffffu, color);
 			}
-		TEST_CHECK("draw", "192 quads on whole pixels, byte for byte", backend_holds_expected());
+		/* round 364: presented straight after its draws, with nothing
+		   that waits for the software path's queued draws between (no
+		   read of the back buffer before the present, where the earlier
+		   frames have one): the frame file takes this frame, so it must
+		   wait for the queued draws itself (port_frame_file); the frame
+		   is read after the present, through the front buffer */
 		present();
-		TEST_CHECK("draw", "the fourth frame, byte for byte", backend_holds_expected());
+		TEST_CHECK("draw", "the fourth frame: 192 quads on whole pixels, byte for byte (read after the present, "
+			"from the front buffer)", shown_holds_expected());
 	}
 
 	/* ---- frame 5: triangles with corners anywhere (whole, half and
@@ -548,16 +585,16 @@ int main()
 		}
 		draw_counts counts = read_draw_counts();
 		TEST_CHECK("draw", "every vertex ran through the program with no operation it did not know", counts.faults == 0);
-		present();
-		/* what the backend holds against the memory, through a lock: the
-		   same frame; with the check the memory is the software
+		/* what the backend holds against the memory, through a lock, right
+		   before the frame is presented (after the Swap the back buffer is
+		   the other memory): the same frame; with the check the memory is the software
 		   rasteriser's, and the two weigh blended colours each in its own
 		   way */
 		unsigned long apart = 0;
 		int most = 0;
 		if (port_backend_read_back_buffer(g_read, bytes) == bytes)
 		{
-			printf("drawn %d %08lx\n", g_frames, (unsigned long)checksum(g_read, bytes));
+			printf("drawn %d %08lx\n", g_frames + 1, (unsigned long)checksum(g_read, bytes));
 			D3DLOCKED_RECT locked;
 			D3DSurface_LockRect(g_back, &locked, NULL, 0);
 			for (DWORD y = 0; y < 480; y++)
@@ -580,7 +617,7 @@ int main()
 		}
 		else
 			apart = ~0ul;
-		printf("apart %d %lu pixels, by at most %d\n", g_frames, apart, most);
+		printf("apart %d %lu pixels, by at most %d\n", g_frames + 1, apart, most);
 		/* where the backend's pixel stage weighs the colours in the
 		   software path's steps, every draw goes through it (graphics_target.c)
 		   and the two frames are the same, byte for byte */
@@ -588,6 +625,7 @@ int main()
 			"the software rasteriser's frame, the same where the backend weighs in its steps, else at most a few "
 			"blended pixels one step apart)",
 			checking && !port_vulkan_weighs() ? apart <= 31 && most <= 1 : apart == 0);
+		present();
 	}
 
 	/* ---- frame 6: the push words the game writes itself ---- */
@@ -669,7 +707,7 @@ int main()
 		}
 		present();
 		TEST_CHECK("draw", "function_23ed30's constant colour and inline positions, function_1ef70's end word: drawn by the "
-			"frame's end", backend_holds_expected());
+			"frame's end", shown_holds_expected());
 		draw_counts after = read_draw_counts();
 		TEST_CHECK("draw", "the push words were all read and run (none passed over), 12 vertices",
 			after.read > before.read && after.passed == before.passed && after.runs == before.runs + 12);
@@ -723,6 +761,9 @@ int main()
 		streams[1][2] = 16 * sizeof(stream_vertex) + 4;
 		unsigned long drawn0, read0, undrawn0;
 		port_stream_counts(&drawn0, &read0, &undrawn0);
+		/* round 352: the vertices reused within a draw through indices */
+		unsigned long reused0, rerun0, apart0;
+		port_stream_reuse_counts(&reused0, &rerun0, &apart0);
 		D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 1, (D3DSTREAM_INPUT *)streams);
 		D3DDevice_SetIndices(NULL, 0);
 		D3DDevice_DrawVertices(D3DPT_QUADLIST, 4, 4);
@@ -733,10 +774,45 @@ int main()
 		/* the colour from stream 1: two streams, one with an offset */
 		table[9].stream = 1;
 		table[9].offset = 0;
+		/* round 364: and registers the game's program does not read given
+		   every other kind of part from stream 0's bytes (the places'
+		   floats and the colour word read as shorts over 32767 and plain,
+		   as bytes and as three packed parts, with each count; the colour
+		   word's packed parts 128, 16 and -2), so that the stream plan's
+		   check compares each kind's reads with the reads at every vertex */
+		static long const kinds[6][2] = { { 0x41, 12 }, { 0x35, 2 }, { 0x24, 5 }, { 0x16, 16 }, { 0x11, 18 },
+			{ 0x34, 9 } };
+		for (int i = 0; i < 6; i++)
+		{
+			table[10 + i].format = kinds[i][0];
+			table[10 + i].offset = kinds[i][1];
+		}
 		D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 2, (D3DSTREAM_INPUT *)streams);
 		static WORD const list[6] = { 12, 13, 14, 12, 14, 15 };
 		D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, 6, list);
 		expect_rectangle(480, 300, 600, 400, 0xffffffffu, list_color);
+		for (int i = 10; i < 16; i++)
+		{
+			table[i].format = 2;
+			table[i].offset = 0;
+		}
+		{
+			/* the strip's four indices are all different; the list's six
+			   name four vertices: its fourth and fifth are taken from the
+			   draw's runs of its first and third (each run again, and
+			   compared, with the vertex plan's check), unless
+			   HALO2_PORT_VERTEX_REUSE=0 runs every one */
+			unsigned long reused1, rerun1, apart1;
+			char const *reuse = getenv("HALO2_PORT_VERTEX_REUSE");
+			char const *plan = getenv("HALO2_PORT_VERTEX_PLAN");
+			bool on = !(reuse && !strcmp(reuse, "0"));
+			bool check = plan && !strcmp(plan, "check");
+			port_stream_reuse_counts(&reused1, &rerun1, &apart1);
+			TEST_CHECK("draw", "a draw through indices runs each index's vertex once: of a list's six indices naming "
+				"four vertices two are the draw's earlier runs, the strip's four all run (none reused with "
+				"HALO2_PORT_VERTEX_REUSE=0; each reused vertex run again and the same with the vertex plan's check)",
+				reused1 - reused0 == (on ? 2u : 0u) && rerun1 - rerun0 == (on && check ? 2u : 0u) && apart1 == apart0);
+		}
 		/* a program of the test's own, in the instruction fields
 		   graphics_program.c decodes: a vector operation that writes
 		   only an output, paired with the reciprocal of v0.w into
@@ -790,12 +866,37 @@ int main()
 		port_stream_counts(&drawn1, &read1, &undrawn1);
 		TEST_CHECK("draw", "D3DDevice_DrawVertices and D3DDevice_DrawIndexedVertices read the vertices from the streams "
 			"(the buffer word's data, the stride, the offset, the table's stream and place) and draw a quad from a "
-			"first vertex, a strip and a list through indices", backend_holds_expected());
+			"first vertex, a strip and a list through indices", shown_holds_expected());
 		TEST_CHECK("draw", "three stream draws drawn (14 vertices read), the one whose buffer the device cannot read "
 			"counted and not drawn", drawn1 == drawn0 + 3 && read1 == read0 + 14 && undrawn1 == undrawn0 + 1);
 		TEST_CHECK("draw", "a scalar result paired with a vector operation that writes only an output goes to "
-			"temporary 1 (the test's own program places its quad through it)", backend_holds_expected());
+			"temporary 1 (the test's own program places its quad through it)", shown_holds_expected());
 		printf("stream draws %lu vertices %lu undrawn %lu\n", drawn1, read1, undrawn1);
+		{
+			/* round 357: the stream draws' vertices run four at once */
+			unsigned long four_runs = 0, four_lanes = 0;
+			port_program_four_counts(&four_runs, &four_lanes);
+			printf("vertices four at once %lu %lu\n", four_runs, four_lanes);
+		}
+		{
+			/* round 358: the scalar steps of those runs (the game's program
+			   takes the clamped reciprocal of w) on all lanes at once, and
+			   the stream draws whose reads were worked out once */
+			unsigned long wide = 0, lanes = 0, planned = 0, plan_checked = 0, plan_different = 0;
+			port_program_wide_counts(&wide, &lanes);
+			port_stream_plan_counts(&planned, &plan_checked, &plan_different);
+			printf("scalar steps wide %lu %lu\n", wide, lanes);
+			printf("stream plan %lu %lu %lu\n", planned, plan_checked, plan_different);
+			/* round 368: the blocks whose attributes were read straight
+			   into the vertex stage's rows */
+			unsigned long row_blocks = 0, rows_checked = 0, rows_different = 0;
+			port_stream_rows_counts(&row_blocks, &rows_checked, &rows_different);
+			printf("stream rows %lu %lu %lu\n", row_blocks, rows_checked, rows_different);
+			/* round 368: the blocks run by their program's own code */
+			unsigned long code[6];
+			port_program_code_counts(code);
+			printf("vertex code %lu %lu %lu %lu %lu %lu\n", code[0], code[1], code[2], code[3], code[4], code[5]);
+		}
 	}
 
 	/* ---- the totals ---- */
@@ -816,6 +917,7 @@ int main()
 		D3DResource_Release(g_depth);
 		D3DDevice_Release();
 	}
+	test_window_line();
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }

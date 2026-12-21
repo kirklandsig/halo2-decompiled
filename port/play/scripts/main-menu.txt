@@ -1,0 +1,14 @@
+# port/play/scripts/main-menu.txt: a scripted gamepad (port/runtime's format)
+# that takes the game from start-up to the main menu and then leaves it
+# there: after the last step the gamepad stays plugged in with every button
+# up, so the game waits on the main menu for as long as the run goes. For a
+# supervised run with no time limit (run.py --seconds 0, stopped with
+# Ctrl-C) or a timed run that measures the menu (run.py --sample). The game
+# reads the gamepad once a frame and the menus draw one or two frames a
+# second (fewer on a busy machine), so the presses are held 5 s (the game
+# takes start and A once, on the first read that sees them down, however
+# long they are held) and come 35 s apart; the first waits until 20 s, as
+# the title screen takes start only once it is up (8 to 17 s into a run).
+20    press start-button 5    # title screen: start
+55    press a-button 5        # choose profile: A on the new profile (the first entry)
+90    press start-button 5    # profile name keyboard: start (ends it with the offered name); the main menu follows

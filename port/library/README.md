@@ -65,8 +65,14 @@ The game constructs the library base at 0x32a850 with the following arguments in
 
 The backing page interface also has two library calls. Its constructor at 0x329d20 returns the placement address. The game immediately fills the derived heap header and installs its own methods. The base destructor at 0x329e10 returns void. The derived heap owns its page bitmap in the reservation. Its allocation call receives a page-size-minus-one alignment mask, a page-rounded byte count and zero. Its release call receives the same start, byte count and zero. The game's bitmap updates the holder's page counter. The native allocator keeps individual block sizes outside the payload. [Construction](../../src/unknown_081780.cpp), [base declaration](../../include/unknown_1a1940.h), [page operations](../../src/unknown_1a1940.cpp).
 
+## Physics start-up
+
+The port loads the physics library's start-up values from the player's own executable. Set `HALO2_PORT_XBE` to select the file explicitly. Otherwise the loader opens `default.xbe` at the root of `HALO2_PORT_DRIVE_D`. It reads the section table at process start and applies the update after all file reads succeed. [Public executable format](https://xboxdevwiki.net/Xbe#Sections)
+
 ## Tests
 
 Run `port/library/test.py` with Python 3. It uses the port's clang game command for the fixtures, C99 for the host objects, and a 32-bit native link. Its default inputs come from `port/`. The `--port-base` option selects another port snapshot. Build products and the per-check log go under `build/port/library/`.
 
 The tests compare native definitions with names emitted by the game objects. They exercise the real movie registration and cleanup, the game's pool callbacks and decoder at both levels, and its real derived allocator and page bitmap. Hand-built containers also test the reader independently of the writer. They cover dynamic trees, a match across the full history window, short buffers, malformed data and exact checksum values. The allocator fixture constructs the private holder in its declaring translation unit and calls the public interface from a second game object, as the game does.
+
+The start-up fixtures generate their own executable sections. Setting `HALO2_PORT_XBE` also enables a pass-or-fail test with the player's own executable.

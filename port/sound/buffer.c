@@ -111,6 +111,9 @@ void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, 
     b->source_tail = 0;
     memset(&b->filter, 0, sizeof(b->filter));
     memset(b->bands, 0, sizeof(b->bands));
+    /* a sound that starts has its own place among the speakers from its
+       first frame: no glide from the last sound's (routing.c) */
+    b->glide.known = 0;
     sound_unlock();
 }
 
@@ -146,6 +149,7 @@ void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD a, DWORD c, DWO
         b->source_tail = 0;
         memset(&b->filter, 0, sizeof(b->filter));
         memset(b->bands, 0, sizeof(b->bands));
+        b->glide.known = 0; /* as a new sound's data does */
     }
     b->looping = (flags & 1) != 0;
     b->playing = b->samples.frames || is_mix_input(b);
@@ -187,7 +191,9 @@ void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
     sound_unlock();
 }
 
-/* function_21f720 seeks to byte zero after rewriting the impulse. */
+/* function_21f720 seeks to byte zero after rewriting the impulse, so the
+   sound starts again there: its filters start clear and its gains plain,
+   as a new sound's data does (routing.c). */
 ENTRY(IDirectSoundBuffer_SetCurrentPosition, 8);
 void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD position)
 {
@@ -198,6 +204,7 @@ void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD p
     b->source_tail = 0;
     memset(&b->filter, 0, sizeof(b->filter));
     memset(b->bands, 0, sizeof(b->bands));
+    b->glide.known = 0;
     sound_unlock();
 }
 
@@ -212,7 +219,7 @@ void WINAPI IDirectSoundBuffer_GetVoiceProperties(LPDIRECTSOUNDBUFFER b, DSVOICE
 ENTRY(IDirectSoundBuffer_SetVolume, 8);
 void WINAPI IDirectSoundBuffer_SetVolume(LPDIRECTSOUNDBUFFER b, LONG volume)
 {
-    STORE(b->voice.volume, volume);
+    sound_set_volume(&b->voice, volume);
 }
 
 /* function_221490 sets headroom independently of the impulse volume. */
@@ -257,9 +264,11 @@ void WINAPI IDirectSoundBuffer_SetI3DL2Source(LPDIRECTSOUNDBUFFER b, const DSI3D
     sound_lock();
     b->staged.environment = *source;
     b->staged.environment_set = 1;
+    sound_room_levels(&b->staged);
     if (apply == DS3D_IMMEDIATE) {
         b->spatial.environment = *source;
         b->spatial.environment_set = 1;
+        sound_room_levels(&b->spatial);
     }
     sound_unlock();
 }

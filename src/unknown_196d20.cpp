@@ -13,10 +13,8 @@ struct s_196d20_sample
 	dword data[9];
 };
 
-extern dword g_510ca4;
 #define g_515c34 (*(s_196d20_sample (*)[1000])g_game_results.samples)
 
-dword g_510ca4;
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
@@ -172,7 +170,6 @@ struct s_result_event
 	long time;
 };
 
-dword g_510ca8;
 
 long function_196ef0(byte code);
 bool function_1994d0(long player_index, point3f *position);

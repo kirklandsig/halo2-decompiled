@@ -48,7 +48,7 @@ short __stdcall function_256620(long actor_index);
 short __stdcall function_256650(long actor_index, s_slot *slot, bool active);
 void __stdcall function_256680(long actor_index, s_slot *slot);
 short __stdcall function_256810(long actor_index, s_slot *slot);
-short __stdcall function_256af0(long actor_index, short level, bool active);
+short __stdcall function_256af0(long actor_index, short level, t_slot_choice_argument active);
 
 long g_470b60 = 0x7f8;
 
@@ -335,7 +335,7 @@ void __stdcall function_256680(long actor_index, s_slot *slot)
 }
 
 // @retail 0x256af0
-short __stdcall function_256af0(long actor_index, short level, bool active)
+short __stdcall function_256af0(long actor_index, short level, t_slot_choice_argument active)
 {
 	return function_1a79e0(actor_index, level, active);
 }

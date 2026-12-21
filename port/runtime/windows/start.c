@@ -11,9 +11,12 @@
    1. sets a crash filter: an exception nothing handles writes its code,
       its address and, for an access violation, the address read or
       written, with the image's callers found on the faulting thread's
-      stack (read only inside that stack's bounds), to the standard error,
-      stops the gamepads' motors (below) and ends the program with status
-      3 (rather than starting a debugger or the system's error window);
+      stack (below), to the standard error, stops the gamepads' motors
+      (below), writes where every thread of the process is (the threads
+      at a crash, below) and ends the program with status 3 (rather than
+      starting a debugger or the system's error window), and keeps room
+      at the bottom of the main thread's stack for a stack overflow's
+      report (below);
    2. asks for the system timer's 1 ms period (winmm.dll's
       timeBeginPeriod): the runtime's sleeps are Windows sleeps, which
       otherwise end only on the timer's default period of about 15.6 ms,
@@ -72,29 +75,175 @@
    thread of the program's own to call exit and returns at once: a second
    press then reaches the handler again, which leaves it to the system's
    default, and the process ends there and then (the way out when an
-   exit-time function never finishes). For the other events the system
-   ends the process as soon as the handler returns, and after a few
-   seconds whatever it does, so exit runs on the event's own thread. The
+   exit-time function never finishes), with no exit-time function: the
+   handler stops the gamepads' motors first (below). For the other events
+   the system ends the process as soon as the handler returns, and after a
+   few seconds whatever it does, so exit runs on the event's own thread,
+   after the handler has stopped the motors (an exit-time function that
+   takes longer than the system waits would leave them running). The
    game's threads keep running while the exit-time functions run, as they
    do when a thread of the game's calls exit.
 
+   The callers. A report names the image's callers found on a thread's
+   stack, most recent first: the words from the stack pointer to the
+   stack's top (its bounds from the thread information block, so a bad
+   stack pointer makes no second fault in here) that point into the
+   image's code just after a call instruction (a direct call, or an
+   indirect one through a register or memory), up to
+   PORT_REPORT_CALLERS of them. Other words that point into the image
+   (data, function addresses, stale values) are left out. A caller may
+   still be stale: a return address an earlier call left on the stack.
+
+   Thread-local variables. A variable a thread has its own copy of
+   (__thread in the port's C code) needs, in a Windows image, what the
+   static part of Microsoft's C library gives: the image's thread-local
+   directory (_tls_used, which the linker finds by its name and puts in
+   the image's header), the first and last bytes of the variables'
+   initial values (_tls_start and _tls_end, around the compiler's .tls$
+   section), the index the system gives the image (_tls_index) and the
+   place of the threads' array of blocks in the thread information block
+   (_tls_array, the number 0x2c). This file defines them, so a port file
+   may use __thread on Windows as on Linux: the system makes each
+   thread's block at its start, for every thread however it was started.
+   The list of thread-local callbacks (between the two markers in
+   .CRT$XLA and .CRT$XLZ) holds one of the start-up's own, in .CRT$XLB:
+   the threads as they start (below); a port file that adds one, as C++
+   variables with constructors would, has it called by the system too.
+
+   The threads as they start (lane 6's round 341 request): the system
+   calls the image's thread-local callbacks on each thread as it begins
+   (the main thread before the entry point) and as it ends, before any of
+   the thread's own code, however the thread was made. The start-up's
+   callback keeps each thread's id and its stack's range (from its
+   thread information block: the stack's lowest reserved address and its
+   top), and with HALO2_PORT_WINDOWS_NEW_THREADS=1 writes a line for each
+   on the standard error, "port windows: new thread ID (the main thread);
+   stack LOW to TOP", and "port windows: ended thread ID" at its end: the
+   threads seen before the start-up read the setting (the main thread,
+   and any the system or the C library made before it) when it reads it,
+   every later one as it begins. So a host's record of a fault, which
+   gives the faulting thread's stack pointer, tells a thread of the
+   program from one a host library made: only the program's threads, the
+   ones that run its code, have lines, and the image's own threads have
+   8 MB stacks (the link's /STACK), as many host library threads do. The
+   callback reads only the thread's own information block and keeps its
+   numbers without a lock; with the setting off it writes nothing and
+   calls nothing.
+
    A timed run: with HALO2_PORT_WINDOWS_SECONDS set to a number of
    seconds, the start-up says on the standard error when it calls main,
-   and a thread ends the program with status 5 after that many seconds,
-   saying so. port/probe.py's Wine runs use it: the probe never stops a
-   Wine process, the program ends itself.
+   and a thread (started before the static constructors, and running
+   before main is called: under Wine a program that ended while that
+   thread was still starting was killed with signal 11, 73 and 98 of 1,200
+   short runs) ends the program after that many seconds, saying so, with
+   where the main thread is at that moment (its instruction and its
+   callers), and then where every thread of the process is: its
+   instruction and stack pointers, its stack's top and the words from its
+   stack pointer up (HALO2_PORT_WINDOWS_STACK_WORDS of them, 256 unless
+   set, at most 4096), one line a thread in the crash report's form, as
+   the Linux run reads its threads at its time limit (port/link.py, which
+   names the words by the image's map). It ends the program through exit with status 5, as the Linux
+   port's time limit does (port/link/time_limit.c), so the exit-time
+   functions run (the sound output is closed, the gamepads' motors
+   stopped); should they not be done in PORT_TIME_FALLBACK_SECONDS, the
+   process ends there and then with the same status, and so it does when
+   the threads' places are not done in PORT_PLACES_SECONDS (the fallback's
+   thread starts before they are read). port/probe.py's Wine
+   runs use it: the probe never stops a Wine process, the program ends
+   itself.
+
+   The threads at a crash (lane 7's round 334 request). After the crash
+   line the report gives every thread's place, in the lines of the time
+   limit's list, under a line of its own: "port windows: the threads at
+   the crash: N ...". The thread that crashed comes first, with the
+   registers the exception left (its instruction and stack pointers at
+   the fault, and the stack words from there up: the exception's own
+   frames lie below them); the others are held still in turn as at the
+   time limit. A thread of the report's own writes the list (started
+   through ntdll.dll's call, as after a stack overflow) and ends the
+   program, while the thread that crashed waits for it: the list of
+   threads takes the heap's lock, which the thread that crashed, or one
+   that never runs again, may hold. Should the list not be done in
+   PORT_PLACES_SECONDS, the thread that crashed says so and ends the
+   process at once (the system's call that runs no DLL's code); should
+   no thread start, it says so and ends the program as before. The
+   motors are stopped before the list and again after it. One list is
+   written a run: a crash after the time limit's list has begun writes
+   its line alone, and the time limit's thread, waking while a crash's
+   report is being written, leaves the end to it. A second thread that
+   crashes meanwhile writes its line and waits; a fault in the report
+   itself, on the thread that crashed first, ends the process at once.
+   HALO2_PORT_WINDOWS_STACK_WORDS sets the words a thread here too.
+
+   The threads on request (lane 7's round 335 request, for the samples
+   of a run nobody stops from outside): with
+   HALO2_PORT_WINDOWS_PLACES_FILE set to a file's path, a thread of the
+   start-up's own (started before the static constructors, as the time
+   limit's) looks for that file every PORT_REQUEST_MS milliseconds. When
+   the file is there it writes every thread's place but its own, as at
+   the time limit, under "port windows: the threads at request N: ...",
+   N counting the requests from 1, and then removes the file: whoever
+   made it finds the whole answer on the standard error once the file is
+   gone. The lists never mix: each list is written under one lock, which
+   the time limit's and a crash's wait for, and no request is answered
+   once either has begun. The request thread is one more thread in those
+   two lists. Should the file not go away when removed, the thread says
+   so and answers no more.
+
+   port_host_interrupt (port/runtime/host_faults.h): the port's own code
+   (the window, when its close button is pressed) ends the run as Ctrl+C
+   does: the same line on the standard error, a thread of the program's
+   own calls exit with the status the system's default gives
+   (0xc000013a), and the call returns at once, as the console's handler
+   does. It counts as the first console event: a Ctrl+C after it ends the
+   process there and then. Once a console event or an interrupt is ending
+   the program, another interrupt does nothing.
 
    The gamepads' motors. The runtime stops them at exit (an exit-time
    function, input.c), and a host may leave a gamepad's motors running
-   after the program that started them has ended. The crash report and
-   the time limit end the program with no exit-time function, so each
-   stops them itself first, through the gamepad backend's
+   after the program that started them has ended. The crash report ends
+   the program with no exit-time function, and the time limit's exit-time
+   functions may not finish, so each stops them itself first, through the gamepad backend's
    port_windows_gamepads_motors_off (gamepad_windows.c), which takes no
-   lock: the thread that crashed may hold one. The name is a weak one
+   lock: the thread that crashed may hold one. So does the console's
+   handler on a second event (the system's default then ends the process
+   with no exit-time function: the first event's exit-time functions may
+   hold a lock and never finish) and before exit after the console's
+   closing or the session's end (the system ends the process a few
+   seconds after the event, whatever its exit-time functions are doing).
+   A game thread that sets the motors going again after the stop keeps
+   them so until the process ends, a moment later. The name is a weak one
    here, so an image without the backend (the start-up's own test, the
-   compiler layer's runtime test) links and has nothing to stop. Not
-   after a stack overflow: the filter then runs on what is left of the
-   stack, and only writes its line.
+   compiler layer's runtime test) links and has nothing to stop. After a
+   stack overflow a fresh thread stops them (below).
+
+   A stack overflow. The system raises it when a thread's stack reaches
+   its last pages, and the crash filter then runs on what is left of that
+   stack. Under Wine that was less than a page: Wine commits a thread's
+   whole stack, with one guard page near its bottom, and raises the
+   overflow there, so the exception's own frames (3,144 bytes down to the
+   filter, measured) reached the last page, and Wine ended the thread
+   there and then (the process with status 1 when it was the only one),
+   before the filter had written a word. So each thread keeps room, of
+   PORT_STACK_ROOM bytes (port_windows_stack_room: the main thread here,
+   before main; each thread the runtime starts in host_windows.c): the
+   system's stack guarantee of that many bytes (on Windows that is what
+   the system leaves after an overflow) and, when that place of the stack
+   is already committed (Wine's stacks; on Windows a stack is committed as
+   it grows, and the guarantee does it alone), a guard page there, so the
+   overflow comes when the stack reaches it. A stack smaller than
+   PORT_STACK_ROOM_LEAST bytes is left as it is. The stack a thread can
+   use is that much smaller.
+   After an overflow the filter, on the faulting thread, starts a fresh
+   thread with a stack of its own (through ntdll.dll's call, which takes
+   no lock of the C library's or the heap's) to write the line, stop the
+   motors, write the threads' places and end the program, and waits for
+   it. Should it not start, or
+   not end the program in PORT_OVERFLOW_SECONDS and the places' time (a lock it waits for that
+   the faulting thread holds: the loader's at a thread's start, or one in
+   the gamepad library), the faulting thread writes the line if the fresh
+   one had not, stops the motors itself in the room left, and ends the
+   process through the system's call that runs no DLL's code.
 
    Every Windows call here is one whose name the game does not use, so no
    import clashes with the runtime's own names (host_windows.h). Plain C;
@@ -114,6 +263,9 @@ int __cdecl _flushall(void);
 char *__cdecl getenv(const char *name);
 long __cdecl strtol(const char *text, char **end, int base);
 int __cdecl _write(int handle, const void *data, unsigned int size);
+/* the request file (above): whether it is there (mode 0), and its removal */
+int __cdecl _access(const char *path, int mode);
+int __cdecl _unlink(const char *path);
 unsigned long __cdecl _beginthread(void (__cdecl *routine)(void *), unsigned int stack_size, void *argument);
 
 /* ---- the system's (kernel32.dll, winmm.dll; standard calls) ---- */
@@ -126,7 +278,32 @@ PORT_IMPORT void *__stdcall OpenThread(unsigned long access, int inherit, unsign
 /* ntdll.dll's wait and close: the usual ones are names the game uses */
 PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const long long *timeout);
 PORT_IMPORT long __stdcall NtClose(void *handle);
+/* a stack overflow (above): kernel32.dll's stack guarantee, ntdll.dll's
+   memory query and protection change, its thread start, which takes no
+   lock of the C library's or the heap's, and its process end, which runs
+   no DLL's code */
+PORT_IMPORT int __stdcall SetThreadStackGuarantee(unsigned long *size);
+PORT_IMPORT long __stdcall NtQueryVirtualMemory(void *process, const void *address, int information, void *data,
+	unsigned long size, unsigned long *written);
+PORT_IMPORT long __stdcall NtProtectVirtualMemory(void *process, void **address, unsigned long *size,
+	unsigned long protection, unsigned long *old_protection);
+PORT_IMPORT long __stdcall RtlCreateUserThread(void *process, void *security, unsigned char suspended,
+	unsigned long zero_bits, unsigned long stack_reserve, unsigned long stack_commit,
+	long (__stdcall *routine)(void *argument), void *argument, void **thread, void *client_id);
+PORT_IMPORT long __stdcall NtTerminateProcess(void *process, long status);
 PORT_IMPORT unsigned int __stdcall timeBeginPeriod(unsigned int milliseconds);
+/* the main thread held still while the time limit reads its place */
+PORT_IMPORT unsigned long __stdcall SuspendThread(void *thread);
+PORT_IMPORT unsigned long __stdcall ResumeThread(void *thread);
+PORT_IMPORT int __stdcall GetThreadContext(void *thread, void *context);
+/* the process's threads, listed for the time limit's report (a snapshot:
+   0x4 lists the threads), and a thread's information block (ntdll.dll's;
+   class 0 gives its address) */
+PORT_IMPORT void *__stdcall CreateToolhelp32Snapshot(unsigned long flags, unsigned long process);
+PORT_IMPORT int __stdcall Thread32First(void *snapshot, void *entry);
+PORT_IMPORT int __stdcall Thread32Next(void *snapshot, void *entry);
+PORT_IMPORT long __stdcall NtQueryInformationThread(void *thread, int information, void *data, unsigned long size,
+	unsigned long *written);
 
 /* ---- the gamepad backend's motor stop (port/runtime/gamepad_windows.c;
    host_input.h): a weak name, null in an image without the backend ---- */
@@ -165,6 +342,51 @@ static const port_initializer port_first_initializer = 0;
 __declspec(allocate(".CRT$XCZ")) __attribute__((used))
 static const port_initializer port_last_initializer = 0;
 
+/* ---- thread-local variables (above): what the static part of
+   Microsoft's C library defines for them. The compiler puts the
+   variables' initial values in .tls$; the linker sorts the .tls sections
+   by the text after the $, so the two bytes below stand before and after
+   them ---- */
+
+/* the index the system gives the image's thread-local block; the
+   compiler's code reads it at every access */
+unsigned long _tls_index = 0;
+
+#pragma section(".tls", read, write)
+#pragma section(".tls$ZZZ", read, write)
+__declspec(allocate(".tls")) char _tls_start = 0;
+__declspec(allocate(".tls$ZZZ")) char _tls_end = 0;
+
+/* the thread-local callbacks: none of the start-up's own, between two
+   null markers (the list the directory gives starts after the first and
+   ends at the second) */
+typedef void (__stdcall *port_tls_callback)(void *image, unsigned long reason, void *reserved);
+#pragma section(".CRT$XLA", read)
+#pragma section(".CRT$XLZ", read)
+__declspec(allocate(".CRT$XLA")) __attribute__((used))
+const port_tls_callback __xl_a = 0;
+__declspec(allocate(".CRT$XLZ")) __attribute__((used))
+const port_tls_callback __xl_z = 0;
+
+/* the image's thread-local directory (IMAGE_TLS_DIRECTORY32), which the
+   linker finds by this name: the initial values' first and last
+   addresses, the index's, the callbacks', the zero fill's size (none: the
+   values' section holds every byte) and the alignment (the linker's to
+   fill in) */
+#pragma section(".rdata$T", read)
+__declspec(allocate(".rdata$T")) __attribute__((used))
+const struct
+{
+	const char *start, *end;
+	unsigned long *index;
+	const port_tls_callback *callbacks;
+	unsigned long zero_fill, characteristics;
+} _tls_used = { &_tls_start, &_tls_end, &_tls_index, &__xl_a + 1, 0, 0 };
+
+/* where a thread's information block holds its array of thread-local
+   blocks: a number, not a variable (the compiler's code reads %fs at it) */
+__asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
+
 /* ---- text to the standard error, without the C library's print calls
    (ucrtbase.dll exports none of the old ones; its own are inline in
    Microsoft's headers) ---- */
@@ -195,9 +417,135 @@ static char *port_text(char *at, const char *text)
 	return at;
 }
 
+/* ---- the callers on a stack ---- */
+
+/* the callers a report names at most (the Linux run's report names
+   twelve: port/link) */
+#define PORT_REPORT_CALLERS 12
+
+/* the image's code: the span of its executable sections, from the section
+   table behind the PE header */
+static void port_code_span(unsigned long *start, unsigned long *end)
+{
+	unsigned char *pe = (unsigned char *)__ImageBase + *(unsigned long *)(__ImageBase + 0x3c);
+	unsigned int sections = *(unsigned short *)(pe + 6), i;
+	unsigned char *section = pe + 24 + *(unsigned short *)(pe + 20);
+	*start = *end = 0;
+	for (i = 0; i < sections; i++, section += 40)
+	{
+		/* IMAGE_SCN_MEM_EXECUTE; the section's place and size in memory */
+		unsigned long first = (unsigned long)__ImageBase + *(unsigned long *)(section + 12);
+		unsigned long last = first + *(unsigned long *)(section + 8);
+		if (!(*(unsigned long *)(section + 36) & 0x20000000ul))
+			continue;
+		if (!*start || first < *start)
+			*start = first;
+		if (last > *end)
+			*end = last;
+	}
+}
+
+/* 1 when an address in the image's code follows a call instruction (a
+   return address): e8 and a 32-bit offset, or ff /2 with any register or
+   memory operand (a register; a base register with no, an 8-bit or a
+   32-bit displacement; an index byte; a 32-bit address). The 7 bytes
+   before it are in the code span */
+static int port_follows_call(unsigned long word, unsigned long code_start, unsigned long code_end)
+{
+	const unsigned char *at = (const unsigned char *)word;
+	if (word < code_start + 7 || word > code_end)
+		return 0;
+	if (at[-5] == 0xe8)
+		return 1; /* call rel32 */
+	if (at[-2] == 0xff && ((at[-1] & 0xf8) == 0xd0 || ((at[-1] & 0xf8) == 0x10 && (at[-1] & 7) != 4 &&
+		(at[-1] & 7) != 5)))
+		return 1; /* call reg, call [reg] */
+	if (at[-3] == 0xff && (((at[-2] & 0xf8) == 0x50 && (at[-2] & 7) != 4) || at[-2] == 0x14))
+		return 1; /* call [reg+disp8], call [index] */
+	if (at[-4] == 0xff && at[-3] == 0x54)
+		return 1; /* call [index+disp8] */
+	if (at[-6] == 0xff && (at[-5] == 0x15 || ((at[-5] & 0xf8) == 0x90 && (at[-5] & 7) != 4)))
+		return 1; /* call [disp32], call [reg+disp32] */
+	if (at[-7] == 0xff && at[-6] == 0x94)
+		return 1; /* call [index+disp32] */
+	return 0;
+}
+
+/* "; stack: " and the callers found on a stack from its pointer to its top
+   (the words between are read only when the pointer is inside the bounds
+   given), most recent first; nothing when none is found */
+static char *port_callers(char *at, const unsigned long *stack, unsigned long stack_low, unsigned long stack_high)
+{
+	unsigned long code_start, code_end;
+	int found = 0;
+	port_code_span(&code_start, &code_end);
+	if ((unsigned long)stack < stack_low || (unsigned long)stack >= stack_high)
+		return at;
+	for (; found < PORT_REPORT_CALLERS && (unsigned long)(stack + 1) <= stack_high; stack++)
+	{
+		if (!port_follows_call(*stack, code_start, code_end))
+			continue;
+		at = port_text(at, found ? " " : "; stack: ");
+		at = port_hex(at, *stack);
+		found++;
+	}
+	return at;
+}
+
+/* ---- the threads' places (written further down, with the timed run):
+   what the crash filter needs of them ---- */
+
+/* the thread that crashed, for its line in the list: its id, its
+   instruction and stack pointers as the exception left them, and its
+   stack's committed part */
+struct port_crashed_thread
+{
+	unsigned long id, eip, esp, stack_low, stack_top;
+};
+
+/* every thread's place: at the time limit (crashed null, request 0), at
+   a crash, or at a request (its number, from 1) */
+static void port_threads_places(const struct port_crashed_thread *crashed, unsigned long request);
+
+/* one list at a time: 1 while one is being written. A list waits for the
+   one before it, at most wait_ms milliseconds (a list takes a few
+   milliseconds a thread); 1 when the list is the caller's to write */
+static volatile long port_places_busy;
+
+static int port_places_take(int wait_ms)
+{
+	long none = 0;
+	int waited = 0;
+	while (!__atomic_compare_exchange_n(&port_places_busy, &none, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+	{
+		if (waited++ >= wait_ms)
+			return 0;
+		none = 0;
+		SleepEx(1, 0);
+	}
+	return 1;
+}
+
+/* who writes the one list of a run: 0 nobody yet, 1 the time limit, 2 a
+   crash's report */
+static volatile long port_places_owner;
+
+/* how long the threads' places may take before the process ends without
+   them (a few milliseconds a thread is the usual) */
+#define PORT_PLACES_SECONDS 10
+
+static char *port_decimal(char *text, unsigned long value);
+
 /* ---- 1. the crash filter ---- */
 
-static long __stdcall port_crashed(void *information)
+/* the crash report's line, for the exception given and the faulting
+   thread's stack: its lowest committed address and its top. The scan
+   stays inside them, so a crash near the top of a stack, or with the
+   stack pointer itself bad, does not fault again in here. A function of
+   its own, so the filter's own frame stays small: after a stack overflow
+   a fresh thread writes the line (above) */
+static __attribute__((noinline)) void port_crash_line(void *information, unsigned long stack_limit,
+	unsigned long stack_upper)
 {
 	/* EXCEPTION_POINTERS: the record (its code at offset 0, its address
 	   at 12, its word count at 16 and, for an access violation, whether
@@ -206,19 +554,8 @@ static long __stdcall port_crashed(void *information)
 	unsigned long *record = ((unsigned long **)information)[0];
 	unsigned char *context = ((unsigned char **)information)[1];
 	unsigned long *stack = *(unsigned long **)(context + 0xc4);
-	/* the image's size, from its PE header (SizeOfImage) */
 	unsigned long base = (unsigned long)__ImageBase;
-	unsigned long size = *(unsigned long *)(__ImageBase + *(unsigned long *)(__ImageBase + 0x3c) + 80);
-	/* the faulting thread's stack (the filter runs on that thread): its
-	   top and its lowest committed address, from the thread information
-	   block (NT_TIB: StackBase at 4, StackLimit at 8). The scan below stays
-	   inside it, so a crash near the top of a stack, or with the stack
-	   pointer itself bad, does not fault again in here */
-	unsigned long stack_upper, stack_limit;
 	char text[600], *at = text;
-	int found = 0, i;
-	__asm__ volatile("movl %%fs:4, %0" : "=r"(stack_upper));
-	__asm__ volatile("movl %%fs:8, %0" : "=r"(stack_limit));
 	at = port_text(at, "port windows: crash: exception ");
 	at = port_hex(at, record[0]);
 	at = port_text(at, " at ");
@@ -231,27 +568,217 @@ static long __stdcall port_crashed(void *information)
 		at = port_text(at, record[5] ? "; writing " : "; reading ");
 		at = port_hex(at, record[6]);
 	}
-	/* words on the stack that point into the image: the callers, most
-	   recent first, when the crash is in a system DLL (some may be stale) */
-	if ((unsigned long)stack < stack_limit || (unsigned long)stack >= stack_upper)
-		stack = 0;
-	for (i = 0; stack && i < 4096 && found < 8 && (unsigned long)&stack[i] < stack_upper; i++)
-	{
-		unsigned long word = stack[i];
-		if (word > base + 0x1000 && word < base + size)
-		{
-			at = port_text(at, found ? " " : "; stack: ");
-			at = port_hex(at, word);
-			found++;
-		}
-	}
+	/* the callers (above), most recent first */
+	at = port_callers(at, stack, stack_limit, stack_upper);
 	*at = 0;
 	port_say(text);
 	port_say("\n");
-	/* the motors, but not after a stack overflow (0xc00000fd) */
-	if (record[0] != 0xc00000fdul)
+}
+
+/* a stack overflow (above): the exception's code, and how long the
+   report's thread may take over the line before the places */
+#define PORT_STACK_OVERFLOW 0xc00000fdul
+#define PORT_OVERFLOW_SECONDS 5
+/* the stack of the report's own thread: the line, the list of threads
+   and, at the end, every DLL's last call run on it */
+#define PORT_REPORT_STACK 0x40000ul
+
+/* what the report's own thread is given: the exception and the faulting
+   thread (its id and its stack), whether the line is the thread's to
+   write (after a stack overflow) and whether the places are, and its own
+   words that the line is written and that the places are */
+struct port_crash_report
+{
+	void *information;
+	unsigned long thread, stack_limit, stack_upper;
+	int overflow, places;
+	volatile long said, listed;
+};
+
+/* the threads' places at a crash: the thread that crashed first, from
+   the exception's context (x86: the instruction pointer at 0xb8, the
+   stack pointer at 0xc4) */
+static void port_crash_places(const struct port_crash_report *report)
+{
+	const unsigned char *context = ((unsigned char **)report->information)[1];
+	struct port_crashed_thread crashed;
+	crashed.id = report->thread;
+	crashed.eip = *(const unsigned long *)(context + 0xb8);
+	crashed.esp = *(const unsigned long *)(context + 0xc4);
+	crashed.stack_low = report->stack_limit;
+	crashed.stack_top = report->stack_upper;
+	/* a request's list being written is let finish (two seconds at most) */
+	port_places_take(2000);
+	port_threads_places(&crashed, 0);
+}
+
+/* the report's own thread: after a stack overflow the line and the
+   motors, which the faulting thread has no room for; then the threads'
+   places, the motors once more (a thread of the game's may have set them
+   going since) and the end, as the filter ends the program after a crash
+   with no list */
+static long __stdcall port_crash_report_thread(void *argument)
+{
+	struct port_crash_report *report = (struct port_crash_report *)argument;
+	if (report->overflow)
+	{
+		port_crash_line(report->information, report->stack_limit, report->stack_upper);
+		__atomic_store_n(&report->said, 1, __ATOMIC_SEQ_CST);
 		port_motors_off();
+	}
+	if (report->places)
+	{
+		port_crash_places(report);
+		__atomic_store_n(&report->listed, 1, __ATOMIC_SEQ_CST);
+		port_motors_off();
+	}
 	ExitProcess(3);
+}
+
+/* the thread whose crash is being reported; 0 while none is */
+static volatile unsigned long port_crash_thread;
+
+static unsigned long port_thread_id(void);
+
+static long __stdcall port_crashed(void *information)
+{
+	/* the faulting thread's stack (the filter runs on that thread): its
+	   top and its lowest committed address, from the thread information
+	   block (NT_TIB: StackBase at 4, StackLimit at 8) */
+	unsigned long stack_upper, stack_limit, me = port_thread_id(), first = 0;
+	int overflow = **(unsigned long **)information == PORT_STACK_OVERFLOW;
+	struct port_crash_report report;
+	void *thread = 0;
+	/* from now, in units of 100 ns */
+	long long wait;
+	__asm__ volatile("movl %%fs:4, %0" : "=r"(stack_upper));
+	__asm__ volatile("movl %%fs:8, %0" : "=r"(stack_limit));
+	if (!__atomic_compare_exchange_n(&port_crash_thread, &first, me, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+	{
+		if (first == me)
+		{
+			/* a fault in the report itself, on the thread that crashed
+			   first: no more of it */
+			port_say("port windows: crash: a second fault on the thread that crashed, while its report was "
+				"written; the process ends at once\n");
+			port_motors_off();
+			NtTerminateProcess((void *)-1, 3);
+		}
+		/* another thread crashed while the first one's report is being
+		   written: its line (a stack overflow's has no room here), and
+		   the first report ends the program */
+		if (!overflow)
+			port_crash_line(information, stack_limit, stack_upper);
+		for (;;)
+			SleepEx(0xfffffffful, 0);
+	}
+	if (!overflow)
+	{
+		port_crash_line(information, stack_limit, stack_upper);
+		port_motors_off();
+	}
+	/* the run's one list of threads: this report's, unless the time
+	   limit's has begun */
+	first = 0;
+	report.places = __atomic_compare_exchange_n(&port_places_owner, (long *)&first, 2, 0, __ATOMIC_SEQ_CST,
+		__ATOMIC_SEQ_CST);
+	if (!overflow && !report.places)
+		ExitProcess(3);
+	report.information = information;
+	report.thread = me;
+	report.stack_limit = stack_limit;
+	report.stack_upper = stack_upper;
+	report.overflow = overflow;
+	report.said = 0;
+	report.listed = 0;
+	wait = -10000000ll * ((overflow ? PORT_OVERFLOW_SECONDS : 0) + (report.places ? PORT_PLACES_SECONDS : 0));
+	/* (void *)-1: this process */
+	if (RtlCreateUserThread((void *)-1, 0, 0, 0, PORT_REPORT_STACK, 0, port_crash_report_thread, &report,
+		&thread, 0) >= 0 && thread)
+	{
+		char text[160], *at = text;
+		NtWaitForSingleObject(thread, 0, &wait);
+		if (overflow)
+			port_say("port windows: crash: the stack overflow's own thread did not end the program in time; the "
+				"thread that overflowed ends it\n");
+		else if (__atomic_load_n(&report.listed, __ATOMIC_SEQ_CST))
+			/* the list is whole; the end after it (the DLLs' last calls)
+			   did not come */
+			port_say("port windows: crash: the report's own thread did not end the program in time; the thread "
+				"that crashed ends it\n");
+		else
+		{
+			at = port_text(at, "port windows: the threads' places were not done in ");
+			at = port_decimal(at, PORT_PLACES_SECONDS);
+			at = port_text(at, " s; the process ends at once\n");
+			*at = 0;
+			port_say(text);
+		}
+	}
+	else if (overflow)
+		port_say("port windows: crash: no thread could be started for the stack overflow's report; the "
+			"thread that overflowed writes it\n");
+	else
+	{
+		/* as before the list: the program ends through the system's own
+		   end, the DLLs' last calls run */
+		port_say("port windows: the threads' places: no thread could be started to write them\n");
+		ExitProcess(3);
+	}
+	if (overflow && !__atomic_load_n(&report.said, __ATOMIC_SEQ_CST))
+		port_crash_line(information, stack_limit, stack_upper);
+	port_motors_off();
+	NtTerminateProcess((void *)-1, 3);
+	/* not reached (the call above ends the process); the crash report's
+	   status once more, as every way out of this function gives it */
+	ExitProcess(3);
+}
+
+/* ---- room for a stack overflow's report (above) ---- */
+
+/* the room kept at a stack's bottom, and the smallest stack that keeps
+   it: about five times what Wine's exception frames and the filter's
+   thread start took (3,348 bytes) */
+#define PORT_STACK_ROOM 0x4000ul
+#define PORT_STACK_ROOM_LEAST 0x40000ul
+
+/* a place in memory, as ntdll.dll's query (information 0) gives it */
+struct port_memory_place
+{
+	char *base;
+	char *reservation;
+	unsigned long first_protection;
+	unsigned long size;
+	unsigned long state;
+	unsigned long protection;
+	unsigned long kind;
+};
+
+/* committed memory; no access; a guard page */
+#define PORT_MEMORY_COMMITTED 0x1000ul
+#define PORT_PAGE_NO_ACCESS 0x01ul
+#define PORT_PAGE_GUARD 0x100ul
+
+/* the calling thread's room: the stack guarantee, and the guard page
+   where the room's place is committed already */
+void __cdecl port_windows_stack_room(void)
+{
+	struct port_memory_place place;
+	unsigned long room = PORT_STACK_ROOM, top, length = 0x1000, old;
+	char *bottom;
+	void *at;
+	__asm__ volatile("movl %%fs:4, %0" : "=r"(top));
+	/* the stack's bottom: the start of the reservation this frame is in */
+	if (NtQueryVirtualMemory((void *)-1, &place, 0, &place, sizeof(place), 0) < 0)
+		return;
+	bottom = place.reservation;
+	if (top - (unsigned long)bottom < PORT_STACK_ROOM_LEAST || !SetThreadStackGuarantee(&room))
+		return;
+	if (NtQueryVirtualMemory((void *)-1, bottom + PORT_STACK_ROOM, 0, &place, sizeof(place), 0) < 0 ||
+		place.state != PORT_MEMORY_COMMITTED || (place.protection & (PORT_PAGE_NO_ACCESS | PORT_PAGE_GUARD)))
+		return;
+	at = bottom + PORT_STACK_ROOM;
+	NtProtectVirtualMemory((void *)-1, &at, &length, place.protection | PORT_PAGE_GUARD, &old);
 }
 
 /* ---- exit and on_exit ---- */
@@ -351,6 +878,19 @@ static void __cdecl port_console_end(void *event_thread)
 	exit((int)PORT_STATUS_CONSOLE_EVENT);
 }
 
+/* The program's own interrupt (host_faults.h): as Ctrl+C, with no event
+   thread to wait for */
+void __cdecl port_host_interrupt(void)
+{
+	if (__atomic_fetch_add(&port_console_events, 1, __ATOMIC_SEQ_CST) != 0)
+		/* the program is already ending through an event or an interrupt */
+		return;
+	port_say("port windows: an interrupt from the program (port_host_interrupt); the program ends through exit, "
+		"as at Ctrl+C\n");
+	if (_beginthread(port_console_end, 0, 0) == (unsigned long)-1)
+		exit((int)PORT_STATUS_CONSOLE_EVENT);
+}
+
 /* The system calls this on a thread it makes for the event, with the list
    of handlers locked: until it returns, the next event's thread waits.
    Events: 0 Ctrl+C, 1 Ctrl+Break, 2 the console window closed, 5 the user
@@ -359,9 +899,13 @@ static int __stdcall port_console_event(unsigned long event)
 {
 	char text[80], *at = text;
 	if (__atomic_fetch_add(&port_console_events, 1, __ATOMIC_SEQ_CST) != 0)
+	{
 		/* a second event while the first is still ending the program: the
-		   system's own handler, which ends the process there and then */
+		   system's own handler, which ends the process there and then,
+		   with no exit-time function, so the motors are stopped here */
+		port_motors_off();
 		return 0;
+	}
 	at = port_text(at, "port windows: ");
 	at = port_text(at, event == 0 ? "Ctrl+C" : event == 1 ? "Ctrl+Break" : event == 2 ? "the console closed" :
 		"the session ends");
@@ -382,26 +926,466 @@ static int __stdcall port_console_event(unsigned long event)
 	}
 	/* the other events: the system ends the process when the handler
 	   returns (and after a few seconds whatever it does), so the
-	   exit-time functions run here, on the event's own thread */
+	   exit-time functions run here, on the event's own thread, once the
+	   motors are stopped: those functions may not be done in time */
+	port_motors_off();
 	exit((int)PORT_STATUS_CONSOLE_EVENT);
 }
 
 /* ---- a timed run ---- */
 
-static void __cdecl port_watchdog(void *seconds)
+/* the status a timed run ends with, and how long its exit-time functions
+   may take before the process ends at once */
+#define PORT_TIME_STATUS 5
+#define PORT_TIME_FALLBACK_SECONDS 5
+/* the main thread (a handle that may suspend it and read its registers,
+   or null) and its stack's top, kept by the entry point for the time
+   limit's report */
+static void *port_main_thread;
+static unsigned long port_main_stack_high, port_main_thread_id;
+/* the stack words each thread's line gives (HALO2_PORT_WINDOWS_STACK_WORDS),
+   and the most it may ask for; the threads listed at most */
+#define PORT_PLACE_WORDS 256
+#define PORT_PLACE_WORDS_MOST 4096
+#define PORT_PLACE_THREADS 512
+static unsigned long port_place_words = PORT_PLACE_WORDS;
+/* set by the time limit's thread once it runs, and by its fallback's */
+static volatile int port_watchdog_running, port_fallback_running;
+/* the fallback's thread (left out of the places, as the time limit's own
+   is), and whether the places are done */
+static volatile unsigned long port_fallback_thread_id;
+static volatile int port_places_done;
+
+/* a number in decimal at text */
+static char *port_decimal(char *text, unsigned long value)
 {
 	char digits[12], *at = digits + sizeof(digits);
-	unsigned long left = (unsigned long)(size_t)seconds;
-	SleepEx((unsigned long)(size_t)seconds * 1000u, 0);
 	*--at = 0;
 	do
-		*--at = (char)('0' + left % 10);
-	while ((left /= 10) != 0);
-	port_say("port windows: still running after ");
-	port_say(at);
-	port_say(" s; the program ends itself\n");
+		*--at = (char)('0' + value % 10);
+	while ((value /= 10) != 0);
+	return port_text(text, at);
+}
+
+/* where the main thread is: held still for the moment its registers and
+   its callers are read (memory reads only: it may hold any lock), then
+   let go before the line is written */
+static void port_main_thread_place(void)
+{
+	/* CONTEXT for x86: ContextFlags at 0, Ebp at 0xb4, Eip at 0xb8, Esp
+	   at 0xc4; 0x2cc bytes in all. CONTEXT_i386 | CONTEXT_CONTROL */
+	static unsigned char context[0x2cc] __attribute__((aligned(16)));
+	char text[600], *at = text;
+	if (!port_main_thread)
+		return;
+	if (SuspendThread(port_main_thread) == 0xfffffffful)
+		return;
+	*(unsigned long *)context = 0x00010001ul;
+	at = port_text(at, "port windows: the main thread at ");
+	if (GetThreadContext(port_main_thread, context))
+	{
+		unsigned long eip = *(unsigned long *)(context + 0xb8);
+		unsigned long *stack = *(unsigned long **)(context + 0xc4);
+		at = port_hex(at, eip);
+		at = port_text(at, " (image base ");
+		at = port_hex(at, (unsigned long)__ImageBase);
+		at = port_text(at, ")");
+		/* the stack's committed part is from the thread's stack pointer up
+		   to its top */
+		at = port_callers(at, stack, (unsigned long)stack, port_main_stack_high);
+	}
+	else
+		at = port_text(at, "an unknown place (its registers could not be read)");
+	ResumeThread(port_main_thread);
+	at = port_text(at, "\n");
+	*at = 0;
+	port_say(text);
+}
+
+/* one thread's place (lane 7's round 327 request): a line in the crash
+   report's form, "port windows: thread ID at EIP (image base ...); stack
+   pointer ESP, top TOP; stack words: W ...", the words from the stack
+   pointer up, as many as asked or to the stack's top. The thread is held
+   still while its registers and words are read (memory reads only: it may
+   hold any lock, the heap's or the standard error's among them) and let
+   go before the line is made and written. Its stack's bounds come from its
+   thread information block (StackBase at 4, StackLimit at 8: the stack's
+   committed part), read before it is held; no word is read unless the
+   stack pointer is inside them. A thread that has ended since the list
+   was made, or whose registers cannot be read, gets a line that says so.
+   The thread that crashed (crashed not null: the list at a crash) is not
+   held: it waits in the crash filter, and its line gives the registers
+   and the stack's bounds the exception left, with the words from that
+   stack pointer up */
+static void port_thread_place(unsigned long id, const struct port_crashed_thread *crashed)
+{
+	/* CONTEXT for x86, as port_main_thread_place reads it */
+	static unsigned char context[0x2cc] __attribute__((aligned(16)));
+	static unsigned long words[PORT_PLACE_WORDS_MOST];
+	static char text[PORT_PLACE_WORDS_MOST * 11 + 400];
+	/* THREAD_BASIC_INFORMATION: its exit status, then its information
+	   block's address; 28 bytes in all */
+	unsigned long basic[7], stack_top = 0, stack_low = 0, eip = 0, esp = 0, got = 0, i, a;
+	char *at = text;
+	int read = 0;
+	void *thread;
+	at = port_text(at, "port windows: thread ");
+	at = port_hex(at, id);
+	if (id == port_main_thread_id)
+		at = port_text(at, " (the main thread)");
+	if (crashed)
+	{
+		read = 1;
+		eip = crashed->eip;
+		esp = crashed->esp;
+		stack_top = crashed->stack_top;
+		stack_low = crashed->stack_low;
+		if (esp >= stack_low && esp < stack_top && !(esp & 3))
+			for (a = esp; got < port_place_words && a + 4 <= stack_top; a += 4)
+				words[got++] = *(const unsigned long *)a;
+	}
+	else
+	{
+		thread = OpenThread(0x0000004aul, 0, id);
+		if (!thread)
+		{
+			at = port_text(at, " could not be opened (it may have ended)\n");
+			*at = 0;
+			port_say(text);
+			return;
+		}
+		if (NtQueryInformationThread(thread, 0, basic, sizeof(basic), 0) == 0 && basic[1])
+		{
+			stack_top = ((const unsigned long *)basic[1])[1];
+			stack_low = ((const unsigned long *)basic[1])[2];
+		}
+		if (SuspendThread(thread) != 0xfffffffful)
+		{
+			*(unsigned long *)context = 0x00010001ul;
+			if (GetThreadContext(thread, context))
+			{
+				read = 1;
+				eip = *(unsigned long *)(context + 0xb8);
+				esp = *(unsigned long *)(context + 0xc4);
+				if (esp >= stack_low && esp < stack_top && !(esp & 3))
+					for (a = esp; got < port_place_words && a + 4 <= stack_top; a += 4)
+						words[got++] = *(const unsigned long *)a;
+			}
+			ResumeThread(thread);
+			if (!read)
+				at = port_text(at, " at an unknown place (its registers could not be read)");
+		}
+		else
+			at = port_text(at, " at an unknown place (it could not be held still)");
+		NtClose(thread);
+	}
+	if (read)
+	{
+		at = port_text(at, " at ");
+		at = port_hex(at, eip);
+		at = port_text(at, " (image base ");
+		at = port_hex(at, (unsigned long)__ImageBase);
+		at = port_text(at, "); stack pointer ");
+		at = port_hex(at, esp);
+		at = port_text(at, ", top ");
+		at = stack_top ? port_hex(at, stack_top) : port_text(at, "unknown");
+		if (port_place_words)
+		{
+			at = port_text(at, "; stack words:");
+			if (!got)
+				at = port_text(at, " none (the stack pointer is outside the thread's stack)");
+			for (i = 0; i < got; i++)
+			{
+				*at++ = ' ';
+				at = port_hex(at, words[i]);
+			}
+		}
+	}
+	at = port_text(at, "\n");
+	*at = 0;
+	port_say(text);
+}
+
+/* every thread of the process, from a snapshot of the system's thread
+   list, which is made before any thread is held (making it takes the
+   heap's lock); a line before them gives their number, one after them
+   how many lines were written.
+   At the time limit (crashed null): every thread but the time limit's
+   two (this one, whose place is known: here, and the fallback's, waiting
+   in its sleep).
+   At a crash: the thread that crashed first, as the exception left it,
+   then every other thread but this one, the report's own.
+   At a request: every thread but this one, the requests' own */
+static void port_threads_places(const struct port_crashed_thread *crashed, unsigned long request)
+{
+	static unsigned long ids[PORT_PLACE_THREADS];
+	/* THREADENTRY32: its size, a count, the thread's id, its process's
+	   id, two priorities and flags */
+	unsigned long entry[7], process, me = port_thread_id(), count = 0, i;
+	unsigned long fallback = __atomic_load_n(&port_fallback_thread_id, __ATOMIC_SEQ_CST);
+	char text[360], *at = text;
+	void *snapshot;
+	__asm__ volatile("movl %%fs:0x20, %0" : "=r"(process));
+	snapshot = CreateToolhelp32Snapshot(0x4ul, 0);
+	if (snapshot == (void *)-1)
+	{
+		port_say("port windows: the threads' places: the system's list of threads could not be read\n");
+		return;
+	}
+	entry[0] = sizeof(entry);
+	if (Thread32First(snapshot, entry))
+		do
+		{
+			if (entry[3] == process && entry[2] != me && (crashed ? entry[2] != crashed->id : entry[2] != fallback) &&
+				count < PORT_PLACE_THREADS)
+				ids[count++] = entry[2];
+			entry[0] = sizeof(entry);
+		} while (Thread32Next(snapshot, entry));
+	NtClose(snapshot);
+	if (request)
+	{
+		at = port_text(at, "port windows: the threads at request ");
+		at = port_decimal(at, request);
+		at = port_text(at, ": ");
+	}
+	else
+		at = port_text(at, crashed ? "port windows: the threads at the crash: " :
+			"port windows: the threads at the time limit: ");
+	at = port_decimal(at, count + (crashed ? 1 : 0));
+	at = port_text(at, crashed ? " (the thread that crashed first, as the exception left it; the report's own thread "
+		"left out), each other held still in turn; up to " : request ? " (the requests' own thread left out), each "
+		"held still in turn; up to " : " (the time limit's own two left out), each held still in turn; up to ");
+	at = port_decimal(at, port_place_words);
+	at = port_text(at, " stack words each, from the stack pointer up\n");
+	*at = 0;
+	port_say(text);
+	if (crashed)
+		port_thread_place(crashed->id, crashed);
+	for (i = 0; i < count; i++)
+		port_thread_place(ids[i], 0);
+	at = text;
+	at = port_text(at, "port windows: the threads' places end (lines written: ");
+	at = port_decimal(at, count + (crashed ? 1 : 0));
+	at = port_text(at, ")\n");
+	*at = 0;
+	port_say(text);
+}
+
+/* ---- the threads as they start (above) ---- */
+
+/* the threads kept (each later one still gets its line) */
+#define PORT_SEEN_THREADS 1024
+struct port_seen_thread
+{
+	unsigned long id, low, top, main;
+	/* 1 once its numbers are in; 1 once its line is written (by the
+	   thread itself, or by the start-up for a thread seen before the
+	   setting was read) */
+	volatile long ready, written;
+};
+static struct port_seen_thread port_seen[PORT_SEEN_THREADS];
+static volatile long port_seen_count;
+/* the setting: -1 until the start-up has read it, then 0 or 1 */
+static volatile long port_seen_lines = -1;
+
+/* a thread's line, once */
+static void port_seen_say(struct port_seen_thread *seen)
+{
+	char text[120], *at = text;
+	if (__atomic_exchange_n(&seen->written, 1, __ATOMIC_SEQ_CST) != 0)
+		return;
+	at = port_text(at, "port windows: new thread ");
+	at = port_hex(at, seen->id);
+	if (seen->main)
+		at = port_text(at, " (the main thread)");
+	at = port_text(at, "; stack ");
+	at = port_hex(at, seen->low);
+	at = port_text(at, " to ");
+	at = port_hex(at, seen->top);
+	at = port_text(at, "\n");
+	*at = 0;
+	port_say(text);
+}
+
+/* the thread-local callback: reason 1 the image's load (on the main
+   thread), 2 a thread's start, 3 a thread's end. A thread's information
+   block holds its id at 0x24, its stack's top at 4 and the lowest address
+   reserved for its stack at 0xe0c */
+static void __stdcall port_thread_seen(void *image, unsigned long reason, void *reserved)
+{
+	struct port_seen_thread own, *seen = &own;
+	long place;
+	(void)image;
+	(void)reserved;
+	if (reason < 1 || reason > 3)
+		return;
+	if (reason == 3)
+	{
+		unsigned long id;
+		char text[60], *at = text;
+		if (__atomic_load_n(&port_seen_lines, __ATOMIC_SEQ_CST) != 1)
+			return;
+		__asm__ volatile("movl %%fs:0x24, %0" : "=r"(id));
+		at = port_text(at, "port windows: ended thread ");
+		at = port_hex(at, id);
+		at = port_text(at, "\n");
+		*at = 0;
+		port_say(text);
+		return;
+	}
+	place = __atomic_fetch_add(&port_seen_count, 1, __ATOMIC_SEQ_CST);
+	if (place < PORT_SEEN_THREADS)
+		seen = &port_seen[place];
+	seen->written = 0;
+	__asm__ volatile("movl %%fs:0x24, %0" : "=r"(seen->id));
+	__asm__ volatile("movl %%fs:4, %0" : "=r"(seen->top));
+	__asm__ volatile("movl %%fs:0xe0c, %0" : "=r"(seen->low));
+	seen->main = reason == 1;
+	__atomic_store_n(&seen->ready, 1, __ATOMIC_SEQ_CST);
+	/* the setting read: the line now. Otherwise the start-up writes it
+	   when it reads the setting (one of the two sees the other's mark) */
+	if (__atomic_load_n(&port_seen_lines, __ATOMIC_SEQ_CST) == 1)
+		port_seen_say(seen);
+}
+
+#pragma section(".CRT$XLB", read)
+__declspec(allocate(".CRT$XLB")) __attribute__((used))
+const port_tls_callback port_thread_seen_callback = port_thread_seen;
+
+/* the setting, read once by the entry point (the C library's environment
+   is there by then): on, the lines of every thread seen so far */
+static void port_seen_threads_start(void)
+{
+	const char *setting = getenv("HALO2_PORT_WINDOWS_NEW_THREADS");
+	long count, i;
+	int on = setting && setting[0] == '1' && !setting[1];
+	__atomic_store_n(&port_seen_lines, on, __ATOMIC_SEQ_CST);
+	if (!on)
+		return;
+	count = __atomic_load_n(&port_seen_count, __ATOMIC_SEQ_CST);
+	for (i = 0; i < count && i < PORT_SEEN_THREADS; i++)
+		if (__atomic_load_n(&port_seen[i].ready, __ATOMIC_SEQ_CST))
+			port_seen_say(&port_seen[i]);
+}
+
+/* the fallback, started before the places are read: should the places
+   not be done in PORT_PLACES_SECONDS (a thread held still that never
+   gives its registers), or the exit-time functions after them not in
+   PORT_TIME_FALLBACK_SECONDS, the process ends at once with the time
+   limit's status, saying which */
+static void __cdecl port_time_fallback(void *unused)
+{
+	char text[160], *at = text;
+	int waited;
+	(void)unused;
+	__atomic_store_n(&port_fallback_thread_id, port_thread_id(), __ATOMIC_SEQ_CST);
+	__atomic_store_n(&port_fallback_running, 1, __ATOMIC_SEQ_CST);
+	for (waited = 0; waited < PORT_PLACES_SECONDS * 100 && !__atomic_load_n(&port_places_done, __ATOMIC_SEQ_CST);
+		waited++)
+		SleepEx(10, 0);
+	if (!__atomic_load_n(&port_places_done, __ATOMIC_SEQ_CST))
+	{
+		at = port_text(at, "port windows: the threads' places were not done in ");
+		at = port_decimal(at, PORT_PLACES_SECONDS);
+		at = port_text(at, " s; the process ends at once\n");
+		*at = 0;
+		port_say(text);
+		port_motors_off();
+		ExitProcess(PORT_TIME_STATUS);
+	}
+	SleepEx(PORT_TIME_FALLBACK_SECONDS * 1000u, 0);
+	at = port_text(at, "port windows: the exit-time functions did not finish in ");
+	at = port_decimal(at, PORT_TIME_FALLBACK_SECONDS);
+	at = port_text(at, " s; the process ends at once\n");
+	*at = 0;
+	port_say(text);
 	port_motors_off();
-	ExitProcess(5);
+	ExitProcess(PORT_TIME_STATUS);
+}
+
+static void __cdecl port_watchdog(void *seconds)
+{
+	char text[160], *at = text;
+	long none = 0;
+	int waited;
+	__atomic_store_n(&port_watchdog_running, 1, __ATOMIC_SEQ_CST);
+	SleepEx((unsigned long)(size_t)seconds * 1000u, 0);
+	/* a crash's report is being written: it ends the program, with its
+	   own list of the threads and its own time limits. Otherwise the
+	   run's one list of threads is the time limit's from here (a crash
+	   from now on writes its line alone) */
+	if (__atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST) ||
+		!__atomic_compare_exchange_n(&port_places_owner, &none, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+		for (;;)
+			SleepEx(0xfffffffful, 0);
+	at = port_text(at, "port windows: still running after ");
+	at = port_decimal(at, (unsigned long)(size_t)seconds);
+	at = port_text(at, " s; the program ends itself through exit\n");
+	*at = 0;
+	port_say(text);
+	/* the fallback's thread first, then the places, then the motors at
+	   once (no lock: a thread of the game's may hold one) and exit. Should
+	   the thread not start, the places are read with no guard, and the
+	   process ends at once after them */
+	if (_beginthread(port_time_fallback, 0, 0) == (unsigned long)-1)
+	{
+		port_places_take(2000);
+		port_main_thread_place();
+		port_threads_places(0, 0);
+		port_motors_off();
+		_flushall();
+		ExitProcess(PORT_TIME_STATUS);
+	}
+	/* nothing more before the fallback's thread runs (two seconds at
+	   most): under Wine a process that ends while one of its threads is
+	   still starting can end with signal 11 in place of its status, as the
+	   entry point's wait for this thread found before main. The start-up
+	   test's "timed" mode, on a busy host: 4 of 120 runs without the wait
+	   before exit, 0 of 160 with it */
+	for (waited = 0; waited < 2000 && !__atomic_load_n(&port_fallback_running, __ATOMIC_SEQ_CST); waited++)
+		SleepEx(1, 0);
+	/* a request's list being written is let finish (two seconds at most) */
+	port_places_take(2000);
+	port_main_thread_place();
+	port_threads_places(0, 0);
+	__atomic_store_n(&port_places_done, 1, __ATOMIC_SEQ_CST);
+	port_motors_off();
+	exit(PORT_TIME_STATUS);
+}
+
+/* ---- the threads on request (above) ---- */
+
+/* how often the request file is looked for */
+#define PORT_REQUEST_MS 50
+
+/* set by the requests' thread once it runs */
+static volatile int port_requests_running;
+
+static void __cdecl port_requests(void *path)
+{
+	unsigned long request = 0;
+	__atomic_store_n(&port_requests_running, 1, __ATOMIC_SEQ_CST);
+	for (;;)
+	{
+		SleepEx(PORT_REQUEST_MS, 0);
+		/* the time limit's list or a crash's report has begun: the run's
+		   end is theirs */
+		if (__atomic_load_n(&port_places_owner, __ATOMIC_SEQ_CST) || __atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST))
+			break;
+		if (_access((const char *)path, 0) != 0 || !port_places_take(0))
+			continue;
+		if (!__atomic_load_n(&port_places_owner, __ATOMIC_SEQ_CST) && !__atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST))
+			port_threads_places(0, ++request);
+		__atomic_store_n(&port_places_busy, 0, __ATOMIC_SEQ_CST);
+		if (_unlink((const char *)path) != 0 && _access((const char *)path, 0) == 0)
+		{
+			port_say("port windows: the threads on request: the request's file could not be removed; no more "
+				"requests are answered\n");
+			break;
+		}
+	}
+	for (;;)
+		SleepEx(0xfffffffful, 0);
 }
 
 /* ---- the entry point ---- */
@@ -409,12 +1393,15 @@ static void __cdecl port_watchdog(void *seconds)
 void __cdecl port_windows_start(void)
 {
 	const port_initializer *p;
-	const char *limit;
+	const char *limit, *words, *request;
 	long seconds = 0;
 	int argc = 0, status;
 	char **argv = 0, **environment = 0;
 
+	/* the main thread's id, for its mark in the threads' places */
+	port_main_thread_id = port_thread_id();
 	SetUnhandledExceptionFilter(port_crashed);
+	port_windows_stack_room();
 	timeBeginPeriod(1);
 	if (port_windows_c_library_start(&argc, &argv, &environment) != 0)
 	{
@@ -422,11 +1409,43 @@ void __cdecl port_windows_start(void)
 		ExitProcess(255);
 	}
 	SetConsoleCtrlHandler(port_console_event, 1);
+	/* the threads' lines (HALO2_PORT_WINDOWS_NEW_THREADS), before the
+	   start-up's own threads begin */
+	port_seen_threads_start();
 	limit = getenv("HALO2_PORT_WINDOWS_SECONDS");
 	if (limit)
 		seconds = strtol(limit, 0, 10);
+	/* the stack words each thread's line gives, at the limit and at a
+	   crash */
+	words = getenv("HALO2_PORT_WINDOWS_STACK_WORDS");
+	if (words)
+	{
+		long asked = strtol(words, 0, 10);
+		port_place_words = asked < 0 ? 0 : asked > PORT_PLACE_WORDS_MOST ? PORT_PLACE_WORDS_MOST
+			: (unsigned long)asked;
+	}
+	/* the threads on request: the file looked for; main is not called
+	   before the thread runs (two seconds at most), as with the time
+	   limit's below */
+	request = getenv("HALO2_PORT_WINDOWS_PLACES_FILE");
+	if (request && *request && _beginthread(port_requests, 0, (void *)request) != (unsigned long)-1)
+	{
+		int waited;
+		for (waited = 0; waited < 2000 && !__atomic_load_n(&port_requests_running, __ATOMIC_SEQ_CST); waited++)
+			SleepEx(1, 0);
+	}
 	if (seconds > 0)
-		_beginthread(port_watchdog, 0, (void *)(size_t)seconds);
+	{
+		int waited;
+		/* the main thread, for the report at the limit: 0x2 suspend and
+		   resume, 0x8 read the registers, 0x40 query */
+		port_main_thread = OpenThread(0x0000004aul, 0, port_main_thread_id);
+		__asm__ volatile("movl %%fs:4, %0" : "=r"(port_main_stack_high));
+		/* main is not called before the thread runs (two seconds at most) */
+		if (_beginthread(port_watchdog, 0, (void *)(size_t)seconds) != (unsigned long)-1)
+			for (waited = 0; waited < 2000 && !__atomic_load_n(&port_watchdog_running, __ATOMIC_SEQ_CST); waited++)
+				SleepEx(1, 0);
+	}
 	for (p = &port_first_initializer + 1; p < &port_last_initializer; p++)
 		if (*p)
 			(*p)();

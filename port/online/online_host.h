@@ -117,6 +117,18 @@ void PORT_NET_CALL port_net_set_last(int reason, int detail);
 int PORT_NET_CALL port_net_socket(int family, int kind);
 int PORT_NET_CALL port_net_close(int s);
 int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address);
+/* Prints one line to the standard error: the port could not bind the
+   game's port game_port (address: the host's port, the base added), with
+   the host's reason, read from the calling thread's last failure, which
+   it leaves as it was. The game reads no reason from a failed bind
+   (function_b4ed0 0xb4ed0), and network_link_open 0x92bf0 then closes
+   the link's other ports and keeps the link closed, with nothing on the
+   screen; so a copy whose ports another program holds would otherwise
+   say nothing (online_native.cpp calls it for the game's ports and the
+   port's own probe port). */
+void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_net_address *address);
+/* how many such lines this process has printed (for the tests) */
+unsigned long PORT_NET_CALL port_net_bind_reports(void);
 int PORT_NET_CALL port_net_connect(int s, const struct port_net_address *address);
 int PORT_NET_CALL port_net_send(int s, const void *buffer, int length);
 int PORT_NET_CALL port_net_receive(int s, void *buffer, int length);
@@ -158,6 +170,21 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count);
 int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base);
 void PORT_NET_CALL port_net_reload(void);
 
+/* The accounts on this machine, for the online service's account list
+   (round 247; online_native.cpp's XOnlineGetUsers): PORT_ONLINE_ACCOUNTS
+   is a list of gamertags separated by commas, each 1 to 15 characters of
+   letters, digits and spaces (the user record holds 16 bytes for it, its
+   end included); a name that does not read so is left out, and so is any
+   after the first PORT_ONLINE_ACCOUNTS_MAX (the game's callers read the
+   list into arrays of 16 users). Without the setting there are none, as
+   offline. port_online_account copies the index-th account's gamertag,
+   ended, into name (room for PORT_ONLINE_GAMERTAG_ROOM bytes) and returns
+   1, or returns 0 when there are not that many. It reads the setting at
+   every call. */
+#define PORT_ONLINE_ACCOUNTS_MAX 16
+#define PORT_ONLINE_GAMERTAG_ROOM 16
+int PORT_NET_CALL port_online_account(int index, char *name);
+
 /* Where a broadcast goes. The game broadcasts its system link query and
    the answer to it to 255.255.255.255 on its port 1001 (function_b2ea0
    0xb2ea0 and function_093fa0 0x93fa0). Two more settings:
@@ -196,6 +223,55 @@ void PORT_NET_CALL port_net_lag_counts(struct port_net_lag *counts);
 
 /* the host's steady clock, in milliseconds (it wraps) */
 unsigned int PORT_NET_CALL port_net_milliseconds(void);
+
+/* The online service trace, for a run of the whole game through its menus
+   (round 245). With PORT_ONLINE_TRACE set (to anything but empty or "0"),
+   each online service call the stand-ins record (online_offline.cpp's
+   PORT_CALLED) and the native start-up and clean-up of the online service
+   (online_native.cpp) write one line on the standard error:
+
+       port online: call NAME from 0xA <- 0xB <- 0xC <- 0xD, call COUNT, at MS ms
+
+   NAME is the console call; A is the return address in the game's code of
+   the call itself, and B, C and D those of the calls that led to it, as
+   far as the frame pointer chain goes (at most four); the run's image map
+   names the game functions. FRAME is the stand-in's own frame
+   (__builtin_frame_address(0)): the game's files are built without
+   optimisation, so every function keeps a frame pointer, and each link is
+   taken only when it lies above the one before and less than 64 KB from
+   it. COUNT is this call's number for that function, and MS the time since
+   the first line. A function's first 16 calls each write a line, and after
+   them every call whose number is a power of two, so a call the game makes
+   every frame does not flood the output. Without the setting nothing is
+   written and the chain is never read. */
+void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned long count);
+
+/* The datagram trace, for finding where a join or a session's traffic
+   stops (round 247). With PORT_ONLINE_TRACE_PACKETS set (to anything but
+   empty or "0"), every datagram the port sends or reads through
+   port_net_send_frame and port_net_receive_frame writes one line on the
+   standard error, and so does every one the native layer then drops
+   (online_native.cpp's recvfrom: no port header, a key not registered
+   here, no room for the sender, an unknown kind):
+
+       port online: packet WHAT s=S KIND LENGTH bytes to|from A.B.C.D:PORT [HEAD] at MS ms
+
+   WHAT (a PORT_NET_TRACE_* below) is send, recv or "drop (REASON)"; S
+   the host's socket number; KIND the header's kind (plain, secure,
+   qos-probe, qos-reply, or its number); LENGTH the game's bytes after the
+   header; PORT the host's port (the game port plus the base of the copy
+   at that end); HEAD the first 16 of the game's bytes in hex (8 before
+   round 248); MS the time since the first line of either trace.
+   A send that fails says so after the length. Without the setting nothing
+   is written. */
+#define PORT_NET_TRACE_SEND 0
+#define PORT_NET_TRACE_RECEIVE 1
+#define PORT_NET_TRACE_DROP_HEADER 2      /* no port header */
+#define PORT_NET_TRACE_DROP_KEY 3         /* a secure datagram whose key is not registered here */
+#define PORT_NET_TRACE_DROP_ROOM 4        /* no room for the sender's association */
+#define PORT_NET_TRACE_DROP_KIND 5        /* a kind the receiving call does not take */
+void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
+	const void *buffer, int length, const struct port_net_address *peer, int result);
 
 /* ---- the headset (voice) ----
 
@@ -299,6 +375,36 @@ int PORT_NET_CALL port_voice_heard_from(unsigned int talker, struct port_voice_h
    listener only the frames meant for it, and none while it is out of
    reach), and "first" is that frame's number */
 void PORT_NET_CALL port_voice_heard_anew(unsigned int talker);
+
+/* the speakers (round 250): the engine's port 4, which the game turns on
+   for a talker with playback priority 0 and off with -1, and gives the
+   talker's mix bins for (function_57eb0 0x57eb0, function_58590 0x58590,
+   function_583c0). The host side passes both on to the sound device's
+   voice source (port/sound/voice_source.h) and feeds it every frame of a
+   talker's that carries speech (port_voice_play), decoded, and the frames
+   of voice mail played on the speakers as talker PORT_VOICE_MAIL_EAR +
+   the port. A frame of the scripted headset carries no speech and is not
+   fed. The talker is the game's (0 to 15); bins is the game's mix bin
+   list, a count and a pointer to that many pairs of a bin and a volume
+   in hundredths of a decibel, or NULL */
+#define PORT_VOICE_SPEAKERS 4
+void PORT_NET_CALL port_voice_speakers_route(unsigned int talker, const void *bins);
+void PORT_NET_CALL port_voice_speakers_enable(unsigned int talker, int on);
+/* the frames fed to the speakers for a talker (0 to 15, or
+   PORT_VOICE_MAIL_EAR and the 3 after it), for the tests */
+unsigned int PORT_NET_CALL port_voice_speakers_fed(unsigned int talker);
+/* for the tests (round 251): whether the game has a talker (0 to 15) on
+   the speakers, by its last word on port 4's priority (a voice mail
+   talker is always on), and the samples the voice source holds of the
+   talker and has not played yet (sound_voice_held): they go down only
+   while the sound device's mixer takes the voice source */
+int PORT_NET_CALL port_voice_speakers_on(unsigned int talker);
+unsigned int PORT_NET_CALL port_voice_speakers_held(unsigned int talker);
+/* the last mix bins the game gave a talker (0 to 15) for the speakers:
+   how many pairs, and the first PORT_VOICE_SPEAKER_BINS of them (each a
+   bin and a volume in hundredths of a decibel); 0 before any (round 251) */
+#define PORT_VOICE_SPEAKER_BINS 8
+unsigned int PORT_NET_CALL port_voice_speakers_bins(unsigned int talker, unsigned int *bins, int *volumes);
 
 /* the engine's counts of how a remote talker's frames came */
 struct port_voice_order

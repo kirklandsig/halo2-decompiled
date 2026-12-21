@@ -16,7 +16,7 @@ void __stdcall joint_deactivate(long actor_index, s_slot *slot);
 
 /* kind 1x handlers: start (stop is joint_leave) and choose */
 bool __stdcall joint_initiate_b(long actor_index, s_slot *slot);
-short __stdcall function_26e8a0(long actor_index, short slot_index, bool active);
+short __stdcall function_26e8a0(long actor_index, short slot_index, t_slot_choice_argument active);
 
 /* joints and invitations, called by the handlers' callbacks */
 struct s_joint_behavior_state;

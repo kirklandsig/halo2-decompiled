@@ -10,27 +10,12 @@
 #include "globals.h"
 #include "unknown_0662e0.h"
 #include <wchar.h>
-
-struct s_presence_name_cache_entry
-{
-	XUID user;
-	XUID team;
-	wchar_t name[16];
-	dword time;
-	long state;
-};
+#include "online_presence_cache.h"
 
 static inline dword presence_cache_time(void)
 {
 	return g_510548 ? g_51054c : GetTickCount();
 }
-
-struct s_presence_name_cache
-{
-	s_presence_name_cache_entry entries[150];
-	long task_index;
-	s_presence_name_cache_entry *pending;
-};
 
 void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams);
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);

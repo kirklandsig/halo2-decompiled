@@ -23,7 +23,9 @@
    no legacy one: the game's own formats print and scan alike under any of
    them.
 
-   Plain C; only the compiler's own headers. Built only for Windows. */
+   It also gives host code the DLL's standard output stream (host_windows.h's
+   stdout). Plain C; only the compiler's own headers. Built only for
+   Windows. */
 
 #ifdef _WIN32
 
@@ -67,6 +69,14 @@ int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***enviro
 	*argv = *__p___argv();
 	*environment = *__p__environ();
 	return 0;
+}
+
+/* the standard output: the DLL's stream 1, the one printf writes to */
+port_c_file *__cdecl port_windows_c_library_stdout(void);
+
+port_c_file *__cdecl port_windows_c_library_stdout(void)
+{
+	return __acrt_iob_func(1);
 }
 
 /* ---- the five calls ---- */

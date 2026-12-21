@@ -1726,6 +1726,42 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // locally 582 or into the corners after planar_scale 492. Horizontal dot_product2d for forward 595,
 // paired components on every row 890, stepwise 903. Initialize the cone scale or inverse scale at 1
 // before the inputs and divide later 562/560, perspective at -1 494. Input pair via planar_scale 483.
+// M3 lane 15 r232 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B): the sphere arm's two false flags stored plane flag first 292; the left normalize through normalize_inline
+// with the cone width and height read into named locals 536 (2817 B); the forward cross through the file's
+// cross_product_c1a80(up, left, forward) with the cone half extents written into the four edge expressions 509 (2812 B);
+// that with normalize_inline for the left vector 423 (2827 B); the forward cross helper with the cone width and height
+// as named locals 509 (2812 B). Body unchanged.
+// M3 lane 15 r235 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290 at
+// 2830 B, +0x33). Statement places in the sphere arm around the two crosses (moved statements, match-only) and one
+// qualifier: the matrix position and scale stored between the normalize and the forward cross 484 (2840 B, retail's
+// length); between the left cross and the normalize 557 (2842 B); the face and direction tables declared const 290
+// (same code); the sphere depth stored after the fourth projection 535 (2830 B); the two false flags stored after the
+// forward cross 581 (2830 B). Body unchanged.
+// M3 lane 1 r256 (H2M_FAST with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH; control 290): `entry` and
+// `i` declared at function scope and assigned in the loop 290; one file-local inline kind test taking a 16-bit kind for
+// all nine `(short)...kind == 0` tests in this file 290 (0xc2c50 then 1 in the screen); the four cone corners through the
+// existing point2f_set 290; the entry's first 0x90 bytes (orthogonal flag through flag8c) nested as their own camera
+// record, read as `entry->camera.` and passed to 0x163db0 as `&entry->camera`, 290; the cone scale, half extents and
+// edges declared first and assigned afterwards 290 (the same code each). Body unchanged.
+// M3 lane 15 r240 (fast screen with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control 290
+// at 2830 B, +0x33). Retail's cone arm keeps the 1.0 constant in XMM6 (ours XMM4), forms the plane point y, z, x with
+// the x product's scale first, and stores the bounds after the corner points as x0, y0, x1, y1. The round 84 lead
+// measured again (entry declared ahead of the bounds, the cone arm clearing its entry by pointer, the bounds stored
+// after the points in that order) 288 (-2); that with the four corners written all x then all y 287; with the bounds
+// read back from the stored corners 288; with both 287 (-3, under the bar); round 84's form with the four projections
+// and the bounds call through a named point pointer 553 (2798 B); main with that pointer alone 555 (2798 B). The rest
+// is commutative operand and sum order in the projection rows (the sphere and cone rows differ in sum order through one
+// helper). Body unchanged.
+// M3 lane 5 r345 (reduced-image screens with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run;
+// control 290 at 2830 B, +0x33). Helpers returning their result pointer, with the pointer used: the left normalize on the
+// first cross's returned pointer 603 (2814 B, +0x2); that pointer kept for the normalize and the forward cross 605 (2847
+// B, +0x2); the first cross on the negate's returned pointer 616 (2823 B, +0x1e). The up axis copied into the matrix,
+// then negated in place 626 (at retail's 2840 B). The cone's bounds through an inline box around a centre and its corners
+// through an inline corners-of-a-box 467 (2812 B); the corners first, from the centre and half extents, then the box 467
+// (2812 B); the first pair with the half extents written into the call 461 (2816 B), as `extent / origin_offset * 0.5f`
+// 588 (2793 B). The forward cross through cross_product_c1a80(up, left, forward) re-measured 433 (2821 B); with the two
+// box helpers 514 (2794 B), with the corners first 513 (2794 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

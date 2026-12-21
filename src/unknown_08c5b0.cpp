@@ -981,6 +981,80 @@ static inline long bungienet_user_voice_setting(short kind)
 // (request first) 4; the same with the reference first 4; the index read in the handler after the selector call 23; the
 // index read in the handler ahead of the call, the selector taking a const request 5; on main's body the kind declared
 // `register short` 4 (the 4s the same code). Body unchanged.
+// M3 lane 1 r254 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the file's one-caller helpers
+// as macros, all with the existing read: the availability test as an expression macro 4; the selector as a statement
+// macro assigning its first argument (same nested tests) 4; the controller lookup as an expression macro (all three
+// functions) 4; all three together 4 (the 4s the same code); all three with a plain kind read 32 (95 B, folded
+// compare); the keyword `inline` on the notify callee 0x18fe9e's definition 4. Re-measured: `__assume(request != NULL)`
+// at the top 4, with a plain read 32. Body unchanged.
+// M3 lane 16 r281 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4; ledger re-read: request and
+// kind 20 each from the entry block, tie stamps index 5, kind 6, request 8), all with the existing kind read: the change
+// flag typed `byte` 4 (same code), `long` 12 (101 B), `short` 13 (102 B); the controller index local typed `dword` 4
+// (same code); the change flag declared ahead of the old setting 4 (same code). Body unchanged.
+// M3 lane 5 r339 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4). Allocator view: the request
+// and the kind both rank 20 from the entry block; the request's tie stamp (its entry load, 8) is above the kind's (6),
+// and the stamps count up from the block's end (the kind read after the index takes 5, the index 7), so the kind can
+// only pass the request with a third surviving reference or a request priority loss. All with the existing kind read:
+// the selector's test as `kind >= 1 && kind <= 1` 27 (100 B); a repeated `kind == 1` beside the availability test in
+// the kind arm 4; the selector taking `kind == 1` as a bool 4; the handler's locals declared first, then assigned in
+// order 4; the selection written in place as the nested if/else 4 (the 4s the same code). Re-measured: the
+// availability read into a bool first with `setting = 1` seeded 43. Body unchanged.
+// M3 lane 16 r284 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing read:
+// the notify given the request's index field in place of the local 27 (99 B, first +0x0); the selector's kind arm
+// taking the payload first and resetting it to 1 when the block is unavailable 7; the index read first and the kind
+// read straight into the selector's argument (no kind local) 5 (the round 106 form's code). Allocator reading: the
+// request and the kind both rank 20 (two references each in the entry block, five values referenced there); the
+// request ranks first on its tie (8 against 6), so only a third kind reference that survives to the allocator or one
+// fewer request reference can turn the pair. Body unchanged.
+// M3 lane 5 r340 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), all with the existing kind read:
+// the selector as one early return, `if (kind != 1 || !available) return 1;` then the payload, 11; the kind arm returning
+// `available ? payload : 1` and a trailing `return 1;` 4 (same code); the early-return selector with the index read
+// ahead of the kind 12; the kind arm through a file-local inline returning the delivered block's setting or the default
+// 4 (same code); the selector seeded `long setting = 1;` with `kind == 1 && available` 15. Body unchanged.
+// M3 lane 1 r261 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the record's kind member
+// itself declared `volatile short` with a plain `request->kind` read in the handler 4 (the same code as the cast); that
+// member with the index read first and the kind read straight into the selector's argument 5; the kind member as a
+// one-word value record with a conversion to `short`, plain read, 32 (95 B, folded compare); the kind member as a
+// 16-bit bit-field, plain read, 32 (95 B); the selector taking the request's kind field as a `short const volatile &`
+// (no kind local) 30 (95 B: the reference folds and the compare with it); the kind read through a pointer to the
+// member, plain, 32 (95 B). Body unchanged.
+// M3 lane 5 r342 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): an empty `do {} while (false);`
+// (what a compiled-out check leaves) at the top, between the kind and the index reads or after both, existing read 4
+// each (the same code: it is gone before registers are chosen), plain read 32 each (95 B); both handlers and the
+// handler type taking the request by reference, existing read 4 (the same code), plain 32; the selector taking a long
+// and narrowing it to a short in its test, plain read, 32; the index read at the head of each arm of the kind test
+// written in place, plain read, 32; the kind test through a file-local accessor on the request returning a bool that
+// the selector takes, the bool first or the index first, plain read, 32 each. Body unchanged.
+// M3 lane 16 r287 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the whole body as a
+// file-local `__forceinline` function taking the request pointer, the handler returning its result, existing read 4
+// (the same code), plain read 32 (95 B, folded compare); that function taking the request by `const &` 4 (the same
+// code); both reads through one file-local inline that fills the kind and the index by reference, kind first,
+// existing read 4 (the same code), plain read 32 (95 B); the selection as a bool-returning inline that writes the
+// delivered block's setting through a pointer, the handler storing 1 when it returns false, existing read 11, plain
+// read 32 (95 B). Body unchanged.
+// M3 lane 15 r246 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4), plain reads unless said: the
+// selector's test as `kind == true` 32 (95 B, folded); as `(kind & 0xffff) == 1` 32 (95 B, folded); as `(kind ^ 1) == 0`
+// 5 (98 B: the word load stays unfolded with no volatile read, but the index loads first, the request keeps EAX and the
+// kind loads into AX after it, then `xor ax, 1`); that with the existing read 31 (101 B); that with the index read first
+// 5 (the same code). Body unchanged.
+// M3 lane 16 r289 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the selector as two early
+// returns (`kind != 1`, then the block unavailable) with a plain read 36 (104 B), with the existing read 40 (107 B);
+// the availability tested first as an early return, then the kind, existing read 36 (105 B, first +0x0), plain read
+// 36 (105 B); the existing read cast through `short const volatile *` 4 (same code; a diagnostic, reverted). Body
+// unchanged.
+// M3 lane 1 r266 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4; allocator reading on main: the
+// request and the kind both 20, the request first on its tie 8 against 6): the controller index read from the request
+// at both uses with no index local 23 (99 B: the kind takes AX as retail, but the request lives across the selection in
+// ESI); both request reads, with the existing kind read, through the parameter's own address 4; the availability helper
+// reading the pending header through a pointer to it 4; the change flag declared bare and set in both arms of `if
+// (setting == old_setting)` 25 (91 B, folded compare and `setne`); the controller pointer and the old setting `const`
+// 4 (the 4s the same code). Body unchanged.
+// M3 lane 1 r267 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the selector's kind arm
+// leaving for the default arm by a `goto` when the block is unavailable (one `setting = 1;` in the source), plain read
+// 32 (95 B, folded compare), existing read 11; the kind and the controller index through const member getters of the
+// request defined after the handler, plain reads, 32 (95 B); the selector as a const member of the request reading its
+// own kind, plain, 32 (95 B); the selector as a switch whose case 1 breaks with the payload when the block is
+// available and otherwise falls into the default, plain read, 19 (95 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

@@ -1,19 +1,25 @@
 # port/play/scripts/campaign-slow.txt: the same presses as campaign.txt,
 # 45 s apart, for a slower run: the software pixel stage (a menu frame takes
 # about a second there) or a run under the file trace (strace makes the
-# title come about 50 s after the start and each screen 15 to 30 s after its
+# title come 30 to 50 s after the start and each screen 15 to 30 s after its
 # press). Times are seconds after the game's input start-up; each line's
 # comment names the screen the press is meant for. Start and A both move a
-# screen on here (the name keyboard opens with its finishing key focused),
-# so when the first press comes before the title it is lost and every later
-# press lands one screen early: the spares at the end finish the menus then.
-10    press start-button 4    # title screen: start
-55    press a-button 3        # choose profile: A on the new profile (the first entry)
-100   press start-button 3    # profile name keyboard: start (ends it with the offered name)
-145   press a-button 3        # main menu: A on its first entry (campaign)
-190   press a-button 3        # campaign options: A on the first entry (a new campaign)
-235   press a-button 3        # select level: A on the only level offered (the first)
-280   press a-button 3        # choose difficulty: A on the entry offered (the second of four)
-325   press a-button 3        # spare: moves on a screen that came late (the load ignores it)
-370   press a-button 3        # spare: as above
-415   press a-button 3        # spare: as above
+# screen on here (the name keyboard opens with its finishing key focused).
+# Since round 391 the first press waits for the title screen: it comes at
+# 60 s, after the title in every run so far (the latest, under the file
+# trace, by about 50 s), since a start press before the title is lost and
+# then every later press lands one screen early. Each press is held 8 s:
+# start and A act only on the first read of the gamepad that sees them
+# down, so a long hold is safe, and a short one can fall between two reads
+# of a slow frame. The spares at the end finish the menus if a press is
+# lost all the same.
+60    press start-button 8    # title screen: start
+105   press a-button 8        # choose profile: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard: start (ends it with the offered name)
+195   press a-button 8        # main menu: A on its first entry (campaign)
+240   press a-button 8        # campaign options: A on the first entry (a new campaign)
+285   press a-button 8        # select level: A on the only level offered (the first)
+330   press a-button 8        # choose difficulty: A on the entry offered (the second of four)
+375   press a-button 8        # spare: moves on a screen that came late (the load ignores it)
+420   press a-button 8        # spare: as above
+465   press a-button 8        # spare: as above
