@@ -1934,6 +1934,19 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // short-circuit inline exclusion squared distance with `else { for ... break; }` 840 (`3491 B`); swapping the live and
 // dead arms (`if (particle->age < 0.0f)`) 840 (`3483 B`). Still BLOCKED-BY 0x38390 (the link's inline limit). Body
 // unchanged at 822.
+// M3 lane GB r185 (12 untried compiled fast trials with 0x38390, 0x391f0, 0x28580, 0x12de70 and 0x259d0 all MATCH
+// every run, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0, calls=2, 0x36b50 242; body unchanged): on clean
+// HEAD (`calls=2`, `0x38390` still expanded, `0x36b50` 242): all 15 random draws via existing `function_259d0` /
+// `function_x82e52f` 885 (`3519 B`), + two-arm lifetime with a `life` local (`divs=6`, still tail-merging the scale
+// products) 885 (`3535 B`), + assignment-in-divisor `1.0f / (particle->lifetime = ...)` 885 (`3520 B`), + plain `j <
+// start + count` loop 887 (`3519 B`), + `for/break` exclusion scan 905 (`3543 B`), + live-count two-cursor `for`
+// gather 923 (`3536 B, +0x9`). Guard-free `while` two-cursor gather with all 15 `function_259d0`/`function_x82e52f`
+// draws keeps `0x38390` out of line (`calls=3`): single-arm lifetime 980 (`3354 B, fr=0xcc`), two-arm `life` local 938
+// (`3368 B, fr=0xcc`), + `transform4x3f` view 965 (`3368 B, fr=0xcc`), assignment-in-divisor + plain `j` 967 (`3368 B,
+// fr=0xcc`), and two-arm `life` + plain `j` + `for/break` exclusion scan 925 (`3389 B, fr=0xd0, +0x9`, `0x36b50` 249);
+// guarded two-cursor `for` gather with the same two-arm `life` + plain `j` + `for/break` + `transform4x3f` view 886
+// (`3392 B, fr=0xd0, +0x26, calls=3`, `0x36b50` 249). Still BLOCKED-BY 0x38390 (the link's inline limit). Body
+// unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

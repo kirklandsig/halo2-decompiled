@@ -6194,6 +6194,18 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // and `overshoot` 572 (2716 B); negated `!(norm > 0.0f)` at both facing fallbacks 593 (2714 B); `copy_vector` on the
 // walking-block vector copies only 599 (2720 B); `cross3f_staged` + `dot3f` on wall `sine` 626 (2742 B). Body
 // unchanged at 408.
+// M3 lane GB r184 (12 untried compiled fast trials with all 8 matched peers 0xdd360, 0xe1c40, 0xe3910, 0x107ed0,
+// 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
+// fr=0x78; body unchanged): overwriting `facing` in place in the overshoot wall clamp via `cross3f_staged(&biped->up,
+// &facing, &facing)` (no `side` local) 571 (2719 B), + `cross3f(&facing, &biped->up, &turned)` 573 (2712/2712 B,
+// reproduces retail's clamp cross sequence while swapping `facing`/`turned` slots +0x1c/+0x28), +
+// `cross3f_staged(&facing, &biped->up, &turned)` 574 (2712/2712 B); first wall cross in-place `facing` (`cross3f` +
+// `cross3f_staged`, no `side` local) 580 (2703 B), both wall crosses in-place `facing` 574 (2712/2712 B);
+// `cross3f_staged(&side, &biped->up, &turned)` keeping `side` 581 (2698 B); mode-6 pitch reusing dead `axis` via
+// `vector3f_scale` + `vector3f_add_scaled` 657 (2788 B, fr=0x84); cross-TU `function_29c9ee` and `function_293133` on
+// the wall turn 682 (2785 B, 0x29c860 MATCH) / 709 (2800 B, fr=0x7c, 0x293130 MATCH); `bit_vector_set` on mode-6
+// `flags_348` bit 5 409 (2722 B, widens byte OR to dword); single-read `byte mode = biped->physics_mode` 575 (2718 B)
+// and nested `long mode = biped->physics_mode` 577 (2712/2712 B, +0x3d). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
