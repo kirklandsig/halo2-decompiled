@@ -2775,6 +2775,13 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // the header check written `valid = function_213800(...) != false;` 77 (931 B, first +0x146); the checksum guard written
 // `if (valid == true)` 70; the write count declared at the loop body's top 7; the empty header declared at the loop
 // body's top 7 (both the same code). Body unchanged.
+// M3 lane 1 r266 (fast screen with 0x213760, 0x213800, 0x2138f0 and 0x2149c0, all MATCH each run; control 7 at 930 B):
+// a named `s_file_handle` copy declared just before the write call and passed to it (the spelling the matched
+// 0x2141f0 uses) 114 (917 B: the write block becomes retail's, the close loses its `mov ecx, eax` copy); named copies
+// at the write and the close 114; the write's copy initialised from the cache file's own handle member 114 (the three
+// 114s the same code); the checksum compare named in its own `bool` inside `if (valid)` 7 (same code); `valid =
+// false;` then the header check tested directly with the checksum compare assigned under it 15. Reading: retail's
+// resize, query and close pass the handle from ECX, the write from EAX loaded ahead of the pushes. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {
