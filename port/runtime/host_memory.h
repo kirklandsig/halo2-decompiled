@@ -1,5 +1,10 @@
-/* port/runtime/host_memory.h: one block of memory seen at two fixed
-   addresses, as a plain C call for the port's host code. The console
+/* port/runtime/host_memory.h: memory for the port's host code, as plain
+   C calls: one block seen at two fixed addresses (described here), the
+   runtime's word that part of the game's memory has a new user, and
+   memory that instructions written at run time can run in (each at its
+   declaration below).
+
+   One block at two addresses. The console
    shows its memory at more than one address: the game reads a resource's
    memory at its physical address | 0x80000000 and locked bits at
    | 0xf0000000 (port/graphics/graphics_memory.c lists the callers), so the
@@ -84,6 +89,47 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
    Windows. */
 typedef void (PORT_HOST_CALL *port_host_physical_protected)(void *address, size_t length, unsigned long protection);
 void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected call);
+
+/* Memory for instructions the port's host code writes while the program
+   runs. The graphics folder writes a draw's colour steps and a vertex
+   program's steps as the host's own instructions; it asked Linux for the
+   memory itself, so only the Linux image ran them (lane 4's round 368
+   request). This call gives the same memory on both hosts.
+
+   port_host_code_memory gives length bytes, rounded up to whole 4 KB
+   pages, zero-filled, that the program may read, write and run, all three
+   at once for as long as the block lives: a thread may write new
+   instructions into one part while other threads run those written
+   before, in another part of the same page. The host chooses the address
+   (a page boundary; on Windows a 64 KB boundary); it is never inside the
+   range the runtime holds for the game's physical memory. On Linux the
+   block is a private mapping, and name, a short label (under 80
+   characters, with no backslash, backquote, dollar sign or square
+   bracket), is what the process's map shows for it, "[anon:NAME]", where
+   the kernel keeps names for such mappings (a profile then tells this
+   code from the rest); NULL or "" for none. On Windows it is an allocation of the process's own pages,
+   and the name is not used. At most 32 blocks at a time.
+
+   NULL with errno set when there is none: EINVAL for a length of 0,
+   ENOMEM when the host has no memory or the 32 blocks are out, and on
+   Linux the host's own error when its rules forbid memory that is
+   writable and runnable at once (EACCES or EPERM, by the rule). A caller
+   then goes on without written code.
+
+   The hosts are x86: nothing has to be said between writing instructions
+   and running them, as long as no thread is running the bytes being
+   written. What differs between the hosts is the caller's own code, not
+   the memory: C code of the Linux image calls a function with the stack
+   on a 16-byte boundary, that of the Windows image with it on a 4-byte
+   one, so written code that keeps 16-byte values on the stack aligns it
+   itself.
+
+   port_host_code_memory_free takes a whole block away, by the address
+   the first call gave; no thread may be running code in it. 0, or -1
+   with errno EINVAL for an address that is not a block's start (or one
+   freed already). Both calls are thread-safe. */
+void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name);
+int PORT_HOST_CALL port_host_code_memory_free(void *address);
 
 #ifdef __cplusplus
 }

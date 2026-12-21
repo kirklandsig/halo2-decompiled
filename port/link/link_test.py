@@ -238,6 +238,19 @@ call, and links it with port/link.py's generated stand-ins three times:
            environment) found by windows_image_process, and its counter read
            by WindowsProgressReader while it counts three times; an orphan
            that comes to link.py while it is the orphans' parent
+  windrives the Windows run's console drives (round 340, lane 8's request;
+           no Windows program is run): windows_run with a stand-in for the
+           Wine command, which writes to the drives and says what it found
+           there. With no --port-root they are a fresh folder of the run's
+           own, gone after it with the frame file and its counts; with
+           --port-root and --keep-run-files a second run finds what the
+           first left, the program given that folder as a Z: path; without
+           --keep-run-files a drive that was there before the run stays,
+           with what the run wrote in it, and one the run made is deleted;
+           a loose file in the folder is no drive and stays; run.txt's
+           drives and deleted rows say so in the Linux run's words; and
+           link.py refuses a --port-root that names a file, or nothing,
+           before it makes its folder
   winsample the Windows run's samples and its run.log (rounds 327 and
            328; no Windows program is run): windows/run.log's text
            (windows_run_log) keeps each stream's last characters under the
@@ -6620,6 +6633,132 @@ def check_windows_work(link, out):
     return 0
 
 
+# windrives: the stand-in for the Wine command: "wine IMAGE", with the run's
+# settings in its environment. It says how many files the drives held, adds
+# a line to a file on each drive HALO2_PORT_TEST_DRIVES names, writes the
+# frame file and its counts, and ends as a program that ran does
+WINDRIVES_WINE = """#!%s -I
+import os, sys
+root = os.environ["HALO2_PORT_ROOT"]
+if not root.startswith("Z:/") or not os.path.isfile(sys.argv[1]):
+    sys.exit(90)
+root = root[2:]
+drives = [d for d in os.listdir(root) if len(d) == 1]
+print("test: root " + root)
+print("test: %%d files before" %% sum(len(n) for d in drives for t, s, n in os.walk(os.path.join(root, d))))
+for d in os.environ["HALO2_PORT_TEST_DRIVES"]:
+    os.makedirs(os.path.join(root, d), exist_ok=True)
+    with open(os.path.join(root, d, "made.txt"), "a") as f:
+        f.write("a run\\n")
+frame = os.environ["HALO2_PORT_FRAME_FILE"]
+for name in (frame, frame + ".txt"):
+    with open(name[2:], "w") as f:
+        f.write("x")
+sys.stderr.write("port windows: start-up done; calling main\\n")
+"""
+
+
+def check_windows_drives(link, out):
+    """The Windows run's console drives (round 340): windows_run with the
+    stand-in for the Wine command above, its image and map made up. The
+    number of failures (0 or 1)."""
+    wdir = out / "windrives"
+    if wdir.exists():
+        shutil.rmtree(wdir)
+    wdir.mkdir(parents=True)
+    wine = wdir / "wine"
+    wine.write_text(WINDRIVES_WINE % sys.executable)
+    wine.chmod(0o755)
+    win, kept = wdir / "windows", wdir / "kept"
+    names = ("HALO2_PORT_TEST_DRIVES", "HALO2_PORT_DRIVE_N", "HALO2_PORT_DRIVE_U", "HALO2_PORT_DRIVE_Z")
+    saved = dict((n, os.environ.pop(n)) for n in names if n in os.environ)
+
+    def made_link(library, image, options=(), more=()):
+        image.write_bytes(b"MZ")
+        image.with_suffix(".map").write_text("")
+        return subprocess.CompletedProcess([], 0, "", "")
+
+    def one(drives, port_root=None, keep=False):
+        if win.exists():
+            shutil.rmtree(win)
+        win.mkdir()
+        os.environ["HALO2_PORT_TEST_DRIVES"] = drives
+        args = argparse.Namespace(windows_run=5.0, press=[], pad_script=None, frame=0, sample=None, watch=[],
+                                  script_body=[], windows_desktop=None, port_root=str(port_root) if port_root else None,
+                                  keep_run_files=keep, interrupted=[])
+        line = link.windows_run(args, argparse.Namespace(wine_ready=lambda: (str(wine), None)), None, win,
+                                lambda cmd, **kw: subprocess.CompletedProcess([], 0, "", ""), made_link, "msvcrt",
+                                [], {}, {}, {}, {})[0]
+        rows = dict((r.split("\t")[0], r.split("\t")[2:4]) for r in (win / "run.txt").read_text().splitlines())
+        said = re.findall(r"^test: (?:root (.*)|(\d+) files before)$", (win / "run.log").read_text(), re.M)
+        root = Path(port_root) if port_root else win / "run" / "root"
+        return {"line": line, "rows": rows, "root": said[0][0] if said else None,
+                "before": int(said[1][1]) if len(said) > 1 else None,
+                "left": dict((str(p.relative_to(root)), len(p.read_text().splitlines()))
+                             for p in sorted(root.rglob("*")) if p.is_file()) if root.exists() else None,
+                "frames": sorted(p.name for p in (win / "run").glob("frame.bmp*"))}
+
+    try:
+        fresh = one("nz")
+        first = one("nz", kept, True)
+        kept.mkdir(exist_ok=True)
+        (kept / "note.txt").write_text("not a drive\n")
+        second = one("nz", kept, True)
+        third = one("nuz", kept)
+    finally:
+        for n in names:
+            os.environ.pop(n, None)
+        os.environ.update(saved)
+    own, there = os.path.relpath(win / "run" / "root", ROOT), os.path.relpath(kept, ROOT)
+    bad = []
+
+    def hold(what, got, want):
+        if got != want:
+            bad.append("%s: %r, expected %r" % (what, got, want))
+    size = "1 file, 0.0 MB nominal"
+    hold("a fresh run", [fresh[k] for k in ("root", "before", "left", "frames")],
+         [str(win / "run" / "root"), 0, None, []])
+    hold("its rows", [fresh["rows"].get("drives"), fresh["rows"].get("deleted")],
+         [["n: %s, z: %s" % (size, size), own],
+          ["deleted after reading: the drive folders n:, z: and the frame file", own]])
+    hold("the first kept run", [first[k] for k in ("root", "before", "left", "frames")],
+         [str(kept), 0, {"n/made.txt": 1, "z/made.txt": 1}, ["frame.bmp", "frame.bmp.txt"]])
+    hold("its rows", [first["rows"].get("drives"), first["rows"].get("deleted")],
+         [["n: %s, z: %s" % (size, size), there], None])
+    hold("the second kept run", [second[k] for k in ("root", "before", "left")],
+         [str(kept), 2, {"n/made.txt": 2, "note.txt": 1, "z/made.txt": 2}])
+    hold("its drives row", second["rows"].get("drives"), ["n: %s, z: %s" % (size, size), there])
+    hold("a run on the kept folder without --keep-run-files", [third[k] for k in ("before", "left", "frames")],
+         [2, {"n/made.txt": 3, "note.txt": 1, "z/made.txt": 3}, []])
+    hold("its deleted row", third["rows"].get("deleted"),
+         ["deleted after reading: the drive folder u: and the frame file", there])
+    for what, got in (("fresh", fresh), ("first", first), ("second", second), ("third", third)):
+        if "the drives after the run (%s): " % (own if what == "fresh" else there) not in got["line"] or \
+                ("deleted after reading" in got["line"]) != (what in ("fresh", "third")):
+            bad.append("the %s run's line: %r" % (what, got["line"]))
+    # link.py itself: a --port-root that names a file, or nothing
+    tag = ROOT / "build" / "port" / "link-test-root"
+    if tag.exists():
+        shutil.rmtree(tag)
+    for value, words in ((str(kept / "note.txt"), "is not a folder"), ("", "no folder named")):
+        q = subprocess.run([sys.executable, str(ROOT / "port" / "link.py"), "--compiler", "clang", "--tag", tag.name,
+                            "--windows", "--windows-run", "5", "--port-root", value], capture_output=True, text=True,
+                           cwd=str(ROOT), timeout=120)
+        if q.returncode != 1 or words not in q.stderr or "Traceback" in q.stderr or tag.exists():
+            bad.append("--port-root %r: exit %s, %r, its folder %s" % (
+                value, q.returncode, q.stderr[-200:], "made" if tag.exists() else "not made"))
+    if bad:
+        print("FAIL windrives: " + "; ".join(bad))
+        return 1
+    shutil.rmtree(wdir, ignore_errors=True)
+    print("ok   windrives: a Windows run's drives in a folder of its own, gone after it (%s); with --port-root and "
+          "--keep-run-files the second run found the first's %d files, the program given the folder as a Z: path; "
+          "without --keep-run-files %s, the drives there before the run kept with its writes, a loose file left; "
+          "--port-root with a file's name, or with none, refused before anything is made" % (
+              fresh["rows"]["deleted"][0], second["before"], third["rows"]["deleted"][0]))
+    return 0
+
+
 def check_windows_sample(link, out):
     """The Windows run's samples and run.log (rounds 327 and 328), with no
     Windows program run: windows_run_log, windows_globals, WindowsCode, and
@@ -7367,6 +7506,8 @@ def main():
     failures += check_windows(link, out)
     # winwork: the Windows run's own parts: Z: settings, the ended row, the work call counted
     failures += check_windows_work(link, out)
+    # windrives: the Windows run's console drives (--port-root, --keep-run-files)
+    failures += check_windows_drives(link, out)
     # winsample: the Windows run's samples (--sample, --watch) and its long streams whole
     failures += check_windows_sample(link, out)
     # winplaces: the threads' places the Windows start-up writes at its time limit

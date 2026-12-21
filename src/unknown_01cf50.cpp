@@ -4804,6 +4804,16 @@ void function_48010(real const *color);
 // 282 / 252 separate / shared format switch on `switch (mode)`, 266 / 237 with `function_1cc30` + `function_1cd90` +
 // `function_1ccf0` / C setter, 335 with `case 1..8` + alpha ternary), adding `/Op` spills at `+0x105`. Body unchanged
 // at 202.
+// M3 lane GA r186 (10 untried compiled fast trials + 1 diagnostic with all 12 matched peers 0x4fe20, 0x1f2b0,
+// 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 MATCH every run, 0
+// caveats on 0x47930; control 202 at 1392/1392 B, +0x135; body unchanged): on HEAD: `switch (mode)` with `case 0:`
+// and `case 1..8:` + unreachable default 201 (`1392 B`, zero arm laid out last, still 13 state expansions and 1
+// program bind), same with `if/else` texture modes 201 (`1392 B`), without default 214 (`1405 B`), with `case 0:`
+// last 226 (`1416 B`); combining the 3/5/8 texture-mode check with the 3/5/8 combiner branch on `switch (mode)` 199
+// (`1369 B`, -3 under bar and drops retail's second 3/5/8 check); device member calls for vertex data, stipple and
+// identity upload tie 202 (`1392 B`); program reference local on `switch (mode)` 208 (`1392 B`); range blend tests
+// `mode <= 3` / `mode <= 5` 213 (`1367 B`); inner combiner `switch (mode)` 215 on HEAD (`1400 B`) and 277 on outer
+// `switch (mode)` (`1452 B`). Diagnostic `#pragma auto_inline(off)` ties 202 (`1392 B`). Body unchanged at 202.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {

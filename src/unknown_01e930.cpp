@@ -1422,6 +1422,25 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `function_163870()` base, post-`memset` `short` width/height locals alone, with a file-local format/copy-flags pair
 // helper, and with a defaulted `bool` parameter on the memory-status helper all score `295` (`1086 B, +0x15`). Body
 // and flags unchanged at 245.
+// M3 lane GA r186 (20 untried compiled fast trials across 2 batches: 15 in place on the 245 base, 5 screened with
+// `/arch:SSE` on this file and restored; all 15/16 non-caveat matched peers 0x155e50, 0x155f60, 0x1565e0, 0x156560,
+// 0x1566c0, 0x156620, 0x156690, 0x156710, 0x156810, 0x156ab0, 0x1568d0, 0x156040, 0x163870, 0x12d2f0, 0x12c600 and
+// 0x2148b0 MATCH every run, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and flags
+// unchanged): in place on 245 (15): combining `open_flags` (`if (large) open_flags = 0x8002000`) with
+// `bool loading = function_2148b0(NULL)` at admission alone or reused with a started-true skip flag scores `239`
+// (`1098/1098 B`, -6 under keep bar and match-only call-result local/skip flag, NOT kept; matches retail's `cmp al, bl`
+// at one or both calls); with `bool loading = function_2148b0(NULL)` reused as `!loading` `278` (`1098 B`);
+// `open_flags` combined with `bool ready = function_163870()` (admission only or reused), function-scope uninit
+// `attempts`, `dword size`, ternary clamped elapsed `>= 0.1f`, a typed material struct, or top uninit texture outputs
+// with direct movie casts all score `240` (`1098 B`, -5 under keep bar, NOT kept); `open_flags` with shared `goto`
+// cleanup (`1098 B`) or positive `if (block)` wrapping the tail (`1106 B`) scores `243`; skipping the NULL store to
+// `permanent_memory` ahead of `if (!block)` regresses to `287` on 245 (`1102 B`) and `288` with `open_flags`
+// (`1104 B`); `long large = (flags & 0x100) != 0` with `open_flags` `287` (`1107 B, fr=0x44`). Screened with
+// `/arch:SSE` on this file (5, restored): `open_flags` + `bool ready = function_163870()` + `(real)` timeout cast on
+// 245 scores `241` (`1098 B`); on the `function_80e14` + interleaved surround + per-arm open + positive final texture
+// + `texture` before `unknown54` base (`1087 B, +0x15, fr=0x40`), `bool ready = function_163870()`, `g_55ece8` dims in
+// size, and `bool loading = function_2148b0(NULL)` with started-true skip flag (both `cmp al, bl` exact) all score
+// `294`, and `short format = 10` with `copy_flags = 3` ahead of `height` scores `293`. Body and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {
