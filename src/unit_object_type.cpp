@@ -8117,6 +8117,17 @@ public:
 // second-hand bit read at its test inside the dual-wield block with no local 527; the held and dual pairs declared at
 // the if-block top 495. Body unchanged; still BLOCKED-BY 0x106030 (expanded at the slot loop, so the weapon's
 // definition index stays in a frame cell across it where retail re-reads it after the call).
+// M3 lane GA r179 (12 compiled untried clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
+// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
+// and 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged):
+// `continue`-based pickup loop and existing `unit_at_masked_index(unit_index)` on `holder` only both tie 495 (`1815 B,
+// fr=0x40`); entry `unit_at_masked_index(unit_index)` + direct `held_total +=` without `rounds` 502 (`1795 B`); direct
+// `held_total +=` without `rounds` (alone or with `total == held_total`) 503 (`1787 B`); separate `dual[0] = false;
+// dual[1] = false;` 545 (`1831 B`); existing `bit_vector_test` on all weapon `+0x12c` flags, `bit_vector_test` on
+// dual-wield bits 22/23 only, and per-arm `short` rounds in the slot loop without `rounds` local all 547 (`1831 B`);
+// chained `modes[0] = modes[1] = modes[2] = modes[3] = false;` at top clear 548 (`1831 B`); `long state` in hand loop
+// 556 (`1841 B`); `short state` in hand loop 576 (`1857 B`). Every trial keeps `fr=0x40` and expands `0x106030` at
+// both loops. Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -10960,6 +10971,17 @@ void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forc
 // typed byte 127 (same code); 0x11d000 and the normalise as two statements 556 (2265 B); the up extent scaled ahead of
 // across 127 (same code); the melee entry pointer set in a `default:` arm with no initialiser 127 (same code). Still
 // BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged at 127.
+// M3 lane GA r179 (10 compiled untried clean single-file fast trials with all 15 matched peers 0xcfc90, 0xcf040,
+// 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and
+// 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c; body unchanged): storing
+// `damage.origin`, `damage.direction` (either direct `0.0f -` or existing `vector3f_negate_ab`), `damage.position`
+// matches all four remaining tail instructions verbatim (`123`, `2229/2229 B`, zero diffs after the fan loop; -4 under
+// keep bar and store order is match-only, held as a patch); existing `bit_vector_test` on both seat bit-11 tests,
+// `reach * aim` in all three ray rows, and existing `unit_at_masked_index` on `case 4` lookups only all tie 127
+// (`2229 B`); `i`-first + `reach * aim` ray rows 132 (`2229 B`); single `unit_get_player_index` lookup in `mode == 4`
+// self-damage 220 (`2205 B, 12 calls`); existing `bit_vector_set` on `damage.flags` bit 3 and dropping `graph_index`
+// in the boarding `else` arm both 514 (`2229 B`); factoring `object->type == 0` in `case 4` 540 (`2251 B, +0x6`).
+// Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged at 127.
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
