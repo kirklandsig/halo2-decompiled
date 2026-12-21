@@ -3872,6 +3872,21 @@ real function_30bf0(vector3f *vector);
 // `vector3f_scale` + `vector3f_add_scaled` blend 415 (1895 B); scaling `lightmap` directly into `record->color0` 407
 // (1870 B, loses 0x3db00 and 0x3dfe0); looped three-color `if/else if` final pins 445 (1807 B); `switch (type)` for
 // `mobile` 482 (1870 B, loses 0x3db00 and 0x3dfe0). Body unchanged at 204.
+// M3 lane GA r188 (19 untried compiled fast trials + 2 repros across 3 batches with 0xd37f0 375 and all 11 matched
+// peers 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50
+// MATCH unless noted, 0 caveats; control 204 at 1870/1870 B, +0x1c; body unchanged): on the 204 base (11 trials),
+// `real factor = 0.75f; if (mobile) factor = 1.18f;` 195 (`1870 B`, NOT kept: one-use `factor` local); commuted
+// additions in all three scales with non-compound `direction0.k` scale ties 204 (`1870 B`, same code); `!mobile`
+// ternary 205 (`1870 B`); `dot3f(&normal, &normal)` in `lighting_normalize_ordered` 213 (`1871 B`) and
+// `dot3f_kij(&normal, &normal)` 368 (`1870 B`); existing `scale_vector_by_double` on `color0` alone 330 (`1870 B`) and
+// on all three colors 420 (`1821 B`, loses `0x3db00` and `0x3dfe0`); existing `real_point3d_set` on `color2` blend
+// 374 (`1870 B`), `color2` floor selects 402 (`1880 B`), and `color2` `pinned_real` products 414 (`1885 B`);
+// `lighting_pin_color` on `color2` products 407 (`1886 B`). On the split-factor blend-and-turn match-pursuit base
+// (with a file-local `__forceinline` blend-and-turn helper and a file-local staged-i/k axis-rotation helper, repros
+// 20 at `+0x3a7` and 16 at `+0x3dd`, 1870/1870 B; 8 trials; NOT kept: match-only forms): existing `dot3f_kij` in the
+// rotation helper (either arg order, or inlined into `projection`) 177 on both bases (`1870 B, +0x140`); `axis->n[1]`
+// pointer alias on dot `j` 181 (`1870 B`); staged `k`, `i`, `j` dot with separate `dj` 40 (`1872 B`). Body unchanged
+// at 204.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

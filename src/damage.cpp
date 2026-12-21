@@ -5009,6 +5009,19 @@ enum
 // after `kill` 283 (`1880 B`, loses event `ax`); reusing `current` across the `damage > 0` tests 464 (`1849 B`);
 // `if (object_count > 0) do ... while` pass loop 479 (`1881 B`, emits `test esi, esi; jle; dec esi`); combined
 // left-hand zero checks, De Morgan guards and template tag helper 563 (`1848 B`). Body unchanged at 309.
+// M3 lane GA r188 (13 untried compiled fast trials + 1 repro with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
+// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on
+// 0xd7b80; control 309 at 1885/1880 B, +0x21; repro of held 229 lead 229 at 1881/1880 B, +0x32; body unchanged): on
+// HEAD (9), uniform `s_damage_object_datum` pool access, renaming 4-byte locals (`definition`/`info`/`object_count`),
+// `dword` `objects[]`/`index`/`current_index`, and `word` `unknown2c`/`unknown2e` in `s_damage_region_accumulator` all
+// tie 309 (`1885 B`, same code); `region_absorbs` assigned inside range check 310 (`1883 B`); 4-level nested kill `if`
+// with block-local `silent` bool 335 (`1887 B`, `+0x2`); `word`-cast datum/tag indices 433 (`1897 B`, breaks datum CSE
+// and moves `object_count` to `EDI` with `lea eax, [edi - 1]` and kill `object` to `EBX`); bitfield unions on
+// `s_damage_effect_definition::flags` and `s_damage_info_region::flags` 446 (`1891 B`); split `flags & 5` / `else if
+// (flags & 0x200)` 543 (`1905 B`). On rebuilt `229` (4): `dword` `objects[]`/`index`/`current_index` ties 229; `i <
+// object_count - 1` 149 (`1880/1880 B`, `+0x32`, NOT kept: positional resync from dropping retail's `lea edx, [edi + 1]`
+// while keeping the post-kill `info` reload and shifting `accumulator` by -4 B, plus match-only base); 4-level nested
+// kill `if` with `silent` 271 (`1889 B`, `+0x2`); `word`-cast datum/tag indices 446 (`1900 B`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

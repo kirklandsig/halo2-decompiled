@@ -796,6 +796,31 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // zero-initialized `count`/`other_count` 427 (`1799 B`); by-value count-returning `decal_add_adjacent_17dd80` 440
 // (`1837 B`); plain `inline` (dropping `__forceinline`) on `decal_add_adjacent_17dd80` 808 (`1403 B`, outlining and
 // breaking `0x17fd20` to 753). Body unchanged at 296.
+// M3 lane GA r188 (39 untried compiled fast trials + 1 repro across 4 batches with all 17 matched peers 0x17e490,
+// 0x17d9a0, 0x17d900, 0x17ed70, 0x17ee20, 0x17ef10, 0x17fd20, 0x22bbca, 0x120790, 0x120810, 0x14a300, 0x11cf50,
+// 0x11e5e0, 0x23a6f0, 0x11cb00, 0x1689b0 and 0x239b80 MATCH unless noted and 0x16a8e0 unchanged at 326 unless noted,
+// 0 caveats on 0x17dd80; control 296 at 1783/1799 B, +0x12; body unchanged): on the 296 base without touching
+// `0x120790`, bitfield union on `face->unknown04[0]`, separate `edge0`/`edge1` quad fields, and
+// `decal_project_point_17d9a0` taking `point3f const *` all tie 296 (`1783 B`); a 3-site mesh-edge helper ties 296
+// while breaking `0x17fd20`; `function_120810` + parallel `v_cross`/`u_cross` locals 302 (`1783 B`; + separate
+// `bsp3d_get_plane` + inline valid-flag clip 361 at `1815 B`); 2-use `axis`/`positive` locals 352 (`1821 B`); `long
+// other_side = reverse ? 0 : 1` 414 (`1780 B`). Adding `inline` on `0x120790` alone (keeping `0x120790` MATCH and
+// `0x16a8e0` at 326, HEAD latch, no one-use `first_vertex` pointer): separate `bsp3d_get_plane` + a file-local 2D
+// clip-plane helper + `vector2d_from_points2d`/`cross_product2d` UV 376 (`1799 B`; same 376 with a 4-site mesh-vertex
+// helper; 375 with `point3f const *` in `decal_project_point_17d9a0`; 388 with chained `bsp3d_get_plane`); calling
+// existing `function_120810` at both projections with separate `bsp3d_get_plane` reaches 215 (`1799 B, +0x4a`, NOT
+// kept: one-caller 2D clip-plane helper; 271 with `v_cross`/`u_cross`), 159 (`1799 B, +0x4a`, NOT kept: valid flag set
+// inside test + steering normal pointer + one-use `v_cross`/`u_cross`), 280 (`1783 B`, NOT kept: steering normal
+// pointer + one-use `v_cross`/`u_cross`; 335 without `v_cross`/`u_cross`), and 374/419 with HEAD clip block. On the
+// `18` match-pursuit lead (`inline` `0x120790` + one-use `first_vertex` + 2D clip-plane helper + next-edge-first latch,
+// repro 18 at `1799/1799 B, +0x443`; 27 with HEAD latch): separate `edge0`/`edge1` and `point2f_set(&delta, ...)` tie
+// 18; negate `v` at store 26; 2-use `point2f const *` output pointer 65; `-(cross * inv)` or two-statement `v = 0.0f -
+// v` 70; 2-use `inverse_determinant` 168; naming parallel `v_cross`/`u_cross` locals clears all 13 UV `xmm0`/`xmm1`
+// diffs and drops to **12** (`1799/1799 B, +0x256`; same 12 with `j*y + i*x` `clip.d`, `u` before `v`, or `u_cross`
+// before `v_cross`; 71 with direct UV stores); pairing that `12` form with `0x120790`'s retail `(point, plane, axis,
+// side, out)` parameter order drops to **4** (`1799/1799 B, +0x256`: 428/432 insns byte-identical, leaving only the 4
+// `clip.d` add-order insns; same 4 with `i*x + j*y` or `y*j + x*i`; 25 stepwise `j` first; 75 `dot_product2d`, NOT
+// kept: regresses `0x16a8e0` `326 -> 516` and uses match-only forms). Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
