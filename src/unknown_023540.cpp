@@ -9,6 +9,7 @@
 #include "saved_frames_storage.h"
 #include "projection_storage.h"
 #include "vector_products.h"
+#include "axis_rotation_matrix.h"
 #include "view_context_storage.h"
 #include "unknown_11c920.h"
 #include "camera_storage.h"
@@ -328,8 +329,13 @@ struct s_22850_bsp
 
 typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 : -1];
 
-// score 80 (was 84): 987/987 B. Spilling the angle for both x87 loads leaves a 0x6c frame against 0x68.
-// Retail keeps 1 in XMM6 and reloads the cosine. The index product and first and last interpolation setups differ.
+// score 10 (was 80): 987/987 B. First difference +0x1cf, in the rotation's k-row pairs: retail copies the axis
+// product, subtracts the sine product in place and adds it to the copy afterwards, where this build copies the sine
+// product and adds the axis product to it; the last pair's add has its operands the other way round (10 rows). The
+// count and source homes ([esp+0x18] and [esp+0x1c]) are a tie that falls with the image's content: 4 more rows (14,
+// first +0x97) when it falls the other way.
+// Earlier 80 (was 84): spilling the angle for both x87 loads left a 0x6c frame against 0x68. Retail keeps 1 in XMM6
+// and reloads the cosine. The index product and first and last interpolation setups differed.
 // Earlier (was 173; was 195; full build, aligned rows 117 -> 79 in the reduced image): the rotation through
 // the shared rotation_from_axis_sine_cosine (vector_products.h, also 0x171d90; retail's squares, sine products, then f.i; l.i, f.j; l.j; u.i, f.k; u.k; u.j, l.k). Earlier 194 (was 209; was 226; earlier 223, was 252; earlier 252, was 237): b5J walk against retail (2026-11-06). Behaviour: the period test is `> 0` with the
 // false path last (0x22adc comiss, 0x22ae0 jbe 0x22c1d), so a NaN period clears g_5093f4 (was: ran the update);
@@ -586,6 +592,57 @@ typedef char assert_22850_samples[(offsetof(s_22850_bsp, samples) == 0x3c) ? 1 :
 // in the loop (retail compares with the pooled constant), the squares ahead of the sine products (retail colours the
 // k product first into XMM0, then the squares into XMM1-3), the count and source homes swapped and the tail's index
 // product; a forced-ranking search (40 single decisions) finds nothing near. Body unchanged.
+// M3 lane 5 r346 (fast screens with 0x22750, 0x143600, 0x12a50, 0x2ca00 and 0x23690; control 80). Kept (80 -> 10):
+// the sample loop as a plain `for (long i = 0; i < count; ++i)` with the angle read from the sample at each use, the
+// literal `!= 0.0f` test and sinf/cosf (retail's frame and loop head); the rotation through 0x224fd0's builder text,
+// moved as it was to axis_rotation_matrix.h under the name axis_rotation_from_sine_cosine (0x224fd0 still MATCH; 0x171d90
+// keeps rotation_from_axis_sine_cosine at 199); the tail's position and fraction both divided by `step`, which gives
+// retail's one reciprocal and two multiplies in retail's operand order, so the `inverse` local is gone.
+// Loop forms on main's builder: the field at each use with `!= 0.0` and (real)sin/cos 193, with sinf/cosf 193;
+// `!= 0.0f` with (real)sin/cos 196 (975 B), with sinf/cosf 191; `0.0 != angle` 193; `!= 0` with sinf/cosf 191, with
+// (real)sin/cos 196 (975 B); the bare truth test 191; `!(angle == 0.0f)` 191; the `!= 0.0f` sinf/cosf form under the
+// plain loop 84 (987 B), with `continue` 84; under a comma step 191 (with `continue` 191); with the countdown tested
+// first 191 (with `continue` 191).
+// Builder texts under that 84 form (file-local copies, diagnostic): main's shared text copied 84; its sine add
+// written sine first 84; the i-j term as `(axis->j * t) * axis->i` 49 (first +0x97), with the sine add reversed 49,
+// with the k-i operands swapped 50, with the k-j term j first 49; unparenthesised chains (`t * axis->i * axis->j`,
+// `axis->j * t * axis->i`) 49 (a chain is reordered by rank, a parenthesised product keeps its order); the i-j term
+// written out at both uses 49; every product written out 89 (992 B); the sine products as three reals 63 (first
+// +0x2); those computed ahead of the squares 110; the sine products through vector3f_scale into a vector 17, with the
+// sine add reversed 17; forward.j stored ahead of left.i 49; vector3f_scale with the k-row products written out at
+// their elements (`tk * axis->i + sine.j`) 7, sine first 7; the second pair's difference first 48; the third pair's
+// sum first 19; without the shared `t * axis->k` 96 (992 B); all three products named ahead of the elements 196
+// (991 B).
+// Changing rotation_from_axis_sine_cosine itself: the named i-j product `(axis->j * t) * axis->i` with vector3f_scale
+// 3 here (first +0x341) but 0x171d90 199 -> 333; the i-j term written out 45 / 344; j first 3 / 319; that text under
+// main's loop 85 / 333; 0x224fd0's named-product text as the shared one 13 / 318 (chain), 13 / 350 (j first), 53 / 352
+// (i first), so 0x171d90 keeps its builder.
+// 0x224fd0 on one text for both of its arms: the i-j chain 367 (1824 B); `(axis->j * t) * axis->i` in both 2 (first
+// +0x25c); i first in both 67; rotation_from_axis_sine_cosine in both 85, in the first arm only 392 (1780 B), in the
+// second only 391; its first arm with the k-row products written out 367, with the chain as well 392.
+// The kept base (moved helper, plain loop) reads 13 with thirteen functions in the reduced image and 17 with three or
+// eight: the count and source homes ([esp+0x18] and [esp+0x1c]) fall either way with the image's content (4 rows),
+// so only the whole image decides: it read 14 (10 + 4) with the helper declared in vector_products.h and reads 10 with
+// the helper in its own header. Declared in vector_products.h, with this round's option-less write helper in
+// async.h, the two declarations alone (every source file as on main) turned a reload pair of the matched 0x2d140 in
+// the whole image (2), so both helpers sit in headers that only their users include.
+// Tail forms on the kept base (three-function image): `inverse * g_5093f0` 17; the position in
+// a local 49 (988 B); the phase clamped ahead of its store with the tail reading the local 200, clamped first 100;
+// `g_5093f0 / step` for the index 14; `1.0f / step` written at both uses 14; the fraction dividing 14; both dividing
+// 14 (the tail's rows are right from the first divide on); other names for the source local 14; the second sample
+// taken from the first 65, with the divides 62; a samples local 52, with the divides 14.
+// Lead, not kept: the moved helper's k-row products written out at their elements (`tk * axis->i + axis_sine.j`,
+// `tk * axis->j - axis_sine.i`) give a byte match here in the thirteen-function image (4 in the three-function one)
+// but take 0x224fd0 to 367 (1824 B), which needs the named products, so the match would need a second copy of the
+// helper with one caller. One text for both 0x224fd0 arms and this function was not found: the i-j chain with the
+// k row written out matches here and leaves 0x224fd0 at 85 at retail's length (its arms come out [t, j, i] and
+// [j, t, i] where retail has [j, t, i] and [t, i, j]); named-product chains (`t * axis->i * axis->j`, `axis->j *
+// axis->i * t`, `axis->i * axis->j * t`) 10 here and 0x224fd0 367; the matching text with 0x224fd0's cases swapped
+// 424 there (1780 B), with the axis chosen first and one call 643 (1560 B), without the default arm 445 (1904 B),
+// both 640 (1576 B); the named chain with the cases swapped 10 here and 65 there.
+// Operand order seen here: a sum's operands go out highest rank first; a named local ranks at its definition, a load
+// of an address-taken local at its read, and an unnamed product inside the sum above both, which is why the
+// written-out k-row products come first as in retail.
 // @retail 0x22850
 void function_22850(void)
 {
@@ -603,14 +660,13 @@ void function_22850(void)
     s_22850_bsp const *source = (s_22850_bsp const *)g_4e0344->bsp;
     long count = source->count;
     if (count <= 0) return;
-    for (long i = 0, remaining = count; remaining > 0; ++i)
+    for (long i = 0; i < count; ++i)
     {
         s_22850_sample *sample = &source->samples[i];
-        real angle = sample->angle;
-        if (angle != g_45dbd8)
+        if (sample->angle != 0.0f)
         {
             matrix3x3 rotation;
-            rotation_from_axis_sine_cosine(&rotation, &sample->axis, (real)sin(angle), (real)cos(angle));
+            axis_rotation_from_sine_cosine(&sample->axis, sinf(sample->angle), cosf(sample->angle), &rotation);
             real result[9];
             function_143600(result, (real const *)&rotation, sample->red, 3);
             memcpy(sample->red, result, sizeof(result));
@@ -619,7 +675,6 @@ void function_22850(void)
             function_143600(result, (real const *)&rotation, sample->blue, 3);
             memcpy(sample->blue, result, sizeof(result));
         }
-        --remaining;
     }
     if (*(real const *)((byte *)g_4e0344 + 0x34) > 0.0f)
     {
@@ -641,9 +696,8 @@ void function_22850(void)
         else
         {
             real step = 1.0f / (count - 1);
-            real inverse = 1.0f / step;
-            long index = (long)(g_5093f0 * inverse);
-            real fraction = (g_5093f0 - index * step) * inverse;
+            long index = (long)(g_5093f0 / step);
+            real fraction = (g_5093f0 - index * step) / step;
             s_22850_sample const *first = &source->samples[index];
             s_22850_sample const *second = &source->samples[index + 1];
             function_022750(first->red, second->red, 3, fraction, g_4b8940);
