@@ -4814,6 +4814,25 @@ void function_48010(real const *color);
 // identity upload tie 202 (`1392 B`); program reference local on `switch (mode)` 208 (`1392 B`); range blend tests
 // `mode <= 3` / `mode <= 5` 213 (`1367 B`); inner combiner `switch (mode)` 215 on HEAD (`1400 B`) and 277 on outer
 // `switch (mode)` (`1452 B`). Diagnostic `#pragma auto_inline(off)` ties 202 (`1392 B`). Body unchanged at 202.
+// M3 lane GB r190 (18 valid untried compiled fast trials across 2 batches with all 12 matched peers 0x4fe20, 0x1f2b0,
+// 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 MATCH every run, 0
+// caveats on 0x47930; control 202 at 1392/1392 B, +0x135; body unchanged): on HEAD (13 trials): replacing the member
+// render-state call inside `function_0222d0` with the void C render-state setter keeps `0x222d0` matched while
+// lowering its inline cost so `0x47930` expands 16/18 state sites and 3/5 program binds with retail's `+0x92c` before
+// `+0x928` tail order at 235 (`1350 B`), whereas the interface render-state wrapper (with a null or global device
+// pointer) and the device-pointer member call keep the same inline cost and tie 202 (`1392 B`, 13/18 state sites and
+// 1/5 program bind); depth-enable and depth-write ternaries, per-arm `return`, and `inline` `function_1ccf0` calling
+// the member program setter all tie 202 (`1392 B`); `if/else-if/else` format dispatch scores 237 (`1420 B, +0x139`,
+// 234 with `switch (mode)`); explicit `if (mode == 0) return; if (mode > 0 && mode <= 8)` with member binds and
+// per-arm `return` scores 244 (`1339 B`); per-arm `return` with member binds scores 262 on HEAD (`1324 B`) and 261 on
+// `switch (mode)` (`1325 B`, still merging all five binds into one); a non-inline file-local stipple helper outlines at
+// 285 (`1339 B, +0xf8`). On separate `case 0:`/`case 2:` format switch + `switch (mode)` (`case 0:` + `case 1..8:` +
+// unreachable default) + `if/else` texture modes (5 trials, NOT kept: identical format arms): C program setter with
+// per-arm `return` and depth ternaries, with the interface render-state wrapper in `function_0222d0`, or with `inline`
+// `function_1cc30` + `function_1cd90` + `function_1ccf0` (calling the member program setter) all score 169 (`1412 B,
+// +0x21e`, 13/18 state sites and 1/5 program bind); member program setter with per-arm `return` or with the interface
+// render-state wrapper both score 184 (`1347 B, +0x21e`, still merging all five binds before colouring). Body unchanged
+// at 202.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
