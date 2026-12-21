@@ -6,6 +6,17 @@
 
 extern "C" s_allocator_globals *__cdecl test_holder(void *, unsigned, void *, long, long **);
 extern "C" c_allocator *__cdecl test_page_object(void *, unsigned, void *);
+extern "C" void __cdecl real_page_delete(void *);
+
+static void *expected_delete;
+static unsigned matching_deletes;
+
+extern "C" void __cdecl observe_page_delete(void *block)
+{
+    if (block == expected_delete)
+        ++matching_deletes;
+    real_page_delete(block);
+}
 
 s_network_heap_globals g_network_heap;
 void *function_96e90(long size);
@@ -74,7 +85,11 @@ static void normal_heap()
         query_and_release(g, medium, 1025);
         CHECK("large exact size", g->allocator->get_info(large, &info) && info == 65537);
     }
+    matching_deletes = 0;
+    expected_delete = g->allocator;
     g->~s_allocator_globals();
+    CHECK("holder releases its allocator through scalar delete once", matching_deletes == 1);
+    expected_delete = 0;
     CHECK("game teardown returns live and cached pages", !*counter && !storage[0]);
     g_4d87f8 = 0;
 }

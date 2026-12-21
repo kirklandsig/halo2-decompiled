@@ -30,12 +30,16 @@ What it writes under build/port/<tag>/menu-run/<name>/ (or --out):
   most once a second);
 - <copy>/plan.txt and pad.txt: a plan's screens and presses, and the
   presses asked of menu_pad.c;
+- <copy>/session.txt and results.txt: the session's owner state each time
+  it changed, and the results as the game keeps them while the results
+  screen is shown (round 267);
 - summary.txt: for each copy, how it ended (the stop, with the fault's
   place and its frame chain named from the image's symbols), the screens
   it showed, the presses, and the online service calls in the order the
   game first made them: when, from which game functions, and how many
   (the count the trace last showed: the first 16 calls and then each
-  power of two, so "at least").
+  power of two, so "at least"), and the port's error lines (a game port
+  the copy could not bind: online_host.c's port_net_report_bind).
 
 Usage, from any directory:
 
@@ -43,6 +47,11 @@ Usage, from any directory:
         --copy host=system-link-host --copy client=system-link-join --seconds 1000
     python3 port/online/menu_run.py --tag T --drive-d DIR --copy live=xbox-live
     python3 port/online/menu_run.py --tag T --drive-d DIR --copy one=SCRIPT-FILE
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from RUN/COPY --profile kept \\
+        --copy host=system-link-host-start --copy client=system-link-join --taps
+    python3 port/online/menu_run.py --tag T --drive-d DIR --root-from RUN/COPY \\
+        --copy host=system-link-host-game-end --copy client=system-link-join-game-end \\
+        --copy client2=system-link-join-game-end --games 2 --game-seconds 45
 
 With --link the run image is built first (port/link.py --compiler clang
 --online-native, with each --link-arg passed on); without it the tag's
@@ -54,18 +63,123 @@ points at) in each copy when they change (<copy>/watch.txt); --root-from RUN sta
 a run kept with --keep left (its map cache copies done), the copy of the
 same name's, or with RUN/COPY that one copy's for every copy; --root-files
 GLOB copies only the seed's files that match (for example the cache slots,
-z/cache*.map and n/cache*.map, without the profiles). --stand-in-stream-types
-is for a measurement only (StreamTypesStandIn).
+z/cache*.map and n/cache*.map, without the profiles).
 
 The runner also logs each copy's map cache slots (CacheSlots: the map a
 slot's file holds, once its copy has finished) to <copy>/cache.txt and the
 summary; --until-cached SLOTS ends the run once every copy holds a finished
-copy in each of those slots (0 and 1 on z:, 2 to 5 on n:). --last-stay
+copy in each of those slots (0 and 1 on z:, 2 to 5 on n:). The summary
+gives each copy's frame times (FrameTimes, round 248), over the run, each
+minute and each join; --end-after-join SECONDS ends the run that long
+after a copy's join step has ended. --last-stay
 SECONDS changes the last wait of every plan; --taps makes every press a
 tap (menu_pad.c), which the game's next read of the gamepad is sure to
 see. A TERM or INT signal to the
 runner ends the run as the time limit does (the copies report where they
 were, the summary is written and the drives deleted unless --keep).
+
+A plan takes the title's list of profiles as it finds it (round 264; the
+plans' "profile" step, PLANS below): on a new drive the list has only
+"create new profile", and the name screen that follows takes the name the
+game offers; on a drive a run kept (--root-from without --root-files, or
+with u/ among them) the game puts the focus on the profile the kept
+preferences name as the gamepad's last, and A takes it with no name
+asked. So a run can start from another run's whole drives. The summary
+says which a copy took, and how many saved profiles its drives had at the
+start. --profile new stops a plan that took a saved profile; --profile
+kept takes a saved profile even when the focus starts on "create new
+profile" (drives seeded with u/ and without the preferences), and stops a
+plan only when the drive has none.
+
+The step reads the list from the copy's memory (round 265: ProfileList):
+its items in order, the profile each stands for (its name, and the
+account it remembers), and the item in focus. It moves the focus onto
+the item it wants with one dpad tap at a time, each checked in memory
+before the next, and presses A only with the focus on it. So
+--profile-name NAME takes a saved profile by its name on a drive with
+several (the plan stops when no item has the name), --profile new moves
+to "create new profile" (a new profile beside the saved ones), and
+--profile kept moves to the first saved profile. The list also holds the
+game's own "Default" profile (a cached one, not a file of the drive:
+function_215900), which the game sorts among the drive's. The summary
+lists the list as read each time the step acted. When the list cannot be
+read the step presses A on the item in focus, as before, and --profile
+kept goes back from the name screen with B and takes the item under the
+first.
+
+A saved profile that remembers an account, with the console's automatic
+sign-in on (HALO2_PORT_AUTO_LOGON=1 and the account among
+PORT_ONLINE_ACCOUNTS), is signed in at once by A, and with no service to
+answer, that sign-in ends in the network problems dialog (round 265). The
+game tries its automatic sign-in once a run (function_24ab0c sets
+g_51ec90, which nothing clears; function_24aae8 then answers no). So when
+the plan goes on to the main menu (its next step is the list of
+accounts), the step answers the dialog with Cancel, where its focus
+starts, presses START on the title and takes the same profile again: the
+list of accounts follows, and the plan's next step answers it with "Don't
+sign in" (round 266). A plan that stays after the profile step
+(title-profile) keeps the dialog on the screen, as before.
+
+A system link game to its end (round 267): the plans
+system-link-host-game-end and system-link-join-game-end (GAME_PLANS).
+The host makes a game, waits for every joining copy, starts the game
+from the lobby, and after --game-seconds in the map ends it as a player
+does: START, the pause screen's end game item, the first choice of the
+dialog that asks. The pause list and the dialog are read from the copy's
+memory (PauseList, ChoiceDialog) and the focus is moved a checked tap at
+a time; nothing is pressed in a game on a list that was not read. When
+the results screen has been shown for a while the host presses B there,
+which for the session's leader is the way back to the lobby. A joining
+copy presses nothing after its join: its plan waits for the game, the
+results and the lobby again. --games N makes all of it N times, the next
+game started from the lobby the last one came back to. The runner reads
+each copy's session owner state with its screens (Session: 1 the lobby,
+3 in the game, 4 post-game) and, while the results screen is shown, the
+rows the game keeps for it (Results: each player's name, score and
+place); the summary has both, and a line for each game. With --quit COPY
+a copy quits the first game from its pause list instead (the list's first
+item and the first choice of the dialog that asks): a joining copy's
+plan ends there and the host goes on without it. When the host quits,
+the session has a new leader among the copies that stay. With one copy
+left its game ends by itself; with more the game goes on, so each staying
+copy opens its pause list and the one that finds the end game item there
+ends the game. Each of them then taps B on the results: the lobby
+follows for the leader, and any other is asked whether to leave, answers
+with B and waits.
+
+A drive with more saved profiles than the title's list has items (four:
+"create new profile" and three profiles) scrolls: a move down from the
+last item shows the next profile there, with the focus still on the last
+item. The profile step follows that since round 267 (it waits for the
+item in focus to stand for another profile, not for the focus to change
+its place), so --profile-name finds a profile that is not shown at first.
+
+With --windows (round 263) the copies are Windows programs, run under
+Wine: the tag's Windows image (port/link.py --windows builds it beside the
+run image: windows/image-msvcrt.exe, or image-ucrtbase.exe with
+--windows-library ucrtbase), in a prefix that needs no update (the probe's
+wine_ready: no Wine service is started or stopped here). What differs
+from a POSIX copy:
+- the names come from the image's map file (the linker's, beside the
+  image) instead of the image's own symbols, and a copy's memory is read
+  at the address the image is mapped at in its Wine process;
+- the settings that name a file or a folder are given as paths on Wine's
+  drive Z:;
+- the copy's standard error goes to a file (stderr-wine.txt; under Wine a
+  service of Wine's may outlive the program and hold a pipe open), which
+  the runner follows as it follows a pipe;
+- no copy is ever signalled or stopped. A copy ends itself: at the time
+  limit through the port's Windows start-up (HALO2_PORT_WINDOWS_SECONDS,
+  which says where the main thread was), and before it, when the run ends
+  early, through the line "end" the runner adds to its pad file
+  (menu_pad.c: the runtime's own interrupt). A copy with a gamepad script
+  of fixed times has no pad file, so it runs to its time limit. The
+  runner waits for the copies; one still running 60 s past its limit is
+  left to end itself, with its drives kept, and the summary says so.
+With --windows-copy NAME (repeatable) only the named copies are Windows
+programs and the rest POSIX programs, each kind with its own image and
+names: a mixed run, in which the two kinds find and join each other on
+the loopback network (Wine's sockets are the host's).
 """
 import argparse
 import glob
@@ -86,9 +200,27 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 TIME_SIGNAL = signal.SIGTERM        # link.py's run: the stand-ins' handler reports where the run was
 KILL_AFTER = 10
 TRACE_RE = re.compile(r"port online: call (\w+) from ((?:0x[0-9a-f]{8}(?: <- )?)+|\?), call (\d+), at (\d+) ms")
+ERROR_RE = re.compile(r"port online: ERROR: ")
 FAULT_RE = re.compile(r"port link: signal 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}), address 0x([0-9a-f]{8})")
 FRAME_RE = re.compile(r"port link: frame 0x([0-9a-f]{8})")
 STEP_RE = re.compile(r"port runtime: gamepad script: (.*)")
+# --windows: the lines of the port's Windows start-up (port/runtime/windows/start.c): its time limit's
+# end and the main thread's place then, its crash report, and the program's own interrupt (the pad's
+# "end" line); and how long the runner waits past a copy's own time limit (it never stops a copy)
+WINDOWS_LIMIT_RE = re.compile(r"port windows: still running after (\d+) s")
+WINDOWS_MAIN_RE = re.compile(r"port windows: the main thread at 0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)(.*)")
+WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]{8}) at 0x([0-9a-f]{8}) "
+                              r"\(image base 0x([0-9a-f]{8})\)(.*)")
+WINDOWS_INTERRUPT_RE = re.compile(r"port windows: an interrupt from the program")
+WINDOWS_GRACE_SECONDS = 60
+WINDOWS_END_LINE = "end"            # menu_pad.c: the copy ends itself
+# the settings that name a host file, which a Windows copy gets as a path on Wine's drive Z: (with the
+# drives' folders, HALO2_PORT_DRIVE_<LETTER>)
+WINDOWS_PATH_SETTINGS = ("HALO2_PORT_ROOT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_GAMEPAD_SCRIPT",
+                         "PORT_ONLINE_MENU_PAD", "HALO2_PORT_XBE")
+MAP_ROW_RE = re.compile(r"^\s*([0-9a-f]{4}):([0-9a-f]{8})\s+(\S+)\s+([0-9a-f]{8,16})\s+\S")
+MAP_SECTION_RE = re.compile(r"^\s*([0-9a-f]{4}):([0-9a-f]{8})\s+([0-9a-f]+)H\s+(\S+)\s+(CODE|DATA)\s*$")
+MAP_BASE_RE = re.compile(r"^\s*Preferred load address is ([0-9a-fA-F]+)")
 
 
 def load(name, path):
@@ -131,18 +263,91 @@ def png_of_bmp(data):
 
 # ---------------------------------------------------------------- names
 
+def map_symbols(map_file):
+    """(the rows, the preferred load address) of a Windows image's map file
+    (the linker's /MAP): each public and static symbol as (address, kind,
+    name), in the address's order, with the address the image has at its
+    preferred base, the kind in nm's letters by the row's section (T in a
+    code section, D in .data or .bss, R in any other), and the name as the
+    ELF image has it: a C name without the underscore a 32-bit COFF object
+    puts in front (C++ names, which start with '?', and fast-call names,
+    with '@', are left)."""
+    sections = {}                 # number -> [(start, end, letter)]
+    rows = []
+    base = 0
+    with open(map_file, errors="replace") as f:
+        for line in f:
+            m = MAP_SECTION_RE.match(line)
+            if m:
+                start = int(m.group(2), 16)
+                name = m.group(4)
+                letter = "T" if m.group(5) == "CODE" else "D" if name.split("$")[0] in (".data", ".bss") else "R"
+                sections.setdefault(m.group(1), []).append((start, start + int(m.group(3), 16), letter))
+                continue
+            m = MAP_BASE_RE.match(line)
+            if m:
+                base = int(m.group(1), 16)
+                continue
+            m = MAP_ROW_RE.match(line)
+            if not m or m.group(1) == "0000":
+                continue
+            offset = int(m.group(2), 16)
+            letter = next((k for a, b, k in sections.get(m.group(1), ()) if a <= offset < b), "R")
+            name = m.group(3)
+            if name.startswith("_") and not name.startswith("__imp_"):
+                name = name[1:]
+            rows.append((int(m.group(4), 16), letter, name))
+    rows.sort(key=lambda r: r[0])
+    return rows, base
+
+
+def image_symbols(image):
+    """(the image's defined symbols as (address, kind, name) in the
+    address's order, its preferred load address): an ELF image's own (nm;
+    the address 0, as it is not moved), or a Windows image's from the map
+    file beside it (map_symbols)."""
+    if image.endswith(".exe"):
+        return map_symbols(os.path.splitext(image)[0] + ".map")
+    out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
+    rows = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 3:
+            rows.append((int(parts[0], 16), parts[1], parts[2]))
+    return rows, 0
+
+
+def mapped_base(pid, image):
+    """Where the image's file is mapped from its first byte in the process
+    (/proc/PID/maps), or None while it is not: a Windows copy's image in
+    its Wine process, which Wine starts in the process the runner started."""
+    real = os.path.realpath(image)
+    try:
+        with open("/proc/%d/maps" % pid) as f:
+            for line in f:
+                parts = line.split(None, 5)
+                if len(parts) == 6 and int(parts[2], 16) == 0 and parts[5].rstrip("\n") == real:
+                    return int(parts[0].split("-")[0], 16)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 class Names:
     """The image's code symbols, to name a code address: the function it is
     in, with Microsoft's decoration taken off where it is plain."""
 
     def __init__(self, image):
-        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
-        self.syms = []
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) == 3 and parts[1] in "tTwW":
-                self.syms.append((int(parts[0], 16), parts[2]))
+        self.syms = [(a, n) for a, k, n in image_symbols(image)[0] if k in "tTwW"]
         self.addrs = [a for a, _ in self.syms]
+        # a Windows image's linker folds functions with the same code into
+        # one, which then has every one of their names: such a place is
+        # named by the first of them in the alphabet, and says how many
+        self.folded = {}
+        if image.endswith(".exe"):
+            for a, n in self.syms:
+                self.folded.setdefault(a, set()).add(self.plain(n))
+            self.folded = dict((a, sorted(v)) for a, v in self.folded.items() if len(v) > 1)
 
     @staticmethod
     def plain(name):
@@ -162,6 +367,9 @@ class Names:
         base, name = self.syms[i]
         if address - base > 0x100000:
             return "0x%08x" % address
+        if base in self.folded:
+            return "%s+0x%x (one code for %d functions)" % (self.folded[base][0], address - base,
+                                                           len(self.folded[base]))
         return "%s+0x%x" % (self.plain(name), address - base)
 
 
@@ -178,33 +386,31 @@ class Screens:
     functions in the image's symbols."""
 
     def __init__(self, image):
-        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
         self.tables = {}
         self.manager = None
         syms = []
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) != 3:
-                continue
-            address, name = int(parts[0], 16), parts[2]
+        for address, kind, name in image_symbols(image)[0]:
             syms.append(address)
             m = VTABLE_RE.match(name)
             if m and "screen" in m.group(1):
                 self.tables[address] = m.group(1)
-            if Names.plain(name) == WINDOW_MANAGER and parts[1] in "bBdD":
+            if Names.plain(name) == WINDOW_MANAGER and kind in "bBdD":
                 self.manager = address
         later = [a for a in syms if self.manager is not None and a > self.manager]
         self.size = min(min(later) - self.manager, 0x2000) if later else 0x1400
 
-    def read(self, pid):
-        """The class names of the screens the window manager holds, or None."""
-        if self.manager is None:
+    def objects(self, copy):
+        """{class name: the addresses of its screen objects} the copy's
+        window manager points at, or None."""
+        where = copy.memory()
+        if self.manager is None or where is None:
             return None
+        pid, moved = where
         try:
             with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
-                mem.seek(self.manager)
+                mem.seek(self.manager + moved)
                 data = mem.read(self.size)
-                found = set()
+                found = {}
                 for (pointer,) in struct.iter_unpack("<I", data[:len(data) // 4 * 4]):
                     if pointer < 0x10000:
                         continue
@@ -214,12 +420,523 @@ class Screens:
                     except (OSError, ValueError, OverflowError):
                         continue
                     if len(word) == 4:
-                        name = self.tables.get(struct.unpack("<I", word)[0])
+                        name = self.tables.get(struct.unpack("<I", word)[0] - moved)
                         if name:
-                            found.add(name)
-                return tuple(sorted(found))
+                            found.setdefault(name, set()).add(pointer)
+                return found
         except OSError:
             return None
+
+    def read(self, copy):
+        """The class names of the screens the copy's window manager holds,
+        or None."""
+        found = self.objects(copy)
+        return None if found is None else tuple(sorted(found))
+
+
+# The title's list of profiles in a copy's memory (round 265): the list's
+# items in its order, the profile each one stands for, and the item in
+# focus. The offsets are those of the matched classes as the port's clang
+# lays them out (Microsoft's layout, which is the console's), measured
+# with offsetof() through port/probe.py's clang command.
+PROFILE_SCREEN_LIST = 0x614       # c_profile_mode_screen::menu (c_unknown_249fa3), after c_screen_with_menu
+WIDGET_PARENT = 0x10              # c_class_1a2c81::parent
+WIDGET_CHILD = 0x14               # c_class_1a2c81::child: the list's first item widget
+WIDGET_NEXT = 0x18                # c_class_1a2c81::next
+ITEM_DATUM = 0x70                 # c_class_14750b::value70: the item's datum in the list's pool, or NONE
+LIST_POOL = 0x70                  # c_class_1474e8::data: the list's record pool (function_24a190 fills it)
+POOL_SIZE = 0x24                  # s_record_pool::size: one datum's bytes
+POOL_COUNT = 0x3c                 # s_record_pool::actual_count: the data in use
+POOL_DATA = 0x44                  # s_record_pool::data
+DATUM_INDEX = 4                   # s_datum_24a763::index: the profile's file index, NONE for "create new profile"
+LIST_ENTRIES = 0x2a8              # c_unknown_249fa3::profiles: the shown items' profiles (c_list_24a64d::v24)
+LIST_ENTRY_SIZE = 0x248           # s_profile_list_entry
+LIST_ENTRY_COUNT = 4              # c_unknown_249fa3::get_items: always four
+ENTRY_INDEX = 0                   # s_entry_24a64d::index: the profile's file index, or NONE
+ENTRY_NAME = 0xc                  # the profile's name, 32 wide characters (settings +0x8)
+ENTRY_ACCOUNT = 0x4c              # the account the profile remembers, 16 bytes (settings +0x48: function_190001
+                                  # writes the gamertag there when a sign-in ends connected, task_succeeded)
+WINDOW_FOCUS = 0x34               # c_window_channel::focus (function_148d91)
+# c_window_manager's windows: default_window, windows_5[5], windows_3[5],
+# windows_1[5], window_0, window_4 and window_2
+MANAGER_WINDOWS = [0x2c] + [0x94 + 0x40 * i for i in range(5)] + [0x1d4 + 0x38 * i for i in range(5)] + \
+    [0x2ec + 0x38 * i for i in range(5)] + [0x404, 0x448, 0x610]
+NONE_WORD = 0xffffffff
+# The list of accounts (c_gamertag_select_screen, round 266), measured the
+# same way: its list (c_gamertag_select_list, a c_class_1474e8 like the
+# profile list's) is the first member after c_screen_with_menu, and each
+# datum of its pool is an s_gamertag_datum (0x74 bytes): a kind, and the
+# account's record (XONLINE_USER, the gamertag at +0xc). v1 fills it:
+# "Don't sign in" first (kind 0x1023: handle_item signs the profile in
+# with no account), then the machine's accounts, then the new account
+# item (kind 0x1971: the dashboard's sign-up); focus_signed_in_gamertag
+# puts the focus on the account the profile remembers.
+ACCOUNT_SCREEN_LIST = 0x614       # c_gamertag_select_screen::list
+ACCOUNT_DATUM_KIND = 2            # s_gamertag_datum::type
+ACCOUNT_DATUM_TAG = 4 + 0xc       # s_gamertag_datum::user (+4), the record's gamertag (+0xc), 16 bytes
+ACCOUNT_DATUM_SIZE = 0x74
+ACCOUNT_NONE = 0x1023             # "Don't sign in"
+ACCOUNT_NEW = 0x1971              # the new account item
+
+
+class ProfileList:
+    """The title's list of profiles (c_profile_mode_screen) as a copy's
+    memory holds it. The items are the list's item widgets in their order
+    (c_class_1474e8::child, then each one's next), each with its datum in
+    the list's pool: the datum's index is a profile's file index, or NONE
+    for "create new profile" (function_24a190). The name and the account a
+    profile remembers come from the list's four entries, which
+    c_list_24a64d::v24 fills for the items shown. The item in focus is the
+    one the focus of a window of the window manager is in
+    (c_class_1a2c81::is_in_window: the window's focus or one of its
+    parents)."""
+
+    def __init__(self, screens):
+        self.screens = screens
+
+    @staticmethod
+    def peek(mem, address, size):
+        try:
+            mem.seek(address)
+            data = mem.read(size)
+        except (OSError, ValueError, OverflowError):
+            return None
+        return data if len(data) == size else None
+
+    def word(self, mem, address):
+        data = self.peek(mem, address, 4)
+        return None if data is None else struct.unpack("<I", data)[0]
+
+    def read(self, copy):
+        """{"items": [{"index", "name", "account"}...] in the list's order
+        ("index" None for "create new profile"), "focus": the position of
+        the item in focus or None, "data": the data the list's pool holds},
+        or None when the copy shows no list or it cannot be read."""
+        found = self.screens.objects(copy)
+        if not found or PROFILE_LIST not in found:
+            return None
+        where = copy.memory()
+        if where is None:
+            return None
+        pid, moved = where
+        screen = min(found[PROFILE_LIST])
+        try:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                lst = screen + PROFILE_SCREEN_LIST
+                pool = self.word(mem, lst + LIST_POOL)
+                if not pool:
+                    return None
+                size, count, data = (self.word(mem, pool + o) for o in (POOL_SIZE, POOL_COUNT, POOL_DATA))
+                raw = self.peek(mem, lst + LIST_ENTRIES, LIST_ENTRY_SIZE * LIST_ENTRY_COUNT)
+                if None in (size, count, data, raw) or not 4 <= size <= 0x100:
+                    return None
+                profiles = {}
+                for k in range(LIST_ENTRY_COUNT):
+                    e = raw[k * LIST_ENTRY_SIZE:(k + 1) * LIST_ENTRY_SIZE]
+                    index = struct.unpack_from("<i", e, ENTRY_INDEX)[0]
+                    if index != -1:
+                        name = e[ENTRY_NAME:ENTRY_NAME + 64].decode("utf-16-le", "replace").split("\0")[0]
+                        account = e[ENTRY_ACCOUNT:ENTRY_ACCOUNT + 16].split(b"\0")[0].decode("ascii", "replace")
+                        profiles[index] = (name, account)
+                items = []
+                widget = self.word(mem, lst + WIDGET_CHILD)
+                while widget and len(items) < 16:
+                    datum = self.word(mem, widget + ITEM_DATUM)
+                    if datum is None:
+                        return None
+                    if datum != NONE_WORD:
+                        value = self.word(mem, data + (datum & 0xffff) * size + DATUM_INDEX)
+                        if value is None:
+                            return None
+                        index = None if value == NONE_WORD else value
+                        name, account = profiles.get(index, (None, None)) if index is not None \
+                            else ("create new profile", "")
+                        items.append({"widget": widget, "index": index, "name": name, "account": account})
+                    widget = self.word(mem, widget + WIDGET_NEXT)
+                chain = self.focus_chain(mem, moved)
+                focus = [i for i, item in enumerate(items) if item["widget"] in chain]
+                return {"items": items, "focus": focus[0] if len(focus) == 1 else None, "data": count}
+        except OSError:
+            return None
+
+    def focus_chain(self, mem, moved):
+        """The widgets that are the focus of one of the window manager's
+        windows, or hold it (c_class_1a2c81::is_in_window)."""
+        chain = set()
+        for offset in MANAGER_WINDOWS:
+            w = self.word(mem, self.screens.manager + moved + offset + WINDOW_FOCUS)
+            for _ in range(32):
+                if not w or w in chain:
+                    break
+                chain.add(w)
+                w = self.word(mem, w + WIDGET_PARENT)
+        return chain
+
+    @staticmethod
+    def describe(view):
+        parts = []
+        for i, item in enumerate(view["items"]):
+            text = item["name"] if item["name"] is not None else "(no name read)"
+            if item["index"] is not None:
+                text = "%s (%s %d%s)" % (text, "the game's own, cached" if (item["index"] >> 21) & 1 else "file",
+                                         item["index"],
+                                          ", remembers the account %s" % item["account"] if item["account"] else "")
+            parts.append("%d %s%s" % (i + 1, text, " [focus]" if view["focus"] == i else ""))
+        return "; ".join(parts) + ("" if view["focus"] is not None else "; the focus not read") + \
+            ("" if view["data"] == len(view["items"]) else "; %d in the list's pool" % view["data"])
+
+
+class AccountList(ProfileList):
+    """The list of accounts (c_gamertag_select_screen, round 266) as a
+    copy's memory holds it: its items in order, each "Don't sign in", an
+    account (by its gamertag) or the new account item, and the item in
+    focus, read as ProfileList reads the list of profiles."""
+
+    def read(self, copy):
+        """{"items": [{"kind": "none" | "account" | "new", "name"}...],
+        "focus": its position or None, "data": the data in the pool}, or
+        None when the copy shows no list of accounts or it cannot be read."""
+        found = self.screens.objects(copy)
+        if not found or PROFILE_ACCOUNTS not in found:
+            return None
+        where = copy.memory()
+        if where is None:
+            return None
+        pid, moved = where
+        screen = min(found[PROFILE_ACCOUNTS])
+        try:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                lst = screen + ACCOUNT_SCREEN_LIST
+                pool = self.word(mem, lst + LIST_POOL)
+                if not pool:
+                    return None
+                size, count, data = (self.word(mem, pool + o) for o in (POOL_SIZE, POOL_COUNT, POOL_DATA))
+                if None in (size, count, data) or size != ACCOUNT_DATUM_SIZE:
+                    return None
+                items = []
+                widget = self.word(mem, lst + WIDGET_CHILD)
+                while widget and len(items) < 16:
+                    datum = self.word(mem, widget + ITEM_DATUM)
+                    if datum is None:
+                        return None
+                    if datum != NONE_WORD:
+                        raw = self.peek(mem, data + (datum & 0xffff) * size, size)
+                        if raw is None:
+                            return None
+                        kind = struct.unpack_from("<H", raw, ACCOUNT_DATUM_KIND)[0]
+                        tag = raw[ACCOUNT_DATUM_TAG:ACCOUNT_DATUM_TAG + 16].split(b"\0")[0].decode("ascii", "replace")
+                        what = "none" if kind == ACCOUNT_NONE else "new" if kind == ACCOUNT_NEW else "account"
+                        items.append({"widget": widget, "kind": what,
+                                      "name": {"none": "Don't sign in", "new": "the new account item"}.get(what, tag)})
+                    widget = self.word(mem, widget + WIDGET_NEXT)
+                chain = self.focus_chain(mem, moved)
+                focus = [i for i, item in enumerate(items) if item["widget"] in chain]
+                return {"items": items, "focus": focus[0] if len(focus) == 1 else None, "data": count}
+        except OSError:
+            return None
+
+    @staticmethod
+    def describe(view):
+        return "; ".join("%d %s%s%s" % (i + 1, item["name"], " (account)" if item["kind"] == "account" else "",
+                                        " [focus]" if view["focus"] == i else "")
+                         for i, item in enumerate(view["items"])) + \
+            ("" if view["focus"] is not None else "; the focus not read")
+
+
+# The multiplayer pause screen's list and the choice dialog (round 267),
+# measured the same way. The pause screen (c_mp_pause_game_screen, which
+# the window manager opens for START in a multiplayer game) has its list
+# (c_mp_pause_game_list) as its first member after c_screen_with_menu; the
+# list's pool holds an s_list_item_datum (4 bytes, the item at +2) for
+# each item the game put in: 0 quit, 1 the player's settings, 2 the
+# handicap, 3 change teams (when the game allows it), 4 the squad's
+# privacy (the session's leader, on the online service) and 5 end game
+# (the session's leader, function_592f0, while the game may end). Its five
+# item widgets are the list's own array. The choice dialog
+# (c_dialog_choice_screen) keeps the dialog's number and its default
+# choice in its base (c_dialog_screen) and its list of two items after it;
+# an item's datum is the choice, 0 the first (whose callback the caller
+# gave: for dialog 0xaf, the end of the game) and 1 the second (which B
+# also chooses).
+PAUSE_SCREEN = "c_mp_pause_game_screen"
+PAUSE_SCREEN_LIST = 0x614         # c_mp_pause_game_screen::list
+PAUSE_DATUM_SIZE = 4              # s_list_item_datum
+PAUSE_DATUM_ITEM = 2              # s_list_item_datum::item
+PAUSE_ITEMS = 0x88                # c_mp_pause_game_list::items: five widgets of 0x80 bytes
+PAUSE_ITEM_COUNT = 5
+PAUSE_ITEM_SIZE = 0x80
+PAUSE_END_GAME = 5                # mp_pause_game_list_choose_end_game
+PAUSE_QUIT = 0                    # mp_pause_game_list_choose_quit
+PAUSE_ITEM_NAMES = {0: "quit", 1: "settings", 2: "handicap", 3: "change teams", 4: "squad privacy", 5: "end game"}
+DIALOG_SCREEN = "c_dialog_choice_screen"
+DIALOG_NUMBER = 0x610             # c_dialog_screen::dialog_id
+DIALOG_DEFAULT = 0xe14            # c_dialog_screen::choices, a byte: 1 the first choice starts in focus, 2 the second
+DIALOG_SCREEN_LIST = 0xe1c        # c_dialog_choice_screen::list
+DIALOG_ITEMS = 0x88               # c_dialog_choice_list::items: two widgets of 0x80 bytes
+DIALOG_END_GAME = 0xaf            # mp_pause_game_list_choose_end_game's question
+DIALOG_QUIT = (0x07, 0x37, 0xa1, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xba, 0xbb, 0xbc, 0xbd, 0xbe)
+                                  # mp_pause_game_list_choose_quit's questions: which one depends on the game
+                                  # and on who asks; the first choice of each is mp_pause_game_quit_confirmed
+DIALOG_LEAVE = 0x98               # c_postgame_statistics_screen::handle_back's, for a machine that does not lead:
+                                  # its first choice leaves the game (function_233786: function_199e2e)
+RESULTS_SCREEN = "c_postgame_statistics_screen"   # the post-game statistics; B there takes the leader's session back to the lobby
+RESULTS_REVIEW = 0x5ef0           # c_postgame_statistics_screen::value5ef0: the screen is the lobby's review of the last
+                                  # game (screen 0xb9, function_2510aa), where B only closes it
+LOBBY_SCREEN = "c_session_lobby_screen"
+
+
+class PauseList(ProfileList):
+    """The multiplayer pause screen's list (c_mp_pause_game_screen, round
+    267) as a copy's memory holds it: the items its widgets show, in
+    order, each by the game's own item number, and the item in focus."""
+
+    def read(self, copy):
+        """{"items": [{"item": the game's item number, "name"}...],
+        "focus": its position or None, "data": the data in the pool}, or
+        None when the copy shows no pause screen or it cannot be read."""
+        found = self.screens.objects(copy)
+        if not found or PAUSE_SCREEN not in found:
+            return None
+        where = copy.memory()
+        if where is None:
+            return None
+        pid, moved = where
+        screen = min(found[PAUSE_SCREEN])
+        try:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                lst = screen + PAUSE_SCREEN_LIST
+                pool = self.word(mem, lst + LIST_POOL)
+                if not pool:
+                    return None
+                size, count, data = (self.word(mem, pool + o) for o in (POOL_SIZE, POOL_COUNT, POOL_DATA))
+                if None in (size, count, data) or size != PAUSE_DATUM_SIZE:
+                    return None
+                own = set(lst + PAUSE_ITEMS + k * PAUSE_ITEM_SIZE for k in range(PAUSE_ITEM_COUNT))
+                items = []
+                widget = self.word(mem, lst + WIDGET_CHILD)
+                seen = 0
+                while widget and seen < 32:
+                    seen += 1
+                    if widget in own:
+                        datum = self.word(mem, widget + ITEM_DATUM)
+                        if datum is None:
+                            return None
+                        if datum != NONE_WORD:
+                            raw = self.peek(mem, data + (datum & 0xffff) * size, size)
+                            if raw is None:
+                                return None
+                            item = struct.unpack_from("<h", raw, PAUSE_DATUM_ITEM)[0]
+                            items.append({"widget": widget, "item": item,
+                                          "name": PAUSE_ITEM_NAMES.get(item, "item %d" % item)})
+                    widget = self.word(mem, widget + WIDGET_NEXT)
+                chain = self.focus_chain(mem, moved)
+                focus = [i for i, item in enumerate(items) if item["widget"] in chain]
+                return {"items": items, "focus": focus[0] if len(focus) == 1 else None, "data": count}
+        except OSError:
+            return None
+
+    @staticmethod
+    def describe(view):
+        return "; ".join("%d %s%s" % (i + 1, item["name"], " [focus]" if view["focus"] == i else "")
+                         for i, item in enumerate(view["items"])) + \
+            ("" if view["focus"] is not None else "; the focus not read") + \
+            ("" if view["data"] == len(view["items"]) else "; %d in the list's pool" % view["data"])
+
+
+class ChoiceDialog(ProfileList):
+    """A choice dialog (c_dialog_choice_screen, round 267) as a copy's
+    memory holds it: the dialog's number, the choice its definition puts
+    the focus on, its two items in order (each the choice it stands for,
+    0 the first and 1 the second) and the item in focus."""
+
+    def read(self, copy):
+        """{"number", "default", "items": [{"choice", "name"}...], "focus":
+        its position or None, "data": 2}, or None when the copy shows no
+        choice dialog or it cannot be read."""
+        found = self.screens.objects(copy)
+        if not found or DIALOG_SCREEN not in found:
+            return None
+        where = copy.memory()
+        if where is None:
+            return None
+        pid, moved = where
+        screen = min(found[DIALOG_SCREEN])
+        try:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                number = self.word(mem, screen + DIALOG_NUMBER)
+                default = self.word(mem, screen + DIALOG_DEFAULT)
+                lst = screen + DIALOG_SCREEN_LIST
+                if number is None or default is None:
+                    return None
+                default &= 0xff         # a byte; the three after it are not the definition's
+                own = set(lst + DIALOG_ITEMS + k * PAUSE_ITEM_SIZE for k in range(2))
+                items = []
+                widget = self.word(mem, lst + WIDGET_CHILD)
+                seen = 0
+                while widget and seen < 32:
+                    seen += 1
+                    if widget in own:
+                        datum = self.word(mem, widget + ITEM_DATUM)
+                        if datum is None:
+                            return None
+                        if datum != NONE_WORD:
+                            choice = datum & 0xffff
+                            items.append({"widget": widget, "choice": choice,
+                                          "name": {0: "the first choice", 1: "the second choice"}.get(
+                                              choice, "choice %d" % choice)})
+                    widget = self.word(mem, widget + WIDGET_NEXT)
+                chain = self.focus_chain(mem, moved)
+                focus = [i for i, item in enumerate(items) if item["widget"] in chain]
+                return {"number": number, "default": default, "items": items,
+                        "focus": focus[0] if len(focus) == 1 else None, "data": 2}
+        except OSError:
+            return None
+
+    @staticmethod
+    def describe(view):
+        return "dialog 0x%x (its definition's default choice: %d): " % (view["number"], view["default"]) + \
+            "; ".join("%d %s%s" % (i + 1, item["name"], " [focus]" if view["focus"] == i else "")
+                      for i, item in enumerate(view["items"])) + \
+            ("" if view["focus"] is not None else "; the focus not read")
+
+
+class ResultsScreen(ProfileList):
+    """Whether the results screen a copy shows is the lobby's review of
+    the last game (round 267): c_postgame_statistics_screen's flag, set
+    for screen 0xb9. True or False, or None when the copy shows no
+    results screen or it cannot be read."""
+
+    def read(self, copy):
+        found = self.screens.objects(copy)
+        if not found or RESULTS_SCREEN not in found:
+            return None
+        where = copy.memory()
+        if where is None:
+            return None
+        try:
+            with open("/proc/%d/mem" % where[0], "rb", buffering=0) as mem:
+                flag = self.peek(mem, min(found[RESULTS_SCREEN]) + RESULTS_REVIEW, 1)
+        except OSError:
+            return None
+        return None if flag is None else flag != b"\0"
+
+
+# The session manager's owner state (g_527330, s_session_states: the
+# initialized byte, then the state at +4), read with the screens (round
+# 267): 1 the pre-game state (the lobby), 2 the game's start, 3 in the
+# game, 4 the post-game state (the results), 5 joining. Each change goes
+# to <copy>/session.txt and the summary, and the copy's history gets the
+# mark "=state N" with the time the state began, for the plans' steps.
+SESSION_MANAGER = "g_527330"
+SESSION_STATE = 4                 # s_session_states::state
+SESSION_NAMES = {0: "none", 1: "pre-game (the lobby)", 2: "the game's start", 3: "in the game",
+                 4: "post-game (the results)", 5: "joining", 6: "matchmaking"}
+SESSION_MARK = "=state %d"
+SESSION_IN_GAME = 3
+SESSION_POST_GAME = 4
+SESSION_PRE_GAME = 1
+
+
+class Session:
+    def __init__(self, image):
+        self.address = None
+        for address, kind, name in image_symbols(image)[0]:
+            if kind in "bBdD" and Names.plain(name) == SESSION_MANAGER:
+                self.address = address
+
+    def look(self, copy, t, history):
+        where = copy.memory()
+        if self.address is None or where is None:
+            return
+        pid, moved = where
+        try:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                mem.seek(self.address + moved)
+                data = mem.read(8)
+        except (OSError, ValueError, OverflowError):
+            return
+        if len(data) != 8:
+            return
+        state = struct.unpack_from("<i", data, SESSION_STATE)[0] if data[0] else None
+        if copy.state_log and copy.state_log[-1][1] == state:
+            return
+        if state is None and not copy.state_log:
+            return
+        copy.state_log.append((t, state))
+        seen = history.setdefault(copy.name, {})
+        for name in [n for n in seen if n.startswith("=state ")]:
+            del seen[name]
+        if state is not None:
+            seen[SESSION_MARK % state] = t
+        with open(os.path.join(copy.folder, "session.txt"), "a") as f:
+            f.write("%8.1f %s\n" % (t, Session.describe(state)))
+
+    @staticmethod
+    def describe(state):
+        return "no session manager" if state is None else "%d %s" % (state, SESSION_NAMES.get(state, ""))
+
+
+# The results the post-game statistics screen shows (round 267), as the
+# game keeps them for it (function_232d77 fills them from the game's
+# results): the number of players (g_51ec08), the game's type (g_50224c)
+# and a row for each player (g_55caf0, s_postgame_player, 0x114 bytes):
+# the name at +0 (32 wide characters), the score's text at +0x40 (16), the
+# standing at +0x70 and the place's text at +0xe0 (16). Read while a copy
+# shows the results screen; each change goes to <copy>/results.txt and the
+# summary.
+RESULTS_COUNT = "g_51ec08"
+RESULTS_TYPE = "g_50224c"
+RESULTS_ROWS = "g_55caf0"
+RESULTS_ROW_SIZE = 0x114
+RESULTS_ROW_NAME = 0
+RESULTS_ROW_SCORE = 0x40
+RESULTS_ROW_STANDING = 0x70
+RESULTS_ROW_PLACE = 0xe0
+
+
+class Results:
+    def __init__(self, image):
+        self.where = {}
+        for address, kind, name in image_symbols(image)[0]:
+            plain = Names.plain(name)
+            if kind in "bBdD" and plain in (RESULTS_COUNT, RESULTS_TYPE, RESULTS_ROWS):
+                self.where.setdefault(plain, address)
+
+    def look(self, copy, t, shown):
+        where = copy.memory()
+        if RESULTS_SCREEN not in shown:
+            copy.results_shown = False
+            return
+        if len(self.where) != 3 or where is None:
+            return
+        pid, moved = where
+        try:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                mem.seek(self.where[RESULTS_COUNT] + moved)
+                count, = struct.unpack("<i", mem.read(4))
+                mem.seek(self.where[RESULTS_TYPE] + moved)
+                kind, = struct.unpack("<i", mem.read(4))
+                rows = []
+                for k in range(max(0, min(count, 16))):
+                    mem.seek(self.where[RESULTS_ROWS] + moved + k * RESULTS_ROW_SIZE)
+                    raw = mem.read(RESULTS_ROW_SIZE)
+                    if len(raw) != RESULTS_ROW_SIZE:
+                        return
+
+                    def text(offset, length):
+                        return raw[offset:offset + 2 * length].decode("utf-16-le", "replace").split("\0")[0]
+                    rows.append("%s (score %s, place %s, standing %d)" % (
+                        text(RESULTS_ROW_NAME, 32), text(RESULTS_ROW_SCORE, 16) or "-",
+                        text(RESULTS_ROW_PLACE, 16) or "-", struct.unpack_from("<h", raw, RESULTS_ROW_STANDING)[0]))
+        except (OSError, ValueError, OverflowError, struct.error):
+            return
+        line = "%d player%s, game type %d: %s" % (count, "" if count == 1 else "s", kind, "; ".join(rows) or "no row")
+        if copy.results_shown and copy.results_log and copy.results_log[-1][1] == line:
+            return
+        copy.results_shown = True         # each time the screen comes up, and each change while it is shown
+        copy.results_log.append((t, line))
+        with open(os.path.join(copy.folder, "results.txt"), "a") as f:
+            f.write("%8.1f %s\n" % (t, line))
 
 
 # A plan: the steps a copy's gamepad takes through the menus, each made when
@@ -248,8 +965,8 @@ class Screens:
 #       the browser), B goes back until the main menu is alone and the plan
 #       makes its main menu choice again, from item ITEM
 #   ("join", SCREEN): in the system link browser (SCREEN), the found game
-#       under the first item ("Create New Game"): a dpad-down tap and an A
-#       tap together, as the browser takes focus back to the first item
+#       under the first item ("Create New Game"): one tap of dpad-down and
+#       A, A at the read after the move's, as the browser takes focus back to the first item
 #       each time the number of games found changes (function_252ed8), and
 #       a slow copy's search drops a found game for an update now and then
 #       (function_b2ea0: an entry with no reply for 2 s goes). When the
@@ -262,6 +979,94 @@ class Screens:
 #       leaves the first failed join as it is, so the failure shows: round
 #       247).
 #   ("stay", SECONDS): wait
+#   ("after", "*", MARK, SECONDS): the same for every other copy whose plan
+#       has a join step (round 267: a host with several clients)
+#   ("in-game", SECONDS): the copy has been in the game for SECONDS (None:
+#       --game-seconds): its session's owner state 3 (Session) and no
+#       screen shown (round 267)
+#   ("end-game",): the session's leader ends the game for everyone from the
+#       multiplayer pause screen (round 267, Planner.end_game_step): a tap
+#       of START, the pause list read from the copy's memory (PauseList)
+#       and the focus moved onto its end game item a checked tap at a
+#       time, A, then the choice dialog read the same way (ChoiceDialog):
+#       it must be dialog 0xaf, the end of the game's question, and A goes
+#       only with the focus on its first choice (whose callback is
+#       function_19a1bd). No press is made in a game on a list that could
+#       not be read: the pause list's first item quits the game.
+#   ("quit-game",): the copy quits the running game from its pause list
+#       (--quit COPY, round 267): the end-game step's way with the list's
+#       first item, quit, and the dialog mp_pause_game_list_choose_quit
+#       asks with (one of DIALOG_QUIT), whose first choice is
+#       mp_pause_game_quit_confirmed. The step ends when the copy's
+#       session is no longer in the game; the copy's history gets the
+#       mark "=left".
+#   ("results", SECONDS): the post-game statistics screen
+#       (c_postgame_statistics_screen) shown for SECONDS, then a tap of B:
+#       for the session's leader that is the way back to the lobby
+#       (handle_back: function_19a942); the step ends with the lobby shown
+#       and the session's owner state 1 (round 267)
+#   ("end-if-leader",): the end-game step on a copy that may or may not
+#       lead the session (a copy that stays when the host quits a running
+#       game, round 267: with two or more left the game goes on and one
+#       of them leads). START and the pause list read as there; with the
+#       end game item in the list the copy leads and ends the game; with
+#       none, B closes the pause screen and the step ends. When the game
+#       has ended meanwhile (the post-game state), the step has nothing
+#       to do.
+#   ("results-any", SECONDS): the same on a machine that may or may not
+#       lead the session (the copies that stay when the host quits a
+#       running game, round 267): B after SECONDS; the lobby follows for
+#       the session's leader; any other machine is asked whether to leave
+#       (dialog 0x98), which the step reads and answers with B, the
+#       dialog's second choice, and then waits for the leader's way back
+#   ("wait", SCREEN, STATE): until the copy shows SCREEN with its session's
+#       owner state STATE (a client's view of the game's end, round 267)
+#   ("pause-look", SECONDS): after SECONDS more in the game, a tap of
+#       START, the pause list read from the copy's memory and noted, then
+#       a tap of B, which closes the pause screen
+#       (c_mp_pause_game_list_item::v10); nothing is chosen (--pause-look:
+#       what a joining copy's pause list holds, round 267)
+#   ("leave-results", SECONDS): a joining copy leaves from the results
+#       (--leave COPY, round 267): the results shown for SECONDS, a tap of
+#       B, which for a machine that does not lead asks with choice dialog
+#       0x98; the dialog read from the copy's memory, the focus moved onto
+#       its first choice, A; the step ends when the copy's session has
+#       left the post-game state and the results are gone. The copy's
+#       history gets the mark "=left", and a host's wait for every client
+#       ("after" with "*") no longer counts it.
+#   ("review", SECONDS): in the lobby after a game, the white button: the
+#       last game's results again (c_session_lobby_screen::v10, button 5:
+#       function_2510aa, while the results have players), the screen read
+#       to be that review (ResultsScreen), shown for SECONDS, then B, which
+#       there only closes it; the step ends with the lobby alone again
+#       (--review, round 267)
+#   ("accounts", WANT, BUTTON, HOLD): the list of accounts
+#       (c_gamertag_select_screen, round 266): "Don't sign in" (WANT None)
+#       or the machine's WANTth account, the focus moved onto it a checked
+#       tap at a time (AccountList), then BUTTON as a press (Planner.accounts_step)
+#   ("profile",): the title's list of profiles (c_profile_mode_screen), on a
+#       new drive or on one a run kept (round 264). The game puts "create
+#       new profile" first and the drive's saved profiles after it, with
+#       its own cached "Default" profile among them (function_24a190,
+#       function_215900's sorted list), and the focus on the profile the
+#       global preferences name as the gamepad's last (function_249fcc; on
+#       the first item when there is none). Round 265: the step reads the
+#       list from the copy's memory (ProfileList) and moves the focus onto
+#       the item it wants first (--profile-name, --profile new and kept),
+#       a dpad tap at a time, each checked in memory. The step presses A
+#       on the item in focus and reads what follows: the name screen
+#       (c_virtual_keyboard_screen) for a new profile, where START takes
+#       the name the game offers, or no name screen and the list gone for
+#       a saved profile, which the game loads and signs in as it is
+#       (function_24a30e). Either way the plan goes on with the screen
+#       after it. With --profile new a saved profile taken stops the plan
+#       (PROFILE_WANT). With --profile kept and the name screen (the
+#       preferences name no profile of the drive, so the focus was on the
+#       first item), the step presses B, which goes back to the title with
+#       no name taken, START, and then one move down and A: the first
+#       saved profile is the item under "create new profile". It does so
+#       once, and only when the drive had a saved profile at the start;
+#       otherwise the plan stops at the name screen.
 SETTLE = 8.0
 CHANGE_WAIT = 30.0
 PRESSES = 8
@@ -271,18 +1076,40 @@ MENU_MOVE_WAIT = 6.0
 JOIN_TRIES = 5
 JOIN_FAILURES = 5                 # --join-failures
 PRESS_TAPS = False                # --taps: every press a tap (a hold can fall between two slow frames)
+PROFILE_WANT = "any"              # --profile: any, kept (a saved profile) or new (the name screen)
+END_WAIT = 12.0                   # the end-game step: seconds before START is tapped again
+END_SETTLE = 3.0                  # and the seconds a pause screen or dialog is shown before its list is read
+GAME_SECONDS = 60                 # --game-seconds: the "in-game" step's seconds before the pause screen
+RESULTS_SECONDS = 20              # the "results" step: the seconds the results are shown before B
+QUIT_SECONDS = 20                 # --quit: the seconds in the map before the copy quits from its pause list
+QUIT_AFTER = 25                   # when the host quits: the seconds after it before a staying copy opens its pause list
+QUIT_STAGGER = 8                  # and the seconds between the staying copies, there and at their B on the results
+PROFILE_LIST = "c_profile_mode_screen"
+PROFILE_NAME = "c_virtual_keyboard_screen"
+PROFILE_DIALOGS = ("c_dialog_choice_screen", "c_dialog_ok_screen")
+PROFILE_TASK = "c_online_task_screen"    # the sign-in's wait (function_1487c3), after A on a profile that remembers an account
+PROFILE_TITLE = "c_press_start_screen"
+PROFILE_ACCOUNTS = "c_gamertag_select_screen"   # the list of accounts (function_24b4a9), "Don't sign in" first
+# the profile step's button when nothing changed after a press, by its phase
+PROFILE_AGAIN = {"chosen": "a-button", "named": "start-button", "cancel": "b-button", "title": "start-button",
+                 "signin-cancel": "a-button", "retitle": "start-button"}
 MENU_RESULTS = (("c_screen_458a00", 0), ("c_gamertag_select_screen", 1), ("c_4way_signin_screen", None),
                 ("c_settings_screen", 4))
 TO_MAIN_MENU = [
     ("press", "c_press_start_screen", "start-button", 3),
-    ("press", "*", "a-button", 2),                               # choose profile: create new
-    ("press", "c_virtual_keyboard_screen", "start-button", 2),   # the name: done
-    ("press", "c_gamertag_select_screen", "a-button", 2),        # sign in to Live: don't sign in
+    ("profile",),                                                # the list of profiles: a saved one, or a new one and its name
+    ("accounts", None, "a-button", 2),                           # the list of accounts: "Don't sign in"
 ]
 TO_SYSTEM_LINK = TO_MAIN_MENU + [
     ("menu", 3),                                                 # system link
     ("press", "c_4way_signin_screen", "a-button", 2),            # sign in / go on
     ("expect", "c_network_squad_browser_screen", 2),
+]
+# the Xbox Live item with the first of the port's accounts (round 247:
+# PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
+TO_SIGN_IN = TO_MAIN_MENU + [
+    ("menu", 1),                                                 # Xbox Live
+    ("accounts", 1, "a-button", 2),                              # the list of accounts: the first account
 ]
 PLANS = {
     "system-link-host": TO_SYSTEM_LINK + [
@@ -306,16 +1133,76 @@ PLANS = {
         ("press", "c_gamertag_select_screen", "a-button", 2),        # the first item
         ("stay", 60),
     ],
-    # the Xbox Live item with the first of the port's accounts (round 247:
-    # PORT_ONLINE_ACCOUNTS, listed after "Don't Sign In"): the sign-in task
-    # and what the game makes of its end
-    "xbox-live-sign-in": TO_MAIN_MENU + [
-        ("menu", 1),                                                 # Xbox Live
-        ("move", "c_gamertag_select_screen", "dpad-down", 1),        # onto the first account
-        ("press", "c_gamertag_select_screen", "a-button", 2),        # sign in with it
+    # the title's list of profiles and the main menu after it, then the run
+    # ends (round 265: drives with several profiles, made one run at a time)
+    "main-menu": TO_MAIN_MENU + [
+        ("stay", 5),
+    ],
+    # the title's list of profiles alone, and whatever the game opens after
+    # it for 60 s (round 265: a profile that remembers an account, with the
+    # console's automatic sign-in on, goes to the sign-in at once)
+    "title-profile": [
+        ("press", "c_press_start_screen", "start-button", 3),
+        ("profile",),
+        ("stay", 60),
+    ],
+    # the sign-in and what the game makes of its end (round 248, with the
+    # presence cache whole: the network problems dialog)
+    "xbox-live-sign-in": TO_SIGN_IN + [
         ("stay", 90),
     ],
+    # the sign-in, then the game's failure dialog ("network problems": the
+    # troubleshooter or cancel, round 248) answered with its second item,
+    # where the focus starts
+    "xbox-live-sign-in-cancel": TO_SIGN_IN + [
+        ("press", "c_dialog_choice_screen", "a-button", 2),          # cancel
+        ("stay", 90),
+    ],
+    # the same, answered with its first item: the troubleshooter
+    "xbox-live-sign-in-troubleshooter": TO_SIGN_IN + [
+        ("move", "c_dialog_choice_screen", "dpad-up", 1),            # onto the first item
+        ("press", "c_dialog_choice_screen", "a-button", 2),          # start the troubleshooter
+        ("stay", 90),
+    ],
+    # a sign-in that ends connected (only with answers no service gives
+    # here: round 248's scratch runs), then A on the profile screen that
+    # follows it ("press A to continue")
+    "xbox-live-sign-in-continue": TO_SIGN_IN + [
+        ("press", "c_4way_signin_screen", "a-button", 2),            # go on with the signed-in profile
+        ("stay", 120),
+    ],
 }
+
+
+# A system link game from the menus to its end (round 267): the host
+# starts the game from the lobby, ends it from the pause screen after
+# --game-seconds in the map, and takes the session back to the lobby from
+# the results; a client joins and watches the same. Each plan is a head,
+# a block made once for each game (--games) and a tail.
+HOST_GAME = [
+    ("after", "*", "=state 1", 10),                              # every client in the lobby (the pre-game state)
+    ("move", "c_session_lobby_screen", "a-button", 2),           # the lobby's first item: start the game
+    ("in-game", None),                                           # in the map for --game-seconds
+    ("end-game",),                                               # START, the pause list's end game item, the dialog's first choice
+    ("results", RESULTS_SECONDS),                                # the results, then B: the lobby again
+]
+CLIENT_GAME = [
+    ("in-game", 0),                                              # in the map
+    ("wait", RESULTS_SCREEN, SESSION_POST_GAME),                 # the results, when the host has ended the game
+    ("wait", LOBBY_SCREEN, SESSION_PRE_GAME),                    # the lobby again, when the host has gone back
+]
+GAME_PLANS = {
+    "system-link-host-game-end": (TO_SYSTEM_LINK + [
+        ("press", "c_network_squad_browser_screen", "a-button", 2),   # the first item: create a game
+        ("after", "*", "=joined", 30),                               # every client's join, then 30 s
+    ], HOST_GAME, [("stay", 20)]),
+    "system-link-join-game-end": (TO_SYSTEM_LINK + [
+        ("after", "host", "c_session_lobby_screen", 20),
+        ("join", "c_network_squad_browser_screen"),                  # the host's game
+    ], CLIENT_GAME, [("stay", 20)]),
+}
+for _name, (_head, _block, _tail) in GAME_PLANS.items():
+    PLANS[_name] = _head + _block + _tail
 
 
 class Planner:
@@ -336,7 +1223,54 @@ class Planner:
         self.join = None           # a "join" step under way: its phase, the screens and the time at its A
         self.join_tries = 0
         self.join_failures = 0
+        self.join_windows = []     # (from, to, how it ended) of each join: its A to its result
+        self.join_ended = None     # when the join step ended (joined, or the plan stopped in it)
         self.tries = 0
+        self.stopped = None        # the step a plan stopped at before its end (halt), from 1
+        self.profile = None        # a "profile" step under way: its phase, the screens and the time at its press, the presses
+        self.profile_moved = False  # --profile kept: the step went back to the title and moved down the list once
+        self.profile_taken = None  # what the step found: "kept" (a saved profile) or "new" (the name screen), and when
+        self.read_list = None      # () -> the list of profiles as the copy's memory holds it (ProfileList.read), or None
+        self.profile_name = None   # --profile-name: the saved profile to take, by its name
+        self.list_views = []       # (time, ProfileList.describe) each time the step read the list and acted
+        self.profile_moves = 0     # dpad taps the step made in the list
+        self.moving_from = None    # the focus before the last of them: (its position, the profile of the item there)
+        self.moving_button = None  # and its button
+        self.profile_item = None   # the item A was pressed on, as the list read then
+        self.profile_signed_in = False  # the game signed the profile taken in at once (the online task screen after A)
+        self.profile_auto_dialog = None  # round 266: when the automatic sign-in's dialog was answered with Cancel
+        self.profile_retaken = False    # and the step took the profile again from the title's list
+        self.read_accounts = None  # () -> the list of accounts as the copy's memory holds it (AccountList.read)
+        self.accounts = None       # an "accounts" step's move under way: [time, taps, focus before, button]
+        self.account_moves = 0
+        self.account_views = []    # (time, AccountList.describe) each time the step read the list and acted
+        self.peers = []            # the other copies whose plans have a join step ("after" with "*")
+        self.read_pause = None     # () -> the pause screen's list as the copy's memory holds it (PauseList.read)
+        self.read_choice = None    # () -> the choice dialog as the copy's memory holds it (ChoiceDialog.read)
+        self.game_since = None     # the "in-game" step: since when the copy has been in the game
+        self.ending = None         # an "end-game" step under way: [phase, time, count]
+        self.end_dialog = None     # the number of the dialog it last read
+        self.end_move = None       # its move under way: [time, taps, focus before, button]
+        self.end_moves = 0
+        self.end_tries = 0
+        self.end_views = []        # (time, what) each time the step read the pause list or the dialog and acted
+        self.end_asked = []        # when each game's end was asked (the dialog gone after A on its first choice)
+        self.quit_asked = []       # (time, dialog) of a "quit-game" step: the quit's dialog gone after the same
+        self.results = None        # a "results" step's B under way: [time, taps]
+        self.results_asked = None  # a "results-any" step on a machine that does not lead: [time, taps of B on the dialog]
+        self.results_since = None
+        self.read_review = None    # () -> whether the results screen shown is the lobby's review (ResultsScreen.read)
+        self.look = None           # a "pause-look" step under way: [phase, time, taps]
+        self.leaving = None        # a "leave-results" step under way: [phase, time, taps]
+        self.leave_move = None     # its move in the dialog under way: [time, taps, focus before, button]
+        self.review = None         # a "review" step under way: [phase, time, taps]
+
+    def halt(self):
+        """The plan stops where it is (its note says why): no step after
+        this one is made, and the summary names the step."""
+        if self.stopped is None:
+            self.stopped = self.index + 1
+        self.index = len(self.steps)
 
     def note(self, t, text):
         self.notes.append((t, text))
@@ -370,7 +1304,7 @@ class Planner:
             elif t - at >= CHANGE_WAIT and screens == before:
                 if count >= PRESSES:
                     self.note(t, "no change after %d presses: the plan stops at step %d" % (count, self.index + 1))
-                    self.index = len(self.steps)
+                    self.halt()
                     return
                 self.press(t, step[2], step[3], "again, step %d" % (self.index + 1))
                 self.pressed = (t, screens, count + 1)
@@ -380,6 +1314,47 @@ class Planner:
             return
         if kind == "join":
             self.join_step(t, screens, history, step[1], settled)
+            return
+        if kind == "profile":
+            self.profile_step(t, screens, settled)
+            return
+        if kind == "accounts":
+            self.accounts_step(t, screens, settled, step[1])
+            return
+        if kind == "in-game":
+            self.in_game_step(t, screens, history, GAME_SECONDS if step[1] is None else step[1])
+            return
+        if kind == "end-game":
+            self.end_game_step(t, screens)
+            return
+        if kind == "quit-game":
+            self.end_game_step(t, screens, history, True)
+            return
+        if kind == "end-if-leader":
+            self.end_game_step(t, screens, history, False, True)
+            return
+        if kind == "results":
+            self.results_step(t, screens, history, step[1])
+            return
+        if kind == "results-any":
+            self.results_step(t, screens, history, step[1], True)
+            return
+        if kind == "review":
+            self.review_step(t, screens, history, step[1], settled)
+            return
+        if kind == "pause-look":
+            self.pause_look_step(t, screens, history, step[1])
+            return
+        if kind == "leave-results":
+            self.leave_results_step(t, screens, history, step[1])
+            return
+        if kind == "wait":
+            seen = history.get(self.copy.name, {})
+            if step[1] in screens and (step[2] is None or (SESSION_MARK % step[2]) in seen):
+                self.note(t, "%s shown since %.1f s%s" % (
+                    step[1], seen.get(step[1], t), "" if step[2] is None else
+                    ", the session's owner state %d since %.1f s" % (step[2], seen[SESSION_MARK % step[2]])))
+                self.index += 1
             return
         if kind == "expect":
             if not settled:
@@ -393,7 +1368,11 @@ class Planner:
                 self.note(t, "%s not shown: the main menu's choice again, from item %d" % (step[1], step[2]))
                 self.focus = step[2]
                 self.tries += 1
-                self.index = menu_step if self.tries <= 3 else len(self.steps)
+                if self.tries <= 3:
+                    self.index = menu_step
+                else:
+                    self.note(t, "%s not shown after three choices: the plan stops at step %d" % (step[1], self.index + 1))
+                    self.halt()
                 return
             self.press(t, "b-button", 2, "%s not shown, back" % step[1])
             self.wait_until = t + CHANGE_WAIT / 2
@@ -404,9 +1383,11 @@ class Planner:
             self.index += 1
         elif kind == "after":
             other, screen, seconds = step[1], step[2], step[3]
-            first = history.get(other, {}).get(screen)
-            if first is not None and t - first >= seconds:
-                self.note(t, "%s has shown %s for %d s" % (other, screen, seconds))
+            names = [n for n in self.peers if "=left" not in history.get(n, {})] if other == "*" else [other]
+            firsts = [history.get(n, {}).get(screen) for n in names]
+            if names and all(f is not None and t - f >= seconds for f in firsts):
+                self.note(t, "%s %s shown %s for %d s" % (", ".join(names), "has" if len(names) == 1 else "have",
+                                                         screen, seconds))
                 self.index += 1
         elif kind in ("press", "move"):
             screen = step[1]
@@ -418,6 +1399,913 @@ class Planner:
                 self.index += 1
             else:
                 self.pressed = (t, screens, 1)
+
+    def profile_target(self, view):
+        """The position of the item the step wants in the list as read, or
+        (None, why not)."""
+        items, focus = view["items"], view["focus"]
+        # the drive's own profiles: not "create new profile", and not the game's cached "Default"
+        # (bit 21 of the file index: function_215900's cached locations)
+        saved = [i for i, item in enumerate(items) if item["index"] is not None and not (item["index"] >> 21) & 1]
+        if self.profile_name is not None:
+            named = [i for i, item in enumerate(items) if item["name"] == self.profile_name]
+            if named:
+                return named[0], None
+            if view["data"] > len(items):
+                return None, "more"      # not shown yet: the list holds more than its items show
+            return None, "no item of the list is named %r" % self.profile_name
+        if PROFILE_WANT == "new":
+            new = [i for i, item in enumerate(items) if item["index"] is None]
+            return (new[0], None) if new else \
+                (None, "the list has no \"create new profile\" (function_24a190 leaves it out while a session "
+                       "is not ready)")
+        if PROFILE_WANT == "kept":
+            if focus in saved:
+                return focus, None
+            return (saved[0], None) if saved else (None, "the list has no saved profile of the drive")
+        return focus, None
+
+    def profile_read(self, t, screens):
+        """The list as the copy's memory holds it: the step's next press
+        (A on the item it wants, or one dpad tap towards it). False when the
+        list cannot be read, so the step presses A on the item in focus."""
+        view = self.read_list() if self.read_list else None
+        if view is None or not view["items"] or view["focus"] is None:
+            if self.read_list and not self.list_views:
+                self.note(t, "the list of profiles: not read from the copy's memory%s; A on the item in focus" % (
+                    "" if view is None else " (%s)" % ProfileList.describe(view)))
+            return False
+        text = ProfileList.describe(view)
+        if not self.list_views or self.list_views[-1][1] != text:
+            self.list_views.append((t, text))
+            self.note(t, "the list of profiles (the copy's memory): " + text)
+        target, why = self.profile_target(view)
+        limit = 2 * max(view["data"], len(view["items"])) + 2
+        if target is None and why != "more":
+            self.note(t, "the list of profiles: %s: the plan stops at step %d" % (why, self.index + 1))
+            self.halt()
+            return True
+        if target == view["focus"]:
+            self.profile_item = dict(view["items"][target])
+            self.press(t, "a-button", 2, "step %d, the list of profiles: %s, in focus" % (
+                self.index + 1, self.profile_item["name"]))
+            self.profile = ["chosen", screens, t, 1]
+            return True
+        if self.profile_moves >= limit:
+            self.note(t, "the list of profiles: %d moves and the focus not on the item wanted: the plan stops at "
+                         "step %d" % (self.profile_moves, self.index + 1))
+            self.halt()
+            return True
+        button = "dpad-down" if target is None or target > view["focus"] else "dpad-up"
+        with open(self.pad_file, "a") as f:
+            f.write("tap %s\n" % button)
+        self.note(t, "tap %s (step %d, the list of profiles: from item %d towards %s)" % (
+            button, self.index + 1, view["focus"] + 1,
+            "item %d" % (target + 1) if target is not None else "an item not shown yet"))
+        self.profile_moves += 1
+        self.moving_from = (view["focus"], view["items"][view["focus"]]["index"])
+        self.moving_button = button
+        self.profile = ["moving", screens, t, 1]
+        return True
+
+    def profile_step(self, t, screens, settled):
+        if self.profile is None:
+            if not settled or PROFILE_LIST not in screens:
+                return
+            if self.profile_read(t, screens):
+                return
+            if self.profile_name is not None:
+                self.note(t, "--profile-name needs the list read from the copy's memory: the plan stops at step %d"
+                          % (self.index + 1))
+                self.halt()
+                return
+            self.press(t, "a-button", 2, "step %d, the list of profiles: the item in focus" % (self.index + 1))
+            self.profile = ["chosen", screens, t, 1]
+            return
+        phase, before, at, count = self.profile
+        if phase == "moving":
+            # a dpad tap in the list: wait until the focus the copy's memory holds has moved, then read again
+            view = self.read_list() if PROFILE_LIST in screens else None
+            # (round 267: or until the item in focus stands for another profile: with more profiles
+            # than the list's four items, a move down from the last item scrolls the list, and the
+            # focus stays on the last item, which then shows the next profile)
+            if view is not None and view["focus"] is not None and \
+                    (view["focus"], view["items"][view["focus"]]["index"]) != self.moving_from:
+                self.profile = None
+                self.profile_step(t, screens, True)
+            elif PROFILE_LIST not in screens and screens != before:
+                self.note(t, "the list of profiles left during a move: the plan stops at step %d" % (self.index + 1))
+                self.halt()
+            elif t - at >= MOVE_WAIT:
+                if count >= PRESSES:
+                    self.note(t, "the focus did not move after %d taps: the plan stops at step %d" % (
+                        count, self.index + 1))
+                    self.halt()
+                    return
+                with open(self.pad_file, "a") as f:
+                    f.write("tap %s\n" % self.moving_button)
+                self.note(t, "the focus did not move: the tap again (step %d)" % (self.index + 1))
+                self.profile = ["moving", before, t, count + 1]
+            return
+        if screens == before or not settled:
+            if screens == before and t - at >= CHANGE_WAIT:
+                if count >= PRESSES:
+                    self.note(t, "no change after %d presses: the plan stops at step %d" % (count, self.index + 1))
+                    self.halt()
+                    return
+                self.press(t, PROFILE_AGAIN[phase], 2, "again, step %d" % (self.index + 1))
+                self.profile = [phase, screens, t, count + 1]
+            return
+        if phase == "chosen":
+            if PROFILE_NAME in screens and self.profile_name is not None:
+                self.note(t, "the list of profiles: the name screen follows A on the item named %r: the plan stops "
+                          "at step %d, no name taken" % (self.profile_name, self.index + 1))
+                self.halt()
+                return
+            if PROFILE_NAME in screens:
+                if PROFILE_WANT == "kept":
+                    # the focus was on "create new profile": the preferences name no profile of the
+                    # drive. B on the name screen goes back to the title, and the first saved profile
+                    # is the item under the first (function_24a190's order), so: B, START, down and A.
+                    # Once; with no saved profile on the drive there is nothing to move to.
+                    if self.profile_moved or not self.copy.saved_profiles:
+                        self.note(t, "the list of profiles: the name screen follows, so the focus was on \"create "
+                                  "new profile\" (%s), where --profile kept asked for a saved one: the plan stops "
+                                  "at step %d, no name taken" % (
+                                      "again, after the move down" if self.profile_moved
+                                      else "the drive has no saved profile", self.index + 1))
+                        self.halt()
+                        return
+                    self.note(t, "the list of profiles: the name screen follows, so the focus was on \"create new "
+                              "profile\" (the preferences name no profile of the drive)")
+                    self.press(t, "b-button", 2, "step %d, the name screen: back to the title, no name taken"
+                               % (self.index + 1))
+                    self.profile = ["cancel", screens, t, 1]
+                    return
+                self.note(t, "the list of profiles: the name screen follows: a new profile")
+                self.press(t, "start-button", 2, "step %d, the name the game offers: done" % (self.index + 1))
+                self.profile = ["named", screens, t, 1]
+            elif any(n in screens for n in PROFILE_DIALOGS) and any(
+                    PROFILE_TASK in shown for when, shown in self.copy.screen_log if when >= at):
+                # the online task screen came between A and the dialog (round 265): the game took the
+                # profile and signed it in at once with the account it remembers (function_24a30e, the
+                # console's automatic sign-in on: function_24ab0c), and the dialog is that sign-in's end
+                if PROFILE_WANT == "new":
+                    self.profile_taken = ("kept", t)
+                    self.profile_signed_in = True
+                    self.profile = None
+                    self.note(t, "the list of profiles: a saved profile signed in at once; --profile new asked for a "
+                              "new profile: the plan stops at step %d" % (self.index + 1))
+                    self.halt()
+                    return
+                after = self.steps[self.index + 1] if self.index + 1 < len(self.steps) else None
+                if after is not None and after[0] == "accounts" and not self.profile_retaken:
+                    # round 266: the plan goes on to the main menu, which this sign-in cannot reach
+                    # here (no service answers). The game tries its automatic sign-in once a run:
+                    # function_24ab0c sets g_51ec90, which nothing clears, and function_24aae8 then
+                    # answers no. So Cancel on the dialog (its focus starts there, round 248), START
+                    # on the title, and the same profile again: now the list of accounts follows
+                    # (function_24b4a9), and the plan's next step answers it ("Don't sign in")
+                    self.profile_auto_dialog = t
+                    self.note(t, "the list of profiles: the list gone, the online task screen, then a dialog: the "
+                              "game signed the profile in at once with the account it remembers, and the sign-in "
+                              "ended there; the plan goes on to the main menu: Cancel, and the profile again")
+                    self.press(t, "a-button", 2, "step %d, the sign-in's dialog: Cancel, where its focus starts"
+                               % (self.index + 1))
+                    self.profile = ["signin-cancel", screens, t, 1]
+                    return
+                self.profile_taken = ("kept", t)
+                self.profile_signed_in = True
+                self.note(t, "the list of profiles: the list gone, the online task screen, then a dialog: a saved "
+                          "profile taken and signed in at once with the account it remembers; the dialog is the "
+                          "sign-in's end")
+                self.profile = None
+                self.index += 1
+            elif any(n in screens for n in PROFILE_DIALOGS):
+                # asked before the list's leaving is read as a profile taken: a dialog is neither outcome
+                self.note(t, "the list of profiles: a dialog follows (a saved profile that does not load, or a "
+                          "drive with no room for a new one): the plan stops at step %d" % (self.index + 1))
+                self.halt()
+            elif PROFILE_LIST not in screens:
+                self.profile_taken = ("kept", t)
+                self.profile_signed_in = any(PROFILE_TASK in shown for when, shown in self.copy.screen_log
+                                             if when >= at)
+                self.note(t, "the list of profiles: no name screen, the list gone: a saved profile of the drive, "
+                          "taken as it is" + (" and signed in at once with the account it remembers (the online "
+                                              "task screen came after A)" if self.profile_signed_in else ""))
+                self.profile = None
+                if PROFILE_WANT == "new":
+                    self.note(t, "--profile new asked for a new profile (a drive seeded without u/ has none saved): "
+                              "the plan stops at step %d" % (self.index + 1))
+                    self.halt()
+                    return
+                self.index += 1
+            else:
+                self.profile = ["chosen", screens, at, count]     # the list still there, something else changed
+        elif phase == "named":
+            if PROFILE_NAME not in screens:
+                self.profile_taken = ("new", t)
+                self.profile = None
+                self.index += 1
+            else:
+                self.profile = ["named", screens, at, count]
+        elif phase == "cancel":
+            if PROFILE_NAME in screens:
+                self.profile = ["cancel", screens, at, count]
+            elif PROFILE_LIST in screens:
+                self.profile_down(t, screens)
+            else:
+                self.press(t, "start-button", 2, "step %d, the title again" % (self.index + 1))
+                self.profile = ["title", screens, t, 1]
+        elif phase == "title":
+            if PROFILE_LIST in screens:
+                self.profile_down(t, screens)
+            else:
+                self.profile = ["title", screens, at, count]
+        elif phase == "signin-cancel":
+            # Cancel on the automatic sign-in's dialog (round 266): the title again, or the list
+            if any(n in screens for n in PROFILE_DIALOGS):
+                self.profile = ["signin-cancel", screens, at, count]
+            elif PROFILE_LIST in screens:
+                self.note(t, "after Cancel: the list of profiles again; the profile again")
+                self.profile_retaken = True
+                self.profile = None
+            elif PROFILE_TITLE in screens:
+                self.note(t, "after Cancel: the title")
+                self.press(t, "start-button", 2, "step %d, the title again" % (self.index + 1))
+                self.profile = ["retitle", screens, t, 1]
+            else:
+                self.note(t, "after Cancel on the sign-in's dialog: %s, neither the title nor the list of profiles: "
+                          "the plan stops at step %d" % (", ".join(screens) or "no screen", self.index + 1))
+                self.halt()
+        elif phase == "retitle":
+            if PROFILE_LIST in screens:
+                self.note(t, "the list of profiles again; the profile again")
+                self.profile_retaken = True
+                self.profile = None
+            else:
+                self.profile = ["retitle", screens, at, count]
+
+    def profile_down(self, t, screens):
+        """The list of profiles with the focus on its first item: one move
+        down and A as one tap of the two (menu_pad.c: A goes down at the read
+        after the move's), onto the first saved profile."""
+        with open(self.pad_file, "a") as f:
+            f.write("tap dpad-down a-button\n")
+        self.note(t, "tap dpad-down a-button (step %d, the list of profiles: the item under the first)"
+                  % (self.index + 1))
+        self.profile_moved = True
+        self.profile = ["chosen", screens, t, 1]
+
+    def accounts_step(self, t, screens, settled, want):
+        """("accounts", WANT, "a-button", HOLD), round 266: the list of
+        accounts (c_gamertag_select_screen), read from the copy's memory
+        (AccountList); the focus moved onto the item wanted a checked dpad
+        tap at a time, then A, and the plan goes on when the screens
+        change, as after a press. WANT None is "Don't sign in", a number N
+        the machine's Nth account. The list's focus starts on the account
+        the profile taken remembers (focus_signed_in_gamertag), so a
+        profile that remembers one of the machine's accounts does not start
+        on "Don't sign in". When the list cannot be read: A for "Don't
+        sign in", a tap of dpad-down and A for the first account, as the
+        plans did before."""
+        what = "\"Don't sign in\"" if want is None else "account %d" % want
+        if self.accounts is not None:
+            at, count, before, button = self.accounts
+            view = self.read_accounts() if self.read_accounts and PROFILE_ACCOUNTS in screens else None
+            if view is not None and view["focus"] is not None and view["focus"] != before:
+                self.accounts = None
+            elif PROFILE_ACCOUNTS not in screens:
+                self.note(t, "the list of accounts left during a move: the plan stops at step %d" % (self.index + 1))
+                self.halt()
+                return
+            elif t - at >= MOVE_WAIT:
+                if count >= PRESSES:
+                    self.note(t, "the focus did not move after %d taps: the plan stops at step %d" % (
+                        count, self.index + 1))
+                    self.halt()
+                    return
+                with open(self.pad_file, "a") as f:
+                    f.write("tap %s\n" % button)
+                self.note(t, "the focus did not move: the tap again (step %d)" % (self.index + 1))
+                self.accounts = [t, count + 1, before, button]
+                return
+            else:
+                return
+        if not settled and not self.account_moves or PROFILE_ACCOUNTS not in screens:
+            return
+        view = self.read_accounts() if self.read_accounts else None
+        if view is None or not view["items"] or view["focus"] is None:
+            self.note(t, "the list of accounts: not read from the copy's memory; %s as the plans did before"
+                      % ("A" if want is None else "dpad-down and A"))
+            if want is None:
+                self.press(t, "a-button", 2, "step %d, the list of accounts: \"Don't sign in\", the first item"
+                           % (self.index + 1))
+            else:
+                with open(self.pad_file, "a") as f:
+                    f.write("tap dpad-down a-button\n")
+                self.note(t, "tap dpad-down a-button (step %d, the list of accounts: the first account)"
+                          % (self.index + 1))
+            self.pressed = (t, screens, 1)
+            return
+        text = AccountList.describe(view)
+        if not self.account_views or self.account_views[-1][1] != text:
+            self.account_views.append((t, text))
+            self.note(t, "the list of accounts (the copy's memory): " + text)
+        if want is None:
+            targets = [i for i, item in enumerate(view["items"]) if item["kind"] == "none"]
+        else:
+            targets = [i for i, item in enumerate(view["items"]) if item["kind"] == "account"][want - 1:want]
+        if not targets:
+            self.note(t, "the list of accounts has no %s: the plan stops at step %d" % (what, self.index + 1))
+            self.halt()
+            return
+        target = targets[0]
+        if target == view["focus"]:
+            self.press(t, "a-button", 2, "step %d, the list of accounts: %s, in focus" % (
+                self.index + 1, view["items"][target]["name"]))
+            self.pressed = (t, screens, 1)
+            self.account_moves = 0
+            return
+        if self.account_moves >= 2 * len(view["items"]) + 2:
+            self.note(t, "the list of accounts: %d moves and the focus not on %s: the plan stops at step %d"
+                      % (self.account_moves, what, self.index + 1))
+            self.halt()
+            return
+        button = "dpad-down" if target > view["focus"] else "dpad-up"
+        with open(self.pad_file, "a") as f:
+            f.write("tap %s\n" % button)
+        self.note(t, "tap %s (step %d, the list of accounts: from item %d towards item %d, %s)" % (
+            button, self.index + 1, view["focus"] + 1, target + 1, what))
+        self.account_moves += 1
+        self.accounts = [t, 1, view["focus"], button]
+
+    def tap(self, t, buttons, why):
+        """A tap (menu_pad.c): each button down for one of the game's reads
+        of the gamepad."""
+        with open(self.pad_file, "a") as f:
+            f.write("tap %s\n" % buttons)
+        self.note(t, "tap %s (%s)" % (buttons, why))
+
+    def in_game_step(self, t, screens, history, seconds):
+        """("in-game", SECONDS), round 267: the copy has been in the game
+        for SECONDS: its session's owner state is 3 (the in-game state,
+        which Session reads) and it shows no screen (the lobby stays up
+        while the map loads). When the results come up first (the game
+        ended by its own rules), the step ends there and a host's end-game
+        step after it is left out."""
+        seen = history.get(self.copy.name, {})
+        if self.game_since is not None and RESULTS_SCREEN in screens and (SESSION_MARK % SESSION_POST_GAME) in seen:
+            # the game's own end (its score or its time limit) came before SECONDS were over: the
+            # host's end-game step, when it is the next one, has nothing left to do
+            self.note(t, "the results are shown after %.0f s in the game: the game has ended by itself"
+                      % (seen[SESSION_MARK % SESSION_POST_GAME] - self.game_since))
+            self.game_since = None
+            self.index += 2 if self.steps[self.index + 1:self.index + 2] == [("end-game",)] else 1
+            return
+        began = seen.get(SESSION_MARK % SESSION_IN_GAME)
+        if began is None or screens:
+            return
+        began = max(began, self.since)
+        if self.game_since != began:
+            self.game_since = began
+            self.note(t, "in the game since %.1f s (the session's owner state %d, no screen shown)"
+                      % (began, SESSION_IN_GAME))
+        if t - began >= seconds:
+            if seconds:
+                self.note(t, "in the game for %d s" % seconds)
+            self.game_since = None
+            self.index += 1
+
+    def end_game_step(self, t, screens, history=None, quit=False, if_leader=False):
+        """("end-game",), round 267: the session's leader ends the game for
+        everyone, as a player does: START opens the multiplayer pause
+        screen (window_manager_handle_multiplayer_event), whose list has
+        the end game item for the leader (c_mp_pause_game_list's
+        constructor: function_592f0, and the game may end); A on it asks
+        with choice dialog 0xaf (mp_pause_game_list_choose_end_game), whose
+        first choice calls function_19a1bd. The list and the dialog are
+        read from the copy's memory (PauseList, ChoiceDialog) and the focus
+        is moved a checked tap at a time; A goes only with the focus on the
+        item wanted, and only on that dialog. What cannot be read stops
+        the plan: the pause list's first item quits the game.
+
+        ("quit-game",), with QUIT: the same way with the list's first
+        item, quit (mp_pause_game_list_choose_quit), on any copy. Its
+        dialog is one of DIALOG_QUIT, whose first choice is
+        mp_pause_game_quit_confirmed. The step then waits until the copy's
+        session is no longer in the game and notes what the copy shows.
+
+        ("end-if-leader",), with IF_LEADER: the first way on a copy that
+        may or may not lead the session. A pause list with no end game
+        item says it does not: B closes the pause screen, and the step
+        ends. So does it when the game has ended meanwhile."""
+        n = self.index + 1
+        item_wanted, item_name = (PAUSE_QUIT, "quit") if quit else (PAUSE_END_GAME, "end game")
+        if if_leader and history is not None and (self.ending is None or self.ending[0] == "start"):
+            seen = history.get(self.copy.name, {})
+            if (SESSION_MARK % SESSION_IN_GAME) not in seen and PAUSE_SCREEN not in screens \
+                    and DIALOG_SCREEN not in screens:
+                state = [k for k in seen if k.startswith("=state ")]
+                self.note(t, "the game has ended (the session's owner state: %s): nothing to end" % (
+                    Session.describe(int(state[0].split()[1])) if state else "not read"))
+                self.ending = None
+                self.index += 1
+                return
+        if self.ending is None:
+            self.ending = ["start", t, 0]
+        phase, at, count = self.ending
+        if phase == "start":
+            if DIALOG_SCREEN in screens:
+                self.ending = ["dialog", t, 0]
+                self.end_move = None
+            elif PAUSE_SCREEN in screens:
+                self.note(t, "the pause screen is shown (%s)" % PAUSE_SCREEN)
+                self.ending = ["list", t, 0]
+                self.end_move = None
+            elif RESULTS_SCREEN in screens:
+                self.note(t, "the results are shown: the game has ended by itself")
+                self.ending = None
+                self.index += 1
+            elif screens:
+                return
+            elif count == 0 or t - at >= END_WAIT:
+                if count >= PRESSES:
+                    self.note(t, "no pause screen after %d taps of START: the plan stops at step %d" % (count, n))
+                    self.halt()
+                    return
+                self.tap(t, "start-button", "step %d: the pause screen%s" % (n, ", again" if count else ""))
+                self.ending = ["start", t, count + 1]
+            return
+        if phase in ("list", "dialog"):
+            shown, what = (PAUSE_SCREEN, "the pause list") if phase == "list" else (DIALOG_SCREEN, "the dialog")
+            if phase == "list" and DIALOG_SCREEN in screens:
+                self.ending = ["dialog", t, 0]
+                self.end_move = None
+                return
+            if shown not in screens:
+                if t - at < END_SETTLE:
+                    return
+                self.end_tries += 1
+                if self.end_tries > 3:
+                    self.note(t, "%s left before its choice, %d times: the plan stops at step %d"
+                              % (what, self.end_tries, n))
+                    self.halt()
+                    return
+                self.note(t, "%s left before its choice: from START again" % what)
+                self.ending = ["start", t, 0]
+                self.end_move = None
+                return
+            if self.end_move is None and t - self.since < END_SETTLE:
+                return
+            read = self.read_pause if phase == "list" else self.read_choice
+            view = read() if read else None
+            if view is None or not view["items"] or view["focus"] is None:
+                if t - at >= CHANGE_WAIT:
+                    self.note(t, "%s was not read from the copy's memory in %d s: the plan stops at step %d "
+                              "(no press is made in a game on a list not read)" % (what, CHANGE_WAIT, n))
+                    self.halt()
+                return
+            text = (PauseList if phase == "list" else ChoiceDialog).describe(view)
+            if not self.end_views or self.end_views[-1][1] != text:
+                self.end_views.append((t, text))
+                self.note(t, "%s (the copy's memory): %s" % (what, text))
+            if self.end_move is not None:
+                moved_at, taps, before, button = self.end_move
+                if view["focus"] != before:
+                    self.end_move = None
+                elif t - moved_at >= MOVE_WAIT:
+                    if taps >= PRESSES:
+                        self.note(t, "the focus did not move after %d taps: the plan stops at step %d" % (taps, n))
+                        self.halt()
+                        return
+                    self.tap(t, button, "step %d, %s: the focus did not move, again" % (n, what))
+                    self.end_move = [t, taps + 1, before, button]
+                    return
+                else:
+                    return
+            if phase == "list":
+                targets = [i for i, item in enumerate(view["items"]) if item["item"] == item_wanted]
+                wanted = item_name
+                if not targets and view["data"] > len(view["items"]):
+                    targets = [len(view["items"])]          # more items than the list shows: down, to scroll
+                if not targets and if_leader:
+                    self.note(t, "the pause list has no end game item: this copy does not lead the session")
+                    self.tap(t, "b-button", "step %d, the pause list: B closes it, nothing chosen" % n)
+                    self.ending = ["closing", t, 1]
+                    return
+                if not targets:
+                    self.note(t, "the pause list has no %s item%s: the plan stops at step %d" % (
+                        item_name, "" if quit else " (the copy does not lead the session, or the game may not end)", n))
+                    self.halt()
+                    return
+            else:
+                if quit and view["number"] not in DIALOG_QUIT:
+                    self.note(t, "the dialog is 0x%x, not one of the quit's questions: the plan stops at step %d"
+                              % (view["number"], n))
+                    self.halt()
+                    return
+                if not quit and view["number"] != DIALOG_END_GAME:
+                    self.note(t, "the dialog is 0x%x, not the end of the game's (0x%x): the plan stops at step %d"
+                              % (view["number"], DIALOG_END_GAME, n))
+                    self.halt()
+                    return
+                targets = [i for i, item in enumerate(view["items"]) if item["choice"] == 0]
+                wanted = "the first choice (%s)" % ("quit the game" if quit else "end the game")
+                self.end_dialog = view["number"]
+                if not targets:
+                    self.note(t, "the dialog has no first choice: the plan stops at step %d" % n)
+                    self.halt()
+                    return
+            target = targets[0]
+            if target == view["focus"]:
+                self.tap(t, "a-button", "step %d, %s: %s, in focus" % (n, what, wanted))
+                self.ending = ["chosen" if phase == "list" else "confirmed", t, 1]
+                self.end_moves = 0
+                return
+            if self.end_moves >= 2 * len(view["items"]) + 6:
+                self.note(t, "%s: %d moves and the focus not on %s: the plan stops at step %d"
+                          % (what, self.end_moves, wanted, n))
+                self.halt()
+                return
+            button = "dpad-down" if target > view["focus"] else "dpad-up"
+            self.tap(t, button, "step %d, %s: from item %d towards item %d, %s" % (
+                n, what, view["focus"] + 1, target + 1, wanted))
+            self.end_moves += 1
+            self.end_move = [t, 1, view["focus"], button]
+            return
+        if phase == "chosen":
+            if DIALOG_SCREEN in screens:
+                self.ending = ["dialog", t, 0]
+                self.end_move = None
+            elif t - at >= CHANGE_WAIT / 2:
+                self.end_tries += 1
+                if self.end_tries > 3:
+                    self.note(t, "no dialog after A on the %s item, %d times: the plan stops at step %d"
+                              % (item_name, self.end_tries, n))
+                    self.halt()
+                    return
+                self.note(t, "no dialog after A on the %s item: again" % item_name)
+                self.ending = ["list" if PAUSE_SCREEN in screens else "start", t, 0]
+            return
+        if phase == "confirmed":
+            if DIALOG_SCREEN not in screens and quit:
+                self.quit_asked.append((t, self.end_dialog))
+                self.note(t, "the dialog is gone: the quit is confirmed (mp_pause_game_quit_confirmed)")
+                self.ending = ["gone", t, 0]
+                self.end_tries = 0
+            elif DIALOG_SCREEN not in screens:
+                self.end_asked.append(t)
+                self.note(t, "the dialog is gone: the game's end is asked (function_19a1bd)")
+                self.ending = None
+                self.end_tries = 0
+                self.index += 1
+            elif t - at >= CHANGE_WAIT / 2:
+                self.end_tries += 1
+                if self.end_tries > 3:
+                    self.note(t, "the dialog stays after A on its first choice, %d times: the plan stops at step %d"
+                              % (self.end_tries, n))
+                    self.halt()
+                    return
+                self.ending = ["dialog", t, 0]
+            return
+        if phase == "closing":
+            if PAUSE_SCREEN not in screens:
+                self.ending = None
+                self.end_move = None
+                self.index += 1
+            elif t - at >= CHANGE_WAIT / 2:
+                if count >= 3:
+                    self.note(t, "the pause screen stays after %d taps of B: the plan stops at step %d" % (count, n))
+                    self.halt()
+                    return
+                self.tap(t, "b-button", "step %d, the pause list: B again" % n)
+                self.ending = ["closing", t, count + 1]
+            return
+        if phase == "gone":
+            # after the quit: the copy's session out of the in-game state, and a screen shown
+            seen = history.get(self.copy.name, {}) if history is not None else {}
+            state = [k for k in seen if k.startswith("=state ")]
+            now = int(state[0].split()[1]) if state else None
+            if (now is not None and now != SESSION_IN_GAME and screens and PAUSE_SCREEN not in screens) \
+                    or t - at >= CHANGE_WAIT * 2:
+                self.note(t, "%s: the session's owner state is %s; screens: %s" % (
+                    "after the quit" if now != SESSION_IN_GAME else "still in the game %d s after the quit"
+                    % (CHANGE_WAIT * 2), Session.describe(now) if now is not None else "not read",
+                    ", ".join(screens) or "none"))
+                seen["=left"] = t
+                self.ending = None
+                self.index += 1
+
+    def results_step(self, t, screens, history, seconds, any_machine=False):
+        """("results", SECONDS), round 267: the post-game statistics screen
+        (c_postgame_statistics_screen) shown for SECONDS, then a tap of B.
+        For the session's leader B there is the way back to the lobby
+        (handle_back: function_592f0, then function_19a942); for any other
+        machine it asks whether to leave the game, so only a host's plan
+        has this step. The step ends with the lobby shown again and the
+        session's owner state 1.
+
+        ("results-any", SECONDS), with ANY_MACHINE: the same on a machine
+        that may or may not lead the session (a copy that stays when the
+        host quits a running game). When the dialog that asks whether to
+        leave follows the B, the machine does not lead: the dialog is read
+        from the copy's memory, which must be dialog 0x98, and answered
+        with B, its second choice; the step then waits for the leader's
+        way back to the lobby and taps nothing more."""
+        n = self.index + 1
+        seen = history.get(self.copy.name, {})
+        lobby = RESULTS_SCREEN not in screens and LOBBY_SCREEN in screens and (SESSION_MARK % SESSION_PRE_GAME) in seen
+        if self.results is None:
+            if any_machine and lobby:
+                self.note(t, "the lobby again before this copy's B (%s, the session's owner state %d since %.1f s): "
+                          "the session's leader went back" % (LOBBY_SCREEN, SESSION_PRE_GAME,
+                                                              seen[SESSION_MARK % SESSION_PRE_GAME]))
+                self.results_since = None
+                self.index += 1
+                return
+            first = seen.get(RESULTS_SCREEN)
+            if first is None:
+                return
+            if self.results_since != first:
+                self.results_since = first
+                self.note(t, "the results screen (%s) since %.1f s" % (RESULTS_SCREEN, first))
+            if t - first >= seconds and (SESSION_MARK % SESSION_POST_GAME) in seen and DIALOG_SCREEN not in screens:
+                self.tap(t, "b-button", "step %d, the results: %s" % (
+                    n, "B (the lobby for the session's leader; any other machine is asked whether to leave)"
+                    if any_machine else "back to the lobby (the session's leader)"))
+                self.results = [t, 1]
+            return
+        at, count = self.results
+        if lobby:
+            self.note(t, "the lobby again (%s, the session's owner state %d since %.1f s)"
+                      % (LOBBY_SCREEN, SESSION_PRE_GAME, seen[SESSION_MARK % SESSION_PRE_GAME]))
+            self.results = None
+            self.results_asked = None
+            self.results_since = None
+            self.index += 1
+        elif any_machine and DIALOG_SCREEN in screens:
+            # this machine does not lead the session: the dialog asks whether to leave. B is its second choice
+            if self.results_asked is None:
+                view = self.read_choice() if self.read_choice else None
+                if view is None or not view["items"] or view["focus"] is None:
+                    if t - at >= CHANGE_WAIT:
+                        self.note(t, "the dialog was not read from the copy's memory in %d s: the plan stops at step %d"
+                                  % (CHANGE_WAIT, n))
+                        self.halt()
+                    return
+                text = ChoiceDialog.describe(view)
+                self.end_views.append((t, text))
+                self.note(t, "the dialog (the copy's memory): " + text)
+                if view["number"] != DIALOG_LEAVE:
+                    self.note(t, "the dialog is 0x%x, not the results' question (0x%x): the plan stops at step %d"
+                              % (view["number"], DIALOG_LEAVE, n))
+                    self.halt()
+                    return
+                self.tap(t, "b-button", "step %d, the dialog: B, its second choice (this copy does not lead the "
+                         "session, and stays)" % n)
+                self.results_asked = [t, 1]
+            elif t - self.results_asked[0] >= CHANGE_WAIT / 2:
+                if self.results_asked[1] >= 3:
+                    self.note(t, "the dialog stays after %d taps of B: the plan stops at step %d"
+                              % (self.results_asked[1], n))
+                    self.halt()
+                    return
+                self.tap(t, "b-button", "step %d, the dialog: B again" % n)
+                self.results_asked = [t, self.results_asked[1] + 1]
+        elif self.results_asked is not None:
+            if self.results_asked[1]:
+                self.note(t, "the dialog is gone: this copy waits for the leader's way back to the lobby")
+                self.results_asked = [t, 0]
+        elif RESULTS_SCREEN in screens and (SESSION_MARK % SESSION_POST_GAME) in seen and t - at >= CHANGE_WAIT:
+            if count >= 3:
+                self.note(t, "the results stay after %d taps of B: the plan stops at step %d" % (count, n))
+                self.halt()
+                return
+            self.tap(t, "b-button", "step %d, the results: B again" % n)
+            self.results = [t, count + 1]
+
+    def pause_look_step(self, t, screens, history, seconds):
+        """("pause-look", SECONDS), round 267: what the copy's pause list
+        holds. In the game (owner state 3, no screen) for SECONDS more: a
+        tap of START, the pause list read from the copy's memory and
+        noted, then a tap of B, which closes the pause screen and chooses
+        nothing (c_mp_pause_game_list_item::v10). The step ends with no
+        screen shown again; when the game ends meanwhile, it ends there."""
+        n = self.index + 1
+        seen = history.get(self.copy.name, {})
+        if (SESSION_MARK % SESSION_IN_GAME) not in seen:
+            if self.look is not None or (SESSION_MARK % SESSION_POST_GAME) in seen:
+                self.note(t, "the game is over: the pause list's look ends (step %d)" % n)
+                self.look = None
+                self.index += 1
+            return
+        if self.look is None:
+            if screens:
+                return
+            self.look = ["wait", max(seen[SESSION_MARK % SESSION_IN_GAME], self.since), 0]
+        phase, at, count = self.look
+        if phase == "wait":
+            if not screens and t - at >= seconds:
+                self.tap(t, "start-button", "step %d: the pause screen, for a look" % n)
+                self.look = ["opening", t, 1]
+        elif phase == "opening":
+            if PAUSE_SCREEN in screens:
+                self.look = ["shown", t, 0]
+            elif t - at >= END_WAIT:
+                if count >= 3:
+                    self.note(t, "no pause screen after %d taps of START: the look is left out (step %d)" % (count, n))
+                    self.look = None
+                    self.index += 1
+                    return
+                self.tap(t, "start-button", "step %d: the pause screen, again" % n)
+                self.look = ["opening", t, count + 1]
+        elif phase == "shown":
+            if PAUSE_SCREEN not in screens:
+                self.note(t, "the pause screen closed by itself (step %d)" % n)
+                self.look = None
+                self.index += 1
+                return
+            if t - self.since < END_SETTLE:
+                return
+            view = self.read_pause() if self.read_pause else None
+            if view is None or not view["items"]:
+                if t - at < CHANGE_WAIT / 2:
+                    return
+                self.note(t, "the pause list was not read from the copy's memory")
+            else:
+                text = PauseList.describe(view)
+                self.end_views.append((t, text))
+                self.note(t, "the pause list (the copy's memory): %s%s" % (
+                    text, "" if any(i["item"] == PAUSE_END_GAME for i in view["items"])
+                    else "; no end game item"))
+            self.tap(t, "b-button", "step %d, the pause screen: close, nothing chosen" % n)
+            self.look = ["closing", t, 1]
+        elif phase == "closing":
+            if PAUSE_SCREEN not in screens:
+                self.note(t, "the pause screen is closed")
+                self.look = None
+                self.index += 1
+            elif t - at >= END_WAIT:
+                if count >= 3:
+                    self.note(t, "the pause screen stays after %d taps of B: the plan stops at step %d" % (count, n))
+                    self.halt()
+                    return
+                self.tap(t, "b-button", "step %d, the pause screen: close, again" % n)
+                self.look = ["closing", t, count + 1]
+
+    def leave_results_step(self, t, screens, history, seconds):
+        """("leave-results", SECONDS), round 267: a machine that does not
+        lead the session leaves from the results. B on the post-game
+        statistics screen asks such a machine whether to leave (handle_back:
+        choice dialog 0x98, whose first choice is function_233786:
+        function_199e2e). The dialog is read from the copy's memory
+        (ChoiceDialog) and must be that one; the focus is moved onto its
+        first choice a checked tap at a time, then A. The step ends when
+        the session's owner state is no longer the post-game state and
+        the results are gone."""
+        n = self.index + 1
+        seen = history.get(self.copy.name, {})
+        post_game = (SESSION_MARK % SESSION_POST_GAME) in seen
+        if self.leaving is None:
+            first = seen.get(RESULTS_SCREEN)
+            if first is None or not post_game or t - first < seconds or DIALOG_SCREEN in screens:
+                return
+            self.tap(t, "b-button", "step %d, the results: leave (a machine that does not lead is asked first)" % n)
+            self.leaving = ["asked", t, 1]
+            return
+        phase, at, count = self.leaving
+        if phase == "asked":
+            if DIALOG_SCREEN not in screens:
+                if t - at >= CHANGE_WAIT / 2:
+                    if count >= 3 or RESULTS_SCREEN not in screens or not post_game:
+                        self.note(t, "no dialog after B on the results: the plan stops at step %d" % n)
+                        self.halt()
+                        return
+                    self.tap(t, "b-button", "step %d, the results: leave, again" % n)
+                    self.leaving = ["asked", t, count + 1]
+                return
+            if self.leave_move is None and t - self.since < END_SETTLE:
+                return
+            view = self.read_choice() if self.read_choice else None
+            if view is None or not view["items"] or view["focus"] is None:
+                if t - at >= CHANGE_WAIT:
+                    self.note(t, "the dialog was not read from the copy's memory in %d s: the plan stops at step %d"
+                              % (CHANGE_WAIT, n))
+                    self.halt()
+                return
+            text = ChoiceDialog.describe(view)
+            if not self.end_views or self.end_views[-1][1] != text:
+                self.end_views.append((t, text))
+                self.note(t, "the dialog (the copy's memory): " + text)
+            if view["number"] != DIALOG_LEAVE:
+                self.note(t, "the dialog is 0x%x, not the results' question (0x%x): the plan stops at step %d"
+                          % (view["number"], DIALOG_LEAVE, n))
+                self.halt()
+                return
+            if self.leave_move is not None:
+                moved_at, taps, before, button = self.leave_move
+                if view["focus"] != before:
+                    self.leave_move = None
+                elif t - moved_at >= MOVE_WAIT:
+                    if taps >= PRESSES:
+                        self.note(t, "the focus did not move after %d taps: the plan stops at step %d" % (taps, n))
+                        self.halt()
+                        return
+                    self.tap(t, button, "step %d, the dialog: the focus did not move, again" % n)
+                    self.leave_move = [t, taps + 1, before, button]
+                    return
+                else:
+                    return
+            targets = [i for i, item in enumerate(view["items"]) if item["choice"] == 0]
+            if not targets:
+                self.note(t, "the dialog has no first choice: the plan stops at step %d" % n)
+                self.halt()
+                return
+            if targets[0] == view["focus"]:
+                self.tap(t, "a-button", "step %d, the dialog: the first choice (leave), in focus" % n)
+                self.leaving = ["confirmed", t, 1]
+                return
+            button = "dpad-down" if targets[0] > view["focus"] else "dpad-up"
+            self.tap(t, button, "step %d, the dialog: from item %d towards item %d, the first choice (leave)" % (
+                n, view["focus"] + 1, targets[0] + 1))
+            self.leave_move = [t, 1, view["focus"], button]
+            return
+        if phase == "confirmed":
+            if not post_game and RESULTS_SCREEN not in screens and DIALOG_SCREEN not in screens:
+                state = [k for k in seen if k.startswith("=state ")]
+                self.note(t, "left: the session's owner state is %s; screens: %s" % (
+                    Session.describe(int(state[0].split()[1])) if state else "not read", ", ".join(screens) or "none"))
+                seen["=left"] = t
+                self.leaving = None
+                self.index += 1
+            elif t - at >= CHANGE_WAIT * 2:
+                self.note(t, "the copy is still in the post-game state %d s after the first choice: the plan stops "
+                          "at step %d" % (CHANGE_WAIT * 2, n))
+                self.halt()
+
+    def review_step(self, t, screens, history, seconds, settled):
+        """("review", SECONDS), round 267: the lobby's review of the last
+        game's results. In the lobby a signed-in player's white button
+        opens the post-game statistics again as screen 0xb9
+        (c_session_lobby_screen::v10, button 5: function_2510aa, when the
+        results have players), and B there closes it and nothing else
+        (handle_back, the flag at RESULTS_REVIEW). B is tapped only on a
+        results screen read to be that review: on the game's own results
+        B takes a leader's session to the lobby and asks any other
+        machine whether to leave."""
+        n = self.index + 1
+        seen = history.get(self.copy.name, {})
+        in_lobby = LOBBY_SCREEN in screens and (SESSION_MARK % SESSION_PRE_GAME) in seen
+        if self.review is None:
+            if not in_lobby or RESULTS_SCREEN in screens or not settled:
+                return
+            self.tap(t, "white-button", "step %d, the lobby: the last game's results again" % n)
+            self.review = ["opening", t, 1]
+            return
+        phase, at, count = self.review
+        if phase == "opening":
+            if RESULTS_SCREEN in screens:
+                kind = self.read_review() if self.read_review else None
+                if kind is not True:
+                    self.note(t, "the results screen after the white button is not read as the lobby's review "
+                              "(%s): the plan stops at step %d, B not pressed" % (kind, n))
+                    self.halt()
+                    return
+                self.note(t, "the results screen again, as the lobby's review (its flag at +0x%x set)" % RESULTS_REVIEW)
+                self.review = ["shown", t, 0]
+            elif t - at >= CHANGE_WAIT / 2:
+                if count >= 3:
+                    self.note(t, "no results screen after %d taps of the white button: the plan stops at step %d"
+                              % (count, n))
+                    self.halt()
+                    return
+                self.tap(t, "white-button", "step %d, the lobby: again" % n)
+                self.review = ["opening", t, count + 1]
+            return
+        if phase == "shown":
+            if t - at < seconds:
+                return
+            if RESULTS_SCREEN not in screens or (self.read_review() if self.read_review else None) is not True:
+                self.note(t, "the review left by itself: the plan stops at step %d, B not pressed" % n)
+                self.halt()
+                return
+            self.tap(t, "b-button", "step %d, the review: close" % n)
+            self.review = ["closing", t, 1]
+            return
+        if phase == "closing":
+            if RESULTS_SCREEN not in screens and in_lobby:
+                self.note(t, "the review closed: the lobby again (the session's owner state %d since %.1f s)"
+                          % (SESSION_PRE_GAME, seen[SESSION_MARK % SESSION_PRE_GAME]))
+                self.review = None
+                self.index += 1
+            elif t - at >= CHANGE_WAIT:
+                if count >= 3 or (self.read_review() if self.read_review else None) is not True:
+                    self.note(t, "the review stays after B: the plan stops at step %d" % n)
+                    self.halt()
+                    return
+                self.tap(t, "b-button", "step %d, the review: close, again" % n)
+                self.review = ["closing", t, count + 1]
 
     def menu_step(self, t, screens, history, target, settled):
         main = "c_main_menu_screen"
@@ -458,7 +2346,7 @@ class Planner:
             self.tries += 1
             if self.tries > 3:
                 self.note(t, "main menu: item %s chosen in place of %d three times: the plan stops" % (chosen, target))
-                self.index = len(self.steps)
+                self.halt()
                 return
             self.focus = chosen if chosen is not None else 0
             self.press(t, "b-button", 2, "main menu: item %s chosen in place of %d, back" % (chosen, target))
@@ -475,16 +2363,20 @@ class Planner:
         if self.join is None:
             if not settled or browser not in screens or lobby in screens:
                 return
+            # one tap of the two (menu_pad.c): A goes down at the read after the move's, so the
+            # browser's list has no time to change in between (round 248: with two taps, three
+            # reads apart, the focus was often back on the first item when A came)
             with open(self.pad_file, "a") as f:
-                f.write("tap dpad-down\ntap a-button\n")
+                f.write("tap dpad-down a-button\n")
             self.join_tries += 1
-            self.note(t, "tap dpad-down, tap a-button (join %d: the game under the first item)" % self.join_tries)
+            self.note(t, "tap dpad-down a-button (join %d: the game under the first item)" % self.join_tries)
             self.join = ["sent", screens, t]
             return
         phase, before, at = self.join
         if phase == "sent":
             if screens == before or not settled:
                 if t - at >= CHANGE_WAIT * 2:
+                    self.join_windows.append((at, t, "no change"))
                     self.join = None          # nothing came of it: again
                 return
             if lobby not in screens:
@@ -492,10 +2384,12 @@ class Planner:
                     # the join failed: the game went back to the main menu with a message (round 246,
                     # g4: the key given up 13 s after the host had made the client's address)
                     self.join_failures += 1
+                    self.join_windows.append((at, t, "failed"))
                     if self.join_failures >= JOIN_FAILURES:
                         self.note(t, "join %d failed (a message on the main menu), failure %d: the plan stops"
                                   % (self.join_tries, self.join_failures))
-                        self.index = len(self.steps)
+                        self.join_ended = t
+                        self.halt()
                         return
                     self.note(t, "join %d failed: a message on the main menu" % self.join_tries)
                     self.press(t, "a-button", 2, "the message: OK")
@@ -504,15 +2398,19 @@ class Planner:
             created = [lt for lt, line in list(self.copy.lines)
                        if lt >= at - 1 and "port online: call XNetCreateKey " in line]
             if not created:
+                self.join_windows.append((at, t, "joined"))
                 self.note(t, "join %d: in a lobby, with no key made: joined" % self.join_tries)
                 history.setdefault(self.copy.name, {}).setdefault("=joined", t)
+                self.join_ended = t
                 self.join = None
                 self.index += 1
                 return
+            self.join_windows.append((at, t, "a game of its own"))
             if self.join_tries >= JOIN_TRIES:
                 self.note(t, "join %d: a game of its own (a key made at %.1f s) %d times: the plan stops"
                           % (self.join_tries, created[0], self.join_tries))
-                self.index = len(self.steps)
+                self.join_ended = t
+                self.halt()
                 return
             self.note(t, "join %d: a game of its own (a key made at %.1f s): the game found had left the list"
                       % (self.join_tries, created[0]))
@@ -541,62 +2439,6 @@ class Planner:
         return self.index >= len(self.steps)
 
 
-# ---------------------------------------------------------------- stand-in
-
-# --stand-in-stream-types, for a measurement only: network_stream_allocate
-# (0x82150, src/link_connection.cpp) stores retail's address of the message
-# types (0x528588, g_528000 + 0x588) in each stream it hands out, and in the
-# port nothing is there: a join's first stream message faults
-# (function_095580). system_link_test.cpp stands in for it in C; here the
-# runner does the same in each copy once it runs, putting the port's
-# g_528000.collection (+0x588: c_lifecycle_link is 0x588 bytes,
-# include/network_lifecycle.h) in place of the one 4-byte operand in the
-# function's code that holds 0x528588 (the parent may write /proc/PID/mem).
-RETAIL_TYPES = 0x528588
-TYPES_OFFSET = 0x588
-
-
-class StreamTypesStandIn:
-    def __init__(self, image):
-        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
-        syms = []
-        self.function = self.size = self.types = None
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) != 3:
-                continue
-            syms.append(int(parts[0], 16))
-            plain = Names.plain(parts[2])
-            if plain == "network_stream_allocate" and parts[1] in "tT":
-                self.function = int(parts[0], 16)
-            elif plain == "g_528000" and parts[1] in "bBdD":
-                self.types = int(parts[0], 16) + TYPES_OFFSET
-        if self.function is not None:
-            later = [a for a in syms if a > self.function]
-            self.size = min(min(later) - self.function, 0x400) if later else 0x100
-
-    def apply(self, pid):
-        """A note of what was done, or None when the copy is not mapped yet."""
-        if self.function is None or self.types is None:
-            return "stand-in: network_stream_allocate or g_528000 not in the image; nothing done"
-        try:
-            with open("/proc/%d/mem" % pid, "r+b", buffering=0) as mem:
-                mem.seek(self.function)
-                code = mem.read(self.size)
-                if len(code) != self.size:
-                    return None
-                found = [i for i in range(len(code) - 3) if code[i:i + 4] == struct.pack("<I", RETAIL_TYPES)]
-                if len(found) != 1:
-                    return "stand-in: %d operands of 0x%x in network_stream_allocate; nothing done" % (
-                        len(found), RETAIL_TYPES)
-                mem.seek(self.function + found[0])
-                mem.write(struct.pack("<I", self.types))
-                return ("stand-in: network_stream_allocate+0x%x: 0x%x (retail's message types) -> 0x%08x "
-                        "(g_528000.collection)" % (found[0], RETAIL_TYPES, self.types))
-        except OSError:
-            return None
-
-
 # ---------------------------------------------------------------- watch
 
 class Watch:
@@ -607,12 +2449,10 @@ class Watch:
     each time they change, as 4-byte words."""
 
     def __init__(self, image, specs):
-        out = subprocess.run(["nm", "-n", "--defined-only", image], capture_output=True, text=True).stdout
         data = {}
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) == 3 and parts[1] in "bBdDrR":
-                data.setdefault(Names.plain(parts[2]), int(parts[0], 16))
+        for address, kind, name in image_symbols(image)[0]:
+            if kind in "bBdDrR":
+                data.setdefault(Names.plain(name), address)
         self.items = []
         for spec in specs:
             m = re.match(r"^(\w+)(?:\+(0x[0-9a-fA-F]+|\d+))?(?:->(0x[0-9a-fA-F]+|\d+))?:(0x[0-9a-fA-F]+|\d+)$", spec)
@@ -624,9 +2464,14 @@ class Watch:
         self.last = {}
 
     def look(self, copy, t):
+        where = copy.memory()
+        if where is None:
+            return
+        pid, moved = where
         try:
-            with open("/proc/%d/mem" % copy.proc.pid, "rb", buffering=0) as mem:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
                 for spec, address, through, size in self.items:
+                    address += moved
                     if through is not None:
                         mem.seek(address)
                         (pointer,) = struct.unpack("<I", mem.read(4))
@@ -647,6 +2492,77 @@ class Watch:
                         f.write("%8.1f %s %s\n" % (t, spec, words))
         except OSError:
             pass
+
+
+# ---------------------------------------------------------------- frame times
+
+# The copy's frames (round 248): menu_pad.c counts the game's reads of its
+# gamepad (menu_pad_reads), which the game makes once a frame (its input
+# update, XInputGetState for the port); the runner reads the count with the
+# screens, once a second, and the summary gives the seconds a frame over the
+# whole run, each minute and each join (from the join's A to its end).
+READS_SYMBOL = "menu_pad_reads"
+
+
+class FrameTimes:
+    def __init__(self, image, samples=None):
+        self.address = None
+        for address, kind, name in image_symbols(image)[0]:
+            if kind in "bBdD" and name == READS_SYMBOL:
+                self.address = address
+        # copy -> [(seconds, reads)]; one dict for every image of a mixed
+        # run, so a join's lines can name the other copies' frames
+        self.samples = samples if samples is not None else {}
+
+    def look(self, copy, t):
+        where = copy.memory()
+        if self.address is None or where is None:
+            return
+        pid, moved = where
+        try:
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                mem.seek(self.address + moved)
+                data = mem.read(4)
+        except OSError:
+            return
+        if len(data) == 4:
+            self.samples.setdefault(copy.name, []).append((t, struct.unpack("<I", data)[0]))
+
+    def between(self, name, t0, t1):
+        """(frames, seconds a frame) from t0 to t1, from the first and last
+        samples inside; (0, None) when there are none or no frame came."""
+        inside = [(t, n) for t, n in self.samples.get(name, []) if t0 <= t <= t1]
+        if len(inside) < 2 or inside[-1][1] <= inside[0][1]:
+            return 0, None
+        frames = inside[-1][1] - inside[0][1]
+        return frames, (inside[-1][0] - inside[0][0]) / frames
+
+    def lines(self, name, joins=()):
+        samples = [(t, n) for t, n in self.samples.get(name, []) if n > 0]
+        if self.address is None:
+            return ["  frame times: the image has no %s" % READS_SYMBOL]
+        if len(samples) < 2:
+            return ["  frame times: no frame counted"]
+        t0, t1 = samples[0][0], samples[-1][0]
+        frames, each = self.between(name, t0, t1)
+        out = ["  frame times (the game's reads of its gamepad, one a frame): %d frames from %.0f to %.0f s, "
+               "%s s a frame" % (frames, t0, t1, "%.2f" % each if each else "-")]
+        minutes = []
+        m = t0
+        while m < t1:
+            n, e = self.between(name, m, min(m + 60, t1))
+            minutes.append("%.2f" % e if e else "-")
+            m += 60
+        out.append("    each minute from %.0f s: %s" % (t0, " ".join(minutes)))
+        for start, end, result, others in joins:
+            n, e = self.between(name, start, end)
+            text = "    join from %.1f to %.1f s (%s): %d frames here, %s s a frame" % (
+                start, end, result, n, "%.2f" % e if e else "-")
+            for other in others:
+                on, oe = self.between(other, start, end)
+                text += "; %s %d frames, %s s a frame" % (other, on, "%.2f" % oe if oe else "-")
+            out.append(text)
+        return out
 
 
 # ---------------------------------------------------------------- cache slots
@@ -708,7 +2624,29 @@ class Copy:
         self.signalled = False
         self.planner = None
         self.screen_log = []      # (seconds, screens) each time they changed
-        self.stand_in = None      # what --stand-in-stream-types did
+        self.windows = None       # --windows: (the image, its preferred load address)
+        self.base = None          # where the Windows image is mapped in the copy's process
+        self.asked_end = False    # --windows: the pad's "end" line has been written
+        self.saved_profiles = None  # the saved profiles the copy's drives had at the start (saved_profiles)
+        self.profiles_start = None  # and each one's name and remembered account (profile_accounts, round 266)
+        self.state_log = []       # (seconds, the session's owner state) each time it changed (Session)
+        self.results_log = []     # (seconds, the results as the game keeps them) while the results screen is shown (Results)
+        self.results_shown = False
+
+    def memory(self):
+        """(the process whose memory is the copy's, how far its image lies
+        from the addresses the names have), or None while a Windows copy's
+        image is not mapped yet."""
+        if self.windows is None:
+            return self.proc.pid, 0
+        if self.base is None:
+            self.base = mapped_base(self.proc.pid, self.windows[0])
+        return None if self.base is None else (self.proc.pid, self.base - self.windows[1])
+
+    def moved(self):
+        """How far the copy's image lies from the names' addresses (0 for a
+        POSIX copy, and for a Windows copy whose image was never found)."""
+        return self.base - self.windows[1] if self.windows is not None and self.base is not None else 0
 
     def reader(self, stream, start):
         with open(os.path.join(self.folder, "stderr.txt"), "w") as out:
@@ -718,6 +2656,91 @@ class Copy:
                 self.lines.append((t, line))
                 out.write("%8.2f %s\n" % (t, line))
                 out.flush()
+
+    def follower(self, path, start):
+        """A Windows copy's standard error, which goes to a file: its whole
+        lines as they come, each with the second it was read, until the
+        copy has ended and the file has no more."""
+        pending = b""
+        with open(os.path.join(self.folder, "stderr.txt"), "w") as out, open(path, "rb") as stream:
+            while True:
+                data = stream.read(65536)
+                if not data:
+                    if self.proc.poll() is not None:
+                        data = stream.read(65536)     # what came between the read and the end
+                        if not data:
+                            break
+                    else:
+                        time.sleep(0.1)
+                        continue
+                pending += data
+                whole, _, pending = pending.rpartition(b"\n")
+                if not _:
+                    pending = whole + pending
+                    continue
+                t = time.time() - start
+                for raw in whole.split(b"\n"):
+                    line = raw.decode("utf-8", "replace").rstrip("\r")
+                    self.lines.append((t, line))
+                    out.write("%8.2f %s\n" % (t, line))
+                out.flush()
+            if pending:
+                line = pending.decode("utf-8", "replace").rstrip("\r")
+                self.lines.append((time.time() - start, line))
+                out.write("%8.2f %s\n" % (time.time() - start, line))
+
+    def ask_end(self):
+        """--windows: the pad's "end" line, once: the copy ends itself
+        (False for a copy without a pad file, which runs to its limit)."""
+        if not self.planner:
+            return False
+        if not self.asked_end:
+            self.asked_end = True
+            with open(self.planner.pad_file, "a") as f:
+                f.write(WINDOWS_END_LINE + "\n")
+        return True
+
+
+SAVE_NAME_FILE = "savename.port"    # port/runtime: each save is a folder of the drive, its display name in this file
+
+
+# the game's profile file in a save folder (round 266): it begins with the
+# profile's settings, the name at +0x8 and the account it remembers at
+# +0x48 (function_190001 writes it: the gamertag when a sign-in ends
+# connected, an empty name when the profile is signed in with no account)
+PROFILE_FILE = "profile"
+PROFILE_FILE_NAME = 0x8           # 32 wide characters
+PROFILE_FILE_ACCOUNT = 0x48       # 16 bytes
+
+
+def profile_accounts(root):
+    """Each saved profile of the copy's u: drive, as the game's own files
+    hold it: [(name, the account it remembers or "")], in folder order."""
+    out = []
+    for path in sorted(glob.glob(os.path.join(root, "u", "*", PROFILE_FILE))):
+        try:
+            with open(path, "rb") as f:
+                data = f.read(PROFILE_FILE_ACCOUNT + 16)
+        except OSError:
+            continue
+        if len(data) < PROFILE_FILE_ACCOUNT + 16:
+            continue
+        name = data[PROFILE_FILE_NAME:PROFILE_FILE_ACCOUNT].decode("utf-16-le", "replace").split("\0")[0]
+        account = data[PROFILE_FILE_ACCOUNT:PROFILE_FILE_ACCOUNT + 16].split(b"\0")[0].decode("ascii", "replace")
+        out.append((name, account))
+    return out
+
+
+def describe_accounts(profiles):
+    return ", ".join("%s%s" % (n, " (remembers %s)" % a if a else "") for n, a in profiles) or "none"
+
+
+def saved_profiles(root):
+    """How many saves the copy's u: drive holds (the runtime keeps each as
+    a folder with its display name in a file beside the game's files): the
+    saved profiles the title's list of profiles shows after "create new
+    profile"."""
+    return len(glob.glob(os.path.join(root, "u", "*", SAVE_NAME_FILE)))
 
 
 def snapshot(copy, start):
@@ -743,18 +2766,71 @@ def snapshot(copy, start):
         f.write(png)
 
 
+def windows_chain(names, text, moved):
+    """The callers a line of the Windows start-up lists ("; stack: 0x...
+    0x..."), named. The start-up finds them by reading the stack for
+    words that follow a call, so one may be left from an earlier call."""
+    chain = []
+    for a in re.findall(r"0x([0-9a-f]{8})", text.partition("; stack:")[2]):
+        w = names.where(int(a, 16) - 1 - moved)
+        if not chain or chain[-1] != w:
+            chain.append(w)
+    return chain
+
+
+def summarise_windows(copy, names, seconds):
+    """The first lines of a Windows copy's summary: how it ended, from the
+    port's Windows start-up's own lines (no signal is ever sent)."""
+    out = []
+    crashes = [(t, WINDOWS_CRASH_RE.search(l)) for t, l in copy.lines if WINDOWS_CRASH_RE.search(l)]
+    limits = [(t, l) for t, l in copy.lines if WINDOWS_LIMIT_RE.search(l)]
+    interrupts = [t for t, l in copy.lines if WINDOWS_INTERRUPT_RE.search(l)]
+    places = [(t, WINDOWS_MAIN_RE.search(l)) for t, l in copy.lines if WINDOWS_MAIN_RE.search(l)]
+    if copy.status is None:
+        ended = "still running %d s past its time limit; left to end itself, not stopped, its drives kept" \
+            % WINDOWS_GRACE_SECONDS
+    elif crashes:
+        ended = "stopped at %.1f s (the start-up's crash report)" % crashes[0][0]
+    elif interrupts:
+        ended = "ended itself at %.1f s when the runner asked (the pad's end line)" % interrupts[0]
+    elif limits:
+        ended = "still going at the time limit (%d s)" % seconds
+    else:
+        ended = "ended at its own exit, status %s" % copy.status
+    out.append("copy %s (a Windows program, under Wine): %s; exit %s; %d frames kept" % (
+        copy.name, ended, copy.status, copy.frames))
+    if crashes:
+        t, m = crashes[0]
+        moved = int(m.group(3), 16) - copy.windows[1]
+        out.append("  exception 0x%s at %s%s" % (m.group(1), names.where(int(m.group(2), 16) - moved),
+                                                 m.group(4).partition("; stack:")[0]))
+        chain = windows_chain(names, m.group(4), moved)
+        if chain:
+            out.append("  callers found on its stack (a stale one may be among them): " + " <- ".join(chain[:16]))
+    elif places:
+        t, m = places[0]
+        moved = int(m.group(2), 16) - copy.windows[1]
+        out.append("  the main thread at the time limit: %s" % names.where(int(m.group(1), 16) - moved))
+        chain = windows_chain(names, m.group(3), moved)
+        if chain:
+            out.append("  callers found on its stack (a stale one may be among them): " + " <- ".join(chain[:16]))
+    return out
+
+
 def summarise(copy, names, seconds):
     out = []
     faults = [(t, l) for t, l in copy.lines if FAULT_RE.search(l)]
-    if copy.signalled and faults and int(FAULT_RE.search(faults[-1][1]).group(1), 16) == TIME_SIGNAL:
-        ended = "still going at the time limit (%d s)" % seconds
-    elif faults:
-        ended = "stopped at %.1f s" % faults[0][0]
+    if copy.windows is not None:
+        out += summarise_windows(copy, names, seconds)
+        faults = []
     else:
-        ended = "ended at its own exit, status %s" % copy.status
-    out.append("copy %s: %s; exit %s; %d frames kept" % (copy.name, ended, copy.status, copy.frames))
-    if copy.stand_in:
-        out.append("  " + copy.stand_in)
+        if copy.signalled and faults and int(FAULT_RE.search(faults[-1][1]).group(1), 16) == TIME_SIGNAL:
+            ended = "still going at the time limit (%d s)" % seconds
+        elif faults:
+            ended = "stopped at %.1f s" % faults[0][0]
+        else:
+            ended = "ended at its own exit, status %s" % copy.status
+        out.append("copy %s: %s; exit %s; %d frames kept" % (copy.name, ended, copy.status, copy.frames))
     if faults:
         t, line = faults[0]
         m = FAULT_RE.search(line)
@@ -776,12 +2852,93 @@ def summarise(copy, names, seconds):
                    % len(copy.screen_log))
         for t, shown in copy.screen_log:
             out.append("    %7.1f s  %s" % (t, ", ".join(shown) or "none"))
+    if copy.state_log:
+        out.append("  the session's owner state (%s, each change): %d" % (SESSION_MANAGER, len(copy.state_log)))
+        for t, state in copy.state_log:
+            out.append("    %7.1f s  %s" % (t, Session.describe(state)))
+        # each game: in the game, then the post-game state, then the pre-game state again
+        games = []
+        log = copy.state_log
+        for k, (t, state) in enumerate(log):
+            if state == SESSION_IN_GAME:
+                game = [t, None, None]
+                if k + 1 < len(log) and log[k + 1][1] != SESSION_POST_GAME:
+                    game[1] = log[k + 1]            # out of the game with no post-game state: (when, state)
+                if k + 1 < len(log) and log[k + 1][1] == SESSION_POST_GAME:
+                    game[1] = log[k + 1][0]
+                    if k + 2 < len(log) and log[k + 2][1] == SESSION_PRE_GAME:
+                        game[2] = log[k + 2][0]
+                games.append(game)
+        for k, (began, ended, lobby) in enumerate(games):
+            if isinstance(ended, tuple):
+                out.append("  game %d: in the game from %.1f s; out of it at %.1f s with no post-game state "
+                           "(the owner state then: %s), %.1f s in the game" % (
+                               k + 1, began, ended[0], Session.describe(ended[1]), ended[0] - began))
+                continue
+            out.append("  game %d: in the game from %.1f s; %s" % (
+                k + 1, began, "not ended in this run" if ended is None else
+                "post-game (the results) from %.1f s, %.1f s in the game; %s" % (
+                    ended, ended - began, "not back in the lobby in this run" if lobby is None else
+                    "the lobby again from %.1f s" % lobby)))
+    if copy.results_log:
+        out.append("  the results the post-game statistics screen shows (the game's own rows, %s, read while the "
+                   "screen is shown: each time it came up, and each change): %d" % (RESULTS_ROWS, len(copy.results_log)))
+        for t, line in copy.results_log:
+            out.append("    %7.1f s  %s" % (t, line))
     if copy.planner:
         presses = [(t, n) for t, n in copy.planner.notes if not n.startswith("screens:")]
-        out.append("  plan: %d of %d steps done; presses and waits: %d" % (
-            min(copy.planner.index, len(copy.planner.steps)), len(copy.planner.steps), len(presses)))
+        if copy.planner.stopped is not None:
+            out.append("  plan: stopped at step %d of %d (%d done); presses and waits: %d" % (
+                copy.planner.stopped, len(copy.planner.steps), copy.planner.stopped - 1, len(presses)))
+        else:
+            out.append("  plan: %d of %d steps done; presses and waits: %d" % (
+                min(copy.planner.index, len(copy.planner.steps)), len(copy.planner.steps), len(presses)))
         for t, n in presses:
             out.append("    %7.1f s  %s" % (t, n))
+        if copy.planner.list_views:
+            out.append("  the title's list of profiles, read from the copy's memory each time the step acted:")
+            for t, text in copy.planner.list_views:
+                out.append("    %7.1f s  %s" % (t, text))
+        if copy.planner.account_views:
+            out.append("  the list of accounts, read from the copy's memory each time the step acted:")
+            for t, text in copy.planner.account_views:
+                out.append("    %7.1f s  %s" % (t, text))
+        if copy.planner.end_views:
+            out.append("  the pause list and the dialogs of the game's end, read from the copy's memory each time "
+                       "a step acted:")
+            for t, text in copy.planner.end_views:
+                out.append("    %7.1f s  %s" % (t, text))
+        if copy.planner.profile_taken:
+            what, when = copy.planner.profile_taken
+            item = copy.planner.profile_item
+            out.append("  profile: %s, at %.1f s%s" % (
+                ("a saved profile of the drive, taken from the title's list with no name asked" +
+                 (" (%s, %s %d%s)" % (item["name"], "the game's own cached profile" if (item["index"] >> 21) & 1
+                                       else "file", item["index"], ", by its name after %d move%s" % (
+                     copy.planner.profile_moves, "" if copy.planner.profile_moves == 1 else "s")
+                     if copy.planner.profile_name is not None else "")
+                  if item and item["index"] is not None else "") +
+                 (" (after B on the name screen and one move down: the focus started on the first item)"
+                  if copy.planner.profile_moved else "") +
+                 ("; the game signed it in at once with the account it remembers (the online task screen "
+                  "after A: the console's automatic sign-in)" if copy.planner.profile_signed_in else "") +
+                 ("; the first A signed it in at once with the account it remembers (the console's automatic "
+                  "sign-in), which ended in a dialog at %.1f s: Cancel, and the profile taken again (the game "
+                  "tries the automatic sign-in once a run)" % copy.planner.profile_auto_dialog
+                  if copy.planner.profile_auto_dialog is not None and copy.planner.profile_retaken else "")) if what == "kept"
+                else "a new one, made at the title (the name screen)", when,
+                "" if copy.saved_profiles is None else "; the drive had %d saved at the start" % copy.saved_profiles))
+    if copy.profiles_start is not None:
+        # round 266: what the game's own profile files say at the end (a profile signed in with no
+        # account forgets the one it remembered: function_190001 with an empty name)
+        end = profile_accounts(os.path.join(copy.folder, "root"))
+        before = dict(copy.profiles_start)
+        changes = ["%s %s" % (n, "is new" if n not in before else "now remembers %s" % a if a else
+                              "forgot %s" % before[n]) for n, a in end if before.get(n) != a]
+        if copy.profiles_start or end:
+            out.append("  saved profiles (the game's profile files): at the start %s; at the end %s%s" % (
+                describe_accounts(copy.profiles_start), describe_accounts(end),
+                " (%s)" % "; ".join(changes) if changes else ", the same"))
     steps = [(t, STEP_RE.search(l).group(1)) for t, l in copy.lines if STEP_RE.search(l)]
     if steps:
         out.append("  gamepad script steps: %d" % len(steps))
@@ -806,12 +2963,17 @@ def summarise(copy, names, seconds):
         t, count = calls[key]
         out.append("    %7.1f s  %-38s %-12s from %s" % (
             t, key[0], "%d" % count if count <= 16 else "at least %d" % count,
-            " <- ".join(names.where(a - 1) for a in key[1]) or "?"))
+            " <- ".join(names.where(a - 1 - copy.moved()) for a in key[1]) or "?"))
+    errors = [(t, l.strip()) for t, l in copy.lines if ERROR_RE.search(l)]
+    if errors:
+        out.append("  the port's error lines (a port the copy could not bind, round 249): %d" % len(errors))
+        for t, l in errors:
+            out.append("    %7.1f s  %s" % (t, l[l.find("port online:"):]))
     return out
 
 
 def main():
-    global PRESS_TAPS, JOIN_FAILURES
+    global PRESS_TAPS, JOIN_FAILURES, PROFILE_WANT, GAME_SECONDS
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--tag", required=True, help="port/link.py's tag (build/port/TAG/image-run.elf)")
     ap.add_argument("--link", action="store_true", help="build the run image with port/link.py first")
@@ -835,36 +2997,112 @@ def main():
     ap.add_argument("--join-failures", type=int, default=JOIN_FAILURES, metavar="N",
                     help="the plan's join step stops at the Nth failed join (the main menu back with a "
                          "message; default %d); 1: no second try, the failure stays on the screen" % JOIN_FAILURES)
+    ap.add_argument("--end-after-join", type=float, metavar="SECONDS",
+                    help="end the run SECONDS after a copy's join step has ended (joined, or the plan "
+                         "stopped in it), for runs that measure joins")
     ap.add_argument("--taps", action="store_true",
                     help="make every press of a plan a tap: down for one of the game's reads, which a hold "
                          "shorter than a frame is not sure to be")
     ap.add_argument("--last-stay", type=float, metavar="SECONDS",
                     help="the last wait of every plan, in place of the plan's own")
+    ap.add_argument("--profile", choices=("any", "kept", "new"), default=PROFILE_WANT,
+                    help="what a plan takes from the title's list of profiles: any (the default: the item in "
+                         "focus, a saved profile of a kept drive or else a new one), kept (a saved profile: when "
+                         "the name screen for a new one follows, back with B and the item under the first; the "
+                         "plan stops when the drive has none) or new (a plan stops when a saved profile was "
+                         "taken)")
+    ap.add_argument("--profile-name", action="append", default=[], metavar="[COPY=]NAME",
+                    help="take the saved profile named NAME from the title's list of profiles (every copy's, "
+                         "or COPY's only; repeatable): the list is read from the copy's memory and the focus "
+                         "moved onto it a tap at a time; the plan stops when no item has the name")
+    ap.add_argument("--games", type=int, default=1, metavar="N",
+                    help="the game-end plans (system-link-host-game-end, system-link-join-game-end): N games, "
+                         "one after another, each to its end, the results and the lobby again (default 1)")
+    ap.add_argument("--pause-look", action="store_true",
+                    help="the game-end plans: 15 s into each game every joining copy opens its pause screen with "
+                         "START, its pause list is read and noted, and B closes it with nothing chosen")
+    ap.add_argument("--leave", action="append", default=[], metavar="COPY",
+                    help="the game-end plans: the joining copy COPY leaves from the first game's results (B, "
+                         "then the first choice of the dialog that asks) and its plan ends there (repeatable)")
+    ap.add_argument("--quit", action="append", default=[], metavar="COPY",
+                    help="the game-end plans: COPY quits the first game %d s into it from its pause list (the "
+                         "quit item, then the first choice of the dialog that asks) and its plan ends there "
+                         "(repeatable); when the host quits, each copy that stays opens its pause list %d s "
+                         "later (%d s after one another) and ends the game when it leads the session now, then "
+                         "taps B on the results and waits for the lobby" % (QUIT_SECONDS, QUIT_AFTER, QUIT_STAGGER))
+    ap.add_argument("--review", action="store_true",
+                    help="the game-end plans: after the last game, in the lobby, each copy opens the last game's "
+                         "results again with the white button and closes them with B")
+    ap.add_argument("--game-seconds", type=float, default=GAME_SECONDS, metavar="SECONDS",
+                    help="the game-end plans: the seconds in the map before the host ends the game from the "
+                         "pause screen (default %d)" % GAME_SECONDS)
     ap.add_argument("--watch", action="append", default=[], metavar="NAME[+OFFSET][->OFFSET2]:SIZE",
                     help="log a global's bytes (or, with ->OFFSET2, the bytes it points at) in each copy to "
                          "<copy>/watch.txt when they change")
-    ap.add_argument("--stand-in-stream-types", action="store_true",
-                    help="for a measurement only: give each copy's network_stream_allocate the port's "
-                         "message types in place of retail's address (see StreamTypesStandIn)")
     ap.add_argument("--name", default="run", help="the run's folder under menu-run/")
     ap.add_argument("--out", default=None, help="the run's folder (default build/port/TAG/menu-run/NAME)")
     ap.add_argument("--offline", action="store_true", help="the link down (PORT_ONLINE_ADDRESS=off)")
     ap.add_argument("--keep", action="store_true", help="keep the copies' console drives")
     ap.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="more environment for every copy")
+    ap.add_argument("--windows", action="store_true",
+                    help="the copies as Windows programs under Wine: the tag's Windows image (port/link.py "
+                         "--windows); no copy is signalled or stopped, each ends itself")
+    ap.add_argument("--windows-copy", action="append", default=[], metavar="NAME",
+                    help="the copy NAME as a Windows program under Wine, the others as POSIX programs "
+                         "(repeatable): a mixed run")
+    ap.add_argument("--windows-library", default="msvcrt", metavar="NAME",
+                    help="with --windows: the C library DLL the image is linked against, msvcrt or ucrtbase "
+                         "(default: msvcrt)")
     args = ap.parse_args()
     PRESS_TAPS = args.taps
+    PROFILE_WANT = args.profile
+    GAME_SECONDS = args.game_seconds
+    if args.games < 1:
+        sys.exit("--games: 1 or more")
+    profile_names = {}
+    for spec in args.profile_name:
+        copy_name, eq, name = spec.partition("=")
+        profile_names[copy_name if eq else None] = name if eq else spec
+    if profile_names and PROFILE_WANT == "new":
+        sys.exit("--profile-name takes a saved profile; --profile new asks for a new one")
     if args.join_failures < 1:
         sys.exit("--join-failures: 1 or more")
     JOIN_FAILURES = args.join_failures
 
     tagdir = os.path.join(ROOT, "build", "port", args.tag)
-    image = os.path.join(tagdir, "image-run.elf")
-    if args.link or not os.path.exists(image):
+    run_image = os.path.join(tagdir, "image-run.elf")
+    windows_image = os.path.join(tagdir, "windows", "image-%s.exe" % args.windows_library)
+    copy_names = [spec.partition("=")[0] for spec in args.copy]
+    for name in profile_names:
+        if name is not None and name not in copy_names:
+            sys.exit("--profile-name %s=...: no copy of that name" % name)
+    for name in args.leave:
+        if name not in copy_names:
+            sys.exit("--leave %s: no copy of that name" % name)
+    for name in args.quit:
+        if name not in copy_names:
+            sys.exit("--quit %s: no copy of that name" % name)
+        if name in args.leave:
+            sys.exit("--quit %s: the copy is in --leave too" % name)
+    unknown = [n for n in args.windows_copy if n not in copy_names]
+    if unknown:
+        sys.exit("--windows-copy %s: no copy of that name" % ", ".join(unknown))
+    # the copies that are Windows programs, and the images the run needs:
+    # by kind, False a POSIX copy's and True a Windows copy's
+    on_windows = set(copy_names) if args.windows else set(args.windows_copy)
+    images = {}
+    if any(n not in on_windows for n in copy_names):
+        images[False] = run_image
+    if on_windows:
+        images[True] = windows_image
+    if args.link or not all(os.path.exists(i) for i in images.values()):
         cmd = [sys.executable, os.path.join(ROOT, "port", "link.py"), "--tag", args.tag, "--compiler", "clang",
-               "--online-native"] + (["--reuse"] if os.path.exists(image) else []) + list(args.link_arg)
+               "--online-native"] + (["--windows"] if on_windows else []) + \
+            (["--reuse"] if os.path.exists(run_image) else []) + list(args.link_arg)
         print("link:", " ".join(cmd), flush=True)
-        if subprocess.run(cmd, cwd=ROOT).returncode or not os.path.exists(image):
-            sys.exit("the run image was not built")
+        if subprocess.run(cmd, cwd=ROOT).returncode or not all(os.path.exists(i) for i in images.values()):
+            sys.exit("the %s was not built" % " and the ".join(
+                "Windows image" if k else "run image" for k, i in sorted(images.items()) if not os.path.exists(i)))
     drive_d = os.path.abspath(args.drive_d)
     if not os.path.isdir(drive_d):
         sys.exit("--drive-d: no such folder")
@@ -876,6 +3114,16 @@ def main():
     os.makedirs(run_dir)
 
     sl = load("system_link_test", os.path.join(HERE, "system_link_test.py"))
+    wine = no_randomisation = None
+    preferred = 0
+    if on_windows:
+        if not os.path.exists(os.path.splitext(windows_image)[0] + ".map"):
+            sys.exit("--windows: no map file beside %s (the names come from it)" % windows_image)
+        # only a prefix that needs no update: no Wine service is started here
+        wine, no_randomisation, why_not = sl.wine_command()
+        if not wine:
+            sys.exit("--windows: not run under Wine: %s" % why_not)
+        preferred = image_symbols(windows_image)[1]
     until = [int(s, 0) for s in args.until_cached.split(",")] if args.until_cached else None
     if until and not all(any(s == slot for _, slot in CACHE_SLOTS) for s in until):
         sys.exit("--until-cached: slots 0 to 5")
@@ -915,6 +3163,32 @@ def main():
         if script in PLANS:
             c = Copy(name, None, folder)
             plan = list(PLANS[script])
+            if script in GAME_PLANS:
+                head, block, tail = GAME_PLANS[script]
+                if args.pause_look and block is CLIENT_GAME:
+                    block = block[:1] + [("pause-look", 15)] + block[1:]
+                plan = head + block * args.games + ([("review", 10)] if args.review else []) + tail
+                if name in args.leave:
+                    if block is HOST_GAME:
+                        sys.exit("--leave %s: a joining copy (the host's B on the results is the way back to "
+                                 "the lobby)" % name)
+                    plan = head + block[:-1] + [("leave-results", 5)] + tail
+                quitters = [n for n, _, sc in (spec.partition("=") for spec in args.copy)
+                            if n in args.quit and sc in GAME_PLANS and GAME_PLANS[sc][1] is HOST_GAME]
+                if name in args.quit:
+                    # the lobby's steps of a host, then the game for a while and the quit
+                    plan = head + (HOST_GAME[:2] if block is HOST_GAME else []) + [
+                        ("in-game", QUIT_SECONDS), ("quit-game",)] + tail
+                elif quitters and block is not HOST_GAME and name not in args.leave:
+                    # the host quits: the session has another leader. One copy left: its game ends. Two or
+                    # more: the game goes on, and the one that leads now ends it from its pause list. Each
+                    # staying copy then taps B on the results, one after another
+                    stayers = [n for n, _, sc in (spec.partition("=") for spec in args.copy)
+                               if n not in args.quit and n not in args.leave and sc in GAME_PLANS]
+                    k = stayers.index(name)
+                    plan = head + [("in-game", 0), ("after", quitters[0], "=left", QUIT_AFTER + QUIT_STAGGER * k),
+                                   ("end-if-leader",), ("wait", RESULTS_SCREEN, SESSION_POST_GAME),
+                                   ("results-any", RESULTS_SECONDS + QUIT_STAGGER * k)] + tail
             if args.last_stay is not None:
                 last = max(i for i, s in enumerate(plan) if s[0] == "stay")
                 plan[last] = ("stay", args.last_stay)
@@ -923,24 +3197,51 @@ def main():
         else:
             shutil.copy(script, os.path.join(folder, "gamepad-script.txt"))
             c = Copy(name, os.path.join(folder, "gamepad-script.txt"), folder)
+        if name in on_windows:
+            c.windows = (windows_image, preferred)
+        c.saved_profiles = saved_profiles(os.path.join(folder, "root"))
+        c.profiles_start = profile_accounts(os.path.join(folder, "root"))
+        if seed:
+            print("  %s: %d saved profile%s on its drives" % (name, c.saved_profiles,
+                                                            "" if c.saved_profiles == 1 else "s"), flush=True)
         copies.append(c)
-    screens = Screens(image)
-    stand_in = StreamTypesStandIn(image) if args.stand_in_stream_types else None
-    watch = Watch(image, args.watch) if args.watch else None
+    # each kind of copy has its image's names; the frame counts are kept together
+    screens = dict((k, Screens(i)) for k, i in images.items())
+    lists = dict((k, ProfileList(s)) for k, s in screens.items())
+    account_lists = dict((k, AccountList(s)) for k, s in screens.items())
+    pause_lists = dict((k, PauseList(s)) for k, s in screens.items())
+    dialogs = dict((k, ChoiceDialog(s)) for k, s in screens.items())
+    reviews = dict((k, ResultsScreen(s)) for k, s in screens.items())
+    sessions = dict((k, Session(i)) for k, i in images.items())
+    results = dict((k, Results(i)) for k, i in images.items())
+    for c in copies:
+        if c.planner:
+            c.planner.read_list = (lambda c=c: lists[c.windows is not None].read(c))
+            c.planner.read_accounts = (lambda c=c: account_lists[c.windows is not None].read(c))
+            c.planner.read_pause = (lambda c=c: pause_lists[c.windows is not None].read(c))
+            c.planner.read_choice = (lambda c=c: dialogs[c.windows is not None].read(c))
+            c.planner.read_review = (lambda c=c: reviews[c.windows is not None].read(c))
+            c.planner.peers = [o.name for o in copies if o is not c and o.planner and
+                               any(step[0] == "join" for step in o.planner.steps)]
+            c.planner.profile_name = profile_names.get(c.name, profile_names.get(None))
+    watch = dict((k, Watch(i, args.watch)) for k, i in images.items()) if args.watch else None
     cache = CacheSlots()
+    frame_samples = {}
+    frame_times = dict((k, FrameTimes(i, frame_samples)) for k, i in images.items())
     asked = []                    # a TERM or INT signal to the runner: end the run as the time limit does
 
     def ask_end(signum, frame):
         asked.append(signum)
     signal.signal(signal.SIGTERM, ask_end)
     signal.signal(signal.SIGINT, ask_end)
-    if any(c.planner for c in copies) and screens.manager is None:
+    if any(c.planner and screens[c.windows is not None].manager is None for c in copies):
         sys.exit("the image has no %s: the plans cannot see the screens" % WINDOW_MANAGER)
     bases = []
     for _ in copies:
         bases.append(sl.free_base(bases))
 
     start = time.time()
+    limit = args.seconds          # each copy's time limit as asked (args.seconds falls when the run ends early)
     threads = []
     for i, c in enumerate(copies):
         env = dict(os.environ, LC_ALL="C", LANG="C", HALO2_PORT_ROOT=os.path.join(c.folder, "root"),
@@ -967,18 +3268,37 @@ def main():
         for e in args.env:
             k, _, v = e.partition("=")
             env[k] = v
+        if c.windows is not None:
+            # every setting that names a host file or folder, as a path on
+            # Wine's drive Z: (the drives' folders, the frame file, the pad
+            # or script file, the player's executable); the start-up's own
+            # time limit, which ends the copy; Wine's own messages off
+            for k in list(env):
+                if (k.startswith("HALO2_PORT_DRIVE_") or k in WINDOWS_PATH_SETTINGS) and env[k].startswith("/"):
+                    env[k] = sl.windows_path(env[k])
+            env.update(WINEDEBUG="-all", HALO2_PORT_WINDOWS_SECONDS=str(int(limit)))
         with open(os.path.join(c.folder, "environment.txt"), "w") as f:
             f.write("".join("%s=%s\n" % (k, env[k]) for k in sorted(env)
                             if k.startswith(("HALO2_PORT_", "PORT_ONLINE_"))))
         stdout = open(os.path.join(c.folder, "stdout.txt"), "wb")
-        c.proc = subprocess.Popen([image], cwd=c.folder, stdout=stdout, stderr=subprocess.PIPE,
-                                  stdin=subprocess.DEVNULL, env=env)
+        if c.windows is not None:
+            # the standard error in a file, not a pipe (a service of Wine's
+            # may outlive the copy and hold a pipe open)
+            raw = os.path.join(c.folder, "stderr-wine.txt")
+            with open(raw, "wb") as stderr:
+                c.proc = subprocess.Popen([wine, windows_image], cwd=c.folder, stdout=stdout, stderr=stderr,
+                                          stdin=subprocess.DEVNULL, env=env, preexec_fn=no_randomisation)
+            th = threading.Thread(target=c.follower, args=(raw, start), daemon=True)
+        else:
+            c.proc = subprocess.Popen([run_image], cwd=c.folder, stdout=stdout, stderr=subprocess.PIPE,
+                                      stdin=subprocess.DEVNULL, env=env)
+            th = threading.Thread(target=c.reader, args=(c.proc.stderr, start), daemon=True)
         stdout.close()
-        th = threading.Thread(target=c.reader, args=(c.proc.stderr, start), daemon=True)
         th.start()
         threads.append(th)
-        print("copy %s: pid %d, port base %d, others %s" % (c.name, c.proc.pid, bases[i], others or "none"),
-              flush=True)
+        print("copy %s: pid %d%s, port base %s, others %s" % (
+            c.name, c.proc.pid, " (a Windows program, under Wine)" if c.windows is not None else "",
+            env["PORT_ONLINE_PORT_BASE"], env.get("PORT_ONLINE_LINK_BASES") or "none"), flush=True)
 
     next_frame = start + args.frame_every
     ended_why = None
@@ -992,18 +3312,18 @@ def main():
             for c in copies:
                 if c.proc.poll() is not None:
                     continue
-                if stand_in is not None and c.stand_in is None:
-                    c.stand_in = stand_in.apply(c.proc.pid)
-                    if c.stand_in:
-                        print("  %s: %s" % (c.name, c.stand_in), flush=True)
+                kind = c.windows is not None
                 if watch is not None:
-                    watch.look(c, t)
+                    watch[kind].look(c, t)
                 cache.look(c, t)
-                shown = screens.read(c.proc.pid)
+                frame_times[kind].look(c, t)
+                sessions[kind].look(c, t, history)
+                shown = screens[kind].read(c)
                 if shown is None:
                     continue
                 if not c.screen_log or c.screen_log[-1][1] != shown:
                     c.screen_log.append((t, shown))
+                results[kind].look(c, t, shown)
                 seen = history.setdefault(c.name, {})
                 for name in list(seen):
                     if name not in shown and not name.startswith("="):
@@ -1023,21 +3343,42 @@ def main():
             ended_why = "every copy's cache holds slots %s: the run ends at %.0f s" % (args.until_cached, now - start)
             print("  " + ended_why, flush=True)
             args.seconds = now - start
+        joins = [c.planner.join_ended for c in copies if c.planner and c.planner.join_ended is not None]
+        if args.end_after_join is not None and joins and not ended_why and \
+                now - start >= min(joins) + args.end_after_join:
+            ended_why = "a join step ended at %.0f s: the run ends at %.0f s" % (min(joins), now - start)
+            print("  " + ended_why, flush=True)
+            args.seconds = now - start
         if asked and not ended_why:
             ended_why = "the runner was asked to end (signal %d) at %.0f s" % (asked[0], now - start)
             print("  " + ended_why, flush=True)
             args.seconds = now - start
         if now - start >= args.seconds:
+            # a POSIX copy gets the time limit's signal. No Windows copy is
+            # signalled or stopped: a run that ends early asks each one with
+            # a pad to end itself, and at the time limit the start-up's own
+            # limit ends each
+            early = args.seconds < limit
+            posix = [c for c in copies if c.windows is None]
             for c in copies:
                 if c.proc.poll() is None:
                     c.signalled = True
-                    c.proc.send_signal(TIME_SIGNAL)
+                    if c.windows is None:
+                        c.proc.send_signal(TIME_SIGNAL)
+                    elif early and not c.ask_end():
+                        print("  copy %s has no pad file: it runs to its time limit (%d s)" % (c.name, limit),
+                              flush=True)
             deadline = time.time() + KILL_AFTER
-            while time.time() < deadline and any(c.proc.poll() is None for c in copies):
+            while time.time() < deadline and any(c.proc.poll() is None for c in posix):
                 time.sleep(0.2)
-            for c in copies:
+            for c in posix:
                 if c.proc.poll() is None:
                     c.proc.kill()
+            # the Windows copies are waited for, to WINDOWS_GRACE_SECONDS past
+            # their own limit at most
+            deadline = start + limit + WINDOWS_GRACE_SECONDS
+            while time.time() < deadline and any(c.proc.poll() is None for c in copies if c.windows is not None):
+                time.sleep(0.2)
             break
         if now >= next_frame:
             for c in copies:
@@ -1050,14 +3391,19 @@ def main():
             next_note = now + 60
         time.sleep(0.25)
     for c in copies:
-        c.status = c.proc.wait()
+        # a Windows copy still running is left to end itself (status None)
+        c.status = c.proc.poll() if c.windows is not None else c.proc.wait()
         snapshot(c, start)
     for th in threads:
         th.join(5)
 
-    names = Names(image)
-    lines = ["menu run %s: tag %s, %d copies, %s graphics, %s, limit %d s, %.1f s in all" % (
-        os.path.basename(run_dir), args.tag, len(copies), args.graphics,
+    names = dict((k, Names(i)) for k, i in images.items())
+    lines = ["menu run %s: tag %s, %d copies%s, %s graphics, %s, limit %d s, %.1f s in all" % (
+        os.path.basename(run_dir), args.tag, len(copies),
+        "" if not on_windows else " (Windows programs under Wine, %s.dll)" % args.windows_library
+        if len(images) == 1 else " (%s: Windows program%s under Wine, %s.dll; the rest POSIX programs)" % (
+            ", ".join(n for n in copy_names if n in on_windows), "" if len(on_windows) == 1 else "s",
+            args.windows_library), args.graphics,
         "link down" if args.offline else "loopback network", args.seconds, time.time() - start)]
     if args.root_from:
         lines.append("drives from run %s%s" % (args.root_from, " (files %s)" % ", ".join(args.root_files)
@@ -1066,13 +3412,18 @@ def main():
         lines.append(ended_why)
     for c in copies:
         cache.look(c, time.time() - start)
-        lines += summarise(c, names, args.seconds)
+        lines += summarise(c, names[c.windows is not None], args.seconds)
+        lines += frame_times[c.windows is not None].lines(
+            c.name, [w + ([o.name for o in copies if o is not c],)
+                     for w in (c.planner.join_windows if c.planner else [])])
         held = cache.log.get(c.name, [])
         lines.append("  map cache slots (each change: the map its finished copy holds): %d" % len(held))
         for t, slot, name in held:
             lines.append("    %7.1f s  slot %d: %s" % (t, slot, name or "(none)"))
     for c in copies:
         frame = os.path.join(c.folder, "frame.bmp")
+        if c.windows is not None and c.status is None:
+            continue              # still running: its files are its own until it ends
         for f in (frame, frame + ".txt"):
             if os.path.exists(f):
                 os.unlink(f)

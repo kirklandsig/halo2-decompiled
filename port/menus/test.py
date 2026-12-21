@@ -1,0 +1,3440 @@
+#!/usr/bin/env python3
+"""port/menus/test.py: checks port/menus's gamepad scripts and runner
+without the game's data.
+
+    python3 port/menus/test.py            # every check
+    python3 port/menus/test.py -k table   # the checks whose name has 'table'
+
+The checks: every script reads with no problem (the lines port/play's
+reader cannot read, taps while it knows none and a second pad's steps,
+with the runner's reader, the rest with lane 3's, port/play/run.py, the
+runtime's format), starts with lane 3's presses to the main menu, names a screen id
+on every step, taps the d-pad (never holds it), never chooses the campaign
+and never presses a lobby's start; a script's own settings line; the
+native network's port bases; the game source's screen names the runner
+finds; the window, input and session offsets the runner reads, under the
+console's layout (clang, skipped when it is missing); since round 252 the
+offsets and bits of the teams readings (the session's variant, the slots'
+team and handicap, the finish countdown, the built-in variants) and the
+readings from a stand-in memory; the session rule of
+the guard; the runner's commands (dry run, which writes no run copy), its
+d-pad hold copies and the hold it scales from a measured frame time; the
+every-frame reader against a stand-in frame file; a whole runner pass
+against a stand-in for port/play/run.py that writes what a run writes:
+the press table with its screens and frame numbers, the screens in order,
+the stop, the summary, and the frame folder deleted; the taps appended to
+the followed copy once a stand-in game runs, and mapped back to the
+script's lines in the table; a second pad's steps (lane 12's pad word):
+read, held back while port/play's reader knows no pad word, refused
+when the tree's runtime has none, and tabled with their pad's reads; and the guard and the gate against stand-in
+games (32-bit programs built with clang): the guard stops a run when a
+campaign screen opens or a lobby's session sets its countdown flag, and
+the gate makes a long d-pad hold move the focus once where the same hold
+ungated moves it on every frame; and since round 255 what a run that keeps a
+cache hands port/play for the kept preferences file (its forget and
+freeze options, or the runner's own deletion for a harness without them),
+the order of the round's system link games (the lead handed to a guest in
+the lobby, the host's or the leader's quit, a guest with two players) and
+the squad leader list's order in the game source, and a game-start script
+refused on a runtime that counts no level between two of its looks (the
+runner's own level reading and its --level-mark option are gone); and since
+round 256 the order of that round's system link games (a leading guest
+handing the lead on from its own lobby, a leader and a host with two
+players quitting one player after the other, two games from one lobby)
+with the game source's rules they stand on.
+Nothing here reads the game's data: every HALO2_PORT_DRIVE_* setting is
+cleared first. Python 3, standard library only; scratch files go to a
+temporary folder under build/menus.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import textwrap
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True  # no __pycache__ left in port/menus
+import run as menus  # noqa: E402  (port/menus/run.py)
+
+for _name in list(os.environ):
+    if _name.startswith("HALO2_PORT_DRIVE_"):
+        del os.environ[_name]
+
+PLAY = menus.load_play_run()
+CHECKS = []
+
+
+def refuse_forms(read_script, path, forms):
+    """READ_SCRIPT's steps and problems for PATH with every line whose
+    action word is in FORMS refused, as a reader that knows none of them
+    does ("no action this script knows")."""
+    with open(path) as f:
+        lines = f.read().split("\n")
+    refused = []
+    for i, line in enumerate(lines):
+        words = line.split("#")[0].split()
+        if len(words) >= 2 and words[1] in forms:
+            refused.append((i + 1, "no action this script knows"))
+            lines[i] = "# " + line
+    fd, tmp = tempfile.mkstemp(suffix=".txt", prefix="menus-test-reader-")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write("\n".join(lines))
+        steps, problems = read_script(tmp)
+    finally:
+        os.unlink(tmp)
+    return steps, sorted(list(problems) + refused)
+
+
+class OlderReader(object):
+    """port/play/run.py's reader knowing no pad word (no port/play reader
+    knows it yet; lane 12's round 283) and, unless KNOWS_TAP, no tap (lane
+    3's round 395 taught it taps): the reader of this tree with those lines
+    refused; with KNOWS_TAP its tap lines read here, as the newer reader
+    reads them, whatever this tree's reader knows."""
+
+    def __init__(self, knows_tap=False):
+        self.BUTTONS = PLAY.BUTTONS
+        self.knows_tap = knows_tap
+
+    def read_script(self, path):
+        if not self.knows_tap:
+            return refuse_forms(PLAY.read_script, path, ("tap", "pad"))
+        taps, problems = [], []
+        with open(path) as f:
+            lines = f.read().split("\n")
+        for i, line in enumerate(lines):
+            text, _, note = line.partition("#")
+            words = text.split()
+            if len(words) >= 2 and words[1] == "tap":
+                if len(words) == 3 and words[2] in self.BUTTONS:
+                    taps.append({"line": i + 1, "time": float(words[0]), "clock": "seconds", "action": "tap",
+                                 "words": words[2:], "note": note.strip()})
+                else:
+                    problems.append((i + 1, "a button the game does not name"))
+                lines[i] = "# " + line
+        fd, tmp = tempfile.mkstemp(suffix=".txt", prefix="menus-test-reader-")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write("\n".join(lines))
+            steps, more = refuse_forms(PLAY.read_script, tmp, ("pad",))
+        finally:
+            os.unlink(tmp)
+        return sorted(list(steps) + taps, key=lambda x: x["line"]), sorted(problems + list(more))
+
+
+# the same as a module file for the runner's --reader (a subprocess)
+OLDER_READER = textwrap.dedent("""\
+    # a stand-in for port/play/run.py's script reader that knows no tap and
+    # no pad word (port/play's reader with those lines refused)
+    import importlib.util, os, sys, tempfile
+    sys.dont_write_bytecode = True
+    _spec = importlib.util.spec_from_file_location("menus_test_real_play", %r)
+    _real = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_real)
+    BUTTONS = _real.BUTTONS
+    def read_script(path):
+        with open(path) as f:
+            lines = f.read().split("\\n")
+        refused = []
+        for i, line in enumerate(lines):
+            words = line.split("#")[0].split()
+            if len(words) >= 2 and words[1] in ("tap", "pad"):
+                refused.append((i + 1, "no action this script knows"))
+                lines[i] = "# " + line
+        fd, tmp = tempfile.mkstemp(suffix=".txt", prefix="menus-test-reader-")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write("\\n".join(lines))
+            steps, problems = _real.read_script(tmp)
+        finally:
+            os.unlink(tmp)
+        return steps, sorted(list(problems) + refused)
+""")
+
+
+def runtime_file(d, knows_pad):
+    """A stand-in for the runtime's gamepad script source, with the pad
+    word (lane 12's round 283) or without; its path."""
+    path = os.path.join(d, "gamepad_script%s.c" % ("" if knows_pad else "_old"))
+    with open(path, "w") as f:
+        f.write("/* a stand-in */\nint pad_word(const char *w) { return %s; }\n" % (
+            'strcmp(w, "pad") == 0' if knows_pad else "0"))
+    return path
+
+
+def older_reader_file(d):
+    """OLDER_READER written in D; its path."""
+    path = os.path.join(d, "older_reader.py")
+    with open(path, "w") as f:
+        f.write(OLDER_READER % menus.PLAY_RUN)
+    return path
+
+
+def check(fn):
+    CHECKS.append(fn)
+    return fn
+
+
+class Skip(Exception):
+    pass
+
+
+def scripts():
+    paths = menus.script_paths([])
+    assert paths, "port/menus/scripts has no script"
+    return paths
+
+
+def presses(steps):
+    """A script's presses and taps (a d-pad move is a tap)."""
+    return [s for s in steps if s["action"] in ("press", "tap")]
+
+
+def steps_of(path):
+    """A script's steps as the runner reads them (its taps, and the rest
+    with lane 3's reader)."""
+    steps, problems = menus.read_steps(PLAY, path)
+    assert not problems, "%s: %s" % (os.path.basename(path), problems)
+    return steps
+
+
+@check
+def scripts_read():
+    for path in scripts():
+        steps, problems = menus.check_script(PLAY, path)
+        assert not problems, "%s: %s" % (os.path.basename(path), problems)
+        assert steps, "%s has no step" % os.path.basename(path)
+
+
+@check
+def scripts_start_with_lane_3s_presses():
+    """Each script opens with the presses of one of lane 3's scripts to the
+    main menu: campaign.txt's, or campaign-slow.txt's for a busy machine,
+    the same buttons at the same times, except that the first may come
+    later: a first press before the title screen is up is lost (round 239
+    saw the title at 6 to 12 s), and it must leave a screen change's 25 s
+    before the second."""
+    prefixes = []
+    for lane3 in ("campaign.txt", "campaign-slow.txt"):
+        steps, problems = PLAY.read_script(os.path.join(ROOT, "port", "play", "scripts", lane3))
+        assert not problems
+        prefixes.append([(s["time"], s["words"][0]) for s in presses(steps)][:3])
+    for path in scripts():
+        own = [(s["time"], s["words"][0]) for s in presses(steps_of(path))][:3]
+        ok = any(len(own) == 3 and own[1:] == p[1:] and own[0][1] == p[0][1] and p[0][0] <= own[0][0]
+                 <= own[1][0] - 25 for p in prefixes)
+        assert ok, "%s does not start with lane 3's presses to the main menu: %s" % (os.path.basename(path), own)
+
+
+@check
+def scripts_never_choose_the_campaign():
+    """On the main menu (screen 6) the campaign is the first entry and has
+    the focus when the menu opens: an A or start there before any d-pad move
+    would choose it (lane 3 owns that path)."""
+    for path in scripts():
+        moved = False
+        for s in presses(steps_of(path)):
+            if menus.expected_screen(s["note"]) != 6:
+                continue
+            button = s["words"][0]
+            if button in ("dpad-up", "dpad-down"):
+                moved = True
+            if button in ("a-button", "start-button"):
+                assert moved, "%s line %d chooses the campaign" % (os.path.basename(path), s["line"])
+    # the focus itself (round 253): the menu's five entries wrap, a choice
+    # is kept (c_main_menu_list::handle_item: g_main_menu_last_item) and
+    # the menu selects it when it shows again (c_main_menu_screen::v19), so
+    # after B back from the settings the focus is on the settings, not on
+    # the campaign: no A or start may come with the focus on entry 0
+    with open(os.path.join(ROOT, "src", "main_menu.cpp")) as f:
+        source = f.read()
+    again = source[source.index("void c_main_menu_screen::v19()"):]
+    again = again[:again.index("\n}")]
+    assert "list.select_item((short)g_main_menu_last_item);" in again, again
+    assert re.search(r"long index = \*item & 0xffff;\s*g_main_menu_last_item = index;", source)
+    chosen = 0
+    for path in scripts():
+        focus = 0
+        for s in presses(steps_of(path)):
+            if menus.expected_screen(s["note"]) != 6:
+                continue
+            button = s["words"][0]
+            if button == "dpad-up":
+                focus = (focus - 1) % 5
+            elif button == "dpad-down":
+                focus = (focus + 1) % 5
+            elif button in ("a-button", "start-button"):
+                assert focus != 0, "%s line %d: A with the main menu's focus on the campaign" % (
+                    os.path.basename(path), s["line"])
+                chosen += 1
+    assert chosen >= len(scripts()) - 2, chosen
+
+
+def lobby_problems(steps, game_start=False):
+    """The presses of a script that could start a game from a lobby, as
+    (line, why). A lobby (screen 0xe) opens with its first entry, the
+    game's start, focused. Its two entries are buttons side by side
+    (c_session_lobby_screen::handle_lobby_choice: entry 0 starts the
+    countdown, entry 1 opens the squad settings; c_class_19b8b1::v10 moves
+    the focus with up and down only when the definition allows it, and
+    round 242's run on the data showed a down that did not move), so A or
+    start there comes only right after one d-pad right on the freshly
+    opened lobby with no other d-pad move there, or right after a map picked
+    closed the squad settings back onto it (round 242's run: the lobby kept
+    its second entry focused and A there opened the squad settings again)
+    or a game type's variant picked closed them (round 243's run: the same),
+    and never after B closed them (focus not read). X on the lobby is
+    refused wherever its focus is: it sets the session's countdown
+    (c_session_lobby_screen::v10, function_19a7e9:
+    network_session_interface_start_countdown; for the host with its start
+    word false, which stops a running one, round 245), which no script
+    needs. The squad settings (0x17) list a custom
+    game's map, game type, game options and then the switch to a campaign
+    (c_squad_setting_list: items 0, 1, 4, 6), so A there comes after fewer
+    than three downs since the lobby opened them (or since B on the game
+    options, 0xde, opened them afresh), and never after another d-pad move
+    (lists may wrap round).
+
+    Another gamepad (round 247): the lobby takes the A of a controller that
+    is not signed in as its sign-in (c_session_lobby_screen::v10 opens its
+    profile choice, function_1905bf; the lobby's list starts nothing for a
+    controller not signed in, handle_lobby_choice), so a second pad's A or
+    start there is allowed while that pad is signed out and changes nothing
+    of the first player's focus. A pad other than the first counts as
+    signed in from its first press on a profile choice (0xa) or name
+    keyboard (0xa7) until its B on the lobby (function_2511b6 signs it out
+    when more than one is signed in) or its A on a sign-out dialog (0x7)
+    after its own move there to the sign-out choice; a signed-in second
+    pad's A or start on the lobby is refused, and its d-pad move or B there
+    leaves the lobby's focus not known (no run has read it after one).
+
+    GAME_START (a script whose settings give --game-start, round 251): the
+    first pad's A on the lobby's start entry is the point of the script,
+    so it is no problem; X and the other rules still hold."""
+    problems = []
+    lobby = squad_downs = None
+    signed = {1: True}
+    dialog_moved = {}
+    for s in presses(steps):
+        screen, button = menus.expected_screen(s["note"]), s["words"][0]
+        pad = s.get("pad", 1)
+        if pad != 1:
+            if screen in (0xa, 0xa7):
+                signed[pad] = True
+            elif screen == 0x7:
+                if button.startswith("dpad-"):
+                    dialog_moved[pad] = True
+                elif button == "a-button" and dialog_moved.pop(pad, False):
+                    signed[pad] = False
+                else:
+                    dialog_moved.pop(pad, None)
+            elif screen == 0xe:
+                if button == "x-button":
+                    problems.append((s["line"], "X on the lobby (it sets the session's countdown)"))
+                elif button in ("a-button", "start-button"):
+                    if signed.get(pad, False):
+                        problems.append((s["line"], "A or start on the lobby by a signed-in pad %d" % pad))
+                elif button == "b-button":
+                    # its sign-out: the lobby's focus after it was not read
+                    signed[pad] = False
+                    lobby = "not known"
+                elif button.startswith("dpad-") and signed.get(pad, False):
+                    lobby = "not known"
+            continue
+        if screen == 0xe:
+            if button == "x-button":
+                problems.append((s["line"], "X on the lobby (it sets the session's countdown)"))
+            elif button == "dpad-right" and lobby is None:
+                lobby = "second entry"
+            elif button.startswith("dpad-"):
+                lobby = "not known"
+            elif button in ("a-button", "start-button"):
+                if lobby != "second entry":
+                    if not game_start:
+                        problems.append((s["line"], "A or start on the lobby's start entry"))
+                    lobby = None
+                    continue
+                squad_downs = 0
+            elif button == "b-button":
+                lobby = None
+        elif screen == 0x17:
+            if squad_downs is None:
+                problems.append((s["line"], "squad settings not opened from a lobby"))
+                squad_downs = 99
+            if button == "dpad-down":
+                squad_downs += 1
+            elif button.startswith("dpad-"):
+                squad_downs = 99
+            elif button in ("a-button", "start-button"):
+                if squad_downs >= 3:
+                    problems.append((s["line"], "A on the switch to a campaign"))
+            elif button == "b-button":
+                # back on the lobby, its focus is not known: no A there
+                squad_downs = None
+                lobby = "not known"
+        elif screen == 0xde and button == "b-button" and squad_downs is not None:
+            # B on the lobby's game options opens the squad settings afresh
+            # (c_screen_45d140::v10: function_2bbacb), focus on the first
+            squad_downs = 0
+        elif screen == 0xce and button == "a-button" and squad_downs is not None:
+            # a map picked closes the maps and the squad settings back to
+            # the lobby, whose focus stays on its second entry (round 242)
+            squad_downs = None
+            lobby = "second entry"
+        elif screen == 0x19 and button == "a-button":
+            # the squad privacy's A closes its window, the squad settings'
+            # own (3.4), back onto the lobby, whose focus was not read
+            # (round 244): no A there
+            squad_downs = None
+            lobby = "not known"
+        elif screen == 0xd0 and button == "a-button" and squad_downs is not None:
+            # a lobby's game type variant picked closes the screens back to
+            # the lobby too (round 242), whose focus stays on its second
+            # entry (round 243: A there opened the squad settings again)
+            squad_downs = None
+            lobby = "second entry"
+    return problems
+
+
+@check
+def scripts_never_start_a_lobby_game():
+    """lobby_problems finds nothing in any script, and refuses a down on
+    the lobby, two rights, A with no move, A after B from the squad
+    settings, A after a move on the lobby once a game type's variant was
+    picked, A on the squad settings' fourth entry, and X on the lobby
+    (its focus does not matter: it sets the countdown); a second pad's A
+    on the lobby while it is signed in (also once it signed in again
+    after its own B, round 249), and the first pad's A after its B signed
+    the first player out with the second still in. The runner's guard
+    stops a run whose start goes through all the same."""
+    for path in scripts():
+        problems = lobby_problems(steps_of(path), menus.GAME_START in menus.script_settings(path)[0])
+        assert not problems, "%s: %s" % (os.path.basename(path), problems)
+    lobby = ["press dpad-right 8 # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"]
+    bad = [["press dpad-down 8 # lobby [0xe]: down", "press a-button 8 # lobby [0xe]: A"],
+           ["press dpad-right 8 # lobby [0xe]: right", "press dpad-right 8 # lobby [0xe]: again",
+            "press a-button 8 # lobby [0xe]: A"],
+           ["press a-button 8 # lobby [0xe]: A"],
+           lobby + ["press b-button 8 # squad settings [0x17]: B", "press dpad-right 8 # lobby [0xe]: right",
+                    "press a-button 8 # lobby [0xe]: A"],
+           lobby + ["press dpad-down 8 # squad settings [0x17]: down"] * 3 +
+           ["press a-button 8 # squad settings [0x17]: A"],
+           lobby + ["press dpad-up 8 # squad settings [0x17]: up", "press a-button 8 # squad settings [0x17]: A"]]
+    good = [lobby + ["press dpad-down 8 # squad settings [0x17]: down",
+                     "press a-button 8 # squad settings [0x17]: A"],
+            lobby + ["press a-button 8 # squad settings [0x17]: A on the map",
+                     "press a-button 8 # maps [0xce]: A picks one", "press a-button 8 # lobby [0xe]: A"]]
+    bad.append(lobby + ["press a-button 8 # squad settings [0x17]: A on the map",
+                        "press a-button 8 # maps [0xce]: A picks one", "press dpad-left 8 # lobby [0xe]: left",
+                        "press a-button 8 # lobby [0xe]: A"])
+    picked = lobby + ["press dpad-down 8 # squad settings [0x17]: down",
+                      "press a-button 8 # squad settings [0x17]: A on the game type",
+                      "press a-button 8 # game types [0xcf]: A", "press a-button 8 # variants [0xd0]: A"]
+    good.append(picked + ["press a-button 8 # lobby [0xe]: A"])
+    bad.append(picked + ["press dpad-right 8 # lobby [0xe]: right", "press a-button 8 # lobby [0xe]: A"])
+    bad.append(["press x-button 8 # lobby [0xe]: X"])
+    bad.append(lobby + ["press b-button 8 # squad settings [0x17]: B", "press x-button 8 # lobby [0xe]: X"])
+    # X on the squad settings opens the squad privacy (0x19), whose A
+    # closes it: no lobby start
+    good.append(lobby + ["press x-button 8 # squad settings [0x17]: X", "press a-button 8 # privacy [0x19]: A",
+                         "press b-button 8 # lobby [0xe]: B"])
+    # ... back on the lobby (round 244), whose focus was not read: no A
+    bad.append(lobby + ["press x-button 8 # squad settings [0x17]: X", "press a-button 8 # privacy [0x19]: A",
+                        "press a-button 8 # lobby [0xe]: A"])
+    # a second pad (round 247): its A on the lobby while it is signed out is
+    # its sign-in; once it is signed in (a press on its profile choice or
+    # name keyboard) its A there is refused, until its B signs it out or its
+    # A on the sign-out dialog after a move there
+    joined = ["press a-button 8 # sign-in [0x1e]: A", "pad 2 press a-button 8 # lobby [0xe]: pad 2's A",
+              "pad 2 press a-button 8 # choose profile [0xa]: A", "pad 2 press start-button 8 # keyboard [0xa7]: start",
+              "pad 2 press b-button 8 # edit menu [0x26]: B"]
+    good.append(joined + ["pad 2 press b-button 8 # lobby [0xe]: B signs it out",
+                          "pad 2 press a-button 8 # lobby [0xe]: A again"])
+    good.append(joined + ["pad 2 press dpad-right 8 # lobby [0xe]: right", "press b-button 8 # lobby [0xe]: B"])
+    good.append(["pad 2 press b-button 8 # sign-in [0x1e]: B", "pad 2 press dpad-up 8 # dialog [0x7]: up",
+                 "pad 2 press a-button 8 # dialog [0x7]: sign out", "press a-button 8 # sign-in [0x1e]: A",
+                 "pad 2 press a-button 8 # lobby [0xe]: pad 2's A"])
+    bad.append(["press dpad-right 8 # lobby [0xe]: right", "pad 2 press b-button 8 # lobby [0xe]: B signs pad 2 out",
+                "press a-button 8 # lobby [0xe]: A, focus not read since"])
+    bad.append(joined + ["pad 2 press a-button 8 # lobby [0xe]: A, signed in"])
+    bad.append(["pad 2 press a-button 8 # choose profile [0xa]: A", "pad 2 press b-button 8 # sign-in [0x1e]: B",
+                "pad 2 press a-button 8 # dialog [0x7]: A keeps it", "press a-button 8 # sign-in [0x1e]: A",
+                "pad 2 press a-button 8 # lobby [0xe]: A, still signed in"])
+    bad.append(joined + ["pad 2 press dpad-right 8 # lobby [0xe]: right, signed in", "press a-button 8 # lobby [0xe]: A"])
+    bad.append(["pad 3 press x-button 8 # lobby [0xe]: X"])
+    # round 249 (the g_54eae8 fix on main): a second pad signed in from the
+    # lobby signs itself out with its B, so it signs in and out twice; once
+    # signed in again its A there is refused again
+    from_lobby = ["press a-button 8 # sign-in [0x1e]: A", "pad 2 press a-button 8 # lobby [0xe]: pad 2's A",
+                  "pad 2 press a-button 8 # choose profile [0xa]: A signs it in"]
+    twice = from_lobby + ["pad 2 press b-button 8 # lobby [0xe]: B signs it out",
+                          "pad 2 press a-button 8 # lobby [0xe]: A again", "pad 2 press a-button 8 # choose profile [0xa]: A"]
+    good.append(twice + ["pad 2 press b-button 8 # lobby [0xe]: B signs it out again", "press b-button 8 # lobby [0xe]: B"])
+    bad.append(twice + ["pad 2 press a-button 8 # lobby [0xe]: A, signed in again"])
+    # ... and the first pad's B with two signed in signs only the first
+    # player out (lobby-hand-over.txt): the second stays, and the first pad's
+    # A on that lobby is refused (its focus was not read)
+    good.append(from_lobby + ["press b-button 8 # lobby [0xe]: B signs the first player out",
+                              "pad 2 press b-button 8 # lobby [0xe]: B leaves"])
+    bad.append(from_lobby + ["press b-button 8 # lobby [0xe]: B signs the first player out",
+                             "press a-button 8 # lobby [0xe]: the first pad's A"])
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        for i, lines in enumerate(good + bad):
+            p = os.path.join(d, "lobby%d.txt" % i)
+            with open(p, "w") as f:
+                f.write("# a lobby rule check\n" + "".join("%d %s\n" % (300 + 25 * j, re.sub(
+                    r"press (dpad-\w+) 8", r"tap \1", line)) for j, line in enumerate(lines)))
+            steps, problems = menus.read_steps(PLAY, p)
+            assert not problems and steps, problems
+            found = lobby_problems(steps)
+            assert bool(found) == (i >= len(good)), (i, lines, found)
+        # a game-start script (round 251) may take the start entry, but X on
+        # the lobby is still refused
+        for i, lines in enumerate([["press a-button 8 # lobby [0xe]: A starts the game"],
+                                   ["press x-button 8 # lobby [0xe]: X"]]):
+            p = os.path.join(d, "start%d.txt" % i)
+            with open(p, "w") as f:
+                f.write("# a game start rule check\n" + "".join("%d %s\n" % (300 + 25 * j, line)
+                                                               for j, line in enumerate(lines)))
+            steps, problems = menus.read_steps(PLAY, p)
+            assert not problems and steps, problems
+            assert bool(lobby_problems(steps, True)) == (i == 1), (i, lobby_problems(steps, True))
+            assert lobby_problems(steps), i
+
+
+@check
+def scripts_tap_the_dpad():
+    """Every d-pad move is a tap (down for exactly one of the game's reads,
+    so one move at any frame rate; lane 12's round 280): no script holds a
+    d-pad button (press or down), a tap's time is seconds after the
+    script's start (the runner appends it once the game runs), and the
+    next press comes 4 s at least after a tap (a tap waits for the read
+    before it; a held button does not). A tap of A comes only right after
+    a d-pad tap, under 4 s after it: the runtime makes it once the move's
+    release has been read, two reads after the move (join-guest.txt, on a
+    list whose entries come and go)."""
+    for path in scripts():
+        steps = steps_of(path)
+        for s in steps:
+            if s["action"] in ("press", "down") and s["words"][0].startswith("dpad-"):
+                raise AssertionError("%s line %d holds the d-pad" % (os.path.basename(path), s["line"]))
+        # a game-start script's steps in the game count from the level's
+        # start (round 251): their seconds after it stand in for the time
+        offsets, _ = menus.level_offsets(path)
+        ps = [dict(s, time=offsets[s["line"]] + 1e6) if s["time"] is None and s["line"] in offsets else s
+              for s in presses(steps)]
+        assert all(s["time"] is not None for s in ps), "%s: a press with no time" % os.path.basename(path)
+        assert any(s["action"] == "tap" for s in ps), "%s has no tap" % os.path.basename(path)
+        for i, (a, b) in enumerate(zip(ps, ps[1:])):
+            if a["action"] != "tap":
+                continue
+            if a["line"] in offsets:
+                # in the game every press is a tap (one read: one press at
+                # any frame rate), 4 s apart but for an A right after a move
+                if b["words"][0] == "a-button" and a["words"][0].startswith("dpad-"):
+                    continue
+                assert b["time"] - a["time"] >= 4, "%s line %d" % (os.path.basename(path), b["line"])
+                continue
+            if a["words"][0] == "a-button":
+                before = ps[i - 1] if i else None
+                assert before is not None and before["action"] == "tap" and before["words"][0].startswith(
+                    "dpad-") and a["time"] - before["time"] < 4, "%s line %d taps A on its own" % (
+                    os.path.basename(path), a["line"])
+            else:
+                assert a["words"][0].startswith("dpad-"), "%s line %d taps %s" % (
+                    os.path.basename(path), a["line"], a["words"][0])
+            if not (b["action"] == "tap" and b["words"][0] == "a-button"):
+                assert b["time"] - a["time"] >= 4, "%s line %d" % (os.path.basename(path), b["line"])
+    # the runner's reader: a tap needs one button and a time in seconds
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        p = os.path.join(d, "taps.txt")
+        with open(p, "w") as f:
+            f.write("# taps\n60 press start-button 8 # title [0x9]: start\n90 tap dpad-up # main menu [0x6]: up\n"
+                    "+5 tap dpad-up # main menu [0x6]: up\n100r tap dpad-up # main menu [0x6]: up\n"
+                    "120 tap # main menu [0x6]: up\n130 tap dpad-sideways # main menu [0x6]: up\n")
+        steps, problems = menus.read_steps(OlderReader(), p)
+        assert [s["line"] for s in steps] == [2, 3], steps
+        assert steps[1]["action"] == "tap" and steps[1]["time"] == 90.0 and steps[1]["words"] == ["dpad-up"], steps
+        assert [line for line, _ in problems] == [4, 5, 6, 7], problems
+
+
+@check
+def scripts_hold_buttons_past_a_slow_frame():
+    """A, B, X, Y and start act only on the first frame a button is down,
+    so a long hold never repeats; it is held 6 s at least (a busy machine
+    draws a menu frame every 3 to 5 s and a shorter press can fall between
+    two) and let go 4 s at least before the next press."""
+    for path in scripts():
+        ps = presses(steps_of(path))
+        for a, b in zip(ps, ps[1:] + [None]):
+            if a["action"] == "tap":
+                continue  # one read, made in order (scripts_tap_the_dpad)
+            if a["words"][0] in ("a-button", "b-button", "x-button", "y-button", "start-button"):
+                hold = float(a["words"][1]) if len(a["words"]) > 1 else 0.5
+                assert hold >= 6, "%s line %d holds %s %g s" % (
+                    os.path.basename(path), a["line"], a["words"][0], hold)
+                if b is not None and b["time"] is not None:
+                    # (a step in the game, time None, comes after the level's
+                    # start, minutes after the lobby's start)
+                    assert b["time"] - a["time"] >= hold + 4, "%s line %d" % (os.path.basename(path), b["line"])
+
+
+@check
+def script_settings_line():
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        p = os.path.join(d, "s.txt")
+        with open(p, "w") as f:
+            f.write("# a test script\n# menus: --seconds 90 --env A=1 --link-arg=--online-native --tag t\n"
+                    "8 press start-button 3   # title screen [0x9]: start\n")
+        own, problems = menus.script_settings(p)
+        assert not problems, problems
+        assert own == {"--seconds": ["90"], "--env": ["A=1"], "--link-arg": ["--online-native"],
+                       "--tag": ["t"]}, own
+        with open(p, "w") as f:
+            f.write("# a test script\n# menus: --define x=1 --seconds\n"
+                    "8 press start-button 3   # title screen: start\n")
+        own, problems = menus.script_settings(p)
+        assert len(problems) == 2, problems
+        steps, problems = menus.check_script(PLAY, p)
+        assert any("screen id" in why for _, why in problems), problems
+
+
+@check
+def native_network_stays_on_loopback():
+    """A script that turns the native network on keeps it on the loopback
+    address, with a port base of its own: through port/play's
+    --online-loopback (which puts the game on 127.0.0.1 and refuses a base
+    whose ports another process holds), on a base that none of lane 3's
+    files uses (round 391's two-copy runs take 47300 to 47600), and never
+    the raw --online-native link option."""
+    with open(os.path.join(ROOT, "port", "play", "README.md")) as f:
+        lane3 = f.read()
+    with open(menus.PLAY_RUN) as f:
+        lane3 += f.read()
+    taken = set(int(x) for x in re.findall(r"\b(4[5-9]\d\d\d)\b", lane3))
+    native = 0
+    bases_by_tag, others = {}, []
+    for path in scripts():
+        own, _ = menus.script_settings(path)
+        assert not any("online-native" in v for v in own.get("--link-arg", [])), os.path.basename(path)
+        env = dict(v.partition("=")[::2] for v in own.get("--env", []))
+        assert "PORT_ONLINE_PORT_BASE" not in env and "PORT_ONLINE_ADDRESS" not in env, os.path.basename(path)
+        if "--online-loopback" in own:
+            native += 1
+            bases = PLAY.online_loopback(own["--online-loopback"][-1])
+            assert bases[0] not in taken, "%s: base %d is lane 3's" % (os.path.basename(path), bases[0])
+            assert own.get("--tag", [""])[-1] != menus.DEFAULTS["tag"], "a native build needs a tag of its own"
+            # scripts on two tags may run at once: one base per tag
+            tag = own["--tag"][-1]
+            assert bases_by_tag.setdefault(tag, bases[0]) == bases[0], "%s: two bases on tag %s" % (
+                os.path.basename(path), tag)
+            assert list(bases_by_tag.values()).count(bases[0]) == 1, "%s: base %d is another tag's" % (
+                os.path.basename(path), bases[0])
+            others.append((os.path.basename(path), bases))
+    assert native >= 2, native
+    # a copy that names another copy's base names one a script here runs on
+    for name, bases in others:
+        for other in bases[1:]:
+            assert other in bases_by_tag.values(), "%s names base %d, which no script runs on" % (name, other)
+
+
+@check
+def lead_and_two_player_games_keep_their_order():
+    """Round 255's system link games, each copy's steps counted from its
+    own level start. The lead handed to a guest in the lobby
+    (game-link-lead-host, -guest, -third: the host then quits;
+    game-link-leader-quits-host, -guest, -third: the leader then quits):
+    each copy names the other two's bases; the third copy joins before the
+    second, so the second copy's player is the session's last record and
+    the first entry of the host's squad leader screen (its list is filled
+    last record first: c_potential_squad_leader_player_list::fill, checked
+    in the source here); the host opens that screen (B on its lobby) 25 s
+    after the second join at least (0xb1 needs three copies in), its A
+    there comes next, and it never takes its lobby's start entry; the
+    second copy, the leader then, takes the start entry 25 s after that A
+    at least, and the third copy never does. Before anyone quits each copy
+    that stays opens its quit dialog once and closes it with B (the
+    dialog's id tells the copy's part: the leader's 0xa1, another copy's
+    0x37). In the first group the host quits and each guest's next start
+    comes 40 s after it at least; in the second the second copy quits and
+    the host's and the third copy's next starts come 40 s after it at
+    least. Then, in both, the copy that leads (the second copy; the host
+    once the second has quit) ends the game 40 s after the third copy's
+    handicap at least (end game is the leader's: the third copy never has
+    it), the third copy's B on the post-game statistics comes 30 s after
+    the end game at least, and the leader's B there 10 s after the third
+    copy has left the session.
+    The two-player guest (game-link-two-player-host, -guest): the guest's
+    second gamepad signs in before the join; the host's A on its start
+    entry comes 60 s after the join at least; the second player's start
+    comes 40 s after the host's quit at least; only the second gamepad
+    quits (its player leaves, the first plays on), and the first
+    gamepad's B on the post-game statistics comes 60 s after it at least.
+    The leader with two players (game-link-lead-two-host, -guest, -third):
+    the first group's rules, and the second copy's second gamepad signs in
+    before the join (so the list's first entry is its second player),
+    opens its own quit dialog after the host's quit and closes it with B
+    before the game's end, and no player of that copy leaves the game;
+    back in the lobby the second player's B (which signs it out) comes
+    before the first player's (which then leaves alone).
+    The host's choice of the copy that takes its part is checked in the
+    source: more peers reached first, then fewer players on the machine
+    (function_619b0), so a one-player guest comes before this copy."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    pair = ("game-link-two-player-host", "game-link-two-player-guest")
+    threes = [("game-link-lead-host", "game-link-lead-guest", "game-link-lead-third"),
+              ("game-link-leader-quits-host", "game-link-leader-quits-guest", "game-link-leader-quits-third"),
+              ("game-link-lead-two-host", "game-link-lead-two-guest", "game-link-lead-two-third")]
+    groups = threes + [pair]
+    for group in groups:
+        for name in group:
+            assert name in paths, "%s.txt is not a script here" % name
+        own = dict((n, PLAY.online_loopback(menus.script_settings(paths[n])[0]["--online-loopback"][-1]))
+                   for n in group)
+        for n in group:
+            assert sorted(own[n][1:]) == sorted(own[m][0] for m in group if m != n), (n, own)
+            assert menus.GAME_START in menus.script_settings(paths[n])[0], n
+    # the squad leader list's order, from the game source: the players
+    # gathered by record, then added from the last one down
+    with open(os.path.join(ROOT, "src", "unknown_2b116a.cpp")) as f:
+        source = f.read()
+    m = re.search(r"void c_potential_squad_leader_player_list::fill\(\)\s*\{(.*?)\n\}", source, re.S)
+    assert m and "players[count++] = i;" in m.group(1) and "while (--count >= 0)" in m.group(1), \
+        "the squad leader list is not filled last record first"
+
+    def starts_after(path, second):
+        offsets, _ = menus.level_offsets(path)
+        return [offsets[x["line"]] for x in presses(steps_of(path))
+                if x["line"] in offsets and x["words"][0] == "start-button" and offsets[x["line"]] > second]
+
+    # the host's choice of its successor, from the game source: the count
+    # of peers reached, then the fewer players
+    with open(os.path.join(ROOT, "src", "unknown_0619b0.cpp")) as f:
+        source = f.read()
+    m = re.search(r"\nbool function_619b0\(.*?\n\{(.*?)\n\}", source, re.S)
+    assert m, "the host candidates' comparison is not where it was"
+    order = [m.group(1).find(words) for words in (
+        "if (first_bits > second_bits)", "result = true;", "else if (first_bits < second_bits)",
+        "else if (local_1 < local_2)", "else if (local_1 > local_2)", "session_member_score_order(")]
+    assert -1 not in order and order == sorted(order), order
+    assert "long local_1 = first->player_count;" in m.group(1), "the second key is not the player count"
+    block = m.group(1)[m.group(1).find("else if (local_1 < local_2)"):m.group(1).find("else if (local_1 > local_2)")]
+    assert "result = true;" in block, "fewer players do not come first"
+
+    for number, (host, second, third) in enumerate(threes):
+        host, second, third = paths[host], paths[second], paths[third]
+        joins = dict((n, menu_seconds(n, 0xd, "a-button", "joins")) for n in (second, third))
+        assert len(joins[second]) == 1 and len(joins[third]) == 1 and joins[third][0] < joins[second][0], joins
+        opens = menu_seconds(host, 0xe, "b-button", "squad leader")
+        hands = menu_seconds(host, 0xb1, "a-button", "leader")
+        assert len(opens) == 1 and opens[0] >= joins[second][0] + 25, (opens, joins)
+        assert len(hands) == 1 and hands[0] > opens[0], (hands, opens)
+        assert not menu_seconds(host, 0xe, "a-button"), "the host takes its lobby's start entry"
+        starts = menu_seconds(second, 0xe, "a-button", "start entry")
+        assert len(starts) == 1 and starts[0] >= hands[0] + 25, (starts, hands)
+        assert not menu_seconds(third, 0xe, "a-button"), "the third copy takes the lobby's start entry"
+        # who quits, and the quit dialog each copy that stays opens and closes first
+        quitter, others = (second, (host, third)) if number == 1 else (host, (second, third))
+        quits = in_game_seconds(quitter, 0x7, "a-button", "leaves the game")
+        assert len(quits) == 1, quits
+        asks = in_game_seconds(quitter, 0xc3, "a-button", "(quit)")
+        assert asks and asks[-1] < quits[0], (quitter, asks, quits)
+        for path in others:
+            asks = in_game_seconds(path, 0xc3, "a-button", "(quit)")
+            closes = in_game_seconds(path, 0x7, "b-button", "closes it")
+            assert asks and closes and asks[0] < closes[0] < quits[0], (path, asks, closes, quits)
+            later = starts_after(path, quits[0])
+            assert later and later[0] >= quits[0] + 40, (path, later, quits)
+            assert not in_game_seconds(path, 0x7, "a-button", "leaves the game"), path
+        leader = host if number == 1 else second
+        handicap = in_game_seconds(third, 0x2d, "a-button")
+        ends = in_game_seconds(leader, 0x7, "a-button", "ends the game")
+        assert len(handicap) == 1 and len(ends) == 1 and ends[0] >= handicap[0] + 40, (handicap, ends)
+        assert handicap[0] > quits[0], (handicap, quits)
+        assert not in_game_seconds(third, 0x7, "a-button", "ends the game"), "the third copy does not lead"
+        back_third = in_game_seconds(third, 0x10, "b-button")
+        leaves = in_game_seconds(third, 0x7, "a-button", "leaves the session")
+        back_leader = in_game_seconds(leader, 0x10, "b-button")
+        assert len(back_third) == 1 and back_third[0] >= ends[0] + 30, (back_third, ends)
+        assert len(leaves) == 1 and leaves[0] > back_third[0], (leaves, back_third)
+        assert len(back_leader) == 1 and back_leader[0] >= leaves[0] + 10, (back_leader, leaves)
+        if number != 2:
+            assert not [x for x in presses(steps_of(second)) if x.get("pad", 1) != 1], second
+            continue
+        # the leader's two players: the second signs in before the join,
+        # and looks at its own quit dialog between the host's quit and the end
+        steps = steps_of(second)
+        signs = [x["time"] for x in presses(steps) if x.get("pad", 1) == 2
+                 and menus.expected_screen(x["note"]) in (0xa, 0xa7)]
+        assert len(signs) == 2 and max(signs) < joins[second][0], (signs, joins)
+        offsets, _ = menus.level_offsets(second)
+        mine = [(offsets[x["line"]], x["words"][0], menus.expected_screen(x["note"]))
+                for x in presses(steps) if x["line"] in offsets and x.get("pad", 1) == 2]
+        assert [(w, s) for _, w, s in mine] == [("start-button", "any"), ("a-button", 0xc3), ("b-button", 0x7),
+                                                ("b-button", 0xe)], mine
+        assert mine[0][0] >= quits[0] + 40 and mine[2][0] < ends[0], (mine, quits, ends)
+        # back in the lobby a B signs its own player out while two are
+        # signed in: the second player's comes before the first's, which
+        # then leaves alone
+        first = [offsets[x["line"]] for x in presses(steps) if x["line"] in offsets and x.get("pad", 1) == 1
+                 and x["words"][0] == "b-button" and menus.expected_screen(x["note"]) == 0xe]
+        assert len(first) == 1 and back_leader[0] < mine[3][0] < first[0], (back_leader, mine, first)
+    host, guest = paths[pair[0]], paths[pair[1]]
+    steps = steps_of(guest)
+    join = menu_seconds(guest, 0xd, "a-button", "joins")
+    signs = [x["time"] for x in presses(steps) if x.get("pad", 1) == 2
+             and menus.expected_screen(x["note"]) in (0xa, 0xa7)]
+    assert len(join) == 1 and len(signs) == 2 and max(signs) < join[0], (join, signs)
+    start = menu_seconds(host, 0xe, "a-button", "start entry")
+    assert len(start) == 1 and start[0] >= join[0] + 60, (start, join)
+    quit_ = in_game_seconds(host, 0x7, "a-button", "leaves the game")
+    assert len(quit_) == 1, quit_
+    offsets, _ = menus.level_offsets(guest)
+    in_game = [x for x in presses(steps) if x["line"] in offsets]
+    second_starts = [offsets[x["line"]] for x in in_game if x.get("pad", 1) == 2 and x["words"][0] == "start-button"]
+    assert len(second_starts) == 1 and second_starts[0] >= quit_[0] + 40, (second_starts, quit_)
+    quits = [(x.get("pad", 1), offsets[x["line"]]) for x in in_game
+             if x["words"][0] == "a-button" and menus.expected_screen(x["note"]) == 0x7]
+    assert len(quits) == 1 and quits[0][0] == 2 and quits[0][1] > second_starts[0], quits
+    back = [offsets[x["line"]] for x in in_game if x.get("pad", 1) == 1 and x["words"][0] == "b-button"
+            and menus.expected_screen(x["note"]) == 0x10]
+    assert len(back) == 1 and back[0] >= quits[0][1] + 60, (back, quits)
+
+
+def game_steps(path):
+    """A game-start script's presses after its level mark, in order: (seconds
+    after the level's start, pad, button, the screen its note names, note)."""
+    offsets, _ = menus.level_offsets(path)
+    return [(offsets[x["line"]], x.get("pad", 1), x["words"][0], menus.expected_screen(x["note"]), x["note"])
+            for x in presses(steps_of(path)) if x["line"] in offsets]
+
+
+def quit_dialogs(path, pad=1):
+    """The quit dialogs a pad opens in a game-start script's game and what
+    it does with each: (second of the A on the pause screen's quit entry,
+    'closes' with the second of its B, or 'takes' with the second of its A on
+    the dialog), in order."""
+    found, asked = [], None
+    for at, p, button, screen, note in game_steps(path):
+        if p != pad:
+            continue
+        if screen == 0xc3 and button == "a-button" and "(quit)" in note:
+            asked = at
+        elif screen == 0x7 and asked is not None and button in ("a-button", "b-button"):
+            found.append((asked, "takes" if button == "a-button" else "closes", at))
+            asked = None
+    return found
+
+
+@check
+def handed_on_lead_and_two_player_leaders_quit_keep_their_order():
+    """Round 256's system link games, each copy's steps counted from its
+    own level start (the copies' levels begin within a few seconds of each
+    other), and three rules of the game source they stand on.
+    The lead handed on by a guest (game-link-lead-on-host, -guest, -third):
+    each copy names the other two's bases; the third copy joins before the
+    second; the host opens its squad leader screen (B on its lobby) 25 s
+    after the second join at least and its A there makes the second copy
+    the leader; 25 s after that at least the second copy opens its own (B on
+    its lobby: a leader with one player and more than two players in the
+    session, function_2511b6), moves down once and takes the second entry
+    (the host's player: its list is the other copies' players, the last
+    record first), which asks the host to lead again; the host's second B
+    comes 25 s after that at least, its A gives the lead to the second copy
+    again; the second copy's second B comes 25 s after that at least and its
+    A on the first entry asks the host to make the third copy the leader;
+    the third copy takes the lobby's start entry 25 s after that at least,
+    and neither other copy ever does. In the game each copy opens its quit
+    dialog once and closes it, nobody leaves, and the third copy ends the
+    game; its B on the post-game statistics comes 30 s after that at least
+    (the finish countdown), the second copy's B (back in the lobby) 30 s
+    after that at least and its leave next, the host's B 10 s after that
+    leave at least and its leave next, and the third copy's B on its lobby
+    30 s after the host's leave at least (alone then).
+    The leader with two players that quits (game-link-leader-two-quits-host,
+    -guest, -third): the lobby as game-link-lead-two's (the second gamepad
+    signed in before the join, the host's hand-over, the second copy's
+    start); in the game the second copy's first gamepad takes its quit
+    dialog's first choice, then its second gamepad opens the dialog and
+    closes it, 40 s after the first quit at least, and opens it again and
+    takes the first choice; the host opens and closes its dialog once
+    before the first quit, once between the two (40 s clear of each) and
+    once 40 s after the second at least, and then ends the game, 40 s after
+    the third copy's handicap at least (the third copy never has end game);
+    the third copy leaves through the post-game statistics 30 s after the
+    end at least, and the host's B there comes 10 s after that leave.
+    The host with two players that quits (game-link-host-two-quits,
+    game-link-host-two-guest): the host's second gamepad signs in before its
+    new game, the guest joins 60 s after that game is made at least and the
+    host starts 60 s after the join at least; the host's first gamepad
+    takes its quit dialog's first choice, its second closes one dialog and
+    takes the next, 40 s apart at least; the guest closes one dialog before
+    the first quit and one between the two, and its B on the post-game
+    statistics comes 60 s after the second quit at least (the take-over,
+    the finish countdown, the statistics).
+    From the source: the host takes a hand-over request from the leader
+    alone, and a leader that does not host sends one
+    (network_session_handle_delegate_leader, network_session_delegate_leader);
+    the lobby's B opens the squad leader screen for a leader with one
+    player when the session has more than two players (function_2511b6,
+    function_2512f8); and a quit takes only the asking player out while its
+    copy has more than one player and more than one controller signed in
+    (mp_pause_game_quit_confirmed)."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    lead_on = ("game-link-lead-on-host", "game-link-lead-on-guest", "game-link-lead-on-third")
+    two_quits = ("game-link-leader-two-quits-host", "game-link-leader-two-quits-guest",
+                 "game-link-leader-two-quits-third")
+    pair = ("game-link-host-two-quits", "game-link-host-two-guest")
+    for group in (lead_on, two_quits, pair):
+        for name in group:
+            assert name in paths, "%s.txt is not a script here" % name
+        own = dict((n, PLAY.online_loopback(menus.script_settings(paths[n])[0]["--online-loopback"][-1]))
+                   for n in group)
+        for n in group:
+            assert sorted(own[n][1:]) == sorted(own[m][0] for m in group if m != n), (n, own)
+            assert menus.GAME_START in menus.script_settings(paths[n])[0], n
+
+    # the game source's three rules
+    with open(os.path.join(ROOT, "src", "unknown_059ad0.cpp")) as f:
+        source = f.read()
+    m = re.search(r"\nbool __stdcall network_session_handle_delegate_leader\(.*?\n\{(.*?)\n\}", source, re.S)
+    assert m and "member_index == session->value50 && member_index != session->current_member" in m.group(1), \
+        "the host does not take the hand-over request from the leader alone"
+    m = re.search(r"\nbool __stdcall network_session_delegate_leader\(.*?\n\{(.*?)\n\}", source, re.S)
+    assert m and m.group(1).find("session->value50 = member_index;") < m.group(1).find(
+        "network_session_send_to_host(session, _network_message_type_delegate_leader") and \
+        "session->value50 = member_index;" in m.group(1), "a leader that does not host sends no request"
+    with open(os.path.join(ROOT, "src", "unknown_250155.cpp")) as f:
+        source = f.read()
+    m = re.search(r"\nvoid function_2511b6\(long controller\)\s*\{(.*?)\n\}", source, re.S)
+    assert m and re.search(r"if \(function_592f0\(\)\)\s*\{\s*function_2512f8\(controller, players == 2\);",
+                           m.group(1)), "the lobby's B does not open the squad leader screen for a leader"
+    m = re.search(r"\nvoid function_2512f8\(long controller, bool choice\)\s*\{(.*?)\n\}", source, re.S)
+    assert m and m.group(1).find("dialog_choice_show(") < m.group(1).find("window_manager_open_channel_3_screen(") \
+        and "dialog_choice_show(" in m.group(1), "two players in the session do not get the leave choice"
+    with open(os.path.join(ROOT, "src", "mp_pause_game.cpp")) as f:
+        source = f.read()
+    m = re.search(r"\nbool __stdcall mp_pause_game_quit_confirmed\(long controller_index\)\s*\{(.*?)\n\}", source, re.S)
+    assert m and "(alone || function_1900be() == 1)" in m.group(1) and \
+        m.group(1).find("function_199e3c(controller_index);") < m.group(1).find("profile->sign_out();") and \
+        "function_199e3c(controller_index);" in m.group(1), "a quit does not sign only the asking player out"
+
+    # the lead handed on by a guest
+    host, second, third = (paths[n] for n in lead_on)
+    joins = dict((n, menu_seconds(n, 0xd, "a-button", "joins")) for n in (second, third))
+    assert len(joins[second]) == 1 and len(joins[third]) == 1 and joins[third][0] < joins[second][0], joins
+    host_opens = menu_seconds(host, 0xe, "b-button", "squad leader")
+    host_hands = menu_seconds(host, 0xb1, "a-button", "leader")
+    second_opens = menu_seconds(second, 0xe, "b-button", "squad leader")
+    second_moves = menu_seconds(second, 0xb1, "dpad-down", "second entry")
+    second_asks = menu_seconds(second, 0xb1, "a-button", "asks the host")
+    assert len(host_opens) == 2 and len(host_hands) == 2 and len(second_opens) == 2 and len(second_asks) == 2, (
+        host_opens, host_hands, second_opens, second_asks)
+    assert len(second_moves) == 1 and second_opens[0] < second_moves[0] < second_asks[0] <= second_moves[0] + 4, (
+        second_opens, second_moves, second_asks)
+    order = [joins[second][0], host_opens[0], host_hands[0], second_opens[0], second_asks[0], host_opens[1],
+             host_hands[1], second_opens[1], second_asks[1]]
+    assert order == sorted(order), order
+    for before, after in ((joins[second][0], host_opens[0]), (host_hands[0], second_opens[0]),
+                          (second_asks[0], host_opens[1]), (host_hands[1], second_opens[1])):
+        assert after >= before + 25, (before, after)
+    starts = menu_seconds(third, 0xe, "a-button", "start entry")
+    assert len(starts) == 1 and starts[0] >= second_asks[1] + 25, (starts, second_asks)
+    for path in (host, second):
+        assert not menu_seconds(path, 0xe, "a-button"), "%s takes the lobby's start entry" % os.path.basename(path)
+    for path in (host, second, third):
+        dialogs = quit_dialogs(path)
+        assert len(dialogs) == 1 and dialogs[0][1] == "closes", (path, dialogs)
+        assert not in_game_seconds(path, 0x7, "a-button", "leaves the game"), path
+    ends = in_game_seconds(third, 0x7, "a-button", "ends the game")
+    assert len(ends) == 1 and ends[0] > quit_dialogs(third)[0][2], ends
+    for path in (host, second):
+        assert not in_game_seconds(path, 0x7, "a-button", "ends the game"), path
+        assert not in_game_seconds(path, 0x10, "b-button"), "%s: the leader takes the session back" % path
+    back = in_game_seconds(third, 0x10, "b-button")
+    assert len(back) == 1 and back[0] >= ends[0] + 30, (back, ends)
+    second_b = in_game_seconds(second, 0xe, "b-button")
+    second_leaves = in_game_seconds(second, 0x7, "a-button", "leaves the session")
+    host_b = in_game_seconds(host, 0xe, "b-button")
+    host_leaves = in_game_seconds(host, 0x7, "a-button", "leaves the session")
+    third_b = in_game_seconds(third, 0xe, "b-button")
+    assert len(second_b) == 1 and second_b[0] >= back[0] + 30, (second_b, back)
+    assert len(second_leaves) == 1 and second_leaves[0] > second_b[0], (second_leaves, second_b)
+    assert len(host_b) == 1 and host_b[0] >= second_leaves[0] + 10, (host_b, second_leaves)
+    assert len(host_leaves) == 1 and host_leaves[0] > host_b[0], (host_leaves, host_b)
+    assert len(third_b) == 1 and third_b[0] >= host_leaves[0] + 30, (third_b, host_leaves)
+
+    # the leader with two players that quits, one player after the other
+    host, second, third = (paths[n] for n in two_quits)
+    joins = dict((n, menu_seconds(n, 0xd, "a-button", "joins")) for n in (second, third))
+    assert len(joins[second]) == 1 and len(joins[third]) == 1 and joins[third][0] < joins[second][0], joins
+    signs = [x["time"] for x in presses(steps_of(second)) if x.get("pad", 1) == 2
+             and menus.expected_screen(x["note"]) in (0xa, 0xa7)]
+    assert len(signs) == 2 and max(signs) < joins[second][0], (signs, joins)
+    opens = menu_seconds(host, 0xe, "b-button", "squad leader")
+    hands = menu_seconds(host, 0xb1, "a-button", "leader")
+    assert len(opens) == 1 and opens[0] >= joins[second][0] + 25 and len(hands) == 1 and hands[0] > opens[0], (
+        opens, hands, joins)
+    starts = menu_seconds(second, 0xe, "a-button", "start entry")
+    assert len(starts) == 1 and starts[0] >= hands[0] + 25, (starts, hands)
+    assert not menu_seconds(host, 0xe, "a-button") and not menu_seconds(third, 0xe, "a-button")
+    first, mine = quit_dialogs(second, 1), quit_dialogs(second, 2)
+    assert [what for _, what, _ in first] == ["takes"] and [what for _, what, _ in mine] == ["closes", "takes"], (
+        first, mine)
+    quit_1, quit_2 = first[0][2], mine[1][2]
+    assert mine[0][0] >= quit_1 + 40 and mine[1][0] >= mine[0][2] + 40, (first, mine)
+    assert [(p, b) for at, p, b, _, _ in game_steps(second) if at > quit_2] == [(2, "b-button")] * 4, \
+        "after its quit the second gamepad alone answers the main menu"
+    dialogs = quit_dialogs(host)
+    assert [what for _, what, _ in dialogs] == ["closes"] * 3, dialogs
+    assert dialogs[0][2] < quit_1 and quit_1 + 40 <= dialogs[1][0] and dialogs[1][2] + 40 <= quit_2 \
+        and quit_2 + 40 <= dialogs[2][0], (dialogs, quit_1, quit_2)
+    dialogs = quit_dialogs(third)
+    assert [what for _, what, _ in dialogs] == ["closes"] and dialogs[0][2] < quit_1, (dialogs, quit_1)
+    handicap = in_game_seconds(third, 0x2d, "a-button")
+    ends = in_game_seconds(host, 0x7, "a-button", "ends the game")
+    assert len(handicap) == 1 and handicap[0] >= quit_2 + 40, (handicap, quit_2)
+    assert len(ends) == 1 and ends[0] >= handicap[0] + 40 and ends[0] > dialogs_end(quit_dialogs(host)), (handicap, ends)
+    assert not in_game_seconds(third, 0x7, "a-button", "ends the game"), "the third copy does not lead"
+    back_third = in_game_seconds(third, 0x10, "b-button")
+    leaves = in_game_seconds(third, 0x7, "a-button", "leaves the session")
+    back_host = in_game_seconds(host, 0x10, "b-button")
+    assert len(back_third) == 1 and back_third[0] >= ends[0] + 30, (back_third, ends)
+    assert len(leaves) == 1 and leaves[0] > back_third[0], (leaves, back_third)
+    assert len(back_host) == 1 and back_host[0] >= leaves[0] + 10, (back_host, leaves)
+
+    # the host with two players that quits, one player after the other
+    host, guest = (paths[n] for n in pair)
+    signs = [x["time"] for x in presses(steps_of(host)) if x.get("pad", 1) == 2
+             and menus.expected_screen(x["note"]) in (0xa, 0xa7)]
+    makes = menu_seconds(host, 0xd, "a-button", "a new game")
+    join = menu_seconds(guest, 0xd, "a-button", "joins")
+    start = menu_seconds(host, 0xe, "a-button", "start entry")
+    assert len(signs) == 2 and len(makes) == 1 and max(signs) < makes[0], (signs, makes)
+    assert len(join) == 1 and join[0] >= makes[0] + 60, (join, makes)
+    assert len(start) == 1 and start[0] >= join[0] + 60, (start, join)
+    assert not menu_seconds(guest, 0xe, "a-button"), "the guest takes the lobby's start entry"
+    first, mine = quit_dialogs(host, 1), quit_dialogs(host, 2)
+    assert [what for _, what, _ in first] == ["takes"] and [what for _, what, _ in mine] == ["closes", "takes"], (
+        first, mine)
+    quit_1, quit_2 = first[0][2], mine[1][2]
+    assert mine[0][0] >= quit_1 + 40 and mine[1][0] >= mine[0][2] + 40, (first, mine)
+    assert [(p, b) for at, p, b, _, _ in game_steps(host) if at > quit_2] == [(2, "b-button")] * 4, \
+        "after its quit the second gamepad alone answers the main menu"
+    dialogs = quit_dialogs(guest)
+    assert [what for _, what, _ in dialogs] == ["closes"] * 2, dialogs
+    assert dialogs[0][2] < quit_1 and quit_1 + 40 <= dialogs[1][0] and dialogs[1][2] + 40 <= quit_2, (
+        dialogs, quit_1, quit_2)
+    back = in_game_seconds(guest, 0x10, "b-button")
+    assert len(back) == 1 and back[0] >= quit_2 + 60, (back, quit_2)
+    assert not in_game_seconds(guest, 0x7, "a-button"), "the guest never quits: the game ends by itself"
+
+
+@check
+def second_games_from_one_lobby():
+    """Round 256's two games from one lobby, every step counted from the
+    first game's level start. Split screen (game-split-screen-again): one A
+    on the lobby's start entry before the level mark and one after it, 30 s
+    after the B on the first game's post-game statistics at least (the
+    lobby opens afresh, its start entry focused); the second game's first
+    start comes 40 s after that A at least (the countdown and the level's
+    load; the map copies are there); the game is ended twice, and the last
+    B on the post-game statistics is followed by B on the lobby. System
+    link (game-link-again-host, game-link-again-guest): each names the
+    other's base; the guest joins 60 s before the host's first start at
+    least; the host ends both games and the guest never has end game; the
+    host's B on the first post-game statistics comes 30 s after its end
+    game at least and its second A on the lobby 30 s after that; the guest
+    presses nothing between its first game's dialog and its second game's
+    start, which comes 60 s after the host's second A at least; the host's
+    second end game comes 40 s after the guest's second dialog closes at
+    least, the guest's B on the post-game statistics 30 s after that end
+    at least, and the host's B there 10 s after the guest has left. From
+    the source: B on the post-game statistics takes the session back to
+    the lobby only on the copy that leads, and gives every other copy the
+    leave choice (c_postgame_statistics_screen::handle_back,
+    function_19a942)."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    for name in ("game-split-screen-again", "game-link-again-host", "game-link-again-guest"):
+        assert name in paths, "%s.txt is not a script here" % name
+    with open(os.path.join(ROOT, "src", "unknown_232d43.cpp")) as f:
+        source = f.read()
+    m = re.search(r"\nbool c_postgame_statistics_screen::handle_back\(.*?\n\{(.*?)\n\}", source, re.S)
+    assert m and "bool leaving = function_592f0();" in m.group(1) and re.search(
+        r"else if \(leaving\)\s*\{\s*function_19a942\(\);\s*\}\s*else\s*\{\s*dialog_choice_show\(3, 0x98,", m.group(1)), \
+        "the post-game statistics' B is not the leader's way back alone"
+    with open(os.path.join(ROOT, "src", "unknown_19987f.cpp")) as f:
+        source = f.read()
+    m = re.search(r"\nvoid function_19a942\(void\)\s*\{(.*?)\n\}", source, re.S)
+    assert m and re.search(r"if \(function_592f0\(\)\)\s*network_session_manager_set_mode\(\);", m.group(1)), \
+        "the way back to the lobby is not the leader's"
+
+    def again(path):
+        """(the lobby A before the mark, the A on the lobby after it, the
+        ends, the post-game Bs, the starts) of a host's two games."""
+        first = menu_seconds(path, 0xe, "a-button", "start entry")
+        second = in_game_seconds(path, 0xe, "a-button", "start entry again")
+        ends = in_game_seconds(path, 0x7, "a-button", "ends the")
+        backs = in_game_seconds(path, 0x10, "b-button")
+        starts = [at for at, pad, button, _, _ in game_steps(path) if button == "start-button" and pad == 1]
+        assert len(first) == 1 and len(second) == 1 and len(ends) == 2 and len(backs) == 2, (
+            path, first, second, ends, backs)
+        assert ends[0] + 30 <= backs[0] and backs[0] + 30 <= second[0], (ends, backs, second)
+        later = [at for at in starts if at > second[0]]
+        assert later and later[0] >= second[0] + 40 and [at for at in starts if at < ends[0]], (starts, second)
+        assert second[0] < ends[1] and ends[1] + 30 <= backs[1], (second, ends, backs)
+        return second[0], ends, backs
+
+    split = paths["game-split-screen-again"]
+    _, ends, backs = again(split)
+    leaves = in_game_seconds(split, 0xe, "b-button")
+    assert len(leaves) == 1 and leaves[0] > backs[1], (leaves, backs)
+
+    host, guest = paths["game-link-again-host"], paths["game-link-again-guest"]
+    own = dict((n, PLAY.online_loopback(menus.script_settings(n)[0]["--online-loopback"][-1])) for n in (host, guest))
+    assert own[host][1:] == [own[guest][0]] and own[guest][1:] == [own[host][0]], own
+    join = menu_seconds(guest, 0xd, "a-button", "joins")
+    start = menu_seconds(host, 0xe, "a-button", "start entry")
+    assert len(join) == 1 and len(start) == 1 and start[0] >= join[0] + 60, (join, start)
+    second, ends, backs = again(host)
+    assert not menu_seconds(guest, 0xe, "a-button") and not in_game_seconds(guest, 0xe, "a-button"), \
+        "the guest takes the lobby's start entry"
+    assert not in_game_seconds(guest, 0x7, "a-button", "ends the"), "the guest does not lead"
+    dialogs = quit_dialogs(guest)
+    assert [what for _, what, _ in dialogs] == ["closes"] * 2, dialogs
+    assert dialogs[0][2] < ends[0], (dialogs, ends)
+    between = [at for at, _, _, _, _ in game_steps(guest) if dialogs[0][2] < at < dialogs[1][0]]
+    assert len(between) == 1 and between[0] >= second + 60, (between, second)
+    assert dialogs[1][2] + 40 <= ends[1], (dialogs, ends)
+    back = in_game_seconds(guest, 0x10, "b-button")
+    leaves = in_game_seconds(guest, 0x7, "a-button", "leaves the session")
+    assert len(back) == 1 and back[0] >= ends[1] + 30, (back, ends)
+    assert len(leaves) == 1 and leaves[0] > back[0] and backs[1] >= leaves[0] + 10, (leaves, back, backs)
+
+
+def dialogs_end(dialogs):
+    """The second of the last quit dialog's closing or taking press."""
+    return max(at for _, _, at in dialogs)
+
+
+def script_header(path):
+    """A script's opening comment as one line of words."""
+    words = []
+    with open(path) as f:
+        for line in f:
+            if not line.startswith("#"):
+                break
+            words.append(line[1:].strip())
+    return " ".join(words)
+
+
+def guest_leave_time(steps):
+    """When a joining copy leaves its lobby: its A on the leave dialog, or a
+    B on the lobby that leaves it; None when it never does."""
+    times = [s["time"] for s in presses(steps)
+             if (menus.expected_screen(s["note"]) == 0x7 and "leave" in s["note"]
+                 and s["words"][0] == "a-button")
+             or (menus.expected_screen(s["note"]) == 0xe and s["words"][0] == "b-button"
+                 and "leaves" in s["note"])]
+    return max(times) if times else None
+
+
+@check
+def hosts_wait_for_their_guests():
+    """A joining copy (a script whose opening comment says "run with
+    NAME.txt", NAME a hosting script) and its host name each other's base,
+    and when the host's lobby B is written for a lobby the other copy has
+    left (join-host.txt, join-host-waits.txt: the host then leaves with no
+    dialog, round 247), the guest leaves at least 25 s before it (round
+    248's join-guest-four.txt signs three more players in first, so it
+    pairs with join-host-waits.txt, whose B comes at 840 s)."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    pairs = 0
+    for name, path in sorted(paths.items()):
+        m = re.search(r"\(run with ([\w-]+)\.txt", script_header(path))
+        if not m or not m.group(1).startswith("join-host") or name.startswith("join-host"):
+            continue
+        host = m.group(1)
+        assert host in paths, "%s names %s.txt, which is not a script here" % (name, host)
+        own, _ = menus.script_settings(path)
+        host_own, _ = menus.script_settings(paths[host])
+        bases = PLAY.online_loopback(own["--online-loopback"][-1])
+        host_bases = PLAY.online_loopback(host_own["--online-loopback"][-1])
+        assert host_bases[0] in bases[1:] and bases[0] in host_bases[1:], \
+            "%s and %s do not name each other's base: %s, %s" % (name, host, bases, host_bases)
+        waits = [s["time"] for s in presses(steps_of(paths[host]))
+                 if menus.expected_screen(s["note"]) == 0xe and s["words"][0] == "b-button"
+                 and "has left it" in s["note"]]
+        if not waits:
+            continue
+        leave = guest_leave_time(steps_of(path))
+        assert leave is not None, "%s never leaves %s's lobby" % (name, host)
+        assert leave + 25 <= min(waits), "%s leaves at %s s, %s's B comes at %s s" % (
+            name, leave, host, min(waits))
+        pairs += 1
+    assert pairs >= 4, pairs
+
+
+@check
+def screen_names_from_source():
+    names = menus.screen_names()
+    want = {6: "c_main_menu_screen", 9: "c_press_start_screen", 0x13: "c_settings_screen",
+            0x1e: "c_4way_signin_screen", 7: "c_dialog_choice_screen", 8: "c_dialog_ok_screen",
+            0xa7: "c_virtual_keyboard_screen"}
+    # the profile settings screens on c_screen_45d2b8 (a base that passes
+    # the id on), the emblem screens' ids from emblem_screen_id(mode), and
+    # the controller settings' pages
+    want.update({0x32: "c_screen_45d398", 0x34: "c_screen_45d408", 0x31: "c_screen_45d328",
+                 0xe9: "c_screen_45d328", 0x29: "c_thumbstick_settings_screen", 0x28: "c_button_settings_screen",
+                 0x2a: "c_look_sensitivity_settings_screen", 0x2b: "c_invert_look_settings_screen",
+                 0x2c: "c_auto_level_settings_screen", 0xb7: "c_vibration_settings_screen",
+                 0x19: "c_squad_privacy_screen", 0xce: "c_custom_game_maps_screen",
+                 0xcf: "c_variant_game_engine_type_screen"})
+    for sid, name in want.items():
+        assert name in names.get(sid, "").split("/"), "0x%x: %s" % (sid, names.get(sid))
+    # a mode passed where the screen id is not (the playlist and emblem
+    # screens' constructors take a mode fourth) names no screen
+    for sid in (0, 1, 2):
+        assert sid not in names, "0x%x: %s" % (sid, names[sid])
+    for path in scripts():
+        for s in PLAY.read_script(path)[0]:
+            e = menus.expected_screen(s["note"])
+            if e not in (None, "any"):
+                assert e in names, "%s line %d names screen 0x%x, which no source file builds" % (
+                    os.path.basename(path), s["line"], e)
+
+
+MEMBERS = {"0": "window_0", "1.4": "windows_1[4]", "1.0": "windows_1[0]", "2": "window_2",
+           "3.4": "windows_3[4]", "3.0": "windows_3[0]", "4": "window_4", "5.4": "windows_5[4]",
+           "5.3": "windows_5[3]", "5.2": "windows_5[2]", "5.1": "windows_5[1]",
+           "5.0": "windows_5[0]", "other": "default_window"}
+
+
+@check
+def window_offsets_in_the_consoles_layout():
+    clang = shutil.which("clang++")
+    if not clang:
+        raise Skip("no clang++")
+    lines = ['#include "unknown_234c64.h"', '#include "unknown_19b510.h"', '#include "unknown_1248b0.h"']
+    for i, (window, off) in enumerate(menus.WINDOWS):
+        lines.append("typedef char w%d[(offsetof(c_window_manager, %s) + offsetof(c_window_channel, current) == "
+                     "0x%x) ? 1 : -1];" % (i, MEMBERS[window], off))
+    lines.append("typedef char s0[(offsetof(c_class_1473c9, screen_id) == 0x%x) ? 1 : -1];" % menus.SCREEN_ID)
+    lines.append("typedef char d0[(offsetof(c_dialog_screen, dialog_id) == 0x%x) ? 1 : -1];" % menus.DIALOG_ID)
+    lines.append("typedef char i0[(offsetof(s_input_globals, gamepad_states) == 0x%x) ? 1 : -1];" % menus.INPUT_STATES)
+    lines.append("typedef char i1[(sizeof(s_type_ff3a2a) == 0x%x) ? 1 : -1];" % menus.INPUT_STATE_SIZE)
+    lines.append("typedef char i2[(offsetof(s_type_ff3a2a, analog_button_frames_down) == 0x%x) ? 1 : -1];"
+                 % menus.ANALOG_FRAMES)
+    lines.append("typedef char i3[(offsetof(s_type_ff3a2a, button_frames_down) == 0x%x) ? 1 : -1];"
+                 % menus.BUTTON_FRAMES)
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        src = os.path.join(d, "offsets.cpp")
+        with open(src, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        cmd = [clang, "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2",
+               "-std=gnu++98", "-fsyntax-only", "-fms-extensions", "-fms-compatibility", "-fasm-blocks",
+               "-Xclang", "-fno-wchar", "-fno-exceptions", "-fno-rtti", "-fmax-type-align=4", "-w",
+               "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude", src]
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr[-2000:]
+
+
+@check
+def read_buttons_follow_the_games_order():
+    """The counts the runner reads are the ones function_124c00 keeps for
+    the buttons the scripts press: analog button j from the pad's analog
+    byte g_440c38[j], digital button j from the mask g_440c40[j]; the
+    runtime's names put A, B, X, Y first among the analog buttons and the
+    d-pad up, down, left, right, start and back at bits 0x01 to 0x20."""
+    with open(os.path.join(ROOT, "src", "unknown_1248b0.cpp")) as f:
+        text = f.read()
+    import re
+    analog = [int(x, 0) for x in re.search(r"g_440c38\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(1).split(",")]
+    masks = [int(x, 0) for x in re.search(r"g_440c40\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(1).split(",")]
+    runtime = {"a-button": ("analog", 0), "b-button": ("analog", 1), "x-button": ("analog", 2),
+               "y-button": ("analog", 3), "dpad-up": ("bits", 0x01), "dpad-down": ("bits", 0x02),
+               "dpad-left": ("bits", 0x04), "dpad-right": ("bits", 0x08), "start-button": ("bits", 0x10),
+               "back-button": ("bits", 0x20)}
+    for button, off in menus.READ_BUTTONS.items():
+        kind, value = runtime[button]
+        if kind == "analog":
+            assert menus.ANALOG_FRAMES <= off < menus.BUTTON_FRAMES, button
+            assert analog[off - menus.ANALOG_FRAMES] == value, button
+        else:
+            assert menus.BUTTON_FRAMES <= off < menus.BUTTON_FRAMES + 8, button
+            assert masks[off - menus.BUTTON_FRAMES] == value, button
+    assert [menus.dpad_moves(n) for n in range(6)] == [0, 1, 1, 2, 3, 4]
+
+
+@check
+def dry_run_commands():
+    """Gated runs (the default) leave link.py's sampler off, since it stops
+    and resumes the game itself; ungated runs read the screens with it."""
+    out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run"],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    lines = out.stdout.splitlines()
+    assert len(lines) == len(scripts()), lines
+    for line in lines:
+        assert "port/play/run.py" in line and "--no-trace" in line, line
+        assert "--sample" not in line and "--watch" not in line, line
+        assert "--data" not in line and "--png" not in line, line
+    native = [line for line in lines if "--online-loopback" in line]
+    assert native and all(re.search(r"--tag menus-\S+", line) for line in native), native
+    # a script with a line port/play's reader cannot read (a tap while it
+    # knows none, a pad word) runs from its followed copy; one it reads
+    # whole goes as it is; and a dry run writes no copy (a run in progress
+    # may be following one of that name)
+    held = dict((os.path.basename(path), bool(menus.split_held(path, PLAY)[1])) for path in scripts())
+    # a game-start script goes whole too: the runtime makes its level mark
+    # (round 253; the runner's own append of rounds 251 and 252, with its
+    # --level-mark option, went in round 255), and it keeps its map copies
+    game = dict((os.path.basename(path), menus.level_offsets(path)[1] is not None) for path in scripts())
+    # the second-player scripts at least, while port/play's reader knows no
+    # pad word (main up to round 250); none once it knows both forms (lane
+    # 3's round 397: round 250 ran these checks with both readers)
+    knows_all = menus.reader_knows(PLAY, "pad") and menus.reader_knows(PLAY, "tap")
+    assert any(held.values()) != knows_all, (knows_all, held)
+    assert any(game.values()), game
+    for line in lines:
+        name = re.search(r"--name menus-(\S+)", line).group(1) + ".txt"
+        follows = "--env=%s" % menus.FOLLOW_ENV in line
+        assert follows == held[name] and ("/run-scripts/" in line) == held[name], (name, held[name], line)
+        assert ("--cache" in line) == game[name], line
+    out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--level-mark", "runner"],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 2 and "--level-mark" in out.stderr, out.stdout + out.stderr
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        # with a reader that knows no tap a script that taps runs from a
+        # copy, which a dry run names and does not write
+        tapped = os.path.join(d, "tapped.txt")
+        with open(tapped, "w") as f:
+            f.write("# tapped\n60 press start-button 8 # title screen [0x9]: start\n"
+                    "100 tap dpad-up # main menu [0x6]: up\n")
+        out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--menus-out", d,
+                              "--reader", older_reader_file(d), tapped], cwd=ROOT, capture_output=True, text=True)
+        assert out.returncode == 0, out.stdout + out.stderr
+        assert os.path.join(d, "run-scripts") in out.stdout, out.stdout
+        assert not os.path.exists(os.path.join(d, "run-scripts")), "a dry run wrote the run copies"
+    # --no-gate needs --dpad-hold only for a script that holds the d-pad;
+    # the scripts here tap it, so their ungated runs read with the sampler
+    out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--no-gate"], cwd=ROOT,
+                         capture_output=True, text=True)
+    assert out.returncode == 0 and all("--sample" in line for line in out.stdout.splitlines()), out.stdout
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        held = os.path.join(d, "held.txt")
+        with open(held, "w") as f:
+            f.write("# held\n60 press start-button 8 # title screen [0x9]: start\n"
+                    "100 press dpad-up 8 # main menu [0x6]: up\n")
+        out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--no-gate", held],
+                             cwd=ROOT, capture_output=True, text=True)
+        assert out.returncode == 1 and "--dpad-hold" in out.stdout, out.stdout
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--no-gate",
+                              "--dpad-hold", "1.5", "--menus-out", d], cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    lines = out.stdout.splitlines()
+    assert len(lines) == len(scripts()), lines
+    for line in lines:
+        assert "--sample" in line, line
+        assert line.count("--watch") == len(menus.WINDOWS) + len(menus.DIALOG_WINDOWS), line
+    # --spread: the scripts with no tag of their own take the listed tags in
+    # turn; the native-network scripts keep theirs
+    out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--parallel", "--spread",
+                          "menus,menus-b"], cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    tags = [re.search(r"--tag (\S+)", line).group(1) for line in out.stdout.splitlines()]
+    own = [t for t in tags if t not in ("menus", "menus-b")]
+    plain = [t for t in tags if t in ("menus", "menus-b")]
+    given = set(menus.script_settings(path)[0].get("--tag", [""])[-1] for path in scripts()) - {""}
+    assert own and set(own) == given and "menus-online" in given, (tags, given)
+    assert plain == ["menus", "menus-b"] * (len(plain) // 2) + ["menus"] * (len(plain) % 2), tags
+    out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--spread", "menus,menus-b"],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 1 and "--parallel" in out.stdout, out.stdout
+
+
+@check
+def dpad_hold_copy_changes_only_the_holds():
+    """--dpad-hold plays a copy of each script whose held d-pad presses
+    have the hold given and whose every other character and line number
+    is the script's own (taps stay as they are). The scripts here tap the
+    d-pad, so this is tried on a script of held presses."""
+    held_script = textwrap.dedent("""\
+        # a held d-pad test path
+        60    press start-button 8    # title screen [0x9]: start
+        100   press dpad-up 8         # main menu [0x6]: up
+        125   press dpad-up 6         # main menu [0x6]: up
+        150   tap dpad-down           # main menu [0x6]: down
+        175   press b-button 8        # main menu [0x6]: B
+    """)
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        script = os.path.join(d, "held.txt")
+        with open(script, "w") as f:
+            f.write(held_script)
+        out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--dpad-hold", "3.5",
+                              "--menus-out", d, script], cwd=ROOT, capture_output=True, text=True)
+        assert out.returncode == 0, out.stdout + out.stderr
+        copy = os.path.join(d, "scripts", "held.txt")
+        # the copy goes to port/play as it is when its reader knows taps,
+        # else through its followed run copy
+        given = os.path.join(d, "run-scripts", "held.txt") if menus.split_held(copy, PLAY)[1] else copy
+        assert "--script " + given + " " in out.stdout, out.stdout
+        own = held_script.splitlines()
+        with open(copy) as f:
+            held = f.read().splitlines()
+        assert len(own) == len(held)
+        changed = [(a, b) for a, b in zip(own, held) if a != b]
+        assert [b.split()[:4] for _, b in changed] == [["100", "press", "dpad-up", "3.5"],
+                                                       ["125", "press", "dpad-up", "3.5"]], changed
+        assert all(a.split("#")[1] == b.split("#")[1] for a, b in changed), changed
+        steps = presses(menus.read_steps(PLAY, copy)[0])
+        assert [s["line"] for s in steps] == [2, 3, 4, 5, 6], steps
+        bad = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--dpad-hold", "9",
+                              "--menus-out", d, script], cwd=ROOT, capture_output=True, text=True)
+        assert bad.returncode == 1 and "--dpad-hold" in bad.stdout, bad.stdout
+
+
+@check
+def dpad_hold_scaled_from_a_measured_frame_time():
+    """--dpad-hold auto reads the newest menu runs' progress tables: with
+    the gate, a second longer than the slowest frame (at least
+    GATED_DPAD_HOLD); without it, one and a half median frames. The time
+    the gate held the game stopped does not count as frame time."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        run_dir = os.path.join(d, "play", "menus-x")
+        os.makedirs(run_dir)
+        with open(os.path.join(run_dir, "progress.tsv"), "w") as f:
+            f.write("seconds\tframes presented\tclears\n")
+            n = 0
+            for i in range(0, 3000):
+                s = i / 10.0
+                if s >= 90 and i % 12 == 0:
+                    n += 1
+                f.write("%.2f\t%d\t0\n" % (s, n))
+        rows = menus.frames_presented(os.path.join(run_dir, "progress.tsv"))
+        m = menus.measured_frame_time([os.path.join(run_dir, "progress.tsv")])
+        assert m and abs(m["median"] - 1.2) < 0.01 and abs(m["slowest"] - 1.2) < 0.01, m
+        assert menus.frame_at(rows, 95.0) == 5, menus.frame_at(rows, 95.0)
+        assert menus.auto_dpad_hold(m, True) == menus.GATED_DPAD_HOLD
+        assert menus.auto_dpad_hold(m, False) == 1.8
+        assert menus.auto_dpad_hold(None, True) == 8.0
+        gaps = menus.frame_intervals([(100.0, 1), (101.0, 2), (110.0, 3), (111.0, 4)], 0.0, [(102.0, 109.0)])
+        assert [round(g, 2) for g in gaps] == [2.0, 1.0], gaps
+        stops = menus.gate_stops([{"button": "dpad-up", "second": 100.0, "paused": 5.0},
+                                  {"button": "a-button", "second": 120.0},
+                                  {"button": "dpad-down", "second": 130.0, "paused": 4.0, "stops": [[131.0, 135.0]]}],
+                                 {"dpad-up": 8.0})
+        assert [tuple(round(x, 2) for x in st) for st in stops] == [(103.1, 108.1), (131.0, 135.0)], stops
+        out = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--dry-run", "--dpad-hold", "auto",
+                              "--no-gate", "--out", os.path.join(d, "play"), "--menus-out", os.path.join(d, "m"),
+                              "settings"], cwd=ROOT, capture_output=True, text=True)
+        assert out.returncode == 0, out.stdout + out.stderr
+        assert "--dpad-hold auto: 1.8 s" in out.stdout, out.stdout
+        steps = presses(PLAY.read_script(os.path.join(d, "m", "scripts", "settings.txt"))[0])
+        assert all(float(s["words"][1]) == 1.8 for s in steps if s["action"] == "press"
+                   and s["words"][0].startswith("dpad-")), steps
+
+
+def scratch_root():
+    d = os.path.join(ROOT, "build", "menus")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+# a stand-in for port/play/run.py: writes the report, watch table and
+# frame folder a run writes, for one script, under --out
+STAND_IN = textwrap.dedent('''\
+    import argparse, json, os, sys
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--script"); ap.add_argument("--name"); ap.add_argument("--tag")
+    ap.add_argument("--seconds"); ap.add_argument("--no-trace", action="store_true")
+    ap.add_argument("--sample"); ap.add_argument("--every"); ap.add_argument("--watch", action="append")
+    ap.add_argument("--png", action="store_true"); ap.add_argument("--out"); ap.add_argument("--clean",
+        action="store_true")
+    ap.add_argument("--env", action="append"); ap.add_argument("--link-arg", action="append")
+    a = ap.parse_args()
+    if a.clean:
+        print("clean"); sys.exit(0)
+    d = os.path.join(a.out, a.name)
+    os.makedirs(os.path.join(d, "frames"), exist_ok=True)
+    open(os.path.join(d, "frames", "frame-000150.bmp"), "w").close()
+    head = ["seconds", "game time"] + a.watch
+    def row(s, top, five, dialog=""):
+        vals = [""] * len(a.watch)
+        vals[a.watch.index("g_54d598+0x19c->0x70")] = five
+        vals[a.watch.index("g_54d598+0x3d4->0x70")] = top
+        vals[a.watch.index("g_54d598+0x3d4->0x610")] = dialog
+        return "\\t".join(["%.2f" % s, ""] + vals)
+    rows = [row(5, "", "0x9"), row(20, "", "0x6"), row(40, "", "0x13"), row(52, "0x8", "0x13", "0x3b")]
+    with open(os.path.join(d, "watch.tsv"), "w") as f:
+        f.write("\\t".join(head) + "\\n" + "\\n".join(rows) + "\\n")
+    pad = [{"line": 3, "script second": 8, "run second": 10.0, "what": "start-button down", "note": ""},
+           {"line": 3, "script second": 11, "run second": 13.0, "what": "start-button up", "note": ""},
+           {"line": 4, "script second": 30, "run second": 32.0, "what": "a-button down", "note": ""},
+           {"line": 5, "script second": 48, "run second": 50.0, "what": "a-button down", "note": ""}]
+    frames = [{"number": 150, "second": 30.5, "lit": 900, "pixels": 1000, "colours": 12, "crc": "0badf00d",
+               "size": "40 x 25"},
+              {"number": 170, "second": 55.0, "lit": 800, "pixels": 1000, "colours": 9, "crc": "12345678",
+               "size": "40 x 25"}]
+    rep = {"settings": {}, "frames": frames, "summary": {"gamepad": pad, "reached": {"frames": 200,
+           "frames_last_changed": 59.0, "seconds": 60.0}, "stop": {"signal": 11, "at": {"text":
+           "function_252a67+0x10 (src/unknown_2523e3.cpp)"}, "what": "a fault", "chain": [{"text": "x+0x1"}]}}}
+    with open(os.path.join(d, "report.json"), "w") as f:
+        json.dump(rep, f)
+''')
+
+SCRIPT = textwrap.dedent('''\
+    # a test path
+    # menus: --seconds 60
+    8     press start-button 3    # title screen [0x9]: start
+    30    press a-button 3        # main menu [0x6]: A
+    48    press a-button 3        # settings, profiles [0xc1]: A
+''')
+
+
+@check
+def runner_table_from_a_stand_in_run():
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        fake = os.path.join(d, "fake_play.py")
+        with open(fake, "w") as f:
+            f.write(STAND_IN)
+        sdir = os.path.join(d, "scripts")
+        os.makedirs(sdir)
+        script = os.path.join(sdir, "path.txt")
+        with open(script, "w") as f:
+            f.write(SCRIPT)
+        out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
+                            "--menus-out", mout, "--no-gate"], cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stdout + p.stderr
+        with open(os.path.join(mout, "path.json")) as f:
+            data = json.load(f)
+        rows = data["presses"]
+        assert [r["line"] for r in rows] == [3, 4, 5], rows
+        assert [r["as expected"] for r in rows] == ["yes", "yes", "no"], rows
+        assert rows[0]["top after"] == 6 and rows[1]["top after"] == 0x13 and rows[2]["top after"] == 8, rows
+        assert "c_settings_screen (0x13)" in rows[2]["screen before"], rows[2]
+        assert "dialog 0x3b" in rows[2]["screen after"], rows[2]
+        assert rows[1]["frame"]["number"] == 150 and rows[1]["frame"]["crc"] == "0badf00d", rows[1]
+        assert rows[2]["frame"]["number"] == 170, rows[2]
+        assert [o["top"] for o in data["screens"]] == [9, 6, 0x13, 8], data["screens"]
+        assert data["stop"].startswith("signal 11 at function_252a67+0x10"), data["stop"]
+        assert data["settings"]["seconds"] == 60.0, data["settings"]
+        with open(os.path.join(mout, "summary.txt")) as f:
+            summary = f.read()
+        assert "path: 2 of 3 presses on the screen named" in summary, summary
+        assert "0x9 > 0x6 > 0x13 > 0x8" in summary, summary
+        assert not os.path.exists(os.path.join(out, "menus-path", "frames")), "the frames were kept"
+        with open(os.path.join(mout, "path.tsv")) as f:
+            tsv = f.read().splitlines()
+        assert len(tsv) == 4 and tsv[3].split("\t")[5] == "no", tsv
+
+
+@check
+def dashboard_reason_in_the_stop():
+    """A run whose game asked for the dashboard (port/runtime's
+    port_XLaunchNewImage writes the reason and the page on its standard
+    error, which port/play keeps in run.log) has the page and reason in its
+    table's stop; a run log without that line, or older than the run,
+    adds nothing."""
+    line = ("port runtime: the game asked for the dashboard (reason 3, context 0, parameters 0 0): its network "
+            "configuration page; the port has no dashboard, so the program ends through exit with status 0\n")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        run_dir, out = os.path.join(d, "play", "menus-x"), os.path.join(d, "menus")
+        os.makedirs(run_dir)
+        with open(os.path.join(run_dir, "run.log"), "w") as f:
+            f.write("# standard error\nport runtime: gamepad script: 1.00 s (line 2): a-button down\n" + line)
+        assert menus.dashboard_ask(run_dir) == {"reason": 3, "page": "network configuration"}
+        data, text = menus.write_table("x", run_dir, out, [], {}, {}, None, {})
+        assert data["stop"].endswith("the game asked for the dashboard's network configuration page (reason 3), "
+                                     "which the port does not have, so the program ended with status 0"), data["stop"]
+        assert "stopped: no stop recorded; the game asked for the dashboard's network" in text, text
+        assert menus.dashboard_ask(run_dir, since=os.path.getmtime(os.path.join(run_dir, "run.log")) + 5) is None
+        with open(os.path.join(run_dir, "run.log"), "w") as f:
+            f.write("# standard error\n")
+        assert menus.dashboard_ask(run_dir) is None
+
+
+@check
+def parallel_runs_each_tag_in_a_thread():
+    """--parallel plays the scripts of each link tag side by side and writes
+    every table and one summary."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        fake = os.path.join(d, "fake_play.py")
+        with open(fake, "w") as f:
+            f.write(STAND_IN)
+        sdir = os.path.join(d, "scripts")
+        os.makedirs(sdir)
+        paths = []
+        for name, tag in (("one", ""), ("two", " --tag menus-other")):
+            paths.append(os.path.join(sdir, name + ".txt"))
+            with open(paths[-1], "w") as f:
+                f.write(SCRIPT.replace("# menus: --seconds 60\n", "# menus: --seconds 60%s\n" % tag))
+        out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py")] + paths + [
+            "--play", fake, "--out", out, "--menus-out", mout, "--no-gate", "--parallel"], cwd=ROOT,
+            capture_output=True, text=True)
+        assert p.returncode == 0, p.stdout + p.stderr
+        for name in ("one", "two"):
+            with open(os.path.join(mout, name + ".json")) as f:
+                data = json.load(f)
+            assert [r["as expected"] for r in data["presses"]] == ["yes", "yes", "no"], data["presses"]
+        with open(os.path.join(mout, "two.json")) as f:
+            assert json.load(f)["settings"]["tag"] == "menus-other"
+        with open(os.path.join(mout, "summary.txt")) as f:
+            summary = f.read()
+        assert "one: 2 of 3" in summary and "two: 2 of 3" in summary, summary
+
+
+# a stand-in game for the guard: the window manager's shared window of
+# channel 5 shows screen 6 (the main menu), then the campaign options (0xda)
+GAME_C = textwrap.dedent('''\
+    /* a stand-in game for port/menus/test.py's guard check; it ends after
+       60 s or as soon as its parent (the stand-in harness) is gone */
+    #include <unistd.h>
+    struct screen { char before[0x70]; long id; };
+    static struct screen shown;
+    char g_54d598[0x1268];
+    static void wait_while_parent(pid_t parent, int tenths)
+    {
+        while (tenths-- > 0 && getppid() == parent)
+            usleep(100000);
+    }
+    int main(void)
+    {
+        pid_t parent = getppid();
+        shown.id = 6;
+        *(struct screen **)(g_54d598 + 0x19c) = &shown;
+        wait_while_parent(parent, 20);
+        shown.id = 0xda;
+        wait_while_parent(parent, 600);
+        return 0;
+    }
+''')
+
+# a stand-in for port/play/run.py that starts the stand-in game and, as
+# port/play/run.py does, stops its run on SIGTERM; with MENUS_TEST_SAVES
+# it also makes a save folder on its scratch root's drive u at 0.5 s (as
+# the runtime does for a new profile) and deletes it at 3 s. It ends with
+# its game, and ends its game and itself when its own parent (the runner)
+# is gone or 90 s have passed, so a test that fails or is stopped leaves
+# no stand-in behind (round 242 left four asleep beside their dead games);
+# it never waits on the game without a time limit
+GUARD_PLAY = textwrap.dedent('''\
+    import argparse, os, shutil, signal, subprocess, sys, threading, time
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--script"); ap.add_argument("--name"); ap.add_argument("--tag")
+    ap.add_argument("--seconds"); ap.add_argument("--no-trace", action="store_true")
+    ap.add_argument("--sample"); ap.add_argument("--every"); ap.add_argument("--watch", action="append")
+    ap.add_argument("--png", action="store_true"); ap.add_argument("--out")
+    a, _ = ap.parse_known_args()
+    parent = os.getppid()
+    game = subprocess.Popen([os.environ["MENUS_TEST_GAME"]])
+    def end(code, marker=False):
+        try:
+            os.kill(game.pid, signal.SIGKILL)  # a stopped game ends too
+        except OSError:
+            pass
+        try:
+            game.wait(5)
+        except Exception:
+            pass
+        if marker:
+            try:
+                open(os.environ["MENUS_TEST_GAME"] + ".stopped", "w").close()
+            except OSError:
+                pass
+        os._exit(code)
+    def saves():
+        try:
+            folder = os.path.join(a.out, a.name, "root", "u", "00000001")
+            time.sleep(0.5)
+            os.makedirs(folder)
+            open(os.path.join(folder, "savename.port"), "w").close()
+            open(os.path.join(a.out, a.name, "root", "u", "not-a-save"), "w").close()
+            time.sleep(2.5)
+            shutil.rmtree(folder)
+        except OSError:
+            pass
+    if os.environ.get("MENUS_TEST_SAVES"):
+        threading.Thread(target=saves, daemon=True).start()
+    signal.signal(signal.SIGTERM, lambda signum, frame: end(1, True))
+    deadline = time.time() + float(os.environ.get("MENUS_TEST_LIMIT", "90"))
+    while game.poll() is None:
+        if os.getppid() != parent or time.time() > deadline:
+            end(2)
+        time.sleep(0.05)
+    os._exit(0)
+''')
+
+
+# the guard check's path: one press while the stand-in shows the main menu
+GUARD_SCRIPT = textwrap.dedent('''\
+    # a test path for the guard
+    1     press start-button 8    # main menu [0x6]: start
+''')
+
+
+@check
+def guard_stops_a_campaign_screen():
+    clang = shutil.which("clang")
+    if not clang:
+        raise Skip("no clang")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        tag_dir = os.path.join(d, "port", "menus")
+        os.makedirs(tag_dir)
+        src, image = os.path.join(d, "game.c"), os.path.join(tag_dir, "image-run.elf")
+        with open(src, "w") as f:
+            f.write(GAME_C)
+        p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
+        if p.returncode:
+            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+        fake = os.path.join(d, "guard_play.py")
+        with open(fake, "w") as f:
+            f.write(GUARD_PLAY)
+        script = os.path.join(d, "path.txt")
+        with open(script, "w") as f:
+            f.write(GUARD_SCRIPT)
+        env = dict(os.environ, MENUS_TEST_GAME=image)
+        out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
+                            "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
+                           capture_output=True, text=True, env=env, timeout=50)
+        assert p.returncode == 0, p.stdout + p.stderr
+        assert os.path.exists(image + ".stopped"), "the run was not stopped: " + p.stdout
+        with open(os.path.join(mout, "path.json")) as f:
+            data = json.load(f)
+        assert data["guard"]["screen"] == 0xda, data["guard"]
+        assert "guard stopped the run" in data["stop"], data["stop"]
+        assert [o["top"] for o in data["screens"]][:2] == [6, 0xda], data["screens"]
+        assert data["seen"], "the guard's readings are not kept"
+        # no run report: the presses come from the script's own times
+        assert [(r["step"], r["as expected"]) for r in data["presses"]] == [
+            ("start-button down (script time)", "yes")], data["presses"]
+        # the stopped run's table again, from the readings the table keeps
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--table-only", "--play", fake,
+                            "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
+                           capture_output=True, text=True, env=env, timeout=50)
+        assert p.returncode == 0, p.stdout + p.stderr
+        with open(os.path.join(mout, "path.json")) as f:
+            again = json.load(f)
+        for key in ("guard", "screens", "presses", "stop"):
+            assert again[key] == data[key], (key, again[key], data[key])
+
+
+# a stand-in for port/play/run.py for the taps: starts the stand-in game,
+# waits (10 s at most) until the runner has appended lines to the script it
+# was given, and writes the report a run writes, with the runtime's steps at
+# the lines the followed copy gives them (the press at its own line, each
+# appended tap at its line in the copy); it notes its --script and --env
+# for the check, ends its game and ends
+TAP_PLAY = textwrap.dedent("""\
+    import argparse, json, os, signal, subprocess, sys, time
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--script"); ap.add_argument("--name"); ap.add_argument("--tag")
+    ap.add_argument("--seconds"); ap.add_argument("--no-trace", action="store_true")
+    ap.add_argument("--every"); ap.add_argument("--out"); ap.add_argument("--env", action="append", default=[])
+    a, _ = ap.parse_known_args()
+    with open(a.script) as f:
+        first = f.read()
+    game = subprocess.Popen([os.environ["MENUS_TEST_GAME"]])
+    deadline = time.time() + 10
+    text = first
+    while time.time() < deadline:
+        with open(a.script) as f:
+            text = f.read()
+        if len(text) > len(first) and text.endswith("\\n"):
+            break
+        time.sleep(0.05)
+    lines = text.splitlines()
+    pad = []
+    for n, line in enumerate(lines, 1):
+        words = line.split("#")[0].split()
+        prefix = ""
+        if len(words) >= 4 and words[1] == "pad":
+            prefix = "pad %s: " % words[2]
+            words = words[:1] + words[3:]
+        if len(words) >= 3 and words[1] in ("press", "tap"):
+            what = "%s down" % words[2] if words[1] == "press" else \\
+                "%s tap (down for one read of the game)" % words[2]
+            pad.append({"line": n, "script second": float(words[0]), "run second": float(words[0]) + 0.1,
+                        "what": prefix + what, "note": ""})
+            if words[1] == "tap":
+                pad.append({"line": n, "script second": float(words[0]) + 0.05, "run second":
+                            float(words[0]) + 0.15, "what": prefix + "%s up (read by the game)" % words[2],
+                            "note": ""})
+        elif len(words) >= 2 and words[1] == "plug" and prefix:
+            pad.append({"line": n, "script second": float(words[0]), "run second": float(words[0]) + 0.1,
+                        "what": prefix + "plug", "note": ""})
+    d = os.path.join(a.out, a.name)
+    os.makedirs(d, exist_ok=True)
+    rep = {"settings": {}, "frames": [], "summary": {"gamepad": pad, "reached": {"frames": 10,
+           "frames_last_changed": 3.0, "seconds": 3.0}, "stop": {"time limit": True}}}
+    with open(os.path.join(d, "report.json"), "w") as f:
+        json.dump(rep, f)
+    with open(os.environ["MENUS_TEST_OUT"], "w") as f:
+        json.dump({"script": a.script, "env": a.env, "first": first, "text": text}, f)
+    try:
+        os.kill(game.pid, signal.SIGKILL)
+    except OSError:
+        pass
+    game.wait()
+""")
+
+TAP_SCRIPT = textwrap.dedent("""\
+    # a test path for the taps and a second pad
+    1     press start-button 3    # main menu [0x6]: start
+    2     tap dpad-up             # main menu [0x6]: up
+    2.5   pad 2 plug              # [any]: the second pad goes in
+    3     tap dpad-down           # main menu [0x6]: down
+    4     pad 2 press a-button 3  # main menu [0x6]: the second pad's A
+    5     pad 2 tap dpad-up       # main menu [0x6]: the second pad's up
+""")
+
+
+@check
+def taps_appended_once_the_game_runs():
+    """A script's taps reach the game through the runtime's followed file:
+    port/play/run.py gets a copy whose tap lines are comments (its reader
+    knows no tap, and reads the copy with no problem) and the follow
+    setting; once the game process runs, the runner appends the tap lines
+    as they are; the table maps each appended line back to the script's
+    own line and names the step 'BUTTON tap', and takes a tap's read from
+    the runtime's release of it when the runner saw no count."""
+    clang = shutil.which("clang")
+    if not clang:
+        raise Skip("no clang")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        tag_dir = os.path.join(d, "port", "menus")
+        os.makedirs(tag_dir)
+        src, image = os.path.join(d, "game.c"), os.path.join(tag_dir, "image-run.elf")
+        with open(src, "w") as f:
+            f.write(GAME_C)
+        p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
+        if p.returncode:
+            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+        fake = os.path.join(d, "tap_play.py")
+        with open(fake, "w") as f:
+            f.write(TAP_PLAY)
+        script = os.path.join(d, "path.txt")
+        with open(script, "w") as f:
+            f.write(TAP_SCRIPT)
+        noted = os.path.join(d, "noted.json")
+        env = dict(os.environ, MENUS_TEST_GAME=image, MENUS_TEST_OUT=noted)
+        mout = os.path.join(d, "menus")
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out",
+                            os.path.join(d, "play"), "--menus-out", mout, "--port-out", os.path.join(d, "port"),
+                            "--no-guard", "--reader", older_reader_file(d), "--runtime", runtime_file(d, True)],
+                           cwd=ROOT, capture_output=True, text=True, env=env, timeout=60)
+        assert p.returncode == 0, p.stdout + p.stderr
+        with open(noted) as f:
+            got = json.load(f)
+        assert menus.FOLLOW_ENV in got["env"], got["env"]
+        assert os.path.realpath(got["script"]) != os.path.realpath(script), "the script itself was given"
+        first = os.path.join(d, "first.txt")
+        with open(first, "w") as f:
+            f.write(got["first"])
+        steps, problems = OlderReader().read_script(first)
+        assert not problems and [s["action"] for s in steps] == ["press"], (steps, problems)
+        assert got["first"].count(menus.HELD_COMMENT) == 5, got["first"]
+        added = got["text"][len(got["first"]):].splitlines()
+        assert [a.split()[:3] for a in added] == [["2", "tap", "dpad-up"], ["2.5", "pad", "2"],
+                                                   ["3", "tap", "dpad-down"], ["4", "pad", "2"],
+                                                   ["5", "pad", "2"]], added
+        with open(os.path.join(mout, "path.json")) as f:
+            data = json.load(f)
+        assert data["taps"] and data["taps"]["lines"] == {"8": 3, "9": 4, "10": 5, "11": 6, "12": 7}, data["taps"]
+        assert [(r["line"], r["step"], r["pad"]) for r in data["presses"]] == [
+            (2, "start-button down", 1), (3, "dpad-up tap", 1), (5, "dpad-down tap", 1),
+            (6, "pad 2: a-button down", 2), (7, "pad 2: dpad-up tap", 2)], data["presses"]
+        assert [r["expected"] for r in data["presses"]] == [6, 6, 6, 6, 6], data["presses"]
+        # the stand-in game counts no button, so each tap's read is the
+        # runtime's release of it: one read, one move, on the screen then
+        taps = [r["read"] for r in data["presses"] if r["step"].endswith(" tap")]
+        assert all(t and t["by"] == "runtime" and t["most"] == 1 and t["moves"] == 1 for t in taps), taps
+        assert [t["second"] for t in taps] == [2.15, 3.15, 5.15], taps
+        assert data["presses"][0]["read"] is None and data["presses"][3]["read"] is None, data["presses"]
+        with open(os.path.join(mout, "path.txt")) as f:
+            assert "held-back lines (taps, other pads): 5 appended to the followed script" in f.read()
+
+
+@check
+def pad_steps_for_a_second_player():
+    """A step of another gamepad (TIME pad N ACTION, lane 12's round 283):
+    while port/play's reader knows no pad word the runner holds the line
+    back and reads it itself (seconds only, a pad from 1 to 4, an action
+    and its words as the runtime reads them); every step gets its pad. Once
+    port/play's reader knows taps (lane 3's round 395) a tap goes to it as
+    it is and only the pad lines are held back. A script plugs each other
+    pad in before its first press (the game sees an insertion at the plug),
+    and the runner refuses a script with pad steps when the tree's runtime
+    has no pad word. A press of pad 2 claims the game's read of pad 2,
+    never the first pad's read of the same button; the runtime's 'pad N: '
+    prefix gives a logged step its pad."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        p = os.path.join(d, "pads.txt")
+        with open(p, "w") as f:
+            f.write("# pads\n"
+                    "60 press start-button 8 # title [0x9]: start\n"
+                    "90 pad 2 plug # [any]: in\n"
+                    "100 pad 2 press a-button 8 # sign-in [0x1e]: A\n"
+                    "120 tap dpad-down # main menu [0x6]: down\n"
+                    "130 pad 4 tap dpad-up # main menu [0x6]: up\n"
+                    "140 pad 5 tap dpad-up # main menu [0x6]: no such pad\n"
+                    "150 pad two press a-button # main menu [0x6]: no number\n"
+                    "160 pad 2 # main menu [0x6]: no action\n"
+                    "+5 pad 2 press a-button 8 # main menu [0x6]: a time after the line before\n"
+                    "170 pad 2 press a-button 3r # main menu [0x6]: a hold in reads\n"
+                    "180 pad 2 stick left 0 2 # main menu [0x6]: out of range\n"
+                    "190 pad 2 release # main menu [0x6]: every button up\n")
+        steps, problems = menus.read_steps(OlderReader(), p)
+        assert [(s["line"], s["pad"], s["action"]) for s in steps] == [
+            (2, 1, "press"), (3, 2, "plug"), (4, 2, "press"), (5, 1, "tap"), (6, 4, "tap"), (13, 2, "release")], steps
+        assert [line for line, _ in problems] == [7, 8, 9, 10, 11, 12], problems
+        assert steps[2]["words"] == ["a-button", "8"] and steps[2]["time"] == 100.0, steps[2]
+        # a reader that knows taps but no pad word: only the pad lines are held
+        knows_taps = OlderReader(knows_tap=True)
+        assert menus.reader_knows(knows_taps, "tap") and not menus.reader_knows(knows_taps, "pad")
+        assert not menus.reader_knows(OlderReader(), "tap")
+        _, held, _ = menus.split_held(p, knows_taps)
+        assert [h["line"] for h in held] == [3, 4, 6, 13], held
+        path = os.path.join(menus.SCRIPTS, "split-screen-two.txt")
+        copy, lines, line_map = menus.play_copy(path, knows_taps, os.path.join(d, "copies"))
+        with open(path) as f:
+            own = f.read().splitlines()
+        with open(copy) as f:
+            given = f.read().splitlines()
+        assert len(given) == len(own) and lines and all(" pad 2 " in " %s " % x for x in lines), lines
+        for a, b in zip(own, given):
+            if b != a:
+                assert b == menus.HELD_COMMENT + a.strip() and " pad 2 " in a, (a, b)
+            elif not a.lstrip().startswith("#"):
+                assert " pad " not in a, a
+        assert sorted(line_map) == list(range(len(own) + 1, len(own) + 1 + len(lines))), line_map
+        assert [own[v - 1].strip() for _, v in sorted(line_map.items())] == [x.strip() for x in lines]
+        # the scripts: each other pad is plugged in first, before its first press
+        used = 0
+        for script in scripts():
+            st = steps_of(script)
+            pads = sorted(set(x["pad"] for x in st))
+            assert set(pads) <= {1, 2, 3, 4}, (os.path.basename(script), pads)
+            for n in pads[1:]:
+                used += 1
+                mine = [x for x in st if x["pad"] == n]
+                assert mine[0]["action"] == "plug", (os.path.basename(script), mine[0])
+                first_main = next(x for x in st if x["pad"] == 1 and x["action"] in ("press", "tap"))
+                # (a pad plugged in during a game counts from the level's
+                # start, round 251: after every step before the level)
+                assert mine[0]["time"] is None or first_main["time"] < mine[0]["time"], os.path.basename(script)
+        assert used >= 2, "no script gives the second pad a step"
+        # the runtime's pad word
+        assert menus.runtime_knows_pad(runtime_file(d, True)) is True
+        assert menus.runtime_knows_pad(runtime_file(d, False)) is False
+        assert menus.runtime_knows_pad(os.path.join(d, "none.c")) is None
+        run = [sys.executable, os.path.join(HERE, "run.py"), "split-screen-two", "--out", os.path.join(d, "play"),
+               "--menus-out", os.path.join(d, "m")]
+        out = subprocess.run(run + ["--runtime", runtime_file(d, False)], cwd=ROOT, capture_output=True, text=True,
+                             timeout=60)
+        assert out.returncode == 1 and "does not read" in out.stdout, out.stdout + out.stderr
+        out = subprocess.run(run + ["--runtime", runtime_file(d, False), "--dry-run"], cwd=ROOT,
+                             capture_output=True, text=True, timeout=60)
+        assert out.returncode == 0 and "--script" in out.stdout, out.stdout + out.stderr
+        assert not os.path.exists(os.path.join(d, "m", "run-scripts")), "a dry run wrote a copy"
+    # the runtime's log: 'pad N: ' gives the pad; reads are claimed by pad
+    report = {"summary": {"gamepad": [
+        {"line": 4, "run second": 100.0, "what": "a-button down"},
+        {"line": 5, "run second": 101.0, "what": "pad 2: a-button down"},
+        {"line": 6, "run second": 102.0, "what": "pad 2 plugged in (its first step)"},
+        {"line": 7, "run second": 103.0, "what": "pad 2: dpad-up tap (down for one read of the game)"},
+        {"line": 7, "run second": 103.2, "what": "pad 2: dpad-up up (read by the game)"}]}}
+    ps = menus.pad_presses(report)
+    assert [(x["line"], x["pad"], x["button"], x["what"]) for x in ps] == [
+        (4, 0, "a-button", "a-button down"), (5, 1, "a-button", "pad 2: a-button down"),
+        (7, 1, "dpad-up", "pad 2: dpad-up tap")], ps
+    assert menus.tap_releases(report) == {(7, "dpad-up"): [103.2]}, menus.tap_releases(report)
+    reads = [{"button": "a-button", "gamepad": 1, "second": 101.2}, {"button": "a-button", "gamepad": 0,
+                                                                     "second": 101.3},
+             {"button": "dpad-up", "gamepad": 0, "second": 103.1}]
+    got = menus.claim_reads(ps, reads)
+    assert got == [reads[1], reads[0], None], got
+    # port/play's reader with the pad word (lane 3's round 397): the step's
+    # own 'pad' (1 to 4) and its text without the prefix give the same
+    lane3 = {"summary": {"gamepad": [
+        {"line": 4, "run second": 100.0, "what": "a-button down", "pad": 1},
+        {"line": 5, "run second": 101.0, "what": "a-button down", "pad": 2},
+        {"line": 6, "run second": 102.0, "what": "plugged in (its first step)", "pad": 2},
+        {"line": 7, "run second": 103.0, "what": "dpad-up tap (down for one read of the game)", "pad": 2},
+        {"line": 7, "run second": 103.2, "what": "dpad-up up (read by the game)", "pad": 2}]}}
+    assert menus.pad_presses(lane3) == ps, menus.pad_presses(lane3)
+    assert menus.tap_releases(lane3) == {(7, "dpad-up"): [103.2]}, menus.tap_releases(lane3)
+    assert menus.claim_reads(menus.pad_presses(lane3), reads) == got
+    # a pad out of range, or a true/false, is not a pad
+    for bad in (0, 5, True, "2"):
+        assert menus.report_pad({"what": "a-button down", "pad": bad}) == (0, "a-button down"), bad
+
+
+def processes_running(image, fake):
+    """The processes still alive (not defunct) whose program is IMAGE or
+    whose command line names FAKE: [(pid, state, command)]."""
+    real, found = os.path.realpath(image), []
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open("/proc/%s/stat" % entry) as f:
+                state = f.read().rsplit(")", 1)[1].split()[0]
+            with open("/proc/%s/cmdline" % entry, "rb") as f:
+                command = f.read().replace(b"\0", b" ").decode("utf-8", "replace")
+            try:
+                exe = os.path.realpath("/proc/%s/exe" % entry)
+            except OSError:
+                exe = ""
+        except (OSError, IndexError):
+            continue
+        if state != "Z" and (exe == real or fake in command):
+            found.append((int(entry), state, command.strip()))
+    return found
+
+
+@check
+def stand_in_ends_with_its_runner():
+    """The guard check's stand-in harness and its game leave nothing behind:
+    with the runner killed outright while the game is stopped (as the
+    gate stops it), the harness ends its game and itself; with the runner
+    sent SIGTERM, it stops its run the guard's way (port/play's SIGTERM)
+    and ends; and the harness ends as soon as its game does."""
+    clang = shutil.which("clang")
+    if not clang:
+        raise Skip("no clang")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        tag_dir = os.path.join(d, "port", "menus")
+        os.makedirs(tag_dir)
+        src, image = os.path.join(d, "game.c"), os.path.join(tag_dir, "image-run.elf")
+        with open(src, "w") as f:
+            f.write(GAME_C)
+        p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
+        if p.returncode:
+            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+        fake = os.path.join(d, "guard_play.py")
+        with open(fake, "w") as f:
+            f.write(GUARD_PLAY)
+        script = os.path.join(d, "path.txt")
+        with open(script, "w") as f:
+            f.write(GUARD_SCRIPT)
+        env = dict(os.environ, MENUS_TEST_GAME=image)
+        runner = subprocess.Popen([sys.executable, os.path.join(HERE, "run.py"), script, "--no-guard", "--play",
+                                   fake, "--out", os.path.join(d, "play"), "--menus-out", os.path.join(d, "menus"),
+                                   "--port-out", os.path.join(d, "port")], cwd=ROOT, env=env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            game = None
+            for _ in range(100):
+                game = [pid for pid, _, command in processes_running(image, fake) if fake not in command]
+                if game:
+                    break
+                menus.time.sleep(0.05)
+            assert game, "the stand-in game never started"
+            os.kill(game[0], signal.SIGSTOP)
+            runner.kill()
+            runner.wait(10)
+            left = processes_running(image, fake)
+            for _ in range(60):
+                if not left:
+                    break
+                menus.time.sleep(0.1)
+                left = processes_running(image, fake)
+            assert not left, "left behind 6 s after the runner was killed: %s" % left
+        finally:
+            for pid, _, _ in processes_running(image, fake):
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            if runner.poll() is None:
+                runner.kill()
+                runner.wait()
+        # SIGTERM to the runner: it stops the run as the guard does and ends
+        runner = subprocess.Popen([sys.executable, os.path.join(HERE, "run.py"), script, "--no-guard", "--play",
+                                   fake, "--out", os.path.join(d, "play"), "--menus-out", os.path.join(d, "menus"),
+                                   "--port-out", os.path.join(d, "port")], cwd=ROOT, env=env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            game = None
+            for _ in range(100):
+                game = [pid for pid, _, command in processes_running(image, fake) if fake not in command]
+                if game:
+                    break
+                menus.time.sleep(0.05)
+            assert game, "the stand-in game never started"
+            menus.time.sleep(0.5)
+            runner.send_signal(signal.SIGTERM)
+            assert runner.wait(20) == 0, "the runner did not end on SIGTERM"
+            assert os.path.exists(image + ".stopped"), "the runner did not stop its run on SIGTERM"
+            left = processes_running(image, fake)
+            assert not left, "left behind after the runner's SIGTERM: %s" % left
+        finally:
+            for pid, _, _ in processes_running(image, fake):
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            if runner.poll() is None:
+                runner.kill()
+                runner.wait()
+        # the harness alone: it ends with its game (killed here)
+        harness = subprocess.Popen([sys.executable, fake, "--name", "x", "--out", d], env=env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            game = None
+            for _ in range(100):
+                game = [pid for pid, _, command in processes_running(image, fake) if fake not in command]
+                if game:
+                    break
+                menus.time.sleep(0.05)
+            assert game, "the stand-in game never started"
+            os.kill(game[0], signal.SIGKILL)
+            assert harness.wait(10) == 0, "the harness did not end with its game"
+        finally:
+            if harness.poll() is None:
+                harness.kill()
+                harness.wait()
+            for pid, _, _ in processes_running(image, fake):
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+
+
+# a stand-in game for the lobby's start: the window manager's shared window
+# of channel 5 shows the lobby (0xe); the session manager (g_527330) holds
+# its pre-game state and a live session, whose countdown flag is set after
+# 2 s, as the lobby's start entry sets it on the host
+LOBBY_GAME_C = textwrap.dedent('''\
+    /* a stand-in game for port/menus/test.py's lobby start check; it ends
+       after 60 s or as soon as its parent (the stand-in harness) is gone */
+    #include <unistd.h>
+    struct screen { char before[0x70]; long id; };
+    static struct screen shown;
+    static unsigned char session[0x7420];
+    char g_54d598[0x1268];
+    unsigned char g_527330[0x40];
+    unsigned char g_54e8e0[0xc70 * 4];
+    static void wait_while_parent(pid_t parent, int tenths)
+    {
+        while (tenths-- > 0 && getppid() == parent)
+            usleep(100000);
+    }
+    int main(void)
+    {
+        pid_t parent = getppid();
+        shown.id = 0xe;
+        *(struct screen **)(g_54d598 + 0x19c) = &shown;
+        *(long *)(session + 0x741c) = 3;
+        *(long *)(session + 0x54) = 2;      /* two machines */
+        *(long *)(session + 0x1118) = 2;    /* two players */
+        g_527330[0] = 1;
+        *(long *)(g_527330 + 4) = 1;
+        *(unsigned char **)(g_527330 + 0x34) = session;
+        /* the first two player slots signed in (bit 4), with one handle */
+        g_54e8e0[0] = 0x10;
+        *(long *)(g_54e8e0 + 0x1f8) = 0x1ec00000;
+        *(long *)(g_54e8e0 + 0x208) = 0;      /* its sign-in profile's controller */
+        *(long *)(g_54e8e0 + 4) = 0;          /* its session user */
+        wait_while_parent(parent, 10);
+        g_54e8e0[0xc70] = 0x10;
+        *(long *)(g_54e8e0 + 0xc70 + 0x1f8) = 0x1ec00000;
+        *(long *)(g_54e8e0 + 0xc70 + 0x208) = 1;
+        *(long *)(g_54e8e0 + 0xc70 + 4) = -1; /* NONE */
+        wait_while_parent(parent, 10);
+        session[0x49a8] = 1;
+        wait_while_parent(parent, 600);
+        return 0;
+    }
+''')
+
+
+@check
+def session_start_words():
+    """The guard's session rule: a start is the countdown flag of a live
+    session, or the manager past its pre-game state; a lobby at rest is
+    not."""
+    assert menus.session_start(None) is None
+    assert menus.session_start((None, None, None)) is None
+    assert menus.session_start((1, 3, 0)) is None
+    assert menus.session_start((1, None, None)) is None
+    assert menus.session_start((1, 9, 1)) is None
+    assert "countdown" in menus.session_start((1, 3, 1))
+    for state in (2, 3, 7, 8):
+        assert menus.session_start((state, 3, 0)), state
+    for state in (0, 1, 4, 5, 6, 9):
+        assert menus.session_start((state, 3, 0)) is None, state
+    old = {"second": 1.0, "screen": 0xda, "what": "campaign options"}
+    assert menus.guard_words(old) == "campaign options (0xda) opened"
+
+
+@check
+def session_offsets_in_the_consoles_layout():
+    clang = shutil.which("clang++")
+    if not clang:
+        raise Skip("no clang++")
+    lines = ['#include "unknown_058ee0.h"', '#include "unknown_059ad0.h"',
+             "typedef char m0[(offsetof(s_session_states, initialized) == 0x%x) ? 1 : -1];" % menus.MANAGER_INITIALIZED,
+             "typedef char m1[(offsetof(s_session_states, state) == 0x%x) ? 1 : -1];" % menus.MANAGER_STATE,
+             "typedef char m2[(offsetof(s_session_states, session_a) == 0x%x) ? 1 : -1];" % menus.MANAGER_SESSION,
+             "typedef char s0[(offsetof(c_class_58d20, state) == 0x%x) ? 1 : -1];" % menus.SESSION_STATE,
+             "typedef char s1[(offsetof(c_class_58d20, flag49a8) == 0x%x) ? 1 : -1];" % menus.SESSION_COUNTDOWN,
+             "typedef char s2[(offsetof(c_class_58d20, member_count) == 0x%x) ? 1 : -1];" % menus.SESSION_MEMBERS,
+             "typedef char s3[(offsetof(c_class_58d20, player_count) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYERS,
+             # the player slots (round 247)
+             '#include "player_slots.h"',
+             "typedef char p0[(sizeof(s_player_slot_view) == 0x%x) ? 1 : -1];" % menus.SLOT_SIZE,
+             "typedef char p1[(offsetof(s_player_slot_view, flags) == 0x%x) ? 1 : -1];" % menus.SLOT_FLAGS,
+             "typedef char p2[(offsetof(s_player_slot_view, profile_index) == 0x%x) ? 1 : -1];" % menus.SLOT_PROFILE,
+             "typedef char p3[(offsetof(s_player_slot_view, session_user_index) == 0x%x) ? 1 : -1];" %
+             menus.SLOT_SESSION_USER,
+             "typedef char p4[(offsetof(s_player_slot_sign_in_view, profile) + offsetof(s_player_slot_profile, "
+             "player) == 0x%x) ? 1 : -1];" % menus.SLOT_OWNER,
+             "typedef char p5[(sizeof(s_player_slot_sign_in_view) == 0x%x) ? 1 : -1];" % menus.SLOT_SIZE]
+    # the signed-in bit: the flags' bit-fields before signed_in take 4 bits
+    with open(os.path.join(ROOT, "include", "player_slots.h")) as f:
+        header = f.read()
+    view = header[header.index("struct s_player_slot_view\n"):]
+    fields = re.search(r"struct\s*\{(.*?)\}", view[view.index("dword flags;"):], re.S).group(1)
+    before = fields[:fields.index("signed_in")]
+    widths = [int(w) for w in re.findall(r":\s*(\d+)\s*;", before)]
+    assert menus.SLOT_SIGNED_IN == 1 << sum(widths), (widths, menus.SLOT_SIGNED_IN)
+    assert menus.PLAYER_SLOTS in header, "player_slots.h does not name the slots' global"
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        src = os.path.join(d, "offsets.cpp")
+        with open(src, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        cmd = [clang, "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2",
+               "-std=gnu++98", "-fsyntax-only", "-fms-extensions", "-fms-compatibility", "-fasm-blocks",
+               "-Xclang", "-fno-wchar", "-fno-exceptions", "-fno-rtti", "-fmax-type-align=4", "-w",
+               "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude", src]
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr[-2000:]
+
+
+@check
+def team_offsets_in_the_consoles_layout():
+    """The offsets of round 252's readings (read_facts, read_builtins,
+    read_option_rows) under the console's layout (clang): the session's
+    variant, the variant's engine and flags, the slots' team and handicap,
+    the finish countdown, the saved game cache's built-in files."""
+    clang = shutil.which("clang++")
+    if not clang:
+        raise Skip("no clang++")
+    lines = ['#include "unknown_058ee0.h"', '#include "unknown_059ad0.h"', '#include "player_slots.h"',
+             '#include "unknown_19d220.h"', '#include "globals.h"', '#include "saved_game_storage.h"',
+             '#include "mp_pause_game.h"',
+             "typedef char v0[(offsetof(c_class_58d20, data4db0) == 0x%x) ? 1 : -1];" % menus.SESSION_VARIANT,
+             "typedef char v1[(offsetof(s_game_variant, field_xcb8724) == 0x%x) ? 1 : -1];" % menus.VARIANT_ENGINE,
+             "typedef char v2[(offsetof(s_game_variant, flags48) == 0x%x) ? 1 : -1];" % menus.VARIANT_FLAGS,
+             # the pause list's view of the session's data: the same flags word
+             "typedef char v3[(sizeof(s_mp_pause_session_view) == 0x%x + 4) ? 1 : -1];" % menus.VARIANT_FLAGS,
+             "typedef char t0[(offsetof(s_player_slot_view, team) == 0x%x) ? 1 : -1];" % menus.SLOT_TEAM,
+             # the handicap: the long after the team (c_handicap_settings_edit_list's +0x200)
+             "typedef char t1[(offsetof(s_player_slot_view, unknown200) == 0x%x) ? 1 : -1];" % menus.SLOT_HANDICAP,
+             "typedef char f0[(offsetof(s_game_options_view, flag1128) == 0x%x) ? 1 : -1];" % menus.FINISH_FLAG,
+             "typedef char f1[(offsetof(s_game_options_view, finish_ticks_left) == 0x%x) ? 1 : -1];" %
+             menus.FINISH_TICKS,
+             "typedef char c0[(offsetof(s_saved_game_storage_cache, builtin_file_count) == 0x%x) ? 1 : -1];" %
+             menus.BUILTIN_COUNT,
+             "typedef char c1[(offsetof(s_saved_game_storage_cache, builtin_files) == 0x%x) ? 1 : -1];" %
+             menus.BUILTIN_FILES,
+             "typedef char c2[(sizeof(s_saved_game_builtin_file) == 0x%x) ? 1 : -1];" % menus.BUILTIN_SIZE,
+             "typedef char c3[(offsetof(s_saved_game_builtin_file, data) == 0x%x) ? 1 : -1];" % menus.BUILTIN_DATA,
+             "typedef char c4[(k_saved_game_builtin_file_count == %d) ? 1 : -1];" % menus.BUILTIN_MAX]
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        src = os.path.join(d, "teams.cpp")
+        with open(src, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        cmd = [clang, "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2",
+               "-std=gnu++98", "-fsyntax-only", "-fms-extensions", "-fms-compatibility", "-fasm-blocks",
+               "-Xclang", "-fno-wchar", "-fno-exceptions", "-fno-rtti", "-fmax-type-align=4", "-w",
+               "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude", src]
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr[-2000:]
+    for name in (menus.GAME_OPTIONS, menus.TAGS, menus.SAVED_CACHE):
+        assert subprocess.run(["grep", "-rlq", name, os.path.join(ROOT, "include")]).returncode == 0, name
+
+
+@check
+def team_bits_from_the_source():
+    """The three team bits the runner names are the source's: the pause
+    list's view of the session's flags has flag0, flag5 and flag6 at bits
+    0, 5 and 6 and offers change teams on (flag0 or flag5) and flag6; the
+    variant settings' descriptors 0xd and 0x16 write bits 5 and 6 of +0x48;
+    the defaults clear bits 5 and 6; the finish countdown is 7 s."""
+    with open(os.path.join(ROOT, "include", "mp_pause_game.h")) as f:
+        header = f.read()
+    view = header[header.index("struct s_mp_pause_session_view"):]
+    view = view[:view.index("};")]
+    bit, bits = 0, {}
+    for name, width in re.findall(r"dword\s+(\w+)\s*:\s*(\d+)\s*;", view):
+        bits[name] = bit
+        bit += int(width)
+    assert (bits["flag0"], bits["flag5"], bits["flag6"]) == (0, 5, 6), bits
+    assert sum(1 << b for b, _ in menus.VARIANT_BITS) == menus.VARIANT_BIT_MASK == 0x61
+    with open(os.path.join(ROOT, "src", "mp_pause_game.cpp")) as f:
+        pause = f.read()
+    body = pause[pause.index("bool mp_pause_game_can_change_teams()"):]
+    body = body[:body.index("\n}")]
+    assert re.search(r"\(TEST_FIELD_BIT\(session->flag0\)\s*\|\|\s*TEST_FIELD_BIT\(session->flag5\)\)\s*&&\s*"
+                     r"TEST_FIELD_BIT\(session->flag6\)", body), body
+    with open(os.path.join(ROOT, "src", "unknown_236ae6.cpp")) as f:
+        settings = f.read()
+    table = settings[settings.index("g_470828[0x70] ="):]
+    table = re.findall(r"function_\w+|\b0\b", table[table.index("{"):table.index("};")])
+    for index, want in ((0x16, 6), (0xd, 5)):
+        name = table[index]
+        # the definition, after the table (the forward declarations come first)
+        body = settings[settings.index("void __stdcall %s(" % name, settings.index("g_470828[0x70] =")):]
+        body = body[:body.index("\n}")]
+        assert "*offset = 0x%x;" % menus.VARIANT_FLAGS in body and "param->i = %d;" % want in body, (index, body)
+    with open(os.path.join(ROOT, "include", "unknown_19d220.h")) as f:
+        defaults = f.read()
+    assert "result.flags48 = (result.flags48 & 0xffff8f9b) | 0xf9a;" in defaults
+    assert 0xffff8f9b & 0x60 == 0 and 0xf9a & 0x60 == 0
+    with open(os.path.join(ROOT, "include", "game_loop.h")) as f:
+        assert re.search(r"#define k_game_finish_countdown_seconds 7\.0f", f.read())
+
+
+@check
+def session_player_records_in_the_consoles_layout():
+    """Round 253's reading of the session's player records
+    (read_session_players) under the console's layout (clang): the mask and
+    the records in the session, a record's member, slot and two property
+    blocks, the team and the handicap in a block, this copy's member and
+    the host's; and the source's writers: the player's own copy writes the
+    first block, the host the second, from the slot's team and handicap."""
+    clang = shutil.which("clang++")
+    if not clang:
+        raise Skip("no clang++")
+    lines = ['#include "unknown_058ee0.h"', '#include "unknown_059ad0.h"',
+             "typedef char r0[(offsetof(c_class_58d20, player_mask) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYER_MASK,
+             "typedef char r1[(offsetof(c_class_58d20, players) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYER_RECORDS,
+             "typedef char r2[(sizeof(s_network_session_player) == 0x%x) ? 1 : -1];" % menus.PLAYER_RECORD_SIZE,
+             "typedef char r3[(sizeof(((c_class_58d20 *)0)->players) == %d * sizeof(s_network_session_player)) "
+             "? 1 : -1];" % menus.PLAYER_RECORD_COUNT,
+             "typedef char r4[(offsetof(s_network_session_player, member_index) == 0x%x) ? 1 : -1];" %
+             menus.PLAYER_RECORD_MEMBER,
+             "typedef char r5[(offsetof(s_network_session_player, slot) == 0x%x) ? 1 : -1];" % menus.PLAYER_RECORD_SLOT,
+             "typedef char r6[(offsetof(s_network_session_player, properties18) == 0x%x) ? 1 : -1];" %
+             menus.PLAYER_RECORD_ASKED,
+             "typedef char r7[(offsetof(s_network_session_player, propertiesa8) == 0x%x) ? 1 : -1];" %
+             menus.PLAYER_RECORD_SET,
+             "typedef char r8[(sizeof(s_player_properties) == sizeof(((s_network_session_player *)0)->properties18)) "
+             "? 1 : -1];",
+             "typedef char r9[(offsetof(s_player_properties, team) == 0x%x) ? 1 : -1];" % menus.PROPERTIES_TEAM,
+             "typedef char ra[(offsetof(s_player_properties, unknown7d) == 0x%x) ? 1 : -1];" %
+             menus.PROPERTIES_HANDICAP,
+             "typedef char rb[(offsetof(c_class_58d20, member_index) == 0x%x) ? 1 : -1];" % menus.SESSION_HOST_MEMBER,
+             "typedef char rc[(offsetof(c_class_58d20, current_member) == 0x%x) ? 1 : -1];" %
+             menus.SESSION_OWN_MEMBER,
+             "typedef char rf[(offsetof(c_class_58d20, value50) == 0x%x) ? 1 : -1];" % menus.SESSION_LEADER_MEMBER,
+             # the variant the settings edit, in the window manager
+             '#include "unknown_234c64.h"',
+             "typedef char rd[(offsetof(c_window_manager, edited_variant) == 0x%x) ? 1 : -1];" %
+             menus.EDITED_VARIANT,
+             "typedef char re[(offsetof(s_game_variant, flags48) == 0x%x) ? 1 : -1];" % menus.VARIANT_FLAGS]
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        src = os.path.join(d, "records.cpp")
+        with open(src, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        cmd = [clang, "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2",
+               "-std=gnu++98", "-fsyntax-only", "-fms-extensions", "-fms-compatibility", "-fasm-blocks",
+               "-Xclang", "-fno-wchar", "-fno-exceptions", "-fno-rtti", "-fmax-type-align=4", "-w",
+               "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude", src]
+        p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stderr[-2000:]
+    with open(os.path.join(ROOT, "src", "unknown_059ad0.cpp")) as f:
+        session = f.read()
+    # the leader (round 254): the pause list's end game asks whether this
+    # copy's member is the leader's, and removing the leader's member makes
+    # member 0 the leader
+    with open(os.path.join(ROOT, "src", "unknown_059670.cpp")) as f:
+        leader = f.read()
+    end_game = leader[leader.index("function_592f1("):]
+    assert "arg_0->current_member == arg_0->value50" in end_game[:end_game.index("\n}")], end_game[:400]
+    assert "if (session->value50 == member_index)\n\t\tsession->value50 = 0;" in session
+    asked = session[session.index("bool network_session_player_set_properties("):]
+    asked = asked[:asked.index("\n}")]
+    assert "memcpy(player->properties18, properties" in asked and "propertiesa8" not in asked, asked
+    set_ = session[session.index("bool network_session_host_set_player_properties("):]
+    set_ = set_[:set_.index("\n}")]
+    assert "memcpy(session->players[player_index].propertiesa8, properties" in set_ and \
+        "properties18" not in set_, set_
+    # this copy's member and the host's (the field names read the other way
+    # round: round 253's first reading marked a guest's records wrongly): a
+    # copy adds its own players on current_member, sends its leave to
+    # member_index, and a copy that takes the session over keeps
+    # member_index as the previous host and sets it to its own member
+    assert "network_session_add_local_player(session, session->current_member, slot, identity);" in session
+    assert ("network_session_send_to_member(session, session->member_index, 2, "
+            "_network_message_type_leave_session,") in session
+    took = session[session.index("void __stdcall function_061570("):]
+    took = took[:took.index("\n}")]
+    assert "long previous_host = session->member_index;" in took and \
+        "session->member_index = session->current_member;" in took, took
+    # the slot's handicap and team go into the record the player's copy sends
+    with open(os.path.join(ROOT, "src", "unknown_190001.cpp")) as f:
+        record = f.read()
+    body = record[record.index("void function_18fd94("):]
+    body = body[:body.index("\n}")]
+    assert "record->value7d = (char)controller->unknown200;" in body and \
+        "team = controller->unknown1fc;" in body, body
+    # the host's rule for the team it sets in a custom game
+    with open(os.path.join(ROOT, "src", "unknown_054fe0.cpp")) as f:
+        host = f.read()
+    body = host[host.index("void network_session_interface_update_player_properties("):]
+    body = body[:body.index("\n}")]
+    assert re.search(r"if \(team == NONE\)\s*properties\.team = team;\s*else if \(parameters\[0x48\] & 1\)", body), body
+    assert "properties.team = (char)i;" in body and "team_value > 7" in body, body
+    # the rule that ends a team game: the teams with an active player are
+    # counted, one a team (function_158c00), and fewer than two ends it
+    with open(os.path.join(ROOT, "src", "unknown_157450.cpp")) as f:
+        engine = f.read()
+    body = engine[engine.index("void function_158c00("):]
+    body = body[:body.index("\n}")]
+    assert re.search(r"if \(!\(field_c_2 & bit\)\)\s*\{\s*field_c_2 \|= bit;\s*active_counted\+\+;", body), body
+    body = engine[engine.index("bool function_158d20("):]
+    body = body[:body.index("\n}")]
+    assert "result = active_count < 2;" in body, body
+
+
+class FakeMemory(object):
+    """A stand-in for /proc/PID/mem: a byte buffer read at addresses."""
+
+    def __init__(self, size=0x200000):
+        self.data = bytearray(size)
+        self.at = 0
+
+    def seek(self, at):
+        self.at = at
+
+    def read(self, n):
+        return bytes(self.data[self.at:self.at + n])
+
+    def put(self, at, value, size=4):
+        self.data[at:at + size] = (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
+
+
+@check
+def facts_from_a_stand_in_memory():
+    """read_facts, read_option_rows and read_builtins read a stand-in
+    memory laid out as the game's: the session variant's engine and team
+    bits, a slot's team and handicap, the finish countdown, the tick, a
+    game options screen's rows and the built-in variants; the table's
+    words and the finish countdown's lines follow."""
+    mem = FakeMemory()
+    addrs = {menus.SESSION_MANAGER: 0x100, menus.PLAYER_SLOTS: 0x1000, menus.GAME_OPTIONS: 0x200,
+             menus.TIME_GLOBALS: 0x210, menus.MANAGER: 0x8000, menus.TAGS: 0x220, menus.SAVED_CACHE: 0x230}
+    assert menus.read_facts(mem, addrs) == {"variant": None, "players": [None] * 4, "finish": None, "tick": None,
+                                            "options": None, "session players": None, "edited variant": None}
+    mem.put(0x100 + menus.MANAGER_INITIALIZED, 1, 1)
+    mem.put(0x100 + menus.MANAGER_SESSION, 0x20000)
+    mem.put(0x20000 + menus.SESSION_STATE, 5)
+    mem.put(0x20000 + menus.SESSION_VARIANT + menus.VARIANT_ENGINE, 1)
+    mem.put(0x20000 + menus.SESSION_VARIANT + menus.VARIANT_FLAGS, 0xf9b)
+    mem.put(0x1000 + menus.SLOT_SIZE + menus.SLOT_FLAGS, menus.SLOT_SIGNED_IN)
+    mem.put(0x1000 + menus.SLOT_SIZE + menus.SLOT_TEAM, 0xffffffff)
+    mem.put(0x1000 + menus.SLOT_SIZE + menus.SLOT_HANDICAP, 3)
+    mem.put(0x200, 0x40000)
+    mem.put(0x40000 + menus.FINISH_FLAG, 1, 1)
+    mem.put(0x40000 + menus.FINISH_TICKS, 205)
+    mem.put(0x210, 0x50000)
+    mem.put(0x50000 + menus.TIME_ACTIVE, 1, 1)
+    mem.put(0x50000 + menus.TIME_TICK, 1234)
+    window, off = menus.WINDOWS[3]
+    mem.put(0x8000 + off, 0x60000)
+    mem.put(0x60000 + menus.SCREEN_ID, 0xde)
+    mem.put(0x60000 + menus.OPTION_CATEGORY, 0x16)
+    mem.put(0x60000 + menus.OPTION_LIST, 0x70000)
+    mem.put(0x70000 + menus.OPTION_LIST_COUNT, 3)
+    mem.put(0x70000 + menus.OPTION_LIST_REFS, 0x71000)
+    mem.put(0x220, 0x80000)
+    for i, (index, setting) in enumerate([(0x10005, 0x2), (0x20007, 0x16), (0xffffffff, None)]):
+        mem.put(0x71000 + i * menus.OPTION_REF_SIZE + menus.OPTION_REF_INDEX, index)
+        if setting is not None:
+            mem.put(0x80000 + (index & 0xffff) * menus.TAG_SIZE + menus.TAG_DATA, 0x90000 + i * 0x100)
+            mem.put(0x90000 + i * 0x100, setting)
+    # the session's player records (round 253): records 0 and 2 in use, the
+    # first this copy's and the host's (team 1 asked and set, handicap 3),
+    # the other on member 1 (no team asked, team 0 set by the host)
+    mem.put(0x20000 + menus.SESSION_OWN_MEMBER, 0)
+    mem.put(0x20000 + menus.SESSION_HOST_MEMBER, 0)
+    mem.put(0x20000 + menus.SESSION_LEADER_MEMBER, 0)
+    mem.put(0x20000 + menus.SESSION_PLAYER_MASK, 0b101)
+    for record, member, slot, asked, set_ in ((0, 0, 0, (1, 3), (1, 3)), (2, 1, 0, (0xff, 2), (0, 2))):
+        at = 0x20000 + menus.SESSION_PLAYER_RECORDS + record * menus.PLAYER_RECORD_SIZE
+        mem.put(at + menus.PLAYER_RECORD_MEMBER, member)
+        mem.put(at + menus.PLAYER_RECORD_SLOT, slot)
+        for block, (team, handicap) in ((menus.PLAYER_RECORD_ASKED, asked), (menus.PLAYER_RECORD_SET, set_)):
+            mem.put(at + block + menus.PROPERTIES_TEAM, team, 1)
+            mem.put(at + block + menus.PROPERTIES_HANDICAP, handicap, 1)
+    facts = menus.read_facts(mem, addrs)
+    session_players = {"own": 0, "host": 0, "leader": 0, "players": [[0, 0, 0, 1, 3, 1, 3], [2, 1, 0, -1, 2, 0, 2]]}
+    assert facts == {"variant": [1, 1], "players": [None, [-1, 3], None, None], "finish": [1, 205], "tick": 1234,
+                     "options": [window, 0x16, [0x2, 0x16, None]], "session players": session_players,
+                     "edited variant": None}, facts
+    assert menus.session_players_words(session_players) == "0 0.0 1/3 *hl | 2 1.0 none>0/2", \
+        menus.session_players_words(session_players)
+    # a reading kept before round 254 has no leader: no 'l'
+    old_reading = dict(session_players)
+    del old_reading["leader"]
+    assert menus.session_players_words(old_reading) == "0 0.0 1/3 *h | 2 1.0 none>0/2", \
+        menus.session_players_words(old_reading)
+    # on a guest's copy the two members differ: its own records are those on
+    # its own member, the host's those on the host's
+    mem.put(0x20000 + menus.SESSION_OWN_MEMBER, 1)
+    guest = menus.read_facts(mem, addrs)["session players"]
+    assert (guest["own"], guest["host"], guest["leader"]) == (1, 0, 0), guest
+    assert menus.session_players_words(guest) == "0 0.0 1/3 hl | 2 1.0 none>0/2 *", menus.session_players_words(guest)
+    # round 254's take-over with two guests: the guest that took the session
+    # over (member 0 after the old host's leave) kept the lead and handed the
+    # host's part to the other guest (member 1), on whose copy this is read
+    mem.put(0x20000 + menus.SESSION_HOST_MEMBER, 1)
+    split = menus.read_facts(mem, addrs)["session players"]
+    assert (split["own"], split["host"], split["leader"]) == (1, 1, 0), split
+    assert menus.session_players_words(split) == "0 0.0 1/3 l | 2 1.0 none>0/2 *h", menus.session_players_words(split)
+    mem.put(0x20000 + menus.SESSION_HOST_MEMBER, 0)
+    mem.put(0x20000 + menus.SESSION_OWN_MEMBER, 0)
+    # a record's change is a new reading
+    moved = dict(facts, **{"session players": dict(session_players, players=[[0, 0, 0, 1, 3, 1, 3],
+                                                                             [2, 1, 0, 1, 2, 1, 2]])})
+    assert menus.facts_key(moved) != menus.facts_key(facts)
+    assert "session players 0 0.0 1/3 *hl | 2 1.0 none>0/2" in menus.facts_words((12.5, facts))
+    words = menus.facts_words((12.5, facts))
+    for part in ("12.5: lobby variant engine 1, teams;", "players (team/handicap) - -1/3 - -",
+                 "finish countdown on, 205 ticks left", "tick 1234",
+                 "game options in window %s, category 0x16, rows' settings 0x2 0x16 -" % window):
+        assert part in words, (part, words)
+    # a session not live (state 2 or 9) has no variant for the menus
+    mem.put(0x20000 + menus.SESSION_STATE, 9)
+    assert menus.read_facts(mem, addrs)["variant"] is None
+    assert menus.read_facts(mem, addrs)["session players"] is None
+    # the variant the settings edit (round 253): read from the window
+    # manager while an editing screen is on top of a window and no session
+    # is live (the stand-in's options screen is a lobby's, 0xde: not one)
+    mem.put(0x8000 + menus.EDITED_VARIANT + menus.VARIANT_ENGINE, 1)
+    mem.put(0x8000 + menus.EDITED_VARIANT + menus.VARIANT_FLAGS, 0xf9b)
+    assert menus.read_facts(mem, addrs)["edited variant"] is None
+    for sid in menus.EDIT_SCREENS:
+        mem.put(0x60000 + menus.SCREEN_ID, sid)
+        assert menus.read_facts(mem, addrs)["edited variant"] == [1, 1], sid
+    mem.put(0x8000 + menus.EDITED_VARIANT + menus.VARIANT_FLAGS, 0xf9b | 0x40)
+    edited = menus.read_facts(mem, addrs)
+    assert edited["edited variant"] == [1, 0x41] and menus.facts_key(edited) != menus.facts_key(
+        dict(edited, **{"edited variant": [1, 1]}))
+    assert "variant under edit engine 1, teams + team changes" in menus.facts_words((3.0, edited)), \
+        menus.facts_words((3.0, edited))
+    mem.put(0x20000 + menus.SESSION_STATE, 5)
+    assert menus.read_facts(mem, addrs)["edited variant"] is None      # a live session: the lobby's own variant
+    mem.put(0x20000 + menus.SESSION_STATE, 9)
+    mem.put(0x60000 + menus.SCREEN_ID, 0xde)
+    # the key leaves the tick and the countdown's ticks out
+    a = dict(facts, tick=1, finish=[1, 100])
+    b = dict(facts, tick=2, finish=[1, 99])
+    assert menus.facts_key(a) == menus.facts_key(b) != menus.facts_key(dict(b, finish=[1, 0]))
+    rows = [(1.0, dict(facts, finish=[0, 0], tick=10)), (2.0, dict(facts, finish=[1, 208], tick=1234)),
+            (9.0, dict(facts, finish=[1, 0], tick=1444)), (11.0, dict(facts, finish=[0, 0], tick=0))]
+    assert menus.finish_lines(rows) == ["finish countdown: on at 2.0 s (tick 1234, 208 ticks left), ran out at "
+                                        "9.0 s (tick 1444): 7.0 s"], menus.finish_lines(rows)
+    assert menus.finish_lines(rows[:2]) == ["finish countdown: on at 2.0 s (tick 1234, 208 ticks left), still on "
+                                            "at the last reading"]
+    # the built-in variants: profiles (file type 0) left out
+    assert menus.read_builtins(mem, addrs) is None
+    mem.put(0x230, 0xa0000)
+    mem.put(0xa0000 + menus.BUILTIN_COUNT, 4)
+    for i, (kind, engine, flags) in enumerate([(0, 0, 0), (7, 1, 0xf9b | 0x40), (1, 2, 0xf9a), (7, 1, 0xf9b)]):
+        entry = 0xa0000 + menus.BUILTIN_FILES + i * menus.BUILTIN_SIZE
+        mem.put(entry, kind)
+        mem.put(entry + menus.BUILTIN_DATA + menus.VARIANT_ENGINE, engine)
+        mem.put(entry + menus.BUILTIN_DATA + menus.VARIANT_FLAGS, flags)
+    got = menus.read_builtins(mem, addrs)
+    assert got == [[7, 1, 0x41], [1, 2, 0], [7, 1, 1]], got
+    assert menus.builtins_words(got) == ("3 built-in variants; engine 1: 2 (teams 1,2; no-team entry none; team "
+                                         "changes 1); engine 2: 1 (teams none; no-team entry none; team changes "
+                                         "none)"), menus.builtins_words(got)
+    mem.put(0xa0000 + menus.BUILTIN_COUNT, menus.BUILTIN_MAX + 1)
+    assert menus.read_builtins(mem, addrs) is None
+
+
+@check
+def kept_cache_preferences_reset():
+    """Before a run that keeps a cache (port/play's --cache), the runner
+    deletes the kept z: drive's preferences file alone (the game keeps the
+    last game variant's name there, so a kept one opens the next run's
+    lobby on the last game's type: round 252), keeps every other file, and
+    touches nothing while another live process holds the cache's lock."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        folder = os.path.join(d, "cache", "test-game")
+        for drive in ("z", "n"):
+            os.makedirs(os.path.join(folder, drive))
+            with open(os.path.join(folder, drive, "cache000.map"), "w") as f:
+                f.write("x")
+        prefs = os.path.join(folder, *menus.PREFERENCES_FILE)
+        with open(prefs, "w") as f:
+            f.write("p")
+        assert menus.reset_preferences(d, "test-game", PLAY) == "reset"
+        assert not os.path.exists(prefs)
+        assert sorted(os.listdir(os.path.join(folder, "z"))) == ["cache000.map"]
+        assert sorted(os.listdir(os.path.join(folder, "n"))) == ["cache000.map"]
+        assert menus.reset_preferences(d, "test-game", PLAY) == "none kept"
+        assert menus.reset_preferences(d, "no-such-cache", PLAY) == "none kept"
+        with open(prefs, "w") as f:
+            f.write("p")
+        lock = folder + ".lock"
+        os.mkdir(lock)
+        with open(os.path.join(lock, "pid"), "w") as f:
+            f.write("%d\n" % os.getppid())
+        assert menus.reset_preferences(d, "test-game", PLAY) == "in use" and os.path.exists(prefs)
+        # a lock its process left behind does not hold the cache
+        with open(os.path.join(lock, "pid"), "w") as f:
+            f.write("999999999\n")
+        assert menus.reset_preferences(d, "test-game", PLAY) == "reset" and not os.path.exists(prefs)
+
+
+@check
+def kept_cache_preferences_through_port_play():
+    """Round 255 (lane 3's round 401): what a run that keeps a cache does
+    with the kept preferences file is the runner's --preferences, or the
+    script's own on its settings line. 'reset' (the default) hands
+    port/play its --forget-preferences when the harness called is the file
+    read and has it, and stays the runner's own deletion for a stand-in or
+    an older harness; 'frozen' hands it --freeze-preferences (the map
+    copies stay) and is refused without it; 'kept' hands nothing. A script
+    with no --cache gets none, and may not name --preferences; the table's
+    word is port/play's own, from its report."""
+    play_path = menus.PLAY_RUN
+    forget, freeze = menus.PLAY_FORGET[0], menus.PLAY_FREEZE[0]
+    assert (forget, freeze) == ("--forget-preferences", "--freeze-preferences")
+    # the tree's harness has both (lane 3's round 401 is on main)
+    assert menus.play_has(PLAY, play_path, menus.PLAY_FORGET[1]), "port/play/run.py has no forget_preferences"
+    assert menus.play_has(PLAY, play_path, menus.PLAY_FREEZE[1]), "port/play/run.py has no freeze_preferences"
+    with open(play_path) as f:
+        source = f.read()
+    assert '"%s"' % forget in source and '"%s"' % freeze in source, "port/play/run.py takes no such option"
+    assert '"%s"' % menus.PLAY_PREFERENCES in source, "port/play/run.py's settings have no such word"
+    assert menus.preferences_plan("reset", PLAY, play_path) == (forget, False, None)
+    assert menus.preferences_plan("frozen", PLAY, play_path) == (freeze, False, None)
+    assert menus.preferences_plan("kept", PLAY, play_path) == (None, False, None)
+    assert menus.preferences_plan("sometimes", PLAY, play_path)[2]
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        # a stand-in for the harness, and an older harness read as it is
+        stand_in = os.path.join(d, "stand_in.py")
+        with open(stand_in, "w") as f:
+            f.write("# a stand-in\n")
+        assert menus.preferences_plan("reset", PLAY, stand_in) == (None, True, None)
+        option, by_runner, problem = menus.preferences_plan("frozen", PLAY, stand_in)
+        assert option is None and not by_runner and freeze in problem, problem
+        older = older_reader_file(d)
+        old = menus.load_play_run(older)
+        assert menus.preferences_plan("reset", old, older) == (None, True, None)
+        assert menus.preferences_plan("frozen", old, older)[2]
+        # the commands
+        run = [sys.executable, os.path.join(HERE, "run.py"), "--dry-run"]
+        for more, want in (([], forget), (["--preferences", "reset"], forget),
+                           (["--preferences", "frozen"], freeze), (["--preferences", "kept"], None)):
+            out = subprocess.run(run + more, cwd=ROOT, capture_output=True, text=True)
+            assert out.returncode == 0, out.stdout + out.stderr
+            lines = out.stdout.splitlines()
+            assert len(lines) == len(scripts()), lines
+            assert any("--cache" in line for line in lines), lines
+            for line in lines:
+                for option in (forget, freeze):
+                    assert (option in line) == (option == want and "--cache" in line), (more, option, line)
+        # a script's own word wins over the runner's, and is checked
+        script = os.path.join(d, "start.txt")
+        body = ("1     press start-button 8    # split screen lobby [0xe]: start\n"
+                "level mark                    # [any]: the level begins\n"
+                "+60   tap start-button        # in the game [any]: start\n")
+        with open(script, "w") as f:
+            f.write("# a test path\n# menus: --game-start --cache test-game --preferences frozen\n" + body)
+        out = subprocess.run(run + [script, "--preferences", "reset", "--menus-out", os.path.join(d, "menus")],
+                             cwd=ROOT, capture_output=True, text=True)
+        assert out.returncode == 0 and freeze in out.stdout and forget not in out.stdout, out.stdout + out.stderr
+        with open(script, "w") as f:
+            f.write("# a test path\n# menus: --game-start --cache test-game --preferences sometimes\n" + body)
+        out = subprocess.run(run + [script], cwd=ROOT, capture_output=True, text=True)
+        assert out.returncode == 1 and "--preferences takes" in out.stdout, out.stdout + out.stderr
+        with open(script, "w") as f:
+            f.write("# a test path\n# menus: --preferences frozen\n"
+                    "1     press start-button 8    # title screen [0x9]: start\n")
+        out = subprocess.run(run + [script], cwd=ROOT, capture_output=True, text=True)
+        assert out.returncode == 1 and "goes with --cache" in out.stdout, out.stdout + out.stderr
+        # a stand-in for the harness gets neither option, and frozen is refused for it
+        with open(script, "w") as f:
+            f.write("# a test path\n# menus: --game-start --cache test-game\n" + body)
+        out = subprocess.run(run + [script, "--play", stand_in, "--menus-out", os.path.join(d, "menus")],
+                             cwd=ROOT, capture_output=True, text=True)
+        assert out.returncode == 0 and forget not in out.stdout and freeze not in out.stdout, out.stdout
+        out = subprocess.run(run + [script, "--play", stand_in, "--preferences", "frozen", "--menus-out",
+                                    os.path.join(d, "menus")], cwd=ROOT, capture_output=True, text=True)
+        assert freeze in out.stdout and "needs port/play's" in out.stdout and "--script" not in out.stdout, \
+            out.stdout
+        # port/play's own words, from its report's settings
+        run_dir = os.path.join(d, "play", "menus-start")
+        os.makedirs(run_dir)
+        assert menus.play_preferences(run_dir) is None
+        with open(os.path.join(run_dir, "report.json"), "w") as f:
+            json.dump({"settings": {menus.PLAY_PREFERENCES: "deleted before the run (1 file)"}}, f)
+        assert menus.play_preferences(run_dir) == "deleted before the run (1 file)"
+        assert menus.play_preferences(run_dir, since=os.path.getmtime(os.path.join(run_dir, "report.json")) + 60) \
+            is None
+
+
+@check
+def guard_stops_a_lobby_start():
+    """The guard stops a run the moment the lobby's session shows a game
+    start asked for, and the table keeps the session manager's readings."""
+    clang = shutil.which("clang")
+    if not clang:
+        raise Skip("no clang")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        tag_dir = os.path.join(d, "port", "menus")
+        os.makedirs(tag_dir)
+        src, image = os.path.join(d, "game.c"), os.path.join(tag_dir, "image-run.elf")
+        with open(src, "w") as f:
+            f.write(LOBBY_GAME_C)
+        p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
+        if p.returncode:
+            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+        fake = os.path.join(d, "guard_play.py")
+        with open(fake, "w") as f:
+            f.write(GUARD_PLAY)
+        script = os.path.join(d, "lobby.txt")
+        with open(script, "w") as f:
+            f.write("# a test path for the lobby's start\n"
+                    "1     press start-button 8    # split screen lobby [0xe]: start (the stand-in reads no pad)\n")
+        env = dict(os.environ, MENUS_TEST_GAME=image)
+        out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
+                            "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
+                           capture_output=True, text=True, env=env, timeout=50)
+        assert p.returncode == 0, p.stdout + p.stderr
+        assert os.path.exists(image + ".stopped"), "the run was not stopped: " + p.stdout
+        with open(os.path.join(mout, "lobby.json")) as f:
+            data = json.load(f)
+        assert data["guard"]["screen"] == 0xe and "countdown" in data["guard"]["text"], data["guard"]
+        assert 1.5 < data["guard"]["second"] < 5, data["guard"]
+        assert "guard stopped the run" in data["stop"] and "countdown" in data["stop"], data["stop"]
+        assert [row[1:] for row in data["sessions"]] == [[1, 3, 0, 2, 2], [1, 3, 1, 2, 2]], data["sessions"]
+        with open(os.path.join(mout, "lobby.txt")) as f:
+            text = f.read()
+        assert "session manager (second: manager state / session state / countdown flag" in text, text
+        # the player slots (round 247): the first pad alone, then the second
+        # with the same profile handle
+        first = [0x1ec00000, 0, 0]
+        assert [row[1:] for row in data["slots"]][-2:] == [[first, None, None, None],
+                                                           [first, [0x1ec00000, 1, -1], None, None]], data["slots"]
+        assert "player slots (second: pads 1 to 4" in text, text
+        assert "0x1ec00000 (controller 0, session user 0) - - -" in text, text
+        assert ("0x1ec00000 (controller 0, session user 0) 0x1ec00000 (controller 1, session user -1) - - "
+                "(pads 1 and 2 hold one handle)") in text, text
+        # a table from before round 247's owner reading kept the handle alone
+        assert menus.slots_words([2.0, 0x1ec00000, None, 0x1ec00100, None]) == \
+            "2.0: 0x1ec00000 - 0x1ec00100 -", menus.slots_words([2.0, 0x1ec00000, None, 0x1ec00100, None])
+        with open(os.path.join(mout, "summary.txt")) as f:
+            summary = f.read()
+        assert "the guard stopped it: the lobby's start" in summary, summary
+        # the stopped run's table again, from the readings the table keeps
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--table-only", "--play", fake,
+                            "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
+                           capture_output=True, text=True, env=env, timeout=50)
+        assert p.returncode == 0, p.stdout + p.stderr
+        with open(os.path.join(mout, "lobby.json")) as f:
+            again = json.load(f)
+        for key in ("guard", "screens", "presses", "stop", "sessions", "slots"):
+            assert again[key] == data[key], (key, again[key], data[key])
+
+
+@check
+def level_mark_by_the_runtime():
+    """Round 253: a game-start script's level mark is the runtime's own:
+    the script goes to port/play whole, and the table gives the runtime's
+    level lines and its making of the mark from port/play's report. Round
+    255: the runner's own level reading and append (--level-mark runner)
+    are gone, and a run on a runtime that counts no level whose start came
+    between two looks (lane 12's round 292: its source has the log line's
+    phrase) is refused before anything starts."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        old = runtime_file(d, True)
+        new = os.path.join(d, "gamepad_script_292.c")
+        with open(new, "w") as f:
+            f.write('/* a stand-in */\nint pad_word(const char *w) { return strcmp(w, "pad") == 0; }\n'
+                    'const char *line = "level %%d began (...: %s; ...)";\n' % menus.RUNTIME_LEVEL_COUNT)
+        assert menus.runtime_counts_levels(new) is True and menus.runtime_counts_levels(old) is False
+        assert menus.runtime_counts_levels(os.path.join(d, "none.c")) is None
+        script = os.path.join(d, "start.txt")
+        with open(script, "w") as f:
+            f.write("# a test path for a game start\n# menus: --game-start --cache test-game\n"
+                    "1     press start-button 8    # split screen lobby [0xe]: start\n"
+                    "level mark                    # [any]: the level begins\n"
+                    "+60   tap start-button        # in the game [any]: start\n"
+                    "+15   tap b-button            # pause screen [0xc3]: B\n")
+        run = [sys.executable, os.path.join(HERE, "run.py"), script, "--menus-out", os.path.join(d, "menus")]
+        # the command: the script whole, no followed copy (a dry run looks at
+        # no runtime)
+        for more in (["--runtime", new], ["--runtime", old]):
+            out = subprocess.run(run + ["--dry-run"] + more, cwd=ROOT, capture_output=True, text=True, timeout=50)
+            assert out.returncode == 0, out.stdout + out.stderr
+            assert " --script %s " % script in out.stdout and menus.FOLLOW_ENV not in out.stdout, (more, out.stdout)
+        out = subprocess.run(run + ["--dry-run", "--level-mark", "runner"], cwd=ROOT, capture_output=True,
+                             text=True, timeout=50)
+        assert out.returncode == 2 and "--level-mark" in out.stderr, out.stdout + out.stderr
+        # a run on a runtime without the count: refused, the harness never called
+        marker = os.path.join(d, "called")
+        fake = os.path.join(d, "never_play.py")
+        with open(fake, "w") as f:
+            f.write("open(%r, 'w').close()\n" % marker)
+        out = subprocess.run(run + ["--runtime", old, "--play", fake, "--out", os.path.join(d, "play"),
+                                    "--port-out", os.path.join(d, "port")], cwd=ROOT, capture_output=True,
+                             text=True, timeout=50)
+        assert "does not count a level" in out.stdout and "start.txt" in out.stdout, out.stdout + out.stderr
+        assert not os.path.exists(marker), "the harness was called for a runtime without the level count"
+        assert not os.path.exists(os.path.join(d, "menus", "start.json")), os.listdir(d)
+    # the tree's own runtime has the count (lane 12's round 292 is on main)
+    if os.path.exists(menus.RUNTIME_SCRIPT):
+        assert menus.runtime_counts_levels() is True, "the tree's runtime does not count a level between two looks"
+    # port/play's report: the runtime's level lines, its making of the mark
+    report = {"summary": {"gamepad": [
+        {"what": "start.txt: 6 lines, 4 steps; a gamepad in the first port (at 0.1 s of the run)"},
+        {"what": "2.29 s: level 1 began (the game's tick count set up again; its tick 0 when seen, 0 ticks "
+                 "counted) (at 2.4 s of the run)"},
+        {"line": 3, "what": "start-button down", "run second": 1.1, "script second": 1.0, "note": ""},
+        {"what": "527.10 s: level 2 began (the game's tick count back to 0 from 15810 in 0.050 s, no more than the "
+                 "game runs in that time: %s; 15810 ticks counted) (at 527.2 s of the run)" %
+                 menus.RUNTIME_LEVEL_COUNT},
+        {"line": 4, "what": "mark", "run second": 527.2, "script second": 527.1, "note": "", "level": 2, "tick": 0},
+        {"line": 5, "what": "start-button tap", "run second": 587.2, "script second": 587.1, "note": ""}]}}
+    levels = menus.runtime_levels(report)
+    assert levels == [[2.4, 1, "seen"], [527.2, 2, "tick back"]], levels
+    mark = menus.mark_made(report)
+    assert mark == {"line": 4, "run second": 527.2, "level": 2, "tick": 0}, mark
+    assert menus.mark_made({"summary": {"gamepad": report["summary"]["gamepad"][:4]}}) is None
+    words = menus.level_mark_words(levels, mark, 2)
+    for part in ("on the runtime's own level mark (line 4), made at 527.2 s of the run at level 2's tick 0",
+                 "by its tick count gone back, the last level's end not seen"):
+        assert part in words, (part, words)
+    assert "the runner's own reading" not in words, words
+    assert "which was not made (2 steps after it; the runtime's level starts: 2.4 s: level 1)" in \
+        menus.level_mark_words(levels[:1], None, 2)
+    # a table kept from rounds 251 and 252 (its settings say the runner made the mark)
+    assert menus.level_mark_words([], None, 2, "runner").startswith("appended by the runner of rounds 251 and 252")
+    # the table's lines
+    text = menus.table_text("start", {"level mark": "runtime"}, [], [], report,
+                            {"runtime levels": levels, "mark": mark, "after mark": 2})
+    assert "level starts read" not in text, text
+    assert "steps in the game" not in menus.table_text("menu", {}, [], [], report, {"runtime levels": levels}), \
+        "a script that starts no game has a level mark line"
+    assert "the runtime's level starts (run second: level, how it counted it): 2.4: level 1 (the time globals " \
+           "seen set up), 527.2: level 2 (its tick count gone back: the last level's end not seen)" in text, text
+    assert "steps in the game: on the runtime's own level mark (line 4), made at 527.2 s" in text, text
+
+
+@check
+def game_start_scripts():
+    """A script that starts a game (round 251) says so with --game-start
+    on its settings line, and only such a script takes a lobby's start
+    entry; it has one 'level mark' after that A, and every step after the
+    mark counts from it in seconds ('+SECONDS', so the menus' pace before
+    the level does not move the steps in the game); an A on a lobby after
+    the mark (round 256: a second game from the same lobby) comes only as
+    the first pad's next press after its B on the post-game statistics,
+    which opens the lobby afresh; it keeps the game's map
+    copies with --cache (a name of its own for each link tag), and the
+    runner's guard for it is the campaign screens' only. No game-start
+    script steps on the main menu's campaign entry (the general rule)."""
+    caches = {}
+    starts = 0
+    # (a guest's start comes from its host, game-link-guest.txt)
+    for path in scripts():
+        name = os.path.basename(path)
+        own, _ = menus.script_settings(path)
+        steps = steps_of(path)
+        game = menus.GAME_START in own
+        offsets, mark = menus.level_offsets(path)
+        if not game:
+            assert mark is None and not offsets, "%s: a level mark with no --game-start" % name
+            continue
+        starts += 1
+        assert own.get(menus.GAME_START) == [""], (name, own)
+        assert not lobby_problems(steps, True), name
+        # the host's A on its lobby's start entry, or a guest's A on the
+        # games list (it joins; the host starts the game for both)
+        lobby_a = [s["line"] for s in presses(steps) if s["words"][0] == "a-button" and s.get("pad", 1) == 1
+                   and menus.expected_screen(s["note"]) in (0xe, 0xd)]
+        assert mark is not None and lobby_a and lobby_a[0] < mark, (name, mark, lobby_a)
+        before = [line for line in lobby_a if line < mark]
+        # an A on a lobby after the mark is a second game from the same lobby
+        # (round 256): the start entry of the lobby the post-game statistics'
+        # B opened afresh, so the first pad's press before it is that B
+        for line in lobby_a:
+            if line < mark:
+                continue
+            mine = [s for s in presses(steps) if s.get("pad", 1) == 1 and s["line"] <= line]
+            assert menus.expected_screen(mine[-1]["note"]) == 0xe and len(mine) > 1 and \
+                menus.expected_screen(mine[-2]["note"]) == 0x10 and mine[-2]["words"][0] == "b-button", (name, line)
+        assert any(menus.expected_screen(s["note"]) == 0xe for s in presses(steps) if s["line"] == before[-1]) \
+            == bool(lobby_problems(steps)), name
+        later = [s for s in steps if s["line"] > mark]
+        assert later and all(s["line"] in offsets for s in later), (name, [s["line"] for s in later
+                                                                            if s["line"] not in offsets])
+        assert all(s["action"] in ("tap", "plug", "unplug", "mark") for s in later), name
+        tag = own.get("--tag", [menus.DEFAULTS["tag"]])[-1]
+        cache = own.get("--cache", [None])[-1]
+        assert cache, "%s keeps no map copies (--cache)" % name
+        assert caches.setdefault(cache, tag) == tag, (name, cache, tag, caches)
+    assert starts, "no game-start script"
+    # the settings line: --game-start takes no value
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        p = os.path.join(d, "g.txt")
+        with open(p, "w") as f:
+            f.write("# g\n# menus: --game-start --cache c --seconds 9\n60 press start-button 8 # title [0x9]: s\n")
+        own, problems = menus.script_settings(p)
+        assert not problems and own == {"--game-start": [""], "--cache": ["c"], "--seconds": ["9"]}, (own, problems)
+        with open(p, "w") as f:
+            f.write("# g\n# menus: --game-start=1\n60 press start-button 8 # title [0x9]: s\n")
+        assert menus.script_settings(p)[1], "--game-start=1 read with no problem"
+        with open(p, "w") as f:
+            f.write("# g\n60 press start-button 8 # title [0x9]: s\n90 press a-button 8 # lobby [0xe]: A\n"
+                    "level mark # [any]: the level\n+60 tap start-button # [any]: pause\n"
+                    "+15 tap b-button # pause [0xc3]: B\n+4r tap b-button # [any]: B\n+5 tap b-button # [any]\n")
+        offsets, mark = menus.level_offsets(p)
+        assert mark == 4 and offsets == {5: 60.0, 6: 75.0}, (mark, offsets)
+
+
+def in_game_seconds(path, screen, button, words=""):
+    """A game-start script's steps after its level mark on a screen (by the
+    id its note names) with a button, and a phrase of the note when given:
+    their seconds after the level's start, in order."""
+    offsets, _ = menus.level_offsets(path)
+    return [offsets[s["line"]] for s in presses(steps_of(path))
+            if s["line"] in offsets and s["words"][0] == button
+            and menus.expected_screen(s["note"]) == screen and words in s["note"]]
+
+
+def menu_seconds(path, screen, button, words=""):
+    """A script's steps before its level mark on a screen with a button (and
+    a phrase of the note): their times, seconds after the game's start."""
+    offsets, mark = menus.level_offsets(path)
+    return [s["time"] for s in presses(steps_of(path))
+            if (mark is None or s["line"] < mark) and s["words"][0] == button
+            and menus.expected_screen(s["note"]) == screen and words in s["note"]]
+
+
+@check
+def link_games_keep_their_order():
+    """Round 254's system link games play their steps in the order the game
+    needs, counted on each copy from its own level start (the copies of a
+    game that starts with every guest in its lobby begin their levels
+    together: within 2.3 s in round 254's runs), and each copy names the
+    other copies' bases. In each three-copy game the third copy joins the
+    lobby before the second and the host's A on its start entry comes 60 s
+    after the second join at least (both in). The team game
+    (game-link-three-host, -guest, -third): both guests pick the next team
+    (A on change teams, 0xc6) before the second copy quits, the second
+    copy quits 60 s before the third at least (the game goes on between:
+    team 1 keeps the third copy's player), the host never quits, and its B
+    on the post-game statistics comes 60 s after the third copy's quit at
+    least (round 254's finish countdown took 14.2 s). The host's quit with
+    one guest (game-link-host-quits, game-link-guest-takes-over): the
+    guest's B on the post-game statistics comes 60 s after the host's A on
+    its quit dialog at least (round 254: the take-over, then the finish
+    countdown, 16.2 s, then the statistics). The host's quit with two
+    guests (game-link-three-quit-host, -guest, -third; round 254's second
+    run: the third copy, the first to join, took the session over and kept
+    the lead, the host's part going on to the second copy): each guest's
+    start after the quit comes 60 s after it at least; the second copy sets
+    its handicap (end game is the leader's) 40 s before the third copy's end
+    game at least; the second copy's B on the post-game statistics comes
+    30 s after that end game at least (the finish countdown), and the third
+    copy's B there 10 s after the second copy has left the session (its A
+    on the leave choice) at least, so the leader's lobby is its own."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    groups = [("game-link-three-host", "game-link-three-guest", "game-link-three-third"),
+              ("game-link-host-quits", "game-link-guest-takes-over"),
+              ("game-link-three-quit-host", "game-link-three-quit-guest", "game-link-three-quit-third")]
+    for group in groups:
+        for name in group:
+            assert name in paths, "%s.txt is not a script here" % name
+        own = dict((n, PLAY.online_loopback(menus.script_settings(paths[n])[0]["--online-loopback"][-1]))
+                   for n in group)
+        for n in group:
+            assert sorted(own[n][1:]) == sorted(own[m][0] for m in group if m != n), (n, own)
+            assert menus.GAME_START in menus.script_settings(paths[n])[0], n
+    for host, second, third in (groups[0], groups[2]):
+        joins = dict((n, menu_seconds(paths[n], 0xd, "a-button", "joins")) for n in (second, third))
+        assert len(joins[second]) == 1 and len(joins[third]) == 1, joins
+        assert joins[third][0] < joins[second][0], joins
+        start = menu_seconds(paths[host], 0xe, "a-button", "start entry")
+        assert start and start[-1] >= joins[second][0] + 60, (host, start, joins)
+    host, second, third = (paths[n] for n in groups[0])
+    leave = {}
+    for path in (second, third):
+        picks = in_game_seconds(path, 0xc6, "a-button", "picks")
+        quits = in_game_seconds(path, 0x7, "a-button", "leaves the game")
+        assert len(picks) == 1 and len(quits) == 1, (path, picks, quits)
+        leave[path] = (picks[0], quits[0])
+    assert max(leave[second][0], leave[third][0]) < leave[second][1], leave
+    assert leave[second][1] + 60 <= leave[third][1], leave
+    back = in_game_seconds(host, 0x10, "b-button")
+    assert back and back[0] >= leave[third][1] + 60, (back, leave)
+    assert not in_game_seconds(host, 0x7, "a-button"), "the hosting copy never quits the three-copy team game"
+    host_q, guest_q = (paths[n] for n in groups[1])
+    quit_ = in_game_seconds(host_q, 0x7, "a-button", "leaves the game")
+    assert len(quit_) == 1, quit_
+    back = in_game_seconds(guest_q, 0x10, "b-button")
+    assert len(back) == 1 and back[0] >= quit_[0] + 60, (back, quit_)
+    host_q, second, third = (paths[n] for n in groups[2])
+    quit_ = in_game_seconds(host_q, 0x7, "a-button", "leaves the game")
+    assert len(quit_) == 1, quit_
+    for path in (second, third):
+        offsets, _ = menus.level_offsets(path)
+        starts = [offsets[s["line"]] for s in presses(steps_of(path))
+                  if s["line"] in offsets and s["words"][0] == "start-button" and offsets[s["line"]] > quit_[0]]
+        assert len(starts) == 1 and starts[0] >= quit_[0] + 60, (path, starts, quit_)
+    handicap = in_game_seconds(second, 0x2d, "a-button")
+    ends = in_game_seconds(third, 0x7, "a-button", "ends the game")
+    assert len(handicap) == 1 and len(ends) == 1 and ends[0] >= handicap[0] + 40, (handicap, ends)
+    assert not in_game_seconds(second, 0x7, "a-button", "ends the game"), "the second copy does not lead"
+    back_second = in_game_seconds(second, 0x10, "b-button")
+    leaves = in_game_seconds(second, 0x7, "a-button", "leaves the session")
+    back_third = in_game_seconds(third, 0x10, "b-button")
+    assert len(back_second) == 1 and back_second[0] >= ends[0] + 30, (back_second, ends)
+    assert len(leaves) == 1 and leaves[0] > back_second[0], (leaves, back_second)
+    assert len(back_third) == 1 and back_third[0] >= leaves[0] + 10, (back_third, leaves)
+
+
+@check
+def guard_lets_a_game_start_go_on():
+    """With --game-start the guard lets the lobby's start, the session
+    manager's start and in-game states and a pause screen in a second
+    player's window (channel 5, window 1, round 251) go on, and still stops
+    the run at a campaign screen; the table names the pause screen and the
+    dialog in that window."""
+    clang = shutil.which("clang")
+    if not clang:
+        raise Skip("no clang")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        tag_dir = os.path.join(d, "port", "menus")
+        os.makedirs(tag_dir)
+        src, image = os.path.join(d, "game.c"), os.path.join(tag_dir, "image-run.elf")
+        with open(src, "w") as f:
+            f.write(GAME_START_C)
+        p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
+        if p.returncode:
+            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+        fake = os.path.join(d, "guard_play.py")
+        with open(fake, "w") as f:
+            f.write(GUARD_PLAY)
+        script = os.path.join(d, "start.txt")
+        with open(script, "w") as f:
+            f.write("# a test path for a game start\n# menus: --game-start --cache test-game\n"
+                    "1     press start-button 8    # split screen lobby [0xe]: start (the stand-in reads no pad)\n"
+                    "level mark                    # [any]: the level begins\n"
+                    "+60   tap start-button        # in the game [any]: start\n"
+                    "+15   tap b-button            # pause screen [0xc3]: B\n")
+        env = dict(os.environ, MENUS_TEST_GAME=image)
+        out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
+        # the script goes to port/play whole (the runtime makes its level
+        # mark, round 253: no followed copy), and the runner reads no level
+        # start of its own (round 255)
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
+                            "--menus-out", mout, "--port-out", os.path.join(d, "port")],
+                           cwd=ROOT, capture_output=True, text=True, env=env, timeout=50)
+        assert p.returncode == 0, p.stdout + p.stderr
+        assert " --script %s " % script in p.stdout and menus.FOLLOW_ENV not in p.stdout, p.stdout
+        assert not os.path.exists(os.path.join(mout, "run-scripts")), os.listdir(mout)
+        with open(os.path.join(mout, "start.json")) as f:
+            data = json.load(f)
+        assert data["settings"]["level mark"] == "runtime", data["settings"]
+        assert "levels" not in data and "game" not in data and data["taps"] is None, sorted(data)
+        assert data["guard"] and data["guard"]["screen"] == 0xda, data["guard"]
+        assert 3.5 < data["guard"]["second"] < 8, data["guard"]
+        states = [row[1] for row in data["sessions"]]
+        assert 2 in states and 3 in states, data["sessions"]
+        with open(os.path.join(mout, "start.txt")) as f:
+            text = f.read()
+        assert "5.1 c_mp_pause_game_screen (0xc3)" in text, text
+        assert "5.1 c_dialog_choice_screen (0x7) dialog 0xaf" in text, text
+        assert data["settings"]["game start"] == {"executable": bool(os.environ.get("HALO2_PORT_XBE"))}, \
+            data["settings"]
+        # the table says the mark was not made (the stand-in has no runtime
+        # to make it)
+        assert "steps in the game: on the runtime's own level mark, which was not made (2 steps after it" in text, text
+        assert "level starts read" not in text, text
+        # round 252's readings: the built-in variants, the lobby's variant
+        # before and after the countdown, the game options' rows, the
+        # handicap and the finish countdown
+        assert data["builtins"] and data["builtins"][-1][1] == [[7, 1, 0x41], [1, 2, 0x40]], data["builtins"]
+        assert ("2 built-in variants; engine 1: 1 (teams 1; no-team entry none; team changes 1); engine 2: 1 "
+                "(teams none; no-team entry none; team changes 1)") in text, text
+        variants = [f["variant"] for _, f in data["facts"] if f["variant"]]
+        assert variants[0] == [2, 0] and variants[-1] == [1, 0x41], data["facts"]
+        assert any(f["options"] == ["3.4", 0x16, [0x2, 0x16]] for _, f in data["facts"]), data["facts"]
+        handicaps = [f["players"][0][1] for _, f in data["facts"] if f["players"] and f["players"][0]]
+        assert handicaps[0] == 0 and handicaps[-1] == 2, data["facts"]
+        assert "game options in window 3.4, category 0x16, rows' settings 0x2 0x16" in text, text
+        assert re.search(r"finish countdown: on at [0-9.]+ s \(tick \d+, \d+ ticks left\), ran out at [0-9.]+ s", text), \
+            text
+        assert data["settings"]["preferences"] == "none kept", data["settings"]
+        # the table again with the executable setting the other way: what
+        # only the run knew stays the run's, and the readings are the same
+        again_env = dict(env)
+        if again_env.pop("HALO2_PORT_XBE", None) is None:
+            again_env["HALO2_PORT_XBE"] = "/nonexistent/stand-in"
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--table-only", "--play", fake,
+                            "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
+                           capture_output=True, text=True, env=again_env, timeout=50)
+        assert p.returncode == 0, p.stdout + p.stderr
+        with open(os.path.join(mout, "start.json")) as f:
+            again = json.load(f)
+        assert again["settings"]["game start"] == data["settings"]["game start"], again["settings"]
+        assert again["settings"]["preferences"] == "none kept", again["settings"]
+        assert again["settings"]["level mark"] == "runtime", again["settings"]
+        for key in ("facts", "builtins", "presses"):
+            assert again[key] == data[key], (key, again[key], data[key])
+
+
+# a stand-in game for the game-start guard check: a lobby whose countdown
+# starts at 1 s (its time globals counting the menus' level's ticks), the
+# session manager in its start game state at 1.5 s and in game at 2 s with
+# a new level's tick 0, a pause screen in channel 5's window 1 at 2.5 s with a
+# choice dialog (id 0xaf) over it at 3 s, and the campaign options (0xda)
+# at 4 s; it ends after 30 s or as soon as its parent is gone
+GAME_START_C = textwrap.dedent('''\
+    /* a stand-in game for port/menus/test.py's game-start check */
+    #include <unistd.h>
+    struct screen { char before[0x70]; long id; char rest[0x610 - 0x74]; long dialog; };
+    static struct screen lobby_screen, pause_screen, dialog_screen, campaign_screen;
+    static unsigned char session[0x7420];
+    /* the time globals (g_510c54 points to them): active, the tick at +8 */
+    struct time_globals { unsigned char active; char pad[7]; long tick; };
+    static struct time_globals times;
+    struct time_globals *g_510c54;
+    char g_54d598[0x1268];
+    unsigned char g_527330[0x40];
+    unsigned char g_54e8e0[0xc70 * 4];
+    /* round 252: a lobby's game options screen (its category at +0xc9c, its
+       option list at +0xca0), the tag table its rows' settings come from,
+       the finish countdown (g_4e6948: +0x1128, +0x112c) and the saved game
+       cache's built-in files (g_51ea14) */
+    struct option_list { long id; long pad; long count; long *refs; };
+    struct options_screen { char before[0x70]; long id; char rest[0xc9c - 0x74]; long category;
+                            struct option_list *list; };
+    static struct options_screen options_screen;
+    static struct option_list option_list;
+    static long refs[4], settings[2];
+    struct tag { long a, b; long *data; long d; };
+    static struct tag tags[8];
+    struct tag *g_4e3b44;
+    struct game_options { char before[0x1128]; unsigned char finish; char pad[3]; long finish_ticks; };
+    static struct game_options options;
+    struct game_options *g_4e6948;
+    static unsigned char cache[4 + 3 * 0x1e4];
+    unsigned char *g_51ea14;
+    static void wait_while_parent(pid_t parent, int tenths)
+    {
+        while (tenths-- > 0 && getppid() == parent)
+        {
+            usleep(100000);
+            times.tick += 3;
+            if (options.finish && options.finish_ticks > 0)
+                options.finish_ticks = options.finish_ticks > 30 ? options.finish_ticks - 30 : 0;
+        }
+    }
+    int main(void)
+    {
+        pid_t parent = getppid();
+        lobby_screen.id = 0xe;
+        pause_screen.id = 0xc3;
+        dialog_screen.id = 7;
+        dialog_screen.dialog = 0xaf;
+        campaign_screen.id = 0xda;
+        *(struct screen **)(g_54d598 + 0x19c) = &lobby_screen;
+        *(long *)(session + 0x741c) = 5;
+        *(long *)(session + 0x54) = 1;
+        *(long *)(session + 0x1118) = 1;
+        times.active = 1;
+        times.tick = 1000;  /* the menus' level, running */
+        g_510c54 = &times;
+        g_527330[0] = 1;
+        *(long *)(g_527330 + 4) = 1;
+        *(unsigned char **)(g_527330 + 0x34) = session;
+        settings[0] = 0x2;
+        settings[1] = 0x16;
+        tags[5].data = &settings[0];
+        tags[6].data = &settings[1];
+        refs[1] = 0x10005;
+        refs[3] = 0x20006;
+        option_list.id = 0x16;
+        option_list.count = 2;
+        option_list.refs = refs;
+        options_screen.id = 0xde;
+        options_screen.category = 0x16;
+        options_screen.list = &option_list;
+        g_4e3b44 = tags;
+        *(struct options_screen **)(g_54d598 + 0x2bc) = &options_screen;
+        *(long *)cache = 3;
+        *(long *)(cache + 4 + 0x1e4) = 7;
+        *(long *)(cache + 4 + 0x1e4 + 4 + 0x44) = 1;
+        *(long *)(cache + 4 + 0x1e4 + 4 + 0x48) = 0xf9b | 0x40;
+        *(long *)(cache + 4 + 2 * 0x1e4) = 1;
+        *(long *)(cache + 4 + 2 * 0x1e4 + 4 + 0x44) = 2;
+        *(long *)(cache + 4 + 2 * 0x1e4 + 4 + 0x48) = 0xf9a | 0x40;
+        g_51ea14 = cache;
+        g_4e6948 = &options;
+        *(long *)(session + 0x4db0 + 0x44) = 2;
+        *(long *)g_54e8e0 = 1 << 4;
+        wait_while_parent(parent, 10);
+        *(struct options_screen **)(g_54d598 + 0x2bc) = 0;
+        *(long *)(session + 0x4db0 + 0x44) = 1;
+        *(long *)(session + 0x4db0 + 0x48) = 0xf9b | 0x40;
+        session[0x49a8] = 1;
+        wait_while_parent(parent, 5);
+        *(long *)(g_527330 + 4) = 2;
+        wait_while_parent(parent, 5);
+        *(long *)(g_527330 + 4) = 3;
+        times.tick = 0;     /* the game's level: its tick 0 */
+        *(struct screen **)(g_54d598 + 0x19c) = 0;
+        wait_while_parent(parent, 5);
+        *(struct screen **)(g_54d598 + 0xdc) = &pause_screen;
+        *(long *)(g_54e8e0 + 0x200) = 2;
+        wait_while_parent(parent, 5);
+        *(struct screen **)(g_54d598 + 0xdc) = &dialog_screen;
+        options.finish = 1;
+        options.finish_ticks = 210;
+        wait_while_parent(parent, 10);
+        *(struct screen **)(g_54d598 + 0x19c) = &campaign_screen;
+        wait_while_parent(parent, 300);
+        return 0;
+    }
+''')
+
+
+# a stand-in game for the gate: its window manager shows the main menu, and
+# its input globals count a d-pad up press down one a frame (a frame every
+# 0.3 s) while its own clock says the press is down (from 1 s, for the
+# hold given), as function_124c00 does; it writes the most frames counted
+# and the moves the menu would make (function_1907bf at slow frames)
+GATE_GAME_C = textwrap.dedent("""\
+    /* a stand-in game for port/menus/test.py's gate check */
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <time.h>
+    struct screen { char before[0x70]; long id; };
+    static struct screen shown;
+    char g_54d598[0x1268];
+    unsigned char g_4e61b8[0x1b0];
+    static struct timespec start;
+    static double now(void)
+    {
+        struct timespec t;
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        return (t.tv_sec - start.tv_sec) + (t.tv_nsec - start.tv_nsec) / 1e9;
+    }
+    int main(void)
+    {
+        struct timespec frame = {0, 300000000};
+        double hold = atof(getenv("MENUS_TEST_HOLD"));
+        unsigned char *count = (unsigned char *)g_4e61b8 + 0x24 + 0x18;
+        int most = 0, moves = 0;
+        FILE *f;
+        shown.id = 6;
+        *(struct screen **)(g_54d598 + 0x19c) = &shown;
+        clock_gettime(CLOCK_MONOTONIC, &start);
+        while (now() < 1.0 + hold + 2.0)
+        {
+            double t = now();
+            *(volatile unsigned char *)count = (t >= 1.0 && t < 1.0 + hold) ? *count + 1 : 0;
+            if (*count > most)
+                most = *count;
+            if (*count == 1 || *count >= 3)
+                moves++;
+            nanosleep(&frame, NULL);
+        }
+        f = fopen(getenv("MENUS_TEST_OUT"), "w");
+        fprintf(f, "%d %d\\n", most, moves);
+        fclose(f);
+        return 0;
+    }
+""")
+
+GATE_SCRIPT = textwrap.dedent("""\
+    # a test path for the gate
+    0.2   press start-button 0.1  # main menu [0x6]: start (the stand-in counts only the d-pad)
+    1     press dpad-up 3         # main menu [0x6]: focus up
+""")
+
+
+# a stand-in for the graphics device's frame file (--every-frame): frame k's
+# picture (64 x 48, 32 bits a pixel, k * 100 pixels lit) is renamed into
+# place and then its note, as port/graphics does, every 0.04 s
+FRAME_WRITER = textwrap.dedent('''\
+    import os, struct, sys, time
+    path, count = sys.argv[1], int(sys.argv[2])
+    w, h = 64, 48
+    def put(name, data):
+        with open(name + ".tmp", "wb") as f:
+            f.write(data)
+        os.rename(name + ".tmp", name)
+    for k in range(1, count + 1):
+        px = bytearray(w * h * 4)
+        for i in range(k * 100):
+            px[i * 4 + (k % 3)] = 7
+        px[(w * h - 1) * 4 + 3] = 255  # the fourth byte alone: still black
+        head = b"BM" + struct.pack("<IHHI", 54 + len(px), 0, 0, 54) + \\
+            struct.pack("<iiiHHIIiiII", 40, w, h, 1, 32, 0, len(px), 0, 0, 0, 0)
+        put(path, head + bytes(px))
+        put(path + ".txt", b"backend\\tstand-in\\nframe\\t%d\\n" % k)
+        time.sleep(0.04)
+''')
+
+
+@check
+def every_frame_reads_each_frame_once():
+    """--every-frame: the runner reads each frame the device writes, only
+    while its note names it (a picture newer than the note is the next
+    frame's), counts its pixels not black (the fourth byte ignored), and
+    the table gives the frames read, the numbers missed and the frames
+    without the backdrop by parity; the run asks the device for every frame
+    on its presenting thread."""
+    assert menus.frame_counts(b"not a picture") is None
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        writer = os.path.join(d, "writer.py")
+        with open(writer, "w") as f:
+            f.write(FRAME_WRITER)
+        frame = os.path.join(d, "frame.bmp")
+        reader = menus.FrameReader(frame, menus.time.time() - 1)
+        p = subprocess.Popen([sys.executable, writer, frame, "30"])
+        started = menus.time.time()
+        while p.poll() is None:
+            reader.poll(menus.time.time() - started)
+            menus.time.sleep(0.005)
+        reader.poll(menus.time.time() - started)
+        got = reader.frames
+        assert len(got) >= 20, got
+        assert all(f[2] == f[1] * 100 and f[3] == 64 * 48 for f in got), [f[:4] for f in got]
+        numbers = [f[1] for f in got]
+        assert numbers == sorted(set(numbers)) and numbers[-1] == 30, numbers
+        # the summary and the table: seconds from 12 on count, by parity
+        frames = [[13.0 + i, 100 + i, lit, 307200, "%08x" % i]
+                  for i, lit in enumerate([300000, 300000, 5000, 300000, 300000, 10])]
+        frames.insert(0, [3.0, 98, 0, 307200, "0"])
+        every = menus.every_frame_summary(frames)
+        assert every["read"] == 7 and every["missed"] == 1 and every["first"] == 98, every
+        assert every["parity"] == {"even": [2, 1, 0], "odd": [2, 0, 1]}, every["parity"]
+        assert [f[1] for f in every["without"]] == [102, 105], every["without"]
+        out = os.path.join(d, "menus")
+        data, text = menus.write_table("path", os.path.join(d, "play"), out, [], {"every frame": True}, {},
+                                       watched={"frames": frames})
+        assert data["every frame"]["parity"] == every["parity"], data["every frame"]
+        assert "7 frames read, numbers 98 to 105, 1 numbers between them not read" in text, text
+        assert "even 2 / 1 / 0, odd 2 / 0 / 1" in text and "102 at 15.0 s: 5000, 105 at 18.0 s: 10" in text, text
+        assert "every frame: 7 read" in menus.summary_text([data]), menus.summary_text([data])
+        again = menus.guard_from_table(os.path.join(out, "path.json"))
+        assert again[5] == frames, again[5]
+    for extra, want in (([], False), (["--every-frame"], True)):
+        p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "settings", "--dry-run"] + extra,
+                           cwd=ROOT, capture_output=True, text=True)
+        assert p.returncode == 0, p.stdout + p.stderr
+        for v in menus.EVERY_FRAME_ENV:
+            assert ("--env=" + v in p.stdout) == want, (extra, p.stdout)
+
+
+@check
+def gate_moves_a_long_dpad_hold_once():
+    """A d-pad hold of 3 s read every 0.3 s moves the focus on every read
+    from the third when ungated; with the gate the runner stops the game
+    once the game has counted it twice and lets it go on after the release,
+    so it moves once, and the table says so."""
+    clang = shutil.which("clang")
+    if not clang:
+        raise Skip("no clang")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        tag_dir = os.path.join(d, "port", "menus")
+        os.makedirs(tag_dir)
+        src, image = os.path.join(d, "game.c"), os.path.join(tag_dir, "image-run.elf")
+        with open(src, "w") as f:
+            f.write(GATE_GAME_C)
+        p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
+        if p.returncode:
+            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+        fake = os.path.join(d, "guard_play.py")
+        with open(fake, "w") as f:
+            f.write(GUARD_PLAY)
+        script = os.path.join(d, "path.txt")
+        with open(script, "w") as f:
+            f.write(GATE_SCRIPT)
+        got = {}
+        for mode, extra in (("gated", []), ("ungated", ["--no-gate", "--dpad-hold", "3"])):
+            result = os.path.join(d, mode + ".txt")
+            env = dict(os.environ, MENUS_TEST_GAME=image, MENUS_TEST_HOLD="3", MENUS_TEST_OUT=result,
+                       MENUS_TEST_SAVES="1")
+            mout = os.path.join(d, "menus-" + mode)
+            p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out",
+                                os.path.join(d, "play"), "--menus-out", mout, "--port-out", os.path.join(d, "port")]
+                               + extra, cwd=ROOT, capture_output=True, text=True, env=env, timeout=60)
+            assert p.returncode == 0, p.stdout + p.stderr
+            with open(result) as f:
+                most, moves = [int(x) for x in f.read().split()]
+            with open(os.path.join(mout, "path.json")) as f:
+                data = json.load(f)
+            reads = [r for r in data["reads"] if r["button"] == "dpad-up"]
+            assert len(reads) == 1, data["reads"]
+            got[mode] = (most, moves, reads[0], data)
+        most, moves, read, data = got["gated"]
+        assert (most, moves) == (2, 1), "gated: the stand-in counted %d frames and moved %d times" % (most, moves)
+        assert read["most"] == 2 and read["paused"] > 1.5 and read["gamepad"] == 0, read
+        assert 0.9 < read["second"] < 1.8 and read["top"] == 6, read
+        assert data["paused"] == round(read["paused"], 1), data["paused"]
+        # the save folders the stand-in made and deleted: counted as they came
+        counts = [n for _, n in data["saves"]]
+        assert counts in ([0, 1, 0], [1, 0]), data["saves"]
+        assert data["presses"][-1]["saves after"] == 0, (data["saves"], data["presses"][-1])
+        with open(os.path.join(d, "menus-gated", "summary.txt")) as f:
+            summary = f.read()
+        assert "save folders over the run: " + " > ".join(str(n) for n in counts) in summary, summary
+        most, moves, read, _ = got["ungated"]
+        assert most >= 8 and moves >= 7, "ungated: %d frames, %d moves" % (most, moves)
+        assert read["most"] >= 8 and not read.get("paused"), read
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("-k", default="", help="run only the checks whose name has this")
+    args = ap.parse_args()
+    failed = skipped = passed = 0
+    for fn in CHECKS:
+        if args.k not in fn.__name__:
+            continue
+        try:
+            fn()
+            passed += 1
+            print("ok      %s" % fn.__name__)
+        except Skip as e:
+            skipped += 1
+            print("skipped %s: %s" % (fn.__name__, e))
+        except AssertionError as e:
+            failed += 1
+            print("FAILED  %s: %s" % (fn.__name__, e))
+    print("%d passed, %d failed, %d skipped" % (passed, failed, skipped))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1231,7 +1231,24 @@ __asm__(
    the dividend's sign, as C has them for 64-bit integers on both
    compilers (-7 % 3 is -1, 7 % -3 is 1). The host's compiler does the
    arithmetic (with its own helpers). A zero divisor stops the program
-   with the host's divide error (SIGFPE on Linux). */
+   with the host's divide error (SIGFPE on Linux).
+
+   Each argument is read on its own into a volatile local first
+   (PORT_DIVISION_READ), one load of its own 8 bytes. The game's code
+   keeps its stack 4-byte aligned, as Microsoft's ABI does, and calls
+   these with its arguments wherever that leaves them. -mstackrealign
+   realigns this frame but not the arguments: clang (at -O1 and above,
+   with -msse2) takes the two 8-byte arguments, 16 bytes together, for
+   16-byte aligned and passes them on to its own helper with one aligned
+   move from the caller's stack, which faults wherever the caller's
+   stack is not at a 16-byte boundary (the runtime's SSE fix-up then made
+   each such call's move: one a frame in the game's unoptimised build,
+   134 in a 260-s level run of the optimised one; lane 7's rounds 338 and
+   lane 4's 366). Read one by one, no compiler moves them as one block;
+   port/link/game_runtime.c's PORT_GAME_READ is the same form. GCC never
+   made the move. msvc_runtime_test.cpp calls each helper from a stack 4
+   bytes past a boundary with no fix-up in its program. */
+#define PORT_DIVISION_READ(type, name) type volatile name##_read = name
 #if defined(__i386__) && defined(__ELF__)
 long long __attribute__((stdcall)) port_alldiv(long long dividend, long long divisor)
 	__asm__("_alldiv");
@@ -1246,24 +1263,32 @@ unsigned long long __attribute__((stdcall)) port_aullrem(unsigned long long divi
 
 long long __attribute__((stdcall)) port_alldiv(long long dividend, long long divisor)
 {
-	return dividend / divisor;
+	PORT_DIVISION_READ(long long, dividend);
+	PORT_DIVISION_READ(long long, divisor);
+	return dividend_read / divisor_read;
 }
 
 unsigned long long __attribute__((stdcall)) port_aulldiv(unsigned long long dividend,
                                                          unsigned long long divisor)
 {
-	return dividend / divisor;
+	PORT_DIVISION_READ(unsigned long long, dividend);
+	PORT_DIVISION_READ(unsigned long long, divisor);
+	return dividend_read / divisor_read;
 }
 
 long long __attribute__((stdcall)) port_allrem(long long dividend, long long divisor)
 {
-	return dividend % divisor;
+	PORT_DIVISION_READ(long long, dividend);
+	PORT_DIVISION_READ(long long, divisor);
+	return dividend_read % divisor_read;
 }
 
 unsigned long long __attribute__((stdcall)) port_aullrem(unsigned long long dividend,
                                                          unsigned long long divisor)
 {
-	return dividend % divisor;
+	PORT_DIVISION_READ(unsigned long long, dividend);
+	PORT_DIVISION_READ(unsigned long long, divisor);
+	return dividend_read % divisor_read;
 }
 #endif
 
@@ -1737,3 +1762,18 @@ void port_operator_delete_array(void *block)
 	port_heap_release(block, "operator delete[]", __builtin_return_address(0));
 }
 #endif
+
+/* GCC's build defines none of the four. The game's objects name the
+   Itanium forms of new and delete there (_Znwj, _ZdlPv and the array
+   ones), which the host's C++ library gives (port/link/game_runtime.c
+   pairs the nothrow new with the plain delete), so this file keeps no
+   table of its own. The port's own code that releases a block the game
+   allocated uses the game's own function in a Linux-named link, GCC's or
+   clang's linux target's: port/library/pages.c names the host's operator
+   delete there, port/link.py writes a jump from any Microsoft name the
+   port's code calls to the function the game's objects call for it, and
+   a Microsoft-named definition of the port's that no game object names
+   (clang's four above) steps aside there (port/link/README.md, "Linux
+   names (the bridge)"). Round 278 gave GCC the four names here, as the
+   host library's pair; with that bridge they were a second way to the
+   same functions, and the link's owner asked for none. */

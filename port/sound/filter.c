@@ -57,14 +57,14 @@ static double evaluate(struct sound_biquad *s, double x)
     return y;
 }
 
-void sound_filter_apply(struct sound_filter *f, const DSFILTERDESC *d, unsigned channels,
-                        double shift, struct sound_pair *samples, unsigned frames)
+/* Set F up for D: returns 0 when D leaves the samples as they are. */
+static int prepare(struct sound_filter *f, const DSFILTERDESC *d, unsigned channels, double shift)
 {
     int combined = d->dwMode == DSFILTER_MODE_MULTI && channels == 1;
     if (!combined && d->dwMode != DSFILTER_MODE_DLS2 && d->dwMode != DSFILTER_MODE_PARAMEQ) {
         if (f->stages)
             memset(f, 0, sizeof(*f));
-        return;
+        return 0;
     }
     if (d->dwMode == DSFILTER_MODE_PARAMEQ)
         shift = 0;
@@ -82,10 +82,51 @@ void sound_filter_apply(struct sound_filter *f, const DSFILTERDESC *d, unsigned 
                 design(&f->section[ch][1], pair + 2, d->dwQCoefficient, 1, 0);
         }
     }
+    return 1;
+}
+
+static void run(struct sound_filter *f, struct sound_pair *samples, unsigned frames)
+{
     for (unsigned stage = 0; stage < f->stages; ++stage) {
         for (unsigned i = 0; i < frames; ++i) {
             samples[i].left = evaluate(&f->section[0][stage], samples[i].left);
             samples[i].right = evaluate(&f->section[1][stage], samples[i].right);
+        }
+    }
+}
+
+void sound_filter_apply(struct sound_filter *f, const DSFILTERDESC *d, unsigned channels,
+                        double shift, struct sound_pair *samples, unsigned frames)
+{
+    if (prepare(f, d, channels, shift))
+        run(f, samples, frames);
+}
+
+/* A bus's two paths: the same as sound_filter_apply on FIRST and A, then
+   on SECOND and B (two filters and two blocks apart), to the bit. Each
+   filter sees the same values in the same order; only the two filters'
+   steps are taken side by side, so the processor overlaps four chains of
+   arithmetic where it had two. */
+void sound_filter_apply_two(struct sound_filter *first, struct sound_filter *second, const DSFILTERDESC *d,
+                            unsigned channels, double shift, struct sound_pair *a, struct sound_pair *b,
+                            unsigned frames)
+{
+    int run_first = prepare(first, d, channels, shift), run_second = prepare(second, d, channels, shift);
+    if (!run_first || !run_second || first->stages != second->stages) {
+        if (run_first)
+            run(first, a, frames);
+        if (run_second)
+            run(second, b, frames);
+        return;
+    }
+    for (unsigned stage = 0; stage < first->stages; ++stage) {
+        struct sound_biquad *fl = &first->section[0][stage], *fr = &first->section[1][stage];
+        struct sound_biquad *sl = &second->section[0][stage], *sr = &second->section[1][stage];
+        for (unsigned i = 0; i < frames; ++i) {
+            a[i].left = evaluate(fl, a[i].left);
+            a[i].right = evaluate(fr, a[i].right);
+            b[i].left = evaluate(sl, b[i].left);
+            b[i].right = evaluate(sr, b[i].right);
         }
     }
 }

@@ -62,7 +62,8 @@ struct s_2f800_size
 	short width, height;
 };
 
-real g_5234dc;
+extern real const g_45e628;
+real g_5234dc = g_45e628;
 
 struct s_2f970_view
 {
@@ -1901,6 +1902,51 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // one quotient loop 929, one product loop after selecting the inverse 931. All grow the frame to 0xd8.
 // Using vector3f_assign in each arm before or after the lifetime store 835/835, sharing the middle
 // product after gravity 871. These restore the call and ret 4 but are short and raise 0x36b50 to 249.
+// M3 lane 15 r235 (H2M_FAST with 0x38390, 0x28580, 0x391f0 and 0x12de70, MATCH each run, 0x36b50 242; control 822 at
+// 3483/3483 B, +0x17; 0x38390 expands in every form). One group of draws at a time through the existing random
+// helpers on the second seed, the rest as main has them: the live arm's new lifetime as function_259d0(seed, 0.1f,
+// 0.8f) 846 (3499 B); the three jitter draws as function_259d0(seed, -1.0f, 1.0f) 857 (3499 B); the spawn lifetime and
+// size as function_259d0 over the state's two bounds 847 (3491 B); the three spawn velocities as function_x82e52f(seed)
+// times the state's scale 822 (3483 B); the spawn position and jitter draws as function_259d0(seed, -1.0f, 1.0f) 851
+// (3495 B). Still BLOCKED-BY 0x38390 (the link's inline limit). Body unchanged.
+// M3 lane 16 r280 (fast with 0x38390 MATCH each run; control 822 at 3483 B, +0x17; 0x38390 expands in every form):
+// the volume gather through a named element pointer (four uses) 821 (-1, under the bar); the gather's store and count
+// step as two statements 822 (same code); the frame step read from its global at each of its five uses 822; the drift
+// read from the definition at each of its three uses 832; the velocity divided by the lifetime in place of the
+// reciprocal product 822 (other code in the velocity rows). Still BLOCKED-BY 0x38390 (the link's inline limit). Body
+// unchanged at 822.
+// M3 lane 15 r240 (fast screen with 0x38390 MATCH each run; control 822 at 3483/3483 B, +0x17; 0x38390 expands in
+// every form): the nearby list and the volume array typed as s_sphere_plane_volume const pointers 822 (same code); the
+// live test as `!(particle->age < 0.0f)` 827; the clamp scale as the inverse square root times the maximum read again
+// at the product 827; the volume gather through a named element pointer (four uses) with each jitter row's draw named
+// as a real offset 819 (-3, under the bar); that with `wrapped` declared at the top of the live arm 819. Two
+// diagnostics, removed at once: a second call of 0x38390 from a new unreferenced function 822, and the same function
+// referenced through a function-pointer global 822; 0x38390 still expands here in both, so its single caller is not
+// what makes the link expand it. Still BLOCKED-BY 0x38390 (the link's inline limit). Body unchanged at 822.
+// M3 lane GB r179 (14 untried compiled fast trials with 0x38390, 0x391f0, 0x28580 and 0x12de70 all MATCH, 0x36b50 242,
+// and 0 caveats every run; control 822 at 3483/3483 B, +0x17, fr=0xd0, ret 8; 0x38390 still expands in every form; body
+// unchanged): inlining `combined`, `vx * delta` velocity updates, `maximum * particle_inverse_sqrt` with left-side
+// `scale`, unary `-extent.depth`, nested extent guards, and left-side base addition in the spawn arm all tie 822 (same
+// code); dropping the `structure` local, `for (long j = 0; j < count; ++j)` indexing `start + j`, three separate
+// `varied` jitter locals, and `(dword)(long)` alpha with `1.0f / (0.2f * 0.2f)` all tie 822 (`3483 B`, minor schedule
+// shifts); computing `radius` from the copied `extent` 821 (`3468 B`, -1 under bar, shorter because retail reads `state`
+// directly); named volume pointer + three `varied` locals + left-side speed clamp 821 (`3483 B`, -1 under bar);
+// short-circuit inline exclusion squared distance with `else { for ... break; }` 840 (`3491 B`); swapping the live and
+// dead arms (`if (particle->age < 0.0f)`) 840 (`3483 B`). Still BLOCKED-BY 0x38390 (the link's inline limit). Body
+// unchanged at 822.
+// M3 lane GB r185 (12 untried compiled fast trials with 0x38390, 0x391f0, 0x28580, 0x12de70 and 0x259d0 all MATCH
+// every run, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0, calls=2, 0x36b50 242; body unchanged): on clean
+// HEAD (`calls=2`, `0x38390` still expanded, `0x36b50` 242): all 15 random draws via existing `function_259d0` /
+// `function_x82e52f` 885 (`3519 B`), + two-arm lifetime with a `life` local (`divs=6`, still tail-merging the scale
+// products) 885 (`3535 B`), + assignment-in-divisor `1.0f / (particle->lifetime = ...)` 885 (`3520 B`), + plain `j <
+// start + count` loop 887 (`3519 B`), + `for/break` exclusion scan 905 (`3543 B`), + live-count two-cursor `for`
+// gather 923 (`3536 B, +0x9`). Guard-free `while` two-cursor gather with all 15 `function_259d0`/`function_x82e52f`
+// draws keeps `0x38390` out of line (`calls=3`): single-arm lifetime 980 (`3354 B, fr=0xcc`), two-arm `life` local 938
+// (`3368 B, fr=0xcc`), + `transform4x3f` view 965 (`3368 B, fr=0xcc`), assignment-in-divisor + plain `j` 967 (`3368 B,
+// fr=0xcc`), and two-arm `life` + plain `j` + `for/break` exclusion scan 925 (`3389 B, fr=0xd0, +0x9`, `0x36b50` 249);
+// guarded two-cursor `for` gather with the same two-arm `life` + plain `j` + `for/break` + `transform4x3f` view 886
+// (`3392 B, fr=0xd0, +0x26, calls=3`, `0x36b50` 249). Still BLOCKED-BY 0x38390 (the link's inline limit). Body
+// unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

@@ -32,18 +32,6 @@
 
 #include "voice_codec.h"
 
-#if defined(_WIN32) && !defined(asinf)
-/* the Windows C library has no float form of the arc sine for a 32-bit
-   program: through the double one, until the runtime's stand-in for
-   math.h gives one (port/runtime/host_windows.h defines asinf from lane
-   12's round 276 on, and then this one is left out) */
-static float port_voice_asinf(float x)
-{
-	return (float)asin((double)x);
-}
-#define asinf port_voice_asinf
-#endif
-
 #define ORDER PORT_VOICE_CODEC_ORDER
 #define PART PORT_VOICE_CODEC_PART
 #define SAMPLES PORT_VOICE_CODEC_SAMPLES

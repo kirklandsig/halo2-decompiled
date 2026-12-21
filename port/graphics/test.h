@@ -73,6 +73,28 @@ extern "C" void *__cdecl port_video_alloc(unsigned int size, unsigned int alignm
 extern "C" unsigned long __cdecl port_video_physical(void const *pointer);
 /* the draws from vertex streams: drawn, vertices read, not drawn */
 extern "C" void __cdecl port_stream_counts(unsigned long *drawn, unsigned long *vertices, unsigned long *undrawn);
+/* round 352: vertices of draws through indices taken from the draw's own
+   earlier run of the same index, those run again by the vertex plan's
+   check, those that differed */
+extern "C" void __cdecl port_stream_reuse_counts(unsigned long *reused, unsigned long *checked,
+	unsigned long *different);
+/* round 357: runs of four vertices at once, and the vertices they ran */
+extern "C" void __cdecl port_program_four_counts(unsigned long *runs, unsigned long *lanes);
+/* round 358: the four-lane runs' scalar steps on all lanes at once and
+   lane by lane; the stream draws whose reads were worked out once, the
+   vertices the stream plan's check read both ways, those that differed */
+extern "C" void __cdecl port_program_wide_counts(unsigned long *wide, unsigned long *lanes);
+extern "C" void __cdecl port_stream_plan_counts(unsigned long *draws, unsigned long *checked,
+	unsigned long *different);
+/* round 368: the vertex blocks whose attributes were read straight into the
+   vertex stage's rows; with its check, the vertices read both ways, those
+   that differed */
+extern "C" void __cdecl port_stream_rows_counts(unsigned long *blocks, unsigned long *checked,
+	unsigned long *different);
+/* round 368: the blocks run by their program's own code, the programs
+   written, found again, refused, and with its check the blocks compared
+   with the loops and different */
+extern "C" void __cdecl port_program_code_counts(unsigned long counts[6]);
 
 /* the frame's pixels (host C calls of the device's own, graphics.h):
    "headless" or "vulkan: <host device>"; the back buffer's pixels as the
@@ -125,6 +147,10 @@ extern "C" int __cdecl port_vulkan_weighs(void);
 /* how many of those shapes blend a pixel with the target's themselves
    (graphics_vulkan.c; 0 where the host device's blend unit blends) */
 extern "C" unsigned long __cdecl port_vulkan_blending_shapes(void);
+/* round 355: how many test the depth early, before the pixel's colours
+   (graphics_vulkan.c; 0 on the headless device and with
+   HALO2_PORT_VULKAN_DEPTH_READ=0) */
+extern "C" unsigned long __cdecl port_vulkan_depth_reading_shapes(void);
 /* the backend's pixel stage: its draws, those it left to the software
    path (by reason), its textures, samplers and pipelines, and the check's
    pixels and frames by how far apart (graphics.h; the same count) */
@@ -137,6 +163,53 @@ extern "C" void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKA
    target made for a draw into it that reads it as a texture, times a
    ring's part was used up and the commands went on without a wait */
 extern "C" void __cdecl port_vulkan_carry_counts(unsigned long counts[7]);
+/* round 352: depth buffers made colour bytes on the host device for a
+   draw that reads them as a texture, such reads left to the memory */
+extern "C" void __cdecl port_vulkan_depth_colour_counts(unsigned long counts[2]);
+/* round 353: shadow maps' raw depths made on the host device, such reads
+   left to the memory, raw depths and depth words read again unchanged */
+extern "C" void __cdecl port_vulkan_shadow_raw_counts(unsigned long counts[4]);
+extern "C" unsigned long __cdecl port_vulkan_depth_carried(void);
+/* round 352: textures compared with their kept copy at a draw, of them
+   found changed, textures with no copy (hashed), bytes kept */
+extern "C" void __cdecl port_vulkan_texture_compare_counts(unsigned long counts[4]);
+/* round 357: the textures' compares the memory's epoch left out, with its
+   check (HALO2_PORT_VULKAN_TEXTURE_EPOCH=check) those it would leave out
+   and of them with a change, and the epoch (graphics.h) */
+extern "C" void __cdecl port_vulkan_texture_epoch_counts(unsigned long long counts[4]);
+/* round 362: the busy tests of a texture or a surface that marked its own
+   memory, the kept textures all marks marked, the busy tests of a header
+   of type 0 and of any other kind that moved the whole epoch, and those
+   of a header of type 0 that marked its first page alone (graphics.h) */
+extern "C" void __cdecl port_busy_counts(unsigned long long counts[5]);
+/* round 363: what port_host_fault_stack gave the device's vertical blank
+   thread and its frame file's writer thread (1 an alternate signal stack,
+   0 none, -1 the thread not run yet; graphics.h) */
+extern "C" int __cdecl port_vblank_fault_stack(void);
+extern "C" int __cdecl port_frame_writer_fault_stack(void);
+/* round 359: the triangles' levels of detail on the flat stages alone
+   (HALO2_PORT_VULKAN_FLAT_LODS) and with its check, compared */
+extern "C" void __cdecl port_vulkan_flat_lod_counts(unsigned long long counts[5]);
+extern "C" void __cdecl port_vulkan_texture_byte_counts(unsigned long long counts[4]);
+/* round 367: the record's planes for the stages read alone
+   (HALO2_PORT_VULKAN_RECORD_PLANES): made, stages made, stages left out,
+   handed to lane 2's call, with the check compared and different */
+extern "C" void __cdecl port_vulkan_record_plane_counts(unsigned long long counts[6]);
+/* round 368: a triangle's corners and record in one pass
+   (HALO2_PORT_VULKAN_RECORD_WIDE): written so, one number at a time, with
+   the check compared and different */
+extern "C" void __cdecl port_vulkan_record_wide_counts(unsigned long long counts[4]);
+/* round 364: the texture table's hint (HALO2_PORT_VULKAN_TEXTURE_HINT): found
+   through it, searched, with the check compared and different */
+extern "C" void __cdecl port_vulkan_texture_hint_counts(unsigned long long counts[4]);
+/* round 365: the pixel stage's descriptor sets (HALO2_PORT_VULKAN_SETS_KEPT):
+   made, kept sets taken again, pools reset */
+extern "C" void __cdecl port_vulkan_set_counts(unsigned long long counts[3]);
+/* round 365: the pixel stage's state commands (HALO2_PORT_VULKAN_STATE_KEPT):
+   recorded, left out as already recorded */
+extern "C" void __cdecl port_vulkan_state_counts(unsigned long long counts[2]);
+extern "C" int __cdecl port_vulkan_first_lane(void);
+extern "C" unsigned long __cdecl port_vulkan_subgroup_lanes(void);
 /* the visibility tests: ended, read, read with the check's two counts
    apart, the largest difference, the backend's queries made, read and
    lost, ended with no clear before (graphics.h; the same count) */
@@ -174,12 +247,19 @@ static inline int test_window_library_loaded(void)
 	fclose(maps);
 	return loaded;
 }
+/* round 365: the device's calls of the window's answer within a long
+   frame made (the window wanted at the last present) and left out (not
+   wanted): "window answers <made> <left out>" */
+extern "C" void __cdecl port_target_window_answer_counts(unsigned long long counts[2]);
 static inline void test_window_line(void)
 {
 	struct port_window_status status;
+	unsigned long long answers[2] = {0, 0};
 	port_window_read_status(&status);
 	printf("window %d %lu %u %u %u %d\n", status.state, status.frames, status.width, status.height, status.scale,
 		test_window_library_loaded());
+	port_target_window_answer_counts(answers);
+	printf("window answers %llu %llu\n", answers[0], answers[1]);
 }
 
 #endif

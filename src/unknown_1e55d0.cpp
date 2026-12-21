@@ -1289,6 +1289,82 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // register. 0xb7430's position branch re-fetching the object like its forward branch fixes the last two in the caller
 // (2) but changes 0xb7430's own code (81). On the lead: the index read at each move call 95 (1168 B), declared ahead of
 // the position 64, the radius maximum without the shape-test helper 3. Body unchanged at 262.
+// M3 lane GB r165 (18 untried compiled fast trials across 2 batches with all 14 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70 and
+// 0xdc370 MATCH unless noted, 0 caveats on 0x1e55d0 unless noted; control 262 at 1192/1164 B, +0xbb; body unchanged):
+// two-use `g_4687a4` pointer local alone and negated `0xb7430`-style bounds polarity alone tie 262 (`1192 B`);
+// re-reading `*(long *)(state + 4)` for the position update alone 267 (`1196 B`); plain shifted 0x20 bit alone 277
+// (`1204 B`), with two-use zero and store-before-bind `velocity` 278 (`1204 B`); direct `if/else` compound shape check
+// keeping the capsule helper 297 (`1224 B`), with requested-shape local 280 (`1224 B`), or through a file-local bool
+// shape-membership helper keeping the capsule helper 280 (`1224 B`); caller-TU `inline` or `__forceinline` forward
+// declaration of live `function_b7430` called directly for the move both score 435 (`952 B, cav=1`, `0xb7430` stays a
+// call under its file's `/Ob1`); moving the aligned capsule local directly into `function_1e55d0` (4 trials: inline
+// capsule + compound check 363, + zero/re-read 379, + bool shape-membership helper 366 / 369, and 2 non-inline combined
+// motion/position probes 536 / 540) breaks 6 matched peers (`0x2901e0`, `0xb77d0`, `0x118700`, `0x1c4b00`, `0x1eb6f0`,
+// `0x1ed340`) via the aligned-local `ebx` rule; whole-shape `__forceinline` helper (preserving all 14 peers) +
+// `__forceinline` combined motion/position helper with negated bounds (with or without inner bool membership helper)
+// 205 (`1244 B, +0x8`, NOT kept: one-caller helpers, expands `0x1c4a80`). Still BLOCKED-BY `0xb7430` (`/Ob1`). Body
+// unchanged at 262.
+// M3 lane 1 r255 (reduced-image screens; the 14 matched peers checked on the first form, all MATCH): the held form
+// with a one-caller shape-check helper, a two-call motion helper (velocity call with the position NULL, position call
+// with the output NULL), a two-use zero pointer, a pointer to the output velocity and the shifted 0x20 bit scores 2 at
+// 1164/1164 B (first +0x29c). The two left are the position reloads after 0xb87b0: ours z, y, x, retail x, y, z (same
+// registers). The x, y and z coordinates are split together and their pieces come out numbered z, y, x, and reloads go
+// in ascending number. On that form: the position written z, y, x 161; as a braced initialiser 2; through the existing
+// vector3f_add_scaled 2; the rate read ahead of the declaration 2; the position declared ahead of the first motion
+// call 2. Not kept (one-caller helpers without a match). Body unchanged at 262.
+// M3 lane GA r172 (69 compiled untried fast trials + 7 plain full-image checks across 11 batches with all 15 matched
+// peers 0x1e5b50, 0x1fc4b0, 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450,
+// 0x1fa810, 0xa9f70, 0xdc370 and 0x1ec690 MATCH unless noted; control 262 at 1192/1164 B, +0xbb; body unchanged):
+// on clean HEAD (3), typed input view and nested world-bounds guard tie 262 (`1192 B`), typed output view 267
+// (`1196 B`). On the non-0xb7430-copy held 2 lead (two-use `g_4687a4` zero pointer, velocity pointer bound after its
+// store, plain shifted `0x20` bit, file-local shape-update helper with double-eval maximum capsule clamp, and a
+// file-local two-call motion helper): ordinary `inline` motion helper stays out of line at 401 (`976 B`, or 537 at
+// `860 B` breaking `0x118700`); literal `false` at `0x1c4a80` expands it to 214 (`1224 B`); by-value `point3f` 191
+// (`1184 B`), scalar position stores 136 (`1164 B`), rate ahead of first call 215 (`1176 B`), split `||` bounds 14
+// (`1164 B`), dropping aliases 37 (`1164 B`); adding a shared `force` parameter to a two-level forced-inline motion
+// helper shifts the post-`0xb87b0` `xmm` reloads from `z, y, x` (2) to `z, x, y` (3), wrapping the `0x20` block shifts
+// them to `x, z, y` (2 at `+0x2a2`), and combining that block helper with a file-local velocity helper, a file-local
+// active-detach helper, and a two-level `if (force)` motion helper whose outer layer runs the reattach and `0xbba20`
+// notification clears the post-`0xb87b0` reloads to retail `x, y, z` and reaches 0 (`MATCH 1164/1164 B`, 16/16 MATCH,
+// 0 caveats, 169 verified targets) in the reduced image with no copy of `0xb7430`'s 9-argument body, no address-taken
+// parameter and no bitfield view. In the plain full-image check (all 19 watched peers and flippers `MATCH`, 0 lost),
+// that form keeps `x, y, z` verbatim and scores 2 (`1164/1164 B, +0x270`), leaving only the SIB base+index order of
+// the two `g_4e0300->data` table lookups (`[esi + eax + 8]` vs `[eax + esi + 8]`, `[esi + edx + 8]` vs
+// `[edx + esi + 8]`, unchanged with `havok_object_get`, `object_header_get`, direct table indexing or byte-pointer
+// addition; `(word)` index 161). Held as a patch (not kept: one-caller helpers and binding order need a plain byte
+// match). Body unchanged at 262.
+// M3 lane 1 r260 (fast screen with 0x1e5b50 and 0x1c4a80; control 262 at 1192/1164 B). The position update through
+// the existing `vector3f_add_scaled` 262 (same code); the object index read again from the state before the position
+// update 267 (1196 B); the speed test through the existing `length_sq3f` 262 (same code); a `shape` local for the
+// requested shape in the two identity tests 269; the output velocity as a `vector3f *` local 262 (same code). Body
+// unchanged at 262.
+// M3 lane GA r175 (23 compiled untried fast trials across 3 batches with all 16 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70, 0xdc370,
+// 0x1ec690 and 0x241620 MATCH unless noted, 0 caveats on 0x1e55d0 unless noted; control 262 at 1192/1164 B, +0xbb;
+// body unchanged): on HEAD (3): physics-state mode/payload accessors and `vector_products.h` (`vector3f_add_scaled` +
+// `length_sq3f`) both tie 262 (`1192 B`); a component shape-membership helper 275 (`1220 B`). With `0x241620` included
+// in `--fast`, r172's held form reproduces the exact full-image score 2 (`1164/1164 B, +0x270`, only the two
+// `g_4e0300->data` SIB operand orders `[esi+eax+8]`/`[esi+edx+8]`): adding state mode accessors, real min-radius/tick/
+// countdown/shape-membership accessors, world-bounds + `length_sq3f`, merging the velocity/detach helpers into the
+// inner motion helper, and using `object_header_get` at the second lookup all stay 2 (`1164 B`, same two SIBs);
+// dropping the outer step wrapper, collapsing to a single 2-site motion helper, `vector3f_add_scaled`, and
+// `point_offset_along_vector` all score 4 (`1164 B`, same two SIBs plus swapped `xmm0`/`xmm3` reloads); direct
+// `g_4687a4` without the zero pointer local 34 (`1164 B`, same two SIBs); adding init/capsule/dispatch helpers 81
+// (`1180 B`); direct `g_510c54->rate` at each row (alone or with inline case-6 and `length_sq3f`) 165 (`1164 B`, same
+// two SIBs); caching the two-use object index in the step helper (alone or with `vector3f_add_scaled`) 178 (`1148 B`);
+// full input/move/shape accessor views (with or without direct init) 215 (`1164 B`, same two SIBs); flattening the
+// shape block into `function_1e55d0` with one 2-site motion helper 237 (`1172 B, cav=2`, breaks 6 peers). Body
+// unchanged at 262.
+// M3 lane GA r184 (11 untried compiled clean fast trials on HEAD with all 16 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70, 0xdc370,
+// 0x1ec690 and 0x241620 MATCH every run, 0 caveats on 0x1e55d0; control 262 at 1192/1164 B, +0xbb; body unchanged):
+// existing `point_offset_along_vector` keeping `rate` local, origin-first position integration, inline `i*i + j*j +
+// k*k` wake check, existing `dot3f_kij` wake check, shifted `(bool)` active bit-8 test alone, post-decrement
+// `state[1]--`, ternary `radius` assignment inside `capsule_update_1e55d0`, and `<=` world-bounds polarity all tie
+// 262 (`1192 B`, identical code); chained `out[8] = out[0x54] = false` 264 (`1192 B, +0x79`); shifted `(bool)` on
+// both `0x20` and active bit 8 277 (`1204 B`); typed `hkRigidBody *` with explicit `if/else` reloading `current` in
+// both arms 294 (`1220 B`). Still BLOCKED-BY `0xb7430` (`/Ob1`). Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

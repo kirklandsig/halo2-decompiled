@@ -213,7 +213,14 @@ static void __thiscall compact(struct c_library_32a850 *self, long size)
     pthread_mutex_unlock(&lock);
 }
 
-extern void __cdecl port_operator_delete(void *) __asm__("??3@YAXPAX@Z");
+/* The Linux-named link defines __thiscall to select the host member call.
+   Use the scalar delete paired with the game holder's new in the same link. */
+#ifdef __thiscall
+#define PAGE_DELETE_NAME "_ZdlPv"
+#else
+#define PAGE_DELETE_NAME "??3@YAXPAX@Z"
+#endif
+extern void __cdecl port_operator_delete(void *) __asm__(PAGE_DELETE_NAME);
 
 static void __thiscall dispose(struct c_library_32a850 *self, long flags)
 {

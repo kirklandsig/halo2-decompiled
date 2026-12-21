@@ -26,7 +26,8 @@ lanes), nor is the C runtime (`port/compat/msvc_runtime.c`).
 
 1. builds every `port/runtime/*.c` for the host (`clang --target=i686-linux-gnu
    -std=c99 -O1 -mstackrealign -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64
-   -Iport/platform`);
+   -msse2 -mfpmath=sse -Iport/platform`: float arithmetic in the SSE unit,
+   as port/link.py builds the port's C files);
 2. screens the exports: every `_Name@N` the runtime defines must be a name the
    game's source uses, and must be the symbol a game object compiled with the
    platform headers references (a generated file takes the address of each);
@@ -97,7 +98,10 @@ its own, against the host's own C library). The fix-up of aligned SSE
 moves' test (`sse_fixup_test.cpp`) runs on both, with a second Windows
 run in which a fault the fix-up leaves ends in the start-up's crash
 report (on Linux a child process of the test ends by SIGSEGV instead);
-test.py also reads its standard error (below, "Aligned SSE moves"). Where a test
+on Linux it also overflows a stack in child processes, on the main
+thread, a game thread and a host thread (round 290, "A stack overflow
+on Linux", below); test.py also reads its standard error (below,
+"Aligned SSE moves"). Where a test
 looks at the host itself it says how on each host: `test.h`'s `setenv` is
 the C library's `_putenv` on Windows; `files_test.cpp` and
 `gamepad_script_test.cpp` use `_open`, `_access` and `_errno` there, with
@@ -141,27 +145,35 @@ port's other host code (below).
 
 ## C calls for the port's host code
 
-Four headers hold the runtime's calls for host code outside it. All are
+Five headers hold the runtime's calls for host code outside it. All are
 plain C with the C calling convention marked on each call (a game object's
 default is fast call), and use no platform type, so the compiler layer and
-a game object can include them alike. test.py checks that each is defined
+a game object can include them alike (`host_wave.h` is for Windows
+builds only). test.py checks that each is defined
 and counts its tests ("C calls for the port's host code").
 
 | Header | Call | For |
 | --- | --- | --- |
 | `host_paths.h` | `port_host_path(console_path, host_path, size)` | the compiler layer's `fopen`: the game opens `d:\launch.txt` (game_loop.cpp, mode `"r"`), and streams with `"rb"` (unknown_2d7880.cpp) and `"wb"` (unknown_2d7aa0.cpp) through the C library. Mapping the name first puts those files where CreateFileA puts the same console path. 0, or -1 with `errno` set (`EINVAL`, `ENAMETOOLONG`). |
-| `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: plug a gamepad into one of the game's four ports, give its state in the game's terms, read the rumble the game asked for |
+| `host_input.h` | `port_gamepad_connect`, `_disconnect`, `_claim`, `_set_state`, `_rumble` | an input backend: plug a gamepad into one of the game's four ports, give its state in the game's terms, read the rumble the game asked for. While `HALO2_PORT_GAMEPAD_SCRIPT` names a file that can be opened (since round 281; before, while it was set at all), `port_gamepad_claim` never hands out the scripted gamepad's port (the first; since round 283 also the port of each pad its file names, `pad N`), even before the script starts (round 278, lane 4's round 350: the window claimed port 0 at the game's first frame, before `XInitDevices` started the script there, and its idle state hid the script's presses; the window now gets port 1; "A scripted gamepad", below) |
 | `host_input.h` | `port_gamepad_backend_calls(before_read, send_rumble)` | a backend that polls its devices gives the runtime two calls: one made before each read of a port by the game (so the game reads the device's state of that moment), one that sends the rumble speeds on |
+| `host_input.h` | `port_gamepad_port_calls(port, before_read)` | (round 278, lane 8's request for the window) a call before a read kept for one port, for a source of input that owns that port alone beside a backend that holds the calls above: the game's own gamepad read of that port makes it first (after the handle check), then the backend's. `port_gamepad_disconnect` of the port takes it away, as NULL does; a port out of range is left alone. So the window's keyboard reaches the game fresh at each read beside the Windows gamepad backend, and on Linux beside the event-device backend, with neither taking the other's slot. `input_test.cpp` checks the order, that another port's read does not make it, and both ways it is taken away, on both hosts |
 | `host_input.h` | `port_gamepad_stop_rumble()` | sets all four ports' rumble to zero and has the backend send it: for the program's way out, where a motor would otherwise keep turning. The runtime calls it itself when the program ends through `exit` (registered with `atexit` by the first `XInitDevices`, so it runs before the port's end of a run, which `port/link/start.cpp` registers before the game's main function; since 2026-12-13, tested by `input_test.cpp` on both hosts). After that stop the motors stay stopped: a speed the game asks for later is taken and not sent, since the game's thread may still be running while another thread ends the program (after Ctrl+C on Windows); `input_test.cpp` asks for speeds from an exit-time function that runs after the stop, on both hosts, and the check fails when the stop is not made final |
 | `host_input.h` | `port_windows_gamepad_library()` | the name of the gamepad library the Windows backend loaded, or NULL (Windows only: the Linux build has no such call) |
-| `host_input.h` | `port_windows_gamepads_motors_off()` | Windows only: a zero speed at once to each gamepad whose motors the backend set going, with no lock taken; for the start-up's crash report and time limit, which run no exit-time function and may come from a thread that holds a lock (2026-12-14; `windows/start.c` names it weakly, "The motors on the ways out") |
+| `host_input.h` | `port_windows_gamepads_motors_off()` | Windows only: a zero speed at once to each gamepad whose motors the backend set going, with no lock taken; for the start-up's crash report and time limit, which run no exit-time function and may come from a thread that holds a lock (2026-12-14), and its console handler on a second event and before its exit after the console's closing (2026-12-16; `windows/start.c` names it weakly, "The motors on the ways out"), and the crash filter's own thread after a stack overflow (2026-12-16, round 287, "A stack overflow") |
 | `host_input.h` | `port_evdev_attach(fd)` | hands the event-device backend an open stream of the kernel's input events (a device, or a pipe in a test) |
 | `host_input.h` | `port_gamepad_script_check(path)` | reads a gamepad script without running it: its steps, or -1; each line it cannot read reported |
+| `host_input.h` | `port_gamepad_script_port()` | (round 281, lane 8's round 329 request for the window) the port the scripted gamepad takes: 0 while `HALO2_PORT_GAMEPAD_SCRIPT` names a file that can be opened for reading (the test the script's own read makes), -1 when the name is unset or empty or the file cannot be opened (the script then plugs nothing in). Until `XInitDevices` starts the script the file is tested at each call; from then on the answer is what the start gave. `port_gamepad_claim` asks it too, so the window can ask instead of copying the rule. `gamepad_script_test.cpp` checks all four answers and a claim's port with a file that cannot be opened, on both hosts |
 | `host_memory.h` | `port_host_map_twin(first, second, length)` | one block of memory seen at two fixed addresses, for the graphics memory (below, "One block at two addresses"): 0 when both views are in place, `PORT_HOST_TWIN_TAKEN` when something sits in either range (nothing mapped), -1 with `errno` otherwise; `second` NULL for one view |
 | `host_memory.h` | `port_host_unmap_twin(first, second, length)` | takes the views away; on Windows refuses (`EBUSY`) while the game's physical memory is allocated in the block's first 64 KB unit |
 | `host_faults.h` | `port_sse_fixup_install()` | (2026-12-15) puts the fix-up of aligned SSE moves (below, "Aligned SSE moves at addresses that are not aligned") in front of whatever handles faults now, or takes it away when `HALO2_PORT_SSE_FIXUP` is `0` (read at each call): 1 when it is in place, 0 when off. The runtime calls it itself when the program starts; host code that sets a SIGSEGV action of its own later (the online lane's test host) calls it after, so what the fix-up does not make goes on to that action |
 | `host_faults.h` | `port_sse_fixup_moves(places)` | the moves the fix-up has made since the program started, and the places (instructions) it made them for, the first 64 kept |
+| `host_faults.h` | `port_host_fault_stack()` | (2026-12-16, round 290) on Linux, an alternate signal stack of the runtime's for the calling thread (64 KB at least, a page below it that faults, taken back when the thread ends), and the thread's stack's ends kept, so a stack overflow on it runs the fault handler and is reported in one line before it goes on as before ("A stack overflow on Linux", below); a thread with an alternate stack keeps it; 1 when the thread has one, 0 with `HALO2_PORT_FAULT_STACK=0`. The runtime calls it for the main thread, each thread the game starts (`CreateThread`) and the gamepad backends' threads; **host code calls it first in each thread it starts with `pthread_create`**. On Windows it does nothing (the start-up keeps its own room on every thread the host layer starts) and returns 1 when the program has the start-up |
+| `host_faults.h` | `port_host_interrupt()` | (round 278, lane 8's request for the window's close) ends the run the way the host's Ctrl+C does, with one line on the standard error. On Linux (`sse_fixup.c`) the interrupt signal to the program's own process: with the default action (the port sets no handler) the process ends at once, as at Ctrl+C; an "ignore" action (a run started in the background by a shell without job control) is set back to the default first, and the signal is let in on the calling thread; with a handler the program has set, that handler runs and the call returns. On Windows (`windows/start.c`) the start-up's own way for Ctrl+C: a thread of the program's calls `exit(0xc000013a)`, the call returns at once, a Ctrl+C after it ends the process there and then, and a second interrupt does nothing. `sse_fixup_test.cpp` checks Linux's in four child processes (the default, ignored, a handler, blocked on the calling thread); the start-up's test checks Windows's ("host-interrupt") |
+| `host_wave.h` | `port_host_wave_calls(library)` | (round 278; Windows only, in `host_windows.c`) the system's wave calls (`winmm.dll`'s seven `waveIn` and six `waveOut` calls the sound device's output and the voice headset use, and since round 279 `waveOutPause` and `waveOutRestart`), loaded once for the whole program, with the two lanes' forms of a sound and a block; below, "The host layer for the port's other folders" |
 | `host_memory.h` | `port_host_physical_protect_call(call)` | (2026-12-14, for stop 13, lane 7's round 309 request) host code that keeps a copy of the game's memory of its own, such as the graphics backend's images of render targets, gives the runtime a call to hear when part of the game's physical memory has a new user, so it can drop those copies: the memory's new user writes it next, and a copy written back later would overwrite that (stop 13, `port/link/README.md`). The game calls the platform's page-protection call right after it hands memory on (the texture cache's lend and taking back, a render surface made in lent memory, a map's block, the game state's memory, the movie player's; the header lists each caller and its protection), so once the pages' protection has changed the runtime's page-protection call makes the call with the pages (the game's addresses, rounded out to whole pages) and the game's `PAGE_` word as it passed it; not for a change the runtime refused or the host could not make. On the game's thread, with no runtime lock held. One call at a time (each replaces the one before; NULL, the start, is none); the same code on Windows. A registration call rather than a name the runtime would call weakly: a weak name left undefined counts as a platform name to implement in `port/link.py`'s groups. `memory_test.cpp` gives a call and checks what it gets, on both hosts |
+| `host_memory.h` | `port_host_code_memory(length, name)` | (round 297, lane 4's round 368 request) memory for instructions the port's host code writes while the program runs (the graphics folder's own code for a draw's colour steps and a vertex program's steps, which asked Linux for it and so ran on the Linux image alone): `length` bytes rounded up to whole pages, zero-filled, readable, writable and runnable at once, on both hosts; `name` is the block's label in the Linux process's map; NULL with `errno` when there is none (below, "Memory for instructions written at run time") |
+| `host_memory.h` | `port_host_code_memory_free(address)` | takes such a block away whole, by the address the call gave; -1 with `errno` `EINVAL` for any other address |
 
 
 For the compiler layer, `fopen` becomes:
@@ -234,7 +246,80 @@ allocated right below it, a protection change across 0x83140000, the
 free and the allocation again (zero-filled to its last byte), the unmap
 refused on Windows while the game's memory is in the block, both views
 gone after the unmap, the range held again, one view alone, and the
-arguments refused (17 checks under Wine, of the test's 39, and 14 on Linux, of 36).
+arguments refused (17 checks under Wine, of the test's 56, and 14 on Linux, of 54).
+
+## Memory for instructions written at run time
+
+The graphics folder writes some of its work as the host's own
+instructions while the game runs: a draw's colour steps (lane 2's round
+243) and each vertex program's steps (lane 4's round 368). Both asked
+Linux for the memory themselves (`mmap` with the right to run), so both
+ran on the Linux image only and the Windows image kept the slower loops.
+`port_host_code_memory` and `port_host_code_memory_free`
+(`host_memory.h`, defined in `memory.c`) give that memory on both hosts
+(round 297, lane 4's request).
+
+- **What a block is.** `length` bytes rounded up to whole 4 KB pages,
+  zero-filled, which the program may read, write and run, all three at
+  once for as long as the block lives. That is what the writers need: one
+  thread writes a new program's instructions into a free part of the
+  block while other threads run those written before, in the same pages.
+  The host chooses the address; the runtime's reservation of the game's
+  physical memory is made when the program starts, so a block never
+  lands in it.
+- **Linux:** a private anonymous mapping (`PROT_READ | PROT_WRITE |
+  PROT_EXEC`). `name` is set as the mapping's name (`prctl`,
+  `PR_SET_VMA_ANON_NAME`), so the process's map shows the block as
+  `[anon:NAME]` and a profile tells this code from the rest, as the
+  folder's own mappings did ("port pixel code", "port vertex code"); a
+  kernel without names for such mappings, or a name it does not take
+  (80 characters or more, or one of `\`, `` ` ``, `$`, `[`, `]`), leaves
+  the block unnamed and the call still succeeds. Two blocks with one name
+  that the kernel places side by side show as one line of the map.
+- **Windows:** an allocation of the process's own pages
+  (`VirtualAllocEx`, reserved and committed, `PAGE_EXECUTE_READWRITE`),
+  which starts on a 64 KB boundary; the name is not used.
+- **The list.** The runtime keeps each block's start and length (32
+  places) for the free, which takes a whole block by the address the
+  call gave and refuses any other address (`EINVAL`): an address inside
+  a block, one freed already, NULL. A 33rd block at a time is refused
+  (`ENOMEM`); the graphics folder has two.
+- **When there is none.** NULL with `errno`: `EINVAL` for a length of 0
+  (or one that does not round up to pages), `ENOMEM` when the host has no
+  room, and on a Linux host whose rules forbid memory that is writable
+  and runnable at once, the host's own error. The callers go on with
+  their loops, as they did where their own `mmap` failed.
+- **What is the caller's own.** Both hosts are x86, so nothing has to be
+  said between writing instructions and running them; no thread may be
+  running the bytes being written. Written code is entered from the
+  image's C code: on Linux that code calls with the stack on a 16-byte
+  boundary, on Windows with it on a 4-byte one (both checked on clang's
+  code for a call through a pointer), so written code that keeps 16-byte
+  values on the stack must align it itself.
+
+`memory_test.cpp` writes its own small functions into a block and runs
+them (14 checks on Linux, 13 under Wine with each C library DLL): a
+function that returns a number; a loop of SSE instructions over rows of
+four floats, written into the block's last 32 bytes; on Linux the block
+under its name in the process's map, where the kernel keeps names; one
+thread writing and running 40,800 new functions in 20 rounds through the
+block, the first page among them, while another thread calls the first
+function all the while (some millions of calls in a run, none with a
+wrong result); a second block of 1 byte, a page of its
+own; the refusals; 32 blocks at a time and no more; and the free, after
+which the host can map the block's first page again. Three wrong forms of
+`memory.c`, each tried once on Linux: without the right to run, the test
+ends by signal 11 at the first written function; a free that leaves the
+block on the list fails two checks; no name set fails the map's check.
+
+**Seen with lane 4's vertex stage (round 297, a scratch copy of its
+branch, not in the tree).** With the stage's own `mmap` replaced by
+`port_host_code_memory` and its Linux-only condition dropped, its host
+test of random vertex programs gives the same output as before on Linux,
+and built as a Windows program over the host layer's headers it runs the
+programs' own code under Wine: 51,919 blocks by the code, 8,000 programs
+written, 6,000 found again, none refused, no vertex different from the
+loops' (without the change: 0 blocks by the code on Windows).
 
 ## Aligned SSE moves at addresses that are not aligned (the fix-up)
 
@@ -313,8 +398,24 @@ error, with the move, its address, the register and the callers on the
 frame pointer chain inside the program's image, as `port runtime: sse
 fix-up: 0x... movaps, a load from 0x... (xmm0), made unaligned; move N;
 callers 0x... 0x...`; and the count at 1000 moves and each power of ten
-after. The first 64 places are kept (`port_sse_fixup_moves`). The text
-is made without the C library's print.
+after, `port runtime: sse fix-up: 1000 moves made unaligned so far, at
+26 places` (since round 296 "at 1 place" for one, lane 7's request;
+"places or more" once the list is full). The first 64 places are kept
+(`port_sse_fixup_moves`). The text is made without the C library's
+print.
+
+How much it makes (lane 7's rounds 337 and 338): in a 240-s run of the
+whole game with its data it ran on the game's main thread over 100,000
+times, at 4 places, all aligned moves of the game's own code on stack
+data the game's 4-byte-aligned stack leaves unaligned. Each is a run of
+the handler, so a read of the main thread's signal mask may find the bad
+address's signal blocked (in 1.9% of 1,257,460 reads in 40 s of another
+data run, in short spells: lane 7's thread census reads a mask again
+before it counts a signal blocked, `port/link/README.md`). The port's own
+code the game calls no longer
+needs it: lane 7's maths wrappers (round 338) and the compiler layer's
+division helpers (round 296, `port/README.md`, "The 64-bit helpers") read
+their arguments one at a time.
 
 The switch: `HALO2_PORT_SSE_FIXUP=0` turns it off (the moves fault as
 before); any other value, or none, leaves it on.
@@ -339,9 +440,14 @@ inaccessible page, and the switch. On Linux a plain handler (no
 `SA_SIGINFO`) next hears of an access fault and opens the page, and the
 fix-up then makes the move, and a child process with the default action
 next ends by SIGSEGV; on Windows a second run (the "crash" way) ends in
-the start-up's crash report, status 3. test.py also reads the test's
-standard error: each place's line whole, each place once, and a line for
-every place counted. 16 faults put into scratch copies of `sse_fixup.c`
+the start-up's crash report, status 3. Since round 296 the test makes
+1000 moves at the first place alone (one load in a function that is never
+inlined; each inlined copy of a load is a place of its own) and then moves
+at a second up to 10000. test.py also reads the test's standard error:
+each place's line whole, each place once, a line for every place counted,
+and each count line whole with "place" for one and "places" for more,
+the one at 1000 moves "at 1 place" and the one at 10000 "at 2 places"
+(with round 295's file it said "at 1 places", and the check fails). 16 faults put into scratch copies of `sse_fixup.c`
 (2026-12-15: the decoding of each operand form, the register, a load
 for a store, a store or load the host takes in part, the switch, a
 second install, the next handler of each kind, each move reported, the
@@ -356,6 +462,155 @@ copy or a game data folder):
 | `port/link.py`'s fault report object first in a link with an object whose `movaps` reads 3 past a boundary and then `mulps` does | the load made (one report line), then the fault report at the `mulps`, exit 99; with `HALO2_PORT_SSE_FIXUP=0` the report is at the `movaps` |
 | the online lane's system-link game test (`system_link_game_test.py`, two machines, map A, 60 s, `--actions 3`, its own fix-up off), its test host calling `port_sse_fixup_install` after it sets its own handler (a scratch copy of that file; the game source's stops 5 and 6 patched in the scratch copy as that lane does) | passes: menu 3 of 3, host 45 of 45, client 50 of 50, the client's player in a vehicle; on each machine 14 places, all stop 10's (8 in `function_2deb20`, 6 in `rotate_2da450`, from `function_3009e0`), every address 11 past a boundary, past 10000 moves (under 100000) by the end |
 | the same with `HALO2_PORT_SSE_FIXUP=0` | fails as before: host and client end at `function_2deb20`'s first `movaps` (stop 10), exit 99 |
+
+### A stack overflow on Linux (2026-12-16, round 290)
+
+The kernel puts a signal's frame on the stack of the thread that
+faulted. When that stack is used up it cannot, and it ends the process
+by SIGSEGV with no handler run at all: no line of the fix-up's, of
+`port/link.py`'s run image report or of anything else. Measured here
+(the C library 2.39, a 32-bit program whose function calls itself with
+1,000-byte frames): with no alternate signal stack, status 139 and
+nothing on the standard error, on the main thread and on a thread of
+`pthread_create`; with an alternate stack (`sigaltstack`) and an action
+that asks for it (`SA_ONSTACK`), the handler runs on both. The fix-up's
+action has asked for it since it was written, but no thread had one, so
+until this round a stack overflow in a Linux run was never reported. (On
+Windows round 287 gave the start-up's crash report its room: "A stack
+overflow", above.)
+
+Each thread now gets one. `port_host_fault_stack()` (`host_faults.h`)
+maps 64 KB, or four times the kernel's least for a signal's frame
+(`AT_MINSIGSTKSZ`: 3,632 bytes on this processor, with AVX-512) when
+that is more, with a page below it that faults (a handler that runs out
+of it ends there and writes over nothing), makes it the calling thread's
+alternate stack, and keeps the thread's stack's ends (the C library's
+thread attributes) in a table of 256 threads. When the thread ends, a
+thread key's destructor takes the stack off, unmaps it and frees the
+slot. A thread that has an alternate stack already keeps it (its ends
+are kept all the same); a second call changes nothing. In a child
+process (`fork`) the forking thread's slot becomes the child's main
+thread's and the rest are freed. `HALO2_PORT_FAULT_STACK=0` gives none
+(the call returns 0, read at each call). The callers: the fix-up's
+constructor for the main thread, before the fix-up is put in; the
+runtime's thread start for each thread the game starts (`CreateThread`,
+`clock_threads.c`); the event-device backend's thread and the scripted
+gamepad's. Host code that starts threads of its own with
+`pthread_create` calls it first in each.
+
+The report. The fix-up's handler, now on that stack, takes a fault that
+comes with an address (`SEGV_MAPERR` or `SEGV_ACCERR`) for the thread's
+stack overflow when the address lies below the top of the thread's kept
+stack and at most 64 KB below its bottom (a frame over a page is probed a
+page at a time from the stack pointer down, so its fault can lie well
+below the stack pointer), or, on a thread with no slot, within 64 KB of
+the stack pointer. It writes one line, made as the fix-up's report is,
+the first four times in a process:
+
+    port runtime: stack overflow on thread 272720 (the main thread): at 0x0804dcf9, address 0xff40dfec,
+    stack pointer 0xff40dfec; the thread's stack 0xff40e000 to 0xffc0c000 (8184 KB), the address 20 bytes
+    below its bottom; callers 0x0804dd24 0x0804dd24 0x0804dd24 0x0804dd24 0x0804dd24 0x0804dd24 0x0804dd24 0x0804dd24
+
+(one line in the program's output; the callers from the frame pointer
+chain, read through the fix-up's checked reads). Then the fault goes on
+as any other: with the default action next the process ends by SIGSEGV,
+as before; a handler next runs on the same alternate stack, whether its
+own action asked for one or not. The motors need nothing on Linux: the
+kernel erases a file's effects when the process ends ("Rumble").
+
+`sse_fixup_test.cpp` checks it on Linux: the main thread has an
+alternate stack of 64 KB or more when `main` begins (looked at before any
+call), and the call returns 1 and keeps it; a game thread
+(`CreateThread`) has one from its start; a host thread (`pthread_create`)
+has none before its call, one of 64 KB or more after it, whose page
+below faults (a read of it reaches the test's catcher), the same one
+after a second call, and both its stack and that page are unmapped once
+it ends; the switch gives none. Then seven child
+processes overflow a stack with a function that calls itself with frames
+of over 1,000 bytes: on the main thread, a game thread and a host thread,
+each with the default action next (ends by SIGSEGV) and with a next
+handler of the test's own that asks for no alternate stack, as the run
+image's report does (it finds itself on one, with the fault's address
+within 64 KB of the stack pointer, and ends the child with 3); and a host
+thread with `HALO2_PORT_FAULT_STACK=0` and that handler next, where no
+handler runs at all (SIGSEGV). test.py reads the standard error: six
+lines, each whole with the thread's stack and its callers, two on the
+main thread and four on the others. On both hosts the call returns 1 on
+the main thread (on Windows the test has the start-up). Nine faults put
+into scratch copies of the runtime (2026-12-16; each compiles without a
+warning) each fail the Linux run: no stack for the main thread, none
+from the runtime's thread start, no stack ends kept, no report line, no
+unmapping at a thread's end, the switch not read, the forking thread's
+slot not handed to the child, every fault with an address reported as
+an overflow, and no faulting page below the stack. The test program ran
+400 times (100 eight at once, 300 sixteen at once), every run passing
+with its six lines.
+
+`port/link.py`'s run image (lane 7's), checked with its own fault report
+(`stand-ins.s` as its `standins_text` writes it, linked first with the
+new `sse_fixup.c` and a function that calls itself with 1,000-byte
+frames, outside the tree; nothing kept):
+
+| Way | Before round 290 | Now |
+| --- | --- | --- |
+| Main thread, the fix-up on (the default) | status 139, no line | status 139: the runtime's line, then the report's signal and register lines; the report then faults reading the stack's words from the stack pointer up, which lies in the page the overflow found missing |
+| A thread that called `port_host_fault_stack` (each the runtime starts) | status 139, no line | the same as the main thread |
+| A thread that did not | status 139, no line | status 139, no line |
+| `HALO2_PORT_SSE_FIXUP=0` | status 139, no line | status 139, no line: the report's own action asks for no alternate stack |
+| A scratch copy of the report with its action asking for the alternate stack and its stack words begun at the next page when the stack pointer lies in the fault's page | | status 99 (the report's own), the whole report: 64 stack words and 64 frames, the fix-up on or off |
+
+So the report itself needed those two changes, both in `port/link.py`
+(lane 7's file, asked of it on 2026-12-16); lane 7's round 333 made
+them.
+
+**The whole game** (2026-12-17, round 292, once lane 7's round 333, which
+made both changes, and round 290 were on main, both brought by port pull
+request #2186): `port/link.py --compiler clang --run 20` linked the whole
+game (1,828 game objects, 0 stand-ins) and ran it to its time limit, and
+the same run image was then run by hand in a fresh folder with its main
+thread's stack limited (`ulimit -s`; no game data, no switch set). At
+32 KB the main thread overflowed early in its start-up, at an address
+outside the image (a host library's code; the line before it was the
+physics library loader's own), and the run ended with status
+99: `port runtime: stack overflow on thread ... (the main thread): at
+..., address ... 740 bytes below its bottom`, then the run image's
+report whole, its signal and register lines and all 64 of its stack
+words. At 40, 48, 56, 64, 128 and 256 KB it ran to its 40 s limit with
+no overflow (the game with no data waits at its start).
+
+**The other folders' threads** (2026-12-18). In round 292 a thread that
+`port/link`, `graphics/`, `sound/` or `online/` started with the host's
+own thread start had no alternate stack. Since lane 7's round 335 every
+thread the port's own code starts in `port/link.py`'s Linux images gets
+one through the link: `port/link/thread_start.c` takes each such start
+(the linker's wrap of it) and calls `port_host_fault_stack` first on the
+new thread, and the run's progress counts the threads started and those
+given a stack. The exit thread of `time_limit.c` asks for one itself and
+no longer blocks the four fault signals (a thread that blocks them gets
+no handler at all). The graphics device's vertical blank thread and its
+frame file writer also ask themselves (lane 4's round 363), which
+covers a program linked without `port/link.py`. A second call on a
+thread changes nothing. Since lane 7's round 336 the threads a host
+library starts inside itself through the C library's thread start (the
+graphics driver's, the sound server's client's) get one too: the image
+defines that start's name, so a library's call comes to the same
+beginning (66 of 66 with the Vulkan backend in its 60 s data run); and
+since its round 337 that beginning lets the four fault signals in on
+every thread it starts, as a thread that blocks a fault's signal gets no
+handler at all (the host Vulkan device starts 65 of its 66 threads with
+three of the four blocked: a bus error's, an illegal instruction's and
+an arithmetic fault's). What is left without one: the threads the C
+library starts for itself, past that name, which block every signal
+(none in the port's runs), and a library that makes its threads without
+the C library's thread start (none either; lane 7's census at the time
+limit shows such a thread as one with no row). Checked in round 293 in the whole game with its data: a
+scratch copy of the graphics folder's draw queue thread (never in the
+tree) that calls itself without end stopped the run at once with
+`port runtime: stack overflow on thread N (not the main thread)`, the
+thread's 8,192 KB stack and the address 4 bytes below its bottom, and
+the run image's report then named the function and 64 callers by the
+frame pointer chain. Without the data the check shows nothing: that run
+queues no draw, so the thread is never started.
 
 ## On Windows: the runtime's own names
 
@@ -389,11 +644,17 @@ build gets the port's own:
    and conditions, `clock_gettime`, `nanosleep`) over the C library's
    underscore calls (`_open`, `_read`, `_lseeki64`, `_stat64`,
    `_findfirst64`, `_beginthread`) and Windows calls the game does not use
-   (`SleepEx`, slim locks and condition variables, `GetThreadId`,
+   (`SleepEx`, slim locks and condition variables,
    `NtQueryPerformanceCounter`, `VirtualAllocEx`, `VirtualFreeEx`,
    `GlobalMemoryStatusEx`, `GetDiskFreeSpaceExW`, `TlsAlloc`). Port code
    for Windows outside the runtime (graphics, sound, online backends) must
-   follow the same rule, or call through `GetProcAddress`.
+   follow the same rule, or call through `GetProcAddress`, as the host
+   layer does for the thread id: the system's `GetCurrentThreadId` (a
+   namesake) is looked up once by name in kernel32.dll, since it reads the
+   id in user mode, where `GetThreadId` of the current thread (the
+   fallback) asks the system, under Wine the Wine server (the host layer
+   test's note: 35 to 65 us a call against 2.2 to 2.3 ns; the host layer
+   asks at every mutex lock, unlock and condition wait).
 3. **The platform layer never marks these `dllimport`.** A game object
    would then import the name itself.
 
@@ -433,9 +694,10 @@ part, as every Windows program of the port does (round 276).
 
 - builds those files (`clock_threads.c`, `errors.c`, `handles.c`,
   `files.c`, `paths.c`, `times.c`, `memory.c`, `console.c`, `input.c`,
-  `gamepad_script.c`, `gamepad_windows.c` and `host_windows.c`) for
-  `i686-pc-windows-msvc` (no
-  warnings), `namesakes_test.cpp` and `port/online/online_offline.cpp` as
+  `gamepad_script.c`, `gamepad_windows.c`, `host_windows.c` and
+  `sse_fixup.c`) for `i686-pc-windows-msvc` with float arithmetic in the SSE unit
+  (`-msse2 -mfpmath=sse`, as on Linux; round 285) and no
+  warnings, `namesakes_test.cpp` and `port/online/online_offline.cpp` as
   game objects for the msvc target;
 - builds the port's Windows start-up (`windows/start.c` and each C
   library DLL's part, "The program's start on Windows" below; no
@@ -462,15 +724,19 @@ part, as every Windows program of the port does (round 276).
 - builds the Windows gamepad backend's test and a stand-in for the
   system's gamepad library (the same source with
   `PORT_FAKE_GAMEPAD_LIBRARY`, linked as a DLL that exports the two
-  calls and its four pads' state), and runs the test five times: with
+  calls and its four pads' state), and runs the test eleven times: with
   the stand-in, switched off, with a library name that does not exist,
-  under a script, and with the system's own library;
+  under a script, with the system's own library, and six times with a
+  stand-in gamepad's motors running and the program ended by a way out
+  that runs no exit-time function, or not before the motors' stop (a
+  crash, the time limit, a stack overflow of the main thread and of a
+  game thread, Ctrl+C typed twice, the console's closing);
 - builds `windows/host_layer_test.c` over the stand-in headers and runs
   it;
 - builds the start-up's own test, `windows/start_test.c`, links it with
   the start-up for `msvcrt.dll` and for `ucrtbase.dll`, and again with
   its `main` under the plain symbol `main`, and runs each of the four
-  programs in its eight modes (`WINDOWS_START_RUNS`).
+  programs in each of its modes (`WINDOWS_START_RUNS`).
 
 Three things the harness does for Wine's sake. Every test runs with
 `HALO2_PORT_GAMEPADS=0` unless it is the gamepad test, so no test loads
@@ -500,7 +766,9 @@ differs (console paths under `HALO2_PORT_ROOT`, a search closed by
 `CloseHandle`, ticks from the runtime's start, the counter at 1 GHz, the
 offline socket start-up): 102 checks, which pass on Linux (where the
 address check reads the ELF image's range) and under Wine (2026-12-12).
-With the ten other families, the gamepad backend's seven runs and the
+With the ten other families, the gamepad backend's runs (seven then;
+nine since 2026-12-16, "The motors on the ways out"; eleven since
+round 287's two stack overflow runs, "A stack overflow") and the
 host layer's test, 13 Windows programs make 582 checks in 20 runs (580
 before the game's shape was read through both types, 2026-12-15; 522
 in 18 before the fix-up of aligned SSE moves and its test's two runs,
@@ -523,8 +791,10 @@ layer's `snprintf` is made over
 `_vsnprintf`, which that DLL does not export), in
 `build/port/runtime/windows-ucrtbase`: 582 of 582 checks pass there too
 (2026-12-15). The runtime's Windows objects and the start-up
-import 42 host calls (36 of them the runtime's; the fix-up's three since
-2026-12-15), none of them a game name.
+import 54 host calls (49 before round 287's five for a stack overflow:
+the stack guarantee, the memory query and protection change, the thread
+start and the process end, "A stack overflow"; 42 on 2026-12-15, the
+fix-up's three among them), none of them a game name.
 
 ### The program's start on Windows
 
@@ -550,8 +820,20 @@ probe link every Windows program with it. In order it:
    the stack pointer whatever the stack, and a crash on a thread with a
    shallow stack then faulted again inside the filter, so the program
    ended with the access violation's code and no report (measured under
-   Wine). Before it ends the program it stops the gamepads' motors
-   ("The motors on the ways out", below);
+   Wine). The callers (round 278, lane 6's round 328 request) are the
+   words from the stack pointer up to the stack's top that point into
+   the image's executable sections just after a call instruction (`e8`
+   and an offset, or `ff /2` with a register or any memory operand), at
+   most 12, as the Linux report names twelve; before, the first 8 words
+   in the first 4,096 that pointed anywhere into the image were named,
+   most of them data or function addresses, so the report named one
+   caller where the Linux one named twelve, and a frame of the game's
+   larger than 16 KB hid the rest. Before it ends the program it stops
+   the gamepads' motors ("The motors on the ways out", below) and, since
+   round 293, writes where every thread is ("The threads at a crash",
+   below). Then it
+   keeps room at the bottom of the main thread's stack for a stack
+   overflow's report ("A stack overflow", below);
 2. asks for the system timer's 1 ms period (`winmm.dll`'s
    `timeBeginPeriod`). The runtime's sleeps are Windows sleeps, which
    otherwise end only on the timer's default period, about 15.6 ms: the
@@ -599,22 +881,84 @@ that calls `exit` itself does not wait for itself.
 **The motors on the ways out** (2026-12-14). The runtime stops the
 gamepads' motors at `exit` (an exit-time function, "Gamepads"), and a
 host may leave a gamepad's motors running after the program that started
-them has ended. Two ways out of the start-up's run no exit-time
-function: the crash report and the time limit (`HALO2_PORT_WINDOWS_SECONDS`,
-below). Each stops the motors itself before it ends the process, through
+them has ended. The crash report runs no exit-time function, and the
+time limit's (`HALO2_PORT_WINDOWS_SECONDS`, below; through `exit` since
+round 278) may not finish. Each stops the motors itself first, through
 the Windows gamepad backend's `port_windows_gamepads_motors_off`
 (`host_input.h`): a zero speed to each of the library's gamepads whose
 last speeds sent were not zero, with no lock taken, since the thread that
 crashed may hold one. `start.c` names it weakly, so an image without the
 backend (the start-up's own test) links and has nothing to stop; after a
-stack overflow the crash report only writes its line. The gamepad test's
+stack overflow the crash filter's own thread stops them ("A stack
+overflow", below; until round 287 the report said it only wrote its
+line there, which under Wine it never did). The gamepad test's
 two runs for it ("Gamepads on Windows") set a stand-in gamepad's motors
 going and end the program by a crash and by the time limit: the stand-in
 library hears the zero speeds before the program ends; with either stop
 left out of a scratch copy of `start.c`, or the backend's stop sending
-nothing, that run fails (2026-12-14). On Linux the ways
+nothing, that run fails (2026-12-14). Since 2026-12-16 the console's
+handler stops them the same way on a second event (a second Ctrl+C, which
+the system's default then ends with no exit-time function) and before its
+`exit` after the console's closing, a log-off or a shutdown (which the
+system ends a few seconds after the event, whatever the exit-time
+functions are doing). Two more runs of the gamepad test check it, each
+with an exit-time function of the test's own that runs before the
+runtime's stop at exit: Ctrl+C typed twice while that function never
+finishes (the library must hear the zero speeds after it has begun, so
+from the second press), and the console's closing through the system's
+own routine for the event (the zero speeds before it begins). Each fails
+with its stop left out of a scratch copy of `start.c`. On Linux the ways
 out with no exit-time function are `port/link.py`'s (its stand-ins and
 fault report), and the Linux gamepad backend sends no speeds yet.
+
+**A stack overflow** (2026-12-16, round 287). Under Wine a stack
+overflow ended a program before the crash filter had written a word:
+Wine commits a thread's whole stack, with one guard page just above its
+last page, and raises the overflow only when the stack reaches that
+guard page; the exception's own frames (3,144 bytes from the faulting
+stack pointer down to the filter, measured) then ran into the last
+page, and Wine ended the thread there and then, no handler run (status
+1 for a program with one thread). The system's stack guarantee
+(`SetThreadStackGuarantee`, the room Windows keeps for an overflow's
+handling) changed nothing there by itself (8, 16 and 64 KB tried: the
+same end). So each thread keeps room at its stack's bottom, 16 KB
+(`PORT_STACK_ROOM`; Wine's frames and the filter's own calls took 3,348
+bytes): `port_windows_stack_room` (`windows/start.c`) asks for the
+guarantee and, when the room's top is committed memory already (Wine's
+stacks; on Windows a stack is committed as it grows, and the guarantee
+does it alone), makes that page a guard page, so the overflow comes
+when the stack reaches it, with the room below. The start-up keeps the
+main thread's before `main`, and `host_windows.c` each thread's the
+runtime starts, the game's threads among them (its name is weak there:
+a library built with the host layer alone keeps none). A stack under
+256 KB is left as it is; the game's threads get 1 MB
+(`PORT_THREAD_MINIMUM_STACK`), the main thread the image's 8 MB, and
+each can use 16 KB less. After an overflow the filter, on the faulting
+thread, starts a fresh thread with a 64 KB stack of its own
+(`ntdll.dll`'s thread start, which takes no lock of the C library's or
+the heap's: the faulting thread may hold one) to write the line, stop
+the motors and end the program with status 3, and waits for it. Should
+it not start, or not end the program in 5 s (a lock the faulting thread
+holds: the loader's, taken at a thread's start, or one of the gamepad
+library's), the faulting thread says so, writes the line itself if the
+fresh one had not, stops the motors in the room left and ends the
+process through `ntdll.dll`'s process end, which runs no DLL's code.
+Every call is one whose name the game does not use. The start-up test's
+"overflow" run (the main thread: one crash line, the exception
+0xc00000fd's with its twelve callers, status 3) and the gamepad test's
+two (the main thread and a game thread: "Gamepads on Windows") check it;
+each of five faults put into a scratch copy is caught (with
+`msvcrt.dll`): no room at all (the room checks of the main thread and of
+a game thread, and the start-up's traced calls), the guarantee with no
+guard page (the guard page checks and the trace), no room on the
+runtime's threads (the game thread's two room checks), no fresh thread
+(the check of the stop's thread, and the report, which the fallback's
+line makes two lines in the gamepad test and the start-up test), and a
+fresh thread that never stops the motors (the same, after the wait).
+With no room the overflow runs themselves passed: where Wine's guard
+page is first reached depends on the frames, and these tests' frames
+leave Wine its 3,348 bytes; a frame of 1,500 bytes did not (measured),
+so the room is checked directly.
 
 **Ctrl+C and the console's other events** (2026-12-13). By the system's
 default a console program ends at once on Ctrl+C, Ctrl+Break, the closing
@@ -636,11 +980,15 @@ the next event back until the handler has returned. So:
   own that calls `exit`, and returns at once ("handled"). A second press
   then reaches the handler again, which leaves it to the system's
   default: the process ends there and then. That is the way out when an
-  exit-time function never finishes;
+  exit-time function never finishes; since the process then ends with no
+  exit-time function, the handler first stops the gamepads' motors
+  itself (since 2026-12-16, "The motors on the ways out" above);
 - for the other three events the system ends the process as soon as the
   handler returns, and after a few seconds whatever the handler does, so
   `exit` runs on the event's own thread, and the exit-time functions have
-  those seconds;
+  those seconds; the handler stops the motors before it calls `exit`
+  (since 2026-12-16), so a slow exit-time function cannot leave them
+  running;
 - if `exit` is already running on another thread (the game ended by
   itself a moment before), the handler's `exit` waits for it, as above,
   and the first status stands.
@@ -671,7 +1019,276 @@ seconds the start-up says on the standard error when it calls `main`, and
 a thread of its own ends the program with status 5 after that many
 seconds, saying so, and stops the gamepads' motors first (above). The
 probe's Wine runs use it (it never stops a Wine process; the program
-ends itself).
+ends itself). Since round 278:
+
+- **through `exit`** (lane 7's round 319 request): the thread calls
+  `exit(5)`, as the Ctrl+C thread ends through `exit` and as a Linux
+  timed run now ends (`port/link/time_limit.c`), so the exit-time
+  functions run (the sound output drains and closes, the runtime's motor
+  stop runs). A second thread it starts first ends the process with 5
+  after 5 s should they not finish (`port windows: the exit-time
+  functions did not finish in 5 s; the process ends at once`);
+- **where the main thread is**: the line `port windows: still running
+  after N s; the program ends itself through exit` is followed by `port
+  windows: the main thread at ADDRESS (image base ...); stack: CALLERS`,
+  read while the main thread is held still for a moment (suspended; only
+  memory is read then, since it may hold any lock) and found as the crash
+  report finds callers (lane 6's round 328 request: a time limit could not
+  say where the game was);
+- **where every thread is** (round 284, lane 7's round 327 request: the
+  Linux run reads its threads' places from `/proc` at its limit, and a
+  Wine process is never stopped from outside): after the main thread's
+  line, `port windows: the threads at the time limit: N (the time limit's
+  own two left out), each held still in turn; up to W stack words each,
+  from the stack pointer up`, then a line a thread in the crash report's
+  form, `port windows: thread ID at EIP (image base ...); stack pointer
+  ESP, top TOP; stack words: WORD ...` (` (the main thread)` after the
+  main thread's id), then `port windows: the threads' places end (lines
+  written: N)`. The threads are the system's snapshot of the process's
+  (made before any thread is held, since making it takes the heap's lock),
+  so Wine's own threads in the process are among them. Each is held still
+  (suspended) while its registers and the words from its stack pointer up
+  to its stack's top are read, memory reads only, and let go before its
+  line is made and written; its stack's bounds come from its thread
+  information block, and no word is read unless the stack pointer is
+  inside them. W is `HALO2_PORT_WINDOWS_STACK_WORDS` (256 unless set, at
+  most 4,096; `0` for the pointers alone). A thread that has ended since
+  the snapshot, or whose registers cannot be read, has a line that says
+  so. The time limit's two threads (its own and the fallback's) are left
+  out. The fallback's thread now starts before the places are read, and
+  ends the process at once with 5 should they not be done in 10 s (`port
+  windows: the threads' places were not done in 10 s; the process ends at
+  once`); its 5 s for the exit-time functions count from the end of the
+  places, as before. The words are raw, as the Linux snapshot's bytes are:
+  port/link.py can name each one by the image's map and keep those just
+  after a call (`follows_call`), as its Linux report does;
+  `port/probe.py`'s Windows run says how many were read, how many are in
+  the image's code and where the main thread is;
+- **main waits until the thread runs** (lane 11's round 249 request): the
+  thread was started just before the constructors, and a program that
+  ended while it was still starting was killed by Wine with signal 11 (73
+  and 98 of 1,200 short runs in lane 11's measurement). The start-up now
+  waits (2 s at most, in 1 ms sleeps) until the thread has begun.
+  Measured with a program whose `main` returns at once and a 30 s limit,
+  600 runs with each start-up, interleaved, 16 at a time under Wine on a
+  host at a load near 99: the old start-up was killed by signal 11
+  (status 139) in 34, the new one in none (all 600 ended with `main`'s
+  status);
+- **a signal 9 at the limit is Wine's** (round 292, lane 6's round 338
+  question): one of 67 timed whole-game runs under Wine in lane 6's rounds
+  328 to 338 (unoptimised, `msvcrt`, 2,400 s) ended with signal 9 in place
+  of status 5, after every time-limit line up to `the threads' places
+  end`. Every way out of the runtime at the limit gives 5: the watchdog's
+  `exit(5)`, or the fallback's `ExitProcess(5)` 5 s later, whose line was
+  not written; a Windows program has no call that ends its own process
+  with a host signal; and `wine` runs the program in its own process (the
+  shell script `exec`s the loader), so the status the harness got was the
+  program's. Neither the harness nor the host's memory killers sent it:
+  the run harness (`port/winplay/run.py`) signals a run only 180 s after
+  its limit, a terminate first, and its report said it had not; the host's
+  kernel log and its memory-pressure service logged no kill in that hour.
+  The sender left that does so by design is Wine's server, which ends with
+  signal 9 a process whose threads it counts as ended when the host
+  process is still there about a second later (from Wine's design, not
+  checked here: this host has no Wine source). The harness's watch could
+  still read the process's memory 0.26 s after it saw the last line and
+  could not 0.79 s after it; in the batch's other three runs the memory
+  was gone at the first read after the last line (0.01 to 0.54 s). So the
+  exit at the limit is the runtime's (`exit(5)`: the exit-time functions,
+  then `ExitProcess(5)`, which ends the fallback's thread with the others,
+  so the fallback covers the exit-time functions alone) and its end was
+  Wine's. The runtime is unchanged for it.
+
+**The threads at a crash** (2026-12-18, round 293; lane 7's round 334
+request). After the crash line the report now gives every thread's place,
+in the lines of the time limit's list, so `port/link.py` reads both the
+same way:
+
+```
+port windows: crash: exception 0xc0000005 at ADDRESS (image base ...); writing 0x00000010; stack: CALLERS
+port windows: the threads at the crash: N (the thread that crashed first, as the exception left it; the report's own thread left out), each other held still in turn; up to W stack words each, from the stack pointer up
+port windows: thread ID (the main thread) at EIP (image base ...); stack pointer ESP, top TOP; stack words: WORD ...
+port windows: thread ID at EIP ...
+port windows: the threads' places end (lines written: N)
+```
+
+- **The thread that crashed comes first**, with the registers the
+  exception left: its instruction pointer is the crash line's address,
+  and its words are those from the fault's stack pointer up (the
+  exception's own frames lie below them). It is not held still: it
+  waits in the filter. The others follow as at the time limit, each
+  held still for the moment its registers and words are read. W is
+  `HALO2_PORT_WINDOWS_STACK_WORDS`, which the start-up now reads in
+  every run, not only a timed one.
+- **A thread of the report's own writes the list** and then ends the
+  program (status 3), while the thread that crashed waits for it. The
+  system's list of threads takes the heap's lock, which the thread that
+  crashed may hold, or a thread that will never run again; so the
+  thread that crashed never asks for it itself. The report's thread is
+  started through `ntdll.dll`'s thread start, as after a stack overflow,
+  with 256 KB of stack (the DLLs' last calls run on it at the end).
+- **Its time is limited.** Should the list not be done in 10 s the
+  thread that crashed writes `port windows: the threads' places were not
+  done in 10 s; the process ends at once` and ends the process through
+  the system's call that runs no DLL's code (status 3). The crash line
+  is written before any of this, by the thread that crashed, so it is
+  never lost to a lock. Should no thread start, `port windows: the
+  threads' places: no thread could be started to write them`, and the
+  program ends as it did before.
+- **The motors** are stopped before the list (by the thread that
+  crashed) and again after it (a game thread may have set them going
+  meanwhile).
+- **After a stack overflow** the same thread that writes the line (the
+  faulting thread has no room) writes the list after it; the thread that
+  overflowed waits 5 s more for it.
+- **One list a run.** A crash after the time limit's list has begun (an
+  exit-time function's, say) writes its line alone, and the time
+  limit's thread, waking while a crash's report is being written, says
+  nothing and leaves the end to it. A second thread that crashes
+  meanwhile writes its line and waits. A fault in the report itself, on
+  the thread that crashed first, ends the process at once with a line
+  that says so.
+- **What it costs.** A crash's end takes a few milliseconds more a
+  thread. With the image's thread-local directory (below) a thread's
+  start needs the heap's lock too, so when the thread that crashed
+  holds that lock the report's thread cannot even start, and the run
+  ends 10 s later with the crash line and the line above (the test's
+  `crash-locked` run).
+
+**Thread-local variables** (2026-12-18, round 293). A Windows image
+whose code has a variable each thread keeps its own copy of (`__thread`)
+needs four names the static part of Microsoft's C library defines: the
+image's thread-local directory, the first and last bytes of the
+variables' initial values, the index the system gives the image, and the
+place of the threads' blocks in the thread information block. The
+start-up had none of them, and the runtime's own files kept such values
+in a thread slot on Windows for that reason (`errors.c`, `console.c`).
+Lane 2's round 248 then used `__thread` in two graphics files (a queued
+draw's fog colour, a drawing thread's first band), which every Windows
+image links: the whole game's Windows link at round 293's start named
+`__tls_index` and `__tls_array` as missing, and the probe's run image
+got a stand-in function for each, so the first use of such a variable
+would have read through a wrong address (not seen in a run: with no game
+data no draw is queued). `start.c` now defines all four
+(`_tls_used`, `_tls_start` and `_tls_end` around the compiler's `.tls$`
+section, `_tls_index`, and `_tls_array` as the number 0x2c), with a
+list of thread-local callbacks between two markers (empty until round
+295, which put the threads' own one in it, below), so a port
+file may use `__thread` on Windows as on Linux and the system makes
+each thread's block at its start, however the thread was started. The
+linker finds the directory by its name and puts it in the image's
+header (16 bytes of `.CRT` and a `.tls` section more). The test: a
+variable with an initial value and one without, on the main thread and
+on a second thread, each thread its own copy. Since round 294 that
+second thread waits for the program's end instead of returning: `main`
+exits a few lines later, and under Wine a process that exits while one
+of its threads is still ending can lose its exit status. On a busy host
+(two whole-game runs beside it) 21 of 2,520 runs of the test's first
+mode ended with status 0 in place of `main`'s 7 (16 of 1,320 under
+Wine's trace of calls, 5 of 1,200 without), every check of the run
+passing, and one of them failed a run of test.py; with the thread kept
+waiting, 0 of 2,400. It is the race "A timed run" describes, at a
+thread's end instead of its start: a test that starts a thread and
+exits soon after must keep that thread waiting, or wait until it is
+gone. The runtime's thread
+slots stay as they are. The whole game as a Windows program, the kept
+units in place, before and after (60 s under Wine, headless, no game
+data): 2 names missing and 2 stand-ins before, none of either after
+with each DLL; all three runs went to the time limit with 6 threads
+listed, and frame 1,000 was the same file byte for byte in the three.
+
+**The threads on request** (2026-12-18, round 293; lane 7's round 335
+request, low priority there: a Windows run's samples could read no
+thread's place, since nothing stops a Wine process from outside). With
+`HALO2_PORT_WINDOWS_PLACES_FILE` set to a file's path, a thread of the
+start-up's own (started before the constructors, as the time limit's)
+looks for that file every 50 ms. When the file is there it writes every
+thread's place but its own, in the time limit's lines, under `port
+windows: the threads at request N: M (the requests' own thread left
+out), each held still in turn; up to W stack words each, from the stack
+pointer up`, N counting the requests from 1, and then removes the file.
+So whoever made the file has the whole answer on the program's standard
+error once the file is gone: make the file, wait until it is gone, read
+from the line of request N to its `the threads' places end` line. The
+path is a Windows path (under Wine `Z:` and the host's path). The
+lists never mix: each is written under one lock, which the time limit's
+and a crash's wait for (2 s at most), and no request is answered once
+either has begun. The requests' thread is one more thread in those two
+lists. Should the file still be there after its removal, `port windows:
+the threads on request: the request's file could not be removed; no
+more requests are answered`. A game thread is held still only for the
+read of its registers and stack words, with no lock taken meanwhile, as
+at the time limit; the game goes on after each list. A reader of the
+run's output must take each list by the line before it, since a
+request's thread lines have the time limit's form: `port/probe.py`'s
+Windows run reads the one list under the time limit's or the crash's
+line and counts the lists written on request; `port/link.py`'s reader
+takes every thread line in the output as the time limit's, so a run
+read by it should not set the switch until it reads by that line (asked
+of lane 7, round 293).
+
+**The threads as they start** (round 295, lane 6's round 341 request).
+Lane 6's runs ended twice with the host's signal 11 in the host C
+library, on a thread whose stack the host's record gives but whose owner
+it does not: the program's, or a host library's. The system calls an
+image's thread-local callbacks on each thread as it begins (the main
+thread before the entry point) and as it ends, before any of the
+thread's own code and however the thread was made, so `start.c` has one
+(`port_thread_seen`, in `.CRT$XLB`, between the list's two markers): it
+keeps each thread's id and its stack's range from the thread's own
+information block (the lowest address reserved for its stack at 0xe0c,
+its top at 4), without a lock and without a call. With
+`HALO2_PORT_WINDOWS_NEW_THREADS=1` the start-up writes a line for each
+on the standard error, `port windows: new thread 0x0000091c (the main
+thread); stack 0x00430000 to 0x00530000`, and `port windows: ended
+thread 0x00001a88` at a thread's end: the threads seen before the entry
+point reads the setting (right after the C library's start) when it
+reads it, every later one as it begins, the start-up's own among them.
+Each line is written once: the thread writes its own once the setting
+is read, the entry point those it finds kept before, and one of the two
+always sees the other's mark. A fault's stack pointer inside the range
+of a thread that has not ended is the program's thread; one in no range
+is a host library's or Wine's own (a program thread running host code
+inside Wine uses Wine's separate stack for it, which these lines do not
+give). The size does not tell them apart: the game's image is linked
+with an 8 MB stack (`port/link.py`'s `/STACK`), as a host library's
+thread has by default. Unset, nothing is written and the callback calls
+nothing. The lines begin with neither `port windows: thread` nor `port
+windows: the threads`, so the readers of the threads' places do not
+take them for places.
+
+The answer to lane 6's question that came with it: the start-up reads
+another thread's registers only in `port_main_thread_place` (the main
+thread, at the time limit) and `port_thread_place` (each thread, from
+`port_threads_places`: at the time limit, a crash or a request), holding
+the thread still meanwhile; nothing in the runtime sets another thread's
+registers, ends one, queues work on one or signals one. Under Wine each
+hold is itself a host signal Wine sends to that thread and takes in its
+own handler (so a run whose samples ask for the places once a second
+sends one to every program thread each second), and the SSE fix-up's
+handler changes the faulting thread's own instruction pointer and one
+vector register in its own exception.
+
+**A fault on a host library's own thread under Wine** (lane 6's round
+342, its note). The host's graphics driver makes threads of its own in
+the program's process (with the Vulkan backend, 65 on this machine of 32
+processors, each on an 8 MB stack the host gave it, with every signal
+blocked but a fault's). They are not in the system's thread list the
+places read. A fault on one of them never
+reaches the start-up's crash report: Wine's fault handler, the whole
+process's, runs on that thread, finds no thread block of Wine's there,
+loads both segment registers as 0 and faults again at its first read
+through one, and the host ends the process by signal 11 with no line,
+neither the start-up's nor Wine's (lane 6 sent a fault's signal to two
+of the driver's threads in its own runs and got that end each time; sent
+to a thread Wine made, the same signal gave Wine's lines and the crash
+report's status 3). So a Windows run under Wine that ends by the host's
+signal 11 with no crash line had its fault on such a thread, and what
+faulted first is not in any record; `port/winplay/README.md` ("What an
+end by signal 11 with no crash line is") has the measurement. The
+start-up can do nothing there: the handler that runs is Wine's, and the
+thread is not the program's. With the software backend the process has
+no such thread.
 
 **The link.** `/ENTRY:port_windows_start /SUBSYSTEM:CONSOLE
 /NODEFAULTLIB`, the objects (the port's own first, `start.c` and the
@@ -696,7 +1313,73 @@ from running and ends with the status; four places taken, the fifth
 refused, all four run in reverse; a crash (the filter's line, status 3),
 and a crash on a thread of its own, whose stack ends just above it (the
 same; the old scan ended that one with the access violation's code);
-`abort` (status 3); the timed run (status 5 after 1 s). Seven more modes
+`abort` (status 3); the timed run (status 5 after 1 s; since round 278
+its exit-time functions run on another thread, `on_exit` gets 5, and the
+main thread's place is named with at least two callers; since round 279
+the time limit's thread calls `exit` only once the fallback's thread
+runs: on a busy host 4 of 120 timed runs had ended with Wine's signal 11,
+the process ending while that thread was still starting, and 0 of 160
+did with the wait), a timed run
+whose exit-time function never finishes (the fallback's line and 5, the
+function's last line never written), a timed run whose `main` returns at
+once (`main`'s status, nothing said about the limit), a crash four calls
+below `main` with 20 KB of variables in each call (the five callers above
+it named, further up the stack than the old scan reached), and the
+program's own interrupt (`port_host_interrupt` twice: the exit-time
+functions on another thread, 0xc000013a, the interrupt's line once), and
+since round 284 two timed runs with a thread of the test's waiting with
+the word 0x7e57c0de on its stack: `timed-threads` (every thread's line
+in its form, the count before them, the lines and the count after them
+the same, the main thread listed once with its words, a line that holds
+the word, none with more than 256 words) and `timed-words`
+(`HALO2_PORT_WINDOWS_STACK_WORDS=3`: the main thread's line gives exactly
+3 words, no line more).
+Round 293 added the checks of the thread-local variables to the first
+mode (four: an initial value and a zero on the main thread, the same on
+a second thread, the main thread's copies kept, the two copies at two
+addresses), the list of threads to every crash mode, and six modes:
+
+- `crash-threads`: the main thread's crash with the test's marked thread
+  waiting. test.py checks one crash line before one line of the list's
+  own; the first thread's line is the main thread's, at the crash line's
+  address, with stack words; the count before the lines, the lines and
+  the count after them agree; every line is in its form; the main thread
+  is listed once; a line holds the marked thread's word. The same checks
+  run on `crash`, `crash-thread` (the first line is then not the main
+  thread's), `crash-deep` and `overflow`;
+- `crash-words` (`HALO2_PORT_WINDOWS_STACK_WORDS=3`): the main thread's
+  line gives exactly 3 words, no line more;
+- `crash-locked`: the main thread takes the heap's lock and crashes. The
+  crash line, then `the threads' places were not done in 10 s; the
+  process ends at once`, no list, status 3;
+- `crash-timed` (a 1 s time limit, the heap's lock held as above, so the
+  report takes its 10 s): the time limit says nothing, and the crash
+  ends the program with 3;
+- `timed-crash` (a 1 s time limit and an exit-time function that
+  crashes): the time limit's list, whole, then the crash line alone, no
+  second list, status 3;
+- `request` (`HALO2_PORT_WINDOWS_PLACES_FILE`): the test makes the file
+  twice and each time waits until the start-up has removed it. Two
+  lists, at request 1 and request 2, each whole, the main thread once in
+  each and the marked thread's word in each; status 0.
+
+The trace of the start-up's calls now has its two new questions to the
+environment (`HALO2_PORT_WINDOWS_STACK_WORDS`,
+`HALO2_PORT_WINDOWS_PLACES_FILE`) after the time limit's. With these the
+start-up's test is 30 modes, 120 runs over its four programs (96
+before), every one as it must be with each DLL (2026-12-18). Round 295
+added `new-threads` (`HALO2_PORT_WINDOWS_NEW_THREADS=1`: main says its
+thread's id and a word of its stack's address, starts a thread that says
+the same and ends, and waits for that end; test.py checks every thread
+line's form, one line a thread, the main thread's marked and only it,
+each word inside its line's range, the second thread's end line after
+its start line, and that no other run writes such a line) and its
+question to the environment, first in the trace: 31 modes, 124 runs. The gamepad
+test's crash run and its two stack overflow runs now print the stand-in
+library's line for a motor stop twice (before the list and after it):
+5 checks more, 719 in all (725 since round 294, with the scripted
+gamepad's six new checks of a level begun again).
+Seven more modes
 (2026-12-13) are for the one ending thread and the console's events:
 
 - two threads call `exit` 0.1 s apart, the first with 11: its slow
@@ -855,10 +1538,18 @@ small header for each C or POSIX header they include (`stdio.h`,
 `sys/types.h`); each includes `host_windows.h`. A Windows build puts
 `-Iport/runtime/windows` first, compiles such a file as it is and links
 it with `host_windows.c`. For them `host_windows.h` also has: threads
-that are joined or detached (a record per thread under one lock), a
+that are joined or detached (a record per thread under one lock;
+`pthread_join` returns once the thread itself has ended, below), a
 mutex taken without waiting, a mutex one thread may take twice and a
 condition variable with static initializers, a sleep until a given time,
-a write at an offset (a seek, a write and a seek back under a lock),
+a write and a read at an offset (a seek, a write or read and a seek back
+under one lock; the read since round 280), `O_NONBLOCK` (0: an open of a
+file never waits on Windows), `S_ISREG` and `memchr` (round 280, lane 6's
+round 330 request for `port/library/startup.c`: written in the same form
+as that file's own Windows lines, which lane 7 is writing in the same
+round, so an identical definition may stand in both; `openat` and `O_DIRECTORY` are
+not given, since the C library cannot open a folder: a path joined to the
+folder's, as that file's Windows form does, is the way),
 `rename`, `remove`, `atexit`, `strstr`, `memmove`, `strtol`, the time of
 day, a stream print to any file (the text made whole, then written, so
 it needs no `vfprintf`, which the newer C library DLL does not export),
@@ -878,10 +1569,14 @@ names. `rename` replaces a file already at the new name, as POSIX's does
 (`MoveFileExA`; the C library's refuses, and the graphics device renames
 its frame file over the last one). Memory seen at two addresses comes
 through `host_memory.h` (above), whose Windows form is the host layer's
-`port_host_shared_new`, `_map`, `_unmap` and `_close`. Not given: a new
-process (port/README.md, "Linking", lists what each file of those
-folders needs). `windows/host_layer_test.c` has 70 checks of 38
-of these calls (66 on Linux, where four are Windows's alone); it is plain
+`port_host_shared_new`, `_map`, `_unmap` and `_close`; memory that
+written instructions run in comes through the same header
+(`port_host_code_memory`, round 297; the host layer has no `mmap`). Not
+given: a new process (port/README.md, "Linking", lists what each file of those
+folders needs). `windows/host_layer_test.c` has 97 checks of 47
+of these calls (81 of 45 on Linux, where 16 are Windows's alone; round
+295's count, with `sysconf`'s and the thread clock's), and `test.py`
+adds one more, below; it is plain
 C that includes the ordinary headers, so the
 same file is checked against the host's own library on Linux (`test.py`,
 its own family) and against the host layer under Wine. One of the checks
@@ -889,6 +1584,91 @@ is `test.py`'s: the test prints three lines, the middle one made with
 `fputs`, `fprintf` and `fputc` to `stdout` between two of `printf`'s, and
 `test.py` finds them whole and in that order in the output, which shows
 that `stdout` is the stream `printf` writes to (with each C library DLL).
+
+**`pthread_join` waits for the thread's end** (round 278, lane 11's round
+249 request). It used to return once the thread's routine had handed in
+its result, while the thread was still in the host layer's code and the
+C library's, which a library (a DLL) built with the host layer holds:
+unloading such a library right after joining its threads could pull that
+code from under a thread. A thread that may be joined is now made with
+`_beginthreadex`, its handle kept in its record, and `pthread_join`
+waits on the handle (ntdll's wait, since `WaitForSingleObject` is a game
+name) before it closes it; `pthread_detach` closes it (since round 295
+only for a thread that has ended: one that still runs keeps it and closes
+it itself at its end, below); a thread made detached is made with
+`_beginthread` as before. The host layer's test joins 200
+threads and looks at each at once: none may still be running (a thread
+that has ended can no longer be opened by its id, or its handle is
+signalled).
+
+**The processors, and a thread's processor time** (round 295, lane 2's
+round 251 request). `sysconf` was a macro that answered 4096 (the page)
+whatever it was asked, so the graphics device's question for the
+processors online got 4096 on a Windows build and its drawing threads
+took their cap of 16 on any host. It is now a call that answers by name:
+`_SC_PAGESIZE` 4096, `_SC_NPROCESSORS_ONLN` the system's count of
+logical processors (`GetSystemInfo`; a 32-bit program is told 32 at
+most), and -1 with `errno` `EINVAL` for any other name, as POSIX has it
+(Linux's numbers for the two names). And the header now has the clocks
+of a thread's processor time: `CLOCK_THREAD_CPUTIME_ID` (the calling
+thread's) and `pthread_getcpuclockid` (another thread's, made by
+`pthread_create`, for `clock_gettime`), with `clockid_t`, both from the
+thread's times in kernel and user mode (`GetThreadTimes`; the system
+counts them at its scheduler's ticks, about 16 ms on Windows and 10 ms
+under Wine, which reads the host's count, so a reading is good to a
+tick). A thread's clock is its record's address with 2 in its two low
+bits, which no other clock's number has. The graphics device's
+follow of the free processors (lane 2's round 251) reads its drawing
+threads' clocks that way, after it has detached them; so a thread
+detached while it runs keeps its handle until it ends and closes it
+then, as it frees its record, and its clock can be read until then, as
+POSIX has it for a detached thread's id. Lane 2's round 251 file
+compiles with the follow on over this header (its object then calls
+`sysconf`, `pthread_getcpuclockid` and `clock_gettime`; over round
+294's header none of them). `windows/host_layer_test.c` checks it on
+both hosts: the page, the processors (one at least, not 4096, and on
+Windows the count the system's environment gives), an unknown name; the
+calling thread's clock grows while it works (0.1 s) and by less than
+0.1 s while it sleeps 0.3 s; a busy thread detached at its start shows
+its 0.2 s of work to another thread's read of its clock, and a sleeping
+thread's clock grows by little. That thread sleeps 0.4 s and then waits,
+asleep, until its clock has been read (round 296): a thread that has
+ended has no clock, and on this machine at a load of 83 on 32 processors
+the busy thread's 0.2 s of work took longer than the sleep, so the second
+read failed and the check with it (the Start of round 296, before any
+change).
+
+**The system's wave calls: one loader for the sound device and the
+voice headset** (round 278, the request of lanes 11 and 14). The sound
+device's Windows output (`port/sound/output_windows.c`) and the voice
+headset's Windows microphone and speaker
+(`port/online/voice_sound_windows.c`) each load `winmm.dll` and look up
+their wave calls themselves, with the same forms declared twice. One
+loader serves both: `host_wave.h`'s `port_host_wave_calls(library)` gives
+a table of the thirteen calls the two use (`waveInOpen`,
+`waveInPrepareHeader`, `waveInAddBuffer`, `waveInStart`, `waveInReset`,
+`waveInUnprepareHeader`, `waveInClose`; `waveOutOpen`,
+`waveOutPrepareHeader`, `waveOutWrite`, `waveOutReset`,
+`waveOutUnprepareHeader`, `waveOutClose`) with the forms of a sound and
+of a block, and says whether the input set and the output set are whole;
+two more, `waveOutPause` and `waveOutRestart` (round 279: lane 11's
+output now holds a new device still until its blocks are in), are in the
+table outside the output's set, NULL in a library without them.
+The library is named by its file name (NULL for `winmm.dll`), so each
+lane's test keeps its own stand-in through its own variable; a name is
+loaded once and kept until the program ends (never unloaded, since a
+device's own thread may still be in the library after its last close;
+the sound output's `dlclose` after its close is not needed), and each
+call is looked up on its own, so a stand-in with only the output calls
+gives those. Why one loader: one place for the calls' forms (a 32-byte
+block, the standard-call convention, which a cast in each file could
+get wrong) and one load of the library; nothing else changes for either
+lane. Each lane keeps its own loader until it moves to this one. The
+host layer's test loads the system's library under Wine (all thirteen
+found, and the two more; the same table for its name and NULL), a name that is not there
+(NULL), and its own library with a stand-in `waveOutOpen` alone (that
+call found and called, the rest NULL, neither set whole); no device is
+opened.
 
 **A library loaded at run time: `dlopen`, `dlsym`, `dlclose`.** A file
 that loads a host library by name (the hardware graphics backend loads
@@ -1013,7 +1793,7 @@ the C library's file calls through `port_host_path` (above).
 | input | input.c | XInitDevices, XGetDeviceChanges, XInputOpen, XInputClose, XInputGetCapabilities, XInputGetState, XInputSetState |
 | gamepads | gamepad_evdev.c | the host's event devices behind the input calls, with maps for pads of other layouts (no game name of its own) |
 | Windows gamepads | gamepad_windows.c | the system's gamepad library behind the input calls, on Windows (no game name of its own) |
-| scripted gamepad | gamepad_script.c | a file of timed presses replayed into the first port (`HALO2_PORT_GAMEPAD_SCRIPT`; no game name of its own) |
+| scripted gamepad | gamepad_script.c | a file of timed presses replayed into the first port, and into the others a file names (`HALO2_PORT_GAMEPAD_SCRIPT`; one game name, the time globals' pointer `g_510c54`, defined weakly for steps timed on the game's ticks) |
 | aligned SSE moves | sse_fixup.c, host_faults.h | the fix-up of the aligned moves that fault on an address that is not aligned, on both hosts (no game name of its own) |
 | Windows host | host_windows.h, host_windows.c | the POSIX calls the runtime's files make, on Windows, without any of the game's names (no game name of its own) |
 
@@ -1267,7 +2047,29 @@ the program with no exit-time function, by a crash (status 3) and by the
 start-up's time limit (status 5): the start-up's stop reaches the
 stand-in library before the program ends, which the library tells the
 test through a hook of its own, and the test's last line comes from
-there. No real gamepad has been read yet.
+there. Two more (2026-12-16) end it by a console event with the motors
+running and an exit-time function of the test's own first in line
+(status 0xC000013A): Ctrl+C typed twice while that function never
+finishes, whose zero speeds must come after it has begun (from the
+second press), and the console's closing through the system's routine
+for the event, whose zero speeds must come before it begins. Two more
+(2026-12-16, round 287) end it by a stack overflow with the motors
+running, of the main thread and of a thread the test starts as the game
+starts its own (`CreateThread`, with the game's 0x4000 bytes, which the
+runtime makes 1 MB), each first checking its room (the 16 KB stack
+guarantee, and the page that far above its stack's bottom a guard page
+where that page is committed): the zero speeds must come from a thread that is
+neither the main one nor the one that overflowed (the crash filter's
+own), and the crash report must be one line, the exception 0xc00000fd's
+with its twelve callers (status 3). Since round 290 the thread that
+overflows waits until the main thread has written its own check of the
+thread's start: in round 290's first measurement the ucrtbase.dll run
+had 9 checks of 10, the program having ended before the main thread
+wrote that line. In 30 runs of the changed program under Wine
+(ucrtbase.dll, six at once) every one had that line before the
+overflow's (in one of them after the thread's own two checks, which it
+makes before it waits), and every check passed. No real gamepad has been
+read yet.
 
 ### A scripted gamepad
 
@@ -1289,6 +2091,13 @@ step per line, `#` starts a comment:
     121   stick left 0 0
     130   release                  # every button up, the sticks centred
     140   unplug                   # a removal; plug puts it back
+    150   tap dpad-down            # down for exactly one of the game's reads
+    +3r   tap dpad-down            # 3 of the game's reads after the line before
+    +2r   press a-button 4r        # down for exactly 4 reads
+    600r  tap start-button         # after the game's 600th read since the start
+    700   pad 2 tap a-button       # the second port's gamepad (plugged in here)
+    level mark                     # the next level's start (its tick 0)
+    +525t tap a-button             # that level's tick 525
 
 Buttons are the game's own names (its text parser's list): `a-button`,
 `b-button`, `x-button`, `y-button`, `black-button`, `white-button`,
@@ -1299,8 +2108,291 @@ presses overlap freely); steps at one time reach the game as one state.
 Each step is written to the standard error as it is made (`port runtime:
 gamepad script: 8.00 s (line 2): start-button down`); a line the script
 cannot read is reported with its number and left out. After the last step
-the gamepad stays plugged in with its last state. A file that cannot be
-read is reported and no gamepad is plugged in.
+the gamepad stays plugged in with its last state.
+
+**A tap** (round 278, lane 13's round 239 request) presses a button and
+lets it go as soon as the game has read the gamepad with it down: the
+runtime notes, for each port, the newest state a backend gave and the one
+the game's last gamepad read returned. Since round 280 the script hangs a
+call on its port's reads (`port_gamepad_port_calls`), which the game's
+state read makes just before it copies the state: when the last
+read saw the tap's button down, the call sends the release before this
+read, so exactly one read sees the press however close two reads come
+(lane 13's round 241 request; before, the script's thread looked every 2
+ms, and two reads inside 2 ms could both see it). The thread still looks
+every 2 ms as well, so the release's log line (`... (line 9): dpad-down
+up (read by the game)`) comes soon after the read. So the game sees
+exactly one press whatever its frame time, where a timed `press` can be
+missed at a slow frame (shorter than a frame) or seen twice (as a held
+button, at the menus' 250 ms repeat). Taps come one at a time: the steps
+at a time with a tap wait while an earlier tap's button is down or its
+release has not been read, so two taps never merge into one press (a tap
+one read after another comes two reads after it, since the release needs
+a read of its own); other steps keep their own times. A tap is one step
+for `port_gamepad_script_check`. `gamepad_script_test.cpp` checks a tap
+read at once, one read only 0.6 s after it (the button stays down until
+then), and a second tap given before the first was read (it waits for the
+first's press, release and their reads), on both hosts.
+
+**Times in the game's reads** (round 280, lane 3's round 392 and lane 6's
+round 330 requests). A time or a hold with an `r` after a whole number
+counts the game's reads of the gamepad (its state reads for the first
+port, about one a frame) in place of seconds: `600r` is made
+just before the read that follows the game's 600th, so that read is the
+first to see it; `+3r` is three reads after the line before was made;
+`press a-button 4r` is down for exactly four reads. The script's call
+before each read makes these steps on the game's own thread, so a menu
+move lands on the read it names however slow the frames are, where a
+time in seconds falls a screen behind at a slow frame. The two clocks
+can be mixed: each runs its own steps in time order, and a line timed on
+the other clock than the line before (`+0.5` after `120r`, `+2r` after
+`8`) counts from the moment that line was made. The log gives a step in
+reads its read too (`... 41.20 s (line 7, read 601): start-button tap
+...`). `plug` takes a time in seconds only (the game does not read an
+empty port, so its reads stop while the gamepad is out).
+
+**A followed script** (round 280, lane 6's round 330 request). With
+`HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1` the script reads its file again
+every 50 ms from the end of its last whole line, and each line added
+becomes a step: a `+TIME` counts from the moment it was read (the first
+of the lines read together; the others from the line before, as in the
+file), and a time that has passed is made at once. A last line without
+its end of line waits until the end comes, so a writer may append a line
+in pieces. So a program outside the game can watch the screens and add
+`+0 tap a-button` (or `+0r tap a-button`, before the next read) when it
+sees the one it waits for. A followed script never ends. The log says how
+many steps each new read gave (`... 9.85 s: 1 more steps read (up to line
+27)`). This is also the answer to lane 6's round 331 request (a script
+file the run reads again as it grows, so a harness that watches the
+running game can add the next presses when a level hands over the
+controls, at no fixed second, and answer its view test): with the switch
+the thread never reaches its "the script ended" line, and lines appended
+at any time, long after the last step, become steps. Without the switch
+a script ends after its last step, as before, so a run's log still says
+when it did.
+
+**Dropping the steps that still wait** (round 295, lane 3's round 401
+request). An added line is made at its own time whatever the lines
+before it still wait for: `+0` after a `level5 mark` that has not come
+yet is made at once, since a followed file's new lines count from the
+moment they were read. What a program beside the run could not do was
+stop those earlier lines: they were made at their times too, on top of
+its own steps, so lane 3's driver counted their ticks and waited them
+out. The action `drop` (no words after it) drops them: when it is made,
+every step of its pad (the first pad's, or `pad N drop`) from a line
+before it that is not made yet is dropped and never made, whatever its
+clock, so `+0 drop` and then the program's own lines take the pad over
+at once. Two things stay: the release of a press already made (a
+dropped release would leave the button down), and the steps of the lines
+after it. A drop changes nothing on the pad itself, sends nothing, and
+does not plug in a pad that has had no step. Its log line counts what it
+dropped and from which lines (`... 13.31 s (line 45): drop (2 steps not
+made yet dropped, of lines 42 to 44); a press's release kept`); the
+dropped steps get no line of their own. A drop is one step for
+`port_gamepad_script_check`. It works in a file that is not followed
+too (a script's later part replacing what is left of its earlier one at
+a given time).
+
+`gamepad_script_test.cpp` (on Linux and under Wine with each C library
+DLL) also checks the reads' times (the test makes every read itself, so
+it knows their number): a button let go two reads after a step in
+seconds, a press held exactly three reads, a tap seen by one read only,
+a tap one read after another seen two reads after it, a time in seconds
+after a step in reads and two reads after that; and the followed file: a
+line added while the script runs, with its `+0.4` counted from when it
+was read, a line without its end not read until the end comes, a time
+that has passed made at once, and `+0r` before the next read; and that
+`plug` in reads, a hold of `0r` and `2.5r` are refused. Since round 295
+it checks a drop too (seven checks, 89 to 96): `+0 drop` added while a
+press is held and a later step in seconds and a step at the next level
+wait keeps the press's release and drops the other two (the later
+button never down, the tap not made at the next level's start), and
+`pad 2 drop` leaves the first pad's tap and plugs nothing in.
+
+**A second pad, and up to four** (round 283, lane 13's round 243
+request, for a second player on the split-screen sign-in). `pad N` (1 to
+4) between a step's time and its action gives the step to the gamepad
+in port N: `300 pad 2 tap a-button`. Without it a step is the first
+pad's, as before. A pad other than the first is out until its first
+step, which plugs it into its port (the game sees an insertion at its
+next check for device changes, as for the first) unless that step is `plug`
+or `unplug` itself. Each pad keeps its own state and its own taps: a tap
+waits only for the last tap on its own pad, and goes up once the game
+has read that pad's port. The reads that times in reads count are still
+the first pad's (the game reads every port with a gamepad in one pass a
+frame), so only the first pad's `plug` is refused in reads. The log
+names the pad (`... (line 31): pad 2: a-button tap ...`, `pad 2 plugged
+in (its first step)`). The ports of the pads a file names are the
+script's from the program's start, as the first is: `port_gamepad_claim`
+leaves them free (`port_gamepad_script_ports()` in runtime.h gives them
+by bit; before the start it reads the file quietly for them), so a
+window that claims at the game's first frame takes the next port after
+them. A pad named only by lines a followed file adds later is the
+script's from then on; if another source holds its port by then, the
+script shares it and its log says so.
+
+**Times on the game's ticks, and a level's start** (round 283, lane 3's
+round 394 request: the tutorial's look tests begin at about tick 525 of
+the second level in every run, at 3 to 17 ticks a second on this
+machine, so a time in seconds had to wait to 660 s to be sure). A time or
+a hold with a `t` after a whole number counts the game's ticks: its game
+time, `game_time` in the game's time globals (`include/globals.h`), which
+the game counts from 0 in each level and the script adds up level by
+level since its start. `level` is the start of the next level after the
+line before was made: the moment the game sets its time globals up for a
+new level (the main menu's among them), at that level's tick 0; `levelN`
+is the start of the Nth level since the script started (a level the
+script starts in counts as level 1), made at once when that level has
+begun already. `mark` is an action that changes nothing, a time for the
+next line to count from. So `level mark` and then `+525t tap a-button`
+taps at that level's tick 525 however slow its frames are; `+30t` after
+a step counts 30 ticks from when that step was made (from its time when
+that is in ticks too, as `+3r` after a step in reads); `press a-button
+90t` holds the button for 90 ticks. A slow frame runs several ticks at
+once, so a step is made at the first look at or past its tick, and the
+log gives the tick it was made at. A level's end and the next one's
+start can both come
+between two looks (round 292, lane 3's round 399 request: a watch of the
+globals' first byte read it set at every second from 3 s to 520 s, across
+two level starts the script did not count, so on a fast load it is clear
+for well under the 50 ms between looks). The game's start of a level
+(src/unknown_146240.cpp, its function at 0x1465b0) clears every
+field and sets the tick rate, the scale and the first byte again, so the
+tick count is the one field that always tells: a level also begins when
+the tick count goes back to no more than the ticks the game can have run
+since the last look. That is its pace (the ticks a second, at +2, times
+its speed scale, at +0xc: 30 a second; 30 when the globals give none) over
+the seconds since the last look, one tick for the part a frame carries,
+and one frame's most, twice the scale held to 1 to 5 (the game's frame
+update gives a game that is not on the network's ticks no more), since a
+frame's ticks count the time from the frame before it, which may have
+begun before the last look: 3 ticks at once, 4.5 after 50 ms, 6 after
+100 ms. So 5,697 back to 3 is a new level, whose log line says how it was
+counted (the test's: `level 3 began (the game's tick count back to 2 from
+1003 in 0.000 s, no more than the game runs in that time: the last
+level's end not seen; 1047 ticks counted)`).
+
+**A level begun again from its start** (round 294; lane 3's round 400
+and lane 13's rounds 251 and 252 said the count still missed most level
+starts). A level with an opening scene begins twice. The game sets the
+level up at tick 0, the opening plays, and when it ends the tick count
+goes back to the level's first ticks with the first byte set throughout
+and the level's scenario unchanged: the play's start lane 3 saw about
+216 s after the level after the tutorial began. That is a saved state
+restored, not the level set up again. A level set up again shows tick 0
+while it loads (levels 2 to 4 below); here the count came back as 1, the
+tick the save was made at. The game's revert (the main loop's,
+src/unknown_12ba30.cpp) reads the saved game state back over the game
+state's memory, and the time globals lie in that memory (the game's
+start-up takes them from the game state's allocator), so they come back
+as they were saved.
+
+Whether round 292's rule covered the lanes' cases was measured in the
+whole game, with lane 3's own script and the game's data (2026-12-19,
+two runs side by side to the time limit, 2,150 s, headless; one built
+from round 292's files, one from round 294's). Both counted the same
+five levels, none missed:
+
+| Level | Round 292's files | Round 294's files | What began |
+| --- | --- | --- | --- |
+| 1 | 2.27 s, the globals set up (tick 0) | 2.27 s, the same | the menus |
+| 2 | 185.88 s, the globals set up (tick 0) | 185.92 s, back to 0 from 5,497 | the first campaign level |
+| 3 | 377.68 s, back to 0 from 5,732 | 378.01 s, back to 0 from 5,732 | the second campaign level |
+| 4 | 1,348.78 s, back to 0 from 18,651 | 1,360.64 s, back to 0 from 19,624 | the next level, at its opening |
+| 5 | 1,563.53 s, back to 1 from 6,416 | 1,575.40 s, back to 1 from 6,416 | the same level's play: the save restored |
+
+Each "back to" line was seen 0.010 or 0.011 s after the look before it
+(the script has steps waiting on the game, so it looks every 10 ms), and
+level 5 came 214.75 and 214.76 s after level 4, at the opening's tick
+6,416 in both. So round 292's rule does count the level changes and
+this play's start: the lanes' runs missed them because their trees did
+not have round 292's commit yet (lane 3's round 400 and lane 13's rounds
+251 and 252 are not its descendants; it reached main with pull request
+#2201). Lane 3's "back to 2 to 9" was its own watch's first sample after
+the restore; the count itself goes back to 1.
+
+But round 292's rule counts a restored save only by accident of that
+tick: it takes a count that goes back to no more than 3 ticks and what
+the game runs between two looks, so a save made at a level's tick 1 is
+counted (unless the game ran the very most it can between the two
+looks), one made at ticks 2 to 4 is counted or not by the look's
+timing, and one made later is not. Since round 294 a level therefore
+also begins when the tick count goes back into a level's first 30 ticks
+(its first second at the game's own pace: to no more than 30 and the
+ticks the game can have run since the last look), whatever the look's
+timing. Its log line says so (the test's: `level 4 began (the game's
+tick count back to 9 from 2000 in 0.000 s, within a level's first 30
+ticks: a state saved at the level's start restored, the play's start
+after an opening; 3054 ticks counted)`). A level with an opening so
+counts twice, at its opening and at its play, in every run alike;
+`level mark` and then `+525t` after the second comes at the play's tick
+525, since a level step's ticks count from its level's tick 0, not from
+the tick the restore was seen at. What it costs: a checkpoint made within
+a level's first second and restored later (the player dies before the
+next one) counts as a level too, as round 292's rule already counted one
+made at tick 1. A tick count that goes back further is a later save
+restored: not a new level, its replayed ticks count again, and the log
+now says so (the test's: `the game's tick count went back to 600 from
+2000 in 0.008 s, past a level's first 30 ticks: a saved state restored,
+not a new level (level 4 goes on; 5045 ticks counted)`); the run above
+on round 294's files wrote no such line. What the rule still cannot tell: a
+frame the game lets run past its most (the network's ticks,
+or its unlimited flag) right at a level's start would be read as a
+restored state. The script reads the game's tick at each of the game's
+reads of a pad and every 10 ms while a step waits on it, and counts the
+levels from its start (every 50 ms) when its file has a step timed on the
+game or is followed; each level's start is in the log (`... 235.70 s:
+level 3 began (the game's tick count set up again; its tick 0 when seen,
+6,102 ticks counted)`), and a step on the game gives its level and tick
+(`... (line 40, tick 525 of level 3): a-button tap ...`). The runtime
+names the game's pointer to its time globals, `g_510c54`, by its
+Microsoft name, as port/library names the globals it fills, and defines
+it weakly, null: in the game's image the game's own definition (the same
+four zero bytes, which the game fills at its start-up) takes its place,
+and in a program without the game (the runtime's other tests) it stays
+null and such steps never come. Not a weak reference: GNU ld takes a
+name with `@@` for a symbol version, and an undefined one stops the link
+of every program without the name (round 283's first try; a weak
+definition links with GNU ld and lld-link either way, checked in a
+scratch program, and either way the game and the script read one
+pointer). A GCC-built game names the pointer `g_510c54`, so there the
+script's stays null.
+
+`gamepad_script_test.cpp` checks both on each host: pad 2 plugged in by
+its first step (an insertion on the second port alone), its tap read on
+that port, taps at one time on two pads each seen by its own pad, its
+unplug, and a claim before the start given the third port when the file
+names pad 2; and, with time globals of its own under the game's name,
+`level1` made at once once level 1 has begun, `level mark` made at level
+2's start and `+3t` after it not at that level's tick 2 but at its tick
+3, `+5t` reached through a level that goes back to an earlier tick (from
+1,003 to 1,001: not counted as a new level), a `level` step made when the
+tick count goes back to 2 from 1,003 with the first byte set throughout
+(level 3, its last level's end not seen), a `level mark` made when it
+goes back to 9 from 2,000 (level 4: a save made at the level's start
+restored) and `+11t` after that mark made at that level's tick 11, not 11
+ticks after the restore was seen, a `level` step not made when it
+goes back to 600 from 2,000, and the refusals (`pad 5`, `pad` with no
+number, `level0`, `+level`, `2.5t`, the first pad's `plug` in reads, a
+mark with more words): 89 checks on each host (83 before round 294).
+
+**Who owns the first port.** While `HALO2_PORT_GAMEPAD_SCRIPT` names a
+file that can be opened, the script owns the first port from the
+program's start: `port_gamepad_claim` never hands it out, so the window's
+keyboard and mouse, which claims the lowest free port at the game's first
+frame (before `XInitDevices` starts the script), gets the second port and
+can no longer hide the script's presses (lane 4's round 350; settled with
+lane 8's window by this rule). A file that cannot be read is reported and
+no gamepad is plugged in. Since round 281 (lane 8's round 329 request) the
+rule is one call, `port_gamepad_script_port()` (host_input.h): 0 while the
+file can be opened, -1 when it cannot (or no file is named), the answer
+fixed by the start once `XInitDevices` has started the script; the claim
+asks it, so a file that cannot be opened leaves its port to a claim (before,
+the first port stayed empty), as the window's own copy of the rule
+(`port_window_script_port`) already had it, and the window can ask the call
+instead. The script also keeps its own copy of the file's name from its
+start, so a later change of the variable (on Windows, `_putenv` frees the
+old value) leaves a followed file's reads alone.
 `port_gamepad_script_check(path)` (host_input.h) reads a script without
 running it: its number of steps, or -1. The same lines a person would
 press on lane 7's `port/link.py --press` timeline work here, with no extra
@@ -1356,9 +2448,39 @@ by position need the swap.
   deep.
 - **Launching:** a console program's path returns at once (the port cannot
   run one, and the game then launches the dashboard); the dashboard (NULL)
-  ends the program.
+  ends the program through `exit` with status 0, saying so on the standard
+  error with the launch data's first four words as function_2238f4 fills
+  them for the dashboard (round 278, lane 13's request: the end was
+  silent), and since round 280 (lane 13's round 241 request: why the
+  online settings choice ended its run) the page the reason names, by
+  function_2238f4's table of the game's six pages
+  (`include/dialog_callbacks.h`): `port runtime: the game asked for the
+  dashboard (reason 9, context 1, parameters 2 3): its online menu page;
+  the port has no dashboard, so the program ends through exit with status
+  0`. The game asks for the main menu page after a "no" to the legal text
+  and when its settings changed (`unknown_213760.cpp`), the network
+  configuration page from the network problems dialog's troubleshooter
+  and the online menu page from its own choice (`dialog_callbacks.cpp`),
+  and the new account sign up page from the profile screen
+  (`unknown_24ae45.cpp`). test.py checks the line in the console test's
+  run.
 - **Saved games:** each save is a folder named by 8 hex digits in the root's
   drive, with its display name in `savename.port` beside the game's files.
+  A new save takes the first free number. The search (`XFindFirstSaveGame`,
+  `XFindNextSaveGame`) hands the saves out in the order of their folders'
+  names, since round 296 (lane 14's round 265 question): the game lists a
+  drive's profiles in the order the search gives them (function_2163d0
+  sorts by that place), and the host's own order of a folder's entries
+  differs between hosts, so one drive listed its profiles in one order on
+  Linux and in another under Wine. By name is the order the saves were made
+  in, except that a number a delete freed is taken by the next save made.
+  The search reads the root's saves at its first call; a save made or
+  deleted while it is open is not seen by it. Of two folders with one
+  display name (which the runtime never makes), the first by name is the
+  one the game opens or deletes. The console test makes twelve saves named
+  in the reverse of their making, deletes the fifth, makes one more (it
+  takes the freed folder) and checks the order: with round 295's search
+  the host gave `0000000A` first.
 - **Downloaded content:** each folder in the drive's `content` folder
   (`t:\content`, `<root>/t/content` on the host) is one package: its
   directory is that folder's console path, with no backslash at the end
@@ -1384,6 +2506,12 @@ by position need the swap.
   process does not have) would stop the game. On Windows the reservation
   is in two parts, so the graphics memory's twin block can take its last
   64 KB unit ("One block at two addresses").
+- **Memory for written code where the host forbids it.** A Linux host
+  whose security rules refuse memory that is writable and runnable at
+  once gives `port_host_code_memory` nothing, and so may a Windows process
+  that has given up the right to make such memory; the graphics folder's
+  written code then stays off and its loops run ("Memory for instructions
+  written at run time"). Not seen on the hosts the port has run on.
 - **The twin block on Linux, with address randomisation on:** a library
   can sit in 0xf3145000 to 0xf4000000 before any start-up function runs;
   the twin call then reports the address taken, and only a new start with
@@ -1413,8 +2541,12 @@ by position need the swap.
   the program ends through `exit` (since 2026-12-13), and on Windows
   Ctrl+C and the console's other events end it that way (the start-up's
   handler); on Windows the start-up's crash report and its time limit
-  stop them too (2026-12-14). On Windows a second Ctrl+C, a stack
-  overflow and a process ended from outside leave them as they were. On
+  stop them too (2026-12-14), and so does its console handler on a second
+  Ctrl+C and before the exit-time functions after the console's closing,
+  a log-off or a shutdown (2026-12-16), and the crash filter's own thread
+  after a stack overflow (round 287; under Wine, where until then an
+  overflow ended the program with no handler run). On Windows a process
+  ended from outside leaves them as they were. On
   Linux every way out stops them: the kernel erases the effects a file
   owns when the file is closed, as it is when the process ends ("Rumble"
   under "Gamepads"; the kernel's documented rule, not measured here).
@@ -1424,7 +2556,31 @@ by position need the swap.
   system's default, without the exit-time functions; the Linux gamepad
   backend's motors stop all the same, since the kernel erases its effects
   when the process's files are closed, so Linux needs no handler for
-  them.
+  them. The port's other exit-time functions are skipped there too (the
+  sound device's close with the frames already rendered, the frame
+  file writer's last frame, the Vulkan backend's stop, the push buffer
+  recorder's file, the voice sound's end), and the window's close button
+  ends a Linux run the same way. A handler for that belongs to the Linux
+  start-up (`port/link/start.cpp` and `port/link/time_limit.c`, whose
+  thread already ends a timed run through `exit` from a signal), asked
+  of lane 7 on 2026-12-16; `port_host_interrupt` already runs a handler
+  the program sets.
+- **A stack overflow on Linux** (round 290, "A stack overflow on Linux")
+  is reported only on a thread with an alternate signal stack. The main
+  thread, the game's threads and the gamepad threads have one from the
+  runtime, and in `port/link.py`'s images every thread the image's
+  thread start sees has one and lets the fault signals in
+  (`port/link/thread_start.c`): the port's own code's since lane 7's
+  round 335, and a host library's (the graphics driver's, the sound
+  server's client's) since its rounds 336 and 337 (the host Vulkan
+  device starts 65 of its 66 threads with three fault signals blocked,
+  which would have ended the process at such a fault with no handler
+  run). Left with none: the C library's own helper threads, started past
+  that thread start, which block every signal (none in the port's runs),
+  where an overflow still ends the process by SIGSEGV with nothing
+  written, and the threads of a program linked another way that do not
+  call `port_host_fault_stack` themselves. The run image's own report is
+  whole at an overflow since lane 7's round 333.
 - **Console programs** (the demo player, the downloader) cannot be launched.
 - **Downloading content** needs Xbox Live (lane 14's stubs): the port only
   finds content already on the host.

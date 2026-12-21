@@ -5012,6 +5012,23 @@ struct s_weapon_projectile_creation
 // scale_vector_by_double on mean, inherited speed, projection or correction 1118/916/1122/1143.
 // All four double scales also raised 0x1a4c00 to 19 in preview.
 // function_11d580 with only the parallel output 1071 (extra call and different dot grouping).
+// M3 lane 5 r333 (fast screen with 0x1055b0, 0x101fb0 and 0xfd980 MATCH; control 734 at 5197 B), earlier forms
+// re-measured on the 734 body: the player flag set directly (`player_controlled = player_index != NONE;`) 1143
+// (5185 B, first +0x75); markers read by index with no marker pointer 1099 (retail's 5212 B, first +0x1); the
+// tracer set by one test (`== 0.0f || counter++ >= limit`) 1114; the actor's rejected target cleared once under
+// one negated test 734 (same score, main's two clears kept); the player flag, one tracer test and one clear
+// together 1109 (5185 B). Body unchanged.
+// m3 lane 5 r336 (fast screen, same peers, control 734). The unit's actor read declared after the type flag:
+// the actor stays in a register across the unlinked path (no reload), and the frame becomes retail's 0x1e98
+// with the opening rows matching up to +0x8b, but 829 (5189 B: the dual and synchronize bytes take +0x11/+0x10
+// against retail's +0x12/+0x11 and the unit index stays at +0x5c against +0x3c); with the aim flag also
+// declared ahead of it 830. The actor read after the type lookup but before the flag 734 (same code), the type
+// lookup first 734 (same code). The marker selection as a named bool under the count and bit tests 734 (same
+// code), on the 829 form 829. Body unchanged.
+// m3 lane 1 r259 (fast screen with 0x1055b0, 0x101fb0 and 0xfd980 MATCH; control 734 at 5197 B). The unit index's
+// NONE declared first (a constant moved earlier) 734 (same code); the unit index as one conditional definition 744 (5189
+// B); the item flag and the unit index read through a second weapon lookup 1181 (5213 B); the special marker declared just before its random pick 749 (5212 B, first +0x1); the
+// synchronized point zeroed member by member 1169 (5193 B). Body unchanged.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

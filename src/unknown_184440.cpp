@@ -1435,6 +1435,29 @@ __forceinline bool function_184448(long arg_0)
 // rotation sums, changed tests and marking a duplicate NONE. The first pow still reloads
 // k, j, i, distance, one, zero. Retail reloads distance, k, one, zero, j, i. The 6 via
 // real_pin also gives 2 at 0x185be0 in preview.
+// m3 lane 1 r253 on the held 6: the six reloads follow the split pieces' numbering. Stores of
+// real constants to a scratch global (diagnostic only) right after the direction subtraction give
+// retail's order for one, two or three stores (also one store of 1.0f, or two integer stores but
+// not one); at the top of the body one to eight never do. Velocity copy after the subtraction,
+// after the distance, or declared first and assigned after the subtraction 222/108/222; named
+// squared length in the normalising helper 6; jitter as two reals 570; subtraction written out
+// by components 305; normalisation written out at the call 585. Dead longs at the top
+// 884/766/769/633/609 (1, 2, 3, 5, 8), before the force section 610/614/620/620 (1 to 4).
+// m3 lane 5 r336 on the held 6 (reproduced, 4590 bytes, the peers and 0x185be0 matching): after the power call
+// the values come back in ascending split-piece number. The split pass visits the two plane-axis triples (six
+// values used in the vertex loop and the cell loop) before the distance and direction, so those take the later free
+// numbers; visited after them, the free list gives exactly retail's distance, k, one, zero, j, i. The cell loop
+// stepping along its own copies of the two axes gives retail's order but 735 (4639 bytes, frame 0x11e4). The cell
+// loop on the edge and cross vectors 700 (order unchanged), the vertex loop as dots with them minus the plane
+// offsets 755. The helper multiplying k, j, i 656, with an early zero return 699, testing the short length first
+// 108, products as inverse times component 6. Force vector and record after the subtraction 211, scaling the power
+// factor first 186. The direction, both planes or the edge vectors declared at the top, the loop bodies or beside
+// the edge 6 each (ten placements). A constant store after the subtraction (diagnostic) 552, order unchanged.
+// m3 lane 1 r259 on main's 973 (fast screen with 0x9cca0, 0x184250 and 0x185be0, MATCH unless named): the opening
+// selection with the record pointer started NULL at its declaration and only the other arm assigning it 974; the
+// selection's arms swapped under `arg_0 != NONE` 986 (first +0x10; 0x9cca0 drops to 15); both pointers as conditional
+// definitions 999 (4613 B); the two pointers declared in the other order 973 (same code); the NULL store first in the
+// NONE arm 973 (same code). Body unchanged.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

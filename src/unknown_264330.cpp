@@ -431,6 +431,9 @@ void function_1e2150(long actor_index, long node_index);
 void *function_1e5240(long actor_index);
 real function_2683f0(long actor_index, long node_index, short type);
 void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *sample, s_2640c0 *motion);
+struct s_node_view;
+void function_26be00(long actor_index, s_iterator *iterator);
+s_node_view *function_26be30(s_iterator *iterator);
 
 // MiniMax E (11-20): no new form, no lower score (404): retail's entry takes the actor index in EAX (`sub esp, 0xa0;
 // push ebx; mov ebx, eax`) and keeps it there, and its tail is a plain `ret` with no stack argument, while this body
@@ -472,7 +475,9 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // the stack, the frame stays 0xa4 against retail's 0xa0 and the body 1620 bytes against retail's 1616; the two callees
 // that held this one back now match, so what is left is the actor index's home and the frame.
 // MiniMax E (11-16): no new form, no lower score (412): the frame is still 0xa4 against retail's 0xa0 and retail still takes the actor index in EAX where ours loads the argument from the stack, so the body stays four bytes longer than retail's.
-// score 404 (was 404; 412 before lane 14 r124): the frame is 0xa4 against retail's 0xa0; retail takes the actor
+// score 338 (was 404): the actor index arrives in EAX and the frame is retail's 0xa0 since lane JB's change (below);
+// left are the record and cell homes and three link-time inline decisions. Earlier first line, at 404
+// (was 404; 412 before lane 14 r124): the frame is 0xa4 against retail's 0xa0; retail takes the actor
 // MiniMax H (11-20): no new form, no lower score (404): retail takes the actor index in EAX (mov ebx, eax right after the first push) while ours reads it from its stack home at esp+0xac; that difference follows from the inlined 0x2641c0, whose noinline declaration sits in another lane file, so the forms of this body cannot move it; the frame stays 0xa4 against retail 0xa0 and the body 1624 bytes against retail 1616.
 // Earlier at 404 (was 412): the frame is 0xa4 against retail's 0xa0; retail takes the actor
 // index in EAX where ours loads the argument from the stack. The body is 1620 bytes
@@ -1798,162 +1803,234 @@ void __stdcall function_264b50(long actor_index, long node_index, s_2641c0 *samp
 // Independent timed and target request bits cleared on query failure 455, separate query result 437, bits
 // derived at the query with either result form 476/445, success arm first 455. The 437 has the 0xa0 frame and
 // 1616 bytes but still takes the actor on the stack and calls 0x2641c0. None kept.
+// M3 lane 16 r278 (fast screen with 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210 and 0x2641c0, MATCH each run,
+// 0x1e34e0 25 throughout; control 404 at 1624/1616 B). Readings: ours keeps the masked prop index in a frame cell of its
+// own (+0x28) for the loop tail's prop fetch, where retail masks the index again there; and after the current-target
+// block ours jumps straight into the sampling block (the flag is known true), where retail stores the flag and tests it
+// again. Forms: case 3's decrement as `(view[0x69] ? 2 : 0)` plus one off the current target 451 (1600 B, frame 0xa0;
+// main's conditional already gives retail's `neg; sbb; and` and `setne; lea`); the sampler's failure clearing `sample`
+// with the update test in its else arm 460 (1652 B); the prior state as a short with the two flags declared bare and
+// cleared by one chained assignment 406; the maximum test written maximum first 405; case 3's count test as `> 1` 404.
+// Body unchanged; still BLOCKED-BY 0x2641c0 (expanded here in retail, called from 0x264210) and the
+// release site's 0x25c820 expansion.
+// M3 lane 16 r281 (fast with 0x1e34e0, 0x264330, 0x265680, 0x263210, 0x264210; control 404, 0x1e34e0 25): `#pragma
+// inline_depth(0)` around both 0x25c820 calls 450 (1580 B); around case 1's call only 404 (same code); both plus the walk
+// through 0x26be00/0x26be30 497 (1556 B); both plus `sample` and `update` declared at function scope and cleared per
+// node 450; all three 497. The actor index stays a stack argument in each (0x1e34e0 25). Body unchanged.
+// M3 lane 15 r242 (reduced-image screen with 0x1e34e0 (25 each run), 0x263210, 0x265680 and 0x264330, MATCH each run;
+// control 404): the walk's head read through a named second actor lookup 404; `sampled_one` declared ahead of `maximum`
+// 404 (both the same code). Body unchanged.
+// M3 lane 1 r261 (fast screen with 0x1e34e0 (25 each run), 0x263210, 0x265680, 0x264330, 0x264210, 0x2641c0 and
+// 0x264b50, MATCH each run; control 404 at 1624 B): the three flags as the elements of one local `bool` array 394
+// (1616 B, first +0x6: the grouped-flags lead's code, not kept, an array that only groups three flags); the three as
+// bits of one function-scope `long` 450 (1636 B); the sample and update flags as bits of a per-node `long` 451 (1632
+// B); the actor row offset in a named local used by both lookups 404 (same code); the flag array with a plain word
+// maximum 427 (1616 B). The actor index stays a stack argument in each. Body unchanged.
+// andrewnakas lane JB (2026-12-18, full build with stand-in SDK headers): 404 -> 338, and 0x1e34e0 matches. Retail takes the
+// actor index in EAX (`mov ebx, eax`, plain `ret`) because the whole index is coloured in EBX; LTCG then gives 0x262ba0 a register
+// convention, so 0x1e34e0 passes it with `mov eax, ebx`. Here the index wins EBX once (1) the walk runs on 0x26be00/0x26be30 as a
+// do/while, (2) 0x2641c0 is expanded in this body (retail calls it from its seven other call sites and expands it only here: its
+// noinline declaration is gone, and 0x264210, the one other site the link would expand, keeps its call through an inline_depth(0)
+// pragma pair in src/unknown_265cb0.cpp), (3) the release pair is written in each arm (no gotos) and (4) the 0x25d700 sites have no
+// inline_depth pragmas. Without (1) 755, (2) 414, (3) 629, (4) 460, and 0x1e34e0 stays 25 in each.
+// Left: the motion and context records' homes (0x40/0x78) and the maximum and actor cells (0x1c/0x20) are swapped; case 2 calls
+// 0x25d740 where retail expands it, and retail calls the second tail 0x25d700 site where this body expands it.
+// andrewnakas lane JF (2026-12-18, reduced image with 0x1e34e0 and the 16 peers, MATCH each run; control 338): the count
+// advanced, stored and returned in the increment arm (retail's three stores of the maximum) puts the maximum below the actor
+// (6 references against 5) but reads 361; case 2's target through a `point3f const *` gives retail's `add eax, 4`, 347; the
+// changed view through 0x25d740 (retail's base test) 345. The rest is inliner arithmetic (expand when (cost / frequency + 6 *
+// cost) / 7 < 71): 0x25d700 costs 56 and both tail sites run at frequency 1/2 (64, expanded; retail calls them), case 2's
+// 0x25d740 site costs 34 at 5/48 (75, a call; retail expands it). No loop shape measured moves both (the case blocks run at
+// 5/12 or 3/4 of a pass, the tail at 1 or 5), and the callees' spellings move their sizes by one or two at most. The records
+// tie at six references each and need one more on the context. With the tail calls and case 2's expansion forced, these
+// three forms and a named 0x2683f0 result reach 121 at retail's 1616 bytes. Body unchanged.
+// M3 lane 5 r344 (reduced-image screens with 0x1e34e0 and 24 callees and neighbours, MATCH each run; control 338 at
+// 1624/1616 B, 365 of retail's 443 rows equal once aligned with stack offsets masked, 389 with registers masked too;
+// body unchanged). Lane JF's three retail-shaped forms taken together, which its entry gives one at a time or with
+// the inline decisions pinned: (i) the count advanced, the maximum stored and a return in the increment arm (retail's
+// three exits), (ii) case 2's target through a `point3f const *`, (iii) the changed view through 0x25d740. Alone 361
+// (1644 B), 347 (1628 B) and 345 (1628 B), re-measured; (i) with (ii) 370 (1648 B, 372 rows equal, 397 masked); (i)
+// with (iii) 371 (1648 B, 364 / 398); (ii) with (iii) 348 (1632 B, 360 / 393); all three 372 (1652 B, 366 / 400); all
+// three with the 0x2683f0 result named in cases 0 and 4 372 (same code). Each adds retail rows, but the count rises
+// with every one while the two tail 0x25d700 sites stay expanded and case 2's 0x25d740 stays a call, so none is
+// kept. Retail's tail tests the walk's current prop for NONE again ahead of its second 0x25d700 call (`cmp esi, -1`
+// twice), which is this body's two separate tests, so the tail's nesting is retail's and the two calls there are the
+// link-time inliner's decision alone. Still blocked by those three inline decisions.
+// M3 lane GA r180 (29 compiled untried fast trials across 4 batches with 0x1e34e0 and 24 callees/peers MATCH unless
+// noted, 0 caveats on 0x262ba0 every run; control 338 at 1624/1616 B, +0x11, fr=0xa0; body unchanged). On the 338
+// base: `context` declared before `motion`, renaming `motion`/`context` in either alphabetical order (with or without
+// `context` first), named `change` with `+=` or explicit `lhs + change`, explicit `lhs + function_2683f0`, two-use
+// `progress` local, and positive case 2 `function_25da40` all tie 338 (`1624 B`, `motion`/`context` stay swapped at
+// `+0x40`/`+0x78`); `sample`/`update` declared ahead of `old_state` 335 (`1624 B`); switch order `0/1/2/3/4` 331
+// (`1616 B`), combined with `sample`/`update` first 328 (`1616 B`, NOT kept: match-only case order
+// and moved declarations); case 2 early breaks with `point3f const *target` 347 (`1628 B`); plain `long maximum = 1`
+// 367 (`1628 B`); `do { node = ...; if (!node) break; ... } while (true);` 725 (`1864 B`, `0x1e34e0` 25, bundle 768).
+// Tail & ablation findings: dropping `long current` and reading `*(long *)(actor + 0x338)` directly in the tail (with
+// 3 exits, `if/else if` with `seen_close`, or short-circuit `&&` calls; 344 at `1648 B` each, + two-use `progress`
+// 344) eliminates `push ebp` shrink-wrapping, snaps `maximum` to `[esp+0x1c]` and `actor` to `[esp+0x20]`, and pushes
+// the first difference from `+0x11` to `+0x69` (verbatim prologue and loop entry; with `sample`/`update` first,
+// verbatim through `+0xdd`); with `switch 0/1/2/3/4` + `sample`/`update` first 335 (`1640 B`). Adding typed `point3f
+// const *target` + post-switch `function_25d740` (pure real parts alone: 358 at `1656 B` with 3-exit direct tail,
+// same with explicit add or two-use `progress`; 360 with 2-exit direct tail at `+0x31`; + `sample`/`update` first
+// 355): pairing with one-use `real change = function_2683f0(...)` and `lhs + change` recovers retail's `movss xmm1,
+// [ebp+0x10]; addss xmm1, xmm0` and drops to 325 (`1664 B`, `+0x69`; + `switch 0/1/2/3/4` + `sample`/`update` first
+// 335 at `1652 B`), and with `seen_close` + `sample`/`update` first to 322 (`1664 B`, `+0x69`, -16). NOT kept: the 325 and 322 drops depend on match-only one-use `change` (and `seen_close` / moved declarations), while
+// the pure real subset scores 358/360 and the three inline boundaries (tail 0x25d700 x2, case 2 0x25d740) remain. Body
+// unchanged at 338.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
 	byte *actor = (byte *)actor_get(actor_index);
-	/* volatile keeps maximum in its stack word, as retail does: 420, against 426 as a plain word (see the note) */
-	word volatile maximum = 1;
+	short maximum = 1;
 	bool sampled_one = false;
 	if (actor[0x44]) function_263210(actor_index);
 	function_265680(actor_index);
-	long next = *(long *)((byte *)actor_get(actor_index) + 0x58);
-	while (next != NONE)
+	s_iterator iterator;
+	s_prop_datum *node;
+	function_26be00(actor_index, &iterator);
+	do
 	{
-		long index = next;
-		s_prop_datum *node = prop_ref_get(index);
-		byte *p = (byte *)node;
-		next = *(long *)(p + 0x2c);
-		long old_state = *(short *)(p + 0x24);
-		bool sample = false, update = false;
-		function_263670(node);
-		if (!sampled_one && *(short *)(p + 0xc) >= *(short *)(actor + 0x50) && actor[0x48])
+		node = (s_prop_datum *)function_26be30(&iterator);
+		if (node)
 		{
-			sample = update = true;
-			*(short *)(p + 0xc) = 0;
-			sampled_one = true;
-		}
-		else
-		{
-			*(short *)(p + 0xc) += g_470f10[*(short *)(p + 0x18)].unknown2;
-			if (index == *(long *)(actor + 0x338)) *(short *)(p + 0xc) += 25;
-		}
-		if (*(short *)(p + 0xc) > (short)maximum) maximum = *(word *)(p + 0xc);
-		if (index == *(long *)(actor + 0x338))
-		{
-			*(short *)(p + 0x1a) = 3;
-			sample = true;
-		}
-		s_2640c0 motion;
-		s_2641c0 context;
-		if (sample)
-		{
-			function_2640c0(*(long *)(p + 0x20), (s_object_motion_view *)&motion);
-			sample = function_2641c0(actor_index, &context, &motion.field_c);
-			if (sample && update && function_25d610(node)) function_264b50(actor_index, index, &context, &motion);
-		}
-		s_type_f95cd3 *tracking;
-		byte *view;
-		switch (*(short *)(p + 0x24))
-		{
-		case 2:
-			if (!function_25da40(node)) goto release_tracking;
-			else if ((char)p[0x27] > 0) function_25c230(actor_index, index, NONE);
+			byte *p = (byte *)node;
+			short old_state = *(short *)(p + 0x24);
+			bool sample = false, update = false;
+			function_263670(node);
+			if (!sampled_one && *(short *)(p + 0xc) >= *(short *)(actor + 0x50) && actor[0x48])
+			{
+				sample = true;
+				update = true;
+				*(short *)(p + 0xc) = 0;
+				sampled_one = true;
+			}
 			else
 			{
-				view = (byte *)function_25d740((s_prop_node *)node);
-				point3f position;
-				function_b9dd0(*(long *)(p + 0x20), &position);
-				if (view && *(short *)(view + 0xa0))
+				*(short *)(p + 0xc) += g_470f10[*(short *)(p + 0x18)].unknown2;
+				if (iterator.index == *(long *)(actor + 0x338)) *(short *)(p + 0xc) += 25;
+			}
+			if (*(short *)(p + 0xc) > (short)maximum) maximum = *(word *)(p + 0xc);
+			if (iterator.index == *(long *)(actor + 0x338))
+			{
+				*(short *)(p + 0x1a) = 3;
+				sample = true;
+			}
+			s_2640c0 motion;
+			s_2641c0 context;
+			if (sample)
+			{
+				function_2640c0(*(long *)(p + 0x20), (s_object_motion_view *)&motion);
+				if (function_2641c0(actor_index, &context, &motion.field_c))
 				{
-					byte *state = (byte *)function_25d690(node);
-					real y = *(real *)(state + 8) - position.y;
-					real x = *(real *)(state + 4) - position.x;
-					if (!(y * y + x * x > 1.0f)) break;
+					if (update && function_25d610(node))
+						function_264b50(actor_index, iterator.index, &context, &motion);
 				}
-				function_25c860(index);
+				else
+					sample = false;
 			}
-			break;
-		case 1:
-			if (!p[0x27] && function_25d610(node))
+			s_type_f95cd3 *tracking;
+			byte *view;
+			switch (*(short *)(p + 0x24))
 			{
-				if (function_25da40(node))
+			case 0:
+				if (*(short *)((byte *)prop_get(*(long *)(p + 8)) + 4) == 1 && !g_470f10[*(short *)(p + 0x18)].kind)
 				{
-					tracking = function_25d740((s_prop_node *)node);
-					*(short *)(p + 0x24) = 2;
-					if (tracking) *(short *)((byte *)tracking + 0xa0) = (short)real_to_long((real)g_510c54->field_2_3 * 0.33f);
-				}
-				else function_25c820(index, actor_index);
-			}
-			break;
-		case 3:
-			if (!function_25da40(node)) goto release_tracking;
-#pragma inline_depth(0)
-			view = (byte *)function_25d700(index);
-#pragma inline_depth()
-			if (view && !view[0x88])
-			{
-				real limit = 1.5f;
-				byte *weapon = (byte *)function_1e5240(actor_index);
-				if (weapon && *(real *)(weapon + 0x1c) > 0.0f) limit = 10.0f;
-				if (*(short *)(view + 0x8a) >= 2)
-				{
-					++*(short *)(view + 0x90);
-					if ((real)*(short *)(view + 0x90) * g_510c54->rate >= limit) view[0x88] = true;
-				}
-				else *(short *)(view + 0x90) = 0;
-			}
-			if ((char)p[0x27] > 0) { *(short *)(p + 0x24) = 4; *(real *)(p + 0x10) = 0.0f; }
-			else if (view)
-			{
-				long decrement = index == *(long *)(actor + 0x338) ? (view[0x69] ? 2 : 0) : (view[0x69] ? 3 : 1);
-				*(short *)(view + 0x8e) -= (short)decrement;
-				if (*(short *)(view + 0x8e) < 0) goto release_tracking;
-			}
-			break;
-		case 0:
-			if (*(short *)((byte *)prop_get(*(long *)(p + 8)) + 4) == 1 && !g_470f10[*(short *)(p + 0x18)].kind)
-			{
-				function_25c230(actor_index, index, 0);
-				*(real *)(p + 0x10) = 1.0f;
-			}
-			else if ((char)p[0x26] > 0)
-			{
-				*(real *)(p + 0x10) += function_2683f0(actor_index, index, (char)p[0x26]);
-				if (*(real *)(p + 0x10) >= 1.0f)
-				{
-					function_25c230(actor_index, index, 0);
-					if ((char)p[0x27] < 1 && function_25da40(node)) function_25c860(index);
+					function_25c230(actor_index, iterator.index, 0);
 					*(real *)(p + 0x10) = 1.0f;
 				}
+				else if ((char)p[0x26] > 0)
+				{
+					*(real *)(p + 0x10) += function_2683f0(actor_index, iterator.index, (char)p[0x26]);
+					if (*(real *)(p + 0x10) >= 1.0f)
+					{
+						function_25c230(actor_index, iterator.index, 0);
+						if ((char)p[0x27] < 1 && function_25da40(node)) function_25c860(iterator.index);
+						*(real *)(p + 0x10) = 1.0f;
+					}
+				}
+				else *(real *)(p + 0x10) = 0.0f;
+				break;
+			case 4:
+				if (!p[0x27]) { function_25c860(iterator.index); *(real *)(p + 0x10) = 0.0f; }
+				else
+				{
+					*(real *)(p + 0x10) += function_2683f0(actor_index, iterator.index, (char)p[0x26]);
+					if (*(real *)(p + 0x10) >= 1.0f) function_25c230(actor_index, iterator.index, NONE);
+				}
+				break;
+			case 2:
+				if (!function_25da40(node)) { function_1e2150(actor_index, iterator.index); function_25c820(iterator.index, actor_index); break; }
+				else if ((char)p[0x27] > 0) function_25c230(actor_index, iterator.index, NONE);
+				else
+				{
+					view = (byte *)function_25d740((s_prop_node *)node);
+					point3f position;
+					function_b9dd0(*(long *)(p + 0x20), &position);
+					if (view && *(short *)(view + 0xa0))
+					{
+						byte *state = (byte *)function_25d690(node);
+						real y = *(real *)(state + 8) - position.y;
+						real x = *(real *)(state + 4) - position.x;
+						if (!(y * y + x * x > 1.0f)) break;
+					}
+					function_25c860(iterator.index);
+				}
+				break;
+			case 1:
+				if (!p[0x27] && function_25d610(node))
+				{
+					if (function_25da40(node))
+					{
+						tracking = function_25d740((s_prop_node *)node);
+						*(short *)(p + 0x24) = 2;
+						if (tracking) *(short *)((byte *)tracking + 0xa0) = (short)real_to_long((real)g_510c54->field_2_3 * 0.33f);
+					}
+					else function_25c820(iterator.index, actor_index);
+				}
+				break;
+			case 3:
+				if (!function_25da40(node)) { function_1e2150(actor_index, iterator.index); function_25c820(iterator.index, actor_index); break; }
+				view = (byte *)function_25d700(iterator.index);
+				if (view && !view[0x88])
+				{
+					real limit = 1.5f;
+					byte *weapon = (byte *)function_1e5240(actor_index);
+					if (weapon && *(real *)(weapon + 0x1c) > 0.0f) limit = 10.0f;
+					if (*(short *)(view + 0x8a) >= 2)
+					{
+						++*(short *)(view + 0x90);
+						if ((real)*(short *)(view + 0x90) * g_510c54->rate >= limit) view[0x88] = true;
+					}
+					else *(short *)(view + 0x90) = 0;
+				}
+				if ((char)p[0x27] > 0) { *(short *)(p + 0x24) = 4; *(real *)(p + 0x10) = 0.0f; }
+				else if (view)
+				{
+					long decrement = iterator.index == *(long *)(actor + 0x338) ? (view[0x69] ? 2 : 0) : (view[0x69] ? 3 : 1);
+					*(short *)(view + 0x8e) -= (short)decrement;
+					if (*(short *)(view + 0x8e) < 0) { function_1e2150(actor_index, iterator.index); function_25c820(iterator.index, actor_index); break; }
+				}
+				break;
 			}
-			else *(real *)(p + 0x10) = 0.0f;
-			break;
-		case 4:
-			if (!p[0x27]) { function_25c860(index); *(real *)(p + 0x10) = 0.0f; }
-			else
+			if (old_state != *(short *)(p + 0x24))
 			{
-				*(real *)(p + 0x10) += function_2683f0(actor_index, index, (char)p[0x26]);
-				if (*(real *)(p + 0x10) >= 1.0f) function_25c230(actor_index, index, NONE);
+				view = *(long *)(p + 0x14) == NONE ? NULL : (byte *)&tracking_get(*(long *)(p + 0x14))->view;
+				if (view) *(real *)(view + 0x3c) = function_265d30(actor_index, iterator.index);
 			}
-			break;
+			if (sample) function_264330(actor_index, iterator.index, &context, &motion, false);
+			if (((byte *)function_25d670(iterator.index))[0x68] && *(short *)(p + 0x24) >= 1)
+				function_25ac00(iterator.index, actor_index);
 		}
-		goto tracking_complete;
-release_tracking:
-		function_1e2150(actor_index, index);
-		function_25c820(index, actor_index);
-tracking_complete:
-		if (old_state != *(short *)(p + 0x24))
-		{
-			view = *(long *)(p + 0x14) == NONE ? NULL : (byte *)&tracking_get(*(long *)(p + 0x14))->view;
-			if (view) *(real *)(view + 0x3c) = function_265d30(actor_index, index);
-		}
-		if (sample) function_264330(actor_index, index, &context, &motion, false);
-		if (((byte *)function_25d670(index))[0x68] && *(short *)(p + 0x24) >= 1)
-			function_25ac00(index, actor_index);
-	}
-	if (*(long *)(actor + 0x338) != NONE)
+	} while (node);
+	long current = *(long *)(actor + 0x338);
+	if (current != NONE)
 	{
-#pragma inline_depth(0)
-		byte *view = (byte *)function_25d700(*(long *)(actor + 0x338));
-#pragma inline_depth()
+		byte *view = (byte *)function_25d700(current);
 		if (view && *(short *)view >= 5) actor[0x34c] = true;
 	}
-	if (*(long *)(actor + 0x338) != NONE)
+	if (current != NONE)
 	{
-#pragma inline_depth(0)
-		byte *view = (byte *)function_25d700(*(long *)(actor + 0x338));
-#pragma inline_depth()
+		byte *view = (byte *)function_25d700(current);
 		if (view && *(short *)view >= 6) { *(long *)(actor + 0x350) = 0; *(short *)(actor + 0x50) = maximum; return; }
 	}
 	if (*(long *)(actor + 0x350) != NONE) ++*(long *)(actor + 0x350);

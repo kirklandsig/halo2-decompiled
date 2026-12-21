@@ -31,13 +31,17 @@ HRESULT WINAPI IDirectSound_GetCaps(LPDIRECTSOUND sound, DSCAPS *caps)
     return S_OK;
 }
 
-/* sound_driver_query_surround selects the ordinary output path for zero flags. */
+/* sound_driver_query_surround selects the ordinary output path for zero
+   flags, and surround when the low word is 2 and bit 16 is set: so six
+   speakers (HALO2_PORT_SOUND_CHANNELS=6, set when the device opened its
+   output) answer that, and the game routes its effects and its sends for
+   them as it does with surround speakers. */
 ENTRY(IDirectSound_GetSpeakerConfig, 8);
 HRESULT WINAPI IDirectSound_GetSpeakerConfig(LPDIRECTSOUND sound, DWORD *config)
 {
     if (!sound || !config)
         return E_FAIL;
-    *config = 0;
+    *config = sound_output_channels() == 6 ? 0x10000 | 2 : 0;
     return S_OK;
 }
 
@@ -109,11 +113,16 @@ void WINAPI DirectSoundDoWork(void)
     sound_pump();
 }
 
-/* function_21ee80 commits listener and source changes after its environment update. */
+/* function_21ee80 commits listener and source changes after its environment
+   update, once a frame of the game: the frames between two commits are the
+   game's pace, which a voice's glide goes by when the voice has no pace of
+   its own (routing.c). */
 ENTRY(IDirectSound_CommitDeferredSettings, 4);
 void WINAPI IDirectSound_CommitDeferredSettings(LPDIRECTSOUND sound)
 {
     sound_lock();
+    sound->pace = sound->frame - sound->committed_at;
+    sound->committed_at = sound->frame;
     sound->listener = sound->staged;
     for (LPDIRECTSOUNDBUFFER b = sound->buffers; b; b = b->next)
         b->spatial = b->staged;

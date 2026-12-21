@@ -7,6 +7,7 @@
 #include "unknown_1e1f20.h"
 #include "normalize3d.h"
 #include "object_tag_definitions.h"
+#include "units.h"
 #include <math.h>
 #include <string.h>
 // @flags /O2 /Ob1 /arch:SSE /Gr
@@ -33,12 +34,13 @@ struct s_186ab3
     dword field_18;
     dword field_1c;
     word field_20;
-    byte field_22[6];
+    byte field_22[2];
+    real field_24;
     s_186ab2 field_28;
 };
 struct s_186ab4
 {
-    void *field_0;
+    s_input_state *field_0;
     byte *field_4;
 };
 struct s_185be0
@@ -206,6 +208,56 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // exponent applied in one conditional expression 2 (the same pair); the fraction declared ahead of the distance bounds
 // 8. Kept (the same code, 2): the seat block read through the typed unit definition's seat array. None moves the
 // reload pair after pow().
+// M3 lane 1 r258 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590; control 2). Forms: the player-type
+// test through the shared header getter in place of the file-local type-test helper (helper dropped) 2, and it costs
+// 0x24cf66 (2); the input curve's count and values named once for both curve calls 2 (the same code). Kept (the same
+// code, 2 each): the result record's real at +0x24 as a typed member; the seat's look-blend reals (0x44 to 0x5c) as
+// typed members of the unit seat definition; the input pointer typed as the input state, its trigger and button reads
+// through its fields. None moves the reload pair after pow().
+// M3 lane 16 r284 (plain check, full image, with 0x186ab0 and 0x1c4590, both MATCH each run, and 0x24cf66, 2 in the
+// baseline and each run; control 2). Fields read at each use in place of a named copy: the seat's lower speed bound
+// (no copy; the range local kept) 913 (3768 B, first +0x25); the parent object index 4 (the pair, and a later
+// `addss` operand pair turns); the vehicle object index 4 (the same); the seat index 4 (the same); the two object
+// indices together 2 (the same pair). The unit definition pointer folded into the seat pointer's expression 4 (the
+// same). None moves the reload pair after pow(). Body unchanged.
+// M3 lane 5 r340 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590; 0x186ab0 and 0x1c4590 MATCH each
+// run, 0x24cf66 2 in the baseline; control 2). Forms: the two look-rate reads through a pointer local to the
+// controller's rate pair 60 (first +0xb1); the rates read through the gamepad preferences record's two named
+// sensitivities 2 (the same code); the action-record copy and the rate pair each through a file-local forceinline
+// helper taking the controller and an output pointer 2 (the same pair; 0x24cf66 MATCH, a layout effect, not kept);
+// the rate pair's helper alone 2 (0x24cf66 MATCH again); the control state through the view globals' typed entry
+// array 2 (the same code). None moves the reload pair after pow(). Body unchanged.
+// M3 lane 15 r243 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590; 0x186ab0 and 0x1c4590 MATCH each
+// run, 0x24cf66 2 in the baseline and each run; control 2). Forms: the stick scale initialised 1.0f at its declaration
+// with no else arm 829 (first +0x134); the reset inline's two zero stores as one chained assignment 4 (the two stores
+// turn, the pair stays); the two button arrays initialised `= { 0 }` in place of their memsets 964 (3787 B); the parent
+// and seat indices both read ahead of one `!= NONE &&` test 17 (first +0x13f); the hold threshold read through the
+// function's own controller-settings local in place of the global chain 79 (3769 B: retail reads the global again).
+// None moves the reload pair after pow(). Body unchanged.
+// M3 lane 15 r244 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590, all MATCH each run; control 2;
+// the reduced image matches main's body with a CAVEAT, so it cannot screen). Forms: one counter declared ahead of
+// the mask test for both 16-step button loops 4; the fire button cleared by index with no pointer local to the
+// element 4; the hold-scale helper multiplying the turn by the scale expression directly (no scale local) 4 (the
+// three 4s the same code: the reload pair stays and the `addss` operand pair at the hold-time update turns); the
+// unblended arm's two copies written yaw then pitch 4 (the reload pair stays and that arm's two loads turn, so
+// retail's order there is pitch then yaw); the vehicle block's unit test through the file's own type-test helper
+// and object getter, no header view local, 578 (3784 B, first +0x25); the four degree-to-radian products through a
+// file-local forceinline taking the degrees 2 (the same pair: four more inline parameters do not move the
+// numbering). None moves the reload pair after pow(). Body unchanged.
+// M3 lane 15 r245 (plain check, full image, with 0x186ab0, 0x24cf66 and 0x1c4590, all MATCH each run; control 2;
+// the reduced image matches main's body, so it cannot screen). Forms: the action record copied ahead of the two
+// button-array clears 2 (the same code: the copy is still scheduled after the clears); the aim-assist flag in a
+// named bool used for the store and the test 25 (the pair stays, the flag is built in EAX where retail uses AL);
+// the current weapon by one conditional initialiser in place of the if / else 2 (the same code); the crouch latch
+// assigned the test itself, no `? 1 : 0`, 18 (3774 B, first +0x72); the end's gamepad state as one conditional
+// initialiser in place of NULL plus an if 2 (the same code). None moves the reload pair after pow(). Body unchanged.
+// M3 lane 5 r343 (plain checks, the whole image, with 0x186ab0, 0x24cf66 and 0x1c4590, all MATCH each run; control 2).
+// Forms: the no-input arm's three zero stores as one chained assignment 4 (the pair stays and one more pair turns); both
+// look-limit blends through a new file-local `__forceinline` taking the lower bound, the upper bound and the fraction
+// (two callers) 878 (3784 B, first +0x72); the input-state pointer chosen by if / else in place of the ternary 595
+// (3784 B, first +0x72); the seat's upper speed bound named beside the lower one, the range taken as upper minus lower,
+// 2 (the same code); the action record zeroed by `= { 0 }` in place of its memset 1042 (3833 B, first +0x18). None
+// moves the reload pair after pow(). Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {
@@ -238,21 +290,21 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
                 {
                     byte *local_11 = function_185be2(local_9);
                     s_unit_definition *local_12 = (s_unit_definition *)g_4e3b44[*(long *)local_11 & 0xffff].data;
-                    byte *local_13 = (byte *)local_12->unit.seats.address + local_10 * 0xb0;
-                    real local_14 = *(real *)(local_13 + 0x54);
-                    real local_15 = *(real *)(local_13 + 0x58) - local_14;
+                    s_unit_seat_definition *local_13 = (s_unit_seat_definition *)local_12->unit.seats.address + local_10;
+                    real local_14 = local_13->blend_speed_lower;
+                    real local_15 = local_13->blend_speed_upper - local_14;
                     real local_16 = 0.0f;
                     if (local_15 > 0.0f)
                     {
                         local_16 = (magnitude3d((vector3f *)(local_11 + 0x88)) - local_14) / local_15;
                         local_16 = PIN(local_16, 0.0f, 1.0f);
                     }
-                    if (*(real *)(local_13 + 0x5c) != 0.0f)
-                        local_16 = (real)pow(local_16, *(real *)(local_13 + 0x5c));
-                    if (*(real *)(local_13 + 0x44) > 0.0f || *(real *)(local_13 + 0x48) > 0.0f)
-                        local_5.field_0[0] = ((*(real *)(local_13 + 0x48) - *(real *)(local_13 + 0x44)) * local_16 + *(real *)(local_13 + 0x44)) * 0.01745329238474369f;
-                    if (*(real *)(local_13 + 0x4c) > 0.0f || *(real *)(local_13 + 0x50) > 0.0f)
-                        local_5.field_0[1] = ((*(real *)(local_13 + 0x50) - *(real *)(local_13 + 0x4c)) * local_16 + *(real *)(local_13 + 0x4c)) * 0.01745329238474369f;
+                    if (local_13->blend_power != 0.0f)
+                        local_16 = (real)pow(local_16, local_13->blend_power);
+                    if (local_13->blend_yaw_lower > 0.0f || local_13->blend_yaw_upper > 0.0f)
+                        local_5.field_0[0] = ((local_13->blend_yaw_upper - local_13->blend_yaw_lower) * local_16 + local_13->blend_yaw_lower) * 0.01745329238474369f;
+                    if (local_13->blend_pitch_lower > 0.0f || local_13->blend_pitch_upper > 0.0f)
+                        local_5.field_0[1] = ((local_13->blend_pitch_upper - local_13->blend_pitch_lower) * local_16 + local_13->blend_pitch_lower) * 0.01745329238474369f;
                 }
             }
         }
@@ -317,7 +369,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
             }
             arg_5->field_10 = local_16 * arg_2;
             arg_5->field_14 = local_17 * arg_2;
-            *(real *)((byte *)arg_5 + 0x24) = local_2.field_48;
+            arg_5->field_24 = local_2.field_48;
             if (local_1->field_0 != NONE)
             {
                 s_object_header_view *header = object_header_get(local_1->field_0);
@@ -356,7 +408,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
         {
             arg_5->field_10 = 0.0f;
             arg_5->field_14 = 0.0f;
-            *(real *)((byte *)arg_5 + 0x24) = 0.0f;
+            arg_5->field_24 = 0.0f;
         }
         word local_8 = local_1->field_e & local_1->field_c;
         if (local_8)
@@ -391,7 +443,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
             long local_11;
             if (local_1->field_0 != NONE) local_11 = unit_get_current_weapon(local_1->field_0);
             else local_11 = NONE;
-            if (((byte *)arg_4->field_0)[6] > 0x7f || ((byte *)arg_4->field_0)[7] > 0x7f) local_10 = false;
+            if (arg_4->field_0->analog_buttons[6] > 0x7f || arg_4->field_0->analog_buttons[7] > 0x7f) local_10 = false;
             if (local_11 != NONE && !function_100f70(local_11) && (local_2.field_44 * local_2.field_44) + local_2.field_40 * local_2.field_40 > 0.64000004529953f) local_10 = false;
         }
         SET_FLAG(arg_5->field_1c, 2, local_10);
@@ -441,7 +493,7 @@ void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s
         SET_FLAG(arg_5->field_20, 8, local_3[14] == 1);
         s_input_state *local_14 = NULL;
         if (g_4e61cc[(short)arg_0]) local_14 = g_4e61b9 ? &g_4e630c : &g_4e61dc[(short)arg_0];
-        if (local_14 && ((byte *)local_14)[0x19]) arg_5->field_1c |= 0x40;
+        if (local_14 && local_14->button_frames_down[1]) arg_5->field_1c |= 0x40;
         long local_15 = real_truncate(*(real *)(*(byte **)((byte *)g_4e034c + 0xf4) + 0x7c) * 1000.0f);
         SET_FLAG(arg_5->field_20, 0, local_3[2] > 0);
         SET_FLAG(arg_5->field_20, 1, local_4[2] >= local_15);

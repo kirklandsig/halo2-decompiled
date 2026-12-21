@@ -79,13 +79,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11230 retail functions now match byte for
+Decompilation is under way, and 11241 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11230 of 11326 game functions (2581789 of 2786206 bytes, 92.66%)
+matched 11241 of 11326 game functions (2592523 of 2786206 bytes, 93.05%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12700 of 17654 functions in scope (2876630 of 3904218 bytes, 73.68%)
+matched 12711 of 17654 functions in scope (2887364 of 3904218 bytes, 73.95%)
 ```
 
 Matched code so far includes:
@@ -105,15 +105,17 @@ Every function is checked automatically on every build, so a match stays a
 match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
 lands.
 
-The whole-game build is tracked too. On 2026-12-15, after batch 645, every
-object compiles and the game links with the stub files; 8 functions with
-source are not reachable yet, and 11 of 2740 named globals are not at
-retail's starting value yet. Seven of them are the physics library's license
-data, left out on purpose. Three are angle limits: retail's image leaves
-them at zero and its startup code sets them, while the source gives them the
-same values when the game is built. The last is the physics library's
-allocator object, new in batch 644, whose pointer to its table of virtual
-functions differs. The table is under
+The whole-game build is tracked too. On 2026-12-21, after batches 686 and 687,
+DigitalEpidemic's #2199 and Scarlet-Noble's #2220 and #2221, every object
+compiles and
+the game links with the stub files; 8 functions with source are not reachable
+yet, and 15 of 2739 named globals are not at retail's starting value yet.
+Seven of them are the physics library's
+license data, left out on purpose. The other eight are start-up values:
+retail's image leaves them at zero and its startup code sets them, while the
+game build's image already holds the same values. Three are angle limits, and
+five more of this kind came with batch 670 (#2167), which gives nine globals
+the values retail's startup code stores in them. The table is under
 [Recompiling](#recompiling).
 
 ## Recompiling
@@ -160,16 +162,29 @@ compiles every file and links the game. Its progress, measured on `main`:
 | 2026-12-14, after batch 631 (#2095, r1494) | all 1889 | yes | 17 | 8 | 14 of 2738 |
 | 2026-12-14, after batches 637 and 638 (#2105, #2106, r1501) | all 1890 | yes | 17 | 8 | 10 of 2739 |
 | 2026-12-15, after batch 645 (#2117, r1509) | all 1890 | yes | 17 | 8 | 11 of 2740 |
+| 2026-12-16, after batch 665 (#2150, r1538) and #2151 | all 1890 | yes | 17 | 8 | 10 of 2734 |
+| 2026-12-17, after batch 673 (#2175), #2173 and #2174 (r1548) | all 1890 | yes | 17 | 8 | 15 of 2742 |
+| 2026-12-18, after batch 678 (#2191), #2190, #2193, #2194 and #2197 (r1560) | all 1890 | yes | 17 | 8 | 15 of 2740 |
+| 2026-12-19, after batches 679 and 680 (#2200, #2203), #2202, #2205 and the port merges #2201 and #2204 (r1565) | all 1890 | yes | 17 | 8 | 15 of 2740 |
+| 2026-12-20, after batches 681 to 685 (#2208, #2212 to #2215), #2207, #2209 and the port merge #2216 (r1572) | all 1890 | yes | 17 | 8 | 15 of 2740 |
+| 2026-12-21, after batches 686 and 687 (#2218, #2219), #2199, #2220 and #2221 (r1577) | all 1890 | yes | 17 | 8 | 15 of 2739 |
 
 The goal is 0 in the last three columns, apart from library code: the 17
 symbols still unresolved are all library code, which the console build takes
 from the SDK and the native port replaces. A global counts as not at retail's
 value when its starting bytes differ from retail's or it is zero where
-retail's is not; 89 more match except for a pointer that is not verified
-yet, and a check by content finds every one of their pointers right since
-#1985. Since 2026-12-07 the comparison stops at the end of each
+retail's is not; 90 more match except for a pointer that is not verified
+yet, and a check by content finds every one of their own pointers right
+since #1985. Since 2026-12-07 the comparison stops at the end of each
 global's declared type and leaves out 13 references to other objects' fields;
-the earlier rows did neither. [docs/RECOMPILING.md](docs/RECOMPILING.md) has
+the earlier rows did neither. `tools/game_build.py` prints 20 for the
+2026-12-17 row and 15 for the 2026-12-16 row: five more globals are each
+followed by an object the link map does not name, so the check reads past
+their end into it. Their own bytes match retail's. For the same reason it
+counts one pointer wrong on 2026-12-17, in the 8 bytes after the physics
+solver's registration record that batch 672 (#2171) links; the record's own
+pointers are right (see
+[The globals](docs/RECOMPILING.md#the-globals)). [docs/RECOMPILING.md](docs/RECOMPILING.md) has
 the details, [what is needed now](docs/RECOMPILING.md#what-is-needed-now) and
 the plan for a native port.
 
@@ -279,6 +294,18 @@ So the work runs in stages:
    compares every decompiled function with the retail bytes, and writes each
    function's status (`matched`, `near` or `todo`) back to
    `config/functions.csv`. It exits 1 while any function differs.
+   A clean build can compile several sources at once with
+   `python tools/check.py --jobs 4`. To check selected addresses against the
+   same full image, use e.g. `python tools/check.py --jobs 4 0x1a8080`.
+   Ordinary checks compile one source at a time by default. The link still
+   runs once, in the same order. Extra workers help when several sources
+   need compiling. Reduce the count if memory is tight.
+   After an interrupted build, rerun the check in the same checkout. It
+   waits for outstanding SDK writers and rebuilds unfinished outputs.
+   Use a local filesystem for the checkout and build outputs. Recovery
+   relies on OS file locks that survive the process that started the build.
+   Use separate checkouts for simultaneous checking or permutation runs:
+   each check updates the checkout's reports and function inventory.
 6. Pick work with `python tools/ready.py`, following
    [docs/DECOMPILING.md](docs/DECOMPILING.md). `--claims` takes a saved copy
    of the [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
@@ -299,6 +326,7 @@ So the work runs in stages:
 | `tools/open_work.py` | Lists work a contributor can claim (source files with functions left, and functions ready to write) outside every person's claim, with the claim line to use. Takes a saved copy of issue #9. |
 | `tools/permute.py` | Searches variants of a source function for ones that turn a near-miss into a match. |
 | `tools/near.py` | Counts the near-misses in the csv by source file (functions, bytes). No XBE. `--list` prints each function. |
+| `tools/retail_inlines.py` | Ranks the functions whose bodies retail may have expanded inline inside a target, from the retail bytes. Needs the retail XBE and capstone. |
 | `tools/masked.py` | Lists what `check.py` cannot see because it masks address fields: float constants one step away from the source's literals, strings, and script function definitions that differ from retail. Needs the retail XBE and capstone. |
 | `tools/disasm.py` | Disassembles retail code. |
 | `tools/match.py` | The spike's one-file matcher, kept for reference. Replaced by `check.py`. |
@@ -382,7 +410,11 @@ Thank you to everyone who has contributed to this project so far:
   through one global at both lookups (#2028); and measured rules of the
   compiler's operand order, register ties and stack frame slots, with the
   open functions each one compiler decision from a match
-  (`docs/C2_ORDER_RULES.md`, #2075).
+  (`docs/C2_ORDER_RULES.md`, #2075); and the matches of 0x508d0, the liquid
+  arc draw (#2124, after notes on its inline decisions in #2122), 0x195ed0,
+  which records through the results object (#2126), and 0x1ea5b0 (#2128);
+  and notes recording the trials on 0xe24f0 (#2135), 0x260670 and 0x21fa80
+  (#2140).
 - [@Roasted-Codes](https://github.com/Roasted-Codes): the first contributor
   matches in Havok, the physics library, and more than 200 of its functions in
   all: its collision-pair dispatch and collision agents, constraint
@@ -435,13 +467,17 @@ Thank you to everyone who has contributed to this project so far:
   in its one array (#2020) and the window manager's nine words as its fields
   (#2024); and retail's store and load order in three matched functions,
   0x40e90 (#2025), 0x33980 (#2026) and 0x1c810 (#2029), so that more of the
-  globals they use sit where retail's do.
+  globals they use sit where retail's do; and tools that list where a shared
+  object's address fields disagree with retail, keeping same-named symbols
+  apart (`tools/address_fields.py`, #2114 and #2115).
 - [DigitalEpidemic](https://github.com/DigitalEpidemic): the matches of
   0xa5a60 (#1995), the last unmatched function in its file, and 0x2bcd0
   (#2063, with 0x25dc0 moved unchanged into its own file built with `/Ob1`,
   as retail's out-of-line calls to it show), macOS
-  support (through Wine) in both Xbox SDK build launchers (#1979), and notes
-  recording the trials on 0x8c5f0 (#1998).
+  support (through Wine) in both Xbox SDK build launchers (#1979), notes
+  recording the trials on 0x8c5f0 (#1998), 0xb7430 built as retail with its
+  file's `/Ob1` flag and entry order (#2109), and `check.py --compare-reports`,
+  which compares two saved full-check reports by retail address (#2145).
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
 build, reviews and merges every pull request, and keeps the

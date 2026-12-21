@@ -6,7 +6,9 @@
    (function_215c00, function_2164c0, function_217590), the content search
    (content_find_first) and save signatures (unknown_120d80.cpp,
    unknown_2accd0.cpp). The last check leaves through the dashboard, which
-   ends the program. */
+   ends the program, with launch data for the online menu as
+   function_2238f4 fills it; the runtime's line about it on the standard
+   error is test.py's to check. */
 
 #include "test.h"
 
@@ -190,6 +192,67 @@ int main()
 		TEST_CHECK("XFindFirstSaveGame", "no memory unit (an empty root) finds none", XFindFirstSaveGame("", &data) == INVALID_HANDLE_VALUE);
 	}
 
+	/* the search's order (round 296): by the saves' folders' names, which
+	   is the order the saves were made in, a folder a delete freed taken
+	   by the next save made, whatever the host's order of a folder's
+	   entries (the game lists a drive's profiles in the search's order).
+	   Twelve saves more, named in the reverse of the order they are made
+	   in; the fifth deleted and one more made */
+	{
+		static XGAME_FIND_DATA data;
+		static char made[13][256], seen[16][256];
+		static WCHAR names[13][10];
+		bool all_made = true;
+		for (int i = 0; i < 13; i++)
+		{
+			static const char text[] = "Order ";
+			int k;
+			for (k = 0; text[k]; k++)
+				names[i][k] = (WCHAR)text[k];
+			names[i][k++] = (WCHAR)(i < 12 ? 'L' - i : 'Z');
+			names[i][k] = 0;
+		}
+		for (int i = 0; i < 12; i++)
+			all_made = all_made && XCreateSaveGame("u:\\", names[i], CREATE_NEW, 0, made[i], sizeof(made[i])) == ERROR_SUCCESS;
+		XDeleteSaveGame("u:\\", names[4]);
+		all_made = all_made && XCreateSaveGame("u:\\", names[12], CREATE_NEW, 0, made[12], sizeof(made[12])) == ERROR_SUCCESS;
+		TEST_CHECK("XCreateSaveGame", "a save made after a delete takes the freed folder", all_made && test_same(made[12], made[4]));
+		long found = 0;
+		bool ascending = true, named = true;
+		HANDLE find = XFindFirstSaveGame("u:\\", &data);
+		if (find != INVALID_HANDLE_VALUE)
+		{
+			do
+			{
+				if (found < 16)
+				{
+					test_copy(seen[found], data.szSaveGameDirectory);
+					if (found > 0)
+					{
+						/* the folders' names, byte by byte */
+						const char *a = seen[found - 1], *b = seen[found];
+						while (*a && *a == *b)
+							a++, b++;
+						ascending = ascending && (unsigned char)*a < (unsigned char)*b;
+					}
+					for (int i = 0; i < 13; i++)
+						if (i != 4 && test_same(data.szSaveGameDirectory, made[i]))
+							named = named && same_wide(data.szSaveGameName, names[i]);
+				}
+				found++;
+			} while (XFindNextSaveGame(find, &data));
+			XFindClose(find);
+		}
+		TEST_CHECK("XFindNextSaveGame", "lists the saves by their folders' names, the order they were made in "
+			"(13: the one left above and 12 of these)", found == 13 && ascending && named);
+		if (found != 13 || !ascending || !named)
+			printf("NOTE the search's order: %ld saves, ascending %d, names %d; first %s, second %s\n", found,
+				(int)ascending, (int)named, seen[0], seen[1]);
+		for (int i = 0; i < 13; i++)
+			if (i != 4)
+				XDeleteSaveGame("u:\\", names[i]);
+	}
+
 	/* downloaded content (content_find_first, content_find_next,
 	   function_19bfd0): each folder in t:\content is a package */
 	{
@@ -280,6 +343,11 @@ int main()
 		TEST_CHECK("XLaunchNewImage", "a console program's path returns", true);
 		atexit(dashboard_reached);
 		printf("done %s\n", test_failures ? "with failures" : "ok");
+		LD_LAUNCH_DASHBOARD *dashboard = (LD_LAUNCH_DASHBOARD *)&data;
+		dashboard->dwReason = XLD_LAUNCH_DASHBOARD_ONLINE_MENU;
+		dashboard->dwContext = 1;
+		dashboard->dwParameter1 = 2;
+		dashboard->dwParameter2 = 3;
 		XLaunchNewImage(NULL, &data);
 		printf("FAIL XLaunchNewImage NULL (the dashboard) returned\n");
 	}

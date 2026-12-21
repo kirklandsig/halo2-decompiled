@@ -159,4 +159,12 @@ static lane_a_registration_link g_461df8_link(&g_461df8);
 static lane_a_registration_link g_461e04_link(&g_461e04);
 static lane_a_registration_link g_461e7c_link(&g_461e7c);
 static lane_a_registration_link g_461ee0_link(&g_461ee0);
+
+// The solver workspace's record (verified at 0x466dd8: 0x3724b0, 0, 0x484b38). Retail's initialiser 0x379630 links it
+// after the five above, so it is defined and linked after them.
+struct scratch_31c100;
+c_sized_reference_a9ef0 *__cdecl function_3724b0();
+extern scratch_31c100 *g_484b38;
+lane_a_registration g_466dd8 = { function_3724b0, 0, (c_sized_reference_a9ef0 **)&g_484b38 };
+static lane_a_registration_link g_466dd8_link(&g_466dd8);
 #endif

@@ -34,6 +34,10 @@ int port_net_host_last_detail(void);
 int port_net_host_invalid(void);
 int port_net_host_would_wait(void);
 
+/* one of the host's error numbers in words, for a message (at most size
+   bytes, the zero included) */
+void port_net_host_error_text(int detail, char *text, int size);
+
 /* closes the host's socket: 0, or -1 with the failure recorded */
 int port_net_host_close(int s);
 

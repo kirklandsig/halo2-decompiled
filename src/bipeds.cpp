@@ -3047,8 +3047,8 @@ void function_e0070(long arg_159e6d, long vehicle_index)
 	}
 }
 
-bool function_1d5120(s_havok_component *component, long rigid_body_index, long a, long b, real rate, long *result,
-	long value);
+bool function_1d5120(s_havok_component *component, long rigid_body_index, long a, long b, real rate, long value,
+	long *result);
 void __stdcall function_1c3770(long object_index, dword flags);
 
 /* steps a dead biped's ragdoll settling (+0x3aa) toward rest */
@@ -3759,6 +3759,30 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // without biped_tick_length). On the index form, the count read directly at both uses 91, through a fresh lookup
 // at the call 74 or at the test 74. NOT kept: the 53 needs the getter and flag helpers together. With the
 // original masks the getter gives 73, with the original body selection the flag helpers give 78. Held as a patch.
+// M3 lane 16 r278 (fast screen with 0xe0d70, 0xe0e00, 0x1d5120, 0x1c3770 and 0xe1a80, MATCH each run; control 63 at
+// 245 B, +0x1a). Reading: retail narrows all three 0x6000 clears to `and byte [esi+0x349], 0x9f`; ours puts 0x9fff in
+// EDI for the two success-path clears (two uses), so only the failure clear narrows. Forms: the clears as the
+// flags_348_bits field_d/field_e pair at all three sites 63 (same code); the count read again at the call through
+// `biped->unknown3aa` 82 (253 B: merged into BL, the argument leaves EBX for the stack); the body selected by a NONE
+// start and an `if` 63 (same code); the body as a char selected into a short by if/else, widened for the call, 73
+// (258 B); word_flags_set pairs at all three clears 100 (271 B). Body unchanged.
+// M3 lane 5 r337 (reduced-image screen with 0x1d5120, 0x1c3770 and 0xe0d70 MATCH each run, 0xe0e00 and 0xe1a80 on
+// the first; control 63). Lane 12 r219's getter form rebuilt at 52 (249 B, +0x38; 0x1d5120 as (..., rate, count,
+// result) at its definition, both declarations and the call). Reading on it: the late pass that moves an ALU
+// tuple's memory operand into the first dead register lists, at the size compare, every register but EBP live (EAX
+// the char, ECX the component, EDX the extension, ESI, EDI, EBX), so EBP is taken; the same pass splits the pool
+// base add into EAX in retail and here alike, so retail ran it and found no dead register or no memory temp at the
+// compare. On that form: the component looked up again at the call (the getter on the first lookup) 59 (249 B); the
+// getter's result bound to a `long const &` 52; the component held by reference (`.` member call) 52; the result
+// assigned inside the NONE test (`(rigid_body = ...) != NONE`) 52; `settled` declared at the function's top 52
+// (same code each). Body unchanged.
+// M3 lane 16 r283 (fast screen with 0x1d5120, 0x1c3770, 0xe0d70 and 0xe0e00, MATCH each run; control 63 at 245 B,
+// +0x1a; lane 4 r290's lead rebuilt at 2, 245 B, +0x66; lane 12 r219's getter form 52, 249 B). On the lead: the char
+// bound as a `char const &` to the field, both tests on it and no long reference, 52 (249 B, the size in a borrowed
+// EBP); the short itself tested against NONE and passed to the call, no long, 47 (245 B, +0x38); the selection read
+// through a const view of the component 2; the short declared at the function's top 2; the char declared at the
+// function's top and set after the lookup 2 (same code each). Re-run by mistake, scores as recorded: the reference
+// bound to the field 2, a `short const &` 50 (247 B), the reference after the short 2. Body unchanged.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {
@@ -3775,7 +3799,7 @@ void function_e0c70(long arg_159e6d)
 
 		if (rigid_body != NONE &&
 			component->function_1d5120(rigid_body, 9, (long)definition->biped.physics.pill_shapes.address + 0x20, g_510c54->rate * 0.15f,
-				&settled, steps))
+				steps, &settled))
 		{
 			biped->unknown3aa = settled;
 			biped->flags_348 &= ~0x6000;
@@ -6113,6 +6137,75 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // 153); the same split guard and key with `special` kept a long 573 (2717 B, masked 154). Reading: the masked rows are
 // the wall blocks' product/register schedule (retail keeps facing.i/j in XMM6/XMM7 across the join and reloads
 // facing.k, ours keeps all three) and the special flag's branchy byte stores. Body unchanged at 408.
+// M3 lane GB r165 (12 compiled untried fast trials across 2 batches with all 7 matched peers 0xdd360, 0xe1c40,
+// 0x107ed0, 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712
+// B, +0x4e, fr=0x78; body unchanged): typed `s_animation_state *state` replacing `+0x70`/`+0x7c` raw offsets,
+// `biped_rotate` with `v`-first `i,j,k` inline cross (`vector3f_scale`+`vector3f_add_scaled`), `biped_rotate` with
+// `vector3f_scale(&cross, sine, &cross)` + direct `cosine * v + cross`, `wall1` `facing` `up`-first operand order, all
+// three wall crosses (`wall1` `side`/`facing` and `clamp` `turned`) swapped operand order, and `i`-first 2D dot
+// products (planar `cosine` and `0.98f` guard) all tie 408 (`2722 B`); nesting `physics_mode != 6` inside `!= 3`
+// keeping `long special` 411 (`2723 B`); `biped_rotate` in `vehicle_turn_about` `(axis, sine, cosine, v)` parameter
+// order 519 (`2728 B`); two-use `real neg_limit = 0.0f - limit` in mode 6 521 (`2716 B`); a file-local inline pitch
+// helper in `vehicle_turn_toward` `(side, sine, v, cosine)` parameter order 565 (`2712/2712 B`); staged scalar pitch
+// rows 570 (`2719 B`); dropping `TEST_FIELD_BIT` to plain shifted bit checks at all three sites 573 (`2713 B`). Body
+// unchanged at 408.
+// M3 lane 5 r335 (H2M_FAST with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100, 0x1faf80 and 0x1197b0, all MATCH each
+// run; control 408 at 2722/2712 B, +0x4e). Operand order on the first wall cross: the up vector's i, j and k loads sit
+// at levels 6, 4 and 2 where retail's order needs 6, 0 and 2, and only two of the six products come out in retail's
+// order; with goal.i and up.i, and goal.k and up.k, on shared levels, no uniform shift of this spelling gives retail's
+// order. Diagnostic, not kept: on round 327's flag form with the side through cross3f, zero to seven unused long locals
+// at the top put 4, 4, 5, 4, 3, 2, 4 and 4 of the six products in retail's order (560 down to 487, never all six).
+// Forms: the wall flag read at each of its three uses 438 (2721 B); `turned` copied ahead of the turn trig 408 (same
+// code); `left` set by an if/else on the sine 408 (same code); the first two together 438; the mode tests nested (the
+// grab flag, then the mode-6 test inside the mode-3 test) with the wall flag at each use 439 (2722 B). Body unchanged.
+// M3 lane GB r173 (12 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0,
+// 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats; control 408 at 2722/2712 B, +0x4e; body unchanged):
+// `object_header_get` for both biped lookups and `(left && 0.0f > overshoot) || (!left && overshoot > 0.0f)` both tie
+// 408 (2722 B); mode-6 `if/else if` yaw/pitch clamps 496 (2717 B); `TEST_FIELD_BIT` on `control_flags` bit 3 and
+// `biped.flags` bit 0 498 (2717 B); `real_point3d_set` on planar clamp `turned` 519 (2728 B); `vector3f_assign` on
+// planar `facing` 600 (2719 B); `bit_vector_test` on the three shifted dword flags or `wall` alone 606 (2730 B) and on
+// all five dword flags 620 (2712/2712 B); `vector3f_assign` on planar turn 626 (2744 B); `cross3f` + `dot3f_kij` on
+// both wall triple products 629 (2746 B); `scale_vector_by_double` in `biped_rotate` 642 (2601 B, +0x2). Body
+// unchanged at 408.
+// M3 lane 5 r341 (fast screens with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100, 0x1faf80 and 0x1197b0, all MATCH
+// each run; control 408 at 2722/2712 B, +0x4e, aligned rows 228, register-masked 85): the 0.98 test written
+// `dot < 0.98f` 408 (same code); the planar facing copied i and j one at a time with k zeroed 609 (2728 B); `left`
+// declared where the sine test sets it 408 (same code); the wall fallback as `!function_30bf0(&facing)` 408 (same
+// code); the stationary test written `cosine <= limit` 408 (same code). Body unchanged.
+// M3 lane GB r177 (14 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0,
+// 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e, fr=0x78;
+// body unchanged): typed `s_biped` fields replacing raw `+0x10c/+0x10e/+0x110/+0x112/+0x12a/+0x15c/+0x180/+0x18c/+0x3ec`
+// offsets and `biped->up.k * ... + biped->up.j * ... + ... * biped->up.i` overshoot both tie 408 (2722 B); unnested
+// `switch` on animation state with `bool special` 405 (2726 B, -3, not kept; `changed` stays +0x12); `heading` pointer
+// after `biped_rotate` for pitch and tail copies 419 (2722 B, pitch unchanged, tail copy order differs); default-first
+// `0.99f` override at both mode-2 `rate` and stationary `limit` 435 (2722 B) and stationary `limit` alone 507 (2724 B,
+// removes diamond branch); `wall1` `cross3f` facing-only 544 (2727 B), side-only 567 (2720 B), and both 587 (2712/2712
+// B); `if (changed && biped->physics_mode != 6)` with pre-check `bool special` 565 (2712/2712 B) and with inline `wall`
+// bit tests 571 (2701 B); `heading` pointer scoped around look/rotate 573/593 (2760/2765 B, fr=0x84) and with
+// stationary `0.99f` override 616 (2765 B, fr=0x84). Body unchanged at 408.
+// M3 lane GA r178 (12 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0,
+// 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e, fr=0x78;
+// body unchanged): existing `cross3f_staged` in `biped_rotate`, existing `rotate_vector_170d70` or `function_x84d9e8`
+// on the wall turn, compound `*=`/`+=` pitch rows, and `TEST_FIELD_BIT` on `definition->biped.flags & 1` alone all tie
+// 408 (2722 B); unnested animation-state `switch` with `bool special` paired with `changed = true` single exit 399
+// (2726 B, +0x52, -9, NOT kept: relies on match-only flag set in test and removes retail's separate `return true`
+// epilogue while growing length away from retail's 2712 B); `cross3f_staged` + direct linear update in `biped_rotate`
+// 422 (2722 B); `vector3f_assign` on planar clamp `turned` 519 (2728 B); existing `cross_product2d` on planar `sine`
+// and `overshoot` 572 (2716 B); negated `!(norm > 0.0f)` at both facing fallbacks 593 (2714 B); `copy_vector` on the
+// walking-block vector copies only 599 (2720 B); `cross3f_staged` + `dot3f` on wall `sine` 626 (2742 B). Body
+// unchanged at 408.
+// M3 lane GB r184 (12 untried compiled fast trials with all 8 matched peers 0xdd360, 0xe1c40, 0xe3910, 0x107ed0,
+// 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
+// fr=0x78; body unchanged): overwriting `facing` in place in the overshoot wall clamp via `cross3f_staged(&biped->up,
+// &facing, &facing)` (no `side` local) 571 (2719 B), + `cross3f(&facing, &biped->up, &turned)` 573 (2712/2712 B,
+// reproduces retail's clamp cross sequence while swapping `facing`/`turned` slots +0x1c/+0x28), +
+// `cross3f_staged(&facing, &biped->up, &turned)` 574 (2712/2712 B); first wall cross in-place `facing` (`cross3f` +
+// `cross3f_staged`, no `side` local) 580 (2703 B), both wall crosses in-place `facing` 574 (2712/2712 B);
+// `cross3f_staged(&side, &biped->up, &turned)` keeping `side` 581 (2698 B); mode-6 pitch reusing dead `axis` via
+// `vector3f_scale` + `vector3f_add_scaled` 657 (2788 B, fr=0x84); cross-TU `function_29c9ee` and `function_293133` on
+// the wall turn 682 (2785 B, 0x29c860 MATCH) / 709 (2800 B, fr=0x7c, 0x293130 MATCH); `bit_vector_set` on mode-6
+// `flags_348` bit 5 409 (2722 B, widens byte OR to dword); single-read `byte mode = biped->physics_mode` 575 (2718 B)
+// and nested `long mode = biped->physics_mode` 577 (2712/2712 B, +0x3d). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
@@ -9034,6 +9127,79 @@ void __stdcall function_b8600(long object_index, long unknown);
 // copy_vector 159, real_point3d_set 148, common receiver 2, scoped disconnect and reconnect 2 with either receiver.
 // The 2s swap base and index at 0xe2b5c and 0xe2c14. NOT kept: private helper, branch-set result and
 // declaration order need a match. Held as a patch.
+// M3 lane 16 r277 (reduced-image screens with 0xe0dc0, 0x1427f0, 0x1c4a80, 0x1cd8a0, 0x1e67a0, 0xb87b0 and 0x241620, all
+// MATCH each run; control 474 at 2254/2190 B, +0x3a). Forms on main: the unparented arm's new position stored through
+// the head's `biped` 474 (2252 B); the physics move declared ahead of the biped lookup 474; the position declared ahead
+// of the `current` lookup in the unparented arm 474; the settle count stepped toward zero by an if/else in place of the
+// `+= ... ? 1 : -1` 574 (2249 B); the turn frame and its result declared ahead of the velocity copy 474. Still
+// BLOCKED-BY the b87b0 tree summary for the held form; body unchanged at 474.
+// andrewnakas lane HK (fast screen with 0x241620 visible, A7 control 2; forced builds with the setter gate opened at
+// the previous function). The 2 is not b87b0's call-tree summary: retail CSEs g_4e0300 across b87b0 too (matched
+// 0xb7430 keeps it in EBP across the call and matches only with 0x241620 visible), so making the tree opaque only
+// trades matched functions. It is the SIB order of the two b7430-shape lookups (+0x66c, +0x724): setting the index
+// temp's reassociation rank 0x1d040 -> 0x10040 gives a byte MATCH (both hits needed; 0x18007 MATCH, 0x18009 2,
+// against the pool deref's 0x18008). The index (arg & 0xffff)*12 and the pool g_4e0300+0x44 are value-table temps
+// born from the first statement (retail spills index*12 at +0x37, so its temp is born at the top too). Value-table
+// temps take a fresh 32-symbol block (x = B+1, pool = B+2, B = the peak symbol count before the pass rounded up to
+// 32) and a kind-3 temp ranks (id<<6)&0xffff, so offset-first needs ((x&0x3ff)<<6) < 8 + 0x4000*(pool&3): setting
+// the id 0x341 -> 0x1c1, 0x1f1 or 0x121 MATCH, 0x201/0x2c1/0x7c1/0xbc1 stay 2. The A7 form's peak is 0x32d; a match
+// needs a peak of 0x2df or less (78 fewer symbols) or 0x3e0 or more (179 more), i.e. the whole function's expression
+// load, not the lookups' spelling: a file-local inline object getter for the five lookups 2, the forceinline b7430
+// copy 65 (peak 0x354), a named `long const index` before `current` 578 or at the top 525 (frame +4). 0x1e55d0's
+// index temp (0x297) is born mid-walk instead, but that function is 231 off for other reasons. Body unchanged.
+// M3 lane 5 r335 (H2M_FAST with the sixteen listed callees and callers, all MATCH each run; control 474 at 2254/2190 B,
+// +0x3a). Round 327's held byte match (held as a patch) re-measured on this HEAD with the plain check: 0xe24f0 MATCH,
+// 0x54590 DIFF 2 (+0xff, two loads and the zero/1.0 pair in swapped order) and flipper 0x185be0 DIFF 2 (+0x21c, the
+// same pair), 0x24cf66 and 0x1c4590 MATCH; still HELD (needs the owner's OK), main's body kept. Forms: the still flag
+// replaced by a result cleared and set inside the 0xddfb0 test 624 (2264 B); the physics mode named once for the placed
+// move test 477 (2257 B); both 627; the crouch toggle as `(!crouched && crouching) || (crouched && !crouching &&
+// released)` 553 (2247 B); the +0xd4 notify through one named biped lookup used twice 470 (2251 B, -4, under the bar);
+// that with the named mode 473. Body unchanged.
+// M3 lane GB r173 (11 untried compiled fast trials with all 16 matched peers 0xdd300, 0xdd7d0, 0xddfb0, 0xe2e90,
+// 0xe6f90, 0xb87b0, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0, 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0, 0x1e67a0 and
+// 0x241620 MATCH every run, 0 caveats; control 474 at 2254/2190 B, +0x3a; body unchanged): object_header_get or
+// object_get for all five biped lookups, ternary settle test (`> 0`), mode-1 `vector3f_add_scaled(..., -1.0f, ...)`,
+// negated idle branch, and inline grab offsets all tie 474 (2254 B); `fabsf` bounds 483 (2244 B); `PIN` bounds 555
+// (2308 B); `bit_vector_test` on all six dword flag tests 604 (2265 B, +0x5e); a file-local inline motion-apply
+// helper matching the tail setter shape stays out of line at 681 (1909 B, +0x5e; with simplified branches 677 at
+// 1913 B). Body unchanged at 474.
+// M3 lane GA r175 (19 compiled untried fast trials across 2 batches with all 17 matched peers 0xdd300, 0xdd7d0,
+// 0xddfb0, 0xe2e90, 0xe6f90, 0xb87b0, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0, 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0,
+// 0x1e67a0, 0x241620 and 0x0bfe20 MATCH every run, 0 caveats; control 474 at 2254/2190 B, +0x3a; body unchanged): on
+// HEAD (4): `biped_tick_length()` across all six rate sites with a 3-site object-block offset getter, a physics-mode
+// view (mode and placed-mode queries), and combining those with tick-conversion, wake, multiplayer and frozen helpers
+// all tie 474 (`2254 B`); a 3-site position/velocity helper 681 (`2410 B`). On the pool-copy-free held `score 2` form
+// with `0x241620` visible (15): using `current = BIPED_GET(arg_159e6d)` for `+0xd4` reproduces `2` (`2190/2190 B,
+// +0x66e`, only the two `[ecx+eax+8]` vs `[eax+ecx+8]` SIBs); existing helpers only (`biped_tick_length()` at all six
+// rate sites, `state->has_graph()`, `object_get`, `point_offset_along_vector`, `vector3d_from_points3d` and
+// `word_flags_set` bit 4), adding the fixed `long const` placed-mode/block/tick/wake/multiplayer/frozen helpers,
+// adding crouch/lean/bounds/lookup helpers, and the safe lower-symbol form (direct Havok component lookup, direct push
+// dot and component-wise position integration keeping `word_flags_set`) all remain `2` (`2190/2190 B`, same two
+// SIBs); double `BIPED_GET` on `+0xd4` 41 (`2190 B`, with byte-width placed-mode query 83, with direct flag-11/1
+// updates 228); moving all remaining phases including the position update into forced-inline helpers expands
+// `0x1c4a80` to 583 (`2286 B`, still index-first SIB); a 3-site position/velocity helper on the held form 734/736
+// (`2400/2397 B`). Body unchanged at 474.
+// M3 lane GA r185 (53 untried compiled fast trials + 11 symbol-gap diagnostics + 1 plain check + 1 full check with all
+// 18 matched peers 0xdd300, 0xdd7d0, 0xddfb0, 0xdd360, 0xe2e90, 0xe6f90, 0xb87b0, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0,
+// 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0, 0x1e67a0, 0x241620 and 0x0bfe20 MATCH every run, 0 caveats; control 474 at
+// 2254/2190 B, +0x3a): clean byte MATCH (0, 2190/2190 B, 185 verified targets, 0 differ) in fast, plain and full
+// checks with no `__forceinline`, no pool copy, no constant local and no always-false test: single-exit `result` head,
+// `animation_flags` before `state`, `s_biped_flags_10a_view`, `long const` mode for 4/5, in-place `animation_id` with
+// `valid()`, `state->has_graph()`, `state->flags & 1`, `biped->unknown3a8[0/1]`, `g_4e6948->state != 2`,
+// `biped_tick_length()`, `vector3d_from_points3d`, separate `0x1427f0`, `function_0bfe20` crouch bit 23,
+// `word_flags_set` on bits 4/13/14/11/1, `field_bit_test` on the 3 word shifted-bit tests, `bit_vector_test` on all 8
+// dword shifted-bit tests (naturally pushing symbol peak past 0x3e0 so both `g_4e0300->data` SIBs emit pool-first),
+// `vector3f_add_scaled`, `length_sq3f`, and one plain inline two-site motion-finish helper (`0x1c4a80`, `0xb8600`,
+// `0xbba20`, velocity store and `0x1c4b00` when no linear velocity is supplied, else velocity store and `0x1c4b00`).
+// NOT kept: in the full check this form gains 0xe24f0 (474 -> 0) and 0x185be0 (2 -> 0) while keeping 0x24cf66 and
+// 0x1c4590 matched, but flips 0x2d140 (0 -> 2, two independent stack reloads swapped at +0x766); main's body is
+// restored without layout steering. Other untried fast trials: on HEAD, `s_object_flags_10a` + named fields 577
+// (2259 B), negated case-6 guard, explicit case-4 `0xe5930` without fallthrough and De Morgan frozen test all tie 474;
+// on the `score 2` form, plain inline whole-move helper stays out of line 479 (1911 B; position-only helper 365 at
+// 2009 B; adding position store or bounds to the motion-finish helper 509/514/577 at 2146/2140/2080 B), `field_bit_test`
+// + existing helpers / byte-pointer indexing / `memcpy` / `point_offset_along_vector` stay 2 (without `field_bit_test`
+// on the 3 word tests also 2), `copy_vector` 169/511, `bit_vector_test` on `move.flags & 4` 367/379, `vector3f_scale` +
+// `vector3f_add` 164 (2202 B). Body unchanged at 474.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {

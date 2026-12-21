@@ -1006,9 +1006,10 @@ void list_remove(s_list_head *list, s_list_node *node)
 	}
 }
 
-/* whether the widget's animation is under way */
+/* whether the widget's animation is under way (an `inline` definition the compiler
+   keeps out of line, so its callers assume the usual scratch registers are lost) */
 // @retail 0x22f0ff
-bool function_22f0ff(c_widget *widget)
+inline bool function_22f0ff(c_widget *widget)
 {
 	c_class_1a2c81 *base = (c_class_1a2c81 *)(void *)widget;
 

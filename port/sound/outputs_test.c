@@ -6,10 +6,12 @@
                           output), all at once or at the rate they play
      burst FRAMES         numbered frames, all at once
      gap                  100 ms of numbered frames, 300 ms of nothing, 100 ms more
-     passes FRAMES MS,...  numbered frames as the game's mixer brings them when
+     passes FRAMES MS,... [SPREAD]
+                          numbered frames as the game's mixer brings them when
                           its frames come slowly: once a pass, every frame due
-                          since the last pass on the real clock, at once; the
-                          pass lengths (ms) go round
+                          since the last pass on the real clock, at once (or
+                          spread over SPREAD ms, as the mixer takes a while to
+                          render a long pause); the pass lengths (ms) go round
    A numbered frame i holds i's low 15 bits on the left, the rest on the right.
    Before the mode, "silent" writes zeros in place of every sample (the runs
    through a real host library, so nothing can be heard even if it plays),
@@ -147,10 +149,32 @@ static int replay(const char *path, int paced)
     return 1;
 }
 
+/* Numbered frames spread over a time: each block when its share of the
+   time has passed (a block late goes at once, so a host whose short
+   sleeps last longer, as Wine's do, still ends on time). */
+static void spread_numbered(unsigned long first, unsigned long count, unsigned long spread_us)
+{
+    uint64_t start = now_us();
+    unsigned long blocks = (count + block - 1) / block, done = 0;
+    unsigned long share_us = blocks ? spread_us / blocks : 0;
+    while (count) {
+        unsigned frames = count < block ? (unsigned)count : block;
+        numbered(first, frames);
+        first += frames;
+        count -= frames;
+        ++done;
+        if (count && share_us) {
+            uint64_t due = start + (uint64_t)share_us * done, now = now_us();
+            if (due > now)
+                sleep_us((unsigned long)(due - now));
+        }
+    }
+}
+
 /* The game updates its sound once a frame, after drawing it, and that
    update renders the whole time since the last one (port/sound/README.md);
    this does the same with numbered frames. */
-static void passes(unsigned long total, const char *lengths)
+static void passes(unsigned long total, const char *lengths, unsigned long spread_ms)
 {
     uint64_t start = now_us(), due = start;
     unsigned long sent = 0, count = 0, late_us = 0;
@@ -170,7 +194,7 @@ static void passes(unsigned long total, const char *lengths)
         unsigned long frames = elapsed / 1000 * (48000 / 1000) + elapsed % 1000 * (48000 / 1000) / 1000;
         if (frames > total)
             frames = total;
-        numbered(sent, frames - sent);
+        spread_numbered(sent, frames - sent, spread_ms * 1000);
         sent = frames;
         ++count;
     }
@@ -214,7 +238,7 @@ int main(int argc, char **argv)
     else if (!strcmp(argv[1], "burst") && argc > 2)
         numbered(0, strtoul(argv[2], NULL, 10));
     else if (!strcmp(argv[1], "passes") && argc > 3)
-        passes(strtoul(argv[2], NULL, 10), argv[3]);
+        passes(strtoul(argv[2], NULL, 10), argv[3], argc > 4 ? strtoul(argv[4], NULL, 10) : 0);
     else if (!strcmp(argv[1], "gap")) {
         numbered(0, 4800);
         sleep_us(300000);

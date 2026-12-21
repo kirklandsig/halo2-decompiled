@@ -1792,11 +1792,54 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // stopped index to input count 802, separate exhaustion return 738, result assigned after scan 705.
 // Skip the final scan on success and return false after it 750. The 710 and 802 delay count to AX
 // but take state in EBX and ESI respectively.
+// M3 lane 5 r332 (fast screen with 0x270930 MATCH): retail reads the source radius before the pathfinding pointer
+// and keeps the state in EDX at entry; the pathfinding pointer read after the radius clamp 626; the radius as one
+// conditional expression 773 (2961 B); the `complete` input read first 625 (+0xb); `flags` declared ahead of the
+// actor pointer 625 (same code); the actor pointer cleared in an `else` arm in place of its initialiser 711.
+// Body unchanged; still BLOCKED-BY 0x2c0d60 and 0x2c0d00.
 // M3 lane 6 r327 (fast with 0x270930, 0x30bf0, 0x2104b0, 0x210690, 0x26ccb0, 0x29a190, 0x2c0d00, 0x2c1fb0 and the
 // file's 0x2c3550 to 0x2c4030, all MATCH): both centre-transform loops on a hoisted short list count 647 (2961 B,
 // +0x1); the source radius read into a local first, ahead of the result and pathfinding pointer 746; the copy-out
 // walking a pointer down from `&inserted[inserted_count]` 710 (2993 B); `previous_direction` declared at function
 // scope and the frame-map result named once for the `world_start` fallback 625 each (same code). Still BLOCKED-BY
+// 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
+// M3 lane 15 r236 (fast screen with the 12 matched peers MATCH each run; control 625 at 2986/2986 B, +0xa): the
+// state-point obstacle's group stored before its flags 627; the walked node's height stored first in the previous
+// point 713; the step's frame index as long 716; the transformed height cleared first in both centre loops 718; the
+// segment delta's height cleared before the planar difference 689. Body unchanged; still BLOCKED-BY 0x2c0d60 and
+// 0x2c0d00.
+// M3 lane 1 r257 (fast screen with 0x270930, 0x2c0d00, 0x2c3900 and 0x2c4030, MATCH each run; control 625 at 2986 B,
+// +0xa). Still BLOCKED-BY 0x2c0d60 (702); 0x2c0d00 matches now. At entry retail takes the state into EDX and reads the
+// source radius ahead of 0.2, keeps object_index in ESI and the flag in EDI, spills the pathfinding pointer from EBX
+// and reuses EBX for NONE, and clears first_output at entry between the 4.0 height and the flags (+0x68); ours keeps
+// the state in EDI, the flag in ESI and the count in EBP. The object_index NONE store after the height default 769;
+// `*complete` read after the actor block 626; the pathfinding pointer after the radius clamp (re-measured) 626; `result
+// = true` after the radius clamp 626; the actor pointer declared first 741; first_output declared at entry between the
+// height and the flags (retail's store order) 740. Body unchanged at 625.
+// M3 lane GB r179 (14 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH and 0 caveats on
+// 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88; body unchanged): `inverse * direction->y` and `*=
+// inverse` in `avoidance_normalize2d` (0x2c3680 stays MATCH), separate `++obstacles->count` before `++flag0_count`,
+// existing `actor_datum_get`, and `local_search` declared first all tie 625 (same code); `++flag0_count` before
+// `++obstacles->count` 624 (-1 under bar); node walk storing `output_index` and stepping `parent` before `type`/
+// `link_index`/`unknown02` with late `++inserted_count` 625 (reorders node walk onto `cx`); writing retry searches into
+// `result` directly (or all three searches into `result`) 731 (`3004 B, fr=0x1f8c`), with `*out_count >= 4` as `break`
+// 686 (`2953 B, fr=0x1f8c`, 775/775 insns, snaps `result` to `[esp+0x13]`), plus the node-walk order 686, plus
+// `obstacles`/`search` ahead of `last` 687, and with a local copy-out count 847 (`3048 B, fr=0x1f88`); copy-out loop
+// guarding `i >= 0 && !truncated` without `break` 797 (`3029 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged
+// at 625.
+// M3 lane GB r185 (14 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH unless noted and
+// 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88; body unchanged): naming `length_sq` in
+// `avoidance_normalize2d`, signed `short hit_flags` in trace classification, unsigned `0xffffu` actor mask, guarded
+// `do/while` node walk hoisting `output_index` with early `parent` step, setup-scoped `s_path_source const *` pointer,
+// and flipping passthrough ahead of avoidance (`if (input->type != NONE || obstacles->count <= 0)`) all tie 625
+// (`2986/2986 B, +0xa, fr=0x1f88`); inner `s_path_settings const *` pointer 626 (`2986 B`); early-return
+// `avoidance_normalize2d` 687 (`2986 B`, breaks matched `0x2c3680`); `step + 1 >= count` at both last-step tests 688
+// (`2986 B, fr=0x1f88`); explicit `else` fallback on retry `start`/`start_node` 688 (`2986 B, +0x1, fr=0x1f8c`);
+// three-use `s_avoidance_limits const *` local 709 (`2993 B`); merging setup and search under one `if (input->type ==
+// NONE)` 738 (`3011 B, +0x1, fr=0x1f8c`); `point2f` copy-in and copy-out in both transform loops 748 (`2945 B,
+// fr=0x1f88`); and caching `*out_count` across the trace loop 761 (`3025 B, +0x1, fr=0x1f8c`). Still BLOCKED-BY
 // 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,

@@ -2345,7 +2345,8 @@ long __stdcall function_127d00(s_type_99c531 const *source, real maximum_distanc
 }
 
 /* how far sound travels in a millisecond, inverted (0x547f14) */
-real g_547f14;
+extern real const g_45e634;
+real g_547f14 = g_45e634;
 
 /* whether a sound would be heard: its definition can play, the random skip
    fraction lets it, a listener is in range and it is loud enough; the
@@ -4702,6 +4703,46 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // Rotate with a separately scaled input and vector3f_add 511 or a separately scaled axis 535. Staged cross
 // with scaled input, two scaled terms, three scaled terms or accumulation before output all 1018, two calls.
 // Admit the slot by conditional player index 541 or by the first mode 543. Both keep NONE in EBX. None kept.
+// M3 lane 5 r332 (fast screen with nine peers MATCH): the inactive arm's two NONE stores chained 336, or in the other
+// order 336 (both same code); the listener-state pointer as one conditional expression in both arms 555 (2339 B);
+// that pointer computed once ahead of the player test 543 (2274 B); the 0x155760 result declared after the
+// vectors 336 (same code). Body unchanged.
+// M3 lane 15 r236 (fast screen with the nine matched peers MATCH each run; control 336 at 2297/2290 B, +0x12): the two
+// quaternion rotations in the other order (up first) 505 (2323 B, first +0x7); the object index typed dword 336 (same
+// code); the parent object pointer read in place inside the unit-definition lookup 472 (2283 B); the position query's
+// output point declared first in the vehicle arm 336 (same code); the transform pointer declared beside the listener
+// pointer at the loop top 414 (2300 B). The allocator leaves the first mode result uncoloured (+28 at its call and +8
+// at its test against -42 over the blocks it spans unread), so it stays in memory where retail gives it EBX. Body
+// unchanged.
+// M3 lane 1 r257 (fast screen with 0x125b40, 0x220790, 0x11c120, 0x16f3a0 and 0x14ddc0, MATCH each run; control 336 at
+// 2297/2290 B, +0x12). All callees match now. Retail loads the velocity into XMM1 (a copy of i), XMM2 and XMM3 ahead of
+// the scale test and scales it in registers with no write-back, so its velocity local has few references and sits at
+// +0x44 above the 4-byte slots; ours writes the three scaled components back (16 references, density 1333, at +0x18).
+// Forward and up tie at density 1416. The velocity read into three scalar locals, scaled in place and used in the three
+// rows 447 (2300 B); the seat's scale read ahead of the position query 554 (2352 B); the velocity query after the
+// location lookup and its fallback 436 (2291 B); the seat word named once for the test and the seat row 488 (2331 B);
+// the unit definition pointer not named (cast in the seat row) 472 (2283 B). Body unchanged at 336.
+// M3 lane 15 r247 (fast screens; control 336). Allocator reading: the 0x155760 result gets no register (its weight is
+// not positive) because the loop-top NONE is one candidate across the player arm and counts in every block between
+// the result's definition and its test. Forms: the velocity rows in plain axis order 336 (identical code); the
+// 0x155760 result read ahead of the unit index 371; the position's zero stores dropped 433 (2268 B); the seat factor
+// read ahead of the 0xcaf60 call 554 (2352 B); the rotation declared at the seat block top 336 (same code). Body
+// unchanged at 336.
+// M3 lane GA r180 (10 untried compiled clean single-file fast trials with all 14 matched peers 0x125b40, 0x220790,
+// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0, 0x11d950, 0x155760, 0xcaf60, 0xba1d0, 0x11bed0 and
+// 0x18c060 MATCH and 0 caveats on 0x127400 every run; control 336 at 2297/2290 B, +0x12, fr=0xe8; body unchanged). On
+// the 336 base: typing the player and object-header lookups through `s_player_datum` and `s_player_object_header`
+// (`include/player_queries.h`) ties 336 (identical code); scalar velocity locals with `real_point3d_set` and retail's
+// axis-dot orders 454 (`2306 B, fr=0xec`); `function_1275d8` using existing `cross3f(&arg_0->vector, arg_1, &cross)`
+// with direct 3-term sums 519 (`2333 B, fr=0xfc`), as `__forceinline` with retail scalar expressions 526 (`2338 B,
+// fr=0xf4`); `function_1275d8` returning `vector3f *` in `quaternion_transform_vector` style 535 (`2347 B, fr=0xec`).
+// On the second-`function_14ddc0` ternary base (all keep loop-head `NONE` split with immediate `-1` compares, state
+// pointer in `ESI` and `local_4` spilled): `(g_4e9bd4 + local_0)->state` pointer indexing 438 (`2303 B, fr=0xec`);
+// `s_player_datum`/`s_player_object_header` + `local_0 != NONE && g_4686c4 != NONE` + scalar velocity +
+// `real_point3d_set` + retail tail vector order 470 (`2287 B, fr=0xec`); `vector3f *`-returning `function_1275d8` 491
+// (`2314 B, fr=0xec`); `__forceinline` `cross3f` `function_1275d8` with scalar velocity + `real_point3d_set` + retail
+// tail 532 (`2336 B, fr=0xf4`) and alone 563 (`2361 B, fr=0xf4`). Still BLOCKED-BY `local_4` spill / state-pointer
+// competition, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {

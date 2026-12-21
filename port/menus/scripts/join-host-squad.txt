@@ -1,0 +1,45 @@
+# port/menus/scripts/join-host-squad.txt: a scripted gamepad in port/runtime's
+# format for the hosting copy of a three-copy system link lobby (run with
+# join-guest-two.txt and join-guest-third.txt at the same time: python3
+# port/menus/run.py join-host-squad join-guest-two join-guest-third --parallel;
+# each copy has a link tag and a port base of its own, and names the other two
+# copies' bases, port/play's --online-loopback BASE,OTHER,OTHER). Lane 3's slow presses to the main menu
+# (campaign-slow.txt's, at 60, 105 and 150 s, once the title screen is up), the
+# online account choice, system link and a new game's lobby (as join-host.txt),
+# where it waits, never starting the game, while the other two copies join it
+# (one with two players). With one player here and three members (copies) in
+# the session, the host's B opens the squad leader screen (0xb1,
+# function_2511b6 and function_2512f8: function_199f34 counts the session's
+# members, not its players; with two members it is the choice dialog 0x8b): B
+# closes it; B opens it again, and A on its first entry makes that player's copy
+# the lobby's leader (function_19a179; function_19a7e9 then stops a countdown
+# only if one runs, function_19a902): this copy stays in the lobby as a member.
+# Its B then gives the choice dialog 0x8b, and up, A leave; B back out of each
+# screen to the main menu, B there (the sign-out dialog) and B again (the
+# profile stays signed in). The runner's guard stops
+# the run if the lobby is ever asked to start a game (the session's countdown).
+# Times are seconds after the game's input start-up; each step's comment names
+# the screen the press is meant for and, in brackets, the screen id the game
+# source gives it (port/menus/README.md). A d-pad move is a tap: down for
+# exactly one of the game's reads, so it moves the focus once at any frame rate.
+# menus: --seconds 860 --tag menus-c --online-loopback 51500,51600,51700
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6]: A on system link
+294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+319   press a-button 8        # system link games [0xd]: A on its first entry (a new game); the lobby follows
+580   press b-button 8        # system link lobby [0xe]: B with three copies in: the squad leader screen
+605   press b-button 8        # squad leader [0xb1]: B closes it (back to the lobby)
+630   press b-button 8        # system link lobby [0xe]: B opens the squad leader screen again
+655   press a-button 8        # squad leader [0xb1]: A on its first entry makes that player's copy the leader
+700   press b-button 8        # system link lobby [0xe]: B asks whether to leave (a member now: the dialog)
+725   tap dpad-up             # dialog, leave [0x7]: focus up to the first choice (leave)
+737   press a-button 8        # dialog, leave [0x7]: A leaves the lobby
+762   press b-button 8        # system link games [0xd]: B back to the sign-in
+787   press b-button 8        # sign-in [0x1e]: B back to the main menu
+812   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
+837   press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in

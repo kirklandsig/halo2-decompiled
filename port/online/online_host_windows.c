@@ -45,6 +45,7 @@
 #include <dlfcn.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -97,11 +98,13 @@ struct port_ws_set
 #define PORT_WS_VERSION 0x0202
 
 #define PORT_WS_INTERRUPTED 10004
+#define PORT_WS_ACCESS 10013
 #define PORT_WS_INVALID 10022
 #define PORT_WS_WOULD_BLOCK 10035
 #define PORT_WS_IN_PROGRESS 10036
 #define PORT_WS_ALREADY 10037
 #define PORT_WS_TOO_LONG 10040
+#define PORT_WS_IN_USE 10048
 #define PORT_WS_NET_UNREACHABLE 10051
 #define PORT_WS_RESET 10054
 #define PORT_WS_HOST_UNREACHABLE 10065
@@ -227,6 +230,13 @@ int port_net_host_last_detail(void)
 
 int port_net_host_invalid(void) { return PORT_WS_INVALID; }
 int port_net_host_would_wait(void) { return PORT_WS_WOULD_BLOCK; }
+
+void port_net_host_error_text(int detail, char *text, int size)
+{
+	const char *words = detail == PORT_WS_IN_USE ? "the address is in use" :
+		detail == PORT_WS_ACCESS ? "access denied" : "the socket library's error";
+	snprintf(text, (size_t)size, "%s (%d)", words, detail);
+}
 
 /* the reason for one of the library's error numbers */
 static int ws_failed_with(int detail)

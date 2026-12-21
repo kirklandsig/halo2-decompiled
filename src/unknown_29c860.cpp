@@ -646,6 +646,27 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // From 115 the side dot 125 swaps the slots, the facing dot 117, direct path correction 136.
 // Facing dot with left stores first and early threshold 95, first +0x2a3. Held as a patch,
 // NOT kept: store order and a one-use field read.
+// M3 lane 5 r333 (fast screen, control 115). The parts: left stores first alone 109 (+0x2a3), the
+// early threshold alone 105, both 99, with the facing dot 95 (re-measured; the dot's arguments in
+// either order 95). Left on 95: the side test, the 1f99d0 argument setup (index in ECX, retail EAX),
+// the 0.9 block's store schedule, and the tail (the actor offset reloaded once into EBX for both
+// setters where retail reloads it into EDX at each and pops before the last). On 95: the side test as
+// a dot of the left vector with the request (either argument order) 108: the side test becomes
+// retail's, but the left and avoidance vectors swap homes (+0x78/+0x84); with the avoidance vector
+// declared beside the left one 108; the side test written out as left.i * request.i + left.j *
+// request.j 137. Body unchanged at 115.
+// m3 lane 5 r336 (fast screen, control 115). The path entry's offset named where it is computed, as
+// the sibling 0x29a190 writes it, 107 (first +0x25f; one-use part); the mode cleared ahead of the 0.9
+// block's rotation 110; both 102. On r333's 95 with both 88 (first +0x18f): the second normalisation
+// now stores j before i. Adding the left-vector side dot 101 (the homes swap again). The tail's actor
+// offset is coloured EBX at a low priority where retail leaves the tail piece in memory; a
+// forced-ranking search on the 88 form found no single decision below 88. The three flags declared
+// ahead of the lookups 124; the setter's test with a braced body 115 (same code). Body unchanged.
+// M3 lane 15 r241 (reduced-image screens with 0x29c860 and 0x29cb10 MATCH; control 115 at 2825 B, +0x25f): the path
+// correction as one ternary initialiser 136 (2814 B); the object's +0x88 vector dotted with local_11 as one expression
+// 119 (2825 B); the speed vector declared after the left vector 131 (first +0x218); the request's length read ahead of
+// its copy and normalisation 600 (2814 B); the turn angle call written into its store after the side test 124
+// (2825 B); local_12 through vector3f_scale re-measured 180 (2798 B). Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
