@@ -6217,6 +6217,21 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // `TEST_FIELD_BIT` 559 (`2719 B`); typed `{ short size; short offset; }` header block pointers with `(long)((dword)
 // (long)size >> 5) > 0` 572 (`2718 B`, emitting `movsx; shr eax, 5`); existing `cross3f(&facing, &biped->forward,
 // &cross)` + `dot3f(&biped->up, &cross)` on wall `sine` alone 622 (`2741 B`). Body unchanged at 408.
+// M3 lane GB r192 (16 valid untried compiled fast trials across 2 batches with all 8 matched peers 0xdd360, 0xe1c40,
+// 0xe3910, 0x107ed0, 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at
+// 2722/2712 B, +0x4e, fr=0x78, 650/650 insns; body unchanged): on HEAD (10 trials), renaming the 12-byte vectors and
+// 4-byte turn/overshoot floats ties 408 (`2722 B`, same code); mode-2 inline `rate` (no local) 438 (`2721 B`); both
+// mode-2 `rate` and stationary `limit` threshold-first overrides 492 (`2720 B`), mode-2 `rate` threshold-first alone
+// 594 (`2728 B`); two-step `if (yaw > limit)` clamp for mode-6 `yaw`/`pitch` 512 (`2712/2712 B, 648/650 insns`);
+// expanding `biped_rotate` at the mode-6 call site via `cross3f` + `vector3f_scale` + `vector3f_add_scaled` 521
+// (`2720 B`); `heading` pointer spanning `function_11d090` + `biped_rotate` + pitch only 594 (`2766 B, fr=0x84`);
+// `overshoot`-only `cross3f(&facing, &turned, &cross)` + `dot3f(&biped->up, &cross)` 598 (`2739 B`), with
+// `basis_dot_xzy` 596 (`2739 B`), and with `cross3f_staged` + `dot3f` 594 (`2737 B`). On the 395 lead (pre-check
+// `bool special = false` + mode-6 single-exit `changed = true` + hoisted `a`/`b`, 6 trials): moving `biped->up =
+// *g_4687b0;` after `turned` in the planar clamp 394 (`2726 B, +0x52, 650/650 insns`, NOT kept: flag set inside test,
+// moved declarations/stores, and +4 B away from retail 2712 B); mode-2 inline `rate` 427 (`2725 B`); both
+// threshold-first overrides 432 (`2725 B`); two-step yaw/pitch clamps 500 (`2716 B`); inlined `biped_rotate` helpers
+// 514 (`2724 B`); mode-6 second weapon through `biped` 514 (`2713 B`). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {

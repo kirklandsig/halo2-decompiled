@@ -2319,6 +2319,20 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // `0x12c960` result ahead of build `220`); negative `!(bitmap->flags & 0x200)` single-exit keeping later returns `213`;
 // ternary `scale` `220` (breaks `0x12c450`); `result`-first shared return `221`; shared return inside `if (!unscaled)`
 // `225`; `shared` local with direct `result = function_12c990(...)` `227`. Body unchanged at 153.
+// M3 lane GB r192 (20 untried compiled fast trials across 2 batches with all 11 matched peers 0x12c0d0, 0x12c960,
+// 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80, 0x12d5a0 and 0x12cc10 MATCH unless noted, 0
+// caveats; control 153 at 661/658 B, +0x16; body unchanged): array/pointer entry+block access with non-volatile
+// `resident` in `0x12c990`'s `else if` ties `153` (`661 B`); `for (long i = 0; i <= 2; i++)` ties `153` (breaks
+// `0x12cb10` `2`); shared 4-site get-and-touch helper across `0x12cc10`/`0x12ccf0`/`0x12c990` ties `153` (breaks
+// `0x12ccf0` `115` and `0x12c990` `114`; + no-local pre-build `0x12c960` and loop priority 2 `177`); no-local
+// pre-build `0x12c960` alone `177` (+ `failed = true` switch `198`, + uninit `result` with `else result = NULL` and
+// byte wait clear `231`, all 11 peers MATCH); `mode_match` bool inside nested `g_4e6470 > 0` `177`; nested `g_4e6470
+// > 0` with `!restricted` byte wait clear and `if/else` `g_4e6470 == 1` with `else if` byte wait clear each `190`
+// (`646 B`). Early-return / `else`-NULL forms in `0x12c960` (all break `0x12c960` `20..30`, NOT kept): `return
+// texture;` / `return NULL;` on HEAD `188` (`196` with `!g_4e6468` early return, `192` with byte wait clear alone),
+// paired with byte wait clear and `failed = true` switch hits `124` (`656/658 B, +0x38, al=58, mk=28`, snapping
+// `bitmap=EBP`, `result=ESI`, `g_4e6470=ECX`, `g_4e6474=EAX` without delayed stores or duplicated arms; `167` with
+// `!g_4e6468` guard, `224`/`230` with `else result = NULL` in `0x12c960`). Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
