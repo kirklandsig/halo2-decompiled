@@ -2258,6 +2258,17 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // scores 187 (665 B). On the retail-shaped base (getter result ahead of build, byte wait clear, `failed = true`
 // switch, loop priority 2), signed `short flags` (breaks 0x12c820), the cross-file default-texture helper, separate
 // `if (!loaded && !unscaled)`, and single-exit `goto done` all score 220 (669 B, +0xe). Body unchanged at 153.
+// M3 lane GA r176 (15 untried compiled fast trials across 2 batches with all 9 matched peers 0x12c960, 0x12ccf0,
+// 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted, 0 caveats; control 153
+// at 661/658 B, +0x16; body unchanged): on the 153 base, scale-override ternaries, nested `if (result) return result;`,
+// `if`-condition `loaded` declaration, a bitfield union view of `flags`, a local pool pointer in 0x12c990's else arm,
+// a 2-caller inline bias-scale helper shared with 0x12ccf0, and byte-offset indexing in `texture_cache_entry_get` all
+// tie 153 (`661 B`, same code); wrapping the load and fallback to drop the second early return ties 153 (`652 B, +0x16`;
+// with `failed = true` in the switch 162 at `670 B, +0xe`, and also with 0x12c960's result set ahead of its build call
+// 192 at `679 B`); a two-use shared-texture local assigned ahead of the throttle test with retail's byte wait clear
+// scores 190 (`646 B`; with `failed = true` in the switch 191 at `664 B`, and with the 2-caller bias-scale helper 191);
+// cached-flag and default-texture member methods on `s_bitmap_data` score 202 (`664 B`); marking 0x12ccb0 `inline`
+// scores 246 (`691 B`, breaking 0x12ccf0 to 126 and 0x12c450 to 21). Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
