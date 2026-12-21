@@ -392,6 +392,14 @@ For near misses, the fast search is usually the better choice:
   not move together, so read the confirmation line before keeping a variant.
 - `--anneal` lets the search accept some worse variants and restart, so it
   can get past a local minimum.
+- `--batch K` (the batch sieve) builds K variants at a time as renamed copies
+  of the function in one compile of its source and one link with the reduced
+  image's other objects, and keys each copy by its compiled code. Most
+  variants compile to code an earlier one already had; those take its score
+  with no build, so only variants with new code cost a reduced-image build.
+  K of 32 to 64 suits most functions. A share of the repeats (`--audit`, 5%
+  by default) is scored anyway; one that scores differently from its code's
+  first variant is printed as a hidden change.
 - `--write-only-match` writes a variant back only when a full build finds an
   exact match and every decompiled function it calls matches too. Any other
   match is reported for you to check by hand.

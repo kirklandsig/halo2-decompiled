@@ -2054,6 +2054,32 @@ void swarm_leader_detach(long actor_index);
 // `!actor->unknown00a[0]`, `actor->memory[memory_index].type >= 0`, `actor == other` `continue` + locals + `datum_index`,
 // and initializing `prop_iterator` (with `datum_index = NONE`) ahead of `actor->first_prop_index = NONE` + locals all
 // tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane GB r185 (14 untried compiled single-file fast trials + H repro with all 9 matched peers 0xf0fd0, 0x1fb360,
+// 0x1e22d0, 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats on 0x1e1a00;
+// control 59 at 974/980 B, +0x40, fr=0x20; handler-named H rebuilt 297 at 996/980 B, +0x2, fr=0x24; body unchanged):
+// on the 4-form, hoisting a `g_46eeb8` table pointer ahead of `actor_get` and widening the slot bound compare to
+// `(long)slot_index <= actor->current` both tie 4 (`980/980 B, +0x40`, same code); a derived slot-struct dispatch
+// method flips to 297 (`996 B, fr=0x24`); moving the full definition lookup, counted test and counts clear into a
+// file-local plain `static inline` helper stays out of line at 193 (`857 B, fr=0x20`; 194 on main, 383 on H). On
+// handler-named H: a `for`-condition bit-search helper in the prop scan followed by an `index < high_water_index`
+// check flips back to retail's `fr=0x20` layout and matches the prologue, slot loop (`lea` after `test`), memory walk
+// and prop walk verbatim at 178 (`958/980 B, +0x1b2`); naming `actor_get(actor_index)->memory` as the walk-body array
+// pointer 279 (`980/980 B, fr=0x24`); an iterator-next helper setting end defaults ahead of `if (index != NONE)` 313
+// (`996 B, fr=0x28`); and an `index == NONE`-first iterator-next helper without initialization, short-circuit `&&` with
+// a bool-returning inline memory-decline helper, aggregate `{ NONE, actor_get(actor_index)->first_prop_index }` prop
+// walk initialization, reading `actor->unknown054` at the top of the non-swarm arm, and a two-argument inline handler
+// getter taking `(actor, slot_index)` all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// M3 lane GA r190 (12 untried compiled single-file fast trials with all 9 matched peers 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats on 0x1e1a00; control 59 at
+// 974/980 B, +0x40, fr=0x20; body unchanged): on main, a typed counts record with `short i = 0` in the counts loop and
+// `bool counted = definition && ((*(dword *)definition & 8) != 0)` each score 58 (`974 B, +0x40`, -1 under keep bar);
+// `s_slot_handler const *handler` with `stop` ties 59 (`974 B`, identical code); handler-named H on main (keeping
+// `other != actor` and the inline definition test) 289 (`990 B, +0x2, fr=0x24`). On the 4-form, `(*g_46eeb8[...]).stop`,
+// `counted = (*(dword *)definition & 8) != 0` (still emits the dead-slot byte store before `je`), `t_slot_proc const
+// stop`, and `short i = 0` in the counts loop all tie 4 (`980/980 B, +0x40`). On handler-named H, `s_slot_handler const
+// *handler`, `short i = 0` in the counts loop, and explicit `!= 0` on `unknown00a[0]` / `unknown007` / `unknown009` all
+// tie 297 (`996 B, fr=0x24`), and a pointer-walked counts loop alone scores 298 (`997 B, fr=0x24`). Body unchanged at
+// 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {

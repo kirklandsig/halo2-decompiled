@@ -276,7 +276,8 @@ exits with 130. A run image started by anything else (a player's terminal)
 takes Ctrl+C, a termination request and a hang-up itself (round 331,
 port/link/time_limit.c): it ends through exit, then by the same signal. The run's console drives are a fresh run/root/ under
 the tag's folder (the platform runtime's HALO2_PORT_ROOT; --port-root names
-another), so the start-up's files stay out of the user's data folder;
+another, for the Windows run too since round 340), so the start-up's files
+stay out of the user's data folder;
 run.txt ends with what the run left in each drive, and then the drive
 folders the run made (its cache partitions, saved games and preferences,
 about 1.5 GB nominal) and the frame file are deleted, unless
@@ -1151,7 +1152,11 @@ def reach_report(args, built, compile_cmd, port_built, out, image, unlink):
         return "variables reached past their end: not looked for (%s)" % note
     drows = reach_demangled(rows)
     known = read_reach_known()
-    words, state = reach_against_known(drows, known, set(r["file"] for r in built)) \
+    # (the port's files count too since round 340, under the name reach.py
+    # was given: a listed variable of one that no row names any more is said
+    # to be gone, as a game file's is)
+    words, state = reach_against_known(drows, known, set(r["file"] for r in built) | set(
+        r.get("built_from") or r["file"] for r in port_built)) \
         if known is not None else (["" for r in rows], {})
     dsyms = [(a, n, unlink.get(s, s)) for a, n, s in data_symbols(image)] if image.exists() else []
     moved, seen = 0, collections.Counter()
@@ -6269,6 +6274,21 @@ def windows_run_log(head_line, outs, errs, wine_errs=None):
         head_line, outs[-RUN_LOG_KEEP:], errs[-RUN_LOG_KEEP:], tail)
 
 
+def run_root(port_root, rdir):
+    """The folder a run's console drives map to (the platform runtime's
+    HALO2_PORT_ROOT): port_root (--port-root) or a fresh root/ in the run's
+    own folder, made when it is not there; the names it held before the
+    run (run_made_folders leaves those alone); and how the run's report
+    names it (a --port-root folder outside the tree by the option alone).
+    The Linux run and the Windows run both take it from here (round 340,
+    lane 8's request: the Windows run made a folder of its own whatever
+    --port-root said)."""
+    root = Path(port_root).resolve() if port_root else rdir / "root"
+    root.mkdir(parents=True, exist_ok=True)
+    shown = os.path.relpath(root, ROOT) if str(root).startswith(str(ROOT) + os.sep) else "--port-root"
+    return root, set(os.listdir(root)), shown
+
+
 def run_made_folders(proot, before):
     """The console drives' folders under a run's root that the run made
     (one letter, not there before it started, and not stood in for by a
@@ -9103,7 +9123,8 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     under Wine as the probe runs its own: only in a prefix that needs no
     update (the probe's wine_ready; no wineboot is ever started), the
     host's address randomisation off, the output in files (a pipe can
-    outlive the program), HALO2_PORT_ROOT a fresh folder, and the time
+    outlive the program), HALO2_PORT_ROOT the folder --port-root names
+    (else a fresh one: run_root, the Linux run's rule), and the time
     limit the start-up's own (HALO2_PORT_WINDOWS_SECONDS: the program ends
     itself; a Wine process is never stopped from here). With
     --windows-desktop the image starts on a desktop of Wine's own with no
@@ -9113,8 +9134,8 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     the status file is waited for up to the time limit and
     WINDOWS_DESKTOP_GRACE more. Ctrl+C, which the program gets from the
     terminal too, ends the wait (windows_wait): the program is waited for a
-    little more, never stopped, and the report and the drive folders'
-    deletion go on (the Linux run is then left out). Returns the summary's
+    little more, never stopped, and the report and the deletion of the
+    drive folders the run made go on (the Linux run is then left out). Returns the summary's
     lines; windows/run.log and run.txt keep the run."""
     functions, globals_ = [], []
     types = {}
@@ -9149,8 +9170,7 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         return [head + ": linked, not run (%s)" % why_not]
     rdir = win / "run"
     rdir.mkdir()
-    root = rdir / "root"
-    root.mkdir()
+    root, root_before, root_show = run_root(args.port_root, rdir)
     seconds = max(1, int(args.windows_run))
     env = dict(os.environ, WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_ROOT="Z:" + str(root),
                HALO2_PORT_WINDOWS_SECONDS=str(seconds))
@@ -9392,20 +9412,24 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
             else "no frame file was written"
         rlines.append(("frame", "", fnote, "", ""))
         note += "; " + fnote
-    drives = ", ".join("%s: %d files" % (d.name, sum(1 for f in d.rglob("*") if f.is_file()))
-                       for d in sorted(root.iterdir())) or "none"
-    rlines.append(("drives", "", drives, "", ""))
+    # what the run left on its drives, and what it made deleted, both by
+    # the Linux run's rules (drive_summary, remove_run_files): a drive
+    # folder a --port-root folder held before the run is never touched
+    drives = drive_summary(root) or "none"
+    rlines.append(("drives", "", drives, root_show, ""))
+    note += "; the drives after the run (%s): %s" % (root_show, drives)
     if not args.keep_run_files:
-        shutil.rmtree(root, ignore_errors=True)
-        for f in (frame_file, companion_file(frame_file) if frame_file is not None else None):
-            if f is not None and Path(f).exists():
-                Path(f).unlink()
+        gone = remove_run_files(root, root_before, [frame_file, companion_file(frame_file)] if frame_file else [])
+        if gone:
+            note += "; " + gone + " (--keep-run-files keeps them)"
+            rlines.append(("deleted", "", gone, root_show, ""))
+        if not args.port_root:
+            shutil.rmtree(root, ignore_errors=True)
     with open(win / "run.txt", "w") as f:
         for r in rlines:
             f.write("\t".join(r) + "\n")
-    return [head + " under Wine%s, %.1f s, exit %s: %s%s%s; the drives after the run: %s%s (windows/run.log, run.txt)" % (
-        where, took, status, "" if started else "(the start-up did not finish) ", stop, note, drives,
-        "" if args.keep_run_files else " (deleted)")]
+    return [head + " under Wine%s, %.1f s, exit %s: %s%s%s (windows/run.log, run.txt)" % (
+        where, took, status, "" if started else "(the start-up did not finish) ", stop, note)]
 
 
 # ------------------------------------------------- replaced game objects
@@ -10434,10 +10458,13 @@ def main():
                     help="link Microsoft-named objects as they are (to measure what the renamed link "
                          "fixes: GNU ld then makes '?f@a@@...' and '?f@b@@...' one symbol '?f')")
     ap.add_argument("--port-root", metavar="DIR", default=None,
-                    help="with --run: the folder the run's console drives map to (the platform "
-                         "runtime's HALO2_PORT_ROOT; default: a fresh run/root under the tag's "
-                         "folder, so the start-up's files, cache partitions, saved games and "
-                         "preferences, stay out of the user's data folder)")
+                    help="with --run, --windows-run or both (since round 340): the folder the run's "
+                         "console drives map to (the platform runtime's HALO2_PORT_ROOT; default: a fresh "
+                         "run/root under the tag's folder, windows/run/root for the Windows run, so the "
+                         "start-up's files, cache partitions, saved games and preferences, stay out of the "
+                         "user's data folder). With both runs the Windows run comes first and the Linux run "
+                         "starts from what it left there (with --keep-run-files; without it the drives the "
+                         "first made are gone)")
     ap.add_argument("--trace-files", action="store_true",
                     help="with --run: run the image under strace, recording every file it opens by name "
                          "(paths, flags and results only), and list them by console drive in files.tsv "
@@ -10563,7 +10590,8 @@ def main():
                     help="with --windows: link the Windows image once more with a stand-in for every "
                          "missing name and run it under Wine for SECONDS (default 30; the program ends "
                          "itself), in a prefix that needs no update; windows/run.txt says where it "
-                         "stopped. The run's drive folders are deleted after it")
+                         "stopped. Its console drives and what becomes of them: --port-root and "
+                         "--keep-run-files, as with --run")
     ap.add_argument("--windows-desktop", nargs="?", const=WINDOWS_DESKTOP_SIZE, default=None, metavar="WxH",
                     help="with --windows-run: start the image on a desktop of Wine's own with no display "
                          "driver (Wine's explorer /desktop=NAME,WxH,null; default %s), where the program's "
@@ -10600,9 +10628,10 @@ def main():
                          "MISSING, and the host's 32-bit libraries; exit 0 when nothing needed is missing, "
                          "else 1 (every link makes the same check first and stops there when one is missing)")
     ap.add_argument("--keep-run-files", action="store_true",
-                    help="with --run: keep what the run wrote (by default the console drives' "
-                         "folders the run made, its cache partitions, saved games and preferences, "
-                         "and the frame file are deleted once run.txt has their numbers)")
+                    help="with --run or --windows-run: keep what the run wrote (by default the console "
+                         "drives' folders the run made, its cache partitions, saved games and preferences, "
+                         "and the frame file are deleted once run.txt has their numbers); with --port-root "
+                         "the next run given that folder starts from them")
     args = ap.parse_args()
     # the runs Ctrl+C ended (the Linux run, the Windows run): link.py then
     # finishes its lists and summary and exits with INTERRUPT_STATUS
@@ -10654,6 +10683,11 @@ def main():
         if not args.sample or args.run is None:
             sys.exit("--sample-module goes with --run and --sample: it is called after each sample")
         args.sample_module_loaded = load_sample_module(args.sample_module)
+    if args.port_root is not None and (not args.port_root or (
+            os.path.exists(args.port_root) and not os.path.isdir(args.port_root))):
+        # said before anything is built, not after the whole link
+        sys.exit("--port-root: %s (it names the folder the run's console drives map to)" % (
+            args.port_root + " is not a folder" if args.port_root else "no folder named"))
     if args.stack_limit is not None:
         if args.run is None:
             sys.exit("--stack-limit goes with --run: it is the run's stack limit")
@@ -11560,9 +11594,7 @@ def main():
             # go to a fresh folder of the run's own unless --port-root names one:
             # the start-up makes its cache partitions, save buffers and
             # preferences there (about 1.5 GB nominal, sparse)
-            proot = Path(args.port_root).resolve() if args.port_root else rdir / "root"
-            proot.mkdir(parents=True, exist_ok=True)
-            proot_before = set(os.listdir(proot))
+            proot, proot_before, proot_show = run_root(args.port_root, rdir)
             renv = {"HALO2_PORT_ROOT": str(proot)}
             script = pad_script(args.press)
             rscript = None
@@ -11650,7 +11682,6 @@ def main():
                                                                            INTERRUPT_STATUS)
                     interrupted.append("link.py (Ctrl+C %.1f s after the run's start, as the run ended)" %
                                        max(0.0, at_end[0] - t_run))
-            proot_show = os.path.relpath(proot, ROOT) if str(proot).startswith(str(ROOT)) else "--port-root"
             whole_note = write_run_log(out, "%s (in %s, drives in %s), %.1f s, exit %s%s" % (
                 os.path.relpath(rimage, ROOT), os.path.relpath(rdir, ROOT), proot_show, time.time() - t_run,
                 status, "" if not ended else " (%s; then %s)" % (
