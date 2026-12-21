@@ -9167,6 +9167,27 @@ void __stdcall function_b8600(long object_index, long unknown);
 // updates 228); moving all remaining phases including the position update into forced-inline helpers expands
 // `0x1c4a80` to 583 (`2286 B`, still index-first SIB); a 3-site position/velocity helper on the held form 734/736
 // (`2400/2397 B`). Body unchanged at 474.
+// M3 lane GA r185 (53 untried compiled fast trials + 11 symbol-gap diagnostics + 1 plain check + 1 full check with all
+// 18 matched peers 0xdd300, 0xdd7d0, 0xddfb0, 0xdd360, 0xe2e90, 0xe6f90, 0xb87b0, 0xe0dc0, 0xe4050, 0xe5930, 0x1427f0,
+// 0x1c4b00, 0x1c3770, 0x1c4a80, 0x1cd8a0, 0x1e67a0, 0x241620 and 0x0bfe20 MATCH every run, 0 caveats; control 474 at
+// 2254/2190 B, +0x3a): clean byte MATCH (0, 2190/2190 B, 185 verified targets, 0 differ) in fast, plain and full
+// checks with no `__forceinline`, no pool copy, no constant local and no always-false test: single-exit `result` head,
+// `animation_flags` before `state`, `s_biped_flags_10a_view`, `long const` mode for 4/5, in-place `animation_id` with
+// `valid()`, `state->has_graph()`, `state->flags & 1`, `biped->unknown3a8[0/1]`, `g_4e6948->state != 2`,
+// `biped_tick_length()`, `vector3d_from_points3d`, separate `0x1427f0`, `function_0bfe20` crouch bit 23,
+// `word_flags_set` on bits 4/13/14/11/1, `field_bit_test` on the 3 word shifted-bit tests, `bit_vector_test` on all 8
+// dword shifted-bit tests (naturally pushing symbol peak past 0x3e0 so both `g_4e0300->data` SIBs emit pool-first),
+// `vector3f_add_scaled`, `length_sq3f`, and one plain inline two-site motion-finish helper (`0x1c4a80`, `0xb8600`,
+// `0xbba20`, velocity store and `0x1c4b00` when no linear velocity is supplied, else velocity store and `0x1c4b00`).
+// NOT kept: in the full check this form gains 0xe24f0 (474 -> 0) and 0x185be0 (2 -> 0) while keeping 0x24cf66 and
+// 0x1c4590 matched, but flips 0x2d140 (0 -> 2, two independent stack reloads swapped at +0x766); main's body is
+// restored without layout steering. Other untried fast trials: on HEAD, `s_object_flags_10a` + named fields 577
+// (2259 B), negated case-6 guard, explicit case-4 `0xe5930` without fallthrough and De Morgan frozen test all tie 474;
+// on the `score 2` form, plain inline whole-move helper stays out of line 479 (1911 B; position-only helper 365 at
+// 2009 B; adding position store or bounds to the motion-finish helper 509/514/577 at 2146/2140/2080 B), `field_bit_test`
+// + existing helpers / byte-pointer indexing / `memcpy` / `point_offset_along_vector` stay 2 (without `field_bit_test`
+// on the 3 word tests also 2), `copy_vector` 169/511, `bit_vector_test` on `move.flags & 4` 367/379, `vector3f_scale` +
+// `vector3f_add` 164 (2202 B). Body unchanged at 474.
 // @retail 0xe24f0
 bool __stdcall function_e24f0(long arg_159e6d, long *names, s_biped_physics_output *output)
 {
