@@ -2437,6 +2437,14 @@ struct s_actor_looking_structure_view
 // that with both traces through a file-local seven-argument inline forwarding to the eight-argument declaration 36
 // (924 B); the getter and the seven-argument inline with the inline maximum on main's grouped score 127 (927 B). Body
 // unchanged.
+// F652 used the score floor in the fraction product / separately. The i-k dot through
+// dot_product2d_stepwise plus j scored 146/146. Finishing each scaled component before
+// reading the next from the candidate or forward scored 142/123 or 143/60, an indexed
+// product loop 203/191. With rotate_vector_170d70 the score through dot3f gave 136/129
+// (right rotation operand sides, score j,i,k), basis_dot_xzy 152/147 and dot3f_kij
+// 151/152 (cursor on j). Starting the sum at candidate or forward i, scaling in place
+// and adding k then j gave 142/123 or 143/60. Loading i before the hit test gave
+// 116 or 52. The 52 moves the trace to +0x276 and still reverses the k and axis j pair.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
