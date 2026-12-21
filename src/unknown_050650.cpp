@@ -3302,6 +3302,16 @@ struct s_actor_looking_turn_request
 // the flag's address on, each arm keeping the point's push and its own type address, where ours shares only the last push
 // and the call; retail stores the idle flag between the second and third stores of the 0x2980d0 arm's own copy. Body
 // unchanged; BLOCKED-BY 0x1fdd90 on main's flags.
+// F651: The three direction records as typed fields or paired with their modes 442 each.
+// Scores below pair the original aiming path with function_e70b0, conditional marker count,
+// success-only aiming decodes and separate turn acceptance. Publish inherited and idle looks
+// before a pending decode 581/474, priority decode first 578/465. Accept inherited aim by
+// default with direct call results 527/581 or reject an idle miss explicitly 461/454.
+// Keep both idle results through reset 554/567, taking the idle result as validity 459/550.
+// Clear validity on decoder failures 586/473, let an idle miss fall through to default
+// 602/488, reuse aiming validity with inherited success 574/454. Both 454 forms have 2020
+// bytes, frame 0xc8 and the combat call at +0x19a. The offset spills at +0x2c instead of
+// +0x30, state 6 keeps a separate copy and the two looking calls share only the last push.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
