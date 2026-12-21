@@ -4073,6 +4073,22 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // its char cast 495 (all the same code); the track's alternate flag as one `alternate && !(...)` expression 616 (2518
 // B); the minimum distance floored by an if 723 (2488 B); the final listener check reading the definition already in
 // hand 584 (2486 B); the update phase read once for the compare and the store 721 (2500 B). Body unchanged at 495.
+// M3 lane GA r173 (14 valid untried compiled fast trials with all 10 matched peers 0x18a7b0, 0x21d630, 0x21aeb0,
+// 0x21b070, 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 MATCH every run, 0 caveats; control 495 at
+// 2504/2518 B, +0x4, fr=0x3c; body unchanged): on HEAD (9 trials), `s_type_06b94f *tracks` base pointer, a file-local
+// 32-bit flag wrapper struct for `impulse_states`, `s_type_06b94f &track` reference, and `const` `tables`/`bounds`
+// with lower-first pitch sum all tie 495 (`2504 B`, same code); dropping `stored_source` at the closing listener check
+// 496 (`2504 B`); chained `sound->listener_gains[0..3] = 0.f` 594 (`2518/2518 B`, emitting `xorps` and reverse
+// `0xd0..0xc4` stores); standalone `(bool)` post-walk alternate compares 628 (`2496 B`); a `__forceinline` reference-
+// returning 1-byte phase wrapper on both `field_c_4` and `next_state` 656 (`2502 B, fr=0x3c, track=EBP,
+// track_definition=ESI`, matching single-field wrapper while plain `inline` outlines `0x21a050`/`0x21a080`); a 4-float
+// static-array wrapper on `gains` and `listener_gains` 734 (`2532 B`). On the held match-only stack (`__forceinline`
+// phase wrapper + guard-scoped `alternate` + interleaved impulse + `(bool)` alternate compares + `track` and `previous`
+// first; 5 trials): both-field phase wrapper 711 (`2460 B, +0x1c, fr=0x3c, track=EBP, track_definition=ESI`), +
+// `__forceinline` flag struct ties 711, + cached `track_flags`/`alt_end`/`start_sound`/`fade_in` 664 (`2483 B`), +
+// re-indexing `&definition->tracks[i]` inside `while (next != previous)` 729 (`2460 B, fr=0x40, track=EBP`, breaking
+// `track_definition` out of `ESI` into scratch `EAX`); 5-`if` from `0` with `s_type_06b94f &track` 711 (`2458 B,
+// track=ESI, track_definition=EBP`). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)
