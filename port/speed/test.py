@@ -857,6 +857,37 @@ def test_cull_counts():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_order_counts():
+    """Round 254: the device's steps in the queue's order, read from a
+    made-up run log in the stage's own wording (the last line's counts,
+    a line that starts within another program's output too), the table
+    section, none for a run without the line."""
+    base = os.path.join(OUT, "order-counts")
+    shutil.rmtree(base, ignore_errors=True)
+    for name in ("with", "without"):
+        os.makedirs(os.path.join(base, name))
+    line = ("raster visibility: %d tests' draws queued with their counts to come, %d waits for their counts; check: %d "
+            "counts compared, %d different; %d swizzled targets' rows queued\n")
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write(line % (10, 1, 0, 0, 5) + "half a line " + line % (7806, 3, 400, 2, 5120))
+        f.write("raster passes: 31689 draws whose bands wait for rows alone, 907 times a band was found waiting\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("raster threads: 17 started, 17 of them with a fault stack of the runtime's\n")
+    got = run.order_counts(os.path.join(base, "with"))
+    check("the device's steps in the queue's order (round 254): the last line's counts",
+          got == {"visibility tests' draws queued": 7806, "waits for their counts": 3, "check: counts compared": 400,
+                  "check: counts different": 2, "swizzled targets' rows queued": 5120,
+                  "draws whose bands wait for rows alone": 31689, "times a band was found waiting": 907}, str(got))
+    lines = run.order_lines(got) if got else []
+    check("the device's steps in the queue's order: the table section",
+          "| Visibility tests' draws queued | 7806 |" in lines and "| Check: counts different | 2 |" in lines and
+          "| Swizzled targets' rows queued | 5120 |" in lines and
+          "| Draws whose bands wait for rows alone | 31689 |" in lines, "\n".join(lines))
+    check("the device's steps in the queue's order: none in a run without the line",
+          run.order_counts(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_wait_counts():
     """Round 253: the waits' wall time, read from a made-up run log in the
     stage's own wording: every line in order, the table over the whole run
@@ -996,6 +1027,7 @@ def main():
     test_ahead_counts()
     test_follow_counts()
     test_cull_counts()
+    test_order_counts()
     test_wait_counts()
     test_scene()
     test_code_stage()

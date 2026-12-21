@@ -647,15 +647,119 @@ static DWORD port_face_bytes(struct D3DPixelContainer const *texture)
 	return (bytes + 127u) & ~127u;
 }
 
+/* ---- round 254 (speed): a texture's levels worked out once a shape ----
+
+   Each draw's state asks for the shape and the place of every level of
+   every stage's texture (port_sampler_setup below), and each of those is
+   a walk over the levels before it (graphics_memory.c): 0.7 ms of the
+   device's thread a frame in map C's steady scene, on both paths. For a
+   texture with no size word (swizzled or compressed) all of it follows
+   from the header's format word, whether the device made the texture and
+   whether the mode reads a cube map; only the test against the memory's
+   end reads the texture's place. So the levels are worked out the first
+   time such a shape is met, by the same calls, and copied after that; the
+   furthest byte the levels reach, kept with them, tells whether the
+   memory ends inside them, and then (and for a linear texture) they are
+   worked out as before.
+
+   HALO2_PORT_PIXEL_LEVELS: unset or 1, this; 0, worked out at every draw;
+   check, both, compared byte for byte, the counts on the error output. */
+struct port_level_chain
+{
+	DWORD format;                 /* the header's format word */
+	int key;                      /* 0 empty; else 1 with 2 for a cube map read, 4 for a texture the device made */
+	DWORD face_bytes;             /* port_face_bytes, for a cube map read as one */
+	DWORD mip_levels;
+	unsigned long long reach;     /* the bytes from the texture's place to the furthest end of a level after level 0 */
+	struct port_level first;      /* level 0 */
+	struct port_sampler_level mips[PORT_SAMPLER_LEVELS];   /* from level 1 (level 0's are the sampler's own) */
+};
+
+#define PORT_LEVEL_CHAINS 128
+static struct port_level_chain port_level_chains[PORT_LEVEL_CHAINS];
+static int port_level_chain_mode = -1;
+/* the check's: samplers compared, and those that differed */
+static unsigned long port_level_chain_checked, port_level_chain_different;
+
+static __attribute__((noinline)) int port_level_chain_read(void)
+{
+	char const *asked = getenv("HALO2_PORT_PIXEL_LEVELS");
+	port_level_chain_mode = asked && !strcmp(asked, "0") ? 0 : asked && !strcmp(asked, "check") ? 2 : 1;
+	return port_level_chain_mode;
+}
+
+/* the chain of a texture with no size word, made the first time its shape
+   is met (the device's thread alone asks); NULL when it has no level 0 */
+static struct port_level_chain const *port_level_chain_of(struct D3DPixelContainer const *texture, int cube, int own)
+{
+	int key = 1 | (cube ? 2 : 0) | (own ? 4 : 0);
+	DWORD format = texture->Format;
+	DWORD hash = (format ^ (DWORD)key << 4) * 0x9e3779b1u;
+	struct port_level_chain *c = &port_level_chains[(hash >> 16) % PORT_LEVEL_CHAINS];
+	int volume_texture = ((format >> 4) & 0xf) == 3, faces_apart = cube && !volume_texture &&
+		(format & PORT_FORMAT_CUBEMAP) != 0;
+	DWORD levels = (format >> 16) & 0xf, after, i, before = cube ? 5 : 0;
+	if (c->key == key && c->format == format)
+		return c;
+	c->key = 0;
+	if (!port_container_level(texture, 0, 0, &c->first) || !c->first.width || !c->first.height)
+		return NULL;
+	c->format = format;
+	c->face_bytes = faces_apart ? port_face_bytes(texture) : 0;
+	c->mip_levels = 1;
+	c->reach = 0;
+	memset(c->mips, 0, sizeof(c->mips));
+	c->mips[0].width = c->first.width;
+	c->mips[0].height = c->first.height;
+	c->mips[0].depth = volume_texture ? c->first.depth : 1;
+	/* (port_sampler_setup's own steps, without its test of the memory's
+	   end: REACH stands for it. A volume read whole or not, level 0's
+	   bytes are the container's here: a flat texture read as a volume is
+	   left to the old way) */
+	after = c->first.size;
+	for (i = 1; i < levels && i < PORT_SAMPLER_LEVELS; i++)
+	{
+		struct port_level next;
+		unsigned long long end;
+		DWORD at;
+		if (c->mips[i - 1].width == 1 && c->mips[i - 1].height == 1 && c->mips[i - 1].depth <= 1)
+			break;
+		if (!port_container_level(texture, 0, i, &next) || !next.width || !next.height)
+			break;
+		at = own ? next.offset - c->first.offset : after;
+		after += next.size;
+		if (faces_apart && (unsigned long long)at + next.size > c->face_bytes)
+			break;
+		end = c->first.offset + (unsigned long long)before * c->face_bytes + at + next.size;
+		if (end > c->reach)
+			c->reach = end;
+		c->mips[i].offset = at;
+		c->mips[i].width = next.width;
+		c->mips[i].height = next.height;
+		c->mips[i].pitch = next.pitch;
+		c->mips[i].size = next.size;
+		c->mips[i].depth = volume_texture ? next.depth : 1;
+		c->mips[i].slice = next.slice;
+		c->mip_levels = i + 1;
+	}
+	c->key = key;
+	return c;
+}
+
 /* the sampler of a stage: the texture set on it, its levels, the
    stage's address modes and filters; kind: what the mode reads, 0 a flat
-   texture, 1 a cube map, 2 a volume (round 343) */
-static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
+   texture, 1 a cube map, 2 a volume (round 343). Round 254: MODE 0 works
+   the levels out itself, 1 takes them from the shape's chain (above), -1
+   does as 0 and counts nothing (the check's: the drawing threads add to
+   the same counts meanwhile, so they can't be put back after it) */
+static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind, int mode)
 {
 	struct D3DPixelContainer const *texture = (struct D3DPixelContainer const *)port_graphics.textures[stage];
 	struct port_level level;
-	int cube = kind == 1, volume_texture, flat_as_cube = 0;
+	int cube = kind == 1, volume_texture, flat_as_cube = 0, own = 0;
 	DWORD format, faces = cube ? 6 : 1;
+	struct port_level_chain const *chain = NULL;
+	unsigned long counted = mode >= 0;
 	memset(s, 0, sizeof(*s));
 	if (!texture || !texture->Data)
 		return;
@@ -663,8 +767,8 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	s->kind = port_texel_kind(format);
 	if (s->kind == PORT_TEXEL_NONE)
 	{
-		port_pixel_counts.formats_unknown++;
-		port_pixel_unread.formats[format]++;
+		port_pixel_counts.formats_unknown += counted;
+		port_pixel_unread.formats[format] += counted;
 		port_graphics_note("graphics: a texture format the pixel stage does not read yet: counted, read as 0");
 		return;
 	}
@@ -685,22 +789,33 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	   volume where the mode reads a cube map is its first slice on every
 	   face (the two rules above together; each level's first slice). */
 	if (kind != 1 && (texture->Format & PORT_FORMAT_CUBEMAP))
-		port_pixel_counts.cube_faces_flat++;
+		port_pixel_counts.cube_faces_flat += counted;
 	if (cube && volume_texture)
 	{
 		flat_as_cube = 1;
-		port_pixel_counts.volume_as_cube++;
+		port_pixel_counts.volume_as_cube += counted;
 	}
 	else if (cube && !(texture->Format & PORT_FORMAT_CUBEMAP))
 	{
 		flat_as_cube = 1;
-		port_pixel_counts.flat_as_cube++;
+		port_pixel_counts.flat_as_cube += counted;
 	}
 	if (kind == 0 && volume_texture)
-		port_pixel_counts.volume_as_flat++;
+		port_pixel_counts.volume_as_flat += counted;
 	if (kind == 2 && !volume_texture && ((texture->Format >> 8) & 0xff) != PORT_SHADOW_FORMAT)
-		port_pixel_counts.flat_as_volume++;
-	if (!port_container_level(texture, 0, 0, &level) || !level.width || !level.height)
+		port_pixel_counts.flat_as_volume += counted;
+	/* round 254: the levels of a texture with no size word from its
+	   shape's chain (a flat texture read as a volume aside, whose level 0
+	   is cut to one slice below) */
+	if (!texture->Size)
+	{
+		own = port_resource_lookup(texture) != NULL;
+		if (mode > 0 && kind != 2)
+			chain = port_level_chain_of(texture, cube, own);
+	}
+	if (chain)
+		level = chain->first;
+	else if (!port_container_level(texture, 0, 0, &level) || !level.width || !level.height)
 		return;
 	/* a volume's depth, also where its first slice is read as a flat
 	   texture: a swizzled volume's slices are interleaved in its order
@@ -719,7 +834,7 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	if (cube)
 	{
 		s->cube = 1;
-		s->face_bytes = flat_as_cube ? 0 : port_face_bytes(texture);
+		s->face_bytes = flat_as_cube ? 0 : chain ? chain->face_bytes : port_face_bytes(texture);
 		if (!flat_as_cube && s->face_bytes < level.size)
 			return;
 	}
@@ -754,7 +869,7 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 		s->linear = texture->Size != 0;
 		s->levels = 1;
 		s->shadow_function = D3D__RenderState[D3DRS_SHADOWFUNC];
-		port_pixel_counts.shadow_draws++;
+		port_pixel_counts.shadow_draws += counted;
 	}
 	s->swizzled = !s->linear && s->kind < PORT_TEXEL_DXT1;
 	s->address_u = D3D__TextureState[stage][D3DTSS_ADDRESSU];
@@ -783,9 +898,14 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	s->mips[0].depth = s->depth;
 	s->mips[0].slice = level.slice;
 	s->mip_levels = 1;
-	if (!texture->Size)
+	if (chain && texture->Data + chain->reach <= PORT_VIDEO_PHYSICAL_END)
 	{
-		int own = port_resource_lookup(texture) != NULL;
+		if (chain->mip_levels > 1)
+			memcpy(&s->mips[1], &chain->mips[1], (chain->mip_levels - 1) * sizeof(s->mips[0]));
+		s->mip_levels = chain->mip_levels;
+	}
+	else if (!texture->Size)
+	{
 		DWORD after = level.size, i;
 		for (i = 1; i < s->levels && i < PORT_SAMPLER_LEVELS; i++)
 		{
@@ -821,10 +941,29 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	if (!(fabsf(s->lod_bias) < 16.0f))
 	{
 		s->lod_bias = 0.0f;
-		port_pixel_counts.lod_biases_unknown++;
+		port_pixel_counts.lod_biases_unknown += counted;
 	}
 	s->mip_reads = s->mip_levels > 1 && s->mip_filter != D3DTEXF_NONE;
 	s->on = 1;
+}
+
+static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
+{
+	int mode = port_level_chain_mode < 0 ? port_level_chain_read() : port_level_chain_mode;
+	port_sampler_setup_by(stage, s, kind, mode != 0);
+	if (mode == 2)
+	{
+		/* the check: the sampler worked out the old way as well */
+		static struct port_sampler old;
+		port_sampler_setup_by(stage, &old, kind, -1);
+		port_level_chain_checked++;
+		if (memcmp(&old, s, sizeof(old)) != 0 && ++port_level_chain_different <= 20)
+			fprintf(stderr, "pixel levels check: stage %lu: the levels from the shape's chain differ\n",
+				(unsigned long)stage);
+		if (!(port_level_chain_checked & (port_level_chain_checked - 1)) || !(port_level_chain_checked & 0xfffff))
+			fprintf(stderr, "pixel levels check: %lu samplers compared, %lu different\n", port_level_chain_checked,
+				port_level_chain_different);
+	}
 }
 
 /* one level of a sampler's texture as a sampler of its own (the level

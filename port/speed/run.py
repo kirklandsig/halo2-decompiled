@@ -824,6 +824,60 @@ def cull_lines(cull):
     return lines
 
 
+ORDER_LINE = re.compile(r"raster visibility: (\d+) tests' draws queued with their counts to come, (\d+) waits for their "
+                        r"counts; check: (\d+) counts compared, (\d+) different; (\d+) swizzled targets' rows queued")
+ORDER_KEYS = ("visibility tests' draws queued", "waits for their counts", "check: counts compared",
+              "check: counts different", "swizzled targets' rows queued")
+PASSES_LINE = re.compile(r"raster passes: (\d+) draws whose bands wait for rows alone, (\d+) times a band was found "
+                         r"waiting")
+PASSES_KEYS = ("draws whose bands wait for rows alone", "times a band was found waiting")
+
+
+def order_counts(run_dir):
+    """Round 254: the device's own steps in the queue's order
+    (graphics_raster.c, with the queue's notes): the visibility tests'
+    draws queued with their counts to come, the waits for such a count,
+    the check's counts compared and different
+    (HALO2_PORT_RASTER_VISIBILITY=check), and the swizzled targets'
+    copies into rows queued; and, from the line after it, the full-screen
+    passes that follow the bands of the draw before (left out for a run
+    that printed no such line). The last lines' counts, or None for a run
+    that printed none."""
+    last = passes = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                m = ORDER_LINE.search(line) if "raster visibility: " in line else None
+                if m:
+                    last = m
+                m = PASSES_LINE.search(line) if "raster passes: " in line else None
+                if m:
+                    passes = m
+    if not last:
+        return None
+    counts = dict(zip(ORDER_KEYS, (int(v) for v in last.groups())))
+    if passes:
+        counts.update(zip(PASSES_KEYS, (int(v) for v in passes.groups())))
+    return counts
+
+
+def order_lines(order):
+    """The table section of order_counts' counts."""
+    lines = ["## The device's steps in the queue's order (round 254)", "",
+             "What the device's thread once waited for every queued draw to do, queued like a draw instead: a visibility "
+             "test's draw, its pixel count given later, and a swizzled target's copy into rows and back. And the "
+             "full-screen passes that go to the bands at once, each band waiting for the rows it reads alone. The last "
+             "counts the run printed:", "",
+             "| Count | Value |", "| --- | --- |"]
+    for k in order:
+        lines.append("| %s | %d |" % (k[0].upper() + k[1:], order[k]))
+    lines.append("")
+    return lines
+
+
 WAITS_LINE = re.compile(r"raster waits: (\d+) ms since the queue began; the device's thread waited (\d+) ms for every "
                         r"queued draw, (\d+) ms for some memory's draws, (\d+) ms for a free slot; the hand-over waited "
                         r"(\d+) ms for an earlier draw it meets, (\d+) ms for a free plan")
@@ -1665,6 +1719,9 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
     cull = cull_counts(run_dir)
     if cull:
         lines += cull_lines(cull)
+    order = order_counts(run_dir)
+    if order:
+        lines += order_lines(order)
     lines += wait_lines(wait_counts(run_dir), span)
     census = read_census(run_dir)
     if census:
