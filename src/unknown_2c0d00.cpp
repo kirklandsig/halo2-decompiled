@@ -2300,6 +2300,26 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // flips, and the sphere loop's `xmm3`/`xmm4` + `eax` reload + `moving` register); single-file `basis_dot_xzy(&delta,
 // direction)` reaches `206` (`3726 B, 921/921, +0x91, al=75, mk=22`; same with `||` Z-guards; `210` with combined `&&`
 // moving; `387` with sphere `vector3d_from_points3d`). Body unchanged at 702.
+// M3 lane GB r189 (32 untried compiled fast trials across 3 batches checking all 12 matched peers 0x25d810, 0x29a190,
+// 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70 and 0x2c3030 MATCH every
+// run, 0x29cbb0=115 unchanged, 0x2c41b0=625 single-file / 624 slot-9; control 702 at 3727/3731 B, +0x4a; body
+// unchanged): on clean 702 single-file (5 trials): `dot3f(direction, &marker->matrix.left)` in both marker loops ties
+// `702` (`3727 B`); nested sphere Z-guard and radius `if`s with a separate base flags local `703` (`3727 B, al=141,
+// mk=54`); double `definition` lookup `704` (`3727 B`); initializing `local_a47c5e = sphere->radius` ahead of the node
+// `if` with `*=` `714` (`3726 B`); scalar `dz, dy, dx` nested sphere `864` (`3711 B`). Match-pursuit on the `289`/`206`
+// leads (27 trials, NOT kept: match-only `else straight = true;`, statement orders, and slot-9 parameter order): inline
+// `((center.z - position->z) * direction->k + (center.x - position->x) * direction->i) + direction->j * (center.y -
+// position->y)` + statement-by-statement `k, j, i` velocity dots + nested scalar `dx, dy, dz` sphere with 3-statement
+// `squared +=` reaches new record lows of **`237`** on slot-9 (`3731/3731 B, +0x202, al=48, mk=16`, matching the
+// sphere velocity dot byte-exact and all `xmm0`/`xmm1`/`xmm2`/`xmm5`/`xmm6` registers in the sphere loop, leaving only
+// the vehicle dot `y` schedule, the two `v1`/`v2` `i`-term operand swaps, and the sphere loop's `xmm3`/`xmm4` swap,
+// `eax` reload, and `moving` register; `237` at `al=62, mk=16` with `dz, dy, dx`, `263` at `al=50, mk=20` with
+// `local_a47c5e = sphere->radius` + `*=`) and **`202`** single-file (`3726/3731 B, 921/921, +0x91, al=66, mk=21`);
+// delta-based 3-statement vehicle dot + `k, j, i` velocity dots + scalar `dz, dy, dx` `286` (`3746 B, al=57, mk=18`;
+// `307` single-file with 3-statement entry dot); `vector3f delta` + `dot3f` velocity `||` `295` (`mk=27`), `vector3f
+// difference` `k, j, i` 3-statement `squared +=` nested or `continue` `295` (`mk=19`), `vector3f delta` + `(k+i)+j` +
+// `(k*k + j*j) + i*i` velocity dots `291` (`3745 B`); `position` local inside sphere `368` (`3731 B`, still reloads
+// `eax`); `dot3f` vehicle dot variants `368`..`476`. Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
