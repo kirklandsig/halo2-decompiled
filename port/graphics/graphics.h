@@ -353,6 +353,27 @@ unsigned long port_program_block_count(void);
    selected) */
 int port_program_rows_choose(int rows);
 void port_program_row_counts(unsigned long *rows, unsigned long *groups, unsigned long *plans);
+/* round 368: a block whose input rows the caller fills itself: fill is
+   given the caller's own word, the lanes (n rounded up to a multiple of
+   four), the input registers the program reads (a bit each) and the rows:
+   part i of register r of lane l goes to
+   rows[(4 * r + i) * PORT_PROGRAM_BLOCK + l] (graphics_draw.c reads the
+   vertex streams so). Only after port_program_four_ready and
+   port_program_rows_ready have said yes; each vertex comes out as
+   port_program_run_block gives it for the same inputs */
+typedef void port_program_fill(void const *what, int lanes, DWORD wanted, float *rows);
+int port_program_rows_ready(void);
+int port_program_run_filled(port_program_fill *fill, void const *what, struct port_vertex_out *const outs[], int n);
+/* round 368: the rows' plan written as the host's own instructions, once
+   a program (HALO2_PORT_VERTEX_CODE: 0 the loops over the plan, check both
+   compared). port_program_code_choose: the way the next blocks take (0
+   the loops, 1 the code, 2 the check), the one before returned (for
+   host/program_test.c); port_program_code_counts: blocks run by the code,
+   programs written, programs found again as they were loaded, programs
+   the writer refused (the loops run those), and with the check blocks
+   compared and different */
+int port_program_code_choose(int mode);
+void port_program_code_counts(unsigned long counts[6]);
 /* round 357: the runs of four lanes, and the vertices they ran */
 void port_program_four_counts(unsigned long *runs, unsigned long *lanes);
 /* round 358: the four-lane runs' scalar steps done on all four lanes at
@@ -370,6 +391,18 @@ void port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, uns
    (HALO2_PORT_STREAM_PLAN); with its check, the vertices read both ways
    and compared, and those that differed */
 void port_stream_plan_counts(unsigned long *draws, unsigned long *checked, unsigned long *different);
+/* round 368: the blocks whose attributes were read straight into the
+   vertex stage's rows (HALO2_PORT_STREAM_ROWS); with its check, the
+   vertices read both ways and compared, and those that differed.
+   port_stream_rows_try: the check on a caller's own attributes
+   (host/stream_test.c): for each register with a format (the attribute
+   table's: the type in the low four bits, the count in the next), where
+   the first vertex's is and the vertex size; lanes (a multiple of four, at
+   most PORT_PROGRAM_BLOCK) vertices by their indices; the lanes that
+   differ */
+void port_stream_rows_counts(unsigned long *blocks, unsigned long *checked, unsigned long *different);
+unsigned port_stream_rows_try(BYTE const *const first[16], DWORD const stride[16], DWORD const format[16],
+	UINT const *index, int lanes);
 
 /* ---- triangles (graphics_raster.c) ---- */
 
@@ -1294,6 +1327,20 @@ void port_vulkan_flat_lod_counts(unsigned long long counts[5]);
    number not a number); with its check, triangles compared with lane 2's
    call and those different */
 void port_vulkan_record_plane_counts(unsigned long long counts[6]);
+/* round 368 (graphics_vulkan.c's port_vk_record_wide): the triangles whose
+   corners and record were written the wide way, those written one number
+   at a time, and with HALO2_PORT_VULKAN_RECORD_WIDE=check those compared
+   and those different */
+void port_vulkan_record_wide_counts(unsigned long long counts[4]);
+/* the same for the host test (host/wide_test.c): a draw of this state's
+   triangles into corners, PORT_PIXEL_TRIANGLE_FLOATS each, the first of
+   them the buffer's float number first_float; shape_depth the shape's
+   depth; wide as the switch's 0, 1 and 2; counts: the triangles past
+   level 0, written wide, one at a time, compared, different, then the
+   mask of the stages on and of those whose planes a triangle weighed
+   through 1/w takes */
+void port_vulkan_record_triangles(struct port_pixel_state const *pixel, int shape_depth, int wide,
+	struct port_triangle const *triangles, unsigned count, float *corners, size_t first_float, unsigned long counts[7]);
 /* round 360: the textures' images of bytes (HALO2_PORT_VULKAN_TEXTURE_BYTES):
    the images made of bytes, those made of four floats (not a render
    target's own), the fillings of bytes, and the textures made again of

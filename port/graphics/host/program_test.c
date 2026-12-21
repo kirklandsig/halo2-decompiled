@@ -32,6 +32,8 @@
 /* the programs and their runs (fixed seeds: every run the same) */
 #define TEST_PROGRAMS 4000
 #define TEST_ROUNDS 4
+/* round 368: threes of programs loaded in turn */
+#define TEST_TURNS 500
 
 static unsigned long long test_state = 88172645463325252ull;
 
@@ -86,11 +88,14 @@ int main(void)
 	unsigned long checked4, different4, rows0, groups0, plans0, rows1, groups1, plans1, row_lanes = 0, row_different = 0;
 	/* round 367: the constants changed between blocks of one program */
 	unsigned long constants_changed = 0;
+	/* round 368: the rows by the program's own code */
+	unsigned long code0[6], code1[6], code_different = 0, turns = 0, turns_different = 0;
 	long p;
 	int round, l, k;
 	setenv("HALO2_PORT_VERTEX_PLAN", "check", 1);
 	unsetenv("HALO2_PORT_VERTEX_FOUR");
 	unsetenv("HALO2_PORT_VERTEX_WIDE");
+	unsetenv("HALO2_PORT_VERTEX_CODE");
 	port_program_check_counts(&checked0, &different0);
 	port_program_four_counts(&runs0, &lanes0);
 	for (p = 0; p < TEST_PROGRAMS; p++)
@@ -256,6 +261,7 @@ int main(void)
 	   both with the words' interpreter */
 	test_state = 88172645463325252ull ^ 0x6a09e667u;
 	port_program_row_counts(&rows0, &groups0, &plans0);
+	port_program_code_counts(code0);
 	for (p = 0; p < TEST_PROGRAMS / 2; p++)
 	{
 		DWORD count = 1 + test_next() % 32, i;
@@ -286,12 +292,14 @@ int main(void)
 			continue;
 		for (round = 0; round < TEST_ROUNDS; round++)
 		{
-			static struct port_vertex_out row_outs[PORT_PROGRAM_BLOCK], group_outs[PORT_PROGRAM_BLOCK];
+			static struct port_vertex_out row_outs[PORT_PROGRAM_BLOCK], group_outs[PORT_PROGRAM_BLOCK],
+				code_outs[PORT_PROGRAM_BLOCK];
 			float const (*in[PORT_PROGRAM_BLOCK])[4];
 			struct port_vertex_out *out[PORT_PROGRAM_BLOCK];
 			int n = 1 + (int)(test_next() % PORT_PROGRAM_BLOCK), lanes = (n + 3) & ~3;
 			memset(row_outs, 0, sizeof(row_outs));
 			memset(group_outs, 0, sizeof(group_outs));
+			memset(code_outs, 0, sizeof(code_outs));
 			/* round 367: now and then a constant changed (or its zero's
 			   sign alone) between blocks of the same plan, which the rows
 			   must read as round 365's runner does (a test for any rows
@@ -319,7 +327,14 @@ int main(void)
 				in[l] = (float const (*)[4])block_inputs[l < n ? l : 0];
 				out[l] = &row_outs[l < n ? l : PORT_PROGRAM_BLOCK - 1];
 			}
+			/* round 368: the rows by the loops over the plan, then by the
+			   program's own code */
 			port_program_rows_choose(1);
+			port_program_code_choose(0);
+			port_program_run_block(in, out, n);
+			for (l = 0; l < lanes; l++)
+				out[l] = &code_outs[l < n ? l : PORT_PROGRAM_BLOCK - 1];
+			port_program_code_choose(1);
 			port_program_run_block(in, out, n);
 			for (l = 0; l < lanes; l++)
 				out[l] = &group_outs[l < n ? l : PORT_PROGRAM_BLOCK - 1];
@@ -328,17 +343,84 @@ int main(void)
 			port_program_rows_choose(1);
 			row_lanes += (unsigned long)n;
 			for (l = 0; l < n; l++)
+			{
 				if (memcmp(&row_outs[l], &group_outs[l], sizeof(row_outs[l])) != 0)
 					row_different++;
+				if (memcmp(&code_outs[l], &row_outs[l], sizeof(code_outs[l])) != 0)
+					code_different++;
+			}
 		}
 	}
 	port_program_check_counts(&checked4, &different4);
 	port_program_row_counts(&rows1, &groups1, &plans1);
+	port_program_code_counts(code1);
+	/* round 368: programs loaded in turn, each found again by its words
+	   after another has run: what each needs beside its code (the rows it
+	   starts, the outputs it writes) must come back with it */
+	for (p = 0; p < TEST_TURNS; p++)
+	{
+		static DWORD turn_words[3][1 + 4 * 32];
+		static struct port_vertex_out turn_outs[3][PORT_PROGRAM_BLOCK], outs[PORT_PROGRAM_BLOCK];
+		float const (*in[PORT_PROGRAM_BLOCK])[4];
+		struct port_vertex_out *out[PORT_PROGRAM_BLOCK];
+		int t, way;
+		for (l = 0; l < PORT_PROGRAM_BLOCK; l++)
+		{
+			in[l] = (float const (*)[4])block_inputs[l];
+			for (k = 0; k < PORT_VERTEX_REGISTERS; k++)
+				block_inputs[l][k][test_next() & 3] = test_value();
+		}
+		for (t = 0; t < 3; t++)
+		{
+			DWORD count = 1 + test_next() % 8, i;
+			turn_words[t][0] = count << 16;
+			for (i = 0; i < count; i++)
+			{
+				DWORD *w = &turn_words[t][1 + 4 * i];
+				w[0] = 0;
+				w[1] = (test_next() & 0x0fffffffu & ~(0xfu << 21)) | ((test_next() % 14) << 21);
+				w[2] = test_next();
+				w[3] = (test_next() & ~1u) | (1u << 11);
+				if (i == count - 1)
+					w[3] |= 1u;
+			}
+		}
+		/* the loops once, then the code three times round */
+		for (way = 0; way < 4; way++)
+		{
+			port_program_code_choose(way ? 1 : 0);
+			for (t = 0; t < 3; t++)
+			{
+				port_program_load(turn_words[t], 0);
+				port_program_select(0);
+				if (!port_program_four_ready())
+					continue;
+				for (l = 0; l < PORT_PROGRAM_BLOCK; l++)
+					out[l] = way ? &outs[l] : &turn_outs[t][l];
+				port_program_run_block(in, out, PORT_PROGRAM_BLOCK);
+				if (way)
+				{
+					turns++;
+					if (memcmp(outs, turn_outs[t], sizeof(outs)) != 0)
+						turns_different++;
+				}
+			}
+		}
+	}
+	test_check("random programs loaded in turn, each found again by its words after the others ran: each block the "
+		"same as by the loops over its plan, bit for bit", turns == 9ul * TEST_TURNS && turns_different == 0);
+	/* where the host takes no code (another processor, no memory to run) no
+	   block runs so, and the test says it */
+	test_check(code1[1] ? "random programs run in blocks of 1 to 16 vertices by their own code and by the loops over "
+		"the plan: each vertex the same from both, bit for bit, no program refused, a program loaded again found" :
+		"this host runs no code of the programs' own: every block by the loops over the plan",
+		code_different == 0 && code1[3] == code0[3] &&
+		(code1[1] ? code1[0] - code0[0] == groups1 - groups0 && code1[2] > code0[2] : code1[0] == 0));
 	test_check("random programs run in blocks of 1 to 16 vertices by the rows and by round 365's runner (since round "
 		"367 some constants changed between blocks of one program): each vertex the same from both, bit for bit, and "
 		"the words' interpreter's",
-		row_lanes > 0 && checked4 - checked3 == 2 * row_lanes && different4 == different3 && row_different == 0 &&
-		rows1 - rows0 == groups1 - groups0 && rows1 > rows0 && plans1 > plans0 && constants_changed > 0);
+		row_lanes > 0 && checked4 - checked3 == 3 * row_lanes && different4 == different3 && row_different == 0 &&
+		rows1 - rows0 == 2 * (groups1 - groups0) && rows1 > rows0 && plans1 > plans0 && constants_changed > 0);
 	test_check("random programs run in blocks of 1 to 16 vertices (groups of four): each vertex the words' "
 		"interpreter's and the four-lane run's, bit for bit",
 		block_lanes > 0 && checked3 - checked2 == 2 * block_lanes && different3 == different2 &&
@@ -355,12 +437,15 @@ int main(void)
 		"runs with their four-lane runs, compared with the words' interpreter %lu and with the four-lane run %lu, "
 		"different %lu and %lu; rows (round 366) %lu vertices in %lu blocks, each block by round 365's runner too "
 		"(%lu blocks), %lu plans, compared with it %lu and with the words' interpreter %lu, different %lu and %lu; "
-		"constants changed between blocks %lu\n",
+		"constants changed between blocks %lu; the programs' own code (round 368) %lu blocks, %lu programs written, "
+		"%lu found again, %lu refused, vertices different from the loops' %lu; "
+		"programs loaded in turn %lu blocks, different %lu\n",
 		TEST_PROGRAMS, refused, lanes1 - lanes0,
 		runs1 - runs0, checked2 - checked1, checked2 - checked0, different2 - different0, wide, lane_steps,
 		block_lanes, blocks1 - blocks0, checked3 - checked2, block_lanes, different3 - different2, block_different,
 		row_lanes, rows1 - rows0, groups1 - groups0, plans1 - plans0, row_lanes, checked4 - checked3, row_different,
-		different4 - different3, constants_changed);
+		different4 - different3, constants_changed, code1[0], code1[1], code1[2], code1[3], code_different,
+		turns, turns_different);
 	printf("done %d failures\n", test_failures);
 	return test_failures ? 1 : 0;
 }

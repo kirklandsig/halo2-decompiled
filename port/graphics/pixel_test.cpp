@@ -4490,6 +4490,14 @@ int main()
 		printf("record planes %llu %llu %llu %llu %llu %llu\n", counts[0], counts[1], counts[2], counts[3],
 			counts[4], counts[5]);
 	}
+	/* round 368: the triangles' corners and records written in one pass,
+	   one number at a time, with the check compared and different, for
+	   test.py */
+	{
+		unsigned long long counts[4] = {0, 0, 0, 0};
+		port_vulkan_record_wide_counts(counts);
+		printf("record wide %llu %llu %llu %llu\n", counts[0], counts[1], counts[2], counts[3]);
+	}
 	/* round 360: the textures' images of bytes: made of bytes, of four
 	   floats, fillings of bytes, made again of floats, for test.py */
 	{
