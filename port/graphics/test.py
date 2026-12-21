@@ -149,7 +149,13 @@ WINDOW_MODES = ("headless-window", "vulkan-window")
 # frame number and no interval between two files, so every frame the
 # writer's thread can take is written: the file left at the end must be the
 # frame its notes name, byte for byte, and a later frame than the first
-EVERY_MODES = ("headless-every", "vulkan-every")
+# round 369: the headless one takes its frames from copies made in the
+# software path's queue (its notes must say so), and a third run has the
+# queued frames' check (HALO2_PORT_FRAME_FILE_QUEUE=check: after each
+# queued copy the device waits and compares it with the target's memory):
+# every queued frame compared, none different
+EVERY_CHECK_MODE = "headless-every-check"
+EVERY_MODES = ("headless-every", "vulkan-every", EVERY_CHECK_MODE)
 # round 351: the backend's rings in parts, one for each command buffer
 # (HALO2_PORT_VULKAN_RING_PARTS=1; off without it): a run of each frame
 # test on Vulkan with the parts on and the corners' part made as small as
@@ -198,6 +204,29 @@ STREAM_ROWS_CHECK_MODE = "headless-stream-rows-check"
 # and refuse no program, the words' run none, this run compare as many as
 # the headless run has, none different
 CODE_CHECK_MODE = "headless-vertex-code-check"
+# round 369: pixel_test.cpp once more on the headless device with the
+# device's waits as before lane 2's rounds 250 and 254 and this round's use
+# of them (HALO2_PORT_RASTER_CLEAR=0, HALO2_PORT_RASTER_VISIBILITY=0,
+# HALO2_PORT_FRAME_FILE_QUEUE=0): every software clear, each copy of a
+# swizzled target into rows and back, and each visibility test's draw comes
+# after a wait for every queued draw, on the device's thread. Its frames,
+# depth words and frame file must be the headless run's, where those steps
+# go into the software path's queue; its "queued copies" line must say
+# none, and its tests must end with their counts whole
+WAITS_MODE = "headless-waits"
+# round 369: and once with the queued swizzled copies' check
+# (HALO2_PORT_SWIZZLED_QUEUE=check: after each copy into rows and each copy
+# back made in the queue the device waits and compares it with its own).
+# Its "queued copies" line must say none different, and its frames must be
+# the headless run's
+SWIZZLED_CHECK_MODE = "headless-swizzled-check"
+# round 369: and once with the copies into rows in the queue and the copies
+# back the device's own (HALO2_PORT_SWIZZLED_QUEUE=open), which is what the
+# device does when the queue takes a copy into rows and then not the copy
+# back: it waits for the draws on the queue's rows and copies them back
+# itself. As many copies into rows queued as in the headless run, and its
+# frames
+SWIZZLED_OPEN_MODE = "headless-swizzled-open"
 # round 352: the frame file's notes alone (HALO2_PORT_FRAME_NOTES=1), every
 # frame (no interval), in frame_test.cpp: no picture written, the notes of
 # the last frame presented left, no temporary file
@@ -702,7 +731,7 @@ def run_host_test(test, objs, log):
     env = dict(os.environ)
     for name in ("HALO2_PORT_VERTEX_PLAN", "HALO2_PORT_VERTEX_FOUR", "HALO2_PORT_VERTEX_WIDE", "HALO2_PORT_GRAPHICS",
                  "HALO2_PORT_VERTEX_ROWS", "HALO2_PORT_VERTEX_BLOCK", "HALO2_PORT_STREAM_ROWS",
-                 "HALO2_PORT_VERTEX_CODE",
+                 "HALO2_PORT_VERTEX_CODE", "HALO2_PORT_VERTEX_INDEXED",
                  "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
                  "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE", "HALO2_PORT_VULKAN_BUSY_OWN",
                  "HALO2_PORT_VULKAN_PRESENT_EPOCH", "HALO2_PORT_VULKAN_TEXTURE_HINT",
@@ -830,6 +859,9 @@ def run_frame_tests(objs, log, report, require_vulkan):
         states = {}
         record_planes = {}
         record_wides = {}
+        # round 369
+        queued_copies = {}
+        visibility_out = {}
         stream_rows = {}
         codes = {}
         texture_bytes = {}
@@ -846,7 +878,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
                          NOTES_MODE, HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE,
                          WHOLE_OFF_MODE, BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE,
                          PRESENT_MOVE_MODE, HINT_CHECK_MODE, SETS_PER_DRAW_MODE, RECORD_PLANES_CHECK_MODE,
-                         RECORD_WIDE_CHECK_MODE, STREAM_ROWS_CHECK_MODE, CODE_CHECK_MODE):
+                         RECORD_WIDE_CHECK_MODE, STREAM_ROWS_CHECK_MODE, CODE_CHECK_MODE, WAITS_MODE,
+                         SWIZZLED_CHECK_MODE, SWIZZLED_OPEN_MODE):
             if (mode in EVERY_MODES or mode == NOTES_MODE) and stem != "frame_test":
                 continue
             if mode == DRAWN_MODE and not by_drawn:
@@ -854,7 +887,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
             if mode in (HASH_MODE, EARLY_OFF_MODE, EPOCH_CHECK_MODE, FLAT_LODS_CHECK_MODE, WHOLE_OFF_MODE,
                         BYTES_MODE, LANES_MODE, BUSY_WHOLE_MODE, BUSY_PAGE_MODE, PRESENT_MOVE_MODE,
                         HINT_CHECK_MODE, SETS_PER_DRAW_MODE, RECORD_PLANES_CHECK_MODE,
-                        RECORD_WIDE_CHECK_MODE) and \
+                        RECORD_WIDE_CHECK_MODE, WAITS_MODE, SWIZZLED_CHECK_MODE, SWIZZLED_OPEN_MODE) and \
                     stem != "pixel_test":
                 continue
             if mode in VERTEX_MODES and stem == "frame_test":
@@ -883,7 +916,9 @@ def run_frame_tests(objs, log, report, require_vulkan):
                          "HALO2_PORT_VULKAN_WIDE_INTEGERS", "HALO2_PORT_VULKAN_DEPTH_COLOUR",
                          "HALO2_PORT_VULKAN_TEXTURE_COMPARE", "HALO2_PORT_VULKAN_DEPTH_READ",
                          "HALO2_PORT_VULKAN_TEXTURE_EPOCH", "HALO2_PORT_STREAM_PLAN", "HALO2_PORT_STREAM_ROWS",
-                         "HALO2_PORT_VERTEX_CODE", "HALO2_PORT_VERTEX_WIDE",
+                         "HALO2_PORT_VERTEX_CODE", "HALO2_PORT_VERTEX_WIDE", "HALO2_PORT_VERTEX_INDEXED",
+                         "HALO2_PORT_RASTER_CLEAR", "HALO2_PORT_RASTER_VISIBILITY", "HALO2_PORT_FRAME_FILE_QUEUE",
+                         "HALO2_PORT_SWIZZLED_QUEUE",
                          "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
                  "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE", "HALO2_PORT_VULKAN_BUSY_OWN",
                  "HALO2_PORT_VULKAN_PRESENT_EPOCH", "HALO2_PORT_VULKAN_TEXTURE_HINT",
@@ -933,6 +968,16 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 env["HALO2_PORT_STREAM_ROWS"] = "check"
             if mode == CODE_CHECK_MODE:
                 env["HALO2_PORT_VERTEX_CODE"] = "check"
+            if mode == WAITS_MODE:
+                env["HALO2_PORT_RASTER_CLEAR"] = "0"
+                env["HALO2_PORT_RASTER_VISIBILITY"] = "0"
+                env["HALO2_PORT_FRAME_FILE_QUEUE"] = "0"
+            if mode == SWIZZLED_CHECK_MODE:
+                env["HALO2_PORT_SWIZZLED_QUEUE"] = "check"
+            if mode == SWIZZLED_OPEN_MODE:
+                env["HALO2_PORT_SWIZZLED_QUEUE"] = "open"
+            if mode == EVERY_CHECK_MODE:
+                env["HALO2_PORT_FRAME_FILE_QUEUE"] = "check"
             if mode == HASH_MODE:
                 env["HALO2_PORT_VULKAN_TEXTURE_COMPARE"] = "0"
             if mode == EARLY_OFF_MODE:
@@ -1104,8 +1149,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
                     "FAILS (%r, frame %d)" % (waits, number)))
                 if not fine:
                     status = 1
-            if stem == "pixel_test" and mode in ("headless", "vulkan", "vulkan-check") and \
-                    (mode == "headless" or backend.startswith("vulkan")):
+            if stem == "pixel_test" and mode in ("headless", "vulkan", "vulkan-check", WAITS_MODE) and \
+                    (mode in ("headless", WAITS_MODE) or backend.startswith("vulkan")):
                 # pixel_test.cpp's two tests: ended, then read in the other
                 # order, 2,800 and 60,800 pixels, none waiting for a query
                 rows = [line.split("\t") for line in visibility_log.read_text().splitlines()[1:]] \
@@ -1113,8 +1158,14 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 ends = [row for row in rows if row[0] == "end"]
                 reads = [(int(row[2]), int(row[4]), int(row[6])) for row in rows if row[0] == "read"]
                 fine = len(ends) == 2 and reads == [(23, 2800, 0), (13, 60800, 0)]
+                # round 369: the tests that ended with a count still to come
+                # (the headless device's draws left in the software path's
+                # queue; the backend's queries not read yet)
+                out = sum(1 for row in ends if len(row) > 6 and row[6] != "0")
+                visibility_out[mode] = out if fine else None
                 report.append("visibility log (%s, %s): %s" % (test, mode,
-                    "2 tests ended, read as 2,800 and 60,800 pixels" if fine else "FAILS (%r)" % rows))
+                    "2 tests ended (%d of them with a count still to come), read as 2,800 and 60,800 pixels" % out
+                    if fine else "FAILS (%r)" % rows))
                 if not fine:
                     status = 1
             if mode == "vulkan-refused":
@@ -1272,13 +1323,34 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 held = picture is not None and shape is not None and picture[:2] == shape[:2] and \
                     checksum(picture[2]) == shape[2]
                 fine = held and number >= 2 and written >= 2 and not left and result["status"] == 0 and result["done"]
+                # round 369: the headless runs' frames come from copies made
+                # in the software path's queue (the notes' line of the
+                # queue's steps: swizzled copies queued, frames queued, the
+                # copies' check's two counts, the frames' check's two); with
+                # the frames' check each one is compared with the memory
+                # after a wait, none different
+                queue_line = next((line.split("\t")[-1].split(", ") for line in lines
+                                   if line.startswith("copies of a swizzled target into rows made in the software")), [])
+                queue_counts = [int(x) for x in queue_line] if len(queue_line) == 6 and \
+                    all(x.isdigit() for x in queue_line) else None
+                queue_said = ""
+                if mode == "headless-every":
+                    fine = fine and queue_counts is not None and queue_counts[1] >= 1 and queue_counts[4] == 0
+                    queue_said = ", %s of them copied in the software path's queue" % (
+                        queue_counts[1] if queue_counts else "?")
+                if mode == EVERY_CHECK_MODE:
+                    fine = fine and queue_counts is not None and queue_counts[1] >= 1 and \
+                        queue_counts[4] == queue_counts[1] and queue_counts[5] == 0
+                    queue_said = ", %s of them copied in the software path's queue and each compared with the " \
+                        "memory after a wait, none different" % (queue_counts[1] if queue_counts else "?")
                 report.append("frame file off the frame's path (%s, %s): %s" % (
                     test, backend, "the file left is frame %d of %d presented, byte for byte, with that frame's notes "
                     "(%d files written, all but the first by the writer's thread%s)" % (
                         number, len(frames), written,
-                        ", their pixels from the copies the presents' own commands made" if mode == "vulkan-every" else "")
-                    if fine else "FAILS (frame %d, held %s, written %d, left %r, exit %s)" % (
-                        number, held, written, left, result["status"])))
+                        ", their pixels from the copies the presents' own commands made" if mode == "vulkan-every"
+                        else queue_said)
+                    if fine else "FAILS (frame %d, held %s, written %d, left %r, exit %s, the queue's steps %r)" % (
+                        number, held, written, left, result["status"], queue_counts)))
                 if not fine:
                     status = 1
                 # round 363 (lane 12's request of its round 290): the writer's
@@ -1337,6 +1409,12 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 (", the streams read into the rows and at the vertex and compared" if mode == STREAM_ROWS_CHECK_MODE
                  else "") +
                 (", the vertex programs' code and the loops compared" if mode == CODE_CHECK_MODE else "") +
+                (", every clear, swizzled copy and visibility test's draw after a wait (as before lane 2's queued "
+                 "ones)" if mode == WAITS_MODE else "") +
+                (", the swizzled copies made in the queue compared with the device's own"
+                 if mode == SWIZZLED_CHECK_MODE else "") +
+                (", the swizzled copies into rows in the queue and the copies back the device's own"
+                 if mode == SWIZZLED_OPEN_MODE else "") +
                 (", the vertex stage as before round 352" if mode == "headless-vertex-words" else "") +
                 (", the vertex plan's check" if mode == "headless-vertex-check" else ""),
                 good, sum(1 for state, _ in depth_checks if state == "PASS"),
@@ -1412,6 +1490,15 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 counted = [line.split()[2:] for line in result["output"].splitlines()
                            if line.startswith("record planes ")]
                 record_planes[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 6 and \
+                    all(x.isdigit() for x in counted[0]) else None
+            if mode in ("headless", "headless-one-thread", "vulkan", WAITS_MODE, SWIZZLED_CHECK_MODE,
+                        SWIZZLED_OPEN_MODE) and stem == "pixel_test":
+                # round 369: the swizzled targets' copies into rows that went
+                # into the software path's queue, and the frames for the
+                # file copied there
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("queued copies ")]
+                queued_copies[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 4 and \
                     all(x.isdigit() for x in counted[0]) else None
             if mode in ("vulkan", RECORD_WIDE_CHECK_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
                 # round 368: the triangles' records written wide, one
@@ -1573,6 +1660,34 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 "on Vulkan %d triangles' planes made for the stages read alone, %d stages made, %d left out, %d "
                 "handed to lane 2's call; with the check %d triangles compared with lane 2's call, none different" % (
                     plain[0], plain[1], plain[2], plain[3], checked[4])) if fine else "FAILS (%r)" % record_planes))
+            if not fine:
+                status = 1
+        if queued_copies:
+            # round 369: with every step after a wait (WAITS_MODE) nothing
+            # is queued and both tests end with their counts whole; the
+            # backend queues none of the swizzled copies (it draws on its
+            # own image). The headless run's counts are told, not judged:
+            # how much lane 2's queue takes is its own choice, and whatever
+            # it leaves the device does after a wait, as WAITS_MODE does
+            # everything (the frames compared above)
+            plain, one, waits, vulkan, checked, opened = (queued_copies.get(mode) for mode in (
+                "headless", "headless-one-thread", WAITS_MODE, "vulkan", SWIZZLED_CHECK_MODE, SWIZZLED_OPEN_MODE))
+            # the check compares each queued copy into rows and each queued
+            # copy back: as many as the headless run queues, and their
+            # copies back, none different
+            fine = plain is not None and waits is not None and waits == [0, 0, 0, 0] and \
+                visibility_out.get(WAITS_MODE, 0) in (0, None) and (vulkan is None or vulkan[0] == 0) and \
+                plain[2] == 0 and checked is not None and checked[0] == plain[0] and \
+                checked[0] <= checked[2] <= 2 * checked[0] and checked[3] == 0 and \
+                opened is not None and opened[0] == plain[0] and plain[0] > 0
+            report.append("steps in the software path's queue (%s): %s" % (test, (
+                "on the headless device %d copies of a swizzled target into rows queued (%s with one drawing thread) "
+                "and %d of the 2 visibility tests ended with their draw's count still to come; with every step after "
+                "a wait none queued and both tests whole at their ends; on Vulkan no swizzled copy queued; with the "
+                "copies' check %d copies into rows and back compared with the device's own, none different; with "
+                "the copies back the device's own %d copies into rows queued" % (
+                    plain[0], one[0] if one else "?", visibility_out.get("headless") or 0, checked[2], opened[0]))
+                if fine else "FAILS (%r, %r)" % (queued_copies, visibility_out)))
             if not fine:
                 status = 1
         if record_wides:
@@ -1743,7 +1858,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
                                                           BUSY_PAGE_MODE, PRESENT_MOVE_MODE, HINT_CHECK_MODE,
                                                           SETS_PER_DRAW_MODE, RECORD_PLANES_CHECK_MODE,
                                                           RECORD_WIDE_CHECK_MODE, STREAM_ROWS_CHECK_MODE,
-                                                          CODE_CHECK_MODE) +
+                                                          CODE_CHECK_MODE, WAITS_MODE, SWIZZLED_CHECK_MODE,
+                                                          SWIZZLED_OPEN_MODE) +
                       WINDOW_MODES + VERTEX_MODES and mode in files]
             same = bool(first) and all(drawn[mode] == first for mode in others)
             # equal checksums are the whole frame byte for byte; else the run
@@ -1887,6 +2003,12 @@ def run_names(modes):
         names.append("the headless device's with the streams read into the rows and at the vertex and compared")
     if CODE_CHECK_MODE in modes:
         names.append("the headless device's with the vertex programs' code and the loops compared")
+    if WAITS_MODE in modes:
+        names.append("the headless device's with every clear, swizzled copy and visibility test's draw after a wait")
+    if SWIZZLED_CHECK_MODE in modes:
+        names.append("the headless device's with the swizzled copies made in the queue compared with its own")
+    if SWIZZLED_OPEN_MODE in modes:
+        names.append("the headless device's with the swizzled copies into rows in the queue and the copies back its own")
     if "headless-vertex-words" in modes:
         names.append("the headless device's with the vertex stage as before round 352")
     if "headless-vertex-check" in modes:

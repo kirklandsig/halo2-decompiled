@@ -786,6 +786,16 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // avoidance pair 164; the path strength declared ahead of its direction 164; the nearest fallback tested as
 // `local_10 < 3.402823466e38f` 164; the centre strength as `local_33 * local_1->field_5c` 164 (the same code each).
 // Body unchanged.
+// M3 lane 5 r346 (fast screens with 0x293d30, 0x294050 and 0x295600, all MATCH; control 164 at 3716 B). Re-measured
+// leads: the request's speed vector stored ahead of its forward 160; that with the neighbour count and the alignment
+// sum declared ahead of the nearest distance 156 (first +0x43d); the declarations alone 160. Forms on the 156 text:
+// the wander arm's strength total set ahead of its direction add 158; the flying reset's two k zeros in the other
+// order 158; the avoidance flag initialised with the strengths at the top 715 (3730 B, +0x96); the centroid sum
+// ahead of the neighbour's weight 594 (3711 B, +0x96); the +0x50 cosine through cosf 156 (the same code); the idle
+// arm's forward fetch ahead of its speed reset 271 (3712 B, +0x96); the moving flag set ahead of the zero-length test
+// 749 (3743 B, +0x65); the request's forward stored after the up call 169; the waypoint reach test with its arms
+// swapped (`if (!(local_38 > local_37))` first) 204 (3717 B, +0x96); the flying reset ahead of the speed's i store
+// 164. Body unchanged.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {

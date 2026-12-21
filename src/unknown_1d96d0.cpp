@@ -925,6 +925,16 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // with the mass total zeroed ahead of the speed 621 (3675 B, first +0x2: the frame is still 0xc58 for 0xc5c, the
 // component's home 0xc for 0x14); on 621 the other body's immovable test as `if (fixed || keyframed) other_immovable =
 // true;` 910. Body unchanged.
+// AC789. Frame 0xc58 for 0xc5c. EAX holds the damage count before its bound and EBX
+// keeps the target through the search. Select the pushed body by mobility, source eligibility
+// or all physical tests 684 each, carry it through the damage call 1080. Common damageable
+// participant 874 (0xc5c and 3691 bytes but mobility stays in BL), include recipient
+// validity 1088 or the threshold too 1082, optional moving tag 1077. Bound insertion by
+// the array end for damage 940, push 937 or both 926. The push bound alone restores the damage
+// comparison in memory but loses both address multiplies. Winning component by index
+// 684 or nullable pointer 635. NOT kept: hoisted pointer and an extra null branch at
+// +0x8da after both index tests. Gate the model index on impact eligibility 684, absent
+// model as zero materials 684. Select the speed 684 or the faster-body test 893 by recency.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {
