@@ -86,6 +86,15 @@ extern "C" void __cdecl port_program_four_counts(unsigned long *runs, unsigned l
 extern "C" void __cdecl port_program_wide_counts(unsigned long *wide, unsigned long *lanes);
 extern "C" void __cdecl port_stream_plan_counts(unsigned long *draws, unsigned long *checked,
 	unsigned long *different);
+/* round 368: the vertex blocks whose attributes were read straight into the
+   vertex stage's rows; with its check, the vertices read both ways, those
+   that differed */
+extern "C" void __cdecl port_stream_rows_counts(unsigned long *blocks, unsigned long *checked,
+	unsigned long *different);
+/* round 368: the blocks run by their program's own code, the programs
+   written, found again, refused, and with its check the blocks compared
+   with the loops and different */
+extern "C" void __cdecl port_program_code_counts(unsigned long counts[6]);
 
 /* the frame's pixels (host C calls of the device's own, graphics.h):
    "headless" or "vulkan: <host device>"; the back buffer's pixels as the
@@ -182,6 +191,14 @@ extern "C" int __cdecl port_frame_writer_fault_stack(void);
    (HALO2_PORT_VULKAN_FLAT_LODS) and with its check, compared */
 extern "C" void __cdecl port_vulkan_flat_lod_counts(unsigned long long counts[5]);
 extern "C" void __cdecl port_vulkan_texture_byte_counts(unsigned long long counts[4]);
+/* round 367: the record's planes for the stages read alone
+   (HALO2_PORT_VULKAN_RECORD_PLANES): made, stages made, stages left out,
+   handed to lane 2's call, with the check compared and different */
+extern "C" void __cdecl port_vulkan_record_plane_counts(unsigned long long counts[6]);
+/* round 368: a triangle's corners and record in one pass
+   (HALO2_PORT_VULKAN_RECORD_WIDE): written so, one number at a time, with
+   the check compared and different */
+extern "C" void __cdecl port_vulkan_record_wide_counts(unsigned long long counts[4]);
 /* round 364: the texture table's hint (HALO2_PORT_VULKAN_TEXTURE_HINT): found
    through it, searched, with the check compared and different */
 extern "C" void __cdecl port_vulkan_texture_hint_counts(unsigned long long counts[4]);

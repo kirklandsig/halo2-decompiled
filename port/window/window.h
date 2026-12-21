@@ -159,6 +159,15 @@ struct port_window_status
 	int key_script_steps;                /* the steps read from the file; 0 with no script; -1 a file not read */
 	unsigned long key_script_made;       /* the steps made so far (a press's release is not a step) */
 	unsigned long key_script_refused;    /* the lines the script could not read, left out */
+	/* round 346: the events' time by where and by part as above, in whole
+	   nanoseconds of the same running sums, kept modulo 2 to the 32nd (they
+	   go round after 4.29 s of a part, which a difference over less time
+	   than that does not mind: b - a in unsigned arithmetic). The whole
+	   microseconds above are cut from the sums, so one taking's part of
+	   less than a microsecond can leave them unchanged; these still move.
+	   (Whole numbers, not a double: the game's objects, which read this
+	   too, align a double otherwise than the window's own code does) */
+	unsigned long event_part_nanoseconds[3][6];
 };
 
 /* where the events were taken: at a frame (port_window_present), at a

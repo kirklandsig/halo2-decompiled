@@ -199,6 +199,35 @@ DRIVE_LINK = os.path.join(HERE, "drive_link.py")
 HAND_OVER = "# drive: hand over"
 GIVEN_BACK = "# drive: given back"
 
+# The campaign's difficulty screen: four entries, opened on the second (round 389's frames); a script's line
+# that chooses there names the screen in its comment.
+DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
+DIFFICULTY_LINE = "choose difficulty"
+DIFFICULTY_LEAD = 8.0
+
+
+def with_difficulty(text, name):
+    """The script's text with the moves to the difficulty screen's entry NAME before its press: taps of the
+    direction pad (up for easy, down once for heroic and twice for legendary) DIFFICULTY_LEAD seconds and
+    one second later before the first line whose comment names the screen (a time in seconds; in every run
+    since round 399 the screen was up 15 s or more before that press). Normal adds nothing."""
+    if name not in DIFFICULTIES:
+        raise ValueError("a difficulty is one of: %s" % ", ".join(DIFFICULTIES))
+    moves = DIFFICULTIES.index(name) - 1
+    if not moves:
+        return text
+    lines = text.split("\n")
+    for i, l in enumerate(lines):
+        words = l.split("#")[0].split()
+        if DIFFICULTY_LINE in l.partition("#")[2] and words and re.match(r"^\d+(\.\d+)?$", words[0]):
+            at = float(words[0]) - DIFFICULTY_LEAD
+            way = "dpad-up" if moves < 0 else "dpad-down"
+            add = ["%g    tap %s              # run.py --difficulty %s: the difficulty screen's entry %d of 4" % (
+                at + k, way, name, DIFFICULTIES.index(name) + 1) for k in range(abs(moves))]
+            return "\n".join(lines[:i] + add + lines[i:])
+    raise ValueError("no line of the script names the difficulty screen (%r in its comment, a time in "
+                     "seconds)" % DIFFICULTY_LINE)
+
 
 def drive_cut(text):
     """(the followed script's first text, the held lines, the lines the driver replaces) of a kept script's
@@ -946,6 +975,8 @@ def report_text(settings, summary, frames):
     if settings.get("xbe"):
         lines[-1] += ("; the player's executable named for the physics library's start-up values (%s; "
                       "raw fault words left out of the logs)" % XBE_SETTING)
+    if settings.get("difficulty") not in (None, "normal"):
+        lines[-1] += "; the campaign's difficulty %s (--difficulty)" % settings["difficulty"]
     lines.append("")
     if summary.get("failed"):
         lines += ["failed: the game's port could not be bound: %s" % summary["failed"], ""]
@@ -1544,6 +1575,10 @@ def main(argv=None):
                          "the driver's watches added and a sample every second unless --sample says otherwise")
     ap.add_argument("--drive-opt", action="append", default=[], metavar="NAME=VALUE",
                     help="a driver option (drive.py's DEFAULTS; repeatable)")
+    ap.add_argument("--difficulty", choices=DIFFICULTIES,
+                    help="the campaign's difficulty: taps of the direction pad on the difficulty screen before the "
+                         "script's press there (the screen opens on normal); the run follows a copy of the script "
+                         "in its folder (script.txt, or the driver's copy)")
     ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
     ap.add_argument("--link-arg", action="append", default=[], help="any other link.py option (repeatable)")
     ap.add_argument("--jobs", type=int, default=12)
@@ -1599,16 +1634,27 @@ def main(argv=None):
     tag_dir = os.path.join(args.port_out, tag)
     use_frame_file = bool(args.frames or args.every or args.at)
     drive = None
+    copy = None
     if args.drive_opt and not args.drive:
         raise SystemExit("run.py: --drive-opt goes with --drive")
+    if args.difficulty:
+        if not script:
+            raise SystemExit("run.py: --difficulty needs a --script (its press on the difficulty screen)")
+        try:
+            with open(script) as f:
+                copy = with_difficulty(f.read(), args.difficulty)
+        except ValueError as e:
+            raise SystemExit("run.py: --difficulty: %s" % e)
     if args.drive:
         if not script:
             raise SystemExit("run.py: --drive needs a --script (the driver adds to a copy of it)")
         try:
             mod = drive_module()
             mod.parse_opts(args.drive_opt)
-            with open(script) as f:
-                first, held, replaced = drive_cut(f.read())
+            if copy is None:
+                with open(script) as f:
+                    copy = f.read()
+            first, held, replaced = drive_cut(copy)
         except ValueError as e:
             raise SystemExit("run.py: --drive: %s" % e)
         drive = {"script": os.path.join(run_dir, "followed.txt"), "log": os.path.join(run_dir, "drive.log"),
@@ -1619,14 +1665,16 @@ def main(argv=None):
             args.sample = 1.0
         if not any(e.partition("=")[0] == "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW" for e in args.env):
             args.env = args.env + ["HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1"]
-    cmd = link_command(args, tag, drive["script"] if drive else script, port_root, use_frame_file, drive)
+    plain_copy = os.path.join(run_dir, "script.txt") if copy is not None and not drive else None
+    cmd = link_command(args, tag, drive["script"] if drive else plain_copy or script, port_root, use_frame_file,
+                       drive)
     env = run_environment(args)
     settings = {"name": args.name, "tag": tag, "script": os.path.relpath(script, ROOT) if script else None,
                 "seconds": args.seconds, "graphics": args.graphics, "port_opt": args.port_opt,
                 "data": bool(args.data), "stand_ins": args.stand_in, "defines": args.define,
                 "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at,
                 "env": args.env, "link_args": args.link_arg, "online_loopback": loopback, "steps": len(steps),
-                "cache": args.cache, "xbe": bool(args.xbe)}
+                "cache": args.cache, "xbe": bool(args.xbe), "difficulty": args.difficulty or "normal"}
     if drive:
         settings["drive"] = {"opts": drive["opts"], "held": len(drive["held_lines"]), "replaced": replaced}
     if args.forget_preferences and not args.cache:
@@ -1703,6 +1751,9 @@ def main(argv=None):
             with open(drive["held"], "w") as f:
                 f.write("".join(l + "\n" for l in drive["held_lines"]))
             open(drive["log"], "w").close()
+        if plain_copy:
+            with open(plain_copy, "w") as f:
+                f.write(copy)
         with open(os.path.join(run_dir, "settings.json"), "w") as f:
             json.dump(settings, f, indent=1, sort_keys=True)
         launched = time.time()
