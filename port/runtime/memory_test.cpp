@@ -11,7 +11,10 @@
    a new user (port_host_physical_protect_call, host_memory.h) and counts
    the calls it makes. Last, memory for instructions written at run time
    (port_host_code_memory, host_memory.h): the test writes small functions
-   into it and runs them, on one thread while another writes more. */
+   into it and runs them, on one thread while another writes more. As a
+   Windows program it runs once more with HALO2_PORT_TEST_MODE=crash: a
+   written function reads address 0x10, and test.py reads the start-up's
+   report of that crash, which names the block. */
 
 #include "test.h"
 #include "host_memory.h"
@@ -241,8 +244,33 @@ static int host_map_shows(DWORD address, const char *name)
 }
 #endif
 
+#ifndef __ELF__
+extern "C" char *__cdecl getenv(const char *name);
+
+/* the crash way: a function written at byte 0x1230 of a block, whose only
+   instruction reads address 0x10 (nothing is mapped there) */
+static int crash_in_written_code()
+{
+	BYTE *code = (BYTE *)port_host_code_memory(0x2800, "port test code");
+	TEST_CHECK("port_host_code_memory", "gives the block the crash is in", code != NULL);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	if (!code)
+		return 1;
+	write_number(code + 0x1230, 0x10);
+	code[0x1230] = 0xa1; /* mov eax, [0x10] */
+	((written_number)(code + 0x1230))();
+	return 1;
+}
+#endif
+
 int main()
 {
+#ifndef __ELF__
+	const char *mode = getenv("HALO2_PORT_TEST_MODE");
+	if (mode && test_same(mode, "crash"))
+		return crash_in_written_code();
+#endif
+
 	/* virtual memory */
 	{
 		BYTE *block = (BYTE *)VirtualAlloc(0, 0x1c000, 0x101000, PAGE_READWRITE);
@@ -546,6 +574,20 @@ int main()
 			TEST_CHECK("port_host_code_memory", "gives NULL for more than the host has (errno ENOMEM)",
 				port_host_code_memory(0xfffff000, NULL) == NULL && host_errno() == HOST_ENOMEM);
 
+			/* whose code an address is in, for a crash's report */
+			size_t first_byte = 1, last_byte = 0, unnamed = 1;
+			const char *names[3] = {port_host_code_memory_name(code, &first_byte),
+				port_host_code_memory_name(code + whole - 1, &last_byte), port_host_code_memory_name(other, &unnamed)};
+			TEST_CHECK("port_host_code_memory_name", "names an address's block and gives its place there, from the first byte to the last",
+				names[0] && test_same(names[0], "port test code") && first_byte == 0 &&
+				names[1] && test_same(names[1], "port test code") && last_byte == whole - 1);
+			TEST_CHECK("port_host_code_memory_name", "an empty name for a block given none",
+				names[2] && names[2][0] == 0 && unnamed == 0);
+			long own = 0;
+			TEST_CHECK("port_host_code_memory_name", "NULL for an address in no block (the program's code, its stack, NULL)",
+				port_host_code_memory_name((const void *)&main, NULL) == NULL && port_host_code_memory_name(&own, NULL) == NULL &&
+				port_host_code_memory_name(NULL, NULL) == NULL);
+
 			/* 32 blocks at a time: two are out, 30 more come, then none */
 			BYTE *many[32];
 			long got = 0;
@@ -575,6 +617,20 @@ int main()
 			bool held = !host_can_map((DWORD)code) && !host_can_map((DWORD)code + 0x2000);
 			TEST_CHECK("port_host_code_memory_free", "takes a whole block away: the host can map its first page again",
 				held && port_host_code_memory_free(code) == 0 && host_can_map((DWORD)code));
+			TEST_CHECK("port_host_code_memory_name", "NULL for an address of a block freed", port_host_code_memory_name(code, NULL) == NULL);
+			/* the place taken again, by a block with a longer name than is kept */
+			{
+				char kept[100];
+				for (long i = 0; i < 99; i++)
+					kept[i] = (char)('a' + i % 26);
+				kept[99] = 0;
+				BYTE *renamed = (BYTE *)port_host_code_memory(0x1000, kept);
+				const char *cut = renamed ? port_host_code_memory_name(renamed + 5, NULL) : NULL;
+				kept[79] = 0;
+				TEST_CHECK("port_host_code_memory_name", "a longer name is kept to its first 79 characters", cut && test_same(cut, kept));
+				if (renamed)
+					port_host_code_memory_free(renamed);
+			}
 			TEST_CHECK("port_host_code_memory_free", "refuses a block freed already (errno EINVAL)",
 				port_host_code_memory_free(code) == -1 && host_errno() == HOST_EINVAL);
 			if (other)
