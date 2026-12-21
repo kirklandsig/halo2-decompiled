@@ -1461,6 +1461,25 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // `vector3f_scale` + `vector3f_add` combined 688 (`2883 B`); 4-use output `rate` local 699 (`2849 B`); 3-use output
 // ticks-per-second local 745 (`2847 B, +0x2`, breaking `0x1eb6f0` to 34); `MIN(t, rate * (s->fast ? 12.f : 8.f))`
 // inside all three clamps 815 (`2957 B, +0x5`). Body unchanged at 567.
+// M3 lane GA r187 (14 untried compiled fast trials + 1 repro with all 6 matched peers 0x1eb6f0, 0x1eb640, 0x1ed4a0,
+// 0x30bf0, 0x1ecf50 and 0x3ea30 MATCH every run, 0 caveats; control 567 at 2877/2881 B, +0x9, fr=0x24, 734/734 insns,
+// mk=267; body unchanged): on clean HEAD (8 untried), `point_offset_along_vector` + `vector3d_from_points3d` paired
+// with `point_offset_along_vector` in both settle arms (`-len4`/`-m2`), `scale_particle_vector_2b`, and
+// `particle_direction_squared_2b(&qr)` 566 (`2883 B, mk=245`, NOT kept: -1 under 8-point bar); existing
+// `distance3d(&s->target, pos)` 569 (`2877 B, mk=284`); declaring `n = 6.f` / `n2 = 6.f` ahead of `rem`/`rem2` 613
+// (`2891 B, mk=266`); the `564` paired base + `scale_particle_vector_2b` + `s->distance = len3` 675 (`2882 B,
+// mk=237`); `third3` right after `e3` + direct `s->counter` + `hi` before `lo` + `dist` before explicit `qr` rate
+// scaling 680 (`2867 B`; with `distance3d(pos, &s->target)` 681 at `2867 B`); `point_offset_along_vector` across all
+// three output arms + `scale_particle_vector_2b` + `particle_direction_squared_2b(&qr)` 681 (`2873 B, +0x5, mk=251`);
+// `MIN` inside both `limit != 0.f` guards 682 (`2871 B, mk=262`). On the plain inline 3-site step-speed helper +
+// existing vector-helper match-pursuit lead (no `__forceinline`; repro 683 at `2870/2881 B, +0x1d, fr=0x24, q=EBX,
+// mk=109`; 6 untried, NOT kept: one-caller helper and match-only forms): `half` local + `n` ahead of in-place `*= half`
+// at both ramps 678 (`2888 B, mk=113`); `distance3d(pos, &s->target)` + `n += rem / e` 683 (`2870 B, mk=109`; + `len`
+// ahead of `nq = qr` + `rem_cnt` 684 at `2869 B, mk=111`); `(distance, fast)` parameter order + inline `e3 *
+// 0.33333334f` inside `MIN` for `f` + `distance3d(pos, &s->target)` + `rem_cnt` 693 (`2859 B, +0x1d, mk=97`);
+// `distance3d(pos, &s->target)` + `third3` after `e3` + direct `s->counter` + `hi` before `lo` + `dist` before explicit
+// `qr` scaling 701 (`2856 B, mk=105`), and combined with the ramp `half` / `n` form while dropping `vector3f_add`
+// (avoiding the `0x24cf66` flipper) 681 (`2874 B, +0x1d, fr=0x24, q=EBX, mk=96`). Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
