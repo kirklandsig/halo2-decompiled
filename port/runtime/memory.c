@@ -41,7 +41,11 @@
    game reads at 0x80000000 | p and 0xf0000000 | p): an in-memory file
    mapped twice on Linux, a section with two views on Windows. It lives
    here because on Windows its first 64 KB unit is shared with the end of
-   the physical memory's reservation (below). */
+   the physical memory's reservation (below).
+
+   And memory the port's host code writes instructions into and runs
+   (host_memory.h, port_host_code_memory): readable, writable and runnable
+   pages from mmap on Linux and from VirtualAllocEx on Windows. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows, and its pages */
@@ -52,6 +56,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/sysinfo.h>
 #include <unistd.h>
 #endif
@@ -61,6 +66,14 @@
 
 #if !defined(_WIN32) && !defined(MAP_FIXED_NOREPLACE)
 #define MAP_FIXED_NOREPLACE 0x100000
+#endif
+/* Linux's name for an anonymous mapping (the prctl's numbers, for C
+   library headers older than the call) */
+#if !defined(_WIN32) && !defined(PR_SET_VMA)
+#define PR_SET_VMA 0x53564d41
+#endif
+#if !defined(_WIN32) && !defined(PR_SET_VMA_ANON_NAME)
+#define PR_SET_VMA_ANON_NAME 0
 #endif
 
 /* the console's physical memory is seen at a | 0x80000000 (function_12b400,
@@ -263,6 +276,21 @@ static int port_twin_unmap_views(uintptr_t first, uintptr_t second, size_t size)
 	return result;
 }
 
+/* pages the program may read, write and run (PAGE_EXECUTE_READWRITE), an
+   allocation of their own; Windows has no name for them */
+static void *port_code_pages_new(size_t length, const char *name)
+{
+	(void)name;
+	return port_host_virtual_alloc(NULL, length, PORT_HOST_MEM_RESERVE | PORT_HOST_MEM_COMMIT,
+		0x40 /* PAGE_EXECUTE_READWRITE */);
+}
+
+static int port_code_pages_free(void *address, size_t length)
+{
+	(void)length; /* a whole allocation, from its start */
+	return port_host_virtual_free(address, 0, PORT_HOST_MEM_RELEASE);
+}
+
 #else
 
 /* the host protection for the game's PAGE_ word (write-combining dropped) */
@@ -399,6 +427,30 @@ static int port_twin_unmap_views(uintptr_t first, uintptr_t second, size_t size)
 	if (second && munmap((void *)second, size) != 0)
 		result = -1;
 	return result;
+}
+
+/* pages the program may read, write and run, a private mapping of their
+   own, with the name in the process's map where the kernel keeps names
+   for such mappings (it copies the name; a kernel without them, or a
+   name it does not take, leaves the mapping unnamed) */
+static void *port_code_pages_new(size_t length, const char *name)
+{
+	void *result = mmap(NULL, length, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (result == MAP_FAILED)
+		return NULL;
+	if (name && name[0])
+	{
+		int kept = errno;
+		prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, (unsigned long)(uintptr_t)result, (unsigned long)length,
+			(unsigned long)(uintptr_t)name);
+		errno = kept;
+	}
+	return result;
+}
+
+static int port_code_pages_free(void *address, size_t length)
+{
+	return munmap(address, length);
 }
 
 #endif
@@ -730,6 +782,68 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
 		}
 	}
 	pthread_mutex_unlock(&port_twin_lock);
+	return result;
+}
+
+/* ---- memory the host's own written code runs in (host_memory.h) ---- */
+
+/* the blocks given and not yet freed: each one's start (0: a free place)
+   and its length in whole pages, for the free. Under port_code_lock. */
+#define PORT_CODE_BLOCKS 32
+static struct port_region port_code_blocks[PORT_CODE_BLOCKS];
+static pthread_mutex_t port_code_lock = PTHREAD_MUTEX_INITIALIZER;
+
+void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
+{
+	size_t size = port_page_round(length);
+	void *result = NULL;
+	int i, place = -1, error = 0;
+	if (length == 0 || size < length)
+	{
+		errno = EINVAL;
+		return NULL;
+	}
+	/* a place on the list first, held with the lock while the host maps:
+	   the list never lacks a block the caller has */
+	pthread_mutex_lock(&port_code_lock);
+	for (i = 0; i < PORT_CODE_BLOCKS && place < 0; i++)
+	{
+		if (port_code_blocks[i].address == 0)
+			place = i;
+	}
+	if (place < 0)
+		error = ENOMEM;
+	else if ((result = port_code_pages_new(size, name)) != NULL)
+	{
+		port_code_blocks[place].address = (uintptr_t)result;
+		port_code_blocks[place].size = size;
+	}
+	else
+		error = errno; /* the host's own word */
+	pthread_mutex_unlock(&port_code_lock);
+	if (!result)
+		errno = error;
+	return result;
+}
+
+int PORT_HOST_CALL port_host_code_memory_free(void *address)
+{
+	int i, result = -1, error = EINVAL; /* not a block's start, or freed already */
+	pthread_mutex_lock(&port_code_lock);
+	for (i = 0; i < PORT_CODE_BLOCKS; i++)
+	{
+		if (address && port_code_blocks[i].address == (uintptr_t)address)
+		{
+			result = port_code_pages_free(address, port_code_blocks[i].size);
+			error = errno; /* the host's, should it refuse */
+			port_code_blocks[i].address = 0;
+			port_code_blocks[i].size = 0;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&port_code_lock);
+	if (result != 0)
+		errno = error;
 	return result;
 }
 

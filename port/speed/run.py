@@ -824,6 +824,150 @@ def cull_lines(cull):
     return lines
 
 
+ORDER_LINE = re.compile(r"raster visibility: (\d+) tests' draws queued with their counts to come, (\d+) waits for their "
+                        r"counts; check: (\d+) counts compared, (\d+) different; (\d+) swizzled targets' rows queued")
+ORDER_KEYS = ("visibility tests' draws queued", "waits for their counts", "check: counts compared",
+              "check: counts different", "swizzled targets' rows queued")
+PASSES_LINE = re.compile(r"raster passes: (\d+) draws whose bands wait for rows alone, (\d+) times a band was found "
+                         r"waiting(?:; (\d+) of the draws with a triangle weighed through 1/w)?")
+PASSES_KEYS = ("draws whose bands wait for rows alone", "times a band was found waiting",
+               "of those draws, with a triangle weighed through 1/w (round 255)")
+
+
+def order_counts(run_dir):
+    """Round 254: the device's own steps in the queue's order
+    (graphics_raster.c, with the queue's notes): the visibility tests'
+    draws queued with their counts to come, the waits for such a count,
+    the check's counts compared and different
+    (HALO2_PORT_RASTER_VISIBILITY=check), and the swizzled targets'
+    copies into rows queued; and, from the line after it, the full-screen
+    passes that follow the bands of the draw before (left out for a run
+    that printed no such line), with, since round 255, how many of them
+    have a triangle weighed through 1/w (left out for a run whose line
+    has no such count). The last lines' counts, or None for a run that
+    printed none."""
+    last = passes = None
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                m = ORDER_LINE.search(line) if "raster visibility: " in line else None
+                if m:
+                    last = m
+                m = PASSES_LINE.search(line) if "raster passes: " in line else None
+                if m:
+                    passes = m
+    if not last:
+        return None
+    counts = dict(zip(ORDER_KEYS, (int(v) for v in last.groups())))
+    if passes:
+        counts.update((k, int(v)) for k, v in zip(PASSES_KEYS, passes.groups()) if v is not None)
+    return counts
+
+
+def order_lines(order):
+    """The table section of order_counts' counts."""
+    lines = ["## The device's steps in the queue's order (round 254)", "",
+             "What the device's thread once waited for every queued draw to do, queued like a draw instead: a visibility "
+             "test's draw, its pixel count given later, and a swizzled target's copy into rows and back. And the "
+             "full-screen passes that go to the bands at once, each band waiting for the rows it reads alone (since "
+             "round 255, when HALO2_PORT_RASTER_PASSES=w asks for it, also the draws weighed through 1/w that read a "
+             "target at their own place). The last "
+             "counts the run printed:", "",
+             "| Count | Value |", "| --- | --- |"]
+    for k in order:
+        lines.append("| %s | %d |" % (k[0].upper() + k[1:], order[k]))
+    lines.append("")
+    return lines
+
+
+WAITS_LINE = re.compile(r"raster waits: (\d+) ms since the queue began; the device's thread waited (\d+) ms for every "
+                        r"queued draw, (\d+) ms for some memory's draws, (\d+) ms for a free slot; the hand-over waited "
+                        r"(\d+) ms for an earlier draw it meets, (\d+) ms for a free plan")
+WAITS_KEYS = ("ms since the queue began", "the device's thread: every queued draw",
+              "the device's thread: some memory's draws", "the device's thread: a free slot",
+              "the hand-over: an earlier draw it meets", "the hand-over: a free plan")
+# (the later lines of round 253 go on: the meets' time by what was met, and
+# the hand-overs each of the round's two ways spared a wait or let wait for
+# an earlier draw: a depth buffer only tested, counted as read; writes in
+# the same rows, from the same start with the same pitch, laid out alike)
+WAITS_MORE = re.compile(r"; the meets: (\d+) ms writes laid out another way, (\d+) ms reads of what the draw writes, "
+                        r"(\d+) ms writes of what the draw reads; a depth buffer only tested, read: (\d+) waits "
+                        r"spared, (\d+) shortened(?:; writes in the same rows, alike: (\d+) waits spared, (\d+) "
+                        r"shortened)?")
+WAITS_MORE_KEYS = ("the meets: writes laid out another way", "the meets: reads of what the draw writes",
+                   "the meets: writes of what the draw reads", "spared", "shortened", "rows spared", "rows shortened")
+
+
+def wait_counts(run_dir):
+    """Round 253: the waits' wall time (graphics_raster.c, with the queue's
+    notes): each line's six numbers, in the run's order, as dicts of
+    WAITS_KEYS (the ms since the queue began, then the ms the device's
+    thread waited for every queued draw, for some memory's draws and for a
+    free slot, and the ms the hand-over waited for an earlier draw and for
+    a free plan, all summed from the queue's start); [] for a run with
+    none."""
+    rows = []
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if line.startswith("raster waits: "):
+                    m = WAITS_LINE.search(line)
+                    if m:
+                        row = dict(zip(WAITS_KEYS, (int(v) for v in m.groups())))
+                        more = WAITS_MORE.search(line)
+                        if more:
+                            row.update((k, int(v)) for k, v in zip(WAITS_MORE_KEYS, more.groups()) if v is not None)
+                        rows.append(row)
+        if rows:
+            break
+    return rows
+
+
+def wait_lines(rows, span=None):
+    """The table section of wait_counts' lines: over the span (seconds,
+    told by the ms since the queue began, which starts with the run's
+    first draw, within its first seconds) from the first line in it to the
+    last, or over the whole run from the queue's start to the last line;
+    each wait's milliseconds and their share of that wall time."""
+    if not rows:
+        return []
+    first, last = None, rows[-1]
+    if span:
+        inside = [r for r in rows if span[0] * 1000.0 <= r[WAITS_KEYS[0]] <= span[1] * 1000.0]
+        if len(inside) >= 2:
+            first, last = inside[0], inside[-1]
+    base = dict((k, 0) for k in WAITS_KEYS + WAITS_MORE_KEYS) if first is None else first
+    wall = last[WAITS_KEYS[0]] - base[WAITS_KEYS[0]]
+    lines = ["## The waits (round 253)", "",
+             "The wall time the device's thread and the queue's hand-over spent in the waits that waited (the queue's "
+             "notes; the clock read only around such a wait), %s: %.1f s." % (
+                 "over the span, from the notes' line at %.1f s since the queue began to the one at %.1f s" % (
+                     base[WAITS_KEYS[0]] / 1000.0, last[WAITS_KEYS[0]] / 1000.0) if first is not None else
+                 "over the run, from the queue's start to its last notes' line", wall / 1000.0), "",
+             "| Wait | Milliseconds | Share of the wall time |", "| --- | --- | --- |"]
+    more = all(k in last and k in base for k in WAITS_MORE_KEYS[:5])
+    for k in WAITS_KEYS[1:] + (WAITS_MORE_KEYS[:3] if more else ()):
+        ms = last[k] - base[k]
+        lines.append("| %s | %d | %s |" % (k[0].upper() + k[1:], ms, "%.1f%%" % (100.0 * ms / wall) if wall > 0 else "-"))
+    lines.append("")
+    if more:
+        lines += ["Hand-overs that a depth buffer the draw only tests, counted as read and not written, spared a wait: "
+                  "%d; let wait for an earlier draw: %d." % (last["spared"] - base["spared"],
+                                                              last["shortened"] - base["shortened"]), ""]
+    if all(k in last and k in base for k in WAITS_MORE_KEYS[5:]):
+        lines += ["Hand-overs that writes in the same rows (memory in rows from the same start with the same pitch), "
+                  "counted as laid out alike whatever their sizes and formats, spared a wait: %d; let wait for an "
+                  "earlier draw: %d." % (last["rows spared"] - base["rows spared"],
+                                         last["rows shortened"] - base["rows shortened"]), ""]
+    return lines
+
+
 def scene_summary(run_dir, image, draws, tolerance=0.02, every=2.0):
     """Round 252: the frames of one scene, told by their draw calls and not
     by the clock (a run beside other runs reaches a scene later than a run
@@ -1580,6 +1724,10 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
     cull = cull_counts(run_dir)
     if cull:
         lines += cull_lines(cull)
+    order = order_counts(run_dir)
+    if order:
+        lines += order_lines(order)
+    lines += wait_lines(wait_counts(run_dir), span)
     census = read_census(run_dir)
     if census:
         lines += census_lines(census)

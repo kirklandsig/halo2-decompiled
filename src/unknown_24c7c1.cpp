@@ -578,6 +578,14 @@ void function_24ce9d(long left, long top, short_rectangle2d *bounds, short_recta
 // at the top of the function and assigned where it is now 2 (same code); declared at the top of the drawing block 2
 // (same code); the status block in its own braces 2 (same code); `height` declared at the top of the drawing block 500
 // (1885 B); the status block assigning its lookup to `player` again (no second local) 120 (1889 B). No lead.
+// M3 lane 5 r346 (plain checks on the whole image, control 2; 0x24ce9d, 0x24cedf and 0x185be0 MATCH each time): the
+// message sort ahead of `top += height` 12; `count` declared after the three message flags 115 (1890 B, first +0x15);
+// the status block's player lookup after its game-time read 330 (1883 B, first +0x12); a `messages` pointer local
+// for the sort and the loop 2 (same code); the status block's lookup through the block's state pointer
+// (`&hud->players[local_player_index]`) 516 (first +0x5). This round's two shared helpers (other files) move it with
+// no change here: it matched with the option-less write helper declared in async.h, read 2 again once the rotation
+// helper was declared in vector_products.h as well, and matches with both in headers of their own. A layout effect
+// each time, not this body. No lead.
 // @retail 0x24cf66
 void function_24cf66(long local_player_index)
 {

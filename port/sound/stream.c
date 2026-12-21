@@ -123,7 +123,7 @@ void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned fra
         unsigned channels = s->format.wave.nChannels;
         sound_filter_apply(&s->filter, &s->voice.filter, channels, s->cutoff_shift, samples, count);
         sound_shape(s, samples, count);
-        sound_route(mix, &s->voice, channels, NULL, s->output, samples, count);
+        sound_stream_route(s, mix, samples, count);
     }
     if (available)
         s->source_tail = mix && !s->first && sound_filter_tail(&s->filter);

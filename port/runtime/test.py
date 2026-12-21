@@ -97,11 +97,13 @@ RANKED = [
 # handler set later, its count, a thread's alternate signal stack for a
 # stack overflow's report (Linux's here; on Windows the call's result),
 # and the program's own interrupt (Linux's half here; the Windows
-# start-up's test runs Windows's)
+# start-up's test runs Windows's), and from host_memory.h again the memory
+# that instructions written at run time run in, given and taken away
 HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check", "port_gamepad_script_port",
               "port_gamepad_backend_calls", "port_gamepad_port_calls", "port_gamepad_stop_rumble",
               "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call",
-              "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_fault_stack", "port_host_interrupt"]
+              "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_fault_stack", "port_host_interrupt",
+              "port_host_code_memory", "port_host_code_memory_free"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -361,6 +363,11 @@ def no_randomisation():
 FIXUP_LINE_RE = re.compile(r"^port runtime: sse fix-up: (0x[0-9a-f]{8}) (movaps|movapd|movdqa|movntps|movntpd|movntdq), "
                            r"a (?:load from|store to) 0x[0-9a-f]{8} \(xmm[0-7]\), made unaligned; move \d+; callers"
                            r"(?: 0x[0-9a-f]{8})*(?: \(none found\))?$")
+# a count line of it, at 1000 moves and each power of ten after: the moves,
+# the places, and the word (sse_fixup.c keeps 64 places)
+FIXUP_COUNT_RE = re.compile(r"^port runtime: sse fix-up: (\d+) moves made unaligned so far, at (\d+) "
+                            r"(place|places|places or more)$")
+FIXUP_PLACES_KEPT = 64
 
 
 # a line of the runtime's report of a stack overflow on Linux (sse_fixup.c,
@@ -410,6 +417,20 @@ def fixup_report_checks(output, errors, mode):
                "each place's report on the standard error is whole (%d lines)" % len(lines)),
               ("PASS" if lines and len(places) == len(lines) else "FAIL", "port_sse_fixup_install",
                "each place is reported once (%d lines, %d places)" % (len(lines), len(places)))]
+    # the count lines, at 1000 moves and each power of ten after: one place
+    # is "place" (round 296), more "places", a full list "places or more";
+    # the test makes 1000 moves at one place and then 10000 at two
+    counts = [line for line in errors.replace("\r", "").splitlines()
+              if line.startswith("port runtime: sse fix-up: ") and " moves made unaligned so far" in line]
+    count_matched = [FIXUP_COUNT_RE.match(line) for line in counts]
+    worded = [m for m in count_matched if m and m.group(3) == (
+        "places or more" if int(m.group(2)) == FIXUP_PLACES_KEPT else "place" if int(m.group(2)) == 1 else "places")]
+    said = set((m.group(1), m.group(2), m.group(3)) for m in worded)
+    checks.append(("PASS" if counts and len(worded) == len(counts) else "FAIL", "port_sse_fixup_moves",
+                   "each count line is whole, one place said \"place\" and more \"places\" (%d lines, %d worded so)"
+                   % (len(counts), len(worded))))
+    checks.append(("PASS" if ("1000", "1", "place") in said and ("10000", "2", "places") in said else "FAIL",
+                   "port_sse_fixup_moves", "the count at 1000 moves says \"at 1 place\" and at 10000 \"at 2 places\""))
     counted = re.search(r"^NOTE moves made: (\d+), at (\d+) places$", output, re.M)
     if counted:
         checks.append(("PASS" if len(places) >= int(counted.group(2)) else "FAIL", "port_sse_fixup_moves",

@@ -38,7 +38,11 @@
    second argument names (a program started on another desktop has no
    standard output the test's script could read). A thread ends the
    program after 90 s whatever happens: nothing outside ever has to stop
-   it. */
+   it. Another writes "MOMENT display <when>" each time the display stops
+   reading a size, as it does under Wine for a moment while another
+   program of the prefix starts (README.md, "Full screen and the display's
+   size"): test.py runs a mode that failed once more only when it had
+   such a moment. */
 
 #ifdef _WIN32
 
@@ -2341,13 +2345,34 @@ static void mode_title(void)
    program's own), taken at a read and at a frame. The window's account by
    where they were taken and by part lies inside its own times, counts
    every taking and each message by kind, and the reads' answers are the
-   input mode's */
+   input mode's. Round 346: the parts are read in nanoseconds (window.h,
+   event_part_nanoseconds), as window_test.cpp reads them: the whole
+   microseconds are cut from running sums, so one read's handling, under a
+   microsecond, could leave them unchanged */
 static void events_parts(const struct port_window_status *a, const struct port_window_status *b, int source,
 	double *parts)
 {
 	int i;
 	for (i = 0; i < PORT_WINDOW_EVENT_PARTS; i++)
-		parts[i] = (b->event_part_microseconds[source][i] - a->event_part_microseconds[source][i]) * 1e-6;
+		parts[i] = (unsigned long)(b->event_part_nanoseconds[source][i] - a->event_part_nanoseconds[source][i]) * 1e-9;
+}
+
+/* the same parts in whole microseconds agree with them: within a
+   microsecond each, both being cut from the same sums */
+static int events_parts_agree(const struct port_window_status *a, const struct port_window_status *b)
+{
+	int source, i;
+	for (source = 0; source < PORT_WINDOW_SOURCES; source++)
+		for (i = 0; i < PORT_WINDOW_EVENT_PARTS; i++)
+		{
+			double nanoseconds = (unsigned long)(b->event_part_nanoseconds[source][i] -
+				a->event_part_nanoseconds[source][i]);
+			double microseconds = (double)(b->event_part_microseconds[source][i] -
+				a->event_part_microseconds[source][i]);
+			if (nanoseconds / 1000.0 - microseconds > 1.0 || microseconds - nanoseconds / 1000.0 > 1.0)
+				return 0;
+		}
+	return 1;
 }
 
 static double events_sum(const double *parts)
@@ -2383,17 +2408,23 @@ static int TEST_SYSTEM_CALL counted_title(void *window, const char *text)
 
 static void events_title(void)
 {
-	struct port_window_status a, b;
+	struct port_window_status a, b, zero;
 	char read[128], text[300];
 	double began;
 	unsigned long asked;
+	int zero_seen = 0;
 	*(void **)&test_real_title = dlsym(dlopen("user32.dll", RTLD_NOW), "SetWindowTextA");
 	if (!test_real_title || !port_window_system_stand_in("SetWindowTextA", (void *)counted_title))
 	{
 		test_check("events", "the title's call handed to the test's counting stand-in", 0);
 		return;
 	}
+	/* round 346: the pause's first rate may still count the frames before
+	   it and read as the title already does; the loop waits for the
+	   pause's first rate of 0.0 and then for one more (window_test.cpp's
+	   events mode has the same) */
 	port_window_read_status(&a);
+	zero = a;
 	asked = test_titles_asked;
 	began = port_window_clock();
 	do
@@ -2401,7 +2432,12 @@ static void events_title(void)
 		port_window_answer();
 		test_sleep(20);
 		port_window_read_status(&b);
-	} while (port_window_clock() - began < 9.0 && b.title_same == a.title_same);
+		if (!zero_seen && strstr(b.title, ", 0.0 frames a second") != NULL)
+		{
+			zero_seen = 1;
+			zero = b;
+		}
+	} while (port_window_clock() - began < 9.0 && !(zero_seen && b.title_same > zero.title_same));
 	read[0] = 0;
 	system_get_text(test_window, read, (int)sizeof(read));
 	snprintf(text, sizeof(text), "a pause with answers: %lu rates, %lu of them the title's text already, %lu calls of "
@@ -2410,7 +2446,8 @@ static void events_title(void)
 	test_line("NOTE", "events", text);
 	test_check("events", "in a pause the rates of 0.0 frames a second after the first are the title's text already: "
 		"given without asking the system (its calls the rates less those), which reads the same title",
-		b.title_same > a.title_same && strstr(b.title, ", 0.0 frames a second") != NULL && strcmp(read, b.title) == 0 &&
+		zero_seen && b.title_same > zero.title_same && strstr(b.title, ", 0.0 frames a second") != NULL &&
+		strcmp(read, b.title) == 0 &&
 		test_titles_asked - asked == (b.title_updates - a.title_updates) - (b.title_same - a.title_same));
 	/* frames again, 10 ms apart for 2.5 s: the rates differ from 0.0 */
 	port_window_read_status(&a);
@@ -2479,6 +2516,8 @@ static void mode_events(void)
 		events_kind(&a, &b, PORT_WINDOW_AT_FRAME, PORT_WINDOW_MESSAGE_INPUT) == 0);
 	test_check("events", "the frames' events by part lie inside the frames' events, and the queue's empty asks took "
 		"time", events_sum(frame_parts) <= events + 0.001 && frame_parts[PORT_WINDOW_EVENT_EMPTY] > 0);
+	test_check("events", "the parts in nanoseconds agree with the parts in whole microseconds (within one each)",
+		events_parts_agree(&a, &b));
 	test_check("events", "the reads' events by part lie inside the reads' time, and the gamepad state took time",
 		events_sum(read_parts) <= reads + 0.001 && read_parts[PORT_WINDOW_EVENT_STATE] > 0);
 	test_check("events", "with the frame rate in the title, the title was set within the frames' events (over a "
@@ -2553,6 +2592,37 @@ static void mode_events(void)
 	events_title();
 }
 
+/* the moments the display reads no size: every 5 ms the desktop window's
+   rectangle and the screen's metrics are read, and a line is written when
+   one of them stops giving a size, or gives its first after none (a
+   program that began in such a moment). A display that never gives one
+   (Wine's ordinary desktop without a display, the no-display mode) has no
+   moments. At most 50 lines */
+static void *test_moments(void *unused)
+{
+	uint32_t began = system_ticks();
+	int had = 0, reads = 1, lines = 0, first = 1;
+	while (lines < 50)
+	{
+		struct test_rect rect = {0, 0, 0, 0};
+		char text[100];
+		int now = system_window_rect(system_desktop(), &rect) && rect.right > rect.left && rect.bottom > rect.top &&
+			system_metric(0) > 0 && system_metric(1) > 0;
+		if ((had && reads && !now) || (!had && now && !first))
+		{
+			snprintf(text, sizeof(text), "%lu ms: the display read no size%s", (unsigned long)(system_ticks() - began),
+				now ? " until then" : "");
+			test_line("MOMENT", "display", text);
+			lines++;
+		}
+		had |= now;
+		reads = now;
+		first = 0;
+		test_sleep(5);
+	}
+	return unused;
+}
+
 int main(int argc, char **argv)
 {
 	const char *mode = argc > 1 ? argv[1] : "";
@@ -2567,6 +2637,7 @@ int main(int argc, char **argv)
 		test_line("FAIL", "test", "the system's window libraries cannot be loaded by the test");
 		return 1;
 	}
+	pthread_create(&thread, NULL, test_moments, NULL);
 	if (strcmp(mode, "frames") == 0)
 		mode_frames();
 	else if (strcmp(mode, "input") == 0)

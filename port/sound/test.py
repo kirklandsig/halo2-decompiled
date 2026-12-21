@@ -3300,6 +3300,399 @@ def moving_checks(host, nm, objects, device_objects, env, log):
     return lines, len(passed), not failed
 
 
+# The gains the game moves on other routes glide too (2026-12-19, round
+# 269). Round 268's glide carried only a placed voice's four positional
+# gains; a voice's volume and its bins' levels, which the game sets at its
+# own calls (a stream's levels as a sound fades or moves away, a voice's
+# speaker levels where the game places a sound itself), still stepped at a
+# block's first frame on a voice that is not 3D, on a stream and on a 3D
+# voice's send to the rooms. Once the game has selected the positional
+# processing, every path of every route glides by round 268's rule
+# (GlidingVoice below: as long as the voice's last move is old, the game's
+# frame after half a second at rest, a block at the least, half a second at
+# the most, a move before the last has arrived sets out from where the gain
+# is); a route whose level goes to nothing glides there and one that comes
+# back from nothing glides up from it; a route given another bin starts
+# plain. levels_test.c moves the levels at an uneven pace (LEVEL_PACE, its
+# table), each move made with the game's own kind of call and the device's
+# commit made before every work call: "voice", a voice that is not 3D on
+# the speaker bins 0, 1, 4 and 5 (one route to nothing and back, then the
+# voice's volume, then the fourth route given bin 2); "stream", a stream's
+# send to bin 11, the input of a voice's submix that routes bins 0 and 1 at
+# full level, as the game makes its voices (to nothing and back too);
+# "rooms", a 3D voice's bin 10 with the first room programmed as one
+# reflection 0.15 s after its input, the level moving inside the sound's
+# 0.1 s, so the reflection shows what the rooms' bin took by itself. Every
+# sample of every channel is checked against this file's working of the
+# device's gains, and the glides' lengths against the numbers stated here.
+# Without the game's selection the gains step as before.
+REST = (20, 0)
+LEVEL_PACE = ((REST,) * 2 + ((20, 1), REST, (20, 2), (20, 3), REST, REST, (5, 4), (5, 5), (20, 6)) + (REST,) * 7 +
+              ((20, 7),) + (REST,) * 3 + ((20, 8),) + (REST,) * 29 + ((20, 9), REST, (20, 10), REST, (20, 11),
+                                                                     (20, 12), REST))
+LEVEL_ROWS = ((0, -600, -1200, -10000), (-300, -600, -1200, -10000), (-300, -900, -1500, -2000),
+              (-1000, -900, -1500, -2000), (-1000, 0, -1500, -10000), (-200, -300, -400, -10000),
+              (-200, -300, -400, -500), (-200, -300, -400, -500), (-700, -100, -400, -500),
+              (-700, -100, -900, -500), (-400, -100, -900, -1300), (-700, -2500, -900, -500), (0, 0, 0, 0))
+STREAM_LEVELS = (0, -300, -10000, -1500, -800, -10000, -400, -1200, -600, -10000, -10000, -2000, 0)
+LEVEL_BINS, LEVEL_VOLUME_ROW, LEVEL_RELIST_ROW, LEVEL_RELISTED_BIN = (0, 1, 4, 5), 7, 10, 2
+ROOM_PACE = (REST, (20, 1), (5, 2), (15, 3), (20, 4)) + (REST,) * 10
+ROOM_LEVELS = (0, -600, -1500, -300, -900)
+ROOM_SOUND_FRAMES = 4800
+# each mode's glides' frames, one for each block with a move: the time since the move before (a block at the
+# least; after 600 ms at rest the game's frame, 20 ms)
+LEVEL_GLIDES = {"voice": [1920, 1920, 960, 2880, 256, 256, 7680, 3840, 960, 1920, 1920, 960],
+                "stream": [1920, 1920, 960, 2880, 256, 256, 7680, 3840, 960, 3840, 960],
+                "rooms": [960, 960, 256, 720]}
+SIX_SHARE = {0: ("dry", 0), 6: ("dry", 0), 1: ("dry", 1), 7: ("dry", 1), 2: ("centre", 0), 3: ("centre", 1),
+             4: ("rear", 0), 8: ("rear", 0), 5: ("rear", 1), 9: ("rear", 1)}
+# A buffer that plays its own samples starts at its first level (2026-12-20,
+# round 270). The game's impulse buffers play silence at no volume from its
+# start-up, and the game starts a curve in one (function_21f720) by
+# rewriting it while paused, resuming it, seeking it to its first byte and
+# giving it full volume. With round 269's glide the silent route stayed
+# known at zero, so that start glided up from nothing over a block whenever
+# the device rendered no frame in the pause (the game capture's first
+# impulse frames came out at 0.39 to 0.85 of their level in about a third of
+# its runs, through every output), and over a block after one silent frame
+# whenever the device rendered one between the seek and the volume. Now a
+# seek forgets a buffer's gains, as its data and its play do, and a buffer
+# that has routed no level since it started keeps them forgotten. "impulse"
+# (levels_test.c) makes three starts on the test clock: the first buffer's
+# with no frame between the calls, the second's with a millisecond (48
+# frames, rendered silent) between the seek and the volume, and the
+# second's again by the seek and the volume alone while it sounds at -6 dB.
+# From each seek, IMPULSE_WINDOW frames: silent for the frames before the
+# volume, then the curve (the test's sound from its first sample) at full
+# level on bin 14, which folds to half of full level on each side of the
+# front pair, with six speakers too; nothing before the first start.
+IMPULSE_STARTS, IMPULSE_WINDOW = 3, 2400
+
+
+def impulse_problems(data, width, lines):
+    samples = array.array("h", data[:len(data) - len(data) % (2 * width)])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    if f"LEVELS impulse {IMPULSE_STARTS}" not in lines:
+        return ["the starts were not made"]
+    starts = [tuple(map(int, line.split()[1:])) for line in lines if re.fullmatch(r"START \d+ \d+ \d+", line)]
+    if [s[0] for s in starts] != list(range(1, IMPULSE_STARTS + 1)):
+        return [f"the starts said are {starts}"]
+    frames = len(samples) // width
+    first = starts[0][1]
+    quiet = next((i for i in range(min(first, frames)) if any(samples[width * i:width * i + width])), None)
+    if quiet is not None:
+        return [f"frame {quiet} before the first start is not silent"]
+    for number, at, silent in starts:
+        if at + IMPULSE_WINDOW > frames:
+            return [f"{frames} frames, start {number} at {at}"]
+        for k in range(IMPULSE_WINDOW):
+            x = 3000 + (k * 7919) % 5000
+            value = 0 if k < silent else round(0.5 * (-x if k % 2 else x))
+            want = (value, value) + (0,) * (width - 2)
+            frame = tuple(samples[width * (at + k):width * (at + k) + width])
+            if frame != want:
+                return [f"start {number}, frame {k} from the seek: {frame}, not {want}"]
+    return []
+
+
+def sound_level(volume):
+    """routing.c's sound_level: a volume in hundredths of a decibel as a gain."""
+    if volume <= -6400:
+        return 0.0
+    if volume >= 0:
+        return 1.0
+    return math.pow(10, volume / 2000.0)
+
+
+class GlidingVoice:
+    """routing.c's glides of one voice (struct sound_glide): for each path
+    the pair it set out from, the pair it is going to, the glide's frames and
+    how many are rendered; which paths the last block routed, each route's
+    bin, and the voice's last move. Without the selection (LIGHT false) every
+    gain is plain."""
+
+    def __init__(self, light):
+        self.light = light
+        self.paths, self.bins, self.known = {}, {}, set()
+        self.at = self.moved_at = self.pace = self.committed_at = 0
+        self.glides = []            # each block with a move: the glide's frames
+        self.steepest = 0.0         # the largest change of a path's gain from one frame to the next
+
+    def commit(self, frame):
+        self.pace, self.committed_at = frame - self.committed_at, frame
+
+    def sounding(self, route, known):
+        return any(p in known and (self.paths[p][1] != (0.0, 0.0) or self.paths[p][3] < self.paths[p][2])
+                   for p in range(3 * route, 3 * route + 3))
+
+    def block(self, frame, frames, routes):
+        """ROUTES: (route, bin, send, {path: pair}) in the device's order.
+        Gives each routed path's (from, to, done, total) for the block."""
+        out = {}
+        if not self.light:
+            for _, _, send, pairs in routes:
+                if send:
+                    out.update({p: (pair, pair, 0, 0) for p, pair in pairs.items()})
+            return out
+        known = set(self.known) if self.at == frame else set()
+        since = frame - self.moved_at
+        length = min(max(self.pace if since > GLIDE_MOST else since, GLIDE_LEAST), GLIDE_MOST)
+        routed, moves = set(), False
+        for route, b, send, pairs in routes:
+            if self.bins.get(route, 0) != b:
+                known -= {3 * route, 3 * route + 1, 3 * route + 2}
+            self.bins[route] = b
+            if not send and not self.sounding(route, known):
+                for p in range(3 * route, 3 * route + 3):
+                    self.paths[p] = [(0.0, 0.0), (0.0, 0.0), 0, 0]
+                    routed.add(p)
+                continue
+            for p, pair in pairs.items():
+                state = self.paths.get(p)
+                if p not in known:
+                    state = [pair, pair, 0, 0]
+                elif state[1] != pair:
+                    start, to, total, done = state
+                    if done and done < total:
+                        back = PlacedVoice.back(done - 1, total, 1.0 / total)
+                        to = tuple(to[s] - (to[s] - start[s]) * back for s in (0, 1))
+                    state = [to, pair, length, 0]
+                    moves = True
+                self.paths[p] = state
+                routed.add(p)
+                start, to, total, done = state
+                if done < total:
+                    out[p] = (start, to, done, total)
+                    self.steepest = max(self.steepest, max(abs(to[s] - start[s]) for s in (0, 1)) / total)
+                    state[3] = min(done + frames, total)
+                else:
+                    out[p] = (to, to, 0, 0)
+        if moves or self.at != frame or not self.known:
+            self.moved_at = frame
+        if moves:
+            self.glides.append(length)
+        self.known, self.at = routed, frame + frames
+        return out
+
+
+def path_gains(gain, frames, share=(1.0, 1.0)):
+    """Each frame's gain on each side of one path, (from, to, done, total),
+    both ends taking SHARE first, as routing.c's speakers do; a side at zero
+    at both ends is None (left out)."""
+    start, to, done, total = gain
+    rows = []
+    for side in (0, 1):
+        first, last = start[side] * share[side], to[side] * share[side]
+        if first == 0 and last == 0:
+            rows.append(None)
+        elif done < total:
+            unit = 1.0 / total
+            rows.append([last - (last - first) * PlacedVoice.back(done + i, total, unit) for i in range(frames)])
+        else:
+            rows.append([last] * frames)
+    return rows
+
+
+def speaker_share(b, width):
+    """A speaker bin's (sums, side's share) for each side: six speakers' own
+    channel or the stereo pair's fold."""
+    if width == 6:
+        where, side = SIX_SHARE[b]
+        return where, (1.0, 0.0) if side == 0 else (0.0, 1.0)
+    fold = {0: (1.0, 0.0), 6: (1.0, 0.0), 1: (0.0, 1.0), 7: (0.0, 1.0), 2: (FOLD_SURROUND, FOLD_SURROUND),
+            4: (FOLD_SURROUND, 0.0), 8: (FOLD_SURROUND, 0.0), 5: (0.0, FOLD_SURROUND), 9: (0.0, FOLD_SURROUND)}
+    return "dry", fold[b]
+
+
+def level_problems(data, width, light, mode, lines):
+    """Every frame of the capture against the device's gains. Gives the
+    problems and the GlidingVoice of the moving voice."""
+    samples = array.array("h", data[:len(data) - len(data) % (2 * width)])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    pace = ROOM_PACE if mode == "rooms" else LEVEL_PACE
+    if f"LEVELS {mode} {len(pace)} {sum(ms for ms, _ in pace)} {sum(1 for _, m in pace if m)}" not in lines:
+        return ["the levels were not moved at the pace"], None
+    total = sum(ms * 48 for ms, _ in pace)
+    start = next((i for i in range(len(samples) // width) if any(samples[width * i:width * i + width])), None)
+    if start is None or len(samples) // width < start + total:
+        return [f"{len(samples) // width} frames, the sound from {start}, where {total} were played"], None
+    values = [3000 + ((i * 7919) & 0xffffffff) % 5000 for i in range(total)]
+    sound = [-v if i % 2 else v for i, v in enumerate(values)]
+    voice = GlidingVoice(light)
+    bins, volume, row, room_level = list(LEVEL_BINS), 1.0, 0, 0
+    direct = position_gains((0, 0, 2), "ahead", light) if mode == "rooms" else None
+    k = 0
+    for step, (ms, move) in enumerate(pace):
+        if mode == "rooms" and move:
+            room_level = move
+        elif move == LEVEL_VOLUME_ROW and mode == "voice":
+            volume = sound_level(-600)
+        elif move:
+            row = move
+            if move == LEVEL_RELIST_ROW and mode == "voice":
+                bins[3] = LEVEL_RELISTED_BIN
+        voice.commit(k)
+        frames = ms * 48
+        done = 0
+        while done < frames:
+            block = min(MOVE_BLOCK, frames - done)
+            if mode == "voice":
+                routes = []
+                for i, b in enumerate(bins):
+                    send = volume * 1.0 * 1.0 * sound_level(LEVEL_ROWS[row][i])
+                    routes.append((i, b, send, {3 * i: (send, send)}))
+            elif mode == "stream":
+                send = 1.0 * 1.0 * 1.0 * sound_level(STREAM_LEVELS[row])
+                routes = [(0, 11, send, {0: (send, send)})]
+            else:
+                send = 1.0 * 1.0 * 1.0 * sound_level(ROOM_LEVELS[room_level])
+                wet = (1.0 * send * 1.0, 1.0 * send * 1.0) if light else \
+                      (direct[6] * send * 1.0, direct[7] * send * 1.0)
+                routes = [(4, 10, send, {13: wet})]
+            gains = voice.block(k, block, routes)
+            for j in range(block):
+                frame = tuple(samples[width * (start + k + j):width * (start + k + j) + width])
+                x = sound[k + j] if mode != "rooms" or k + j < ROOM_SOUND_FRAMES else 0
+                if mode == "rooms" and k + j >= ROOM_DELAY_FRAMES:
+                    continue        # the reflection's time, checked below
+                if mode == "rooms":
+                    if light:
+                        want = (round(direct[6] * x), round(direct[7] * x), 0, 0, 0, 0)
+                    else:
+                        want = (round(direct[6] * x), round(direct[7] * x), 0, 0, round(direct[8] * x),
+                                round(direct[9] * x))
+                    if width == 2:
+                        if light:
+                            want = (round(direct[6] * x), round(direct[7] * x))
+                        else:
+                            want = (round(direct[6] * x + direct[8] * FOLD_SURROUND * x),
+                                    round(direct[7] * x + direct[9] * FOLD_SURROUND * x))
+                    if frame != want:
+                        return [f"the sound: work call {step}, frame {done + j}: {frame}, not {want}"], voice
+                    continue
+                sums = {"dry": [0.0, 0.0], "centre": [0.0, 0.0], "rear": [0.0, 0.0]}
+                if mode == "voice":
+                    for i, b in enumerate(bins):
+                        if 3 * i not in gains:
+                            continue
+                        where, share = speaker_share(b, width)
+                        g = gains[3 * i]
+                        if width == 6 and b in (2, 3):
+                            middle = lambda pair: ((pair[0] + pair[1]) / 2,) * 2
+                            g = (middle(g[0]), middle(g[1]), g[2], g[3])
+                        for side, row_gains in enumerate(path_gains(g, block, share)):
+                            if row_gains is not None:
+                                sums[where][side] += row_gains[j] * x
+                else:
+                    bus = [0.0, 0.0]
+                    if 0 in gains:
+                        for side, row_gains in enumerate(path_gains(gains[0], block)):
+                            if row_gains is not None:
+                                bus[side] += row_gains[j] * x
+                    sums["dry"][0] += 1.0 * bus[0]
+                    sums["dry"][1] += 1.0 * bus[1]
+                order = ("dry", "centre", "rear") if width == 6 else ("dry",)
+                want = tuple(round(v) for where in order for v in sums[where])
+                if frame != want:
+                    return [f"work call {step}, frame {done + j}: {frame}, not {want}"], voice
+            if mode == "rooms":
+                # the reflection: what the rooms' bin took, ROOM_DELAY_FRAMES on
+                for j in range(block):
+                    if k + j >= ROOM_SOUND_FRAMES:
+                        break
+                    x = sound[k + j]
+                    rows = path_gains(gains[13], block) if 13 in gains else [None, None]
+                    left = rows[0][j] * x if rows[0] is not None else 0.0
+                    right = rows[1][j] * x if rows[1] is not None else 0.0
+                    back = round(single((left + right) / 2))
+                    at = start + k + j + ROOM_DELAY_FRAMES
+                    wet = tuple(samples[width * at:width * at + width])
+                    want = (back, back, 0, 0, 0, 0) if width == 6 else (back, back)
+                    if wet != want:
+                        return [f"the reflection: work call {step}, frame {done + j}: {wet}, not {want}"], voice
+            k += block
+            done += block
+    return [], voice
+
+
+def level_checks(host, nm, objects, device_objects, env, log):
+    """Report lines, the number of checks passed, and whether all passed."""
+    out = OUT / "levels"
+    passed, failed = [], []
+    try:
+        if out.exists():
+            shutil.rmtree(out)
+        out.mkdir(parents=True)
+        test = compile_one(host, SOUND / "levels_test.c", "levels_", log)
+        renamed = link_objects([test], nm, log)
+        binary = OUT / "levels_test"
+        run(LINK + ["-Wl,--wrap=sound_now", "-Wl,--wrap=free", "-Wl,--wrap=dlopen", "-o", binary, renamed[test]] +
+            [objects[o] for o in device_objects] + ["-lpthread", "-lm", "-ldl"], log)
+        base = {k: v for k, v in env.items() if k not in OUTPUT_VARIABLES}
+        each = "each glide as long as the move before is old, the game's frame after half a second at rest, a " \
+               "block at the least"
+        cases = (("a voice that is not 3D, six speakers: its levels glide, to nothing and back, its volume, a route "
+                  "given another bin starts plain; " + each, "6", "light", "voice"),
+                 ("a voice that is not 3D, the stereo pair: the same through the fold", "2", "light", "voice"),
+                 ("a voice that is not 3D, six speakers without the game's selection: the levels step", "6",
+                  "plain", "voice"),
+                 ("a stream's send to a voice's submix, six speakers: it glides, to nothing and back; " + each, "6",
+                  "light", "stream"),
+                 ("a stream's send to a voice's submix, without the game's selection: it steps", "6", "plain",
+                  "stream"),
+                 ("a 3D voice's send to the rooms, six speakers: the room takes the level gliding (moves 20, 20, 5 "
+                  "and 15 ms apart)", "6", "light", "rooms"),
+                 ("a 3D voice's send to the rooms, the stereo pair: the same", "2", "light", "rooms"),
+                 ("a 3D voice's send to the rooms, without the game's selection: it steps", "6", "plain", "rooms"),
+                 ("a buffer of its own samples starts at its first level (the game's impulse: a curve started with "
+                  "no frame between the calls, with a silent millisecond between the seek and the volume, and again "
+                  "while sounding at -6 dB), six speakers", "6", "light", "impulse"),
+                 ("the impulse's starts, the stereo pair", "2", "light", "impulse"),
+                 ("the impulse's starts, without the game's selection", "6", "plain", "impulse"))
+        for number, (label, channels, light, mode) in enumerate(cases, 1):
+            wave = out / f"run{number}.wav"
+            result = capture("levels_test", ["levels", mode, light], out,
+                             dict(base, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=channels), log)
+            lines = result.stdout.splitlines()
+            problems = []
+            if (SPEAKERS_SURROUND if channels == "6" else SPEAKERS_STEREO) not in lines:
+                problems.append("the speaker answer differs")
+            if mode == "rooms" and f"ROOM 9 {ROOM_DELAY_FRAMES}" not in lines:
+                problems.append("the room was not programmed")
+            if result.stderr:
+                problems.append("said " + result.stderr.strip())
+            data = wave.read_bytes() if wave.exists() else b""
+            header = 68 if channels == "6" else 44
+            if mode == "impulse":
+                found, voice = impulse_problems(data[header:], int(channels), lines), None
+                note = f"{IMPULSE_STARTS} starts, {IMPULSE_WINDOW} frames from each seek, every channel"
+            else:
+                found, voice = level_problems(data[header:], int(channels), light == "light", mode, lines)
+                note = "every frame of the sound, every channel"
+            problems += found
+            if voice and not found and light == "light":
+                if voice.glides != LEVEL_GLIDES[mode]:
+                    problems.append(f"the glides' frames are {voice.glides}, not {LEVEL_GLIDES[mode]}")
+                if voice.steepest > 1 / GLIDE_LEAST:
+                    problems.append(f"a gain changes by {voice.steepest:.6f} of full level in one frame")
+                note += f"; {len(voice.glides)} glides, the steepest {voice.steepest * 32768:.1f} steps of 16 bits " \
+                        "a frame at full level"
+            elif voice and not found and voice.glides:
+                problems.append(f"glides without the selection: {voice.glides}")
+            wave.unlink(missing_ok=True)
+            (failed if problems else passed).append(
+                f"gliding levels: {label} ({note})" + (": " + "; ".join(problems) if problems else ""))
+        run([binary, "centre"], log)
+        passed.append("asymmetric submix to the centre and low-frequency speakers, steady and gliding")
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        failed.append(str(error)[-2000:])
+    lines = [f"gliding levels: {len(passed)} of {len(passed) + len(failed)} passed ({'; '.join(passed)})"]
+    lines += ["FAIL gliding levels: " + f for f in failed]
+    return lines, len(passed), not failed
+
+
 # The sound folder's two threads and a stack overflow (2026-12-18). The
 # mixer's clock thread and the host outputs' queue thread are the folder's
 # own (pthread_create), so each takes the runtime's alternate signal stack
@@ -3577,6 +3970,10 @@ def measure(args, log):
         report.extend(lines)
         total += count
         ok = ok and moving_ok
+        lines, count, levels_ok = level_checks(host, nm, objects, [*native, *runtime, observe], env, log)
+        report.extend(lines)
+        total += count
+        ok = ok and levels_ok
         lines, count, threads_ok = threads_checks(host, nm, objects, [*native, *runtime, observe], env, log)
         report.extend(lines)
         total += count

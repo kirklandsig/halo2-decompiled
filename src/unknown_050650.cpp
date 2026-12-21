@@ -1329,9 +1329,11 @@ PRIVATE bool function_297a50(long actor_index, bool aiming, s_type_952051 *speci
 }
 
 /* Values assigned by retail startup initializers 378620, 378680, 3786a0. */
-real g_55e5bc = 0.17453292f;
-real g_55e5c8 = 0.17453292f;
-real g_55e5cc = 0.08726646f;
+real g_55e5bc, g_55e5c8, g_55e5cc;
+static bool const initialize_actor_look_limits =
+	(g_55e5bc = 0.17453292f,
+	 g_55e5c8 = 0.17453292f,
+	 g_55e5cc = 0.08726646f, true);
 
 // @retail 0x297660
 PRIVATE bool function_297660(long actor_index, bool use_aiming_direction, bool use_character_bounds,
@@ -2430,6 +2432,21 @@ struct s_actor_looking_structure_view
 // (the rotation products still differ, and the selected test's products swap operands); the candidate copied from the
 // facing through the existing three-value setter 162 (first +0x55); the published vector written through that setter
 // 132 (927 B). Body unchanged.
+// M3 lane 1 r267 (fast screen with 0x146320, 0x296e60 and 0x2980d0, MATCH each run; control 4): the clamp through a
+// file-local inline maximum of two reals taken by value, `looking_real_max(0.6f, score)`, on main's grouped score 4
+// (same code); that inline on `dot3f(&directions[i], &forward)` in one statement with the fraction product 127 (928 B,
+// first +0x55); that with the pathfinding pointer read through a file-local inline getter 33 (924 B, first +0x55);
+// that with both traces through a file-local seven-argument inline forwarding to the eight-argument declaration 36
+// (924 B); the getter and the seven-argument inline with the inline maximum on main's grouped score 127 (927 B). Body
+// unchanged.
+// F652 used the score floor in the fraction product / separately. The i-k dot through
+// dot_product2d_stepwise plus j scored 146/146. Finishing each scaled component before
+// reading the next from the candidate or forward scored 142/123 or 143/60, an indexed
+// product loop 203/191. With rotate_vector_170d70 the score through dot3f gave 136/129
+// (right rotation operand sides, score j,i,k), basis_dot_xzy 152/147 and dot3f_kij
+// 151/152 (cursor on j). Starting the sum at candidate or forward i, scaling in place
+// and adding k then j gave 142/123 or 143/60. Loading i before the hit test gave
+// 116 or 52. The 52 moves the trace to +0x276 and still reverses the k and axis j pair.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -3275,6 +3292,36 @@ struct s_actor_looking_turn_request
 // retail's turn there, which fits lane 2's reading that one more temporary ahead of it is missing. In 0x1fc7e0 the
 // 0x1fe0e0 call from the same callee file is likewise one site level from retail's (this round's note there).
 // Still BLOCKED-BY 0x1fdd90 (expanded here, called in retail: inliner calibration, r131).
+// M3 lane 5 r345 (reduced-image screens with 20 peers and callees, MATCH each run; control 442). A trial of /Ob1 on
+// 0x1fdd90's file: its eleven functions, 0x1ff360, 0x1c8df0, 0x200110, 0x1e4220 and 0x113da0 stay MATCH, 0x1fe620 (373)
+// and 0x104150 (734) are unchanged, 0x1fdd90 is then called as in retail, and this function alone goes to 591 (1952 B,
+// +0x12). No form below matches, so the flag is not kept; the scores are a lead. With the flag:
+// - lane 2 r235's form rebuilt 411 (2024 B, +0xbb, 491 of 532 rows equal); on it a separate vector local for the looking
+//   half 405 at retail's 2020 B (483 rows equal), the same with that local in its own block, or with the idle flag stored
+//   ahead of the looking flag; the aiming vector's block closed before the idle call 411 (same code).
+// - the looking flag taken from all three call results 582 (1960 B: the actor index moves to EDI), with the separate
+//   vector 582; the flag as a constant in every looking arm 437 (2048 B).
+// - the looking vector stored on each path, no flag, 492 (2064 B, +0x4e): the state 6 and else copies then merge as in
+//   retail, but the two decoder calls stay apart; with the separate vector 492; the state 6 and/or else arm through the
+//   vector 492 in five spellings (same code).
+// - an identity inline around the looking calls' index, type, vector, flag or point argument, seven sets: 411 each on the
+//   first form, 492 each on the per-path form (same code).
+// - the two decoder types named as pointers in the looking block 469 (2032 B), at the top or beside the flags 578.
+// Left on the 405 form, all in the looking half: the copied i, j, k take EDX/ECX/EAX (retail EAX/ECX/EDX, the target in
+// EDI); retail's state 6 arm enters the else arm's copy after its address; retail shares the override and mode 2 calls from
+// the flag's address on, each arm keeping the point's push and its own type address, where ours shares only the last push
+// and the call; retail stores the idle flag between the second and third stores of the 0x2980d0 arm's own copy. Body
+// unchanged; BLOCKED-BY 0x1fdd90 on main's flags.
+// F651: The three direction records as typed fields or paired with their modes 442 each.
+// Scores below pair the original aiming path with function_e70b0, conditional marker count,
+// success-only aiming decodes and separate turn acceptance. Publish inherited and idle looks
+// before a pending decode 581/474, priority decode first 578/465. Accept inherited aim by
+// default with direct call results 527/581 or reject an idle miss explicitly 461/454.
+// Keep both idle results through reset 554/567, taking the idle result as validity 459/550.
+// Clear validity on decoder failures 586/473, let an idle miss fall through to default
+// 602/488, reuse aiming validity with inherited success 574/454. Both 454 forms have 2020
+// bytes, frame 0xc8 and the combat call at +0x19a. The offset spills at +0x2c instead of
+// +0x30, state 6 keeps a separate copy and the two looking calls share only the last push.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

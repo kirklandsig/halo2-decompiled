@@ -68,7 +68,17 @@
 
    Round 358: the four-lane run does its scalar operations 1 to 4 on all
    four lanes at once (port_four_scalar_wide), with the same bits;
-   HALO2_PORT_VERTEX_WIDE=0 does them lane by lane as before. */
+   HALO2_PORT_VERTEX_WIDE=0 does them lane by lane as before.
+
+   Round 368: a block of 16 vertices can come with its inputs already in
+   the rows (port_program_fill gives the rows, port_program_run_filled
+   runs them; the drawing reads the streams straight into them), a part
+   of a temporary or an output gets its starting value only when the
+   program reads it before writing it, and on the 32-bit x86 Linux image
+   a program's steps are written once as the host's own instructions
+   (port_row_code_write), the same operations in the same order as the
+   loops over the rows. HALO2_PORT_VERTEX_CODE chooses: unset or 1 so, 0
+   the loops, "check" both, compared bit for bit. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -118,6 +128,8 @@ static DWORD port_program_pure_at;
    the input registers it reads */
 static int port_program_four = -1;
 static DWORD port_program_four_at, port_program_four_inputs;
+/* round 368: its steps, from its start to its last */
+static DWORD port_program_four_steps;
 /* round 358: the temporaries the program at port_program_four_at reads
    (an operand of a temporary its operations read) */
 static DWORD port_program_four_temporaries;
@@ -134,11 +146,8 @@ static unsigned long port_program_wide_steps, port_program_lane_steps;
    writes the fog output and the point size output; HALO2_PORT_VERTEX_ROWS:
    1 the rows (the default), 0 round 365's runner, -1 not read yet; and
    the blocks each ran */
-static int port_row_count = -1, port_row_fog, port_row_size;
+static int port_row_count = -1;
 static DWORD port_row_at;
-/* the output registers the plan's program writes (a bit each; output 0
-   too where it writes temporary 12) */
-static DWORD port_row_outputs;
 static int port_program_rows = -1;
 static unsigned long port_program_row_blocks, port_program_group_blocks, port_program_row_plans;
 /* HALO2_PORT_VERTEX_PLAN: 1 decoded (the default), 0 the words, 2 check;
@@ -239,6 +248,41 @@ static float port_rcc(float x)
 	return r < 0.0f ? -size : size;
 }
 
+/* round 369: a product and a sum of two floats as the one host
+   instruction with the first operand in the result register, for the two
+   runners of one vertex below (the words' interpreter and the steps').
+   Where both operands are NaNs the host keeps the one its result register
+   held; the compiler takes a product and a sum as commutative and picks
+   that register itself, so the plain C these runners had kept one NaN
+   built at -O1 (the build the four-lane runners, the rows and the
+   programs' code were matched to) and in some dot products the other at
+   -O3 (round 368's finding: 98 of 44,338 random vertices). Written so,
+   the NaN kept is the one named first at every level, in -O1's order:
+   a product keeps A's; a sum of A and C keeps A's; a product with C added
+   the product's; a dot product's first sum the first product's over the
+   second's, then the third product's over the sum so far, then the
+   fourth product's over that, or (with B's fourth part added) the sum's
+   over B's fourth part. The values are the same instruction's either
+   way. */
+static inline float port_word_mul(float a, float b)
+{
+	__asm__("mulss %1, %0" : "+x"(a) : "x"(b));
+	return a;
+}
+
+static inline float port_word_add(float a, float b)
+{
+	__asm__("addss %1, %0" : "+x"(a) : "x"(b));
+	return a;
+}
+
+/* the three-part dot product of A and B in that order (the sum so far) */
+static inline float port_word_dot3(float const a[4], float const b[4])
+{
+	float const first = port_word_add(port_word_mul(a[0], b[0]), port_word_mul(a[1], b[1]));
+	return port_word_add(port_word_mul(a[2], b[2]), first);
+}
+
 /* the words' interpreter (the reference): decodes every field of every
    instruction at every vertex */
 static void port_program_outputs(float const outputs[16][4], int fog_written, int size_written,
@@ -295,16 +339,18 @@ static int port_program_run_words(float const inputs[PORT_VERTEX_REGISTERS][4], 
 		{
 		case 0: break;                                     /* none */
 		case 1: memcpy(vector, a, sizeof(vector)); break;  /* move */
-		case 2: for (i = 0; i < 4; i++) vector[i] = a[i] * b[i]; break;
-		case 3: for (i = 0; i < 4; i++) vector[i] = a[i] + c[i]; break;
-		case 4: for (i = 0; i < 4; i++) vector[i] = a[i] * b[i] + c[i]; break;
-		case 5: vector[0] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+		/* round 369: the products and sums with their first operand named
+		   (port_word_mul, port_word_add above) */
+		case 2: for (i = 0; i < 4; i++) vector[i] = port_word_mul(a[i], b[i]); break;
+		case 3: for (i = 0; i < 4; i++) vector[i] = port_word_add(a[i], c[i]); break;
+		case 4: for (i = 0; i < 4; i++) vector[i] = port_word_add(port_word_mul(a[i], b[i]), c[i]); break;
+		case 5: vector[0] = port_word_dot3(a, b);
 			vector[1] = vector[2] = vector[3] = vector[0]; break;
-		case 6: vector[0] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + b[3];
+		case 6: vector[0] = port_word_add(port_word_dot3(a, b), b[3]);
 			vector[1] = vector[2] = vector[3] = vector[0]; break;
-		case 7: vector[0] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+		case 7: vector[0] = port_word_add(port_word_mul(a[3], b[3]), port_word_dot3(a, b));
 			vector[1] = vector[2] = vector[3] = vector[0]; break;
-		case 8: vector[0] = 1.0f; vector[1] = a[1] * b[1]; vector[2] = a[2]; vector[3] = b[3]; break;
+		case 8: vector[0] = 1.0f; vector[1] = port_word_mul(a[1], b[1]); vector[2] = a[2]; vector[3] = b[3]; break;
 		case 9: for (i = 0; i < 4; i++) vector[i] = a[i] < b[i] ? a[i] : b[i]; break;
 		case 10: for (i = 0; i < 4; i++) vector[i] = a[i] >= b[i] ? a[i] : b[i]; break;
 		case 11: for (i = 0; i < 4; i++) vector[i] = a[i] < b[i] ? 1.0f : 0.0f; break;
@@ -568,16 +614,18 @@ static int port_program_run_steps(float const inputs[PORT_VERTEX_REGISTERS][4], 
 		{
 		case 0: break;                                     /* none */
 		case 1: memcpy(vector, a, sizeof(vector)); break;  /* move */
-		case 2: for (i = 0; i < 4; i++) vector[i] = a[i] * b[i]; break;
-		case 3: for (i = 0; i < 4; i++) vector[i] = a[i] + c[i]; break;
-		case 4: for (i = 0; i < 4; i++) vector[i] = a[i] * b[i] + c[i]; break;
-		case 5: vector[0] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+		/* round 369: the products and sums with their first operand named
+		   (port_word_mul, port_word_add above) */
+		case 2: for (i = 0; i < 4; i++) vector[i] = port_word_mul(a[i], b[i]); break;
+		case 3: for (i = 0; i < 4; i++) vector[i] = port_word_add(a[i], c[i]); break;
+		case 4: for (i = 0; i < 4; i++) vector[i] = port_word_add(port_word_mul(a[i], b[i]), c[i]); break;
+		case 5: vector[0] = port_word_dot3(a, b);
 			vector[1] = vector[2] = vector[3] = vector[0]; break;
-		case 6: vector[0] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + b[3];
+		case 6: vector[0] = port_word_add(port_word_dot3(a, b), b[3]);
 			vector[1] = vector[2] = vector[3] = vector[0]; break;
-		case 7: vector[0] = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+		case 7: vector[0] = port_word_add(port_word_mul(a[3], b[3]), port_word_dot3(a, b));
 			vector[1] = vector[2] = vector[3] = vector[0]; break;
-		case 8: vector[0] = 1.0f; vector[1] = a[1] * b[1]; vector[2] = a[2]; vector[3] = b[3]; break;
+		case 8: vector[0] = 1.0f; vector[1] = port_word_mul(a[1], b[1]); vector[2] = a[2]; vector[3] = b[3]; break;
 		case 9: for (i = 0; i < 4; i++) vector[i] = a[i] < b[i] ? a[i] : b[i]; break;
 		case 10: for (i = 0; i < 4; i++) vector[i] = a[i] >= b[i] ? a[i] : b[i]; break;
 		case 11: for (i = 0; i < 4; i++) vector[i] = a[i] < b[i] ? 1.0f : 0.0f; break;
@@ -765,6 +813,7 @@ int port_program_four_ready(void)
 	port_program_four = ready;
 	port_program_four_inputs = inputs;
 	port_program_four_temporaries = temporaries;
+	port_program_four_steps = steps;
 	port_program_four_at = port_program_start;
 	return ready;
 }
@@ -1176,7 +1225,11 @@ static void port_program_run_steps_block(float const (*const inputs[])[4], struc
 #define PORT_ROW_CONSTANT 192
 #define PORT_ROW_ZERO 196
 #define PORT_ROW_SINK 200
-#define PORT_ROWS 201
+/* round 368: the machine code's: the address register, and four rows of
+   its own (port_row_code_write) */
+#define PORT_ROW_ADDRESS 201
+#define PORT_ROW_SCRATCH 202
+#define PORT_ROWS 206
 /* a row's place in the block's rows, in bytes */
 #define PORT_ROW_PLACE(row) ((row) * PORT_PROGRAM_GROUPS * (int)sizeof(__m128))
 struct port_row_step
@@ -1200,6 +1253,55 @@ struct port_row_step
 	unsigned short vector_to[4], output_to[4];
 };
 static struct port_row_step port_row_steps[PORT_PROGRAM_SLOTS];
+/* what a block needs of its program beside the steps */
+struct port_row_shape
+{
+	/* the output registers the program writes (a bit each; output 0 too
+	   where it writes temporary 12), and whether the fog output and the
+	   point size output are among them */
+	DWORD outputs;
+	int fog, size;
+	/* round 368: the rows a block starts with a value in, 0 (zeros) or 1
+	   (ones): the parts of the temporaries and the outputs that something
+	   reads before the program has written them (port_row_starts). A
+	   program's steps run in their order with no branch and each write is
+	   made in every lane, so a part written before anything reads it never
+	   shows what it held; the rounds before gave every part of every
+	   temporary read and of every output a value for each group of every
+	   block, 1.4% of the main thread on map C */
+	int zero_count, one_count;
+	unsigned char zeros[2 * 64], ones[16];
+	/* round 368: its scalar operations done on all lanes at once, and lane
+	   by lane, for a group (the counts the notes give) */
+	int wide_steps, lane_steps;
+};
+static struct port_row_shape port_row_shape;
+
+/* the four parts from this row on are read: those not written yet start
+   with a value (an output's fourth part 1, every other part 0) */
+static void port_row_starts(unsigned char seen[2 * 64], int first, int parts)
+{
+	int i;
+	for (i = 0; i < parts; i++)
+	{
+		int const row = first + i;
+		if (row >= 2 * 64 || seen[row])
+			continue;
+		seen[row] = 1;
+		if (row >= PORT_ROW_OUTPUT && (row & 3) == 3)
+			port_row_shape.ones[port_row_shape.one_count++] = (unsigned char)row;
+		else
+			port_row_shape.zeros[port_row_shape.zero_count++] = (unsigned char)row;
+	}
+}
+
+static void port_row_written(unsigned char seen[2 * 64], int first, unsigned mask)
+{
+	int i;
+	for (i = 0; i < 4; i++)
+		if (mask & (8u >> i))
+			seen[first + i] = 1;
+}
 
 static void port_row_operand(unsigned short places[4], __m128 *sign, struct port_program_operand const *operand,
 	int read, DWORD input)
@@ -1222,7 +1324,13 @@ static void port_row_operand(unsigned short places[4], __m128 *sign, struct port
 static void port_program_plan_rows(void)
 {
 	DWORD pc = port_program_start, steps = 0, outputs = 0;
-	int n = 0, fog = 0, size = 0;
+	int n = 0, fog = 0, size = 0, k;
+	/* round 368: a part written, or given its first value */
+	unsigned char seen[2 * 64];
+	static unsigned char const results[7] = { 0, 3, 4, 9, 10, 11, 12 };
+	memset(seen, 0, sizeof(seen));
+	port_row_shape.zero_count = port_row_shape.one_count = 0;
+	port_row_shape.wide_steps = port_row_shape.lane_steps = 0;
 	while (pc < port_program_loaded && steps++ < PORT_PROGRAM_SLOTS)
 	{
 		struct port_program_step const *step;
@@ -1259,6 +1367,10 @@ static void port_program_plan_rows(void)
 			fog = 1;
 		if (writes_output && (step->output_address & 15) == 6)
 			size = 1;
+		if (step->scalar_op && step->scalar_op <= 4)
+			port_row_shape.wide_steps++;
+		else if (step->scalar_op)
+			port_row_shape.lane_steps++;
 		row->position = step->position;
 		row->position_back = (unsigned char)((writes_vector && step->result_temporary == 12) ||
 			(writes_scalar && !(step->vector_op && step->vector_mask) && step->result_temporary == 12));
@@ -1292,15 +1404,41 @@ static void port_program_plan_rows(void)
 							safe = 0;
 			row->direct = (unsigned char)safe;
 		}
+		/* round 368: what the step reads, then what it writes (temporary 12
+		   is output 0's copy at each step that reads or writes it) */
+		if (row->position)
+		{
+			port_row_starts(seen, PORT_ROW_OUTPUT, 4);
+			port_row_written(seen, 48, 15u);
+		}
+		if ((step->reads & 1) && step->a.kind == 1)
+			port_row_starts(seen, 4 * (step->a.temporary & 15), 4);
+		if ((step->reads & 2) && step->b.kind == 1)
+			port_row_starts(seen, 4 * (step->b.temporary & 15), 4);
+		if ((step->reads & 4) && step->c.kind == 1)
+			port_row_starts(seen, 4 * (step->c.temporary & 15), 4);
+		port_row_written(seen, row->vector_row, row->vector_mask);
+		port_row_written(seen, row->scalar_row, row->scalar_mask);
+		port_row_written(seen, row->output_row, row->output_mask);
+		if (row->position_back)
+			port_row_written(seen, PORT_ROW_OUTPUT, 15u);
 		if (step->last)
 			break;
 		pc++;
 	}
+	/* round 368: and what a vertex's result reads at the end */
+	for (k = 0; k < 7; k++)
+		if (!results[k] || (outputs & (1u << results[k])))
+			port_row_starts(seen, PORT_ROW_OUTPUT + 4 * results[k], 4);
+	if (fog)
+		port_row_starts(seen, PORT_ROW_OUTPUT + 20, 1);
+	if (size)
+		port_row_starts(seen, PORT_ROW_OUTPUT + 24, 1);
 	port_row_count = n;
 	port_program_row_plans++;
-	port_row_outputs = outputs;
-	port_row_fog = fog;
-	port_row_size = size;
+	port_row_shape.outputs = outputs;
+	port_row_shape.fog = fog;
+	port_row_shape.size = size;
 	port_row_at = port_program_start;
 }
 
@@ -1618,6 +1756,790 @@ static inline __attribute__((always_inline)) void port_program_rows_steps(__m128
 	}
 }
 
+/* ---- round 368 (speed): the plan in rows as machine code ----
+
+   port_program_rows_steps goes through the plan at every block: each
+   step's operation chosen by a switch, each part by a test of its mask,
+   each operand by its place, its sign flipped by a sign that is mostly 0,
+   and the step's constant written into four shared rows for the step to
+   read back. None of that changes until another program is loaded, so
+   port_row_code_write writes, once a program, the host's own instructions
+   for the plan with all of it decided (as lane 2's round 243 does for the
+   pixel stage's combiners): straight-line code for one group of four
+   vertices, run for each group of the block in turn. Each step is the
+   same operations on the same values in the same order as the loops', the
+   first operand of a product or a sum the one in the result's register, so
+   each part comes out the same bits, NaNs too:
+   - an operand is read where it lies: its row, or the constant's own
+     memory made four-wide (the constants change between draws, their
+     places do not), or no memory for a part that is always 0; its sign
+     flipped only where the step negates it;
+   - each part goes to its rows as soon as it is made where no later part
+     of the step reads what it writes, else from registers once all four
+     are made; the scalar result, read before any write, waits in a
+     register (or in scratch rows, for a move of several parts);
+   - temporary 12 is output 0 itself: the loops copy output 0 into it
+     before a step that names it and back after one that writes it, and an
+     output the step writes there too is then lost, which the code leaves
+     out;
+   - the scalar operations that call the C library (5 to 7) and the
+     constants indexed by the address register go through two calls below,
+     a group at a time, with the loops' own arithmetic.
+   A group is one after another rather than each step over every group: no
+   lane reads another's numbers, and the address register is a row of the
+   group's own.
+
+   The code is kept by the program's words (from its start to its last
+   step), with what the plan says of the program beside it, so a program
+   the game loads again is found and neither planned nor written again (map
+   C loads about 80 programs a frame, a few dozen different ones). When the
+   memory or the table is full both start again from nothing. Only on a
+   32-bit x86 host (the port's Linux image, and since round 369 its
+   Windows image): elsewhere, where the host gives no memory to run, or
+   for a program with a step the writer does not take, the loops run as
+   before.
+
+   HALO2_PORT_VERTEX_CODE: unset or 1, the code runs; 0, the loops; check,
+   both from the same rows, every part a vertex's result reads compared bit
+   for bit, a difference counted and noted. -1 not read yet */
+static int port_row_code_mode = -1;
+/* blocks run by the code, programs written, found again, refused, and with
+   the check blocks compared and different */
+static unsigned long port_row_code_counted[6];
+
+static int port_row_code_on(void)
+{
+	if (port_row_code_mode < 0)
+	{
+		char const *code = getenv("HALO2_PORT_VERTEX_CODE");
+		port_row_code_mode = code && !strcmp(code, "0") ? 0 : code && !strcmp(code, "check") ? 2 : 1;
+	}
+	return port_row_code_mode;
+}
+
+int port_program_code_choose(int mode)
+{
+	int before = port_row_code_on();
+	port_row_code_mode = mode;
+	port_row_count = -1;
+	return before;
+}
+
+void port_program_code_counts(unsigned long counts[6])
+{
+	memcpy(counts, port_row_code_counted, sizeof(port_row_code_counted));
+}
+
+/* the current program's code (NULL: none, the loops run), and whether the
+   loops' plan (port_row_steps) is this program's */
+typedef void port_row_code_run(__m128 *group, int groups);
+static port_row_code_run *port_row_code;
+static int port_row_steps_planned;
+
+/* round 369: the memory the code is written into comes from the runtime
+   (port/runtime/host_memory.h's port_host_code_memory, lane 12's round
+   297, made at round 368's request), which gives it on both hosts; before,
+   this file asked Linux for the mapping itself. The Windows image still
+   runs the loops: round 369 changed the code (the indexed constants) and
+   ran it on the Linux host alone, so the Windows image's switch to the
+   code waits for a run of the check there (the test below is then the
+   processor's alone) */
+#if defined(__i386__) && !defined(_WIN32)
+#include "../runtime/host_memory.h"
+
+#define PORT_ROW_CODE_BYTES (2u << 20)      /* the mapping: each program's words and code in turn */
+#define PORT_ROW_CODE_MOST 512u             /* programs kept */
+#define PORT_ROW_CODE_SLOTS 1024u           /* the table's places, a power of two above it */
+/* the most code one step makes, in bytes (a step's four parts of the
+   longest operation are under 400) */
+#define PORT_ROW_CODE_STEP 1024u
+
+struct port_row_kept
+{
+	DWORD hash, count;                      /* the words' hash; the steps */
+	DWORD const *words;                     /* the program's words, in the mapping */
+	port_row_code_run *code;                /* NULL: refused */
+	struct port_row_shape shape;
+};
+static struct port_row_kept port_row_kept[PORT_ROW_CODE_MOST];
+static unsigned short port_row_kept_at[PORT_ROW_CODE_SLOTS];   /* one more than the program's number; 0 none */
+static unsigned port_row_kept_count;
+static unsigned char *port_row_code_memory, *port_row_code_next;
+
+/* the numbers the code reads, a lane each */
+static union { DWORD words[4]; __m128 v; } const port_row_code_sign = { { 0x80000000u, 0x80000000u, 0x80000000u, 0x80000000u } };
+static union { float f[4]; __m128 v; } const port_row_code_one = { { 1.0f, 1.0f, 1.0f, 1.0f } },
+	port_row_code_least = { { 5.42101e-20f, 5.42101e-20f, 5.42101e-20f, 5.42101e-20f } },
+	port_row_code_most = { { 1.884467e19f, 1.884467e19f, 1.884467e19f, 1.884467e19f } };
+
+/* the packed operations (the byte after 0x0f) */
+enum
+{
+	PORT_RC_LOAD = 0x28, PORT_RC_STORE = 0x29, PORT_RC_SQRT = 0x51, PORT_RC_AND = 0x54, PORT_RC_AND_NOT = 0x55,
+	PORT_RC_OR = 0x56, PORT_RC_XOR = 0x57, PORT_RC_ADD = 0x58, PORT_RC_MUL = 0x59, PORT_RC_MIN = 0x5d,
+	PORT_RC_DIV = 0x5e, PORT_RC_MAX = 0x5f, PORT_RC_COMPARE = 0xc2, PORT_RC_SHUFFLE = 0xc6
+};
+#define PORT_RC_LESS 1        /* the compare's kinds: first < second, first <= second */
+#define PORT_RC_LESS_EQUAL 2
+
+struct port_row_writer
+{
+	unsigned char *at;
+	struct port_row_step const *step;
+	int refused;
+};
+
+static inline void port_rc_byte(struct port_row_writer *c, unsigned value)
+{
+	*c->at++ = (unsigned char)value;
+}
+
+static inline void port_rc_word(struct port_row_writer *c, DWORD value)
+{
+	memcpy(c->at, &value, 4);
+	c->at += 4;
+}
+
+/* operation xmm, from (two registers) */
+static void port_rc_registers(struct port_row_writer *c, unsigned op, unsigned xmm, unsigned from)
+{
+	port_rc_byte(c, 0x0f);
+	port_rc_byte(c, op);
+	port_rc_byte(c, 0xc0 | (xmm << 3) | from);
+}
+
+/* operation xmm with a row of the group (from ebx; a store: the row takes
+   xmm), and with a number of its own address */
+static void port_rc_row(struct port_row_writer *c, unsigned op, unsigned xmm, int row)
+{
+	port_rc_byte(c, 0x0f);
+	port_rc_byte(c, op);
+	port_rc_byte(c, 0x83 | (xmm << 3));
+	port_rc_word(c, (DWORD)PORT_ROW_PLACE(row));
+}
+
+static void port_rc_address(struct port_row_writer *c, unsigned op, unsigned xmm, void const *address)
+{
+	port_rc_byte(c, 0x0f);
+	port_rc_byte(c, op);
+	port_rc_byte(c, 0x05 | (xmm << 3));
+	port_rc_word(c, (DWORD)(uintptr_t)address);
+}
+
+static void port_rc_zero(struct port_row_writer *c, unsigned xmm)
+{
+	port_rc_registers(c, PORT_RC_XOR, xmm, xmm);
+}
+
+/* where part i of operand k (0 A, 1 B, 2 C) of the step lies: the group's
+   row; or a constant's own memory; or neither, a part that is 0 */
+struct port_rc_source
+{
+	int row;
+	float const *constant;
+	int negate;
+};
+
+static struct port_rc_source port_rc_operand(struct port_row_writer *c, int k, int i)
+{
+	struct port_row_step const *s = c->step;
+	unsigned short const *places = k == 0 ? s->a : k == 1 ? s->b : s->c;
+	struct port_rc_source source;
+	int row = places[i] / PORT_ROW_PLACE(1);
+	source.row = -1;
+	source.constant = NULL;
+	source.negate = _mm_movemask_ps(s->sign[k]) != 0;
+	if (row >= PORT_ROW_ZERO && row < PORT_ROW_ZERO + 4)
+		return source;
+	if (row >= PORT_ROW_CONSTANT && row < PORT_ROW_CONSTANT + 4 && s->constant == 1)
+	{
+		if (s->constant_index >= 0 && s->constant_index < PORT_VERTEX_CONSTANTS)
+			source.constant = &port_graphics.vertex_constants[s->constant_index][row - PORT_ROW_CONSTANT];
+		return source;
+	}
+	if (row >= 48 && row < 52)
+	{
+		/* temporary 12: output 0 itself, at a step that says so */
+		if (!s->position)
+			c->refused = 1;
+		row += PORT_ROW_OUTPUT - 48;
+	}
+	source.row = row;
+	return source;
+}
+
+static void port_rc_load(struct port_row_writer *c, unsigned xmm, int k, int i)
+{
+	struct port_rc_source const source = port_rc_operand(c, k, i);
+	if (source.row >= 0)
+		port_rc_row(c, PORT_RC_LOAD, xmm, source.row);
+	else if (source.constant)
+	{
+		/* one float (f3), then in every lane */
+		port_rc_byte(c, 0xf3);
+		port_rc_address(c, 0x10, xmm, source.constant);
+		port_rc_registers(c, PORT_RC_SHUFFLE, xmm, xmm);
+		port_rc_byte(c, 0);
+	}
+	else
+		port_rc_zero(c, xmm);
+	if (source.negate)
+		port_rc_address(c, PORT_RC_XOR, xmm, &port_row_code_sign);
+}
+
+/* operation xmm with an operand's part, through spare where it is not a
+   row as it lies */
+static void port_rc_with(struct port_row_writer *c, unsigned op, unsigned xmm, int k, int i, unsigned spare)
+{
+	struct port_rc_source const source = port_rc_operand(c, k, i);
+	if (source.row >= 0 && !source.negate)
+		port_rc_row(c, op, xmm, source.row);
+	else
+	{
+		port_rc_load(c, spare, k, i);
+		port_rc_registers(c, op, xmm, spare);
+	}
+}
+
+/* part i of the step's vector result into xmm (not 1, 2 or 7); 1 and 2
+   are used. Not the dot products */
+static void port_rc_vector(struct port_row_writer *c, unsigned xmm, int i)
+{
+	switch (c->step->vector_op)
+	{
+	case 1:
+		port_rc_load(c, xmm, 0, i);
+		break;
+	case 2:
+		port_rc_load(c, xmm, 0, i);
+		port_rc_with(c, PORT_RC_MUL, xmm, 1, i, 1);
+		break;
+	case 3:
+		port_rc_load(c, xmm, 0, i);
+		port_rc_with(c, PORT_RC_ADD, xmm, 2, i, 1);
+		break;
+	case 4:
+		port_rc_load(c, xmm, 0, i);
+		port_rc_with(c, PORT_RC_MUL, xmm, 1, i, 1);
+		port_rc_with(c, PORT_RC_ADD, xmm, 2, i, 1);
+		break;
+	case 8:
+		if (i == 0)
+			port_rc_address(c, PORT_RC_LOAD, xmm, &port_row_code_one);
+		else
+			port_rc_load(c, xmm, i == 3 ? 1 : 0, i);
+		if (i == 1)
+			port_rc_with(c, PORT_RC_MUL, xmm, 1, 1, 1);
+		break;
+	case 9:
+		port_rc_load(c, xmm, 0, i);
+		port_rc_with(c, PORT_RC_MIN, xmm, 1, i, 1);
+		break;
+	case 10:
+		/* a >= b ? a : b, as b <= a: not the host's maximum, which takes
+		   the second of two zeros */
+		port_rc_load(c, xmm, 0, i);
+		port_rc_load(c, 1, 1, i);
+		port_rc_registers(c, PORT_RC_LOAD, 2, 1);
+		port_rc_registers(c, PORT_RC_COMPARE, 2, xmm);
+		port_rc_byte(c, PORT_RC_LESS_EQUAL);
+		port_rc_registers(c, PORT_RC_AND, xmm, 2);
+		port_rc_registers(c, PORT_RC_AND_NOT, 2, 1);
+		port_rc_registers(c, PORT_RC_OR, xmm, 2);
+		break;
+	case 11: case 12:
+	{
+		int const less = c->step->vector_op == 11;
+		port_rc_load(c, xmm, less ? 0 : 1, i);
+		port_rc_load(c, 1, less ? 1 : 0, i);
+		port_rc_registers(c, PORT_RC_COMPARE, xmm, 1);
+		port_rc_byte(c, less ? PORT_RC_LESS : PORT_RC_LESS_EQUAL);
+		port_rc_address(c, PORT_RC_AND, xmm, &port_row_code_one);
+		break;
+	}
+	case 13:
+		/* an output of the address register's step takes zeros */
+		port_rc_zero(c, xmm);
+		break;
+	default:
+		c->refused = 1;
+		break;
+	}
+}
+
+/* the dot products (5 to 7), in the loops' order; the register the sum is
+   in (0 to 3 are used) */
+static unsigned port_rc_dot(struct port_row_writer *c)
+{
+	port_rc_load(c, 0, 0, 0);
+	port_rc_with(c, PORT_RC_MUL, 0, 1, 0, 3);
+	port_rc_load(c, 1, 0, 1);
+	port_rc_with(c, PORT_RC_MUL, 1, 1, 1, 3);
+	port_rc_registers(c, PORT_RC_ADD, 0, 1);
+	port_rc_load(c, 2, 0, 2);
+	port_rc_with(c, PORT_RC_MUL, 2, 1, 2, 3);
+	port_rc_registers(c, PORT_RC_ADD, 2, 0);
+	if (c->step->vector_op == 5)
+		return 2;
+	if (c->step->vector_op == 6)
+	{
+		port_rc_with(c, PORT_RC_ADD, 2, 1, 3, 3);
+		return 2;
+	}
+	port_rc_load(c, 1, 0, 3);
+	port_rc_with(c, PORT_RC_MUL, 1, 1, 3, 3);
+	port_rc_registers(c, PORT_RC_ADD, 1, 2);
+	return 1;
+}
+
+/* the calls the code makes, a group at a time (cdecl; the code keeps
+   nothing in a register over them but the two it saved for itself, and
+   the stack's alignment is not kept for them: each host function of the
+   port aligns its own, -mstackrealign) */
+static void port_row_code_scalar(__m128 *group, int scalar_op)
+{
+	float parts[4][4], lane[4], result[4][4];
+	int i, l;
+	for (i = 0; i < 4; i++)
+		_mm_storeu_ps(parts[i], group[(PORT_ROW_SCRATCH + i) * PORT_PROGRAM_GROUPS]);
+	for (l = 0; l < 4; l++)
+	{
+		for (i = 0; i < 4; i++)
+			lane[i] = parts[i][l];
+		port_four_scalar((DWORD)scalar_op, lane, result[l]);
+	}
+	for (i = 0; i < 4; i++)
+		group[(PORT_ROW_SCRATCH + i) * PORT_PROGRAM_GROUPS] =
+			_mm_setr_ps(result[0][i], result[1][i], result[2][i], result[3][i]);
+}
+
+static void port_row_code_indexed(__m128 *group, int constant)
+{
+	static float const none[4];
+	float address[4];
+	float const *lane[4];
+	__m128 x, y, z, w;
+	int l;
+	_mm_storeu_ps(address, group[PORT_ROW_ADDRESS * PORT_PROGRAM_GROUPS]);
+	for (l = 0; l < 4; l++)
+	{
+		long const index = constant + (long)port_floorf(address[l]);
+		lane[l] = index >= 0 && index < PORT_VERTEX_CONSTANTS ? port_graphics.vertex_constants[index] : none;
+	}
+	x = _mm_loadu_ps(lane[0]), y = _mm_loadu_ps(lane[1]);
+	z = _mm_loadu_ps(lane[2]), w = _mm_loadu_ps(lane[3]);
+	_MM_TRANSPOSE4_PS(x, y, z, w);
+	group[(PORT_ROW_CONSTANT + 0) * PORT_PROGRAM_GROUPS] = x;
+	group[(PORT_ROW_CONSTANT + 1) * PORT_PROGRAM_GROUPS] = y;
+	group[(PORT_ROW_CONSTANT + 2) * PORT_PROGRAM_GROUPS] = z;
+	group[(PORT_ROW_CONSTANT + 3) * PORT_PROGRAM_GROUPS] = w;
+}
+
+/* call to(the group, number) */
+static void port_rc_call(struct port_row_writer *c, void (*to)(__m128 *group, int number), int number)
+{
+	port_rc_byte(c, 0x68);                  /* push number */
+	port_rc_word(c, (DWORD)number);
+	port_rc_byte(c, 0x53);                  /* push ebx */
+	port_rc_byte(c, 0xe8);                  /* call to */
+	port_rc_word(c, (DWORD)((uintptr_t)to - ((uintptr_t)c->at + 4)));
+	port_rc_byte(c, 0x83);                  /* add esp, 8 */
+	port_rc_byte(c, 0xc4);
+	port_rc_byte(c, 8);
+}
+
+/* round 369: the constant a step reads through the address register,
+   written as the host's own instructions where round 368 called
+   port_row_code_indexed for each group (0.5 ms a frame on map C, half of
+   it the call's own coming and going). For each of the group's four
+   lanes: the address row's number made a whole number not above it (the
+   conversion that cuts towards 0, less 1 where that came out above the
+   number: port_floorf's value for every float the conversion can hold),
+   the step's own constant number added, and that constant's four floats
+   read into the lane's register, or zeros where the sum is no constant's
+   number (compared as an unsigned number, so a negative one is none as
+   well). A float the conversion cannot hold (a NaN, or 2^31 and above in
+   size) gives no constant's number either way: the call adds the
+   conversion's own answer for those, -2^31, and so does this, less 1 for
+   a number below -2^31, and with a constant number of 0 to 255 neither
+   sum lies in 0 to 191. The four lanes are then turned into the four
+   shared rows (first parts, second parts, ...), by moves alone, as the
+   call's transpose does. It uses registers 0 to 5 and 7, eax and ecx:
+   nothing of the step is in a register yet. HALO2_PORT_VERTEX_INDEXED=0
+   keeps the call. */
+static int port_row_code_indexed_inline = -1;
+
+static void port_rc_pair(struct port_row_writer *c, unsigned op, unsigned xmm, unsigned from)
+{
+	port_rc_registers(c, op, xmm, from);
+}
+
+static void port_rc_indexed(struct port_row_writer *c, int constant)
+{
+	DWORD const address = (DWORD)PORT_ROW_PLACE(PORT_ROW_ADDRESS);
+	unsigned l;
+	if (port_row_code_indexed_inline < 0)
+	{
+		char const *v = getenv("HALO2_PORT_VERTEX_INDEXED");
+		port_row_code_indexed_inline = !(v && v[0] == '0' && !v[1]);
+	}
+	if (!port_row_code_indexed_inline || constant < 0 || constant > 255)
+	{
+		port_rc_call(c, port_row_code_indexed, constant);
+		return;
+	}
+	for (l = 0; l < 4; l++)
+	{
+		port_rc_byte(c, 0xf3);              /* cvttss2si eax, [ebx + address + 4 l] */
+		port_rc_byte(c, 0x0f);
+		port_rc_byte(c, 0x2c);
+		port_rc_byte(c, 0x83);
+		port_rc_word(c, address + 4 * l);
+		port_rc_byte(c, 0xf3);              /* cvtsi2ss xmm7, eax */
+		port_rc_byte(c, 0x0f);
+		port_rc_byte(c, 0x2a);
+		port_rc_byte(c, 0xf8);
+		port_rc_byte(c, 0x0f);              /* comiss xmm7, [ebx + address + 4 l] */
+		port_rc_byte(c, 0x2f);
+		port_rc_byte(c, 0xbb);
+		port_rc_word(c, address + 4 * l);
+		port_rc_byte(c, 0x0f);              /* seta cl: the cut number above the float (never so for a NaN) */
+		port_rc_byte(c, 0x97);
+		port_rc_byte(c, 0xc1);
+		port_rc_byte(c, 0x0f);              /* movzx ecx, cl */
+		port_rc_byte(c, 0xb6);
+		port_rc_byte(c, 0xc9);
+		port_rc_byte(c, 0x29);              /* sub eax, ecx */
+		port_rc_byte(c, 0xc8);
+		port_rc_byte(c, 0x05);              /* add eax, the step's constant number */
+		port_rc_word(c, (DWORD)constant);
+		port_rc_byte(c, 0x3d);              /* cmp eax, the constants' count */
+		port_rc_word(c, (DWORD)PORT_VERTEX_CONSTANTS);
+		port_rc_byte(c, 0x73);              /* jae: no constant's number, to the zeros (over 3 + 7 + 2 bytes) */
+		port_rc_byte(c, 12);
+		port_rc_byte(c, 0xc1);              /* shl eax, 4: a constant is four floats */
+		port_rc_byte(c, 0xe0);
+		port_rc_byte(c, 4);
+		port_rc_byte(c, 0x0f);              /* movups xmm l, [eax + the constants] */
+		port_rc_byte(c, 0x10);
+		port_rc_byte(c, 0x80 | (l << 3));
+		port_rc_word(c, (DWORD)(uintptr_t)&port_graphics.vertex_constants[0][0]);
+		port_rc_byte(c, 0xeb);              /* jmp over the zeros (3 bytes) */
+		port_rc_byte(c, 3);
+		port_rc_zero(c, l);
+	}
+	/* lanes 0 to 3 in registers 0 to 3, each a constant's (x, y, z, w):
+	   the rows of the first parts, the second, the third and the fourth */
+	port_rc_pair(c, PORT_RC_LOAD, 4, 0);
+	port_rc_pair(c, 0x14, 0, 1);            /* unpcklps: x0 x1 y0 y1 */
+	port_rc_pair(c, 0x15, 4, 1);            /* unpckhps: z0 z1 w0 w1 */
+	port_rc_pair(c, PORT_RC_LOAD, 5, 2);
+	port_rc_pair(c, 0x14, 2, 3);            /* x2 x3 y2 y3 */
+	port_rc_pair(c, 0x15, 5, 3);            /* z2 z3 w2 w3 */
+	port_rc_pair(c, PORT_RC_LOAD, 1, 0);
+	port_rc_pair(c, 0x16, 0, 2);            /* movlhps: x0 x1 x2 x3 */
+	port_rc_pair(c, 0x12, 2, 1);            /* movhlps: y0 y1 y2 y3 */
+	port_rc_pair(c, PORT_RC_LOAD, 3, 4);
+	port_rc_pair(c, 0x16, 4, 5);            /* z0 z1 z2 z3 */
+	port_rc_pair(c, 0x12, 5, 3);            /* w0 w1 w2 w3 */
+	port_rc_row(c, PORT_RC_STORE, 0, PORT_ROW_CONSTANT + 0);
+	port_rc_row(c, PORT_RC_STORE, 2, PORT_ROW_CONSTANT + 1);
+	port_rc_row(c, PORT_RC_STORE, 4, PORT_ROW_CONSTANT + 2);
+	port_rc_row(c, PORT_RC_STORE, 5, PORT_ROW_CONSTANT + 3);
+}
+
+/* one step */
+static void port_rc_step(struct port_row_writer *c)
+{
+	struct port_row_step const *s = c->step;
+	unsigned const parts = s->vector_parts, want = s->scalar_op ? s->scalar_parts : 0;
+	/* the rows each part of each result goes to: its temporary's (12 is
+	   output 0) and the output's, -1 where it goes nowhere; an output 0
+	   written at a step that copies temporary 12 back is lost */
+	int to[2][4], out[4], i, j, scratch = 0, straight = 1;
+	int const lost = s->position_back && s->output_row == PORT_ROW_OUTPUT;
+	unsigned scalar = 7;
+	for (i = 0; i < 4; i++)
+	{
+		unsigned const bit = 8u >> i;
+		to[0][i] = s->vector_mask & bit ? s->vector_row + i : -1;
+		to[1][i] = s->scalar_mask & bit ? s->scalar_row + i : -1;
+		out[i] = (s->output_mask & bit) && !lost ? s->output_row + i : -1;
+		for (j = 0; j < 2; j++)
+			if (to[j][i] >= 48 && to[j][i] < 52)
+			{
+				if (!s->position_back)
+					c->refused = 1;
+				to[j][i] += PORT_ROW_OUTPUT - 48;
+			}
+	}
+	if (s->constant == 2)
+		port_rc_indexed(c, (int)s->constant_index);
+	/* the scalar result first: it reads before anything is written */
+	if (want && s->scalar_op == 1)
+	{
+		/* a move: one value in register 7, or its parts in the scratch
+		   rows */
+		int first = -1;
+		for (i = 0; i < 4; i++)
+			if (want & (8u >> i))
+			{
+				if (first < 0)
+					first = i;
+				else if (s->c[i] != s->c[first])
+					scratch = 1;
+			}
+		if (!scratch)
+			port_rc_load(c, scalar, 2, first);
+		else
+			for (i = 0; i < 4; i++)
+				if (want & (8u >> i))
+				{
+					port_rc_load(c, scalar, 2, i);
+					port_rc_row(c, PORT_RC_STORE, scalar, PORT_ROW_SCRATCH + i);
+				}
+	}
+	else if (want && s->scalar_op == 2)
+	{
+		port_rc_address(c, PORT_RC_LOAD, scalar, &port_row_code_one);
+		port_rc_with(c, PORT_RC_DIV, scalar, 2, 0, 1);
+	}
+	else if (want && s->scalar_op == 3)
+	{
+		/* the size kept within the two bounds: below < least ? least : size
+		   is the maximum with the bound first, above > most ? most : size
+		   the minimum with it first (each its second operand for a NaN or
+		   two equal ones); the sign put back where 1 / c < 0 */
+		port_rc_address(c, PORT_RC_LOAD, 1, &port_row_code_one);
+		port_rc_with(c, PORT_RC_DIV, 1, 2, 0, 2);               /* 1: r */
+		port_rc_address(c, PORT_RC_LOAD, 2, &port_row_code_sign);
+		port_rc_registers(c, PORT_RC_AND_NOT, 2, 1);            /* 2: its size */
+		port_rc_address(c, PORT_RC_LOAD, 3, &port_row_code_least);
+		port_rc_registers(c, PORT_RC_MAX, 3, 2);
+		port_rc_address(c, PORT_RC_LOAD, scalar, &port_row_code_most);
+		port_rc_registers(c, PORT_RC_MIN, scalar, 3);
+		port_rc_zero(c, 2);
+		port_rc_registers(c, PORT_RC_COMPARE, 1, 2);
+		port_rc_byte(c, PORT_RC_LESS);
+		port_rc_address(c, PORT_RC_AND, 1, &port_row_code_sign);
+		port_rc_registers(c, PORT_RC_XOR, scalar, 1);
+	}
+	else if (want && s->scalar_op == 4)
+	{
+		port_rc_address(c, PORT_RC_LOAD, 1, &port_row_code_sign);
+		port_rc_with(c, PORT_RC_AND_NOT, 1, 2, 0, 2);
+		port_rc_registers(c, PORT_RC_SQRT, 1, 1);
+		port_rc_address(c, PORT_RC_LOAD, scalar, &port_row_code_one);
+		port_rc_registers(c, PORT_RC_DIV, scalar, 1);
+	}
+	else if (want)
+	{
+		for (i = 0; i < 4; i++)
+		{
+			port_rc_load(c, scalar, 2, i);
+			port_rc_row(c, PORT_RC_STORE, scalar, PORT_ROW_SCRATCH + i);
+		}
+		port_rc_call(c, port_row_code_scalar, s->scalar_op);
+		scratch = 1;
+	}
+	/* the vector result */
+	if (s->vector_op == 13)
+	{
+		port_rc_load(c, 0, 0, 0);
+		port_rc_row(c, PORT_RC_STORE, 0, PORT_ROW_ADDRESS);
+	}
+	if (parts && s->vector_op >= 5 && s->vector_op <= 7)
+	{
+		unsigned const sum = port_rc_dot(c);
+		for (i = 0; i < 4; i++)
+		{
+			if (to[0][i] >= 0)
+				port_rc_row(c, PORT_RC_STORE, sum, to[0][i]);
+			if (out[i] >= 0 && !s->output_from_scalar)
+				port_rc_row(c, PORT_RC_STORE, sum, out[i]);
+		}
+	}
+	else if (parts)
+	{
+		/* a part straight to its rows, where no later part reads them */
+		for (i = 0; i < 4; i++)
+			for (j = i + 1; j < 4; j++)
+				if ((parts & (8u >> i)) && (parts & (8u >> j)))
+				{
+					int k;
+					for (k = 0; k < 3; k++)
+					{
+						int const row = port_rc_operand(c, k, j).row;
+						if (row >= 0 && (row == to[0][i] || (row == out[i] && !s->output_from_scalar)))
+							straight = 0;
+					}
+				}
+		for (i = 0; i < 4; i++)
+			if (parts & (8u >> i))
+			{
+				unsigned const xmm = straight ? 0 : 3 + (unsigned)i;
+				port_rc_vector(c, xmm, i);
+				if (straight && to[0][i] >= 0)
+					port_rc_row(c, PORT_RC_STORE, xmm, to[0][i]);
+				if (straight && out[i] >= 0 && !s->output_from_scalar)
+					port_rc_row(c, PORT_RC_STORE, xmm, out[i]);
+			}
+		for (i = 0; i < 4 && !straight; i++)
+			if (parts & (8u >> i))
+			{
+				if (to[0][i] >= 0)
+					port_rc_row(c, PORT_RC_STORE, 3 + (unsigned)i, to[0][i]);
+				if (out[i] >= 0 && !s->output_from_scalar)
+					port_rc_row(c, PORT_RC_STORE, 3 + (unsigned)i, out[i]);
+			}
+	}
+	/* the scalar result to its rows, after the vector one's */
+	for (i = 0; i < 4; i++)
+		if (want & (8u >> i))
+		{
+			if (scratch)
+				port_rc_row(c, PORT_RC_LOAD, scalar, PORT_ROW_SCRATCH + i);
+			if (to[1][i] >= 0)
+				port_rc_row(c, PORT_RC_STORE, scalar, to[1][i]);
+			if (out[i] >= 0 && s->output_from_scalar)
+				port_rc_row(c, PORT_RC_STORE, scalar, out[i]);
+		}
+}
+
+/* the plan (port_row_steps, count of them) as code at at; 0 where a step
+   is not taken. *end: where the code ends */
+static int port_row_code_write(unsigned char *at, int count, unsigned char **end)
+{
+	struct port_row_writer c;
+	unsigned char *loop;
+	int k;
+	c.at = at;
+	c.refused = 0;
+	port_rc_byte(&c, 0x53);                 /* push ebx */
+	port_rc_byte(&c, 0x56);                 /* push esi */
+	port_rc_byte(&c, 0x8b);                 /* mov ebx, [esp + 12]: the group's rows */
+	port_rc_byte(&c, 0x5c);
+	port_rc_byte(&c, 0x24);
+	port_rc_byte(&c, 12);
+	port_rc_byte(&c, 0x8b);                 /* mov esi, [esp + 16]: the groups */
+	port_rc_byte(&c, 0x74);
+	port_rc_byte(&c, 0x24);
+	port_rc_byte(&c, 16);
+	loop = c.at;
+	for (k = 0; k < count && !c.refused; k++)
+	{
+		c.step = &port_row_steps[k];
+		port_rc_step(&c);
+	}
+	port_rc_byte(&c, 0x83);                 /* add ebx, 16: the next group */
+	port_rc_byte(&c, 0xc3);
+	port_rc_byte(&c, (unsigned)sizeof(__m128));
+	port_rc_byte(&c, 0x4e);                 /* dec esi */
+	port_rc_byte(&c, 0x0f);                 /* jnz loop */
+	port_rc_byte(&c, 0x85);
+	port_rc_word(&c, (DWORD)((uintptr_t)loop - ((uintptr_t)c.at + 4)));
+	port_rc_byte(&c, 0x5e);                 /* pop esi */
+	port_rc_byte(&c, 0x5b);                 /* pop ebx */
+	port_rc_byte(&c, 0xc3);                 /* ret */
+	*end = c.at;
+	return !c.refused;
+}
+
+/* the selected program's code and shape, kept or made now; 0 where the
+   loops must run it (then planned, unless the shape is known) */
+static int port_row_code_find(void)
+{
+	DWORD const count = port_program_four_steps, *words = port_program_memory[port_program_start];
+	DWORD hash = count * 0x9e3779b1u, i;
+	struct port_row_kept *kept;
+	unsigned slot;
+	static int failed;
+	for (i = 0; i < 4 * count; i++)
+		hash = (hash ^ words[i]) * 0x01000193u + (hash >> 15);
+	for (slot = hash & (PORT_ROW_CODE_SLOTS - 1); port_row_kept_at[slot]; slot = (slot + 1) & (PORT_ROW_CODE_SLOTS - 1))
+	{
+		kept = &port_row_kept[port_row_kept_at[slot] - 1];
+		if (kept->hash == hash && kept->count == count && !memcmp(kept->words, words, 16 * (size_t)count))
+		{
+			port_row_code_counted[2]++;
+			port_row_code = kept->code;
+			port_row_shape = kept->shape;
+			return kept->code != NULL;
+		}
+	}
+	if (failed)
+		return 0;
+	if (!port_row_code_memory)
+	{
+		/* (the name is the mapping's in the Linux process's map, for a
+		   profile; NULL where the host gives no memory that can run: the
+		   loops then run every program) */
+		void *mapped = port_host_code_memory(PORT_ROW_CODE_BYTES, "port vertex code");
+		if (!mapped)
+		{
+			failed = 1;
+			return 0;
+		}
+		port_row_code_memory = port_row_code_next = mapped;
+	}
+	if (port_row_kept_count == PORT_ROW_CODE_MOST || (size_t)(port_row_code_memory + PORT_ROW_CODE_BYTES -
+		port_row_code_next) < 16 * (size_t)count + PORT_ROW_CODE_STEP * ((size_t)count + 1))
+	{
+		/* full: from nothing again (no code is running) */
+		memset(port_row_kept_at, 0, sizeof(port_row_kept_at));
+		port_row_kept_count = 0;
+		port_row_code_next = port_row_code_memory;
+		slot = hash & (PORT_ROW_CODE_SLOTS - 1);
+	}
+	port_program_plan_rows();
+	port_row_steps_planned = 1;
+	kept = &port_row_kept[port_row_kept_count++];
+	port_row_kept_at[slot] = (unsigned short)port_row_kept_count;
+	kept->hash = hash;
+	kept->count = count;
+	kept->shape = port_row_shape;
+	memcpy(port_row_code_next, words, 16 * (size_t)count);
+	kept->words = (DWORD const *)(void const *)port_row_code_next;
+	port_row_code_next += 16 * (size_t)count;
+	{
+		unsigned char *end;
+		if (port_row_count == (int)count && port_row_code_write(port_row_code_next, port_row_count, &end))
+		{
+			kept->code = (port_row_code_run *)(void *)port_row_code_next;
+			port_row_code_next = (unsigned char *)(((uintptr_t)end + 63) & ~(uintptr_t)63);
+			port_row_code_counted[1]++;
+		}
+		else
+		{
+			kept->code = NULL;
+			port_row_code_counted[3]++;
+		}
+	}
+	port_row_code = kept->code;
+	return kept->code != NULL;
+}
+#else
+static int port_row_code_find(void)
+{
+	return 0;
+}
+#endif
+
+/* the selected program made ready for its blocks: its code found or made,
+   and its plan where the loops run it or are compared with the code */
+static void port_program_rows_begin(void)
+{
+	int const mode = port_row_code_on();
+	port_row_code = NULL;
+	port_row_steps_planned = 0;
+	if (mode && port_program_wide)
+		port_row_code_find();
+	if (!port_row_steps_planned && (!port_row_code || mode == 2))
+		port_program_plan_rows();
+	port_row_count = (int)port_program_four_steps;
+	port_row_at = port_program_start;
+}
+
 /* HALO2_PORT_VERTEX_ROWS, read at the first block: unset or 1 the rows,
    0 round 365's runner */
 static int port_program_rows_asked(void)
@@ -1630,35 +2552,71 @@ static int port_program_rows_asked(void)
 	return port_program_rows;
 }
 
-static void port_program_run_rows(float const (*const inputs[])[4], struct port_vertex_out *const outs[],
-	int groups, int *fog_out)
+/* the code's check: the block's rows run by the loops too, and every part
+   a vertex's result reads compared */
+static __attribute__((noinline)) void port_row_code_check(__m128 rows[PORT_ROWS][PORT_PROGRAM_GROUPS],
+	float address[PORT_PROGRAM_GROUPS][4], int groups)
+{
+	static __m128 again[PORT_ROWS][PORT_PROGRAM_GROUPS];
+	int i, different = 0;
+	memcpy(again, rows, sizeof(again));
+	port_program_rows_steps(again, address, groups);
+	port_row_code(&rows[0][0], groups);
+	for (i = 0; i < 64; i++)
+	{
+		int const output = i / 4;
+		if (output == 0 || ((port_row_shape.outputs & (1u << output)) && (output == 3 || output == 4 ||
+			(output >= 9 && output <= 12) || ((output == 5 || output == 6) && !(i & 3)))))
+			different |= memcmp(rows[PORT_ROW_OUTPUT + i], again[PORT_ROW_OUTPUT + i], (size_t)groups * sizeof(__m128)) != 0;
+	}
+	port_row_code_counted[4]++;
+	if (different)
+	{
+		port_row_code_counted[5]++;
+		port_graphics_note("graphics: vertex code check: a block run by the program's code and by the loops differed");
+	}
+}
+
+/* fill: round 368: where not NULL, it fills the input registers' rows
+   itself (what: its own), and inputs is not read */
+static void port_program_run_rows(float const (*const inputs[])[4], port_program_fill *fill, void const *what,
+	struct port_vertex_out *const outs[], int groups, int *fog_out)
 {
 	__m128 rows[PORT_ROWS][PORT_PROGRAM_GROUPS];
 	float address[PORT_PROGRAM_GROUPS][4];
-	DWORD read = port_program_four_inputs, temporaries = port_program_four_temporaries;
+	DWORD read = port_program_four_inputs;
 	__m128 const zero = _mm_setzero_ps(), one = _mm_set1_ps(1.0f);
 	int i, l, g;
 	if (port_row_count < 0 || port_row_at != port_program_start)
-		port_program_plan_rows();
-	for (g = 0; g < groups; g++)
+		port_program_rows_begin();
+	/* round 369: these fills cover every group of a row, whatever the
+	   block's count: a fill of a count the compiler knows is four stores
+	   in line, where one of the block's count was a call of the C
+	   library's fill (about 20 of them a block, 46,000 a frame of map C's
+	   opening). The groups past the block's count are run by nothing and
+	   read by nothing */
+	for (g = 0; g < PORT_PROGRAM_GROUPS; g++)
 	{
-		float const (*const *lanes)[4] = inputs + 4 * g;
 		address[g][0] = address[g][1] = address[g][2] = address[g][3] = 0.0f;
+		rows[PORT_ROW_ADDRESS][g] = zero;
 		for (i = 0; i < 4; i++)
 			rows[PORT_ROW_ZERO + i][g] = zero;
-		/* the temporaries the program reads start at zero, the outputs a
-		   result reads at (0, 0, 0, 1), as in round 365's runner */
-		for (i = 0; i < 16; i++)
-		{
-			if (temporaries & (1u << i))
-				rows[4 * i][g] = rows[4 * i + 1][g] = rows[4 * i + 2][g] = rows[4 * i + 3][g] = zero;
-			if (i == 1 || i == 2 || i == 7 || i == 8 || i > 12 || (i && !(port_row_outputs & (1u << i))))
-				continue;
-			rows[PORT_ROW_OUTPUT + 4 * i][g] = rows[PORT_ROW_OUTPUT + 4 * i + 1][g] =
-				rows[PORT_ROW_OUTPUT + 4 * i + 2][g] = zero;
-			rows[PORT_ROW_OUTPUT + 4 * i + 3][g] = one;
-		}
-		/* the input registers the program reads, lane by lane into parts */
+	}
+	/* round 368: the temporaries' and outputs' parts something reads before
+	   the program writes them (the plan's), the temporaries' 0, the
+	   outputs' (0, 0, 0, 1), as in round 365's runner */
+	for (i = 0; i < port_row_shape.zero_count; i++)
+		for (g = 0; g < PORT_PROGRAM_GROUPS; g++)
+			rows[port_row_shape.zeros[i]][g] = zero;
+	for (i = 0; i < port_row_shape.one_count; i++)
+		for (g = 0; g < PORT_PROGRAM_GROUPS; g++)
+			rows[port_row_shape.ones[i]][g] = one;
+	/* the input registers the program reads, lane by lane into parts */
+	if (fill)
+		fill(what, 4 * groups, read, (float *)rows[PORT_ROW_INPUT]);
+	for (g = 0; !fill && g < groups; g++)
+	{
+		float const (*const *lanes)[4] = inputs + 4 * g;
 		for (i = 0; i < PORT_VERTEX_REGISTERS; i++)
 			if (read & (1u << i))
 			{
@@ -1671,8 +2629,21 @@ static void port_program_run_rows(float const (*const inputs[])[4], struct port_
 				rows[PORT_ROW_INPUT + 4 * i + 3][g] = w;
 			}
 	}
+	/* round 368: the program's own code (with its check, the loops too) */
+	if (port_row_code)
+	{
+		if (port_row_code_mode == 2)
+			port_row_code_check(rows, address, groups);
+		else
+		{
+			port_row_code(&rows[0][0], groups);
+			port_program_wide_steps += (unsigned long)(port_row_shape.wide_steps * groups);
+			port_program_lane_steps += (unsigned long)(port_row_shape.lane_steps * groups);
+		}
+		port_row_code_counted[0]++;
+	}
 	/* a full block's group count known to the compiler */
-	if (groups == PORT_PROGRAM_GROUPS)
+	else if (groups == PORT_PROGRAM_GROUPS)
 		port_program_rows_steps(rows, address, PORT_PROGRAM_GROUPS);
 	else
 		port_program_rows_steps(rows, address, groups);
@@ -1690,7 +2661,7 @@ static void port_program_run_rows(float const (*const inputs[])[4], struct port_
 				offsetof(struct port_vertex_out, texture[2]), offsetof(struct port_vertex_out, texture[3]) };
 			int const first = PORT_ROW_OUTPUT + 4 * from[i];
 			__m128 x, y, z, w;
-			if (from[i] && !(port_row_outputs & (1u << from[i])))
+			if (from[i] && !(port_row_shape.outputs & (1u << from[i])))
 			{
 				/* an output the program never writes: (0, 0, 0, 1) in
 				   every lane, as the transpose of its first values gives
@@ -1721,15 +2692,15 @@ static void port_program_run_rows(float const (*const inputs[])[4], struct port_
 			_mm_storeu_ps((float *)((char *)lanes[2] + place[i]), z);
 			_mm_storeu_ps((float *)((char *)lanes[3] + place[i]), w);
 		}
-		_mm_storeu_ps(fog, port_row_fog ? rows[PORT_ROW_OUTPUT + 20][g] : one);
-		_mm_storeu_ps(size, port_row_size ? rows[PORT_ROW_OUTPUT + 24][g] : one);
+		_mm_storeu_ps(fog, port_row_shape.fog ? rows[PORT_ROW_OUTPUT + 20][g] : one);
+		_mm_storeu_ps(size, port_row_shape.size ? rows[PORT_ROW_OUTPUT + 24][g] : one);
 		for (l = 0; l < 4; l++)
 		{
 			lanes[l]->fog = fog[l];
 			lanes[l]->point_size = size[l];
 		}
 	}
-	*fog_out = port_row_fog;
+	*fog_out = port_row_shape.fog;
 }
 #undef PORT_ROW_GROUPS
 #undef PORT_ROW_PARTS
@@ -1767,15 +2738,17 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 
 /* round 365: n vertices (1 to PORT_PROGRAM_BLOCK) at once, in groups of
    four; the lanes past n up to the next multiple of four repeat lane 0
-   and their results go nowhere */
-int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_out *const outs[], int n)
+   and their results go nowhere. Round 368: with fill, the rows' inputs
+   filled by it, and inputs NULL (port_program_run_filled) */
+static int port_program_block(float const (*const inputs[])[4], port_program_fill *fill, void const *what,
+	struct port_vertex_out *const outs[], int n)
 {
 	int fog_written = 0, l, groups = (n + 3) / 4, mode = port_program_mode_asked();
 	if (port_program_rows < 0)
 		port_program_rows_asked();
 	if (port_program_rows)
 	{
-		port_program_run_rows(inputs, outs, groups, &fog_written);
+		port_program_run_rows(inputs, fill, what, outs, groups, &fog_written);
 		port_program_row_blocks++;
 	}
 	else
@@ -1809,6 +2782,24 @@ int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_
 			port_pixel_counts.fog_unwritten++;
 	}
 	return 1;
+}
+
+int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_out *const outs[], int n)
+{
+	return port_program_block(inputs, NULL, NULL, outs, n);
+}
+
+/* round 368: whether a block may be run with its inputs filled straight
+   into the rows (port_program_run_filled): the rows are the blocks'
+   runner, and no check wants each vertex's own registers */
+int port_program_rows_ready(void)
+{
+	return port_program_rows_asked() && port_program_mode_asked() == 1;
+}
+
+int port_program_run_filled(port_program_fill *fill, void const *what, struct port_vertex_out *const outs[], int n)
+{
+	return port_program_block(NULL, fill, what, outs, n);
 }
 
 /* round 366: the block runner the next blocks take (1 the rows, 0 round

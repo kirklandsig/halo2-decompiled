@@ -353,6 +353,27 @@ unsigned long port_program_block_count(void);
    selected) */
 int port_program_rows_choose(int rows);
 void port_program_row_counts(unsigned long *rows, unsigned long *groups, unsigned long *plans);
+/* round 368: a block whose input rows the caller fills itself: fill is
+   given the caller's own word, the lanes (n rounded up to a multiple of
+   four), the input registers the program reads (a bit each) and the rows:
+   part i of register r of lane l goes to
+   rows[(4 * r + i) * PORT_PROGRAM_BLOCK + l] (graphics_draw.c reads the
+   vertex streams so). Only after port_program_four_ready and
+   port_program_rows_ready have said yes; each vertex comes out as
+   port_program_run_block gives it for the same inputs */
+typedef void port_program_fill(void const *what, int lanes, DWORD wanted, float *rows);
+int port_program_rows_ready(void);
+int port_program_run_filled(port_program_fill *fill, void const *what, struct port_vertex_out *const outs[], int n);
+/* round 368: the rows' plan written as the host's own instructions, once
+   a program (HALO2_PORT_VERTEX_CODE: 0 the loops over the plan, check both
+   compared). port_program_code_choose: the way the next blocks take (0
+   the loops, 1 the code, 2 the check), the one before returned (for
+   host/program_test.c); port_program_code_counts: blocks run by the code,
+   programs written, programs found again as they were loaded, programs
+   the writer refused (the loops run those), and with the check blocks
+   compared and different */
+int port_program_code_choose(int mode);
+void port_program_code_counts(unsigned long counts[6]);
 /* round 357: the runs of four lanes, and the vertices they ran */
 void port_program_four_counts(unsigned long *runs, unsigned long *lanes);
 /* round 358: the four-lane runs' scalar steps done on all four lanes at
@@ -370,6 +391,18 @@ void port_stream_reuse_counts(unsigned long *reused, unsigned long *checked, uns
    (HALO2_PORT_STREAM_PLAN); with its check, the vertices read both ways
    and compared, and those that differed */
 void port_stream_plan_counts(unsigned long *draws, unsigned long *checked, unsigned long *different);
+/* round 368: the blocks whose attributes were read straight into the
+   vertex stage's rows (HALO2_PORT_STREAM_ROWS); with its check, the
+   vertices read both ways and compared, and those that differed.
+   port_stream_rows_try: the check on a caller's own attributes
+   (host/stream_test.c): for each register with a format (the attribute
+   table's: the type in the low four bits, the count in the next), where
+   the first vertex's is and the vertex size; lanes (a multiple of four, at
+   most PORT_PROGRAM_BLOCK) vertices by their indices; the lanes that
+   differ */
+void port_stream_rows_counts(unsigned long *blocks, unsigned long *checked, unsigned long *different);
+unsigned port_stream_rows_try(BYTE const *const first[16], DWORD const stride[16], DWORD const format[16],
+	UINT const *index, int lanes);
 
 /* ---- triangles (graphics_raster.c) ---- */
 
@@ -434,6 +467,30 @@ void port_raster_wait_memory(void const *bits, size_t bytes);
    and the wait until the copy is whole */
 int port_raster_copy(struct port_target const *target, void *out, unsigned long *ticket);
 void port_raster_copy_wait(unsigned long ticket);
+/* round 369 (lane 2's request of its round 254; graphics_raster.c defines
+   all six): a visibility test's draw left in the queue and a swizzled
+   target's two copies made in the queue's order, so that neither stops the
+   device's thread until every queued draw is drawn.
+   port_raster_visibility_later: 1 says the device takes a test's count
+   after the draw (graphics_visibility.c says so at each test's clear,
+   while the software path alone draws); 0, a test's draw is drawn at once
+   and port_raster answers its count, as before round 369.
+   port_raster_visibility_queued: asked right after port_raster, 1 (once)
+   when that draw went into the queue with its count still to come.
+   port_raster_visibility_read: the next finished count, in the draws'
+   order, with the serial of the test it belongs to (1 when it gave one).
+   port_raster_visibility_wait: returns when the last queued draw of the
+   test with that serial is drawn (0: of any test).
+   port_raster_swizzled_open: the copy of a swizzled target into rows,
+   queued; ROWS is then the target to draw on (lane 2's own rows).
+   port_raster_swizzled_close: the copy back, queued. Each answers 1 when
+   queued and 0 when not: the device then waits and copies as before. */
+void port_raster_visibility_later(int on);
+int port_raster_visibility_queued(void);
+int port_raster_visibility_read(unsigned long *serial, unsigned long *pixels);
+void port_raster_visibility_wait(unsigned long serial);
+int port_raster_swizzled_open(struct port_target const *swizzled, struct port_target *rows);
+int port_raster_swizzled_close(struct port_target const *swizzled, struct port_target const *rows);
 /* round 365: graphics_raster.c (lane 2's round 250, on main with port
    pull request 23) defines the four calls above and
    port_raster_snap_corners; the weak stand-ins round 364 put in
@@ -515,6 +572,11 @@ void port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[
    images of them compared with the memory at a presented frame, those
    that differed, and those one step apart in a byte at most */
 void port_swizzled_counts(unsigned long counts[7]);
+/* round 369: for the tests: the copies of a swizzled target into rows that
+   went into the software path's queue, the frame file's frames copied in
+   the queue's order, and with the copies' check those compared and those
+   that differed */
+void port_queued_copy_counts(unsigned long counts[4]);
 /* round 345: the triangles cut at the depth range on z, the window z
    from 0 to largest (D3DRS_DEPTHCLIPCONTROL's bit 0 with the depth test
    on z): the cut is made before the division, so every part at or behind
@@ -693,6 +755,11 @@ struct port_pixel_state
 
 /* the state of a draw; 1 when its pixels need the pixel stage */
 int port_pixel_begin(struct port_pixel_state *state);
+/* lane 2's round 252 (graphics_pixel.c): the device's near and far clip
+   planes as the depth test reads them; 1 when it takes them (the far one
+   past the near one, the near one not below 0), 0 when it keeps its own.
+   The cull at the assembly (graphics_raster.c) reads them through it */
+int port_pixel_clip_planes(float *near_plane, float *far_plane);
 /* one level of a sampler's texture (level 0 of one face of a cube map) as
    the pixel stage reads its texels: four floats a texel (red, green, blue,
    alpha), the level's width a row, rows from the top (the drawing
@@ -1129,6 +1196,19 @@ struct port_target_counts
 	   (port_raster_wait: port_raster_finish called), and of them those at
 	   the top of a present */
 	unsigned long raster_waits, raster_waits_presenting;
+	/* round 369: copies of a swizzled target into rows that went into the
+	   software path's queue (each with its copy back; the rest were the
+	   device's own, each after a wait), and the frame file's frames copied
+	   in the queue's order */
+	unsigned long swizzled_queued, frames_queued;
+	/* and with HALO2_PORT_SWIZZLED_QUEUE=check, the queued copies (into
+	   rows and back) compared with the device's own, and those that
+	   differed */
+	unsigned long swizzled_queue_checked, swizzled_queue_different;
+	/* and with HALO2_PORT_FRAME_FILE_QUEUE=check, the frames copied in the
+	   queue that were compared with the memory after a wait, and those
+	   that differed */
+	unsigned long frames_queue_checked, frames_queue_different;
 };
 extern struct port_target_counts port_target_counts;
 
@@ -1283,6 +1363,26 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
    count of triangles past level 0; with its check, the triangles
    compared with the old way and those different */
 void port_vulkan_flat_lod_counts(unsigned long long counts[5]);
+/* round 367: the record's planes made for the stages the shaders read
+   alone (HALO2_PORT_VULKAN_RECORD_PLANES): triangles with planes made so,
+   stages made, stages left out, triangles handed to lane 2's call (a
+   number not a number); with its check, triangles compared with lane 2's
+   call and those different */
+void port_vulkan_record_plane_counts(unsigned long long counts[6]);
+/* round 368 (graphics_vulkan.c's port_vk_record_wide): the triangles whose
+   corners and record were written the wide way, those written one number
+   at a time, and with HALO2_PORT_VULKAN_RECORD_WIDE=check those compared
+   and those different */
+void port_vulkan_record_wide_counts(unsigned long long counts[4]);
+/* the same for the host test (host/wide_test.c): a draw of this state's
+   triangles into corners, PORT_PIXEL_TRIANGLE_FLOATS each, the first of
+   them the buffer's float number first_float; shape_depth the shape's
+   depth; wide as the switch's 0, 1 and 2; counts: the triangles past
+   level 0, written wide, one at a time, compared, different, then the
+   mask of the stages on and of those whose planes a triangle weighed
+   through 1/w takes */
+void port_vulkan_record_triangles(struct port_pixel_state const *pixel, int shape_depth, int wide,
+	struct port_triangle const *triangles, unsigned count, float *corners, size_t first_float, unsigned long counts[7]);
 /* round 360: the textures' images of bytes (HALO2_PORT_VULKAN_TEXTURE_BYTES):
    the images made of bytes, those made of four floats (not a render
    target's own), the fillings of bytes, and the textures made again of
