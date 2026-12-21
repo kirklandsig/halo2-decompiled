@@ -2297,6 +2297,14 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // when assigning `result = shared` ahead of the throttle test; 219/190 without `shared`). Left on the 117/118 lead:
 // `edi`/`ebp` swap from delayed `result = shared`, `xor ebx, ebx` after `0x12c990`, and the loop's two `and 0xffff`
 // masks. Body unchanged at 153.
+// AC788. Still +0x16, bitmap in ESI, result at ESP+0x18. NONE for no scaled level 204,
+// empty probe range on a locked miss 171, available levels throughout 253 (bitmap in EBP,
+// frame 0x14). Range from the load outcome 182, search permission for scan and default 293,
+// completed probe count 153 (658 bytes). Wait from priority and remaining frames 217,
+// checking shared permission at priority 230, separate last frame 219. Default on unmet
+// priority by restriction 208 or urgency 196. Completed probes on miss only 168, with a
+// zero or three limit 186 (EBX zero after the load, time in EBP, one mask), on a limited
+// miss 171, retaining the primary until return 160.
 // M3 lane GA r189 (26 untried compiled fast trials across 2 batches on the 153 base with all 10 matched peers
 // 0x12c0d0, 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless
 // noted, 0 caveats; control 153 at 661/658 B, +0x16; body unchanged): dropping `local_2` in `0x12c990`'s first arm,

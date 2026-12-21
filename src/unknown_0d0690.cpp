@@ -918,12 +918,12 @@ long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, 
 struct s_structure_collision_result;
 bool function_14b120(s_structure_collision_result const *collision, void *surface);
 
-extern vector3f const g_4406e4 = { 0.0f, 0.0f, -10.0f };
 extern vector3f const g_4406f0[5] =
 {
     { -10.0f, 0.0f, 0.0f }, { 10.0f, 0.0f, 0.0f },
     { 0.0f, -10.0f, 0.0f }, { 0.0f, 10.0f, 0.0f }, { 0.0f, 0.0f, -40.0f }
 };
+extern vector3f const g_4406e4 = { 0.0f, 0.0f, -10.0f };
 
 // @retail 0xd2a50
 long __stdcall function_d2a50(long flags, long object_index, bool value, s_effect_color_query *query,
@@ -2816,6 +2816,20 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // unguarded 558 (`2189 B`); `normal = *input_normal` 554 (`2173 B`, 0xd4080 413); two-step `vector3f_scale` on
 // `reflected` (`square` then `2.0f`) 558 (`2162 B`); `copy_vector` on `adjusted`, `color1` and `direction2` 584
 // (`2160 B`, 0x3db00/0x3dfe0 lost, 0xd4080 491). Body unchanged at 375.
+// M3 lane GB r189 (21 untried compiled fast trials across 2 batches with 0xd4080 226 unless noted and all 9 matched
+// peers 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70, 0x224550 and 0x146320 MATCH every run, 0
+// caveats on 0xd37f0; control 375 at 2172/2189 B, +0x19, al=315, mk=190; body unchanged): on the 375 base (16):
+// existing `pin_real(&luminance, 0.0f, 1.0f)` 374 (`2173 B`, -1 under bar, NOT kept); `pinned_real` on `luminance`,
+// `scale_particle_vector_2b` on `reflected`, and `pin_real` inside `lighting_function` all tie 375 (`2172 B`, same
+// code); `rotate_vector_146320` 382 (`2171 B`); `real_point3d_set` on `reflected` 383 (`2169 B`); `scale_particle_vector_2b`
+// on `color1`/`color2`/`color0` 403 (`2162 B`); `pin_real` on `direction0.k` 407 (`2176 B`) / both 406 (`2189 B`);
+// `pinned_real` on `direction0.k` 442 (`2189 B`); `particle_direction_squared_2b` on `direction0` 448 (`2189 B`), on
+// `normal` 547 (`2161 B`, same for `particle_vector_squared_2b`); `interpolate_linear` on `color2` 533 (`2173 B`);
+// `scale_vector_by_double` on `reflected` 561 (`2209 B`); `short i` scan counter 570 (`2204 B`, 0xd4080 400). On
+// retail-order match-pursuit with shared pin local and `color1` pointer (5, NOT kept: match-only): `normalize3d`
+// baseline 350 (`2189 B, al=110`), + `pin_real(&luminance, 0.0f, 1.0f)` 351 (`al=107`), + `lighting_normalize_ordered`
+// with `length_sq3f(&record->direction0)` 240 (`2189 B`), lightmap-first + `pin_real` 261 (`2191 B, 566/566, al=85,
+// mk=59`), without `color1` pointer + `pin_real` 368 (`2195 B`). Body unchanged at 375.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)

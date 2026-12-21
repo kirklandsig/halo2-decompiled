@@ -225,6 +225,15 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 // `used + m_count * 8 + 8 < m_size` 154 (408 B); `m_size - used > m_count * 8 + 8` 147; `used + m_count * 8 < m_size - 8` 142;
 // limit as a pointer compare against `table - m_count - 1` 140; `used` read through `table[-m_count]` 139; the last
 // record found through a named `start = m_size - m_count * 8` 137; an added `&& m_size > 0` 142 (436 B).
+// F651: both placements through function_22c330 with ordinary inlining and byte-indexed records.
+// Check capacity and scan together on the populated path 169, reserve the boundary once 151,
+// one-based slots 188. Stop on a result 154, select before shifting by result or exhaustion
+// 209/233, populated path with selection or result stop 181/174. With the extra scan guard,
+// independent byte lookups give the size cursor and immediate spill but load size at +0x49
+// instead of +0x64. Byte moves 133, indexed moves 131, one-based slots 125, late shift 236.
+// Displaced last end, separate move slots or slot counts 157 each, retained boundary 167,
+// retained position 185, shared record 141. Original last end with separate move slots 133
+// or a shared output record 123 at 424 bytes. NOT kept: extra guard and gain under 8.
 // @retail 0x22c0d0
 void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long memory_class)
 {

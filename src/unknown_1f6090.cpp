@@ -1135,6 +1135,16 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // with `function_1f50e0` veto, the cast-free `point2f` jump helper (`77/77` calls), `vector3f_assign` facing, `moved`
 // outside `switch (entry->type)`, inner `current->unknown5ac != NONE` and 16-byte tail jump copy 1608 (`7100 B, +0x13,
 // fr=0x1b0, 77/77 calls`). Body unchanged at 1509.
+// AC788. Still 1320 at +0x13, 0x1b0 frame, actor offset at ESP+0x64 against +0x58.
+// Post-facing function_1f8660 1581. Optional 0x28 or 0x2c 1562, gate on chosen request
+// 1541, all scalar requests together 1687. Carry creation index to equip test 1371,
+// replacement tag past weapon check 1562, optional record 1551, tag on equipped path 1551.
+// Shared forward projection 1655, NONE for automatic axis 1677, planar pairs 1613 (turn
+// aligned at +0xbe9, last section 12 instructions early), opposite headings by negation 1687.
+// Target from function_210850 result 1546, common projection fallback 1562, select height
+// alone 1579. Follow-up for local or accepted movement 1562, jump or common output 1590.
+// Positive distance for approach 1329 (7132 bytes, frame 0x1ac, actor offset +0x68),
+// common object and marker request 1596.
 // M3 lane GA r189 (20 untried compiled fast trials across 2 batches on the 1320 base with all 10 matched peers
 // 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every
 // run; control 1320 at 7148/7132 B, +0x13, fr=0x1b0, 79/77 calls; body unchanged): single-exit `else if` tail pending

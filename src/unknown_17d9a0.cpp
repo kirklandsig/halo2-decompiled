@@ -1989,6 +1989,24 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // `vector3f_assign(&ray, axes[j].* * length)` scores `191` (`1787/1787 B, +0x4e, fr=0x1170`, dropping aligned diffs
 // to `al=44, mk=24`, leaving only the 3-instruction pre-seed `-1`, the neighbour XMM `xmm3/xmm1/xmm2` products, and
 // the axes `esi` base offset). Body unchanged at 363.
+// M3 lane GB r190 (15 valid untried compiled fast trials across 2 batches with all 9 matched peers 0x17e490,
+// 0x17d9a0, 0x17d900, 0x17ed70, 0x17fd20, 0x17ee20, 0x22bbca, 0x17a8a0 and 0x23aad0 MATCH every run, 0 caveats on
+// 0x17e670; control 363 at 1787/1787 B, +0x1, fr=0x1178; body unchanged): on clean HEAD (11 trials): caching
+// `s_decal_bsp_17e490 *` in case 3, compound `*=` in neighbour ray scaling, reversed `0.2f <` radius guard,
+// `c_type_47f957` on `s_decal_placement::unknown24` alone (keeping `0x17ed70` MATCH and dropping the three manual
+// `-1` stores), and `s_effect_source const *` parameter (both callers updated) all tie `363` (`1787 B`); `short`
+// seventh parameter alone (both callers updated) scores `365` (`1787 B`); axes `length` inside the loop with
+// `point_offset_along_vector` + `vector3f_scale` + `dword j`, `c_type_47f957` + top-of-loop `world` + axes
+// `point_offset_along_vector` + `vector3f_scale` + `dword j`, and a file-local right-hand vector-scale helper (in
+// axes alone or at both loops) with top-of-loop `world` + `point_offset_along_vector` + `dword j` all score `357`
+// (`1787 B`, -6 under keep bar, NOT kept); caching `s_decal_bsp_17e490 *` in both case 3 and the neighbour loop
+// scores `417` (`1761 B`). On the diagnostic `160` base (4 trials, NOT kept: edits `0x17ed70` and uses match-only
+// forms): a file-local right-hand vector-scale helper in the axes loop with top-of-loop `world` +
+// `point_offset_along_vector` (paired with right-hand scaling or mixed-order scaling in the neighbour loop, with or
+// without `c_type_47f957` + explicit subtracted start) scores `158` (`1787/1787 B, +0x21, fr=0x1170`), recovering
+// retail's `lea esi, [esp+0x74]` axes base and `movss xmm1, [esi-8/-4]; mulss xmm1, xmm0` on `i`/`j` (leaving only
+// `mulss xmm0, [esi]` on `k`, the pre-seed `-1` stores, and the neighbour XMM products); pre-seed chained `excluded =
+// cluster = -1` with `c_type_47f957` still promotes `-1` to `ebp` at `412` (`1796 B, +0x11`). Body unchanged at 363.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
