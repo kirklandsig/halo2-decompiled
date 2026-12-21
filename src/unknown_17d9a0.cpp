@@ -782,6 +782,20 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // `u`-then-`v` stores both 72 (`+0x91`); original `x`/`y` UV, manual `delta` subtraction with `cross_product2d`, and
 // `vector2d_from_points2d` with manual `v`/`u` (either operand order) 169..172 (`+0x91`); `point2f_set` UV 186
 // (`1786 B`). Body unchanged at 296.
+// M3 lane GA r183 (16 untried compiled fast trials across 2 batches with all 16 matched peers 0x17e490, 0x17d9a0,
+// 0x17d900, 0x17ed70, 0x17ee20, 0x17ef10, 0x17fd20, 0x22bbca, 0x120790, 0x14a300, 0x11cf50, 0x11e5e0, 0x23a6f0,
+// 0x11cb00, 0x1689b0 and 0x239b80 MATCH unless noted, 0 caveats; control 296 at 1783/1799 B, +0x12; body unchanged):
+// `s_tag_array` in the mesh view, single-exit outer `if (face_index != NONE)` / `else if (gather)`, and unsigned
+// `1U << i` output mask test all tie 296 (`1783 B`, same code); direct `out->x`/`out->y` in `decal_project_point_17d9a0`
+// (dropping `point2f_set`) ties 296 (`1783 B`) while breaking `0x17d9a0` to 102; `for (short iteration = 0; point_count
+// > 0; ++iteration)` with closed-ring break 299 (`1783 B`); `length > 0.0f` 301 (`1783 B`); stepped 3-use `point2f
+// const *` output pointer 303 (`1783 B`); 2-use output texture `point2f *` 392 (`1783 B`); separate `bsp3d_get_plane` +
+// `0x239b80`-style valid-flag clip + `vector2d_from_points2d`/`cross_product2d` UV (clean, without one-use pointer or
+// touching `0x120790`) 400 (`1815 B`); `for (short iteration = 0; ; ++iteration)` 411 (`1783 B`); 2-use output position
+// `point3f *` hoisted above `function_120790` 414 (`1767 B`); `byte` / `long` `reverse` 425 / 442 (`1807 / 1786 B`);
+// zero-initialized `count`/`other_count` 427 (`1799 B`); by-value count-returning `decal_add_adjacent_17dd80` 440
+// (`1837 B`); plain `inline` (dropping `__forceinline`) on `decal_add_adjacent_17dd80` 808 (`1403 B`, outlining and
+// breaking `0x17fd20` to 753). Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

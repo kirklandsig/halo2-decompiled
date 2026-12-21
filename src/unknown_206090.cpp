@@ -1977,6 +1977,22 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // pin helper on `local_67` traction slope 1372 (`6185 B`); `double local_69 = sqrt(local_63 * 0.9f)` keeping
 // `function_206096` 1382 (`6265 B, fr=0x5d0`); nested `MIN(MAX(...))` on `local_11` and `local_53` 1401 (`6265 B`);
 // direct tilt-ramp field reads dropping `local_23`/`local_24`/`local_26` 1429 (`6265 B`). Body unchanged at 1291.
+// M3 lane GA r183 (18 genuinely untried 0-caveat compiled fast trials across 2 batches with all 5 matched peers
+// 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 MATCH every run; control 1291 at 6238/6238 B, +0x2, fr=0x5cc;
+// body unchanged): existing `cross3f` on `contact_velocity` alone, `(1.0f + local_46->k)` with velocity-first push-down
+// cap, normal-first `dot3f` at `local_47` and `local_57`, and `local_49->rigid_bodies[local_50].rigid_body` all tie
+// 1291 (`6238 B`, same code); combining `vector3d_from_points3d` unpowered slip, `dot3f(&local_42, local_76)` and
+// `vector3f_add_scaled` on both `local_56` and `local_58` 1301 (`6238 B`); `cross3f` on both torque crosses 1305
+// (`6249 B`); `vector3d_from_points3d` slip + `bool found` scan + `dot3f(&local_42, local_76)` + float closing `sqrt`
+// 1329 (`6238 B`); `vector3f_add_scaled` on `local_58` alone 1345 (`6217 B`); `cross3f` on contact torque alone 1347
+// (`6238 B`); signed `local_75 == local_33 && local_33 < 32` duplicate check 1354 (`6238 B`); `vector3f_scale` on
+// closing `local_78` alone or combined with `vector3d_from_points3d` slip + `dot3f(&local_42, local_76)` 1354 each
+// (`6249 B`); `vector3f_scale` on unpowered `local_61` alone 1356 (`6238 B`); reusing `local_51->m_motion->getMass()`
+// 1364 (`6255 B, fr=0x5d0`); `cross3f` on wheel torque alone 1382 (`6238 B`); `function_206094(&local_48)` at impact
+// direction 1410 (`6329 B, fr=0x5dc`); existing `copy_vector` on output clears, `local_42` and `local_48` 1425
+// (`6238 B`); `vector3f_add_scaled` directly from `field_4` into `local_56` 1457 (`6182 B`). (Free
+// `havok_component_rigid_body_linear_velocity_change` hit an unresolved-call caveat in the reduced image at 1354.)
+// Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

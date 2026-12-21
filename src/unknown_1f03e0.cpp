@@ -2454,6 +2454,22 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // on `23` ties `23`; Arm 1 inline facing scale `528` (`23`) / `535` (`31`); inline Arm 2 `limited` on `31` `66`, +
 // Arm 3 inline scale on `23` `468`, + Arm 3 `scaled`/`vector3d_from_points3d` on `23` `403`; inline low-normal `left`
 // or reversed `shape_dot` `d2` on `23` `68` each. Body unchanged at 110.
+// M3 lane GA r183 (24 untried compiled fast trials + 1 repro across 2 batches with all 10 matched peers 0x1f0450,
+// 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH every run, 0
+// caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on clean HEAD (8 trials), balanced Arm 2
+// `vector2d_from_points2d` + inline `limited` scale ties 110 (`3047 B`); Arm 2 inline `rotated` + Arm 3
+// `vector3d_from_points3d` 388 (`3055 B`); direct inline `sqrt` on history change / input 413 (`3047 B`) / 441
+// (`3060 B`); inlining `d1` alone 422 (`3049 B`); Arm 2 `vector2d_from_points2d` + Arm 3 inline `limited` scale 423
+// (`3050 B`); Arm 3 `vector3d_from_points3d` + inline history / Arm 3 output add 427 / 443 (`3050 / 3058 B`). On the
+// `23` and `31` match-pursuit leads (repro `31` at `3048/3047 B, +0x396`, 16 trials): on `23`, balanced Arm 2
+// `vector2d_from_points2d` + inline `limited` ties 23 (`3047 B`), `d1` inlined alone 41 (`3048 B`), direct inline
+// `sqrt` on input 83 (`3055 B`), Arm 3 `vector3d_from_points3d` + inline Arm 3 output add 144 (`3047 B, +0x2c0`),
+// Arm 2 inline `rotated` + Arm 3 `vector3d_from_points3d` 272, Arm 2 `vector2d_from_points2d` + inline Arm 3 `limited`
+// 490; on `31`, a file-local inline push-timer check ties 31 (`3048 B, +0x396`), explicit `(k+j)+i` `d2` 44 (`3047 B,
+// +0x396`), `shape_dot` on both `d1`/`d2` 51 (`3047 B, +0x378`), `shape_dot` on `d1` alone and explicit high-normal 2D
+// dot keeping `facing` 59 each (`3047 B, +0x378`), inlining `d1` or `d2` alone 60 each (`3047 B, +0x3d`), inlining
+// both `d1` and `d2` 202, direct inline `sqrt` on input 421, and flying cross #2 `cross3f_staged` + inline Arm 3
+// `limited` 482. Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
