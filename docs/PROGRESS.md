@@ -10,6 +10,16 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
+- @andrewnakas's #2224: tools only: `tools/retail_inlines.py` ranks the game functions retail's link may have expanded inline inside a target, from the retail bytes alone (read-only), with tests and a README row; no source change.
+
+## 2026-12-21: 11241 functions match
+
+```
+matched 11241 of 11326 game functions (2592523 of 2786206 bytes, 93.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
 - @andrewnakas's #2233: notes only: closure records above `0x1f6090` (1320) and `0x16a8e0` (326) with what was measured on the current bodies; no code change, both claims released to the lanes.
 
 ## 2026-12-21: 11241 functions match
