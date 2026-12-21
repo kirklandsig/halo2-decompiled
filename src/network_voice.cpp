@@ -3159,6 +3159,12 @@ finish:
 // at the head of the else block and assigned in the loop 2; the copy loop's source chosen into a pointer that defaults
 // to the zero identity, with one copy call, 395 (347 B: the copy loop is no longer unrolled); a named `const` player
 // pointer for the copy loop's player arm 2 (the three 2s the same pair). Body unchanged.
+// M3 lane 1 r266 (plain checks, the whole image; 0x53610 and 0xc2d00 MATCH each run; control 2, the same pair after
+// the formatting call): the scan formatting the message and jumping to the publication on the first difference (`goto
+// publish;`, `return;` after the loop, no flag) 2; that with the zero identity declared ahead of the reason buffer 2;
+// that with one function-scope counter for both loops 2, and with the scan's two pointers passed straight to the
+// compare 4 (first +0x9d); main's body with the recorded mask read into a named local for the first test 2. Body
+// unchanged.
 // @retail 0x54590
 void function_54590(void)
 {
