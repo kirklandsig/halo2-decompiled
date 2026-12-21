@@ -24,7 +24,7 @@ interrupt ignored and ends the run itself at one, as at its time limit,
 so the interrupt goes to the link (a second one ends the run at once);
 with an older link it goes to the running game (which ends as it does
 when the window is closed). Either way the link then writes its report
-and deletes the run's fresh folder as after any run. While the game is
+as after any run. While the game is
 still being built, or at a further Ctrl+C, the link itself is stopped.
 A hang-up or termination signal is treated the same. (demo.py reads which
 way from the game's ignored signals.)
@@ -160,6 +160,22 @@ does (the game would go on with nothing to see), and says why last of all,
 with what to do; it then ends with status 4. In a run of the Windows image
 (the link's --windows-run after --) the file is not set: the link hands the
 Windows program host paths only for the settings it knows.
+
+The console kept between runs (round 346; README.md, "Kept between
+runs"). The console's writable drives (HALO2_PORT_ROOT: the game's cache
+partitions, the player's profile and settings, saved games) are kept in
+build/port/window-drives, so the next run starts where the last one left
+off: the game's first-start work (its cache filled from the data) is not
+done again, and the profile, settings and campaign's saves are there.
+--root DIR keeps them in another folder; --fresh starts a blank console
+in the link's own run folder and empties it after the run (as every run
+before round 346 did). While a run goes it holds the system's advisory
+lock on the folder, and a second run on the same folder is refused before
+anything is built (exit 2). The start's lines and the dry run say what
+the folder holds (drives, files, bytes on disk), and so does a line after
+the run. A run of the Windows image (the link's --windows-run after --)
+keeps its drives in the link's own run folder: the link's Windows run
+takes no --port-root.
 """
 
 import argparse
@@ -246,6 +262,19 @@ NO_WINDOW_STATUS = 4
 # would not reach it: the link hands the Windows program host paths only
 # for the settings it knows, port/link.py's WINDOWS_PATH_SETTINGS)
 WINDOWS_RUN_OPTION = "--windows-run"
+# round 346 (README.md, "Kept between runs"): the console's writable drives
+# (the runtime's HALO2_PORT_ROOT: a folder for each drive the game writes,
+# with its cache partitions, the player's profile and settings, and saved
+# games) kept between runs, in this folder of the tree's build folder
+# unless --root names another, or --fresh asks for a blank console (the
+# link's own fresh folder, emptied after the run: every run before round
+# 346). A blank console costs a player the game's first-start work again
+# (its cache filled from the data), their profile and settings, and the
+# campaign's progress. Two runs on one folder at once would write the same
+# files, so a run holds the system's advisory lock on the folder itself
+# while it goes, and a second run that finds it held is refused before
+# anything is built (exit 2)
+KEPT_DRIVES = ROOT / "build" / "port" / "window-drives"
 # the sound's host outputs (port/sound/output.c's table, and auto: the
 # first of them that opens); pulse and alsa on Linux, windows in the
 # Windows image
@@ -906,6 +935,80 @@ def no_window_advice(words):
     return []
 
 
+def drives_summary(path):
+    """what the console's drives in path hold: (drives, files, size in
+    bytes, bytes on disk), each drive a folder of path (the cache
+    partitions are sparse files, so their bytes on disk are fewer than
+    their size); None when path is not a folder"""
+    try:
+        entries = sorted(pathlib.Path(path).iterdir())
+    except OSError:
+        return None
+    drives = files = size = disk = 0
+    for entry in entries:
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        drives += 1
+        for folder, _, names in os.walk(str(entry)):
+            for name in names:
+                try:
+                    st = os.lstat(os.path.join(folder, name))
+                except OSError:
+                    continue
+                files += 1
+                size += st.st_size
+                disk += getattr(st, "st_blocks", 0) * 512
+    return drives, files, size, disk
+
+
+def size_text(count):
+    """a count of bytes in a person's words"""
+    for unit, size in (("GB", 1 << 30), ("MB", 1 << 20), ("KB", 1 << 10)):
+        if count >= size:
+            return "%.1f %s" % (count / size, unit)
+    return "%d bytes" % count
+
+
+def drives_text(summary):
+    """the drives' summary (drives_summary) in words"""
+    if summary is None or not summary[1]:
+        return "none yet: a blank console, which this run fills"
+    drives, files, size, disk = summary
+    return "%d drive%s, %d file%s: %s on disk (%s in size; the game's cache partitions are sparse)" % (
+        drives, "" if drives == 1 else "s", files, "" if files == 1 else "s", size_text(disk), size_text(size))
+
+
+def hold_drives(path):
+    """the lock on the kept drives' folder for a run (the system's advisory
+    lock on the folder itself, let go when demo.py ends): the folder's open
+    descriptor, held; None when another run holds it; -1 on a host with no
+    such lock"""
+    try:
+        import fcntl
+    except ImportError:
+        return -1
+    fd = os.open(str(path), os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def drives_in_use(path):
+    """whether another run holds the lock on the folder now (for the dry
+    run: the lock taken and let go at once)"""
+    if not os.path.isdir(str(path)):
+        return False
+    fd = hold_drives(path)
+    if fd is None:
+        return True
+    if fd >= 0:
+        os.close(fd)
+    return False
+
+
 def running_game(link_pid, out):
     """the game the link has started, among the link's descendants: the
     process whose program lies in the link's output folder (its process
@@ -1115,8 +1218,11 @@ def main():
     ap.add_argument("--map-file", metavar="FILE", help="a keyboard and mouse map file (README.md, \"The map\")")
     ap.add_argument("--driver", metavar="NAME", help="the window library's video driver; dummy and offscreen show "
                                                      "nothing anywhere (a check with no display)")
-    ap.add_argument("--root", metavar="DIR", help="the folder for the console's writable drives, kept after the run "
-                                                  "(default: a fresh one that is deleted after the run)")
+    ap.add_argument("--root", metavar="DIR", help="the folder for the console's writable drives, kept between runs "
+                                                  "(default: %s)" % os.path.relpath(KEPT_DRIVES, ROOT))
+    ap.add_argument("--fresh", action="store_true", help="a blank console: the drives in a fresh folder of the link's, "
+                                                         "emptied after the run (no profile, settings or saved games "
+                                                         "kept; the game fills its cache again)")
     ap.add_argument("--tag", default=TAG, help="the link's output folder under build/port (default %s)" % TAG)
     ap.add_argument("--controls", action="store_true", help="print the default controls and stop")
     ap.add_argument("--frames", nargs="+", metavar="LOG", help="print the frames' table, every row, and the "
@@ -1145,6 +1251,13 @@ def main():
     if args.sound_queue is not None and args.sound is None:
         print("demo.py: --sound-queue goes with --sound (the sound is off without it)", file=sys.stderr)
         return 2
+    if args.fresh and args.root:
+        print("demo.py: --fresh and --root do not go together (--root keeps the drives in a folder, --fresh asks for "
+              "a blank console)", file=sys.stderr)
+        return 2
+    # the console's drives: kept between runs (KEPT_DRIVES, or --root's
+    # folder), or a blank console with --fresh
+    drives = None if args.fresh else pathlib.Path(os.path.abspath(args.root)) if args.root else KEPT_DRIVES
     in_tree = device_hands_frames(ROOT)
     if not in_tree and not args.dry_run:
         print("demo.py: the graphics device in this tree does not hand its frames to the window (no call of "
@@ -1235,6 +1348,23 @@ def main():
               file=sys.stderr)
         print("\n".join(WINDOW_LIBRARY_ADVICE), file=sys.stderr)
         return 2
+    # the kept drives: held for the run, so a second run on them at once is
+    # refused before anything is built
+    held = None
+    if drives is not None and not args.dry_run:
+        try:
+            drives.mkdir(parents=True, exist_ok=True)
+            held = hold_drives(drives)
+        except OSError as e:
+            print("demo.py: the console's drives cannot be kept in %s: %s; give --root DIR for another folder, or "
+                  "--fresh for a blank console" % (drives, e.strerror), file=sys.stderr)
+            return 2
+        if held is None:
+            print("demo.py: the console's drives in %s are in use by another run of demo.py (it holds their lock), so "
+                  "nothing was built or started; wait for that run to end, or give --root DIR for another folder, or "
+                  "--fresh for a blank console" % drives, file=sys.stderr)
+            return 2
+    drives_before = drives_summary(drives) if drives is not None else None
     # the window's state at the first frame, read while the run goes (not
     # in a run of the Windows image, which would get the host's path)
     out = ROOT / "build" / "port" / args.tag
@@ -1245,8 +1375,8 @@ def main():
     env.update(settings)
 
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse", "--port-opt", "3"]
-    if args.root:
-        command += ["--port-root", os.path.abspath(args.root), "--keep-run-files"]
+    if drives is not None:
+        command += ["--port-root", str(drives), "--keep-run-files"]
     for name, _ in standing:
         command += ["--stand-in", name]
     command += ["--run", "%g" % args.seconds] + args.link
@@ -1276,6 +1406,17 @@ def main():
     print("  the window's state: " + ("written by the game at its first frame to %s; demo.py prints it at once, and "
                                       "ends the run there if the window could not open" % state if state else
                                       "not watched in a run of the Windows image (%s after --)" % WINDOWS_RUN_OPTION))
+    where = os.path.relpath(str(drives), str(ROOT)) if drives is not None and \
+        str(drives).startswith(str(ROOT) + os.sep) else str(drives)
+    print("  the console's drives: " + (
+        "fresh: a blank console in the link's run folder, emptied after the run (--fresh)" if drives is None else
+        "kept between runs in %s (%s)%s: the profile, settings, saved games and the game's cache stay for the next "
+        "run (--fresh for a blank console%s)" % (
+            where, drives_text(drives_before), "; in use by another run now, so a run would stop here" if
+            args.dry_run and drives_in_use(drives) else "", "" if args.root else ", --root DIR for another folder")))
+    if drives is not None and windows_run:
+        print("  note: the Windows image's run keeps its drives in the link's own run folder, not there (the link's "
+              "Windows run takes no --port-root)")
     print("  command: " + " ".join(command))
     print("the controls (the default map; closing the window or Ctrl+C here ends the run):")
     print("\n".join("  " + line for line in controls_table()))
@@ -1293,6 +1434,11 @@ def main():
     status = run_link(command, ROOT, env, out, state, window)
     if status < 0:
         status = 128 - status       # the link ended by a signal: the shell's number for it
+    if drives is not None:
+        print("demo.py: the console's drives, kept for the next run in %s: %s" % (where,
+                                                                                drives_text(drives_summary(drives))))
+    if held is not None and held >= 0:
+        os.close(held)
     report_run(out, began, sound)
     if window.get("kind") == "none":
         # last of all: why the run ended early, and what to do about it

@@ -346,7 +346,10 @@ static int port_save_root(const char *root, char *host_root, size_t size)
 	return 0;
 }
 
-/* the folder name of the save with that display name; 0 when none */
+/* the folder name of the save with that display name; 0 when none. Should
+   two folders hold the same name (the runtime never makes two, but a
+   user's copy might), the first in the save search's order (by folder
+   name) is the one, whatever the host's order. */
 static int port_save_find(const char *host_root, const WCHAR *name, char *folder_name, size_t size)
 {
 	DIR *directory = opendir(host_root);
@@ -354,15 +357,15 @@ static int port_save_find(const char *host_root, const WCHAR *name, char *folder
 	int found = 0;
 	if (!directory)
 		return 0;
-	while (!found && (entry = readdir(directory)) != NULL)
+	while ((entry = readdir(directory)) != NULL)
 	{
 		char folder[PORT_PATH_SIZE + 256];
 		WCHAR stored[PORT_SAVE_NAME_LENGTH];
-		if (entry->d_name[0] == '.')
+		if (entry->d_name[0] == '.' || strlen(entry->d_name) >= size ||
+			(found && strcmp(entry->d_name, folder_name) >= 0))
 			continue;
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, entry->d_name);
-		if (port_save_name(folder, stored, PORT_SAVE_NAME_LENGTH) && port_same_name(stored, name) &&
-			strlen(entry->d_name) < size)
+		if (port_save_name(folder, stored, PORT_SAVE_NAME_LENGTH) && port_same_name(stored, name))
 		{
 			strcpy(folder_name, entry->d_name);
 			found = 1;
@@ -481,39 +484,86 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	port_remove_tree(folder);
 }
 
-/* a saved-game search: a folder search of the root, keeping the folders
-   that hold a display name */
+/* a saved-game search: the root's folders that hold a display name, each
+   save's find data made at the first call, then handed out in the order of
+   their folders' names (byte by byte). The host's own order of a folder's
+   entries is not the same on every host (a Linux file system's, Wine's),
+   and the game lists a drive's profiles in the order the search gives
+   them (function_2163d0 sorts them by that place), so before round 296 one
+   drive listed its profiles in one order on Linux and in another under
+   Wine (lane 14's round 265). The runtime names a new save's folder by the
+   first free number in 8 hex digits (XCreateSaveGame), so this is the
+   order the saves were made in, except that a number a delete freed is
+   taken by the next save made. */
 struct port_save_search
 {
-	void *find;
-	char root[16];
+	XGAME_FIND_DATA *saves;
+	size_t count, next;
 };
+
+/* the longest root a search takes ("u:\" is three characters) */
+#define PORT_SAVE_ROOT_SIZE 16
 
 static void port_save_search_close(void *object)
 {
 	struct port_save_search *search = (struct port_save_search *)object;
-	if (search->find)
-		port_find_free(search->find);
+	free(search->saves);
 	free(search);
 }
 
-/* from the search's current folder on, the next save; FALSE at the end */
-static BOOL port_save_fill(struct port_save_search *search, XGAME_FIND_DATA *data)
+/* the folder search's current entry as a save of the root: its display
+   name and console directory filled in; 0 when the entry is not a save */
+static int port_save_fill(void *find, const char *root, XGAME_FIND_DATA *data)
 {
+	char folder[PORT_PATH_SIZE + 256];
+	const char *name = data->wfd.cFileName;
+	if (name[0] == '.' || !(data->wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+		return 0;
+	snprintf(folder, sizeof(folder), "%s/%s", port_find_folder(find), name);
+	if (!port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH))
+		return 0;
+	return port_save_directory(root, name, data->szSaveGameDirectory, sizeof(data->szSaveGameDirectory)) == 0;
+}
+
+static int port_save_order(const void *a, const void *b)
+{
+	return strcmp(((const XGAME_FIND_DATA *)a)->wfd.cFileName, ((const XGAME_FIND_DATA *)b)->wfd.cFileName);
+}
+
+/* every save of the root (the folder search's pattern), in the search,
+   sorted: 1, 0 when there is none, -1 when out of memory */
+static int port_save_list(struct port_save_search *search, const char *root, const char *pattern)
+{
+	XGAME_FIND_DATA entry;
+	size_t room = 0;
+	void *find;
+	memset(&entry, 0, sizeof(entry));
+	find = port_find_open(pattern, &entry.wfd);
+	if (!find)
+		return 0;
 	do
 	{
-		char folder[PORT_PATH_SIZE + 256];
-		const char *name = data->wfd.cFileName;
-		if (name[0] == '.' || !(data->wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+		if (!port_save_fill(find, root, &entry))
 			continue;
-		snprintf(folder, sizeof(folder), "%s/%s", port_find_folder(search->find), name);
-		if (!port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH))
-			continue;
-		if (port_save_directory(search->root, name, data->szSaveGameDirectory, sizeof(data->szSaveGameDirectory)) != 0)
-			continue;
-		return TRUE;
-	} while (port_find_continue(search->find, &data->wfd));
-	return FALSE;
+		if (search->count == room)
+		{
+			size_t more = room ? room * 2 : 16;
+			XGAME_FIND_DATA *grown = (XGAME_FIND_DATA *)realloc(search->saves, more * sizeof(*grown));
+			if (!grown)
+			{
+				port_find_free(find);
+				return -1;
+			}
+			search->saves = grown;
+			room = more;
+		}
+		search->saves[search->count++] = entry;
+		memset(&entry, 0, sizeof(entry));
+	} while (port_find_continue(find, &entry.wfd));
+	port_find_free(find);
+	if (search->count > 1)
+		qsort(search->saves, search->count, sizeof(*search->saves), port_save_order);
+	return search->count > 0;
 }
 
 /* INVALID_HANDLE_VALUE when the root holds no save (function_217590 counts
@@ -525,25 +575,27 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 	char pattern[32];
 	HANDLE handle;
 	struct port_save_search *search;
+	int listed;
 	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return INVALID_HANDLE_VALUE;
 	search = (struct port_save_search *)calloc(1, sizeof(*search));
-	if (!search || strlen(root) + 1 > sizeof(search->root))
+	if (!search || strlen(root) + 1 > PORT_SAVE_ROOT_SIZE)
 	{
 		free(search);
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return INVALID_HANDLE_VALUE;
 	}
-	strcpy(search->root, root);
 	snprintf(pattern, sizeof(pattern), "%s%s*", root, root[strlen(root) - 1] == '\\' ? "" : "\\");
 	memset(data, 0, sizeof(*data));
-	search->find = port_find_open(pattern, &data->wfd);
-	if (!search->find || !port_save_fill(search, data))
+	listed = port_save_list(search, root, pattern);
+	if (listed <= 0)
 	{
 		port_save_search_close(search);
-		port_set_error(ERROR_FILE_NOT_FOUND);
+		port_set_error(listed < 0 ? PORT_ERROR_NOT_ENOUGH_MEMORY : ERROR_FILE_NOT_FOUND);
 		return INVALID_HANDLE_VALUE;
 	}
+	*data = search->saves[0];
+	search->next = 1;
 	handle = port_handle_new(PORT_HANDLE_SAVE_FIND, search, port_save_search_close);
 	if (!handle)
 	{
@@ -561,13 +613,12 @@ BOOL WINAPI port_XFindNextSaveGame(HANDLE handle, XGAME_FIND_DATA *data)
 		return FALSE;
 	/* each field is written again for the next save; at the end the data
 	   is left as it was */
-	if (!port_find_continue(search->find, &data->wfd))
-		return FALSE;
-	if (!port_save_fill(search, data))
+	if (search->next >= search->count)
 	{
 		port_set_error(ERROR_NO_MORE_FILES);
 		return FALSE;
 	}
+	*data = search->saves[search->next++];
 	return TRUE;
 }
 

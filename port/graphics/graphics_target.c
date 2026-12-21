@@ -1313,6 +1313,25 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"compared and different\t%llu, %llu, %llu, %llu, %llu\n", flat[0], flat[1], flat[2], flat[3], flat[4]);
 		}
 		{
+			/* round 367: the record's planes for the stages read alone */
+			unsigned long long planes[6] = {0, 0, 0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_record_plane_counts(planes);
+			PORT_NOTE(file, "triangles' planes of the coordinates over w made for the stages the shaders read alone, "
+				"stages made, stages left out, triangles whose planes lane 2's call made (a number not a number), with "
+				"the check triangles compared and different\t%llu, %llu, %llu, %llu, %llu, %llu\n", planes[0], planes[1],
+				planes[2], planes[3], planes[4], planes[5]);
+		}
+		{
+			/* round 368: the triangles' records in one pass */
+			unsigned long long records[4] = {0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_record_wide_counts(records);
+			PORT_NOTE(file, "triangles whose corners and record were written in one pass from the SSE registers, one "
+				"number at a time, with the check triangles compared and different\t%llu, %llu, %llu, %llu\n", records[0],
+				records[1], records[2], records[3]);
+		}
+		{
 			/* round 360: the textures' images of bytes */
 			unsigned long long bytes[4] = {0, 0, 0, 0};
 			if (port_vulkan_on())
@@ -1417,11 +1436,24 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 		PORT_NOTE(file, "vertex blocks run in rows, by round 365's runner (HALO2_PORT_VERTEX_ROWS=0), and the rows' "
 			"plans made (one a program loaded or selected and then run)\t%lu, %lu, %lu\n", rows, groups, plans);
 	}
+	/* round 368 */
+	{
+		unsigned long code[6];
+		port_program_code_counts(code);
+		PORT_NOTE(file, "vertex blocks run by their program's own code (HALO2_PORT_VERTEX_CODE), programs written, found "
+			"again when loaded, refused, with the check blocks run by the loops too and compared, and different\t"
+			"%lu, %lu, %lu, %lu, %lu, %lu\n", code[0], code[1], code[2], code[3], code[4], code[5]);
+	}
 	{
 		unsigned long draws, checked, different;
 		port_stream_plan_counts(&draws, &checked, &different);
 		PORT_NOTE(file, "draws from the streams with their reads worked out once, vertices whose reads were checked "
 			"(the stream plan's check), of them that differed\t%lu, %lu, %lu\n", draws, checked, different);
+		/* round 368 */
+		port_stream_rows_counts(&draws, &checked, &different);
+		PORT_NOTE(file, "vertex blocks whose attributes were read straight into the vertex stage's rows "
+			"(HALO2_PORT_STREAM_ROWS), vertices whose registers were also read at the vertex and compared (its check), of "
+			"them that differed\t%lu, %lu, %lu\n", draws, checked, different);
 	}
 	PORT_NOTE(file, "primitives drawn in memory\t%lu\n", port_target_counts.software_draws);
 	PORT_NOTE(file, "primitives drawn by the drawing backend\t%lu\n", port_target_counts.backend_draws);
