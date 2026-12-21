@@ -3846,6 +3846,18 @@ real function_30bf0(vector3f *vector);
 // with constant-first `color1` scale 334 (1870 B); `color1` pointer local 369 (1870 B); existing `normalize_inline` on
 // `normal` 370 (1870 B); existing `vector3f_negate_ab` for `direction2` 384 (1847 B) and for both `direction1` and
 // `direction2` 417 (1852 B); dropping the early `context` local 490 (1881 B, +0x4). Body unchanged at 204.
+// M3 lane GB r184 (16 untried compiled fast trials on the 204 base with 0xd37f0 375 and all 11 matched peers 0x3db00,
+// 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50 MATCH unless
+// noted, 0 caveats; control 204 at 1870/1870 B, +0x1c; body unchanged): test-set `mobile` flag alone 197 (1871 B,
+// +0x140; NOT kept: under the keep bar, +1 B longer than retail and flag set inside a test); swapped outer `color0`
+// scale factors and `< 0.0f ? 0.0f : x` floor clamps tie 204 (1870 B); luminance from `record->color0` 210 (1870 B);
+// existing `scale_particle_vector_2b` for all three color scales 307 (1870 B); existing `copy_vector` for `limited`
+// 353 (1870 B); inlining `angle` into `sin`/`cos` 353 (1870 B); dropping `input_normal` local 360 (1870 B); existing
+// `normalize3d` on `normal` 369 (1870 B); existing `vector3f_assign` on `color2` blend 374 (1870 B) and on `color2`
+// `pinned_real` products 414 (1885 B); existing `vector3f_scale` + `point_offset_along_vector` blend 404 (1889 B) and
+// `vector3f_scale` + `vector3f_add_scaled` blend 415 (1895 B); scaling `lightmap` directly into `record->color0` 407
+// (1870 B, loses 0x3db00 and 0x3dfe0); looped three-color `if/else if` final pins 445 (1807 B); `switch (type)` for
+// `mobile` 482 (1870 B, loses 0x3db00 and 0x3dfe0). Body unchanged at 204.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
