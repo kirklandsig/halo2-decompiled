@@ -8128,6 +8128,20 @@ public:
 // chained `modes[0] = modes[1] = modes[2] = modes[3] = false;` at top clear 548 (`1831 B`); `long state` in hand loop
 // 556 (`1841 B`); `short state` in hand loop 576 (`1857 B`). Every trial keeps `fr=0x40` and expands `0x106030` at
 // both loops. Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals. Body unchanged at 495.
+// M3 lane GA r184 (13 untried compiled clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
+// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
+// and 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged):
+// existing `s_tag_array` on the weapon magazine block (`+0x2c0`, no `magazine_count`) 493 (`1815 B, fr=0x40`, -2 under
+// keep bar), paired with existing `unit_at_masked_index` on entry `unit` or all lookups 488 each (`1785/1785 B,
+// fr=0x40`, -7 under keep bar), on all three magazine blocks 527 (`1815 B`); per-arm `long rounds` + `if (rounds > 0)`
+// in the slot loop 488 (`1815 B, fr=0x40`, NOT kept: -7 under bar and duplicates post-branch update across both arms);
+// direct `modes` clear in the `weapon_empty` loop without mutating `dual[hand]` 493 (`1815 B, fr=0x44`, -2 and larger
+// frame); named `held_weapon->unknown20c[0]` state read, looped `dual[hand] = held[1 - hand] != NONE`, combined single
+// `if` without `continue` in the first-slot loop, and breaking on denied engine check ahead of `function_1060a0` all
+// tie 495 (`1815 B, fr=0x40`, identical code); `if (player_index == NONE) ... else` ternary engine check 505 (`1817
+// B`); plain `!= 0`/`== 0` bit tests without `TEST_FIELD_BIT` 510 (`1767 B`); ternary `hand == 0` weapon slot read
+// 518 (`1758 B, fr=0x38`). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY `0x106030` and
+// held-pair escape / symbol-count residuals. Body unchanged at 495.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -10095,902 +10109,43 @@ struct s_unit_melee_collision
 
 void direction_scale(vector3f const *vector, real scale, vector3f *out); /* forced inline in src/unknown_24f590.cpp */
 
+/* the melee box and four attack damage pairs at +0x1b0 of a weapon tag */
+struct s_unit_melee_entry
+{
+	s_tag_reference damage;
+	s_tag_reference response;
+};
+
+struct s_unit_melee_box
+{
+	real width;
+	real height;
+	real depth;
+	s_unit_melee_entry entries[4];
+	byte seat_group;
+};
+typedef char assert_unit_melee_entry_size[(sizeof(s_unit_melee_entry) == 0x10) ? 1 : -1];
+typedef char assert_unit_melee_box_seat[(offsetof(s_unit_melee_box, seat_group) == 0x4c) ? 1 : -1];
+
 /* the unit's melee strike: casts a 5 by 5 fan of rays over its weapon's
    melee box along its aim, keeping the best hit (a biped first, else the
    nearest object; the first surface otherwise), picks the melee damage by
    the attack's name (or the seat's, for a seat group), damages what it
    hit (through the player code when it asks), plays the impact and
    applies the second damage to the striker */
-// MiniMax D (11-20): no new form, no lower score (484): the frame is still 0x180 against retail's 0x17c; retail
-// keeps the unit pointer in EBX across the calls and its two loop counters in EAX and ECX, while this build gives
-// EBX to the inner counter and spills the unit to [esp+0x54], and retail holds the weapon slot's NONE in EBP where
-// this build materializes it in EAX.
-// MiniMax G (11-19): no new form, no lower score (484): the range field read at each ray, as retail reads it in every
-// row, gives retail's 0x17c frame but measures 531 at 2205 bytes: this build then holds the weapon definition in EDI and
-// the aim in ESI where retail has them the other way round, and the two products of the ray sum come out in the other
-// order; the named range local stays.
-// score 127 (was 132): the body is retail's 2229 bytes; the three ray rows are now written alike (up, across, aim).
-// Still differs: the weapon slot and weapon are read through a second lookup of the unit where retail reads them
-// through the unit pointer in EBX, the third products' operand order, and the damage direction and position stores.
-// Earlier 132 (was 344): the body is retail's 2229 bytes. Still differs (at 344): retail keeps the tag table in ESI and the pool
-// in EDI from entry (the pool's data pointer re-read at the weapon and parent lookups) and NONE in EBP for the slot
-// compare, where this build reads the pool first into a scratch register and re-reads the pool global later; the j and
-// k ray rows' product order; the point and normal copy order; the 0xcfc90 arm (inline after 0xa9260 in retail, moved
-// after the next unconditional jump here) and the tail's NONE register.
-// Earlier 388 (was 397): GB r37 typed s_unit_melee_collision::material_type as existing c_type_47f957 (matching
-// retail's constructor store before ray.j/k, 395 alone) and used existing TEST_FIELD_BIT(UNIT_SEATS(...).flags.bit11)
-// at both seat tests (matching retail's shr 0xb / test 1 at both sites, 390 alone): 397 -> 388 (-9, 2219/2229 B,
-// fr=0x17c, all 124 matched file peers/caller/flippers MATCH). Earlier at 397: GB24's 314 form is not kept (declaration and statement order are kept only on a byte match): declaring
-// damage_index before weapon_index and definition after read-only function_cbd50 (exact
-// 2229/2229 B, fixes collision point/normal copies and removes or esi,-1 in tail), using the existing seat bitfield
-// flags.bit11, initializing collision.material_type before ray, and symmetric (j*up + i*across + aim*range) ray rows
-// drops 397 -> 314 (al 265 -> 164, lines 63-93, 105-119, 134-142, 148-277 verbatim). Left: prologue pool/tag-table
-// registers, seat bit11 shift-test vs byte test, and inline 0xcfc90 placement after 0xa9260. Earlier (447 -> 397): the
-// frame is now 0x17c as retail's, the body 2214 bytes against 2229; the prologue still differs
-// (retail loads the unit index first and keeps the tag table in ESI and the pool in EDI, with NONE in EBP for the
-// weapon slot's compare; this build loads the pool first and materialises NONE in EAX).
-// Earlier detail: The frame is 0x180 against retail 0x17c. Unit and fan counter placement still differ.
-// MiniMax E (11-16): score 484 (was 493): the material index local is typed c_type_47f957 (impacts.h, the type this file's own damage code uses), so its copies are the word moves retail's are, and the weapon index comes through the existing function_cbd50, which retail inlines here in its NONE-first form; the body is now retail's 2229 bytes. Still differs: the frame is 0x180 against retail's 0x17c, and the prologue still loads the pool global first and keeps the unit in ebx with the tag table in esi, where retail loads the tag table into esi and the pool into edi before the pushes and holds -1 in ebp for the weapon slot's compare.
-// MiniMax D (11-15): 493 -> 429 (2221 bytes vs retail 2229): the material local typed c_type_47f957 (impacts.h, the
-// type the file's own damage code passes), so its copies are the word moves retail's are; the range read from the
-// weapon definition at each use, with no named local; TEST_FIELD_BIT at both seat-flag tests; and the aim of the
-// second and third ray sums read through the unit (unit->unknown168.j/.k) while the first sum and the cross
-// product read it through the aim pointer, as retail does (it loads [ebx+0x16c] and [ebx+0x170] for those two sums
-// but [edi] for the first). The prologue still differs: retail loads the unit index from the stack first, keeps the
-// tag table in ESI and the pool in EDI and holds -1 in EBP for the weapon slot's compare, while this build loads the
-// pool global first, compares the slot against the immediate and materialises the -1 default in the merge block.
-// Tried and dropped, all worse: the weapon index through the existing function_cbd50 (449) or as `= NONE; if` (449),
-// the unit, weapon and parent lookups through a pool local `objects = g_4e0300` (508), the player's index as
-// `long player_index = NONE; if (object) ...` (465), the else arm's seat test and flag test as one condition (429,
-// the same code).
-// MiniMax E (11-14): 493 -> 456 (2204 bytes vs retail 2229): the unit and the parent unit read through one pool
-// local (objects = g_4e0300 with its data pointer in data, the file's matched pattern), the material local typed
-// c_type_47f957 (its copies are word moves, as retail's) and the range read from the weapon definition at each use
-// (the frame is 0x17c as retail's; with a range local it is 0x180). The prologue now loads the unit index from the
-// stack first and keeps the pool in EDI with the unit in EBX, as retail does. Still differs: the tag table is in ECX
-// and the data pointer in ESI (retail: ESI and ECX), the definition is stored before the weapon index test (retail
-// stores it after), the -1 is materialised late (retail holds it in EBP and compares `cmp cx, bp`), and the
-// definition and unit sit in slots 0x50/0x58 (retail: the definition alone in 0x58). Worse: the pool local at every
-// lookup (543), the weapon index through the existing function_cbd50 (514) or as `= NONE; if` (473, 534), the NONE
-// locals declared before the weapon index (502, 537), the pool local without the data pointer (474), the tag table
-// as a local alone (487), the material class alone (487).
-// MiniMax I (11-15): no new form, no lower score (493): the melee damage and the self damage are still set only when the melee table entry exists where retail reaches the weapon's defaults with none still in both, and hit_t is still not initialised where retail has no store; the accessor macros are kept as they are.
-// Earlier score history (493; 504 and 507 before). the melee damage and self damage are set only when the melee table entry exists
-// (retail reaches the weapon's defaults with NONE still in both), hit_t is not initialised (retail has no store
-// for it), and the damage data's material_index is set to NONE before 0xd6660 (retail order). Retail's tail
-// shapes (the controller as a long, the player pointer taken before the rounding) cost 7 through slot offsets
-// (511) at the time; they are kept since round 6 (below), when they stopped costing.
-// Still differs: register allocation (retail: EBX unit, ESI weapon definition, EDI &aim, EBP scratch, the
-// unit index read from the stack each time; ours keeps the unit index in EDI and the unit in EBP), short
-// locals copied as words by retail (material_index) but as dwords by ours, and the callee-saved registers
-// retail pops before the player-timer tail. Tried: aim read as unit->unknown168 (548 with range inlined, 518
-// otherwise), range read at each use (+30), hit_t = 0.0f (+6).
-// Round 180: the impact's material test through the existing global_material_get 504 (2209 bytes, kept).
-// Round 6 of #1049 (504 -> 493, 2220 bytes vs retail 2229): a statement walk found these logic differences:
-// (1) the biped-preference test is `type == 0 && hit_type == 0 && hit_t > t` OR `type == 0 && hit_type != 0`
-// (retail tests the type twice and the hit_t compare comes first), with hit_type taken as a signed char (movsx);
-// (2) s_damage_owner has a zero short after the team that retail writes (`owner.unknown0a = 0`, as the
-// damage.cpp layout has); (3) the melee hit's seat group byte is stored as a plain byte (the header types it bool,
-// so a plain assignment adds a setne); (4) the rounding tail's controller is a long (movsx) and the player
-// pointer is taken first (the tail's instructions now equal retail's). Not kept, to avoid raising the score:
-// TEST_FIELD_BIT around the two seat-flag tests (retail loads the dword, shr 11, test 1 at both: those exact
-// instructions, but the score goes 493 -> 526, 2229 bytes; only one of the two: 504/525); `long weapon_index =
-// NONE; if (index != NONE) weapon_index = ...` (retail does set eax = ebp = NONE before its je; 514); position
-// before origin (493, same); aim read from the unit for ray.j/.k as retail's addressing does ([ebx+0x16c] while
-// i goes through edi=&aim; 533-543, with unit in ebx but j in a register and -1 no longer in ebp); aim declared
-// before the weapon definition (543); an unknown26 short in the collision struct (no change).
-// Still differs (register allocation, frame 0x180 vs 0x17c): retail keeps the unit in ebx, the weapon definition
-// in esi, &aim in edi and -1 in ebp with both loop counters on the stack; ours spills the unit and keeps j in ebx.
-// Retail also loads g_4e3b44 and g_4e0300 into esi/edi up front and compares the weapon slot with `cmp cx, bp`.
-// Round 85 (m3 lane 11, fast): the self-damage controller's player index through the existing unit_get_player_index
-// (test and lookup, the form that helped 0xca0b0) 523 (2218).
-// Round 198 (m3 lane 4, fast; all restored): LEAD (match-only, a type and a mixed aim read): the material local
-// typed c_type_47f957 (impacts.h; every retail copy of it is a word move, ours were dword moves; `.m_index` at
-// its four reads) 487 (2229 B); with range read from the weapon definition at each use 478 (frame 0x17c as
-// retail); + TEST_FIELD_BIT at both seat tests 473; + `long player_index = NONE; if (object) ...` 475 (retail's
-// `or ecx,-1; test; je; mov` there); + height computed after the across scaling 534 (but the cross product and
-// scaling then schedule exactly as retail's); + the three ray sums reading unit->unknown168 while the aim
-// pointer serves 0x11d000 and the cross product 436 (2219 B, aligned 359 -> 194: EBX unit, EDI aim, ESI weapon
-// definition, both counters on the stack, as retail). That set with the plain short material 447. What the 436
-// form still differs in: the prologue (retail loads g_4e3b44 into ESI and g_4e0300 into EDI first and reloads
-// [edi+0x44] at the weapon and seat lookups; ours keeps the data pointer in ECX), the else arm's parent index
-// (ECX in retail, EDI here), and EDI/ESI swapped for the self damage index and unit index in the tail. Also: on
-// 487, aim read from unit->unknown168 everywhere (cross product written out) 551; on 478, the weapon index as
-// NONE then if 529; cross3f(&unit->unknown168, ...) with the unit read in the sums 540 (535 with the seat
-// macro; cross3f's schedule is not retail's); range-first products in ray.j/.k 436 (same code).
-// The weapon index through the existing function_cbd50 (retail inlines it here; it gives retail's NONE-first
-// `or eax,-1; cmp; je; movsx; mov`): alone 514, on the 436 lead 386 (the best form found). On that 386: the unit,
-// weapon and parent lookups through a pool local `objects = g_4e0300` (the file's matched pattern) 524 (the pool
-// lands in EBP, not EDI); the seat test and the flags test as one condition without the goto 386 (aligned 239;
-// retail still places the 0xcfc90 arm inline after 0xa9260, ours moves it to the end); the seat group byte as `byte`
-// 386 (same code); the parent index assigned after its two NONE tests 389. Without the class, the aim mix and the moved
-// declaration (only the 0xcbd50 call, range at each use and the seat macro) 538.
-// MiniMax E (11-15), NOT kept: 456 (was 493) spelled UNIT_GET out by hand (the pool's data pointer, & 0xffff,
-// * 12 + 8) instead of the existing accessor, wrapped the material index in a class, and read the range field
-// three times instead of the named local. Code back to main, notes kept.
-// NOT kept (coordinator review, MiniMax D 11-15): 493 -> 429 came from the named range read re-read three times
-// through *(real *)(local_67e06b + 0x1b8) and aim->j/k read as unit->unknown168.j/k beside aim->i; with those
-// restored and c_type_47f957 / TEST_FIELD_BIT kept it measures 523, so the whole form was reverted.
-// P554: Typed unit/parent tag fields 493; existing staged cross 522; both basis
-// scales through the shared helper 493; named fan-coordinate expressions 493;
-// per-row collision workspace 493; object-first collision case order 493;
-// successful-query-owned publication 493; positive seat admission 494. NOT kept:
-// no permitted frame/material-home gain. Only the verified typed field cleanup retained.
-// P576: Range at each use on the material/provider graph 531; whole-fan collision and outer hit/damage/basis scopes 484/484/490/485;
-// existing ray/paired point producers 484/567; complete fan/trace names 484. NOT kept: ties or regressions;
-// frame 0x180/native 0x17c and native tag/pool/counter carriers remain. Original entire body restored.
-// MiniMax R (11-17): no new form, no lower score (484): the range at each use on the material and provider graph, the whole-fan collision and the outer hit, damage and basis scopes all measure 484 or worse, and this build's frame stays 0x180 against retail's 0x17c.
-// MiniMax S (11-17): no new form, no lower score (484): the frame is still 0x180 against native 0x17c and the native tag, pool and counter carriers remain; the forms that moved them were reverted and the original body stands.
-// Round 407: impact point/normal names 484; masked incoming unit provider 484; masked providers throughout 484;
-// early weapon-admission predicate 484; seat arm first 496; range after both basis scales 474; sequential basis
-// scales 457; grid ray plus shared scaled aim 486; aim address after center 484; height after across scale 496.
-// NOT kept: the 474 and 457 forms retain the once-loaded range where retail reads it in each ray expression.
-// Moving only the height read scores 496. Frame 0x180 and the different fan register assignment remain.
-// N404: Current-slot query and its resolved-unit helper 544/484, range once per row/ray 491/481,
-// ordinary cross 528, exclusive fan counters 485, separate scaled basis 572, selected object type
-// read once 485, long surface type 487. NOT kept: ray-local range restores the 0x17c frame but
-// gains only three and shortens the body to 2201 bytes. Native unit, tag and loop counter homes remain.
-// Round 103 (m3 lane 15, fast): the range field read in each ray row with no range local (retail's [esi+0x1b8]
-// in every row) 531 (2205 bytes); plus the rows reading unit->unknown168 (retail's [edi] for i, [ebx+0x16c] and
-// [ebx+0x170] for j and k) 521; no aim pointer at all, the address passed to 0x11d000 and cross3f_staged 549
-// (2200 bytes); the range rows with TEST_FIELD_BIT on both seat tests (retail's dword load, shr 11, test 1)
-// 529; plus the player index NONE first 531; that with the rows reading unit->unknown168 466 (2219 bytes; the
-// aim mix the review reverts unless it matches). In the 466 form the 0xcfc90 arm moves out of line to the end
-// (retail keeps it inline after 0xa9260's jmp), which is most of what is left there. Not kept; body restored.
-// outer coordinate converted at row entry 485; row and ray coordinates with independent lifetimes 485; one ray
-// output workspace for a row 484; one ray output workspace for the fan 484; fixed-width row with a bottom-tested
-// column count 484; fixed-height fan with a bottom-tested row count 484; selected trace type and distance
-// alongside the selected index 542; one parent index for collision admission and resolution 481.
-// NOT kept: one parent index gains three at the original extent and leaves the 0x180 frame. The other forms tie or regress.
-// Frame 0x180 versus 0x17c, with the unit still spilled across the fan. Selected-type name 484;
-// losing-collision guard 494; direct material word assignments 484; defaults before weapon lookup
-// 476; read-only tags 484; conditional damage pair 519; staged fan sum 486; separate fan ordinals and
-// reversed trace workspace order 484. NOT kept: the 476 form shortens to 2215 bytes with frame 0x180.
-// The conditional pair recovers the 0x17c frame at 2233 bytes but increases the score.
-// Live range with row, column or both fan weights 531/530/531, shared basis scalers 531,
-// staged cross 531, positive hit-publication guard 531, positive boarding admission 520,
-// and conditional damage values 494. NOT kept: seven forms recover the 0x17c frame at shorter
-// extents and higher scores. The conditional pair shrinks the frame to 0x178.
-// range reference 533; range address 533; range reference with shared scaled addition 480; aim and range
-// references 533; range reference at fan entry 533; chained index defaults 483; candidate trace time shared
-// by test and publication 484; collision classification by tests 486.
-// NOT kept: the live range forms recover the 0x17c frame but shorten the body. The scaled-add form gains
-// four at 2201 bytes, and chained defaults gain one at 2229. Retail's unit and fan counter homes remain.
-// Native per-ray range with sequential basis scales 511, shared across 511, shared up 511, shared across and
-// up 511, aim after center 531, factored biped preference 536, successful query around collision dispatch 531,
-// basis and ordinal names 531.
-// NOT kept: all recover 0x17c but shorten to 2205 bytes and raise the score. The early pool load and fan
-// register allocation remain.
-// M3 lane 3 r285 (h2m fast): the unit lookup through the file's `unit_at_masked_index` 484, with the weapon object's
-// lookup through it too 484 (same code); no aim pointer (every aim read through `unit->unknown168`, the call taking its
-// address) with the range field read in each ray row 529 (2213 B, frame 0x17c, the unit then in EBP), that with the NONE
-// defaults declared ahead of the weapon index 519 (2220 B), that with both seat-flag tests through TEST_FIELD_BIT 528.
-// Round 498: weapon before unit tag, explicit across normalization, live range with weapon first, explicit normalization, shared cross, trace reset at declaration, fixed unit pointer or independent scale scopes.
-// Fast scores in order 479/555/532/493/531/530/531/511.
-// NOT kept: Weapon lookup first gains five at 2229 bytes, below the eight-point gate. Five live-range trials recover 0x17c but shorten the body and raise the score. Explicit normalization by address enlarges the frame.
-// The opening frame is 0x180. Reading the range at each product still needs the retail unit/tag/fan homes and extent.
-// Ray aggregate, named coordinates, named transverse sums or named axial products:
-// range snapshot 484/484/485/484, range per product 531/531/533/531.
-// NOT kept: every per-product form recovers 0x17c but shortens the body by 24 bytes.
-// The unit and both fan counters still need their retail homes.
-// Retail reads range from the tag for each product and keeps the unit in EBX across the fan.
-// Live range with up declared first 531, basis slot names 531, query output names 531, contact receiver
-// names 531, selected-hit word set after the seat byte 533, collision storage first 531, object case
-// first 531, and branch-produced damage scale 531. NOT kept: the frame reaches 0x17c but the body
-// shortens to 2205 bytes and scores rise.
-// Per-product range with row, column or both while loops 531/531/531. Axial addition in each ray coordinate with
-// for loops, row while, column while or both while 533/533/533/533. Named transverse sums and axial products
-// 533. NOT kept: these reach frame 0x17c but shrink to 2205 bytes and raise the score.
-// Tag table captured at entry or after the unit lookup, shared pool with armed header acquisition,
-// and combined entry tag table and pool: snapshot range 484/484/552/552,
-// range read at each product 529/529/536/536.
-// NOT kept: all repeated-range forms recover the 0x17c frame. The pool forms align through the
-// first argument load (first difference +0xd) but reach 2243 bytes, and every repeated-range score rises.
-// Typed weapon tag view with cached range 484, with per-product range 531. On the per-product
-// form: signed int ordinals 531; named row and column weights 531; attack slot ordinal 532;
-// consistent direct unit aim through the ray rows 521; shared self-damage direction negation
-// 531; typed collision plane 531. NOT kept: the repeated loads recover 0x17c but shorten
-// the body by at least 13 bytes and raise the score. The unit and fan homes still differ.
-// Point setter, normal setter or both with the range snapshot 494/494/506; the same forms with per-
-// product range 519/521/509; normal-first or byte copies with per-product range 531/531. NOT kept:
-// both setters with per-product range recover 0x17c and 2229 bytes but score 509, with the pool load
-// and fan registers still displaced.
-// A range read per component with a row-offset vector once per row or inside the ray loop
-// scored 489/532. A column-offset vector 532, both vectors with the row offset outside/inside
-// 492/533, scalar row products 493, aggregate row vector 489 and a whole-ray assignment 489.
-// NOT kept: the 0x17c forms shorten to 2205 bytes. Row products held across the inner
-// loop grow the frame to 0x184 and the body to at least 2240 bytes.
-// The range snapshot still gives a 0x180 frame and the unit still spills through the fan. With per-
-// product range, the following forms recover 0x17c but shorten the function and raise the score.
-// interval melee selector 535; single collision type read 527; direct fallback before self damage 520;
-// single final parent handle 531; single final parent and seat 531; half-open signed fan 531; named
-// trace and surface slots 531; separate clamp stores 531.
-// The 0x180 frame and fan ordinal homes still differ. The existing player-index
-// query inlines the second checked lookup and its fallback.
-// indexed ray with cached range 485, indexed ray with per-component range 533.
-// indexed transverse sum 533, indexed ray with direct unit aim 521.
-// existing player-index query 447, query with indexed live range 536.
-// shared across scale 532, shared up scale 532.
-// shared transverse stages 533, three shared vector operations 480.
-// NOT kept: live-range forms recover 0x17c but shorten the body. The other ray forms tie or regress.
-// Unit tag at branch entry or each use 524/524; the same with per-product range 536/536.
-// Aggregate impact record 537; aggregate with per-product range 510; BSP and damage names 447;
-// query-center declaration first with live range 534. NOT kept: both deferred tag forms and the
-// aggregate with live range recover frame 0x17c at 2229 bytes but raise the score. The fan register homes remain.
-// The fan still needs the native unit and ordinal homes with a 0x17c frame.
-// Resolved-type capture snapshot/live range 532/552, replacement from tests 521/528,
-// candidate time shared on live range 534, shared type and time 532/556,
-// and resolved-type replacement with the shared time 548.
-// NOT kept: live-range frames recover 0x17c at shorter lengths and higher scores.
-// Direct damage default after the fan 446/535, response default 520/537, both defaults
-// 500/553, and shared ray setter 447/536, each with a range snapshot or per-product loads.
-// NOT kept: the direct default gains one at the original frame. Late response assignment
-// reaches 0x17c even with a range snapshot, but lengthens the function to 2232 and raises the score.
-// Occupied-hit rejection, selected-type conditional, signed candidate type snapshot, and staged hit
-// selection with the range snapshot: 496/496/525/531. With a range read at each product: 539/539/542/491.
-// NOT kept: the live range recovers frame 0x17c but shortens the body and all selection forms regress.
-// The unit and fan ordinal homes remain displaced.
-// The frame is still 0x180 against 0x17c, and the fan carries the unit and loop ordinals in different
-// homes.
-// Direct tag in each selector arm cached 521, direct tag in each selector arm live 450, live hit output
-// fields cached 553, live hit output fields live 562, timer player handle cached 447, timer player
-// handle live 534, damage owner initializer cached 447, damage owner initializer live 534.
-// NOT kept: The range-at-use forms either shorten the body or retain the displaced frame, and no form
-// beats the opening score.
-// Short row ordinal with cached/live range 538/514, short column 520/524. One self-damage
-// origin for both consumers with cached/live range 447/534. Distinct surface and damage
-// workspace names with cached/live range 447/534. NOT kept: ordinal widths enlarge the frame,
-// and the other live forms reach 0x17c but shorten the body. The unit and fan spill homes still differ.
-// Candidate parent captured in the vehicle branch or selected by type, cached/per-product
-// range 481/537 each. Separate trace handle or publish selected type first, 447/534 each.
-// NOT kept: the parent selections raise the score. Per-product range restores 0x17c
-// but shortens the body and leaves the unit and fan homes displaced.
-// Per-product range and one aim receiver in both paths, pointer/reference 516/516.
-// Point and center names 534, basis and normal names 534, material reset before ray 533,
-// fan-wide trace storage 534, normal declared before point 534, distinct controller and
-// timer indices 534. NOT kept: both aim forms recover frame 0x17c at 2235 bytes but
-// raise the score. Other forms reach 2203 bytes and still displace the fan homes.
-// M3 lane 13 r158 (h2m fast; control 447). Reading (register trace): the aim pointer (172) is coloured before the tag
-// table's value and takes ESI (retail EDI, with the table then the weapon definition in ESI); the weapon definition
-// pointer ranks -75 and the inner counter -84 here, so the counter takes EBX and the unit spills, where retail's rows
-// read the aim's j and k through the unit and the range from the weapon definition at each product. Forms: the NONE
-// defaults declared ahead of the weapon index 502, at the top 502; with the material index object ahead of them 532 (2216 B);
-// the melee entry selected ahead of the fan 551 (2259 B); the hit type as a long 518 (2224 B).
-// GB r14 (fast with 0xcfc90 and 0xcf040 MATCH; control 447 at 2229 B, fr 0x180, al 344, mk 181; 22 real trials):
-// dropping `aim` (`&unit->unknown168` in 0x11d000 and existing cross3f, direct unit->unknown168 in ray) + per-product
-// range + existing vector3f_scale (normalize3d.h) for across/up + existing TEST_FIELD_BIT on both seat-flag tests +
-// structured ifs (no goto impact): 390 (2219/2229 B, 520/522 insns, fr 0x17c, al 240, mk 100; plain check confirmed 390
-// with all 128 unit_object_type.cpp peers + 0xea090/0x1697c0 intact, BUT adding `#include "normalize3d.h"` or a local
-// inline scale helper to this TU triggers the known 2-point LTCG tie in matched 0x185be0 at +0x21c, confirmed even on
-// HEAD + `#include "normalize3d.h"` alone; NOT kept to preserve 0 lost). Tried and not kept: drop aim + live range
-// alone 532 (fr 0x17c, mk 109); + cross3f 551 (al 295); + split width/height mul-left + TEST_FIELD_BIT 546 (2203 B,
-// al 278, mk 117); + unit_at_masked_index (all/4/unit+post) 546/546/539 (2203 B, al 263); + vector3f_add_scaled ray
-// 548 (2187 B); + `+=` ray 539; + cross3f_staged 539; vector3f_scale without TEST_FIELD_BIT 397 (2214 B); damage_index
-// before weapon_index 428 (2230 B, 521/522 insns, al 185, mk 83; drops or esi,-1 in tail), with structured ifs 427
-// (al 183, mk 81), at very top 428, with flipped a76b0 test 426 (al 179, mk 76); all NONE defaults before weapon_index
-// 532; definition after weapon_index 425 (al 166, mk 87); s_record_pool *objects = g_4e0300 547/573 (fr 0x180);
-// damage_index before hit_index 501, before material_index 429; unit_at_masked_index on 390 form 390 (same code);
-// swapped ray operands/orders on 390 form 390 (same code). Body unchanged.
-// M3 lane 15 r149: a 390 form (was 447; frame 0x17c as retail's, 2219 B against 2229) is held as a patch, code back to
-// main, because it costs matched 0xc2d00 (0 -> 2, the /GL coin flip) with either scale helper: no aim pointer
-// (unit->unknown168 at each read), the cross product through cross3f, the range field read in each ray row, both
-// seat-flag tests through TEST_FIELD_BIT, the gotos replaced by nested tests, and across/up scaled through the existing
-// forced-inline direction_scale of src/unknown_24f590.cpp with the half width and half height passed straight in.
-// Variants: named width/height locals 546, gotos kept 390 (same code), without TEST_FIELD_BIT 397, without the scale
-// helper 551, the cross written out 530, a pool local for every unit lookup 547. The prologue still differs (retail
-// loads the unit index first, tag table in ESI, pool in EDI, NONE in EBP for the weapon slot's compare).
-// M3 lane 13 r161 (fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; 0xc2d00 flips to 2 with this body, an
-// accepted whole-image flipper): the held 390 form kept without the bool-cast seat tests, 397 (2214 B): no aim pointer,
-// cross3f, the range field in each ray row, the existing direction_scale for across/up, nested tests for the gotos.
-// Lead (match-only, a cast that only steers): TEST_FIELD_BIT at the two seat-flag tests 390 (2219 B). On 390: the damage
-// direction through the existing forced-inline vector3f_negate (src/unknown_0b7740.cpp) 390 (same code); the origin and
-// position copies chained 390 (same code); the case-4 test as `type == 0 && (hit_type != 0 || hit_t > t)` 515 (2213 B);
-// a pool local for the unit and weapon lookups 479 (2238 B); the NONE defaults ahead of the weapon index 532 (2216 B).
-// A forced-ranking search over 20 decisions found nothing below 390. Left: the prologue (retail holds the pool in EDI,
-// re-reads its data pointer at the weapon lookup and compares the weapon slot against NONE held in EBP), and the j/k
-// ray rows (retail sums the up product first and loads the aim component ahead of the range).
-// GB24 (32 fast trials across 2 batches with 0xcfc90/0xcf040/0x24f590/0x185be0 MATCH; 397 -> 314 not kept): flags.bit11 alone
-// 397; definition after weapon_index 376 (al=185); damage_index before weapon_index 469 (2229 B); both + flags.bit11 321
-// (2229 B, al=174; without bit11 321); + collision.material_type before ray 319 (al=172); + symmetric ray.i up-first 314
-// (2229 B, al=164). Also tried on 397: flip a76b0 411; split flags inner/outer 397/393; handled local 397; col before
-// ray/jk 395/395; fi/fj 511; mul swap 399; vector3f_negate_ab 397; mode==4 first 388; unit_at_masked_index 397; melee dmg
-// order 391; on 321: flip a76b0 335 (al=171, moves 0xcfc90 inline); mode==4 first 326/324; melee dmg order 328; dmg at top
-// 321; def after mat 321; dmg+self_dmg before wpn 321; queued bool 321; objects local 520; byte hit_seat + col 319.
-// M3 lane 13 r162 (h2m fast with 0xcfc90, 0xcf040 and 0x24f590 MATCH; control 397). Retail stores the collision's
-// material type before the j and k ray stores, keeps the 0xcfc90 arm inline after 0xa9260's jump (ours moves it to the
-// end, where the join reloads the unit index into EDI), and in the tail holds the unit index in ESI with NONE as
-// immediates (ours: unit index EDI, NONE in ESI). Forms: the material type set ahead of the ray rows 395 (retail's
-// store position; statement order, under the bar); the normal copied ahead of the point 397; the owner as a brace
-// initialiser `{ NONE, NONE, NONE, 0 }` 397 (same code); TEST_FIELD_BIT at both seat tests with the material type first
-// 388 (2219 B; both parts match-only); `up` declared ahead of `across` 397 (same code). Body unchanged.
-// GB27 (20 fast trials with 0xcfc90/0xcf040/0x24f590/0xea090 MATCH; control 397 at 2214/2229 B, body unchanged): typed
-// `TEST_FIELD_BIT(UNIT_SEATS(...).flags.bit11)` at both seat tests 390 (2219 B, -7, under 8-pt bar; same 390 with `dealt`
-// flag, inline `g_4e6948->mode != 4` helper, `!flags` first, outer `collision`, `tags` local, or `aim*range`-first `j/k`
-// ray rows); `direction_scale` + `vector3f_add_scaled` ray construction (across/up/aim orders) 518/432/515 (432 at
-// 2229 B); `objects = g_4e0300` for unit/weapon/parent 515 (2230 B, first diff +0xd, mk 113 -> 91, removes tail `or
-// esi,-1`; unit/weapon only 479); inline weapon lookup 505; `damage_index` before `weapon_index` alone 427 (2230 B,
-// mk 76); on GB24's 314 form + typed `TEST_FIELD_BIT(flags.bit11)` 324 (+0x0, with `objects` 475); `objects` +
-// `damage_index` before `weapon_index` (+ `tags` / `col`+sym) 550/550/551.
-// M3 lane 6 r250 (plain checks with 0xcfc90 and 0xcf040 MATCH; control 397; the reduced fast image builds this function
-// at 2182 B, so only plain checks count here). TEST_FIELD_BIT at both seat tests alone 390 (2219 B: both tests become
-// retail's `shr edx, 0xb; test dl, 1`, aligned 183 -> 167); the i ray row spelled up-first like the j and k rows alone
-// 393, both 386 (2219 B). Not kept: the idiom alone is under the bar and the respelled i row is an operand order picked
-// by score. Reading: in this build the i row's spelling alone sets the product order of all three rows (across-first
-// spelled i row: all rows across-first; up-first: all up-first; the factor order inside each product and the j and k
-// spellings change nothing), where retail's i row is across-first and its j and k rows up-first, as main spells them.
-// The tail's NONE register (ESI) and the unit index in EDI are the allocator's; retail reloads the unit index into ESI
-// before 0xceee0 and uses immediates.
-// M3 lane 1 r176 (plain checks with 0xcfc90 and 0xcf040 MATCH; control 397): the two direction_scale calls swapped 397;
-// the material index constructed ahead of the weapon index 397; the seat group read after the center query 397; the
-// NONE defaults ahead of the point and normal copies 526; the unit through the existing unit_at_masked_index 397.
-// Reading (operand ranking of the ray rows' sums): each row sorts its three products by rank, and the (real)i
-// product outranks the (real)j one by six temps; the up component ranks just above across in the i row but below it in
-// the j and k rows, so every spelling gives the same order in all three rows (the i row's
-// spelling only picks which conversion is made first). Retail's mixed rows need the up j/k values ranked more than
-// six temps above the across ones; swapping the scale calls leaves those ranks as they are.
-// M3 lane 14 r166 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 397). Reading: the tail keeps
-// NONE in ESI (one candidate for the material test, the damage record's material store, the three NONE arguments and
-// the owner stores) and the unit index in EDI; retail uses immediates there, materialises NONE in ECX for the owner
-// only and keeps the unit index in ESI. A forced-ranking search over 20 decisions found nothing below 397. Forms: the
-// owner's two long NONEs as one chained assignment 397; the parent seat test through the typed
-// `parent_definition->unit.seats.address` 397, the hit block's seat test the same way 397; the hit material as a member
-// store (`material_index.m_index = ...`) 397; the hit seat read as `*(definition + 0x1fc)` 397 (all the same code).
-// GB r37 (12 untried fast trials + plain check across all 134 file peers/callers/flippers; control 397 -> kept 388,
-// 2219/2229 B): s_unit_melee_collision::material_type as c_type_47f957 395; + TEST_FIELD_BIT(flags.bit11) at both
-// seat tests 388 (kept, plain confirmed, 124/124 matched peers and 0xc2d00/0x185be0/0x1c4590/0x24cf66 MATCH); typed
-// s_weapon_melee_def 397 (with c47+bit11 388, with 6-bit seat_group bitfield 388); e5470-style no-CSE unit getter
-// all 3 early lookups 508 (+ c47+bit11 345 at 2236 B), weapon+parent+bit11 346 at 2229 B (reloads g_4e0300 from
-// memory via one-caller helper, not kept); negated !function_a76b0 + c47+bit11 393 (2205 B); named material ptr /
-// vector3f_assign ray + c47+bit11 388; direct UNIT_DEFINITION_GET(unit) + c47+bit11 533.
-// M3 lane 11 r180 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 388, aligned 238). Kept: the
-// weapon index through the existing unit_get_current_weapon (its lookup is unconditional, so the unit pointer is shared
-// with it in the entry block and the slot is a short, as retail's `movsx cx, byte` / `mov eax, [ebx+ecx*4+0x218]`):
-// 344 at retail's 2229 B (aligned 252), plain-confirmed with every file peer, the caller and the flippers unchanged.
-// Lead (not kept, the helper form scores lower): the definition read through its own lookup from the unit index, declared
-// ahead of or after the unit pointer (same code either way), with 0xcbd50 kept: 347 at 2236 B, aligned 154, first
-// difference +0xf: the tag table then sits in ESI and the pool in EDI from entry, NONE in EBP at the slot compare and the
-// data pointer is re-read at each later lookup, all as retail, but 0xcbd50's own lookup is then not shared with the
-// unit pointer. Reading: once the unit lookup is shared inside one block, its data-pointer read is no longer available
-// to the later lookups, so they re-read it as retail does; with the helper the pool global is not kept in a register
-// across the copies. On the helper form: the definition through its own lookup first 344 (same code); the weapon index
-// declared ahead of the unit 371 (2221 B, aligned 188); unit, weapon index, definition 336 (2230 B, aligned 217: a
-// declaration moved later, match-only); unit, weapon index, the definition through its own lookup 471. On 0xcbd50: the
-// definition first with the slot read through a second lookup 523; the weapon index written out from the unit pointer
-// 511 (2229 B, a byte compare of the slot); the damage index declared ahead of the weapon index on the 347 form 469;
-// the earlier 314 lead re-measured in this tree 324 (2221 B, aligned 183), with the definition's own lookup or a named
-// weapon unit 324 (same code). Diagnostics (reverted): a store through an unrelated pointer ahead of the weapon test
-// 532 (2241 B: this build then re-reads the pool global as well as its data pointer), on the 314 lead 549.
-// The slot through the existing unit_weapon_in_slot on the unit pointer 388 (the earlier code), with the definition's own
-// lookup first 344, on the helper's own view lookup 344 / 344 (the kept form's code each time): the code follows only
-// whether a second lookup of the unit stands in the entry block.
-// M3 lane 1 r183 (fast screens with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; full check confirmed, nothing
-// lost): 344 -> 132 at retail's 2229 B. Kept: in the boarding branch the hit index is set to the parent only inside the
-// seat-flag test (the parent read at each use), which gives retail's branch exactly (no store of the hit index there,
-// the parent index held in ECX to the join, the tail's NONE values as immediates and the 0xcfc90 arm inline after
-// 0xa9260): 333 (2219 B); on it, the definition through its own lookup from the unit index and the weapon through
-// function_cbd50 give retail's entry (the tag table in ESI and the pool in EDI from entry, NONE in EBP at the slot
-// compare): 132. Still differs: 0xcbd50's lookup is not shared with the unit pointer (ours re-reads the data pointer
-// and the element where retail reads the slot and the weapon through EBX), so the loops' padding differs; the ray rows'
-// product order (retail: the aim component ahead of the reach in each third product, up ahead of across in the j and k
-// rows); the order of the damage direction and position stores. Tried: on main the weapon through function_cbd50 alone
-// 388; the tail's player test through unit_get_player_index twice 344 (same code); the hit seat as a byte 344 (same
-// code); on 333: a pool local for the entry, weapon and parent lookups 470; function_cbd50 alone 395; the definition's
-// own lookup with unit_get_current_weapon 333 (same code); on 132: the definition declared ahead of the unit pointer
-// 132 (same code); unit_weapon_in_slot through the view getter 333; the slot through its own lookup 132 (same code); a
-// named reach local ahead of the fan 563; the unit pointer declared after the weapon 522; unit_weapon_in_slot on the
-// unit pointer 333 (every form whose weapon lookup merges with the unit pointer gives the 333 allocation). A
-// forced-ranking search over 20 decisions on 333 found nothing lower.
-// M3 lane 3 r326 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 132). Reading: a second
-// lookup of the unit in the entry block (the definition's own) shares the pool's data read there, and that read is
-// then carried to no later block: the weapon and boarding lookups re-read it through the pool held in EDI as retail,
-// but so does 0xcbd50's slot read; with one lookup in the entry the data pointer is carried in a scratch register to
-// every later lookup and the slot read goes through the unit (retail's slot read). Forms: the definition read from
-// the unit pointer 395 (2217 B); its own lookup after the weapon index 371 (2219 B); its own lookup through
-// unit_at_masked_index 132 (same code); the unit through unit_at_masked_index 395; the slot through
-// unit_weapon_in_slot on the unit pointer re-measured 333 (retail's sharing, but the allocator ranks the unit index
-// above the pool, 50 against 45, so the index takes EDI, the pool EDX, and the boarding branch reloads the pool);
-// the damage direction stored between the origin and position copies 128 (statement order, under the bar); the
-// unit looked up at each use with no local 728 (2400 B). A forced-ranking search over 24 decisions on the 333 form's
-// unit index (each pass, up and down) left 333 every time, so that rank alone does not move the entry.
-// M3 lane 4 r277 (fast screen with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 132): the slot argument read
-// through a fresh unit lookup 132; the slot in a `short` local passed to 0xcbd50 132 (both the same code); the material
-// constructed ahead of the unit lookups 517; the definition's own lookup after the weapon index and the material 371
-// (2219 B); both entry lookups through unit_at_masked_index 395 (2217 B). Body unchanged.
-// M3 lane 1 r186 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0, all MATCH; control 132). Kept 132 -> 127: the
-// i row written like the j and k rows (the up product first), so the three rows are one form. Tried: the j and k rows
-// written like the old i row instead (across first) 132; the reach ahead of the aim component in all three third
-// products 132 (same code: the order follows the symbols, not the spelling); the normal copied ahead of the point 144.
-// Reading of the entry: retail has one unit lookup and reads the definition, the slot and the weapon through EBX,
-// then re-reads the pool's data pointer at the weapon and boarding lookups although no call sits between, only
-// stores to the point, normal and material locals; ours with one lookup (395, 2217 B) carries the data pointer past
-// those stores. Diagnostics: an opaque call taking the point's address at the function's end, on the one-lookup form
-// 398 (2229 B) and on main's 167: it also makes our build reload the pool global itself, which retail keeps in EDI,
-// so that probe is too strong to size the effect.
-// M3 lane 6 r263 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127). Lead (statement scope,
-// match-only): center, across and up declared in a nested block opened after the weapon definition pointer is formed
-// 127: the definition loads then no longer wait for the stores to those address-taken locals, and the across/up scaling
-// takes retail's schedule exactly (across.k stored first, the up products interleaved, across.i and j stored late),
-// still shifted one row by the entry's extra lookup. On it: the weapon through unit_weapon_in_slot on the unit pointer
-// 333 (2219 B; one lookup as retail, but the unit index takes EDI and the pool EDX), with the definition read from the
-// unit pointer 390 (2217 B); the i row spelled across-first 132. Diagnostic: 0xcbd50's logic as an inline of this file
-// with its own unit lookup 127 (the same code: a lookup inside the conditional block never shares the entry's load,
-// whichever file it comes from, so retail reads the weapon through the unit pointer). On the 333 form the pool's
-// pass-2 web (entry, weapon and boarding lookups, retail's EDI web) ranks 45 against the unit index's 50, but a
-// forced-ranking search raising the pool above it gives 461, so that ranking alone is not the entry's cause.
-// M3 lane 14 r175 (fast screen with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127, aligned 40). Rank view of
-// the ray rows' third products: each operand ranks as its base pointer's definition number x 0x20 plus twice the
-// field offset, and the higher rank is loaded first; the reach (the weapon definition pointer, the 19th definition,
-// +0x1b8) outranks the aim (the unit pointer, the 5th, +0x168..0x170) by 0x230 to 0x260, so retail's aim-first products
-// need the aim's base defined at least five (six for the i row) definitions after the weapon definition pointer. Forms:
-// the weapon definition pointer declared after one, two, three or all five of the block's other locals 127 each; declared
-// bare at the function's top ahead of the unit 127; with the block's two scalars there too 127 (same code each: the
-// number follows the first assignment, not the declaration); all six block locals declared bare ahead of the unit 152,
-// after the function's other locals 152 (aligned 76: the vectors' function scope moves their homes and the loads
-// around them, the products stay reach-first); a second unit pointer copied just ahead of the loops for the three aim
-// reads 127, copied inside the inner loop 127, for the j and k rows only 127 (the copy folds back to the unit); an aim
-// pointer formed just ahead of the loops 517; a fresh lookup of the unit just ahead of the loops 554 (2253 B); the reach
-// through a typed real pointer formed once 127 (folds back); the three third products each in an explicit real
-// conversion 151 (aligned 57: the j row's product then loads the aim first as retail, the i and k rows keep the reach
-// first and each row's sum order changes).
-// M3 lane 8 r258 (fast screen with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127). The entry is two
-// instructions longer than retail's, so the positional count hides what is left; the two listings aligned (targets
-// masked) differ in 40 rows, in six groups: the entry (ours re-derives the unit for the weapon read, retail reads the
-// slot and the weapon through EBX), the normal's last two stores (retail's follow the NONE defaults), the across/up
-// scaling schedule (retail stores across.i and across.j after the up products), the loop padding, the ray rows (the i
-// row's sum order and the three third products) and the tail's four stores (retail stores the direction's j and k
-// ahead of the position's y and z). Counts below are positional / aligned rows. Rank reading of the rows: a product
-// ranks a + b + min(a, b); the (real)j conversion sits 6 ids above the (real)i one; `up` and `across` are numbered at
-// their first assignment (29 at the cross, 30 at the scale) and their j and k components get fresh ids in the rows
-// (194/196 and 200/202); so retail's across-first i row with up-first j and k rows needs `across` at least 4 ids above
-// `up` with the components as they are. The third products' operands tie in the last sort and keep the first sort's
-// order, where the reach (base id 19, +0x1b8) outranks the aim (base id 5, +0x168). Forms: named half width and half
-// height ahead of the two scales 511 / 71; the ray rows and the 0x1697c0 call as one `__forceinline` helper (unit index,
-// unit, weapon definition, center, across, up, i, j, collision) 519 / 83 (2213 B: the cross then multiplies from memory
-// and the third product moves to the front), with its i row across-first 519 / 83 (same code); the shared entry lookup
-// (definition from the unit pointer, weapon through unit_weapon_in_slot) re-measured 390 / 235 (2217 B: the pool is
-// then a scratch value re-read at each lookup), with the helper 541 / 261 (2201 B). A grid of 31, cross (cross3f or
-// written out) x scale (direction_scale, named halves, `*=` with named halves, `*=` reading the field) x row spelling
-// (all up-first, all across-first, i across-first, j and k across-first): nothing below the body (127 / 40; j and k
-// across-first is the same code); i or all across-first 132 / 47; named halves 511 / 71 to 86; `*=` with named halves
-// 509 / 76; `*=` reading the field 636 / 118 (2331 B); the written-out cross 527 to 629 / 194 to 256.
-// M3 lane 2 r174 (fast screens with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127, aligned 40). Forms: the
-// damage direction assigned ahead of the origin and position copies 123 (aligned 36: retail's tail store order
-// exactly; statement order, under the bar); `normal` declared after the NONE locals 127 (36: retail's placement of the
-// normal's last two stores), between hit_seat and self_damage_index 127 (40), point and normal both after the NONE
-// locals 127 (36); the nested block for center, across and up re-measured 127 (34); that block + the direction first
-// + normal after the NONE locals 123 (26: what is left is the entry, the two loop pads, the i row's sum order and the
-// three third products); the direction first + normal after the NONE locals 123 (32); an aim pointer formed ahead of
-// 0x11d000 and used by 0x11d000, cross3f and all three rows 517, used by the two calls only 127 (same code); both on
-// the 123/26 combination 514/123; the weapon through unit_get_current_weapon on that combination 528 (2235 B).
-// Diagnostics (restored): with one entry lookup (390, 2217 B) the pool's data pointer stays in ECX up to the weapon
-// lookup even when the point's, the normal's or the material's address is stored through a heap pointer at the end
-// (396/396/383) or into a global ahead of their initialising stores (522; the point only 405), so stores to those
-// locals never end that read in this build; an opaque call after the material store gives retail's slot read through
-// the unit (EBX) but reloads the pool global as well (551, 2257 B). A forced-ranking search over 12 decisions on the
-// one-lookup form found nothing lower.
-// M3 lane GA r52 (12 untried fast trials on the 127 base with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH, zero
-// caveats; control 127 at 2229/2229 B, al 38, mk 39): ray via existing `direction_scale` + `vector3f_add_scaled` in
-// across/up/aim, up/across/aim, aim/across/up orders 523/524/524 (2224/2221/2232 B: folds reach into one load); ray
-// via three `direction_scale` locals + two `vector3f_add` 534 (2249 B); `cross3f_staged` 127 (same code);
-// `vector3f_scale` for across/up 127 (same code), + `vector3f_add_scaled` ray 524; `short slot` + ternary from `unit`
-// with 2 / 1 entry lookups 366 / 442 (2218 B: emits `or eax, -1` on else); `ray` and `collision` declared outside the
-// loops 519 (2236 B); `damage.position` ahead of `damage.origin` + `vector3f_negate_ab` 131 (2229 B);
-// `vector3f_negate_ab` alone 127 (same code). Body unchanged.
-// M3 lane 4 r290 (fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0, all MATCH; control 127): the weapon index looked up
-// before the definition, the definition read from the unit pointer 366 (2219 B, first +0x0); the definition from the unit
-// pointer with the weapon through unit_get_current_weapon 333 (2219 B); the rest of the body after the weapon index in a
-// nested block 127 (same code); the weapon index computed after the material, point and normal 148. Diagnostic (another
-// owner's body, not kept): 0xcbd50 doing its unit lookup ahead of the slot test still matches out of line (the lookup is
-// sunk there), and inlined here it then shares the entry's load, so the slot and the weapon are read through the unit
-// register as in retail. That is the 333 allocation: the unit index's register web (entry, weapon block and tail, 82
-// referenced less 32 live and unreferenced = 50) outranks the pool's (entry, weapon and boarding lookups, 60 less 15 = 45),
-// where on main the conditional block's own lookup adds 8 to the pool (58). A forced-ranking search of 12 decisions on that
-// form found nothing better. Body unchanged.
-// M3 lane GB r53 (22 untried fast trials across 2 batches with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xea090 MATCH;
-// control 127 at 2229/2229 B, fr=0x17c, +0xf, al=38, mk=30): typed weapon-definition struct pointer (`s_weapon_melee_def *`
-// and `const *`) on 127 127/127 (same code: typed pointer still aliases address-taken across/up in the same scope; +
-// normal-after-NONEs + direction-first 123 at al=30/mk=24; + nested block 123 at al=24/mk=18; on 333 form 333);
-// `local_67e06b = NULL` at top 127 (same code); `local_67e06b = NULL` + 7 NONE locals ahead of `unit` 579 (2272 B: flips
-// ray.j and ray.k third products to retail aim-first `[ebx+0x16c/0x170] * [esi+0x1b8]`, ray.i still 1 symbol short; +
-// dir-first 579); definition + weapon_index + `local_67e06b = NULL` + 7 NONEs ahead of `unit` 519 (2235 B, also flips
-// ray.j/k third products); definition + weapon_index ahead of `unit` 522 (2234 B); rebinding `melee_unit = UNIT_GET`
-// before 0xcafc0 552 (2262 B, fr=0x180: flips ray.i third product via `[ebp]`); swapping direction_scale up/across on 127
-// 127 (al=47); definition from unit + slot from `UNIT_GET`, weapon via `unit_at_masked_index`, weapon/boarding via
-// `unit_weapon_view_get`, `unit_weapon_in_slot(unit_weapon_view_get(...))` with 2 entry lookups, raw-offset aim diagnostic,
-// and boarding `parent_index` local all 127 (same code); 333 form + masked or view lookups 333/333; `unit_get_current_weapon`
-// ahead of `unit` 366 (2219 B, +0x0); `unit_get_current_weapon` after material/point/normal 548 (2202 B). Body unchanged.
-// M3 lane 6 r275 (h2m fast with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xea090 MATCH; control 127): the across vector's
-// fallback cross and its normalize as two statements 556 (2265 B); the material index constructed after the point and
-// normal copies 127 (other code: the material's store moves behind the copies); the current slot read into a named short
-// ahead of 0xcbd50 127 (same code); the damage position copied from the record's origin 127 (same code); the weapon and
-// boarding arms swapped with the test negated 517 (2234 B). The entry still follows 0xcbd50's own lookup inside its slot
-// test (a contributor body, BLOCKED-BY 0xcbd50 for the entry). Body unchanged.
-// M3 lane 4 r296 (fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127, aligned 29/27/23 exact,
-// offset-masked and masked). Forms: the fan coordinates as named reals (the row's set in the outer loop, the column's
-// in the inner) 565 (2271 B); the column's alone 517 (2235 B: its conversion then ranks lowest and the i row's sum
-// changes order); the row's alone 557 (2265 B); the scaled across written into a new vector that the rows read 570
-// (2280 B, frame 0x190, first difference +0x2: the three row products of the new vector are then made once per outer
-// pass and kept in new slots), with the up scale ahead of it 570. Re-measured as a reading: the weapon through
-// unit_weapon_in_slot on the unit pointer 333 (2219 B; the unit index's register web, entry, weapon block and tail,
-// outranks the pool's, so the index takes EDI and the pool EDX). Body unchanged.
-// M3 lane 5 r283 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0 MATCH; control 127): `up` declared ahead of
-// `across` 127; the weapon definition pointer declared at function scope ahead of `unit` (assigned in the weapon block)
-// 127; `center` declared after `across` and `up` 127 (all the same code: declaration order does not move the operand
-// ranks, first use does); the three rows reading the aim through a fresh unit lookup 667 (2354 B, diagnostic); 0xcbd50
-// doing its unit lookup ahead of its slot test (a contributor's body, diagnostic, restored) 333 (2219 B, as before).
-// Operand ranks: each row's third product follows the rank of its address base, the unit pointer (numbered first)
-// against the weapon definition (numbered later), so the range leads; the i row's sum order needs across.i numbered at
-// least four symbols above up.i, where both are first read in the i row and adjacent. Body unchanged.
-// M3 lane 16 r228 (h2m fast with 0xcfc90, 0xcf040, 0x24f590 and 0x185be0, all MATCH; control 127, masked 40). Forms:
-// the definition from the unit pointer and the weapon through unit_weapon_in_slot on it 390 (2217 B, re-measured); the
-// aim product written first in all three ray sums 127 (same code: the sum order follows the ranks); the reach in a
-// named real inside the inner loop 464 (masked 150); an aim pointer formed inside the inner loop for the third
-// products 517; on the earlier rounds' statement-order combination (nested block, normal after the NONE locals,
-// direction first; re-measured 123, masked 26: the entry, the loop pads, the i row's sum and the three third products
-// are left) the weapon through unit_weapon_in_slot on the unit pointer 528 (2235 B) and ray and collision declared in
-// the outer loop 519 (2236 B). Body unchanged.
-// M3 lane 7 r270 (fast screens with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090, all MATCH each run;
-// control 127 at 2229/2229 B, aligned 40; body unchanged). LEAD 123 (aligned 36; four points, under the bar): the
-// two half angles and the reach read through one pointer to the weapon's melee parameters at +0x1b0 (`real const *`,
-// declared anywhere between the weapon definition pointer and the scales: the same code at four places): the j and k
-// rows' third products are then retail's, aim first. It fits lane 14 r175's ranking (base pointer's number x 0x20 plus
-// twice the offset): the reach at +8 of a later pointer ranks below the aim at +0x16c of the unit, where at +0x1b8 of
-// the definition it ranked above. The i row's third product stays reach first.
-// The i row's sum order follows the number of definitions ahead of the rows with a period of 8 (dead initialised
-// longs, diagnostic, at the function's top, at the block's top or between the cross product and the scales alike):
-// main + 1: 127, + 2: 123 (retail's across-first i row), + 3 to + 5: 127, + 6: 514, + 7: 132, + 8: 127. The lead's
-// pointer counts as one, so the lead + 1 gives 119 (aligned 32; + 5: 514, + 6: 130, + 7: 123), and so does an aim
-// pointer used by the i row alone with the lead (119: it only counts as the second definition; the third product does
-// not move). Not kept: a gain that needs a second new name comes from the symbol count. Other forms: the three rows
-// as one inline taking the unit after the weapon definition, or ahead of it, 509 each (aligned 94); an aim pointer for
-// 0x11d000, the cross product and the rows with the lead 516, for the rows alone 517. Left on the 119 diagnostic: the
-// entry (BLOCKED-BY 0xcbd50, as lane 6 r275 recorded), the scale schedule, the normal's last two stores and the tail's
-// store order (the three statement-scope and statement-order leads above), the two loop pads and the i row's third
-// product.
-// M3 lane GC r6 (13 compiled untried fast trials across 2 batches with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50
-// and 0xea090 all MATCH; control 127 at 2229/2229 B, 522/522 insns, al=29, mk=21): typed weapon melee-parameters
-// substruct at +0x1b0 (`width`, `height`, `depth`, `hits[4]`, `reporting_type`) used from `hit_seat` before 0xcafc0
-// through the scales and ray rows (with or without `hits[0..3]` switch) 123 (al=25, mk=17: flips ray.j and ray.k third
-// products to retail aim-first, ray.i stays reach-first because `&unit->unknown168` in EDI still ranks below +8 of
-// melee_params); substruct starting at +0x190 regresses to 541 (2201 B, al=36, mk=28). Combining the +0x1b0 substruct
-// (raw cast or `&weapon_def->melee` on a typed weapon-definition view) with the three layout leads (`normal` after the
-// NONE locals, nested block for `center`/`across`/`up`, `damage.direction` ahead of `origin`/`position`) reaches 119
-// at 2229/2229 B (al=18, mk=11: last 395 of 522 insns exact; only entry 0xcbd50, loop pads and ray.i remain); without
-// the nested block 119 (al=21, mk=14; also without late `normal` 119 at al=23, mk=15). Adding a two-use `aim` pointer
-// for 0x11d000 and cross3f on the clean 119 form reaches 115 (al=17, mk=14: flips ray.i sum to across-first via the
-// mod-8 symbol count); using `aim->i` in ray.i as well flips ray.i to aim-first but reverts ray.j/k to reach-first
-// (126, al=26, mk=21). Not kept: the +0x1b0 substruct alone is -4 (under the bar), 123 -> 119 depends on statement
-// order, and 119 -> 115 depends on the symbol count. Body unchanged.
-// M3 lane 1 r210 (fast screen with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xcbd50, all MATCH; control 127, aligned 40).
-// Diagnostic: the entry's unit read through a header record laid out like 0xcbd50's (the same name, or another) 127
-// each (same code: the record type does not let 0xcbd50's lookup share the entry's unit load). Forms: the material
-// index constructed ahead of the weapon query 146 (aligned 98); the point and normal copies ahead of the weapon query
-// 515; the reach named once in the weapon block ahead of the loops 563 (2282 B); the hit seat read after the 0xcafc0
-// call 125 (aligned 46; a read moved past a call, two points, not kept). Loop pads: retail's code ahead of the outer
-// loop is 10 bytes shorter (the entry's second unit lookup and its `shl`), so its head needs retail's 9-byte pad
-// where ours gets none; they follow the entry. Body unchanged.
-// M3 lane 4 r317 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xcbd50, all MATCH; control 127, aligned 36).
-// Reading of the one-lookup entry: the pool's data pointer is then carried in ESI through the boarding arm and the weapon
-// block (retail reloads it from the pool in EDI after the material, point and normal stores), so retail's stores to
-// those locals end the data value where ours keeps it. Forms: the definition read from the unit pointer after the
-// weapon query 366 (2219 B); the definition's own lookup made after the weapon query 366 (the same code: the second
-// lookup joins the first); the hit scale clamp as an if / else-if chain 127 (same code); the seat group byte typed
-// unsigned 127 (same code); the definition's lookup declared ahead of the unit pointer 127 (same code). Still BLOCKED-BY
-// 0xcbd50 (contributor) for the entry. Body unchanged.
-// M3 lane GA r106 (13 fast trials with 14 matched peers MATCH, 0 caveats; control 127 at 2229/2229 B, +0xf, fr=0x17c,
-// al=139, mk=29): self-damage tail via existing unit_get_player_index 127 (same code; on one-lookup 333 form 548 at
-// 2201 B); 333 form with unit_at_masked_index on later weapon/boarding lookups 390 (2217 B); existing
-// unit_action_pool_hand_weapon_get(g_4e0300, unit_index, 0) with 1-lookup or 2-lookup definition 127/127 (same code);
-// unit_weapon_in_slot(unit_weapon_view_get(unit_index), ...) with 2-lookup definition 333 (2219 B); existing
-// vector_scale_in_place for across/up 127 (same code; with +0x1b0 melee-params pointer 123 at al=135); pre-0xcafc0
-// UNIT_GET rebind with +0x1b0 melee-params 556 (2262 B, fr=0x180); inner-loop fi and fj 565 (2271 B); collision switch
-// case 4 first 127 (same code); !flags ahead of boarding seat test 175 (2233 B). Still BLOCKED-BY 0xcbd50 (contributor)
-// for the entry lookup. Body unchanged.
-// M3 lane 16 r252 (fast screen with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090 MATCH; control 127,
-// aligned 40, masked 34). Reading of the entry's order: retail reads the slot between the definition index's load and
-// its mask (`mov edx, [ebx]; movsx cx, [ebx+0x212]; and edx, 0xffff`), and a slot named in a short ahead of the
-// definition line gives that order on both entries: with 0xcbd50 517 (one row longer; aligned 42, masked 27: the slot
-// read is retail's, in DX because the shared index still holds ECX) and with unit_weapon_in_slot on the unit pointer
-// 331 (aligned 77 from 83). So retail's statement order is unit, slot, definition, weapon test. On that shared form:
-// the definition's tag index named as well 331 (aligned 73), named ahead of the slot 331 (same code), the weapon
-// ahead of the definition 366 / 520, the definition from the unit pointer 390; with 0xcbd50 and both names 517
-// (aligned 38). Pool pointer forms on the shared entry: one pool local for the entry and the weapon definition's
-// lookups 529 (2239 B), with the definition from the unit pointer 559 (2259 B), with unit_weapon_in_slot 355 (2229 B);
-// unit_get_current_weapon ahead of the definition's own lookup 519 (2204 B). Ranks on the shared form: the pool's
-// second-pass piece (entry, weapon and boarding lookups) 45 against the unit index's 50 (entry, weapon block and the
-// tail from 0xceee0 on: the tail gives the index +36 less 17, the boarding lookup gives the pool +14). Diagnostic (a
-// forced-ranking search, not source): with the pool piece raised above the index the pool takes EDI as retail, but
-// the index then takes EDX for the entry and the weapon block (retail reads its home at both), the definition index's
-// temp stays in EAX (retail EDX) and NONE is still made after the slot compare. So the pool's rank is not the whole
-// cause: on main the slot holds EDX and the shared index ECX through the entry, which leaves the index no entry
-// piece, and the shared form frees both. Still BLOCKED-BY 0xcbd50 (contributor) for the shared lookup. Body unchanged.
-// M3 lane GD r60 (19 untried compiled fast trials across 2 batches with 0xcfc90, 0xcf040, 0x24f590, 0xcbd50 and 0xea090
-// all MATCH every run, 0 caveats; control 127 at 2229/2229 B, +0xf, al=29, mk=17; body unchanged):
-// Batch 1 (13): typed +0x1b0 melee-parameters substruct with definition declared ahead of unit 123 (al=25, mk=17: ray.j/k
-// aim-first, ray.i stays reach-first because CSE folds unit->unknown168.i to offset-0 [edi]), + two-use aim pointer for
-// 0x11d000 and cross3f 119 (al=22, mk=18: flips ray.i sum to across-first), + the three layout leads (late normal, nested
-// block for center/across/up, direction first) 115 (al=15, mk=12), layout leads without aim 119 (al=18, mk=11), +
-// vector3f_negate_ab ahead of origin/position 119 (al=23, mk=15), + material_index ahead of unit 517 (al=67); 0xd1540-style
-// two-pool locals on unit_weapon_in_slot shared entry (entry+weapon+boarding pools, with/without short slot, entry pool
-// only, or direct entry with weapon+boarding pools) 386/390/386/386 (2217 B, 1-lookup) and 333/333 (2219 B, 2-lookup:
-// pool locals do not overturn unit_index vs pool rank), and weapon+boarding pools on main 127 (same code).
-// Batch 2 (6 on the 115 layout-leads base): aim pointer declared after 0xcafc0 (where retail emits lea edi) 115 (al=14,
-// mk=11), with the +0x1b0 substruct declared after 0xcafc0 too 115 (al=14, mk=11), or with a typed four-entry switch on
-// the substruct 115 (al=14, mk=11); using aim in ray.i only 126 (al=20, mk=14: flips ray.i but reverts ray.j/k); using aim
-// in all three ray rows (substruct before or after 0xcafc0) 513/514 (replaces [ebx+0x16c/0x170] with [edi+4/8]). Not kept:
-// +0x1b0 substruct alone is under the 8-point bar and 119/115 depend on statement/declaration order or symbol count without
-// a match; still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged.
-// M3 lane 8 r299 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xcbd50, all MATCH each run; control 127,
-// aligned 40). Forms: the slot argument read through a fresh unit lookup (the file's other 0xcbd50 callers' form) 127;
-// the seat group local typed byte 127; the definition's lookup written ahead of the unit pointer 127; the tail's
-// player index named for its test and its row 127 (the same code each); both fan loops bounded `< 3` 129 (`cmp 3; jl`).
-// Still BLOCKED-BY 0xcbd50 (contributor) for the entry; the loop pads follow the entry's length. Body unchanged.
-// M3 lane 4 r326 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xcbd50, all MATCH each run; control 127,
-// aligned 40, masked 34). Forms: the ray and the collision record declared in the outer loop's block 519 (2236 B); the
-// melee entry as an offset into the weapon definition instead of a pointer 399 (2223 B); the two fan indices declared
-// with the weapon block's locals 127 (same code); the collision call's result as an if block around the hit handling
-// instead of `continue` 127 (same code); case 4's material written ahead of the hit index 131. Still BLOCKED-BY 0xcbd50
-// (contributor) for the entry. Body unchanged.
-// M3 lane 16 r262 (fast screen with 0xcfc90, 0xcf040, 0x24f590, 0x185be0 and 0xcbd50, all MATCH each run; control 127).
-// Past the entry the rows from the 0xcafc0 call on are retail's shifted by the entry's two extra rows; what differs
-// there is the ray rows' operand order and the self-damage tail's store order. Forms: the self-damage position copied
-// from the origin just stored 127 (same code); the direction negated with unary minus 127 (same code); origin and
-// position as one chained assignment 131; the ray declared with the weapon block's locals 149; the ray and the
-// collision record both declared there 522 (2235 B). Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body
-// unchanged.
-// M3 lane 15 r220 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090, all MATCH each run;
-// control 127; a reduced image of this function alone leaves two callees out and builds 2213 B, 526, so screen it with
-// the peers). Forms: one pointer to the weapon's +0x1b0 block read for the seat byte (+0x4c), the two half angles and
-// the reach, so the pointer is first used ahead of the 0x11d000 call, 123 (the j and k rows' third products become
-// retail's as in lane 7 r270's lead; the i row's stays reach first, so the forward temporary's rank is not set by that
-// pointer's first use); the four melee entries read through it too 123; with the damage direction assigned ahead of the
-// origin and position copies 119; with `normal` declared after the NONE locals as well 119; with a forward pointer for
-// the 0x11d000 call and the cross product as well 115; the block pointer and the forward pointer alone 119 (the second
-// name's symbol-count effect, not kept). Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged.
-// M3 lane 13 r228 (H2M_FAST with 0xcfc90, 0xcf040, 0x24f590 and 0xcbd50, all MATCH each run; control 127). Past the
-// entry's two extra rows only the ray rows' operand order and the tail's store order differ. Forms: the damage
-// direction negated ahead of the origin and position copies 123 (a statement order, 4 under the bar); the two surface
-// NONE locals in one declaration 127 (same code); the across and up half sizes named ahead of the two direction_scale
-// calls 511; the damage flag set after the origin and position copies 147. Still BLOCKED-BY 0xcbd50 (contributor) for
-// the entry. Body unchanged.
-// M3 lane GA r125 (fast screen with 0xcfc90, 0xcf040, 0x24f590, 0xcbd50 and 0xea090, all MATCH each run; control 127,
-// aligned 40). Forms: the self-damage tail ordered origin, direction, position (inline negate, vector3f_negate_ab, or
-// position copied from origin) 123 (aligned 36, matches retail's tail verbatim; statement order under bar); with a typed
-// +0x1b0 substruct pointer 119 (aligned 32); with late normal and nested center/across/up block as well 119 (aligned
-// 22); incremental += ray sums j-first 125 (aligned 38, flips ray.k's third product aim-first without any substruct
-// pointer), i-first 132, aim-first 153; / 2.0f, 0.5f *, if/else if scale clamp on hit.unknown14, and explicit default
-// melee = 0 in the name switch all 127 (same code). Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body
-// unchanged.
-// M3 lane GB r123 (12 untried single-file compiled fast trials with all 14 peers 0xcfc90, 0xcf040, 0x24f590, 0xcbd50,
-// 0xea090, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and 0x153d10 MATCH each run, 0
-// caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c; body unchanged): reading `definition` from `unit`
-// while keeping `function_cbd50(unit_index, unit->current_weapon_index)`, or using existing `unit_at_masked_index` on
-// entry `unit`/`definition` or on all unit lookups, each fold `0xcbd50`'s lookup onto `EBX` and score 390 (2217 B,
-// +0x6, same code: `ECX` then holds `g_4e0300->data` into both arms instead of reloading `[edi+0x44]`); declaring
-// `normal` uninitialized at its current spot and assigning `*g_4687b0` after the NONE locals 127 (2229 B, moves the
-// last two `normal` stores behind the NONE defaults like retail); default-constructed `material_index` with `.m_index`
-// set, `vector3f_assign` for `ray` or `damage.direction`, and `ray.n[0..2]` all tie 127 (same code); 3-component `ray`
-// loop 526 (2213 B); `damage.position` ahead of `damage.origin` with inline `0.0f -` 131 (2229 B); memberwise `origin`/
-// `position` copies 571 (2277 B); capturing the multi-use pointer returned by `function_11d000` 534 (2242 B, fr=0x180).
-// Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool-data carry. Body unchanged.
-// M3 lane 2 r229 (fast screen with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090, all MATCH each run;
-// control 127 at 2229/2229 B, first +0xf, aligned 29). HELD LEAD 2 (2229 B, first difference +0x224, aligned 2: one
-// product), not a byte match, so the body is main's; kept as this round's patch. The entry no longer needs 0xcbd50's
-// body.
-// The entry: with the weapon read through unit_weapon_in_slot on the entry's unit (one lookup, the note's 333 form;
-// `unit_weapon_view_get(unit_index)` or a cast of `unit` give the same code) the allocator's second pass ranks the
-// unit index 50 (entry, the 0xcafc0 call and the tail's four calls: 82 referenced less 32 live and unread) above the
-// pool pointer's 45, so the index takes EDI. A forced-ranking search of 24 single decisions on it: the best one makes
-// the unit index a plain reload at its last use (first difference +0x49). In source, the unit index read through a
-// pointer-to-volatile to its own parameter at the 0xcafc0 call only takes that block's 28 points off: 442 positional,
-// but the first difference moves to +0x5b and the whole entry is retail's (pool in EDI, slot in CX, NONE in EBP ahead
-// of the slot test, the index read from its stack home twice). That read at the 0xceee0 call instead 461, at the
-// tail's four calls 509 (2223 B), at 0xcafc0 and the tail 449, at every later use 480 (2255 B): the parameter is then
-// killed by each call that takes a local's address, so only the one read at 0xcafc0 keeps the tail's ESI piece once
-// the rest is right.
-// On that entry the earlier rounds' leads add up: `normal` assigned after the NONE locals 25 (aligned 15: the NONE
-// register's uses, both loop pads and the tail's unit index in ESI all become retail's with it); the damage direction
-// ahead of the origin and position copies alone 442 (aligned 31), both 21; plus one pointer to the weapon definition's
-// +0x1b0 block for the seat byte, the two half sizes and the reach 17; plus a two-use forward pointer for 0x11d000 and
-// the cross product 13 (aligned 5); plus center, across and up in a nested block 2. Left on it: the i row's third
-// product loads the reach first (`movss xmm3, [esi+0x1b8]; mulss xmm3, [edi]`) where retail loads the aim first.
-// On the 2 form, third-product states (i, j, k row; A = aim first as retail, R = reach first): main R R R; the 2 form
-// R A A; without the forward pointer 6 (R A A and the i row's sum order); without the block pointer 10 (R R R); the i
-// row read through the forward pointer 13 (A R R); the forward pointer assigned ahead of the block pointer 5 (R A A,
-// the address formed two rows early), at the function's top 153 (2233 B); the block pointer assigned after the cross
-// product, as `byte *` or `real const *`, 2 / 2 (R A A); those two with the i row through the forward pointer 4 / 4 (A
-// R R: the i row is retail's, the j and k rows flip); the i row through the forward pointer and the definition's own
-// reach, block pointer first 11, block pointer after the cross product 2 (A R A: only the j row's product is left;
-// kept as a second patch); no block pointer and the i row through the forward pointer 8 (A R R); a pointer to the
-// reach alone 13 (R R R); all three rows through the forward pointer 411 (A A A, but 2223 B: the pointer then lives in
-// ESI across the loops), the j and k rows only 405; the product's operands swapped in the i row or in all three 2 / 2
-// (same code); a second aim pointer formed just ahead of the loops for the i row 6 with the forward pointer, 2 without
-// (R A A); the tail's player index folded into its lookup 2; the forward pointer assigned first with the i row through
-// it 18 (R R R). Diagnostic, never kept: one to four dead initialised locals at the top 432 / 6 / 6 / 6 (the i row's
-// sum order moves, its third product does not), so that product is not a symbol-count state.
-// Reading of the states: a row spelled through the unit loads the reach first where the block's reach first appears
-// (the i row on the 2 form, the j row when the i row reads the definition's reach) and the aim first in the rows after
-// it; an i row spelled through the forward pointer loads the aim first, and when it reads the block's reach the j and
-// k rows then load the reach first. Retail has all three aim first with the i row through EDI and the j and k rows
-// through EBX, a state no spelling here reaches. Not kept: the own-parameter read, the two statement orders and the
-// nested block are match-only forms and the best is 2, not a match. Body unchanged (127).
-// M3 lane GA r133 (39 untried compiled fast trials + 1 repro across 3 batches with 0xcfc90, 0xcf040, 0x24f590, 0x185be0,
-// 0xcbd50 and 0xea090 all MATCH each run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, al=38, mk=30; body
-// unchanged): on HEAD (127), declaring the weapon-definition pointer at top scope, typing the weapon definition as a
-// struct (block- or top-scoped), and testing `unit_get_player_index(unit_index) != NONE` directly all tie 127 (`RRR`);
-// i-first ray sums 132 (`RRR`); top-scoped weapon-definition or +0x1b0 block pointer with the held layout leads 123
-// (`RRR`) / 115 (`RAA`, same with `UNIT_GET(unit_index)->current_weapon_index` into `function_cbd50`). Clean one-lookup
-// entries without volatile: non-volatile own-parameter reads (at `0xcafc0` or top), `UNIT_GET` slot + `unit_weapon_view_get`,
-// and two `unit_get_player_index` calls on `unit_weapon_in_slot` all score 527..528 (`2235 B`, `unit_index` in `EDI`,
-// `RAA`); `UNIT_DEFINITION_GET(unit)` + `function_cbd50` (and `unit_weapon_view_get`) with layout leads gives `ps=AAA`
-// (all three ray products aim-first with `[edi]`/`[ebx+0x16c/0x170]`, 1-lookup entry without volatile) at 381 (`2219 B`,
-// `g_4e0300->data` kept in `ECX`; 543 plain layout; 540 `slot` before `definition`; 353 `weapon_index` before
-// `definition`; 522 `ARR` without block/forward pointers; `s_record_pool *` local for 3 or all lookups 515/570, breaking
-// the `0xcbd50` fold). On the held `2` lead (repro 2 inline, 432 with named ref local, 6 without block pointer or with
-// typed weapon def): i-first or aim-first ray sums 17 (`RAA`), incremental `+=` j-first 13 / i-first 8 (`RAR`),
-// top-scoped weapon def 2 (`RAA`), and `UNIT_DEFINITION_GET(unit)` collapses to the same 381 (`AAA`) / 522 (`ARR`).
-// Body unchanged at 127.
-// M3 lane GB r142 (13 untried compiled fast trials with 0xcfc90, 0xcf040, 0x24f590, 0xcbd50 and 0xea090 all MATCH
-// every run, 0 caveats; control 127 at 2229/2229 B, +0xf, 522/522 insns, al=38, ps=RRR; body unchanged): shifted
-// weapon-melee substruct bases at `+0x1ac`, `+0x1a8` and `+0x1a4` all score 123 (`2229 B, al=34, ps=RAA`), + two-use
-// forward pointer for `0x11d000` and `cross3f` 119 (`al=32, ps=RAA`), + forward pointer in `ray.i` 121 (`al=34,
-// ps=ARR`), and `+0x1b0` substruct with `direction_scale` reading `local_67e06b + 0x1b0/+0x1b4` and forward in `ray.i`
-// 130 (`al=48, ps=ARR`, because single-use scale fields do not add a CSE temp ahead of the reach load); `+0x1b0`
-// substruct with `hit_seat` read after `function_cafc0` 121 (`al=40, ps=RAA`, -6 under bar and moves a read past a
-// call); brace-initialized `s_damage_owner` (as in sibling `function_d03e0`) ties 127 (same code); named boarding
-// parent and seat locals 129 (`RRR`); post-join `can_apply` bool 317 (`2242 B`); `case 4` `better` bool 443 (`2220 B`);
-// melee switch slot-index form 407 (`2237 B`); `clamped_scale` local 333 (`2224 B`). Still BLOCKED-BY 0xcbd50
-// (contributor) for the entry. Body unchanged at 127.
-// M3 lane GD r83 (16 untried compiled clean single-file fast trials with all 14 peers 0xcfc90, 0xcf040, 0x24f590,
-// 0xcbd50, 0xea090, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and 0x153d10 MATCH every
-// run; control 127 at 2229/2229 B, +0xf, fr=0x17c, al=139, mk=30, ps=RRR; body unchanged): on HEAD (127), typed weapon
-// definition with 6-bit `seat_group` bitfield and `melee[4]`, typed `melee` pointer alone, `scale < 0.0f` clamp, direct
-// boarding `model_tag_index` with typed graph struct, existing `!function_138880()` at both mode checks, and nested
-// `damage_index`/`!flags` guards all tie 127 (`2229 B`, identical code); `ray.k, ray.j, ray.i` / `ray.j, ray.k, ray.i`
-// with the `+0x1b0` substruct 129 / 133 (`2229 B`, `ray.i` stays reach-first even when last); `short controller` +
-// commuted `0.5f * field_2_3` 179 (`2233 B`); factored `case 4` biped test 466 (`2229 B`); `short` fan indices 575
-// (`2284 B, fr=0x184`); `UNIT_DEFINITION_GET(unit)` + `function_cbd50` + `+0x1b0` substruct (plain layout) 545 (`2201 B`,
-// `ps=AAA` with `ray.i` product moved first). On the clean `unit_weapon_in_slot` 333 entry (no `volatile`): both args
-// via `unit_weapon_view_get(unit_index)` and nested damage/`!flags`/`object` guards both tie 333 (`2219 B, al=176,
-// mk=36`); `unit_at_masked_index(unit_index)` on entry `unit` alone 390 (`2217 B, ps=ARR`, flipping `ray.i` to aim-first
-// without a `+0x1b0` substruct); `+0x1b0` substruct + 2-use forward ptr + layout leads 528 (`2235 B, mk=21, ps=RAA`).
-// Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body unchanged at 127.
-// M3 lane GC r87 (16 untried clean single-file fast trials with all 14 peers 0xcfc90, 0xcf040, 0x24f590, 0xcbd50,
-// 0xea090, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and 0x153d10 MATCH every run,
-// 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, ps=RRR; body unchanged): on HEAD (127), `+0x1b8` reach-only
-// pointer 127 (`ps=RRR`), + 2-use forward ptr 130 (`ps=ARR`); `+0x1b4` height/reach substruct 123 (`ps=RAA`); `+0x1b0`
-// substruct + separate reach ptr 123 (`ps=RRR`); `ray` + `collision` hoisted above `i`/`j` loops 519 (`2236 B`), `ray`
-// alone 149 (`2229 B`); chained `damage.position = damage.origin = ...` and `damage.position = damage.origin` both tie
-// 127. Clean 1-lookup entries (no `volatile`): `UNIT_DEFINITION_GET(unit)` + `unit_weapon_in_slot` on `unit` with
-// `+0x1b0` substruct + 2-use forward ptr 543 (`2201 B, +0x6, ps=AAA`), with `+0x1b8` reach ptr 545 (`2201 B, ps=ARR`),
-// via `unit_weapon_view_get(unit_index)` 333 (`2219 B, +0x7, ps=RRR`); `UNIT_DEFINITION_GET(unit)` + `function_cbd50`
-// with two `unit_get_player_index` calls 390 (`2217 B, +0x6, ps=ARR`). On the held clean `115` layout lead: `+0x1b8`
-// reach ptr 126 (`ps=ARR`); `+0x1b4` substruct 115 (`ps=RAA`); `+0x1b0` substruct with `ray.k/j/i` order 125 (`ps=RAR`)
-// or outer `ray` 115 (`ps=RAA`). Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`.
-// Body unchanged at 127.
-// M3 lane 6 r323 (fast screens with 0xcfc90, 0xcf040, 0x24f590, 0x185be0, 0xcbd50 and 0xea090 MATCH each run; control
-// 127 at 2229/2229 B, +0xf). Kept at 127 (the same code, byte for byte): the tail's player test through the existing
-// unit_get_player_index, as 0xd03e0 and the damage report function of this file spell it, in place of that getter's
-// body written out by hand (retail calls 0xbadc0 twice there, once per getter). Tried, all reverted: the tail's
-// 0xd7b80 call through a two-argument inline that forwards the three NONE values and the zero 127 on main (same code),
-// 333 on the one-lookup form (that form's code), 355 with the getter test as well on that form (2219 B); on the
-// one-lookup form the two boarding tag indices read into locals ahead of the seat-flag test 333 (same code: the reads
-// sink back into the arm, so the lookup block's candidate count does not rise). Reading re-measured on the one-lookup
-// form (the weapon through unit_weapon_in_slot on the unit pointer, 333, 2219 B): the unit index's pass-2 web is entry
-// 28 + weapon block 18 + tail 36 (8, 8, 8, 12) less 32 live and unreferenced = 50, the pool's is entry 28 + weapon
-// block 18 + boarding lookup 14 less 15 = 45; the two share the entry, weapon-block and boarding-test terms, so the
-// tail's net 19 against the boarding lookup's 14 is the whole gap, and retail's tail (the index loaded into ESI only at
-// 0xceee0, into EDI for 0xa76b0 and 0xa9260 alone) is the later split that follows once the pool wins EDI. A
-// forced-ranking search of 8 more decisions on that form left 333. Still BLOCKED-BY 0xcbd50's unshared lookup
-// (contributor) on main and by that ranking on the one-lookup form.
-// M3 lane GB r157 (57 untried clean volatile-free fast trials + 1 repro across 4 batches with all 15 matched peers
-// 0xcfc90, 0xcf040, 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260,
-// 0xd6660, 0xbadc0 and 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c,
-// ps=RRR; body unchanged): reading `definition` from `unit` while passing `UNIT_GET(unit_index)->current_weapon_index`
-// to `function_cbd50` ties 127 (plain, ps=RRR) and 115 (with the held layout leads, same with `unit_weapon_view_get`,
-// ps=RAA). On the 1-lookup `UNIT_DEFINITION_GET(unit)` + `function_cbd50(unit_index, unit->current_weapon_index)` base
-// (repro 381, ps=AAA, `g_4e0300->data` carried): `0xcb430`-style `s_record_pool *` at top or after `0xcbd50` used for
-// weapon + boarding lookups 527/527 (2235 B, folds `0xcbd50` and restores both `[reg+0x44]` reloads, but `unit_index`
-// wins `EDI` and `cross3f` flips `[edi]` right; with `global_material_get` local, `!flags` first, nested hit guard, or
-// `unit_at_masked_index` on entry `unit` 527/531/527/527; `unit_get_current_weapon` + layout/CFG combo 528/540);
-// extending that pool local to the second seat check, `case 4`, or both beats `unit_index` at entry and folds `0xcbd50`
-// without `volatile`, but spanning the fan loop strength-reduces `&pool->data` into `EBP` and spills to `fr=0x180`
-// (541/541/538, 504 plain, 552 `mode == 4` first); using it on entry `definition` + weapon + boarding 525 (2219 B,
-// +0xd, carries `pool->data` again; same 525 on `unit_weapon_in_slot`). Per-branch or weapon-only pool locals 540/540
-// (2203 B, ps=AAA); boarding-only pool local, `unit_at_masked_index` or `unit_weapon_view_get` on weapon+boarding,
-// `cross3f_staged`, `vector_scale_in_place`, or `copy_vector` on `normal` 374/374/374/374/374/373 (2219 B: all three
-// ray rows match retail verbatim at `ps=AAA`, while `cross3f` flips `[edi+4/8]` right and `g_4e0300->data` stays
-// carried; `copy_vector` on both or early `normal` 542/546). On HEAD / the held clean `115` layout base: nesting only
-// `across`/`up`/loops after `0xcafc0` (`center` outside) ties 127 on plain HEAD (reproducing retail's interleaved
-// `direction_scale` schedule) and 115 on the layout base (119 without the two-use aim pointer, 115 with
-// `vector_scale_in_place`, 381 on the 1-lookup base); on `115`, `cross3f_staged`, outer-loop `+0x1b0` substruct,
-// reference views for the `+0x1b0` substruct or two-use aim, boarding pool local, and named boarding parent+seat all
-// tie 115 (`ps=RAA`); inner-loop `+0x1b0` substruct 119 (`ps=RRR`); two-stage transverse + `+=` ray 148 (`ps=ARA`
-// without the aim pointer in `ray.i`; j/k/i order 149 `RRR`, on plain HEAD 152 `RRR`); `vector3f_add_scaled` third
-// term 522 (2223 B); named weapon object 516; `copy_vector` on `normal` 134; post-fan named parent+seat+material 277.
-// A `+0x1b8` reach-anchored substruct (reach at `+0` with seat byte at `+0x44`, with or without the four melee entries,
-// `real const *`, negative-indexed scales, post-`0xcafc0` placement, or `center` outside) folds offset-0 reach back
-// onto the weapon definition and scores 119 (`ps=RRR`; 123 without the aim pointer; 126 `ps=ARR` with aim in `ray.i`;
-// 127 on plain HEAD; 527 `ps=RAA` on the pool-local 1-lookup form). Still BLOCKED-BY 0xcbd50 (contributor) / shared
-// entry pool rank without `volatile`. Body unchanged at 127.
-// M3 lane GA r159 (16 untried compiled clean single-file fast trials with all 15 matched peers 0xcfc90, 0xcf040,
-// 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and
-// 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c; body unchanged): on main,
-// symmetric running sums in the three ray rows j-first 125 (2229 B, flips ray.k to aim-first without a substruct
-// pointer, -2 under keep bar), i-first 132, aim-first j/i 151, aim-first i/j 153; on the held clean 115 base, running
-// ray sums j-first 121 / i-first 128 (2229 B); `while` or `do/while` fan loops 511 each (2230 B); a typed four-word
-// melee entry struct in the name switch ties 127 (same code); cached `case 4` object type local 479 (2209 B). On the
-// clean 1-lookup entry (`UNIT_DEFINITION_GET(unit)` + `unit_weapon_in_slot`, no `volatile`): `while` or `do/while` fan
-// loops 543 each (2203 B); fresh `UNIT_GET(unit_index)` for `point` 548 (2201 B), for the second seat check 384
-// (2231 B, fr=0x180), or for the self-damage and cooldown tail 533 (2261 B, fr=0x180; same 533 with `function_cbd50`).
-// Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body unchanged at 127.
-// M3 lane GB r163 (16 untried compiled clean single-file fast trials with all 15 matched peers 0xcfc90, 0xcf040,
-// 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and
-// 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c; body unchanged): on HEAD
-// (127), existing `vector3f_negate_ab(&unit->unknown168, &damage.direction)` in HEAD's tail order and capturing
-// `global_material_get(material_index.m_index)` into a `byte *` local both tie 127 (`2229 B`, identical code);
-// `if`/`else if` in place of `switch (collision.type)` 155 (`2233 B`); `if`/`else` melee fallbacks 496 (`2269 B,
-// fr=0x178`); ternary `controller` via `unit_get_player_index` 514 (`2229 B`); building `ray` via existing
-// `vector3f_add_scaled` for the aim term alone 522 (`2223 B`), or via `direction_scale` + two `vector3f_add_scaled`
-// calls 526 (`2219 B`, and 530 at `2238 B` on the held clean 115 base). On the clean 1-lookup entry
-// (`UNIT_DEFINITION_GET(unit)` + `unit_weapon_in_slot`, no `volatile`): ternary `controller`, `byte *material` local,
-// and nested `damage_index`/`!flags` + ternary `controller` all score 390 (`2217 B, +0x6`); `direction_scale` + two
-// `vector3f_add_scaled` 472 (`2230 B`); flipped `mode == 4` if/else 538 (`2211 B`); nested `damage_index`/`!flags`
-// alone and `unit_at_masked_index` on `case 4` + second seat check both 548 (`2201 B`); inverted `!function_a76b0`
-// if/else 561 (`2187 B`). Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body
-// unchanged at 127.
-// M3 lane 1 r250 (fast screens with 0xcfc90, 0xcf040, 0x24f590, 0xcbd50 and 0xea090 MATCH every run; control 127 at
-// 2229/2229 B, +0xf; body unchanged): a forced-ranking search on the body found nothing under 127 (the search's best is
-// 127; moving the first pick from EAX to ECX costs 560 and more). Forms: the weapon index written out like 0xceee0 (slot
-// local, NONE default, `unit->weapon_object_indices[slot]` under `slot != NONE`, ahead of the weapon test) 451 (2232 B,
-// +0x7); the same weapon index as one ternary at its declaration 335 (2218 B, +0x7); that with `normal` assigned after
-// the NONE locals and the self-damage direction ahead of the position 529 (2235 B); `hit_type` and `hit_t` declared at
-// function scope with the NONE locals 127 (same code); the ternary weapon index with one `byte *` pointer to the
-// weapon's melee parameters at +0x1b0 for the seat byte, both half extents and the reach 358 (2218 B); the melee table's
-// damage and self-damage indices read in each switch arm (no `melee` pointer) 540 (2251 B). Still BLOCKED-BY 0xcbd50
-// (contributor) for the entry. Body unchanged at 127.
-// M3 lane GB r168 (8 compiled untried clean single-file fast trials with all 15 matched peers 0xcfc90, 0xcf040,
-// 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and
-// 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c, ps=RRR, al=139, mk=30;
-// body unchanged): on plain main, existing `vector_scale_in_place` on `across` and `up` ties 127 (`2229 B`, identical
-// code); `damage.position`, `damage.direction` (direct or via existing `vector3f_negate_ab`), `damage.origin` both
-// score 129 (`2229 B, mk=26`, matching the `0x144`/`0x148` direction stores while swapping `0x128`/`0x134`, confirming
-// retail's `origin`/`direction`/`position` order); asymmetric ray (`ray.i` i-first, `ray.j`/`ray.k` j-first) directly
-// or via existing `vector3f_assign` both 132 (`2229 B, ps=RRR`), and with a `vector3f const *` aim pointer for
-// `0x11d000`, `cross3f` and `ray.i` 130 (`2229 B, ps=ARR, mk=28`). On the clean 1-lookup `UNIT_DEFINITION_GET(unit)` +
-// `unit_weapon_in_slot` entry (no `volatile`): asymmetric `vector3f_assign` ray + `position`/`direction`/`origin` 395
-// (`2217 B, +0x6, ps=ARR`); moving `s_unit_melee_hit` setup inside the seat/`!flags` guard 538 (`2211 B, +0x6,
-// ps=ARR`). Still BLOCKED-BY 0xcbd50 (contributor) / shared entry pool rank without `volatile`. Body unchanged at 127.
-// M3 lane 15 r239 (fast screens with 0xcfc90, 0xcf040, 0x24f590, 0xcbd50 and 0xea090, MATCH each run; control 127).
-// Besides the entry, retail interleaves the across and up half-extent products before it stores across, where ours
-// stores across first, and the entry's initialiser stores come in another order. Forms: the start point and normal
-// declared after the NONE locals 127; the material declared after them 127; the seat byte ahead of the hit index 127;
-// the normal ahead of the start point 127 (the same code each); the 0xcbd50 lookup declared ahead of the definition
-// lookup 358 (+0x0, 2232 B). Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged at 127.
-// M3 lane 15 r247 (plain checks only; control 127). Forms: the ray as a braced initialiser 130; the seat group byte
-// typed byte 127 (same code); 0x11d000 and the normalise as two statements 556 (2265 B); the up extent scaled ahead of
-// across 127 (same code); the melee entry pointer set in a `default:` arm with no initialiser 127 (same code). Still
-// BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged at 127.
-// M3 lane GA r179 (10 compiled untried clean single-file fast trials with all 15 matched peers 0xcfc90, 0xcf040,
-// 0x24f590, 0xcbd50, 0xea090, 0xceee0, 0xcafc0, 0x11d000, 0x30bf0, 0x1697c0, 0xa76b0, 0xa9260, 0xd6660, 0xbadc0 and
-// 0x153d10 MATCH every run, 0 caveats on 0xcf3d0; control 127 at 2229/2229 B, +0xf, fr=0x17c; body unchanged): storing
-// `damage.origin`, `damage.direction` (either direct `0.0f -` or existing `vector3f_negate_ab`), `damage.position`
-// matches all four remaining tail instructions verbatim (`123`, `2229/2229 B`, zero diffs after the fan loop; -4 under
-// keep bar and store order is match-only, held as a patch); existing `bit_vector_test` on both seat bit-11 tests,
-// `reach * aim` in all three ray rows, and existing `unit_at_masked_index` on `case 4` lookups only all tie 127
-// (`2229 B`); `i`-first + `reach * aim` ray rows 132 (`2229 B`); single `unit_get_player_index` lookup in `mode == 4`
-// self-damage 220 (`2205 B, 12 calls`); existing `bit_vector_set` on `damage.flags` bit 3 and dropping `graph_index`
-// in the boarding `else` arm both 514 (`2229 B`); factoring `object->type == 0` in `case 4` 540 (`2251 B, +0x6`).
-// Still BLOCKED-BY 0xcbd50 (contributor) for the entry. Body unchanged at 127.
+// MATCH (was 127): reading the current weapon via existing unit_get_current_weapon shares the entry unit lookup while
+// calling existing !function_138880() at both mode tests gives the object pool EDI at entry; typing the +0x1b0 melee
+// box struct, scoping across/up and the fan loops after 0xcafc0, writing all three ray rows with the aim product first
+// (`aim * depth + (i * across + j * up)`), declaring normal after the NONE locals, and ordering the self-damage stores
+// origin/direction/position match retail byte for byte (2229 B).
 // @retail 0xcf3d0
 void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale)
 {
 	s_unit *unit = UNIT_GET(unit_index);
 	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(UNIT_GET(unit_index));
-	long weapon_index = function_cbd50(unit_index, unit->current_weapon_index);
+	long weapon_index = unit_get_current_weapon(unit_index);
 	c_type_47f957 material_index(g_47d8e0);
 	point3f point = unit->position;
-	vector3f normal = *g_4687b0;
 	long hit_index = NONE;
 	char hit_seat = 3;
 	long self_damage_index = NONE;
@@ -10998,77 +10153,82 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 	long surface_a = NONE;
 	long surface_b = NONE;
 	long damage_index = NONE;
+	vector3f normal = *g_4687b0;
 
 	if (weapon_index != NONE)
 	{
 		byte *local_67e06b = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+		s_unit_melee_box const *melee_box = (s_unit_melee_box const *)(local_67e06b + 0x1b0);
 		short hit_type = NONE;
 		real hit_t;
 		point3f center;
-		vector3f across;
-		vector3f up;
 
-		hit_seat = local_67e06b[0x1fc] & 0x3f;
+		hit_seat = melee_box->seat_group & 0x3f;
 		function_cafc0(unit_index, &center);
-		function_30bf0(function_11d000(&unit->unknown168, &across));
-		cross3f(&unit->unknown168, &across, &up);
-		direction_scale(&across, *(real *)(local_67e06b + 0x1b0) * 0.5f, &across);
-		direction_scale(&up, *(real *)(local_67e06b + 0x1b4) * 0.5f, &up);
-		for (long i = -2; i <= 2; i++)
 		{
-			for (long j = -2; j <= 2; j++)
+			vector3f across;
+			vector3f up;
+
+			function_30bf0(function_11d000(&unit->unknown168, &across));
+			cross3f(&unit->unknown168, &across, &up);
+			direction_scale(&across, melee_box->width * 0.5f, &across);
+			direction_scale(&up, melee_box->height * 0.5f, &up);
+			for (long i = -2; i <= 2; i++)
 			{
-				vector3f ray;
-				s_unit_melee_collision collision;
+				for (long j = -2; j <= 2; j++)
+				{
+					vector3f ray;
+					s_unit_melee_collision collision;
 
-				ray.i = (real)j * up.i + (real)i * across.i + unit->unknown168.i * *(real *)(local_67e06b + 0x1b8);
-				ray.j = (real)j * up.j + (real)i * across.j + unit->unknown168.j * *(real *)(local_67e06b + 0x1b8);
-				ray.k = (real)j * up.k + (real)i * across.k + unit->unknown168.k * *(real *)(local_67e06b + 0x1b8);
-				if (!function_1697c0(0x2480000f, &center, &ray, unit_index, NONE, (s_collision_result_1697c0 *)&collision))
-				{
-					continue;
-				}
-				point = collision.point;
-				normal = collision.normal;
-				switch (collision.type)
-				{
-				case 1:
-				case 3:
-					if (hit_index == NONE)
+					ray.i = unit->unknown168.i * melee_box->depth + ((real)i * across.i + (real)j * up.i);
+					ray.j = unit->unknown168.j * melee_box->depth + ((real)i * across.j + (real)j * up.j);
+					ray.k = unit->unknown168.k * melee_box->depth + ((real)i * across.k + (real)j * up.k);
+					if (!function_1697c0(0x2480000f, &center, &ray, unit_index, NONE, (s_collision_result_1697c0 *)&collision))
 					{
-						material_index = collision.material_type;
-						if (collision.bsp_surface_flags[0] & 8)
+						continue;
+					}
+					point = collision.point;
+					normal = collision.normal;
+					switch (collision.type)
+					{
+					case 1:
+					case 3:
+						if (hit_index == NONE)
 						{
-							surface_type = collision.bsp_surface_flags[1];
-							surface_a = collision.unknown3c;
-							surface_b = collision.bsp_surface_reference[1];
+							material_index = collision.material_type;
+							if (collision.bsp_surface_flags[0] & 8)
+							{
+								surface_type = collision.bsp_surface_flags[1];
+								surface_a = collision.unknown3c;
+								surface_b = collision.bsp_surface_reference[1];
+							}
 						}
-					}
-					break;
-				case 4:
-				{
-					long object_index = collision.object_index;
-					s_unit *object = UNIT_GET(object_index);
+						break;
+					case 4:
+					{
+						long object_index = collision.object_index;
+						s_unit *object = UNIT_GET(object_index);
 
-					if (object->type == 2 && object->parent_index != NONE)
-					{
-						object_index = object->parent_index;
-						object = UNIT_GET(object_index);
+						if (object->type == 2 && object->parent_index != NONE)
+						{
+							object_index = object->parent_index;
+							object = UNIT_GET(object_index);
+						}
+						if (hit_index == NONE || (object->type == 0 && hit_type == 0 && hit_t > collision.t) ||
+							(object->type == 0 && hit_type != 0))
+						{
+							hit_index = object_index;
+							hit_type = (char)object->type;
+							material_index = collision.material_type;
+							hit_t = collision.t;
+						}
+						break;
 					}
-					if (hit_index == NONE || (object->type == 0 && hit_type == 0 && hit_t > collision.t) ||
-						(object->type == 0 && hit_type != 0))
-					{
-						hit_index = object_index;
-						hit_type = (char)object->type;
-						material_index = collision.material_type;
-						hit_t = collision.t;
 					}
-					break;
-				}
 				}
 			}
 		}
-		byte *melee = 0;
+		s_unit_melee_entry const *melee = 0;
 		switch (name)
 		{
 		case 0x500000a:
@@ -11077,23 +10237,23 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 		case 0xe000608:
 		case 0xe000609:
 		case 0xe00060a:
-			melee = local_67e06b + 0x1bc;
+			melee = &melee_box->entries[0];
 			break;
 		case 0xc000075:
-			melee = local_67e06b + 0x1cc;
+			melee = &melee_box->entries[1];
 			break;
 		case 0xc000077:
-			melee = local_67e06b + 0x1dc;
+			melee = &melee_box->entries[2];
 			break;
 		case 0xb0005b2:
 		case 0x140005b3:
-			melee = local_67e06b + 0x1ec;
+			melee = &melee_box->entries[3];
 			break;
 		}
 		if (melee)
 		{
-			damage_index = *(long *)(melee + 4);
-			self_damage_index = *(long *)(melee + 0xc);
+			damage_index = melee->damage.tag_index;
+			self_damage_index = melee->response.tag_index;
 		}
 		if (damage_index == NONE)
 		{
@@ -11150,7 +10310,7 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 			{
 				function_a9260(unit_index, &hit, damage_index);
 			}
-			else if (g_4e6948->mode != 4)
+			else if (!function_138880())
 			{
 				function_cfc90(unit_index, damage_index, &hit);
 			}
@@ -11167,11 +10327,11 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 			function_d6660(&damage, self_damage_index);
 			damage.flags |= 8;
 			damage.origin = unit->unknown030;
-			damage.position = unit->unknown030;
 			damage.direction.i = 0.0f - unit->unknown168.i;
 			damage.direction.j = 0.0f - unit->unknown168.j;
 			damage.direction.k = 0.0f - unit->unknown168.k;
-			if (g_4e6948->mode != 4)
+			damage.position = unit->unknown030;
+			if (!function_138880())
 			{
 				function_d7b80(&damage, unit_index, NONE, NONE, NONE, 0);
 			}
@@ -11203,7 +10363,6 @@ void __stdcall function_cf3d0(long unit_index, long name, byte flags, real scale
 		player[0x40] = (byte)unit_round(g_510c54->field_2_3 * 0.5f);
 	}
 }
-
 /* the unit object type's definition: its datum size and the callbacks it
    dispatches to (only this file's callbacks are filled in) */
 struct s_unit_type_definition_view

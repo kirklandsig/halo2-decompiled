@@ -2267,6 +2267,17 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // (3711 B); `vector3d_from_points3d` on the sphere delta alone and with 1-expr `<` score 860 (3715 B); a 2-site
 // inline friendly-team check scores 946 (3680 B, +0xe); a 2-site inline enemy-inflation helper in `type == 0`
 // scores 948 (3631 B). Body unchanged at 702.
+// M3 lane GA r181 (12 untried compiled fast trials with all 12 matched peers 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70,
+// 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH every run; control 702 at
+// 3727/3731 B, +0x4a; body unchanged): `!(<=)` on both radius gates with direction-first `dot3f` in both marker loops
+// and vehicle velocity plus `enabled = true` ahead of the classification `if` scores 698 (`3727 B`, -4 under bar; +
+// uninitialized `straight` with two `else` arms 735 at `+0x3c`); sphere moving `direction->j * difference.j +
+// difference.k * direction->k + direction->i * difference.i` with combined `&&` scores 700 (`3727 B`, -2 under bar);
+// combining both sphere Z-guards into one `||`, nested positive `<=` on both radius gates or on the sphere gate alone,
+// and `!(<=)` `continue` on both radius gates all tie 702 (`3727 B`); `dword combined_flags` and a nested `toward`
+// bool with `definition->model.tag_index` each score 704 (`3727 B`); single `word device_flags` read in `type == 7`
+// scores 844 (`3727 B`); uninitialized `straight` with two `else` arms scores 874 (`3727 B, +0x3c`), and with
+// uninitialized `aligned` too scores 917 (`3743 B, +0x3c`). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

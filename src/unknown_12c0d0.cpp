@@ -2269,6 +2269,17 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // scores 190 (`646 B`; with `failed = true` in the switch 191 at `664 B`, and with the 2-caller bias-scale helper 191);
 // cached-flag and default-texture member methods on `s_bitmap_data` score 202 (`664 B`); marking 0x12ccb0 `inline`
 // scores 246 (`691 B`, breaking 0x12ccf0 to 126 and 0x12c450 to 21). Body unchanged at 153.
+// M3 lane GA r181 (12 untried compiled fast trials with all 9 matched peers 0x12c960, 0x12ccf0, 0x12c990, 0x12c450,
+// 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless noted, 0 caveats on 0x12ce00; control 153 at
+// 661/658 B, +0x16; body unchanged): on the 153 base, miss-first `if (!loaded)` keeping the early-return switch ties
+// 153 (`656 B, +0x16`); `short level` scores 161 (`661 B`); ternary wait clear `(bitmap->flags & 0x80) ? wait : false`
+// and `wait && !restricted` priority chain each score 177 (`653/661 B`); early return on `loaded` with its own `failed`
+// check scores 181 (`682 B`); testing `!(bitmap->flags & 0x80)` ahead of `result` scores 190 (`646 B`); `TEST_FIELD_BIT`
+// on a bitfield view of `bitmap->flags` scores 194 (`667 B`); testing `wait` first in `else if (wait && result && ...)`
+// scores 196 (`661 B, +0x7`; with `0x12c960`'s result set before the build call and `failed = true` switch 198 at
+// `679 B, +0xe`); positive `if (bitmap->flags & 0x200)` with `else return bitmap->texture` scores 198 (`660 B`);
+// nested ternary `priority` scores 233 (`682 B, +0x2`); a union index/salt split in `0x12c990`'s `else if` outlines
+// the loop call at 309 (`567 B`, breaking `0x12c990` to 34 and `0x12c450` to 12). Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

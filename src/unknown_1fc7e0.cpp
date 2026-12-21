@@ -885,6 +885,20 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // test with `inline` on 0x1e4220's definition (this function is its only caller, 0x1e4220 still MATCH) 1245
 // (5136 B): lane 12's two-callee base with no body moved. A repeated test is match-only, so nothing is kept. Still
 // BLOCKED-BY 0x1fe0e0 (one level of inliner calibration), 0x1e4220 (its file's /Ob1) and 0x200110.
+// M3 lane 5 r345 (reduced-image screens with 0x1fe0e0, 0x1e4220, 0x200110, 0x1fdbf0, 0x1c8df0 and 0x113da0, all MATCH
+// each run; control 1101; body unchanged). A trial of /Ob1 on 0x1fe0e0's file, whose eleven functions all still match:
+// 0x1fe0e0 is then called here as in retail (the callee's file decides, not this one's), and this function goes to 1340
+// (5052 B, +0x2). With `inline` on 0x1e4220's definition as well 1245 (5136 B), and with the 0x200110 cleanup too 1235
+// (5128 B, retail's length). No match, so the flag is not kept; the scores are a lead. On top of those three, r242's
+// body re-measured 948 (5120 B, +0x6f, 160 aligned rows off with stack offsets masked, 83 with registers masked too);
+// with r272's tail (the two flags and the scale declared at their first use) 981 (134/61), and the cluster index read at
+// both uses 976 (132/56). On that 976 form: an unread failure code set at every failing test 976 (130/54), and also set
+// per state after the reset 973 (5132 B, 139/63), both diagnostics (dead stores); the five countdowns as pre-decrements
+// 976 (same counts); the facing dot spelled i, k, j 976 (131/55); both 976 (131/55). What is left on it is the reading of
+// r241 and r272: retail holds actor_index in ESI and the entry in EDI from the end of the target block through the
+// transition, loading both on the state 4, skip and reset edges, where ours reads their homes; then the byte test of
+// 0x113da0's result, the length sum inside the expanded 0x1c8df0, and scratch registers in the aim block. Still BLOCKED-BY
+// 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110 on main.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
