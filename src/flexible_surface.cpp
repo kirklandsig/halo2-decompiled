@@ -1878,6 +1878,18 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // oscillation)` with `real oscillation` 189 (886 B). On the held 103 verbatim opening (3 trials): direct table axis
 // with `function_x84d9e8` 184 (880 B), plain inline rotation with inline cross expressions and j,k,i dot 185 (880 B),
 // and incoming-scalar inline-cross rotation helper 196 (880 B). Body unchanged at 114.
+// M3 lane GB r184 (17 untried compiled fast trials across 2 batches with all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats on core trials; control 114
+// at 884/880 B, +0x2, fr=0x1c; body unchanged): on HEAD: existing cross-TU `function_293133` 156 (880 B, 0x293130
+// MATCH) and `function_29c9ee` 134 (882 B, 0x29c860 MATCH); two-step `time` (`real time = (real)function_146650();
+// time *= g_510c54->field_2_3;`) before `fraction` 121 (884 B), after `fraction` 185 (881 B), or on HEAD keeping
+// `short rate` 114 (884 B); reusing `angle` as accumulator on HEAD 140 (884 B). Single-expression `angle` without
+// `fraction` or `oscillation` locals (`function_146650() * field_2_3` then `function_x82e52f * cos * cos * 0.15f`):
+// double `cos`, `(real)cos`, and two-step `time` all score 146 (880/880 B, matching lines 2..32 verbatim while folding
+// `1/65535 * 0.15f`), with `record` local 168 (880 B), with `function_x84d9e8` 184 (880 B), with `rotate_vector_146320`
+// 197 (857 B, fr=0x18), with `function_259a0` 219 (860 B, 0x259a0 MATCH); splitting `angle *= 0.15f` 132 (884 B) and
+// `angle = function_x82e52f(...); angle = ...` 129 (884 B). On the held 103 verbatim opening: existing `function_293133`
+// 155 (880 B) and `function_29c9ee` 123 (882 B). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

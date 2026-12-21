@@ -2577,6 +2577,48 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // `447` (`2128 B, +0x9, fr=0x2c`) on the held `393` base (identical `447` with single-exit + reused `closest_distance`);
 // changing `copy_light_sample` to plain `inline` (without `__forceinline`) leaves it out of line at `826` (`1869 B,
 // fr=0x1c`). Body unchanged at 417.
+// M3 lane GB r182 (20 untried compiled fast trials + 2 base repros checking all 5 matched peers/caller 0x22750,
+// 0x22c30, 0x24550, 0x146020 and 0x23690 MATCH every run, 0 caveats; control 417 at 2094/2122 B, +0x2, fr=0x1c,
+// al=267, mk=253; body unchanged): on clean HEAD (8 trials): reading `g_4e0344` through `byte *bsp = *(byte **)((byte
+// *)g_4e0344 + 0x84)`, `memcpy(direction, &sample->direction, sizeof(vector3f))` in `copy_light_sample`, 36-byte
+// struct assignment in the `g_5093f4` override branch, and `void *entries` on `s_light_sample_source` all tie `417`
+// (`2094 B, fr=0x1c`, identical code); `inline` `__stdcall` and `inline` `__cdecl` on `function_022c30` both keep
+// `0x22c30` MATCH, fix all 5 scan-2 `mulss xmm0, xmm0` squares (`mk 253 -> 81`), and tie `417` (`2094 B`);
+// `function_022c30(position, first, second)` (`inline`) + `byte *bsp` + `if (second) ... else` gives `415` (`2099 B,
+// mk=91`, -2 under bar); `if (dot3f(&delta, &offset) > 0.0f) continue;` with `inline 0x22c30` gives `432` (`2099 B,
+// mk=103`). On the rebuilt `393` (`source->entries` + late `first` + 2nd-diff `length_sq3f` + `if (second) ... else` +
+// `inline 0x22c30`, repro `393` at `2124 B, +0x9, fr=0x2c, al=134, mk=75, m00=5, ox28=5`; 5 trials): `void *entries`
+// ties `393`; reused `best_distance` + early `fraction = 0.0f` + `second = NULL; if (opposite != NONE) second = ...`
+// gives `394` (`2124 B, al=131, mk=71`); scan-1 `if (distance >= closest_distance) continue;` gives `394` (`2124 B,
+// al=144, mk=80`); scan-2 `dot > 0.0f` `continue` gives `547` (`2133 B`); all three scan-2 guards inverted to `continue`
+// gives `544` (`2122/2122 B`). On the rebuilt `397` (`point_offset_along_vector(-1.0f)` + early `first` + 2nd-diff
+// `particle_direction_squared_2b` + `inline 0x22c30`, repro `397` at `2124 B, +0x9, fr=0x2c, al=74, mk=46, m00=5,
+// ox24=5`, all SSE insns and tail exact, only `mov ecx, [eax+0x84]` and `nearest` vs `opposite` integer colouring left;
+// 7 trials): `byte *bsp`, `function_022c30(position, first, second)` + `memcpy` direction, and `s_tag_array` at
+// `g_4e0344 + 0x80` + member-assigned `fallback` all tie `397` (`al=74, mk=46`); scan-1 `distance >= closest_distance`
+// `continue` `398` (`al=84, mk=51`); reused `best_distance` + early `fraction = 0.0f` + `second = NULL; if (opposite !=
+// NONE)` + `if (second) ... else` `401` (`al=146, mk=80`); `vector3d_from_points3d` + `vector3f_add_scaled` direction
+// lerp `414` (`al=90, mk=54`); scan-2 `dot > 0.0f` `continue` `539` (`2133 B`). Body unchanged at 417.
+// M3 lane GB r187 (28 untried compiled fast trials across 3 batches checking all 5 matched peers/caller 0x22750,
+// 0x22c30, 0x24550, 0x146020 and 0x23690 MATCH unless noted, 0 caveats; control 417 at 2094/2122 B, +0x2, fr=0x1c;
+// body unchanged): moving `position` first in the `__stdcall` parameter list (matching retail `0x23690`'s `push esi;
+// mov edx, eax` call setup; both caller sites updated) keeps all 5 peers MATCH and ties `417` on HEAD, `397` on the
+// `397` base (`point_offset_along_vector(-1.0f)` + early `first` + 2nd-diff `particle_direction_squared_2b` + `inline
+// 0x22c30`), and `548` with late `first`. On clean HEAD (`inline 0x22c30`): aggregate-initialized `delta` (`417`),
+// aggregate-initialized `delta` and `offset` (`417`), a plain-inline BSP count getter (`417`), and reading the count
+// through a `long const *` BSP view (`417`) all tie HEAD; aggregate `delta` and `offset` + `particle_direction_squared_2b`
+// scores `649` (`2039 B`); `nearest = 0` declared ahead of `count == 1` (`&source->entries[nearest]`) scores `460`. On
+// the rebuilt `397` base (`2124 B, +0x9, fr=0x2c, al=74, mk=44, ox24=5, m00=5`): `nearest = 0` ahead of `count == 1`
+// reaches `396` (`2124 B, +0x9, fr=0x2c`, NOT kept: match-only); `if (count == 1) ... else`, scan-1 or scan-2 sample
+// and position pointer locals, combined scan-2 distance assignment, and `samples` for `second` only all tie `397`;
+// scan-1 `!(distance >= closest_distance)` scores `398`; early-return `if (count <= 0)` and `if (g_5093f4)` scores
+// `586` (`2106 B`); dual `nearest` references ahead of scan 2 (`548`), late `first` after scan 2 (`548`, `549` with
+// reused distance and early `fraction`), and aggregate `delta` (`548`) drop to `fr=0x20` (`782` at `fr=0x30` with
+// aggregate `offset`); late `first` + `if (second) ... else` scores `393` (`2124 B, fr=0x2c, ox24=0`); `samples` in
+// scan 1 with `source->entries` in scan 2 suppresses the entry zero-register hoist (`test ebx, ebx`), puts `nearest`
+// in `edi` (`xor edi, edi`), and makes all 141 scan-2 unrolled and 161 tail instructions byte-exact (`576` at `2099 B,
+// fr=0x30`, breaking `0x23690` via `ret 0x14`; `537` at exact `2122/2122 B, fr=0x2c, al=81, mk=96`, all 5 peers MATCH
+// when `source` is kept on stack via a diagnostic address read, NOT kept). Body unchanged at 417.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

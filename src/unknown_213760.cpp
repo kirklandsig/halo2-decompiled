@@ -2782,6 +2782,13 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 // 114s the same code); the checksum compare named in its own `bool` inside `if (valid)` 7 (same code); `valid =
 // false;` then the header check tested directly with the checksum compare assigned under it 15. Reading: retail's
 // resize, query and close pass the handle from ECX, the write from EAX loaded ahead of the pushes. Body unchanged.
+// M3 lane 1 r267 (fast, plain and full checks, nothing lost): a byte match (930 B) when the header write goes through a
+// new one-caller inline that takes the handle by value and builds the empty write flags inside it (retail loads the
+// handle ahead of the pushes and builds the flags zero after them), with a loop-scope `keep_open` flag set where the
+// write count is 0x800 and in the size-match arm, and the close block moved after the handle test. The inline only
+// reorders the argument setup (the other callers pass `s_file_write_flags(0)` to the same call directly), so it is a
+// steering form and was reverted; the flag and the moved close are match-only forms, kept only with a match. Wanted: a
+// real form that loads the handle ahead of the pushes. Body unchanged.
 // @retail 0x213970
 void function_213970(void)
 {

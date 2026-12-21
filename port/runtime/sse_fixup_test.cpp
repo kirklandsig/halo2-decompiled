@@ -458,6 +458,19 @@ static void load_disp8(const void *from, unsigned char *to)
 		: "xmm2", "memory");
 }
 
+/* load_base and load_disp8 in functions of their own, never inlined, so
+   that every call makes its move at one place: the count line's test
+   counts the places (each inlined copy of a load is a place of its own) */
+static __attribute__((noinline)) void load_counted(const void *from, unsigned char *to)
+{
+	load_base(from, to);
+}
+
+static __attribute__((noinline)) void load_counted_second(const void *from, unsigned char *to)
+{
+	load_disp8(from, to);
+}
+
 /* movdqa 0x1000(%edx), %xmm3: a displacement of 32 bits */
 static void load_disp32(const void *from, unsigned char *to)
 {
@@ -797,7 +810,7 @@ int main()
 	/* put in place when the program started */
 	{
 		moves = test_moves();
-		load_base(test_source(0x101), result);
+		load_counted(test_source(0x101), result);
 		TEST_CHECK("port_sse_fixup_install", "the fix-up is in place when main begins (a load at 1 past a boundary)",
 			test_bytes_are(result, g_one, 16));
 		TEST_CHECK("port_sse_fixup_moves", "counts the move", test_moves() == moves + 1);
@@ -820,6 +833,29 @@ int main()
 		TEST_CHECK("port_host_fault_stack", "the call keeps the main thread's stack (the same one)",
 			sigaltstack(NULL, &after) == 0 && after.at == now.at && after.size == now.size);
 #endif
+	}
+
+	/* the count line on the standard error, at 1000 moves and each power
+	   of ten after: moves at the first place alone (the load above's) up to
+	   1000 ("at 1 place", round 296), then at a second up to 10000 ("at 2
+	   places"); test.py reads both lines */
+	{
+		unsigned long made = test_moves(), at = test_places();
+		bool counted = made < 1000 && at == 1;
+		if (counted)
+		{
+			const unsigned char *first = test_source(0x101);
+			while (test_moves() < 1000)
+				load_counted(first, result);
+			counted = test_moves() == 1000 && test_places() == 1;
+			const unsigned char *second = test_source(0x203);
+			while (test_moves() < 10000)
+				load_counted_second(second, result);
+			counted = counted && test_moves() == 10000 && test_places() == 2 && test_bytes_are(result, g_one, 16);
+		}
+		else
+			printf("NOTE before the count's moves: %lu moves at %lu places (1 at 1 expected)\n", made, at);
+		TEST_CHECK("port_sse_fixup_moves", "1000 moves at one place, then 10000 at two, each counted", counted);
 	}
 
 	/* the Windows way out: an unfixable fault after the fix-up's moves */

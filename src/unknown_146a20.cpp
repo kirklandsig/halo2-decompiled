@@ -1112,6 +1112,9 @@ bool g_47f05b;
 // 0x10) 35 (140 B: retail's arm reload and join LEA come back, the 0x453760 store still dropped); that placed through
 // g_479888 with no `block` local 35 (140 B); that type declared without a vtable of its own 35 (140 B). The 0x453760
 // store drops in all five. Body unchanged at 34.
+// M3 lane GA r180 (reduced-image screen with 16 peers, 15 MATCH; control 34). The start-up block typed as a fixed memory
+// followed by its own 0x15010-byte storage, the page pool placed at that type's size, and the allocator's reference
+// header made a member instead of a base: 35 (140 B, +0x25). Not kept. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {

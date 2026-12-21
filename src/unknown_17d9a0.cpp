@@ -782,6 +782,20 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // `u`-then-`v` stores both 72 (`+0x91`); original `x`/`y` UV, manual `delta` subtraction with `cross_product2d`, and
 // `vector2d_from_points2d` with manual `v`/`u` (either operand order) 169..172 (`+0x91`); `point2f_set` UV 186
 // (`1786 B`). Body unchanged at 296.
+// M3 lane GA r183 (16 untried compiled fast trials across 2 batches with all 16 matched peers 0x17e490, 0x17d9a0,
+// 0x17d900, 0x17ed70, 0x17ee20, 0x17ef10, 0x17fd20, 0x22bbca, 0x120790, 0x14a300, 0x11cf50, 0x11e5e0, 0x23a6f0,
+// 0x11cb00, 0x1689b0 and 0x239b80 MATCH unless noted, 0 caveats; control 296 at 1783/1799 B, +0x12; body unchanged):
+// `s_tag_array` in the mesh view, single-exit outer `if (face_index != NONE)` / `else if (gather)`, and unsigned
+// `1U << i` output mask test all tie 296 (`1783 B`, same code); direct `out->x`/`out->y` in `decal_project_point_17d9a0`
+// (dropping `point2f_set`) ties 296 (`1783 B`) while breaking `0x17d9a0` to 102; `for (short iteration = 0; point_count
+// > 0; ++iteration)` with closed-ring break 299 (`1783 B`); `length > 0.0f` 301 (`1783 B`); stepped 3-use `point2f
+// const *` output pointer 303 (`1783 B`); 2-use output texture `point2f *` 392 (`1783 B`); separate `bsp3d_get_plane` +
+// `0x239b80`-style valid-flag clip + `vector2d_from_points2d`/`cross_product2d` UV (clean, without one-use pointer or
+// touching `0x120790`) 400 (`1815 B`); `for (short iteration = 0; ; ++iteration)` 411 (`1783 B`); 2-use output position
+// `point3f *` hoisted above `function_120790` 414 (`1767 B`); `byte` / `long` `reverse` 425 / 442 (`1807 / 1786 B`);
+// zero-initialized `count`/`other_count` 427 (`1799 B`); by-value count-returning `decal_add_adjacent_17dd80` 440
+// (`1837 B`); plain `inline` (dropping `__forceinline`) on `decal_add_adjacent_17dd80` 808 (`1403 B`, outlining and
+// breaking `0x17fd20` to 753). Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1910,6 +1924,46 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // (!deterministic && ...) }` 350 (`1787 B, +0x11`); split `if (deterministic)` restore arms inside and after the
 // radius guard (with `short` or `word` `unknown24`) 440/440 (`1765 B`, frame `0x1108`); enclosing `if (g_46dd48)` with
 // nested restore 442 (`1749 B`). Body unchanged at 363.
+// M3 lane GA r181 (13 untried compiled fast trials with all 9 matched peers 0x17e490, 0x17d9a0, 0x17d900, 0x17ed70,
+// 0x17fd20, 0x17ee20, 0x22bbca, 0x17a8a0 and 0x23aad0 MATCH every run, 0 caveats on 0x17e670; control 363 at 1787/1787
+// B, +0x1; body unchanged): on HEAD (7 trials), existing `c_type_47f957` + explicit subtracted start + axes
+// `point_offset_along_vector` + `vector3f_scale` + `dword` counter scores 357 (`1787 B`, -6 under bar); inline
+// `search_radius * 2.0f` in axes `vector3f_scale` + `point_offset_along_vector` + `dword` counter scores 357 (`1787 B`,
+// -6 under bar); `bool deterministic` parameter (updating both callers' declarations) + `c_type_47f957` + axes helpers
+// + `dword` counter scores 386 (`1772 B`, frame `0x1174`); chaining `function_1427f0` directly into `function_17ee20`
+// scores 388 (`1787 B`, frame `0x1184`); axes `point_offset_along_vector` + manual right-hand `axes[j] * length` +
+// `dword` counter scores 388 (`1791 B`); plain struct assignment `collision = *placement` scores 401 (`1788 B`, inline
+// block copy instead of calling `0x17ed70`); shared search-block `origin` + reusing `direction` in axes via
+// `vector3f_scale` scores 417 (`1760 B`, frame `0x1160`). On r156's held 245 lead (6 trials, frame `0x1170` unless
+// noted): splitting neighbour `length = search_radius * 2.0f` between `origin.x` and `origin.y` ties 245 (`1787 B,
+// +0x4e`, same three length-first multiplies); axes `point_offset_along_vector` + manual right-hand `axes[j] * length`
+// scores 247 (`1787 B, +0x21`, anchors pointer at `axes[0].i` instead of `axes[0].k`); chaining `function_1427f0` with
+// a shared search-block `origin` scores 249 (`1772 B, +0x21`); reusing `direction` in axes via `vector3f_scale` scores
+// 249 (`1771 B`, frame `0x1164`); pre-seed `world_hit`/`excluded`/`cluster` with either `c_type_47f957` + subtracted
+// start or passing `(excluded, cluster)` to the first `function_1697c0` both score 344 (`1787 B, +0x11`, `-1` still
+// promoted to EBP). Body unchanged at 363.
+// M3 lane GB r187 (20 untried compiled fast trials across 2 batches with all 9 matched peers 0x17e490, 0x17d9a0,
+// 0x17d900, 0x17ed70, 0x17fd20, 0x17ee20, 0x22bbca, 0x17a8a0 and 0x23aad0 MATCH unless noted, 0 caveats on 0x17e670;
+// control 363 at 1787/1787 B, +0x1, fr=0x1178; body unchanged): on clean HEAD (8 trials): axes
+// `point_offset_along_vector` + `vector3f_scale` + `dword j` + top-of-loop `world` + `bound ==` left scores `357`
+// (`1787 B, al=166, mk=86`, -6 under keep bar, NOT kept); replacing `bool found` with a `goto` past the primary
+// dispatch (`363`, `1787 B`) and `vector3f_add_scaled` start + mesh lookup after `decal_placement_copy` (`363`,
+// `1787 B`) both tie HEAD; reusing `collision` for `adjacent` (`393`, `1791 B, fr=0x1164`) or for both `adjacent`
+// and `world` (`387`, `1787 B, fr=0x1108`), memberwise `vector3f_assign` on `axes[0..5]` (`398`, `1773 B`), pre-seed
+// `world_hit`/`excluded`/`cluster` + high-word-first seed XOR + `goto` (`403`, `1765 B`), and short-circuit `||`
+// with repeated source test on HEAD (`414`, `1787 B`) all regress. Match-pursuit trials on the `decal_placement_copy(out,
+// in)` returning `out` + `bool deterministic` + scoped collision + `0xc8` mesh + radius-first tail-guard base (12
+// trials, NOT kept: edits `0x17ed70` and uses match-only forms): short-circuit `||` base scores `416` (`1796 B,
+// +0x11, fr=0x1170, al=142, mk=66`; same `416` with pre-seed `memcpy` direction copy, mixed neighbour scaling, or
+// axes `point_offset_along_vector` + `vector3f_assign`; `394` with pre-seed `vector3f_assign` or component direction
+// copy, breaking `0x17a8a0` and `0x23aad0`); on the `if (found)` + repeated-test `160` base (`1787 B, +0x21,
+// fr=0x1170, al=59, mk=39`, all 9 peers MATCH): pre-seed `excluded`/`cluster` with `memcpy` direction copy keeps
+// `vector` in `ebp` and ties `160` (`al=59, mk=39`, still sinking `or eax, -1` below the seed block), mixed
+// neighbour scaling ties `160`, `goto` replacing `bool found` scores `416` (`1796 B`), pre-seed `vector3f_assign`
+// scores `395` (`1804 B`, breaking both callers), and top-of-loop `world` + axes `point_offset_along_vector` +
+// `vector3f_assign(&ray, axes[j].* * length)` scores `191` (`1787/1787 B, +0x4e, fr=0x1170`, dropping aligned diffs
+// to `al=44, mk=24`, leaving only the 3-instruction pre-seed `-1`, the neighbour XMM `xmm3/xmm1/xmm2` products, and
+// the axes `esi` base offset). Body unchanged at 363.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

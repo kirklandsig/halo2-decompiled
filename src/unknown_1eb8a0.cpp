@@ -1451,6 +1451,16 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // mk=83`); single-evaluated `rem_w` if-clamp 686 (`2828 B, 719/734 insns`; + `real half = 0.5f` + `copy_vector(&nq,
 // &qr)` 688); inlining `e3 * 0.33333334f` at all three output sites + `copy_vector(&nq, &qr)` + `half` + `j,k,i` `w`
 // and `align` dots 645 (`2870 B, mk=128`). Body unchanged at 567.
+// M3 lane GA r183 (12 untried compiled fast trials with 0x1eb6f0, 0x1eb640, 0x30bf0 and 0x24590 MATCH every run
+// except the output ticks-per-second local breaking 0x1eb6f0 to 34, 0 caveats; control 567 at 2877/2881 B, +0x9; body
+// unchanged): `down` before `up` at both ramps keeping `* 0.5f`, inlining `ratio` in settle arm 1, and explicit
+// `k,j,i` `qr` `sqrt` all tie 567 (`2877 B`, same code); inline `k,j,i` `dist` `sqrt` dropping `dl`/`magnitude3d` 568
+// (`2877 B`); `vector3f_add_scaled` on the refresh `w` target update 573 (`2883 B`); unary `-len4`/`-m2` in settle
+// `vector3f_add_scaled` dropping `back` 586 (`2880 B`); `vector3f_scale(&delta, dt / len, &delta)` alone 668 (`2880 B,
+// +0x5`); `0.5f * ((... - third3) * 3.f)` in `lo`-then-`hi` order 673 (`2873 B`); activation `delta`/`impulse`
+// `vector3f_scale` + `vector3f_add` combined 688 (`2883 B`); 4-use output `rate` local 699 (`2849 B`); 3-use output
+// ticks-per-second local 745 (`2847 B, +0x2`, breaking `0x1eb6f0` to 34); `MIN(t, rate * (s->fast ? 12.f : 8.f))`
+// inside all three clamps 815 (`2957 B, +0x5`). Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

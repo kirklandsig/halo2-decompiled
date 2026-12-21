@@ -1335,6 +1335,32 @@ struct s_flagged_keys
 // `iterator->data` at the latch all tie 51 (`400 B, +0x11d`); bitwise `~x != 0` on `0x19c6d0`'s Loop-2 handle and
 // `0x19c7e0`'s Loop-3 search scores 53 (`401 B`, breaking `0x19c6d0` to 20); invoking `c_array_sorter` via a pointer
 // local scores 66 (`400 B, +0xd`). Body unchanged at 65.
+// M3 lane GA r181 (17 untried compiled fast trials across 2 batches with all 18 matched peers in this file MATCH
+// unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (7 trials), ternary
+// statement push, short-circuit `&&` push, a 4-byte POD key struct copied directly from `entry->key` into
+// `flagged.elements[index]`, declaring `iterator`/`datum` ahead of the `sorter` block, and `for` with only the walk
+// condition all tie 65 (`400 B`, same code); `datum->flag |= (binary_search_4byte(...) != NONE)` scores 72 (`405 B`);
+// early-return `get_entry_c` scores 139 (`393 B, +0x0`, breaking `0x19c580`, `0x19c5f0`, `0x19c970` and `0x19c9a0`).
+// On the match-only key-before-count 51 base (+0x11d, 10 trials, all without forced inlining): plain-inline step
+// helpers wrapping a late-defined start helper, a by-value cursor factory, a plain start-and-advance pair, a step
+// copying `*iterator` into a local copy, or a guard-checking cursor constructor all stay out of line at 82/93 (`368
+// B, +0xd`); inlining those same five forms directly inside the walk loop (or via a plain-inline scan helper) avoids
+// outlining but still hoists `data->high_water_index` into `edi` and moves `data` to a register argument (`131`-`150`,
+// breaking `0x19c190` to 6 on four of the five). Body unchanged at 65.
+// M3 lane GB r187 (14 untried compiled fast trials with all 18 matched peers in this file MATCH unless noted, 0
+// caveats; control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (8 trials): 4-field aggregate
+// `s_data_datum_iterator` (`{ NULL, data, NONE, NONE }`) with `data_datum_iterator_next_inlined`, `word identifier` +
+// `byte flag` on `s_level_datum`, plain-inline `__cdecl` (value last or first) and `__stdcall` (value last) 3-argument
+// flagged-set helpers calling a plain-inline slot-add helper, and a POD class-template key stack all tie `65` (`400 B`,
+// same code, all 18 peers MATCH); `while` directly over `data_next_absolute_index_inlined` or `data_find_index` +
+// `data_datum_iterator_set_current` both score `136` (`382 B`, breaking `0x19c190`). On the match-only key-before-
+// count 51 base (+0x11d, 6 trials without `__forceinline`, all still hoisting `data->high_water_index` into `edi`):
+// 4-field aggregate `s_data_datum_iterator` with `data_datum_iterator_next_inlined` ties `51` (`400 B, +0x11d`, all
+// 18 peers MATCH); copying `iterator` into a local copy before calling `data_iterator_next_inlined` or
+// `data_datum_iterator_next_inlined` scores `133` / `151` (`441 B`, all 18 peers MATCH); a plain-inline 2-line start
+// helper with an inline `for` loop (`131` at `396 B`), `do-while` over `data_find_index` +
+// `data_datum_iterator_set_current` (`137` at `382 B`), and an inline `bit_vector_test` walk (`137` at `382 B`) all
+// hoist the bound and break `0x19c190`. Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

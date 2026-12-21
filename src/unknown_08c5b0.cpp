@@ -1049,6 +1049,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // reading the pending header through a pointer to it 4; the change flag declared bare and set in both arms of `if
 // (setting == old_setting)` 25 (91 B, folded compare and `setne`); the controller pointer and the old setting `const`
 // 4 (the 4s the same code). Body unchanged.
+// M3 lane 1 r267 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the selector's kind arm
+// leaving for the default arm by a `goto` when the block is unavailable (one `setting = 1;` in the source), plain read
+// 32 (95 B, folded compare), existing read 11; the kind and the controller index through const member getters of the
+// request defined after the handler, plain reads, 32 (95 B); the selector as a const member of the request reading its
+// own kind, plain, 32 (95 B); the selector as a switch whose case 1 breaks with the payload when the block is
+// available and otherwise falls into the default, plain read, 19 (95 B). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
