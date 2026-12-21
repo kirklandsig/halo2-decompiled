@@ -918,12 +918,12 @@ long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, 
 struct s_structure_collision_result;
 bool function_14b120(s_structure_collision_result const *collision, void *surface);
 
-extern vector3f const g_4406e4 = { 0.0f, 0.0f, -10.0f };
 extern vector3f const g_4406f0[5] =
 {
     { -10.0f, 0.0f, 0.0f }, { 10.0f, 0.0f, 0.0f },
     { 0.0f, -10.0f, 0.0f }, { 0.0f, 10.0f, 0.0f }, { 0.0f, 0.0f, -40.0f }
 };
+extern vector3f const g_4406e4 = { 0.0f, 0.0f, -10.0f };
 
 // @retail 0xd2a50
 long __stdcall function_d2a50(long flags, long object_index, bool value, s_effect_color_query *query,
@@ -2789,6 +2789,47 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // header struct in lighting_function all tie 390 (same code); length_sq3f + block operator[] ties 375; scale0 accumulation 410 (2175 B); normalize3d on direction0 437 / both 456; by-value
 // inline scalar pin 475; length_sq3f on both 526; retail-order match-pursuit with block operator[], two-step curve
 // remap and luminance helper 305 (2193 B).
+// M3 lane GB r182 (21 compiled untried fast trials across 2 batches with 0xd4080 226 and all 8 matched peers 0x3db00,
+// 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x224550 MATCH every run, 0 caveats on 0xd37f0; control
+// 375 at 2172/2189 B, +0x19, al=315, mk=190; body unchanged): on the 375 base: `luminance = lighting_pin(luminance,
+// 0.0f, 1.0f)` statement 374 (`2173 B`, -1 under bar); attenuation LHS, `1.4f` first in `scale0`, unsigned `1u <<`
+// scan mask, and component-wise `color0 *= scale0` all tie 375 (same code); direct `color2` formula without `reflected`
+// 416 (lightmap-first, `2189 B`) / 531 (base-first, `2175 B`); `vector3f_add_scaled` on `color2` 443; two-return
+// `lighting_function` + `luminance` pin statement 516 (`2189 B`); `dot3f`, `basis_dot_xzy` and `dot3f_kij` on `normal`
+// 526 / 527 / 547; `lightmap * base` in `reflected` 539; `function_x84d9e8` 566. Match-pursuit on retail order with
+// scoped `primary`/`limited_lightmap` and two-return `lighting_function` (held as a patch, match-only): with
+// `normalize3d` on both `normal` and `direction0` reaches `507` at `2189/2189 B` with `al=78, mk=47` (188-insn
+// direction2-through-scale2 run and 66-insn scale0 tail verbatim; left only `test` order, normal copy `mov ecx, edi`,
+// `color1` copy reg, base-pin/blend ranks, 5 rotation lines and red scale operand order); with `lighting_normalize_ordered`
+// + `length_sq3f` 510..519 (`al=118..129, mk=76..94`). Body unchanged at 375.
+// M3 lane GA r186 (22 untried compiled fast trials across 3 batches with 0xd4080 226 and all 8 matched peers 0x3db00,
+// 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x224550 MATCH unless noted, 0 caveats on 0xd37f0;
+// control 375 at 2172/2189 B, +0x19; body unchanged): on the 375 base: RGB luminance sum order and `(j*j+k*k)+i*i`
+// normal square order tie 375 (`2172 B`, same code); `vector3f_assign` on `reflected` 383 (`2169 B`), on `color2`
+// 556 (`2161 B`), on both 551 (`2164 B`); `point_offset_along_vector` on `color2` 443 (`2172 B`); `pinned_real` on
+// `direction0.k` and `luminance` 444 (`2176 B`); `normalize_inline` on `direction0` 447 (`2189 B`), both 456 (`2189
+// B`), `normal` 529 (`2175 B`); `vector3f_scale` + `vector3f_add` on `color2` 455 (`2175 B`); `vector3f_negate_ab` on
+// `direction1`/`direction2` 464 (`2173 B`); constant `-0.75f` store on `direction0.k` 519 (`2142 B`); inlining
+// `scale1`/`scale2`/`scale0` calls directly into `vector3f_scale` 529 (`2166 B`, + `point_offset_along_vector` 535);
+// copy + `lighting_negate` on `direction0` 543 (`2207 B`, 0xd4080 402); guarded `dword mask = 1 << (type + 1)` 549
+// both mask-first and flags-first (`2189 B`, flips `test eax, ebx` verbatim but adds a second `count > 0` check),
+// unguarded 558 (`2189 B`); `normal = *input_normal` 554 (`2173 B`, 0xd4080 413); two-step `vector3f_scale` on
+// `reflected` (`square` then `2.0f`) 558 (`2162 B`); `copy_vector` on `adjusted`, `color1` and `direction2` 584
+// (`2160 B`, 0x3db00/0x3dfe0 lost, 0xd4080 491). Body unchanged at 375.
+// M3 lane GB r189 (21 untried compiled fast trials across 2 batches with 0xd4080 226 unless noted and all 9 matched
+// peers 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70, 0x224550 and 0x146320 MATCH every run, 0
+// caveats on 0xd37f0; control 375 at 2172/2189 B, +0x19, al=315, mk=190; body unchanged): on the 375 base (16):
+// existing `pin_real(&luminance, 0.0f, 1.0f)` 374 (`2173 B`, -1 under bar, NOT kept); `pinned_real` on `luminance`,
+// `scale_particle_vector_2b` on `reflected`, and `pin_real` inside `lighting_function` all tie 375 (`2172 B`, same
+// code); `rotate_vector_146320` 382 (`2171 B`); `real_point3d_set` on `reflected` 383 (`2169 B`); `scale_particle_vector_2b`
+// on `color1`/`color2`/`color0` 403 (`2162 B`); `pin_real` on `direction0.k` 407 (`2176 B`) / both 406 (`2189 B`);
+// `pinned_real` on `direction0.k` 442 (`2189 B`); `particle_direction_squared_2b` on `direction0` 448 (`2189 B`), on
+// `normal` 547 (`2161 B`, same for `particle_vector_squared_2b`); `interpolate_linear` on `color2` 533 (`2173 B`);
+// `scale_vector_by_double` on `reflected` 561 (`2209 B`); `short i` scan counter 570 (`2204 B`, 0xd4080 400). On
+// retail-order match-pursuit with shared pin local and `color1` pointer (5, NOT kept: match-only): `normalize3d`
+// baseline 350 (`2189 B, al=110`), + `pin_real(&luminance, 0.0f, 1.0f)` 351 (`al=107`), + `lighting_normalize_ordered`
+// with `length_sq3f(&record->direction0)` 240 (`2189 B`), lightmap-first + `pin_real` 261 (`2191 B, 566/566, al=85,
+// mk=59`), without `color1` pointer + `pin_real` 368 (`2195 B`). Body unchanged at 375.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -3833,6 +3874,33 @@ real function_30bf0(vector3f *vector);
 // with constant-first `color1` scale 334 (1870 B); `color1` pointer local 369 (1870 B); existing `normalize_inline` on
 // `normal` 370 (1870 B); existing `vector3f_negate_ab` for `direction2` 384 (1847 B) and for both `direction1` and
 // `direction2` 417 (1852 B); dropping the early `context` local 490 (1881 B, +0x4). Body unchanged at 204.
+// M3 lane GB r184 (16 untried compiled fast trials on the 204 base with 0xd37f0 375 and all 11 matched peers 0x3db00,
+// 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50 MATCH unless
+// noted, 0 caveats; control 204 at 1870/1870 B, +0x1c; body unchanged): test-set `mobile` flag alone 197 (1871 B,
+// +0x140; NOT kept: under the keep bar, +1 B longer than retail and flag set inside a test); swapped outer `color0`
+// scale factors and `< 0.0f ? 0.0f : x` floor clamps tie 204 (1870 B); luminance from `record->color0` 210 (1870 B);
+// existing `scale_particle_vector_2b` for all three color scales 307 (1870 B); existing `copy_vector` for `limited`
+// 353 (1870 B); inlining `angle` into `sin`/`cos` 353 (1870 B); dropping `input_normal` local 360 (1870 B); existing
+// `normalize3d` on `normal` 369 (1870 B); existing `vector3f_assign` on `color2` blend 374 (1870 B) and on `color2`
+// `pinned_real` products 414 (1885 B); existing `vector3f_scale` + `point_offset_along_vector` blend 404 (1889 B) and
+// `vector3f_scale` + `vector3f_add_scaled` blend 415 (1895 B); scaling `lightmap` directly into `record->color0` 407
+// (1870 B, loses 0x3db00 and 0x3dfe0); looped three-color `if/else if` final pins 445 (1807 B); `switch (type)` for
+// `mobile` 482 (1870 B, loses 0x3db00 and 0x3dfe0). Body unchanged at 204.
+// M3 lane GA r188 (19 untried compiled fast trials + 2 repros across 3 batches with 0xd37f0 375 and all 11 matched
+// peers 0x3db00, 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50
+// MATCH unless noted, 0 caveats; control 204 at 1870/1870 B, +0x1c; body unchanged): on the 204 base (11 trials),
+// `real factor = 0.75f; if (mobile) factor = 1.18f;` 195 (`1870 B`, NOT kept: one-use `factor` local); commuted
+// additions in all three scales with non-compound `direction0.k` scale ties 204 (`1870 B`, same code); `!mobile`
+// ternary 205 (`1870 B`); `dot3f(&normal, &normal)` in `lighting_normalize_ordered` 213 (`1871 B`) and
+// `dot3f_kij(&normal, &normal)` 368 (`1870 B`); existing `scale_vector_by_double` on `color0` alone 330 (`1870 B`) and
+// on all three colors 420 (`1821 B`, loses `0x3db00` and `0x3dfe0`); existing `real_point3d_set` on `color2` blend
+// 374 (`1870 B`), `color2` floor selects 402 (`1880 B`), and `color2` `pinned_real` products 414 (`1885 B`);
+// `lighting_pin_color` on `color2` products 407 (`1886 B`). On the split-factor blend-and-turn match-pursuit base
+// (with a file-local `__forceinline` blend-and-turn helper and a file-local staged-i/k axis-rotation helper, repros
+// 20 at `+0x3a7` and 16 at `+0x3dd`, 1870/1870 B; 8 trials; NOT kept: match-only forms): existing `dot3f_kij` in the
+// rotation helper (either arg order, or inlined into `projection`) 177 on both bases (`1870 B, +0x140`); `axis->n[1]`
+// pointer alias on dot `j` 181 (`1870 B`); staged `k`, `i`, `j` dot with separate `dj` 40 (`1872 B`). Body unchanged
+// at 204.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {

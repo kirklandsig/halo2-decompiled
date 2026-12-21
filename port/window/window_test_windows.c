@@ -38,7 +38,11 @@
    second argument names (a program started on another desktop has no
    standard output the test's script could read). A thread ends the
    program after 90 s whatever happens: nothing outside ever has to stop
-   it. */
+   it. Another writes "MOMENT display <when>" each time the display stops
+   reading a size, as it does under Wine for a moment while another
+   program of the prefix starts (README.md, "Full screen and the display's
+   size"): test.py runs a mode that failed once more only when it had
+   such a moment. */
 
 #ifdef _WIN32
 
@@ -2588,6 +2592,37 @@ static void mode_events(void)
 	events_title();
 }
 
+/* the moments the display reads no size: every 5 ms the desktop window's
+   rectangle and the screen's metrics are read, and a line is written when
+   one of them stops giving a size, or gives its first after none (a
+   program that began in such a moment). A display that never gives one
+   (Wine's ordinary desktop without a display, the no-display mode) has no
+   moments. At most 50 lines */
+static void *test_moments(void *unused)
+{
+	uint32_t began = system_ticks();
+	int had = 0, reads = 1, lines = 0, first = 1;
+	while (lines < 50)
+	{
+		struct test_rect rect = {0, 0, 0, 0};
+		char text[100];
+		int now = system_window_rect(system_desktop(), &rect) && rect.right > rect.left && rect.bottom > rect.top &&
+			system_metric(0) > 0 && system_metric(1) > 0;
+		if ((had && reads && !now) || (!had && now && !first))
+		{
+			snprintf(text, sizeof(text), "%lu ms: the display read no size%s", (unsigned long)(system_ticks() - began),
+				now ? " until then" : "");
+			test_line("MOMENT", "display", text);
+			lines++;
+		}
+		had |= now;
+		reads = now;
+		first = 0;
+		test_sleep(5);
+	}
+	return unused;
+}
+
 int main(int argc, char **argv)
 {
 	const char *mode = argc > 1 ? argv[1] : "";
@@ -2602,6 +2637,7 @@ int main(int argc, char **argv)
 		test_line("FAIL", "test", "the system's window libraries cannot be loaded by the test");
 		return 1;
 	}
+	pthread_create(&thread, NULL, test_moments, NULL);
 	if (strcmp(mode, "frames") == 0)
 		mode_frames();
 	else if (strcmp(mode, "input") == 0)

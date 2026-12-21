@@ -13,7 +13,10 @@
      team game and the host's quit with the session taken over, the
      session's lead handed to a guest (one that starts the game, a host
      or a leader that then quits, a leader with two players) and a
-     two-player guest taking a session over, the online entry,
+     two-player guest taking a session over, a leading guest handing the
+     lead on from its own lobby, a leader or a host with two players
+     quitting one player after the other, a second game from one lobby,
+     the online entry,
      profiles and each of their edit pages, B back out), a runner that
      plays them through port/play's harness and tables the screens each press
      reached (and, on request, every frame's pixel counts), and its test. -->
@@ -52,7 +55,12 @@ system link game whose host quits with one or two guests in (a guest
 takes the session over), since round 255 the session's lead handed to a
 guest on the squad leader screen (the guest starts the game; the host
 quits without the lead, or the leader quits; a leader with two players)
-and a guest with two players taking a session over,
+and a guest with two players taking a session over, since round 256 a
+guest that leads without hosting handing the lead on from its own squad
+leader screen (back to the host, and on to the other guest, which starts
+the game and takes everyone back to the lobby after it), a leader and a
+host with two players quitting a game one player after the other, and a
+second game started from the lobby a first one came back to,
 the online entry (which must fail politely with no network
 service), making, picking and deleting profiles (and the delete the game
 refuses, the signed-in profile's), each page of a profile's edit menu
@@ -90,6 +98,10 @@ headless anyway):
     python3 port/menus/run.py game-link-leader-quits-host game-link-leader-quits-guest game-link-leader-quits-third --parallel   # the same hand-over, then the leader quits
     python3 port/menus/run.py game-link-lead-two-host game-link-lead-two-guest game-link-lead-two-third --parallel   # the lead handed to a guest with two players
     python3 port/menus/run.py game-link-two-player-host game-link-two-player-guest --parallel --preferences frozen   # a two-player guest; the kept caches' map copies stay
+    python3 port/menus/run.py game-link-lead-on-host game-link-lead-on-guest game-link-lead-on-third --parallel   # a leading guest hands the lead on, twice
+    python3 port/menus/run.py game-link-leader-two-quits-host game-link-leader-two-quits-guest game-link-leader-two-quits-third --parallel   # a leader with two players quits, one after the other
+    python3 port/menus/run.py game-link-host-two-quits game-link-host-two-guest --parallel   # a host with two players quits, one after the other (menus-f, menus-g)
+    python3 port/menus/run.py game-split-screen-again   # two games from one split screen lobby
     python3 port/menus/run.py --dpad-hold auto   # d-pad holds scaled from the newest runs' frame time
     python3 port/menus/run.py --no-gate --dpad-hold 3.5   # no gate: d-pad held 3.5 s (2 to 3.5 s a frame)
     python3 port/menus/run.py --parallel         # one thread per link tag
@@ -441,6 +453,9 @@ holds every other script to the lobby rules above.
   (`handle_back`: `function_19a942`); a copy that does not lead gets
   the leave choice dialog 0x98 instead (the leader is the host unless
   the lead was handed on or the host's part moved: rounds 254 and 255).
+  The leader's B takes every copy still in the session back to the
+  lobby with it, and A on that lobby's start entry starts another game
+  (round 256).
 
 | Script | Path |
 | --- | --- |
@@ -811,7 +826,7 @@ side by side.
   joining screen, and their game goes on at its tick. From then the
   host's quit dialog is 0xa1 (0x37 before), its pause list ends at end
   game, and its B on the post-game statistics goes back to its lobby.
-  This is the only way the lead moves during a game without Xbox Live:
+  This is the only way the lead moves during a game without the online service:
   the squad leader screen opens from the lobby's B alone, and the
   in-game player list's entry that would hand the lead on
   (`function_2b5f2e`, the selected player's seventh item) is filled only
@@ -905,6 +920,137 @@ side by side.
 | `game-link-leader-quits-host.txt`, `game-link-leader-quits-guest.txt`, `game-link-leader-quits-third.txt` | the same lobby and hand-over; in the game the second copy, the leader, quits (0xa1, its first choice): the lead goes back to the host, whose quit dialog is 0x37 before and 0xa1 after; the third copy's handicap, the host's end game, the third's leave choice and the host's B back to its lobby and out |
 | `game-link-lead-two-host.txt`, `game-link-lead-two-guest.txt`, `game-link-lead-two-third.txt` | the first group with two players on the second copy (a second gamepad signs in before the join): the squad leader screen's first entry is that copy's second player; the second copy starts the game, the host quits, and the host's part goes to the one-player guest before the leader's two-player copy; each of the leader's players opens the quit dialog (0xa1) and closes it, the third copy's reads 0x37 though it hosts, and the leader ends the game |
 | `game-link-two-player-host.txt`, `game-link-two-player-guest.txt` | a two-copy system link game (tags menus-f, menus-g) whose guest has two players: the host starts at 505 s and quits (0xa1); the guest takes the session over with both players and the game goes on; the second player's quit (0xa1 in its own window, the first choice) takes only that player out, the game ends by itself, and the first player's B on the post-game statistics goes back to the lobby and out |
+
+## A guest hands the lead on, two players quit one after the other, and a second game (round 256)
+
+Since round 256 the scripts let a guest that leads without hosting hand
+the lead on from its own squad leader screen (back to the host, and on
+to the other guest, which starts the game), let a copy with two players
+that leads quit a game one player after the other (a guest, and a
+host), and start a second game from the lobby a first one came back to
+(split screen, and a system link pair). The three-copy groups run on
+menus-c, menus-d and menus-e and the pairs on menus-f and menus-g, as
+round 255's.
+
+- **A leader that does not host hands the lead on.** B on the lobby of
+  a copy that leads with one player of its own opens the squad leader
+  screen (0xb1) whenever the session has more than two players, whether
+  the copy hosts or not (`function_2511b6`; with two players in the
+  session the leader's B is the leave choice 0x8b instead,
+  `function_2512f8`). Its list holds the other copies' players, the
+  last record first, so for the second copy (the last to join) the
+  first entry is the third copy's player and the second the host's. A
+  on an entry goes the host's own way (`handle_item` > `function_19a179`
+  > `network_session_interface_kick_player` >
+  `network_session_delegate_leader`), which for a leader that does not
+  host sends the host a message with the session's id and the new
+  leader's machine; the host takes it only from the member that leads,
+  never from itself, and only for a machine that is a member
+  (`network_session_handle_delegate_leader`), sets the leader and counts
+  the membership on, so the other copies learn it with the next
+  membership update. Round 256's run handed the lead on four times in
+  one lobby: the host to the second copy (its own set, round 255's
+  way); the second copy, by one down and A on its list's second entry,
+  back to the host (a request that names the host's own machine); the
+  host to the second copy again; and the second copy, by A on its first
+  entry, to the third copy. Each time the `l` was at the new leader's
+  record in all three copies' tables within 0.3 s of the game's read of
+  the A, on each copy's own clock, and the squad leader screen closed
+  back to the lobby. A copy that has given the lead away opens the
+  screen again once the lead is its own again (the host's second B, the
+  second copy's second B).
+- **A leader made by a request starts the game.** The third copy had
+  led nothing before the second request; it found the lobby's start
+  entry focused, its A set the countdown's flag in all three tables
+  within 0.2 s, and the three levels began within 0.2 s of each other.
+  In the game the quit dialog read 0x37 on the host and on the second
+  copy and 0xa1 on the third, whose pause list ended at end game.
+- **The leader's B on the post-game statistics takes every copy back to
+  the lobby.** B there is the way back only on the copy that leads
+  (`c_postgame_statistics_screen::handle_back` > `function_19a942`,
+  which asks the session manager for the lobby's mode again); every
+  other copy's B opens the leave choice (0x98). When the third copy,
+  the leader, pressed it with the host and the second copy still on
+  their own post-game statistics, all three session managers went from
+  the post-game state (4) to the pre-game one (1) and all three copies
+  showed the lobby (0xe) within 0.3 s, with no press on the other two.
+  Rounds 251 to 255 always had the other copies leave before that B, so
+  the leader came back alone.
+- **The lobby after a game.** The two entries stay the leader's. B on a
+  copy that does not lead, with more players in the session than its
+  own, is the leave choice (0x8b), for the host as for a guest: the
+  second copy left first (its session's leaving state 4, closed 0.2 s
+  later, the leave task and the games list); then the host, which did
+  not lead (its host leaving state 7, then 4, closed 0.8 s after the
+  A; its last record reading has the `h` on the third copy's record
+  already). The third copy took the host's part in its lobby: state 8
+  with its record `*hl`, hosting alone (5) 0.3 s later, no joining
+  screen over the lobby; its B then left with no dialog.
+- **A quit on a copy with two players takes one player out, and the
+  lead stays with the copy.** The quit dialog's first choice leaves the
+  session only when the copy has one player of its own in it or one
+  controller signed in; otherwise it signs the asking player's profile
+  out and the copy plays on (`mp_pause_game_quit_confirmed`; round 255
+  saw it for the second player of a copy that hosted after a
+  take-over). Round 256 took the first player out first, on a guest
+  that leads and on a host. On the leading guest (three copies, four
+  players) the first player's dialog read 0xa1; its first choice signed
+  that slot out in the same reading (the second gamepad's slot kept its
+  profile and its session user), the session's players went from four
+  to three in every copy's table within 0.4 s, and the copy's other
+  record kept the `l`: the lead is the machine's. No copy showed a
+  joining screen and the game's ticks went on. After it the second
+  player's dialog, in its own window (5.1), still read 0xa1 and the
+  host's still 0x37. The second player's first choice then left the
+  session (the copy had one player: its state 4, closed 0.4 s later,
+  the leave task and the main menu), and the lead went to member 0 as
+  round 255's leader's quit: the host's record read `*hl` in the reading
+  that showed two members, and `hl` in the third copy's table at the
+  same moment. From then the host's dialog read 0xa1, its pause list
+  ended at end game and its B on the post-game statistics went back to
+  its lobby; the third copy's list still ended at the handicap.
+- **A host with two players quits the same way.** Its first player's
+  first choice (0xa1) signed that slot out; the session's players went
+  from three to two in the same reading, the copy hosting and leading
+  on with its second player's record (`*hl`) and the game going on
+  with two players (no finish countdown). The second player's dialog
+  read 0xa1 in window 5.1 and the guest's 0x37 as before. The second
+  player's first choice took the host's copy out (its host leaving
+  state 7, then 4, closed 0.8 s after the A); the guest took the
+  session over (state 8 with its record `*h`, hosting alone with `*hl`
+  0.1 s later, a joining screen of 1.8 s), its player was the game's
+  last, and the finish countdown came on in that reading (209 ticks,
+  18.9 s to the post-game statistics).
+- **After the last quit the main menu answers the second gamepad.**
+  The only controller signed in is the second: its B on the main menu
+  opened the sign-out dialog (0x30) for it and its B closed it, twice,
+  on both copies that quit that way.
+- **A second game from one lobby.** The lobby the post-game statistics'
+  B opens is a fresh one, its start entry focused, with the session,
+  its players, map and game type as they were: A there starts another
+  game. Split screen: the first level began 11.1 s after the lobby's A
+  and the second 11.4 s after the second A (the map copies were there
+  both times); each game's pause screen, end game and post-game
+  statistics read as the first's, and the runtime counted five levels
+  in the run (the menus, a game, the menus, a game, the menus), the
+  level mark made at the first game's.
+  On a system link pair the host's B on the first post-game statistics
+  brought both copies back to the lobby in the same moment (both
+  session managers from 4 to 1, the guest with no press), its A on the
+  start entry set the countdown's flag on both, and the second level
+  began 11.3 s later on both copies (behind the joining screen of 2 to
+  3 s that every system link level begins with). The second game's
+  quit dialogs read 0xa1 on the host and 0x37 on the guest as the
+  first's, the session kept its two records throughout, and the
+  runtime counted five levels on each copy.
+
+| Script | Path |
+| --- | --- |
+| `game-link-lead-on-host.txt`, `game-link-lead-on-guest.txt`, `game-link-lead-on-third.txt` | a three-copy system link game (tags menus-c, menus-d, menus-e): the third copy joins at 420 s and the second at 445 s; the host's B and A on the squad leader screen's first entry (480 and 505 s) hand the lead to the second copy; the second copy's B (540 s), one down and A on its own squad leader screen's second entry (565 and 566 s) ask the host to lead again; the host's B and A (600 and 625 s) hand the lead to the second copy once more; the second copy's B and A on the first entry (660 and 685 s) ask the host to make the third copy the leader, whose A on the lobby's start entry (720 s) starts the game; each copy opens its quit dialog once and closes it (0x37 on the host and the second copy, 0xa1 on the third); the third copy ends the game and its B on the post-game statistics takes all three back to the lobby; there the second copy's B gives the leave choice (0x8b), whose first choice leaves, then the host's the same, and the third copy, hosting alone then, leaves with its B |
+| `game-link-leader-two-quits-host.txt`, `game-link-leader-two-quits-guest.txt`, `game-link-leader-two-quits-third.txt` | round 255's lobby with two players on the second copy, the lead handed to it and its start; in the game the second copy's first player takes the first choice of its quit dialog (0xa1), then its second player opens the dialog in its own window and closes it, opens it again and takes the first choice; the host opens and closes its dialog before the first quit, between the two and after the second; then the third copy's handicap, the host's end game, the third copy's leave choice and the host's B back to its lobby and out |
+| `game-link-host-two-quits.txt`, `game-link-host-two-guest.txt` | a two-copy system link game (tags menus-f, menus-g) whose host has two players (its second gamepad signs in on the sign-in screen before the new game): the guest joins at 530 s and the host starts at 595 s; the host's first player takes the first choice of its quit dialog (0xa1), its second player opens the dialog in its own window and closes it, opens it again and takes the first choice; the guest opens and closes its dialog (0x37) before the first quit and between the two, takes the session over at the second, and its B on the post-game statistics takes it back to its lobby and out |
+| `game-split-screen-again.txt` | two split screen games from one lobby: the first as `game-split-screen.txt` with only the pause screen and end game; B on the post-game statistics, A on the start entry of the lobby that opens, and in the second game the pause screen, end game, the post-game statistics' B and B out |
+| `game-link-again-host.txt`, `game-link-again-guest.txt` | the same on a system link pair (tags menus-f, menus-g): the guest joins at 440 s and the host starts at 505 s; the host ends the first game and its B on the post-game statistics brings both copies back to the lobby, where its A on the start entry starts a second game with the guest still in; the guest opens and closes its quit dialog (0x37) in each game and presses nothing between them; the host ends the second game, the guest leaves through the post-game statistics' leave choice (0x98), and the host's B goes back to its lobby and out |
 
 ## Script rules
 
@@ -1042,6 +1188,29 @@ side by side.
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 256 reached
+
+Round 256 ran its eleven new scripts in five runs (two three-copy
+groups on menus-c, menus-d and menus-e, two pairs on menus-f and
+menus-g beside them, one split screen copy on menus-b) and 27 earlier
+scripts on the current tree. Main's port/play and port/runtime
+(lane 3's round 404 and lane 12's round 296 among them), the Vulkan
+backend, `--port-opt 3`, no file trace, `--xbe` for the games, the
+runtime's own level mark. No run faulted or stalled; every run went to
+its time limit. The games ran at 5.7 to 11.8 frames a second (up to
+seven copies at once on a busy machine). All 839 presses came on the
+screen named (267 of them the new scripts', each on its first run), and
+all 190 d-pad taps moved once.
+
+| Path | Screens in order (in the game in brackets) | Presses on the screen named | The game |
+| --- | --- | --- | --- |
+| `game-link-lead-on-host` (menus-c), `game-link-lead-on-guest` (menus-d), `game-link-lead-on-third` (menus-e) | host: ... 0xd > 0xe > 0xb1 > 0xe > 0xb1 > 0xe > [game > 0xc3 > 0x7 (0x37)] > 0x10 > 0xe > 0x7 (0x8b) > 0xb6 > 0x7 (0x8b, 0.1 s more as the task closes) > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6; second copy: ... 0xd > 0xcc > 0xe > 0xb1 > 0xe > 0xb1 > 0xe > [game > 0xc3 > 0x7 (0x37)] > 0x10 > 0xe > 0x7 (0x8b) > 0xb6 > 0x7 (0x8b, 0.1 s more as the task closes) > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6; third copy: ... 0xd > 0xcc > 0xe > [game > 0xc3 > 0x7 (0xa1) > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 22 of 22, 24 of 24, 23 of 23 | the guests in at 420.7 s (third) and 445.2 s (second) on the host's clock; the host's A at 505.4 s: the `l` on the second copy's record; the second copy's down and A on its own screen's second entry at 565.2 and 566.3 s (its clock): the `l` back on the host's record in the host's reading 0.1 s later and in the two guests' within 0.3 s; the host's A at 625.3 s: the second copy's again; the second copy's A on its first entry at 685.6 s: the `l` on the third copy's record within 0.2 s in all three tables; the third copy's A on its start entry at 720.3 s, the countdown's flag in all three within 0.2 s, the levels at 731.1, 733.2 and 732.7 s (each copy's clock; within 0.2 s on one clock); the third copy's end game at 914.8 s (209 ticks; the post-game statistics 17.2 s later); its B on the post-game statistics at 984.9 s: all three session managers back at the pre-game state and all three lobbies up within 0.3 s; the second copy's leave at 1054.3 s (its clock); the host's at 1097.3 s (state 7, closed at 1098.1 s); the third copy state 8 with `*hl` at 1099.3 s and hosting alone at 1099.6 s (its clock), out of its lobby at 1135.0 s |
+| `game-link-leader-two-quits-host` (menus-c), `game-link-leader-two-quits-guest` (menus-d), `game-link-leader-two-quits-third` (menus-e) | host: ... 0xe > 0xb1 > 0xe > [game > 0xc3 > 0x7 (0x37) > 0xc3 > 0x7 (0x37) > 0xc3 > 0x7 (0xa1) > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6; second copy: ... 0x1e > 0xa > 0xa7 > 0x26 > 0x1e > 0xd > 0xcc > 0xe > [game > 0xc3 > 0x7 (0xa1) > 0xc3 (5.1) > 0x7 (0xa1, 5.1) > 0xc3 (5.1) > 0x7 (0xa1, 5.1)] > 0xb6 > 0x6 > 0x7 (0x30) > 0x6 > 0x7 (0x30) > 0x6; third copy: ... 0xe > [game > 0xc3 > 0x7 (0x37) > 0xc3 > 0x2d > 0xc3] > 0x10 > 0x7 (0x98) > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 27 of 27, 27 of 27, 24 of 24 | four players on three copies at 447.0 s; the `l` on both of the second copy's records at 505.3 s; the levels at 553.5, 553.4 and 552.5 s; the leader's first player's quit at 674.5 s: its slot signed out, the record gone and three players in every table within 0.4 s, the copy's other record still `*l`; the second player's dialog 0xa1 in window 5.1 at 739.7 s, the host's 0x37 at 738.8 s; the second player's quit at 855.8 s (state 4, closed at 856.2 s, the main menu): the host's record `*hl` and two members at 856.1 s, `hl` in the third copy's table at 855.1 s (its clock, 1.1 s behind); the host's dialog 0xa1 at 918.7 s; the third copy's handicap 3 at 934.9 s; the host's end game at 995.5 s (209 ticks, 20.2 s); the third copy's leave at 1075.6 s; the host's lobby at 1115.6 s |
+| `game-link-host-two-quits` (menus-f), `game-link-host-two-guest` (menus-g) | host: ... 0x1e > 0xa > 0xa7 > 0x26 > 0x1e > 0xd > 0xe > [game > 0xc3 > 0x7 (0xa1) > 0xc3 (5.1) > 0x7 (0xa1, 5.1) > 0xc3 (5.1) > 0x7 (0xa1, 5.1)] > 0xb6 > 0x6 > 0x7 (0x30) > 0x6 > 0x7 (0x30) > 0x6; guest: ... 0xd > 0xcc > 0xe > [game > 0xc3 > 0x7 (0x37) > 0xc3 > 0x7 (0x37) > 0xe7] > 0x10 > 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 26 of 26, 20 of 20 | the host's lobby with two players at 419.4 s, the guest in at 535.7 s; the levels at 606.1 and 602.8 s; the host's first player's quit at 697.4 s: its slot signed out and two players left in the same reading, the copy's other record `*hl`, no finish countdown; the second player's dialog 0xa1 in window 5.1 at 772.1 s; its quit at 878.2 s (state 7 at 878.4 s, closed at 879.2 s); the guest: state 8 with `*h` at 875.6 s (its clock), hosting alone with `*hl` and the finish countdown on (209 ticks) at 875.7 s, a joining screen of 1.8 s, the post-game statistics 18.9 s later, its lobby at 982.9 s |
+| `game-split-screen-again` (menus-b) | 0x9 > 0xa > 0xa7 > 0x6 > 0x1e > 0xe > [game > 0xc3 > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > [game > 0xc3 > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > 0xb6 > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 25 of 25 | the lobby's A at 297.3 s and the first level at 308.4 s; its end at 430.6 s (209 ticks), the post-game statistics at 448.9 s and the lobby again at 490.6 s; the second A at 530.6 s and the second level at 542.0 s; its end at 652.6 s (208 ticks), the post-game statistics at 668.0 s, the lobby at 712.6 s, left at 752.7 s; five levels counted by the runtime (the menus' at the start, each game's, and the menus' again after each game) |
+| `game-link-again-host` (menus-f), `game-link-again-guest` (menus-g) | host: ... 0xd > 0xe > [game > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > [game > 0xc3 > 0x7 (0xa1) > 0xc3 > 0x7 (0xaf)] > 0x10 > 0xe > 0xb6 > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6; guest: ... 0xd > 0xcc > 0xe > [game > 0xc3 > 0x7 (0x37)] > 0x10 > 0xe > [game > 0xc3 > 0x7 (0x37)] > 0x10 > 0x7 (0x98) > 0xd > 0x1e > 0x6 > 0x7 (0x30) > 0x6 | 28 of 28, 21 of 21 | the levels at 516.6 and 517.5 s; the post-game statistics at 626.7 s; the host's B at 678.8 s: its lobby in the same reading and the guest's at 679.6 s on the guest's clock (0.8 to 1.1 s ahead of the host's all run: the same moment); the host's second A at 718.7 s, the countdown's flag at 719.0 s, the second levels at 730.3 and 731.2 s; the second game's dialogs 0xa1 (host, 804.1 s) and 0x37 (guest, 822.8 s); its end at 890.8 s (208 ticks; the post-game statistics 17.3 s later); the guest's leave at 983.8 s; the host's lobby at 1010.9 s; five levels counted on each copy |
+| earlier scripts on the current tree | `game-link-three-host`, `-guest`, `-third` (round 254's team game); `game-link-lead-two-host`, `-guest`, `-third` (round 255's two-player leader); `join-host-squad`, `join-guest-two`, `join-guest-third` (round 246's lobby); `game-link-host-quits` and `game-link-guest-takes-over`, then `game-link-two-player-host` and `-guest` (menus-f, menus-g; `--preferences frozen` on the caches the new pairs left); `game-team-two`, `settings`, `profile-pick`, `lobby-settings`, `split-screen-two`, `variants`, `gamepad-unplug`, `lobby-hand-over`, `profile-delete-signed-in` (tag menus); `system-link-native`, `online-native`, `system-link-lobby`, `system-link-options`, `system-link-type-options` (tag menus-online, the native loopback) | 27 of 27, 21 of 21, 21 of 21; 20 of 20, 32 of 32, 26 of 26; 20 of 20, 20 of 20, 17 of 17; 17 of 17, 17 of 17; 17 of 17, 24 of 24; 42 of 42, 12 of 12, 13 of 13, 30 of 30, 17 of 17, 21 of 21, 11 of 11, 16 of 16, 13 of 13; 15 of 15, 10 of 10, 26 of 26, 34 of 34, 33 of 33 | the team game's levels at 651.6, 652.3 and 652.2 s and its end as round 254; the two-player leader group as round 255's second run (the host's quit at 731.3 s, the third copy hosting at 734.1 s, the leader's end game at 944.8 s, the third's leave at 1025.5 s and the leader's copy hosting alone 0.2 s later); the lobby's host leaving at 737.4 s and both take-overs; the pairs' take-overs at 583.5 s and 608.2 s; `game-team-two`: the level at 579.9 s, two players to one at 829.2 s with the finish countdown in the same reading (209 ticks, 15.5 s) |
 
 ## What round 255 reached
 
@@ -1828,7 +1997,7 @@ doubled with the frame time.
 
 `python3 port/menus/test.py` (Python 3, standard library; clang for
 nine checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
-needs no game data. 38 checks (two new in round 255, one in round 254, two in round 253, four in round 252, two in round 251), which pass with
+needs no game data. 40 checks (two new in round 256, two in round 255, one in round 254, two in round 253, four in round 252, two in round 251), which pass with
 this tree's port/play reader (lane 3's, which knows taps since its round
 395 and the pad word since its round 397, on main since round 251's
 base), with the older one that knew none (rounds 246 to 248 ran them in
@@ -1871,7 +2040,10 @@ scratch tree (round 250):
   step after it is a tap, a plug or an unplug at `+SECONDS` (counted from
   the mark: `level_offsets`), 4 s apart but for an A right after a d-pad
   move, and it names a cache (`--cache`) of its own for its link tag; a
-  pad plugged in during the game needs no time before it;
+  pad plugged in during the game needs no time before it; since round 256
+  an A on a lobby after the mark is allowed as a second game's start, and
+  only as the first pad's next press after its B on the post-game
+  statistics (the lobby that B opens afresh);
 - since round 252, the readings of teams, the handicap and the finish
   countdown: their offsets under the console's layout (clang: the
   session's variant, the variant's engine and flags, the slot's team and
@@ -1951,6 +2123,42 @@ scratch tree (round 250):
   before the first pad's; the host's order of the copies that may take
   its part, peers reached and then the fewer players, checked in the
   game source);
+- since round 256, the order of that round's system link games, and the
+  three rules of the game source they stand on: the lead handed on by a
+  guest (the host's two hand-overs and the second copy's two requests in
+  turn, 25 s apart at least, the second copy's first request on its
+  list's second entry after one move down; the third copy alone takes
+  the start entry, 25 s after the second request; in the game each copy
+  opens and closes its quit dialog once and nobody leaves; the third
+  copy ends the game and its B on the post-game statistics comes 30 s
+  later at least; back in the lobby the second copy leaves, then the
+  host, then the third copy alone); the leader with two players that
+  quits (its first pad takes the quit dialog's first choice, its second
+  closes one dialog 40 s later at least and takes the next; the host's
+  three dialogs before, between and after the two quits, 40 s clear of
+  each; the host's end game 40 s after the third copy's handicap, and
+  the post-game order); the host with two players that quits (its second
+  pad signed in before the new game, the guest's join 60 s after it and
+  the start 60 s after the join; the guest's two dialogs before and
+  between the quits, and its post-game B 60 s after the second); from
+  the source, the host taking a hand-over request from the leader alone
+  and a leader that does not host sending one, the lobby's B opening
+  the squad leader screen for a leader with one player unless the
+  session has two players (the leave choice then), and a quit taking
+  only the asking player out while its copy has more than one player
+  and more than one controller signed in;
+- since round 256, two games from one lobby: the split screen script's
+  second A on the lobby 30 s after its B on the first post-game
+  statistics, the second game's first start 40 s after that A, both
+  games ended and the lobby left after the second; the system link
+  pair naming each other's base, the host ending both games, its
+  second A on the lobby 30 s after its B on the first post-game
+  statistics, the guest pressing nothing between its two games (its
+  second start 60 s after the host's second A), its leave through the
+  second post-game statistics and the host's B there 10 s later; and
+  from the source, B on the post-game statistics being the way back to
+  the lobby on the leading copy alone (the leave choice 0x98 on every
+  other);
 - since round 255, the kept cache's preferences through port/play: the
   tree's harness has the forget and freeze options and its settings word;
   `reset` hands it the first, `frozen` the second and `kept` neither;
