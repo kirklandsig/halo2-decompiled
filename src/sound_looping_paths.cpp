@@ -2136,6 +2136,13 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // turn, and ours takes one more ahead of those three, for the load of the floor global that the new target's store
 // copies, where retail stores an immediate; so that difference goes with the floor store and is not a cause of its
 // own. Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane 15 r248 (reduced-image screens with 0x18bb80, 0x188f90 and 0x18a5a0, MATCH each run; control 302 at 3327 B,
+// +0x2a6). Forms: both pool scans through the existing steps that call the next-index scan,
+// data_iterator_next_calling or data_datum_iterator_next_called, 652 each (3202 B: retail expands the scan); one
+// linear-level local shared by the target loop and the fade scan 306; the target loop's bit 4 set ahead of bit 7 303;
+// the target loop's index declared ahead of its target pointer 302 (same code); the primary's test as `choices.count
+// && inside` 307 (+0x26f). Re-measured: no `target` pointer 305, cluster stored ahead of the listener 301. Still
+// BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

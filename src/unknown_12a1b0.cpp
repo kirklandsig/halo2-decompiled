@@ -4104,6 +4104,17 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // `return result` after the first `function_21b070`, and `sound_class` after the source copy 709 (`2506 B, +0x1c,
 // fr=0x3c, mk=109`); re-indexing `&definition->tracks[i]` inside the active arm on that stack 725 (`2486 B, +0x1c,
 // fr=0x3c, al=414, mk=79`, loop-top `track_definition` still holding `ESI` through the start arm). Body unchanged at 495.
+// M3 lane GA r183 (14 untried compiled fast trials with all 10 matched peers 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070,
+// 0x21cf80, 0x21a050, 0x21a080, 0x21bd00, 0x21be20 and 0x21b940 MATCH every run, 0 caveats; control 495 at 2504/2518 B,
+// +0x4, fr=0x3c; body unchanged): a `g_4e6380` pointer local scoped to `combine_sources` and `update_phase`, `byte`
+// `impulse_start`/`impulse_alternate`, nesting the stop skip check inside `if (impulse_end || end_definition == NONE)`,
+// flattened `end_definition != NONE` stop branches, impulse-first walk test, stopping-first `if/else`, and merging
+// `if (created)` inside `if (created || track->sound_index == NONE)` all tie 495 (`2504 B`, same code); hoisting
+// `stored_source` from `function_21d060` through the final listener check 497 (`2504 B`); a 4-use sound-index
+// local in the stop arm 608 (`2504 B`); an output gains pointer scoped to the second energy loop 655 (`2500 B`);
+// `definition_flags` before the track loop 667 (`2519 B, +0x2`); a 3-use sound-index local in the active arm
+// 670 (`2488 B`); `char` `next`/`previous` in the walk 688 (`2537 B, +0x2`); clearing `listener_gains` via `memcpy`
+// from a static zero array 727 (`2532 B`). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

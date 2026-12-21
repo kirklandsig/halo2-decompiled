@@ -6116,6 +6116,19 @@ dword g_4b8430;
 // combo, and 3 diagnostic unused longs before the loop all tie 2 (g3 stays forward.k, forward.j, up.i * size, size);
 // non-compound position and light together 8 (+0x3a1), switch on the stipple mode 63 (+0x14), and a two-use shift
 // local (alone or with table-before-node entry order and nested checks) 448 (+0x113). Body unchanged at 127.
+// M3 lane GA r182 (20 untried compiled fast trials + 1 repro across 2 batches with 0x4ebd0, 0x4ede0, 0x4efa0,
+// 0x4ca00, 0x4dd70, 0x4dcd0, 0x4efb0, 0x3f220, 0x11d000, 0x141ce0, 0x12de70 and 0x1c8a0 MATCH every run; control
+// 127 at 2406/2406 B, +0xc2; body unchanged): on HEAD (4 trials): s_tag_array lookup on g_4e0350 + 0x378 without the
+// geometry local 125 (2406 B, +0xc2, tag index load stays fused); existing function_1c8a0 draw call 177 (2394 B, out
+// of line); block ahead of model with late node 485 (2406 B, +0x99); value copy of s_tag_reference 508 (2421 B). On
+// the clean-bounds 2 base (repro 2 at 2406 B, +0x736; 16 trials): s_tag_array on all inner blocks, const-qualified
+// stipple global read, nested-if while or for part loop (no continue), explicit if/else-if alpha clamp, a typed
+// 24-byte vertex record, class-method fast constant upload spelling, and outer part loop index declaration all tie 2
+// (+0x736, reload pair stays forward.j before up.i * size); long draw count and first index 42 (2400 B);
+// function_1c8a0 draw call 59 (2395 B); block ahead of model with in-guard node 108 (2407 B); direct index-table
+// read inside loop 177 (2406 B); signed angle index 319 (2388 B); decoding straight into packed_vector and position
+// 431 (2354 B); direct fade-bound reads inside loop 481 (2381 B) or with direct index-table read 516 (2361 B). Body
+// unchanged at 127.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7513,6 +7526,18 @@ void function_47ea0(short stage, byte flags);
 // clamps (al=85), and plain if/else width tie 317 (1592 B); width initialized to height then raised 315 (1593 B); loop
 // 1 index-address syntax and inline basis_dot_xzy with vector3f_scale 319 (1592/1603 B); loop 2 basis_dot_xzy with
 // position before depth and direct PIN 329 (1577 B, al=30, base +0x10). Body unchanged at 317.
+// M3 lane GA r182 (12 real untried + 2 diagnostic compiled fast trials with 0x480a0, 0x484b0, 0x4fe20, 0x501e0,
+// 0x4f010 and 0x508d0 MATCH every run; control 317 at 1592/1592 B, +0x7f, aligned 89; body unchanged): on HEAD,
+// 2D 8x4 constant array and inline width arguments at both draws tie 317 (1592 B, al=89); forming both bounds from
+// field_10 ahead of PIN with basis_dot_xzy depth 316 (1592 B, al=39, base +0xc, -1 under bar); dot3f_kij depth 318
+// (1592 B, al=60); decrementing count before loop 1 323 (1592 B, al=102); casting filtered to short with nested
+// bounds/depth guards 374 (1570 B, al=138). Pairing a plain inline ordered normalizer (lighting_normalize_ordered
+// shape) with basis_dot_xzy depth and both bounds formed ahead of PIN or clamp_callback (with or without position
+// first, inline width arguments or direct shift arithmetic) gives 195..203 (al=31..35, base +0xc, NOT kept: grows
+// to 1603..1605 B from two extra pre-branch bound stores that only phase-align loop 2 after loop 1's missing
+// perspective test); adding a height local at both draws recovers base +0x10 but grows frame to 0x20bc (286 at
+// 1612 B, al=35, NOT kept). Diagnostic always-true perspective term with the ordered both-bounds forms gives 208
+// (1605 B, al=27/28, base +0xc, NOT kept). Body unchanged at 317.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
