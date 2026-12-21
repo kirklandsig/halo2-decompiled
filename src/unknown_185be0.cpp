@@ -258,6 +258,11 @@ static __forceinline void turn_hold_scale_185be0(real *turn, real *hold_time, re
 // (3784 B, first +0x72); the seat's upper speed bound named beside the lower one, the range taken as upper minus lower,
 // 2 (the same code); the action record zeroed by `= { 0 }` in place of its memset 1042 (3833 B, first +0x18). None
 // moves the reload pair after pow(). Body unchanged.
+// M3 lane 5 r346: no body forms this round. The float constant's load and the zero that trade places after pow()
+// are numbered the same way in the reduced and the whole image from this body, so their order is a numbering tie
+// set by what is built ahead of this file. With this round's shared option-less write helper (0x213970 and four
+// other files) the whole image gives a byte match here, wherever the helper is declared: a layout effect, not this
+// body. Body unchanged.
 // @retail 0x185be0
 void __stdcall function_185be0(long arg_0, long arg_1, real arg_2, real arg_3, s_186ab4 *arg_4, s_186ab3 *arg_5)
 {

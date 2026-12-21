@@ -2127,6 +2127,16 @@ struct s_physics_initial_state
 // B`); sibling 0x1e68a0's direct bit-0 flag assignment (`state->flags = 1` / `= 0`) and `sinf`/`cosf` each score 116
 // (`1382/1382 B, +0x1f3`); `fabsf`/`sinf`/`cosf` 134 (`1371 B`); direct `(*(dword *)(component + 4) & 2) == 0` flag-64
 // test 387 (`1336 B, +0x3a`). Rotation `j`/`k` products stay axis-first at `+0x1f3`. Body unchanged at 75.
+// M3 lane GA r191 (12 untried compiled single-file fast trials with all 6 matched peers 0x1e5af0, 0x1e6360, 0x1e6120,
+// 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 every run; control 75 at 1385/1382 B, +0x1f3; body
+// unchanged): top-level `const` on `state`/`animation`/`component`/`scale` + `0xffffu` mask (identical code) and
+// file-local `vector3f::n[0..2]` tail dot/cross helpers both tie 75 (`1385/1382 B, +0x1f3`); `basis_dot_xzy` on
+// `new_cross` side dot only (alone, with `dot3f_kij` on `old_cross` side dot, and with `dot3f_kij` on `moved_away` as
+// well) 81 each (`1385 B`); a file-local rotation helper using `basis_dot_xzy` / `dot3f` / `dot3f_kij` for projection
+// only 90 (`1385 B`) / 122 (`1372 B`) / 131 (`1382 B`); swapping both `cross3f` argument orders simultaneously 125
+// (`1386 B`); a file-local flag-word member struct on `s_physics_initial_state` with inline bit setter on bits 1..4+6
+// 304 (`1387 B, +0xbf`), on bits 0..4+6 353 (`1392 B, +0x3c`), and including bit 5 351 (`1392 B, +0x3c`). Rotation
+// `j`/`k` products stay axis-first at `+0x1f3`. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
