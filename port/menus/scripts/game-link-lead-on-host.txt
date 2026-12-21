@@ -1,0 +1,49 @@
+# port/menus/scripts/game-link-lead-on-host.txt: a scripted gamepad in
+# port/runtime's format for the hosting copy of a three-copy system link game
+# whose lead a guest hands on from its own lobby (round 256; run with
+# game-link-lead-on-guest.txt and game-link-lead-on-third.txt at the same
+# time: python3 port/menus/run.py game-link-lead-on-host game-link-lead-on-guest
+# game-link-lead-on-third --parallel; base 51500, naming 51600 and 51700).
+# As game-link-lead-host.txt: a new game's lobby, the third copy joins at
+# 420 s and the second at 445 s, B opens the squad leader screen (0xb1) and A
+# on its first entry makes the second copy (the last to join) the leader. The
+# second copy then hands the lead back from its own squad leader screen (its
+# second entry is this copy's player): a request this copy, the host, takes
+# from the leader alone (network_session_handle_delegate_leader). B and A
+# again give the lead to the second copy once more, which hands it on to the
+# third copy with a second request, and the third copy starts the game. This
+# copy never takes its lobby's start entry.
+# In the game (steps counted from the level's start, each a tap): start and A
+# on the pause screen's first entry (quit): the dialog of a copy that does not
+# lead (0x37), B closes it. The third copy ends the game and its B on the
+# post-game statistics takes the session back to the lobby with this copy and
+# the second still in it. The second copy leaves; then B here asks whether to
+# leave (a host that does not lead, two copies in: the dialog), up and A
+# leave the session to the third copy, and B out of the games list, the
+# sign-in and the sign-out dialog. Needs the player's executable
+# (port/menus/README.md, "A game start").
+# menus: --seconds 1260 --tag menus-c --online-loopback 51500,51600,51700 --game-start --cache menus-game-c
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6]: A on system link
+294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+319   press a-button 8        # system link games [0xd]: A on its first entry (a new game); the lobby follows
+480   press b-button 8        # system link lobby [0xe]: B with three copies in: the squad leader screen
+505   press a-button 8        # squad leader [0xb1]: A on its first entry makes that player's copy (the second, the last to join) the leader
+600   press b-button 8        # system link lobby [0xe]: B again (the second copy has handed the lead back): the squad leader screen
+625   press a-button 8        # squad leader [0xb1]: A on its first entry makes the second copy the leader once more
+level mark                    # [any]: the game's level begins (its tick 0), started by the third copy
++60   tap start-button        # in the game [any]: start opens the pause screen
++15   tap a-button            # pause screen [0xc3]: A on its first entry (quit): the dialog of a copy that does not lead
++15   tap b-button            # dialog, quit [0x7]: B closes it (no screen is left)
++250  tap b-button            # system link lobby [0xe]: B back in the lobby after the game (the second copy has left; this copy hosts but does not lead): the leave choice
++25   tap dpad-up             # dialog, leave [0x7]: focus to the first choice (it opens on the second)
++1    tap a-button            # dialog, leave [0x7]: A leaves the session to the third copy (to the games list)
++25   tap b-button            # system link games [0xd]: B back to the sign-in
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap b-button            # main menu [0x6]: B asks whether to sign out (a dialog)
++25   tap b-button            # dialog, sign out [0x7]: B keeps the profile signed in

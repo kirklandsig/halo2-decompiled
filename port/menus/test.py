@@ -37,7 +37,11 @@ the order of the round's system link games (the lead handed to a guest in
 the lobby, the host's or the leader's quit, a guest with two players) and
 the squad leader list's order in the game source, and a game-start script
 refused on a runtime that counts no level between two of its looks (the
-runner's own level reading and its --level-mark option are gone).
+runner's own level reading and its --level-mark option are gone); and since
+round 256 the order of that round's system link games (a leading guest
+handing the lead on from its own lobby, a leader and a host with two
+players quitting one player after the other, two games from one lobby)
+with the game source's rules they stand on.
 Nothing here reads the game's data: every HALO2_PORT_DRIVE_* setting is
 cleared first. Python 3, standard library only; scratch files go to a
 temporary folder under build/menus.
@@ -804,6 +808,322 @@ def lead_and_two_player_games_keep_their_order():
     back = [offsets[x["line"]] for x in in_game if x.get("pad", 1) == 1 and x["words"][0] == "b-button"
             and menus.expected_screen(x["note"]) == 0x10]
     assert len(back) == 1 and back[0] >= quits[0][1] + 60, (back, quits)
+
+
+def game_steps(path):
+    """A game-start script's presses after its level mark, in order: (seconds
+    after the level's start, pad, button, the screen its note names, note)."""
+    offsets, _ = menus.level_offsets(path)
+    return [(offsets[x["line"]], x.get("pad", 1), x["words"][0], menus.expected_screen(x["note"]), x["note"])
+            for x in presses(steps_of(path)) if x["line"] in offsets]
+
+
+def quit_dialogs(path, pad=1):
+    """The quit dialogs a pad opens in a game-start script's game and what
+    it does with each: (second of the A on the pause screen's quit entry,
+    'closes' with the second of its B, or 'takes' with the second of its A on
+    the dialog), in order."""
+    found, asked = [], None
+    for at, p, button, screen, note in game_steps(path):
+        if p != pad:
+            continue
+        if screen == 0xc3 and button == "a-button" and "(quit)" in note:
+            asked = at
+        elif screen == 0x7 and asked is not None and button in ("a-button", "b-button"):
+            found.append((asked, "takes" if button == "a-button" else "closes", at))
+            asked = None
+    return found
+
+
+@check
+def handed_on_lead_and_two_player_leaders_quit_keep_their_order():
+    """Round 256's system link games, each copy's steps counted from its
+    own level start (the copies' levels begin within a few seconds of each
+    other), and three rules of the game source they stand on.
+    The lead handed on by a guest (game-link-lead-on-host, -guest, -third):
+    each copy names the other two's bases; the third copy joins before the
+    second; the host opens its squad leader screen (B on its lobby) 25 s
+    after the second join at least and its A there makes the second copy
+    the leader; 25 s after that at least the second copy opens its own (B on
+    its lobby: a leader with one player and more than two players in the
+    session, function_2511b6), moves down once and takes the second entry
+    (the host's player: its list is the other copies' players, the last
+    record first), which asks the host to lead again; the host's second B
+    comes 25 s after that at least, its A gives the lead to the second copy
+    again; the second copy's second B comes 25 s after that at least and its
+    A on the first entry asks the host to make the third copy the leader;
+    the third copy takes the lobby's start entry 25 s after that at least,
+    and neither other copy ever does. In the game each copy opens its quit
+    dialog once and closes it, nobody leaves, and the third copy ends the
+    game; its B on the post-game statistics comes 30 s after that at least
+    (the finish countdown), the second copy's B (back in the lobby) 30 s
+    after that at least and its leave next, the host's B 10 s after that
+    leave at least and its leave next, and the third copy's B on its lobby
+    30 s after the host's leave at least (alone then).
+    The leader with two players that quits (game-link-leader-two-quits-host,
+    -guest, -third): the lobby as game-link-lead-two's (the second gamepad
+    signed in before the join, the host's hand-over, the second copy's
+    start); in the game the second copy's first gamepad takes its quit
+    dialog's first choice, then its second gamepad opens the dialog and
+    closes it, 40 s after the first quit at least, and opens it again and
+    takes the first choice; the host opens and closes its dialog once
+    before the first quit, once between the two (40 s clear of each) and
+    once 40 s after the second at least, and then ends the game, 40 s after
+    the third copy's handicap at least (the third copy never has end game);
+    the third copy leaves through the post-game statistics 30 s after the
+    end at least, and the host's B there comes 10 s after that leave.
+    The host with two players that quits (game-link-host-two-quits,
+    game-link-host-two-guest): the host's second gamepad signs in before its
+    new game, the guest joins 60 s after that game is made at least and the
+    host starts 60 s after the join at least; the host's first gamepad
+    takes its quit dialog's first choice, its second closes one dialog and
+    takes the next, 40 s apart at least; the guest closes one dialog before
+    the first quit and one between the two, and its B on the post-game
+    statistics comes 60 s after the second quit at least (the take-over,
+    the finish countdown, the statistics).
+    From the source: the host takes a hand-over request from the leader
+    alone, and a leader that does not host sends one
+    (network_session_handle_delegate_leader, network_session_delegate_leader);
+    the lobby's B opens the squad leader screen for a leader with one
+    player when the session has more than two players (function_2511b6,
+    function_2512f8); and a quit takes only the asking player out while its
+    copy has more than one player and more than one controller signed in
+    (mp_pause_game_quit_confirmed)."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    lead_on = ("game-link-lead-on-host", "game-link-lead-on-guest", "game-link-lead-on-third")
+    two_quits = ("game-link-leader-two-quits-host", "game-link-leader-two-quits-guest",
+                 "game-link-leader-two-quits-third")
+    pair = ("game-link-host-two-quits", "game-link-host-two-guest")
+    for group in (lead_on, two_quits, pair):
+        for name in group:
+            assert name in paths, "%s.txt is not a script here" % name
+        own = dict((n, PLAY.online_loopback(menus.script_settings(paths[n])[0]["--online-loopback"][-1]))
+                   for n in group)
+        for n in group:
+            assert sorted(own[n][1:]) == sorted(own[m][0] for m in group if m != n), (n, own)
+            assert menus.GAME_START in menus.script_settings(paths[n])[0], n
+
+    # the game source's three rules
+    with open(os.path.join(ROOT, "src", "unknown_059ad0.cpp")) as f:
+        source = f.read()
+    m = re.search(r"\nbool __stdcall network_session_handle_delegate_leader\(.*?\n\{(.*?)\n\}", source, re.S)
+    assert m and "member_index == session->value50 && member_index != session->current_member" in m.group(1), \
+        "the host does not take the hand-over request from the leader alone"
+    m = re.search(r"\nbool __stdcall network_session_delegate_leader\(.*?\n\{(.*?)\n\}", source, re.S)
+    assert m and m.group(1).find("session->value50 = member_index;") < m.group(1).find(
+        "network_session_send_to_host(session, _network_message_type_delegate_leader") and \
+        "session->value50 = member_index;" in m.group(1), "a leader that does not host sends no request"
+    with open(os.path.join(ROOT, "src", "unknown_250155.cpp")) as f:
+        source = f.read()
+    m = re.search(r"\nvoid function_2511b6\(long controller\)\s*\{(.*?)\n\}", source, re.S)
+    assert m and re.search(r"if \(function_592f0\(\)\)\s*\{\s*function_2512f8\(controller, players == 2\);",
+                           m.group(1)), "the lobby's B does not open the squad leader screen for a leader"
+    m = re.search(r"\nvoid function_2512f8\(long controller, bool choice\)\s*\{(.*?)\n\}", source, re.S)
+    assert m and m.group(1).find("dialog_choice_show(") < m.group(1).find("window_manager_open_channel_3_screen(") \
+        and "dialog_choice_show(" in m.group(1), "two players in the session do not get the leave choice"
+    with open(os.path.join(ROOT, "src", "mp_pause_game.cpp")) as f:
+        source = f.read()
+    m = re.search(r"\nbool __stdcall mp_pause_game_quit_confirmed\(long controller_index\)\s*\{(.*?)\n\}", source, re.S)
+    assert m and "(alone || function_1900be() == 1)" in m.group(1) and \
+        m.group(1).find("function_199e3c(controller_index);") < m.group(1).find("profile->sign_out();") and \
+        "function_199e3c(controller_index);" in m.group(1), "a quit does not sign only the asking player out"
+
+    # the lead handed on by a guest
+    host, second, third = (paths[n] for n in lead_on)
+    joins = dict((n, menu_seconds(n, 0xd, "a-button", "joins")) for n in (second, third))
+    assert len(joins[second]) == 1 and len(joins[third]) == 1 and joins[third][0] < joins[second][0], joins
+    host_opens = menu_seconds(host, 0xe, "b-button", "squad leader")
+    host_hands = menu_seconds(host, 0xb1, "a-button", "leader")
+    second_opens = menu_seconds(second, 0xe, "b-button", "squad leader")
+    second_moves = menu_seconds(second, 0xb1, "dpad-down", "second entry")
+    second_asks = menu_seconds(second, 0xb1, "a-button", "asks the host")
+    assert len(host_opens) == 2 and len(host_hands) == 2 and len(second_opens) == 2 and len(second_asks) == 2, (
+        host_opens, host_hands, second_opens, second_asks)
+    assert len(second_moves) == 1 and second_opens[0] < second_moves[0] < second_asks[0] <= second_moves[0] + 4, (
+        second_opens, second_moves, second_asks)
+    order = [joins[second][0], host_opens[0], host_hands[0], second_opens[0], second_asks[0], host_opens[1],
+             host_hands[1], second_opens[1], second_asks[1]]
+    assert order == sorted(order), order
+    for before, after in ((joins[second][0], host_opens[0]), (host_hands[0], second_opens[0]),
+                          (second_asks[0], host_opens[1]), (host_hands[1], second_opens[1])):
+        assert after >= before + 25, (before, after)
+    starts = menu_seconds(third, 0xe, "a-button", "start entry")
+    assert len(starts) == 1 and starts[0] >= second_asks[1] + 25, (starts, second_asks)
+    for path in (host, second):
+        assert not menu_seconds(path, 0xe, "a-button"), "%s takes the lobby's start entry" % os.path.basename(path)
+    for path in (host, second, third):
+        dialogs = quit_dialogs(path)
+        assert len(dialogs) == 1 and dialogs[0][1] == "closes", (path, dialogs)
+        assert not in_game_seconds(path, 0x7, "a-button", "leaves the game"), path
+    ends = in_game_seconds(third, 0x7, "a-button", "ends the game")
+    assert len(ends) == 1 and ends[0] > quit_dialogs(third)[0][2], ends
+    for path in (host, second):
+        assert not in_game_seconds(path, 0x7, "a-button", "ends the game"), path
+        assert not in_game_seconds(path, 0x10, "b-button"), "%s: the leader takes the session back" % path
+    back = in_game_seconds(third, 0x10, "b-button")
+    assert len(back) == 1 and back[0] >= ends[0] + 30, (back, ends)
+    second_b = in_game_seconds(second, 0xe, "b-button")
+    second_leaves = in_game_seconds(second, 0x7, "a-button", "leaves the session")
+    host_b = in_game_seconds(host, 0xe, "b-button")
+    host_leaves = in_game_seconds(host, 0x7, "a-button", "leaves the session")
+    third_b = in_game_seconds(third, 0xe, "b-button")
+    assert len(second_b) == 1 and second_b[0] >= back[0] + 30, (second_b, back)
+    assert len(second_leaves) == 1 and second_leaves[0] > second_b[0], (second_leaves, second_b)
+    assert len(host_b) == 1 and host_b[0] >= second_leaves[0] + 10, (host_b, second_leaves)
+    assert len(host_leaves) == 1 and host_leaves[0] > host_b[0], (host_leaves, host_b)
+    assert len(third_b) == 1 and third_b[0] >= host_leaves[0] + 30, (third_b, host_leaves)
+
+    # the leader with two players that quits, one player after the other
+    host, second, third = (paths[n] for n in two_quits)
+    joins = dict((n, menu_seconds(n, 0xd, "a-button", "joins")) for n in (second, third))
+    assert len(joins[second]) == 1 and len(joins[third]) == 1 and joins[third][0] < joins[second][0], joins
+    signs = [x["time"] for x in presses(steps_of(second)) if x.get("pad", 1) == 2
+             and menus.expected_screen(x["note"]) in (0xa, 0xa7)]
+    assert len(signs) == 2 and max(signs) < joins[second][0], (signs, joins)
+    opens = menu_seconds(host, 0xe, "b-button", "squad leader")
+    hands = menu_seconds(host, 0xb1, "a-button", "leader")
+    assert len(opens) == 1 and opens[0] >= joins[second][0] + 25 and len(hands) == 1 and hands[0] > opens[0], (
+        opens, hands, joins)
+    starts = menu_seconds(second, 0xe, "a-button", "start entry")
+    assert len(starts) == 1 and starts[0] >= hands[0] + 25, (starts, hands)
+    assert not menu_seconds(host, 0xe, "a-button") and not menu_seconds(third, 0xe, "a-button")
+    first, mine = quit_dialogs(second, 1), quit_dialogs(second, 2)
+    assert [what for _, what, _ in first] == ["takes"] and [what for _, what, _ in mine] == ["closes", "takes"], (
+        first, mine)
+    quit_1, quit_2 = first[0][2], mine[1][2]
+    assert mine[0][0] >= quit_1 + 40 and mine[1][0] >= mine[0][2] + 40, (first, mine)
+    assert [(p, b) for at, p, b, _, _ in game_steps(second) if at > quit_2] == [(2, "b-button")] * 4, \
+        "after its quit the second gamepad alone answers the main menu"
+    dialogs = quit_dialogs(host)
+    assert [what for _, what, _ in dialogs] == ["closes"] * 3, dialogs
+    assert dialogs[0][2] < quit_1 and quit_1 + 40 <= dialogs[1][0] and dialogs[1][2] + 40 <= quit_2 \
+        and quit_2 + 40 <= dialogs[2][0], (dialogs, quit_1, quit_2)
+    dialogs = quit_dialogs(third)
+    assert [what for _, what, _ in dialogs] == ["closes"] and dialogs[0][2] < quit_1, (dialogs, quit_1)
+    handicap = in_game_seconds(third, 0x2d, "a-button")
+    ends = in_game_seconds(host, 0x7, "a-button", "ends the game")
+    assert len(handicap) == 1 and handicap[0] >= quit_2 + 40, (handicap, quit_2)
+    assert len(ends) == 1 and ends[0] >= handicap[0] + 40 and ends[0] > dialogs_end(quit_dialogs(host)), (handicap, ends)
+    assert not in_game_seconds(third, 0x7, "a-button", "ends the game"), "the third copy does not lead"
+    back_third = in_game_seconds(third, 0x10, "b-button")
+    leaves = in_game_seconds(third, 0x7, "a-button", "leaves the session")
+    back_host = in_game_seconds(host, 0x10, "b-button")
+    assert len(back_third) == 1 and back_third[0] >= ends[0] + 30, (back_third, ends)
+    assert len(leaves) == 1 and leaves[0] > back_third[0], (leaves, back_third)
+    assert len(back_host) == 1 and back_host[0] >= leaves[0] + 10, (back_host, leaves)
+
+    # the host with two players that quits, one player after the other
+    host, guest = (paths[n] for n in pair)
+    signs = [x["time"] for x in presses(steps_of(host)) if x.get("pad", 1) == 2
+             and menus.expected_screen(x["note"]) in (0xa, 0xa7)]
+    makes = menu_seconds(host, 0xd, "a-button", "a new game")
+    join = menu_seconds(guest, 0xd, "a-button", "joins")
+    start = menu_seconds(host, 0xe, "a-button", "start entry")
+    assert len(signs) == 2 and len(makes) == 1 and max(signs) < makes[0], (signs, makes)
+    assert len(join) == 1 and join[0] >= makes[0] + 60, (join, makes)
+    assert len(start) == 1 and start[0] >= join[0] + 60, (start, join)
+    assert not menu_seconds(guest, 0xe, "a-button"), "the guest takes the lobby's start entry"
+    first, mine = quit_dialogs(host, 1), quit_dialogs(host, 2)
+    assert [what for _, what, _ in first] == ["takes"] and [what for _, what, _ in mine] == ["closes", "takes"], (
+        first, mine)
+    quit_1, quit_2 = first[0][2], mine[1][2]
+    assert mine[0][0] >= quit_1 + 40 and mine[1][0] >= mine[0][2] + 40, (first, mine)
+    assert [(p, b) for at, p, b, _, _ in game_steps(host) if at > quit_2] == [(2, "b-button")] * 4, \
+        "after its quit the second gamepad alone answers the main menu"
+    dialogs = quit_dialogs(guest)
+    assert [what for _, what, _ in dialogs] == ["closes"] * 2, dialogs
+    assert dialogs[0][2] < quit_1 and quit_1 + 40 <= dialogs[1][0] and dialogs[1][2] + 40 <= quit_2, (
+        dialogs, quit_1, quit_2)
+    back = in_game_seconds(guest, 0x10, "b-button")
+    assert len(back) == 1 and back[0] >= quit_2 + 60, (back, quit_2)
+    assert not in_game_seconds(guest, 0x7, "a-button"), "the guest never quits: the game ends by itself"
+
+
+@check
+def second_games_from_one_lobby():
+    """Round 256's two games from one lobby, every step counted from the
+    first game's level start. Split screen (game-split-screen-again): one A
+    on the lobby's start entry before the level mark and one after it, 30 s
+    after the B on the first game's post-game statistics at least (the
+    lobby opens afresh, its start entry focused); the second game's first
+    start comes 40 s after that A at least (the countdown and the level's
+    load; the map copies are there); the game is ended twice, and the last
+    B on the post-game statistics is followed by B on the lobby. System
+    link (game-link-again-host, game-link-again-guest): each names the
+    other's base; the guest joins 60 s before the host's first start at
+    least; the host ends both games and the guest never has end game; the
+    host's B on the first post-game statistics comes 30 s after its end
+    game at least and its second A on the lobby 30 s after that; the guest
+    presses nothing between its first game's dialog and its second game's
+    start, which comes 60 s after the host's second A at least; the host's
+    second end game comes 40 s after the guest's second dialog closes at
+    least, the guest's B on the post-game statistics 30 s after that end
+    at least, and the host's B there 10 s after the guest has left. From
+    the source: B on the post-game statistics takes the session back to
+    the lobby only on the copy that leads, and gives every other copy the
+    leave choice (c_postgame_statistics_screen::handle_back,
+    function_19a942)."""
+    paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
+    for name in ("game-split-screen-again", "game-link-again-host", "game-link-again-guest"):
+        assert name in paths, "%s.txt is not a script here" % name
+    with open(os.path.join(ROOT, "src", "unknown_232d43.cpp")) as f:
+        source = f.read()
+    m = re.search(r"\nbool c_postgame_statistics_screen::handle_back\(.*?\n\{(.*?)\n\}", source, re.S)
+    assert m and "bool leaving = function_592f0();" in m.group(1) and re.search(
+        r"else if \(leaving\)\s*\{\s*function_19a942\(\);\s*\}\s*else\s*\{\s*dialog_choice_show\(3, 0x98,", m.group(1)), \
+        "the post-game statistics' B is not the leader's way back alone"
+    with open(os.path.join(ROOT, "src", "unknown_19987f.cpp")) as f:
+        source = f.read()
+    m = re.search(r"\nvoid function_19a942\(void\)\s*\{(.*?)\n\}", source, re.S)
+    assert m and re.search(r"if \(function_592f0\(\)\)\s*network_session_manager_set_mode\(\);", m.group(1)), \
+        "the way back to the lobby is not the leader's"
+
+    def again(path):
+        """(the lobby A before the mark, the A on the lobby after it, the
+        ends, the post-game Bs, the starts) of a host's two games."""
+        first = menu_seconds(path, 0xe, "a-button", "start entry")
+        second = in_game_seconds(path, 0xe, "a-button", "start entry again")
+        ends = in_game_seconds(path, 0x7, "a-button", "ends the")
+        backs = in_game_seconds(path, 0x10, "b-button")
+        starts = [at for at, pad, button, _, _ in game_steps(path) if button == "start-button" and pad == 1]
+        assert len(first) == 1 and len(second) == 1 and len(ends) == 2 and len(backs) == 2, (
+            path, first, second, ends, backs)
+        assert ends[0] + 30 <= backs[0] and backs[0] + 30 <= second[0], (ends, backs, second)
+        later = [at for at in starts if at > second[0]]
+        assert later and later[0] >= second[0] + 40 and [at for at in starts if at < ends[0]], (starts, second)
+        assert second[0] < ends[1] and ends[1] + 30 <= backs[1], (second, ends, backs)
+        return second[0], ends, backs
+
+    split = paths["game-split-screen-again"]
+    _, ends, backs = again(split)
+    leaves = in_game_seconds(split, 0xe, "b-button")
+    assert len(leaves) == 1 and leaves[0] > backs[1], (leaves, backs)
+
+    host, guest = paths["game-link-again-host"], paths["game-link-again-guest"]
+    own = dict((n, PLAY.online_loopback(menus.script_settings(n)[0]["--online-loopback"][-1])) for n in (host, guest))
+    assert own[host][1:] == [own[guest][0]] and own[guest][1:] == [own[host][0]], own
+    join = menu_seconds(guest, 0xd, "a-button", "joins")
+    start = menu_seconds(host, 0xe, "a-button", "start entry")
+    assert len(join) == 1 and len(start) == 1 and start[0] >= join[0] + 60, (join, start)
+    second, ends, backs = again(host)
+    assert not menu_seconds(guest, 0xe, "a-button") and not in_game_seconds(guest, 0xe, "a-button"), \
+        "the guest takes the lobby's start entry"
+    assert not in_game_seconds(guest, 0x7, "a-button", "ends the"), "the guest does not lead"
+    dialogs = quit_dialogs(guest)
+    assert [what for _, what, _ in dialogs] == ["closes"] * 2, dialogs
+    assert dialogs[0][2] < ends[0], (dialogs, ends)
+    between = [at for at, _, _, _, _ in game_steps(guest) if dialogs[0][2] < at < dialogs[1][0]]
+    assert len(between) == 1 and between[0] >= second + 60, (between, second)
+    assert dialogs[1][2] + 40 <= ends[1], (dialogs, ends)
+    back = in_game_seconds(guest, 0x10, "b-button")
+    leaves = in_game_seconds(guest, 0x7, "a-button", "leaves the session")
+    assert len(back) == 1 and back[0] >= ends[1] + 30, (back, ends)
+    assert len(leaves) == 1 and leaves[0] > back[0] and backs[1] >= leaves[0] + 10, (leaves, back, backs)
+
+
+def dialogs_end(dialogs):
+    """The second of the last quit dialog's closing or taking press."""
+    return max(at for _, _, at in dialogs)
 
 
 def script_header(path):
@@ -2531,7 +2851,10 @@ def game_start_scripts():
     on its settings line, and only such a script takes a lobby's start
     entry; it has one 'level mark' after that A, and every step after the
     mark counts from it in seconds ('+SECONDS', so the menus' pace before
-    the level does not move the steps in the game); it keeps the game's map
+    the level does not move the steps in the game); an A on a lobby after
+    the mark (round 256: a second game from the same lobby) comes only as
+    the first pad's next press after its B on the post-game statistics,
+    which opens the lobby afresh; it keeps the game's map
     copies with --cache (a name of its own for each link tag), and the
     runner's guard for it is the campaign screens' only. No game-start
     script steps on the main menu's campaign entry (the general rule)."""
@@ -2554,8 +2877,18 @@ def game_start_scripts():
         # games list (it joins; the host starts the game for both)
         lobby_a = [s["line"] for s in presses(steps) if s["words"][0] == "a-button" and s.get("pad", 1) == 1
                    and menus.expected_screen(s["note"]) in (0xe, 0xd)]
-        assert mark is not None and lobby_a and lobby_a[-1] < mark, (name, mark, lobby_a)
-        assert any(menus.expected_screen(s["note"]) == 0xe for s in presses(steps) if s["line"] == lobby_a[-1]) \
+        assert mark is not None and lobby_a and lobby_a[0] < mark, (name, mark, lobby_a)
+        before = [line for line in lobby_a if line < mark]
+        # an A on a lobby after the mark is a second game from the same lobby
+        # (round 256): the start entry of the lobby the post-game statistics'
+        # B opened afresh, so the first pad's press before it is that B
+        for line in lobby_a:
+            if line < mark:
+                continue
+            mine = [s for s in presses(steps) if s.get("pad", 1) == 1 and s["line"] <= line]
+            assert menus.expected_screen(mine[-1]["note"]) == 0xe and len(mine) > 1 and \
+                menus.expected_screen(mine[-2]["note"]) == 0x10 and mine[-2]["words"][0] == "b-button", (name, line)
+        assert any(menus.expected_screen(s["note"]) == 0xe for s in presses(steps) if s["line"] == before[-1]) \
             == bool(lobby_problems(steps)), name
         later = [s for s in steps if s["line"] > mark]
         assert later and all(s["line"] in offsets for s in later), (name, [s["line"] for s in later

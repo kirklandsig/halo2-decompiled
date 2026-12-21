@@ -97,11 +97,13 @@ RANKED = [
 # handler set later, its count, a thread's alternate signal stack for a
 # stack overflow's report (Linux's here; on Windows the call's result),
 # and the program's own interrupt (Linux's half here; the Windows
-# start-up's test runs Windows's)
+# start-up's test runs Windows's), and from host_memory.h again the memory
+# that instructions written at run time run in, given and taken away
 HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check", "port_gamepad_script_port",
               "port_gamepad_backend_calls", "port_gamepad_port_calls", "port_gamepad_stop_rumble",
               "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call",
-              "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_fault_stack", "port_host_interrupt"]
+              "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_fault_stack", "port_host_interrupt",
+              "port_host_code_memory", "port_host_code_memory_free"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
