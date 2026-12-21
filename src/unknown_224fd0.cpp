@@ -3,6 +3,7 @@
 #include "globals.h"
 #include "vector_products.h"
 #include "normalize3d.h"
+#include "axis_rotation_matrix.h"
 #include <xtl.h>
 #include <math.h>
 #include <stddef.h>
@@ -56,34 +57,11 @@ vector3f *function_11d000(vector3f const *v, vector3f *out);
 matrix3x3 *function_142eb0(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
 void function_1cf50();
 
-/* the rotation by an angle (given as its sine and cosine) about a unit axis */
-PRIVATE __forceinline void draw_rotation(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
-{
-	vector3f axis_squared, axis_sine;
-	axis_squared.i=axis->i*axis->i;
-	axis_squared.j=axis->j*axis->j;
-	axis_squared.k=axis->k*axis->k;
-	vector3f_scale(axis,sine,&axis_sine);
-	out->forward.i=(1.0f-axis_squared.i)*cosine+axis_squared.i;
-	real t=1.0f-cosine;
-	real tij=(axis->j*t)*axis->i;
-	out->left.i=tij-axis_sine.k;
-	out->forward.j=tij+axis_sine.k;
-	out->left.j=(1.0f-axis_squared.j)*cosine+axis_squared.j;
-	real tk=t*axis->k;
-	real tki=tk*axis->i;
-	out->up.i=tki+axis_sine.j;
-	out->forward.k=tki-axis_sine.j;
-	out->up.k=(1.0f-axis_squared.k)*cosine+axis_squared.k;
-	real tkj=tk*axis->j;
-	out->up.j=tkj-axis_sine.i;
-	out->left.k=tkj+axis_sine.i;
-}
-
-/* the same rotation with the i-j term as (t * i) * j, the text of the matched 0x1544e0: retail's
-   copy for the g_4687b0 axis forms the term that way and its other copy as (j * t) * i above;
-   VC keeps a parenthesised float product's order and reschedules an unparenthesised chain,
-   so function_224fd0 needs both texts (byte match) */
+/* the rotation by an angle (given as its sine and cosine) about a unit axis, with the i-j term
+   as (t * i) * j, the text of the matched 0x1544e0: retail's copy for the g_4687b0 axis forms
+   the term that way and its other copy as (j * t) * i (axis_rotation_from_sine_cosine in
+   axis_rotation_matrix.h); VC keeps a parenthesised float product's order and reschedules an
+   unparenthesised chain, so function_224fd0 needs both texts (byte match) */
 PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
 {
 	vector3f axis_squared, axis_sine;
@@ -128,7 +106,7 @@ void __stdcall function_224fd0(s_draw_mesh_seed const *seed, s_draw_value_cache 
 	case 0:
 	case 1:
 	case 3:
-		draw_rotation(g_4687ac,sine,cosine,&rotation);
+		axis_rotation_from_sine_cosine(g_4687ac,sine,cosine,&rotation);
 		break;
 	case 2:
 	case 4:

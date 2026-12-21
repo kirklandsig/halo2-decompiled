@@ -4790,6 +4790,13 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // reads). On main's body: the four clamps written in place ahead of the mapping, the y pair from the existing top and
 // bottom, 230 (1381 B); that with a later resource test for the flag and centre stores 223 (1387 B), with the null
 // case first 223 (so the 88 above rests on the saved-y0 clamp order, not on the tail). Body unchanged.
+// M3 lane 5 r346 (fast screens with 0x404b0, 0x32350, 0x31170, 0x497a0, 0x1650a0 and 0x3a550; control 196). New
+// file-local helpers, all reverted: the two default arms through one inline taking the screen rectangle and the
+// view, with the mapping through a second inline taking the bounds, the clip rectangle and the screen rectangle by
+// pointer, 703 (1020 B: the mapping is left as a call); that with the four clamps ahead of the mapping 703; both
+// helpers `__forceinline`, clamps first, 250 (1378 B); the defaults helper alone with the clamps-first mapping
+// written in place 253 (1378 B, first +0xc6); the mapping helper alone, clamps first, 705 (left as a call); that
+// `__forceinline` 220 (1376 B). Body unchanged.
 // The index comes first: both open callers (0x404b0, 0x32350) set its register last, which only this order gives.
 // @retail 0x4a1e0
 void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *camera,
