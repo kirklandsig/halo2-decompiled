@@ -2261,7 +2261,12 @@ void function_cfec0(long unit_index)
 
 	if (!TEST_FIELD_BIT((unit->flags_134 >> 21) & 1))
 	{
+#if GAME_BUILD
+		// The actor direction writer stores all three components of a vector3f.
+		real actor_vector[3];
+#else
 		real actor_vector[2];
+#endif
 		real range;
 
 		bit_vector_set(&unit->flags_134, 21, true);
