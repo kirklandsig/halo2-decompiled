@@ -137,6 +137,10 @@ extern "C" void __cdecl port_swizzled_shape_counts(DWORD width, DWORD height, un
    backend's images of them compared with the memory at a presented frame,
    those that differed, those one step apart in a byte at most */
 extern "C" void __cdecl port_swizzled_counts(unsigned long counts[7]);
+/* round 369: the copies of a swizzled target into rows made in the
+   software path's queue, the frame file's frames copied in the queue, and
+   with the copies' check those compared and those that differed */
+extern "C" void __cdecl port_queued_copy_counts(unsigned long counts[4]);
 /* the pixel stage shapes the drawing backend's host device took as
    shaders, refused, and those past its room (graphics.h) */
 extern "C" void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);
