@@ -765,6 +765,23 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // swapped cross-product operand order or y-first 2D difference ties 18; u-first or direct delta/UV 169..172;
 // diagnostic 0x120790 parameter reorder drops the 5-insn call setup for **13** at +0x443 while regressing 0x16a8e0
 // 343 -> 520, leaving only the 13-insn delta.x/delta.y XMM0/XMM1 swap in UV). Body unchanged at 296.
+// M3 lane GA r178 (20 compiled untried fast trials + 1 repro across 2 batches with all 16 matched peers 0x17e490,
+// 0x17d9a0, 0x17d900, 0x17ed70, 0x17ee20, 0x17ef10, 0x17fd20, 0x22bbca, 0x120790, 0x14a300, 0x11cf50, 0x11e5e0,
+// 0x23a6f0, 0x11cb00, 0x1689b0 and 0x239b80 MATCH and 0x16a8e0 unchanged at 343 every run, 0 caveats on 0x17dd80;
+// control 296 at 1783/1799 B, +0x12; body unchanged): on the clean 296 base (10 trials), `side + axis * 2` inside
+// `decal_project_point_17d9a0` and a 3-use output `point2f const *` local both tie 296 (`1783 B`, same code); calling
+// existing `function_120810` at both projections 302 (`1783 B`; + separate `bsp3d_get_plane` + 0x239b80-style 2D plane
+// helper + `vector2d_from_points2d`/`cross_product2d` UV 361 at `1815 B`; + 2D plane helper on 296 374 at `1799 B`);
+// a 2-use start-vertex pointer shared between the first-pass projection and `decal_add_adjacent_17dd80` 430 (`1781 B`,
+// + separate `bsp3d_get_plane` 403, + 2D plane helper + cross UV 400); a 2-use start-vertex index shared the same way
+// 441 (`1832 B`; + separate `bsp3d_get_plane` + 2D plane helper + cross UV 428); keeping HEAD's original latch on the
+// held `215` lead (without touching 0x120790) 224 (`1815 B`). On the held `18` lead (`inline` 0x120790 + one-use
+// first-pass vertex pointer + 2D plane helper + next-edge-first latch, 9 untried UV trials + repro 18 at `1799/1799 B,
+// +0x443`): `vector2f delta` and loop-outer `point2f delta` both tie 18 (`+0x443`, same `delta.x`/`delta.y` XMM1/XMM0
+// swap where `delta.y` takes the destructive `edges[1].i` multiply); `(-cross_product2d(...)) * inv` and direct
+// `u`-then-`v` stores both 72 (`+0x91`); original `x`/`y` UV, manual `delta` subtraction with `cross_product2d`, and
+// `vector2d_from_points2d` with manual `v`/`u` (either operand order) 169..172 (`+0x91`); `point2f_set` UV 186
+// (`1786 B`). Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,

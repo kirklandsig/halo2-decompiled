@@ -3219,6 +3219,20 @@ static __forceinline long player_round_ticks(real value)
 // clear 681 (2749 B); the 0x4 weapon arm as a nested if 649 (same code); the attack target as one ternary
 // initialiser 654; the idle step as one increment of the chosen field 649 (same code); the melee flags declared
 // ahead of the weapon lookup 649 (same code). Still BLOCKED-BY contributor 0xccd20. Body unchanged at 649.
+// M3 lane GA r179 (13 compiled untried clean single-file fast trials across 2 batches with all 13 matched peers
+// 0x14e970, 0x14d3a0, 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0,
+// 0x101240 and 0xcd660 MATCH every run, 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c; body
+// unchanged): `(short)(lunge ? 2 : 1)` with `request_1b.type = 0x1b` after its arguments and existing
+// `function_101240(weapon)` + `rest = 0` before `idle` + `< first` cap + `(short)(lunge ? 2 : 1)` both score 645
+// (`2740 B`, -4 under keep bar); `rest = 0` before `idle` in both `remaining` clamp arms (keeping chained `else`),
+// dropping `current` to call `object_get_unchecked(unit_index)` directly in the dual-slot test, explicit `(real)`
+// casts on `remaining` and `first + second`, nesting `*(signed char *)(player + 0x40) <= 0` inside `else if (buttons
+// & 0x20)`, expanding `player_clear_weapon_view` directly at both `0x20`/`0x80` sites, and `< first` ternary on the
+// `first_activity` cap all tie 649 (`2740 B, fr=0x6c`); `ticks > 0 ? ticks : 0` with `< first` cap 654 (`2736 B`);
+// double `player_current_weapon(unit_index, 0)` with `function_101240` in the dual-wield `else` arm 655 (`2769 B`);
+// `(buttons & 0x40) || (buttons & 0x20)` 679 (`2758 B`); reusing `current` for the idle parent and airborne checks
+// 689 (`2701 B, fr=0x78`); `|=` chains on `first_activity` and `second_activity` 714 (`2756 B`). Still BLOCKED-BY
+// contributor 0xccd20 expanding here (into 0xb8540) and 0xe68c0's file flags. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

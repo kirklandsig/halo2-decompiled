@@ -4948,6 +4948,19 @@ enum
 // second kill-block ref and eliminates the post-kill `info` reload (`info` stays in `ESI`), while `current->` on
 // `shield_vitality` scores 345 (`1903 B`); `0 <= i` with `FLOOR(CEILING(...))` 292 (`1901 B`); the region-absorbs
 // helper with `(dword)` definition arithmetic 299 (`1880/1880 B`). Body unchanged at 309.
+// M3 lane GA r176 (12 untried compiled fast trials with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70, 0xd82e0,
+// 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on 0xd7b80;
+// control 309 at 1885/1880 B, +0x21; body unchanged): a 2-site inline shield-material helper (passing `info` at both
+// sites), a 2-site inline default-material helper, constant-first type masks (`3 & (1 << type)`, `2 & (1 << type)`),
+// a 3-site inline mode-4 predicate helper, a 2-site typed object-datum accessor, a typed 16-byte node-entry struct
+// on `info->unknownc8`, and a named 3-use `0.0001f` report-threshold constant all tie 309 (`1885 B`, same code);
+// the 2-site shield-material helper passing `accumulator.field_4_2` at the second site scores 297 (`1882 B, +0x21`,
+// NOT kept: match-only mixed read matching direct `accumulator.field_4_2->shield_material`); combined
+// `data->flags & 0x101` at `function_d82e0` scores 301 (`1882 B, +0x21`, NOT kept: retail emits two separate
+// `test al, 1` / `test ah, 1` checks matching HEAD, so combining the mask is a 3-byte positional resync away from
+// retail); explicit `if/else if/else` body-vitality clamp on HEAD scores 330 (`1901 B`); plain bitfield tests
+// without `TEST_FIELD_BIT` on `object->damage_flags` score 361 (`1880/1880 B`); inline effect-flag predicates plus
+// a node-region helper score 473 (`1902 B`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
