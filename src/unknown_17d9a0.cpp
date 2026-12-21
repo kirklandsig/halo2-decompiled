@@ -765,6 +765,23 @@ PRIVATE __forceinline void decal_add_adjacent_17dd80(s_decal_mesh_view const *me
 // swapped cross-product operand order or y-first 2D difference ties 18; u-first or direct delta/UV 169..172;
 // diagnostic 0x120790 parameter reorder drops the 5-insn call setup for **13** at +0x443 while regressing 0x16a8e0
 // 343 -> 520, leaving only the 13-insn delta.x/delta.y XMM0/XMM1 swap in UV). Body unchanged at 296.
+// M3 lane GA r178 (20 compiled untried fast trials + 1 repro across 2 batches with all 16 matched peers 0x17e490,
+// 0x17d9a0, 0x17d900, 0x17ed70, 0x17ee20, 0x17ef10, 0x17fd20, 0x22bbca, 0x120790, 0x14a300, 0x11cf50, 0x11e5e0,
+// 0x23a6f0, 0x11cb00, 0x1689b0 and 0x239b80 MATCH and 0x16a8e0 unchanged at 343 every run, 0 caveats on 0x17dd80;
+// control 296 at 1783/1799 B, +0x12; body unchanged): on the clean 296 base (10 trials), `side + axis * 2` inside
+// `decal_project_point_17d9a0` and a 3-use output `point2f const *` local both tie 296 (`1783 B`, same code); calling
+// existing `function_120810` at both projections 302 (`1783 B`; + separate `bsp3d_get_plane` + 0x239b80-style 2D plane
+// helper + `vector2d_from_points2d`/`cross_product2d` UV 361 at `1815 B`; + 2D plane helper on 296 374 at `1799 B`);
+// a 2-use start-vertex pointer shared between the first-pass projection and `decal_add_adjacent_17dd80` 430 (`1781 B`,
+// + separate `bsp3d_get_plane` 403, + 2D plane helper + cross UV 400); a 2-use start-vertex index shared the same way
+// 441 (`1832 B`; + separate `bsp3d_get_plane` + 2D plane helper + cross UV 428); keeping HEAD's original latch on the
+// held `215` lead (without touching 0x120790) 224 (`1815 B`). On the held `18` lead (`inline` 0x120790 + one-use
+// first-pass vertex pointer + 2D plane helper + next-edge-first latch, 9 untried UV trials + repro 18 at `1799/1799 B,
+// +0x443`): `vector2f delta` and loop-outer `point2f delta` both tie 18 (`+0x443`, same `delta.x`/`delta.y` XMM1/XMM0
+// swap where `delta.y` takes the destructive `edges[1].i` multiply); `(-cross_product2d(...)) * inv` and direct
+// `u`-then-`v` stores both 72 (`+0x91`); original `x`/`y` UV, manual `delta` subtraction with `cross_product2d`, and
+// `vector2d_from_points2d` with manual `v`/`u` (either operand order) 169..172 (`+0x91`); `point2f_set` UV 186
+// (`1786 B`). Body unchanged at 296.
 // @retail 0x17dd80
 void __stdcall function_17dd80(s_decal_mesh_view const *mesh, s_decal_quad_17d9a0 const *quad,
 	s_decal_output_17dd80 *output, long face_index, bool gather, real radius, short mode,
@@ -1880,6 +1897,19 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // sixth parameter as `bool` (callers' declarations too, callers MATCH) 417 (1771 B); with the copy helper as (out, in)
 // returning `out` and the axes ray through vector3f_scale 395 (1773 B; those two alone 357 again); with the tail guard
 // testing the radius product first 353; with world_hit left below the seed block 361. Body unchanged.
+// M3 lane GB r179 (12 untried compiled fast trials across 2 batches with all 9 matched peers 0x17e490, 0x17d9a0,
+// 0x17d900, 0x17ed70, 0x17fd20, 0x17ee20, 0x22bbca, 0x17a8a0 and 0x23aad0 MATCH every run, 0 caveats on 0x17e670;
+// control 363 at 1787/1787 B, +0x1; body unchanged): on HEAD (5): explicit subtracted start point, post-seed chained
+// `excluded = cluster = -1`, and post-seed `cluster = excluded` all tie 363 (`1787 B`, identical code); `0xc8` mesh
+// record base with `+ 0x70` at both 0x17ee20 calls plus axes `point_offset_along_vector`, `vector3f_scale`, `dword`
+// counter and top-of-loop `world` 385 (`1769 B`, frame `0x1174`); enclosing `if (g_46dd48)` with pre-seed chained `-1`
+// and axes helpers 394 (`1774 B`). On r156's held 245 lead with pre-seed `world_hit`/`excluded`/`cluster` (7, frame
+// `0x1170` unless noted): pre-seed `cluster = excluded`, pre-seed chained `excluded = cluster = -1`, and passing
+// `excluded` for both `-1` query arguments all score 385 (`1787 B, +0x11`: `-1` still beats `bool deterministic` for
+// EBP across the five uses including `unknown24`, shifting `vector` to EBX); nested `if (radius * 2 > 0.2f) { if
+// (!deterministic && ...) }` 350 (`1787 B, +0x11`); split `if (deterministic)` restore arms inside and after the
+// radius guard (with `short` or `word` `unknown24`) 440/440 (`1765 B`, frame `0x1108`); enclosing `if (g_46dd48)` with
+// nested restore 442 (`1749 B`). Body unchanged at 363.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)

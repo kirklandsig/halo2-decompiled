@@ -857,6 +857,100 @@ def test_cull_counts():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_order_counts():
+    """Round 254: the device's steps in the queue's order, read from a
+    made-up run log in the stage's own wording (the last line's counts,
+    a line that starts within another program's output too), the table
+    section, none for a run without the line."""
+    base = os.path.join(OUT, "order-counts")
+    shutil.rmtree(base, ignore_errors=True)
+    for name in ("with", "without"):
+        os.makedirs(os.path.join(base, name))
+    line = ("raster visibility: %d tests' draws queued with their counts to come, %d waits for their counts; check: %d "
+            "counts compared, %d different; %d swizzled targets' rows queued\n")
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write(line % (10, 1, 0, 0, 5) + "half a line " + line % (7806, 3, 400, 2, 5120))
+        f.write("raster passes: 31689 draws whose bands wait for rows alone, 907 times a band was found waiting\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("raster threads: 17 started, 17 of them with a fault stack of the runtime's\n")
+    got = run.order_counts(os.path.join(base, "with"))
+    check("the device's steps in the queue's order (round 254): the last line's counts",
+          got == {"visibility tests' draws queued": 7806, "waits for their counts": 3, "check: counts compared": 400,
+                  "check: counts different": 2, "swizzled targets' rows queued": 5120,
+                  "draws whose bands wait for rows alone": 31689, "times a band was found waiting": 907}, str(got))
+    lines = run.order_lines(got) if got else []
+    check("the device's steps in the queue's order: the table section",
+          "| Visibility tests' draws queued | 7806 |" in lines and "| Check: counts different | 2 |" in lines and
+          "| Swizzled targets' rows queued | 5120 |" in lines and
+          "| Draws whose bands wait for rows alone | 31689 |" in lines, "\n".join(lines))
+    check("the device's steps in the queue's order: none in a run without the line",
+          run.order_counts(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_wait_counts():
+    """Round 253: the waits' wall time, read from a made-up run log in the
+    stage's own wording: every line in order, the table over the whole run
+    and over a span (the lines inside it, their differences), none for a
+    run without the lines."""
+    base = os.path.join(OUT, "wait-counts")
+    shutil.rmtree(base, ignore_errors=True)
+    for name in ("with", "without"):
+        os.makedirs(os.path.join(base, name))
+    line = ("raster waits: %d ms since the queue began; the device's thread waited %d ms for every queued draw, %d ms "
+            "for some memory's draws, %d ms for a free slot; the hand-over waited %d ms for an earlier draw it meets, "
+            "%d ms for a free plan\n")
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write(line % (10000, 100, 10, 200, 300, 400) + "other output\n" + line % (50000, 1100, 30, 4200, 2300, 400) +
+                line % (90000, 2100, 50, 8200, 4300, 8400))
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("raster threads: 17 started, 17 of them with a fault stack of the runtime's\n")
+    rows = run.wait_counts(os.path.join(base, "with"))
+    check("the waits (round 253): every line, in order",
+          len(rows) == 3 and rows[0]["ms since the queue began"] == 10000 and
+          rows[2]["the hand-over: a free plan"] == 8400 and rows[1]["the device's thread: a free slot"] == 4200,
+          str(rows))
+    whole = run.wait_lines(rows)
+    check("the waits: over the run, the last line's sums and their shares of its time",
+          "| The device's thread: a free slot | 8200 | 9.1% |" in whole and
+          "| The hand-over: a free plan | 8400 | 9.3% |" in whole, "\n".join(whole))
+    part = run.wait_lines(rows, (40.0, 100.0))
+    check("the waits: over a span, the differences between its first and last lines",
+          "| The device's thread: every queued draw | 1000 | 2.5% |" in part and
+          "| The hand-over: a free plan | 8000 | 20.0% |" in part and
+          any("at 50.0 s since the queue began to the one at 90.0 s" in l for l in part), "\n".join(part))
+    check("the waits: none in a run without the lines",
+          run.wait_counts(os.path.join(base, "without")) == [] and run.wait_lines([]) == [])
+    # the later lines: the meets by what was met, and the waits a depth
+    # buffer only tested spared or shortened
+    more = ("; the meets: %d ms writes laid out another way, %d ms reads of what the draw writes, %d ms writes of what "
+            "the draw reads; a depth buffer only tested, read: %d waits spared, %d shortened\n")
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write((line % (10000, 100, 10, 200, 300, 400)).rstrip("\n") + more % (100, 50, 150, 7, 1) +
+                (line % (50000, 1100, 30, 4200, 2300, 400)).rstrip("\n") + more % (900, 250, 1150, 37, 4))
+    rows = run.wait_counts(os.path.join(base, "with"))
+    later = run.wait_lines(rows, (5.0, 60.0))
+    check("the waits: the meets by what was met and the waits spared, over a span",
+          len(rows) == 2 and rows[1]["spared"] == 37 and
+          "| The meets: writes of what the draw reads | 1000 | 2.5% |" in later and
+          "| The meets: writes laid out another way | 800 | 2.0% |" in later and
+          any("spared a wait: 30; let wait for an earlier draw: 3." in l for l in later) and
+          not any("the same rows" in l for l in later), "\n".join(later))
+    rows_more = "; writes in the same rows, alike: %d waits spared, %d shortened\n"
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write((line % (10000, 100, 10, 200, 300, 400)).rstrip("\n") + (more % (100, 50, 150, 7, 1)).rstrip("\n") +
+                rows_more % (11, 2) + (line % (50000, 1100, 30, 4200, 2300, 400)).rstrip("\n") +
+                (more % (900, 250, 1150, 37, 4)).rstrip("\n") + rows_more % (511, 12))
+    rows = run.wait_counts(os.path.join(base, "with"))
+    whole = run.wait_lines(rows)
+    check("the waits: the same rows' waits spared, over the run",
+          len(rows) == 2 and rows[1]["rows spared"] == 511 and
+          any("alike whatever their sizes and formats, spared a wait: 511; let wait for an earlier draw: 12." in l
+              for l in whole) and any("spared a wait: 37; let wait for an earlier draw: 4." in l for l in whole),
+          "\n".join(whole))
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_scene():
     """Round 252: the frames of a scene told by their draw calls: a made-up
     run whose middle part has 7 draw calls a frame and whose ends have 3;
@@ -933,6 +1027,8 @@ def main():
     test_ahead_counts()
     test_follow_counts()
     test_cull_counts()
+    test_order_counts()
+    test_wait_counts()
     test_scene()
     test_code_stage()
     test_compare_span()

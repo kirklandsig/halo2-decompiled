@@ -1397,6 +1397,17 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // dropped 251 (retail keeps it); the movie's size read through the movie field cast at each use, no movie local, 245;
 // the page count tested ahead of the size 245; the block typed `byte *` 245 (the same code each but the second).
 // Body unchanged.
+// M3 lane GA r175 (12 untried compiled in-place fast trials with all 16 non-caveat matched peers 0x155e50, 0x155f60,
+// 0x1565e0, 0x156560, 0x1566c0, 0x156620, 0x156690, 0x156710, 0x156810, 0x156ab0, 0x1568d0, 0x156040, 0x163870,
+// 0x12d2f0 and 0x12c600 MATCH every run, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and
+// flags unchanged): on 245, combining `if (large)` open flags with `copy_flags` first and bitmap dimensions in the
+// size product, a `for`/`else` retry without `continue`, a two-use texture pointer local, a two-site forced-inline
+// protect-and-status helper, an admission `allowed` bool, or a `surround` bool local all score `240` (`1098 B`, -5
+// under keep bar); with movie width/height passed to `function_23e340` `241` (`1100 B`); with existing
+// `function_80e13` `251` (`1106 B`); a two-site forced-inline audio-channel helper alone `257` (`1082 B`); open-flags
+// ternary driving `size` `258` (`1102 B`); direct mask-selected `size` with `if (large)` open flags `273` (`1098 B`);
+// unrotated `timed_out` retry loop `306` (`1077 B`). Still blocked by `/arch:SSE`, the two entry `ebx` stores, and
+// frame `0x3c` vs `0x40`. Body unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

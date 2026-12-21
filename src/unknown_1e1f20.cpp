@@ -2042,6 +2042,18 @@ void swarm_leader_detach(long actor_index);
 // initialiser 52 (976 B, no byte store); the stop pointer declared once ahead of the loop 4 (same code); the type read
 // through a fresh actor_get 298 (996 B); the loop test as `actor->current >= slot_index` 6; `counted` declared ahead of
 // the slot loop 4 (same code). Body unchanged at 59.
+// M3 lane GA r179 (14 compiled untried fast trials + 2 repros with all 9 matched peers 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats on 0x1e1a00; control 59 at
+// 974/980 B, +0x40; 4-form rebuilt 4 at 980/980 B, +0x40, fr=0x20; handler-named H rebuilt 297 at 996/980 B, +0x2,
+// fr=0x24; body unchanged): on main, `(bool)((*(dword *)definition >> 3) & 1)` inline scores 54 (`976 B`, -5 under keep
+// bar, `shr`/`test` without the dead-slot byte store); `short i = 0` in the counts `do/while` loop scores 58 (`974 B`,
+// -1, fixing `+0x316`'s base/index order); `prop_iterator.datum_index = NONE` and naming `squad_index`+`unit_index`
+// locals both tie 59 (`974 B`). On the 4-form, `bool counted = definition && (bool)((*(dword *)definition >> 3) & 1)`
+// scores 53 (`976 B`, no byte store), and `prop_iterator.datum_index = NONE` ties 4 (`980 B, +0x40`). On handler-named
+// H, `unit_index` local alone, `squad_index` local alone, both together, `prop_iterator.datum_index = NONE`, flipped
+// `!actor->unknown00a[0]`, `actor->memory[memory_index].type >= 0`, `actor == other` `continue` + locals + `datum_index`,
+// and initializing `prop_iterator` (with `datum_index = NONE`) ahead of `actor->first_prop_index = NONE` + locals all
+// tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
