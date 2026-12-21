@@ -133,6 +133,12 @@ A form is kept only if all of these hold:
 - A change that does not match is submitted only when the score drops by 8 or
   more.
 
+`python tools/steer_lint.py --base upstream/main` classes each hunk of a change
+by these rules for the author and the reviewer: content (fine in a score gain
+of 8 or more), match only (kept only with a byte match: orders, moved or
+inlined locals, written-out helpers, one-use locals) or banned (never kept:
+volatile, dead stores, unused locals, identical arms). It reads the text only.
+
 ## What the compiler was seen to do
 
 ### A local with a reference bound to it is not folded away
