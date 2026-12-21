@@ -1300,38 +1300,25 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		actor->unknown5d0 = false;
 		actor->unknown620 = (short)real_to_long(g_510c54->field_2_3 * 2.0f);
 
-		bool play = false;
-		bool wait = false;
-		if (!actor->unknown6cc)
+		vector3f direction;
+		if (actor->unknown6cc &&
+			(actor->unknown686 <= 0 || actor->unknown684 < 1 ||
+			!function_2967b0(actor_index, (s_type_952051 *)actor->unknown688, false, &direction, NULL, NULL) ||
+			(direction.k = 0.0f, !(function_30bf0(&direction) > 0.0f))))
 		{
-			play = true;
+			actor->unknown6c8 = 0;
+			actor->unknown6cc = false;
 		}
-		else if (actor->unknown686 > 0 && actor->unknown684 >= 1)
+		else if (!actor->unknown6cc || actor->unknown290.j * direction.j + actor->unknown290.k * direction.k +
+			direction.i * actor->unknown290.i > 0.98f)
 		{
-			vector3f direction;
-			if (function_2967b0(actor_index, (s_type_952051 *)actor->unknown688, false, &direction, NULL, NULL))
-			{
-				direction.k = 0.0f;
-				if (function_30bf0(&direction) > 0.0f)
-				{
-					if (actor->unknown290.j * direction.j + actor->unknown290.k * direction.k +
-						direction.i * actor->unknown290.i > 0.98f)
-						play = true;
-					else
-						wait = true;
-				}
-			}
-		}
-		if (wait)
-		{
-			actor->unknown44d = true;
+			function_1f57f0(actor_index, actor->unknown6c8, NULL);
+			actor->unknown6c8 = 0;
+			actor->unknown6cc = false;
 		}
 		else
 		{
-			if (play)
-				function_1f57f0(actor_index, actor->unknown6c8, NULL);
-			actor->unknown6c8 = 0;
-			actor->unknown6cc = false;
+			actor->unknown44d = true;
 		}
 	}
 	else
@@ -1379,7 +1366,8 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 			if (element && *(real const *)(element + 0x3c) > 0.0f && *(real const *)(element + 0x38) > 0.0f &&
 				(function_26c180(actor_index), actor->unknown27c.unknown10 != NONE))
 			{
-				vector3f turned = v;
+				vector3f turned;
+				vector3f_assign(&turned, v.i, v.j, v.k);
 				real angle = *(real const *)(element + 0x38);
 				long ticks = function_1469f0(*(real const *)(element + 0x3c));
 				if (1.6f > distance)
