@@ -1339,6 +1339,23 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // update 267 (1196 B); the speed test through the existing `length_sq3f` 262 (same code); a `shape` local for the
 // requested shape in the two identity tests 269; the output velocity as a `vector3f *` local 262 (same code). Body
 // unchanged at 262.
+// M3 lane GA r175 (23 compiled untried fast trials across 3 batches with all 16 matched peers 0x1e5b50, 0x1fc4b0,
+// 0x1eb6f0, 0x1c4a80, 0x1c4b00, 0x1ed340, 0x2901e0, 0xb7740, 0xb77d0, 0x118700, 0x1f0450, 0x1fa810, 0xa9f70, 0xdc370,
+// 0x1ec690 and 0x241620 MATCH unless noted, 0 caveats on 0x1e55d0 unless noted; control 262 at 1192/1164 B, +0xbb;
+// body unchanged): on HEAD (3): physics-state mode/payload accessors and `vector_products.h` (`vector3f_add_scaled` +
+// `length_sq3f`) both tie 262 (`1192 B`); a component shape-membership helper 275 (`1220 B`). With `0x241620` included
+// in `--fast`, r172's held form reproduces the exact full-image score 2 (`1164/1164 B, +0x270`, only the two
+// `g_4e0300->data` SIB operand orders `[esi+eax+8]`/`[esi+edx+8]`): adding state mode accessors, real min-radius/tick/
+// countdown/shape-membership accessors, world-bounds + `length_sq3f`, merging the velocity/detach helpers into the
+// inner motion helper, and using `object_header_get` at the second lookup all stay 2 (`1164 B`, same two SIBs);
+// dropping the outer step wrapper, collapsing to a single 2-site motion helper, `vector3f_add_scaled`, and
+// `point_offset_along_vector` all score 4 (`1164 B`, same two SIBs plus swapped `xmm0`/`xmm3` reloads); direct
+// `g_4687a4` without the zero pointer local 34 (`1164 B`, same two SIBs); adding init/capsule/dispatch helpers 81
+// (`1180 B`); direct `g_510c54->rate` at each row (alone or with inline case-6 and `length_sq3f`) 165 (`1164 B`, same
+// two SIBs); caching the two-use object index in the step helper (alone or with `vector3f_add_scaled`) 178 (`1148 B`);
+// full input/move/shape accessor views (with or without direct init) 215 (`1164 B`, same two SIBs); flattening the
+// shape block into `function_1e55d0` with one 2-site motion helper 237 (`1172 B, cav=2`, breaks 6 peers). Body
+// unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

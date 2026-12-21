@@ -3447,6 +3447,18 @@ struct s_unit_event
 // 0xdb760 lose their matches); the object through a file-local getter taking an unused type mask 581 (1896 B, +0x2).
 // Kept: the two attached-object notifications through the existing function_a7a30 in place of its body written out
 // twice 420 (same code).
+// M3 lane GB r178 (12 untried compiled fast trials checking all 20 matched peers 0xd6800, 0xdaa50, 0xda860, 0xdb110,
+// 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0, 0xe68c0, 0xe6900, 0xcbd50,
+// 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B, +0xc, al=258, mk=57; body
+// unchanged): on clean HEAD (`&region_index` kept): two-arm `bool destroyed` with single `accumulator->flags |= 1` and
+// a `word *` region-destroyed pointer both tie `420` (`1868 B`); shared single-body `bool destroy` `433` (`1868 B`),
+// + existing `function_e6900` `455` (`1868 B`, same `455` with `function_138860`/`function_138880`/`function_cbd50`);
+// single-call `weapon_index = NONE` on `0x60` alone or `0x300` alone scores `359` each (`1868 B`, NOT kept: positional
+// realignment only, raising `al 258 -> 267/261` and `mk 57 -> 65`, and asymmetric across parallel blocks); existing
+// `function_1e77c0` + `function_138860`/`function_138880` + `function_cbd50` `450` (`1872 B`); `word *` section mask
+// pointer `462` (`1880 B`); two-arm `goto` into destroy body `487` (`1868 B`); hoisted `bool in_campaign =
+// g_4e6948->state == 1` `532` (`1900 B`). Diagnostic on the held `29` base: single-call `do_call`/`players_only`/`kill`
+// with positive `flags & 1` first scores `309` (`1884 B, +0x76`, still drops `mov esi, 1`). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4936,6 +4948,19 @@ enum
 // second kill-block ref and eliminates the post-kill `info` reload (`info` stays in `ESI`), while `current->` on
 // `shield_vitality` scores 345 (`1903 B`); `0 <= i` with `FLOOR(CEILING(...))` 292 (`1901 B`); the region-absorbs
 // helper with `(dword)` definition arithmetic 299 (`1880/1880 B`). Body unchanged at 309.
+// M3 lane GA r176 (12 untried compiled fast trials with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70, 0xd82e0,
+// 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on 0xd7b80;
+// control 309 at 1885/1880 B, +0x21; body unchanged): a 2-site inline shield-material helper (passing `info` at both
+// sites), a 2-site inline default-material helper, constant-first type masks (`3 & (1 << type)`, `2 & (1 << type)`),
+// a 3-site inline mode-4 predicate helper, a 2-site typed object-datum accessor, a typed 16-byte node-entry struct
+// on `info->unknownc8`, and a named 3-use `0.0001f` report-threshold constant all tie 309 (`1885 B`, same code);
+// the 2-site shield-material helper passing `accumulator.field_4_2` at the second site scores 297 (`1882 B, +0x21`,
+// NOT kept: match-only mixed read matching direct `accumulator.field_4_2->shield_material`); combined
+// `data->flags & 0x101` at `function_d82e0` scores 301 (`1882 B, +0x21`, NOT kept: retail emits two separate
+// `test al, 1` / `test ah, 1` checks matching HEAD, so combining the mask is a 3-byte positional resync away from
+// retail); explicit `if/else if/else` body-vitality clamp on HEAD scores 330 (`1901 B`); plain bitfield tests
+// without `TEST_FIELD_BIT` on `object->damage_flags` score 361 (`1880/1880 B`); inline effect-flag predicates plus
+// a node-region helper score 473 (`1902 B`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
