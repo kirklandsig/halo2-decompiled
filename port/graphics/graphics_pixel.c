@@ -84,6 +84,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <emmintrin.h>   /* round 253: the 8888 texels' four parts at once */
 
 #include "graphics.h"
 
@@ -100,6 +101,15 @@ struct port_pixel_unread port_pixel_unread;
    each step (the same single-precision division, so the same values) */
 static float port_over_255[256], port_over_63[64], port_over_31[32], port_over_15[16];
 
+/* round 253 (speed): 1 when a byte as a float divided by 255 in the SSE
+   unit's four-lane division gives port_over_255's value for every byte,
+   checked once below (the table is made at start-up, before the game,
+   in the start's rounding to the nearest, and one division of the same
+   two numbers in that rounding gives the same quotient). The 8888 texels'
+   four parts are then worked out at once (port_plan_bytes_four) in a
+   draw whose SSE unit rounds to the nearest too */
+static int port_bytes_four_exact;
+
 __attribute__((constructor)) static void port_pixel_tables(void)
 {
 	int i;
@@ -111,6 +121,14 @@ __attribute__((constructor)) static void port_pixel_tables(void)
 		port_over_31[i] = (float)i / 31.0f;
 	for (i = 0; i < 16; i++)
 		port_over_15[i] = (float)i / 15.0f;
+	port_bytes_four_exact = !(_mm_getcsr() & 0x6000);
+	for (i = 0; i < 256; i += 4)
+	{
+		float q[4];
+		_mm_storeu_ps(q, _mm_div_ps(_mm_cvtepi32_ps(_mm_setr_epi32(i, i + 1, i + 2, i + 3)), _mm_set1_ps(255.0f)));
+		if (memcmp(q, &port_over_255[i], sizeof(q)) != 0)
+			port_bytes_four_exact = 0;
+	}
 }
 
 /* ---- texture formats ---- */
@@ -629,15 +647,119 @@ static DWORD port_face_bytes(struct D3DPixelContainer const *texture)
 	return (bytes + 127u) & ~127u;
 }
 
+/* ---- round 254 (speed): a texture's levels worked out once a shape ----
+
+   Each draw's state asks for the shape and the place of every level of
+   every stage's texture (port_sampler_setup below), and each of those is
+   a walk over the levels before it (graphics_memory.c): 0.7 ms of the
+   device's thread a frame in map C's steady scene, on both paths. For a
+   texture with no size word (swizzled or compressed) all of it follows
+   from the header's format word, whether the device made the texture and
+   whether the mode reads a cube map; only the test against the memory's
+   end reads the texture's place. So the levels are worked out the first
+   time such a shape is met, by the same calls, and copied after that; the
+   furthest byte the levels reach, kept with them, tells whether the
+   memory ends inside them, and then (and for a linear texture) they are
+   worked out as before.
+
+   HALO2_PORT_PIXEL_LEVELS: unset or 1, this; 0, worked out at every draw;
+   check, both, compared byte for byte, the counts on the error output. */
+struct port_level_chain
+{
+	DWORD format;                 /* the header's format word */
+	int key;                      /* 0 empty; else 1 with 2 for a cube map read, 4 for a texture the device made */
+	DWORD face_bytes;             /* port_face_bytes, for a cube map read as one */
+	DWORD mip_levels;
+	unsigned long long reach;     /* the bytes from the texture's place to the furthest end of a level after level 0 */
+	struct port_level first;      /* level 0 */
+	struct port_sampler_level mips[PORT_SAMPLER_LEVELS];   /* from level 1 (level 0's are the sampler's own) */
+};
+
+#define PORT_LEVEL_CHAINS 128
+static struct port_level_chain port_level_chains[PORT_LEVEL_CHAINS];
+static int port_level_chain_mode = -1;
+/* the check's: samplers compared, and those that differed */
+static unsigned long port_level_chain_checked, port_level_chain_different;
+
+static __attribute__((noinline)) int port_level_chain_read(void)
+{
+	char const *asked = getenv("HALO2_PORT_PIXEL_LEVELS");
+	port_level_chain_mode = asked && !strcmp(asked, "0") ? 0 : asked && !strcmp(asked, "check") ? 2 : 1;
+	return port_level_chain_mode;
+}
+
+/* the chain of a texture with no size word, made the first time its shape
+   is met (the device's thread alone asks); NULL when it has no level 0 */
+static struct port_level_chain const *port_level_chain_of(struct D3DPixelContainer const *texture, int cube, int own)
+{
+	int key = 1 | (cube ? 2 : 0) | (own ? 4 : 0);
+	DWORD format = texture->Format;
+	DWORD hash = (format ^ (DWORD)key << 4) * 0x9e3779b1u;
+	struct port_level_chain *c = &port_level_chains[(hash >> 16) % PORT_LEVEL_CHAINS];
+	int volume_texture = ((format >> 4) & 0xf) == 3, faces_apart = cube && !volume_texture &&
+		(format & PORT_FORMAT_CUBEMAP) != 0;
+	DWORD levels = (format >> 16) & 0xf, after, i, before = cube ? 5 : 0;
+	if (c->key == key && c->format == format)
+		return c;
+	c->key = 0;
+	if (!port_container_level(texture, 0, 0, &c->first) || !c->first.width || !c->first.height)
+		return NULL;
+	c->format = format;
+	c->face_bytes = faces_apart ? port_face_bytes(texture) : 0;
+	c->mip_levels = 1;
+	c->reach = 0;
+	memset(c->mips, 0, sizeof(c->mips));
+	c->mips[0].width = c->first.width;
+	c->mips[0].height = c->first.height;
+	c->mips[0].depth = volume_texture ? c->first.depth : 1;
+	/* (port_sampler_setup's own steps, without its test of the memory's
+	   end: REACH stands for it. A volume read whole or not, level 0's
+	   bytes are the container's here: a flat texture read as a volume is
+	   left to the old way) */
+	after = c->first.size;
+	for (i = 1; i < levels && i < PORT_SAMPLER_LEVELS; i++)
+	{
+		struct port_level next;
+		unsigned long long end;
+		DWORD at;
+		if (c->mips[i - 1].width == 1 && c->mips[i - 1].height == 1 && c->mips[i - 1].depth <= 1)
+			break;
+		if (!port_container_level(texture, 0, i, &next) || !next.width || !next.height)
+			break;
+		at = own ? next.offset - c->first.offset : after;
+		after += next.size;
+		if (faces_apart && (unsigned long long)at + next.size > c->face_bytes)
+			break;
+		end = c->first.offset + (unsigned long long)before * c->face_bytes + at + next.size;
+		if (end > c->reach)
+			c->reach = end;
+		c->mips[i].offset = at;
+		c->mips[i].width = next.width;
+		c->mips[i].height = next.height;
+		c->mips[i].pitch = next.pitch;
+		c->mips[i].size = next.size;
+		c->mips[i].depth = volume_texture ? next.depth : 1;
+		c->mips[i].slice = next.slice;
+		c->mip_levels = i + 1;
+	}
+	c->key = key;
+	return c;
+}
+
 /* the sampler of a stage: the texture set on it, its levels, the
    stage's address modes and filters; kind: what the mode reads, 0 a flat
-   texture, 1 a cube map, 2 a volume (round 343) */
-static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
+   texture, 1 a cube map, 2 a volume (round 343). Round 254: MODE 0 works
+   the levels out itself, 1 takes them from the shape's chain (above), -1
+   does as 0 and counts nothing (the check's: the drawing threads add to
+   the same counts meanwhile, so they can't be put back after it) */
+static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind, int mode)
 {
 	struct D3DPixelContainer const *texture = (struct D3DPixelContainer const *)port_graphics.textures[stage];
 	struct port_level level;
-	int cube = kind == 1, volume_texture, flat_as_cube = 0;
+	int cube = kind == 1, volume_texture, flat_as_cube = 0, own = 0;
 	DWORD format, faces = cube ? 6 : 1;
+	struct port_level_chain const *chain = NULL;
+	unsigned long counted = mode >= 0;
 	memset(s, 0, sizeof(*s));
 	if (!texture || !texture->Data)
 		return;
@@ -645,8 +767,8 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	s->kind = port_texel_kind(format);
 	if (s->kind == PORT_TEXEL_NONE)
 	{
-		port_pixel_counts.formats_unknown++;
-		port_pixel_unread.formats[format]++;
+		port_pixel_counts.formats_unknown += counted;
+		port_pixel_unread.formats[format] += counted;
 		port_graphics_note("graphics: a texture format the pixel stage does not read yet: counted, read as 0");
 		return;
 	}
@@ -667,22 +789,33 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	   volume where the mode reads a cube map is its first slice on every
 	   face (the two rules above together; each level's first slice). */
 	if (kind != 1 && (texture->Format & PORT_FORMAT_CUBEMAP))
-		port_pixel_counts.cube_faces_flat++;
+		port_pixel_counts.cube_faces_flat += counted;
 	if (cube && volume_texture)
 	{
 		flat_as_cube = 1;
-		port_pixel_counts.volume_as_cube++;
+		port_pixel_counts.volume_as_cube += counted;
 	}
 	else if (cube && !(texture->Format & PORT_FORMAT_CUBEMAP))
 	{
 		flat_as_cube = 1;
-		port_pixel_counts.flat_as_cube++;
+		port_pixel_counts.flat_as_cube += counted;
 	}
 	if (kind == 0 && volume_texture)
-		port_pixel_counts.volume_as_flat++;
+		port_pixel_counts.volume_as_flat += counted;
 	if (kind == 2 && !volume_texture && ((texture->Format >> 8) & 0xff) != PORT_SHADOW_FORMAT)
-		port_pixel_counts.flat_as_volume++;
-	if (!port_container_level(texture, 0, 0, &level) || !level.width || !level.height)
+		port_pixel_counts.flat_as_volume += counted;
+	/* round 254: the levels of a texture with no size word from its
+	   shape's chain (a flat texture read as a volume aside, whose level 0
+	   is cut to one slice below) */
+	if (!texture->Size)
+	{
+		own = port_resource_lookup(texture) != NULL;
+		if (mode > 0 && kind != 2)
+			chain = port_level_chain_of(texture, cube, own);
+	}
+	if (chain)
+		level = chain->first;
+	else if (!port_container_level(texture, 0, 0, &level) || !level.width || !level.height)
 		return;
 	/* a volume's depth, also where its first slice is read as a flat
 	   texture: a swizzled volume's slices are interleaved in its order
@@ -701,7 +834,7 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	if (cube)
 	{
 		s->cube = 1;
-		s->face_bytes = flat_as_cube ? 0 : port_face_bytes(texture);
+		s->face_bytes = flat_as_cube ? 0 : chain ? chain->face_bytes : port_face_bytes(texture);
 		if (!flat_as_cube && s->face_bytes < level.size)
 			return;
 	}
@@ -736,7 +869,7 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 		s->linear = texture->Size != 0;
 		s->levels = 1;
 		s->shadow_function = D3D__RenderState[D3DRS_SHADOWFUNC];
-		port_pixel_counts.shadow_draws++;
+		port_pixel_counts.shadow_draws += counted;
 	}
 	s->swizzled = !s->linear && s->kind < PORT_TEXEL_DXT1;
 	s->address_u = D3D__TextureState[stage][D3DTSS_ADDRESSU];
@@ -765,9 +898,14 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	s->mips[0].depth = s->depth;
 	s->mips[0].slice = level.slice;
 	s->mip_levels = 1;
-	if (!texture->Size)
+	if (chain && texture->Data + chain->reach <= PORT_VIDEO_PHYSICAL_END)
 	{
-		int own = port_resource_lookup(texture) != NULL;
+		if (chain->mip_levels > 1)
+			memcpy(&s->mips[1], &chain->mips[1], (chain->mip_levels - 1) * sizeof(s->mips[0]));
+		s->mip_levels = chain->mip_levels;
+	}
+	else if (!texture->Size)
+	{
 		DWORD after = level.size, i;
 		for (i = 1; i < s->levels && i < PORT_SAMPLER_LEVELS; i++)
 		{
@@ -803,10 +941,29 @@ static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 	if (!(fabsf(s->lod_bias) < 16.0f))
 	{
 		s->lod_bias = 0.0f;
-		port_pixel_counts.lod_biases_unknown++;
+		port_pixel_counts.lod_biases_unknown += counted;
 	}
 	s->mip_reads = s->mip_levels > 1 && s->mip_filter != D3DTEXF_NONE;
 	s->on = 1;
+}
+
+static void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
+{
+	int mode = port_level_chain_mode < 0 ? port_level_chain_read() : port_level_chain_mode;
+	port_sampler_setup_by(stage, s, kind, mode != 0);
+	if (mode == 2)
+	{
+		/* the check: the sampler worked out the old way as well */
+		static struct port_sampler old;
+		port_sampler_setup_by(stage, &old, kind, -1);
+		port_level_chain_checked++;
+		if (memcmp(&old, s, sizeof(old)) != 0 && ++port_level_chain_different <= 20)
+			fprintf(stderr, "pixel levels check: stage %lu: the levels from the shape's chain differ\n",
+				(unsigned long)stage);
+		if (!(port_level_chain_checked & (port_level_chain_checked - 1)) || !(port_level_chain_checked & 0xfffff))
+			fprintf(stderr, "pixel levels check: %lu samplers compared, %lu different\n", port_level_chain_checked,
+				port_level_chain_different);
+	}
 }
 
 /* one level of a sampler's texture as a sampler of its own (the level
@@ -826,6 +983,81 @@ static void port_sampler_level_of(struct port_sampler const *sampler, DWORD leve
 	}
 }
 
+/* round 253 (speed): a compressed block's 16 texels at once, port_block_texel's
+   steps for each (its colours and alphas worked out once for the block, by
+   the same sums), row by row: the same numbers */
+static void port_block_texels(struct port_sampler const *s, DWORD bx, DWORD by, float out[16][4])
+{
+	DWORD block_bytes = s->kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	BYTE const *block = s->bits + by * s->pitch + bx * block_bytes;
+	BYTE const *colors = s->kind == PORT_TEXEL_DXT1 ? block : block + 8;
+	unsigned c0 = colors[0] | (colors[1] << 8), c1 = colors[2] | (colors[3] << 8);
+	unsigned a[3], b[3], rgb[4][3], alphas[8], i, t;
+	unsigned long long bits = 0;
+	port_565(c0, a);
+	port_565(c1, b);
+	for (t = 0; t < 4; t++)
+		for (i = 0; i < 3; i++)
+		{
+			if (t == 0)
+				rgb[t][i] = a[i];
+			else if (t == 1)
+				rgb[t][i] = b[i];
+			else if (s->kind != PORT_TEXEL_DXT1 || c0 > c1)
+				rgb[t][i] = t == 2 ? (2 * a[i] + b[i]) / 3 : (a[i] + 2 * b[i]) / 3;
+			else
+				rgb[t][i] = t == 2 ? (a[i] + b[i]) / 2 : 0;
+		}
+	if (s->kind == PORT_TEXEL_DXT5)
+	{
+		unsigned a0 = block[0], a1 = block[1], code;
+		for (i = 0; i < 6; i++)
+			bits |= (unsigned long long)block[2 + i] << (8 * i);
+		for (code = 0; code < 8; code++)
+		{
+			if (code == 0)
+				alphas[code] = a0;
+			else if (code == 1)
+				alphas[code] = a1;
+			else if (a0 > a1)
+				alphas[code] = ((8 - code) * a0 + (code - 1) * a1) / 7;
+			else if (code == 6)
+				alphas[code] = 0;
+			else if (code == 7)
+				alphas[code] = 255;
+			else
+				alphas[code] = ((6 - code) * a0 + (code - 1) * a1) / 5;
+		}
+	}
+	for (t = 0; t < 16; t++)
+	{
+		unsigned x = t & 3, y = t >> 2, index = (colors[4 + y] >> (2 * x)) & 3, alpha = 255;
+		if (s->kind == PORT_TEXEL_DXT1 && c0 <= c1 && index == 3)
+			alpha = 0;
+		else if (s->kind == PORT_TEXEL_DXT3)
+			alpha = ((block[y * 2 + x / 2] >> (4 * (x & 1))) & 15) * 17;
+		else if (s->kind == PORT_TEXEL_DXT5)
+			alpha = alphas[(unsigned)(bits >> (3 * (y * 4 + x))) & 7];
+		out[t][0] = port_over_255[rgb[index][0] & 255];
+		out[t][1] = port_over_255[rgb[index][1] & 255];
+		out[t][2] = port_over_255[rgb[index][2] & 255];
+		out[t][3] = port_over_255[alpha & 255];
+	}
+}
+
+/* round 253: HALO2_PORT_PIXEL_DECODE=0, a compressed level decoded a texel
+   at a time (port_block_texel), as before; else a block at a time */
+static int port_decode_blocks(void)
+{
+	static int value = -1;
+	if (value < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_DECODE");
+		value = !(asked && !strcmp(asked, "0"));
+	}
+	return value;
+}
+
 void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD face, float *out)
 {
 	struct port_sampler s;
@@ -840,6 +1072,23 @@ void port_sampler_decode(struct port_sampler const *sampler, DWORD level, DWORD 
 		return;
 	}
 	s.bits += (size_t)face * s.face_bytes;
+	if (s.kind >= PORT_TEXEL_DXT1 && s.kind <= PORT_TEXEL_DXT5 && port_decode_blocks())
+	{
+		/* round 253: each block once, its texels inside the level put in
+		   their places (the rows of WIDTH texels, as below) */
+		float texels[16][4];
+		DWORD bx, by, i, j;
+		for (by = 0; by < (s.height + 3) / 4; by++)
+			for (bx = 0; bx < (s.width + 3) / 4; bx++)
+			{
+				port_block_texels(&s, bx, by, texels);
+				for (j = 0; j < 4 && by * 4 + j < s.height; j++)
+					for (i = 0; i < 4 && bx * 4 + i < s.width; i++)
+						memcpy(out + 4 * ((size_t)(by * 4 + j) * s.width + bx * 4 + i), texels[j * 4 + i],
+							sizeof(texels[0]));
+			}
+		return;
+	}
 	for (y = 0; y < s.height; y++)
 		for (x = 0; x < s.width; x++, out += 4)
 			port_texel(&s, x, y, out);
@@ -2524,6 +2773,10 @@ struct port_plan_level
 	int read;
 	DWORD swizzle_mask, swizzle_common, swizzle_out, swizzle_extra;
 	port_plan_reader point, bilinear;
+	/* round 253 (speed): 1 when the level's 8888 texels are worked out
+	   four parts at once (port_plan_bytes_four: rows or the swizzled
+	   order, the draw's SSE unit rounding to the nearest) */
+	int bytes_four;
 	/* round 246 (speed): the first of the four block slots the level's
 	   compressed blocks take (port_plan_band's palettes and alphas): 4 for
 	   an odd level, 0 for an even one, so the two levels a pixel weighs
@@ -3644,6 +3897,70 @@ static inline __attribute__((always_inline)) void port_plan_block_pair(struct po
 /* port_texel's values for a level of the plan's, its way of reading and
    its format given (constants in each reader below: a format of -1 is
    read by port_texel_bytes' own switch) */
+/* ---- round 253 (speed): the 8888 texels' four parts at once ----
+
+   port_plan_texel_bytes reads an 8888 texel's four bytes through
+   port_over_255 a part at a time (red, green, blue and alpha: the word's
+   bytes 2, 1, 0 and 3). Here the bytes become four whole numbers in one
+   vector in the word's order (blue, green, red, alpha), and one four-lane
+   division by 255 gives each part the table's value (port_bytes_four_exact:
+   the same single-precision division of the same two numbers, with the
+   SSE unit rounding to the nearest, which a level's bytes_four asks of the
+   draw). A bilinear read weighs its texels a part a lane, each lane with
+   the steps it took before, so the texels are weighed in the word's order
+   and the result is turned to the parts' order once (moves only). An XRGB
+   texel's alpha is 1, as the table's reader gives it.
+   HALO2_PORT_PIXEL_BYTES=0: the table alone, as before. */
+static int port_plan_bytes_value = -1;
+
+static int port_plan_bytes_mode(void)
+{
+	if (port_plan_bytes_value < 0)
+	{
+		char const *asked = getenv("HALO2_PORT_PIXEL_BYTES");
+		port_plan_bytes_value = asked && strcmp(asked, "0") == 0 ? 0 : 1;
+	}
+	return port_plan_bytes_value;
+}
+
+/* one texel's word as its four parts' values, in the word's order */
+static inline __attribute__((always_inline)) port_vec port_plan_bytes_four(BYTE const *p, int kind)
+{
+	__m128i const zero = _mm_setzero_si128();
+	uint32_t v;
+	port_vec out;
+	memcpy(&v, p, sizeof(v));
+	out = (port_vec)_mm_div_ps(_mm_cvtepi32_ps(_mm_unpacklo_epi16(_mm_unpacklo_epi8(_mm_cvtsi32_si128((int)v), zero),
+		zero)), _mm_set1_ps(255.0f));
+	if (kind == PORT_TEXEL_XRGB8888)
+		out[3] = 1.0f;
+	return out;
+}
+
+/* two texels side by side in memory (x and x + 1 of a row), each in the
+   word's order */
+static inline __attribute__((always_inline)) void port_plan_bytes_pair(BYTE const *p, int kind, port_vec *first,
+	port_vec *second)
+{
+	__m128i const zero = _mm_setzero_si128();
+	__m128i words = _mm_unpacklo_epi8(_mm_loadl_epi64((__m128i const *)p), zero);
+	__m128 const scale = _mm_set1_ps(255.0f);
+	*first = (port_vec)_mm_div_ps(_mm_cvtepi32_ps(_mm_unpacklo_epi16(words, zero)), scale);
+	*second = (port_vec)_mm_div_ps(_mm_cvtepi32_ps(_mm_unpackhi_epi16(words, zero)), scale);
+	if (kind == PORT_TEXEL_XRGB8888)
+	{
+		(*first)[3] = 1.0f;
+		(*second)[3] = 1.0f;
+	}
+}
+
+/* a vector in the word's order (blue, green, red, alpha) in the parts'
+   order (red, green, blue, alpha) */
+static inline __attribute__((always_inline)) port_vec port_plan_bytes_turn(port_vec v)
+{
+	return __builtin_shufflevector(v, v, 2, 1, 0, 3);
+}
+
 static inline __attribute__((always_inline)) port_vec port_plan_fetch(struct port_plan_level const *l, int read,
 	int kind, DWORD x, DWORD y, struct port_plan_band *b, DWORD stage)
 {
@@ -3807,10 +4124,76 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 			bottom = t01 + (t11 - t01) * port_vsplat(a);
 			return top + (bottom - top) * port_vsplat(b);
 		}
+		/* round 253 (speed): an 8888 level in rows: a row's two texels
+		   in one read and each texel's parts at once (above
+		   port_plan_bytes_four), weighed in the word's order with the
+		   lines below' steps, then turned */
+		if (read == PORT_PLAN_READ_ROWS && (kind == PORT_TEXEL_ARGB8888 || kind == PORT_TEXEL_XRGB8888) &&
+			l->bytes_four)
+		{
+			BYTE const *row = l->s.bits + (y * l->s.pitch + x * l->s.bytes);
+			if (a == 0.0f || b == 0.0f)
+			{
+				if (a == 0.0f)
+				{
+					t00 = port_plan_bytes_four(row, kind);
+					if (b == 0.0f)
+						return port_plan_bytes_turn(t00);
+					t01 = port_plan_bytes_four(row + l->s.pitch, kind);
+					return port_plan_bytes_turn(t00 + (t01 - t00) * port_vsplat(b));
+				}
+				port_plan_bytes_pair(row, kind, &t00, &t10);
+				return port_plan_bytes_turn(t00 + (t10 - t00) * port_vsplat(a));
+			}
+			port_plan_bytes_pair(row, kind, &t00, &t10);
+			port_plan_bytes_pair(row + l->s.pitch, kind, &t01, &t11);
+			top = t00 + (t10 - t00) * port_vsplat(a);
+			bottom = t01 + (t11 - t01) * port_vsplat(a);
+			return port_plan_bytes_turn(top + (bottom - top) * port_vsplat(b));
+		}
 		/* round 241 (speed): a swizzled level's four offsets from each
 		   column's and each row's spread bits, made once (port_plan_fetch
 		   made both for each texel): the same offsets, the same texels and
-		   the same steps as the lines below */
+		   the same steps as the lines below. Round 253 (speed): an 8888
+		   level's texels each read with its parts at once (above
+		   port_plan_bytes_four), weighed in the word's order, then turned */
+		if (read == PORT_PLAN_READ_SWIZZLED && kind >= 0 &&
+			(kind == PORT_TEXEL_ARGB8888 || kind == PORT_TEXEL_XRGB8888) && l->bytes_four)
+		{
+			DWORD mask = l->swizzle_mask, bytes = l->s.bytes;
+			DWORD sx0 = port_plan_spread(x & mask), sx1 = port_plan_spread((x + 1) & mask);
+			DWORD sy0 = port_plan_spread(y & mask) << 1, sy1 = port_plan_spread((y + 1) & mask) << 1;
+			BYTE const *bits = l->s.bits;
+			if (l->swizzle_extra == 1)
+			{
+				sx0 |= (x >> l->swizzle_common) << l->swizzle_out;
+				sx1 |= ((x + 1) >> l->swizzle_common) << l->swizzle_out;
+			}
+			else if (l->swizzle_extra == 2)
+			{
+				sy0 |= (y >> l->swizzle_common) << l->swizzle_out;
+				sy1 |= ((y + 1) >> l->swizzle_common) << l->swizzle_out;
+			}
+			t00 = port_plan_bytes_four(bits + (sx0 | sy0) * bytes, kind);
+			if (a == 0.0f || b == 0.0f)
+			{
+				if (a == 0.0f)
+				{
+					if (b == 0.0f)
+						return port_plan_bytes_turn(t00);
+					t01 = port_plan_bytes_four(bits + (sx0 | sy1) * bytes, kind);
+					return port_plan_bytes_turn(t00 + (t01 - t00) * port_vsplat(b));
+				}
+				t10 = port_plan_bytes_four(bits + (sx1 | sy0) * bytes, kind);
+				return port_plan_bytes_turn(t00 + (t10 - t00) * port_vsplat(a));
+			}
+			t10 = port_plan_bytes_four(bits + (sx1 | sy0) * bytes, kind);
+			t01 = port_plan_bytes_four(bits + (sx0 | sy1) * bytes, kind);
+			t11 = port_plan_bytes_four(bits + (sx1 | sy1) * bytes, kind);
+			top = t00 + (t10 - t00) * port_vsplat(a);
+			bottom = t01 + (t11 - t01) * port_vsplat(a);
+			return port_plan_bytes_turn(top + (bottom - top) * port_vsplat(b));
+		}
 		if (read == PORT_PLAN_READ_SWIZZLED && kind >= 0)
 		{
 			DWORD mask = l->swizzle_mask, bytes = l->s.bytes;
@@ -3970,6 +4353,13 @@ static void port_plan_readers_of(struct port_plan_level *l)
 		  port_plan_bilinear_swizzled_a8, port_plan_bilinear_swizzled_a8y8, port_plan_bilinear_swizzled_other,
 		  port_plan_bilinear_swizzled_other } };
 	int kind = l->s.kind;
+	/* round 253: the 8888 texels' parts at once (port_plan_bytes_four),
+	   where the table's values come out of the SSE unit's division and the
+	   draw's unit rounds to the nearest (its control word is the one the
+	   plan begins in and the bands draw in) */
+	l->bytes_four = port_plan_bytes_mode() && port_bytes_four_exact && !(_mm_getcsr() & 0x6000) &&
+		(kind == PORT_TEXEL_ARGB8888 || kind == PORT_TEXEL_XRGB8888) && l->s.bytes == 4 &&
+		(l->read == PORT_PLAN_READ_ROWS || l->read == PORT_PLAN_READ_SWIZZLED);
 	switch (l->read)
 	{
 	case PORT_PLAN_READ_ROWS:
