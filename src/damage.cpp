@@ -3494,6 +3494,19 @@ struct s_unit_event
 // match-only `objects` local, two-use notification pointers, `bool destroyed`, and `0x10001` guard); assigning `destroyed =
 // !function_db110(...)` / `(state != 1) || !function_db110(...)` without `0x10001` scores `332` (`1900 B, esi1=0`). Body
 // unchanged at 420.
+// M3 lane GB r189 (12 untried compiled fast trials checking all 20 matched peers 0xd6800, 0xdaa50, 0xda860, 0xdb110,
+// 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0, 0xe68c0, 0xe6900, 0xcbd50,
+// 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B, +0xc; body unchanged): on clean
+// HEAD (6 trials): ordered `case 0..4` switch on `permutation->unknown02` `457` (`1876 B`, `al=241, mk=79`, same `457`
+// combined with `switch + __assume(0)` on `section_index != NONE`), while `switch + __assume(0)` on `section_index !=
+// NONE`, a `word *` vehicle flags pointer, and a `byte *` object flags pointer all tie `420` (`1868 B`, same code);
+// ternary-to-if destroy test `523` (`1900 B`). On the `28`/`29` held leads (6 trials): ordered `case 0..4` switch `193`
+// (`1880 B, al=58, mk=36`); `word *` vehicle flags pointer and byte-offset notification addition both tie `28` (`1868 B`,
+// same code); an `s_damage_object_header *` base pointer local in both notifications `58` (`1868 B, +0x5a, al=33, mk=5,
+// esi1=1`, shifting the notification SIB operands from `[edx+ecx+8]`/`[esi+ecx+8]` to `[ecx+eax+8]`/`[esi+eax+8]`);
+// `goto` on `g_4e6948->state != 1` `293` (`1868 B, al=24, mk=4, esi1=0`); two-arm destroy calling a file-local plain-inline
+// destroy helper `519` (`1852 B, +0x5a, al=66, mk=31, esi1=0`, confirming inlining still duplicates `object`/`accumulator`
+// uses in both arms). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
