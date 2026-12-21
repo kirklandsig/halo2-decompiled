@@ -2020,7 +2020,7 @@ void function_3eec0()
 
 extern void *g_509438;
 extern real const g_45dc10;
-real g_525924 = g_45dc10;
+real g_525924;
 struct s_octree_output
 {
     long node;
@@ -2034,7 +2034,10 @@ public:
     void function_3f970(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const;
 };
 extern real const g_45dc98;
-real g_525930 = g_45dc98;
+real g_525930;
+// Retail startup at 0x376550 and 0x3765b0 copies the two octree radii.
+static bool const initialize_octree_radii =
+    (g_525924 = g_45dc10, g_525930 = g_45dc98, true);
 
 // @retail 0x3f830
 void __stdcall function_3f830(byte const *tree, point3f const *center)
@@ -3005,6 +3008,16 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // not flip the Pass 4 `state`/`first` reload pair (`146..224` with a `maximum` pointer local); on true 14, inner
 // `now = g_4ba034` ties 14 (`1324 B`), and `bool` locals (`active`, `ok`, `trim`) score 100 (`1327 B`) / 109 on
 // true 2 (`1335 B`, pair still `first` before `state`). Body unchanged at 245.
+// M3 lane GA r182 (29 untried compiled fast trials across 3 batches with 0x4b160 and 0x13cb40 MATCH every run, 0
+// caveats; control 245 at 1324/1324 B, +0x33; body unchanged): on clean HEAD (7 trials): an index-taking swap helper
+// alone or with function_13cb40() and while-rewritten passes 2 and 4 tie 245 (1324 B, same code); a stepped output
+// pointer while loop 272 (1324 B); clamp_cached_input without its maximum pointer, a fully typed input record union
+// (flags, key, maximum), and pass 1 reading flags directly without a pointer local 301 each (1324 B). On the pass-3
+// repeated-guard and function_13cb40() leads (22 trials across inline-clamp, initial-pointer decay and commuted-decay
+// variants): the index-taking swap helper (with or without entry pointers), typed input record union, unary `-step`,
+// direct pass-1 flags, reference-taking clamp_cached_input with `i >= 1`, while/guarded/memcpy output copies, two-bool
+// gate helpers, and bool pass-1 flags score 121..478 (1245..1338 B) and leave pass 4's post-swap reload pair reversed
+// (`first` before `state`). Body unchanged at 245.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -4780,6 +4793,13 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // reads). On main's body: the four clamps written in place ahead of the mapping, the y pair from the existing top and
 // bottom, 230 (1381 B); that with a later resource test for the flag and centre stores 223 (1387 B), with the null
 // case first 223 (so the 88 above rests on the saved-y0 clamp order, not on the tail). Body unchanged.
+// M3 lane 5 r346 (fast screens with 0x404b0, 0x32350, 0x31170, 0x497a0, 0x1650a0 and 0x3a550; control 196). New
+// file-local helpers, all reverted: the two default arms through one inline taking the screen rectangle and the
+// view, with the mapping through a second inline taking the bounds, the clip rectangle and the screen rectangle by
+// pointer, 703 (1020 B: the mapping is left as a call); that with the four clamps ahead of the mapping 703; both
+// helpers `__forceinline`, clamps first, 250 (1378 B); the defaults helper alone with the clamps-first mapping
+// written in place 253 (1378 B, first +0xc6); the mapping helper alone, clamps first, 705 (left as a call); that
+// `__forceinline` 220 (1376 B). Body unchanged.
 // The index comes first: both open callers (0x404b0, 0x32350) set its register last, which only this order gives.
 // @retail 0x4a1e0
 void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *camera,
@@ -5088,6 +5108,14 @@ bool __stdcall function_391f0(void *state);
 // order) 286 (1032 B); the current-cluster arm last (a `!=` test, the -1.0 in an else) 288 (1032 B); the structure
 // global read at each use in the visible-cluster loop 258; the visible count read at the loop test in place of the
 // `short count` local 263. Body unchanged at 242.
+// M3 lane 15 r248 (reduced-image screens with 0x37a60, 0x391f0, 0x398d0 and 0x4b3d0, MATCH each run; control 242 at
+// 1016 B). Allocator reading: the structure pointer's weighted cost is not above zero here, so it stays in a stack
+// slot, where retail holds it in ESI through the whole body and spills the fog index instead; retail also passes
+// 0x38450's state in EBX and keeps the step global in EBP across the 0x37260 calls. Forms: the cluster table and
+// current row formed ahead of the count and cluster guard 269; the fog distance read ahead of the 0x4b3d0 call 242
+// (same code); the structure pointer read after the two array fills 242 (same code); the visible-list global read at
+// both uses 268; the portal count read ahead of the portal list 242 (same code). Still BLOCKED-BY 0x38450 and
+// 0x37260. Body unchanged at 242.
 // @retail 0x36b50
 void function_36b50()
 {
@@ -6377,6 +6405,28 @@ void function_4a780();
 // the second point read from the frame at each use (no reference) 332 (1896 B: the length is retail's, but the five
 // exits still fold the result to `xor al, al` and the box block moves); the projection buffer and count declared beside
 // the shape 261 (same code); the radius sum written i, j, k 261 (same code). Body unchanged.
+// M3 lane 15 r248 (reduced-image screens with 0x335e0, MATCH each run unless named; control 259 at 1886 B, +0x5d).
+// Forms: 0x1320f0's flag declared ahead of its count (retail's call here sets the count, then the flag, then the
+// mode) 259, but matched callers 0x31c80 (184) and 0x3f2c0 (2) break, so main's order is retail's and the setup here
+// is only scheduling; 0x30ca0's bit declared ahead of its value (retail sets the value first) 257, 0x30ca0 matching
+// in either order, so nothing but this call moves; the up vector read from the frame at each use (no reference) 331
+// (1896 B); the forward vector alike 366 (1875 B); the box position in one expression an axis (no center local) 328
+// (1896 B). Every return as a goto to one final return 234 at 1896 B (all five exits then read the result byte back
+// as retail; check.py --fast agrees, seven peers MATCH): NOT kept, new gotos in a body that still differs. On that
+// form: axial clamped first 231, the two depth stores exchanged 232, both 228, the box scale last 234,
+// the half extents ahead of the matrix 229. Axial first on this body re-measured 256. Body unchanged.
+// F654. Opening 259, first +0x5d. Both output slots remain reversed and four exits clear AL.
+// One return with setup feeding the continuation store and first draw 421. Live readiness for
+// the state writes and draw 454, stored directly 480, or tested at entry 470. A separate
+// ordinary return inside both queries with one draw 331, setup feeding two draw paths 420
+// or rejecting a failed start before the shared draw 355. Continuation decided before setup 491.
+// Live setup failure first 459, activity first 270 (all five result loads but only one draw),
+// disjoint draw conditions 450. Rejecting failure inside the active guard 372, publishing the
+// setup result directly 379. Indexing the two frame points together 372 or both axes 366.
+// In-place cone interval 338 or 396 with dot3f_kij. Translating both fields in a loop 364.
+// On the original fields, extending the first endpoint in place 307,
+// both from the shared depth 307. The latter with dot3f_kij restores XMM1, both plane stores
+// and k,i,j while keeping both crosses, 231. NOT kept: each part alone regresses, 307 and 329.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {

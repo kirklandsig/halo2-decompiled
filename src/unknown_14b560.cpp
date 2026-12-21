@@ -3233,6 +3233,27 @@ static __forceinline long player_round_ticks(real value)
 // `(buttons & 0x40) || (buttons & 0x20)` 679 (`2758 B`); reusing `current` for the idle parent and airborne checks
 // 689 (`2701 B, fr=0x78`); `|=` chains on `first_activity` and `second_activity` 714 (`2756 B`). Still BLOCKED-BY
 // contributor 0xccd20 expanding here (into 0xb8540) and 0xe68c0's file flags. Body unchanged at 649.
+// M3 lane GA r184 (11 untried compiled clean single-file fast trials with all 13 matched peers 0x14e970, 0x14d3a0,
+// 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0, 0x101240 and 0xcd660 MATCH
+// every run, 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c; body unchanged): existing
+// `function_101240(weapon)` alone in the dual-wield `else` arm, `(actions & 2) || (actions & 4)` in the seat block,
+// combined single `if` under `else if (buttons & 0x20)`, existing `bit_vector_set` on button bits 28 and 26, and
+// `rest = 0` before `idle` with `second + first` in idle clamping all tie 649 (`2740 B, fr=0x6c`, identical code); two
+// melee bools (`lunge` and `cooldown`) keeping `allowed` 677 (`2758 B`), and combined with `if/else` mode +
+// `function_101240` + `rest = 0`/`second + first` 682 (`2761 B`); byte RMW at `+2` on the four `0x10` latch sites 690
+// (`2741 B`) or on all six latch sites 690 (`2751 B`); existing `byte_flags_set` on all six latch sites 690 (`2751 B`);
+// existing `bit_vector_test` on single-bit button tests 704 (`2749 B`). Still BLOCKED-BY contributor 0xccd20 expanding
+// here (into 0xb8540) and 0xe68c0's file flags. Body unchanged at 649.
+// M3 lane GA r190 (11 untried compiled clean single-file fast trials with all 13 matched peers 0x14e970, 0x14d3a0,
+// 0x151940, 0x151aa0, 0x151b80, 0x151c10, 0x151c90, 0xccd20, 0xcbd50, 0x10f690, 0x1520f0, 0x101240 and 0xcd660 MATCH
+// every run, 0 caveats on 0x14f820; control 649 at 2740/2740 B, +0x2, fr=0x6c; body unchanged): early-return `if` in
+// `player_current_weapon`, `.data` on all three `g_4e3b44` lookups, commuted `decay *` in the idle block, explicit
+// `(real)` casts on short idle/rest counters, `+= 1` on idle/rest increments, merging `player`/`unit` declarations with
+// their initializers, `(input[0x4c] & 1) == 0` with implicit `unit[0xaa]` test, `s_player const *` with bracketed view
+// indexing in `player_clear_weapon_view`, and widened `(short)` dual-wield slot compares with `0.0f > remaining` /
+// `first + second <= remaining` all tie 649 (`2740 B, fr=0x6c`, identical code); `memset` on `.arguments` only for
+// `request_1b` and `request_16` 661 (`2729 B`); `signed char slot` in `player_current_weapon` 684 (`2710 B`). Still
+// BLOCKED-BY contributor 0xccd20 expanding here (into 0xb8540) and 0xe68c0's file flags. Body unchanged at 649.
 // @retail 0x14f820
 void __stdcall function_14f820(long player_index, long unit_index, byte *input)
 {

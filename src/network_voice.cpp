@@ -3165,6 +3165,17 @@ finish:
 // that with one function-scope counter for both loops 2, and with the scan's two pointers passed straight to the
 // compare 4 (first +0x9d); main's body with the recorded mask read into a named local for the first test 2. Body
 // unchanged.
+// M3 lane 1 r267 (plain checks, the whole image; 0x53610, 0xc2d00, 0x41640 and 0x1b2c0 MATCH each run; control 2, the
+// pair after the formatting call). Three values are reloaded after that call: retail's order is the zero identity's
+// last word (ESI), the players (EBP), the mask (EDI); this body's is the word, the mask, the players. Forms: the
+// scan's identity choice through a file-local inline taking (players, mask, index, zero identity) 2 (first +0xfb: the
+// reloads come out mask, players, word), that inline's parameters ordered (zero identity, index, mask, players) 2,
+// taking the bit test's result as a bool in place of the mask 2, taking the players and the mask by const reference
+// 2 (the four the same pair); a file-local inline returning the player's identity for the scan and for the copy
+// loop 2 (the control's pair); a two-argument 12-byte copy inline for both arms of the copy loop 2 (the control's
+// pair); the publication (mask store and copy loop) as a file-local inline taking (players, mask, zero identity) 453
+// (294 B: it stays a call); the scan as a file-local inline returning a bool 263 (500 B); the first test, the scan
+// and both messages as one file-local inline returning whether anything changed 301 (463 B). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

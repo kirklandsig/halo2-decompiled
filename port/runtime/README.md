@@ -172,6 +172,8 @@ and counts its tests ("C calls for the port's host code").
 | `host_faults.h` | `port_host_interrupt()` | (round 278, lane 8's request for the window's close) ends the run the way the host's Ctrl+C does, with one line on the standard error. On Linux (`sse_fixup.c`) the interrupt signal to the program's own process: with the default action (the port sets no handler) the process ends at once, as at Ctrl+C; an "ignore" action (a run started in the background by a shell without job control) is set back to the default first, and the signal is let in on the calling thread; with a handler the program has set, that handler runs and the call returns. On Windows (`windows/start.c`) the start-up's own way for Ctrl+C: a thread of the program's calls `exit(0xc000013a)`, the call returns at once, a Ctrl+C after it ends the process there and then, and a second interrupt does nothing. `sse_fixup_test.cpp` checks Linux's in four child processes (the default, ignored, a handler, blocked on the calling thread); the start-up's test checks Windows's ("host-interrupt") |
 | `host_wave.h` | `port_host_wave_calls(library)` | (round 278; Windows only, in `host_windows.c`) the system's wave calls (`winmm.dll`'s seven `waveIn` and six `waveOut` calls the sound device's output and the voice headset use, and since round 279 `waveOutPause` and `waveOutRestart`), loaded once for the whole program, with the two lanes' forms of a sound and a block; below, "The host layer for the port's other folders" |
 | `host_memory.h` | `port_host_physical_protect_call(call)` | (2026-12-14, for stop 13, lane 7's round 309 request) host code that keeps a copy of the game's memory of its own, such as the graphics backend's images of render targets, gives the runtime a call to hear when part of the game's physical memory has a new user, so it can drop those copies: the memory's new user writes it next, and a copy written back later would overwrite that (stop 13, `port/link/README.md`). The game calls the platform's page-protection call right after it hands memory on (the texture cache's lend and taking back, a render surface made in lent memory, a map's block, the game state's memory, the movie player's; the header lists each caller and its protection), so once the pages' protection has changed the runtime's page-protection call makes the call with the pages (the game's addresses, rounded out to whole pages) and the game's `PAGE_` word as it passed it; not for a change the runtime refused or the host could not make. On the game's thread, with no runtime lock held. One call at a time (each replaces the one before; NULL, the start, is none); the same code on Windows. A registration call rather than a name the runtime would call weakly: a weak name left undefined counts as a platform name to implement in `port/link.py`'s groups. `memory_test.cpp` gives a call and checks what it gets, on both hosts |
+| `host_memory.h` | `port_host_code_memory(length, name)` | (round 297, lane 4's round 368 request) memory for instructions the port's host code writes while the program runs (the graphics folder's own code for a draw's colour steps and a vertex program's steps, which asked Linux for it and so ran on the Linux image alone): `length` bytes rounded up to whole pages, zero-filled, readable, writable and runnable at once, on both hosts; `name` is the block's label in the Linux process's map; NULL with `errno` when there is none (below, "Memory for instructions written at run time") |
+| `host_memory.h` | `port_host_code_memory_free(address)` | takes such a block away whole, by the address the call gave; -1 with `errno` `EINVAL` for any other address |
 
 
 For the compiler layer, `fopen` becomes:
@@ -244,7 +246,80 @@ allocated right below it, a protection change across 0x83140000, the
 free and the allocation again (zero-filled to its last byte), the unmap
 refused on Windows while the game's memory is in the block, both views
 gone after the unmap, the range held again, one view alone, and the
-arguments refused (17 checks under Wine, of the test's 39, and 14 on Linux, of 36).
+arguments refused (17 checks under Wine, of the test's 56, and 14 on Linux, of 54).
+
+## Memory for instructions written at run time
+
+The graphics folder writes some of its work as the host's own
+instructions while the game runs: a draw's colour steps (lane 2's round
+243) and each vertex program's steps (lane 4's round 368). Both asked
+Linux for the memory themselves (`mmap` with the right to run), so both
+ran on the Linux image only and the Windows image kept the slower loops.
+`port_host_code_memory` and `port_host_code_memory_free`
+(`host_memory.h`, defined in `memory.c`) give that memory on both hosts
+(round 297, lane 4's request).
+
+- **What a block is.** `length` bytes rounded up to whole 4 KB pages,
+  zero-filled, which the program may read, write and run, all three at
+  once for as long as the block lives. That is what the writers need: one
+  thread writes a new program's instructions into a free part of the
+  block while other threads run those written before, in the same pages.
+  The host chooses the address; the runtime's reservation of the game's
+  physical memory is made when the program starts, so a block never
+  lands in it.
+- **Linux:** a private anonymous mapping (`PROT_READ | PROT_WRITE |
+  PROT_EXEC`). `name` is set as the mapping's name (`prctl`,
+  `PR_SET_VMA_ANON_NAME`), so the process's map shows the block as
+  `[anon:NAME]` and a profile tells this code from the rest, as the
+  folder's own mappings did ("port pixel code", "port vertex code"); a
+  kernel without names for such mappings, or a name it does not take
+  (80 characters or more, or one of `\`, `` ` ``, `$`, `[`, `]`), leaves
+  the block unnamed and the call still succeeds. Two blocks with one name
+  that the kernel places side by side show as one line of the map.
+- **Windows:** an allocation of the process's own pages
+  (`VirtualAllocEx`, reserved and committed, `PAGE_EXECUTE_READWRITE`),
+  which starts on a 64 KB boundary; the name is not used.
+- **The list.** The runtime keeps each block's start and length (32
+  places) for the free, which takes a whole block by the address the
+  call gave and refuses any other address (`EINVAL`): an address inside
+  a block, one freed already, NULL. A 33rd block at a time is refused
+  (`ENOMEM`); the graphics folder has two.
+- **When there is none.** NULL with `errno`: `EINVAL` for a length of 0
+  (or one that does not round up to pages), `ENOMEM` when the host has no
+  room, and on a Linux host whose rules forbid memory that is writable
+  and runnable at once, the host's own error. The callers go on with
+  their loops, as they did where their own `mmap` failed.
+- **What is the caller's own.** Both hosts are x86, so nothing has to be
+  said between writing instructions and running them; no thread may be
+  running the bytes being written. Written code is entered from the
+  image's C code: on Linux that code calls with the stack on a 16-byte
+  boundary, on Windows with it on a 4-byte one (both checked on clang's
+  code for a call through a pointer), so written code that keeps 16-byte
+  values on the stack must align it itself.
+
+`memory_test.cpp` writes its own small functions into a block and runs
+them (14 checks on Linux, 13 under Wine with each C library DLL): a
+function that returns a number; a loop of SSE instructions over rows of
+four floats, written into the block's last 32 bytes; on Linux the block
+under its name in the process's map, where the kernel keeps names; one
+thread writing and running 40,800 new functions in 20 rounds through the
+block, the first page among them, while another thread calls the first
+function all the while (some millions of calls in a run, none with a
+wrong result); a second block of 1 byte, a page of its
+own; the refusals; 32 blocks at a time and no more; and the free, after
+which the host can map the block's first page again. Three wrong forms of
+`memory.c`, each tried once on Linux: without the right to run, the test
+ends by signal 11 at the first written function; a free that leaves the
+block on the list fails two checks; no name set fails the map's check.
+
+**Seen with lane 4's vertex stage (round 297, a scratch copy of its
+branch, not in the tree).** With the stage's own `mmap` replaced by
+`port_host_code_memory` and its Linux-only condition dropped, its host
+test of random vertex programs gives the same output as before on Linux,
+and built as a Windows program over the host layer's headers it runs the
+programs' own code under Wine: 51,919 blocks by the code, 8,000 programs
+written, 6,000 found again, none refused, no vertex different from the
+loops' (without the change: 0 blocks by the code on Windows).
 
 ## Aligned SSE moves at addresses that are not aligned (the fix-up)
 
@@ -1494,8 +1569,10 @@ names. `rename` replaces a file already at the new name, as POSIX's does
 (`MoveFileExA`; the C library's refuses, and the graphics device renames
 its frame file over the last one). Memory seen at two addresses comes
 through `host_memory.h` (above), whose Windows form is the host layer's
-`port_host_shared_new`, `_map`, `_unmap` and `_close`. Not given: a new
-process (port/README.md, "Linking", lists what each file of those
+`port_host_shared_new`, `_map`, `_unmap` and `_close`; memory that
+written instructions run in comes through the same header
+(`port_host_code_memory`, round 297; the host layer has no `mmap`). Not
+given: a new process (port/README.md, "Linking", lists what each file of those
 folders needs). `windows/host_layer_test.c` has 97 checks of 47
 of these calls (81 of 45 on Linux, where 16 are Windows's alone; round
 295's count, with `sysconf`'s and the thread clock's), and `test.py`
@@ -2429,6 +2506,12 @@ by position need the swap.
   process does not have) would stop the game. On Windows the reservation
   is in two parts, so the graphics memory's twin block can take its last
   64 KB unit ("One block at two addresses").
+- **Memory for written code where the host forbids it.** A Linux host
+  whose security rules refuse memory that is writable and runnable at
+  once gives `port_host_code_memory` nothing, and so may a Windows process
+  that has given up the right to make such memory; the graphics folder's
+  written code then stays off and its loops run ("Memory for instructions
+  written at run time"). Not seen on the hosts the port has run on.
 - **The twin block on Linux, with address randomisation on:** a library
   can sit in 0xf3145000 to 0xf4000000 before any start-up function runs;
   the twin call then reports the address taken, and only a new start with

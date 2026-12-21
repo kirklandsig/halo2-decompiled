@@ -79,13 +79,13 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11241 retail functions now match byte for
+Decompilation is under way, and 11243 retail functions now match byte for
 byte. The checker reports:
 
 ```
-matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
+matched 11243 of 11326 game functions (2598092 of 2786206 bytes, 93.25%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
-matched 12711 of 17654 functions in scope (2887024 of 3904218 bytes, 73.95%)
+matched 12713 of 17654 functions in scope (2892933 of 3904218 bytes, 74.10%)
 ```
 
 Matched code so far includes:
@@ -326,6 +326,8 @@ So the work runs in stages:
 | `tools/open_work.py` | Lists work a contributor can claim (source files with functions left, and functions ready to write) outside every person's claim, with the claim line to use. Takes a saved copy of issue #9. |
 | `tools/permute.py` | Searches variants of a source function for ones that turn a near-miss into a match. |
 | `tools/near.py` | Counts the near-misses in the csv by source file (functions, bytes). No XBE. `--list` prints each function. |
+| `tools/retail_inlines.py` | Ranks the functions whose bodies retail may have expanded inline inside a target, from the retail bytes. Needs the retail XBE and capstone. |
+| `tools/steer_lint.py` | A first pass over a change to decompiled functions: finds the text patterns listed in docs/MATCHING_WITH_LANES.md in each hunk and classes each function as content (fine in a score gain of 8 or more), control: check the listing, match only (kept only with a byte match) or banned. Text only; other forms still need the reviewer. |
 | `tools/masked.py` | Lists what `check.py` cannot see because it masks address fields: float constants one step away from the source's literals, strings, and script function definitions that differ from retail. Needs the retail XBE and capstone. |
 | `tools/disasm.py` | Disassembles retail code. |
 | `tools/match.py` | The spike's one-file matcher, kept for reference. Replaced by `check.py`. |

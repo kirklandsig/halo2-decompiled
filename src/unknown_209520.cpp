@@ -1836,4 +1836,17 @@ extern s_type_f4462a const g_44f624 = { _hs_type_void, 0, function_2ab130, NULL,
 extern s_type_f4462a const g_44f638 = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_short_integer } };
 extern s_type_f4462a const g_44f64c = { _hs_type_void, 0, function_2ab130, NULL, 1, { _hs_type_short_integer } };
 extern s_type_f4462a const g_44f694 = { _hs_type_void, 0, function_2ab130, NULL, 0 };
-extern s_type_f4462a const g_44f6a4 = { _hs_type_void, 0, function_2ab130, NULL, 3, { _hs_type_long_integer, _hs_type_long_integer, _hs_type_string } };
+struct s_hs_three_parameter_function
+{
+	short return_type;
+	word flags;
+	hs_evaluate_proc evaluate;
+	void const *parse;
+	short parameter_count;
+	short parameter_types[3];
+};
+typedef char assert_hs_three_parameter_storage[
+	(sizeof(s_hs_three_parameter_function) == 20 &&
+	 offsetof(s_hs_three_parameter_function, parameter_types) == offsetof(s_type_f4462a, parameter_types)) ? 1 : -1];
+
+extern s_hs_three_parameter_function const g_44f6a4 = { _hs_type_void, 0, function_2ab130, NULL, 3, { _hs_type_long_integer, _hs_type_long_integer, _hs_type_string } };

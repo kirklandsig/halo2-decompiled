@@ -166,6 +166,28 @@ static void accumulate_path(struct sound_pair *dest, const struct sound_pair *in
         accumulate(dest, in, frames, gain->to, ch);
 }
 
+/* A mono submix can already carry a different signal for each ear.
+   Average the two routed samples for a single speaker. */
+static void accumulate_middle(struct sound_pair *dest, const struct sound_pair *samples, unsigned frames,
+                              const struct path_gain *gain, int low_frequency)
+{
+    double unit = gain->done < gain->total ? 1.0 / gain->total : 0;
+    for (unsigned i = 0; i < frames; ++i) {
+        struct sound_pair scale = gain->to;
+        unsigned frame = gain->done + i;
+        if (frame < gain->total) {
+            double back = glide_back(frame, gain->total, unit);
+            scale.left = glide_gain(gain->from.left, scale.left, back);
+            scale.right = glide_gain(gain->from.right, scale.right, back);
+        }
+        double mean = (samples[i].left * scale.left + samples[i].right * scale.right) * 0.5;
+        if (low_frequency)
+            dest[i].right += mean;
+        else
+            dest[i].left += mean;
+    }
+}
+
 /* Six speakers: a speaker bin goes to its own channel (struct sound_mix)
    at the side's level the stereo pair's fold starts from, without the
    fold's share: the front bins as the stereo pair has them, the rear bins
@@ -451,6 +473,10 @@ static void route_paths(struct sound_mix *mix, const struct voice_settings *v, u
             /* the gain before the speaker's share glides, and both ends
                take the share */
             moves |= glide_path(glide, 3 * i, gain, frames, known, &routed, &path);
+            if (mix->centre && ch == both_ears && (bin == 2 || bin == 3)) {
+                accumulate_middle(mix->centre, direct, frames, &path, bin == 3);
+                continue;
+            }
             struct sound_pair *speaker_sums = mix->centre ? own_speaker(mix, bin, &path.to) : NULL;
             if (speaker_sums) {
                 own_speaker(mix, bin, &path.from);

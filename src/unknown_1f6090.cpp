@@ -1109,6 +1109,57 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // with single `switch (override_axis)` + inline jump stores 1608 (`7112 B, fr=0x1ac`). Standalone on HEAD: existing
 // `copy_vector(&turned, &v)` only 1591 (`7120 B, fr=0x1ac`); ternary weave `angle` scale 1591 (`7120 B, fr=0x1ac`);
 // direct `&actor->unknown648` in case 6's `function_210770` 1552 (`7132 B, fr=0x1ac`). Body unchanged at 1509.
+// On the 1320 body (#2228, #2229): the weave copy is an integer struct copy in retail followed by an in-place turn of
+// `turned`; with `vector3f_assign` LTCG forwards v's cells, and every existing rotation spelling (function_x84d9e8,
+// rotate_vector_170d70, rotate_vector_146320's or rotate_direction's body, 0x23d260's staged rows) gives the same code
+// (1364 on the 1364 body); main's `vector3f turned = v;` copy back 1606 (fr=0x1ac); spellings that copy the axis into a
+// local stay out of line (80 calls) 1766. The jump-pending helper stays out of line (79/77 calls): IL size 37, inline
+// cost 15 at two sites of frequency 0.002/0.0009 (c2's (cost/freq + 6*cost)/7 test, limit 71: 1109/2520); typed fields,
+// chained stores and a 3-argument form are 37-45; `__forceinline` (not kept) gives 77/77 calls but 1685. A typed
+// `s_actor_path_jump` record copy in the tail 1331 (on the 1335 body: lea base pointers, not retail's load/store order).
+// About 2800 content combinations on 1320 plateau at 1316-1318; the 1316 one needs a declaration move (match-only).
+// Remaining drift: the facing switch's bounds check (+19), the case 1/6 splice (+29/-35), the pending block (+8/-6),
+// the weave copy (-6). Splitting the pending-jump `||` guard 1488 on the 1509 body (duplicates the shared exit). Body
+// unchanged at 1320.
+// M3 lane GB r183 (10 untried compiled fast trials checking all 10 matched peers 0x1f38c0, 0x1c83c0, 0x1e2f50,
+// 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every run, 0 caveats; control 1509 at
+// 7132/7132 B, +0x2, fr=0x1ac, 79/77 calls; body unchanged): standalone on HEAD: `action == 0` indexing surfaces via
+// `entry->surface_index` 1565 (`7132 B`), positive combined `&&`/`||` wrapping `case 1/6` (no `lined_up` local or
+// early `break`) 1579 (`7132 B`), `switch (entry->type)` in the first requests block 1583 (`7132 B`), inner target
+// `current->unknown5ac != NONE` (outer kept on `actor`) 1583 (`7140 B`), and staged `fi`/`fj` in the facing switch
+// 1716 (`7008 B`). Passing a file-local cast-free jump-block view at `&actor->unknown464` to the existing 3-argument
+// plain `static inline actor_path_jump_pending` auto-inlines both cold jump sites (`77/77` calls, no `__forceinline`,
+// no shared-header edit): taking `point2f const *` 1639 (`7196 B, fr=0x1ac`), taking `vector3f const *` 1650 (`7200 B,
+// fr=0x1ac`). Aggregate `turned = { v.i, v.j, v.k }` with existing `normalize3d` recovers exact retail `fr=0x1b0` and
+// `+0x13` at 1573 (`7116 B, 79/77 calls`), with existing `rotate_direction` 1569 (`7120 B, fr=0x1b0`), and combined
+// with `function_1f50e0` veto, the cast-free `point2f` jump helper (`77/77` calls), `vector3f_assign` facing, `moved`
+// outside `switch (entry->type)`, inner `current->unknown5ac != NONE` and 16-byte tail jump copy 1608 (`7100 B, +0x13,
+// fr=0x1b0, 77/77 calls`). Body unchanged at 1509.
+// AC788. Still 1320 at +0x13, 0x1b0 frame, actor offset at ESP+0x64 against +0x58.
+// Post-facing function_1f8660 1581. Optional 0x28 or 0x2c 1562, gate on chosen request
+// 1541, all scalar requests together 1687. Carry creation index to equip test 1371,
+// replacement tag past weapon check 1562, optional record 1551, tag on equipped path 1551.
+// Shared forward projection 1655, NONE for automatic axis 1677, planar pairs 1613 (turn
+// aligned at +0xbe9, last section 12 instructions early), opposite headings by negation 1687.
+// Target from function_210850 result 1546, common projection fallback 1562, select height
+// alone 1579. Follow-up for local or accepted movement 1562, jump or common output 1590.
+// Positive distance for approach 1329 (7132 bytes, frame 0x1ac, actor offset +0x68),
+// common object and marker request 1596.
+// M3 lane GA r189 (20 untried compiled fast trials across 2 batches on the 1320 base with all 10 matched peers
+// 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every
+// run; control 1320 at 7148/7132 B, +0x13, fr=0x1b0, 79/77 calls; body unchanged): single-exit `else if` tail pending
+// jump ties 1320 (`7148 B, fr=0x1b0`); existing `function_e70b0` at both `0x346` action reads 1326 (`7148 B,
+// fr=0x1b0`); target-object and last-jump `vector3d_from_points3d`/`point_offset_along_vector`/`vector3f_add` 1330
+// (`7132/7132 B, fr=0x1ac`); 16-byte `memcpy` tail jump copy 1333 (`7136 B, fr=0x1b0`, same 1333 with `else if` tail;
+// + `function_e70b0` 1566 at `7140 B`); pending-animation `0.98f` `dot3f` 1377 (`7152 B, fr=0x1b0`); all 6 existing
+// vector helpers together 1563 (`7144 B`, `vector3f_scale` on `throttle` or `case 5` alone 1577 each); direct
+// `!function_210770(..., &vector)` in `case 1/6` 1566 (`7144 B, fr=0x1b0`); existing `copy_vector(&turned, &v)` 1585
+// (`7148 B, fr=0x1ac`); cast-free jump-block view in `actor_path_jump_pending` (`77/77` calls) 1644 (`7220 B,
+// fr=0x1b0`; + tail `memcpy`/`else if` & `copy_vector` 1655 at `7208 B, fr=0x1ac`); inlining both jump sites directly
+// (`77/77` calls) 1665 (`7240 B, fr=0x1b0`; + tail `memcpy`/`else if` 1640 at `7216 B`; + `function_e70b0` & `default:`
+// case 3 1608 at `7080 B, fr=0x1ac`; + all 6 vector helpers & tail `memcpy` 1611 at `7080 B, fr=0x1b0`); `default:`
+// case 3 facing switch 1687 (`7004 B, fr=0x1b0`) and single `switch (override_axis)` 1686 (`7016 B, fr=0x1b0`). Body
+// unchanged at 1320.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
