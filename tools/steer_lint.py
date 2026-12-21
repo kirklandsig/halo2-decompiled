@@ -5,7 +5,9 @@ would write, a form kept only inside a byte match, or a form never kept?
 
 It compares two versions of each changed source in src/: by default the
 working tree against HEAD (--base names another commit, such as
-upstream/main), or two files (--old and --new). Inside each function marked
+upstream/main; the comparison is then with the point this branch started
+from, git merge-base, so what the base changed since is not counted), or two
+files (--old and --new). Inside each function marked
 "// @retail 0x..." whose text changed, it splits the change into hunks (lines
 compared without indentation or comments) and classes each:
 
@@ -19,6 +21,11 @@ compared without indentation or comments) and classes each:
                  while, if and ?:, an early return and an else), or a hunk that
                  is part of one such restructure
     include      an #include added outside the functions, for a helper
+  control: check the listing: real source only when retail makes the test
+    guard        a new if that brings no new call: an early return, or a store
+                 (or call) skipped under a test the old text did not make.
+                 Picked by score it is a steer; it is content only when
+                 retail's listing has the test
   match only: kept only in a change that makes the function match retail
     order        the same tokens in another order: statement, operand or
                  declaration order
@@ -38,15 +45,22 @@ compared without indentation or comments) and classes each:
                  than before
     mixed helper a helper used at one site while the same operation stays
                  spelled out at another
+    volatile     a volatile access on a parameter, a local or data reached
+                 through a pointer: docs/DECOMPILING.md allows it only with a
+                 comment saying why (comments are not read here: check it)
     other        anything else: read it (also a hunk outside any function)
   banned: never kept
-    banned       volatile, noinline, #pragma, __assume, a (void) read, a dead
-                 store (a value written and written again before any read),
-                 an unused local, or identical arms (if and else, or ?:)
+    banned       volatile on a global (or on what cannot be told from one),
+                 noinline, #pragma, __assume, a (void) read, a dead store (a
+                 value written and written again before any read), an unused
+                 local, or identical arms (if and else, or ?:)
 
-Each function gets the verdict of its worst hunk: content, match only or
-banned. The classes come from the text alone; they do not replace reading the
-listing. Exit status 0 when every changed function is content, 1 otherwise.
+Each function gets the verdict of its worst hunk, best first: content,
+control: check the listing, match only, banned; a last line counts the
+functions of each. The classes come from the text alone and cover only the
+patterns above: a first pass, which does not replace reading the listing or
+the review. Exit status 0 when every changed function is content, 1 otherwise
+(a guard too, until the listing shows retail's test).
 
     python tools/steer_lint.py [--base REV] [src/<file>.cpp ...]
     python tools/steer_lint.py --old OLD.cpp --new NEW.cpp [--address 0x...]
@@ -72,14 +86,26 @@ CONTROL_TOKENS = {'for', 'while', 'do', 'if', 'else', 'switch', 'case', '?', ':'
 RESTRUCTURE_TOKENS = {'!', 'return', ';', 'else', '{', '}', '(', ')', 'if', 'while', 'for', 'do', 'break',
                       'continue', '&&', '||', '<', '>', '<=', '>=', '==', '!='}  # a test negated with its branches
 LOOKUP = re.compile(r'\b([A-Z][A-Z0-9_]*_GET|[a-z_0-9]*_get|DATUM_GET)\b')
-BANNED = re.compile(r'\bvolatile\b|noinline|#\s*pragma|__assume|\(void\)\s*[A-Za-z_(*]')
+BANNED = re.compile(r'noinline|#\s*pragma|__assume|\(void\)\s*[A-Za-z_(*]')
+VOLATILE = re.compile(r'\bvolatile\b')
+# a cast to a volatile type and what it applies to: (T volatile *)&root->..., (T volatile *)root(...)
+VOLATILE_CAST = re.compile(r'\(\s*[^()]*\bvolatile\b[^()]*\)\s*(&?)\s*\(?\s*([A-Za-z_]\w*)'
+                           r'((?:\s*(?:->|\.|\[[^\]]*\]|\()\s*\w*)*)')
+# the name a declaration with volatile in it declares: volatile long x, long *volatile p, T volatile &r = ...
+VOLATILE_DECLARATION = re.compile(r'\bvolatile\b[\s\w:*&]*?\b([A-Za-z_]\w*)\s*(?:=|;|,|\)|\[)')
+LOCAL = re.compile(r'^\s*(?:(?:const|volatile|register|unsigned|signed|struct|class|union|enum)\s+)*'
+                   r'([A-Za-z_][\w:]*)(?:\s+(?:const|volatile)\b)?(?:\s*\*+\s*(?:(?:const|volatile)\s+)*|\s*&\s*|\s+)'
+                   r'([A-Za-z_]\w*)\s*(?:=|;|\[|,)')
+FOR_LOCAL = re.compile(r'\bfor\s*\(\s*(?:const\s+)?[A-Za-z_][\w:]*\s*\**\s*([A-Za-z_]\w*)\s*=')
 CALL = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
 BARE_DECLARATION = re.compile(r'^\s*(?:const\s+)?[A-Za-z_]\w*\s*[*&]?\s*[A-Za-z_]\w*\s*;\s*$')
 NEW_LOCAL = re.compile(r'^\s*(?:const\s+)?([A-Za-z_][\w:]*)(?:\s*(\*+|&)\s*|\s+)(?:const\s+)?([A-Za-z_]\w*)\s*(=|;|\[)')
 ZERO_TEST_TOKENS = {'!', '<=', '==', '!=', '>', '<', '>=', '0'}
 MARKER = re.compile(r'^[ \t]*//[ \t]*@retail[ \t]+(0x[0-9a-fA-F]+)\b[^\n]*$', re.M)
 CONTENT = ('helper', 'type', 'control', 'include')
-VERDICTS = ('content', 'match only', 'banned')  # best first
+GUARD_FREE = {'?', 'switch', 'case', '&&', '||', 'while', 'for', 'do', 'else', 'if', 'goto'}  # a test or jump made an if
+CHECK = ('guard',)  # real source only when retail's listing has the test
+VERDICTS = ('content', 'control: check the listing', 'match only', 'banned')  # best first
 
 
 def tokens(line):
@@ -132,6 +158,62 @@ def _plain_uses(name, lines):
     return _plain_names(lines).count(name)
 
 
+def _ifs(ts):
+    """How many if statements tokens ts hold (#if is not one)."""
+    return sum(t == 'if' and (k == 0 or ts[k - 1] != '#') for k, t in enumerate(ts))
+
+
+def declared_names(body):
+    """The parameters and locals of the function whose text (marker to closing
+    brace) is body (lines); a static local is not one (it is a global)."""
+    text = '\n'.join(body)
+    head, brace, rest = text.partition('{')
+    names = set()
+    open_ = head.find('(')
+    if open_ >= 0:
+        params = head[open_ + 1:head.rfind(')')]
+        depth, part = 0, ''
+        for ch in params + ',':
+            depth += (ch in '(<') - (ch in ')>')
+            if ch == ',' and depth == 0:
+                words = re.findall(r'[A-Za-z_]\w*', re.sub(r'\[[^\]]*\]|=.*', '', part, flags=re.S))
+                if words and words[-1] not in TYPE_WORDS | {'void', 'volatile'}:
+                    names.add(words[-1])
+                part = ''
+            else:
+                part += ch
+    for line in rest.split('\n') if brace else ():
+        m = LOCAL.match(line)
+        if m and m.group(1) not in KEYWORDS | {'return', 'delete', 'goto', 'new', 'throw', 'static', 'extern'}:
+            names.add(m.group(2))
+        names |= set(FOR_LOCAL.findall(line))
+    return names
+
+
+def volatile_target(line, names):
+    """(where, name) for a new volatile on line, in a function whose parameters
+    and locals are names: where is 'pointer' (data reached through a
+    pointer), 'local' (a parameter or local), or 'global' (a global, a static
+    or what cannot be told from a global)."""
+    if re.match(r'^\s*(?:static|extern)\b', line):
+        m = VOLATILE_DECLARATION.search(line)
+        return 'global', m.group(1) if m else line.strip()
+    m = VOLATILE_CAST.search(line)
+    if m:
+        amp, root, rest = m.groups()
+        if '->' in rest or rest.lstrip().startswith('('):
+            return 'pointer', root  # root->field, or what a call returns
+        if root in names:
+            return ('local' if amp and '[' not in rest else 'pointer'), root
+        return 'global', root
+    m = VOLATILE_DECLARATION.search(line)
+    if m and re.search(r'\bvolatile\b[\s\w:]*\*', line):
+        return 'pointer', m.group(1)  # a pointer to volatile data
+    if m:
+        return 'local', m.group(1)  # declared here: a parameter or a local
+    return 'global', line.strip()
+
+
 def classify(old, new, old_body, new_body, known, moved):
     """(class, why) of one hunk: old lines replaced by new lines, inside a
     function whose whole old and new bodies are old_body and new_body (lines).
@@ -141,6 +223,17 @@ def classify(old, new, old_body, new_body, known, moved):
     old_text, new_text = ' '.join(old), ' '.join(new)
     if BANNED.search(new_text) and not BANNED.search(old_text):
         return 'banned', BANNED.search(new_text).group(0).strip()
+    fresh = [line for line in new if VOLATILE.search(line) and normal(line) not in moved
+             and normal(line) not in {normal(x) for x in old}]
+    if fresh and len(VOLATILE.findall(new_text)) > len(VOLATILE.findall(old_text)):
+        names = declared_names(new_body)
+        targets = [volatile_target(line, names) for line in fresh]
+        for where, name in targets:
+            if where == 'global':
+                return 'banned', f'volatile on {name}, not a parameter, a local or data reached through a pointer'
+        where, name = targets[0]
+        return 'volatile', (f'volatile on {"data reached through " if where == "pointer" else ""}{name}: '
+                            'needs a comment saying why')
     for m in re.finditer(r'\?\s*([^:;?]+?)\s*:\s*([^;?]+?)\s*[;)]', new_text):
         if m.group(1).strip() == m.group(2).strip() and m.group(0) not in old_text:
             return 'banned', 'identical arms of ?:'
@@ -185,6 +278,15 @@ def classify(old, new, old_body, new_body, known, moved):
 
     def control(ts):
         return sorted(t for t in ts if t in CONTROL_TOKENS)
+    # a new if, with no else, taking the place of no other test (a switch, ?:, && or || turned into ifs is
+    # control), in a function that has one if more than before (not one moved from another hunk)
+    removed = Counter(old_tokens) - Counter(new_tokens)
+    if _ifs(new_tokens) > _ifs(old_tokens) and new_tokens.count('else') <= old_tokens.count('else') \
+            and not set(removed) & GUARD_FREE and not added \
+            and _ifs([t for x in new_body for t in tokens(x)]) > _ifs([t for x in old_body for t in tokens(x)]):
+        tail = new_tokens[len(new_tokens) - new_tokens[::-1].index('if'):]
+        what = 'an early return' if 'return' in tail else 'what it controls skipped when the test fails'
+        return 'guard', f'a new if with no new call ({what}): real only if retail makes the test'
     if control(old_tokens) != control(new_tokens) and not added and not gone:
         return 'control', 'control kind {} -> {}'.format(' '.join(control(old_tokens)) or '-',
                                                          ' '.join(control(new_tokens)) or '-')
@@ -279,7 +381,7 @@ def lint_function(old_body, new_body, known):
             continue
         name, value = m.group(3), line.split('=', 1)[1].strip().rstrip(';').strip()
         for hunk in out:
-            if hunk[0] in CONTENT:
+            if hunk[0] in CONTENT or hunk[0] in ('banned', 'volatile'):
                 continue
             olds = [normal(x) for x in hunk[2] if normal(x)]
             news = [normal(x) for x in hunk[3] if normal(x)]
@@ -296,8 +398,14 @@ def lint_function(old_body, new_body, known):
         net = ' '.join(f'{t}x{n}' for t, n in sorted(left.items()))
         same_calls = _calls('\n'.join(old_body)) == _calls('\n'.join(new_body))
         for hunk in out:
-            if hunk[0] not in CONTENT and hunk[0] not in ('order', 'banned') or hunk[0] == 'helper' and same_calls:
+            if hunk[0] not in CONTENT and hunk[0] not in ('order', 'banned', 'volatile') or \
+                    hunk[0] == 'helper' and same_calls:
                 hunk[0], hunk[1] = 'control', f'part of one control restructure (net tokens {net})'
+    # the braces of a new if's block, apart from its head: part of the guard
+    if any(hunk[0] == 'guard' for hunk in out):
+        for hunk in out:
+            if hunk[0] == 'other' and {normal(x) for x in hunk[2] + hunk[3]} <= {'{', '}', ''}:
+                hunk[0], hunk[1] = 'guard', 'the braces of a new if'
     # last: a banned form stays banned whatever else the hunk is
     for j1, j2, why in _banned_spans(old_body, new_body):
         for hunk, (_, _, k1, k2) in zip(out, found):
@@ -346,26 +454,32 @@ def lint_text(old, new, root=ROOT, addresses=None):
             if all(not o and all(not x.strip() or x.lstrip().startswith('#include') for x in n) for o, n in rest):
                 out[None] = [('include', 'an #include added', [], [x for _, n in rest for x in n])]
             else:
-                out[None] = [('other', 'outside the functions: read it', o, n) for o, n in rest]
+                out[None] = [('banned', 'volatile outside the functions: a global or a type', o, n)
+                             if len(VOLATILE.findall(' '.join(n))) > len(VOLATILE.findall(' '.join(o)))
+                             else ('other', 'outside the functions: read it', o, n) for o, n in rest]
     return out
 
 
 def kind(cls):
-    """The verdict one hunk's class gives: 'content', 'match only' or 'banned'."""
-    return 'content' if cls in CONTENT else 'banned' if cls == 'banned' else 'match only'
+    """The verdict one hunk's class gives: one of VERDICTS."""
+    return ('content' if cls in CONTENT else 'control: check the listing' if cls in CHECK
+            else 'banned' if cls == 'banned' else 'match only')
 
 
 def verdict(hunks_):
-    """The verdict of a function's hunks: that of the worst ('content', 'match only' or 'banned')."""
+    """The verdict of a function's hunks: that of the worst (VERDICTS, best first)."""
     return max((kind(c) for c, *_ in hunks_), key=VERDICTS.index, default='content')
 
 
-def report(path, results, out=print):
-    """Prints results (lint_text's) for the source at path; True when all is content."""
+def report(path, results, out=print, counts=None):
+    """Prints results (lint_text's) for the source at path; True when all is
+    content. counts (a Counter), if given, counts each function's verdict."""
     clean = True
     for va, found in results.items():
         word = verdict(found)
         clean &= word == 'content'
+        if counts is not None:
+            counts[word] += 1
         where = 'outside the functions' if va is None else f'{va:#x}'
         out(f'{path} {where}: {word} ({len(found)} hunk{"" if len(found) == 1 else "s"})')
         for cls, why, old, new in found:
@@ -377,6 +491,11 @@ def report(path, results, out=print):
     return clean
 
 
+def summary(counts):
+    """The last line: how many changed functions got each verdict."""
+    return ', '.join(f'{counts[v]} {v}' for v in VERDICTS) + ' (changed functions; exit 0 only when all are content)'
+
+
 def _git(*args):
     return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True, encoding='utf-8',
                           errors='replace', check=True).stdout
@@ -385,13 +504,14 @@ def _git(*args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('paths', nargs='*', help='sources to compare (default: every changed src/*.cpp)')
-    ap.add_argument('--base', default='HEAD', help='the commit to compare the working tree with (default HEAD)')
+    ap.add_argument('--base', default='HEAD', help='compare the working tree with the point HEAD left this commit '
+                    '(git merge-base REV HEAD; default HEAD)')
     ap.add_argument('--old', help='compare this file ...')
     ap.add_argument('--new', help='... with this one, instead of git')
     ap.add_argument('--address', action='append', default=[], metavar='VA', help='only this function (repeatable)')
     args = ap.parse_args()
     addresses = {int(a, 16) for a in args.address} or None
-    clean = True
+    clean, counts = True, Counter()
     if args.old or args.new:
         if not (args.old and args.new) or args.paths:
             ap.error('--old and --new go together, without paths')
@@ -399,18 +519,24 @@ def main():
         for path in (args.old, args.new):
             with open(path, encoding='utf-8', errors='replace') as f:
                 texts.append(f.read())
-        clean = report(args.new, lint_text(*texts, addresses=addresses))
+        clean = report(args.new, lint_text(*texts, addresses=addresses), counts=counts)
     else:
-        paths = args.paths or [p for p in _git('diff', '--name-only', args.base, '--', 'src').split()
+        # the point where this branch left the base: what the base changed since is not the branch's change
+        try:
+            base = _git('merge-base', args.base, 'HEAD').strip()
+        except subprocess.CalledProcessError:
+            ap.error(f'no common ancestor of {args.base} and HEAD')
+        paths = args.paths or [os.path.join(ROOT, p) for p in _git('diff', '--name-only', base, '--', 'src').split()
                                if p.endswith('.cpp')]
         for path in paths:
             rel = os.path.relpath(os.path.abspath(path), ROOT).replace(os.sep, '/')
             try:
-                old = _git('show', f'{args.base}:{rel}')
+                old = _git('show', f'{base}:{rel}')
             except subprocess.CalledProcessError:
                 old = ''
             with open(os.path.join(ROOT, rel), encoding='utf-8', errors='replace') as f:
-                clean &= report(rel, lint_text(old, f.read(), addresses=addresses))
+                clean &= report(rel, lint_text(old, f.read(), addresses=addresses), counts=counts)
+    print(summary(counts))
     sys.exit(0 if clean else 1)
 
 
