@@ -182,6 +182,25 @@ objects, `unknown_223b60.cpp` calls `_alldiv` and `unknown_0805e0.cpp`
 (all 1,827 compiled), nor do the stubs in `src/stubs/`. The runtime test
 calls all four.
 
+Since round 296 each helper reads its two arguments one at a time into
+volatile locals before it divides (lanes 7 and 4's request). The game's
+code keeps its stack 4-byte aligned and calls a helper with the arguments
+wherever that leaves them; the helpers are host code built with
+`-mstackrealign`, which realigns their frame but not the arguments, and
+clang (at -O1 and above, with SSE2) took the two 8-byte arguments, 16 bytes
+together, for 16-byte aligned and passed them on to its own division
+helper with one aligned move. That move faulted at every call from a stack
+off a 16-byte boundary, and the runtime's SSE fix-up made it: `_aulldiv`
+was the last such place in lane 7's runs, once a frame in the game's
+unoptimised build and 134 times in a 260-s level run of the optimised one.
+Read one by one, the arguments are loaded four bytes at a time with clang
+and GCC at -O0 to -O3, with or without SSE (checked on the objects: no
+aligned load of an argument left). GCC never made the move. The runtime
+test calls each helper from a stack 4 bytes past a 16-byte boundary, with
+no fix-up in its program: with round 295's helpers the clang tests ended
+there by SIGSEGV; now they pass (111, 117 and 122 checks with GCC, clang
+for Linux and clang with Microsoft's layout).
+
 **The allocation functions and the game's pools.** The game keeps most of
 its objects in pools of its own, and an object in a pool has to be released
 to its pool. When a class in the game's source lacks the release its retail
@@ -1050,12 +1069,14 @@ expands more calls; `port/link.py` keeps them through generated units). The COFF
 Microsoft's library: `_chkstk`, `_alldiv`, `_aulldiv` and `_fltused` as
 compiler support.
 
-The runtime test passes all its checks in every build: 108 with GCC, 114
+The runtime test passes all its checks in every build: 111 with GCC, 117
 with clang for the linux target (the six more, of what clang takes for
-impossible or for aligned, since 2026-12-15), and 119 with clang for msvc-elf
+impossible or for aligned, since 2026-12-15), and 122 with clang for msvc-elf
 with the fastcall default (game-style objects in Microsoft's layout, linked with
 the host's C library), where the test's `operator new` and `delete` are
-the runtime's and five checks of the allocation table join. Ten of the
+the runtime's and five checks of the allocation table join. Three of them
+in each of these builds, since round 296, call the division helpers from a
+stack 4 bytes past a 16-byte boundary (an ELF host's; "The 64-bit helpers"). Ten of the
 checks are the sort's (see "The sort"); among the others, that the game's
 test of a `FILE *` before it closes it is an unsigned comparison. In its
 second mode (msvc-elf) the runtime refuses the object in a pool with its
@@ -1156,6 +1177,19 @@ script's 96 (89) and the start-up's 31 modes (30), so the 17 Windows
 programs make 745 checks in 148 runs, every one passing with each DLL
 (`runtime/README.md`, "The processors, and a thread's processor time",
 "The threads as they start", "Dropping the steps that still wait").
+Round 296 (2026-12-20): the compiler layer's four 64-bit division helpers
+read their arguments one at a time (lanes 7 and 4's request: `_aulldiv`
+was the last place the SSE fix-up made moves for the port's own code; "The
+64-bit helpers"), the fix-up's count line says "at 1 place" for one (lane
+7's), the saved-game search hands the saves out by their folders' names,
+so one drive lists its profiles in the same order on every host (lane 14's
+question; `runtime/README.md`, "Saved games"), and the host layer test's
+sleeping thread waits until its clock has been read (the Start of the
+round failed that check at a load of 83). The compiler layer's runtime
+test has 111, 117 and 122 checks (108, 114 and 119); the console test two
+more and the fix-up's test three more in each of its two Windows runs, so
+the 17 Windows programs make 753 checks in 148 runs, every one passing
+with each DLL.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1298,7 +1332,9 @@ main (2026-12-16: the port pull requests #2163 and #2166 brought the
 ones lanes had on their branches, and #2174 lane 2's rounds 242 to 245,
 lane 4's 357 to 359, lane 11's 259 and this lane's 283 to 287; 2026-12-17:
 #2186 lane 4's rounds 360 and 361 and this lane's 290; 2026-12-18: #2201
-lane 2's rounds 246 to 248 and lane 4's 362 and 363); the test
+lane 2's rounds 246 to 248 and lane 4's 362 and 363, and #2204 lane 2's
+round 250, lane 4's 364 and this lane's 293; 2026-12-20: #2216 lane 2's
+rounds 251 and 252, lane 4's 365 and 366 and this lane's 294 and 295); the test
 programs' own (`HALO2_PORT_TEST_*`) are left out. The list is checked
 against the code: every `HALO2_PORT_` name a C or Python file under
 `port/` reads has a row (the window's by its one row, the tests' drive
@@ -1345,6 +1381,8 @@ reads it.
 | `HALO2_PORT_RASTER_PIPE_SPIN` | `graphics/` (lane 2, round 248) | a measurement: how many times a thread with nothing to draw looks again before it sleeps (default 4,000; `0`: none) |
 | `HALO2_PORT_RASTER_FOLLOW` | `graphics/` (lane 2, round 251) | unset or `1`: as many drawing threads are started as the host has processors (32 at most), 16 always at work and the others only while the threads at work get a processor nearly whenever they are ready to run; `0`: round 250's threads (16 at most, all at work); `shake`: a test, the count changed at every hand-over; no pixel changes. A build whose host headers have no clock for a thread's processor time has `0`'s threads; a Windows build has that clock since lane 12's round 295 |
 | `HALO2_PORT_RASTER_FLIGHT` | `graphics/` (lane 2, round 251) | a measurement: the queued draws in flight at once, 8 to 128 (default 64; no pixel changes) |
+| `HALO2_PORT_RASTER_CULL` | `graphics/` (lane 2, round 252) | unset or `1`: a triangle the cull would drop, which no cut before the cull can touch, is left out as a draw's triangles are put together; `0`: the cull alone drops; `check`: both, the triangles compared (no pixel changes) |
+| `HALO2_PORT_RASTER_STREAM` | `graphics/` (lane 2, round 252) | unset or `1`: a queued draw's triangles copied into the queue with streaming stores; `0`: a plain copy (no pixel changes) |
 | `HALO2_PORT_RASTER_AHEAD` | `graphics/` (lane 2, round 250) | unset or `1`: a queued draw set up by whichever drawing thread has no band to draw; `0`: by the queue's thread alone (no pixel changes) |
 | `HALO2_PORT_RASTER_CLEAR` | `graphics/` (lane 2, round 250) | unset or `1`: the device's clear, the present's copy for the window and the wait for one memory taken in the queue's order (the device's calls of lane 4's round 364); `0`: none of them queued, the device waits and works on the memory itself |
 | `HALO2_PORT_RASTER_BAND` | `graphics/` (lane 2, round 246) | unset or `1`: the band walk's cheaper forms (a shared draw's triangles' corners worked out once, by the drawing thread, for every band; the depth and stencil compares in line; a row's columns trimmed at both ends to those the edges keep); `0`: the forms before; `check`: the new forms compared with the old at every triangle and pixel, the counts on the error output |
@@ -1357,6 +1395,8 @@ reads it.
 | `HALO2_PORT_STREAM_PLAN` | `graphics/` (lane 4, round 358) | unset or `1`: a draw from the vertex streams works out once where each attribute lies in its vertex 0, with its stream's vertex size, type and count, and each vertex then reads only its attributes; `0`: all of it worked out again at every vertex, as before; `check`: both at every vertex, the registers compared bit for bit and the differences counted |
 | `HALO2_PORT_VERTEX_FOUR` | `graphics/` (lane 4, round 357) | `0`: one vertex at a time (default: a draw from the vertex streams runs four vertices at once, one a lane of the host's four-wide registers, each the same steps as a vertex alone, when its program writes no constant and every operation is one the four-wide run knows) |
 | `HALO2_PORT_VERTEX_WIDE` | `graphics/` (lane 4, round 358) | `0`: the four-vertex run's scalar operations (the move, the reciprocal, the clamped reciprocal, the reciprocal square root) done lane by lane, as in round 357 (default: on all four lanes at once, with the same bits) |
+| `HALO2_PORT_VERTEX_BLOCK` | `graphics/` (lane 4, round 365) | unset: blocks of 16 vertices; a number: that many a block, rounded down to a multiple of four from 4 to 16; `0`: one group of four, as before |
+| `HALO2_PORT_VERTEX_ROWS` | `graphics/` (lane 4, round 366) | unset or `1`: the vertex stage's blocks run in rows; `0`: round 365's runner |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
 | `HALO2_PORT_VULKAN_TEXTURE_HINT` | `graphics/` (lane 4, round 364) | unset or `1`: a hint of 512 slots, by the texture's address, in front of the texture table's search (the search is made where the hint names nothing or another texture); `0`: the search alone, as before; `check`: the search made too wherever the hint names an entry, the two answers compared and a difference counted and told |
@@ -1367,6 +1407,8 @@ reads it.
 | `HALO2_PORT_VULKAN_TEXTURE_BYTES` | `graphics/` (lane 4, round 360) | `1`: a texture whose every channel is a whole number over its divisor is made as an image of bytes, the shaders dividing as the software path does (the same texel values); unset (anything but `1`): four floats for every texture, as before (the default, for speed) |
 | `HALO2_PORT_VULKAN_BUSY_OWN` | `graphics/` (lane 4, round 362) | unset or `1`: a busy test of a texture or a surface marks that resource's own memory alone as changed (whole pages), and any other header's moves the whole memory's epoch; `2`: a header with no size (the geometry cache's vertex words) also marks its first page alone; `0`: every busy test moves the whole epoch, as before round 362 |
 | `HALO2_PORT_VULKAN_PRESENT_EPOCH` | `graphics/` (lane 4, rounds 362 and 363) | unset (anything but `1`): a present leaves the memory's epoch where it is, so a texture drawn in several frames is compared again only after one of the other waits (the default since round 363); `1`: a present moves the epoch, as from round 357 |
+| `HALO2_PORT_VULKAN_SETS_KEPT` | `graphics/` (lane 4, round 365) | unset or `1`: each uniform slot's descriptor set kept and written again; `0`: a set made at every draw and the pools reset, as before |
+| `HALO2_PORT_VULKAN_STATE_KEPT` | `graphics/` (lane 4, round 365) | unset or `1`: a draw records only the state commands that change what its command buffer holds; `0`: every one at every draw, as before |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |

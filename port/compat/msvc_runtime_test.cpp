@@ -688,6 +688,43 @@ static int reach_stack_check(void)
 	return 0;
 }
 
+#if defined(__ELF__) && defined(__i386__)
+/* The division helpers called as the game's code calls them, from a stack
+   that is 4-byte aligned only (an ELF host, where msvc_runtime.c defines
+   them). skewed_call calls FUNCTION, a standard call that takes two 8-byte
+   arguments, with its arguments 4 bytes past a 16-byte boundary, and
+   stores the address they start at in *STACK; it is a plain call itself.
+   No SSE fix-up is in this program, so a helper that took its arguments
+   for 16-byte aligned with an aligned move would end the test with a
+   fault here (msvc_runtime.c's PORT_DIVISION_READ). The helpers are named
+   by their own names, for their addresses alone. */
+extern "C" unsigned long long __cdecl skewed_call(void *function, unsigned long long first,
+                                                  unsigned long long second, unsigned long *stack)
+	__asm__("port_test_skewed_call");
+extern "C" void helper_alldiv(void) __asm__("_alldiv");
+extern "C" void helper_aulldiv(void) __asm__("_aulldiv");
+extern "C" void helper_allrem(void) __asm__("_allrem");
+extern "C" void helper_aullrem(void) __asm__("_aullrem");
+__asm__(".pushsection .text\n"
+        ".p2align 4\n"
+        "port_test_skewed_call:\n"
+        "\tpushl %ebp\n"
+        "\tmovl %esp, %ebp\n"
+        "\tandl $-16, %esp\n"         /* a boundary */
+        "\tsubl $12, %esp\n"          /* 4 past it, as the 16 bytes pushed leave it */
+        "\tpushl 24(%ebp)\n"          /* the second argument, its high word first */
+        "\tpushl 20(%ebp)\n"
+        "\tpushl 16(%ebp)\n"          /* the first */
+        "\tpushl 12(%ebp)\n"
+        "\tmovl 28(%ebp), %eax\n"
+        "\tmovl %esp, (%eax)\n"       /* where the arguments start */
+        "\tcall *8(%ebp)\n"           /* it takes its 16 bytes off itself */
+        "\tmovl %ebp, %esp\n"
+        "\tpopl %ebp\n"
+        "\tret\n"
+        ".popsection\n");
+#endif
+
 int main()
 {
 	char text[64];
@@ -931,6 +968,21 @@ int main()
 		}
 		CHECK(whole == 100);
 	}
+#if defined(__ELF__) && defined(__i386__)
+	/* each helper called with its arguments 4 bytes past a 16-byte
+	   boundary, as the game's 4-byte-aligned stack may leave them */
+	{
+		unsigned long at[4] = {0, 0, 0, 0};
+		long long quotient = (long long)skewed_call((void *)helper_alldiv,
+		                                            (unsigned long long)-7000000000LL, 3, &at[0]);
+		unsigned long long unsigned_quotient = skewed_call((void *)helper_aulldiv, ~0ULL, 10, &at[1]);
+		long long remainder = (long long)skewed_call((void *)helper_allrem, (unsigned long long)-7LL, 3, &at[2]);
+		unsigned long long unsigned_remainder = skewed_call((void *)helper_aullrem, ~0ULL, 10, &at[3]);
+		CHECK(quotient == -2333333333LL && unsigned_quotient == 1844674407370955161ULL);
+		CHECK(remainder == -1 && unsigned_remainder == 5);
+		CHECK(at[0] % 16 == 4 && at[1] % 16 == 4 && at[2] % 16 == 4 && at[3] % 16 == 4);
+	}
+#endif
 
 	/* the standard calls, __cdecl under any default */
 	{
