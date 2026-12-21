@@ -3431,6 +3431,18 @@ real magnitude3d(vector3f const *v);
 // `vector3f_scale` halves the average-exit rows (26 -> 13) with the crosses region stuck near 81 rows. About 25k
 // content combinations (all pairs and triples of 43 pieces, beams to depth 6) found no further drop of 8. Body
 // unchanged at 326.
+// M3 lane GB r183 (14 untried compiled fast trials + 1 repro checking all 8 matched peers 0x120790, 0x2469b0,
+// 0x1689b0, 0x1696d0, 0x1697c0, 0x16a440, 0x17a380 and 0xc2d00 MATCH every run, 0 caveats; control 343 at 2896/2882 B,
+// +0x2e, fr=0xb964, cur=ebx; body unchanged): on HEAD (11 trials), `basis_dot_xzy(&difference, &difference)`,
+// `dot3f(&edge, &edge)` + `dot3f(&difference, &difference)`, declaring `nearest_squared_local` inside the prism loop,
+// declaring `closest` outside the prism loop, `real points[8][2]` and `{ real i, j; } points[8]` in `s_prism`, and
+// `s_prism const &prism` all tie 343 (`2896 B`, same code, `cur=ebx`); `dot3f - plane.d` for `distance` scores 375
+// (`2896 B`, shifts prism anchor); `vector3f_negate_ab(&prism->plane.n, ...)` on `projected` scores 522 (`2918 B,
+// fr=0xb958`); `basis_dot_xzy(&prism->plane.n, &side)` scores 632 (`2935 B`); `vector3f_scale` + `vector3f_add` on
+// `projected` and `candidate` scores 677 (`2956 B, fr=0xb968`). On the rebuilt `117` match-pursuit lead (repro 117 at
+// `2875/2882 B, 629/629 insns, cur=ebx, al=88, mk=28`; 3 trials): `real points[8][2]` and `s_prism const &prism` +
+// loop-scoped `nearest_squared_local` both tie 117 (`cur=ebx`), and `basis_dot_xzy(&difference, &difference)` scores
+// 193 (`2863 B, 627/629 insns`). Body unchanged at 343.
 // @retail 0x16a8e0
 bool __stdcall function_16a8e0(long flags, point3f const *point, real radius,
 	long ignore_object, long ignore_parent, point3f *out, real *out_radius)
