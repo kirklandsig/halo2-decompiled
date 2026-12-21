@@ -887,6 +887,15 @@ int main()
 			port_stream_plan_counts(&planned, &plan_checked, &plan_different);
 			printf("scalar steps wide %lu %lu\n", wide, lanes);
 			printf("stream plan %lu %lu %lu\n", planned, plan_checked, plan_different);
+			/* round 368: the blocks whose attributes were read straight
+			   into the vertex stage's rows */
+			unsigned long row_blocks = 0, rows_checked = 0, rows_different = 0;
+			port_stream_rows_counts(&row_blocks, &rows_checked, &rows_different);
+			printf("stream rows %lu %lu %lu\n", row_blocks, rows_checked, rows_different);
+			/* round 368: the blocks run by their program's own code */
+			unsigned long code[6];
+			port_program_code_counts(code);
+			printf("vertex code %lu %lu %lu %lu %lu %lu\n", code[0], code[1], code[2], code[3], code[4], code[5]);
 		}
 	}
 

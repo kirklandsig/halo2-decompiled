@@ -238,6 +238,19 @@ call, and links it with port/link.py's generated stand-ins three times:
            environment) found by windows_image_process, and its counter read
            by WindowsProgressReader while it counts three times; an orphan
            that comes to link.py while it is the orphans' parent
+  windrives the Windows run's console drives (round 340, lane 8's request;
+           no Windows program is run): windows_run with a stand-in for the
+           Wine command, which writes to the drives and says what it found
+           there. With no --port-root they are a fresh folder of the run's
+           own, gone after it with the frame file and its counts; with
+           --port-root and --keep-run-files a second run finds what the
+           first left, the program given that folder as a Z: path; without
+           --keep-run-files a drive that was there before the run stays,
+           with what the run wrote in it, and one the run made is deleted;
+           a loose file in the folder is no drive and stays; run.txt's
+           drives and deleted rows say so in the Linux run's words; and
+           link.py refuses a --port-root that names a file, or nothing,
+           before it makes its folder
   winsample the Windows run's samples and its run.log (rounds 327 and
            328; no Windows program is run): windows/run.log's text
            (windows_run_log) keeps each stream's last characters under the
@@ -373,6 +386,22 @@ call, and links it with port/link.py's generated stand-ins three times:
            seconds, before it makes its folder, with a few plain lines
            naming that tool and its package and no traceback (exit 1), and
            --check-tools names it MISSING (exit 1)
+  samplemod --sample-module (round 339): the file's loading and what is
+           refused before a build (no file, a file that does not load, one
+           with no sample function; port/link.py itself stopped by an
+           empty value, as it is for --sample-command since this round);
+           the test program's 'deep' run sampled
+           with a file whose begin, sample and end write down their view:
+           begin first, a call a sample with the watched values, the label's
+           value, the game time, the script thread and the main thread's
+           call chain, end last; the same run with Sampler.take and
+           StreamLines.__init__ wrapped the way a caller that loads link.py
+           as a module wraps them (port/play's driver), which sees the same
+           values; a host program that writes a numbered line to each
+           stream every 50 ms: every line given once, in order, some of
+           them while the run goes; a sample function that raises: each
+           call counted, the first few written whole to the log, the run's
+           words saying how many
 
 Run from the repository root, with Python 3, the compilers and no Wine:
 
@@ -3611,7 +3640,8 @@ def check_source(link, out):
         fails.append("a form outside the tree keeps its whole path: %s, %r" % (got, wrong))
     outside.unlink()
     if link.source_built("port/a/in.c", {}) != ([], "port/a/in.c") or \
-            link.source_built("port/a/in.c", {"port/a/in.c": "forms/form.c"}) != (["-Iport/a"], "forms/form.c"):
+            link.source_built("port/a/in.c", {"port/a/in.c": "forms/form.c"}) != (
+                ["-iquote", "port/a"], "forms/form.c"):
         fails.append("source_built: %s" % (link.source_built("port/a/in.c", {"port/a/in.c": "forms/form.c"}),))
     # this tree: one port file of the runtime's folder built from a form that lies elsewhere
     target = "port/runtime/paths.c"
@@ -3647,6 +3677,27 @@ def check_source(link, out):
         if link.scratch_lines([good]) != ["  %s built from %s in its place (%s)" % (
                 target, os.path.relpath(form, ROOT), link.SOURCE_FLAG)]:
             fails.append("scratch_lines: %s" % link.scratch_lines([good]))
+    # round 339: a file whose folder's headers are named as the C library's
+    # (the compiler layer's C file, which reads the host's): a copy of it
+    # elsewhere builds, its folder in reach of quoted includes only
+    layer = "port/compat/msvc_runtime.c"
+    if (ROOT / layer).is_file():
+        copy = sdir / "forms" / "layer_form.c"
+        copy.write_text((ROOT / layer).read_text())
+        pairs, wrong = link.scratch_sources(["%s=%s" % (layer, copy)])
+        ns = _argparse.Namespace(compiler="clang", scratch_sources=pairs or {}, port_opt=None, define=[],
+                                 online_native=False, target="msvc-elf", no_linux_names=False,
+                                 no_member_tables=False, stand_in=[])
+        only = link.port_link_files
+        link.port_link_files = lambda root=None: [layer]
+        try:
+            got = (link.build_port_sources(ns, [], sdir / "layer") or [{}])[0]
+        finally:
+            link.port_link_files = only
+        if wrong or got.get("status") != "built" or got.get("built_from") != os.path.relpath(copy, ROOT) or \
+                "-iquote" not in got.get("command", []):
+            fails.append("a copy of %s built in its place: %s, %s" % (layer, wrong, dict(
+                (k, got.get(k)) for k in ("status", "error", "where"))))
     worse = (seen.get("bad") or [{}])[0]
     if worse.get("status") != "failed" or worse.get("built_from") != os.path.relpath(bad, ROOT) or \
             not worse.get("where", "").startswith(os.path.relpath(bad, ROOT) + ":") or \
@@ -3659,8 +3710,10 @@ def check_source(link, out):
     print("ok   source: %s takes a port file of the Linux link and an existing file with the same ending (named "
           "from the tree's root when inside it), and refuses %d other pairs each with its reason; %s built from "
           "a form elsewhere has the form's one name under its own object name, with its folder's header found, "
-          "and the result, the summary's line and the reach list name the form; a form that does not compile "
-          "is a failed file with the form's place" % (link.SOURCE_FLAG, len(refused) + 1, target))
+          "and the result, the summary's line and the reach list name the form; a copy of the compiler layer's "
+          "C file elsewhere builds too (its folder in reach of quoted includes only, so the host's headers are "
+          "the ones it reads); a form that does not compile is a failed file with the form's place" % (
+              link.SOURCE_FLAG, len(refused) + 1, target))
     return 0
 
 
@@ -3903,6 +3956,266 @@ def check_sample_command(link, out):
     print("ok   samplecmd: the program's own arguments, then the run's process id, the sample's seconds, its "
           "number and the game time ('-' when none); its output and status in the log; status 3 counted, a "
           "call past the limit stopped, a program that is not there named")
+    return 0
+
+
+SAMPLE_MODULE_FILE = r"""
+# generated by port/link/link_test.py: a --sample-module file. Each call
+# writes what its view holds as a line of JSON to the file its first word
+# names; with the word 'raise' its sample then raises.
+import json
+
+
+def record(which, view):
+    chain = []
+    main = [r for r in view.threads if r[1]]
+    if main and main[0][4] is not None:
+        code = view.sampler.code
+        at = code.function(main[0][4])
+        chain = [at[1] if at else "?"] + [(code.function(a - 1) or (0, "?"))[1] for a, how in main[0][5][:3]]
+    row = {"which": which, "number": view.number, "seconds": view.seconds, "pid": view.pid,
+           "game_time": view.game_time, "texts": view.texts, "reads": sorted(view.reads),
+           "labels": dict((k, v) for k, v in view.labels.items() if not isinstance(v, bytes)),
+           "threads": len(view.threads), "chain": chain,
+           "scripts": len(view.scripts[1]) if view.scripts else None, "picture": view.picture,
+           "output": view.output, "errors": view.errors, "streams": [len(st.chunks) for st in view.streams],
+           "words": view.words, "folder": str(view.folder), "link": hasattr(view.link, "Sampler")}
+    with open(view.words[0], "a") as f:
+        f.write(json.dumps(row) + "\n")
+    view.say("%s %d" % (which, view.number))
+    if "raise" in view.words and which == "sample":
+        raise ValueError("made-up failure %d" % view.number)
+
+
+def begin(view):
+    record("begin", view)
+
+
+def sample(view):
+    record("sample", view)
+
+
+def end(view):
+    record("end", view)
+"""
+
+SAMPLE_LINES_COUNT = 40
+SAMPLE_LINES_SOURCE = r"""
+/* generated by port/link/link_test.py: a numbered line to each stream every
+   50 ms, then the end (--sample-module's view of the run's streams) */
+#define _POSIX_C_SOURCE 199309L
+#include <stdio.h>
+#include <time.h>
+int main(void)
+{
+	struct timespec wait = { 0, 50000000 };
+	int i;
+	for (i = 0; i < %d; i++)
+	{
+		printf("out %%d\n", i);
+		fflush(stdout);
+		fprintf(stderr, "err %%d\n", i);
+		nanosleep(&wait, 0);
+	}
+	return 0;
+}
+""" % SAMPLE_LINES_COUNT
+
+
+class SampleTestStream(object):
+    """A stream reader's lines so far, as Sampler.module_view reads them."""
+
+    def __init__(self, chunks):
+        self.chunks = list(chunks)
+
+
+def check_sample_module(link, out, image, unlink):
+    """Round 339 (lane 3's round 402 request): --sample-module. The
+    loader (load_sample_module) and what it refuses; the test program's
+    'deep' run sampled with a file that writes down each view, and with
+    Sampler.take and StreamLines.__init__ wrapped as a caller that loads
+    link.py as a module wraps them; a host program's two streams given line
+    by line; a sample function that raises. image: the test program (None:
+    its run is left out). The number of failures (0 or 1)."""
+    if not hasattr(link, "load_sample_module"):
+        print("FAIL samplemod: port/link.py has no --sample-module")
+        return 1
+    import shlex
+    mdir = out / "samplemod"
+    if mdir.exists():
+        shutil.rmtree(mdir)
+    mdir.mkdir(parents=True)
+    fails = []
+    good, bare, broken = mdir / "module.py", mdir / "bare.py", mdir / "broken.py"
+    good.write_text(SAMPLE_MODULE_FILE)
+    bare.write_text("# generated by port/link/link_test.py: no sample function\ndef begin(view):\n    pass\n")
+    broken.write_text("# generated by port/link/link_test.py: does not load\nimport port_test_no_such_module\n")
+    other = mdir / "words.txt"
+    other.write_text("generated by port/link/link_test.py: no Python at all\n")
+    # the loader: the file, its path and the words after it
+    mod, path, words = link.load_sample_module("%s first 'two words'" % shlex.quote(str(good)))
+    if not callable(getattr(mod, "sample", None)) or Path(path) != good.resolve() or words != ["first", "two words"]:
+        fails.append("the loader gave %s, %s" % (path, words))
+    refused = []
+    for text, word in (("", "no file named"), (str(mdir / "absent.py"), "no such file"),
+                       (str(bare), "has no sample(view) function"),
+                       (str(broken), "does not load: ModuleNotFoundError"),
+                       (str(other), "does not load: SyntaxError"), ("'unclosed", "--sample-module:")):
+        try:
+            link.load_sample_module(text)
+            refused.append("%r taken" % text)
+        except SystemExit as e:
+            if word not in str(e):
+                refused.append("%r: %s" % (text, e))
+    if refused:
+        fails.append("the loader's refusals: %s" % "; ".join(refused))
+    # the program itself: an option with no value, or without --sample,
+    # stops it at once with its line, before it makes the tag's folder
+    tag = "link-test-samplemod-refused"
+    stopped = []
+    for words, word in ((["--run", "5", "--sample", "1", "--sample-module", ""], "--sample-module: no file named"),
+                        (["--run", "5", "--sample-module", str(good)], "--sample-module goes with --run and --sample"),
+                        (["--run", "5", "--sample", "1", "--sample-command", ""],
+                         "--sample-command: no program named")):
+        q = subprocess.run([sys.executable, "-B", str(ROOT / "port" / "link.py"), "--tag", tag] + words,
+                           capture_output=True, text=True, cwd=str(ROOT), timeout=120)
+        if q.returncode != 1 or word not in q.stderr or (ROOT / "build" / "port" / tag).exists():
+            stopped.append("%s: exit %s, %r" % (" ".join(words[-2:]), q.returncode, q.stderr.strip()[-160:]))
+    if stopped:
+        fails.append("port/link.py with a value it refuses: %s" % "; ".join(stopped))
+
+    def rows_of(path):
+        return [json.loads(l) for l in path.read_text().splitlines()] if path.exists() else []
+    log = mdir / link.SAMPLE_MODULE_LOG
+    seen = "left out (no test program)"
+    if image is not None and not fails:
+        # the 'deep' run: begin, a call a sample, end; and the wraps a caller
+        # that loads link.py as a module makes see the same values
+        calls = mdir / "calls.txt"
+        specs = [w for w in WATCH_SPECS if w not in WATCH_BAD]
+        sampler = link.Sampler(image, 0.2, unlink, {}, watch=specs, module=(mod, path, [str(calls), "two words"]),
+                               module_log=log)
+        take, init = link.Sampler.take, link.StreamLines.__init__
+        wrapped, kept = [], []
+
+        def init_and_keep(self, stream, t0, keep=None):
+            init(self, stream, t0, keep)
+            kept.append(self)
+
+        def take_and_note(self, pid, seconds, may_stop):
+            take(self, pid, seconds, may_stop)
+            wrapped.append((seconds, dict((w[0], link.watch_text(v, w[3]))
+                                          for w, v in zip(self.watches, self.watched[-1][1])),
+                            self.samples[-1][2], [len(st.chunks) for st in kept]))
+        link.StreamLines.__init__ = init_and_keep
+        link.Sampler.take = take_and_note
+        try:
+            status, outs, err = link.run_image(image, out, 1.5, ["deep"], sampler=sampler, stamps=[])
+        finally:
+            link.Sampler.take, link.StreamLines.__init__ = take, init
+        rows = rows_of(calls)
+        n = len(sampler.samples)
+        mids = rows[1:-1]
+        bad = []
+        if n < 3 or [r["which"] for r in rows] != ["begin"] + ["sample"] * n + ["end"]:
+            bad.append("%d samples, calls %s" % (n, [r["which"] for r in rows]))
+        else:
+            first, last = rows[0], rows[-1]
+            if first["number"] != 0 or first["texts"] or first["threads"] or first["game_time"] is not None or \
+                    first["words"] != [str(calls), "two words"] or first["folder"] != str(mdir) or \
+                    not first["link"] or first["pid"] <= 0 or first["seconds"] != 0:
+                bad.append("begin's view %s" % first)
+            if last["number"] != 0 or last["texts"] or last["seconds"] < mids[-1]["seconds"] or \
+                    last["pid"] != first["pid"]:
+                bad.append("end's view %s" % last)
+            for k, (r, smp) in enumerate(zip(mids, sampler.samples)):
+                texts = [r["texts"].get(w) for w in specs]
+                if r["number"] != k + 1 or abs(r["seconds"] - smp[0]) > 1e-6 or r["game_time"] != 40 or \
+                        r["scripts"] != 1 or r["reads"] != sorted(specs) or len(texts) != len(WATCH_WANT) or \
+                        any(w is not None and g != w for g, w in zip(texts, WATCH_WANT)) or \
+                        sorted(r["labels"]) != ["unit"] or r["labels"]["unit"] != 0x56780001 or \
+                        r["threads"] < 1 or len(r["chain"]) < 3 or "port_test_deep_b" not in r["chain"][0] or \
+                        "port_test_deep_a" not in r["chain"][1] or "port_test_calls" not in r["chain"][2]:
+                    bad.append("sample %d's view %s" % (k + 1, r))
+                    break
+            # the wrapped take: called once a sample, after link.py's own, with the same values
+            if len(wrapped) != n or len(kept) != 2 or any(
+                    w[1] != r["texts"] or abs(w[0] - r["seconds"]) > 1e-6 or (w[2] or (None,))[0] != 40
+                    for w, r in zip(wrapped, mids)):
+                bad.append("the wrapped take saw %d samples and %d streams: %s" % (
+                    len(wrapped), len(kept), wrapped[:1]))
+            words = sampler.module_words()
+            said = log.read_text() if log.exists() else ""
+            if "called %d times and for its begin and end, no call raised" % n not in words or \
+                    link.SAMPLE_MODULE_LOG not in words or "begin 0\nsample 1\n" not in said or \
+                    not said.endswith("end 0\n"):
+                bad.append("the words %r, the log %r" % (words, said[-120:]))
+        if bad:
+            fails.append("the 'deep' run (exit %s): %s" % (status, "; ".join(bad)[:900]))
+        seen = "%d samples of the test program, each with its %d watched values, the label's, the game time, " \
+            "the script thread and the main thread's chain, begin before and end after; a wrapped " \
+            "Sampler.take and StreamLines.__init__ see the same" % (n, len(specs))
+    # the run's streams, line by line: a host program that writes to both
+    src, limage, lcalls = mdir / "lines.c", mdir / "lines.elf", mdir / "lines-calls.txt"
+    src.write_text(SAMPLE_LINES_SOURCE)
+    cc = [f for f in (link.folder_c_command("port/link") or
+                      ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS) if f != "-c"]
+    q = link.run(cc + ["-o", os.path.relpath(limage, ROOT), os.path.relpath(src, ROOT)])
+    if q.returncode != 0:
+        fails.append("the lines program does not build: %s" % q.stderr[-300:])
+    else:
+        lsampler = link.Sampler(limage, 0.3, None, {}, module=(mod, path, [str(lcalls)]), module_log=log)
+        status, outs, err = link.run_image(limage, mdir, 20, sampler=lsampler, stamps=[])
+        rows = rows_of(lcalls)
+        want_out = ["out %d" % i for i in range(SAMPLE_LINES_COUNT)]
+        want_err = ["err %d" % i for i in range(SAMPLE_LINES_COUNT)]
+        got_out = [l for r in rows for l in r["output"]]
+        got_err = [l for r in rows for l in r["errors"]]
+        early = sum(len(r["output"]) for r in rows if r["which"] == "sample")
+        if status != 0 or got_out != want_out or got_err != want_err or early < 1 or not rows or \
+                rows[-1]["which"] != "end" or rows[-1]["streams"] != [SAMPLE_LINES_COUNT] * 2 or \
+                outs.split() != " ".join(want_out).split() or len(lsampler.samples) < 2:
+            fails.append("the streams: exit %s, %d calls, %d samples, output %s..., errors %s..., %d lines given "
+                         "at samples" % (status, len(rows), len(lsampler.samples), got_out[:3], got_err[:3], early))
+        seen += "; a host program's %d lines of each stream given once each and in order, %d of the output's " \
+            "at the %d samples and the rest at the end" % (SAMPLE_LINES_COUNT, early, len(lsampler.samples))
+    # a sample function that raises: counted, the first few whole in the log
+    rcalls, rlog = mdir / "raise-calls.txt", mdir / "raise.log"
+    s = link.Sampler.__new__(link.Sampler)
+    s.module, s.module_log, s.module_runs = (mod, path, [str(rcalls), "raise"]), rlog, []
+    s.streams, s.streams_seen, s.module_raised = (SampleTestStream([b"a\n", b"b\n"]), SampleTestStream([b"e\n"])), \
+        [0, 0], 0
+    s.module_lock = threading.Lock()
+    s.samples, s.watches, s.watched = [], [], []
+    calls_made = link.SAMPLE_MODULE_KEPT + 2
+    for k in range(calls_made):
+        s.samples.append((float(k), [], None, None))
+        if k == 3:
+            s.streams[0].chunks.append(b"c\n")
+        s.run_module("sample", 77, float(k))
+    rows, text, words = rows_of(rcalls), rlog.read_text() if rlog.exists() else "", s.module_words()
+    if s.module_raised != calls_made or text.count(" raised (") != link.SAMPLE_MODULE_KEPT or \
+            "ValueError: made-up failure 1" not in text or "Traceback" not in text or \
+            "%d raised (the first, sample at 0.0 s: ValueError: made-up failure 1)" % calls_made not in words or \
+            [r["output"] for r in rows] != [["a", "b"], [], [], ["c"]] + [[]] * (calls_made - 4) or \
+            [r["errors"] for r in rows] != [["e"]] + [[]] * (calls_made - 1):
+        fails.append("a sample function that raises: %d raised, %d written, words %r, lines %s" % (
+            s.module_raised, text.count(" raised ("), words, [r["output"] for r in rows]))
+    # a file with no begin or end is not called for them
+    only = link.Sampler.__new__(link.Sampler)
+    only.module, only.module_log, only.module_runs = (bare, bare, []), None, []
+    only.module_lock = threading.Lock()
+    only.run_module("sample", 1, 0.0)
+    if only.module_runs:
+        fails.append("a file with no such function was called: %s" % only.module_runs)
+    shutil.rmtree(mdir)
+    if fails:
+        print("FAIL samplemod: " + "; ".join(fails))
+        return 1
+    print("ok   samplemod: the file loaded with its words, and 6 values refused before a build (none, absent, no "
+          "sample function, not loading, not Python, an open quote), port/link.py itself stopped by an empty value of either "
+          "per-sample option and by one without --sample; %s; %d raising calls counted, %d written whole" % (
+              seen, calls_made, link.SAMPLE_MODULE_KEPT))
     return 0
 
 
@@ -6152,13 +6465,21 @@ def check_windows_work(link, out):
             "HALO2_PORT_ROOT": "Z:/r", "HALO2_PORT_OTHER": "/x", "HOME": "/srv/player"}
     # the window's settings (round 338, lane 8's request): a key script and a
     # library named by a host path; a library named by its file or "system"
-    # stays as it is
+    # stays as it is; the window's state file and key map file (round 339,
+    # lane 8's round 345 request), a file named without a folder left alone
     window = [link.windows_run_env({"HALO2_PORT_WINDOW_KEY_SCRIPT": "/s/keys.txt",
                                     "HALO2_PORT_WINDOW_LIBRARY": "/l/SDL2.dll"}),
               link.windows_run_env({"HALO2_PORT_WINDOW_LIBRARY": "SDL2.dll"}),
-              link.windows_run_env({"HALO2_PORT_WINDOW_LIBRARY": "system"})]
+              link.windows_run_env({"HALO2_PORT_WINDOW_LIBRARY": "system"}),
+              link.windows_run_env({"HALO2_PORT_WINDOW_STATE_FILE": "/t/window-state.txt",
+                                    "HALO2_PORT_WINDOW_MAP_FILE": "/t/keys.map"}),
+              link.windows_run_env({"HALO2_PORT_WINDOW_STATE_FILE": "window-state.txt",
+                                    "HALO2_PORT_WINDOW_MAP_FILE": "Z:/t/keys.map"})]
     window_want = [{"HALO2_PORT_WINDOW_KEY_SCRIPT": "Z:/s/keys.txt", "HALO2_PORT_WINDOW_LIBRARY": "Z:/l/SDL2.dll"},
-                   {"HALO2_PORT_WINDOW_LIBRARY": "SDL2.dll"}, {"HALO2_PORT_WINDOW_LIBRARY": "system"}]
+                   {"HALO2_PORT_WINDOW_LIBRARY": "SDL2.dll"}, {"HALO2_PORT_WINDOW_LIBRARY": "system"},
+                   {"HALO2_PORT_WINDOW_STATE_FILE": "Z:/t/window-state.txt",
+                    "HALO2_PORT_WINDOW_MAP_FILE": "Z:/t/keys.map"},
+                   {"HALO2_PORT_WINDOW_STATE_FILE": "window-state.txt", "HALO2_PORT_WINDOW_MAP_FILE": "Z:/t/keys.map"}]
     if env != want or window != window_want:
         print("FAIL winwork: the settings as the Windows program gets them: %s; the window's: %s" % (env, window))
         return 1
@@ -6172,7 +6493,8 @@ def check_windows_work(link, out):
         print("FAIL winwork: the ended row's kinds: %s" % [(got, w) for a, got, w in kinds if got != w])
         return 1
     said = ["3 host-path settings as Z: paths (HALO2_PORT_XBE among them), a relative one and the others left alone; "
-            "the window's key script and library as Z: paths, a library named by its file or 'system' left alone",
+            "the window's key script and library as Z: paths, a library named by its file or 'system' left alone, "
+            "its state file and key map file as Z: paths",
             "%d ended kinds" % len(kinds)]
     # the counting entry in a COFF link
     nm, objcopy, lld = link.find_tool("llvm-nm"), link.find_tool("llvm-objcopy"), link.find_tool("lld-link")
@@ -6308,6 +6630,132 @@ def check_windows_work(link, out):
         said.append("the orphans' parent skipped (the host does not take it)")
     shutil.rmtree(wdir, ignore_errors=True)
     print("ok   winwork: " + "; ".join(said))
+    return 0
+
+
+# windrives: the stand-in for the Wine command: "wine IMAGE", with the run's
+# settings in its environment. It says how many files the drives held, adds
+# a line to a file on each drive HALO2_PORT_TEST_DRIVES names, writes the
+# frame file and its counts, and ends as a program that ran does
+WINDRIVES_WINE = """#!%s -I
+import os, sys
+root = os.environ["HALO2_PORT_ROOT"]
+if not root.startswith("Z:/") or not os.path.isfile(sys.argv[1]):
+    sys.exit(90)
+root = root[2:]
+drives = [d for d in os.listdir(root) if len(d) == 1]
+print("test: root " + root)
+print("test: %%d files before" %% sum(len(n) for d in drives for t, s, n in os.walk(os.path.join(root, d))))
+for d in os.environ["HALO2_PORT_TEST_DRIVES"]:
+    os.makedirs(os.path.join(root, d), exist_ok=True)
+    with open(os.path.join(root, d, "made.txt"), "a") as f:
+        f.write("a run\\n")
+frame = os.environ["HALO2_PORT_FRAME_FILE"]
+for name in (frame, frame + ".txt"):
+    with open(name[2:], "w") as f:
+        f.write("x")
+sys.stderr.write("port windows: start-up done; calling main\\n")
+"""
+
+
+def check_windows_drives(link, out):
+    """The Windows run's console drives (round 340): windows_run with the
+    stand-in for the Wine command above, its image and map made up. The
+    number of failures (0 or 1)."""
+    wdir = out / "windrives"
+    if wdir.exists():
+        shutil.rmtree(wdir)
+    wdir.mkdir(parents=True)
+    wine = wdir / "wine"
+    wine.write_text(WINDRIVES_WINE % sys.executable)
+    wine.chmod(0o755)
+    win, kept = wdir / "windows", wdir / "kept"
+    names = ("HALO2_PORT_TEST_DRIVES", "HALO2_PORT_DRIVE_N", "HALO2_PORT_DRIVE_U", "HALO2_PORT_DRIVE_Z")
+    saved = dict((n, os.environ.pop(n)) for n in names if n in os.environ)
+
+    def made_link(library, image, options=(), more=()):
+        image.write_bytes(b"MZ")
+        image.with_suffix(".map").write_text("")
+        return subprocess.CompletedProcess([], 0, "", "")
+
+    def one(drives, port_root=None, keep=False):
+        if win.exists():
+            shutil.rmtree(win)
+        win.mkdir()
+        os.environ["HALO2_PORT_TEST_DRIVES"] = drives
+        args = argparse.Namespace(windows_run=5.0, press=[], pad_script=None, frame=0, sample=None, watch=[],
+                                  script_body=[], windows_desktop=None, port_root=str(port_root) if port_root else None,
+                                  keep_run_files=keep, interrupted=[])
+        line = link.windows_run(args, argparse.Namespace(wine_ready=lambda: (str(wine), None)), None, win,
+                                lambda cmd, **kw: subprocess.CompletedProcess([], 0, "", ""), made_link, "msvcrt",
+                                [], {}, {}, {}, {})[0]
+        rows = dict((r.split("\t")[0], r.split("\t")[2:4]) for r in (win / "run.txt").read_text().splitlines())
+        said = re.findall(r"^test: (?:root (.*)|(\d+) files before)$", (win / "run.log").read_text(), re.M)
+        root = Path(port_root) if port_root else win / "run" / "root"
+        return {"line": line, "rows": rows, "root": said[0][0] if said else None,
+                "before": int(said[1][1]) if len(said) > 1 else None,
+                "left": dict((str(p.relative_to(root)), len(p.read_text().splitlines()))
+                             for p in sorted(root.rglob("*")) if p.is_file()) if root.exists() else None,
+                "frames": sorted(p.name for p in (win / "run").glob("frame.bmp*"))}
+
+    try:
+        fresh = one("nz")
+        first = one("nz", kept, True)
+        kept.mkdir(exist_ok=True)
+        (kept / "note.txt").write_text("not a drive\n")
+        second = one("nz", kept, True)
+        third = one("nuz", kept)
+    finally:
+        for n in names:
+            os.environ.pop(n, None)
+        os.environ.update(saved)
+    own, there = os.path.relpath(win / "run" / "root", ROOT), os.path.relpath(kept, ROOT)
+    bad = []
+
+    def hold(what, got, want):
+        if got != want:
+            bad.append("%s: %r, expected %r" % (what, got, want))
+    size = "1 file, 0.0 MB nominal"
+    hold("a fresh run", [fresh[k] for k in ("root", "before", "left", "frames")],
+         [str(win / "run" / "root"), 0, None, []])
+    hold("its rows", [fresh["rows"].get("drives"), fresh["rows"].get("deleted")],
+         [["n: %s, z: %s" % (size, size), own],
+          ["deleted after reading: the drive folders n:, z: and the frame file", own]])
+    hold("the first kept run", [first[k] for k in ("root", "before", "left", "frames")],
+         [str(kept), 0, {"n/made.txt": 1, "z/made.txt": 1}, ["frame.bmp", "frame.bmp.txt"]])
+    hold("its rows", [first["rows"].get("drives"), first["rows"].get("deleted")],
+         [["n: %s, z: %s" % (size, size), there], None])
+    hold("the second kept run", [second[k] for k in ("root", "before", "left")],
+         [str(kept), 2, {"n/made.txt": 2, "note.txt": 1, "z/made.txt": 2}])
+    hold("its drives row", second["rows"].get("drives"), ["n: %s, z: %s" % (size, size), there])
+    hold("a run on the kept folder without --keep-run-files", [third[k] for k in ("before", "left", "frames")],
+         [2, {"n/made.txt": 3, "note.txt": 1, "z/made.txt": 3}, []])
+    hold("its deleted row", third["rows"].get("deleted"),
+         ["deleted after reading: the drive folder u: and the frame file", there])
+    for what, got in (("fresh", fresh), ("first", first), ("second", second), ("third", third)):
+        if "the drives after the run (%s): " % (own if what == "fresh" else there) not in got["line"] or \
+                ("deleted after reading" in got["line"]) != (what in ("fresh", "third")):
+            bad.append("the %s run's line: %r" % (what, got["line"]))
+    # link.py itself: a --port-root that names a file, or nothing
+    tag = ROOT / "build" / "port" / "link-test-root"
+    if tag.exists():
+        shutil.rmtree(tag)
+    for value, words in ((str(kept / "note.txt"), "is not a folder"), ("", "no folder named")):
+        q = subprocess.run([sys.executable, str(ROOT / "port" / "link.py"), "--compiler", "clang", "--tag", tag.name,
+                            "--windows", "--windows-run", "5", "--port-root", value], capture_output=True, text=True,
+                           cwd=str(ROOT), timeout=120)
+        if q.returncode != 1 or words not in q.stderr or "Traceback" in q.stderr or tag.exists():
+            bad.append("--port-root %r: exit %s, %r, its folder %s" % (
+                value, q.returncode, q.stderr[-200:], "made" if tag.exists() else "not made"))
+    if bad:
+        print("FAIL windrives: " + "; ".join(bad))
+        return 1
+    shutil.rmtree(wdir, ignore_errors=True)
+    print("ok   windrives: a Windows run's drives in a folder of its own, gone after it (%s); with --port-root and "
+          "--keep-run-files the second run found the first's %d files, the program given the folder as a Z: path; "
+          "without --keep-run-files %s, the drives there before the run kept with its writes, a loose file left; "
+          "--port-root with a file's name, or with none, refused before anything is made" % (
+              fresh["rows"]["deleted"][0], second["before"], third["rows"]["deleted"][0]))
     return 0
 
 
@@ -7058,6 +7506,8 @@ def main():
     failures += check_windows(link, out)
     # winwork: the Windows run's own parts: Z: settings, the ended row, the work call counted
     failures += check_windows_work(link, out)
+    # windrives: the Windows run's console drives (--port-root, --keep-run-files)
+    failures += check_windows_drives(link, out)
     # winsample: the Windows run's samples (--sample, --watch) and its long streams whole
     failures += check_windows_sample(link, out)
     # winplaces: the threads' places the Windows start-up writes at its time limit
@@ -7066,6 +7516,8 @@ def main():
     failures += check_windows_missing(link, out)
     # samplecmd: --sample-command's call after each sample of a Linux run
     failures += check_sample_command(link, out)
+    # samplemod: --sample-module's calls with each sample's view, and the run's streams
+    failures += check_sample_module(link, out, image, unlink)
     # reuse: --reuse's comparison of commands and times, and the Windows run's wait at Ctrl+C
     failures += check_reuse(link, out)
     # leftout: the port files a link leaves out, and Ctrl+C as a run ends by itself

@@ -189,9 +189,60 @@ static int port_swizzled_describe(struct D3DPixelContainer const *surface, struc
 }
 
 /* the swizzled target's pixels in rows (the copy the draw or clear works
-   on), and back to the memory in function_358d0's order */
+   on), and back to the memory in function_358d0's order.
+   Round 369 (lane 2's request of its round 254): with the software path
+   alone both copies go into lane 2's queue, in the draws' order
+   (port_raster_swizzled_open and _close, graphics.h), and the rows are
+   then lane 2's; the device's thread waits for nothing. The device's own
+   copies below, each after a wait for every queued draw, stay for the
+   backend (which brings its newer pixels to the memory first) and for
+   whatever the queue does not take: a visibility test counting, the
+   queue off, a ninth size. */
 static BYTE *port_swizzled_rows;
 static size_t port_swizzled_room;
+
+/* HALO2_PORT_SWIZZLED_QUEUE (round 369): unset or 1, the two copies in
+   lane 2's queue; 0, the device's own after a wait each, as before;
+   check, in the queue, and after each the device waits for every queued
+   draw and compares the copy with what its own would be: the rows with
+   the memory's words after the copy in, the memory's words with the rows
+   after the copy back (compared and different counted for the notes; the
+   waits put the check's run back to the old pace); open, the copy into
+   rows in the queue and the copy back the device's own after a wait, from
+   the queue's rows: the way the device takes when the queue does not take
+   a copy back, which a test asks for with this */
+static int port_swizzled_queue_mode = -1;
+
+static int port_swizzled_queue(void)
+{
+	if (port_swizzled_queue_mode < 0)
+	{
+		char const *v = getenv("HALO2_PORT_SWIZZLED_QUEUE");
+		port_swizzled_queue_mode = v && !strcmp(v, "0") ? 0 : v && !strcmp(v, "check") ? 2 :
+			v && !strcmp(v, "open") ? 3 : 1;
+	}
+	return port_swizzled_queue_mode;
+}
+
+/* the check: every queued draw drawn, then each pixel of the rows against
+   the memory's word at its swizzled place */
+static void port_swizzled_compare(struct port_target const *swizzled, BYTE const *rows)
+{
+	DWORD const *memory = (DWORD const *)swizzled->bits, *linear = (DWORD const *)rows;
+	DWORD x, y;
+	int different = 0;
+	port_raster_wait();
+	for (y = 0; y < swizzled->height && !different; y++)
+		for (x = 0; x < swizzled->width; x++)
+			if (linear[(size_t)y * swizzled->width + x] != memory[port_swizzle(x, y, swizzled->width, swizzled->height)])
+			{
+				different = 1;
+				break;
+			}
+	port_target_counts.swizzled_queue_checked++;
+	if (different && !port_target_counts.swizzled_queue_different++)
+		port_graphics_note("graphics: a swizzled target's copy made in the queue differs from the device's own");
+}
 
 /* round 354 (lane 2's request of its round 239; graphics.h): every draw
    the software path has queued drawn before the device reads or writes
@@ -228,6 +279,14 @@ static int port_swizzled_open(struct port_target const *swizzled, struct port_ta
 	DWORD x, y;
 	DWORD const *memory = (DWORD const *)swizzled->bits;
 	DWORD *linear;
+	/* round 369: the copy into rows queued (lane 2's rows in ROWS) */
+	if (!port_vulkan_on() && port_swizzled_queue() && port_raster_swizzled_open(swizzled, rows))
+	{
+		port_target_counts.swizzled_queued++;
+		if (port_swizzled_queue_mode == 2)
+			port_swizzled_compare(swizzled, rows->bits);
+		return 1;
+	}
 	/* round 354: a draw still queued on the copy in rows (one copy for
 	   every swizzled target) is drawn and given back first */
 	port_raster_wait();
@@ -252,11 +311,25 @@ static int port_swizzled_open(struct port_target const *swizzled, struct port_ta
 	return 1;
 }
 
-static void port_swizzled_close(struct port_target const *swizzled)
+/* ROWS: what port_swizzled_open gave (the device's copy, or lane 2's) */
+static void port_swizzled_close(struct port_target const *swizzled, struct port_target const *rows)
 {
 	DWORD x, y;
 	DWORD *memory = (DWORD *)swizzled->bits;
-	DWORD const *linear = (DWORD const *)port_swizzled_rows;
+	DWORD const *linear = (DWORD const *)rows->bits;
+	/* round 369: rows that are lane 2's go back in the queue's order too,
+	   after the draws queued on them; the memory changes then (round
+	   357). Where the queue does not take the copy back, the wait below
+	   leaves every draw on those rows drawn and the device copies them
+	   itself */
+	if (rows->bits != port_swizzled_rows && port_swizzled_queue_mode != 3 &&
+		port_raster_swizzled_close(swizzled, rows))
+	{
+		if (port_swizzled_queue_mode == 2)
+			port_swizzled_compare(swizzled, rows->bits);
+		port_memory_changes();
+		return;
+	}
 	/* round 354: the draws on the copy drawn before it goes back */
 	port_raster_wait();
 	for (y = 0; y < swizzled->height; y++)
@@ -317,6 +390,14 @@ void port_swizzled_counts(unsigned long counts[7])
 	counts[4] = port_target_counts.swizzled_checked;
 	counts[5] = port_target_counts.swizzled_different;
 	counts[6] = port_target_counts.swizzled_near;
+}
+
+void port_queued_copy_counts(unsigned long counts[4])
+{
+	counts[0] = port_target_counts.swizzled_queued;
+	counts[1] = port_target_counts.frames_queued;
+	counts[2] = port_target_counts.swizzled_queue_checked;
+	counts[3] = port_target_counts.swizzled_queue_different;
 }
 
 /* for the tests (round 344): whether the device takes a surface's
@@ -457,7 +538,7 @@ void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 		if (port_swizzled_open(&target, &rows))
 		{
 			port_software_clear(&rows, x0, y0, x1 - x0, y1 - y0, mask, color);
-			port_swizzled_close(&target);
+			port_swizzled_close(&target, &rows);
 			port_target_counts.swizzled_clears++;
 			port_swizzled_count(&target, 1);
 			port_target_counts.software_clears++;
@@ -554,7 +635,7 @@ static unsigned long port_target_raster(struct port_target const *target, struct
 	else
 	{
 		pixels = port_raster(&rows, triangles, count, x0, y0, x1, y1, mask, pixel);
-		port_swizzled_close(target);
+		port_swizzled_close(target, &rows);
 	}
 	/* round 357: the memory changed, or will by the next wait (a queued
 	   draw): every compare after this is in the next epoch, and waits
@@ -1313,6 +1394,25 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"compared and different\t%llu, %llu, %llu, %llu, %llu\n", flat[0], flat[1], flat[2], flat[3], flat[4]);
 		}
 		{
+			/* round 367: the record's planes for the stages read alone */
+			unsigned long long planes[6] = {0, 0, 0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_record_plane_counts(planes);
+			PORT_NOTE(file, "triangles' planes of the coordinates over w made for the stages the shaders read alone, "
+				"stages made, stages left out, triangles whose planes lane 2's call made (a number not a number), with "
+				"the check triangles compared and different\t%llu, %llu, %llu, %llu, %llu, %llu\n", planes[0], planes[1],
+				planes[2], planes[3], planes[4], planes[5]);
+		}
+		{
+			/* round 368: the triangles' records in one pass */
+			unsigned long long records[4] = {0, 0, 0, 0};
+			if (port_vulkan_on())
+				port_vulkan_record_wide_counts(records);
+			PORT_NOTE(file, "triangles whose corners and record were written in one pass from the SSE registers, one "
+				"number at a time, with the check triangles compared and different\t%llu, %llu, %llu, %llu\n", records[0],
+				records[1], records[2], records[3]);
+		}
+		{
 			/* round 360: the textures' images of bytes */
 			unsigned long long bytes[4] = {0, 0, 0, 0};
 			if (port_vulkan_on())
@@ -1417,11 +1517,24 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 		PORT_NOTE(file, "vertex blocks run in rows, by round 365's runner (HALO2_PORT_VERTEX_ROWS=0), and the rows' "
 			"plans made (one a program loaded or selected and then run)\t%lu, %lu, %lu\n", rows, groups, plans);
 	}
+	/* round 368 */
+	{
+		unsigned long code[6];
+		port_program_code_counts(code);
+		PORT_NOTE(file, "vertex blocks run by their program's own code (HALO2_PORT_VERTEX_CODE), programs written, found "
+			"again when loaded, refused, with the check blocks run by the loops too and compared, and different\t"
+			"%lu, %lu, %lu, %lu, %lu, %lu\n", code[0], code[1], code[2], code[3], code[4], code[5]);
+	}
 	{
 		unsigned long draws, checked, different;
 		port_stream_plan_counts(&draws, &checked, &different);
 		PORT_NOTE(file, "draws from the streams with their reads worked out once, vertices whose reads were checked "
 			"(the stream plan's check), of them that differed\t%lu, %lu, %lu\n", draws, checked, different);
+		/* round 368 */
+		port_stream_rows_counts(&draws, &checked, &different);
+		PORT_NOTE(file, "vertex blocks whose attributes were read straight into the vertex stage's rows "
+			"(HALO2_PORT_STREAM_ROWS), vertices whose registers were also read at the vertex and compared (its check), of "
+			"them that differed\t%lu, %lu, %lu\n", draws, checked, different);
 	}
 	PORT_NOTE(file, "primitives drawn in memory\t%lu\n", port_target_counts.software_draws);
 	PORT_NOTE(file, "primitives drawn by the drawing backend\t%lu\n", port_target_counts.backend_draws);
@@ -1431,6 +1544,13 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 		port_target_counts.swizzled_draws, port_target_counts.swizzled_clears);
 	PORT_NOTE(file, "of them, by the drawing backend on its image (the rest in rows, by the software path)\t%lu, %lu\n",
 		port_target_counts.swizzled_backend_draws, port_target_counts.swizzled_backend_clears);
+	PORT_NOTE(file, "copies of a swizzled target into rows made in the software path's queue (the rest after a wait), "
+		"frames for the file copied in the queue; the queued copies' check (HALO2_PORT_SWIZZLED_QUEUE=check): copies "
+		"compared, different; the queued frames' check (HALO2_PORT_FRAME_FILE_QUEUE=check): frames compared, "
+		"different\t%lu, %lu, %lu, %lu, %lu, %lu\n", port_target_counts.swizzled_queued,
+		port_target_counts.frames_queued, port_target_counts.swizzled_queue_checked,
+		port_target_counts.swizzled_queue_different, port_target_counts.frames_queue_checked,
+		port_target_counts.frames_queue_different);
 	PORT_NOTE(file, "the check: images of swizzled targets compared with the memory at a frame, different, one step "
 		"apart at most\t%lu, %lu, %lu\n", port_target_counts.swizzled_checked, port_target_counts.swizzled_different,
 		port_target_counts.swizzled_near);
@@ -1568,7 +1688,8 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 			v[7]);
 		PORT_NOTE(file, "visibility results whose backend and software counts differed (the check), the largest "
 			"difference\t%lu, %lu\n", v[2], v[3]);
-		PORT_NOTE(file, "the backend's pixel count queries made, read, lost (precise)\t%lu, %lu, %lu (%s)\n", v[4], v[5],
+		PORT_NOTE(file, "the backend's pixel count queries made, read; counts that came after their test was gone (a query's, or a "
+			"queued draw's of the software path), lost (precise)\t%lu, %lu, %lu (%s)\n", v[4], v[5],
 			v[6], port_vulkan_queries_precise() ? "yes" : "no");
 	}
 	{
@@ -1734,6 +1855,76 @@ static int port_frame_file_asked(void)
 	return port_frame_asked;
 }
 
+/* round 369 (lane 2's request of its round 254): the headless device's
+   frame for the writer, copied in the software path's queue between the
+   draws queued before its present and after it (port_raster_copy, as the
+   window's frame since lane 2's round 250), so the presenting thread does
+   not wait for every queued draw when the file takes a frame (about 50 ms
+   once a second on map C by lane 2's measure). The copy is whole once its
+   ticket is drawn: the next present waits for that alone and hands the
+   picture to the writer, with the notes kept since the frame's own
+   present. Where the queue does not take the copy, the frame comes from
+   the memory after a wait, as before. */
+static struct
+{
+	unsigned char *pixels;    /* the copy: height rows of width * 4 bytes */
+	size_t room;
+	unsigned long ticket;
+	DWORD width, height;
+	int queued;               /* a copy is out: its notes are in port_frame_job */
+} port_frame_queued;
+
+/* HALO2_PORT_FRAME_FILE_QUEUE: unset or 1, the copy in the queue; 0, the
+   wait and the memory, as before round 369; check, the copy in the queue,
+   and then the device waits for every queued draw and compares the copy
+   with the target's memory, which is that frame until the next draw
+   (compared and different counted for the notes; the wait puts the
+   check's run back to the old pace) */
+static int port_frame_queue_on(void)
+{
+	static int on = -1;
+	if (on < 0)
+	{
+		char const *v = getenv("HALO2_PORT_FRAME_FILE_QUEUE");
+		on = v && !strcmp(v, "0") ? 0 : v && !strcmp(v, "check") ? 2 : 1;
+	}
+	return on;
+}
+
+/* the check: every queued draw drawn (the copy with them), then the
+   copy's rows against the target's */
+static void port_frame_queued_compare(struct port_target const *target)
+{
+	size_t const row = (size_t)target->width * 4;
+	DWORD y;
+	int different = 0;
+	port_raster_wait();
+	for (y = 0; y < target->height && !different; y++)
+		different = memcmp(port_frame_queued.pixels + y * row, (BYTE const *)target->bits + (size_t)y * target->pitch,
+			row) != 0;
+	port_target_counts.frames_queue_checked++;
+	if (different && !port_target_counts.frames_queue_different++)
+		port_graphics_note("graphics: a frame for the file copied in the queue differs from the memory after a wait");
+}
+
+/* the queued copy, whole, to the writer (the presenting thread, at the
+   present after the copy's own) */
+static void port_frame_queued_hand(void)
+{
+	if (!port_frame_queued.queued)
+		return;
+	port_raster_copy_wait(port_frame_queued.ticket);
+	port_frame_queued.queued = 0;
+	if (port_frame_picture(&port_frame_job, port_frame_queued.pixels, port_frame_queued.width, port_frame_queued.height,
+		(size_t)port_frame_queued.width * 4))
+		port_frame_hand();
+	else
+	{
+		port_target_counts.frames_written--;
+		port_graphics_note("graphics: the frame file could not be written");
+	}
+}
+
 /* Whether this present's frame is one for the file, asked before the
    present so that the Vulkan backend's commands can carry its copy:
    0 no (no file asked, the one numbered frame, the first frame, a frame
@@ -1742,7 +1933,8 @@ static int port_frame_file_asked(void)
 static int port_frame_due(void)
 {
 	struct timespec now;
-	if (!port_frame_file_asked() || port_frame_number || !port_frame_any || port_frame_awaited)
+	if (!port_frame_file_asked() || port_frame_number || !port_frame_any || port_frame_awaited ||
+		port_frame_queued.queued)
 		return 0;
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	if ((now.tv_sec - port_frame_written.tv_sec) * 1000000000LL + (now.tv_nsec - port_frame_written.tv_nsec) <
@@ -1761,6 +1953,9 @@ static void port_frame_file(struct port_target const *target, int due, int copie
 	size_t bytes = (size_t)target->width * target->height * 4;
 	if (!port_frame_file_asked())
 		return;
+	/* round 369: the copy queued at the present before goes to the writer
+	   (no frame is due while one is out: port_frame_due) */
+	port_frame_queued_hand();
 	/* an awaited copy that never came (the backend went off, or the copy
 	   was passed over) is let go, and the next frame due is taken */
 	if (port_frame_awaited && (!port_vulkan_on() || port_graphics.swaps + 1 > port_frame_awaited + 4))
@@ -1776,6 +1971,36 @@ static void port_frame_file(struct port_target const *target, int due, int copie
 	}
 	else if (port_frame_any && !due)
 		return;
+	/* round 369: the writer's frame on the headless device, copied in the
+	   queue's order: no wait. Its notes are taken now, so the counts the
+	   drawing threads add when a draw is drawn (the pixels) may leave out
+	   draws still queued; every other count is this present's */
+	if (due == 1 && !port_vulkan_on() && !port_frame_notes_only && !port_frame_number && port_frame_queue_on())
+	{
+		if (port_frame_queued.room < bytes)
+		{
+			unsigned char *more = realloc(port_frame_queued.pixels, bytes);
+			if (more)
+			{
+				port_frame_queued.pixels = more;
+				port_frame_queued.room = bytes;
+			}
+		}
+		if (port_frame_queued.room >= bytes &&
+			port_raster_copy(target, port_frame_queued.pixels, &port_frame_queued.ticket))
+		{
+			clock_gettime(CLOCK_MONOTONIC, &port_frame_written);
+			port_frame_queued.queued = 1;
+			port_frame_queued.width = target->width;
+			port_frame_queued.height = target->height;
+			port_target_counts.frames_written++;
+			port_target_counts.frames_queued++;
+			if (port_frame_queue_on() == 2)
+				port_frame_queued_compare(target);
+			port_frame_notes(&port_frame_job.notes, target);
+			return;
+		}
+	}
 	/* round 354: the file's pixels with every queued draw in them (lane
 	   2's round 250: for a frame the file takes, where it was for every
 	   present) */

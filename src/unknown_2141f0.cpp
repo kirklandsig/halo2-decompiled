@@ -1,6 +1,7 @@
 #include "unknown_11c920.h"
 // @flags /O2 /Gr
 #include "async.h"
+#include "async_write.h"
 #include "unknown_122870.h"
 #include <string.h>
 #include "map_file_path.h"
@@ -36,7 +37,7 @@ void __stdcall cache_copy_record_use(char const *map_name);
 // maintainer's standing OK for held changes that reach into another owner's file). Four things together: the cache-copy
 // globals 0x55b4f0..0x55c02c as members of one object (include/cache_copy_globals.h; src/unknown_12be90.cpp's g_55bd04 and
 // g_55bd08 become its state and result members, 0x12bf40 still matches), state 19 in retail's order (release, then the
-// slot store), state 7's slot handle read into a named local after the header clear, and state 11's chunk as
+// slot store), state 7's slot handle read after the header clear (now by the shared option-less write's by-value parameter), and state 11's chunk as
 // `g_55bd1c <= remaining ? g_55bd1c : remaining`. The scratch register of each state's temporaries carries from block to
 // block, so states 7, 9 and 11 are one chain. Earlier score history: git log of this file before this change.
 // @retail 0x2141f0
@@ -119,8 +120,7 @@ bool function_2141f0(void)
 
 				g_55b4f0.slot = slot;
 				memset(&file->header, 0, sizeof(file->header));
-				s_file_handle handle = file->file;
-				g_55b4f0.task = function_1a1050(handle, &file->header, 0x800, 0, s_file_write_flags(0), 1, priority, &g_55b4f0.transfer_size, &g_55b4f0.done);
+				g_55b4f0.task = function_1a1050_no_flush(file->file, &file->header, 0x800, 0, 1, priority, &g_55b4f0.transfer_size, &g_55b4f0.done);
 				state = 8;
 			}
 		}
@@ -192,8 +192,7 @@ bool function_2141f0(void)
 		{
 			s_cache_file *file = &g_557c90.files[g_55b4f0.slot];
 			file_ref_clock_time(&g_55b4f0.header.last_used);
-			s_file_handle handle = file->file;
-			g_55b4f0.task = function_1a1050(handle, &g_55b4f0.header, 0x800, 0, s_file_write_flags(0), 1, 0, &g_55b4f0.transfer_size, &g_55b4f0.done);
+			g_55b4f0.task = function_1a1050_no_flush(file->file, &g_55b4f0.header, 0x800, 0, 1, 0, &g_55b4f0.transfer_size, &g_55b4f0.done);
 			state = 15;
 		}
 		break;

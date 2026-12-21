@@ -1,0 +1,55 @@
+# port/menus/scripts/game-link-host-two-quits.txt: a scripted gamepad in
+# port/runtime's format for the hosting copy of a two-copy system link game:
+# a host with two players (a second gamepad in port 2) that leads its session
+# and quits the game, one player after the other (round 256; run with
+# game-link-host-two-guest.txt at the same time: python3 port/menus/run.py
+# game-link-host-two-quits game-link-host-two-guest --parallel; base 51800,
+# naming the guest's 51900, tags menus-f and menus-g, so the pair can run
+# beside a three-copy game). The second gamepad signs in on the sign-in
+# screen with a new profile (as join-guest-two.txt), A goes on to the games
+# list and A on its first entry makes a new game: a lobby with two players.
+# The guest joins at 530 s, and A on the start entry starts the countdown.
+# In the game (steps counted from the level's start, each a tap): the first
+# player's start and A on the pause screen's first entry (quit): the leader's
+# dialog (0xa1), up and A on its first choice: with two players on the copy
+# only the asking player goes (mp_pause_game_quit_confirmed signs its profile
+# out), and the copy hosts and leads on with its second player. The second
+# player's start and quit entry in its own window: the leader's dialog still
+# (0xa1), B closes it; again, and up and A: the copy has one player now, so
+# this leaves the session with the guest still in it, which takes the session
+# over. Then the second gamepad's B four times on the main menu and its
+# sign-out dialog (the only controller signed in is the second). A step for
+# the second gamepad has "pad 2" (port/menus/README.md, "A second player").
+# Needs the player's executable (port/menus/README.md, "A game start").
+# menus: --seconds 1070 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
+207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6]: A on system link
+294   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A signs it in: its own profile choice
+319   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the new profile (the first entry)
+344   pad 2 press start-button 8 # profile name keyboard [0xa7]: the second player's start (the offered name)
+369   pad 2 press b-button 8  # profile edit menu [0x26]: the second player's B closes its new profile's menu
+394   press a-button 8        # sign-in [0x1e]: A goes on (two controllers signed in)
+419   press a-button 8        # system link games [0xd]: A on its first entry (a new game); the lobby follows, two players in it
+595   press a-button 8        # system link lobby [0xe]: A on the start entry, the guest in: the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++60   tap start-button        # in the game [any]: the first player's start opens its pause screen
++15   tap a-button            # pause screen [0xc3]: A on its first entry (quit): the leader's dialog
++15   tap dpad-up             # dialog, quit [0x7]: focus to the first choice (it opens on the second)
++1    tap a-button            # dialog, quit [0x7]: the first player's A: only that player goes (two on this copy); the second plays on and the copy hosts on
++60   pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen
++15   pad 2 tap a-button      # pause screen [0xc3]: the second player's A on its first entry (quit): the leader's dialog still
++15   pad 2 tap b-button      # dialog, quit [0x7]: the second player's B closes it (no screen is left)
++60   pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen
++15   pad 2 tap a-button      # pause screen [0xc3]: the second player's A on its first entry (quit): the leader's dialog
++15   pad 2 tap dpad-up       # dialog, quit [0x7]: focus to the first choice (it opens on the second)
++1    pad 2 tap a-button      # dialog, quit [0x7]: the second player's A leaves the game with the guest still in it (the leave task, the main menu)
++60   pad 2 tap b-button      # main menu [0x6]: the second gamepad's B asks whether to sign out (a dialog)
++25   pad 2 tap b-button      # dialog, sign out [0x7]: its B keeps the profile signed in
++25   pad 2 tap b-button      # main menu [0x6]: its B asks again
++25   pad 2 tap b-button      # dialog, sign out [0x7]: its B keeps the profile signed in

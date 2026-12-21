@@ -126,6 +126,23 @@ struct sound_bus {
     int pending, ordered, consumed, tail, room_apart;
 };
 
+/* A voice's gliding gains (routing.c), kept by a buffer and by a stream:
+   for each path of each of its routes (the route's own: its speakers or a
+   bus; and a route to the rooms' bin has one for each room) the gain it is
+   going to (TO), the gain it set out from when that last moved (FROM),
+   the frames that glide takes and how many of them are rendered; the bin
+   of each route, which paths the last block routed (KNOWN), the device's
+   frame after that block (AT), and the device's frame at the voice's last
+   move (or at its first block after a gap). */
+enum { glide_routes = 8, glide_paths = 3 * glide_routes };
+struct sound_glide {
+    struct sound_pair to[glide_paths], from[glide_paths];
+    unsigned frames[glide_paths], done[glide_paths];
+    DWORD bin[glide_routes];
+    uint32_t known;
+    uint64_t at, moved_at;
+};
+
 struct IDirectSoundBuffer {
     struct IDirectSoundBuffer *next;
     struct sound_format format;
@@ -139,16 +156,7 @@ struct IDirectSoundBuffer {
     struct sound_bus bus;
     struct sound_split bands[2][2];
     int playing, paused, looping, source_tail;
-    /* A placed 3D voice (routing.c): for each of its positional routes
-       the gain it is going to (PLACED), the gain it set out from when
-       that last moved (PLACED_FROM), the frames that glide takes and how
-       many of them are rendered; which of its routes those are, the
-       device's frame after the last block, and the device's frame at the
-       voice's last move (or at the first block of its being placed). */
-    struct sound_pair placed[8], placed_from[8];
-    unsigned glide_frames[8], glide_done[8];
-    unsigned placed_routes;
-    uint64_t placed_at, moved_at;
+    struct sound_glide glide;
 };
 
 struct stream_methods;
@@ -172,6 +180,7 @@ struct IDirectSoundStream {
     struct sound_packet *first, *last;
     uint64_t flush_at, empty_at;
     int flushing, closing, end_of_segment, source_tail;
+    struct sound_glide glide;
 };
 
 /* function_191420 expects fifteen maps. function_21f960 adds a 16-bit
@@ -224,6 +233,8 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
 void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsigned channels,
                  LPDIRECTSOUNDBUFFER source, LPDIRECTSOUNDBUFFER output,
                  const struct sound_pair *samples, unsigned frames);
+void sound_stream_route(LPDIRECTSOUNDSTREAM stream, struct sound_mix *mix, const struct sound_pair *samples,
+                        unsigned frames);
 void sound_room_levels(struct source_settings *source);
 void sound_room_shape(const struct source_settings *source, struct sound_split bands[2][2], double distance,
                       const struct sound_pair *direct, const struct sound_pair *room,
