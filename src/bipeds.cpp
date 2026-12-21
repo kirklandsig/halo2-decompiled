@@ -3047,8 +3047,8 @@ void function_e0070(long arg_159e6d, long vehicle_index)
 	}
 }
 
-bool function_1d5120(s_havok_component *component, long rigid_body_index, long a, long b, real rate, long *result,
-	long value);
+bool function_1d5120(s_havok_component *component, long rigid_body_index, long a, long b, real rate, long value,
+	long *result);
 void __stdcall function_1c3770(long object_index, dword flags);
 
 /* steps a dead biped's ragdoll settling (+0x3aa) toward rest */
@@ -3799,7 +3799,7 @@ void function_e0c70(long arg_159e6d)
 
 		if (rigid_body != NONE &&
 			component->function_1d5120(rigid_body, 9, (long)definition->biped.physics.pill_shapes.address + 0x20, g_510c54->rate * 0.15f,
-				&settled, steps))
+				steps, &settled))
 		{
 			biped->unknown3aa = settled;
 			biped->flags_348 &= ~0x6000;
