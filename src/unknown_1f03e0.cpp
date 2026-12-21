@@ -2436,6 +2436,24 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // unchanged, crosses and bands flip both ways), each bit alone that way 511/370/511 (3051 B), so a numbering shift,
 // not kept; on the 97 form the flying flag without `!= 0` 97, direct declared ahead of damping 93 (3048 B, first +0x16d:
 // entry exact; declaration order, match-only). Body unchanged.
+// M3 lane GB r180 (30 valid untried compiled fast trials + 3 repros across 4 batches with all 10 matched peers
+// 0x1f0450, 0x24590, 0x1f03e0, 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH every run,
+// 0 caveats; control 110 at 3047/3047 B, +0xd; body unchanged): on clean HEAD (8 trials): existing `bit_vector_test`
+// on `settings->flags` (flying + history) ties 110 (`3047 B`); inline low-normal `forward` or `left` projection
+// `101` each (`3049/3047 B`, NOT kept: +2 B longer and writes out `vector3f_add_scaled`); Arm 3 separate `scaled` +
+// `vector3d_from_points3d` `338` (`3047 B`); inline Arm 2 `limited` + Arm 3 in-place `vector3d_from_points3d` `423`
+// (`3047 B`); flying left-first `vector3f_scale` + `vector3f_add_scaled` `514` (`3039 B`); Arm 1 inline facing scale
+// `549` (`3032 B`); Arm 1 inline adds `602` (`3040 B`). On held `23`/`31` leads (repros 23/31 at `+0x65`; 22 trials):
+// balancing inline Arm 2 `limited` scale (-3 param symbols) with Arm 3 in-place `vector3d_from_points3d` (+3) on `23`
+// hits `31` (`3048/3047 B`, first diff `+0x396`, only 18 non-jump insn diffs left — 2 in flying cross #2 and 16 in
+// low-normal `d2`, clearing Entry, Arm 1, Arm 2, flying #1/#3/#4, High-normal, low-normal `d1`/projection, both speed
+// bands, Arm 3, and History to 0 diffs; same `31` with `dot3f(&left, &state->normal)` or `cross3f` on all crosses;
+// `+ shape_dot(left, state->normal)` / `dot3f_kij` `59` / `58` at `3047 B`; dropping `facing` `76`, + `shape_dot` `70`,
+// + explicit 2D dot `266`); with separate Arm 3 `scaled` + `vector3d_from_points3d` on `31` `39` (`+0x396`, `3048 B`;
+// keeping `dot3f` `57`, keeping `dot_product2d` `43`, keeping `facing` `410`, both `shape_dot` `59`); `bit_vector_test`
+// on `23` ties `23`; Arm 1 inline facing scale `528` (`23`) / `535` (`31`); inline Arm 2 `limited` on `31` `66`, +
+// Arm 3 inline scale on `23` `468`, + Arm 3 `scaled`/`vector3d_from_points3d` on `23` `403`; inline low-normal `left`
+// or reversed `shape_dot` `d2` on `23` `68` each. Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {

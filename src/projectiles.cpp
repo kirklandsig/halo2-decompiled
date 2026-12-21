@@ -2798,6 +2798,19 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // `basis_dot_xzy` 1037 (4663 B) and via `dot3f_kij` 1037 (4702 B); arming flag 5 via `bit_vector_set` 1049 (4718 B);
 // guidance `axis` via `cross3f_staged` 1052 (4718 B, +0x6, fr=0x118); definition flags via `bit_vector_test` 1054
 // (4718 B). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
+// M3 lane GA r178 (14 untried compiled /Ob1 fast trials on the 976 base with all 13 matched peers 0xfaa30, 0x24590,
+// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60 and 0xfa170 MATCH and
+// 0xfaa60 unchanged at 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682 B, +0x2, fr=0x114; body
+// unchanged): existing `dot3f` on guidance dot and wake length-squared, range `average_speed == 0.0f` arm first, and
+// `projectile_armed` using `>= 1.0f` all tie 976 (4682 B, fr=0x114); movement `cross3f(&forward, &up, &left)` +
+// `cross3f(&left, &forward, &up)` 1025 (4701 B, +0x6, fr=0x118); `-function_fa170` in the non-underwater gravity arm
+// 1026 (4710 B); ternary gravity with `physics_gravity_get` 1026 (4694 B); `bit_vector_test` on pre-loop arming flags
+// 1031 (4699 B); movement `left`-only `cross3f(&up, &forward, &left)` 1031 (4666 B); loop-head `length_sq3f(&velocity)`
+// or `magnitude3d(&velocity)` 1033 each (4668 B); `bit_vector_test` on `while` and moved flags 1036 (4699 B);
+// `vector3f_assign` on guidance `axis` and speed-curve `average_velocity` 1052 (4716 B, +0x6, fr=0x118); head
+// `bit_vector_test` + tail `case 2` `object_flags.unknown0` bitfield 1054 (4718 B); `vector3f_add` +
+// `scale_vector_by_double` on `average_velocity` 1062 (4722 B, fr=0x11c). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body
+// unchanged at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3695,6 +3708,19 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // response->velocity_noise)` 1198 (4808 B); direct `+0x14c` read + direct bounce friction + stop-arm `bit_vector_set`
 // 1260 (4884 B, fr=0x228). Still BLOCKED-BY 0xfaa30 (/Ob1) and `projectile_effect_parameters_initialize` `flags = 0`
 // (0xfcbc0). Body unchanged at 1112.
+// M3 lane GA r178 (14 untried compiled /Ob1 fast trials on the 1112 base with all 12 matched peers 0xfaa30, 0xfbfd0,
+// 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0, 0xfc330, 0xfcea0 and 0xfd0e0 MATCH and 0xf8eb0
+// unchanged at 976 every run, 0 caveats on 0xfaa60; control 1112 at 4812/4828 B, +0x2, fr=0x21c; body unchanged):
+// `(real)(1.0f - (sqrt(...) + dist) / speed)` inside `PIN` falloff (alone, with `vector3d_from_points3d` offset, or
+// bundled with swapped `function_11ce20` and `unknown02 = 0` before `flags = 0`), `unknown02 = 0` before `flags = 0`
+// alone, existing `projectile_effect_parameters_reset_fd0e0`, `vector3f_add_scaled` water offset + `vector3f_scale`
+// initial friction keeping `friction`, and `vector3d_from_points3d` on both bounce `parallel` and `reflected` all tie
+// 1112 (4812 B, fr=0x21c); `(real)(1.0 - ...)` double literal in `PIN` falloff 1116 (4808 B); existing
+// `bit_vector_set` on `damage.flags` bit 3 at both damage sites 1116 (4808 B); existing `projectile_pin_real` on all
+// four scale clamps or on `(real)(1.0f - ...)` falloff alone 1142 each (4808 B); uniform `bit_vector_set` across all
+// `projectile->flags` sets 1196 (4828/4828 B); scoping `markers` + `parameters` in a block like matched `0xfd0e0`
+// 1202 (4744 B, fr=0x214) and scoping `parameters` alone 1203 (4744 B, fr=0x214). Still BLOCKED-BY 0xfaa30 (/Ob1) and
+// `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged at 1112.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

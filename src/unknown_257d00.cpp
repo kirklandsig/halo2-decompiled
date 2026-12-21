@@ -4049,6 +4049,15 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // &` 401, named alone 399 (same code; the 0x6d4 pair still starts at EAX); on the aggregate form, case 7/8's flag as
 // `a == b ? member : true` 591, cases 9 and 11 tested actor field first 607, case 4 reading the state's facing at each
 // use 623 (2384 B) (the actor stays in EDI in each). Body unchanged.
+// M3 lane GA r175 (10 untried compiled fast trials with 0x110ab0, 0x258a00, 0x258cf0, 0x25a130, 0x259ec0 and
+// 0x259d90 MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx; body unchanged): on HEAD (9): a
+// typed move-substruct view in case 2 ties 399 (2416 B, act=ebx, same code); naming the actor's unit index in cases
+// 17 and 25, and naming case 12's alertness and flags2 locals both 401 (2416 B, act=ebx); a 4-site behavior-request
+// post helper 417 (2416 B, act=ebx) and paired with cases 9/11 actor-first and flag-first second publish 415 (2416 B,
+// act=ebx); a case-2 moving reference 594 (2400 B, +0x9, act=edi); a 2-site tail-timer decrement helper 632 (2416 B,
+// +0x9, act=edi), paired with the 4-site post helper 630 (same 630 with early `local_3 = false` in case 2). On the
+// clean retail-shaped base (aggregate copy, `dot3f`, break-on-clear case 7/8, no case 13, inverted case 24 ternary)
+// with both multi-site helpers 631 (2368 B, +0x9, act=edi). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

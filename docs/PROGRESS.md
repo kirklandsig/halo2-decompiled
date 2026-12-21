@@ -9,6 +9,26 @@ matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
 matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
+0 new matches, none lost:
+- @Scarlet-Noble's #2221: closer scores and notes, no new match.
+
+## 2026-12-20: 11241 functions match
+
+```
+matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @Scarlet-Noble's #2220: closer scores and notes, no new match.
+
+## 2026-12-20: 11241 functions match
+
+```
+matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
 1 new matches, none lost:
 - Machine 3's batch 686 (#2218): `0x2e9e0` match.
 
