@@ -16,7 +16,11 @@ off-screen or dummy video driver (both open nothing), DISPLAY and
 WAYLAND_DISPLAY taken out of its environment and its runtime folder
 (XDG_RUNTIME_DIR) a fresh empty one, so no driver can find a display
 server either. The library's other parts are not started (window.c starts
-its video part only). The modes:
+its video part only). The Linux test program is linked with the linker's
+wrapping of the host's clock call and its lock call (window_test_calls.c,
+round 346), which count each call on the calling thread: off, no-library,
+no-display and answer check that 1000 answers with no window open make
+neither, with nothing timed. The modes:
 
   off          HALO2_PORT_WINDOW not set: nothing shown, nothing loaded
                (and no state file written)
@@ -334,6 +338,11 @@ CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "S
 # the system DLLs its objects import from, its modes, and the status of a
 # program the system's Ctrl+C ended (the window's close gives the same)
 WINDOWS_TEST = "window_test_windows.c"
+# round 346: the Linux test program's counts of two host calls on the
+# calling thread (window_test_calls.c), the calls wrapped by the linker in
+# every object of the program
+TEST_CALLS = "window_test_calls.c"
+TEST_WRAPPED = ("clock_gettime", "pthread_mutex_lock")
 WINE_C_LIBRARY = "msvcrt"
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
@@ -570,13 +579,22 @@ def build(log):
         if p.returncode != 0:
             problems.append("%s did not compile for Linux: %s" % (src.name, p.stderr.strip()[-600:]))
         window_objs.append(str(obj))
+    # round 346: the test's counts of the host's clock reads and lock
+    # takings on the calling thread (window_test_calls.c), through the
+    # linker's wrapping of the two calls (TEST_WRAPPED)
+    calls_obj = OUT / "obj" / "window_test_calls.o"
+    p = run(RUNTIME_CC + ["-Werror", "-c", "port/window/" + TEST_CALLS, "-o", str(calls_obj)], log)
+    if p.returncode != 0:
+        problems.append("%s did not compile: %s" % (TEST_CALLS, p.stderr.strip()[-600:]))
     test_obj = OUT / "obj" / "window_test.o"
     p = run(game_cxx(probe) + ["-Iport/runtime", "-c", "port/window/window_test.cpp", "-o", str(test_obj)], log)
     if p.returncode != 0:
         problems.append("window_test.cpp did not compile: %s" % p.stderr.strip()[-1500:])
     exe = OUT / "window_test"
     if not problems:
-        p = run(LINK + [str(test_obj)] + window_objs + objs + ["-lpthread", "-ldl", "-o", str(exe)], log)
+        wrap = ["-Wl,--wrap=" + name for name in TEST_WRAPPED]
+        p = run(LINK + wrap + [str(test_obj), str(calls_obj)] + window_objs + objs + ["-lpthread", "-ldl", "-o",
+                                                                                       str(exe)], log)
         if p.returncode != 0:
             problems.append("the test did not link: %s" % p.stderr.strip()[-1500:])
     return exe, window_objs, problems, probe
@@ -737,6 +755,7 @@ def demo_checks(log):
     checks += demo_level(log, demo, env, data, lines, fake)
     checks += demo_end(log, demo, env, data, fake)
     checks += demo_window_opens(log, demo, env, data, fake)
+    checks += demo_kept_drives(log, demo, env, data, fake)
     shutil.rmtree(fake)
     shutil.rmtree(data)
     p = run([sys.executable, "port/window/demo.py", "--dry-run", "--data", str(OUT / "demo-data"), "--driver", "dummy"],
@@ -1138,6 +1157,174 @@ def demo_window_opens(log, demo, env, data, fake):
                    report.startswith("the run ended with exit 0") else "FAIL", "demo",
                    "a state file whose line has no end yet is not taken: the run goes on (status %s)" % status))
     shutil.rmtree(base, ignore_errors=True)
+    return checks
+
+
+# round 346: demo.py keeps the console's drives between runs. A stand-in
+# for the link in a made-up tree (it takes --port-root and
+# --keep-run-files as port/link.py does) writes as the game would: a line
+# more in a file of drive z each run, and a sparse file of a megabyte on
+# drive u (the cache partitions' kind); it counts the drives' files it
+# found before the run in its report, holds the run PORT_WINDOW_TEST_HOLD
+# seconds, and empties a folder of its own after the run unless asked to
+# keep it
+DEMO_DRIVES_LINK = '''import os, pathlib, shutil, sys, time
+args = sys.argv[1:]
+tag = args[args.index("--tag") + 1]
+out = pathlib.Path("build") / "port" / tag
+out.mkdir(parents=True, exist_ok=True)
+root = pathlib.Path(args[args.index("--port-root") + 1]) if "--port-root" in args else out / "run" / "root"
+keep = "--keep-run-files" in args
+before = sum(1 for p in root.rglob("*") if p.is_file()) if root.is_dir() else 0
+(root / "z").mkdir(parents=True, exist_ok=True)
+with open(str(root / "z" / "runs.txt"), "a") as f:
+    f.write("a run\\n")
+(root / "u").mkdir(parents=True, exist_ok=True)
+with open(str(root / "u" / "cache.bin"), "wb") as f:
+    f.truncate(1 << 20)
+time.sleep(float(os.environ.get("PORT_WINDOW_TEST_HOLD", "0")))
+(out / "run.log").write_text("port window: made up\\n")
+(out / "run.txt").write_text("the run ended with exit 0 (run.log); %d files on the drives before the run; root %s\\n" %
+                             (before, root))
+if not keep:
+    shutil.rmtree(str(root))
+sys.exit(0)
+'''
+
+
+def demo_kept_drives(log, demo, env, data, fake):
+    """demo.py keeps the console's drives between runs (round 346, README.md
+    "Kept between runs"): the link told to use build/port/window-drives and
+    keep its files, or --root's folder, or (--fresh) its own fresh folder;
+    what the drives hold counted in drives, files and bytes on disk; the
+    start's lines and a line after the run say so; a second run on the same
+    folder while one goes is refused before anything starts. fake: the
+    made-up tree, whose graphics device calls the window"""
+    import fcntl
+    checks = []
+    # what a folder of drives holds, in counts (made-up drives)
+    made = OUT / "demo-drives-count"
+    shutil.rmtree(made, ignore_errors=True)
+    (made / "z" / "deep").mkdir(parents=True)
+    (made / "u").mkdir()
+    (made / "z" / "a.txt").write_text("x" * 5000)
+    (made / "z" / "deep" / "b.txt").write_text("y")
+    with open(str(made / "u" / "sparse.bin"), "wb") as f:
+        f.truncate(3 << 20)
+    (made / "loose.txt").write_text("not a drive")
+    os.symlink(str(made / "z"), str(made / "elsewhere"))
+    summary = demo.drives_summary(made)
+    disk = sum(os.lstat(str(p)).st_blocks * 512 for p in (made / "z" / "a.txt", made / "z" / "deep" / "b.txt",
+                                                        made / "u" / "sparse.bin"))
+    words = demo.drives_text(summary)
+    checks.append(("PASS" if summary == (2, 3, 5001 + (3 << 20), disk) and
+                   words.startswith("2 drives, 3 files: ") and "3.0 MB in size" in words and
+                   demo.drives_summary(made / "no-such") is None and
+                   demo.drives_text(None).startswith("none yet") and
+                   demo.drives_text((0, 0, 0, 0)).startswith("none yet") else "FAIL", "demo",
+                   "demo.py counts the drives' folders (not a loose file or a link), their files and bytes, and the "
+                   "bytes on disk apart (a sparse file of 3 MB holds %d): %s" % (
+                       os.lstat(str(made / "u" / "sparse.bin")).st_blocks * 512, words)))
+    shutil.rmtree(made, ignore_errors=True)
+    # the dry run in this tree: the default folder, --root, --fresh
+    kept = ROOT / "build" / "port" / "window-drives"
+    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+    p = run(dry, log, env=env)
+    lines = p.stdout.splitlines()
+    command = next((line for line in lines if line.startswith("  command: ")), "")
+    said = next((line for line in lines if line.startswith("  the console's drives: ")), "")
+    checks.append(("PASS" if p.returncode == 0 and "--port-root %s --keep-run-files" % kept in command and
+                   said.startswith("  the console's drives: kept between runs in build/port/window-drives (") and
+                   "--fresh for a blank console, --root DIR for another folder" in said and
+                   demo.KEPT_DRIVES == kept else "FAIL", "demo",
+                   "demo.py's dry run: the console's drives kept between runs in build/port/window-drives (the link "
+                   "given --port-root and --keep-run-files), and the line says so"))
+    other = OUT / "demo-drives-other"
+    pr = run(dry + ["--root", str(other)], log, env=env)
+    pf = run(dry + ["--fresh"], log, env=env)
+    pb = run(dry + ["--fresh", "--root", str(other)], log, env=env)
+    fresh_lines = pf.stdout.splitlines()
+    checks.append(("PASS" if pr.returncode == 0 and "--port-root %s --keep-run-files" % other in pr.stdout and
+                   "  the console's drives: kept between runs in %s (none yet" % os.path.relpath(str(other), str(ROOT))
+                   in pr.stdout and
+                   pf.returncode == 0 and "--port-root" not in pf.stdout and "--keep-run-files" not in pf.stdout and
+                   "  the console's drives: fresh: a blank console in the link's run folder, emptied after the run "
+                   "(--fresh)" in fresh_lines and pb.returncode == 2 and "do not go together" in pb.stderr and
+                   not other.exists() else "FAIL", "demo",
+                   "demo.py --root DIR keeps the drives there, --fresh gives the link no folder (its own fresh one, "
+                   "emptied), the two together are refused; a dry run makes no folder"))
+    pw = run(dry + ["--", "--windows", "--windows-run", "30"], log, env=env)
+    checks.append(("PASS" if pw.returncode == 0 and any(line.startswith("  note: the Windows image's run keeps its "
+                                                                         "drives in the link's own run folder")
+                                                         for line in pw.stdout.splitlines()) else "FAIL", "demo",
+                   "demo.py's dry run with the link's --windows-run after --: a note that the Windows image's run "
+                   "keeps its drives in the link's own folder"))
+    # runs with the stand-in link in the made-up tree
+    (fake / "port" / "link.py").write_text(DEMO_DRIVES_LINK)
+    fake_kept = fake / "build" / "port" / "window-drives"
+    shutil.rmtree(fake_kept, ignore_errors=True)
+
+    def demo_run(tag, more=(), hold=0, wait=True):
+        command = [sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--seconds", "5",
+                   "--tag", tag] + list(more)
+        child = subprocess.Popen(command, cwd=fake, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 errors="replace", env=dict(env, PORT_WINDOW_TEST_HOLD=str(hold)),
+                                 preexec_fn=default_signals)
+        if not wait:
+            return child
+        out, err = child.communicate(timeout=120)
+        log.append("$ (in %s, the stand-in link) %s\n%s%s" % (fake, " ".join(command), out, err))
+        report = fake / "build" / "port" / tag / "run.txt"
+        return child.returncode, out.splitlines(), err, report.read_text() if report.exists() else ""
+
+    runs = fake_kept / "z" / "runs.txt"
+    first = demo_run("drives-1")
+    second = demo_run("drives-2")
+    after_line = "demo.py: the console's drives, kept for the next run in build/port/window-drives: "
+    checks.append(("PASS" if first[0] == 0 and "0 files on the drives before the run; root %s" % fake_kept in first[3]
+                   and any(line.startswith("  the console's drives: kept between runs in build/port/window-drives "
+                                           "(none yet: a blank console") for line in first[1]) and
+                   any(line.startswith(after_line + "2 drives, 2 files: ") for line in first[1]) and
+                   second[0] == 0 and "2 files on the drives before the run" in second[3] and
+                   any(line.startswith("  the console's drives: kept between runs in build/port/window-drives "
+                                       "(2 drives, 2 files: ") for line in second[1]) and
+                   runs.exists() and runs.read_text().count("a run") == 2 else "FAIL", "demo",
+                   "two runs: the second finds what the first wrote on the drives (the stand-in link: 2 files before "
+                   "it, its file of drive z two lines long), the start's line and the line after each run say what "
+                   "the folder holds"))
+    third = demo_run("drives-3", ["--fresh"])
+    checks.append(("PASS" if third[0] == 0 and "0 files on the drives before the run" in third[3] and
+                   not any(line.startswith(after_line) for line in third[1]) and
+                   runs.read_text().count("a run") == 2 and
+                   not (fake / "build" / "port" / "drives-3" / "run" / "root").exists() else "FAIL", "demo",
+                   "--fresh: the run starts on blank drives of the link's own, emptied after it, and the kept "
+                   "folder is left as it was"))
+    # a run on the folder while another holds it: refused before the link
+    # starts; first this test's own hold of the lock, then a demo run's
+    fd = os.open(str(fake_kept), os.O_RDONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    refused = demo_run("drives-refused")
+    dry_held = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy",
+                               "--dry-run"], cwd=fake, capture_output=True, text=True, errors="replace", env=env)
+    os.close(fd)
+    holding = demo_run("drives-holding", hold=3, wait=False)
+    began = time.time()
+    while time.time() - began < 30 and not (fake / "build" / "port" / "drives-holding" / "run.txt").exists() and \
+            runs.read_text().count("a run") < 3:
+        time.sleep(0.1)
+    during = demo_run("drives-during")
+    out, err = holding.communicate(timeout=120)
+    log.append("$ (in %s, the stand-in link holding 3 s) demo.py ... --tag drives-holding\n%s%s" % (fake, out, err))
+    checks.append(("PASS" if refused[0] == 2 and not refused[1] and "in use by another run of demo.py" in refused[2]
+                   and not (fake / "build" / "port" / "drives-refused").exists() and dry_held.returncode == 0 and
+                   "in use by another run now, so a run would stop here" in dry_held.stdout and
+                   during[0] == 2 and "in use by another run of demo.py" in during[2] and
+                   not (fake / "build" / "port" / "drives-during").exists() and holding.returncode == 0 and
+                   runs.read_text().count("a run") == 3 else "FAIL", "demo",
+                   "a run on the kept drives while their lock is held (by this test; by a demo.py run whose game "
+                   "goes on 3 s) is refused before the link starts (exit 2, why on the standard error), the dry run "
+                   "says a run would stop there, and the run that holds it goes on to its end"))
+    shutil.rmtree(fake_kept, ignore_errors=True)
     return checks
 
 

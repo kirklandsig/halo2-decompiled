@@ -22,7 +22,10 @@
    reused vertices once all have run.
 
    Round 358: a draw from the streams works out where each attribute is
-   once (port_stream_plan), and each vertex reads only its attributes. */
+   once (port_stream_plan), and each vertex reads only its attributes.
+
+   Round 368: a block's attributes are read four vertices at a time
+   straight into the vertex stage's rows (port_stream_rows_fill). */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -590,6 +593,273 @@ static int port_stream_vertex(UINT index, struct port_vertex_out *out)
 	return port_program_run((float const (*)[4])registers, out);
 }
 
+/* round 368: a block's attributes straight into the vertex stage's rows.
+   Until now each vertex of a block had its attributes read into registers
+   of its own, a register at a time, and the rows' runner
+   (graphics_program.c, round 366) then turned four vertices' registers
+   into each part's row again. Here each attribute is read for the whole
+   block, four vertices at a time, and its parts written where the runner
+   reads them: the same bytes read, the same conversions and divisions
+   (whole numbers a float holds exactly, then one division a part, a lane
+   each), and floats moved with their bits as they are, so every number is
+   port_stream_read_vertex's, bit for bit. Only the registers the program
+   reads are filled; those no stream gives take the vertex registers in
+   every lane. No byte is read that the attribute does not name (a last
+   vertex may end where the game's memory does).
+   HALO2_PORT_STREAM_ROWS: unset or 1 so; 0 a vertex at a time, as before;
+   check, so, with every register of every vertex also read a vertex at a
+   time and compared bit for bit (a difference counted and noted). Used
+   where the reads are worked out once a draw (HALO2_PORT_STREAM_PLAN
+   unset) and the blocks run in rows with no check of their own
+   (port_program_rows_ready). */
+static int port_stream_rows_mode = -1;     /* -1 not read yet; 0 off, 1 on, 2 check */
+static unsigned long port_stream_rows_blocks, port_stream_rows_checked, port_stream_rows_different;
+
+void port_stream_rows_counts(unsigned long *blocks, unsigned long *checked, unsigned long *different)
+{
+	*blocks = port_stream_rows_blocks;
+	*checked = port_stream_rows_checked;
+	*different = port_stream_rows_different;
+}
+
+static int port_stream_rows_on(void)
+{
+	if (port_stream_rows_mode < 0)
+	{
+		char const *rows = getenv("HALO2_PORT_STREAM_ROWS");
+		port_stream_rows_mode = rows && !strcmp(rows, "0") ? 0 : rows && !strcmp(rows, "check") ? 2 : 1;
+	}
+	return port_stream_rows_mode;
+}
+
+/* the four bytes at each of four places, a lane each */
+static inline __m128i port_stream_four_words(BYTE const *const p[4], int offset)
+{
+	int32_t w[4];
+	memcpy(&w[0], p[0] + offset, 4);
+	memcpy(&w[1], p[1] + offset, 4);
+	memcpy(&w[2], p[2] + offset, 4);
+	memcpy(&w[3], p[3] + offset, 4);
+	return _mm_setr_epi32(w[0], w[1], w[2], w[3]);
+}
+
+/* the byte, and the signed short, at each of four places */
+static inline __m128 port_stream_four_bytes(BYTE const *const p[4], int offset)
+{
+	return _mm_cvtepi32_ps(_mm_setr_epi32(p[0][offset], p[1][offset], p[2][offset], p[3][offset]));
+}
+
+static inline __m128 port_stream_four_shorts(BYTE const *const p[4], int offset)
+{
+	int16_t v[4];
+	memcpy(&v[0], p[0] + offset, 2);
+	memcpy(&v[1], p[1] + offset, 2);
+	memcpy(&v[2], p[2] + offset, 2);
+	memcpy(&v[3], p[3] + offset, 2);
+	return _mm_cvtepi32_ps(_mm_setr_epi32(v[0], v[1], v[2], v[3]));
+}
+
+/* two floats at each of four places: the first ones, and the second */
+static inline void port_stream_four_pairs(BYTE const *const p[4], int offset, __m128 *first, __m128 *second)
+{
+	__m128 a = _mm_castsi128_ps(_mm_unpacklo_epi64(_mm_loadl_epi64((__m128i const *)(void const *)(p[0] + offset)),
+		_mm_loadl_epi64((__m128i const *)(void const *)(p[1] + offset))));
+	__m128 b = _mm_castsi128_ps(_mm_unpacklo_epi64(_mm_loadl_epi64((__m128i const *)(void const *)(p[2] + offset)),
+		_mm_loadl_epi64((__m128i const *)(void const *)(p[3] + offset))));
+	*first = _mm_shuffle_ps(a, b, _MM_SHUFFLE(2, 0, 2, 0));
+	*second = _mm_shuffle_ps(a, b, _MM_SHUFFLE(3, 1, 3, 1));
+}
+
+/* the vertices of these indices (lanes of them, a multiple of four) into
+   the rows: part i of register r of lane l at
+   rows[(4 * r + i) * PORT_PROGRAM_BLOCK + l]; wanted: the registers (a bit
+   each) to fill */
+static void port_stream_rows_fill(void const *what, int lanes, DWORD wanted, float *rows)
+{
+	UINT const *index = what;
+	size_t place[PORT_PROGRAM_BLOCK];
+	__m128 const none = _mm_setzero_ps(), one = _mm_set1_ps(1.0f);
+	__m128 const bytes = _mm_set1_ps(255.0f), shorts = _mm_set1_ps(32767.0f);
+	__m128i const low = _mm_set1_epi32(255);
+	DWORD stride = 0;
+	unsigned n, r, known = 0;
+	int l, i;
+	for (n = 0; n < port_stream_read_count; n++)
+	{
+		struct port_stream_read const *read = &port_stream_reads[n];
+		float *to = rows + 4 * PORT_PROGRAM_BLOCK * read->reg;
+		unsigned const count = read->count, type = read->type;
+		if (!(wanted & (1u << read->reg)))
+			continue;
+		wanted &= ~(1u << read->reg);
+		/* attributes of one stream lie one vertex size apart */
+		if (!known || read->stride != stride)
+		{
+			stride = read->stride;
+			known = 1;
+			for (l = 0; l < lanes; l++)
+				place[l] = (size_t)index[l] * stride;
+		}
+		for (l = 0; l < lanes; l += 4, to += 4)
+		{
+			BYTE const *p[4];
+			__m128 x, y = none, z = none, w = one;
+			p[0] = read->first + place[l];
+			p[1] = read->first + place[l + 1];
+			p[2] = read->first + place[l + 2];
+			p[3] = read->first + place[l + 3];
+			switch (type)
+			{
+			case 2:
+				if (count == 1)
+					x = _mm_castsi128_ps(port_stream_four_words(p, 0));
+				else
+					port_stream_four_pairs(p, 0, &x, &y);
+				if (count == 3)
+					z = _mm_castsi128_ps(port_stream_four_words(p, 8));
+				else if (count == 4)
+					port_stream_four_pairs(p, 8, &z, &w);
+				break;
+			case 0:
+			{
+				/* a colour word: red in bits 16 to 23 first */
+				__m128i const words = port_stream_four_words(p, 0);
+				x = _mm_div_ps(_mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(words, 16), low)), bytes);
+				y = _mm_div_ps(_mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(words, 8), low)), bytes);
+				z = _mm_div_ps(_mm_cvtepi32_ps(_mm_and_si128(words, low)), bytes);
+				w = _mm_div_ps(_mm_cvtepi32_ps(_mm_srli_epi32(words, 24)), bytes);
+				break;
+			}
+			case 4:
+				x = _mm_div_ps(port_stream_four_bytes(p, 0), bytes);
+				if (count > 1)
+					y = _mm_div_ps(port_stream_four_bytes(p, 1), bytes);
+				if (count > 2)
+					z = _mm_div_ps(port_stream_four_bytes(p, 2), bytes);
+				if (count > 3)
+					w = _mm_div_ps(port_stream_four_bytes(p, 3), bytes);
+				break;
+			case 1: case 5:
+				x = port_stream_four_shorts(p, 0);
+				if (count > 1)
+					y = port_stream_four_shorts(p, 2);
+				if (count > 2)
+					z = port_stream_four_shorts(p, 4);
+				if (count > 3)
+					w = port_stream_four_shorts(p, 6);
+				if (type == 1)
+				{
+					x = _mm_div_ps(x, shorts);
+					if (count > 1)
+						y = _mm_div_ps(y, shorts);
+					if (count > 2)
+						z = _mm_div_ps(z, shorts);
+					if (count > 3)
+						w = _mm_div_ps(w, shorts);
+				}
+				break;
+			default:
+			{
+				/* three packed parts: 11, 11 and 10 bits, signed */
+				__m128i const words = port_stream_four_words(p, 0);
+				__m128 const wide = _mm_set1_ps(1023.0f);
+				x = _mm_div_ps(_mm_cvtepi32_ps(_mm_srai_epi32(_mm_slli_epi32(words, 21), 21)), wide);
+				y = _mm_div_ps(_mm_cvtepi32_ps(_mm_srai_epi32(_mm_slli_epi32(words, 10), 21)), wide);
+				z = _mm_div_ps(_mm_cvtepi32_ps(_mm_srai_epi32(words, 22)), _mm_set1_ps(511.0f));
+				break;
+			}
+			}
+			_mm_storeu_ps(to, x);
+			_mm_storeu_ps(to + PORT_PROGRAM_BLOCK, y);
+			_mm_storeu_ps(to + 2 * PORT_PROGRAM_BLOCK, z);
+			_mm_storeu_ps(to + 3 * PORT_PROGRAM_BLOCK, w);
+		}
+	}
+	/* the registers no stream gives: the vertex registers, every lane */
+	for (r = 0; r < PORT_VERTEX_REGISTERS; r++)
+		if (wanted & (1u << r))
+			for (i = 0; i < 4; i++)
+			{
+				float *to = rows + PORT_PROGRAM_BLOCK * (4 * r + (unsigned)i);
+				__m128 const v = _mm_castsi128_ps(_mm_set1_epi32(
+					((int32_t const *)(void const *)port_graphics.vertex_registers[r])[i]));
+				for (l = 0; l < lanes; l += 4)
+					_mm_storeu_ps(to + l, v);
+			}
+}
+
+/* the check: every register of the lanes, both ways; the lanes that differ */
+static unsigned port_stream_rows_check(UINT const *index, int lanes)
+{
+	static __m128 rows[PORT_VERTEX_REGISTERS * 4][PORT_PROGRAM_BLOCK / 4];
+	float const *all = (float const *)rows;
+	unsigned different = 0;
+	int l, k;
+	port_stream_rows_fill(index, lanes, (1u << PORT_VERTEX_REGISTERS) - 1u, (float *)rows);
+	for (l = 0; l < lanes; l++)
+	{
+		float registers[PORT_VERTEX_REGISTERS][4], turned[PORT_VERTEX_REGISTERS * 4];
+		memcpy(registers, port_graphics.vertex_registers, sizeof(registers));
+		port_stream_read_vertex(index[l], registers);
+		for (k = 0; k < PORT_VERTEX_REGISTERS * 4; k++)
+			memcpy(&turned[k], &all[k * PORT_PROGRAM_BLOCK + l], sizeof(float));
+		if (memcmp(registers, turned, sizeof(registers)) != 0)
+			different++;
+	}
+	return different;
+}
+
+/* a caller's own attributes through the check (host/stream_test.c): one
+   for each register with a format, the first vertex's place and the vertex
+   size its own; the lanes that differ */
+unsigned port_stream_rows_try(BYTE const *const first[16], DWORD const stride[16], DWORD const format[16],
+	UINT const *index, int lanes)
+{
+	unsigned r;
+	port_stream_read_count = 0;
+	for (r = 0; r < 16; r++)
+		if ((format[r] >> 4) & 15)
+		{
+			struct port_stream_read *read = &port_stream_reads[port_stream_read_count++];
+			read->first = first[r];
+			read->stride = stride[r];
+			read->reg = (unsigned char)r;
+			read->type = (unsigned char)(format[r] & 15);
+			read->count = (unsigned char)(((format[r] >> 4) & 15) > 4 ? 4 : (format[r] >> 4) & 15);
+		}
+	return port_stream_rows_check(index, lanes);
+}
+
+/* a block of the vertices of these indices (n of them) into the draw's
+   places at[], its inputs filled by port_stream_rows_fill */
+static void port_stream_rows_run(UINT const at[PORT_PROGRAM_BLOCK], UINT index[PORT_PROGRAM_BLOCK], int n)
+{
+	struct port_vertex_out *outs[PORT_PROGRAM_BLOCK];
+	static struct port_vertex_out spare;
+	int l, lanes = (n + 3) & ~3;
+	for (l = 0; l < n; l++)
+		outs[l] = &port_draw_vertices[at[l]];
+	/* the lanes past n repeat lane 0 */
+	for (; l < lanes; l++)
+	{
+		index[l] = index[0];
+		outs[l] = &spare;
+	}
+	if (port_stream_rows_mode == 2)
+	{
+		unsigned different = port_stream_rows_check(index, lanes);
+		port_stream_rows_checked += (unsigned long)n;
+		if (different)
+		{
+			port_stream_rows_different += different;
+			port_graphics_note("graphics: stream rows check: a vertex's registers read into the rows and at the "
+				"vertex differed");
+		}
+	}
+	port_stream_rows_blocks++;
+	port_program_run_filled(port_stream_rows_fill, index, outs, n);
+}
+
 /* round 357: n (1 to 4) gathered vertices run at once, into the draw's
    places at[]; round 365: n up to PORT_PROGRAM_BLOCK, a block of groups
    of four (the lanes past n up to the next multiple of four repeat lane 0
@@ -867,16 +1137,18 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 	   reuse's check run then */
 	if (count >= 4 && port_program_four_ready() && port_stream_later_room_for(count))
 	{
-		UINT at[PORT_PROGRAM_BLOCK], later = 0;
+		UINT at[PORT_PROGRAM_BLOCK], from[PORT_PROGRAM_BLOCK], later = 0;
 		/* round 365: gathered up to a block of port_program_block_lanes()
 		   (PORT_PROGRAM_BLOCK, HALO2_PORT_VERTEX_BLOCK's number up to it,
 		   four with 0), no more than the draw has */
 		int pending = 0, block = port_program_block_lanes();
+		/* round 368: the block's attributes read into the rows */
+		int const filled = port_stream_plan_mode == 1 && port_stream_rows_on() && port_program_rows_ready();
 		if ((UINT)block > count)
 			block = (int)(count & ~3u);
 		/* round 358: the lanes' registers the streams do not give, once a
 		   draw (each vertex then reads its attributes over them) */
-		if (port_stream_plan_mode)
+		if (port_stream_plan_mode && !filled)
 			for (k = 0; k < (UINT)block; k++)
 				memcpy(port_stream_lanes[k], port_graphics.vertex_registers, sizeof(port_stream_lanes[k]));
 		for (i = 0; i < count; i++)
@@ -887,7 +1159,9 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 				port_stream_later[later++] = i;
 				continue;
 			}
-			if (port_stream_plan_mode)
+			if (filled)
+				from[pending] = index;
+			else if (port_stream_plan_mode)
 			{
 				port_stream_read_vertex(index, port_stream_lanes[pending]);
 				if (port_stream_plan_mode == 2)
@@ -909,11 +1183,16 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 			}
 			if (pending == block)
 			{
-				port_stream_four(at, block);
+				if (filled)
+					port_stream_rows_run(at, from, block);
+				else
+					port_stream_four(at, block);
 				pending = 0;
 			}
 		}
-		if (pending)
+		if (pending && filled)
+			port_stream_rows_run(at, from, pending);
+		else if (pending)
 			port_stream_four(at, pending);
 		for (k = 0; k < later; k++)
 		{
