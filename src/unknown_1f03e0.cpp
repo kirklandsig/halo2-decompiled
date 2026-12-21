@@ -2470,6 +2470,18 @@ PRIVATE __forceinline void function_1f087b(vector3f const *arg_0, vector3f const
 // dot keeping `facing` 59 each (`3047 B, +0x378`), inlining `d1` or `d2` alone 60 each (`3047 B, +0x3d`), inlining
 // both `d1` and `d2` 202, direct inline `sqrt` on input 421, and flying cross #2 `cross3f_staged` + inline Arm 3
 // `limited` 482. Body unchanged at 110.
+// M3 lane GA r187 (16 untried compiled fast trials + 2 repros with all 10 matched peers 0x1f0450, 0x24590, 0x1f03e0,
+// 0x30bf0, 0xa75d0, 0x2b400, 0x1f1460, 0x1f2a80, 0x1f19c0 and 0x146650 MATCH every run, 0 caveats; control 110 at
+// 3047/3047 B, +0xd; body unchanged): on clean HEAD (6 trials), brace-initialized Arm 2 `rotated` and existing `cross3f`
+// on Arm 1 or low-normal all tie 110 (`3047 B`, same code); a file-local 2-site plane-projection helper using `dot3f`
+// and `vector3f_add_scaled` 391 (`3047 B`); a separate Arm 3 `target_speed` local 421 (`3049 B`); inlining the history
+// maximum directly into the `function_a75d0` argument 422 (`3050 B`). On held `23` and `31` leads (repros `23` at
+// `3047/3047 B, +0x65` and `31` at `3048/3047 B, +0x396`; 10 untried trials): existing `cross3f` on flying cross #2
+// ties `31` (`3048 B, +0x396`, same code); inlining the history maximum into `function_a75d0` scores `41` on `23`
+// (`3048 B, +0x65`) and `60` on `31` (`3047 B, +0x3d`); existing `dot_product2d_stepwise` on `31` 51 (`3050 B,
+// +0x378`); a separate Arm 3 `target_speed` local `267` on `23` (`3050 B`) and `406` on `31` (`3040 B`); a file-local
+// 2-site plane-projection helper (`dot3f` or `shape_dot`) `378`/`383` on `23` (`3035`/`3040 B`) and `273`/`273` on `31`
+// (`3038`/`3040 B`). Body unchanged at 110.
 // @retail 0x1f0870
 void function_1f0870(byte *history, vector3f const *current, s_shape_carrier_contact const *state, byte *out)
 {
