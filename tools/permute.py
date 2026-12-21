@@ -3524,10 +3524,16 @@ class FastSearch:
         """Takes a variant's reduced-image score: confirms it if it beats the
         best's, else lets the strategy say whether the walk moves to it.
         confirm False (a --batch repeat, whose code was already offered) never
-        confirms: the strategy alone says whether the walk moves to it."""
+        confirms: the strategy alone says whether the walk moves to it, unless
+        it scores under the best's reduced-image score: its code's first
+        variant was then confirmed, and the full image rejected it (the best's
+        reduced-image score only falls), so it is skipped, as that variant
+        was; the walk never sits on a code the full image did not take."""
         with self.lock:
             self.stalled += 1
             self.scores[score] += 1
+            if not confirm and score < self.best_fast:
+                return
             if score >= self.best_fast or not confirm:
                 delta = score - self.walk_score
                 if self.strategy.accepts(delta, self.progress(), rng):
@@ -3604,12 +3610,21 @@ def _work(search, scorer, rng, tries, deadline):
 # every address field replaced by what it points to. A variant whose key was
 # seen before takes the score of the variant that first had it, with no
 # build; only one with new code goes on to the reduced image's score, as
-# without --batch. A copy that does not compile fails its variant there and
-# then. A share of the repeats (audit) is still scored, to check that the
-# copies' code follows the function's: a repeat that scores differently from
-# its first variant is counted as hidden, and printed.
+# without --batch. Each copy starts with a #line naming the source and the
+# line the function starts on, so __LINE__ (and __FILE__) in a copy give what
+# they give in the function. A copy that does not compile fails its variant
+# there and then; which copies do not compile is found by compiling the batch
+# again with each copy named apart in its #line, and in halves when errors
+# fall past the first failing copy (a broken copy can make the compiler report
+# errors in the copies after it). A share of the repeats (audit) is still
+# scored, to check that the copies' code follows the function's: a repeat that
+# scores differently from its first variant is counted as hidden, and printed.
 
-BATCH_ROUNDS = 8  # compiles of one batch at most: each drops the copies the compiler reported errors in
+BATCH_ROUNDS = 8  # compiles of one batch at most: each drops the copies found not to compile
+COPY_FILE = 'permute_batch_copy_'  # the #line name of a copy, when the copies are named apart
+END_FILE = 'permute_batch_end'  # the #line name of what follows the last copy (end-of-file errors)
+COPY_ERROR = re.compile(r'(%s(\d+)|%s)\((\d+)\)\s*:\s*((?:fatal )?error[^\n]*)' % (COPY_FILE, END_FILE))
+ANY_ERROR = re.compile(r'\((\d+)\)\s*:\s*((?:fatal )?error[^\n]*)')
 BATCH_AUDIT = 0.05  # the share of repeats that are scored anyway, to measure hidden changes
 COPY_NAME = re.compile(r'__batch\d+|permute_batch_\d+')
 COUNTER_NAME = re.compile(r'^(\$SG|\$L|\$T)\d+')  # names the compiler numbers per translation unit
@@ -3628,15 +3643,25 @@ def _declarator(text, va):
     return markers[-1].end(), start - 1
 
 
-def batch_copy(text, va, marked, body, j, static=False):
+def _line_directive(line, name):
+    return '#line %d "%s"\n' % (line, name.replace('\\', '\\\\').replace('"', '\\"'))
+
+
+def batch_copy(text, va, marked, body, j, static=False, origin=None):
     """(the definition of copy j of the function marked va in text, with body
     as its body, and its Marked, for build.tu_source). A function is renamed
     <name>__batch<j>. A method is defined on a struct permute_batch_<j>
     derived from its class, so the body sees the same members; static says
     the method is a static member. The copy keeps the original's address
-    escape (see build.tu_source), so it keeps its calling convention."""
+    escape (see build.tu_source), so it keeps its calling convention. origin,
+    if given, is the file name of a #line before the copy that gives its
+    declarator the line the function's has in text, so __LINE__ in the copy
+    is the function's own."""
     s, e = _declarator(text, va)
-    declarator = re.sub(r'(?<![\w:])(?:inline|__inline|__forceinline)\s+', '', text[s:e])
+    line = text.count('\n', 0, s) + 1
+    # the line breaks after a dropped inline stay, so the lines stay the function's
+    declarator = re.sub(r'(?<![\w:])(?:inline|__inline|__forceinline)\s+', lambda m: '\n' * m.group(0).count('\n'),
+                        text[s:e])
     member = marked.name.rpartition('::')[2]
     escape = marked.standard or marked.retail in build.outside_callees(read_rows(FUNCTIONS_CSV))
     if marked.kind == 'function':
@@ -3644,7 +3669,8 @@ def batch_copy(text, va, marked, body, j, static=False):
         renamed, n = re.subn(r'(?<![\w:~])%s(\s*\()' % re.escape(member), name + r'\1', declarator, count=1)
         if not n:
             raise ValueError(f'cannot find {member} in its declarator')
-        return f'{renamed}{{{body}}}\n', dataclasses.replace(marked, name=name, retail=0, standard=escape)
+        directive = _line_directive(line, origin) if origin is not None else ''
+        return f'{directive}{renamed}{{{body}}}\n', dataclasses.replace(marked, name=name, retail=0, standard=escape)
     if marked.kind != 'method':
         raise ValueError(f'--batch cannot copy a {marked.kind}')
     cls = f'permute_batch_{j}'
@@ -3654,6 +3680,8 @@ def batch_copy(text, va, marked, body, j, static=False):
     declaration = ' '.join(qualified.sub(member + r'\1', declarator, count=1).split())
     defined = qualified.sub(f'{cls}::{member}' + r'\1', declarator, count=1)
     struct = f'struct {cls} : {marked.cls} {{ {"static " if static else ""}{declaration}; }};\n'
+    if origin is not None:  # the struct takes the line before the declarator's
+        struct = _line_directive(line - 1, origin) + struct
     return (f'{struct}{defined}{{{body}}}\n',
             dataclasses.replace(marked, name=f'{cls}::{member}', cls=cls, retail=0, standard=escape))
 
@@ -3737,22 +3765,21 @@ class BatchSieve:
             for _ in range(BATCH_ROUNDS):
                 if not alive:
                     break
-                source, ranges, copies = self._source(text, bodies, alive)
-                errors = self._compile(text, source, copies, lease)
-                if errors is None:
+                source, copies = self._source(text, bodies, alive)
+                output = self._compile(text, source, copies, lease)
+                if output is None:
                     found = self._link(copies, lease) if link else dict.fromkeys(copies, True)
                     for j in alive:
                         keys[j] = found.get(j, False)
                     alive = []
                     break
-                bad = set()
-                for line, message in errors.items():
-                    for j, (first, last) in ranges.items():
-                        if first <= line <= last:
-                            bad.add(j)
-                            self.errors.setdefault(j, message)
-                if not bad:
-                    raise BatchFailed('the batch does not compile outside its copies')
+                if len(alive) == 1:
+                    bad = set(alive)
+                    self.errors.setdefault(alive[0], _first_error(output))
+                else:
+                    bad = self._failing(text, bodies, alive, lease)
+                if not bad:  # each half compiles alone: the rest go unkeyed (scored as without --batch)
+                    break
                 alive = [j for j in alive if j not in bad]
         for j in alive:
             keys[j] = False
@@ -3760,20 +3787,57 @@ class BatchSieve:
         self.seconds += time.time() - started
         return keys
 
-    def _source(self, text, bodies, alive):
+    def _source(self, text, bodies, alive, apart=False):
         """(the batch source: text, then a copy per alive body, {copy: its
-        (first, last) line in the batch source}, {copy: its Marked})."""
-        out, ranges, copies = [text if text.endswith('\n') else text + '\n'], {}, {}
-        line = out[0].count('\n') + 1
+        Marked}). Each copy starts with a #line giving it the function's
+        lines in the source's own name or, apart True, in a name of its own
+        (COPY_FILE<j>, and END_FILE after the last copy), so that the
+        compiler's errors name the copy they are in."""
+        out, copies = [text if text.endswith('\n') else text + '\n'], {}
+        origin = os.path.abspath(os.path.join(self.root, self.scorer.marked.path))  # as build.tu_source names it
         for j in alive:
-            definition, copies[j] = batch_copy(text, self.scorer.va, self.scorer.marked, bodies[j], j, self.static)
-            ranges[j] = (line, line + definition.count('\n') - 1)
-            line += definition.count('\n')
+            definition, copies[j] = batch_copy(text, self.scorer.va, self.scorer.marked, bodies[j], j, self.static,
+                                               f'{COPY_FILE}{j}' if apart else origin)
             out.append(definition)
-        return ''.join(out), ranges, copies
+        if apart:
+            out.append(_line_directive(1, END_FILE))
+        return ''.join(out), copies
+
+    def _failing(self, text, bodies, group, lease, output=None):
+        """The copies in group (more than one, which do not compile together)
+        that do not compile; the first error of each goes to self.errors.
+        output is the compiler's output for group's copies named apart, when
+        that was compiled already. Errors in one copy only are that copy's;
+        errors past the first failing copy may come from it (a brace left
+        open), so the group is split in two and each half compiled alone.
+        Raises BatchFailed when the errors are outside every copy."""
+        if output is None:
+            source, copies = self._source(text, bodies, group, apart=True)
+            output = self._compile(text, source, copies, lease)
+            if output is None:
+                raise BatchFailed('the batch compiles only with its copies named apart')
+        named = {}
+        for m in COPY_ERROR.finditer(output):
+            named.setdefault(END_FILE if m.group(2) is None else int(m.group(2)), m.group(4).strip())
+        if len(group) == 1:
+            self.errors.setdefault(group[0], named.get(group[0]) or _first_error(output))
+            return set(group)
+        failing = [j for j in group if j in named]
+        if not failing and END_FILE not in named:
+            raise BatchFailed('the batch does not compile outside its copies')
+        if len(failing) == 1 and END_FILE not in named:
+            self.errors.setdefault(failing[0], named[failing[0]])
+            return set(failing)
+        bad = set()
+        for part in (group[:len(group) // 2], group[len(group) // 2:]):
+            source, copies = self._source(text, bodies, part, apart=True)
+            out = self._compile(text, source, copies, lease)
+            if out is not None:
+                bad |= self._failing(text, bodies, part, lease, out)
+        return bad
 
     def _compile(self, text, source, copies, lease):
-        """Compiles the batch; None, or {a line of the batch source with an error: the first error there}."""
+        """Compiles the batch; None, or the compiler's output when it fails."""
         source_path = os.path.join(self.folder, f'{self.stem}_batch_source.cpp')
         tu_path = os.path.join(self.folder, f'{self.stem}_batch.cpp')
         with open(source_path, 'w', encoding='utf-8', newline='') as f:
@@ -3794,15 +3858,14 @@ class BatchSieve:
         obj = os.path.join(self.folder, f'{self.stem}_batch.obj')
         includes = ['/I', os.path.join(self.root, 'include'), '/I', os.path.join(self.root, 'src')]
         self.compiles += 1
+        # the last batch's object must not pass for this one's (a compiler that exits 0 without writing)
+        build._remove(obj)
         try:
             build.run_tool('CL.Exe', ['/c', *build.compile_flags(build.source_flags(flags)), *includes, tu_path,
                                       '/Fo' + obj], self.root, self.xdk, lease=lease, compiler_output=obj)
         except SystemExit as exc:
-            listed = os.path.basename(source_path)
-            errors = {}
-            for m in re.finditer(re.escape(listed) + r'\((\d+)\)\s*:\s*((?:fatal )?error[^\n]*)', str(exc)):
-                errors.setdefault(int(m.group(1)), m.group(2).strip())
-            return errors or {0: str(exc)[-300:]}
+            build._remove(obj)
+            return str(exc) or 'CL.Exe failed'
         if not build.object_file_ok(obj):
             raise BatchFailed('the compiler wrote no whole batch object')
         return None
@@ -3839,6 +3902,12 @@ class BatchSieve:
             if symbols:
                 found[j] = code_key(img, symbols[0])
         return found
+
+
+def _first_error(output):
+    """The first error in a compiler's output, or its end."""
+    m = ANY_ERROR.search(output)
+    return m.group(2).strip() if m else output[-300:]
 
 
 @dataclass
@@ -3881,7 +3950,7 @@ def _work_batch(search, scorer, sieve, rng, tries, deadline, audit=BATCH_AUDIT):
         bodies = [c for c, _ in batch] + ([] if original_keyed else [search.original])
         try:
             keys = sieve.keys(search.text(search.original), bodies)
-        except BatchFailed as exc:
+        except (BatchFailed, ValueError) as exc:  # ValueError: batch_copy cannot copy the function
             search.log(f'batch: {exc}; scoring its variants one by one')
             keys = [False] * len(bodies)
         if not original_keyed:

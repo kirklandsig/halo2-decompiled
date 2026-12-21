@@ -1426,3 +1426,180 @@ def test_batch_worker_stops_scoring_a_batch_at_a_match(monkeypatch):
     scorer = CountingScorer({'<C>': 0, '<D>': 3})
     permute._work_batch(s, scorer, StubSieve({'B': 'k0', 'C': 'k1', 'D': 'k2'}), random.Random(0), 100, None)
     assert s.done and scorer.scored == ['<C>']
+
+
+# ------------------------------------------- --batch: the real keys/_compile path, the compiler stood in for
+
+LINE = re.compile(r'^#line (\d+) "([^"]*)"$')
+
+
+def _regions(source):
+    """[(#line name, line the region starts on, its text)] of a batch source, as the compiler numbers it."""
+    out = [('batch source', 1, [])]
+    for line in source.split('\n'):
+        m = LINE.match(line)
+        if m:
+            out.append((m.group(2), int(m.group(1)), []))
+        else:
+            out[-1][2].append(line)
+    return [(name, first, '\n'.join(lines)) for name, first, lines in out]
+
+
+def _line_of(source, needle, occurrence):
+    """(#line name, line) the compiler gives the occurrence'th line holding needle."""
+    seen = 0
+    for name, first, text in _regions(source):
+        for k, line in enumerate(text.split('\n')):
+            if needle in line:
+                if seen == occurrence:
+                    return name, first + k
+                seen += 1
+    raise AssertionError(needle)
+
+
+class FakeCompiler:
+    """build.run_tool for CL.Exe: reads the batch source and fails like the compiler. A copy whose body says
+    BROKEN has an error of its own; one that says UNCLOSED leaves a brace open, so the errors fall on every
+    copy after it (and the end of the file) and none on itself; OUTSIDE breaks the source outside the copies.
+    write False exits 0 without writing the object."""
+
+    def __init__(self, folder, write=True):
+        self.folder, self.write, self.sources, self.stale = folder, write, [], []
+
+    def __call__(self, tool, args, cwd, xdk, **options):
+        assert tool == 'CL.Exe'
+        obj = next(a[3:] for a in args if a.startswith('/Fo'))
+        self.stale.append(os.path.exists(obj))
+        with open(os.path.join(self.folder, 'x_batch_source.cpp'), encoding='utf-8') as f:
+            source = f.read()
+        self.sources.append(source)
+        errors, broken = [], False
+        for name, first, text in _regions(source):
+            if broken and name != 'batch source':
+                errors.append(f'{name}({first}) : error C2601: local function definitions are illegal')
+            if 'BROKEN' in text:
+                errors.append(f'{name}({first + 2}) : error C2065: \'BROKEN\' : undeclared identifier')
+            if 'UNCLOSED' in text:
+                broken = True
+            if 'OUTSIDE' in text and name == 'batch source':
+                errors.append(f'{name}({first}) : error C2143: syntax error')
+        if errors:
+            raise SystemExit('CL.Exe failed:\n' + '\n'.join(errors))
+        if self.write:
+            with open(obj, 'wb') as f:
+                f.write(b'object')
+        return ''
+
+
+@pytest.fixture
+def batch_sieve(tmp_path, monkeypatch):
+    """A BatchSieve over src/x.cpp (BATCH_SOURCE) in a scratch root, with the compiler stood in for."""
+    root = tmp_path / 'root'
+    (root / 'src').mkdir(parents=True)
+    (root / 'config').mkdir()
+    (root / 'src' / 'x.cpp').write_text(BATCH_SOURCE)
+    (root / 'config' / 'files.json').write_text('{"default": ["/O2"]}')
+    marked = build.Marked('src/x.cpp', 0x1234, 'f', 'long', ['long', 'long'])
+    monkeypatch.setattr(build, 'marked_sources', lambda root=None: [marked])
+    monkeypatch.setattr(build, 'tu_inputs', lambda root, headers=None: (set(), set(), set()))
+    monkeypatch.setattr(build, 'object_file_ok', lambda path: os.path.exists(path))
+
+    class Scorer:
+        pass
+    scorer = Scorer()
+    scorer.root, scorer.va, scorer.marked, scorer.xdk = str(root), 0x1234, marked, str(tmp_path / 'xdk')
+    scorer.image = str(root / 'build' / 'permute' / 'reduced.img')
+    sieve = permute.BatchSieve(scorer, 8)
+    compiler = FakeCompiler(sieve.folder)
+    monkeypatch.setattr(build, 'run_tool', compiler)
+    return sieve, compiler, str(root / 'src' / 'x.cpp')
+
+
+def test_batch_copies_keep_the_function_lines(batch_sieve):
+    """Each copy starts with a #line naming the source, so __LINE__ in a copy is the function's own."""
+    sieve, compiler, path = batch_sieve
+    same = '\n\treturn a + b + __LINE__;\n'
+    keys = sieve.keys(BATCH_SOURCE, ['\n\treturn b + a;\n', same, same], link=False)
+    assert keys == [True, True, True] and len(compiler.sources) == 1
+    source = compiler.sources[0]
+    assert f'#line 3 "{path}"\nstatic long f__batch0(long a, long b)\n{{\n\treturn b + a;\n}}\n' in source
+    assert source.count(f'#line 3 "{path}"\n') == 3
+    # the function's return is line 5 of the source; each copy's is too, so both copies give __LINE__ alike
+    assert _line_of(source, '__LINE__', 0) == _line_of(source, '__LINE__', 1) == (path, 5)
+
+
+def test_batch_copy_of_a_method_keeps_its_lines():
+    m = build.Marked('src/x.cpp', 0x2000, 's_thing::update', 'bool', ['long'], cls='s_thing', kind='method',
+                     const=True)
+    definition, _ = permute.batch_copy(BATCH_SOURCE, 0x2000, m, '\n\treturn this->mode == mode;\n', 0,
+                                       origin='C:\\src\\x.cpp')
+    assert definition.splitlines()[:3] == ['#line 8 "C:\\\\src\\\\x.cpp"',
+                                           'struct permute_batch_0 : s_thing { bool update(long mode) const; };',
+                                           'bool permute_batch_0::update(long mode) const']  # line 9, as in the source
+
+
+def test_batch_removes_the_last_object_before_it_compiles(batch_sieve):
+    """A compiler that exits 0 without writing must not leave the last batch's object to be read as this one's."""
+    sieve, compiler, _ = batch_sieve
+    assert sieve.keys(BATCH_SOURCE, ['\n\treturn b + a;\n'], link=False) == [True]
+    obj = os.path.join(sieve.folder, 'x_batch.obj')
+    assert os.path.exists(obj)
+    compiler.write = False
+    with pytest.raises(permute.BatchFailed, match='no whole batch object'):
+        sieve.keys(BATCH_SOURCE, ['\n\treturn a - b;\n'], link=False)
+    assert compiler.stale == [False, False] and not os.path.exists(obj)
+
+
+def test_batch_fails_only_the_copies_that_do_not_compile(batch_sieve):
+    """Copy 1 leaves a brace open: the compiler reports errors on copies 2 to 4 and none on copy 1; copy 3 has
+    its own error. Splitting the batch finds 1 and 3, and 2 and 4 are keyed."""
+    sieve, compiler, _ = batch_sieve
+    ok = '\n\treturn b + a;\n'
+    bodies = [ok, '\n\tif (a) { UNCLOSED;\n\treturn a;\n', ok, '\n\treturn BROKEN;\n', ok]
+    assert sieve.keys(BATCH_SOURCE, bodies, link=False) == [True, None, True, None, True]
+    assert sorted(sieve.errors) == [1, 3] and 'BROKEN' in sieve.errors[3]
+    # the batch, then named apart, then halves; the last compile is the survivors' with the source's #line
+    last = compiler.sources[-1]
+    assert permute.COPY_FILE not in last and 'f__batch1' not in last and 'f__batch3' not in last
+
+
+def test_batch_errors_in_one_copy_only_need_no_split(batch_sieve):
+    sieve, compiler, _ = batch_sieve
+    ok = '\n\treturn b + a;\n'
+    assert sieve.keys(BATCH_SOURCE, [ok, '\n\treturn BROKEN;\n', ok], link=False) == [True, None, True]
+    assert len(compiler.sources) == 3  # the batch, the batch with its copies named apart, the batch without copy 1
+    assert f'{permute.COPY_FILE}1' in compiler.sources[1] and permute.END_FILE in compiler.sources[1]
+
+
+def test_batch_errors_outside_the_copies_fail_the_batch(batch_sieve):
+    sieve, _, _ = batch_sieve
+    with pytest.raises(permute.BatchFailed, match='outside its copies'):
+        sieve.keys(BATCH_SOURCE.replace('// @flags', '// OUTSIDE\n// @flags'), ['\n\treturn b;\n', '\n\treturn a;\n'],
+                   link=False)
+
+
+def test_batch_repeat_under_the_best_does_not_move_the_walk():
+    """C scores 3 on the reduced image and the full image rejects it; D, a repeat of its code, is skipped."""
+    s, confirmed = search({'<C>': 9})
+    s.offer('C', 3, 'fast C', 1)
+    assert confirmed == ['<C>'] and (s.walk, s.walk_score, s.best_fast) == ('B', 5, 5)
+    s.offer('D', 3, 'the code of try 1', 2, random.Random(0), confirm=False)
+    assert (s.walk, s.walk_score) == ('B', 5) and confirmed == ['<C>']
+    s.offer('E', 5, 'the code of the original', 3, random.Random(0), confirm=False)  # not under the best: walks
+    assert (s.walk, s.walk_score) == ('E', 5)
+
+
+def test_batch_worker_scores_one_by_one_when_the_function_cannot_be_copied(monkeypatch):
+    monkeypatch.setattr(permute.os.path, 'exists', lambda path: True)
+    lines = []
+    s, _ = search({}, lines.append)
+    proposals = iter([('C', 1)])
+    s.propose = lambda rng, tries: next(proposals, (None, None))
+
+    class Refusing(StubSieve):
+        def keys(self, text, bodies):
+            raise ValueError('--batch cannot copy a constructor')
+    scorer = CountingScorer({'<C>': 6})
+    permute._work_batch(s, scorer, Refusing({}), random.Random(0), 100, None)
+    assert scorer.scored == ['<C>']
+    assert any('cannot copy a constructor; scoring its variants one by one' in line for line in lines)
