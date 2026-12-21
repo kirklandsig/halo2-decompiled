@@ -1877,6 +1877,19 @@ s_node_view *function_26be30(s_iterator *iterator);
 // 335 at `1652 B`), and with `seen_close` + `sample`/`update` first to 322 (`1664 B`, `+0x69`, -16). NOT kept: the 325 and 322 drops depend on match-only one-use `change` (and `seen_close` / moved declarations), while
 // the pure real subset scores 358/360 and the three inline boundaries (tail 0x25d700 x2, case 2 0x25d740) remain. Body
 // unchanged at 338.
+// M3 lane GB r191 (18 untried compiled fast trials across 2 batches on the 338 base with all 10 matched peers 0x1e34e0,
+// 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210, 0x2641c0, 0x25c820, 0x25d700 and 0x25d740 MATCH every run, 0
+// caveats; control 338 at 1624/1616 B, +0x11, fr=0xa0, calls=33, al=102, mk=72; body unchanged): nested tail `if
+// (current != NONE)` wrapping both 0x25d700 checks, plain `short` `maximum` compare, `word maximum = 1`, function-scope
+// `sample`/`update` with separate per-node clears, case 3 `short decrement`, typed `s_prop_datum`/`s_type_f95cd3`
+// fields, `default: break;`, flipping the guard inside 0x2641c0 (`0x2641c0` MATCH, `motion`/`context` stay at
+// `+0x40`/`+0x78`), case 0/4 `real *progress`, and case 1 reusing `view` all tie 338 (`1624 B, al=102, mk=72`, identical
+// code); case 3 ternary `limit` ties 338 (`al=107, mk=75`); function-scope chained `sample = update = false` 337
+// (`1624 B`, -1 under bar); `MAX` macro on `maximum` 339 (`al=104, mk=74`); case 2 existing `vector2d_from_points2d`
+// 347 (`1628 B, al=108, mk=72`, reproducing retail's `add eax, 4` and y-first order); case 2 `<= 1.0f` 347 (`1628 B`);
+// case 3 direct per-arm `-=` 350 (`1632 B`); inverted `if (!function_2641c0(...))` and sequential `if (sample && update
+// && ...)` 379 each (`1620 B`). Still blocked by the three inline boundaries (tail 0x25d700 x2, case 2 0x25d740) and
+// the `motion`/`context` stack-slot tie. Body unchanged at 338.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
