@@ -1432,6 +1432,25 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // match-only forms): keeping `third3` scores 541 (`2883/2881 B, +0x1d, al=419, mk=172`, `0x1eb6f0` MATCH, killing the
 // hoisted zero without a separate length helper), and inlining `e3 * 0.33333334f` scores 561 (`2865 B, +0x1d, mk=169`).
 // Body unchanged at 567.
+// M3 lane GB r180 (18 untried compiled fast trials across 2 batches with all 5 matched peers 0x1eb6f0, 0x1eb640,
+// 0x1ed4a0, 0x30bf0 and 0x1ecf50 MATCH every run, 0 caveats; control 567 at 2877/2881 B, +0x9, fr=0x24, 734/734 insns,
+// al=717, mk=268; body unchanged): on clean HEAD (10 trials), existing `copy_vector(&nq, &qr)` alone, `len - m + 0.001f
+// < step`, split `rem_ticks - 0.5f` in the `cnt >= 5.f` arm, and `dist >= lo` all tie 567 (`2877 B`); `++s->counter`
+// with reversed closing compares 568 (`2877 B`); moving `m` inside `if (len > 0.001f)` 569 (`2877 B`);
+// `point_offset_along_vector` only on the second (`w`) refresh update 573 (`2883 B, al=607, mk=251`); `double
+// rate_scale` local in settle 588 (`2884 B`); swapping `nlen != 0.f` first in settle align 641 (`2871 B, fr=0x20`);
+// `qr_rate` local with `scale_particle_vector_2b` and `particle_direction_squared_2b(&qr)` 701 (`2854 B`). On the
+// `564` paired `point_offset_along_vector` + `vector3d_from_points3d` base: + `scale_particle_vector_2b` +
+// `particle_direction_squared_2b(&qr)` + `copy_vector(&nq, &qr)` 566 (`2883 B, al=633, mk=246`). On the held
+// match-pursuit lead with a plain inline 3-site step helper, existing `particle_direction_squared_2b(&qr)`, existing
+// vector helpers, conditional-dereference `qr`, and fail-first `0.001f >= e3` (7 trials, held as a patch, NOT kept:
+// one-caller helper and match-only forms): inlining `e3 * 0.33333334f` only inside `MIN` for `f` while keeping
+// `third3` for `lo`/`hi` 510 (`2868/2881 B, exact 734/734 insns, al=501, mk=105`); adding `vector3f_scale(&qr,
+// g_510c54->rate, &qr)`, explicit `k,j,i` `0.866` dot, and `!(4.f >= ...)` gives 632 (`2874 B, mk=86`), 637 with
+// `f = third3` if-clamp + `copy_vector(&nq, &qr)` (`2882 B, al=430, mk=84`), and 645 with `MIN(third3, ...)` (`2871 B,
+// mk=83`); single-evaluated `rem_w` if-clamp 686 (`2828 B, 719/734 insns`; + `real half = 0.5f` + `copy_vector(&nq,
+// &qr)` 688); inlining `e3 * 0.33333334f` at all three output sites + `copy_vector(&nq, &qr)` + `half` + `j,k,i` `w`
+// and `align` dots 645 (`2870 B, mk=128`). Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,
