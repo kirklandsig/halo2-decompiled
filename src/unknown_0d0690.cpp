@@ -918,12 +918,12 @@ long __stdcall function_d1e10(void const *surface, s_effect_color_query *query, 
 struct s_structure_collision_result;
 bool function_14b120(s_structure_collision_result const *collision, void *surface);
 
-extern vector3f const g_4406e4 = { 0.0f, 0.0f, -10.0f };
 extern vector3f const g_4406f0[5] =
 {
     { -10.0f, 0.0f, 0.0f }, { 10.0f, 0.0f, 0.0f },
     { 0.0f, -10.0f, 0.0f }, { 0.0f, 10.0f, 0.0f }, { 0.0f, 0.0f, -40.0f }
 };
+extern vector3f const g_4406e4 = { 0.0f, 0.0f, -10.0f };
 
 // @retail 0xd2a50
 long __stdcall function_d2a50(long flags, long object_index, bool value, s_effect_color_query *query,
