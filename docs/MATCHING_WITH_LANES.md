@@ -133,6 +133,20 @@ A form is kept only if all of these hold:
 - A change that does not match is submitted only when the score drops by 8 or
   more.
 
+`python tools/steer_lint.py --base upstream/main` is a first pass over a
+change for the author and the reviewer, not the whole rule set. It compares
+the change with the point the branch left `upstream/main` and looks for the
+text patterns it lists in each hunk: orders, moved and one-use locals,
+written-out helpers, `volatile`, dead stores, unused locals and identical arms.
+It classes each hunk as content (fine in a score gain of 8 or more), control:
+check the listing (a new `if` with no new call, such as an early return or a
+skipped store: real only when retail's listing has the test), match only (kept
+only with a byte match, which includes a `volatile` on a parameter, a local or
+data reached through a pointer, still with its comment saying why) or banned
+(never kept, such as a `volatile` on a global). Other forms in this guide, such
+as signature wrappers or a helper's inline twin, are not caught: the reviewer
+still reads for them, and for what only the listing shows.
+
 ## What the compiler was seen to do
 
 ### A local with a reference bound to it is not folded away
