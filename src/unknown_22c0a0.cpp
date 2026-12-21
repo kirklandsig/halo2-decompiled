@@ -220,6 +220,11 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 // `size + limit` 124; the guard as a braced `if (m_count > 0)` with the index declared in the `for` 133; the guard
 // around a do-while 137 (428 B); `long i;` with the `for` initialising it 124. The guard and the moved declaration are
 // match-only, so the body stays as it was; held as a lead.
+// Round of 12-20, guard/accessor spellings of the +0x32 table limit, fast build, control 125 at 424 B (none gained):
+// `used < m_size - m_count * 8 - 8` 125 (same code); limit hoisted to a named local before the guard 135;
+// `used + m_count * 8 + 8 < m_size` 154 (408 B); `m_size - used > m_count * 8 + 8` 147; `used + m_count * 8 < m_size - 8` 142;
+// limit as a pointer compare against `table - m_count - 1` 140; `used` read through `table[-m_count]` 139; the last
+// record found through a named `start = m_size - m_count * 8` 137; an added `&& m_size > 0` 142 (436 B).
 // @retail 0x22c0d0
 void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long memory_class)
 {

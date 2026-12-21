@@ -31,17 +31,19 @@ the given path instead.
 
     python tools/build.py
 """
+import contextlib
 import json
 import os
 import pickle
 import re
-import signal
+import struct
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 
+import build_lock
 from inventory import read_rows
 from xbe import ROOT, xdk_dir
 
@@ -522,35 +524,27 @@ def sdk_tool_command(tool, args, xdk):
 
 
 def _run_tool_once(command, cwd, env):
-    """Runs command in its own process group, so a timeout can kill the whole
-    tree. The SDK's tools are launched through a wrapper that execs Wine, and
-    Wine leaves a wineserver behind; killing only the wrapper would leave that
-    server wedged for the next attempt."""
-    posix = os.name == 'posix'
-    p = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                         text=True, start_new_session=posix)
-    try:
-        stdout, stderr = p.communicate(timeout=TOOL_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        if posix:
-            os.killpg(p.pid, signal.SIGKILL)
-        else:
-            p.kill()
-        p.communicate()
-        raise
-    return p.returncode, stdout, stderr
+    return build_lock.run_once(command, cwd, env, TOOL_TIMEOUT)
 
 
-def run_tool(tool, args, cwd, xdk):
-    """Runs one of the SDK's tools and returns what it printed. A tool that
-    produces nothing for TOOL_TIMEOUT seconds is killed and tried once more:
-    Wine sometimes wedges cl.exe or link.exe at 0% CPU."""
+def run_tool(tool, args, cwd, xdk, *, lease=None, input_lease=None, retry_timeout=True, compiler_output=None):
+    """Generic SDK tools retain their one timeout retry. Compiles manage their own attempts."""
     command, env = sdk_tool_command(tool, args, xdk)
+    if compiler_output is not None and env.get('_CL_'):
+        # VC processes _CL_ after argv. Preserve its flags and finish with our /Fo.
+        env['_CL_'] += ' /Fo"' + tool_arg('/Fo' + compiler_output)[3:] + '"'
     for attempt in (1, 2):
         try:
-            returncode, stdout, stderr = _run_tool_once(command, cwd, env)
+            if lease is None:
+                returncode, stdout, stderr = _run_tool_once(command, cwd, env)
+            else:
+                returncode, stdout, stderr = build_lock.supervised(command, cwd, env, lease, TOOL_TIMEOUT, input_lease)
             break
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
+            if exc.output or exc.stderr:
+                print((exc.output or '') + (exc.stderr or ''), file=sys.stderr, end='')
+            if not retry_timeout:
+                raise
             if attempt == 2:
                 raise SystemExit(f'{tool} timed out after {TOOL_TIMEOUT}s; set HALO2_TOOL_TIMEOUT to change it')
             print(f'{tool} timed out after {TOOL_TIMEOUT}s; retrying once', file=sys.stderr)
@@ -559,7 +553,111 @@ def run_tool(tool, args, cwd, xdk):
     return stdout
 
 
-def d3d_objects(root, xdk):
+def object_file_ok(path):
+    """Whether path holds a whole object of the kind the SDK's compiler and lib
+    tool write: an i386 COFF object, or the anonymous object /GL gives (LTCG).
+    It is judged by its headers, whose recorded end (the COFF string table's,
+    or the anonymous object's data size) must lie within the file, so an empty
+    or cut-short file is refused. File times play no part."""
+    try:
+        with open(path, 'rb') as f:
+            head, size = f.read(32), os.fstat(f.fileno()).st_size
+            if len(head) < 20:
+                return False
+            signature, machine = struct.unpack_from('<I2xH', head)
+            if signature == 0xFFFF0000:  # anonymous object: Sig1 0, Sig2 0xffff, Version, Machine, ..., SizeOfData
+                return (len(head) == 32 and machine == 0x14C and struct.unpack_from('<H', head, 4)[0] == 1
+                        and 0 < struct.unpack_from('<I', head, 28)[0] <= size - 32)
+            machine, sections, _, symbols_at, symbols, optional = struct.unpack_from('<HHIIIH', head)
+            strings_at = symbols_at + 18 * symbols
+            if machine != 0x14C or not sections or optional or 20 + 40 * sections > symbols_at or strings_at + 4 > size:
+                return False
+            table_end = 20 + 40 * sections
+            f.seek(20)
+            for _ in range(sections):
+                section = f.read(40)
+                if len(section) != 40:
+                    return False
+                length, raw, reloc, line, nrel, nline, flags = struct.unpack_from('<IIIIHHI', section, 16)
+                # Uninitialized data has a logical size and no bytes on disk.
+                if raw == 0 and flags & 0x80:
+                    length = 0
+                for start, count in ((raw, length), (reloc, 10 * nrel), (line, 6 * nline)):
+                    if count and (start < table_end or start + count > symbols_at):
+                        return False
+            f.seek(strings_at)
+            length = f.read(4)
+            return len(length) == 4 and 4 <= struct.unpack('<I', length)[0] <= os.fstat(f.fileno()).st_size - strings_at
+    except OSError:
+        return False
+
+
+def _remove(path):
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(path)
+
+
+def compile_flags(flags):
+    """Drop output overrides in source/config flags. The build supplies the destination."""
+    result = []
+    it = iter(flags)
+    for flag in it:
+        if flag.startswith(('/Fo', '-Fo')):
+            if len(flag) == 3:
+                next(it, None)
+        else:
+            result.append(flag)
+    return result
+
+
+def compile_object(obj, args, cwd, xdk, lease):
+    # obj is constructed by the build, never inferred from source flags.
+    args = [*args, '/Fo' + obj]
+    open(obj + '.building', 'a').close()
+    try:
+        for attempt in (1, 2):
+            _remove(obj)
+            try:
+                run_tool('CL.Exe', args, cwd, xdk, lease=lease, retry_timeout=False, compiler_output=obj)
+            except subprocess.TimeoutExpired:
+                reason = f'timed out after {TOOL_TIMEOUT}s compiling {obj}'
+            else:
+                if object_file_ok(obj):
+                    return
+                reason = f'exited 0 without writing a whole {obj}'
+            if attempt == 1:
+                print(f'CL.Exe {reason}; compiling it once more', file=sys.stderr)
+        raise SystemExit(f'CL.Exe {reason} (two attempts)')
+    except BaseException:
+        try:
+            _remove(obj)
+        except OSError as exc:
+            print(f'Could not remove incomplete {obj}: {exc}', file=sys.stderr)
+        raise
+
+
+def parallel_compile(pending, jobs, compile_one):
+    # At most jobs outstanding. Observe all completed failures before refilling.
+    requests = iter(pending)
+    pool = ThreadPoolExecutor(jobs)
+    try:
+        active = set()
+        while True:
+            for _ in range(jobs - len(active)):
+                request = next(requests, None)
+                if request is None:
+                    break
+                active.add(pool.submit(compile_one, *request))
+            if not active:
+                return
+            done, active = wait(active, return_when=FIRST_COMPLETED)
+            for future in done:
+                future.result()
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
+def d3d_objects(root, xdk, **tool_options):
     """The paths of the D3D_OBJECTS, in order, in build/d3d8ltcg. They are
     extracted from the SDK's d3d8ltcg.lib with its lib tool, and extracted
     again only when the library changes (its size and time, which a stamp
@@ -572,13 +670,13 @@ def d3d_objects(root, xdk):
     paths = [os.path.join(folder, f'{stem}.obj') for stem in D3D_OBJECTS]
     stat = os.stat(library)
     key, stamp = f'{D3D_LIBRARY} {stat.st_size} {stat.st_mtime_ns}\n', os.path.join(folder, 'extracted.txt')
-    if os.path.exists(stamp) and all(map(os.path.isfile, paths)):
+    if os.path.exists(stamp) and all(map(object_file_ok, paths)):
         with open(stamp, encoding='utf-8') as f:
             if f.read() == key:
                 return paths
     os.makedirs(folder, exist_ok=True)
     members = {}  # a member's file name: its paths in the library
-    for line in filter(None, map(str.strip, run_tool('Lib.Exe', ['/LIST', library], folder, xdk).splitlines())):
+    for line in filter(None, map(str.strip, run_tool('Lib.Exe', ['/LIST', library], folder, xdk, **tool_options).splitlines())):
         members.setdefault(re.split(r'[\\/]', line)[-1].lower(), []).append(line)
     for stem, path in zip(D3D_OBJECTS, paths):
         found = members.get(f'{stem}.obj', [])
@@ -586,7 +684,8 @@ def d3d_objects(root, xdk):
             raise SystemExit(f'{library} has {"more than one member" if found else "no member"} named {stem}.obj, '
                              'which the build links as an object (D3D_OBJECTS in tools/build.py). Set XDK_DIR to '
                              'the xbox folder of Xbox SDK 5849.')
-        run_tool('Lib.Exe', [f'/EXTRACT:{found[0]}', f'/OUT:{path}.tmp', library], folder, xdk)
+        _remove(path + '.tmp')
+        run_tool('Lib.Exe', [f'/EXTRACT:{found[0]}', f'/OUT:{path}.tmp', library], folder, xdk, **tool_options)
         os.replace(path + '.tmp', path)
     with open(stamp, 'w', encoding='utf-8') as f:
         f.write(key)
@@ -598,6 +697,11 @@ def _stale(target, sources, newest_header):
         return True
     t = os.path.getmtime(target)
     return newest_header > t or any(os.path.getmtime(s) > t for s in sources)
+
+
+def _needs_compile(obj, sources, newest_header):
+    """_stale, or the object is not whole (see object_file_ok)."""
+    return os.path.exists(obj + '.building') or _stale(obj, sources, newest_header) or not object_file_ok(obj)
 
 
 def source_flags(flags):
@@ -760,21 +864,32 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
     to, instead of build/halo2.exe or build/reduced.img; its map goes next to
     it. include lists symbols the link must take in (/INCLUDE), with the
     library objects that define them. jobs compiles that many stale sources
-    at once. reuse keeps the image of the last link when nothing it was
+    at once; the link takes the objects in the same order whatever it is.
+    reuse keeps the image of the last link when nothing it was
     linked from has changed since (its objects, their times, the link's
     arguments; <image>.inputs records them). timings, a dict if
     given, gets the seconds spent compiling ('compile', of 'compiled' sources)
     and linking ('link', None when the last image was kept)."""
-    xdk = xdk or xdk_dir()
+    image = image or os.path.join(root, 'build', EXE_NAME if units is None else REDUCED_NAME + '.img')
+    root = os.path.abspath(root)
+    xdk = os.path.abspath(xdk or xdk_dir())
     if not os.path.exists(os.path.join(xdk, 'bin', 'vc71', 'CL.Exe')):
         raise SystemExit(f'Xbox SDK 5849 not found at {xdk}. Put its xbox folder at sdk/xbox, '
                          'or set XDK_DIR to it.')
+    out = os.path.join(root, 'build')
+    os.makedirs(out, exist_ok=True)
+    with build_lock.writer(os.path.join(out, '.writer.lock')) as lease:
+        _build(root, xdk, units, os.path.abspath(image), include, jobs, reuse, timings, lease)
+    return os.path.splitext(image)[0] + '.map'
+
+
+def _build(root, xdk, units, exe, include, jobs, reuse, timings, lease):
     # the map names an object by its file name alone, so a source must not share one with a D3D member
     clash = sorted(n for n in _source_names(root) if os.path.splitext(n)[0].lower() in D3D_OBJECTS)
     if clash:
         raise SystemExit(f'src/{clash[0]} builds an object with the name of a {D3D_LIBRARY} member that the build '
                          'links as an object (D3D_OBJECTS in tools/build.py); rename the source.')
-    d3d = d3d_objects(root, xdk)
+    d3d = d3d_objects(root, xdk, lease=lease)
     src, out = os.path.join(root, 'src'), os.path.join(root, 'build')
     obj_dir, gen = os.path.join(out, 'obj'), os.path.join(out, 'gen')
     os.makedirs(obj_dir, exist_ok=True)
@@ -789,21 +904,26 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
     timings.update(compile=0.0, compiled=0, link=None)
     pending = []
 
+    def compile_one(obj, args):
+        compile_object(obj, args, root, xdk, lease)
+
     def compile_pending():
         started = time.perf_counter()
         if jobs > 1:
-            with ThreadPoolExecutor(jobs) as pool:
-                list(pool.map(lambda args: run_tool('CL.Exe', args, root, xdk), pending))
+            parallel_compile(pending, jobs, compile_one)
         else:
-            for args in pending:
-                run_tool('CL.Exe', args, root, xdk)
+            for obj, args in pending:
+                compile_one(obj, args)
+        # Only the live parent acknowledges a successful batch, after joining workers.
+        for obj, _ in pending:
+            _remove(obj + '.building')
         timings['compile'] += time.perf_counter() - started
         timings['compiled'] += len(pending)
         pending.clear()
 
-    def compile_(args):
+    def compile_(obj, args):
         """Compiles now, or with jobs above 1 with the others, at once, before the link."""
-        pending.append(args)
+        pending.append((obj, args))
         if jobs == 1:
             compile_pending()
 
@@ -844,8 +964,8 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
                 entry_calls.append((first.get(standin, len(ENTRY_FIRST)), f'\t{standin}();'))
             if standard_constructors(marked):
                 standard.append((stem, standard_source(text, marked, stem, classes)))
-        if _stale(obj, depends, newest_header):
-            compile_(['/c', *source_flags(flags), *includes, compiled, f'/Fo{obj}'])
+        if _needs_compile(obj, depends, newest_header):
+            compile_(obj, ['/c', *compile_flags(source_flags(flags)), *includes, compiled])
         objects.append(obj)
 
     folder = os.path.join(src, 'stubs')
@@ -855,9 +975,9 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
                 continue
             path = os.path.join(folder, name)
             obj = os.path.join(obj_dir, f'stubs_{os.path.splitext(name)[0]}.obj')
-            if _stale(obj, [path], newest_header):
+            if _needs_compile(obj, [path], newest_header):
                 # /O2 without /Gy (VC7.1 has no /Gy-): the stubs are not packaged as COMDATs, so the linker never folds identical bodies
-                compile_(['/c', '/Og', '/Oi', '/Ot', '/Oy', '/Ob2', '/Gs', '/GF', '/Gr', *includes, path, f'/Fo{obj}'])
+                compile_(obj, ['/c', '/Og', '/Oi', '/Ot', '/Oy', '/Ob2', '/Gs', '/GF', '/Gr', *includes, path])
             objects.append(obj)
 
     # after the stubs: like them, built without LTCG (see standard_source)
@@ -866,9 +986,8 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
         if not os.path.exists(generated) or open(generated, encoding='utf-8').read() != text:
             with open(generated, 'w', encoding='utf-8') as f:
                 f.write(text)
-        if _stale(obj, [generated], newest_header):
-            compile_(['/c', '/Og', '/Oi', '/Ot', '/Oy', '/Ob2', '/Gs', '/GF', '/Gr', *includes, generated,
-                      f'/Fo{obj}'])
+        if _needs_compile(obj, [generated], newest_header):
+            compile_(obj, ['/c', '/Og', '/Oi', '/Ot', '/Oy', '/Ob2', '/Gs', '/GF', '/Gr', *includes, generated])
         objects.append(obj)
 
     ballast = os.path.join(gen, 'ltcg_ballast.cpp')
@@ -877,8 +996,8 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
     if not os.path.exists(ballast) or open(ballast, encoding='utf-8').read() != ballast_text:
         with open(ballast, 'w', encoding='utf-8') as f:
             f.write(ballast_text)
-    if _stale(ballast_obj, [ballast], 0):
-        compile_(['/c', '/GL', '/O2', '/Gr', f'/d2inlT{INLINE_THRESHOLD}', ballast, f'/Fo{ballast_obj}'])
+    if _needs_compile(ballast_obj, [ballast], 0):
+        compile_(ballast_obj, ['/c', '/GL', '/O2', '/Gr', f'/d2inlT{INLINE_THRESHOLD}', ballast])
     objects.append(ballast_obj)
 
     entry_name = 'entry' if units is None else f'entry_{REDUCED_NAME}'
@@ -890,16 +1009,18 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
     if not os.path.exists(entry) or open(entry, encoding='utf-8').read() != entry_text:
         with open(entry, 'w', encoding='utf-8') as f:
             f.write(entry_text)
-    if _stale(entry_obj, [entry], newest_header):
-        compile_(['/c', '/GL', *SIZE_FLAGS, entry, f'/Fo{entry_obj}'])
+    if _needs_compile(entry_obj, [entry], newest_header):
+        compile_(entry_obj, ['/c', '/GL', *SIZE_FLAGS, entry])
     objects.append(entry_obj)
     compile_pending()
+    incomplete = [path for path in [*objects, *d3d] if not object_file_ok(path)]
+    if incomplete:
+        raise SystemExit(f'not linking: {len(incomplete)} object(s) missing or not whole, such as {incomplete[0]}; '
+                         'build again to regenerate it')
 
     if units is None:
-        exe = image or os.path.join(out, EXE_NAME)
         response, force = os.path.join(out, 'link_objects.rsp'), []
     else:
-        exe = image or os.path.join(out, REDUCED_NAME + '.img')
         response, force = os.path.join(out, f'link_{REDUCED_NAME}.rsp'), ['/FORCE:UNRESOLVED']
     map_path = os.path.splitext(exe)[0] + '.map'
     os.makedirs(os.path.dirname(exe), exist_ok=True)
@@ -911,23 +1032,25 @@ def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse
     # the D3D members go after the program's objects and before the libraries (see D3D_OBJECTS)
     link = ['/LTCG', '/NODEFAULTLIB', '/ENTRY:entry', '/SUBSYSTEM:CONSOLE', '/MAP:' + map_path, '/MAPINFO:FIXUPS',
             '/FIXED:NO', *force, f'/OUT:{exe}', '@' + tool_arg(response), *d3d, *LIBRARIES]
-    if reuse:
-        stamp = exe + '.inputs'
-        linked = objects + d3d
-        inputs = ''.join(f'{line}\n' for line in [*link, *include, *(
-            f'{obj} {stat.st_mtime_ns} {stat.st_size}' for obj, stat in zip(linked, map(os.stat, linked)))])
-        if all(map(os.path.exists, (exe, map_path, stamp))):
-            with open(stamp, encoding='utf-8') as f:
-                if f.read() == inputs:
-                    return map_path
-            os.remove(stamp)
-    started = time.perf_counter()
-    run_tool('Link.Exe', link, root, xdk)
-    timings['link'] = time.perf_counter() - started
-    if reuse:
-        with open(stamp, 'w', encoding='utf-8') as f:
-            f.write(inputs)
-    return map_path
+    with build_lock.writer(exe + '.lock') as image_lease:
+        if reuse:
+            stamp = exe + '.inputs'
+            linked = objects + d3d
+            inputs = ''.join(f'{line}\n' for line in [*link, *include, *(
+                f'{obj} {stat.st_mtime_ns} {stat.st_size}' for obj, stat in zip(linked, map(os.stat, linked)))])
+            if not os.path.exists(exe + '.building') and all(map(os.path.exists, (exe, map_path, stamp))):
+                with open(stamp, encoding='utf-8') as f:
+                    if f.read() == inputs:
+                        return
+        open(exe + '.building', 'a').close()
+        _remove(exe + '.inputs')
+        started = time.perf_counter()
+        run_tool('Link.Exe', link, root, xdk, lease=image_lease, input_lease=lease)
+        timings['link'] = time.perf_counter() - started
+        if reuse:
+            with open(stamp, 'w', encoding='utf-8') as f:
+                f.write(inputs)
+        _remove(exe + '.building')
 
 
 if __name__ == '__main__':
