@@ -2069,6 +2069,14 @@ void swarm_leader_detach(long actor_index);
 // a bool-returning inline memory-decline helper, aggregate `{ NONE, actor_get(actor_index)->first_prop_index }` prop
 // walk initialization, reading `actor->unknown054` at the top of the non-swarm arm, and a two-argument inline handler
 // getter taking `(actor, slot_index)` all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// F655. With actor first and the definition bit stored, testing the slot bound before the
+// handler lookup with a saved stop / named handler 4/297. NOT kept at 4 because the slot
+// address is still early and the comparison order and flag need a match. Clearing the
+// pointer on overflow 257/100, selecting into it 297/297. With the handler named,
+// binding the pool per step with record / datum iterators 297/178, carrying just the
+// index 288/283, advancing it on record success 297, rebinding on resumption 297/297.
+// Testing the original actor after selecting the owner or invitation 260 each, after
+// reading the actor pool / joint pool / joint data 297/297/297.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
