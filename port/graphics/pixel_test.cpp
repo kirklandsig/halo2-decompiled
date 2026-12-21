@@ -4490,6 +4490,14 @@ int main()
 		printf("record planes %llu %llu %llu %llu %llu %llu\n", counts[0], counts[1], counts[2], counts[3],
 			counts[4], counts[5]);
 	}
+	/* round 369: the swizzled targets' copies into rows made in the
+	   software path's queue, and the frame file's frames copied there, for
+	   test.py */
+	{
+		unsigned long counts[4] = {0, 0, 0, 0};
+		port_queued_copy_counts(counts);
+		printf("queued copies %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3]);
+	}
 	/* round 368: the triangles' corners and records written in one pass,
 	   one number at a time, with the check compared and different, for
 	   test.py */
