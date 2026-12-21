@@ -131,7 +131,9 @@ hash_table *g_51f400;
 extern __int64 g_485aa0;
 s_depth_parameters_13450 g_4850c4;
 extern real const g_45dbb4;
-real g_5234c8 = g_45dbb4;
+real g_5234c8;
+// Retail startup at 0x376310 copies the byte normalization scale.
+static bool const initialize_byte_fraction_scale = (g_5234c8 = g_45dbb4, true);
 dword g_4b81fc[0xa6];
 D3DPIXELSHADERDEF g_484f68;
 short g_467010 = NONE;
