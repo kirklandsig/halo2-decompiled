@@ -1287,6 +1287,17 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // balance checks both 319 (`1597 B`); flipped `local_27 > local_17` `if/else` 322 (`1597 B`); `field_360 != 0` with
 // swapped `*(long *)(local_9 + 0x184) != local_2->player_count` 406 (`1597 B`). Still BLOCKED-BY 0x5b080's expansion
 // at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
+// M3 lane GB r185 (14 untried compiled single-file fast trials with all 12 matched peers 0x5b080, 0x5b040, 0x5b060,
+// 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run; control 317 at
+// 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls; body unchanged): `do { ... } while (0)` replacing `goto local_28` with
+// inlined `local_27` scores 314 (`1597 B`, -3 under bar); swapping only the first or only the second opening guard, a
+// file-local inline player-found predicate, typed 12-byte player-id array subscript, `>= 0` in the player scan,
+// declaring `local_12` after the high-water update, `do { ... } while (0)` alone, and caching `local_16.field_c` across
+// balance and identity all tie 317 (`1597 B, fr=0x3e4, 53 calls`); guarded `do/while` identity loop 319 (`1597 B`);
+// naming `remaining = local_27 - local_17` 321 (`1593 B`); splitting `local_14.kind = 0` from payload `memset` at entry
+// 400 (`1597 B`); adding the scan predicate directly to `local_19` 430 (`1601 B, +0x27`, recovering `arg_0=EBP` and
+// `owner=EBX`); early `return false` on `local_1->type != 11` alone 465 (`1603 B`). Still BLOCKED-BY 0x5b080's
+// expansion at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
