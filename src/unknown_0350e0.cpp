@@ -6412,6 +6412,18 @@ void function_4a780();
 // as retail; check.py --fast agrees, seven peers MATCH): NOT kept, new gotos in a body that still differs. On that
 // form: axial clamped first 231, the two depth stores exchanged 232, both 228, the box scale last 234,
 // the half extents ahead of the matrix 229. Axial first on this body re-measured 256. Body unchanged.
+// F654. Opening 259, first +0x5d. Both output slots remain reversed and four exits clear AL.
+// One return with setup feeding the continuation store and first draw 421. Live readiness for
+// the state writes and draw 454, stored directly 480, or tested at entry 470. A separate
+// ordinary return inside both queries with one draw 331, setup feeding two draw paths 420
+// or rejecting a failed start before the shared draw 355. Continuation decided before setup 491.
+// Live setup failure first 459, activity first 270 (all five result loads but only one draw),
+// disjoint draw conditions 450. Rejecting failure inside the active guard 372, publishing the
+// setup result directly 379. Indexing the two frame points together 372 or both axes 366.
+// In-place cone interval 338 or 396 with dot3f_kij. Translating both fields in a loop 364.
+// On the original fields, extending the first endpoint in place 307,
+// both from the shared depth 307. The latter with dot3f_kij restores XMM1, both plane stores
+// and k,i,j while keeping both crosses, 231. NOT kept: each part alone regresses, 307 and 329.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
