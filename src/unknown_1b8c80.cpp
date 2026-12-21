@@ -1606,6 +1606,14 @@ extern "C" void _ReadWriteBarrier(void);
 // 0x450 store and `return`, the later tests as plain `if`s, 14 (209 B), the same without the barrier 46 (212 B); the
 // flags arm alone ending in its own store and `return` 14 (209 B); the point bound to a `point3f const &` after the
 // barrier with the state there 6 (same code). The slot still loads after the busy branch. Body unchanged.
+// M3 lane 1 r266 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6 at 205 B), each with the
+// barrier: the busy test repeated in each arm of one flat chain (`busy == NONE && ...`) 52 (215 B: the 0x26c field
+// is loaded into ECX and compared in a register); the busy test held in a `bool` tested in each arm 50 (212 B, a
+// `sete`); the flags arm copying the point ahead of its three stores 40 (207 B); the 0x86 test written `7 <= ...` 6;
+// the state pointer formed after the barrier 6 (both the same code). Diagnostics re-measured (a volatile read of the
+// slot parameter, reverted): with the barrier, the read placed after it 29 (205 B: it lands after the compare and ESI
+// is pushed at entry). Allocation reading of lane 7 r212's 31 form: the data base is a scratch temporary that finds
+// EAX, ECX and EDX busy at its pick, so it takes ESI. The slot still loads after the busy branch. Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3460,6 +3468,11 @@ void function_1f86a0(long actor_index);
 // &` bound to the selection's seat field in the inner block 3; the seat read through a file-local inline getter
 // returning `short const &` to the unit's seat field 3; the joint index typed `dword` 3; no slot-state local, every
 // use through the slot cast 3 (the same code each). Body unchanged.
+// M3 lane 1 r266 (fast screen with 0x1b8c80, 0x1ba990 and 0x1b9e70, all MATCH each run; control 3): the head's
+// `unit` local assigned again for the waiting arm's seat read 3; the bit-6 store as `!!(flags & 0x40)` 3; the element
+// looked up separately in each arm of the slot test 145 (874 B, first +0x51); the failed path as `if (joint_index ==
+// NONE) result = joint_index; else { the 0x26ee40 call; result = NONE; }` 3 (same code: that jump still goes to the
+// NONE exit); the default arm's copy read through a fresh element lookup 120 (867 B, first +0x51). Body unchanged.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {
