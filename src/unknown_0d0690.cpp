@@ -3815,6 +3815,15 @@ real function_30bf0(vector3f *vector);
 // component (the form main had before the assign helper) 80 (1870 B); that with the mobile flag started false and
 // set under the test 73 (1871 B). NOT kept: a moved declaration, a pin form picked by score and a flag set under a
 // test, all match-only, and the match is still blocked by the rotation's operand order (the axis-rotation family).
+// M3 lane GB r181 (12 untried compiled fast trials on the 204 base with 0xd37f0 390 and all 11 matched peers 0x3db00,
+// 0x3dfe0, 0xd1e10, 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50 MATCH every run,
+// 0 caveats; control 204 at 1870/1870 B, +0x1c, aligned 115; body unchanged): `2.0f * (limited * lightmap)` products,
+// reversed blend addends, and RGB-order luminance with non-compound `direction0.k` scaling all tie 204 (1870 B, same
+// code); `lighting_pin` on `color2` products keeping `vector3f_assign` on `limited` 209 (1870 B); single tag lookup
+// after `if (tag_index == NONE)` 223 (1870 B); `if (!(x > 0.0f))` floor clamps 240 (1877 B); `>= 0.0f` floor clamps
+// with constant-first `color1` scale 334 (1870 B); `color1` pointer local 369 (1870 B); existing `normalize_inline` on
+// `normal` 370 (1870 B); existing `vector3f_negate_ab` for `direction2` 384 (1847 B) and for both `direction1` and
+// `direction2` 417 (1852 B); dropping the early `context` local 490 (1881 B, +0x4). Body unchanged at 204.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
