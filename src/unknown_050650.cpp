@@ -3269,6 +3269,26 @@ struct s_actor_looking_turn_request
 // retail's turn there, which fits lane 2's reading that one more temporary ahead of it is missing. In 0x1fc7e0 the
 // 0x1fe0e0 call from the same callee file is likewise one site level from retail's (this round's note there).
 // Still BLOCKED-BY 0x1fdd90 (expanded here, called in retail: inliner calibration, r131).
+// M3 lane 5 r345 (reduced-image screens with 20 peers and callees, MATCH each run; control 442). A trial of /Ob1 on
+// 0x1fdd90's file: its eleven functions, 0x1ff360, 0x1c8df0, 0x200110, 0x1e4220 and 0x113da0 stay MATCH, 0x1fe620 (373)
+// and 0x104150 (734) are unchanged, 0x1fdd90 is then called as in retail, and this function alone goes to 591 (1952 B,
+// +0x12). No form below matches, so the flag is not kept; the scores are a lead. With the flag:
+// - lane 2 r235's form rebuilt 411 (2024 B, +0xbb, 491 of 532 rows equal); on it a separate vector local for the looking
+//   half 405 at retail's 2020 B (483 rows equal), the same with that local in its own block, or with the idle flag stored
+//   ahead of the looking flag; the aiming vector's block closed before the idle call 411 (same code).
+// - the looking flag taken from all three call results 582 (1960 B: the actor index moves to EDI), with the separate
+//   vector 582; the flag as a constant in every looking arm 437 (2048 B).
+// - the looking vector stored on each path, no flag, 492 (2064 B, +0x4e): the state 6 and else copies then merge as in
+//   retail, but the two decoder calls stay apart; with the separate vector 492; the state 6 and/or else arm through the
+//   vector 492 in five spellings (same code).
+// - an identity inline around the looking calls' index, type, vector, flag or point argument, seven sets: 411 each on the
+//   first form, 492 each on the per-path form (same code).
+// - the two decoder types named as pointers in the looking block 469 (2032 B), at the top or beside the flags 578.
+// Left on the 405 form, all in the looking half: the copied i, j, k take EDX/ECX/EAX (retail EAX/ECX/EDX, the target in
+// EDI); retail's state 6 arm enters the else arm's copy after its address; retail shares the override and mode 2 calls from
+// the flag's address on, each arm keeping the point's push and its own type address, where ours shares only the last push
+// and the call; retail stores the idle flag between the second and third stores of the 0x2980d0 arm's own copy. Body
+// unchanged; BLOCKED-BY 0x1fdd90 on main's flags.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
