@@ -2046,6 +2046,17 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // r241's material-at-the-top lead (rebuilt at 230, +0x1a): friction and restitution declared beside it 230; the plane
 // declared beside it 230 (both the same code); distance, then hit, then origin 306 (1245 B); `second` read ahead of
 // `first` (retail's load order at entry) 236 (+0xb). Body unchanged.
+// M3 lane GA r175 (12 compiled untried fast trials with all 12 matched peers 0x1829b0, 0x1821d0, 0x182800, 0x183670,
+// 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410 MATCH every run, 0 caveats on
+// 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on HEAD (3): whole `c_type_47f957` aggregate
+// assignment from `function_1ee410`, `vector3f_assign(&plane.n, ...)` in the record arm, and a 2-site plane-side
+// publish helper all tie 238 (1247 B, fr=0x40, same code). On the clean `232` base (0x182020-style direct-data clamp
+// + node `get_parent`/`get_shape` + direct kind-24 `second->get_shape()->data`, 1244/1243 B, -6 under bar): whole
+// material assignment, `vector3f_assign(&plane.n, ...)`, `(data - 1) << 3` key adjustment, `TEST_FIELD_BIT` +
+// `plane_distance_to_point` in the record arm, the 2-site plane-side publish helper, and `memcpy` for `origin` all
+// tie 232 (1244 B, fr=0x40); binding a `s_query_batch_result &` in the record arm on `232` 329 (1213 B, +0x1e,
+// fr=0x44); moving the pointer-check clamp into a non-forced member method 378 (1211 B, stays a call). Body unchanged
+// at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

@@ -1125,7 +1125,10 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
     return 0.0f;
 }
 
-// score 390 (was 414): single-return lighting_function clamping value in place (as function_13bb90) removes the
+// score 375 (was 390): existing length_sq3f(&record->direction0) matches direction0's reload, x87 length sum and
+// normalize verbatim (2172/2189 B, exact 566/566 insns, frame 0x28); TEST operands at +0x2b, lightmap vs normal
+// loads, length slot, pins, rotation and scale scheduling remain.
+// Earlier 390 (was 414): single-return lighting_function clamping value in place (as function_13bb90) removes the
 // duplicated fourth-call tail and recovers 2189/2189 B at frame 0x28; TEST operands at +0x2b, lightmap vs normal
 // loads, length slot, pins, rotation and scale scheduling remain.
 // Earlier 450 (was 501): 2189/2189 B, frame 0x28. TEST operands at +0x2b, lightmap vs normal
@@ -2778,6 +2781,14 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // into the record's colour 2 and the colour-1 term added in place 594 (2217 B; 0x3db00 8, 0x3dfe0 14, 0xd4080 491); the
 // query cast at both uses with no normal-pointer local 392; the block parameter as a pointer to const 390 (same code);
 // both degree-to-radian products constant first 390 (same code). Body unchanged.
+// M3 lane GA r177 (12 compiled untried fast trials with 0xd4080 226 and all 8 matched peers 0x3db00, 0x3dfe0,
+// 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x224550 MATCH every run; control 390 at 2189/2189 B, +0x19):
+// kept existing length_sq3f(&record->direction0) reaching 375 (-15, 2172/2189 B, 566/566 insns, frame 0x28, full
+// check confirmed 375 with 0 lost, 0xd4080 unchanged at 204 and 0x41640/0x1c4590/0x24cf66 MATCH). Other trials on 390:
+// s_lighting_parameter_block::operator[], plain inline on the four file helpers, out-first color pin helper, and typed
+// header struct in lighting_function all tie 390 (same code); length_sq3f + block operator[] ties 375; scale0 accumulation 410 (2175 B); normalize3d on direction0 437 / both 456; by-value
+// inline scalar pin 475; length_sq3f on both 526; retail-order match-pursuit with block operator[], two-step curve
+// remap and luminance helper 305 (2193 B).
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
@@ -2831,9 +2842,7 @@ bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_par
 		if (record->direction0.k > -0.75f)
 		{
 			record->direction0.k = lighting_pin(record->direction0.k, -1.0f, -0.75f);
-			lighting_normalize_ordered(&record->direction0,
-			(record->direction0.i * record->direction0.i + record->direction0.j * record->direction0.j) +
-			record->direction0.k * record->direction0.k);
+			lighting_normalize_ordered(&record->direction0, length_sq3f(&record->direction0));
 		}
 		real luminance = 2.0f * (0.11f * lightmap->blue + 0.59f * lightmap->green + 0.3f * lightmap->red);
 		record->value1c = lighting_function(&parameters->value1c, lighting_pin(luminance, 0.0f, 1.0f));
