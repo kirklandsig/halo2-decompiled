@@ -1329,9 +1329,11 @@ PRIVATE bool function_297a50(long actor_index, bool aiming, s_type_952051 *speci
 }
 
 /* Values assigned by retail startup initializers 378620, 378680, 3786a0. */
-real g_55e5bc = 0.17453292f;
-real g_55e5c8 = 0.17453292f;
-real g_55e5cc = 0.08726646f;
+real g_55e5bc, g_55e5c8, g_55e5cc;
+static bool const initialize_actor_look_limits =
+	(g_55e5bc = 0.17453292f,
+	 g_55e5c8 = 0.17453292f,
+	 g_55e5cc = 0.08726646f, true);
 
 // @retail 0x297660
 PRIVATE bool function_297660(long actor_index, bool use_aiming_direction, bool use_character_bounds,
