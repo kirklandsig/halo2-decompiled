@@ -2995,6 +2995,16 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // through its address into a local used everywhere 228 (1340 B, first +0x15); `long requested = limit;` declared first
 // in the block 5 (+0x37); pass 4's key named once for its two tests 139 (1335 B, as `long` or `dword`); decay's sum as
 // `*initial += elapsed` 2 (same code). Body unchanged.
+// M3 lane GB r180 (20 untried compiled fast trials + 4 repros across 2 batches with 0x4b160 and 0x13cb40 MATCH
+// every run, 0 caveats; control 245 at 1324/1324 B, +0x33; body unchanged): on clean 245 (6 trials): Pass 2
+// flags pointer and typed `maximum` field only in `s_cached_input` tie 245 (`1324 B`, same code); reversed
+// `state->count < limit` 247 (`1324 B`); Pass 4 `last >= i` 298 (`1324 B`); Pass 3 moving `end` starting at
+// `&state->entries[last]` (`end >= &state->entries[i]`) with `end--` 419 (`1308 B`) or with `--end; --last;` 371
+// (`1303 B`). On the held hand-gate 2 and `function_13cb40` gate-call 14 recipes (repros 2 at `+0x205` and 14 at
+// `+0x15`, 14 trials): Pass 3/4/2/output scoped `entries = state->entries` locals and `suppression = g_510c50` do
+// not flip the Pass 4 `state`/`first` reload pair (`146..224` with a `maximum` pointer local); on true 14, inner
+// `now = g_4ba034` ties 14 (`1324 B`), and `bool` locals (`active`, `ok`, `trim`) score 100 (`1327 B`) / 109 on
+// true 2 (`1335 B`, pair still `first` before `state`). Body unchanged at 245.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {

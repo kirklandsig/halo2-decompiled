@@ -2424,6 +2424,12 @@ struct s_actor_looking_structure_view
 // (932 B, first +0x33); the best direction kept as a by-value copy taken at each new best, the tail working on the copy,
 // 175 (947 B, first +0x2); the eight candidates rotated in a loop of their own ahead of the trace-and-score loop 229
 // (938 B, first +0x2). Body unchanged.
+// M3 lane 1 r266 (fast screen with 0x146320, 0x296e60 and 0x2980d0, MATCH each run; control 4): the fraction set in an
+// else arm of the hit test, no default at its declaration, 99 (first +0x2: the frame loses the default's cell); the
+// direction counter `long` with the best index left `short` 219 (899 B); the loop's hit test held in a named `bool` 14
+// (the rotation products still differ, and the selected test's products swap operands); the candidate copied from the
+// facing through the existing three-value setter 162 (first +0x55); the published vector written through that setter
+// 132 (927 B). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {

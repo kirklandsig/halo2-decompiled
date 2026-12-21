@@ -1320,6 +1320,21 @@ struct s_flagged_keys
 // putting `if (index == NONE)` first in the step all tie 51 (`400 B`, still hoisting `high_water_index` into `edi`);
 // passing a 2-field cursor by value into a force-inline scan helper after the guard emits retail's memory guard compare
 // plus a redundant inner loop compare at `52` (`400 B, +0x11d`). Body unchanged at 65.
+// M3 lane GA r176 (12 untried compiled fast trials with all 18 matched peers in this file MATCH unless noted, 0
+// caveats; control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (7 trials), inline key and flag
+// predicate members on `s_entry_c` and a shared 2-caller value-setter member on `s_level_datum` (with `0x19c6d0`)
+// both tie 65 (`400 B`, same code); a chained-return `operator<<` member on `s_flagged_keys` reaches 51 (`400 B,
+// +0x11d`, NOT kept: one-caller member helper, same prefix as value-taking push); `memmove` into
+// `flagged.elements[index]` scores 121 (`400 B, +0x0`); a member entry getter on `s_table_c` (shared across
+// `0x19c580`, `0x19c5f0` and `0x19c7e0`) scores 139 (`393 B, +0x0`, breaking `0x19c580`, `0x19c5f0`, `0x19c970` and
+// `0x19c9a0`); a Loop-2 key read pointer stepped in the body scores 139 (`393 B, +0x0`); a `__forceinline` member
+// function template append on `s_flagged_keys` outlines at 140 (`384 B, +0x0`). On the match-only key-before-count
+// 51 base (`+0x11d`, 5 trials, all still hoisting `data->high_water_index` into `edi`): derived
+// `s_record_pool_iterator` wrappers (calling `data_iterator_next_inlined(this)` or constructor-initialized with an
+// inline member scan) and a file-local `__forceinline` bound predicate called via the pool at the guard and
+// `iterator->data` at the latch all tie 51 (`400 B, +0x11d`); bitwise `~x != 0` on `0x19c6d0`'s Loop-2 handle and
+// `0x19c7e0`'s Loop-3 search scores 53 (`401 B`, breaking `0x19c6d0` to 20); invoking `c_array_sorter` via a pointer
+// local scores 66 (`400 B, +0xd`). Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

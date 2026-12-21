@@ -1042,6 +1042,13 @@ static inline long bungienet_user_voice_setting(short kind)
 // the availability tested first as an early return, then the kind, existing read 36 (105 B, first +0x0), plain read
 // 36 (105 B); the existing read cast through `short const volatile *` 4 (same code; a diagnostic, reverted). Body
 // unchanged.
+// M3 lane 1 r266 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4; allocator reading on main: the
+// request and the kind both 20, the request first on its tie 8 against 6): the controller index read from the request
+// at both uses with no index local 23 (99 B: the kind takes AX as retail, but the request lives across the selection in
+// ESI); both request reads, with the existing kind read, through the parameter's own address 4; the availability helper
+// reading the pending header through a pointer to it 4; the change flag declared bare and set in both arms of `if
+// (setting == old_setting)` 25 (91 B, folded compare and `setne`); the controller pointer and the old setting `const`
+// 4 (the 4s the same code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
