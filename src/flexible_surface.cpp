@@ -1868,6 +1868,16 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // 884/880 B, +0x2). Forms: the first draw's count as the table's element count 114; the draw test as `g_55e714 ==
 // false` 114; the drift's lower bound test written constant-first 114; the strength's sum written constant-first 114
 // (same code each); the fraction held as a double 119 (884 B). Body unchanged at 114.
+// M3 lane GB r181 (12 untried compiled fast trials with all 8 matched peers 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B, +0x2, fr=0x1c;
+// body unchanged): on HEAD (9 trials): `(fraction * 0.15f) * oscillation * oscillation` 116 (884 B), existing
+// `function_146650()` with `short rate` after `fraction` 119 (887 B), direct table axis draw with `function_x84d9e8`
+// 123 (889 B), post-draw `sine`/`cosine` locals with `function_x84d9e8` 145 (880 B), direct table axis draw with
+// `rotate_vector_146320` 162 (863 B, fr=0x18) or `rotate_direction` 164 (864 B, fr=0x18), uncasted `field_2_3` after
+// `fraction` 163 (881 B), direct assignment to the initialized flag 171 (891 B), and parenthesized `(oscillation *
+// oscillation)` with `real oscillation` 189 (886 B). On the held 103 verbatim opening (3 trials): direct table axis
+// with `function_x84d9e8` 184 (880 B), plain inline rotation with inline cross expressions and j,k,i dot 185 (880 B),
+// and incoming-scalar inline-cross rotation helper 196 (880 B). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {

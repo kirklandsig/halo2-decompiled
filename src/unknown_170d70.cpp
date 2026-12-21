@@ -2020,6 +2020,17 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // swap in the first rotation 372 (1484 B; 0x1726d0 1, 0x170fd0 442); the original copy `const` 199, the differences
 // as `inv * original.*` 199 and the matrix declared ahead of the copy 199 (all the same code); a function-scope
 // pointer to the forward vector at every use 371 (1481 B). Body unchanged at 199.
+// M3 lane GB r178 (13 untried compiled fast trials + 1 repro checking all 9 matched peers 0x1726d0, 0x170fd0, 0x3ea30,
+// 0x24590, 0x16ebf0, 0x1701f0, 0x170630, 0x171d00 and 0x1c3770 MATCH every run plus 0x22850=78 fast, 0 caveats on
+// 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50; body and header unchanged): on the held 0x39e50-style matrix-
+// field accumulator form in shared `rotation_from_axis_sine_cosine` (repro 181 at 1473/1464 B, `0x22850=83` vs 78
+// fast, held as a patch), putting `(1.0f - cosine)` middle or last, making the helper `__forceinline`, and diagonal
+// `squares + (1.0f - squares) * cosine` all tie 181 (`1473 B, 0x22850=83`); splitting off-diagonal accumulators with
+// `*=` scores 352 on `forward.j` (`1448 B, 0x22850=54` at exact `987/987 B`), 355 on `forward.k` or `axis->j * axis->i`
+// (`1448 B, 0x22850=83`), and 258 on `forward.j`/`forward.k` or all three (`1477 B, 0x22850=54` at `987/987 B`); all
+// three diagonals first 236 (`1468 B, +0x43, 0x22850=199`); scalar squares 222 (`1464/1464 B, +0x2, 0x22850=83`);
+// scalar `sine_axis` 236 (`1464/1464 B, +0x2, 0x22850=85`); late `real t` after `left.j` 301 (`1464 B, 0x22850=97`).
+// Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

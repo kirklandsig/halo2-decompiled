@@ -2566,6 +2566,17 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // setups here are then retail's (`lea edx, [ebp + ..]; lea ecx, [ebx + ..]; push edx`: the second sample's address is
 // formed ahead of the first's push, which the old order (second, size, first, out, t) could not give), and the other
 // caller 0x22850 falls by six. Only the three call lines changed in this body.
+// M3 lane GB r178 (12 untried compiled fast trials checking all 5 matched peers/caller 0x22750, 0x22c30, 0x24550,
+// 0x146020 and 0x23690 MATCH every run, 0 caveats; control 417 at 2094/2122 B, +0x2, fr=0x1c; body unchanged): with
+// `inline` on `function_022c30`, negated `if (!second) copy_light_sample(first, ...); else { ... }` tail (with `first`
+// ahead of `second`) scores `420` (`2107 B, fr=0x1c`) on HEAD (same `420` with single-exit `if (count == 1) ... else`,
+// reused `closest_distance`, and early `fraction = 0.0f`), `542` at exact `2122/2122 B` (`fr=0x20`) on `source->entries`
+// with `distance_sq3f` (identical `542` with early `first`, with single-exit + reused `closest_distance`, or keeping
+// `samples` for `delta`/tail), `630` (`2055 B, fr=0x20`) on `source->entries` with `length_sq3f(&offset)` (identical
+// `630` with `sample` ahead of `if (i != nearest)`, early `first`, or single-exit + reused `closest_distance`), and
+// `447` (`2128 B, +0x9, fr=0x2c`) on the held `393` base (identical `447` with single-exit + reused `closest_distance`);
+// changing `copy_light_sample` to plain `inline` (without `__forceinline`) leaves it out of line at `826` (`1869 B,
+// fr=0x1c`). Body unchanged at 417.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

@@ -2090,6 +2090,20 @@ struct s_item_flags_view_10b850
 // alone 806 (4107 B) and on predicted `position` alone 807 (4107 B); `dot3f_kij` on flow dots alone 808 (4106 B);
 // existing `item_cross_product` on marker both 808 (4102 B), marker and tail `forward` 816 (4110 B), tail both 816
 // (4110 B), and tail `forward` alone 818 (4111 B). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GB r181 (17 untried compiled fast trials across 2 batches on the 748 base with all 15 matched peers
+// 0x10b190, 0x10b360, 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0,
+// 0x181db0, 0x170d70, 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2,
+// fr=0x14c; body unchanged): swapped `physics_gravity_get() * dt` subtraction order, switch #1 with `case 4:` before
+// `case 1:`/`case 3:`, and 1-bit `s_item::object_flags` bitfields for bits 8, 14 and 29 via `TEST_FIELD_BIT` all tie
+// 748 (4096 B, fr=0x14c); `basis_dot_xzy` on flow's two dots alone 751 (4114 B); cross-TU `rotate_direction` on the
+// `else` branch alone 752 (4096 B) and on the marker branch alone 800 (4101 B); tail `up`/`forward` pointers with
+// `cross3f_staged` 752 (4098 B); typed `s_location` member at `+0x1c` in `s_collision_result_1697c0` 797 (4098 B);
+// 0x10b360-style tail cross (`item_cross_product` + staged `forward` components) with `up`/`forward` pointers 799
+// (4102 B), without pointers using `item_cross_product` 814 (4113 B) or `cross3f_staged` 820 (4122 B);
+// `function_x84d9e8` on the marker branch alone 801 (4100 B) and on the `else` branch alone 822 (4108 B); shared
+// `s_item_header` pool-data pointer local across entry and case 4 801 (4096 B); single logical `||` in case 4 803
+// (4096 B); direct `g_510c54->rate` in gravity subtractions only 838 (4102 B); positive-dot `slow` compare `> -1.5f`
+// 861 (4102 B). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {
