@@ -2789,6 +2789,19 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // header struct in lighting_function all tie 390 (same code); length_sq3f + block operator[] ties 375; scale0 accumulation 410 (2175 B); normalize3d on direction0 437 / both 456; by-value
 // inline scalar pin 475; length_sq3f on both 526; retail-order match-pursuit with block operator[], two-step curve
 // remap and luminance helper 305 (2193 B).
+// M3 lane GB r182 (21 compiled untried fast trials across 2 batches with 0xd4080 226 and all 8 matched peers 0x3db00,
+// 0x3dfe0, 0xd1e10, 0x117c80, 0x13b390, 0x30bf0, 0x170d70 and 0x224550 MATCH every run, 0 caveats on 0xd37f0; control
+// 375 at 2172/2189 B, +0x19, al=315, mk=190; body unchanged): on the 375 base: `luminance = lighting_pin(luminance,
+// 0.0f, 1.0f)` statement 374 (`2173 B`, -1 under bar); attenuation LHS, `1.4f` first in `scale0`, unsigned `1u <<`
+// scan mask, and component-wise `color0 *= scale0` all tie 375 (same code); direct `color2` formula without `reflected`
+// 416 (lightmap-first, `2189 B`) / 531 (base-first, `2175 B`); `vector3f_add_scaled` on `color2` 443; two-return
+// `lighting_function` + `luminance` pin statement 516 (`2189 B`); `dot3f`, `basis_dot_xzy` and `dot3f_kij` on `normal`
+// 526 / 527 / 547; `lightmap * base` in `reflected` 539; `function_x84d9e8` 566. Match-pursuit on retail order with
+// scoped `primary`/`limited_lightmap` and two-return `lighting_function` (held as a patch, match-only): with
+// `normalize3d` on both `normal` and `direction0` reaches `507` at `2189/2189 B` with `al=78, mk=47` (188-insn
+// direction2-through-scale2 run and 66-insn scale0 tail verbatim; left only `test` order, normal copy `mov ecx, edi`,
+// `color1` copy reg, base-pin/blend ranks, 5 rotation lines and red scale operand order); with `lighting_normalize_ordered`
+// + `length_sq3f` 510..519 (`al=118..129, mk=76..94`). Body unchanged at 375.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
