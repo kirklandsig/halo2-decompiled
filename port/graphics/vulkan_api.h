@@ -57,6 +57,7 @@ typedef uint32_t VkBool32;
 #define VK_QUEUE_FAMILY_IGNORED (~0u)
 /* version 1.0.0: major << 22 | minor << 12 | patch */
 #define VK_API_VERSION_1_0 ((uint32_t)1 << 22)
+#define VK_API_VERSION_1_1 ((uint32_t)1 << 22 | (uint32_t)1 << 12)   /* round 360: the subgroup reads */
 
 /* ---- constants (the specification's values) ---- */
 
@@ -101,6 +102,7 @@ typedef uint32_t VkBool32;
 #define VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT 0x1
 #define VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT 0x2
 #define VK_MEMORY_PROPERTY_HOST_COHERENT_BIT 0x4
+#define VK_MEMORY_PROPERTY_HOST_CACHED_BIT 0x8
 
 /* command pools and buffers */
 #define VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT 0x2
@@ -151,6 +153,8 @@ typedef uint32_t VkBool32;
 #define VK_SHADER_STAGE_VERTEX_BIT 0x1
 #define VK_SHADER_STAGE_FRAGMENT_BIT 0x10
 #define VK_FORMAT_R32G32B32A32_SFLOAT 109
+#define VK_FORMAT_R32_SFLOAT 100        /* round 353: a shadow map's raw depths */
+#define VK_FORMAT_R8G8B8A8_UNORM 37     /* round 360: a texture's image of bytes, red first */
 #define VK_VERTEX_INPUT_RATE_VERTEX 0
 #define VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST 3
 #define VK_POLYGON_MODE_FILL 0
@@ -164,6 +168,7 @@ typedef uint32_t VkBool32;
 /* what a barrier waits for and lets through */
 #define VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT 0x4
 #define VK_ACCESS_HOST_WRITE_BIT 0x4000
+#define VK_ACCESS_HOST_READ_BIT 0x2000          /* round 353 */
 #define VK_ACCESS_COLOR_ATTACHMENT_READ_BIT 0x80
 #define VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT 0x100
 #define VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT 0x200
@@ -292,6 +297,30 @@ typedef struct port_vk_physical_device_properties
 		uint8_t limits_and_sparse_properties[2048];
 	} rest;
 } port_vk_physical_device_properties;
+
+/* round 361: Vulkan 1.1's second call for the properties, with the
+   subgroups' properties chained to it: the size of a subgroup, the stages
+   and the operations the device's subgroups have (the first lane's
+   broadcast is a ballot operation) */
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 1000059001
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES 1000094000
+#define VK_SUBGROUP_FEATURE_BASIC_BIT 0x1
+#define VK_SUBGROUP_FEATURE_BALLOT_BIT 0x8
+typedef struct VkPhysicalDeviceSubgroupProperties
+{
+	uint32_t sType;
+	void *pNext;
+	uint32_t subgroupSize;
+	VkFlags supportedStages;
+	VkFlags supportedOperations;
+	VkBool32 quadOperationsInFragmentShader;
+} VkPhysicalDeviceSubgroupProperties;
+typedef struct port_vk_physical_device_properties2
+{
+	uint32_t sType;
+	void *pNext;
+	port_vk_physical_device_properties properties;
+} port_vk_physical_device_properties2;
 
 typedef struct VkQueueFamilyProperties
 {
@@ -429,6 +458,7 @@ typedef struct VkImageCreateInfo
 
 typedef struct VkComponentMapping { uint32_t r, g, b, a; } VkComponentMapping;   /* 0: each as it is */
 #define VK_COMPONENT_SWIZZLE_ONE 2
+#define VK_COMPONENT_SWIZZLE_R 3        /* round 353 */
 
 typedef struct VkImageSubresourceRange
 {
@@ -480,6 +510,15 @@ typedef struct VkBufferImageCopy
 	VkOffset3D imageOffset;
 	VkExtent3D imageExtent;
 } VkBufferImageCopy;
+
+/* round 353: bytes of one buffer copied into another (a parked depth
+   image's words into the carry buffer) */
+typedef struct VkBufferCopy
+{
+	VkDeviceSize srcOffset;
+	VkDeviceSize dstOffset;
+	VkDeviceSize size;
+} VkBufferCopy;
 
 /* an image's pixels copied into another image (round 351: a render target
    read as a texture by a draw into it) */
@@ -845,6 +884,10 @@ typedef uint64_t VkDescriptorSet;
 #define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT 1000342000
 #define VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT 0x10
 #define VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT 0x1
+/* round 355: the same extension's depth read in order (the early depth
+   test of the shaders that work out their own depth) */
+#define VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT 0x20
+#define VK_PIPELINE_DEPTH_STENCIL_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT 0x1
 #define VK_IMAGE_LAYOUT_GENERAL 1
 #define VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT 10
 
@@ -1043,10 +1086,46 @@ typedef struct VkQueryPoolCreateInfo
 #define PORT_VK_FEATURE_WORDS 55
 #define PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE 23
 #define PORT_VK_FEATURE_SHADER_FLOAT64 39       /* 64-bit floats in shaders */
+#define PORT_VK_FEATURE_SHADER_INT64 40         /* 64-bit integers in shaders */
 typedef struct port_vk_physical_device_features
 {
 	VkBool32 words[PORT_VK_FEATURE_WORDS];
 } port_vk_physical_device_features;
+
+/* round 352: a compute pipeline, its dispatch, its push constants and a
+   memory barrier (the depth buffer made colour bytes on the host device,
+   graphics_vulkan.c's port_vk_depth_colour), from the public
+   specification */
+#define VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO 29
+#define VK_STRUCTURE_TYPE_MEMORY_BARRIER 46
+#define VK_QUEUE_COMPUTE_BIT 0x2
+#define VK_SHADER_STAGE_COMPUTE_BIT 0x20
+#define VK_PIPELINE_BIND_POINT_COMPUTE 1
+#define VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT 0x800
+#define VK_ACCESS_SHADER_WRITE_BIT 0x40
+typedef struct VkComputePipelineCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	VkPipelineShaderStageCreateInfo stage;
+	VkPipelineLayout layout;
+	VkPipeline basePipelineHandle;
+	int32_t basePipelineIndex;
+} VkComputePipelineCreateInfo;
+typedef struct VkPushConstantRange
+{
+	VkFlags stageFlags;
+	uint32_t offset;
+	uint32_t size;
+} VkPushConstantRange;
+typedef struct VkMemoryBarrier
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags srcAccessMask;
+	VkFlags dstAccessMask;
+} VkMemoryBarrier;
 
 #define PORT_VULKAN_CALLS(X) \
 	X(vkCreateInstance, VkResult, (const VkInstanceCreateInfo *, const void *, VkInstance *)) \
@@ -1100,6 +1179,11 @@ typedef struct port_vk_physical_device_features
 	X(vkCmdCopyBufferToImage, void, (VkCommandBuffer, VkBuffer, VkImage, uint32_t, uint32_t, const VkBufferImageCopy *)) \
 	X(vkCmdCopyImageToBuffer, void, (VkCommandBuffer, VkImage, uint32_t, VkBuffer, uint32_t, const VkBufferImageCopy *)) \
 	X(vkCmdCopyImage, void, (VkCommandBuffer, VkImage, uint32_t, VkImage, uint32_t, uint32_t, const VkImageCopy *)) \
+	X(vkCmdCopyBuffer, void, (VkCommandBuffer, VkBuffer, VkBuffer, uint32_t, const VkBufferCopy *)) \
+	X(vkCreateComputePipelines, VkResult, (VkDevice, VkPipelineCache, uint32_t, const VkComputePipelineCreateInfo *, \
+		const void *, VkPipeline *)) \
+	X(vkCmdDispatch, void, (VkCommandBuffer, uint32_t, uint32_t, uint32_t)) \
+	X(vkCmdPushConstants, void, (VkCommandBuffer, VkPipelineLayout, VkFlags, uint32_t, uint32_t, const void *)) \
 	X(vkCreateShaderModule, VkResult, (VkDevice, const VkShaderModuleCreateInfo *, const void *, VkShaderModule *)) \
 	X(vkDestroyShaderModule, void, (VkDevice, VkShaderModule, const void *)) \
 	X(vkCreatePipelineLayout, VkResult, (VkDevice, const VkPipelineLayoutCreateInfo *, const void *, VkPipelineLayout *)) \

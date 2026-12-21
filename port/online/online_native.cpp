@@ -449,17 +449,26 @@ long __stdcall socket(int family, int type, int protocol)
 
 /* the game binds its datagram ports on any address
    (network_link_open_endpoint 0x92ae0: ports 1000, 1001, 1005 and 1006);
-   the host port is the game's plus the base */
+   the host port is the game's plus the base. A port the host will not
+   give (another program holds it) fails as the host says, and the port
+   prints it (port_net_report_bind): the game reads no reason
+   (function_b4ed0 0xb4ed0) and shows nothing, and network_link_open
+   0x92bf0 closes the ports it had and leaves the link closed, so such a
+   copy can neither host nor see a system link game. */
 int __stdcall bind(long s, const struct sockaddr *address, int length)
 {
 	port_net_address plain;
 	unsigned base = 0;
 	if (!port_address_in(address, length, &plain))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
+	unsigned game_port = (unsigned)plain.port[0] << 8 | plain.port[1];
 	port_net_title(NULL, &base);
 	if (!port_add_base(&plain, base))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	return port_net_bind((int)s, &plain);
+	if (port_net_bind((int)s, &plain) == 0)
+		return 0;
+	port_net_report_bind(game_port, &plain);
+	return -1;
 }
 
 /* streams (function_b51b0 0xb51b0) carry no header and take the port as
@@ -903,7 +912,8 @@ DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
    to 2000 ms). The port measures no bandwidth: a result gives the
    lookup's own rate upstream and the rate the target set downstream (the
    game only shows them, parse_qos 0x22d85f). XNetQosServiceLookup, the
-   online service's, still fails (online_offline.cpp). */
+   online service's probe, reaches no one: its result is complete at once,
+   with its one target not contacted (round 249; see the function). */
 
 namespace
 {
@@ -947,6 +957,8 @@ struct port_lookup
 port_lookup *port_lookups[port_qos_lookup_room];
 DWORD port_last_lookup;
 int port_qos_socket = -1;
+unsigned long port_service_probes;   /* XNetQosServiceLookup's calls, for the trace */
+bool port_qos_bind_reported;      /* its port's bind failure printed, since start-up */
 
 /* a probe: the lookup (4 bytes), the target and the probe; an answer adds
    whether data follows, the rate (4) and the data's size (2) */
@@ -993,13 +1005,22 @@ bool port_qos_open(void)
 	int s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM);
 	if (s < 0)
 		return false;
-	if (port_net_set_nonblocking(s, 1) || port_net_bind(s, &any))
+	if (port_net_set_nonblocking(s, 1) == 0)
 	{
-		port_net_close(s);
-		return false;
+		if (port_net_bind(s, &any) == 0)
+		{
+			port_qos_socket = s;
+			return true;
+		}
+		if (!port_qos_bind_reported)
+		{
+			/* printed once; the next probe or listen tries the port again */
+			port_net_report_bind(port_qos_game_port, &any);
+			port_qos_bind_reported = true;
+		}
 	}
-	port_qos_socket = s;
-	return true;
+	port_net_close(s);
+	return false;
 }
 
 void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid)
@@ -1270,6 +1291,65 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 	return 0;
 }
 
+/* The online service's probe. qos_service_lookup 0x7b5e0 is its one
+   caller, and function_2bb04e 0x2bb04e is that one's: while a Live
+   sign-in task's status is 1 (connected) and the game's handle (g_475338)
+   is NONE, it starts the probe, and it reports the task as still running
+   until the probe has no target pending (qos_is_complete 0x7b6c0). The
+   port has no online service, so nothing can answer the probe. A failed
+   call would leave the handle at NONE, and function_2bb04e would start
+   the probe again the next frame, every frame: nothing in the game counts
+   the tries or limits their time, so the sign-in screen would wait for
+   good (round 248's run S5). So the port answers the way a probe that
+   reached no one ends: a result for one target, complete and not
+   contacted, nothing pending. The game then counts the probe as done,
+   finds no measurement in it (qos_target_result 0x7b7b0 needs the
+   contacted flag, so function_2bb0e9 0x2bb0e9 passes nothing on and asks
+   for no NAT type) and releases it (XNetQosRelease below); the sign-in
+   task's own status and users decide the rest (function_24b869
+   0x24b869). One call a sign-in. No sign-in in the port reaches status 1
+   today (the sign-in task below ends in status 4; offline none starts),
+   so the game does not call this yet; online_native_test.cpp checks the
+   answer, and round 249's scratch runs (port/online/README.md) show the
+   game going on with it.
+   Without a free result slot the call fails (1), as XNetQosLookup's
+   does. */
+int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
+{
+	(void)zero0; (void)zero1;
+	port_net_trace("XNetQosServiceLookup", __builtin_frame_address(0), ++port_service_probes);
+	if (!result)
+		return 1;
+	*result = NULL;
+	int slot = 0;
+	while (slot < port_qos_lookup_room && port_lookups[slot])
+		slot++;
+	if (slot == port_qos_lookup_room)
+		return 1;
+	port_lookup *lookup = (port_lookup *)calloc(1, sizeof(port_lookup));
+	XNQOS *qos = (XNQOS *)calloc(1, sizeof(XNQOS));
+	if (!lookup || !qos)
+	{
+		free(lookup);
+		free(qos);
+		return 1;
+	}
+	do
+		port_last_lookup++;
+	while (!port_last_lookup || port_find_lookup(port_last_lookup));
+	lookup->id = port_last_lookup;
+	lookup->qos = qos;
+	lookup->count = 1;
+	lookup->start = port_net_milliseconds();
+	lookup->done[0] = true;                         /* no probe goes out, and none is waited for */
+	qos->cxnqos = 1;
+	qos->cxnqosPending = 0;
+	qos->axnqosinfo[0].bFlags = XNET_XNQOSINFO_COMPLETE;
+	port_lookups[slot] = lookup;
+	*result = qos;
+	return 0;
+}
+
 /* frees a result; 1 for one the port did not hand out */
 int __stdcall XNetQosRelease(XNQOS *qos)
 {
@@ -1337,6 +1417,7 @@ int __stdcall XNetCleanup(void)
 	if (port_qos_socket >= 0)
 		port_net_close(port_qos_socket);
 	port_qos_socket = -1;
+	port_qos_bind_reported = false;
 	return 0;
 }
 
@@ -1695,6 +1776,13 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
    - IsTalking (voice_xhv_is_talking 0x551c0, behind the game's talker
      marks, function_53750 0x53750) is true while a talker's last frame
      came no more than port_voice_talking_milliseconds ago.
+   - The speakers are port 4 (round 250): the game turns a talker on them
+     with playback priority 0 and off with -1, and gives the talker's mix
+     bins for them (function_57eb0 0x57eb0, function_58590 0x58590). The
+     engine passes both to the host side (port_voice_speakers_enable,
+     port_voice_speakers_route), which feeds every frame of speech it is
+     handed (port_voice_play) to the sound device's voice source; that
+     plays a talker only while it is on.
    - The processing modes are the game's own table (g_52731c), four
      pointers the engine only gets back. Nothing in the game source gives
      that table values, so in the port all four are null and the engine
@@ -2188,14 +2276,29 @@ HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask
 	return S_OK;
 }
 
-HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins) { (void)xuid; (void)port; (void)bins; return S_OK; }
+/* the speakers are port 4 (PORT_VOICE_SPEAKERS): the game gives a
+   talker's mix bins for them (function_57eb0 0x57eb0, function_58590
+   0x58590, function_583c0), and the host side passes them on to the
+   sound device's voice source; a headset's port has no bins of its own.
+   The talker is the id's low dword, the player's index (voice_xuid) */
+HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins)
+{
+	if (port == PORT_VOICE_SPEAKERS)
+		port_voice_speakers_route((unsigned int)xuid.qwUserID, bins);
+	return S_OK;
+}
 
+/* the game turns a talker on with priority 0 and off with -1, on a
+   headset's port or on the speakers (port 4); the speakers' word goes to
+   the sound device's voice source, which plays the talker only while it
+   is on */
 HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority)
 {
-	(void)port;
 	port_voice_remote *entry = port_voice_find(&xuid);
 	if (entry)
 		entry->priority = priority;
+	if (port == PORT_VOICE_SPEAKERS)
+		port_voice_speakers_enable((unsigned int)xuid.qwUserID, priority != (XHV_PLAYBACK_PRIORITY)-1);
 	return S_OK;
 }
 

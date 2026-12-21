@@ -20,8 +20,9 @@
    "duplicate symbol"). So the runtime reaches the host's services only
    through other names: the C library's _open, _read, _write, _lseeki64,
    _stat64, _findfirst64, _beginthread; SleepEx for Sleep, slim locks and
-   condition variables for the mutexes and semaphores, GetThreadId for
-   GetCurrentThreadId, NtQueryPerformanceCounter for the counter,
+   condition variables for the mutexes and semaphores, the system's
+   GetCurrentThreadId looked up by name (GetProcAddress, so never
+   imported) for the thread id, NtQueryPerformanceCounter for the counter,
    VirtualAllocEx and VirtualFreeEx for VirtualAlloc and VirtualFree,
    GlobalMemoryStatusEx and GetDiskFreeSpaceExW. port/runtime/test.py
    --windows checks the rule on the link map (every one of the 41 defined
@@ -72,6 +73,8 @@ int __cdecl strcmp(const char *a, const char *b);
 int __cdecl strncmp(const char *a, const char *b, size_t size);
 char *__cdecl strcpy(char *to, const char *from);
 char *__cdecl strchr(const char *text, int c);
+/* the C library's own (as port/library/startup.c's Windows lines declare it) */
+void *__cdecl memchr(const void *block, int value, size_t size);
 char *__cdecl strrchr(const char *text, int c);
 char *__cdecl _strdup(const char *text);
 int __cdecl _stricmp(const char *a, const char *b);
@@ -145,6 +148,7 @@ int *__cdecl _errno(void);
 #define errno (*_errno())
 #define EPERM 1
 #define ENOENT 2
+#define ESRCH 3
 #define EINTR 4
 #define EIO 5
 #define EBADF 9
@@ -180,6 +184,11 @@ typedef unsigned short mode_t;
 #define O_TRUNC 0x0200
 #define O_EXCL 0x0400
 #define O_CLOEXEC 0x0080 /* not inherited by a child process */
+/* an open that may not wait: on Windows an open of a file never waits (no
+   named pipes or devices among what the port opens), so it means nothing.
+   The same form as port/library/startup.c's own Windows lines, so both
+   may stand (an identical macro may be defined twice) */
+#define O_NONBLOCK 0
 #define SEEK_SET 0
 #define SEEK_CUR 1
 #define SEEK_END 2
@@ -194,9 +203,11 @@ int __cdecl _chsize_s(int handle, long long size);
 int __cdecl _unlink(const char *path);
 int __cdecl _mkdir(const char *path);
 int __cdecl _rmdir(const char *path);
-/* a write at an offset: the file's position is moved and put back, one
-   such write at a time, so the file must have no other writer meanwhile */
+/* a write or a read at an offset: the file's position is moved and put
+   back, one such call at a time, so the file must have no other user of
+   its position meanwhile */
 ssize_t port_host_pwrite(int handle, const void *data, size_t size, off_t offset);
+ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset);
 /* POSIX's names as functions of this file, not macros, so a structure
    member or a variable of the same name (a sink's write, a count called
    read) is left alone */
@@ -207,6 +218,10 @@ static inline ssize_t write(int handle, const void *data, size_t size) { return 
 static inline ssize_t pwrite(int handle, const void *data, size_t size, off_t offset)
 {
 	return port_host_pwrite(handle, data, size, offset);
+}
+static inline ssize_t pread(int handle, void *data, size_t size, off_t offset)
+{
+	return port_host_pread(handle, data, size, offset);
 }
 static inline off_t lseek(int handle, off_t offset, int origin) { return _lseeki64(handle, offset, origin); }
 static inline int fsync(int handle) { return _commit(handle); }
@@ -233,6 +248,8 @@ struct stat
 #define S_IFDIR 0x4000
 #define S_IFREG 0x8000
 #define S_ISDIR(mode) (((mode) & S_IFMT) == S_IFDIR)
+/* the same form as port/library/startup.c's own Windows line */
+#define S_ISREG(mode) (((mode) & S_IFMT) == S_IFREG)
 int port_host_stat(const char *path, struct stat *status);
 int port_host_fstat(int handle, struct stat *status);
 #define stat(path, status) port_host_stat(path, status)
@@ -271,9 +288,17 @@ int port_host_fnmatch(const char *pattern, const char *name, int flags);
 
 /* ---- time ---- */
 
+/* the clocks: the time of day, the steady clock, and the calling
+   thread's processor time (its time in user and in kernel mode, which
+   the system counts in its scheduler's ticks: about 16 ms on Windows, 10
+   ms under Wine, which reads the host's count). Linux's numbers; a
+   thread's own processor-time clock (pthread_getcpuclockid, below) is
+   another number, made from the thread */
+typedef int clockid_t;
 #define CLOCK_REALTIME 0
 #define CLOCK_MONOTONIC 1
-int port_host_clock_gettime(int clock, struct timespec *now);
+#define CLOCK_THREAD_CPUTIME_ID 3
+int port_host_clock_gettime(clockid_t clock, struct timespec *now);
 int port_host_nanosleep(const struct timespec *wait, struct timespec *left);
 #define clock_gettime port_host_clock_gettime
 #define nanosleep port_host_nanosleep
@@ -359,14 +384,27 @@ int pthread_attr_setstacksize(pthread_attr_t *attributes, size_t size);
 int pthread_attr_setdetachstate(pthread_attr_t *attributes, int state);
 /* a thread made with the detached attribute is on its own (its pthread_t
    is 0); any other must be joined or detached once, as POSIX has it.
-   pthread_join returns when the thread's routine has returned. */
+   pthread_join returns when the thread has ended, not only its routine
+   (it waits on the thread's handle), so a library built with this layer
+   can be unloaded once its threads are joined. */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument);
 int pthread_join(pthread_t thread, void **result);
 int pthread_detach(pthread_t thread);
 int sched_yield(void);
+/* a thread's processor-time clock, for clock_gettime: for a thread made by
+   pthread_create, while it runs, joined or detached (ESRCH for one made
+   with the detached attribute, which has no pthread_t). A detached
+   thread keeps its handle until it ends, so its clock can be read until
+   then, as POSIX has it */
+int pthread_getcpuclockid(pthread_t thread, clockid_t *clock);
 
-/* the calling thread's id (GetThreadId of the current thread) */
+/* the calling thread's id: the system's current-thread-id call, looked
+   up by name once (it reads the id in user mode; GetThreadId of the
+   current thread, the fallback, asks the system, under Wine the Wine
+   server). port_host_thread_id_source says which one answers: 1 for the
+   system's call, 0 for the fallback */
 unsigned long port_host_thread_id(void);
+int port_host_thread_id_source(void);
 
 /* one value per thread (TlsAlloc's slots): a slot, or -1 */
 long port_host_thread_slot(void);
@@ -375,8 +413,15 @@ void port_host_set_thread_value(long slot, void *value);
 
 /* ---- memory ---- */
 
+/* the system's numbers by name, as POSIX's sysconf gives them: the page
+   (4096 on every Windows for x86) and the processors the system has (its
+   count of logical processors; Linux's question counts those online,
+   which on Windows are all of them); -1 with errno EINVAL for any other
+   name (Linux's numbers for the two names) */
 #define _SC_PAGESIZE 30
-#define sysconf(name) 4096L /* the page on every Windows for x86 */
+#define _SC_NPROCESSORS_ONLN 84
+long port_host_sysconf(int name);
+#define sysconf port_host_sysconf
 
 /* the host's virtual memory (VirtualAllocEx and the rest on the process
    itself); protections are the console's PAGE_ words, which are Windows's */

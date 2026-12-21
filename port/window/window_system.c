@@ -12,12 +12,15 @@
    desktop less its task bar, less the window's frame; the window centred
    in the work area), with a frame the player can drag to resize it, each frame stretched into it by
    the graphics library's device-independent bitmap call (the picture
-   fitted with black bars round it, window.c), the window's messages taken
+   fitted with black bars round it, window.c; with the linear or sharp
+   filter, HALO2_PORT_WINDOW_FILTER, the picture blended by window.c's own
+   drawing at its size and handed over by the same call at one to one), the window's messages taken
    on the presenting thread: the keys by their scan codes (turned into the
    USB HID usages the map uses), the mouse's buttons and wheel, its
    motion from the system's raw input (relative, unaffected by the
    pointer's speed settings), the focus, changes of size and parts to
-   paint again, and the close. Full screen is the window without its frame
+   paint again, and the close (the window then hidden at once, window.c).
+   Full screen is the window without its frame
    over the whole of the display it is on (the display's mode unchanged),
    kept there: a display size that differs from the window's and holds
    for a quarter of a second, or a change of the display's settings the
@@ -30,7 +33,9 @@
    picture not enlarged by the system), and the display is kept on while
    the window is open (the system's execution state, on the presenting
    thread, which lives as long as the run).
-   The capture holds the pointer inside the window and hides it. test.py compiles it for
+   The capture holds the pointer inside the window and hides it. No wait
+   for the display's refresh is added (HALO2_PORT_WINDOW_VSYNC: one note):
+   the desktop's compositor shows the picture whole. test.py compiles it for
    Windows and, with --wine, runs it under Wine on a desktop that has no
    display driver (window_test_windows.c): the window, its frames read
    back, the keys, buttons, wheel, focus and close, the player's resizing,
@@ -42,13 +47,20 @@
    read the display's place and the free room can be handed to a test's
    stand-ins (port_window_system_stand_in), which make one reading fail
    at a time, or name a display for the window, so each step of the
-   display's rule is reached there too. */
+   display's rule is reached there too.
+   A size the window asks for itself (at its opening, at its own resize,
+   on its way back from full screen) that the system cuts while the
+   display reads no size (under Wine, for a moment while another program
+   of the prefix starts: the window is left with no inside, and nothing it
+   is given is shown) is asked for again at a later frame's events, once
+   the display reads a size (port_system_check_asked). */
 
 #ifdef _WIN32
 
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "window_backend.h"
@@ -139,6 +151,7 @@ struct port_system_raw_input
 #define PORT_SYSTEM_KEY_MENU 0xf100u            /* the system command that opens the menu from the keyboard */
 #define PORT_SYSTEM_DEFAULT_PLACE ((int)0x80000000u)
 #define PORT_SYSTEM_SHOW 5
+#define PORT_SYSTEM_HIDE 0                     /* the show call's word for hidden (the player's close) */
 #define PORT_SYSTEM_WORK_AREA 0x30u             /* the system parameter: the main display's work area */
 #define PORT_SYSTEM_NO_ACTIVATE 0x0010u
 #define PORT_SYSTEM_SETTLE_MS 250u               /* a display size held this long is the display's (README.md) */
@@ -178,6 +191,18 @@ static uint32_t port_system_waiting_since;
 /* the last display reading that gave a size, for a moment when none does */
 static int port_system_display_known;
 static struct port_system_rect port_system_last_display;
+/* the inside the window should have: the one it last asked the system
+   for (at its opening, at its own resize, on its way back from full
+   screen), or the player's last resizing; whether the system gave less
+   than that while the display read no size, or with room for it, and is
+   to be asked again (at most PORT_SYSTEM_ASK_TRIES times for one size);
+   and whether a placing of the window's own is under way (its size
+   messages are not the player's) */
+#define PORT_SYSTEM_ASK_TRIES 3
+static unsigned port_system_asked_width, port_system_asked_height;
+static int port_system_asking, port_system_short, port_system_tries;
+static unsigned long port_system_asked_again;
+static void port_system_on_size(uintptr_t kind);
 
 static void *(PORT_SYSTEM_CALL *port_system_module)(const char *name);
 static uint16_t (PORT_SYSTEM_CALL *port_system_register)(const struct port_system_class *window_class);
@@ -221,12 +246,17 @@ static int (PORT_SYSTEM_CALL *port_system_iconic)(void *window);
 static int (PORT_SYSTEM_CALL *port_system_density_aware)(void);
 static uint32_t (PORT_SYSTEM_CALL *port_system_execution_state)(uint32_t state);
 static uint32_t (PORT_SYSTEM_CALL *port_system_ticks)(void);
+static int (PORT_SYSTEM_CALL *port_system_set_text)(void *window, const char *text); /* optional: the title */
+/* optional (round 342): the kinds of message the thread's queue holds now */
+static uint32_t (PORT_SYSTEM_CALL *port_system_queue_status)(uint32_t kinds);
 
 /* the calls the display's place and the free room are read with, which a
    test may hand to stand-ins of its own (port_window_system_stand_in), so
-   that one reading fails or gives a size of the test's: their names in
-   the system's library, the pointers they fill, and the stand-ins given
-   (NULL: the system's own) */
+   that one reading fails or gives a size of the test's; and the call that
+   sets the title (round 342: a slow stand-in for the title's spacing,
+   README.md "Where the events' time goes"): their names in the system's
+   library, the pointers they fill, and the stand-ins given (NULL: the
+   system's own) */
 static struct
 {
 	const char *name;
@@ -238,6 +268,7 @@ static struct
 	{"GetWindowRect", (void **)&port_system_window_rect, NULL},
 	{"GetSystemMetrics", (void **)&port_system_metric, NULL},
 	{"SystemParametersInfoA", (void **)&port_system_parameter, NULL},
+	{"SetWindowTextA", (void **)&port_system_set_text, NULL},
 };
 #define PORT_SYSTEM_DISPLAY_CALLS (sizeof(port_system_display_calls) / sizeof(port_system_display_calls[0]))
 
@@ -350,6 +381,7 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 	case PORT_SYSTEM_SIZE:
 		port_window_on_event();
 		port_window_on_resize();
+		port_system_on_size(wparam);
 		if (port_system_hidden)
 			port_system_clip_to_window();
 		break;
@@ -452,6 +484,89 @@ static int port_system_main_display(struct port_system_rect *whole)
 	return whole->right > 0 && whole->bottom > 0;
 }
 
+/* after a placing that should leave the window's inside at the asked
+   size: whether the system gave less (port_system_short). That is asked
+   again later only when the display read no size just now, or has room
+   for the size (a display too small for it is the system's to cut), and
+   only PORT_SYSTEM_ASK_TRIES times for one size */
+static void port_system_check_asked(void)
+{
+	struct port_system_rect inside, display, outer;
+	port_system_short = 0;
+	if (port_system_full || !port_system_asked_width || !port_system_asked_height ||
+		port_system_iconic(port_system_window) || !port_system_client(port_system_window, &inside))
+		return;
+	if (inside.right - inside.left >= (int32_t)port_system_asked_width &&
+		inside.bottom - inside.top >= (int32_t)port_system_asked_height)
+		return;
+	outer.left = outer.top = 0;
+	outer.right = (int32_t)port_system_asked_width;
+	outer.bottom = (int32_t)port_system_asked_height;
+	port_system_adjust(&outer, PORT_SYSTEM_STYLE, 0, 0);
+	if (port_system_main_display(&display) && (display.right - display.left < outer.right - outer.left ||
+			display.bottom - display.top < outer.bottom - outer.top))
+		return;
+	port_system_short = port_system_tries < PORT_SYSTEM_ASK_TRIES;
+}
+
+/* a size the window asks for itself: kept as the size it should have */
+static void port_system_ask(unsigned width, unsigned height)
+{
+	port_system_asked_width = width;
+	port_system_asked_height = height;
+	port_system_tries = 0;
+}
+
+/* the window's size message: one of the window's own placings is checked
+   after it (port_system_check_asked); one that is not, while the display
+   reads a size, is the player's (dragging the frame, maximising,
+   restoring), whose inside becomes the size to keep; one while the
+   display reads none is the system's cut, checked as the window's own */
+static void port_system_on_size(uintptr_t kind)
+{
+	struct port_system_rect inside, display;
+	if (port_system_asking || port_system_full || kind == 1 /* minimised */ || !port_system_window)
+		return;
+	if (!port_system_main_display(&display))
+	{
+		port_system_check_asked();
+		return;
+	}
+	if (port_system_client(port_system_window, &inside) && inside.right > inside.left && inside.bottom > inside.top)
+	{
+		port_system_ask((unsigned)(inside.right - inside.left), (unsigned)(inside.bottom - inside.top));
+		port_system_short = 0;
+	}
+}
+
+/* at a frame's events: the size the system cut asked for again, once the
+   display reads a size (the window's place kept) */
+static void port_system_ask_again(void)
+{
+	struct port_system_rect rect, display;
+	if (!port_system_short || port_system_full || port_system_iconic(port_system_window) ||
+		!port_system_main_display(&display))
+		return;
+	port_system_tries++;
+	port_system_asked_again++;
+	port_window_note("the system cut the window's size while the display read no size (under Wine: another "
+		"program of the prefix starting); the window asks for it again once the display reads a size");
+	rect.left = rect.top = 0;
+	rect.right = (int32_t)port_system_asked_width;
+	rect.bottom = (int32_t)port_system_asked_height;
+	port_system_adjust(&rect, PORT_SYSTEM_STYLE, 0, 0);
+	port_system_asking = 1;
+	port_system_place(port_system_window, NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
+		PORT_SYSTEM_SIZE_ONLY);
+	port_system_asking = 0;
+	port_system_check_asked();
+}
+
+unsigned long port_window_system_asked_again(void)
+{
+	return port_system_asked_again;
+}
+
 /* the display the window is on, its place on the desktop; when the
    system names no display for the window (Wine's desktop without a
    display driver names none), the main display; when no call gives a
@@ -537,6 +652,12 @@ static int port_system_open(char *why, size_t room)
 		return 0;
 	}
 #undef PORT_SYSTEM_FIND
+	/* the call that sets the window's title, for the frame rate in it (the
+	   window does without it when the system lacks it); and the call that
+	   tells which kinds of message the queue holds (without it every
+	   frame's events are taken) */
+	*(void **)&port_system_set_text = dlsym(port_system_user, "SetWindowTextA");
+	*(void **)&port_system_queue_status = dlsym(port_system_user, "GetQueueStatus");
 	port_system_take_stand_ins();
 	/* two calls the window does without when the system lacks them: the
 	   process marked aware of the display's density, before any size is
@@ -587,16 +708,22 @@ static int port_system_open(char *why, size_t room)
 		x = x < work.left ? work.left : x;
 		y = y < work.top ? work.top : y;
 	}
-	port_system_window = port_system_create(0, "port window", "Halo 2 (native port)",
+	port_system_ask(width, height);
+	port_system_asking = 1;
+	port_system_window = port_system_create(0, "port window", PORT_WINDOW_TITLE,
 		PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE, x, y, rect.right - rect.left, rect.bottom - rect.top, NULL, NULL,
 		instance, NULL);
+	port_system_asking = 0;
 	if (!port_system_window)
 	{
 		snprintf(why, room, "no display: the system could not open a window");
 		port_system_let_go();
 		return 0;
 	}
+	port_system_asking = 1;
 	port_system_show_window(port_system_window, PORT_SYSTEM_SHOW);
+	port_system_asking = 0;
+	port_system_check_asked();
 	{
 		struct port_system_rect display;
 		port_system_display(&display); /* a first reading kept for a moment when none can be had */
@@ -610,6 +737,12 @@ static int port_system_open(char *why, size_t room)
 	mouse.target = port_system_window;
 	if (!port_system_register_raw(&mouse, 1, sizeof(mouse)))
 		port_window_note("the system gives no raw mouse input; the mouse's motion does not reach the game");
+	/* HALO2_PORT_WINDOW_VSYNC: the bitmap call hands the picture to the
+	   desktop's compositor (always on since Windows 8), which shows each
+	   window's picture whole at the display's refresh; nothing here waits */
+	if (port_window_refresh_wanted())
+		port_window_note("the system's own window calls add no wait for the display's refresh (the desktop's "
+			"compositor shows each picture whole); the frames are shown as they come");
 	return 1;
 }
 
@@ -620,8 +753,12 @@ static void port_system_resize(unsigned width, unsigned height)
 	rect.right = (int32_t)width;
 	rect.bottom = (int32_t)height;
 	port_system_adjust(&rect, PORT_SYSTEM_STYLE, 0, 0);
+	port_system_ask(width, height);
+	port_system_asking = 1;
 	port_system_place(port_system_window, NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
 		PORT_SYSTEM_SIZE_ONLY);
+	port_system_asking = 0;
+	port_system_check_asked();
 }
 
 static void port_system_size(unsigned *width, unsigned *height)
@@ -635,13 +772,20 @@ static void port_system_size(unsigned *width, unsigned *height)
 	}
 }
 
+/* the filter's blended picture (port_system_show), kept from one frame to
+   the next */
+static unsigned char *port_system_smooth;
+static size_t port_system_smooth_size;
+
 static int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
 	struct port_system_bitmap header;
 	struct port_system_rect inside;
+	unsigned factor_x, factor_y;
 	void *dc;
 	int drawn;
+	double began = port_window_clock(), copied, filled;
 	if (pitch % 4 || !port_system_client(port_system_window, &inside) || inside.right <= inside.left ||
 		inside.bottom <= inside.top)
 		return 0; /* minimised: nothing to draw */
@@ -653,12 +797,44 @@ static int port_system_show(const unsigned char *pixels, unsigned width, unsigne
 	header.height = -(int32_t)height;
 	header.planes = 1;
 	header.bits = 32;
+	if (port_window_smoothing(width, height, picture->width, picture->height, &factor_x, &factor_y) !=
+		PORT_WINDOW_NEAREST)
+	{
+		/* the filter's blend: the picture drawn here at its own size (no
+		   bars: the area is the picture), then handed over one to one */
+		struct port_window_picture whole;
+		size_t bytes = (size_t)picture->width * picture->height * 4;
+		if (bytes > port_system_smooth_size)
+		{
+			unsigned char *more = realloc(port_system_smooth, bytes);
+			if (more)
+				port_system_smooth = more, port_system_smooth_size = bytes;
+		}
+		if (bytes <= port_system_smooth_size)
+		{
+			whole.area_width = whole.width = picture->width;
+			whole.area_height = whole.height = picture->height;
+			whole.x = whole.y = 0;
+			port_window_draw(port_system_smooth, (size_t)picture->width * 4, pixels, width, height, pitch, &whole);
+			pixels = port_system_smooth;
+			width = picture->width;
+			height = picture->height;
+			header.width = (int32_t)picture->width;
+			header.height = -(int32_t)picture->height;
+		}
+	}
 	dc = port_system_get_dc(port_system_window);
 	if (!dc)
 		return 0;
 	port_system_stretch_mode(dc, PORT_SYSTEM_COLOUR_ON_COLOUR);
 	drawn = port_system_stretch(dc, (int)picture->x, (int)picture->y, (int)picture->width, (int)picture->height, 0, 0,
 		(int)width, (int)height, pixels, &header, 0, PORT_SYSTEM_COPY) != 0;
+	/* round 341: the showing's parts (window_backend.h): the filter's
+	   blend, the device context and the system's stretch from the frame
+	   the copy, the bars the drawing, the device context let go the
+	   hand-over */
+	copied = port_window_clock();
+	port_window_on_part(PORT_WINDOW_PART_COPY, copied - began);
 	/* the bars: above and below, then left and right of the picture */
 	if (picture->y)
 		port_system_fill(dc, 0, 0, (int)picture->area_width, (int)picture->y, PORT_SYSTEM_BLACKNESS);
@@ -670,7 +846,10 @@ static int port_system_show(const unsigned char *pixels, unsigned width, unsigne
 	if (picture->x + picture->width < picture->area_width)
 		port_system_fill(dc, (int)(picture->x + picture->width), (int)picture->y,
 			(int)(picture->area_width - picture->x - picture->width), (int)picture->height, PORT_SYSTEM_BLACKNESS);
+	filled = port_window_clock();
+	port_window_on_part(PORT_WINDOW_PART_DRAW, filled - copied);
 	port_system_release_dc(port_system_window, dc);
+	port_window_on_part(PORT_WINDOW_PART_HANDOVER, port_window_clock() - filled);
 	return drawn;
 }
 
@@ -711,21 +890,81 @@ static void port_system_keep_full(void)
 			return;
 	}
 	port_system_waiting = 0;
+	port_system_asking = 1;
 	port_system_place(port_system_window, NULL, display.left, display.top, display.right - display.left,
 		display.bottom - display.top, PORT_SYSTEM_KEEP_ORDER | PORT_SYSTEM_NO_ACTIVATE);
+	port_system_asking = 0;
 	if (port_system_hidden)
 		port_system_clip_to_window();
 	port_window_on_refit();
 }
 
+/* a message's kind for the events' parts (window.h): input (the keys'
+   messages, the mouse's, the raw input), the window's own (its size,
+   place, focus, a repaint, the close, the display's change) or other */
+static int port_system_kind(uint32_t message)
+{
+	if (message == PORT_SYSTEM_INPUT || (message >= 0x100 && message <= 0x10f) ||
+		(message >= 0x200 && message <= 0x20f))
+		return PORT_WINDOW_MESSAGE_INPUT;
+	switch (message)
+	{
+	case PORT_SYSTEM_MOVE:
+	case PORT_SYSTEM_SIZE:
+	case PORT_SYSTEM_PAINT:
+	case PORT_SYSTEM_SET_FOCUS:
+	case PORT_SYSTEM_KILL_FOCUS:
+	case PORT_SYSTEM_CLOSE:
+	case PORT_SYSTEM_DISPLAY_CHANGE:
+	case PORT_SYSTEM_COMMAND:
+		return PORT_WINDOW_MESSAGE_WINDOW;
+	default:
+		return PORT_WINDOW_MESSAGE_OTHER;
+	}
+}
+
+/* the queue's messages, each asked for, then dispatched to the window's
+   procedure (each part timed: README.md "Where the events' time goes");
+   then full screen kept over its display, or the cut size asked again */
 static void port_system_pump(void)
 {
 	struct port_system_message message;
 	int taken;
-	for (taken = 0; taken < 4096 && port_system_peek(&message, NULL, 0, 0, PORT_SYSTEM_REMOVE); taken++)
+	double asked, got;
+	for (taken = 0; taken < 4096; taken++)
+	{
+		int any;
+		asked = port_window_clock();
+		any = port_system_peek(&message, NULL, 0, 0, PORT_SYSTEM_REMOVE);
+		got = port_window_clock();
+		port_window_on_event_part(any ? PORT_WINDOW_EVENT_ASK : PORT_WINDOW_EVENT_EMPTY, got - asked);
+		if (!any)
+			break;
+		port_window_on_message(port_system_kind(message.message));
 		port_system_dispatch(&message);
+		port_window_on_event_part(PORT_WINDOW_EVENT_HANDLE, port_window_clock() - got);
+	}
+	asked = port_window_clock();
 	if (port_system_full)
 		port_system_keep_full();
+	else
+		port_system_ask_again();
+	port_window_on_event_part(PORT_WINDOW_EVENT_KEEP, port_window_clock() - asked);
+}
+
+/* round 342: whether the queue holds a message of any kind now (README.md
+   "Where the events' time goes"). The system's status of the queue: its
+   high half the kinds of message in the queue now (posted messages, those
+   sent from other threads, the keys and the mouse, the raw input, a
+   repaint, a timer, a hot key: every kind the pump's asks take), read
+   without a turn of Wine's server, where an ask of the queue after a pause
+   takes one. 1 when it cannot be asked */
+#define PORT_SYSTEM_ALL_KINDS 0x04ffu
+static int port_system_has_messages(void)
+{
+	if (!port_system_queue_status)
+		return 1;
+	return (port_system_queue_status(PORT_SYSTEM_ALL_KINDS) >> 16) != 0;
 }
 
 static int port_system_capture(int on)
@@ -759,21 +998,28 @@ static int port_system_fullscreen(int on)
 		if (!port_system_display(&whole))
 			return 0;
 		port_system_full = 1;
+		port_system_short = 0;
 		port_system_waiting = port_system_display_changed = 0;
+		port_system_asking = 1;
 		port_system_set_long(port_system_window, PORT_SYSTEM_STYLE_INDEX,
 			(int32_t)(PORT_SYSTEM_POPUP | PORT_SYSTEM_VISIBLE));
 		port_system_place(port_system_window, NULL, whole.left, whole.top, whole.right - whole.left,
 			whole.bottom - whole.top, PORT_SYSTEM_FRAME_CHANGED);
+		port_system_asking = 0;
 	}
 	else if (!on && port_system_full)
 	{
 		port_system_full = 0;
+		port_system_tries = 0;
+		port_system_asking = 1;
 		port_system_set_long(port_system_window, PORT_SYSTEM_STYLE_INDEX,
 			(int32_t)(PORT_SYSTEM_STYLE | PORT_SYSTEM_VISIBLE));
 		port_system_place(port_system_window, NULL, port_system_before_full.left, port_system_before_full.top,
 			port_system_before_full.right - port_system_before_full.left,
 			port_system_before_full.bottom - port_system_before_full.top,
 			PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
+		port_system_asking = 0;
+		port_system_check_asked();
 	}
 	if (port_system_hidden)
 		port_system_clip_to_window();
@@ -795,8 +1041,32 @@ static unsigned port_system_window_id(void)
 	return 0;
 }
 
+static int port_system_title(const char *text)
+{
+	if (!port_system_window)
+		return 0;
+	if (!port_system_set_text)
+	{
+		port_window_note("the system has no call to set the window's title; the title shows no frame rate");
+		return 0;
+	}
+	return port_system_set_text(port_system_window, text) != 0;
+}
+
+/* the player's close: the window hidden, so it leaves the display at once
+   while the start-up's exit runs the exit-time functions on a thread of
+   its own (the window itself goes with the process) */
+static int port_system_hide(void)
+{
+	if (!port_system_window)
+		return 0;
+	port_system_show_window(port_system_window, PORT_SYSTEM_HIDE);
+	return 1;
+}
+
 const struct port_window_backend port_window_system_backend = {
 	"system", port_system_open, port_system_resize, port_system_size, port_system_show, port_system_pump, port_system_capture,
-	port_system_has_focus, port_system_fullscreen, port_system_describe, port_system_window_id};
+	port_system_has_focus, port_system_fullscreen, port_system_describe, port_system_window_id, port_system_title,
+	port_system_hide, port_system_has_messages};
 
 #endif

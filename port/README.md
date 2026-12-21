@@ -44,6 +44,9 @@ programs under Wine (see "Linking").
 | `platform/` | The platform layer: the console's libraries, replaced, declared the way the game uses them: system services, Xbox Live, voice, networking, sound and graphics. Written by the platform lanes. |
 | `runtime/`, `graphics/`, `sound/`, `library/`, `online/` | Native code behind the platform layer: system services, the graphics device, the sound device, the other library calls (movies, compression, the network heap), and networking, Xbox Live and voice; each folder's README says what it does. |
 | `link.py`, `link/` | The port's link: every file the probe accepts compiled to an object, linked with the port's own code into one image on the Linux host, and run (`link/README.md`). |
+| `play/` | The run harness and gamepad scripts that play the port from start-up through the menus toward the first campaign level, from outside the image (`play/README.md`). |
+| `window/` | The port's window: each presented frame shown on the host's display, and the keyboard and mouse as a gamepad (`window/README.md`). |
+| `speed/` | The frame-time harness: a whole-game run through `play/` with a sampling profiler loaded into the run's image from outside, and a table of the frames a second at each screen and where the processor time goes, by thread, stage and function (`speed/README.md`). Nothing in it is linked into the port: its sampler sits one folder down (`speed/host/`), where `link.py`, which takes every C file one level under `port/`, does not look. Lane 2's; its switches are in "Switches" below. |
 | `probe.py` | The probe. |
 
 ## The compiler
@@ -67,6 +70,25 @@ same layout in ELF objects) for a Linux build. The flags, and why:
 | `-Wno-c++11-narrowing` | The game switches on an `HRESULT` with cases written as unsigned constants (`case 0x8007000e:`, `unknown_0b3d30.cpp`). C++98, the console compiler's language, converts them to the switch's type; clang's C++11 rejects that as narrowing unless told not to. |
 | link with `-no-pie` (msvc-elf) | Code for Microsoft's targets is not position-independent. |
 | `-DGAME_BUILD=1` (the probe's default with clang; `--no-game-build` leaves it out) | The port builds the whole game, as `tools/game_build.py` does: drafts that do not match yet are in, the checker's stand-ins for them out, and the few globals and class members whose form differs between the two builds (`globals.cpp`, `unknown_081f80.cpp`, `unknown_30e4b0.cpp`, `include/game_results_object.h`) as the whole game has them. The same files compile either way; the objects then define the drafts other files call, and the AI start-up finds the behaviour handler data it needs (`actor_behavior.cpp`, port/link's run). `port/link.py` takes its command from the probe, so it gets the define too. |
+
+**The port's own C code** (the runtime, the compiler layer's
+`msvc_runtime.c`, the other folders' C files) is host code, built with its
+folder's command for the host's own ABI (`i686-linux-gnu`, or
+`i686-pc-windows-msvc` for Windows), not with this table's flags. Those
+targets pick a processor with no SSE, so a command that names no SSE
+computes on the x87 while the game's own code computes in the SSE unit.
+Since round 285 the runtime's commands (`runtime/test.py`'s `RUNTIME_CC`
+and `WINDOWS_CC`) and the compiler layer's (`probe.py`'s `HOST_FP_FLAGS`,
+in `--runtime`, the Windows start-up and `windows_runtime_command`) name
+`-msse2 -mfpmath=sse`, as `port/link.py` does for every port C file on
+Linux since lane 7's round 328 (measured there: the sound mixer's voice
+path 12 to 18% faster, the same 16-bit output). On Linux such code also
+needs `-mstackrealign`: the game's code keeps the stack 4-byte aligned, as
+Microsoft's ABI does, and the SSE code keeps some locals at 16 bytes with
+aligned moves (the compiler layer's runtime has 11 such moves; without the
+realignment the msvc-elf runtime test faults in the float print). The
+runtime's own command has had it from the start; the compiler layer's
+gained it with the SSE flags.
 
 GCC cannot be the port's compiler: it cannot parse Microsoft's `__asm`
 blocks (149 source files and 10 headers have them; the float-to-integer
@@ -160,6 +182,25 @@ objects, `unknown_223b60.cpp` calls `_alldiv` and `unknown_0805e0.cpp`
 (all 1,827 compiled), nor do the stubs in `src/stubs/`. The runtime test
 calls all four.
 
+Since round 296 each helper reads its two arguments one at a time into
+volatile locals before it divides (lanes 7 and 4's request). The game's
+code keeps its stack 4-byte aligned and calls a helper with the arguments
+wherever that leaves them; the helpers are host code built with
+`-mstackrealign`, which realigns their frame but not the arguments, and
+clang (at -O1 and above, with SSE2) took the two 8-byte arguments, 16 bytes
+together, for 16-byte aligned and passed them on to its own division
+helper with one aligned move. That move faulted at every call from a stack
+off a 16-byte boundary, and the runtime's SSE fix-up made it: `_aulldiv`
+was the last such place in lane 7's runs, once a frame in the game's
+unoptimised build and 134 times in a 260-s level run of the optimised one.
+Read one by one, the arguments are loaded four bytes at a time with clang
+and GCC at -O0 to -O3, with or without SSE (checked on the objects: no
+aligned load of an argument left). GCC never made the move. The runtime
+test calls each helper from a stack 4 bytes past a 16-byte boundary, with
+no fix-up in its program: with round 295's helpers the clang tests ended
+there by SIGSEGV; now they pass (111, 117 and 122 checks with GCC, clang
+for Linux and clang with Microsoft's layout).
+
 **The allocation functions and the game's pools.** The game keeps most of
 its objects in pools of its own, and an object in a pool has to be released
 to its pool. When a class in the game's source lacks the release its retail
@@ -194,6 +235,24 @@ runtime's `operator delete` knows its own blocks:
 - `port_operator_new_owns(address)` answers the same question without
   releasing anything, for the runtime's test and for port code that wants
   to ask first. It is not a game name.
+- GCC's build (round 282) defines none of the four Microsoft names. The
+  game's objects name the host's own forms of `new` and `delete` there,
+  which the host's C++ library gives, so the table above is clang's
+  alone. Port code that releases a block the game allocated uses the
+  game's own function in a Linux-named link (GCC's, or clang's linux
+  target's): `port/library/pages.c` names the host's `operator delete`
+  there (Codex lane B's round 641, with the port pull request), and
+  port/link.py bridges any Microsoft name the port's code calls to the
+  game's function and has a Microsoft-named definition no game object
+  names step aside, clang's four among them (`link/README.md`, "Linux
+  names (the bridge)"; lane 7's rounds 323 and 324). Rounds 278 to
+  281 gave GCC the four names as the host library's pair; with the
+  bridge they were a second way to the same functions, and lane 7 asked
+  for none. Measured on the port pull request's tree, linked by GCC
+  (`link.py --compiler gcc --run 20`) with the old form and without it:
+  the same 248 names left undefined, the same 51 names and 7 globals
+  bridged, and the same end of the run; without it, 4 fewer renamed
+  names and no definition to step aside.
 
 The runtime test checks the table (a block is known from `new` to `delete`
 and no other address is: not one inside a block, not a pool's, not the
@@ -385,8 +444,11 @@ details). A run can be read and driven while it goes (lane 7's options,
   game's main function runs, saying so on the standard output (`run.txt`
   lists those lines). The game's objects are the same with or without
   it. A stand-in is not retail's value: what sets the global is still the
-  game source's question, and stop 9 stays a scratch change
-  (`link/README.md`, "Stand-ins a run asks for").
+  game source's question (`link/README.md`, "Stand-ins a run asks for").
+  Stop 9, the physics library's start-up values, is no longer a scratch
+  change: port/library's loader reads them from the player's own
+  executable (`HALO2_PORT_XBE`; `library/README.md`, "Physics
+  start-up").
 
 Four things about a run that touch this layer:
 
@@ -615,6 +677,7 @@ Windows program yet.
 | `atexit` (22), `printf` (1), `fscanf` (1), `sprintf` (1), `vsprintf` (1) | `ucrtbase.dll` exports none of them (`msvcrt.dll` has all five): today's C library defines the print and scan calls inline in its headers, and `atexit` in its static part. A build against it needs Microsoft's out-of-line print and scan library (`legacy_stdio_definitions.lib`) for the four print and scan calls the game makes by name, and should check with `/VERBOSE` that the member it takes for them defines nothing the runtime defines (below). The port's links with `ucrtbase.dll` (since 2026-12-13) take them from the start-up's part for that DLL, `runtime/windows/start_ucrtbase.c`, linked into that image only, each over the call the DLL exports for it (`_crt_atexit`, `__stdio_common_vfprintf`, `__stdio_common_vfscanf`, `__stdio_common_vsprintf`), with the DLL's set-up of the program's arguments, which Microsoft's start-up asks for. Before, `sprintf` and `vsprintf` were not even counted missing: the link took them from `ntdll.dll`'s export list (its small C library of its own), and so it did the host layer's `_vscprintf` (no longer used), whose call crashed under Wine. A build against `msvcrt.dll` needs none of this. |
 | `sinf`, `cosf`, `tanf`, `expf`, `logf`, `fmodf`, `sqrtf`, `powf` (21 objects) | Neither DLL exports them for 32-bit x86 (`ucrtbase.dll` has `powf`): now defined in `compat/math.h` (above). |
 | `time` (10) | `ucrtbase.dll` has only `_time32` and `_time64`: `compat/time.h` now links `time` to `_time32` on a Windows target. |
+| `__tls_index`, `__tls_array` (2 objects, since lane 2's round 248) | The static part of Microsoft's C library defines them, with the image's thread-local directory, for code with a `__thread` variable. Since round 293 the port's start-up defines them (`runtime/windows/start.c`: `_tls_used`, `_tls_start`, `_tls_end`, `_tls_index`, and `_tls_array` as the number 0x2c), so a port file may use `__thread` on Windows; with the two graphics files that do (a queued draw's fog colour, a drawing thread's first band) the whole game's Windows link, the kept units in place, went from 2 names missing to none with each DLL, and its 60 s run under Wine needs no stand-in (2 before). |
 | nothing from the runtime (since 2026-12-12) | It used to need `stderr` in the host header's form (a Windows header makes it a call) and `__tls_index` and `__tls_array` for the thread-local `rand` state (the C library's thread-local support, in its static part). Now the part a Windows build takes calls only plain C functions: `_purecall` writes its message with `_write` to handle 2, and `rand`, `memcpy` and the wide calls, which a Windows build takes from its C library, are built for an ELF host only. Every C library's headers for 32-bit x86 declare those functions alike, so the host's headers compile it as Windows's would. The runtime's integers do not use the host's `snprintf`, which neither DLL exports (Microsoft's older library spells it `_snprintf`). |
 
 The names the link used to lack apart from those (2026-12-12, before the
@@ -948,7 +1011,7 @@ same include path, and for the linux target `-fshort-wchar -malign-double`.
 it follows these defaults; a script that passes its own settings turns the
 whole game's build off with `no_game_build`.
 
-## Current numbers (2026-12-15, 1,828 files)
+## Current numbers (2026-12-16, 1,828 files)
 
 With `port/platform` as merged (system services, sound, graphics, Xbox
 Live, voice and networking):
@@ -1006,12 +1069,14 @@ expands more calls; `port/link.py` keeps them through generated units). The COFF
 Microsoft's library: `_chkstk`, `_alldiv`, `_aulldiv` and `_fltused` as
 compiler support.
 
-The runtime test passes all its checks in every build: 108 with GCC, 114
+The runtime test passes all its checks in every build: 111 with GCC, 117
 with clang for the linux target (the six more, of what clang takes for
-impossible or for aligned, since 2026-12-15), and 119 with clang for msvc-elf
+impossible or for aligned, since 2026-12-15), and 122 with clang for msvc-elf
 with the fastcall default (game-style objects in Microsoft's layout, linked with
 the host's C library), where the test's `operator new` and `delete` are
-the runtime's and five checks of the allocation table join. Ten of the
+the runtime's and five checks of the allocation table join. Three of them
+in each of these builds, since round 296, call the division helpers from a
+stack 4 bytes past a 16-byte boundary (an ELF host's; "The 64-bit helpers"). Ten of the
 checks are the sort's (see "The sort"); among the others, that the game's
 test of a `FILE *` before it closes it is an unsigned comparison. In its
 second mode (msvc-elf) the runtime refuses the object in a pool with its
@@ -1037,11 +1102,108 @@ and the test's 102 checks of them pass under Wine (see "On Windows: the
 runtime's own names" in [runtime/README.md](runtime/README.md)). Thirteen
 test programs run as Windows programs: eleven of the runtime's Linux tests
 (all but the three that feed the Linux event-device backend), the test of
-the Windows gamepad backend (seven runs: against a stand-in for the
+the Windows gamepad backend (eleven runs: against a stand-in for the
 system's gamepad library, switched off, with no library, under a script,
-with the system's own library, and two that end the program by a crash
-and by the start-up's time limit with a gamepad's motors running) and
-the host layer's test. Under Wine their 595 checks pass (582 before the
+with the system's own library, two that end the program by a crash
+and by the start-up's time limit with a gamepad's motors running,
+since 2026-12-16 two that end it by a console event with the motors
+running, Ctrl+C typed twice and the console's closing, where the
+start-up's console handler must stop the motors itself, and, since
+round 287, two that end it by a stack overflow, of the main thread and
+of a game thread, where the crash filter's own thread must stop them
+and each thread first checks the room the start-up keeps at its stack's
+bottom: `runtime/README.md`, "A stack overflow") and
+the host layer's test. With the start-up's own four programs (its
+"overflow" run since round 287), 17 Windows programs make 707 checks in
+120 runs on 2026-12-16, every one passing with each DLL (705 before
+round 290's check of `port_host_fault_stack` in the fix-up's two runs;
+686 in 114
+before the stack overflow runs; 672 in 112 before the two console-event
+runs). Until round 287 a stack overflow under Wine ended a program with
+no report at all (Wine's own guard page left the crash filter no room).
+On Linux the same held until round 290: the kernel cannot put a signal's
+frame on a stack that is used up, so it ended the process by SIGSEGV
+with no handler run; now the main thread, each thread the runtime
+starts and each host thread that calls `port_host_fault_stack` have an
+alternate signal stack, and the runtime's fault handler writes the
+overflow's line there before the fault goes on (`runtime/README.md`, "A
+stack overflow on Linux"). With lane 7's round 333 on main too (port pull
+request #2186), the run image's own report then goes on whole: a Linux
+run of the whole game with its main thread's stack limited to 32 KB
+ended with status 99, the runtime's line first, then the report's signal
+and register lines and its 64 stack words (2026-12-17, round 292).
+Round 293 (2026-12-18): the Windows start-up writes every thread's
+place after a crash line, as at its time limit (lane 7's round 334
+request), defines what a thread-local variable needs in a Windows image
+(lane 2's round 248 graphics files use two: the whole game's Windows
+link named `__tls_index` and `__tls_array` as missing until then), and
+writes the threads' places whenever a request file appears
+(`HALO2_PORT_WINDOWS_PLACES_FILE`); the 17 Windows programs now make 719
+checks in 144 runs, every one passing with each DLL (714 in 120 at the
+round's start), 120 of the runs the start-up's own
+(`runtime/README.md`, "The threads at a crash", "Thread-local
+variables", "The threads on request").
+Round 294 (2026-12-19): the scripted gamepad's level count. Lane 3's
+round 400 and lane 13's rounds 251 and 252 said it still missed most
+level starts; their trees did not have round 292's rule yet. Two runs of
+the whole game with lane 3's own script (2,150 s each, one built from
+round 292's files and one from round 294's) counted the same five
+levels, none missed: the menus, the first two campaign levels, the next
+level at its opening and, 214.8 s later, the same level's play, where
+the game restores the state saved at the level's start and the tick
+count goes back to 1. Round 292's rule counts that restore only because
+the save was made at tick 1; since round 294 a level also begins when
+the tick count goes back into a level's first 30 ticks, whatever the
+look's timing, and a count that goes back further (a later save
+restored) is written to the log as not a new level
+(`runtime/README.md`, "A level begun again from its start"). The
+script's test has 89 checks (83 before), so the 17 Windows programs now
+make 725 checks in 144 runs, every one passing with each DLL. One of
+those runs had failed once in the round, by a cause of round 293's: the
+start-up test's second thread (the thread-local checks) ended as `main`
+exited, and under Wine such a process can lose its exit status (21 of
+2,520 runs of that mode on a busy host); the thread now waits for the
+program's end (0 of 2,400).
+Round 295 (2026-12-19): the Windows host layer answers how many
+processors are at work and how much processor time any thread has used
+(lane 2's round 251 request, for its draws' threads; until then its
+followed draws had no clock on Windows), a thread made detached while it
+runs keeps its handle until it ends, the Windows start-up writes one line
+per thread as it starts and ends when `HALO2_PORT_WINDOWS_NEW_THREADS`
+is `1` (lane 6's round 341 request), and a followed script's `drop` line
+drops the steps of the lines before it that wait (lane 3's round 401
+request). The host layer's test has 97 checks (84 before), the
+script's 96 (89) and the start-up's 31 modes (30), so the 17 Windows
+programs make 745 checks in 148 runs, every one passing with each DLL
+(`runtime/README.md`, "The processors, and a thread's processor time",
+"The threads as they start", "Dropping the steps that still wait").
+Round 296 (2026-12-20): the compiler layer's four 64-bit division helpers
+read their arguments one at a time (lanes 7 and 4's request: `_aulldiv`
+was the last place the SSE fix-up made moves for the port's own code; "The
+64-bit helpers"), the fix-up's count line says "at 1 place" for one (lane
+7's), the saved-game search hands the saves out by their folders' names,
+so one drive lists its profiles in the same order on every host (lane 14's
+question; `runtime/README.md`, "Saved games"), and the host layer test's
+sleeping thread waits until its clock has been read (the Start of the
+round failed that check at a load of 83). The compiler layer's runtime
+test has 111, 117 and 122 checks (108, 114 and 119); the console test two
+more and the fix-up's test three more in each of its two Windows runs, so
+the 17 Windows programs make 753 checks in 148 runs, every one passing
+with each DLL.
+Round 297 (2026-12-21): the runtime gives the port's host code memory
+that instructions written at run time can run in, on Linux and on Windows
+alike (`port_host_code_memory` and its free, `runtime/host_memory.h`;
+lane 4's round 368 request: the graphics folder's written code for a
+draw's colour steps and a vertex program's steps asked Linux for such
+memory itself, so only the Linux image ran it). The memory test writes
+its own functions into a block and runs them, on one thread while another
+writes more (14 checks on Linux, 13 as a Windows program), so the runtime
+has 16 plain C calls for host code on Linux, each passing its tests, and
+the 17 Windows programs make 766 checks in 148 runs, every one passing
+with each DLL (`runtime/README.md`, "Memory for instructions written at
+run time").
+Earlier counts, of the thirteen alone: under Wine their 595 checks
+passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
 game's shape of the fix-up was read through both kinds of type,
 2026-12-15; 522 before the
@@ -1059,8 +1221,9 @@ every check of each of the 76 calls the
 runtime exports, with the console's settings and saved games, input and
 the scripted gamepad among them, and of the plain C calls the runtime
 gives the port's other host code (all but the Linux event-device
-backend's), the graphics memory's twin views and the call that hears of
-memory with a new user among them (`runtime/host_memory.h`), and the
+backend's), the graphics memory's twin views, the call that hears of
+memory with a new user and, since round 297, the memory that written
+instructions run in among them (`runtime/host_memory.h`), and the
 fix-up of aligned SSE moves (`runtime/host_faults.h`). On Linux
 the event-device backend sends the game's rumble to a device that takes
 it since 2026-12-14, tested against a stand-in device, the game's own
@@ -1110,21 +1273,191 @@ time limit. The graphics device (lane 4's, [graphics/README.md](graphics/README.
 weighs colours and texture coordinates through 1/w, runs the stencil
 test, cube maps and the dot-product modes, draws into the game's own
 render targets, and shares a large draw between threads
-(`HALO2_PORT_RASTER_THREADS`). Its Vulkan backend
+(`HALO2_PORT_RASTER_THREADS`). The software stage's own switches (lane
+2's) are `HALO2_PORT_PIXEL_PLAN` (unset or `1` compiles each draw's pixel
+program once; `0` runs the interpreter alone; `check` runs both and
+compares them bit for bit), `HALO2_PORT_PIXEL_SPAN=0` (one pixel at a
+time through the compiled program instead of four), and
+`HALO2_PORT_RASTER_CENSUS=FILE` (the draws counted by shape, with their
+pixels and time), and a draw is shared between threads only when its
+triangles' box is large (`HALO2_PORT_RASTER_SHARED`, in pixels; 16,384
+unless set), in up to four bands a thread that the threads take in turn
+(`HALO2_PORT_RASTER_BANDS`, at most 64); the "Switches" table below
+lists them with every other. port/speed measures a run's frames and
+processor time; with `HALO2_PORT_XBE` set it reaches the campaign's
+first level ([speed/README.md](speed/README.md)). `port/speed/run.py
+--analyse NAME --lines` gives a kept run's samples by source line (lane
+2's round 241), and `port/speed/run.py --analyse NAME --lines --thread
+main` the main thread's alone, by owner (the game's code, each port
+lane's files, the host's libraries), by function and by line (round
+242). `port/speed/run.py --compare A B --span START-END`
+puts kept runs side by side over one part of them: the frames, the
+frames a second and the work a frame (the main thread's busy time and
+every other thread's processor time, the measure that does not move
+with the host's load), summed over the graphics device's two-second
+windows inside that part (round 243).
+`HALO2_PORT_PIXEL_CODE` (round 243) runs the
+software pixel stage's combiners as machine code written once a draw:
+`0` turns it off, `check` runs every span both ways and compares them
+bit for bit. `HALO2_PORT_PIXEL_SPAN_LODS` (round 244) works out a
+span's levels of detail four pixels at once
+(`0`: a pixel at a time). `HALO2_PORT_RASTER_QUEUE`
+(lane 2's draw queue, round 242) has the software
+path's draws drawn behind the device's thread while the game goes on;
+it is off unless asked. The graphics device's
+Vulkan backend
 (`HALO2_PORT_GRAPHICS=vulkan`) draws every pixel-stage draw itself: the
 textures as host images with their samplers, the constants in a uniform
 buffer slot per draw, the blend and the depth and stencil tests as
 pipeline state, and render targets read from their own images. With the
 game's data on `d:` and a scripted gamepad (`HALO2_PORT_GAMEPAD_SCRIPT`,
-see [runtime/README.md](runtime/README.md)), a run on the Vulkan backend
-presses its way from the title screen through the menus into the first
-level's loading, and then stops at the level's first physics step
-(`function_31c100`, a write through `g_484b38`, which the game source
-never sets; `online/README.md` lists the same stop). Headless runs are
-now too slow to reach the level (the same script is at the loading
-screen's 12% at 330 s), so use `HALO2_PORT_GRAPHICS=vulkan` for runs that
-should. The screens are from the graphics device's frame file
+see [runtime/README.md](runtime/README.md)), a run presses its way from
+the title screen through the menus into the first level's loading. Its
+first physics step needs two things more: `port/link.py --stand-in
+g_484b38` (stop 8: `function_31c100` writes through `g_484b38`, which
+the game source never sets; `link/README.md`, "Where the run stops", and
+`online/README.md` list it) and the physics library's start-up values
+(stop 9), which port/library's loader reads from the player's own
+executable (`HALO2_PORT_XBE`, or the one at the root of the game's drive;
+[library/README.md](library/README.md), "Physics start-up"). With both,
+the level plays, on the software device and on the Vulkan backend: lane
+2's round 240 measured its steady scene on each with port/speed. A
+script's steps can wait for a level's start and count its ticks (`level3
+mark`, then `+525t`; [runtime/README.md](runtime/README.md), "A scripted
+gamepad"); the script counts the main menu as its first level, so the
+campaign's first level is its `level2` and the second its `level3`, and
+a level with an opening scene counts twice (the level after those two is
+`level4` at its opening and `level5` at its play, round 294). In a
+run through port/play (round 284: the player's executable read in place,
+`--stand-in g_484b38`, Vulkan, a load near 180) the campaign's first
+level began at 238 s, the second at 448 s after the first's 5,732 ticks,
+and that level's tick 526 (a step asked for 525) came at 590 s. The
+screens are from the graphics device's frame file
 (`HALO2_PORT_FRAME_FILE`); `link/README.md` has the link's own numbers.
+
+## Switches
+
+Every environment variable the port's code reads, by folder; each
+folder's README says more. None changes the game's source: they choose
+the host's way of doing a thing, turn on a measurement or a check, or
+name a file or a folder. Unset is the default. Every switch here is on
+main (2026-12-16: the port pull requests #2163 and #2166 brought the
+ones lanes had on their branches, and #2174 lane 2's rounds 242 to 245,
+lane 4's 357 to 359, lane 11's 259 and this lane's 283 to 287; 2026-12-17:
+#2186 lane 4's rounds 360 and 361 and this lane's 290; 2026-12-18: #2201
+lane 2's rounds 246 to 248 and lane 4's 362 and 363, and #2204 lane 2's
+round 250, lane 4's 364 and this lane's 293; 2026-12-20: #2216 lane 2's
+rounds 251 and 252, lane 4's 365 and 366 and this lane's 294 and 295;
+2026-12-21: #2225 lane 2's rounds 253 and 254, lane 4's 367 and 368 and
+this lane's 296); the test
+programs' own (`HALO2_PORT_TEST_*`) are left out. The list is checked
+against the code: every `HALO2_PORT_` name a C or Python file under
+`port/` reads has a row (the window's by its one row, the tests' drive
+letters by the drives' row). One switch is retired:
+`HALO2_PORT_VULKAN_NO_BORDER` (lane 4, round 339) went with the custom
+border colour extension in round 342 (`graphics/README.md`), and no code
+reads it.
+
+| Switch | Folder | What it does |
+| --- | --- | --- |
+| `HALO2_PORT_TYPE_CHECKS` | `probe.py`, `link.py` (build) | `1`, or a list of `bool`, `call`, `stack`: build the game with clang's checks of what the two compilers do differently ("The type checks") |
+| `HALO2_PORT_ASSUME_STOP` | `compat/` | `1`: stop at the first `__assume(0)` the game reaches (default: report each place once and go on) |
+| `HALO2_PORT_SSE_FIXUP` | `runtime/` | `0`: no fix-up of aligned SSE moves at unaligned addresses (default on) |
+| `HALO2_PORT_FAULT_STACK` | `runtime/` (Linux; round 290) | `0`: no alternate signal stack for a thread (default: the main thread, the game's threads, the gamepad threads and each host thread that asks have one, so a stack overflow there is reported before the fault goes on) |
+| `HALO2_PORT_ROOT` | `runtime/` | the folder that holds the console's drives (default the user's data folder) |
+| `HALO2_PORT_DRIVE_D` (and any `HALO2_PORT_DRIVE_X`) | `runtime/`, `library/` | the host folder a drive letter maps to: `d:` is the game's data, read only |
+| `HALO2_PORT_XBE` | `library/` | the executable the physics library's start-up values are read from (default `default.xbe` in `d:`) |
+| `HALO2_PORT_LANGUAGE`, `HALO2_PORT_VIDEO_STANDARD`, `HALO2_PORT_VIDEO_FLAGS`, `HALO2_PORT_GAME_REGION`, `HALO2_PORT_LAUNCH_DATA`, `HALO2_PORT_AUTO_LOGON` | `runtime/` | the console's settings the game reads (`runtime/README.md`, "Settings") |
+| `HALO2_PORT_GAMEPADS` | `runtime/` | `0`: no host gamepads searched for (Linux event devices, the Windows gamepad library) |
+| `HALO2_PORT_INPUT_DIR` | `runtime/` | the folder searched for event devices on Linux (default the system's) |
+| `HALO2_PORT_GAMEPAD_MAP`, `HALO2_PORT_GAMEPAD_MAP_FILE` | `runtime/` | mapping lines for pads of another layout, in SDL's game controller format |
+| `HALO2_PORT_GAMEPAD_SWAP_XY` | `runtime/` | `1`: X and Y swapped, for drivers that name the face buttons by position |
+| `HALO2_PORT_GAMEPAD_LIBRARY` | `runtime/` | on Windows, another library with the system gamepad library's calls |
+| `HALO2_PORT_GAMEPAD_SCRIPT` | `runtime/` | a file of timed presses for a gamepad in the first port, and with `pad N` in the other three: times in seconds, in the game's reads or its ticks, or at a level's start; exact taps |
+| `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW` | `runtime/` | `1`: lines added to that file while the game runs become steps (since round 295 a `drop` line drops the steps of the lines before it not made yet, so a program beside the run can take the pad over) |
+| `HALO2_PORT_WINDOWS_SECONDS` | `runtime/` (Windows start-up) | a time limit: the program ends itself with status 5 |
+| `HALO2_PORT_WINDOWS_STACK_WORDS` | `runtime/` (Windows start-up; round 284) | the stack words each thread's line gives at that time limit and, since round 293, at a crash, from its stack pointer up (default 256, at most 4,096; `0`: the pointers alone) |
+| `HALO2_PORT_WINDOWS_PLACES_FILE` | `runtime/` (Windows start-up; round 293) | a file's path: whenever that file is there, the start-up writes every thread's place on the standard error (the time limit's lines, under `the threads at request N`) and removes the file, so a run's samples can ask where its threads are (`runtime/README.md`, "The threads on request") |
+| `HALO2_PORT_WINDOWS_NEW_THREADS` | `runtime/` (Windows start-up; round 295) | `1`: a line on the standard error for each thread of the program as it begins (its id, the main thread marked, and its stack's range) and as it ends, so a host's record of a fault tells the program's threads from a host library's (`runtime/README.md`, "The threads as they start") |
+| `HALO2_PORT_GRAPHICS` | `graphics/` | `vulkan`: draw with the host's graphics card (default the software device) |
+| `HALO2_PORT_GRAPHICS_CHECK` | `graphics/` | the Vulkan backend and the software device side by side, every frame compared |
+| `HALO2_PORT_GRAPHICS_TIMES` | `graphics/` | a file with a row of the backend's times per presented frame |
+| `HALO2_PORT_RASTER_THREADS` | `graphics/` | how many threads share a large draw in the software stage (1: none); for the queued draws up to 32, all at work (lane 2, round 251) |
+| `HALO2_PORT_PIXEL_PLAN` | `graphics/` (lane 2) | unset or `1`: each draw's pixel program compiled once; `0`: the interpreter alone; `check`: both, compared bit for bit |
+| `HALO2_PORT_PIXEL_SPAN` | `graphics/` (lane 2) | unset or `1`: the compiled program shades four pixels of a row at once; `0`: one at a time |
+| `HALO2_PORT_PIXEL_CODE` | `graphics/` (lane 2, round 243) | unset or `1`: a draw's combiners run as machine code, written once for the draw; `0`: never (the C combiners for every span); `check`: each span run both ways from the same registers and compared bit for bit, with a count every 500 draws |
+| `HALO2_PORT_PIXEL_SPAN_LODS` | `graphics/` (lane 2, round 244) | unset or `1`: a span's levels of detail worked out four pixels at once where a triangle needs them at each pixel, its textures read once the span's last pixel has come (a span with a value that is not a number is done again a pixel at a time); `0`: each pixel's level as it comes, a pixel at a time |
+| `HALO2_PORT_RASTER_CENSUS` | `graphics/` (lane 2) | a file the software stage rewrites every two seconds: its draws counted by shape, with their pixels and time (a measurement only) |
+| `HALO2_PORT_RASTER_SHARED` | `graphics/` (lane 2) | the pixels of a draw's triangles' box below which the drawing thread draws it alone (default 16,384; a measurement switch, no pixel changes) |
+| `HALO2_PORT_RASTER_BANDS` | `graphics/` (lane 2) | the bands a shared draw may have, taken by the threads in turn (default four a thread, at most 64; no pixel changes) |
+| `HALO2_PORT_RASTER_QUEUE` | `graphics/` (lane 2, rounds 242 and 247) | unset or `1`: the software path's draws queued behind the device's thread, drawn in order while the game's main thread goes on, until the device's next wait (no pixel changes); `notes`: the same with a line of counts every 4,096 waits; `check`: the same with each queued draw's texture bytes compared when it is drawn; `0`: every draw drawn at once. On unless `0` since round 247 (off unless set before) |
+| `HALO2_PORT_RASTER_PIPE` | `graphics/` (lane 2, round 248) | unset or `1`: the queued draws go to the bands, each band drawing its part of every draw in the draws' order, so several draws are drawn at once (a draw waits for an earlier one it reads from, or writes laid out another way; no pixel changes); `0`: round 247's one queue thread, a draw at a time; `check`: as `1`, with each draw's texture stages' bytes hashed when the bands get it and again when it is done, and the waits counted by what the draw met (with the queue's notes). With fewer than two drawing threads the queue's thread draws each draw itself |
+| `HALO2_PORT_RASTER_PIPE_TAKE` | `graphics/` (lane 2, round 248) | a measurement: the draws a thread draws from a band before it lets the band go and looks at the next (default, unset or `0`: every draw waiting there) |
+| `HALO2_PORT_RASTER_PIPE_SPIN` | `graphics/` (lane 2, round 248) | a measurement: how many times a thread with nothing to draw looks again before it sleeps (default 4,000; `0`: none) |
+| `HALO2_PORT_RASTER_FOLLOW` | `graphics/` (lane 2, round 251) | unset or `1`: as many drawing threads are started as the host has processors (32 at most), 16 always at work and the others only while the threads at work get a processor nearly whenever they are ready to run; `0`: round 250's threads (16 at most, all at work); `shake`: a test, the count changed at every hand-over; no pixel changes. A build whose host headers have no clock for a thread's processor time has `0`'s threads; a Windows build has that clock since lane 12's round 295 |
+| `HALO2_PORT_RASTER_FLIGHT` | `graphics/` (lane 2, round 251) | a measurement: the queued draws in flight at once, 8 to 128 (default 64; no pixel changes) |
+| `HALO2_PORT_RASTER_CULL` | `graphics/` (lane 2, round 252) | unset or `1`: a triangle the cull would drop, which no cut before the cull can touch, is left out as a draw's triangles are put together; `0`: the cull alone drops; `check`: both, the triangles compared (no pixel changes) |
+| `HALO2_PORT_RASTER_STREAM` | `graphics/` (lane 2, round 252) | unset or `1`: a queued draw's triangles copied into the queue with streaming stores; `0`: a plain copy (no pixel changes) |
+| `HALO2_PORT_RASTER_AHEAD` | `graphics/` (lane 2, round 250) | unset or `1`: a queued draw set up by whichever drawing thread has no band to draw; `0`: by the queue's thread alone (no pixel changes) |
+| `HALO2_PORT_RASTER_CLEAR` | `graphics/` (lane 2, round 250) | unset or `1`: the device's clear, the present's copy for the window and the wait for one memory taken in the queue's order (the device's calls of lane 4's round 364); `0`: none of them queued, the device waits and works on the memory itself |
+| `HALO2_PORT_RASTER_BAND` | `graphics/` (lane 2, round 246) | unset or `1`: the band walk's cheaper forms (a shared draw's triangles' corners worked out once, by the drawing thread, for every band; the depth and stencil compares in line; a row's columns trimmed at both ends to those the edges keep); `0`: the forms before; `check`: the new forms compared with the old at every triangle and pixel, the counts on the error output |
+| `HALO2_PORT_RASTER_ROWS` | `graphics/` (lane 2, round 253) | unset or `1`: two draws writing the same memory in rows from the same start with the same pitch go on without waiting for each other whatever their sizes and formats; `0`: only when all are the same (no pixel changes) |
+| `HALO2_PORT_RASTER_TESTED` | `graphics/` (lane 2, round 253) | unset or `1`: a depth buffer a draw only tests (depth writes and the stencil off) counts as read for the queue's order; `0`: as written (no pixel changes) |
+| `HALO2_PORT_PIXEL_BYTES` | `graphics/` (lane 2, round 253) | unset or `1`: an 8888 texture's texels converted four parts at once; `0`: a part at a time (no pixel changes) |
+| `HALO2_PORT_PIXEL_DECODE` | `graphics/` (lane 2, round 253) | unset or `1`: a compressed level decoded a block at a time for the drawing backend; `0`: a texel at a time (no pixel changes) |
+| `HALO2_PORT_RASTER_PASSES` | `graphics/` (lane 2, round 254) | unset or `1`: a full-screen pass that reads the target the draw before it wrote goes to the bands at once, each band waiting for the rows it reads; `0`: it waits for the whole draw (no pixel changes) |
+| `HALO2_PORT_RASTER_VISIBILITY` | `graphics/` (lane 2, round 254) | unset or `1`: a visibility test's draw is queued and its count given later, once the device asks for that; `0`: drawn at once; `check`: also drawn at once and the counts compared (no pixel changes) |
+| `HALO2_PORT_RASTER_KEEP` | `graphics/` (lane 2, round 254) | unset or `1`: only the parts of a pixel state its draw reads are copied into the queue; `0`: all of it; `check`: the parts left out filled with a pattern (no pixel changes) |
+| `HALO2_PORT_PIXEL_LEVELS` | `graphics/` (lane 2, round 254) | unset or `1`: a texture's levels worked out once for each format word; `0`: for every stage of every draw; `check`: both, compared (no pixel changes) |
+| `HALO2_PORT_PIXEL_FLAT` | `graphics/` (lane 2, round 246) | unset or `1`: a draw whose texture stages are all flat textures takes the stages' loop's flat form; `0`: the loop (`HALO2_PORT_PIXEL_PLAN=check` compares either with the interpreter) |
+| `HALO2_PORT_PIXEL_LEVEL_SLOTS` | `graphics/` (lane 2, round 246) | unset or `1`: a stage's odd levels keep their compressed blocks' palettes and alpha values in four slots of their own, so the two levels a pixel weighs do not put out each other's blocks (the values read are the same); `0`: every level in the same four, as before |
+| `HALO2_PORT_PIXEL_WRAP` | `graphics/` (lane 2, round 245) | unset or `1`: the bilinear texture readers bring a coordinate the wrap mode takes back into a level whose size is a power of two there before they choose how to read the four texels; `0`: as before |
+| `HALO2_PORT_RASTER_SETUP` | `graphics/` (lane 2, round 245) | unset or `1`: the triangle setup's cheaper forms (four numbers at once, exact; a triangle whose numbers are not all numbers worked again one at a time), and a triangle's levels take the logarithm only where a stage's rule reads it; `0`: the forms before; `check`: both, compared bit for bit, the counts on the error output |
+| `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
+| `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
+| `HALO2_PORT_STREAM_PLAN` | `graphics/` (lane 4, round 358) | unset or `1`: a draw from the vertex streams works out once where each attribute lies in its vertex 0, with its stream's vertex size, type and count, and each vertex then reads only its attributes; `0`: all of it worked out again at every vertex, as before; `check`: both at every vertex, the registers compared bit for bit and the differences counted |
+| `HALO2_PORT_VERTEX_FOUR` | `graphics/` (lane 4, round 357) | `0`: one vertex at a time (default: a draw from the vertex streams runs four vertices at once, one a lane of the host's four-wide registers, each the same steps as a vertex alone, when its program writes no constant and every operation is one the four-wide run knows) |
+| `HALO2_PORT_VERTEX_WIDE` | `graphics/` (lane 4, round 358) | `0`: the four-vertex run's scalar operations (the move, the reciprocal, the clamped reciprocal, the reciprocal square root) done lane by lane, as in round 357 (default: on all four lanes at once, with the same bits) |
+| `HALO2_PORT_VERTEX_BLOCK` | `graphics/` (lane 4, round 365) | unset: blocks of 16 vertices; a number: that many a block, rounded down to a multiple of four from 4 to 16; `0`: one group of four, as before |
+| `HALO2_PORT_VERTEX_ROWS` | `graphics/` (lane 4, round 366) | unset or `1`: the vertex stage's blocks run in rows; `0`: round 365's runner |
+| `HALO2_PORT_STREAM_ROWS` | `graphics/` (lane 4, round 368) | unset or `1`: a block of vertices drawn from the streams has its attributes read four vertices at a time straight into the vertex stage's rows, only those the program reads; `0`: a vertex at a time, as before; `check`: both, compared |
+| `HALO2_PORT_VERTEX_CODE` | `graphics/` (lane 4, round 368) | unset or `1`: each vertex program written once as the host's own instructions for its plan in rows (on the Linux image; elsewhere the loops run); `0`: the loops over the plan, as before; `check`: both, compared |
+| `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
+| `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
+| `HALO2_PORT_VULKAN_TEXTURE_HINT` | `graphics/` (lane 4, round 364) | unset or `1`: a hint of 512 slots, by the texture's address, in front of the texture table's search (the search is made where the hint names nothing or another texture); `0`: the search alone, as before; `check`: the search made too wherever the hint names an entry, the two answers compared and a difference counted and told |
+| `HALO2_PORT_VULKAN_TEXTURE_EPOCH` | `graphics/` (lane 4, round 357) | unset or `1`: a texture's bytes compared with its kept copy once in each of the memory's epochs (the epoch moves on wherever the game or the device may change the memory; a draw in the epoch of the texture's last compare or filling takes its image as it is); `0`: compared at every draw, as before; `check`: compared at every draw, with the compares the epoch would leave out counted, and those of them that found a change |
+| `HALO2_PORT_VULKAN_WHOLE_BITS` | `graphics/` (lane 4, round 359) | unset or `1`: the pixel stage shaders take a float to a whole number from the float's bits, in whole-number steps, as the processor converts it (exact for every float; 0x80000000 out of range); `0`: the host device's own conversion, as before |
+| `HALO2_PORT_VULKAN_FLAT_LODS` | `graphics/` (lane 4, round 359) | unset or `0`: a triangle's levels of detail worked out on every stage, as before; `1`: on the stages that stay flat alone (those worked out at each pixel take the record's mark with no logarithm); `check`: both, compared bit for bit, a difference counted and told on the error output; check both ways and compare before changing it |
+| `HALO2_PORT_VULKAN_FIRST_LANE` | `graphics/` (lane 4, round 360) | unset (anything but `0`): on llvmpipe the pixel stage's shaders read a triangle's flat numbers from their subgroup's first lane (the instance at Vulkan 1.1); `0`: each lane its own, as before |
+| `HALO2_PORT_VULKAN_TEXTURE_BYTES` | `graphics/` (lane 4, round 360) | `1`: a texture whose every channel is a whole number over its divisor is made as an image of bytes, the shaders dividing as the software path does (the same texel values); unset (anything but `1`): four floats for every texture, as before (the default, for speed) |
+| `HALO2_PORT_VULKAN_BUSY_OWN` | `graphics/` (lane 4, round 362) | unset or `1`: a busy test of a texture or a surface marks that resource's own memory alone as changed (whole pages), and any other header's moves the whole memory's epoch; `2`: a header with no size (the geometry cache's vertex words) also marks its first page alone; `0`: every busy test moves the whole epoch, as before round 362 |
+| `HALO2_PORT_VULKAN_PRESENT_EPOCH` | `graphics/` (lane 4, rounds 362 and 363) | unset (anything but `1`): a present leaves the memory's epoch where it is, so a texture drawn in several frames is compared again only after one of the other waits (the default since round 363); `1`: a present moves the epoch, as from round 357 |
+| `HALO2_PORT_VULKAN_SETS_KEPT` | `graphics/` (lane 4, round 365) | unset or `1`: each uniform slot's descriptor set kept and written again; `0`: a set made at every draw and the pools reset, as before |
+| `HALO2_PORT_VULKAN_STATE_KEPT` | `graphics/` (lane 4, round 365) | unset or `1`: a draw records only the state commands that change what its command buffer holds; `0`: every one at every draw, as before |
+| `HALO2_PORT_VULKAN_RECORD_PLANES` | `graphics/` (lane 4, round 367) | unset or `1`: the new record of texture planes (the planes made for the stages a shader reads them on alone, the draw's stages worked out once a draw); `0`: the old; `check`: both, compared |
+| `HALO2_PORT_VULKAN_RECORD_WIDE` | `graphics/` (lane 4, round 368) | unset or `1`: a triangle weighed through 1/w has its three corners and its record written in one pass from the processor's SSE registers; `0`: one number at a time, as before; `check`: both, compared |
+| `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
+| `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
+| `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |
+| `HALO2_PORT_VULKAN_DEPTH_CARRY` | `graphics/` (lane 4) | `0`: a depth image under another target is copied back through the memory, as before (default: its words made on the host device and carried) |
+| `HALO2_PORT_VULKAN_DEPTH_READ` | `graphics/` (lane 4, round 355) | `0`: no early depth test on Vulkan (the depth attachment's read in order is not asked of the host device, and no shape takes the early test) |
+| `HALO2_PORT_FRAME_NOTES` | `graphics/` (lane 4) | `1`: the frame file's notes without the picture |
+| `HALO2_PORT_VULKAN_DEVICE` | `graphics/` | the host device to use, by name |
+| `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | `graphics/` | set to anything: the blend, and the weighing of colours and coordinates, left to the host device as before round 342 (default: the pixel stage's shaders do both) |
+| `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | `graphics/` | the backend's ways before rounds 350 and 351, and the rings' parts and size (for its tests) |
+| `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS` | `graphics/` | a presented frame written to a picture file with its notes: which frame, how often (`0` seconds: every frame the writer is free for) |
+| `HALO2_PORT_FRAME_FILE_THREAD` | `graphics/` | `0`: every frame file written on the presenting thread (default: a writer thread of its own; the first and a numbered frame are written on the presenting thread either way) |
+| `HALO2_PORT_WINDOW_FRAME_FILE` | `graphics/` | the frame handed to the window, written to a file (the window's test) |
+| `HALO2_PORT_PUSH_RECORD`, `HALO2_PORT_VISIBILITY_LOG` | `graphics/` | files of the push buffer's words and of the visibility tests (measurements) |
+| `HALO2_PORT_SOUND_OUTPUT`, `HALO2_PORT_SOUND_ALSA_DEVICE`, `HALO2_PORT_SOUND_QUEUE_MS` | `sound/` | the host's sound output (`pulse`, `alsa`, Windows's), its device, and the queue's length |
+| `HALO2_PORT_SOUND_CHANNELS` | `sound/` (lane 11) | `6`: six speakers; `2`: the stereo pair; unset or `auto`: a host output asks its host how many speakers it has (a wave file takes the pair); anything else gives the pair and is said once |
+| `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY` | `sound/` | another library with the same calls in the host's place (the tests' stand-ins; the last for the question to Windows of how many speakers it has) |
+| `HALO2_PORT_SOUND_WAV` | `sound/` | the game's sound written to a wave file |
+| `HALO2_PORT_SOUND_TICK_MS` | `sound/` | how often the device's own thread renders while a host output plays (default 10 ms, 1 to 1,000; `0`: only at the game's calls, as before) |
+| `HALO2_PORT_SOUND_FOLLOW` | `sound/` (lane 11, round 259) | `0`: the host output does not follow the sound device's own clock (default: where the host's queue level moves by more than a quarter of the lead, single frames are left out or repeated until it is back) |
+| `HALO2_PORT_WINDOW` and the `HALO2_PORT_WINDOW_*` switches | `window/` | the window on the host's display, the keyboard and mouse as a gamepad, and their settings (`window/README.md`) |
+| `HALO2_PORT_LINK_PAD` | `link/` | the link's own scripted pad (`--press`) |
+| `HALO2_PORT_WINPLAY_PREFIX` | `winplay/` (lane 6) | the folder of the Windows run harness's own Wine prefix (default: one in the user's cache folder; the harness refuses a folder inside the checkout) |
 
 ## What each compiler does with Microsoft's rules
 
@@ -1141,7 +1474,10 @@ in the table.
 | `__asm { }` and `__asm op` statements (149 source files and 10 headers) | cannot parse them | parses them (`-fasm-blocks`) | parses them |
 | fastcall as the default calling convention (`/Gr`, every file) | no option | `-fdefault-calling-conv=fastcall` | the same, and the convention is part of each C++ name, so a mismatch fails to link |
 | a `goto` past an initialised variable (about 20 files fail on it first) | error, even with `-fpermissive` (it covers only a variable with a destructor); `msvc.h` makes every `goto label;` a computed `goto *&&label;`, which GCC does not check and compiles as the plain jump | accepted (`-fms-compatibility`) | accepted |
-| a pointer to a member function of a single-inheritance class (`c_screen_delegate::method` and `list_item_method` in `include/screen_widgets.h`, `session_choice_method` in `include/session_lobby_screen.h`; the screen classes hold them, so the lobby, dialog and message-send screens' size and offset checks) | 8 bytes, 2 files fail, 4 with the platform layer in place (`session_lobby_screen.cpp` and `unknown_250155.cpp` at `include/session_lobby_screen.h:98`, `window_manager_events.cpp:43`, `xbox_live_message_send_screen.cpp` at `include/xbox_live_message_send_screen.h:105`: `c_screen_with_menu` is 1,560 bytes, not 1,556); no option or attribute changes GCC's representation, and the members' types are the game's own declarations | 8 bytes, the same files fail | 4 bytes, as on the console (Microsoft's layout; the game marks `c_class_1473c9` `__single_inheritance`) |
+| a pointer to a member function of a single-inheritance class (five classes hold one: `c_screen_delegate` and `c_list_item_handler` in `include/screen_widgets.h`, `c_session_choice_handler` in `include/session_lobby_screen.h`, and the button handlers of `start_prompt_screen.cpp` and `unknown_2c8f36.cpp`; every screen has the first, every list the second) | 8 bytes, so each of those classes is 28 bytes, not 24, and every screen and list grows; 4 files fail (with `--strip-asm`): `session_lobby_screen.cpp` and `unknown_250155.cpp` at `include/session_lobby_screen.h:98` (the lobby screen is 0x1480 bytes, not 0x1474: its screen delegate and its two choice handlers), `window_manager_events.cpp:46` (the dialog screen's `dialog_id` at 0x614, not 0x610: the screen delegate), `xbox_live_message_send_screen.cpp` at `include/xbox_live_message_send_screen.h:105` (its list at 0x618, not 0x614: the screen delegate; its next check, `opener`, also needs the list's item handler). No option or attribute changes the representation. A held change to the game source (round 291, below) gives the first three classes a one-word form; with it the four compile | 8 bytes, the same 4 files fail; clang refuses Microsoft's C++ ABI on a Linux target (`-fc++-abi=microsoft`); the held change: all four compile | 4 bytes, as on the console (Microsoft's layout; the game marks `c_class_1473c9` `__single_inheritance`); the held change leaves every object byte for byte the same |
+| `dword` bitfields followed by a 1- or 2-byte field (`dword flag0 : 1; ... byte x;`; 6 structures, and one union's alignment) | the field shares the bitfields' word: `s_controller_settings`' `invert`, `look_mode` and `sensitivity` at 1 to 3, not 4 to 6, `unknown_190001.cpp`'s player profile `name` at 6, not 8, a seat view's `camera` at 93, not 96, a player slot's `unknown004` at 1, not 4; no size check catches it | the same; `-mms-bitfields` gives Microsoft's rule (all seven the same) | Microsoft's rule: the field starts after the bitfields' whole `dword` |
+| a base class's last bytes of padding (`c_session_state`: 14 bytes of fields in 16) | the Itanium C++ ABI puts a derived class's first small field there: the session states' `flag10` and the fields after it at 0xe, not 0x10, so `s_session_states` (the global at 0x527330) is 4 bytes shorter from its in-game state on; the game's own views of the states (`include/unknown_058ee0.h`) keep the console's offsets, so a state's methods and those views would disagree. No option changes it; a second held change (round 291) names the two bytes for compilers without `_MSC_VER` | the same | Microsoft's rule: a derived class starts after its base's whole size |
+| a class with 16-byte members whose first field follows its table pointer (`c_havok_body_motion_state`, `motion_2db880`) | the first field (a placeholder array) at 4, not 16; every named field at the same offset, the size the same | the same | the table pointer takes 16 bytes |
 | `wchar_t` as `unsigned short` | distinct type; 1 file fails, the rest pass by `-fpermissive` (a `wchar_t` macro for `unsigned short` costs 2 files: `L""` text stays GCC's own type) | the same type with `-fno-wchar` | the same |
 | `__assume(0)` in a switch's default that the game does reach (171 in 94 files) | undefined behaviour with the compiler's own; `msvc.h` gives it one meaning (next section) | the same | the same |
 | a `bool` parameter that carries a 4-byte value: read back as `*(long *)&p`, or handed on to another call (the slot handlers' choosers, 13 functions in 12 files, the type `t_slot_choose`, and the command script's chooser in `actor_behavior_x87.cpp`; "Parameters that carry more than their type") | the address is a copy of the one byte; the other three are whatever lies beside it, and a call hands on the byte alone | the same | the same (stop 15: a write through the result) |
@@ -1150,6 +1486,47 @@ in the table.
 | a `__stdcall` destructor declared in its class and defined outside (1 file, `unknown_215541.cpp`) | accepted | accepted | error in C++98, accepted from C++11 (Microsoft's ABI makes it `__thiscall`, in every file alike) |
 | a case value that does not fit the switch's type (`case 0x8007000e:` on an `HRESULT`, 1 file) | accepted in C++98 (an error from C++11) | accepted with `-Wno-c++11-narrowing` (the port's flags) | the same |
 | placement array new, `new (address) T[count]` (1 file) | needs the standard placement form, which `compat/new` declares | accepted (Microsoft mode falls back to the single-object form; `compat/new` now gives the array form) | the same |
+
+### The host's layout, class by class (2026-12-17, round 291)
+
+The four files that fail on the host's layout are the only place a size
+check catches it, so round 291 compared every class: clang's record
+layouts of every game file on `i686-linux-gnu` and on
+`i686-pc-windows-msvc-elf` (the probe's flags, every complete class and
+structure each file has), each class's size, alignment and the offsets of
+its own fields, file by file. 8,714 classes and structures in 1,828 files;
+in five files clang's dump of every class stops at one of the game's
+templates (`include/unknown_044e90.h`), so theirs (496) come from the dump
+at code generation.
+
+| The host's layout | Classes whose size or alignment differs | Fields at another offset |
+| --- | --- | --- |
+| the game source as it is | 157 | 309 |
+| with `-mms-bitfields` | 156 | 297 |
+| with the first held change (three member-function holders) | 7 | 39 |
+| with both held changes | 1 (the union's alignment) | 14 (the bitfields' and the two placeholders) |
+| with both and `-mms-bitfields` | 0 | 2 (the two placeholders, last row of the table above) |
+
+The held changes are for the game source's owner; the port does not make
+them. The first is the smallest that makes the four files compile: a
+template for compilers without `_MSC_VER` that keeps a member-function
+pointer in one word (the function; the adjustment of `this` is 0 for every
+method the game keeps, and a nonzero one stops the program), with an
+`operator->*` for GCC, which does not convert the holder by itself there,
+and the three holders' fields declared through it. The second covers the
+other two holders and names `c_session_state`'s last two bytes. With
+`_MSC_VER` defined (the console's compiler and clang on Microsoft's
+targets) the files read the same apart from one `typedef` for the screen
+delegate's method, every class keeps its layout and every msvc-elf object
+is byte for byte the same at -O1 and -O0. The holder was tested apart (its
+block of the header, the delegates' three forms, a virtual method, a method
+cast from a derived class, a copy, an assignment, and a method that needs
+an adjustment) under GCC and clang at -O0 and -O2.
+
+The port keeps Microsoft's layout (clang `msvc` and `msvc-elf`), which needs
+none of this. A build on the host's layout would need both held changes and
+`-mms-bitfields`; GCC `--strip-asm` then compiles 1,823 files and clang
+linux 1,828.
 
 ## `__assume(0)`: places the game says it never reaches
 
@@ -1243,6 +1620,13 @@ retail's code. A held change does that (`SLOT_CHOOSE_DATA` in
 `include/slot_handler.h`, the choosers, and the command script's call; 15
 files); with it both levels run on. No compiler option changes how a
 parameter is kept, and the compiler layer cannot reach a parameter's type.
+Main took the choosers' part on 2026-12-15 (`t_slot_choice_argument`, a
+`long` in the game build, in `include/slot_handler.h` and 13 files); what
+is still held (round 280, rebased on it) is the command script's call
+(`src/actor_behavior_x87.cpp:63`, the handler's `evaluate_argument` with
+the whole argument in the game build) and the joint behaviours' slot
+callback type (`src/unknown_26e370.cpp:74`, still `bool active` while
+its function, `function_26e8a0`, takes the new type).
 
 Three checks look for other such places:
 
@@ -1345,7 +1729,9 @@ analysis of the stack over the whole game's intermediate code in one module
 (`opt -passes=print-stack-safety`, after the loops are rotated; about five
 minutes) names one more for certain: `function_cfec0`
 (`src/unit_object_type.cpp:2264`) hands an array of two floats to
-`function_1e3370`, which writes three. A held change gives both their room.
+`function_1e3370`, which writes three. A held change gives both their room;
+main gave the first its room on 2026-12-15 (the local is an `s_location`
+now), and the second's is still held (round 280).
 The analysis cannot follow 5,329 of the 19,635 variables it looks at (an
 address kept in memory, or handed to code it does not have); for those
 there is the check in the running game.
@@ -1566,6 +1952,178 @@ player to a vehicle; press X only while its own copy's player is alive
 and beside that vehicle (which also stops the betrayal boot); and count a
 miss only for a try that met all of these. These are lane 14's to take
 or leave (its test).
+
+### Map L: no X while dead, and why the first game has no boot (2026-12-16, round 278)
+
+Lane 14's test does not yet hold back X while its copy's player is dead,
+so this round put that one change in scratch copies of the test (every
+other part of its schedule as it is) and ran it beside the test's own
+schedule: the same build as round 277 (-O2, every type check, round 274's
+four held patches), map L, game type 5, actions 3, 70 s a game, three
+clients, three runs at once, with scratch prints (measurement only, in
+the roots' copies) of the dead player's branch of the input loop
+(`function_14d3a0`), of each betrayer the host records
+(`function_162bf0`) and of each boot.
+
+| Runs (round 278) | Runs | Pass | Seat check only | Host booted | Client booted | Boot presses |
+| --- | --- | --- | --- | --- | --- | --- |
+| the test's own schedule | 10 | 1 | 5 | 3 | 1 | 19 |
+| no X while the copy's player is dead | 22 | 8 | 14 | 0 | 0 | 0 |
+
+**No X while dead ends the drop.** In the 22 runs the boot window opened
+16 times on a dead victim's copy (all in the second game) and no copy
+pressed X in it, so there was no boot and no check failed but the seat
+check. With the test's own schedule 4 of 10 runs lost a machine the way
+round 277 found. The seat check fails more often without X while dead (a
+dead player at a try is not seated), which is the schedule's matter
+(round 277, above).
+
+**Why the first game has no boot: the window never opens there.** Over
+the 32 runs the host recorded 46 team kills in the first game and 52 in
+the second. The boot window (`function_162c50`) opens on the victim's own
+copy only when the victim has no unit and the betrayer's record is
+active (its byte at +0xc4, four bytes after its team), not local there,
+and without flag 2. In the 8 runs with the betrayer's record printed,
+13 victims of the first game had the betrayer recorded and no unit, and
+the betrayer's byte at +0xc4 was 0 on every one of their copies for as
+long as they were dead; in the second game it was 1 for 5 of 14, and
+those 5 and no others opened the window. Of all 32 runs, no window opened
+in a first game (0 of 46 kills) and 23 opened in a second (of 52). What
+sets that byte, and why only in the second game, round 279 traced (the
+next section): a console's third team kill.
+
+**The console's boot count is not the reason.** The gate after the window
+(`function_2259f0`) allows a boot while the console's decaying count
+(`global_preferences_globals`, raised by `function_2259a0` at each boot
+press) is at most the network configuration's limit, 2; the count goes
+down by one an hour (3,600,000 ms). Every copy runs with fresh
+preferences, so the count was 0 at the start of each game in every copy;
+the presses raised it to 1, 2 and 3, and from 3 the gate stayed shut (45
+printed states with the window open and the gate shut). So each copy can
+ask for at most three boots, all of them in the second game here.
+
+### Map L: what opens the boot window (2026-12-16, round 279)
+
+Round 278 found that the boot window opens on a victim's copy only when
+the betrayer's player record has its byte at +0xc4 set, and that the
+byte was never set in a first game. The game's source says what sets it:
+it is the betrayer's own console that marks its player after a third
+team kill, and the mark reaches every copy through the session.
+
+1. **A team kill is counted on the betrayer's own console.** On the host,
+   `function_1ea770` (`src/unknown_1e9700.cpp`) calls `function_225880`
+   for a friendly kill whose killer is local there; on a client,
+   `function_1e9ad0` does the same for each betrayal the host's
+   statistics packet adds to a local player (column 5; column 8 calls
+   `function_225910`).
+2. **The console's decaying level** (`src/unknown_225700.cpp`, kept in
+   the console's preferences): `function_225880` adds 1; at 2.9999 or
+   more (the network configuration's threshold, `src/unknown_0662e0.cpp`)
+   it sets the player slot's flag at +0x46c and sends the slot's profile
+   record again (`function_18fe9e`, `src/unknown_190001.cpp`), whose byte
+   +0x80 is that flag. So the third team kill sets it. `function_225910`
+   adds 0.5 and truncates, which leaves a whole level as it was.
+   `function_225730`, from the game loop, takes 1 off every 600,000 ms
+   (10 minutes) and clears the flag below the threshold.
+3. **The session** (`network_session_interface_update_session`,
+   `src/unknown_054fe0.cpp`): the host copies each player's requested
+   byte +0x80 into the properties it holds.
+4. **The game**: the host's simulation watcher (`function_83610`,
+   `src/unknown_083a40.cpp`) sees a player's configuration differ and
+   sends a configuration update; each copy applies it
+   (`function_854c0`, then `function_14be90`, `src/unknown_14b560.cpp`),
+   which writes the configuration at +0x44 of the player record: its
+   byte +0x80 is the record's +0xc4. A game that starts takes the
+   configurations the session holds then.
+5. `function_162c50` opens the window on the victim's copy while that
+   byte is set.
+
+**Why the first game has none: no console reached three team kills in
+it.** Round 278's 32 runs, read again: of the 98 team kills the host
+recorded, the window opened for every one whose betrayer's console had
+made its third team kill (in the run, both games counted) by then, or
+made it while the victim was still dead (5, each at the same game time
+as the third), and for no
+other: 98 of 98 as the rule says. The most any console made in a first
+game was 2 (46 first-game kills, 0 windows); in the second game 23 of 52
+opened. Each copy runs with fresh preferences, so every console's level
+is 0 when a run starts, and a 70 s game seldom has three team kills by one
+player. The port runs this as the game's source has it; nothing here is
+the port's.
+
+**Six more runs with a print at each step** (round 279: map L, four
+consoles, 70 s games, no X while dead; the prints were in a scratch copy
+of the source, not in the tree). The consoles counted 17 team kills
+between them. Three consoles reached level 3, and those three alone set
+the flag. Each time, the host's session copied the byte. Every copy
+changed that player's record byte +0xc4 from 0 to 1 during the game, in
+the code that applies a configuration update (`function_854c0`). Six
+windows opened, every one naming one of those three players. One of the
+three made all three of its team kills in a first game, and the windows
+opened in that game. So the first game has nothing of its own: it
+seldom has three team kills by one player. Once set, the byte stays for
+the run: the next game started with it already set on every copy. One
+run passed; the other five failed only the seat check (a copy's own
+player takes a seat with the X button; six times in five runs), which
+round 278 found fails more often without X while dead.
+
+### Map L: lane 14's test with no X while dead (2026-12-16, round 280)
+
+Lane 14's round 248 made its system link game test hold back X while
+its copy's player is dead (then on its branch; main has it since pull
+request #2163, 2026-12-16, and round 283 below ran main's).
+This round ran that test as it is there (its seven files in
+`port/online/` over this round's tree, nothing else of its branch) with
+the same build as rounds 277 to 279 (-O2, every type check, round 274's
+patches that main has not taken), map L, game type 5, actions 3, 70 s a
+game, three clients, one run at a time, with round 278's scratch prints
+in the root's copy of the source only.
+
+| Runs (round 280) | Runs | Pass | Seat check only | Team kills (1st / 2nd game) | Boot windows | X while dead | Boot presses | Boots |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| lane 14's test, no X while dead | 12 | 10 | 2 | 13 / 16 | 2 | 0 | 0 | 0 |
+
+**No boot in 12 runs.** The boot window opened twice, each on a victim's
+copy in a second game, naming a console that had just made its third
+team kill of the run: round 279's rule, 2 windows of 2, and no console
+made a third without a window. No copy pressed X while its player was
+dead, so neither window led to a boot press, and no machine dropped.
+The most team kills one console made in a run was 3 in 2 runs, 2 in 5
+and 1 in 5. The two failing runs failed only the seat check (a copy's own
+player takes a seat with its gamepad; the host's copy once, a client's
+once), against 14 of 22 in round 278's scratch copies.
+
+### Map L: main's test (2026-12-16, round 283)
+
+Main took lane 14's test with pull request #2163: no X while the copy's
+player is dead, and round 250's count of the betrayal boot's requests and
+windows on each copy (a request fails the test). This round ran main's
+test as it is in the tree, with the build of rounds 277 to 280 (-O2,
+every type check, round 274's patches that main has not taken), map L,
+game type 5, actions 3, 70 s a game, three clients, one run at a time,
+and no scratch prints (the test counts the boot's requests itself).
+
+The first three tries failed on every copy at the map's first ticks (a
+fourth I stopped): a read through a null pointer in `function_31c100`,
+the first physics step's stop (stop 8 above: `g_484b38` not set).
+Rounds 272 to 280's roots took a scratch copy of that file that sets the
+global from round 272's root, which round 282's clean-up deleted.
+`link.py --stand-in g_484b38` points the global at a zero-filled record
+of its own (`link/stand_ins.cpp`), and with it every run went on.
+
+| Runs (round 283) | Runs | Pass | Failing checks | Boot windows (runs) | Boot requests | Boots |
+| --- | --- | --- | --- | --- | --- | --- |
+| main's test, `--stand-in g_484b38` | 10 | 10 | 0 | 6 (2) | 0 | 0 |
+
+**Ten of ten passed**, every check on every copy: 54 on each client's
+copy (53 on one client's in one run, where one check did not apply), 49
+on the host's and 3 on the menu's. The seat check failed in none, where
+round 280's failed in 2 runs of 12. The boot window opened 6 times, in 2
+runs, 3 at once in each: in the run's first game, on three copies within
+two ticks of each other (game time 640 to 642), and not on the fourth.
+Round 280 saw the window only in second games. No copy pressed X while
+its player was dead, so no window led to a request (0 on every copy) and
+no machine dropped.
 
 ## Waits on plain memory
 

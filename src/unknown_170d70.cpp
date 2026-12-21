@@ -1944,6 +1944,107 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // 199; the matrix declared ahead of the forward copy 199 (the three the same code); the ratio stored at the very end,
 // after the deviation, 347 (+0x9); re-measured on this base: the deviation through `sqrt(length_sq3f(&diff))` 199 (same
 // code), the clamp as `dot = dot > limit ? dot : limit;` 303 (1466 B). Body unchanged.
+// M3 lane GB r166 (58 compiled untried fast trials + 2 diagnostics across 6 batches checking all 8 matched peers
+// 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x16ebf0, 0x1701f0, 0x170630 and 0x171d00 MATCH every run plus 0x22850 on
+// shared-header runs, 0 caveats on 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50; body and header unchanged).
+// Shared `rotation_from_axis_sine_cosine` lead (held as a patch, NOT kept because raw 0x22850 score rises 86 -> 88
+// fast): the matched 0x39e50-style matrix-field accumulator form with unparenthesized `(1.0f - cosine)` products
+// (`matrix->forward.j = (1.0f - cosine) * axis->i * axis->j; matrix->left.i = matrix->forward.j - sine_axis.k;
+// matrix->forward.j += sine_axis.k;` and matching `forward.k`/`up.i` and `left.k`/`up.j` pairs, no `t`/`tk` locals)
+// reaches 181 alone (`1473/1464 B`, matching 109 consecutive instructions verbatim through both first-turn transforms
+// including up row `i` and all 15 instructions of `cross3f` with `axis.i/j/k` in `xmm0/1/2` and zero `up.k` forwarding,
+// plus retail's `(t*i)*j` on the first turn and `(t*j)*i`, `tk = t*k`, `tki = tk*i`, `tkj = tk*j` on the second) and
+// 172 at `1468/1464 B` with existing `dot3f_kij(&view->forward, &original)` (same 172 reversed, 174 with `k, j, i`
+// `diff`, 171 with a file-local force-inline stepwise `j, k, i` `+=` dot helper matching 27/29 closing tail
+// instructions; explicit `= a +/- b` and `axis->j * axis->i` both tie 181). On `0x22850` that same shared form fixes
+// 24 rotation-block instructions (`68 -> 44` diffs, snapping squares to `xmm1/2/3` and sine products to `xmm0/4`) but
+// restores retail's 20-byte `(t*j)*i` sequence (+1 B to `988/987 B`), shifting post-rotation relocations by +1 B;
+// parenthesizing only `forward.j` (`((1.0f - cosine) * axis->i) * axis->j`) keeps `0x22850` at `987/987 B` and drops
+// `0x22850` to `60` fast (`352`/`349` on `0x171d90`), while parenthesizing `forward.k`/`left.k` (`359`, `0x22850=88`)
+// or `(axis->i * axis->j)` (`350`, `0x22850=90`) regresses. Still differing on the 181/172 lead: CSE `1.0f - cosine`
+// still beats `matrix->forward.i` for `xmm4`, spilling `forward.i` (`[esp+0x30]`) and `up.j` (`[esp+0x4c]`). Other
+// accumulator variants: exact `0x39e50` split `left.k` 355 (`1444 B`), parenthesized `((1-c)*...)` 258 (`1477 B`),
+// other 6 off-diagonal accumulator choices 182 (`left.i`/`forward.k`/`left.k`), 201, 202, 257, 261, 272, 276; copy-
+// then-square `squares` 209; `vector3f_scale` `sine_axis` 202; 2-step or 3-step `+=`/`*=` diagonals 328 each; adding
+// `real t` alone 330 (`0x22850=194`) or `real t` + `real tk` 317 (`0x22850=88`); on the 181 form, `dot3f` /
+// `basis_dot_xzy` 349 each, `vector3f_assign` diff 308, `vector3f_add_scaled` 277, and `vector3f_scale`/`point3f` +
+// `vector3d_from_points3d`/`distance3d` 319-357. Inline `1.0f - cosine` with `xy/xz/zy` locals: unparenthesized `i*j`/
+// `k*i`/`k*j` (or `j*i`) 193 at `1464/1464 B` (`0x22850=114`, + `dot3f_kij` / stepwise `j, k, i` dot / `k, j, i` diff
+// 205 each, + file-local pointer-returning cross helper 195, + `dot3f` 306, + `vector3f_assign` 276, + `distance3d`
+// 333, + only `xy` unparenthesized 349, + 2/3-step diagonals 338); parenthesized `xy/xz/zy` + `dot3f_kij` / stepwise
+// `j, k, i` dot 271 each, + `vector3f_scale` `sine_axis` 338, + `axis->i/j` LHS or `axis * (1-c)` 253 each, + single
+// reused temp 309, + copy-then-square `squares` 281. Diagnostic symbol-count balance (`axis` zero-initialised +
+// `vector3f_assign` diff on HEAD) drops `315 -> 196` (`1464/1464 B`; unparenthesized `tij` 318) while still spilling
+// `forward.i`. Body and header unchanged at 199.
+// M3 lane 15 r237 (H2M_FAST with 0x1726d0, 0x170fd0, 0x3ea30, 0x24590, 0x16ebf0, 0x1701f0, 0x170630 and 0x171d00,
+// all MATCH; control 199). Retail stores the ratio after the forward copy's loads; the other differences sit in the
+// second rotation and its transforms. Forms: the ratio statement ahead of the forward copy 200 (1469 B); each
+// rotation's sine and cosine named ahead of its call (one pair for both) 308 (1481 B); the dot clamp as
+// `if (dot <= limit)` 303 (1466 B); the angle pair declared at the top with the matrix 199 (same score); the closing
+// dot through the existing `dot3f(&view->forward, &original)` 302 (1464 B). Body unchanged at 199.
+// M3 lane GB r171 (16 compiled untried fast trials across 2 batches checking all 8 matched peers 0x1726d0, 0x170fd0,
+// 0x3ea30, 0x24590, 0x16ebf0, 0x1701f0, 0x170630 and 0x171d00 MATCH unless noted plus 0x22850=84 fast on shared-header
+// runs, 0 caveats on 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50; body and header unchanged): adding `real tk
+// = (1.0f - cosine) * axis->k` to the shared `0x39e50`-style matrix-field accumulator form in
+// `rotation_from_axis_sine_cosine` (no `t` local) scores 322 (`1464/1464 B`, `0x22850=88`; + `dot3f_kij` 331; `up.i`/
+// `up.j` accumulators 341, `0x22850=92`; `left.i` accumulator 333, `0x22850=114`; axis-first operands 322; `tk` ahead
+// of `left.j` 323, `0x22850=101`; scalar `squares` 347; scalar `sine_axis` 349; copy-then-square `squares` 326 at
+// `1456 B`, lowering `0x22850` to `80` fast); adding unparenthesized `real t` + `real tk` to the accumulator form 317
+// (`1468 B`, `0x22850=88`; + `dot3f_kij` 318 at `1464 B`; `t` ahead of `forward.i` 340, `0x22850=100`); a file-local
+// angle-taking helper computing `squares` ahead of `sinf`/`cosf` stays out of line as plain `inline` (`770`/`771`,
+// breaking `0x1726d0` and `0x170fd0`) and as `__forceinline` scores 336 (`1443 B`, HEAD body) / 329 (`1464/1464 B`,
+// accumulator body, `+0x2`). Body and header unchanged at 199.
+// M3 lane GB r176 (13 untried compiled fast trials + 1 re-measure checking all 8 matched peers 0x1726d0, 0x170fd0,
+// 0x3ea30, 0x24590, 0x16ebf0, 0x1701f0, 0x170630 and 0x171d00 MATCH every run plus 0x22850=84 fast, 0 caveats on
+// 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50; body and header unchanged): carrying `(1.0f - cosine) * axis->k`
+// directly in a matrix field inside shared `rotation_from_axis_sine_cosine` (no `t`/`tk` locals) regresses `0x171d90`
+// across all carrier fields: in `forward.k` 333 (`1464 B`, `0x22850=116`), in `left.k` 356 (`1485 B`, `0x22850=88`; +
+// `dot3f_kij` 349; with `axis->j * axis->i` 356; with `left.i` first 345, `0x22850=114`; with parenthesized
+// `((1.0f - cosine) * axis->i) * axis->j` 382 at `1426 B`, dropping `0x22850` to `60` at `987/987 B`), and in `up.j`
+// 357 (`1486 B`, `0x22850=92`); carrying `1.0f - cosine` itself in a matrix field scores 351 in `left.k` (+ `dot3f_kij`
+// 345, `0x22850=114`), 336 in `up.j` (`0x22850=115`), and 340 in `forward.k` with early `left.k` (+ `dot3f_kij` 330,
+// `+0x1c`, `0x22850=121`). On HEAD, `dot3f_kij` + `k, j, i` `diff` scores 202 (`1464/1464 B`, `0x22850=84`), and
+// re-measuring `view->ratio` after `vertical_field_of_view` ties 199. Body and header unchanged at 199.
+// M3 lane AO r20 (reduced-image screens with 0x1726d0, 0x170fd0 and 0x171d00 MATCH each run, 0x22850 84; control 199 at
+// 1468 B, +0x2a). Read: the first difference is the ratio's store, which retail makes after the original direction's
+// copy; retail's second cross product reloads the up vector's k where ours forwards it from the transform's store,
+// and the closing differences are stored k, j, i through the forward pointer. Forms: the ratio statement ahead of the
+// copy 200 (1469 B); the differences written k, j, i 201; the second axis declared beside the matrix 199; the
+// reciprocal, the original direction, the differences and the half angle each renamed to sort the other way among
+// same-size cells 199 each (same code); the floor test as `limit >= dot` 303 (1466 B). Body unchanged.
+// M3 lane 16 r288 (fast screens with 0x1726d0, 0x170fd0 and 0x171d00 MATCH unless noted; control 199 at 1468/1464
+// B, +0x2a): the ratio statement moved to the end 347 (+0x9); the original direction copied just ahead of the first
+// rotation 200 (1469 B); the floor test without the `limit` local 330; the second rotation transforming the up
+// vector before the forward vector 196 (its forward and up pointers trade EAX and ECX against retail, which
+// transforms the forward vector first: register noise, and a statement-order form under the keep bar); the same
+// swap in the first rotation 372 (1484 B; 0x1726d0 1, 0x170fd0 442); the original copy `const` 199, the differences
+// as `inv * original.*` 199 and the matrix declared ahead of the copy 199 (all the same code); a function-scope
+// pointer to the forward vector at every use 371 (1481 B). Body unchanged at 199.
+// M3 lane GB r178 (13 untried compiled fast trials + 1 repro checking all 9 matched peers 0x1726d0, 0x170fd0, 0x3ea30,
+// 0x24590, 0x16ebf0, 0x1701f0, 0x170630, 0x171d00 and 0x1c3770 MATCH every run plus 0x22850=78 fast, 0 caveats on
+// 0x171d90; control 199 at 1468/1464 B, +0x2a, fr=0x50; body and header unchanged): on the held 0x39e50-style matrix-
+// field accumulator form in shared `rotation_from_axis_sine_cosine` (repro 181 at 1473/1464 B, `0x22850=83` vs 78
+// fast, held as a patch), putting `(1.0f - cosine)` middle or last, making the helper `__forceinline`, and diagonal
+// `squares + (1.0f - squares) * cosine` all tie 181 (`1473 B, 0x22850=83`); splitting off-diagonal accumulators with
+// `*=` scores 352 on `forward.j` (`1448 B, 0x22850=54` at exact `987/987 B`), 355 on `forward.k` or `axis->j * axis->i`
+// (`1448 B, 0x22850=83`), and 258 on `forward.j`/`forward.k` or all three (`1477 B, 0x22850=54` at `987/987 B`); all
+// three diagonals first 236 (`1468 B, +0x43, 0x22850=199`); scalar squares 222 (`1464/1464 B, +0x2, 0x22850=83`);
+// scalar `sine_axis` 236 (`1464/1464 B, +0x2, 0x22850=85`); late `real t` after `left.j` 301 (`1464 B, 0x22850=97`).
+// Body and header unchanged at 199.
+// M3 lane GB r183 (16 untried compiled fast trials checking all 9 matched peers 0x1726d0, 0x170fd0, 0x3ea30, 0x24590,
+// 0x16ebf0, 0x1701f0, 0x170630, 0x171d00 and 0x1c3770 MATCH every run plus 0x22850=78 fast, 0 caveats on 0x171d90;
+// control 199 at 1468/1464 B, +0x2a, fr=0x50; body and header unchanged): single-file on HEAD (10 trials): existing
+// `cross_product_170c00` ties 199 (`1468 B`, same code); existing `dot3f_kij(&view->forward, &original)` alone or with
+// `cross_product_170c00` scores 202 (`1464/1464 B, al=175, mk=123`); separate `matrix3x3 m2` for the second rotation
+// 212 (`1475 B`); `(real)sin`/`(real)cos` on `point2f angles` 283 (`1465 B`); using the second `function_2477b1`
+// forward return pointer across `dot` and `diff` 288 (`1475 B`; + `k, j, i` `diff` 290); existing `basis_dot_xzy`
+// alone 302 (`1464 B`); named `real` or `double` `tan(half)` local 326 (`1464 B`) / 328 (`1477 B`). Shared
+// `rotation_from_axis_sine_cosine` header trials (6 trials, restored): `cosine + t * squares.*` diagonals on HEAD 397
+// (`fr=0x5c, 0x22850=204`) and `cosine + (1.0f - cosine) * squares.*` on the `0x39e50`-style accumulator form 382
+// (`fr=0x5c, 0x22850=205`); on the `0x39e50`-style accumulator form (`0x22850=83` at `988 B`, raising `0x22850` so NOT
+// kept): `axis->i * axis->k` / `axis->j * axis->k` order and returning `matrix3x3 *` both tie 181 (`1473 B, al=141,
+// mk=125`), + `cross_product_170c00` and `dot3f_kij` 172 (`1468 B, al=131, mk=118`), and + the second `function_2477b1`
+// return pointer 335 (`1464 B`). Body and header unchanged at 199.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

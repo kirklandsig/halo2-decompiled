@@ -2045,6 +2045,75 @@ struct s_item_flags_view_10b850
 // fr=0x14c`); direct `+=` carrier velocity 751 (`4113 B`); asymmetric `cross3f` on marker `left` alone or marker
 // `forward` alone 815 each (`4110 B`); flow `>= 0.0f` sign ternaries 858 (`4100 B`); single-expression flow `lift`
 // correction 881 (`4118 B, fr=0x154`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GA r165 (11 untried compiled fast trials on the 748 base with all 15 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70,
+// 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2, fr=0x14c, ins=878/877, al=724,
+// mk=552; body unchanged): negated `!(collision.type == 1 || collision.type == 3)` bounce cap, `15.0f < correction`,
+// `item->spin_axis = normal` moved ahead of settle `dot` (`al=727, mk=555`), swapped operand order at all five
+// `item_dot` calls, and explicit `memcpy` for `marker.matrix` all tie 748 (`4096 B, fr=0x14c`); separate `no_gravity`
+// and `update_position` bools 797 (`4098 B, mk=540`); raw `((item->flags_12c >> 4) & 1) != 0` spin guard 810 (`4096 B,
+// al=693`); swapped flow `collision.type == 1 && (collision.value_58 & 0x20)` 855 (`4096 B`); `length > 0.0f` in flow
+// 858 (`4096 B`); `slow && !(collision.value_58 & 0x20)`-first settle guard 861 (`4096 B`); direct `if (value_13a <
+// 254) value_13a++` bounce-count clamp 874 (`4141 B, fr=0x158`). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GA r167 (12 untried compiled fast trials on the 748 base with all 15 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70,
+// 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats; control 748 at 4096/4096 B, +0x2, fr=0x14c, ins=878/877, eq=130,
+// al=670, mk=544; body unchanged): member-assigned `position` and `ray`, constant-first bounce/flow correction products
+// (`-1.4f * dot`, `-1.8f * dot`, `1.8f * lift`), and reversed `floor`/`slow` compares with `short material` all tie 748
+// (`4096 B`, identical code); `carrier_delta`-first explicit velocity addition 751 (`4113 B, eq=143, al=654`); existing
+// `real_point3d_set` on both nudges 759 (`4112 B, eq=134`) and on predicted `position` plus both nudges 796 (`4102 B`);
+// existing `basis_dot_xzy` at `slow` and `bounce` dots 784 (`4106 B`); multi-use `sine`/`cosine` locals across the four
+// spin calls 840 (`4075 B`, hoists `1.0f - cosine` above the marker copy); existing `vector3f_assign` on `ray` 844
+// (`4138 B, fr=0x158`); case-4 separate type lookup and `ITEM_GET` without `header` 844 (`4138 B, fr=0x158`); inline
+// no-gravity test without reusing `update_position` 857 (`4096 B`, folds to `test byte, 4`); re-indexed `ITEM_GET` on
+// bit 29 872 (`4106 B`, emits direct memory OR with an extra pool reload). Still BLOCKED-BY 0x16a040. Body unchanged at
+// 748.
+// M3 lane 5 r337 (reduced-image screen with 0x10b360, 0x109a00, 0x10c880 and 0x10d710 MATCH each run; control 748
+// at 4096 B). The entry's bit 8 test through TEST_FIELD_BIT 748 and the attach bit test (+0xc1) through TEST_FIELD_BIT
+// 748 (the same code alone and together); `settled = false` declared beside the velocity copy, ahead of the carrier
+// call (retail stores it there) 746; that with the collision record and its NONE word declared there too 747. Still
+// BLOCKED-BY 0x16a040. Body unchanged.
+// M3 lane 16 r283 (fast screen with 0x10b360, 0x109a00, 0x10c880, 0x10d710 and 0x10d5f0, MATCH each run; control 748 at
+// 4096 B, frame 0x14c against 0x12c). Retail's entry tests store their results in stack bytes never read again (bit 8 and
+// bit 29 at +8, the attach bit at +0x10, the slot the carrier result takes next). Forms: the ray and the collision call
+// in their own block with the call's result in a bool 797 (4098 B); the rate read at each use (no `dt`) 868 (4136 B);
+// the bit-29 set through bit_vector_set 854 (4097 B); the definition looked up after the active test 763 (4098 B,
+// +0x0); the collision record and its NONE word declared ahead of the carrier call (retail stores the word there) 747.
+// Still BLOCKED-BY 0x16a040. Body unchanged.
+// M3 lane GB r177 (14 untried compiled fast trials on the 748 base with all 15 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70,
+// 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2, fr=0x14c; body
+// unchanged): `normalize3d(&flow)` 744 (4096 B, -4 under keep bar; emits a static copy where retail calls `0x30bf0`);
+// `TEST_FIELD_BIT(item->flags_c1 & 1)` in the spin guard, `dot3f` on settle alone, `vector3f_add_scaled` on bounce
+// alone, and `vector3f_add_scaled` on both flow adds all tie 748 (4096 B, fr=0x14c); `rotate_vector_170d70` on the
+// `else` item branch alone 774 (4096 B) and on the marker branch alone 818 (4115 B); `real_point3d_set` on nudge 1
+// alone 806 (4107 B) and on predicted `position` alone 807 (4107 B); `dot3f_kij` on flow dots alone 808 (4106 B);
+// existing `item_cross_product` on marker both 808 (4102 B), marker and tail `forward` 816 (4110 B), tail both 816
+// (4110 B), and tail `forward` alone 818 (4111 B). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GB r181 (17 untried compiled fast trials across 2 batches on the 748 base with all 15 matched peers
+// 0x10b190, 0x10b360, 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0,
+// 0x181db0, 0x170d70, 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2,
+// fr=0x14c; body unchanged): swapped `physics_gravity_get() * dt` subtraction order, switch #1 with `case 4:` before
+// `case 1:`/`case 3:`, and 1-bit `s_item::object_flags` bitfields for bits 8, 14 and 29 via `TEST_FIELD_BIT` all tie
+// 748 (4096 B, fr=0x14c); `basis_dot_xzy` on flow's two dots alone 751 (4114 B); cross-TU `rotate_direction` on the
+// `else` branch alone 752 (4096 B) and on the marker branch alone 800 (4101 B); tail `up`/`forward` pointers with
+// `cross3f_staged` 752 (4098 B); typed `s_location` member at `+0x1c` in `s_collision_result_1697c0` 797 (4098 B);
+// 0x10b360-style tail cross (`item_cross_product` + staged `forward` components) with `up`/`forward` pointers 799
+// (4102 B), without pointers using `item_cross_product` 814 (4113 B) or `cross3f_staged` 820 (4122 B);
+// `function_x84d9e8` on the marker branch alone 801 (4100 B) and on the `else` branch alone 822 (4108 B); shared
+// `s_item_header` pool-data pointer local across entry and case 4 801 (4096 B); single logical `||` in case 4 803
+// (4096 B); direct `g_510c54->rate` in gravity subtractions only 838 (4102 B); positive-dot `slow` compare `> -1.5f`
+// 861 (4102 B). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GA r184 (12 untried compiled fast trials on the 748 base with all 15 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70,
+// 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2, fr=0x14c; body
+// unchanged): point-first predicted `position`, non-compound gravity subtractions, `TEST_FIELD_BIT` no-gravity reusing
+// `update_position`, flow `0.0f - dot` with `1.5f > lift`, `0.0f - item_dot` in `slow`, case-4 byte-offset `+2`
+// `TEST_FIELD_BIT`, and typed `s_item_collision_data` flow material lookup all tie 748 (`4096 B`, identical code);
+// `0x10ca80`-style bit-29 bitfield test and store 789 (`4101 B`); in-place `+=` second nudge 805 (`4097 B`); existing
+// `item_cross_product` on marker `matrix.left` alone 815 (`4110 B`); SSE ternary abs in flow alone 871 (`4114 B,
+// fr=0x148`, dropping the x87 `fabs` cell); settle-first condition + `if/else` bounce correction on 748 891 (`4133 B`).
+// Still BLOCKED-BY 0x16a040. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

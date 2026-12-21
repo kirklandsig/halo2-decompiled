@@ -123,7 +123,7 @@ void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned fra
         unsigned channels = s->format.wave.nChannels;
         sound_filter_apply(&s->filter, &s->voice.filter, channels, s->cutoff_shift, samples, count);
         sound_shape(s, samples, count);
-        sound_route(mix, &s->voice, channels, NULL, s->output, samples, count);
+        sound_stream_route(s, mix, samples, count);
     }
     if (available)
         s->source_tail = mix && !s->first && sound_filter_tail(&s->filter);
@@ -343,7 +343,7 @@ void WINAPI IDirectSoundStream_GetVoiceProperties(LPDIRECTSOUNDSTREAM s, DSVOICE
 ENTRY(IDirectSoundStream_SetVolume, 8);
 void WINAPI IDirectSoundStream_SetVolume(LPDIRECTSOUNDSTREAM s, LONG value)
 {
-    STORE(s->voice.volume, value);
+    sound_set_volume(&s->voice, value);
 }
 
 /* function_21fa80 clamps pitch. function_21f650 uses 4096 units per octave. */

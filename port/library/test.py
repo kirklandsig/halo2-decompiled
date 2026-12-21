@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = ROOT / "port" / "library"
 OUT = ROOT / "build" / "port" / "library"
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1",
-              "-mstackrealign", "-fms-extensions"]
+              "-mstackrealign", "-fms-extensions", "-msse2", "-mfpmath=sse"]
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
 FAMILIES = ("movie", "compression", "pages", "startup")
 SOURCES = {"movie": ("movie",), "compression": ("encode", "blocks", "checksum"), "pages": ("pages",)}

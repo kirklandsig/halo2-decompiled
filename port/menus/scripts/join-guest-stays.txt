@@ -1,0 +1,33 @@
+# port/menus/scripts/join-guest-stays.txt: a scripted gamepad in
+# port/runtime's format for the joining copy of a two-copy system link join on
+# one machine in which the host leaves first (run with join-host-leaves.txt at
+# the same time; the bases and tags of join-guest.txt). As join-guest.txt to
+# the host's lobby as a member, where it stays while the host leaves (about
+# 540 s), to show what a member is given when its host goes: a new host, a
+# dialog, or the games list. Then only B, which no screen takes as a start: B
+# leaves a lobby or asks whether to (a choice dialog takes B as its second
+# choice, stay), an OK dialog swallows it, and on the main menu it asks
+# whether to sign out and again keeps the profile signed in; so the presses
+# after the host leaves name no screen ([any]) and the table shows where each
+# landed. The member never presses A on a lobby. Times are seconds after the
+# game's input start-up; each step's comment names the screen the press is
+# meant for and, in brackets, the screen id the game source gives it
+# (port/menus/README.md). A d-pad move is a tap: down for exactly one of the
+# game's reads, so it moves the focus once at any frame rate (the runner
+# appends the taps to the followed script once the game runs;
+# port/menus/README.md).
+# menus: --seconds 700 --tag menus-d --online-loopback 51600,51500
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6]: A on system link
+294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+420   tap dpad-down           # system link games [0xd]: focus down to the second entry (the hosting copy's game)
+421   tap a-button            # system link games [0xd]: A joins it (made after the move's release is read)
+590   press b-button 8        # spare [any]: B where the host's leaving left the member
+615   press b-button 8        # spare [any]: B again
+640   press b-button 8        # spare [any]: B again
+665   press b-button 8        # spare [any]: B again

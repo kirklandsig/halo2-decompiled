@@ -1,0 +1,21 @@
+# port/winplay/scripts/walk.txt: a second gamepad script (port/runtime's
+# format) for run.py --then walk --then-repeat: what the pad does once a
+# campaign level has given the player the controls. One round is 60 s: the
+# view up, then down (the first level that gives the controls opens by
+# asking for both, and the left stick does nothing until it has them),
+# back toward level, then forward, a turn to the right, and forward again.
+# Sticks only: no button, so a round does no harm on a menu, a loading
+# screen or a scene. Times are seconds after the round's start; run.py
+# moves them to where the second script begins and repeats the round to
+# the time limit.
+0   stick right 0 1       # the view up
+10  stick right 0 -1      # the view down
+20  stick right 0 0.5     # back up toward level
+24  stick right 0 0
+24  stick left 0 1        # forward
+38  stick left 0 0
+38  stick right 0.5 0     # a turn to the right
+42  stick right 0 0
+42  stick left 0 1        # forward again
+56  release               # both sticks centred
+60  release               # the round's end

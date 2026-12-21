@@ -408,8 +408,14 @@ typedef struct port_xnqos
    0x7b4c0, qos_service_lookup 0x7b5e0); XNetQosListen's result is not
    read; XNetQosRelease returns 0.
 
-   Natively (all but XNetQosServiceLookup, the online service's probe,
-   which still fails): each machine answers probes itself on the game port
+   Natively, XNetQosServiceLookup (the online service's probe; there is
+   no service) returns 0 with a result that is already complete: one
+   target, not contacted, nothing pending. A nonzero return would leave
+   the handle at NONE, and function_2bb04e 0x2bb04e would start the probe
+   again every frame of a connected sign-in; with this answer the game
+   reads it as done, takes no measurement from it (qos_target_result
+   0x7b7b0 needs the contacted flag) and releases it. For the others,
+   each machine answers probes itself on the game port
    1002 (unused by the game) plus the port base. XNetQosListen keeps a
    listener per key: flag 1 starts it (0 on success; function_731d0 goes
    on only then), 4 sets the data to answer with (function_731d0's 5, up

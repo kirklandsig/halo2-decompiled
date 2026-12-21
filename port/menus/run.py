@@ -1,0 +1,2924 @@
+#!/usr/bin/env python3
+"""port/menus/run.py: play every menu path of the native port and table it.
+
+Runs each gamepad script of port/menus/scripts through lane 3's harness,
+port/play/run.py (called, never copied), on the user's own copy of the
+game's data, with link.py's sampler reading the window manager's screens
+while the run goes. For each script it writes a table under build/menus/:
+each press with the run second it reached the game, the screen on top
+before and after it (by the screen id and class name the game source
+gives), whether that is the screen the script line names, and the newest
+frame kept before the next press as a checksum and counts only; then the
+screens reached in order, the furthest frame and second, and where the run
+stopped.
+
+    python3 port/menus/run.py                      # every script, one after another
+    python3 port/menus/run.py settings online      # some of them
+    python3 port/menus/run.py settings --look      # keep PNG copies to look at
+    python3 port/menus/run.py settings --every-frame  # every frame's pixel counts, no picture kept
+    python3 port/menus/run.py --dry-run            # the commands only
+    python3 port/menus/run.py --table-only settings  # the table again from the last run
+    python3 port/menus/run.py --clean              # delete frames and scratch roots
+
+A script may carry its own run settings on a comment line that starts
+with '# menus:' (port/play/run.py options: --seconds, --tag, --env,
+--link-arg, --graphics, --port-opt, --sample, --every, --online-loopback,
+--cache; and the runner's own --game-start and --preferences). Frames are kept
+only as numbers: once a table is written the run's frame folder is deleted
+unless --look asks to keep it (delete it with --clean). Python 3, standard
+library only; paths are taken from this file's place.
+
+While a run goes the runner reads the game itself (an ancestor may read
+its memory): the window manager's screens, and the game's own count of the
+frames each gamepad button has been down. That gives the second and screen
+at which the game read each press, and two run settings. The guard stops
+a run the moment a campaign screen opens, or the moment a game start is
+asked for in a lobby (the network session's countdown, or the session
+manager past its pre-game state); a script whose settings line gives
+--game-start (round 251) starts a split screen or system link game on
+purpose, so for it the guard stops only at a campaign screen, and its steps
+in the game count from the level's start (the runtime's 'level mark').
+Since round 252 it also reads the session's game variant (its engine and
+team bits), each player's team and handicap, the finish countdown, a game
+options screen's rows and the built-in variants, and before each run that
+keeps port/play's cache the kept preferences file is deleted, so the lobby
+starts from the game's defaults (since round 255 by port/play's own
+--forget-preferences; --preferences frozen hands it --freeze-preferences
+instead, which keeps the map copies, and --preferences kept does nothing).
+Since round 253 a game-start script's level mark is the runtime's own
+(lane 12's round 292 counts a level whose start falls between two of its
+looks), and the table gives the runtime's level lines; the runner's own
+reading of a level's start and its append of the steps after the mark
+(round 251) went in round 255, once every game run of three rounds had
+shown the runtime's mark made. The
+runner reads the session's player records (each player's member, slot,
+and the team and handicap its own copy asked for and the host set), so a
+copy's table shows the other copies' players.
+
+A d-pad move is a tap (the runtime's `TIME tap BUTTON`: down for exactly
+one of the game's reads, so it moves the focus once at any frame rate); a
+step of a second gamepad has the pad word (`TIME pad 2 ACTION ...`). When
+port/play/run.py's script reader does not know a form (it knows taps since
+lane 3's round 395, the pad word since its round 397, not on main at
+round 250), the runner hands it a copy of
+the script with each such line turned into a comment and the runtime's
+followed file (HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1), and appends those
+lines, with their own times, once the game runs; a reader that knows
+both gets the script as it is. A held d-pad
+press (a script from elsewhere) still has the gate: once the game has
+read it twice the runner stops the game process (SIGSTOP) until the
+script has let the button go, then lets it go on (SIGCONT).
+"""
+
+import argparse
+import glob
+import importlib.util
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+SCRIPTS = os.path.join(HERE, "scripts")
+PLAY_RUN = os.path.join(ROOT, "port", "play", "run.py")
+PLAY_OUT = os.path.join(ROOT, "build", "play")
+MENUS_OUT = os.path.join(ROOT, "build", "menus")
+SRC = os.path.join(ROOT, "src")
+
+# The window manager (g_54d598, include/unknown_234c64.h; its size and two
+# field offsets are checked there): the 'current' screen pointer of each
+# window, by channel and index as function_148262 maps them, and the
+# screen's id (c_class_1473c9::screen_id, +0x70). Channels from the top
+# down, as c_widget::function_22ef1b lists the windows over a screen.
+# In a game each player's pause screen opens in channel 5, in that
+# player's own window (window_manager_handle_multiplayer_event: index 0 to
+# 3, function_1910b8), and its dialogs and pages in the same window
+# (dialog_choice_show_default(screen->v20(), screen->v21(), ...)), so since
+# round 251 the runner reads channel 5's windows 1 to 3 as well.
+WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc),
+           ("4", 0x450), ("5.4", 0x19c), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc), ("5.0", 0x9c),
+           ("other", 0x34)]
+SCREEN_ID = 0x70
+# a dialog's id (c_dialog_screen::dialog_id, +0x610, checked in
+# src/window_manager_events.cpp); dialogs open in channels 1 and 3, and a
+# controller's reconnect dialog in channel 0 (function_18f9be:
+# dialog_ok_show(0, 0x1c + the controller, ...); round 244 saw it there)
+DIALOG_ID = 0x610
+DIALOG_WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("3.4", 0x2bc), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc),
+                  ("5.0", 0x9c)]
+DIALOG_SCREENS = (7, 8, 0xf0)
+MANAGER = "g_54d598"
+# The variant settings screens all share an id per kind, so the runner also
+# reads which one is open, from the field the game's own load procedures
+# write into the screen they made (src/unknown_2c4e9c.cpp: function_2c83e6
+# sets the category screen's type at +0xc9c, function_2c8474 the value
+# screen's setting at +0x9b4): the category a variant editing entry or the
+# lobby's game options opened, and the setting whose values are listed.
+SCREEN_DETAILS = {0xdd: (0xc9c, "category"), 0xde: (0xc9c, "category"), 0xdf: (0x9b4, "setting")}
+
+# The input globals (g_4e61b8, include/unknown_1248b0.h, which checks the
+# layout; test.py checks these offsets under the console's layout): four
+# gamepads' states from +0x24, 0x48 bytes each; in each, the frames each
+# analog button has been down from +0x10 (A, B, X, Y first) and each
+# digital button's from +0x18 (d-pad up, down, left, right, start, back).
+# function_124c00 adds one a read while the button is down and clears it
+# when it is up; an analog button's count follows its state one read late.
+INPUT = "g_4e61b8"
+INPUT_STATES = 0x24
+INPUT_STATE_SIZE = 0x48
+INPUT_PADS = 4
+ANALOG_FRAMES = 0x10
+BUTTON_FRAMES = 0x18
+READ_BUTTONS = {"a-button": ANALOG_FRAMES + 0, "b-button": ANALOG_FRAMES + 1, "x-button": ANALOG_FRAMES + 2,
+                "y-button": ANALOG_FRAMES + 3, "dpad-up": BUTTON_FRAMES + 0, "dpad-down": BUTTON_FRAMES + 1,
+                "dpad-left": BUTTON_FRAMES + 2, "dpad-right": BUTTON_FRAMES + 3,
+                "start-button": BUTTON_FRAMES + 4, "back-button": BUTTON_FRAMES + 5}
+DPAD = ("dpad-up", "dpad-down", "dpad-left", "dpad-right")
+# the gate's margin after the latest moment the script can let go
+GATE_MARGIN = 0.1
+
+# the run settings a script's '# menus:' line may give (the number of
+# values each takes); --game-start and --preferences are the runner's own
+# (below), the others go to port/play/run.py
+SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--graphics": 1,
+                  "--port-opt": 1, "--sample": 1, "--every": 1, "--online-loopback": 1, "--cache": 1,
+                  "--game-start": 0, "--preferences": 1}
+# A game start (round 251): a script whose settings line gives --game-start
+# starts a game from a lobby on purpose (split screen or system link, never
+# the campaign), so the guard there stops the run only at a campaign screen,
+# not at the lobby's start; its in-game steps count from the game's level
+# (the runtime's 'level mark', then '+SECONDS'). Such a run wants port/play's
+# --cache (the game's map copies kept from run to run, so the lobby's wait
+# for them is short after the first) and the player's executable for the
+# physics library's start-up values (port/play's --xbe, which it takes from
+# HALO2_PORT_XBE: the runner passes the environment on and never names it).
+GAME_START = "--game-start"
+# The game's time globals (g_510c54 points to them, include/globals.h):
+# their first byte is set while a level runs, and the long at +8 counts the
+# level's ticks from 0. The runner reads the tick for its finish countdown
+# lines (read_facts). Rounds 251 and 252 also read a level's start from them
+# (the tick count gone back) and appended a game-start script's steps after
+# its 'level mark' then, because the runtime's own level count missed a
+# game's start from a lobby; lane 12's round 292 made the runtime count it,
+# and that reading went in round 255 (below).
+TIME_GLOBALS = "g_510c54"
+TIME_ACTIVE = 0x0
+TIME_TICK = 0x8
+# A game-start script's 'level mark' is the runtime's own (round 253). Lane
+# 12's round 292 (on main) has the runtime count a level whose end and next
+# start both fall between two of its looks (the tick count gone back to no
+# more than the game can have run since the last look), which is the case of
+# every game start from a lobby, so the script goes to port/play whole and
+# the runtime makes the mark and the '+SECONDS' steps after it. The runner
+# checks that the tree's runtime has the count (RUNTIME_LEVEL_COUNT is a
+# phrase of its log line) and refuses a game-start script without it; the
+# table gives the runtime's level lines (port/play's report keeps them).
+# Round 251's way, the runner's own level reading and append (--level-mark
+# runner), went in round 255: every game run of rounds 253 to 255 had the
+# runtime's mark made (lane 12's round 294 says it can go).
+RUNTIME_LEVEL_COUNT = "the last level's end not seen"
+RUNTIME_LEVEL_RE = re.compile(r"^(?P<own>[\d.]+) s: level (?P<level>\d+) began \((?P<how>.*)\) "
+                              r"\(at (?P<run>[\d.]+) s of the run\)$")
+DEFAULTS = {"seconds": 300.0, "tag": "menus", "sample": 2.0, "every": 3.0}
+# the gate needs a d-pad hold the game reads at least once: longer than the
+# slowest menu frame measured (round 239: 7 s)
+GATED_DPAD_HOLD = 6.0
+
+# A line port/play/run.py's reader cannot read but the runtime can: a tap
+# (TIME tap BUTTON, while port/play's reader knows no tap) or a step of
+# another gamepad (TIME pad N ACTION ..., lane 12's round 283, while the
+# reader knows no pad word). The runner hands port/play a copy with such
+# lines turned into comments and the runtime's followed file, and appends
+# the lines once the game runs, so their TIME is seconds after the
+# script's start (a '+' time would count from the append; a tap is one
+# read, so a time in reads is not needed). A form port/play's reader
+# knows goes to it as it is (reader_knows).
+HELD_RE = re.compile(r"^\s*(?P<time>\S+)\s+(?P<pad>pad\s+(?P<n>\S+)\s+)?(?P<action>[^\s#]+)(?P<rest>[^#]*)"
+                     r"(?:#(?P<note>.*))?$")
+HELD_COMMENT = "# held back, appended by port/menus/run.py once the game runs: "
+# a sample line of each form, for the test of what port/play's reader knows
+FORMS = {"tap": "1 tap a-button", "pad": "1 pad 2 press a-button 8"}
+HELD_ACTIONS = ("press", "down", "up", "tap", "stick", "release", "unplug", "plug", "mark")
+PADS = 4
+# the runtime's log names a step of another pad "pad N: WHAT"
+PAD_PREFIX_RE = re.compile(r"^pad (?P<n>[1-4]): (?P<what>.*)$")
+# the runtime source's mark of the pad word (lane 12's round 283)
+RUNTIME_SCRIPT = os.path.join(ROOT, "port", "runtime", "gamepad_script.c")
+RUNTIME_PAD_MARK = '"pad"'
+FOLLOW_ENV = "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1"
+
+NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)\]")
+
+# The campaign's screens (lane 3's path): the guard stops a run as soon as
+# one of them opens, so a d-pad move that lands on the main menu's campaign
+# entry can never go on to the level select. Ids as the game source gives
+# them (main_menu_list_choose_campaign loads function_230616's screen, 0xda).
+GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign options", 0xb: "level select", 0xc: "difficulty"}
+
+# A lobby's start (lane 3's path too): the guard also stops a run the moment
+# a game start is asked for, so a press that lands on a lobby's start entry
+# never reaches a level. A on the lobby's first entry
+# (c_session_lobby_screen::handle_lobby_choice, src/unknown_250155.cpp)
+# goes through function_25106c and network_session_start_countdown, which
+# on the host sets the session's countdown flag at once
+# (network_session_set_countdown, src/unknown_059ad0.cpp); the countdown
+# runs 10 s or more, and the map copies after it, before the game starts.
+# The session manager (g_527330, s_session_states,
+# include/unknown_058ee0.h) holds its state (function_0592d0: 0 none, 1 pre
+# game, 2 start game, 3 in game, 4 post game, 5 joining, 6 matchmaking, 7
+# start match, 8 in match, 9 post match) and its current session
+# (c_class_58d20, include/unknown_059ad0.h: its state, live from 3 to 8, and
+# the countdown flag at +0x49a8). Offsets of the console's layout (test.py
+# checks them with clang).
+SESSION_MANAGER = "g_527330"
+MANAGER_INITIALIZED = 0x0
+MANAGER_STATE = 0x4
+MANAGER_SESSION = 0x34
+SESSION_STATE = 0x741c
+SESSION_COUNTDOWN = 0x49a8
+# the session's membership (c_class_58d20::member_count, ::player_count;
+# network_session_get_membership): the machines and the players in it
+SESSION_MEMBERS = 0x54
+SESSION_PLAYERS = 0x1118
+SESSION_LIVE = range(3, 9)
+START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
+
+# The four local player slots (g_54e8e0, s_player_slot_view in
+# include/player_slots.h, one per controller, 0xc70 bytes apart): the
+# signed-in bit (bit 4 of the flags at +0) and the profile's saved game
+# file handle (+0x1f8; function_215900 builds a saved profile's from the
+# cache's generation, the file's number, its memory unit and its type,
+# with bit 21 set for a built-in one). A profile choice lists the saved
+# profiles whose handle no signed-in slot holds
+# (player_slot_profile_in_use, function_24a190), so since round 247 the
+# runner reads the slots with the session manager and a table says which
+# profile handle each pad holds. With it, the slot's network session user
+# (+0x4, NONE for none: function_190d4b clears that user when the slot
+# signs out) and the controller its sign-in profile object names (+0x208,
+# s_player_slot_profile::player, set by initialize; sign_out signs that
+# controller's slot out). Offsets of the console's layout (test.py checks
+# them with clang).
+PLAYER_SLOTS = "g_54e8e0"
+SLOT_SIZE = 0xc70
+SLOT_FLAGS = 0x0
+SLOT_SIGNED_IN = 1 << 4
+SLOT_SESSION_USER = 0x4
+SLOT_PROFILE = 0x1f8
+SLOT_OWNER = 0x208
+SLOT_COUNT = 4
+
+# The saves on the run's writable drives: port/runtime keeps each save
+# (a profile, a game variant) in a folder of its own on a drive folder of
+# the scratch root, with the save's name in a file of this name
+# (port/runtime/console.c), so the runner counts those folders once a
+# second: making a profile adds one and deleting it takes one away. Only
+# the count is kept, never a name or a file's contents.
+SAVE_NAME_FILE = "savename.port"
+SAVES_EVERY = 1.0
+
+# What the game holds about a game's teams (round 252), read with the
+# screens and kept at each change (read_facts):
+# - the session's game variant (c_class_58d20::data4db0, an s_game_variant
+#   of include/unknown_19d220.h, which network_session_interface_get_data_4db0
+#   hands the menus): its game engine (+0x44, 1 to 9) and three bits of its
+#   flags at +0x48: bit 0 teams on, bit 5 the "no team" entry of the change
+#   teams list, bit 6 team changes allowed. The pause list offers change
+#   teams (0xc6) only when (bit 0 or bit 5) and bit 6 are set while the
+#   session manager's state is 1, 3 or 5 (mp_pause_game_can_change_teams,
+#   src/mp_pause_game.cpp; function_199967), and every engine's default
+#   variant clears bits 5 and 6 (variant_defaults_initialize). The variant
+#   settings write bit 6 as setting 0x16 and bit 5 as 0xd (g_470828's
+#   descriptors, src/unknown_236ae6.cpp: function_236d0c, function_236b9d).
+# - each signed-in player slot's team (+0x1fc) and handicap (+0x200, 0 to 3:
+#   c_handicap_settings_edit_list::handle_item), which function_18fe9e sends
+#   to the session with the player's other properties;
+# - the finish countdown (g_4e6948, s_game_options_view in include/globals.h:
+#   the flag at +0x1128 and the ticks left at +0x112c), which
+#   game_finish_countdown_start sets to 7 s of ticks when a round ends
+#   (function_15b3a0), for one from function_15ba20 when fewer than two
+#   players are left in a game more than one began (function_158d20);
+# - the game options' rows: a lobby's game options (0xde) and a variant's
+#   option categories (0xdd) list one row per setting of their category's
+#   option list (c_list_45d078::v17: the list at +0x614 of the screen, so its
+#   category at +0xc9c and the option list's pointer at +0xca0; the list's
+#   count at +8 and its references at +0xc, 8 bytes each, the tag index at
+#   +4; the setting's descriptor is that tag's data (g_4e3b44, 16 bytes a tag,
+#   the data pointer at +8), whose first long is the setting's index), so the
+#   runner keeps each row's setting index (a number, never a name);
+# - the saved game cache's built-in files (g_51ea14, s_saved_game_storage_cache
+#   in include/saved_game_storage.h: the count at +0, the files from +4,
+#   0x1e4 bytes each, the file type at +0 and the variant from +4), read every
+#   few seconds: each built-in variant's file type, engine and the three bits.
+SESSION_VARIANT = 0x4db0
+VARIANT_ENGINE = 0x44
+VARIANT_FLAGS = 0x48
+VARIANT_BITS = ((0, "teams"), (5, "no-team entry"), (6, "team changes"))
+VARIANT_BIT_MASK = 0x61
+SLOT_TEAM = 0x1fc
+SLOT_HANDICAP = 0x200
+GAME_OPTIONS = "g_4e6948"
+FINISH_FLAG = 0x1128
+FINISH_TICKS = 0x112c
+OPTION_SCREENS = (0xdd, 0xde)
+OPTION_CATEGORY = 0xc9c
+OPTION_LIST = 0xca0
+OPTION_LIST_COUNT = 0x8
+OPTION_LIST_REFS = 0xc
+OPTION_REF_SIZE = 8
+OPTION_REF_INDEX = 4
+OPTION_ROWS_MAX = 32
+TAGS = "g_4e3b44"
+TAG_SIZE = 0x10
+TAG_DATA = 0x8
+SAVED_CACHE = "g_51ea14"
+BUILTIN_COUNT = 0x0
+BUILTIN_FILES = 0x4
+BUILTIN_SIZE = 0x1e4
+BUILTIN_DATA = 0x4
+BUILTIN_MAX = 101
+BUILTINS_EVERY = 5.0
+# The session's player records (round 253): c_class_58d20::player_mask
+# (+0x111c, a bit per record in use) and ::players (+0x1120, 16 records of
+# 0x13c bytes, s_network_session_player in include/unknown_059ad0.h): the
+# member (machine) the player is on (+0xc), its slot on that machine
+# (+0x10), and two property blocks of 0x90 bytes (s_player_properties: the
+# team a char at +0x7c, NONE for no team, and the handicap the byte at
+# +0x7d). The block at +0x18 is what the player's own copy asked for
+# (network_session_player_set_properties, from function_18fe9e's record of
+# the slot); the block at +0xa8 is what the host set
+# (network_session_host_set_player_properties from
+# network_session_interface_update_player_properties, src/unknown_054fe0.cpp:
+# in a custom game the team asked for, held to 0 to 7 when the variant has
+# teams, NONE kept, the record's index when it has none; the handicap as
+# asked), which every copy gets with the membership and the game's voice
+# reads the teams from. With them, the member this copy is
+# (c_class_58d20::current_member, +0x72d8: a copy adds its own players on
+# that member, network_session_add_local_player's caller in
+# src/unknown_059ad0.cpp) and the host's (::member_index, +0x40: a leaving
+# copy sends its leave there, and function_061570 keeps it as the previous
+# host before a copy that takes the session over sets it to its own
+# member), so a table can say which records are its own players' and which
+# the host's. The field names read the other way round, and round 253's
+# first reading took them so: a guest's table then marked the host's record
+# as its own (its own pad's team change landed on the record marked the
+# host's), which the source lines above and the runs settle. Offsets of
+# the console's layout (test.py checks them).
+SESSION_OWN_MEMBER = 0x72d8
+SESSION_HOST_MEMBER = 0x40
+# The session's leader (round 254): the member whose copy may end the game
+# (the pause list's end game, function_592f0 in src/unknown_059670.cpp:
+# current_member == value50), takes the post-game statistics' B back to its
+# lobby and may boot a player (network_session_interface_kick_player in
+# src/unknown_054fe0.cpp) (c_class_58d20::value50, +0x50; removing the
+# leader's member makes member 0 the leader, src/unknown_059ad0.cpp). It is
+# not always the host's member: round 254's run of a host quitting with two
+# guests in had the first guest take the session over and hand the host's
+# part on to the other at once, keeping the lead, so a table marks the
+# leader's records apart ('l').
+SESSION_LEADER_MEMBER = 0x50
+SESSION_PLAYER_MASK = 0x111c
+SESSION_PLAYER_RECORDS = 0x1120
+PLAYER_RECORD_SIZE = 0x13c
+PLAYER_RECORD_COUNT = 16
+PLAYER_RECORD_MEMBER = 0xc
+PLAYER_RECORD_SLOT = 0x10
+PLAYER_RECORD_ASKED = 0x18
+PLAYER_RECORD_SET = 0xa8
+PROPERTIES_TEAM = 0x7c
+PROPERTIES_HANDICAP = 0x7d
+# The variant the settings edit (round 253): the settings' variant list
+# copies the variant picked, or a new one's defaults, into the window
+# manager's own variant (c_window_manager::edited_variant in
+# include/unknown_234c64.h, at +0xf08 of g_54d598;
+# c_class_2c9e69::handle_item in src/unknown_2c9ddb.cpp), and the editing
+# screens' settings read and write it there (variant_settings_get_variant in
+# src/unknown_2c4e9c.cpp: a lobby's game options take the session's variant
+# instead). The runner reads its engine and the three bits while a variant
+# editing screen (0xb2), one of its categories (0xdd) or a setting's values
+# (0xdf) is on top of a window and no session is live, so a table shows a
+# setting's A change the bit it stands for.
+EDITED_VARIANT = 0xf08
+EDIT_SCREENS = (0xb2, 0xdd, 0xdf)
+
+# Every frame (--every-frame): the graphics device writes each presented
+# frame to the frame file on the presenting thread (port/graphics'
+# graphics_target.c: HALO2_PORT_FRAME_FILE_THREAD=0 and
+# HALO2_PORT_FRAME_FILE_SECONDS=0), and the runner reads each new one
+# while the run goes, keeping its number, second, pixels not black and a
+# checksum only (no picture). The picture is renamed into place before its
+# note, so a picture not newer than the note that names it is that frame's.
+# A menu frame with the 3D backdrop has more than BACKDROP_LIT of its
+# 640 x 480 pixels lit (round 242), from BACKDROP_FROM seconds of the run on.
+EVERY_FRAME_ENV = ("HALO2_PORT_FRAME_FILE_THREAD=0", "HALO2_PORT_FRAME_FILE_SECONDS=0")
+FRAMES_EVERY = 0.03
+BACKDROP_LIT = 290000
+NEAR_BLACK_LIT = 1000
+BACKDROP_FROM = 12.0
+
+
+def count_saves(root):
+    """The save folders under a scratch root (ROOT/drive/folder holding the
+    runtime's save name file); None when the root is not there."""
+    if not root or not os.path.isdir(root):
+        return None
+    n = 0
+    try:
+        drives = os.listdir(root)
+    except OSError:
+        return None
+    for drive in drives:
+        folder = os.path.join(root, drive)
+        if not os.path.isdir(folder):
+            continue
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for name in names:
+            if os.path.isfile(os.path.join(folder, name, SAVE_NAME_FILE)):
+                n += 1
+    return n
+
+
+def saves_at(saves, second):
+    """The save count read last at or before SECOND (None before the first)."""
+    found = None
+    for at, n in saves or ():
+        if at <= second:
+            found = n
+        else:
+            break
+    return found
+
+
+def frame_counts(data):
+    """A frame file's counts (a 32-bit BMP, as port/graphics writes it):
+    {pixels, lit (pixels not black), crc (of the pixel bytes)}; None when
+    DATA is not such a picture."""
+    if len(data) < 54 or data[:2] != b"BM":
+        return None
+    offset = struct.unpack_from("<I", data, 10)[0]
+    width, height = struct.unpack_from("<ii", data, 18)
+    bits = struct.unpack_from("<H", data, 28)[0]
+    n = width * abs(height)
+    if bits != 32 or n <= 0 or len(data) < offset + 4 * n:
+        return None
+    px = data[offset:offset + 4 * n]
+    # a pixel is black when its blue, green and red bytes are all 0: OR the
+    # three byte planes as numbers and count the zero bytes left
+    lit = int.from_bytes(px[0::4], "little") | int.from_bytes(px[1::4], "little") | \
+        int.from_bytes(px[2::4], "little")
+    return {"pixels": n, "lit": n - lit.to_bytes(n, "little").count(0),
+            "crc": "%08x" % (zlib.crc32(px) & 0xffffffff)}
+
+
+def note_frame(path):
+    """The frame number in the frame file's note (a 'frame' line), or None."""
+    try:
+        with open(path) as f:
+            for line in f:
+                key, _, value = line.rstrip("\n").partition("\t")
+                if key == "frame":
+                    return int(value)
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+class FrameReader:
+    """Reads each new frame of a run's frame file (--every-frame) while the
+    run goes: [second, number, lit, pixels, crc] per frame, the picture
+    itself never kept. A frame is taken when its note names a new number
+    and the picture read is not newer than that note (port/graphics renames
+    the picture into place before it writes the note)."""
+
+    def __init__(self, frame_file, since):
+        self.frame_file = frame_file
+        self.note = frame_file + ".txt"
+        self.since = since
+        self.last_mtime = None
+        self.last_number = None
+        self.frames = []
+
+    def poll(self, second):
+        try:
+            note_mtime = os.stat(self.note).st_mtime_ns
+        except OSError:
+            return
+        if note_mtime == self.last_mtime or note_mtime < self.since * 1e9:
+            return
+        number = note_frame(self.note)
+        if number is None or number == self.last_number:
+            self.last_mtime = note_mtime
+            return
+        try:
+            with open(self.frame_file, "rb") as f:
+                picture_mtime = os.fstat(f.fileno()).st_mtime_ns
+                data = f.read()
+            again = os.stat(self.note).st_mtime_ns
+        except OSError:
+            return
+        if again != note_mtime or picture_mtime > note_mtime:
+            return  # a newer frame came meanwhile: the next poll takes it
+        counts = frame_counts(data)
+        self.last_mtime = note_mtime
+        self.last_number = number
+        if counts is not None:
+            self.frames.append([second, number, counts["lit"], counts["pixels"], counts["crc"]])
+
+
+def every_frame_summary(frames, after=BACKDROP_FROM):
+    """What the frames read with --every-frame show: frames read, the
+    numbers missed between the first and the last, and from AFTER seconds
+    on the frames with and without the 3D backdrop by the number's parity,
+    the near-black ones, and each frame without the backdrop."""
+    if not frames:
+        return None
+    numbers = sorted(set(f[1] for f in frames))
+    missed = numbers[-1] - numbers[0] + 1 - len(numbers)
+    late = [f for f in frames if f[0] >= after]
+    parity = {"even": [0, 0, 0], "odd": [0, 0, 0]}
+    without = []
+    for f in late:
+        kind = 0 if f[2] > BACKDROP_LIT else (2 if f[2] < NEAR_BLACK_LIT else 1)
+        parity["odd" if f[1] % 2 else "even"][kind] += 1
+        if kind:
+            without.append(f)
+    return {"read": len(frames), "first": numbers[0], "last": numbers[-1], "missed": missed,
+            "from": after, "parity": parity, "without": without}
+
+
+def load_play_run(path=PLAY_RUN):
+    """Lane 3's run.py as a module (its script reader and frame counts)."""
+    spec = importlib.util.spec_from_file_location("port_play_run", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(module)
+    return module
+
+
+# ---------------------------------------------------------------- scripts
+
+def script_settings(path):
+    """A script's own run settings: (dict of option -> list of values,
+    problems). The line is '# menus: OPTION VALUE ...'."""
+    found, problems = {}, []
+    with open(path) as f:
+        for number, raw in enumerate(f, 1):
+            text = raw.strip()
+            if not text.startswith("# menus:"):
+                continue
+            try:
+                words = shlex.split(text[len("# menus:"):])
+            except ValueError as e:
+                problems.append((number, "the settings line does not read: %s" % e))
+                continue
+            i = 0
+            while i < len(words):
+                word = words[i]
+                name, eq, value = word.partition("=")
+                if name in SCRIPT_OPTIONS and SCRIPT_OPTIONS[name] == 0:
+                    if eq:
+                        problems.append((number, "%s takes no value" % name))
+                    found.setdefault(name, []).append("")
+                    i += 1
+                    continue
+                if name not in SCRIPT_OPTIONS:
+                    problems.append((number, "a setting this runner does not pass on: %s" % name))
+                    i += 1
+                    if not eq and i < len(words) and not words[i].startswith("--"):
+                        i += 1  # its value
+                    continue
+                if not eq:
+                    if i + 1 >= len(words):
+                        problems.append((number, "%s needs a value" % name))
+                        break
+                    value = words[i + 1]
+                    i += 1
+                found.setdefault(name, []).append(value)
+                i += 1
+    return found, problems
+
+
+def expected_screen(note):
+    """The screen id a step's comment names in brackets: a number, 'any',
+    or None when the comment names none."""
+    m = NOTE_RE.search(note or "")
+    if not m:
+        return None
+    if m.group("id") == "any":
+        return "any"
+    return int(m.group("id"), 0)
+
+
+def reader_knows(play, form):
+    """Whether port/play/run.py's reader (PLAY) reads a line of FORM
+    ('tap' or 'pad', FORMS) with no problem: such lines go to it as they
+    are, the others are held back (split_held)."""
+    known = play.__dict__.setdefault("_menus_forms", {})
+    if form not in known:
+        fd, tmp = tempfile.mkstemp(suffix=".txt", prefix="menus-form-")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write(FORMS[form] + "\n")
+            steps, problems = play.read_script(tmp)
+            known[form] = bool(steps) and not problems
+        finally:
+            os.unlink(tmp)
+    return known[form]
+
+
+def pad_of(raw):
+    """The gamepad (1 to 4) a script line gives its step to: its pad word's
+    number, else 1."""
+    m = HELD_RE.match(raw or "")
+    if m and m.group("pad") and m.group("n").isdigit():
+        return int(m.group("n"))
+    return 1
+
+
+def held_step(number, m, buttons):
+    """A held-back line's step (HELD_RE's match M of line NUMBER) read the
+    way the runtime reads it (port/runtime's gamepad script), or None and
+    the problem."""
+    word = m.group("time")
+    try:
+        at = float(word)
+        if word.startswith("+") or not at >= 0 or at == float("inf"):
+            raise ValueError
+    except ValueError:
+        return None, ("a held-back line's time is not seconds after the script's start (the runner appends it "
+                      "once the game runs: no '+' or reads)")
+    pad = 1
+    if m.group("pad") or m.group("action") == "pad":
+        n = m.group("n") or ""
+        if not m.group("pad") or not n.isdigit() or not 1 <= int(n) <= PADS:
+            return None, "pad takes a number from 1 to 4 and an action"
+        pad = int(n)
+    action, rest = m.group("action"), m.group("rest").split()
+    bad = None
+    if action not in HELD_ACTIONS:
+        bad = "no action the runtime knows"
+    elif action in ("press", "down"):
+        if not rest or rest[0] not in buttons or len(rest) > 2:
+            bad = "a button the game does not name" if action == "down" or len(rest) <= 2 else \
+                "a press takes a button and a hold time"
+        elif len(rest) == 2:
+            try:
+                amount = float(rest[1])
+                if (action == "press" and not amount > 0) or (action == "down" and not 0 <= amount <= 1):
+                    bad = "a hold time or amount out of its range"
+            except ValueError:
+                bad = "an amount that is not a number (a held-back press's hold is seconds)"
+    elif action in ("up", "tap"):
+        if len(rest) != 1 or rest[0] not in buttons:
+            bad = "a tap takes one button the game names" if action == "tap" else "a button the game does not name"
+    elif action == "stick":
+        if len(rest) != 3 or rest[0] not in ("left", "right"):
+            bad = "a stick step needs left or right and two positions"
+        else:
+            try:
+                if any(not abs(float(v)) <= 1 for v in rest[1:]):
+                    bad = "a stick position outside -1 to 1"
+            except ValueError:
+                bad = "a stick position that is not a number"
+    elif rest:
+        bad = "words after an action that takes none"
+    if bad:
+        return None, bad
+    return {"line": number, "time": at, "clock": "seconds", "action": action, "words": rest, "pad": pad,
+            "note": (m.group("note") or "").strip(), "text": m.group(0).strip()}, None
+
+
+def split_held(path, play):
+    """A script's lines with every line port/play's reader (PLAY) cannot
+    read turned into a comment (a tap while it knows no tap, a pad word
+    while it knows none), those lines as steps ({line, time, action, words,
+    pad, note, text}), and their problems."""
+    with open(path) as f:
+        lines = f.read().splitlines()
+    knows_tap, knows_pad = reader_knows(play, "tap"), reader_knows(play, "pad")
+    held, problems, out = [], [], []
+    for number, raw in enumerate(lines, 1):
+        m = HELD_RE.match(raw)
+        if m and not raw.lstrip().startswith("#"):
+            is_pad = bool(m.group("pad")) or m.group("action") == "pad"
+            if (is_pad and not knows_pad) or (m.group("action") == "tap" and not is_pad and not knows_tap):
+                out.append(HELD_COMMENT + raw.strip())
+                step, why = held_step(number, m, play.BUTTONS)
+                if why:
+                    problems.append((number, why))
+                else:
+                    held.append(step)
+                continue
+        out.append(raw)
+    return out, held, problems
+
+
+def read_steps(play, path):
+    """A script's steps and problems: the lines port/play/run.py's reader
+    knows read by it (on a copy with the others as comments, line for
+    line), the others here (split_held). Each step has its pad (1 to 4)."""
+    with open(path) as f:
+        raw = f.read().splitlines()
+    out, held, problems = split_held(path, play)
+    if not held and not problems:
+        steps, more = play.read_script(path)
+    else:
+        fd, tmp = tempfile.mkstemp(suffix=".txt", prefix="menus-steps-")
+        try:
+            with os.fdopen(fd, "w") as f:
+                f.write("\n".join(out) + "\n")
+            steps, more = play.read_script(tmp)
+        finally:
+            os.unlink(tmp)
+    steps = [dict(s) for s in steps]
+    for s in steps:
+        if "pad" not in s:
+            s["pad"] = pad_of(raw[s["line"] - 1]) if 0 < s["line"] <= len(raw) else 1
+    steps = sorted(steps + held, key=lambda s: s["line"])
+    return steps, list(problems) + list(more)
+
+
+def play_copy(path, play, out_dir, write=True):
+    """The script as port/play/run.py gets it: when its reader reads every
+    line, the script itself and nothing held back; else a copy in OUT_DIR
+    with the held-back lines as comments (line for line), and those lines,
+    which the runner appends once the game runs, with the copy's line
+    number each will have ({copy line: script line}). Without WRITE (a dry
+    run) the copy is named, not written: a run in progress may be following
+    the copy of the same name."""
+    out, held, _ = split_held(path, play)
+    if not held:
+        return os.path.abspath(path), [], {}
+    copy = os.path.abspath(os.path.join(out_dir, os.path.basename(path)))
+    if write:
+        os.makedirs(out_dir, exist_ok=True)
+        with open(copy, "w") as f:
+            f.write("\n".join(out) + "\n")
+    lines = ["%s\n" % t["text"] for t in held]
+    line_map = dict((len(out) + i + 1, t["line"]) for i, t in enumerate(held))
+    return copy, lines, line_map
+
+
+def runtime_knows_pad(path=RUNTIME_SCRIPT):
+    """Whether the tree's runtime reads the pad word (its gamepad script's
+    source names it), or None when there is no source to look at."""
+    try:
+        with open(path) as f:
+            return RUNTIME_PAD_MARK in f.read()
+    except OSError:
+        return None
+
+
+def runtime_counts_levels(path=RUNTIME_SCRIPT):
+    """Whether the tree's runtime counts a level whose start came between
+    two of its looks (lane 12's round 292: its source has the log line's
+    phrase), or None when there is no source to look at."""
+    try:
+        with open(path) as f:
+            return RUNTIME_LEVEL_COUNT in f.read()
+    except OSError:
+        return None
+
+
+def runtime_levels(report):
+    """The runtime's own level starts in port/play's report: [[run second,
+    level, how]], HOW "seen" when the runtime saw the time globals set up
+    after none ran, "tick back" when it counted the level by the tick count
+    gone back (the last level's end not seen: lane 12's round 292)."""
+    out = []
+    for p in report.get("summary", {}).get("gamepad", []):
+        m = RUNTIME_LEVEL_RE.match(p.get("what", "")) if "line" not in p else None
+        if m:
+            out.append([float(m.group("run")), int(m.group("level")),
+                        "tick back" if RUNTIME_LEVEL_COUNT in m.group("how") else "seen"])
+    return out
+
+
+def mark_made(report):
+    """The runtime's making of the script's 'level mark' in port/play's
+    report: {line, run second, level, tick}, or None when it was not made."""
+    for p in report.get("summary", {}).get("gamepad", []):
+        if "line" in p and report_pad(p)[1] == "mark" and p.get("run second") is not None:
+            return {"line": p["line"], "run second": p["run second"], "level": p.get("level"),
+                    "tick": p.get("tick")}
+    return None
+
+
+def level_mark_words(runtime, mark, after, mode="runtime"):
+    """The table's line on a game-start script's steps in the game: when
+    the runtime made the level mark and how it counted that level. AFTER is
+    the count of steps after the mark; MODE "runner" is a table kept from
+    rounds 251 and 252, whose runner appended the steps itself."""
+    if mode != "runtime":
+        return "appended by the runner of rounds 251 and 252 at its own reading of the level's start (this " \
+               "runner has no such reading: the runtime makes the mark)"
+    if not mark:
+        return "on the runtime's own level mark, which was not made (%d steps after it; the runtime's level " \
+               "starts: %s)" % (after, ", ".join("%.1f s: level %d" % (at, n) for at, n, _ in runtime) or "none")
+    text = "on the runtime's own level mark (line %d), made at %.1f s of the run" % (mark["line"], mark["run second"])
+    if mark.get("level") is not None:
+        text += " at level %d's tick %s" % (mark["level"], mark.get("tick"))
+        how = next((h for at, n, h in runtime if n == mark["level"]), None)
+        if how:
+            text += " (the runtime counted that level %s)" % (
+                "by its tick count gone back, the last level's end not seen" if how == "tick back"
+                else "when it saw the time globals set up")
+    return text
+
+
+LEVEL_LINE_RE = re.compile(r"^\s*(?P<time>level\d*|\+?[0-9.]+[rt]?)\s+(?:pad\s+\d+\s+)?(?P<action>\S+)")
+
+
+def level_offsets(path):
+    """A game-start script's steps in the game: {line: seconds after the
+    level's start} for each step after a 'level mark' line whose time and
+    the times of the lines between are '+SECONDS' (the in-game steps), and
+    the line of that mark (None when there is none). A step on another
+    clock after the mark ends the counting (its seconds are the run's)."""
+    offsets, mark, total = {}, None, None
+    with open(path) as f:
+        for number, raw in enumerate(f, 1):
+            text = raw.split("#", 1)[0].strip()
+            if not text:
+                continue
+            m = LEVEL_LINE_RE.match(text)
+            if not m:
+                continue
+            word = m.group("time")
+            if word.startswith("level"):
+                mark, total = number, 0.0
+                continue
+            if total is None:
+                continue
+            if word.startswith("+") and word[-1] not in "rt":
+                total += float(word[1:])
+                offsets[number] = total
+            else:
+                total = None
+    return offsets, mark
+
+
+def check_script(play, path):
+    """Everything wrong with a script: the runtime's format (lane 3's
+    reader, and this runner's for taps), a first comment line, a comment
+    with a screen id on every step, time order, and the settings line."""
+    steps, problems = read_steps(play, path)
+    problems = list(problems)
+    with open(path) as f:
+        first = f.readline()
+    if not first.startswith("#"):
+        problems.append((1, "the first line is not a comment saying what the script is for"))
+    last = -1.0
+    for s in steps:
+        if not s["note"]:
+            problems.append((s["line"], "a step with no comment naming its screen"))
+        elif expected_screen(s["note"]) is None:
+            problems.append((s["line"], "a step whose comment gives no screen id in brackets"))
+        if s["time"] is None:
+            continue  # a +TIME after a line on another clock: only the run knows it
+        if s["time"] < last:
+            problems.append((s["line"], "a step before the step above it"))
+        last = s["time"]
+    presses = [s for s in steps if s["action"] == "press"]
+    if not presses or presses[0]["words"][0] != "start-button" or presses[0].get("pad", 1) != 1:
+        problems.append((0, "the first press is not start (lane 3's presses to the main menu)"))
+    own, sp = script_settings(path)
+    problems += sp
+    for value in own.get("--preferences", []):
+        if value not in PREFERENCES:
+            problems.append((0, "--preferences takes %s, not %s" % (", ".join(PREFERENCES), value)))
+    if "--preferences" in own and "--cache" not in own:
+        problems.append((0, "--preferences goes with --cache (a run without one has a fresh z:)"))
+    return steps, problems
+
+
+DPAD_PRESS_RE = re.compile(r"^(\s*\S+\s+press\s+dpad-\w+\s+)([0-9.]+)")
+
+
+def dpad_hold_copy(path, hold, out_dir):
+    """A copy of the script in OUT_DIR, line for line, with each d-pad
+    press's hold set to HOLD (the right hold depends on the machine's menu
+    speed: a press must be read on one or two frames, README)."""
+    os.makedirs(out_dir, exist_ok=True)
+    copy = os.path.join(out_dir, os.path.basename(path))
+    with open(path) as f:
+        lines = f.readlines()
+    with open(copy, "w") as f:
+        for line in lines:
+            f.write(DPAD_PRESS_RE.sub(lambda m: m.group(1) + ("%g" % hold).ljust(len(m.group(2))), line))
+    return os.path.abspath(copy)
+
+
+def frames_presented(path):
+    """port/play's progress.tsv (link.py reads it every 0.1 s): [(second,
+    frames presented)]."""
+    rows = []
+    if not path or not os.path.exists(path):
+        return rows
+    with open(path, errors="replace") as f:
+        lines = f.read().splitlines()
+    for line in lines[1:]:
+        parts = line.split("\t")
+        try:
+            rows.append((float(parts[0]), int(parts[1])))
+        except (ValueError, IndexError):
+            continue
+    return rows
+
+
+def frame_at(rows, second):
+    """The frames presented by SECOND (None before the first row)."""
+    found = None
+    for s, n in rows:
+        if s <= second:
+            found = n
+        else:
+            break
+    return found
+
+
+def frame_intervals(rows, after=0.0, stops=()):
+    """The seconds between frames presented, from AFTER on (a frame counts
+    from the 0.1 s row it first shows in), less the time the gate held the
+    game stopped within a gap (STOPS: [start, end] in run seconds)."""
+    times, prev = [], None
+    for s, n in rows:
+        if prev is not None and n > prev and s >= after:
+            times += [s] * (n - prev)
+        prev = n
+    gaps = []
+    for a, b in zip(times, times[1:]):
+        held = sum(max(0.0, min(b, e) - max(a, s)) for s, e in stops)
+        if b - a - held > 0:
+            gaps.append(b - a - held)
+    return gaps
+
+
+def gate_stops(reads, holds=None):
+    """The gate's stops of the game, [start, end] in run seconds: each
+    read's own record or, in a table from before it was kept, the read
+    second plus the script's hold (HOLDS, 8 s without) and the margin."""
+    out = []
+    for r in reads or []:
+        if r.get("stops"):
+            out += [tuple(x) for x in r["stops"]]
+        elif r.get("paused"):
+            end = r["second"] + (holds or {}).get(r.get("button"), 8.0) + GATE_MARGIN
+            out.append((end - r["paused"], end))
+    return out
+
+
+def measured_frame_time(paths, after=100.0, stops=None):
+    """The menus' frame time over the progress tables PATHS (from AFTER s
+    of each run on, past the title and the profile screens; STOPS: {path:
+    the gate's stops in that run}, which do not count): median, the
+    slowest tenth's floor and the slowest, or None with too few frames."""
+    gaps = []
+    for p in paths:
+        gaps += frame_intervals(frames_presented(p), after, (stops or {}).get(p, ()))
+    if len(gaps) < 10:
+        return None
+    gaps.sort()
+    return {"frames": len(gaps) + 1, "median": gaps[len(gaps) // 2], "p90": gaps[int(len(gaps) * 0.9)],
+            "slowest": gaps[-1]}
+
+
+def auto_dpad_hold(measured, gate):
+    """The d-pad hold scaled from a measured frame time: with the gate, a
+    second longer than the slowest frame (the game must read the press at
+    least once; the gate stops the repeat), at least GATED_DPAD_HOLD and 8
+    s at most; without it, one and a half median frames (a hold moves once
+    while a frame takes half the hold to the hold), 0.5 to 6 s."""
+    if gate:
+        if not measured:
+            return 8.0
+        return round(min(8.0, max(GATED_DPAD_HOLD, measured["slowest"] + 1.0)), 1)
+    if not measured:
+        return 1.5
+    return round(min(6.0, max(0.5, 1.5 * measured["median"])), 1)
+
+
+def script_paths(names):
+    if not names:
+        return sorted(glob.glob(os.path.join(SCRIPTS, "*.txt")))
+    out = []
+    for n in names:
+        for cand in (n, os.path.join(SCRIPTS, n), os.path.join(SCRIPTS, n + ".txt")):
+            if os.path.isfile(cand):
+                out.append(os.path.abspath(cand))
+                break
+        else:
+            raise SystemExit("menus/run.py: no script %r in port/menus/scripts" % n)
+    return out
+
+
+# ---------------------------------------------------------------- screens
+
+# the screen bases: each takes the screen id first; a class whose own
+# constructor takes `long screen_id` first and passes it on first to a
+# screen base is one too (the profile settings screens' c_screen_45d2b8)
+SCREEN_BASES = ("c_class_1473c9", "c_screen_with_menu", "c_dialog_screen")
+SCREEN_CTOR_RE = re.compile(r"(\w+)::\1\s*\(([^)]*)\)\s*:\s*(\w+)\s*\(\s*([^,()]+(?:\([^()]*\))?)\s*,", re.S)
+# a load procedure that passes a number to the constructor after the
+# parameters: the id only when that constructor's fourth parameter is the
+# screen id (the maps and game types screens'; the playlist and emblem
+# screens take a mode there)
+SCREEN_NEW_RE = re.compile(r"new\s+(\w+)\s*\(\s*parameters->a\s*,\s*parameters->b\s*,\s*parameters->user_flags\s*,"
+                           r"\s*(0x[0-9a-fA-F]+|\d+)\s*[,)]")
+# a load procedure that passes the id first (the custom game profile
+# screen's: new c_custom_game_profile_screen(0xf, parameters->a, ...))
+SCREEN_NEW_FIRST_RE = re.compile(r"new\s+(\w+)\s*\(\s*(0x[0-9a-fA-F]+|\d+)\s*,\s*parameters->a\s*,"
+                                 r"\s*parameters->b\s*,")
+# a load procedure that sets the id after the constructor (the variant
+# category options screen's: new c_screen_45d140(...), then
+# screen->screen_id = 0xde), in the same procedure
+SCREEN_SET_RE = re.compile(r"(\w+)\s*\*\s*screen\s*=\s*new\s+\1\s*\([^;]*;(?:(?!\n\}).)*?"
+                           r"screen->screen_id\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;", re.S)
+# a constructor that passes the base an inline function of its mode (the
+# emblem screens': emblem_screen_id(mode)); that function's cases give the
+# ids, read from its body (`screen_id = 0x31;` ...)
+SCREEN_ID_FUNC_RE = r"\b(?:long|int)\s+%s\s*\([^)]*\)\s*\{(.*?)\n\}"
+SCREEN_ID_SET_RE = re.compile(r"\bscreen_id\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;")
+NUMBER_RE = re.compile(r"^(0x[0-9a-fA-F]+|\d+)$")
+
+
+def screen_names(src=SRC):
+    """Screen id -> the game source's class names for it: each screen's
+    constructor passes its id to a screen base (or an inline function of
+    its mode that gives it), or its load procedure passes the id to the
+    constructor (after the parameters where the constructor takes the
+    screen id there, or first), or sets it on the screen it made."""
+    texts = []
+    for path in sorted(glob.glob(os.path.join(src, "*.cpp"))):
+        with open(path, errors="replace") as f:
+            texts.append(f.read())
+    ctors = []
+    for text in texts:
+        for m in SCREEN_CTOR_RE.finditer(text):
+            params = [p.strip() for p in m.group(2).split(",")]
+            ctors.append((m.group(1), params, m.group(3), m.group(4).strip(), text))
+    bases = set(SCREEN_BASES)
+    grew = True
+    while grew:
+        grew = False
+        for cls, params, base, first, _ in ctors:
+            if (cls not in bases and base in bases and params and params[0].split()[-1:] == ["screen_id"]
+                    and first == "screen_id"):
+                bases.add(cls)
+                grew = True
+    id_fourth = set(cls for cls, params, _, _, _ in ctors
+                    if len(params) > 3 and params[3].split()[-1:] == ["screen_id"])
+    names = {}
+
+    def add(sid, cls):
+        names.setdefault(int(sid, 0), set()).add(cls)
+    for cls, params, base, first, text in ctors:
+        if base not in bases:
+            continue
+        if NUMBER_RE.match(first):
+            add(first, cls)
+            continue
+        call = re.match(r"^(\w+)\s*\(", first)
+        if call:
+            for body in [m.group(1) for t in texts
+                         for m in re.finditer(SCREEN_ID_FUNC_RE % re.escape(call.group(1)), t, re.S)][:1]:
+                for sid in SCREEN_ID_SET_RE.findall(body):
+                    add(sid, cls)
+    for text in texts:
+        for m in SCREEN_NEW_RE.finditer(text):
+            if m.group(1) in id_fourth:
+                add(m.group(2), m.group(1))
+        for rx in (SCREEN_NEW_FIRST_RE, SCREEN_SET_RE):
+            for m in rx.finditer(text):
+                add(m.group(2), m.group(1))
+    return dict((k, "/".join(sorted(v))) for k, v in names.items())
+
+
+def watch_specs():
+    """link.py --watch specs: each window's screen id, then the two dialog
+    windows' dialog id."""
+    specs = ["%s+0x%x->0x%x" % (MANAGER, off, SCREEN_ID) for _, off in WINDOWS]
+    specs += ["%s+0x%x->0x%x" % (MANAGER, off, DIALOG_ID) for _, off in DIALOG_WINDOWS]
+    return specs
+
+
+def read_watch(path):
+    """watch.tsv: [(seconds, {window: screen id}, {window: dialog id})]."""
+    rows = []
+    if not os.path.exists(path):
+        return rows
+    with open(path, errors="replace") as f:
+        lines = f.read().splitlines()
+    if not lines:
+        return rows
+    head = lines[0].split("\t")
+    specs = watch_specs()
+    col = dict((spec, head.index(spec)) for spec in specs if spec in head)
+    for line in lines[1:]:
+        parts = line.split("\t")
+        try:
+            seconds = float(parts[0])
+        except (ValueError, IndexError):
+            continue
+
+        def value(spec):
+            i = col.get(spec)
+            if i is None or i >= len(parts) or not parts[i]:
+                return None
+            return int(parts[i], 16)
+        screens = {}
+        for (window, off) in WINDOWS:
+            v = value("%s+0x%x->0x%x" % (MANAGER, off, SCREEN_ID))
+            if v is not None:
+                screens[window] = v
+        dialogs = {}
+        for (window, off) in DIALOG_WINDOWS:
+            v = value("%s+0x%x->0x%x" % (MANAGER, off, DIALOG_ID))
+            if v is not None and screens.get(window) in DIALOG_SCREENS:
+                dialogs[window] = v
+        rows.append((seconds, screens, dialogs))
+    return rows
+
+
+def describe(screens, dialogs, names):
+    """A watch row in words: each window's screen from the top down."""
+    parts = []
+    for window, _ in WINDOWS:
+        if window in screens:
+            sid = screens[window]
+            text = "%s %s (0x%x)" % (window, names.get(sid, "screen"), sid)
+            if window in dialogs:
+                text += " %s 0x%x" % (SCREEN_DETAILS[sid][1] if sid in SCREEN_DETAILS else "dialog",
+                                      dialogs[window])
+            parts.append(text)
+    return "; ".join(parts) or "no screen"
+
+
+def top_screen(screens):
+    for window, _ in WINDOWS:
+        if window in screens:
+            return screens[window]
+    return None
+
+
+def state_at(watch, second):
+    """The newest watch row at or before SECOND (None before the first)."""
+    found = None
+    for row in watch:
+        if row[0] <= second:
+            found = row
+        else:
+            break
+    return found
+
+
+# ---------------------------------------------------------------- tables
+
+def claim_reads(pad, reads):
+    """Each press's read: the first read of its button on its gamepad the
+    game made at or after the press came (half a second of slack between
+    the two clocks) and before the next press of the same button there."""
+    claimed, out = set(), []
+    for i, p in enumerate(pad):
+        button, gamepad = press_button(p), p.get("pad", 0)
+        at = p.get("run second")
+        nxt = next((q.get("run second") for q in pad[i + 1:] if press_button(q) == button
+                    and q.get("pad", 0) == gamepad and q.get("run second") is not None), None)
+        found = None
+        if at is not None:
+            for j, r in enumerate(reads):
+                if (j in claimed or r["button"] != button or r.get("gamepad", 0) != gamepad
+                        or r["second"] < at - 0.5):
+                    continue
+                if nxt is not None and r["second"] >= nxt - 0.5:
+                    break
+                found = j
+                break
+        if found is not None:
+            claimed.add(found)
+        out.append(reads[found] if found is not None else None)
+    return out
+
+
+TAP_WHAT_RE = re.compile(r"^(\S+) tap\b")
+
+
+def split_pad(what):
+    """A runtime step's text without its pad prefix ('pad 2: a-button
+    down'), and the gamepad's index (0 to 3, as the game's input states
+    count them): the first's when there is no prefix."""
+    m = PAD_PREFIX_RE.match(what or "")
+    if m:
+        return int(m.group("n")) - 1, m.group("what")
+    return 0, what or ""
+
+
+def report_pad(p):
+    """A run report's gamepad step: its gamepad's index (0 to 3) and its
+    text without the pad. port/play's reader on main leaves the runtime's
+    'pad N: ' prefix in the text (the runner's appended lines); lane 3's
+    round 397 reads the pad word itself and gives the step a 'pad' of its
+    own (1 to 4) with the prefix taken off the text (round 250: its run of
+    lobby-hand-over gave every pad 2 step to the first pad's reads)."""
+    pad, bare = split_pad(p.get("what", ""))
+    n = p.get("pad")
+    if not pad and isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= PADS:
+        pad = n - 1
+    return pad, bare
+
+
+def press_button(p):
+    """A press's button (its step's text without the pad prefix)."""
+    if p.get("button"):
+        return p["button"]
+    return (report_pad(p)[1].split() or [""])[0]
+
+
+def pad_presses(report, line_map=None):
+    """The run report's gamepad steps that put a button down (a press's
+    down, a tap), each with its script line, its gamepad (0 to 3) and its
+    button: an appended line's number in the followed copy is LINE_MAP's
+    ({copy line: script line}); a tap's step reads 'BUTTON tap', a step of
+    another pad 'pad N: BUTTON ...' (or its own 'pad', report_pad), which
+    the table's step names either way."""
+    line_map = dict((int(k), v) for k, v in (line_map or {}).items())
+    out = []
+    for p in report.get("summary", {}).get("gamepad", []):
+        if "line" not in p:
+            continue
+        pad, bare = report_pad(p)
+        prefix = "pad %d: " % (pad + 1) if pad else ""
+        m = TAP_WHAT_RE.match(bare)
+        if m:
+            p = dict(p, what="%s%s tap" % (prefix, m.group(1)))
+        elif not bare.endswith(" down"):
+            continue
+        else:
+            p = dict(p, what=prefix + bare)
+        p = dict(p, pad=pad, button=(bare.split() or [""])[0])
+        if p["line"] in line_map:
+            p = dict(p, line=line_map[p["line"]])
+        out.append(p)
+    return out
+
+
+TAP_UP_RE = re.compile(r"^(\S+) up \(read by the game\)$")
+
+
+def tap_releases(report, line_map=None):
+    """{(script line, button): [run seconds]} of the runtime's releases of
+    taps ('BUTTON up (read by the game)', 'pad N: ...' for another pad;
+    made once the game's read has seen the tap down): the evidence that the
+    game read a tap the runner's poll did not see counted (a count of 1
+    lasts one frame; two reads under 10 ms apart end it before the next
+    poll)."""
+    line_map = dict((int(k), v) for k, v in (line_map or {}).items())
+    out = {}
+    for p in report.get("summary", {}).get("gamepad", []):
+        m = TAP_UP_RE.match(report_pad(p)[1])
+        if m and "line" in p and p.get("run second") is not None:
+            out.setdefault((line_map.get(p["line"], p["line"]), m.group(1)), []).append(p["run second"])
+    return out
+
+
+def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), line_map=None):
+    """One row per press: what was on top when it came, when the game read
+    it (the second, the frame, the screen on top then, the most frames the
+    game counted it down, the moves a d-pad press made, the seconds the gate
+    held the game) and before the next press, whether the screen the game
+    read it on is the one the script names, and the newest kept frame
+    before the next press (numbers only); with SAVES, the save folders
+    counted then."""
+    notes = dict((s["line"], s["note"]) for s in steps)
+    pad = pad_presses(report, line_map)
+    if not pad and not report.get("frames"):
+        # no run report (the guard stopped the run, or the run left none):
+        # the script's own times, which count from the game's input
+        # start-up, a tenth of a second or so after the game's start
+        last = watch[-1][0] if watch else 0.0
+        if reads:
+            last = max(last, max(r["second"] for r in reads))
+        pad = [{"line": s["line"], "run second": s["time"], "what": "%s%s %s (script time)" % (
+                    "pad %d: " % s["pad"] if s.get("pad", 1) != 1 else "", s["words"][0],
+                    "tap" if s["action"] == "tap" else "down"), "note": s["note"], "pad": s.get("pad", 1) - 1,
+                "button": s["words"][0]} for s in steps
+               if s["action"] in ("press", "tap") and s["words"] and s["time"] is not None and s["time"] <= last]
+    frames = sorted(report.get("frames", []), key=lambda f: f["second"])
+    reached = report.get("summary", {}).get("reached", {})
+    # with no report, the run was read until the newest of the runner's own
+    # readings (screens, reads and their releases, save counts)
+    end = reached.get("seconds") or max([watch[-1][0] if watch else 0.0] + [at for at, _ in saves or ()] +
+                                        [r.get("up") or r["second"] for r in reads])
+    got = claim_reads(pad, list(reads))
+    released = tap_releases(report, line_map)
+    rows = []
+    for i, p in enumerate(pad):
+        at = p.get("run second")
+        button = press_button(p)
+        nxt = next((q.get("run second") for q in pad[i + 1:] if q.get("run second") is not None), None)
+        until = nxt if nxt is not None else end
+        before = state_at(watch, at) if at is not None else None
+        after = state_at(watch, until - 0.01) if until is not None else None
+        expect = expected_screen(notes.get(p["line"], p.get("note", "")))
+        read = got[i]
+        if read is None and p["what"].endswith(" tap") and at is not None:
+            # the runner's poll missed the one frame's count: the runtime's
+            # release says the game read it, within a frame of the tap
+            up = next((t for t in released.get((p["line"], button), []) if t >= at - 0.5), None)
+            if up is not None:
+                read = {"second": up, "most": 1, "top": None, "before": at, "up": up, "by": "runtime"}
+        top = top_screen(before[1]) if before else None
+        # the screen the press acted on: the last reading before the game's
+        # read, that is no later than the count poll before the one that saw
+        # it (a reading in the same tick, taken just before the counts, can
+        # already show the screen the press opened in the same frame; tables
+        # from before "before" was kept: 15 ms before the read)
+        read_on = None
+        if read:
+            prior = state_at(watch, read.get("before", read["second"] - 0.015))
+            read_on = top_screen(prior[1]) if prior else read.get("top")
+        on = read_on if read_on is not None else top
+        if expect is None or expect == "any":
+            verdict = "-"
+        elif reads and read is None and at is not None and end >= at + 10:
+            verdict = "not read"
+        elif on is None:
+            verdict = "no screen read"
+        else:
+            verdict = "yes" if on == expect else "no"
+        frame = None
+        if at is not None:
+            for fr in frames:
+                if fr["second"] < until:
+                    frame = fr
+        row = {"line": p["line"], "script second": p.get("script second"), "run second": at,
+               "step": p["what"], "pad": p.get("pad", 0) + 1, "note": notes.get(p["line"], p.get("note", "")),
+               "expected": expect, "screen before": describe(before[1], before[2], names)
+               if before else "not read yet", "top before": top, "as expected": verdict,
+               "screen after": describe(after[1], after[2], names) if after else "not read yet",
+               "top after": top_screen(after[1]) if after else None,
+               "saves after": saves_at(saves, until - (0.01 if nxt is not None else 0.0))
+               if saves and until is not None else None,
+               "frame": None if frame is None else dict((k, frame[k]) for k in (
+                   "number", "second", "lit", "pixels", "colours", "crc") if k in frame),
+               "read": None}
+        if read:
+            row["read"] = {"second": read["second"], "frame": frame_at(progress, read["second"]),
+                           "on": read_on, "top": read.get("top"), "most": read["most"],
+                           "moves": dpad_moves(read["most"]) if button in DPAD else 1,
+                           "paused": read.get("paused", 0.0), "up": read.get("up")}
+            if read.get("by"):
+                row["read"]["by"] = read["by"]
+        rows.append(row)
+    return rows
+
+
+def screens_in_order(watch, names):
+    """The run's screens in the order they came: each change of the
+    windows' screens, with its second."""
+    out, prev = [], None
+    for seconds, screens, dialogs in watch:
+        text = describe(screens, dialogs, names)
+        if text != prev:
+            out.append({"second": seconds, "screens": text, "top": top_screen(screens)})
+            prev = text
+    return out
+
+
+def stop_words(report):
+    s = report.get("summary", {}).get("stop", {})
+    if s.get("time limit"):
+        return "still going at the time limit (main thread: %s)" % s.get("main thread", "?")
+    if "signal" in s:
+        chain = " <- ".join(p.get("text", "") for p in s.get("chain", [])[:6])
+        return "signal %s at %s: %s%s" % (s["signal"], s.get("at", {}).get("text", "?"), s.get("what", ""),
+                                          (" (chain: %s)" % chain) if chain else "")
+    if "missing" in s:
+        return "a missing function, %s (%s), called from %s" % (s["missing"], s.get("group", ""),
+                                                                s.get("called from", {}).get("text", "?"))
+    return s.get("text", "no stop recorded")
+
+
+def read_words(read, names):
+    if not read:
+        return "not read by the game"
+    text = "read at %.1f s" % read["second"]
+    if read.get("by") == "runtime":
+        text = ("read by %.1f s (the runtime's release of the tap; the runner's poll missed its one frame's "
+                "count)" % read["second"])
+    if read.get("frame") is not None:
+        text += " (frame %d)" % read["frame"]
+    if read.get("on") is not None:
+        text += " on %s (0x%x)" % (names.get(read["on"], "screen"), read["on"])
+    if read.get("top") is not None and read["top"] != read.get("on"):
+        text += ", then %s (0x%x) on top" % (names.get(read["top"], "screen"), read["top"])
+    text += ", counted down %d frame%s" % (read["most"], "" if read["most"] == 1 else "s")
+    if read.get("moves") is not None and read["moves"] != 1:
+        text += ", MOVED %d TIMES" % read["moves"]
+    if read.get("paused"):
+        text += ", the gate held the game %.1f s" % read["paused"]
+    return text
+
+
+def every_frame_lines(every, most=60):
+    """The table's lines for the frames read with --every-frame (none
+    without them)."""
+    if not every:
+        return []
+    p = every["parity"]
+    lines = ["every frame (the frame file written on the presenting thread for each frame): %d frames read, "
+             "numbers %d to %d, %d numbers between them not read" % (every["read"], every["first"], every["last"],
+                                                                    every["missed"]),
+             "  from %g s on, with the 3D backdrop (over %d pixels lit) / without / near black (under %d): even "
+             "%d / %d / %d, odd %d / %d / %d" % (every["from"], BACKDROP_LIT, NEAR_BLACK_LIT,
+                                                 *(p["even"] + p["odd"]))]
+    if every["without"]:
+        shown = every["without"][:most]
+        lines.append("  frames without the backdrop (number at second: pixels lit): %s%s" % (
+            ", ".join("%d at %.1f s: %d" % (f[1], f[0], f[2]) for f in shown),
+            "" if len(shown) == len(every["without"]) else ", and %d more" % (len(every["without"]) - len(shown))))
+    return lines
+
+
+def table_text(name, settings, rows, order, report, extra=None):
+    extra = extra or {}
+    reached = report.get("summary", {}).get("reached", {})
+    lines = ["port/menus path: %s" % name, ""]
+    lines.append("settings: %s" % settings)
+    lines.append("reached: %s frames presented (the last at %.1f s of the run), run read until %.1f s" % (
+        reached.get("frames", "?"), reached.get("frames_last_changed") or 0, reached.get("seconds") or 0))
+    ft = extra.get("frame time")
+    if ft:
+        lines.append("menu frame time (from 100 s on): median %.2f s, slowest tenth from %.2f s, slowest %.2f s "
+                     "(%d frames)" % (ft["median"], ft["p90"], ft["slowest"], ft["frames"]))
+    if extra.get("paused"):
+        lines.append("the gate held the game %.1f s in all" % extra["paused"])
+    if extra.get("taps") and extra["taps"].get("second") is not None:
+        lines.append("held-back lines (taps, other pads): %d appended to the followed script at %.1f s of the run" % (
+            len(extra["taps"].get("lines") or {}), extra["taps"]["second"]))
+    if settings.get("level mark"):
+        # a game-start script: the runtime's level lines and its mark
+        if extra.get("runtime levels"):
+            lines.append("the runtime's level starts (run second: level, how it counted it): %s" % ", ".join(
+                "%.1f: level %d (%s)" % (at, n, "its tick count gone back: the last level's end not seen"
+                                         if how == "tick back" else "the time globals seen set up")
+                for at, n, how in extra["runtime levels"]))
+        lines.append("steps in the game: %s" % level_mark_words(
+            extra.get("runtime levels") or [], extra.get("mark"), extra.get("after mark", 0),
+            settings["level mark"]))
+    if extra.get("saves"):
+        lines.append("save folders on the writable drives (second: count): %s" % ", ".join(
+            "%.1f: %d" % (at, n) for at, n in extra["saves"]))
+    if extra.get("sessions"):
+        lines.append("session manager (second: manager state / session state / countdown flag / members / "
+                     "players; - none): %s" % (
+            ", ".join("%.1f: %s" % (row[0], " / ".join("-" if v is None else str(v) for v in row[1:]))
+                      for row in extra["sessions"])))
+    if extra.get("slots"):
+        lines.append("player slots (second: pads 1 to 4, the profile handle each signed-in slot holds, the "
+                     "controller its sign-in profile names and its session user; - not signed in): %s" % ", ".join(
+                         slots_words(row) for row in extra["slots"]))
+    if extra.get("builtins"):
+        at, got = extra["builtins"][-1]
+        lines.append("built-in variants (the saved game cache, read at %.1f s; places count from 1 within an "
+                     "engine, in the cache's order): %s" % (at, builtins_words(got)))
+    if extra.get("facts"):
+        lines.append("teams and the finish countdown (second: the session variant's engine and team bits, the "
+                     "same of a variant under edit in the settings, each "
+                     "pad's team/handicap, the session's player records (record member.slot team/handicap, "
+                     "asked>set where the host set another, none: no team, * this copy's, h the host's, l the "
+                     "leader's), the finish countdown, the tick, a game options screen's rows): %s" % (
+                         ", ".join(facts_words(row) for row in extra["facts"])))
+        lines += finish_lines(extra["facts"])
+    lines += every_frame_lines(extra.get("every frame"))
+    lines.append("stopped: %s" % (extra.get("stop") or stop_words(report)))
+    lines.append("")
+    lines.append("presses (line, run second, step, expected screen, as expected (the screen the game read it on, "
+                 "or on top when it came), on top when it came; the game's read; on top before the next press; "
+                 "the newest kept frame then: number, second, pixels not black, colours, checksum):")
+    for r in rows:
+        exp = r["expected"]
+        exp = exp if exp in (None, "any") else "0x%x" % exp
+        fr = r["frame"]
+        lines.append("  line %-3s %7s  %-24s expected %-5s %-3s | before: %s" % (
+            r["line"], "%.1f s" % r["run second"] if r["run second"] is not None else "?", r["step"], exp,
+            r["as expected"], r["screen before"]))
+        if extra.get("reads_known"):
+            lines.append("  %-47s game: %s" % ("", read_words(r.get("read"), extra.get("names", {}))))
+        lines.append("  %-47s after: %s%s" % ("", r["screen after"], "" if r.get("saves after") is None else
+                                                 "; save folders %d" % r["saves after"]))
+        if fr:
+            lines.append("  %-47s frame %d at %.1f s, %d of %d lit, %d colours, %s" % (
+                "", fr["number"], fr["second"], fr["lit"], fr["pixels"], fr["colours"], fr["crc"]))
+        lines.append("  %-47s (%s)" % ("", r["note"]))
+    lines.append("")
+    lines.append("screens in order (second: windows from the top down):")
+    for o in order:
+        lines.append("  %7.1f s  %s" % (o["second"], o["screens"]))
+    return "\n".join(lines) + "\n"
+
+
+def fresh(path, since):
+    return os.path.exists(path) and (since is None or os.path.getmtime(path) >= since)
+
+
+# the runtime's line when the game asks for the dashboard (port/runtime's
+# port_XLaunchNewImage: the port has none, so the program ends with status
+# 0), in the run's standard error (link.py's run.log, which port/play
+# copies beside its report)
+DASHBOARD_RE = re.compile(r"port runtime: the game asked for the dashboard \(reason (?P<reason>\d+)[^)]*\): "
+                          r"its (?P<page>[^;]+?) page")
+
+
+def dashboard_ask(run_dir, since=None):
+    """The dashboard the game asked for in the run ({reason, page}), or
+    None (no such line, or no run log written since SINCE)."""
+    path = os.path.join(run_dir, "run.log")
+    if not fresh(path, since):
+        return None
+    with open(path, encoding="latin-1") as f:
+        m = DASHBOARD_RE.search(f.read())
+    return {"reason": int(m.group("reason")), "page": m.group("page")} if m else None
+
+
+def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watched=None):
+    """The path's table from port/play's run (its report, its progress
+    table and link.py's watch table, when written since SINCE) and the
+    runner's own readings (WATCHED: guard, seen, reads, paused); when the
+    guard stopped the run, from the readings alone."""
+    watched = watched or {}
+    guard = watched.get("guard")
+    seen = list(watched.get("seen") or [])
+    reads = list(watched.get("reads") or [])
+    saves = [tuple(x) for x in watched.get("saves") or []]
+    sessions = [tuple(x) for x in watched.get("sessions") or []]
+    slots = [list(x) for x in watched.get("slots") or []]
+    every = every_frame_summary(watched.get("frames") or [])
+    report = {}
+    # a stopped run leaves no report of its own: any in the folder is older
+    if not guard and fresh(os.path.join(run_dir, "report.json"), since):
+        with open(os.path.join(run_dir, "report.json")) as f:
+            report = json.load(f)
+    watch = read_watch(os.path.join(run_dir, "watch.tsv")) \
+        if not guard and fresh(os.path.join(run_dir, "watch.tsv"), since) else []
+    if not watch and seen:
+        watch = [(row[0], row[1], row[2] if len(row) > 2 else {}) for row in seen]
+    progress = frames_presented(os.path.join(run_dir, "progress.tsv")) \
+        if fresh(os.path.join(run_dir, "progress.tsv"), since) else []
+    if guard:
+        report.setdefault("summary", {})["stop"] = {"text": "the guard stopped the run at %.1f s of the game: "
+                                                    "%s" % (guard["second"], guard_words(guard))}
+    taps = watched.get("taps") or {}
+    dashboard = dashboard_ask(run_dir, since) if not guard else None
+    if dashboard is None and since is None:
+        dashboard = watched.get("dashboard")
+    rows = press_rows(report, watch, names, steps, reads, progress, saves, taps.get("lines"))
+    order = screens_in_order(watch, names)
+    # the runtime's own level lines and its making of the level mark (from
+    # port/play's report; a table written again without one keeps the run's)
+    levels_runtime = runtime_levels(report) or watched.get("runtime levels") or []
+    mark = mark_made(report) or watched.get("mark")
+    mark_line = next((s["line"] for s in steps if s["action"] == "mark"), None)
+    after_mark = sum(1 for s in steps if mark_line is not None and s["line"] > mark_line
+                     and s["action"] in ("press", "tap"))
+    ft = None
+    if progress:
+        gaps = frame_intervals(progress, 100.0, gate_stops(reads, dpad_holds(steps)))
+        if len(gaps) >= 10:
+            gaps.sort()
+            ft = {"frames": len(gaps) + 1, "median": gaps[len(gaps) // 2], "p90": gaps[int(len(gaps) * 0.9)],
+                  "slowest": gaps[-1]}
+    paused = round(sum(r.get("paused", 0.0) for r in reads), 1)
+    os.makedirs(out_dir, exist_ok=True)
+    data = {"name": name, "settings": settings, "presses": rows, "screens": order,
+            "reached": report.get("summary", {}).get("reached", {}),
+            "stop": stop_words(report) + ("" if not dashboard else
+                                          "; the game asked for the dashboard's %s page (reason %d), which the "
+                                          "port does not have, so the program ended with status 0" % (
+                                              dashboard["page"], dashboard["reason"])),
+            "dashboard": dashboard,
+            "guard": guard, "seen": [[row[0], row[1], row[2] if len(row) > 2 else {}] for row in seen],
+            "reads": reads, "saves": [list(x) for x in saves], "sessions": [list(x) for x in sessions],
+            "slots": slots, "paused": paused, "frame time": ft, "frames": watched.get("frames"), "every frame": every,
+            "taps": taps or None, "runtime levels": levels_runtime or None, "mark": mark,
+            "facts": watched.get("facts"), "builtins": watched.get("builtins")}
+    with open(os.path.join(out_dir, name + ".json"), "w") as f:
+        json.dump(data, f, indent=1, sort_keys=True)
+    with open(os.path.join(out_dir, name + ".tsv"), "w") as f:
+        f.write("line\trun second\tstep\texpected\ttop before\tas expected\ttop after\tframe\tframe second\t"
+                "lit\tcolours\tchecksum\tread second\tread frame\tread on\tframes down\tmoves\tgate held\t"
+                "saves after\tnote\n")
+        for r in rows:
+            fr = r["frame"] or {}
+            rd = r.get("read") or {}
+            f.write("\t".join(str(x) for x in (
+                r["line"], "" if r["run second"] is None else "%.1f" % r["run second"], r["step"],
+                "" if r["expected"] is None else (r["expected"] if r["expected"] == "any" else
+                                                  "0x%x" % r["expected"]),
+                "" if r["top before"] is None else "0x%x" % r["top before"], r["as expected"],
+                "" if r["top after"] is None else "0x%x" % r["top after"], fr.get("number", ""),
+                "" if "second" not in fr else "%.1f" % fr["second"], fr.get("lit", ""),
+                fr.get("colours", ""), fr.get("crc", ""),
+                "" if "second" not in rd else "%.1f" % rd["second"],
+                "" if rd.get("frame") is None else rd["frame"],
+                "" if rd.get("on") is None else "0x%x" % rd["on"], rd.get("most", ""), rd.get("moves", ""),
+                "" if not rd.get("paused") else "%.1f" % rd["paused"],
+                "" if r.get("saves after") is None else r["saves after"], r["note"])) + "\n")
+    text = table_text(name, settings, rows, order, report, {"frame time": ft, "paused": paused,
+                                                            "reads_known": bool(reads), "names": names,
+                                                            "saves": saves, "sessions": sessions,
+                                                            "slots": slots, "every frame": every, "taps": taps,
+                                                            "runtime levels": levels_runtime, "mark": mark,
+                                                            "after mark": after_mark,
+                                                            "facts": watched.get("facts"),
+                                                            "builtins": watched.get("builtins"),
+                                                            "stop": data["stop"]})
+    with open(os.path.join(out_dir, name + ".txt"), "w") as f:
+        f.write(text)
+    return data, text
+
+
+def summary_text(results):
+    lines = ["port/menus: every path", ""]
+    for d in results:
+        rows = d["presses"]
+        good = sum(1 for r in rows if r["as expected"] == "yes")
+        bad = [r for r in rows if r["as expected"] in ("no", "no screen read", "not read")]
+        tops = []
+        for o in d["screens"]:
+            if o["top"] is not None and (not tops or tops[-1] != o["top"]):
+                tops.append(o["top"])
+        reached = d.get("reached", {})
+        lines.append("%s: %d of %d presses on the screen named; tops in order: %s; frames %s, the last at "
+                     "%.1f s; %s" % (d["name"], good, sum(1 for r in rows if r["as expected"] != "-"),
+                                     " > ".join("0x%x" % t for t in tops) or "none",
+                                     reached.get("frames", "?"), reached.get("frames_last_changed") or 0,
+                                     d["stop"]))
+        dpad = [r for r in rows if r["step"].split()[0] in DPAD]
+        if dpad and d.get("reads"):
+            moves = [(r.get("read") or {}).get("moves", 0) for r in dpad]
+            lines.append("    d-pad presses: %d moved once, %d not read, %d moved more than once; the gate held "
+                         "the game %.1f s" % (moves.count(1), moves.count(0), sum(1 for m in moves if m > 1),
+                                             d.get("paused") or 0.0))
+        if d.get("saves"):
+            lines.append("    save folders over the run: %s" % " > ".join(str(n) for _, n in d["saves"]))
+        every = d.get("every frame")
+        if every:
+            p = every["parity"]
+            lines.append("    every frame: %d read (%d to %d, %d not read); from %g s on without the backdrop: "
+                         "%d of %d even, %d of %d odd" % (every["read"], every["first"], every["last"],
+                                                          every["missed"], every["from"], p["even"][1] + p["even"][2],
+                                                          sum(p["even"]), p["odd"][1] + p["odd"][2], sum(p["odd"])))
+        if d.get("guard"):
+            lines.append("    the guard stopped it: %s at %.1f s" % (guard_words(d["guard"]), d["guard"]["second"]))
+        if bad:
+            r = bad[0]
+            lines.append("    first press off its screen: line %s (%s), %s; on top when it came %s" % (
+                r["line"], r["note"], r["as expected"], r["screen before"]))
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------- the watch, the guard and the gate
+
+def symbol_address(image, name=MANAGER):
+    """A global's address in the run image (nm; link.py writes a Microsoft
+    name's '@' as '~~'), or None."""
+    try:
+        out = subprocess.run(["nm", image], capture_output=True, text=True, errors="replace").stdout
+    except OSError:
+        return None
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[1] in "BbDd" and re.match(r"^\??%s(?:$|[^\w])" % re.escape(name), parts[2]):
+            return int(parts[0], 16)
+    return None
+
+
+def descendants(pid):
+    """Every process below PID (from /proc's parent links)."""
+    children = {}
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open("/proc/%s/stat" % entry) as f:
+                stat = f.read()
+            ppid = int(stat[stat.rindex(")") + 2:].split()[1])
+        except (OSError, ValueError, IndexError):
+            continue
+        children.setdefault(ppid, []).append(int(entry))
+    out, todo = [], [pid]
+    while todo:
+        for c in children.get(todo.pop(), []):
+            out.append(c)
+            todo.append(c)
+    return out
+
+
+def find_game(pid, image):
+    real = os.path.realpath(image)
+    for p in descendants(pid):
+        try:
+            if os.path.realpath("/proc/%d/exe" % p) == real:
+                return p
+        except OSError:
+            continue
+    return None
+
+
+def process_start(pid):
+    """The wall-clock second PID started (its start in clock ticks since
+    boot, from /proc), or None."""
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            stat = f.read()
+        ticks = int(stat[stat.rindex(")") + 2:].split()[19])
+        since_boot = time.clock_gettime(time.CLOCK_BOOTTIME)
+    except (OSError, ValueError, IndexError, AttributeError):
+        return None
+    return time.time() - (since_boot - ticks / float(os.sysconf("SC_CLK_TCK")))
+
+
+def read_word(mem, addr, size=4):
+    try:
+        mem.seek(addr)
+        raw = mem.read(size)
+    except (OSError, ValueError, OverflowError):
+        return None
+    return int.from_bytes(raw, "little") if len(raw) == size else None
+
+
+def read_screens(mem, base):
+    """Each window's screen id and each dialog window's dialog id (or a
+    variant settings screen's category or setting, SCREEN_DETAILS), read
+    from the running game's memory: ({window: screen id}, {window: dialog
+    id or detail}), or None when the memory cannot be read."""
+    screens, dialogs = {}, {}
+    for window, off in WINDOWS:
+        ptr = read_word(mem, base + off)
+        if ptr is None:
+            return None
+        if ptr:
+            sid = read_word(mem, ptr + SCREEN_ID)
+            if sid is not None:
+                screens[window] = sid
+                if (window, off) in DIALOG_WINDOWS and sid in DIALOG_SCREENS:
+                    did = read_word(mem, ptr + DIALOG_ID)
+                    if did is not None:
+                        dialogs[window] = did
+                elif sid in SCREEN_DETAILS:
+                    detail = read_word(mem, ptr + SCREEN_DETAILS[sid][0])
+                    if detail is not None:
+                        dialogs[window] = detail
+    return screens, dialogs
+
+
+def read_session(mem, base):
+    """The session manager's reading: (manager state, session state,
+    countdown flag, members, players), with None for what it does not hold
+    (no manager yet, no session), or None when the memory cannot be read.
+    Members and players are the session's membership counts (a member is a
+    machine: a system link host with one guest in its lobby reads 2 and
+    2)."""
+    initialized = read_word(mem, base + MANAGER_INITIALIZED, 1)
+    if initialized is None:
+        return None
+    if not initialized:
+        return (None, None, None, None, None)
+    state = read_word(mem, base + MANAGER_STATE)
+    session = read_word(mem, base + MANAGER_SESSION)
+    if state is None or session is None:
+        return None
+    if not session:
+        return (state, None, None, None, None)
+    sstate = read_word(mem, session + SESSION_STATE)
+    flag = read_word(mem, session + SESSION_COUNTDOWN, 1)
+    if sstate is None or flag is None:
+        return (state, None, None, None, None)
+    if sstate >= 0x80000000:
+        sstate -= 1 << 32
+    members = read_word(mem, session + SESSION_MEMBERS)
+    players = read_word(mem, session + SESSION_PLAYERS)
+    return (state, sstate, flag, members, players)
+
+
+def signed(value):
+    """A 32-bit word read from the game as a signed long (NONE is -1)."""
+    return value - (1 << 32) if value is not None and value >= 0x80000000 else value
+
+
+def read_slots(mem, base):
+    """The player slots' reading: for each of the four pads, when its slot
+    is signed in, (profile handle, its sign-in profile object's
+    controller, its session user), else None; None when the memory cannot
+    be read."""
+    out = []
+    for pad in range(SLOT_COUNT):
+        slot = base + pad * SLOT_SIZE
+        flags = read_word(mem, slot + SLOT_FLAGS)
+        if flags is None:
+            return None
+        if not flags & SLOT_SIGNED_IN:
+            out.append(None)
+            continue
+        handle = read_word(mem, slot + SLOT_PROFILE)
+        owner = read_word(mem, slot + SLOT_OWNER)
+        user = read_word(mem, slot + SLOT_SESSION_USER)
+        if handle is None or owner is None or user is None:
+            return None
+        out.append((handle, signed(owner), signed(user)))
+    return tuple(out)
+
+
+def slot_handle(entry):
+    """A slot reading's profile handle (a table before the owner and the
+    session user were read kept the handle alone)."""
+    return entry if entry is None or isinstance(entry, int) else entry[0]
+
+
+def slots_words(row):
+    """One reading of the player slots in words: each pad's profile handle
+    (hex) with the controller its sign-in profile names and its session
+    user, or '-', and which pads hold one handle."""
+    words = []
+    for entry in row[1:]:
+        if entry is None:
+            words.append("-")
+        elif isinstance(entry, int):
+            words.append("0x%x" % entry)
+        else:
+            words.append("0x%x (controller %d, session user %d)" % tuple(entry))
+    text = " ".join(words)
+    handles = [slot_handle(x) for x in row[1:]]
+    same = {}
+    for pad, h in enumerate(handles, 1):
+        if h is not None:
+            same.setdefault(h, []).append(pad)
+    shared = [pads for pads in same.values() if len(pads) > 1]
+    for pads in shared:
+        text += " (pads %s hold one handle)" % " and ".join(str(x) for x in pads)
+    return "%.1f: %s" % (row[0], text)
+
+
+def session_start(reading):
+    """The guard's words when a session reading shows a game start asked
+    for: the session's countdown flag set while the session is live, or the
+    manager past its pre-game state; None otherwise."""
+    if not reading:
+        return None
+    state, sstate, flag = reading[:3]
+    if state in START_STATES:
+        return "the session manager went to its %s state (%d)" % (START_STATES[state], state)
+    if flag and sstate in SESSION_LIVE:
+        return "the lobby's start: the session's countdown flag was set (session state %d)" % sstate
+    return None
+
+
+def guard_words(guard):
+    """What the guard saw, in words, for a stop of either kind (a table from
+    before the session guard has only the screen)."""
+    if guard.get("text"):
+        return guard["text"]
+    return "%s (0x%x) opened" % (guard["what"], guard["screen"])
+
+
+def read_counts(mem, base):
+    """{(gamepad, button): frames down} for the buttons the scripts press,
+    or None when the memory cannot be read."""
+    try:
+        mem.seek(base + INPUT_STATES)
+        raw = mem.read(INPUT_PADS * INPUT_STATE_SIZE)
+    except (OSError, ValueError, OverflowError):
+        return None
+    if len(raw) != INPUT_PADS * INPUT_STATE_SIZE:
+        return None
+    counts = {}
+    for pad in range(INPUT_PADS):
+        for button, off in READ_BUTTONS.items():
+            counts[(pad, button)] = raw[pad * INPUT_STATE_SIZE + off]
+    return counts
+
+
+def read_level(mem, base):
+    """The time globals' reading: (active, tick), or None before the game
+    has made them (its pointer still null) or when memory cannot be read."""
+    ptr = read_word(mem, base)
+    if not ptr:
+        return None
+    active = read_word(mem, ptr + TIME_ACTIVE, 1)
+    tick = read_word(mem, ptr + TIME_TICK)
+    if active is None or tick is None:
+        return None
+    return bool(active), signed(tick)
+
+
+def variant_bits(flags):
+    """The three team bits of a variant's flags (VARIANT_BITS) as a number."""
+    return flags & VARIANT_BIT_MASK
+
+
+def bits_words(bits):
+    """A variant's team bits in words ('none' when none is set)."""
+    on = [what for bit, what in VARIANT_BITS if bits & (1 << bit)]
+    return " + ".join(on) if on else "none"
+
+
+def read_option_rows(mem, screen, tags):
+    """A game options screen's rows (OPTION_SCREENS): (category, [setting
+    index of each row, None for a row without a descriptor]), or None
+    when the list is not built yet or the memory cannot be read."""
+    category = read_word(mem, screen + OPTION_CATEGORY)
+    refs_list = read_word(mem, screen + OPTION_LIST)
+    if category is None or not refs_list or tags is None:
+        return None
+    count = read_word(mem, refs_list + OPTION_LIST_COUNT)
+    refs = read_word(mem, refs_list + OPTION_LIST_REFS)
+    table = read_word(mem, tags)
+    if count is None or not refs or not table or not 0 < signed(count) <= OPTION_ROWS_MAX:
+        return None
+    rows = []
+    for i in range(count):
+        index = read_word(mem, refs + i * OPTION_REF_SIZE + OPTION_REF_INDEX)
+        if index is None:
+            return None
+        if index == 0xffffffff:
+            rows.append(None)
+            continue
+        data = read_word(mem, table + (index & 0xffff) * TAG_SIZE + TAG_DATA)
+        setting = read_word(mem, data) if data else None
+        rows.append(None if setting is None else signed(setting))
+    return signed(category), rows
+
+
+def signed_byte(value):
+    """A byte read from the game as a signed char (NONE is -1)."""
+    return value - 0x100 if value is not None and value >= 0x80 else value
+
+
+def read_session_players(mem, session):
+    """The session's player records in use (round 253): {'own': this
+    copy's member, 'host': the host's member, 'leader': the leader's member
+    (round 254), 'players': [[record, member, slot, team asked, handicap
+    asked, team set, handicap set], ...]}, the asked values from the block
+    the player's own copy sent and the set ones from the block the host set
+    (a team is NONE, -1, for no team); or None when the memory cannot be
+    read."""
+    mask = read_word(mem, session + SESSION_PLAYER_MASK)
+    own = read_word(mem, session + SESSION_OWN_MEMBER)
+    host = read_word(mem, session + SESSION_HOST_MEMBER)
+    leader = read_word(mem, session + SESSION_LEADER_MEMBER)
+    if mask is None or own is None or host is None or leader is None:
+        return None
+    players = []
+    for i in range(PLAYER_RECORD_COUNT):
+        if not mask & (1 << i):
+            continue
+        record = session + SESSION_PLAYER_RECORDS + i * PLAYER_RECORD_SIZE
+        row = [i, signed(read_word(mem, record + PLAYER_RECORD_MEMBER)),
+               signed(read_word(mem, record + PLAYER_RECORD_SLOT))]
+        for block in (PLAYER_RECORD_ASKED, PLAYER_RECORD_SET):
+            row.append(signed_byte(read_word(mem, record + block + PROPERTIES_TEAM, 1)))
+            row.append(read_word(mem, record + block + PROPERTIES_HANDICAP, 1))
+        if any(v is None for v in row):
+            return None
+        players.append(row)
+    return {"own": signed(own), "host": signed(host), "leader": signed(leader), "players": players}
+
+
+def session_players_words(got):
+    """The session's player records in words: each record in use with its
+    member and slot, the team and the handicap as asked and as set (one
+    number when both agree; 'none' for no team), '*' for this copy's own
+    players, 'h' for the host's and 'l' for the leader's (round 254; a
+    reading kept before then has no leader and no 'l')."""
+    def pair(asked, set_, team=False):
+        def word(v):
+            return "none" if team and v == -1 else str(v)
+        return word(asked) if asked == set_ else "%s>%s" % (word(asked), word(set_))
+    words = []
+    for record, member, slot, t_asked, h_asked, t_set, h_set in got["players"]:
+        marks = ("*" if member == got["own"] else "") + ("h" if member == got["host"] else "") + \
+            ("l" if member == got.get("leader") else "")
+        words.append("%d %d.%d %s/%s%s" % (record, member, slot, pair(t_asked, t_set, True), pair(h_asked, h_set),
+                                           " " + marks if marks else ""))
+    return " | ".join(words) if words else "none"
+
+
+def read_facts(mem, addrs, windows=None):
+    """What the game holds about a game's teams (round 252): a dict with
+    'session players' (round 253: read_session_players of a live session,
+    else None), 'edited variant' (round 253: the [engine, team bits] of the
+    variant the settings edit, while one of EDIT_SCREENS is on top of a
+    window and no session is live, else None),
+    'variant' (the session variant's [engine, team bits] or None),
+    'players' (for each of the four slots, [team, handicap] when signed in,
+    else None), 'finish' ([flag, ticks left] of the finish countdown, or
+    None before the game options exist), 'tick' (the time globals' tick
+    count, or None) and 'options' ([window, category, [setting indices]] of
+    a game options screen on top in a window, or None). ADDRS maps the
+    globals' names to their addresses (None when the image lacks one);
+    WINDOWS is the window manager's address, for the options screen."""
+    out = {"variant": None, "players": None, "finish": None, "tick": None, "options": None,
+           "session players": None, "edited variant": None}
+    sess = addrs.get(SESSION_MANAGER)
+    if sess is not None and read_word(mem, sess + MANAGER_INITIALIZED, 1):
+        session = read_word(mem, sess + MANAGER_SESSION)
+        if session:
+            sstate = signed(read_word(mem, session + SESSION_STATE))
+            engine = read_word(mem, session + SESSION_VARIANT + VARIANT_ENGINE)
+            flags = read_word(mem, session + SESSION_VARIANT + VARIANT_FLAGS)
+            if sstate is not None and 2 < sstate <= 8 and engine is not None and flags is not None:
+                out["variant"] = [signed(engine), variant_bits(flags)]
+            if sstate is not None and 2 < sstate <= 8:
+                out["session players"] = read_session_players(mem, session)
+    slots = addrs.get(PLAYER_SLOTS)
+    if slots is not None:
+        players = []
+        for pad in range(SLOT_COUNT):
+            slot = slots + pad * SLOT_SIZE
+            flags = read_word(mem, slot + SLOT_FLAGS)
+            if flags is None:
+                players = None
+                break
+            if not flags & SLOT_SIGNED_IN:
+                players.append(None)
+                continue
+            team = read_word(mem, slot + SLOT_TEAM)
+            handicap = read_word(mem, slot + SLOT_HANDICAP)
+            players.append(None if team is None or handicap is None else [signed(team), signed(handicap)])
+        out["players"] = players
+    options = addrs.get(GAME_OPTIONS)
+    ptr = read_word(mem, options) if options is not None else None
+    if ptr:
+        flag = read_word(mem, ptr + FINISH_FLAG, 1)
+        left = read_word(mem, ptr + FINISH_TICKS)
+        if flag is not None and left is not None:
+            out["finish"] = [flag, signed(left)]
+    timeg = addrs.get(TIME_GLOBALS)
+    level = read_level(mem, timeg) if timeg is not None else None
+    if level is not None:
+        out["tick"] = level[1]
+    base = addrs.get(MANAGER)
+    if base is not None:
+        editing = False
+        for window, off in WINDOWS:
+            screen = read_word(mem, base + off)
+            if not screen:
+                continue
+            sid = read_word(mem, screen + SCREEN_ID)
+            if sid in EDIT_SCREENS:
+                editing = True
+            if sid in OPTION_SCREENS:
+                got = read_option_rows(mem, screen, addrs.get(TAGS))
+                if got is not None:
+                    out["options"] = [window, got[0], got[1]]
+                break
+        if editing and out["variant"] is None:
+            engine = read_word(mem, base + EDITED_VARIANT + VARIANT_ENGINE)
+            flags = read_word(mem, base + EDITED_VARIANT + VARIANT_FLAGS)
+            if engine is not None and flags is not None:
+                out["edited variant"] = [signed(engine), variant_bits(flags)]
+    return out
+
+
+def facts_key(facts):
+    """What a facts reading is compared by: all but the tick count, and the
+    finish countdown as its flag and whether it has run out."""
+    finish = facts.get("finish")
+    return (json.dumps(facts.get("variant")), json.dumps(facts.get("players")), json.dumps(facts.get("options")),
+            None if finish is None else (finish[0], finish[1] == 0),
+            json.dumps(facts.get("session players"), sort_keys=True), json.dumps(facts.get("edited variant")))
+
+
+def read_builtins(mem, addrs):
+    """The saved game cache's built-in variants: [[file type, engine, team
+    bits], ...] in the cache's order (profiles, file type 0, left out), or
+    None before the cache exists or when the memory cannot be read."""
+    cache_at = addrs.get(SAVED_CACHE)
+    cache = read_word(mem, cache_at) if cache_at is not None else None
+    if not cache:
+        return None
+    count = read_word(mem, cache + BUILTIN_COUNT)
+    if count is None or not 0 <= signed(count) <= BUILTIN_MAX:
+        return None
+    out = []
+    for i in range(count):
+        entry = cache + BUILTIN_FILES + i * BUILTIN_SIZE
+        kind = read_word(mem, entry)
+        engine = read_word(mem, entry + BUILTIN_DATA + VARIANT_ENGINE)
+        flags = read_word(mem, entry + BUILTIN_DATA + VARIANT_FLAGS)
+        if kind is None or engine is None or flags is None:
+            return None
+        if kind:
+            out.append([signed(kind), signed(engine), variant_bits(flags)])
+    return out
+
+
+def builtins_words(builtins):
+    """The built-in variants in counts: how many of each engine, and the
+    places (1 for the first of its engine, in the cache's order) of those
+    with each team bit set."""
+    if not builtins:
+        return "none read"
+    by_engine = {}
+    for kind, engine, bits in builtins:
+        by_engine.setdefault(engine, []).append(bits)
+    parts = []
+    for engine in sorted(by_engine):
+        bits = by_engine[engine]
+        marks = []
+        for bit, what in VARIANT_BITS:
+            places = [str(i + 1) for i, b in enumerate(bits) if b & (1 << bit)]
+            marks.append("%s %s" % (what, ",".join(places) if places else "none"))
+        parts.append("engine %d: %d (%s)" % (engine, len(bits), "; ".join(marks)))
+    return "%d built-in variants; %s" % (len(builtins), "; ".join(parts))
+
+
+# The kept cache (port/play's --cache NAME: the game's drives z: and n:
+# under build/play/cache/NAME) holds, beside the map copies, the console's
+# preferences on z: (z:\preferences.dat, src/unknown_120d80.cpp), where
+# function_19a728 keeps the name of the session's last game variant
+# (function_120e40) when a game starts. Round 252's second team run found
+# its lobby opened on the previous run's team type, and its game types list
+# focused there, so the script's moves picked another type. So before each
+# run that keeps a cache the runner deletes that one file (never a map
+# copy, and never while another run holds the cache's lock): each run's
+# lobby starts from the game's own defaults.
+PREFERENCES_FILE = ("z", "preferences.dat")
+# Round 255 (lane 3's round 401, this lane's request of round 252): port/play
+# has the deletion as its own option, --forget-preferences, done once the
+# run holds the cache's lock, and a second one, --freeze-preferences, which
+# gives every run the preferences file an earlier run left (saved beside the
+# cache's drives the first time) and so keeps the map copies: lane 3 found
+# that the game's start-up deletes all six copies when the file is gone
+# (its stored language and version go with it), so a reset run copies its
+# maps again. What a run does with a kept cache's preferences is the
+# runner's --preferences, or a script's own on its settings line:
+#   reset   the file is deleted before the run (the default: each lobby
+#           starts from the game's defaults; the maps are copied again):
+#           port/play's --forget-preferences when the harness has it, else
+#           the runner's own deletion (rounds 252 to 254)
+#   frozen  port/play's --freeze-preferences: the map copies stay, and the
+#           lobby opens as the saved file has it (the last game type of the
+#           run that left it), the same in every run after
+#   kept    nothing is done: the file is the last run's
+PREFERENCES = ("reset", "frozen", "kept")
+PLAY_FORGET = ("--forget-preferences", "forget_preferences")
+PLAY_FREEZE = ("--freeze-preferences", "freeze_preferences")
+# port/play's own words for what it did, in its report's settings
+PLAY_PREFERENCES = "cache_preferences"
+
+
+def play_has(play, command, function):
+    """Whether the harness the runner calls (COMMAND, a run.py) has
+    FUNCTION: only when it is the file the module PLAY was read from (a
+    stand-in for the harness, or an older reader, takes no such option)."""
+    try:
+        same = os.path.samefile(getattr(play, "__file__", None) or "", command)
+    except (OSError, TypeError, ValueError):
+        same = False
+    return same and callable(getattr(play, function, None))
+
+
+def preferences_plan(mode, play, command):
+    """What a run that keeps a cache does about its preferences: (the
+    option port/play gets or None, whether the runner deletes the file
+    itself, a problem or None)."""
+    if mode not in PREFERENCES:
+        return None, False, "--preferences takes %s" % ", ".join(PREFERENCES)
+    if mode == "kept":
+        return None, False, None
+    if mode == "frozen":
+        if not play_has(play, command, PLAY_FREEZE[1]):
+            return None, False, ("--preferences frozen needs port/play's %s (lane 3's round 401)" % PLAY_FREEZE[0])
+        return PLAY_FREEZE[0], False, None
+    if play_has(play, command, PLAY_FORGET[1]):
+        return PLAY_FORGET[0], False, None
+    return None, True, None
+
+
+def play_preferences(run_dir, since=None):
+    """port/play's own words for what it did with the kept preferences
+    file, from the run's report (None without a fresh one)."""
+    path = os.path.join(run_dir, "report.json")
+    if not fresh(path, since):
+        return None
+    try:
+        with open(path) as f:
+            return (json.load(f).get("settings") or {}).get(PLAY_PREFERENCES)
+    except (OSError, ValueError):
+        return None
+
+
+def reset_preferences(play_out, cache, play=None):
+    """Deletes a kept cache's preferences file before a run: 'reset' when
+    one was deleted, 'none kept' when there was none, 'in use' when another
+    run holds the cache's lock (nothing deleted)."""
+    folder = os.path.join(play_out, "cache", cache)
+    lock = folder + ".lock"
+    holder = None
+    if os.path.isdir(lock):
+        if play is not None and hasattr(play, "lock_holder"):
+            holder = play.lock_holder(lock)
+        else:
+            holder = True
+    if holder:
+        return "in use"
+    path = os.path.join(folder, *PREFERENCES_FILE)
+    if not os.path.isfile(path):
+        return "none kept"
+    os.unlink(path)
+    return "reset"
+
+
+def finish_lines(facts):
+    """The finish countdown in the facts: each time it came on (second,
+    tick, ticks left) and ran out (second, tick), with the players' slots
+    signed in just before it came on."""
+    out, on = [], None
+    for at, f in facts:
+        finish = f.get("finish")
+        if finish is None:
+            continue
+        if finish[0] and on is None:
+            on = (at, f.get("tick"), finish[1])
+        elif finish[0] and finish[1] == 0 and on is not None and len(on) == 3:
+            out.append("finish countdown: on at %.1f s (tick %s, %d ticks left), ran out at %.1f s (tick %s): "
+                       "%.1f s" % (on[0], on[1], on[2], at, f.get("tick"), at - on[0]))
+            on = on + (at,)
+        elif not finish[0]:
+            if on is not None and len(on) == 3:
+                out.append("finish countdown: on at %.1f s (tick %s, %d ticks left), off again at %.1f s" % (
+                    on[0], on[1], on[2], at))
+            on = None
+    if on is not None and len(on) == 3:
+        out.append("finish countdown: on at %.1f s (tick %s, %d ticks left), still on at the last reading" % on)
+    return out
+
+
+def facts_words(row):
+    """One facts reading in words for the table."""
+    second, facts = row[0], row[1]
+    words = []
+    v = facts.get("variant")
+    words.append("lobby variant %s" % ("-" if v is None else "engine %d, %s" % (v[0], bits_words(v[1]))))
+    e = facts.get("edited variant")
+    if e is not None:
+        words.append("variant under edit engine %d, %s" % (e[0], bits_words(e[1])))
+    players = facts.get("players")
+    if players is not None:
+        words.append("players (team/handicap) %s" % " ".join(
+            "-" if p is None else "%d/%d" % (p[0], p[1]) for p in players))
+    if facts.get("session players"):
+        words.append("session players %s" % session_players_words(facts["session players"]))
+    finish = facts.get("finish")
+    if finish is not None and finish[0]:
+        words.append("finish countdown on, %d ticks left" % finish[1])
+    if facts.get("tick") is not None:
+        words.append("tick %d" % facts["tick"])
+    options = facts.get("options")
+    if options:
+        words.append("game options in window %s, category 0x%x, rows' settings %s" % (
+            options[0], options[1], " ".join("-" if s is None else "0x%x" % s for s in options[2])))
+    return "%.1f: %s" % (second, "; ".join(words))
+
+
+def dpad_moves(most):
+    """The focus moves a d-pad press made, from the most frames the game
+    counted it down: one on the first read, none on the second, one on
+    each read from the third (function_1907bf, function_190a3d at a frame
+    of 250 ms or more)."""
+    if not most:
+        return 0
+    return 1 if most <= 2 else most - 1
+
+
+def guard_from_table(path):
+    """The guard's stop, the readings and the reads kept in a path's last
+    table, so --table-only can write its table again without the run's
+    files: (guard or None, [(second, screens, dialogs)], [read],
+    [(second, save count)], [(second, manager state, session state,
+    countdown flag)], [frame read with --every-frame] or None)."""
+    try:
+        with open(path) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None, [], [], [], [], None
+    seen = []
+    for row in d.get("seen", []):
+        screens = dict(row[1])
+        dialogs = dict(row[2]) if len(row) > 2 else {}
+        seen.append((row[0], screens, dialogs))
+    if not seen and d.get("guard"):
+        # a table from before the readings were kept: back from its words
+        for o in d.get("screens", []):
+            seen.append((o["second"], dict((w, int(i, 16)) for w, i in
+                                           re.findall(r"(\S+) \w+ \((0x[0-9a-f]+)\)", o["screens"])), {}))
+    return (d.get("guard"), seen, d.get("reads", []), [tuple(x) for x in d.get("saves", [])],
+            [tuple(x) for x in d.get("sessions", [])], d.get("frames"))
+
+
+def taps_from_table(path, key="taps"):
+    """The taps' second and line map kept in a path's last table (or
+    another of its entries, KEY), or None."""
+    try:
+        with open(path) as f:
+            return json.load(f).get(key)
+    except (OSError, ValueError):
+        return None
+
+
+# set by SIGTERM (stop_on_term): every run in progress ends the way the
+# guard ends one, and no new run starts
+STOPPING = threading.Event()
+
+
+def stop_on_term(signum, frame):
+    """SIGTERM to the runner: each watched run lets its game go on (a gate's
+    stop ends) and stops its port/play run (port/play/run.py's own SIGTERM
+    path); the runner then writes the tables it has and ends, so a stopped
+    runner leaves no game stopped and no run going."""
+    STOPPING.set()
+
+
+def append_taps(copy, lines):
+    """The tap lines added to the end of the followed copy (the runtime
+    reads them within 50 ms, each at its own time)."""
+    with open(copy, "a") as f:
+        f.write("".join(lines))
+        f.flush()
+
+
+def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screens_every=0.1, saves_root=None,
+                frame_file=None, taps=None):
+    """Runs port/play/run.py and, while the game runs, reads it: its
+    windows' screens every SCREENS_EVERY seconds and when a button is first
+    read, and its gamepads' frames-down counts every TICK seconds.
+
+    The guard (GUARD) stops the run (port/play/run.py's own SIGTERM path,
+    which stops link.py and the game and deletes the scratch root) the
+    moment a campaign screen opens, or a game start is asked for (the
+    session manager's reading, every SCREENS_EVERY seconds: session_start);
+    with GUARD "screens" (a script's --game-start) only at a campaign
+    screen.
+    The gate (GATE) stops the game process
+    once the game has read a d-pad press twice (the first read moved the
+    focus, the second does not, the third would) and lets it go on when the
+    script has surely let the button go: HOLDS[button] seconds (the
+    script's longest hold of it) after the first read was seen, which is
+    after the press came. Seconds count from the game process's start
+    (port/play's run seconds within a few hundredths).
+
+    Returns a dict: status, guard (its stop or None), seen [(second,
+    {window: screen id}, {window: dialog id})] at each change, reads (one
+    per button press the game read: button, gamepad, second, the most
+    frames it counted, the top screen then, the second it was let go, the
+    seconds the gate held the game), pauses, saves [(second, count)]
+    at each change of the save folders under SAVES_ROOT (count_saves), and
+    sessions [(second, manager state, session state, countdown flag)] at
+    each change of the session manager's reading, and slots [(second,
+    pad 1's profile handle or None, ... pad 4's)] at each change of the
+    player slots' reading (read_slots); with FRAME_FILE (the
+    run's frame file, --every-frame), frames [[second, number, lit,
+    pixels, crc]] for each new frame read (FrameReader).
+
+    TAPS (copy, lines, {copy line: script line}): the tap lines are
+    appended to the followed copy once the game process is found (the
+    runtime's script starts with the game's input start-up, a moment
+    later; it reads the lines either way); the dict's 'taps' gives the
+    second and the line map.
+
+    A game-start script's steps in the game are the runtime's to play (its
+    own level mark): the runner reads no level start (rounds 251 and 252
+    did, and appended those steps; that went in round 255)."""
+    holds = holds or {}
+    tapped = None
+    frames = FrameReader(frame_file, time.time()) if frame_file else None
+    last_frames = 0.0
+    proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL)
+    game = mem = base = inp = sess = slot_base = None
+    t0 = None
+    seen, reads, stop, saves, sessions, slots = [], [], None, [], [], []
+    facts, builtins, addrs, last_builtins = [], [], {}, 0.0
+    last_saves = 0.0
+    current = {}
+    paused = None
+    last_screens = 0.0
+    last_poll = 0.0
+    state = None
+
+    def second():
+        return round(time.time() - t0, 2)
+
+    def look():
+        got = read_screens(mem, base) if base is not None else None
+        if got is not None and (not seen or seen[-1][1] != got[0] or seen[-1][2] != got[1]):
+            seen.append((second(), got[0], got[1]))
+        return got
+
+    def resume():
+        ev, since = paused
+        try:
+            os.kill(game, signal.SIGCONT)
+        except OSError:
+            pass
+        ev["paused"] = round(ev.get("paused", 0.0) + time.time() - since, 2)
+        ev.setdefault("stops", []).append([round(second() - (time.time() - since), 2), round(second(), 2)])
+
+    try:
+        while proc.poll() is None:
+            if STOPPING.is_set():
+                if paused is not None:
+                    resume()
+                    paused = None
+                proc.send_signal(signal.SIGTERM)
+                try:
+                    proc.wait(120)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                break
+            if paused is not None:
+                left = paused[0]["until"] - time.time()
+                if left > 0:
+                    time.sleep(min(0.05, left))
+                    continue
+                resume()
+                paused = None
+            time.sleep(tick)
+            if game is None or not os.path.exists("/proc/%d" % game):
+                game = find_game(proc.pid, image)
+                if game is None:
+                    continue
+                if mem is not None:
+                    mem.close()
+                try:
+                    mem = open("/proc/%d/mem" % game, "rb")
+                except OSError:
+                    game = mem = None
+                    continue
+                base = symbol_address(image, MANAGER)
+                inp = symbol_address(image, INPUT)
+                sess = symbol_address(image, SESSION_MANAGER)
+                slot_base = symbol_address(image, PLAYER_SLOTS)
+                addrs = dict((n, symbol_address(image, n)) for n in (
+                    MANAGER, SESSION_MANAGER, PLAYER_SLOTS, TIME_GLOBALS, GAME_OPTIONS, TAGS, SAVED_CACHE))
+                t0 = process_start(game) or time.time()
+                if taps and taps[1] and tapped is None:
+                    append_taps(taps[0], taps[1])
+                    tapped = {"second": second(), "lines": dict((str(k), v) for k, v in taps[2].items())}
+            now = time.time()
+            if frames is not None and now - last_frames >= FRAMES_EVERY:
+                last_frames = now
+                frames.poll(second())
+            if saves_root and now - last_saves >= SAVES_EVERY:
+                last_saves = now
+                n = count_saves(saves_root)
+                if n is not None and (not saves or saves[-1][1] != n):
+                    saves.append((second(), n))
+            if base is not None and now - last_screens >= screens_every:
+                state = look()
+                last_screens = now
+                reading = read_session(mem, sess) if sess is not None else None
+                if reading is not None and (not sessions or tuple(sessions[-1][1:]) != reading):
+                    sessions.append((second(),) + reading)
+                held = read_slots(mem, slot_base) if slot_base is not None else None
+                if held is not None and (not slots or tuple(slots[-1][1:]) != held):
+                    slots.append((second(),) + held)
+                fact = read_facts(mem, addrs)
+                if not facts or facts_key(facts[-1][1]) != facts_key(fact):
+                    facts.append((second(), fact))
+                if now - last_builtins >= BUILTINS_EVERY:
+                    # each tick until the first read with variants, then every few seconds
+                    got = read_builtins(mem, addrs)
+                    if got:
+                        last_builtins = now
+                        if not builtins or builtins[-1][1] != got:
+                            builtins.append((second(), got))
+                if state is not None and guard:
+                    hit = sorted(s for s in state[0].values() if s in GUARD_SCREENS)
+                    words = session_start(reading) if guard != "screens" else None
+                    if hit:
+                        stop = {"second": second(), "screen": hit[0], "what": GUARD_SCREENS[hit[0]]}
+                    elif words:
+                        stop = {"second": second(), "screen": top_screen(state[0]), "what": "a game start",
+                                "text": words}
+                    if stop:
+                        proc.send_signal(signal.SIGTERM)
+                        try:
+                            proc.wait(120)
+                        except subprocess.TimeoutExpired:
+                            proc.kill()
+                            proc.wait()
+                        break
+            if inp is None:
+                continue
+            counts = read_counts(mem, inp)
+            if counts is None:
+                continue
+            polled, last_poll = last_poll, second()
+            for key, n in sorted(counts.items()):
+                ev = current.get(key)
+                if n and ev is None:
+                    got = look()
+                    state = got or state
+                    ev = {"button": key[1], "gamepad": key[0], "second": second(), "most": n,
+                          "top": top_screen(state[0]) if state else None, "wall": time.time(),
+                          "before": polled}
+                    current[key] = ev
+                    reads.append(ev)
+                elif n and ev is not None:
+                    ev["most"] = max(ev["most"], n)
+                elif not n and ev is not None:
+                    ev["up"] = second()
+                    del current[key]
+                    continue
+                if gate and ev is not None and key[1] in DPAD and n >= 2 and "until" not in ev:
+                    until = ev["wall"] + holds.get(key[1], 8.0) + GATE_MARGIN
+                    ev["until"] = until
+                    if until > time.time():
+                        try:
+                            os.kill(game, signal.SIGSTOP)
+                            paused = (ev, time.time())
+                        except OSError:
+                            pass
+                        break
+    except KeyboardInterrupt:
+        if paused is not None:
+            resume()
+            paused = None
+        proc.send_signal(signal.SIGTERM)
+        proc.wait()
+        raise
+    finally:
+        if paused is not None:
+            resume()
+        if mem is not None:
+            mem.close()
+    for ev in reads:
+        ev.pop("wall", None)
+        ev.pop("until", None)
+    return {"status": proc.returncode, "guard": stop, "seen": seen, "reads": reads, "saves": saves,
+            "sessions": sessions, "slots": slots, "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1),
+            "frames": frames.frames if frames is not None else None, "taps": tapped,
+            "facts": [[at, f] for at, f in facts], "builtins": [[at, b] for at, b in builtins]}
+
+
+# ---------------------------------------------------------------- the runs
+
+def play_command(args, path, name, own, gated=False, follow=False, play=None):
+    """port/play/run.py's command for a script. A gated run leaves link.py's
+    sampler off (it stops and resumes the game every few seconds, which
+    would end the gate's stops early): the runner reads the screens itself."""
+    seconds = float(own.get("--seconds", [args.seconds or DEFAULTS["seconds"]])[-1])
+    tag = own.get("--tag", [args.tag or DEFAULTS["tag"]])[-1]
+    sample = own.get("--sample", [args.sample or DEFAULTS["sample"]])[-1]
+    every = own.get("--every", [args.every or DEFAULTS["every"]])[-1]
+    cmd = [sys.executable, args.play, "--script", path, "--name", "menus-" + name, "--tag", tag,
+           "--seconds", "%g" % seconds, "--no-trace", "--every", str(every)]
+    if gated:
+        sample = None
+    else:
+        cmd += ["--sample", str(sample)]
+        for spec in watch_specs():
+            cmd += ["--watch", spec]
+    if args.look:
+        cmd.append("--png")
+    for opt in ("--graphics", "--port-opt", "--online-loopback", "--cache"):
+        if opt in own:
+            cmd += [opt, own[opt][-1]]
+    plan = None
+    if "--cache" in own:
+        # the kept cache's preferences (PREFERENCES): port/play's own option
+        # when the harness called has it
+        mode = own.get("--preferences", [getattr(args, "preferences", None) or PREFERENCES[0]])[-1]
+        option, by_runner, problem = preferences_plan(mode, play, args.play)
+        if option:
+            cmd.append(option)
+        plan = {"mode": mode, "option": option, "runner": by_runner, "problem": problem}
+    for opt in ("--env", "--link-arg"):
+        for v in own.get(opt, []):
+            cmd.append("%s=%s" % (opt, v))
+    if getattr(args, "every_frame", False):
+        for v in EVERY_FRAME_ENV:
+            cmd.append("--env=%s" % v)
+    if follow:
+        cmd.append("--env=%s" % FOLLOW_ENV)
+    if args.data:
+        cmd += ["--data", args.data]
+    for v in args.play_arg:
+        cmd.append(v)
+    if args.out:
+        cmd += ["--out", args.out]
+    settings = {"seconds": seconds, "tag": tag, "sample": sample, "every": every, "gate": gated,
+                "every frame": bool(getattr(args, "every_frame", False)),
+                "own": dict((k, v) for k, v in own.items())}
+    if plan:
+        settings["preferences plan"] = plan
+    if GAME_START in own:
+        # whether port/play gets the player's executable (never its name)
+        settings["game start"] = {"executable": bool(os.environ.get("HALO2_PORT_XBE"))}
+    return cmd, settings
+
+
+def dpad_holds(steps):
+    """{d-pad button: the longest hold the script gives it}."""
+    holds = {}
+    for s in steps:
+        if s["action"] == "press" and s["words"] and s["words"][0] in DPAD:
+            hold = float(s["words"][1]) if len(s["words"]) > 1 else 0.5
+            holds[s["words"][0]] = max(hold, holds.get(s["words"][0], 0.0))
+    return holds
+
+
+def newest_progress(play_out, count=3):
+    """The newest menu runs' progress tables (for --dpad-hold auto)."""
+    found = glob.glob(os.path.join(play_out, "menus-*", "progress.tsv"))
+    found.sort(key=os.path.getmtime, reverse=True)
+    return found[:count]
+
+
+def run_stops(progress, menus_out):
+    """The gate's stops in the run whose progress table is PROGRESS, from
+    its path's table (none without one)."""
+    name = os.path.basename(os.path.dirname(progress))[len("menus-"):]
+    try:
+        with open(os.path.join(menus_out, name + ".json")) as f:
+            return gate_stops(json.load(f).get("reads"))
+    except (OSError, ValueError):
+        return []
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("scripts", nargs="*", help="script names in port/menus/scripts (default: every one)")
+    ap.add_argument("--seconds", type=float, help="each run's time limit when its script gives none (300)")
+    ap.add_argument("--tag", help="link.py's tag when the script gives none (menus)")
+    ap.add_argument("--sample", type=float, help="link.py's sample interval in seconds (2; ungated runs only)")
+    ap.add_argument("--every", type=float, help="keep the newest frame every SECONDS (3)")
+    ap.add_argument("--data", help="the data folder (default: port/play/run.py's, $HALO2_PORT_DRIVE_D)")
+    ap.add_argument("--look", action="store_true", help="keep each run's frames with PNG copies to look at")
+    ap.add_argument("--every-frame", action="store_true", help="have the graphics device write every frame on its "
+                    "presenting thread and read each one's numbers while the run goes (pixels lit, the 3D "
+                    "backdrop by frame number; no picture kept)")
+    ap.add_argument("--play-arg", action="append", default=[], help="any other port/play/run.py option")
+    ap.add_argument("--no-guard", action="store_true", help="no guard (it stops a run when a campaign screen "
+                                                            "opens)")
+    ap.add_argument("--no-gate", action="store_true", help="no gate: a d-pad press moves once only while a frame "
+                    "takes half its hold to its hold (needs --dpad-hold); link.py's sampler reads the screens")
+    ap.add_argument("--dpad-hold", help="play a copy of each script (under build/menus/scripts/) with every d-pad "
+                    "press held SECONDS, or 'auto': scaled from the newest menu runs' frame time (README)")
+    ap.add_argument("--spread", help="with --parallel: share the scripts that give no link tag of their own "
+                    "among these tags (comma-separated, e.g. menus,menus-b), one thread each")
+    ap.add_argument("--parallel", action="store_true", help="play the scripts of each link tag in a thread of "
+                    "their own (two tags: two runs at once)")
+    ap.add_argument("--preferences", choices=PREFERENCES, help="what a run that keeps a cache (--cache) does "
+                    "with the game's kept preferences file when its script does not say: 'reset' (deleted before "
+                    "the run, port/play's --forget-preferences: the lobby opens on the game's defaults and the maps "
+                    "are copied again; the default), 'frozen' (port/play's --freeze-preferences: every run begins "
+                    "from the file an earlier run left and the map copies stay) or 'kept' (left as it is)")
+    ap.add_argument("--check", action="store_true", help="check the scripts' format only")
+    ap.add_argument("--dry-run", action="store_true", help="print each run's command; no run")
+    ap.add_argument("--table-only", action="store_true", help="write the tables again from the last runs")
+    ap.add_argument("--clean", action="store_true", help="delete the menu runs' frames and scratch roots")
+    ap.add_argument("--play", default=PLAY_RUN, help=argparse.SUPPRESS)
+    # the port/play run.py whose script reader reads the scripts (default:
+    # --play when it is a run.py, else this tree's)
+    ap.add_argument("--reader", default=None, help=argparse.SUPPRESS)
+    # the runtime's gamepad script source (whether it reads the pad word)
+    ap.add_argument("--runtime", default=RUNTIME_SCRIPT, help=argparse.SUPPRESS)
+    ap.add_argument("--out", default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--menus-out", default=MENUS_OUT, help=argparse.SUPPRESS)
+    ap.add_argument("--port-out", default=os.path.join(ROOT, "build", "port"), help=argparse.SUPPRESS)
+    ap.add_argument("--src", default=SRC, help=argparse.SUPPRESS)
+    args = ap.parse_args(argv)
+
+    play = load_play_run(args.reader or (args.play if os.path.basename(args.play) == "run.py" else PLAY_RUN))
+    play_out = args.out or PLAY_OUT
+    gated = not args.no_gate
+    if args.clean:
+        cmd = [sys.executable, args.play, "--clean"] + (["--out", args.out] if args.out else [])
+        return subprocess.call(cmd, cwd=ROOT)
+    paths = script_paths(args.scripts)
+    bad = 0
+    checked = []
+    for path in paths:
+        steps, problems = check_script(play, path)
+        for line, why in problems:
+            print("menus/run.py: %s: line %d: %s" % (os.path.relpath(path, ROOT), line, why))
+        bad += len(problems)
+        checked.append((path, steps))
+    if bad:
+        return 1
+    hold = None
+    if args.dpad_hold == "auto":
+        newest = newest_progress(play_out)
+        measured = measured_frame_time(newest, stops=dict((p, run_stops(p, args.menus_out)) for p in newest))
+        hold = auto_dpad_hold(measured, gated)
+        print("menus/run.py: --dpad-hold auto: %g s (%s)" % (hold, "the menus' frame time: median %.2f s, slowest "
+              "%.2f s over %d frames" % (measured["median"], measured["slowest"], measured["frames"])
+              if measured else "no menu run measured yet"))
+    elif args.dpad_hold is not None:
+        try:
+            hold = float(args.dpad_hold)
+        except ValueError:
+            hold = -1
+        if not 0 < hold <= 8:
+            print("menus/run.py: --dpad-hold takes 'auto' or 0 to 8 seconds (the scripts' d-pad presses come 12 s "
+                  "apart)")
+            return 1
+    if hold is not None:
+        held = []
+        for path, _ in checked:
+            copy = dpad_hold_copy(path, hold, os.path.join(args.menus_out, "scripts"))
+            held.append((copy, check_script(play, copy)[0]))
+        checked = held
+    if not gated and hold is None:
+        long_holds =[(p, b, h) for p, s in checked for b, h in dpad_holds(s).items() if h > 2]
+        if long_holds:
+            p, b, h = long_holds[0]
+            print("menus/run.py: --no-gate: %s holds %s %g s, which moves the focus on every frame after the "
+                  "second; give --dpad-hold (one and a half menu frames, or 'auto')" % (os.path.basename(p), b, h))
+            return 1
+    if args.check:
+        print("menus/run.py: %d scripts read with no problem" % len(paths))
+        return 0
+    padded = [os.path.basename(p) for p, s in checked if any(x.get("pad", 1) != 1 for x in s)]
+    if padded and not args.dry_run and not args.table_only and runtime_knows_pad(args.runtime) is False:
+        print("menus/run.py: %s give steps to another gamepad (pad N), which this tree's runtime does not read "
+              "(port/runtime/gamepad_script.c, lane 12's round 283); run them from a tree that has it "
+              "(port/menus/README.md, 'A second player')" % ", ".join(padded))
+        return 1
+    names = screen_names(args.src)
+    results = []
+    lock = threading.Lock()
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, stop_on_term)
+
+    def say(text):
+        with lock:
+            print(text, end="" if text.endswith("\n") else "\n", flush=True)
+
+    spread = [t for t in (args.spread or "").split(",") if t]
+    if spread and not args.parallel:
+        print("menus/run.py: --spread needs --parallel")
+        return 1
+    if spread and any(not re.match(r"^[A-Za-z0-9_.-]+$", t) for t in spread):
+        print("menus/run.py: --spread takes link tags (letters, digits, '-', '_', '.')")
+        return 1
+    # with --spread, each script that gives no tag of its own gets one of the
+    # listed tags in turn (in the order the scripts come)
+    spread_tags = {}
+    for i, (path, _) in enumerate(p for p in checked if "--tag" not in script_settings(p[0])[0]):
+        if spread:
+            spread_tags[path] = spread[i % len(spread)]
+
+    def run_path(path, steps):
+        """One script's run and table: its table's data, or None."""
+        name = os.path.splitext(os.path.basename(path))[0]
+        own, _ = script_settings(path)
+        if path in spread_tags:
+            own = dict(own, **{"--tag": [spread_tags[path]]})
+        copy, tap_lines, line_map = play_copy(path, play, os.path.join(args.menus_out, "run-scripts"),
+                                              write=not (args.dry_run or args.table_only))
+        level_mark = None
+        if GAME_START in own:
+            # the runtime makes the script's level mark (round 253); a tree
+            # whose runtime counts no level between two looks would never
+            # make it at a game's start from a lobby
+            level_mark = "runtime"
+            if runtime_counts_levels(args.runtime) is False and not (args.dry_run or args.table_only):
+                say("menus/run.py: %s starts a game, and this tree's runtime does not count a level whose start "
+                    "falls between two of its looks (port/runtime/gamepad_script.c, lane 12's round 292), so "
+                    "its level mark would not be made; run it from a tree that has it" % os.path.basename(path))
+                return None
+        cmd, settings = play_command(args, copy, name, own, gated, follow=bool(tap_lines), play=play)
+        plan = settings.pop("preferences plan", None)
+        if plan and plan["problem"]:
+            say("menus/run.py: %s: %s" % (name, plan["problem"]))
+            return None
+        if level_mark:
+            settings["level mark"] = level_mark
+        if tap_lines:
+            settings["taps"] = len(tap_lines)
+        if args.dry_run:
+            say(" ".join(shlex.quote(c) for c in cmd))
+            return None
+        run_dir = os.path.join(play_out, "menus-" + name)
+        since, watched = None, {}
+        if args.table_only:
+            guard, seen, reads, saves, sessions, frames = guard_from_table(os.path.join(args.menus_out,
+                                                                                         name + ".json"))
+            watched = {"guard": guard, "seen": seen, "reads": reads, "saves": saves, "sessions": sessions,
+                       "frames": frames, "taps": taps_from_table(os.path.join(args.menus_out, name + ".json")),
+                       "slots": taps_from_table(os.path.join(args.menus_out, name + ".json"), "slots"),
+                       "dashboard": taps_from_table(os.path.join(args.menus_out, name + ".json"), "dashboard"),
+                       "runtime levels": taps_from_table(os.path.join(args.menus_out, name + ".json"),
+                                                         "runtime levels"),
+                       "mark": taps_from_table(os.path.join(args.menus_out, name + ".json"), "mark"),
+                       "facts": taps_from_table(os.path.join(args.menus_out, name + ".json"), "facts"),
+                       "builtins": taps_from_table(os.path.join(args.menus_out, name + ".json"), "builtins")}
+            # what only the run knew (whether port/play had the executable,
+            # what became of the kept preferences) comes from its table
+            ran = taps_from_table(os.path.join(args.menus_out, name + ".json"), "settings") or {}
+            for key in ("game start", "preferences", "level mark"):
+                if key in ran:
+                    settings[key] = ran[key]
+        else:
+            if plan and plan["runner"]:
+                settings["preferences"] = reset_preferences(play_out, own["--cache"][-1], play)
+            elif plan:
+                settings["preferences"] = plan["mode"]
+            say("menus/run.py: %s: %s" % (name, " ".join(shlex.quote(c) for c in cmd)))
+            since = time.time()
+            image = os.path.join(args.port_out, settings["tag"], "image-run.elf")
+            if args.no_guard and not gated and not args.every_frame and not tap_lines:
+                status = subprocess.call(cmd, cwd=ROOT, stdout=subprocess.DEVNULL)
+            else:
+                guard_mode = False if args.no_guard else ("screens" if GAME_START in own else True)
+                watched = run_watched(cmd, image, dpad_holds(steps), guard=guard_mode, gate=gated,
+                                      saves_root=os.path.join(run_dir, "root"),
+                                      frame_file=os.path.join(args.port_out, settings["tag"], "run", "frame.bmp")
+                                      if args.every_frame else None,
+                                      taps=(copy, tap_lines, line_map) if tap_lines else None)
+                if tap_lines and not watched.get("taps"):
+                    say("menus/run.py: %s: the game never ran, so its %d taps were not appended" % (
+                        name, len(tap_lines)))
+                status = watched["status"]
+            guard = watched.get("guard")
+            if guard:
+                say("menus/run.py: %s: the guard stopped the run at %.1f s: %s" % (
+                    name, guard["second"], guard_words(guard)))
+            elif status:
+                say("menus/run.py: %s: port/play/run.py ended with status %d" % (name, status))
+        if plan and plan["option"] and not args.table_only:
+            # port/play's own words for what it did (its report's settings)
+            settings["preferences"] = "%s (port/play's %s: %s)" % (
+                plan["mode"], plan["option"], play_preferences(run_dir, since) or "no word in its report")
+        if not fresh(os.path.join(run_dir, "report.json"), since) and not watched.get("guard"):
+            if not watched.get("seen") and not watched.get("reads") and not watched.get("saves"):
+                say("menus/run.py: %s: no run report" % name)
+                return None
+            say("menus/run.py: %s: no run report; the table is the runner's own readings" % name)
+        data, text = write_table(name, run_dir, args.menus_out, steps, settings, names, since, watched)
+        say(text)
+        if not args.look and os.path.isdir(os.path.join(run_dir, "frames")):
+            shutil.rmtree(os.path.join(run_dir, "frames"))
+        return data
+
+    def run_paths(group):
+        for path, steps in group:
+            if STOPPING.is_set():
+                say("menus/run.py: %s: not run (the runner was asked to stop)" % os.path.basename(path))
+                continue
+            data = run_path(path, steps)
+            if data is not None:
+                with lock:
+                    results.append(data)
+
+    if args.parallel and not args.dry_run and not args.table_only:
+        # one thread per link tag: runs with two tags never share a build
+        groups = {}
+        for path, steps in checked:
+            own, _ = script_settings(path)
+            tag = spread_tags.get(path) or own.get("--tag", [args.tag or DEFAULTS["tag"]])[-1]
+            groups.setdefault(tag, []).append((path, steps))
+        threads = [threading.Thread(target=run_paths, args=(g,)) for _, g in sorted(groups.items())]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    else:
+        run_paths(checked)
+    if results and not args.dry_run:
+        everything = {}
+        sp = os.path.join(args.menus_out, "summary.json")
+        if os.path.exists(sp):
+            with open(sp) as f:
+                everything = dict((d["name"], d) for d in json.load(f))
+        for d in results:
+            everything[d["name"]] = d
+        ordered = [everything[k] for k in sorted(everything)]
+        with open(sp, "w") as f:
+            json.dump(ordered, f, indent=1, sort_keys=True)
+        text = summary_text(ordered)
+        with open(os.path.join(args.menus_out, "summary.txt"), "w") as f:
+            f.write(text)
+        print(text, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

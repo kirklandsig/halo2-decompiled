@@ -1,0 +1,41 @@
+# port/menus/scripts/game-link-three-quit-third.txt: a scripted gamepad in
+# port/runtime's format for the third copy of a three-copy system link game
+# whose host quits with both guests in (round 254; run with
+# game-link-three-quit-host.txt, which hosts, and game-link-three-quit-guest.txt
+# at the same time: python3 port/menus/run.py game-link-three-quit-host
+# game-link-three-quit-guest game-link-three-quit-third --parallel; base 51700,
+# naming 51500 and 51600). As join-guest-third.txt to the games list; one down
+# and A join the host's lobby at 420 s, before the second copy. In the game
+# (steps counted from this copy's own level start, each a tap): start and B;
+# the host quits and this copy takes the session over and keeps the lead (the
+# host's part went on to the second copy in round 254's second run and stayed
+# here in its third); two players are left and the game goes on. After the
+# second copy's handicap: start, up to the pause list's last entry, end game (the
+# leader's), A, up and A on its dialog's first choice: the game ends. B on the
+# post-game statistics takes the leader back to its lobby (the second copy
+# leaves it), B leaves it alone, and B out to the main menu and its dialog.
+# menus: --seconds 1250 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
+232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6]: A on system link
+294   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+420   tap dpad-down           # system link games [0xd]: focus down to the second entry (the hosting copy's game)
+421   tap a-button            # system link games [0xd]: A joins it (made after the move's release is read)
+level mark                    # [any]: this copy's level begins (its tick 0), once the host has started it
++80   tap start-button        # in the game [any]: start opens the pause screen
++15   tap b-button            # pause screen [0xc3]: B closes it
++215  tap start-button        # in the game [any]: start opens the pause screen (the host has quit; this copy leads)
++15   tap dpad-up             # pause screen [0xc3]: focus up to the last entry (end game, the leader's)
++1    tap a-button            # pause screen [0xc3]: A on end game: its dialog
++15   tap dpad-up             # dialog, end game [0x7]: focus to the first choice (it opens on the second)
++1    tap a-button            # dialog, end game [0x7]: A ends the game
++78   tap b-button            # post-game statistics [0x10]: B, the leader's way back to its lobby
++40   tap b-button            # system link lobby [0xe]: B leaves (alone: the second copy has left)
++25   tap b-button            # system link games [0xd]: B back to the sign-in
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap b-button            # main menu [0x6]: B asks whether to sign out (a dialog)
++25   tap b-button            # dialog, sign out [0x7]: B keeps the profile signed in

@@ -2093,6 +2093,56 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // `loop_path_logarithmic` 578 (`3327 B`); single-result `sound_inside_gain` 742 (`3302 B, +0x27`); single-return
 // `if/else if` `loop_path_pin` 771 (`3302 B, +0x27`); ternary `primary` assignment 956 (`3354 B, +0x7`). Still
 // BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane 15 r233 (fast with 0x18bb80, 0x188f90 and 0x18a5a0 MATCH; control 302): `portal` read at the top of the
+// choice loop body 385 (+0x27); the blended gain named once for both stores 305; the step from
+// `loop_path_fade_time(target->source)` 302 and the gain as `portal + (level - portal) * blend` 302 (the same code
+// each); the gain written in each arm of `inside` 592 (+0x27). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged
+// at 302.
+// M3 lane 5 r333 (fast with 0x18bb80, 0x188f90 and 0x18a5a0 MATCH; control 302). With addresses masked 288 rows differ,
+// in runs: the blend block's fraction register, the portal load ahead of the `inside` branch, the used/existing
+// clears, the target loop (NONE against 0x100 in EBX), and both fade-scan approaches (retail loads the home and adds
+// the pinned delta into it; ours adds the home into the delta's register), the tail a one-row shift. Forms: the
+// primary as one conditional assignment (`primary = inside && choices.count ? ... : NONE;`) 956 (3354 B, +0x7); the
+// detail tag as one conditional initialiser 449 (3311 B); the inside-repair block without its outer bit-4/bit-2 guard
+// (the other sound formed unconditionally) 756 (3302 B, +0x27); the first two together 954 (3351 B); the other sound
+// formed ahead of the distance store 784 (3301 B). Body unchanged at 302.
+// M3 lane 16 r280 (fast; control 302 at 3327 B, +0x2a6): the new target's floor stored as a field copy
+// (`decibels.value = g_44a0b4.value`) 581 (3246 B); the inside repair's bit-4/bit-2 guard as one `flags & 6` test
+// 756 (3302 B); the duplicate scan as a plain loop that sets the flag and breaks 940 (3302 B); the muted test as
+// `!g_509420` 302 (same code); the choice slot taken by post-increment (`&choices.elements[choices.count++]`) 796
+// (3334 B). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane GA r171 (10 untried compiled single-file fast trials with all 11 matched peers 0x18bb80, 0x188f90, 0x18a5a0,
+// 0x18a5e0, 0x16b840, 0x2195f0, 0x2197b0, 0x2197f0, 0x219650, 0x14b240 and 0x13cb40 MATCH every run, 0 caveats on
+// 0x18ae80; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0, al=289, mk=45; body unchanged): commuted compares in
+// `loop_path_decibels` tie 302 (`3327 B`, identical code); replacing `approach_126660` with `loop_path_pin` (`+=` or
+// explicit `x = x +`) at all four sites 303 each (`3327 B, mk=46`), at the target two sites 304 (`mk=48`), and at the
+// fade two sites (`+=` or `x = x +`) 307 each (`mk=47`, still folding the target home into `addss`); two-use
+// `override_sound` tag local 305 (`3327 B`); upper-first `loop_path_decibels` 577 (`3302 B`); binding `other` ahead
+// of the inside-repair tag compare 652 (`3327 B, +0x27`); fade `!(fabs(gain) >= 0.0001f)` 263 (`3327 B, +0x2a6,
+// al=288, mk=45`, NOT kept: flipped compare emitting spurious `fxch st(1)` and `jae` absent in retail, purely
+// re-aligning the 1-insn fade approach shift). Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane 5 r344 (reduced-image screens with 0x18bb80, 0x188f90, 0x18a5a0, 0x126660, 0x18a5e0, 0x16b840, 0x2195f0,
+// 0x2197b0, 0x2197f0, 0x219650, 0x14b240, 0x13cb40, 0x18d730, 0x18dc90 and 0x12aff0, MATCH each run unless named;
+// control 302). The r309 lead re-measured after this round's 0x1f5c0 match changed the image: still 293 in the fast
+// and plain checks with every peer matching, and the plain check still loses layout flipper 0x24cf66 (2 at +0x3bd,
+// and 0x41640), so it stays HELD and main's body is back. Forms: the portal file's fraction helper written with
+// 0x12aff0's own clamp statements (`if (t < 0.0f) t = 0.0f; else if (t > 1.0f) t = 1.0f;`), to see whether one
+// shared helper could serve both files: 0x18d730 and 0x18dc90 162 each (4 B longer), so that file needs its ternary
+// pin while this function's blend block needs 0x12aff0's statements, and the two cannot share one helper body; the
+// blend block's two pins through that file's fixed-range pin (`0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value)`)
+// in place of loop_path_pin with constant limits 302 (same code); the fraction's pin alone that way 302 (same code);
+// both with a named two-use square 305. A likely reading of the lead's last register difference in the target loop
+// (listener in DL, cluster in CX, source in DL for retail's CL, DX, CL): the scratch registers are handed out in
+// turn, and ours takes one more ahead of those three, for the load of the floor global that the new target's store
+// copies, where retail stores an immediate; so that difference goes with the floor store and is not a cause of its
+// own. Still BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane 15 r248 (reduced-image screens with 0x18bb80, 0x188f90 and 0x18a5a0, MATCH each run; control 302 at 3327 B,
+// +0x2a6). Forms: both pool scans through the existing steps that call the next-index scan,
+// data_iterator_next_calling or data_datum_iterator_next_called, 652 each (3202 B: retail expands the scan); one
+// linear-level local shared by the target loop and the fade scan 306; the target loop's bit 4 set ahead of bit 7 303;
+// the target loop's index declared ahead of its target pointer 302 (same code); the primary's test as `choices.count
+// && inside` 307 (+0x26f). Re-measured: no `target` pointer 305, cluster stored ahead of the listener 301. Still
+// BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

@@ -1209,12 +1209,158 @@ struct s_flagged_keys
 // `data_next_absolute_index_inlined` without an iterator scores 122 (`449 B, +0x114`); inline `for` directly over
 // `iterator.data` scores 134 (`393 B`, breaking `0x19c190`); peeled `if` + `do-while` over `data_iterator_next_inlined`
 // scores 242 (`476 B`, breaking `0x19c190`). Body unchanged at 65.
+// M3 lane 16 r276 (fast screen with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and
+// 0x19c120, all MATCH unless noted; control 65 at 400/393 B, +0x91): on 65 base, the walk's flag store through
+// loop 2's own spelling `level_datum_get(data, iterator.datum_index & 0xffff)->flag` 132 (400 B, +0x0) and with
+// `iterator.data` as the pool 132 (both break 0x19c190 to 6); the search key and the flag both through that lookup
+// 148 (411 B, breaks 0x19c190); the search key through `level_datum_get(data, iterator.index)->value` 131 (393 B,
+// breaks 0x19c190); loop 1 as `if (entry->key == NONE) continue;` 65 (same code). Body unchanged at 65.
 // M3 lane 5 r329 (5 fast trials with 0x19c6d0 and 0x19c190 MATCH every run; control 65 at 400/393 B, +0x91): on
 // HEAD, the walk's search result named and tested through a `long const &` 139 (`393 B, +0x0`); the flagged arm's key
 // read through a one-use `long const &`, the walk datum through a `s_level_datum *const &`, the first loop's entry
 // pointer through a `s_entry_c *const &` and the second loop's handle through a `long const &` all tie 65 (same code).
 // The two causes stand: the flagged key reload after the count store (only a one-use local fixes it, match-only 51)
 // and the walk bound hoisted into EDI. Body unchanged at 65.
+// M3 lane GB r167 (12 untried compiled fast trials with all 18 matched peers in this file MATCH unless noted, 0
+// caveats; control 65 at 400/393 B, +0x91; body unchanged): on the clean 65 base (9 trials): function-scope `i` and
+// `entry`, `if (!(entry->flags & 1)) continue;`, and plain-inline member setter taking the slot-adding method and
+// `entry->key` (in either argument order) all tie 65 (400 B, same code); single force-inline pointer-returning
+// slot-allocator member scores 66 (400 B, +0x90); Loop-2 `data->size` stride scores 76 (401 B, +0x91); member sort
+// and search methods on `s_flagged_keys` score 139 (393 B, +0x0); assigning `table = get_table_c()` after clearing the
+// counts scores 140 (393 B, +0x0); a write pointer for `keys` scores 155 (417 B, +0xd). On the match-only key-before-
+// count 51 base (+0x11d, 3 trials): `while (true)` walk with `if (!datum) break;` and declaring `iterator.data = data`
+// ahead of `qsort` (used across Loops 2-3) both tie 51 (400 B, +0x11d, still hoisting `data->high_water_index` into
+// EDI); re-indexing `data->data + data->size * iterator.index` inside the walk scores 135 (399 B, breaking 0x19c190 to
+// 6). Body unchanged at 65.
+// M3 lane 15 r237 (H2M_FAST with 0x19c6d0, 0x19c190, 0x19c5f0, 0x19c580, 0x19c7c0, 0x19c7d0, 0x19c9a0 and 0x19c120,
+// all MATCH; control 65): the flagged arm's key read back from the sorted-keys slot just written (`keys[count - 1]`)
+// 134 (393 B, +0x12); the walk's iterator set up index first and pool last 65 (same code); the datum value named
+// before the search (`long value = datum->value;`) 139 (393 B, +0x0); the flagged stack declared ahead of the key
+// array 65 (same code); one `index` local for both appends 132 (401 B, +0x12). Body unchanged at 65.
+// M3 lane GA r169 (13 untried compiled fast trials with all 18 matched peers in this file MATCH every run, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (9 trials), chained `count = flagged.count = 0`,
+// `flagged.count = count`, signed `char` entry flags, Loop-2 `s_level_datum &` reference, Loop-2 `value = keys[i]`
+// local, `bool found = (binary_search_4byte(...) != NONE)`, and `s_record_pool *const data` parameter all tie 65
+// (`400 B`, same code); `entry->key + 1 != 0` scores 113 (`401 B, +0x34`); ternary flagged index scores 140 (`401 B,
+// +0x11`). On the match-only key-before-count 51 base (+0x11d, 4 trials, all still hoisting `data->high_water_index`
+// into EDI): `bool found != NONE` and conditional pool pointer assignment inside an inline guard without a helper or
+// local iterator copy both tie 51 (`400 B`); a force-inline guard setting `iterator->data` directly without a local
+// copy scores 50 (`398 B`, folding `add edi, [ebx+0x44]`); an outer `iterator.index + 1 < data->high_water_index`
+// `while` guard scores 82 (`419 B, +0x114`). Body unchanged at 65.
+// M3 lane GB r174 (12 untried compiled fast trials with all 18 matched peers in this file MATCH every run, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (8 trials), plain-inline slot-add + `operator[]`,
+// plain-inline slot-add + slot-pointer dereference, plain-inline reference-returning slot allocator, plain-inline
+// count-clearing member, `TEST_FIELD_BIT` on a 1-bit `s_entry_c` flag bitfield, `const` `table`/`entry` pointers, a
+// shared 2-caller plain-inline `bool`-dispatched sort-and-refill helper with `0x19c6d0`, and aggregate-initialized
+// `s_record_pool_iterator` (`{ data, NONE, NONE }`) all tie 65 (`400 B`, same code). On the match-only key-before-
+// count 51 base (+0x11d, 4 trials, all still hoisting `data->high_water_index` into EDI): aggregate-initialized
+// `s_record_pool_iterator`, a scoped iterator wrapper with an inline destructor, and Loop-2 pointer arithmetic
+// `(s_level_datum *)data->data + slot` all tie 51 (`400 B, +0x11d`); walking via `data_next_absolute_index_inlined`
+// plus `data_datum_index` scores 122 (`449 B, +0x114`). Body unchanged at 65.
+// M3 lane 1 r260 (fast screen with 0x19c6d0 and 0x19c190; control 65 at 400/393 B, +0x91). Re-measured, the one-use
+// `long key = entry->key;` ahead of the count store 51 (+0x11d, match-only). On that form the hoisted bound is an
+// allocator candidate at priority 20, and a forced-ranking search over 140 ranking and reload decisions and 237 pick
+// and cut decisions finds nothing under 45 and no match, so the bound's hoist into EDI is the optimizer's
+// loop-invariant load, not a register choice. The walk in its own `{}` block 65 (51 on the key form); the walk under a
+// folded `if (iterator.index == NONE)` 51 on the key form (diagnostic); the iterator declared first 65 (51 on the key
+// form). Body unchanged at 65.
+// M3 lane AO r19 (fast with 0x19c6d0 and 0x19c190, MATCH each run; control 65 at 400/393 B, +0x91). Forms: the flag
+// bit compared `== 1` 65; the sorted keys as `dword` 65; loop 1's bound written count-first 67; the key count declared
+// after the flagged count's clear 65; `&keys[0]` and a `size_t` count for qsort 65 each; the iterator's two NONE
+// fields chained 65; `NONE != entry->key` 65 (all the same code). Re-measured: `(flagged.count += 1) - 1` 152, the
+// search `>= 0` 64, the word-cast handle 41. Body unchanged at 65.
+// M3 lane 1 r262 (reduced-image screens with 0x19c6d0 and 0x19c190, MATCH each run unless given; control 65 at
+// 400/393 B, +0x91; the one-use key lead re-measured 51 at +0x11d). Survey of retail's inlined bitmap scans: 154
+// hold the bound in a register, 9 read it again ahead of the latch's increment (0x6b800, 0x6b890, 0x123680,
+// 0x12c530, 0x12d0a0, 0x12ddd0, 0x1fb6f0, 0x1fb760 and this one; main matches the other eight through a volatile
+// read), and 0x14c090 keeps a merged bound that lost its register in a frame cell. So the nine are not a lost
+// register: the optimizer never merged their two reads. It is also not register pressure here (EDI and EBP are idle
+// in this scan), not a store or a call in the walk's body (0x1073c0 merges with a call and a byte store to its datum
+// there, 0x209290 with the pool passed to a release call there), and not a break out of the walk (0x6b4a0 breaks and
+// merges). Probes on the key lead with a file-local copy of the step (diagnostic; the copy alone 51): a self-store
+// through the step's own pool local (`data->valid = data->valid`, or the same of the maximum count) in the not-found
+// arm, or in the found arm, 0 each (MATCH 393/393 B: the known redundant-store lead; not kept, a store that emits
+// nothing in a copy of the shared step); that self-store at the top of the step 135 (401 B, 0x19c190 lost); through
+// the function's parameter in the walk's body 51; through the iterator's pool field in the body 51; the scan reading
+// the bound, the bitmap, or both through the iterator's pool field 51 each; both through the field with the
+// self-store through the local 51; no pool local at all (every read through the field) 51, and that with the
+// self-store through the field in the not-found arm 51, with the parameter self-store in the body 51 or after the
+// walk 51, or with the field self-store in the body 51; the local scan with the field self-store in the not-found
+// arm 51; the pool local assigned a second time ahead of the element address 51, or right after the scan 51, or
+// first assigned through a pointer to itself 51. So only a store through the very local the scan reads its bound
+// through keeps the two reads apart, wherever it stands after the scan; a second definition of that local, or the
+// same store through another name for the pool, does not. New natural form: the walk through an iterator wrapper
+// holding the found datum ahead of the iterator (0x123680's layout) with begin, next and datum members around the
+// shared step 65, and 51 on the key lead (the same code both times); that wrapper around a step copy with no pool
+// local 51 on the key lead. The step copy declared ahead of the function and defined after it (expanded only when
+// the whole image is built), kept forceinline 51 on the key lead (the same code as the copy defined first); left a
+// plain file-local function 82 (368 B, first +0xd: it stays a call), and with external linkage 82 (the same code).
+// The step copy given the function's own pool parameter as a second argument: the scan through it 51, every read
+// through it 51 (the release and allocate calls that take the same parameter do not count as stores), and each of
+// those with the parameter self-store in the walk's body 0 (MATCH 393/393 B, diagnostic): the test is by symbol, a
+// store through the name the scan reads through, in the step or in the caller. Body unchanged at 65.
+// M3 lane 16 r288 (fast screens with 0x19c6d0 and 0x19c190 MATCH each run; control 65 at 400/393 B, +0x91): the
+// entry key in a local used for the empty test and the sorted-keys store (the flagged store still reading the
+// field) 65; the sort element size as `sizeof(keys[0])` 65; the walk's flag set after `if (search == NONE)
+// continue;` 65; the walk stepping through a const pointer to the iterator 65; the entry bound by reference
+// (`s_entry_c &entry = *get_entry_c(...)`) 65 (all the same code). The F575 cursor's open test (the same scan at
+// every walk that now re-reads the bound through a volatile read) cannot be finished from machine 3: four of
+// those walks (0x6b4a0, 0x6b800, 0x6b890, 0x6b950) are contributor code. Body unchanged at 65.
+// M3 lane GA r174 (12 untried compiled fast trials with all 18 matched peers in this file MATCH every run, 0 caveats;
+// control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (6 trials), `s_data_datum_iterator` with
+// `data_datum_iterator_next_inlined` and no datum local ties 65 (`400 B`, same code); a 16-bit index/salt handle
+// union in Loop 2 scores 41 (`393/393 B, +0x91`, NOT kept: emits `movzx` instead of retail's `and eax, 0xffff` and
+// still hoists `data->high_water_index` into `edi`, dropping Loop 3's alignment pad); wrapping each flagged element in
+// a struct with a converting constructor from `long` moves the key load ahead of the count update and fixes Loop 2 and
+// `sort_4byte` registers but shifts Loop 1 `b_valid` hoisting at `+0x1a` (`123` with an index-adding member, `122`
+// with an explicit index, both `393 B`); a force-inline function template append outlines at `137` (`393 B, +0x0`); a
+// `< 50` capacity check scores `140` (`401 B, +0x11`). On the match-only key-before-count 51 base (`+0x11d`, 6 trials):
+// `s_data_datum_iterator` with no datum local, declaring a local `s_record_pool_iterator` copy, a 2-field cursor, or a
+// second pool pointer inside `if (start >= 0 && start < data->high_water_index)` without a separate start helper, and
+// putting `if (index == NONE)` first in the step all tie 51 (`400 B`, still hoisting `high_water_index` into `edi`);
+// passing a 2-field cursor by value into a force-inline scan helper after the guard emits retail's memory guard compare
+// plus a redundant inner loop compare at `52` (`400 B, +0x11d`). Body unchanged at 65.
+// M3 lane GA r176 (12 untried compiled fast trials with all 18 matched peers in this file MATCH unless noted, 0
+// caveats; control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (7 trials), inline key and flag
+// predicate members on `s_entry_c` and a shared 2-caller value-setter member on `s_level_datum` (with `0x19c6d0`)
+// both tie 65 (`400 B`, same code); a chained-return `operator<<` member on `s_flagged_keys` reaches 51 (`400 B,
+// +0x11d`, NOT kept: one-caller member helper, same prefix as value-taking push); `memmove` into
+// `flagged.elements[index]` scores 121 (`400 B, +0x0`); a member entry getter on `s_table_c` (shared across
+// `0x19c580`, `0x19c5f0` and `0x19c7e0`) scores 139 (`393 B, +0x0`, breaking `0x19c580`, `0x19c5f0`, `0x19c970` and
+// `0x19c9a0`); a Loop-2 key read pointer stepped in the body scores 139 (`393 B, +0x0`); a `__forceinline` member
+// function template append on `s_flagged_keys` outlines at 140 (`384 B, +0x0`). On the match-only key-before-count
+// 51 base (`+0x11d`, 5 trials, all still hoisting `data->high_water_index` into `edi`): derived
+// `s_record_pool_iterator` wrappers (calling `data_iterator_next_inlined(this)` or constructor-initialized with an
+// inline member scan) and a file-local `__forceinline` bound predicate called via the pool at the guard and
+// `iterator->data` at the latch all tie 51 (`400 B, +0x11d`); bitwise `~x != 0` on `0x19c6d0`'s Loop-2 handle and
+// `0x19c7e0`'s Loop-3 search scores 53 (`401 B`, breaking `0x19c6d0` to 20); invoking `c_array_sorter` via a pointer
+// local scores 66 (`400 B, +0xd`). Body unchanged at 65.
+// M3 lane GA r181 (17 untried compiled fast trials across 2 batches with all 18 matched peers in this file MATCH
+// unless noted, 0 caveats; control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (7 trials), ternary
+// statement push, short-circuit `&&` push, a 4-byte POD key struct copied directly from `entry->key` into
+// `flagged.elements[index]`, declaring `iterator`/`datum` ahead of the `sorter` block, and `for` with only the walk
+// condition all tie 65 (`400 B`, same code); `datum->flag |= (binary_search_4byte(...) != NONE)` scores 72 (`405 B`);
+// early-return `get_entry_c` scores 139 (`393 B, +0x0`, breaking `0x19c580`, `0x19c5f0`, `0x19c970` and `0x19c9a0`).
+// On the match-only key-before-count 51 base (+0x11d, 10 trials, all without forced inlining): plain-inline step
+// helpers wrapping a late-defined start helper, a by-value cursor factory, a plain start-and-advance pair, a step
+// copying `*iterator` into a local copy, or a guard-checking cursor constructor all stay out of line at 82/93 (`368
+// B, +0xd`); inlining those same five forms directly inside the walk loop (or via a plain-inline scan helper) avoids
+// outlining but still hoists `data->high_water_index` into `edi` and moves `data` to a register argument (`131`-`150`,
+// breaking `0x19c190` to 6 on four of the five). Body unchanged at 65.
+// M3 lane GB r187 (14 untried compiled fast trials with all 18 matched peers in this file MATCH unless noted, 0
+// caveats; control 65 at 400/393 B, +0x91; body unchanged): on clean 65 base (8 trials): 4-field aggregate
+// `s_data_datum_iterator` (`{ NULL, data, NONE, NONE }`) with `data_datum_iterator_next_inlined`, `word identifier` +
+// `byte flag` on `s_level_datum`, plain-inline `__cdecl` (value last or first) and `__stdcall` (value last) 3-argument
+// flagged-set helpers calling a plain-inline slot-add helper, and a POD class-template key stack all tie `65` (`400 B`,
+// same code, all 18 peers MATCH); `while` directly over `data_next_absolute_index_inlined` or `data_find_index` +
+// `data_datum_iterator_set_current` both score `136` (`382 B`, breaking `0x19c190`). On the match-only key-before-
+// count 51 base (+0x11d, 6 trials without `__forceinline`, all still hoisting `data->high_water_index` into `edi`):
+// 4-field aggregate `s_data_datum_iterator` with `data_datum_iterator_next_inlined` ties `51` (`400 B, +0x11d`, all
+// 18 peers MATCH); copying `iterator` into a local copy before calling `data_iterator_next_inlined` or
+// `data_datum_iterator_next_inlined` scores `133` / `151` (`441 B`, all 18 peers MATCH); a plain-inline 2-line start
+// helper with an inline `for` loop (`131` at `396 B`), `do-while` over `data_find_index` +
+// `data_datum_iterator_set_current` (`137` at `382 B`), and an inline `bit_vector_test` walk (`137` at `382 B`) all
+// hoist the bound and break `0x19c190`. Body unchanged at 65.
 // @retail 0x19c7e0
 void function_19c7e0(s_record_pool *data)
 {

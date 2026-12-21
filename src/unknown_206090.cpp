@@ -1896,6 +1896,103 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // operands swapped both tie 1291 (same code); the outer impact count read through the element pointer 1311 (6218 B);
 // the dead-zone ternary with the `<= 0` arm first 1316. Retail's duplicate scan jumps straight past the append when it
 // finds the handle (ours breaks and re-tests the index). Body unchanged at 1291.
+// M3 lane 16 r277 (reduced-image screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run;
+// control 1291 at 6238/6238 B, +0x2, frame 0x5cc). Frame reading from the slot packer: only 1- and 4-byte cells share
+// slots; every aggregate keeps its own, so the five inlined magnitude copies take five 12-byte slots and the impact record
+// and the hit list (64 and 128 bytes) never share, the hit list being live across the whole contact pass. Forms: the hit
+// list declared after the query call 1291; the magnitude helper's copy declared const 1291; the result flag declared
+// ahead of the three counters, each counter on its own line 1292; the query buffer declared ahead of the hit list 1291;
+// the impact record declared at the top of the contact pass body 1364 (6249 B). Body unchanged.
+// M3 lane GA r166 (12 untried compiled fast trials with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 MATCH
+// every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): existing `object_get` for the
+// owner object lookup, a file-local inline sign helper for the steering sign, and `0.9f *` ahead of the friction terms
+// all tie 1291 (`6238 B`, same code); declaring `use_planar_velocity` ahead of the `field_82` branch 1327 (`6249 B`);
+// squaring inside the push-down `MIN` argument 1329 (`6238 B`); static-friction `<=` arm first 1340 (`6238 B`);
+// `*(long *)(local_1 + 0x44) > 0` in the epilogue and by-value `c_type_47f957` member getters on a typed impact view
+// both 1356 (`6238 B`); reversed wobble-scale multiplication 1365 (`6249 B`); `rate * game_time` ahead of the wobble
+// phase factor 1387 (`6238 B`); a file-local handle-list struct with an early-return append method 1416 (`6217 B`);
+// existing `normalize_inline` at the two `function_206094` sites 1422 (`6134 B, fr=0x5b4`, dropping 0x18 of copy slots).
+// Body unchanged at 1291.
+// M3 lane GA r169 (19 untried compiled fast trials across 2 batches with 0x2056e0, 0x2078f0, 0x2079f0 and 0x207ab0
+// all MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): existing
+// `vector3d_from_points3d` on the unpowered slip difference drops 1291 -> 1288 (`6238 B, al=1432, mk=860`, -3 under
+// keep bar, NOT kept; same 1288 with existing `vector3f_scale` on both friction arms; 1290 at `al=1430, mk=858`
+// combined with `bool found` in the duplicate-handle scan); `vector3f_scale` on both friction arms alone ties 1291
+// (`6238 B, mk=858`); inline abs without `local_95`/`local_96` 1292 (`6238 B`); `vector3f_add_scaled` on both plane
+// projections 1294 (`6238 B`); direct `return` without `bool result` 1295 (`6242 B`); `scale_vector_by_double` on
+// both friction arms 1300 (`6249 B, fr=0x5d0`) and on static friction alone 1336 (`6238 B`); `vector3f_add_scaled`
+// impact offset + outer `(dword)local_33 < 32` duplicate-scan guard 1304 (`6249 B`); `vector3d_from_points3d` on
+// moving-surface velocity 1356 (`6238 B, al=1315`; with unpowered slip 1357 at `al=1293`); `basis_dot_xzy` +
+// `dot3f_kij` in closing powered friction 1366 (`6249 B`); `point_offset_along_vector` on wheel force 1369 (`6238 B`);
+// `vector3f_add_scaled` on powered slip 1380 (`6249 B`); `field_8c`-first wheel steering + 3-way sign order 1389
+// (`6249 B`); direct `field_4c` `cross3f_staged` without `contact_velocity` 1409 (`6223 B, fr=0x5c4, mk=732`);
+// `dot3f_kij` on wheel damping dot 1415 (`6265 B`). Body unchanged at 1291.
+// M3 lane GB r175 (13 untried compiled fast trials across 2 batches with all 5 matched peers 0x2056e0, 0x2078f0,
+// 0x2079f0, 0x207ab0 and 0x2277b0 MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc, 1452/1455
+// insns; body unchanged): `goto` straight past append in the duplicate-handle scan 1289 (`6238 B, 1451/1455 insns`, -2
+// under keep bar and match-only); `local_0->field_6c` on the right of `field_88`, sign ternary before
+// `function_206093(&local_61)` in `field_8c`, and rhs-first `arg_1 + arg_0` inside `function_206095` all tie 1291
+// (`6238 B`, same code); `cross3f` at all four cross sites 1305 (`6249 B`); three `field_82` ternaries in `62/64/63`
+// order keeping `use_planar_velocity` after 1328 (`6249 B`); clearing `local_74 = NONE; break;` in the duplicate-handle
+// scan 1347 (`6217 B`); `point_offset_along_vector` directly into `&local_72.position` (dropping `local_100`) 1349
+// (`6217 B, fr=0x5c0`); `function_206093(&local_78)` in closing powered friction 1370 (`6281 B, fr=0x5d8`); reading
+// `local_3->unknown20` directly in the inner `local_87` impact loop 1409 (`6279 B`); existing `vector3f_scale` at the
+// five non-friction scale sites or at only `local_19.field_c`, `field_94` and `local_55` 1414 each (`6217 B, fr=0x5c8`);
+// direct in-place wheel-force add dropping `local_30` 1415 (`6265 B, 1455/1455 insns`). Body unchanged at 1291.
+// M3 lane 16 r285 (fast screens with the 5 matched peers 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH
+// each run; control 1291 at 6238/6238 B, fr=0x5cc): `function_206093` reading the components through its argument
+// with no `magnitude_input` copy 1596 (5996 B, fr=0x590 against retail 0x58c); the same helper with three scalar
+// component locals 1596 (same code); the `local_56` plane projection into an unset vector whose components read
+// `field_4` directly (dot taken on `field_4`) 1424 (6214 B); that projection plus the copy-free helper 1565 (5996 B);
+// the projection plus the same form for `local_58` from `field_4c` 1480 (6166 B). Reading: the helper's vector copy
+// at its five expansions is most of the 0x40 frame excess, but without it the body loses 242 B of retail's spills.
+// Body unchanged at 1291.
+// Lane AO r21 (fast with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH; control 1291 at 6238 B). Forms:
+// the steering sign applied as a negation under its test (no -1/1 factor) 1407 (6265 B); the threshold differences'
+// magnitudes through fabs 1384 (6217 B); the wheel's sign as a real ternary chain 1409 (6265 B); the slip remainder
+// through vector3d_from_points3d 1288 (under 8); the mass push's `* -1.0f` as a negation 1365 (6249 B); the first
+// steering product's negation on its first factor 1365 (6249 B); the contact's flag bit as a mask test 1291 (same code);
+// the ray's scale through vector3f_scale (with its header) 1348 (6249 B). Body unchanged at 1291.
+// M3 lane GA r173 (14 untried compiled fast trials with all 5 matched peers 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0
+// and 0x2277b0 MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): on HEAD (12
+// trials), existing `dot3f(&local_42, local_76)` in closing powered friction drops 1291 -> 1289 (`6238 B, 1453/1455
+// insns`, -2 under keep bar, NOT kept); `0.9f`-/`0.45f`-first wheel wobble, `if/else` dead-zone clamp, and a typed
+// 0xa8 wheel struct replacing raw `local_7` byte offsets all tie 1291 (`6238 B`, same code); `local_22 <= 0.0f` spring
+// ternary 1326 (`6238 B`); uncast `double` `sqrt(local_63 * 0.9f)` through `scale_vector_by_double` in static friction
+// 1336 (`6238 B`, emitting retail's x87 `fsqrt`/`fmul`/`fchs` chain); explicit `local_70` ternary 1349 (`6265 B`);
+// cached `contact_count` and cached `is_sliding` bool across both `function_2078f0` calls 1357 each (`6247`/`6238 B,
+// fr=0x5d0`); `/ 16.0f` with reordered push-down divide 1381 (`6265 B`); `cross3f_staged` on wheel velocity 1417
+// (`6217 B`), + `vector3d_from_points3d` unpowered slip + uncast `double` static friction 1408 (`6217 B`). On the
+// clean `fr=0x58c`/`imul=3` structural base (2 trials): copy-free magnitude + typed wheel struct + `cross3f_staged`
+// wheel + `contact` ptr + in-place `field_4c` + copied `local_58` + uncast `double` static friction 1544 (`6088 B,
+// fr=0x588, imul=3`); + `vector3d_from_points3d` slip + direct `local_72.position` + `goto` past duplicate-handle
+// append 1613 (`6024 B, fr=0x57c, imul=3`). Body unchanged at 1291.
+// M3 lane GA r178 (11 compiled untried fast trials with all 5 matched peers 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0
+// and 0x2277b0 MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): combining
+// existing `vector3d_from_points3d` on unpowered slip with `dot3f(&local_42, local_76)` in closing powered friction
+// drops 1291 -> 1289 (`6238 B`, -2 under keep bar, NOT kept; same 1289 with `vector3f_scale` on both friction arms;
+// + `basis_dot_xzy(&local_78, &local_78)` 1329); inlining `local_71` into `point_offset_along_vector` and constructing
+// `local_72.material_a` with `c_type_47f957` both tie 1291 (`6238 B`, same code); `basis_dot_xzy` inside
+// `function_206093` 1328 (`6238 B`); `if (local_22 > 0.0f)` wheel compression 1341 (`6238 B`); a file-local inline
+// pin helper on `local_67` traction slope 1372 (`6185 B`); `double local_69 = sqrt(local_63 * 0.9f)` keeping
+// `function_206096` 1382 (`6265 B, fr=0x5d0`); nested `MIN(MAX(...))` on `local_11` and `local_53` 1401 (`6265 B`);
+// direct tilt-ramp field reads dropping `local_23`/`local_24`/`local_26` 1429 (`6265 B`). Body unchanged at 1291.
+// M3 lane GA r183 (18 genuinely untried 0-caveat compiled fast trials across 2 batches with all 5 matched peers
+// 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 MATCH every run; control 1291 at 6238/6238 B, +0x2, fr=0x5cc;
+// body unchanged): existing `cross3f` on `contact_velocity` alone, `(1.0f + local_46->k)` with velocity-first push-down
+// cap, normal-first `dot3f` at `local_47` and `local_57`, and `local_49->rigid_bodies[local_50].rigid_body` all tie
+// 1291 (`6238 B`, same code); combining `vector3d_from_points3d` unpowered slip, `dot3f(&local_42, local_76)` and
+// `vector3f_add_scaled` on both `local_56` and `local_58` 1301 (`6238 B`); `cross3f` on both torque crosses 1305
+// (`6249 B`); `vector3d_from_points3d` slip + `bool found` scan + `dot3f(&local_42, local_76)` + float closing `sqrt`
+// 1329 (`6238 B`); `vector3f_add_scaled` on `local_58` alone 1345 (`6217 B`); `cross3f` on contact torque alone 1347
+// (`6238 B`); signed `local_75 == local_33 && local_33 < 32` duplicate check 1354 (`6238 B`); `vector3f_scale` on
+// closing `local_78` alone or combined with `vector3d_from_points3d` slip + `dot3f(&local_42, local_76)` 1354 each
+// (`6249 B`); `vector3f_scale` on unpowered `local_61` alone 1356 (`6238 B`); reusing `local_51->m_motion->getMass()`
+// 1364 (`6255 B, fr=0x5d0`); `cross3f` on wheel torque alone 1382 (`6238 B`); `function_206094(&local_48)` at impact
+// direction 1410 (`6329 B, fr=0x5dc`); existing `copy_vector` on output clears, `local_42` and `local_48` 1425
+// (`6238 B`); `vector3f_add_scaled` directly from `field_4` into `local_56` 1457 (`6182 B`). (Free
+// `havok_component_rigid_body_linear_velocity_change` hit an unresolved-call caveat in the reduced image at 1354.)
+// Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

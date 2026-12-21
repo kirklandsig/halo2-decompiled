@@ -460,7 +460,8 @@ long function_1fa3a0(long structure_index, long surface_index, long object_index
     return result;
 }
 
-real g_557c70;
+extern real const g_45e638;
+real g_557c70 = g_45e638;
 real function_30bf0(vector3f *v);
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
     vector3f *velocity, real const *limits, real max_speed, real acceleration);

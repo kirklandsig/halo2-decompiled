@@ -1808,6 +1808,88 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // (its fourth frame cell). Forms: the length named before its test 162 (863 B); the random fraction as a double 119;
 // the fraction drawn before the rate is read 185 (881 B); the definition lookup after the time product 212 (889 B);
 // the turn's sine named before the axis draw 114 (same code). Body unchanged at 114.
+// M3 lane GB r165 (14 compiled untried fast trials across 2 batches with all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B,
+// +0x2, fr=0x1c; body unchanged): on clean HEAD (10 trials), signed `*(long const *)&g_4ba034`, duplicated double
+// `cos(time * 0.005f)` in HEAD's `fraction`-first order, and explicit `(real)fabs(...)` at both `fabs` calls all tie
+// 114 (`884 B`); double `0.15` literal with duplicated `(real)cos` 115 (`884 B`); dropping the `(real)` inside
+// `cos((real)(time * 0.001))` 136 (`880 B`), dropping both inner `(real)` casts on `0.001` and `0.005` 138 (`880 B`),
+// dropping only the `(real)` inside `sin((real)(time * 0.005))` 96 (`880/880 B, +0x2`, NOT kept: drops retail's
+// `0x118098 fst` float truncation before `fsin`, which coincidentally frees a register in the rotation); `fabs(...) >=
+// 0.0001f` 162 (`886 B`); `double oscillation` cast to `real` before `* 0.15f` in HEAD order 176 (`882 B`); `real rate`
+// after `fraction` 185 (`881 B`). On the held `103` `function_146650()` opening (4 trials): `fabs >= 0.0001f` +
+// `cos(time * 0.001)` + signed `g_4ba034` 125 (`882 B`); a file-local `vj`/`vk` helper with `(a.j*vj + a.k*vk) + v.i*a.i`
+// dot, staged `cross_j`/`cross_k` and inline `cross_i` 136 (`893 B, +0x118`); parenthesized `(cos * cos)` 178 (`886 B`);
+// `double oscillation` cast before `* 0.15f` 183 (`882 B`). Body unchanged at 114.
+// M3 lane 15 r237 (H2M_FAST with 0x118140, 0x117c80, 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640,
+// all MATCH; control 114). Reading: retail's extra frame cell (0x20 against 0x1c) holds a spilled cross term of the
+// rotation, later reused for the random sample's integer and the wave's truncations; retail also loads the clock and
+// rate ahead of the seed step and stores and reloads the time. Forms: the time product read straight from the clock
+// and rate fields ahead of the draw (no `rate` local) 147; the axis declared at function scope 114 (same score); the
+// turn angle computed inside the frame-count block ahead of the axis draw 165 (888 B); the wind strength as `real`
+// 114 (same score); the drift clamp as one conditional assignment 114 (same score). Body unchanged at 114.
+// M3 lane GB r171 (19 compiled untried fast trials across 2 batches checking all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B,
+// +0x2, fr=0x1c; body unchanged): 3-use `seed` pointer local (`&g_4e7408->seed`) on HEAD 163 (`884 B`), and with
+// `record`, `function_146650()` + `g_510c54->field_2_3` and both `random_unit_vector` draws: two-step `time *=` 189
+// (191 without `record`), 1-step `time` with `rotate_direction` 189 (`fr=0x18`), `function_x84d9e8` 172 (`880 B`),
+// `rotate_vector_146320` 175 (`880 B`), `rotate_vector_170d70` 190 (`fr=0x18`), inline `function_x82e52f` 203, and
+// held 103 opening 178 / 161 / 180 (`fr=0x18`/`0x1c`); `sinf`/`cosf` wave on HEAD 136 (`880 B`, drops `0x118098 fst`
+// and narrows `0x118074` qword); compound `angle *= oscillation` with both `random_unit_vector` 171 (`fr=0x18`); 2-use
+// `clock` pointer + both `random_unit_vector` with `rotate_direction` or `function_x84d9e8` 126 each (`887 B`, same
+// with function-scope 7-use direction pointer); 7-use direction pointer on HEAD with both `random_unit_vector` 119
+// (`887 B`), and on held 103 opening (or `record` + held 103 opening + both `random_unit_vector`) 108 each (`887 B,
+// fr=0x1c`, matching all 68 opening and 56 tail instructions while `axis.i` still ranks above `projected` and takes
+// `xmm6`). Body unchanged at 114.
+// M3 lane GB r175 (16 untried compiled fast trials with all 8 matched peers 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 differ / 0 demoted; control 114 at 884/880 B, +0x2,
+// fr=0x1c, 209/209 insns; body unchanged): on HEAD (11 trials): `(real)rate * (real)g_510c54->game_time` after
+// `fraction` ties 114 (`884 B`, same code); chaining `random_unit_vector`'s returned pointer into `function_30bf0` at
+// the first draw alone (`887 B`) and `(real)((double)fraction * oscillation * oscillation * 0.15f)` (`884 B`) both
+// score 119; `long rate` with `time` ahead of `fraction` keeping `real oscillation` 121 (`884 B`); file-local inline
+// rotation helpers shaped like 0x11d3b0 or the `(1.0f - cosine) * dot3f` / `axis->* * dot` form 140 each (`884 B,
+// 210/209 insns`), with existing `basis_dot_xzy` 148 (`880 B`) or `dot3f_kij` 157 (`880 B, fr=0x18`); dropping `short
+// rate` for `(long)g_510c54->field_2_3` after `fraction` 163 (`881 B`); `long rate` alone on HEAD 185 (`881 B`); `long
+// rate` with `function_146650()` after `fraction` 198 (`884 B`). On the held `103` verbatim opening (5 trials):
+// chaining `random_unit_vector` into `function_30bf0` at the first draw alone 108 (`887 B, fr=0x1c`, matches opening
+// lines 16..77 and retail's `axis.j/k/i` stores while `g_55ecd4.j` stays in memory and `axis.i` takes `xmm6`);
+// file-local inline rotation helpers shaped like 0x11d3b0 or `(1.0f - cosine) * dot3f` / `axis->* * dot` 129 each
+// (`884 B`), with `basis_dot_xzy` 137 (`880 B`), or `dot3f_kij` 146 (`880 B, fr=0x18`). Body unchanged at 114.
+// M3 lane AO r20 (reduced-image screens with 0x118140, 0x117c80, 0x30bf0, 0x1eb640 and 0x1ecf50 MATCH each run; the
+// screen needs 0x1eb640 or 0x1ecf50 in its list, or the rotation stays a call: 615 B, 414; control 114). Read: retail's
+// cells are time 8, angle 0xc, the magnitude temporary and one rotation spill 0x10, the sine 0x14, the draw's integer,
+// a second rotation spill and the wave's rounding stores 0x18, the axis 0x1c; ours spills the rotation once (axis.i
+// held in a register), so the wave shares the sine's cell, the draw's integer shares 0x10 and the frame is one cell
+// short. Forms: the axis passed to the rotation through the draw's returned pointer 162 (863 B); the axis renamed 114;
+// `time` renamed to sort after the angle 114; the oscillation through the float cosine 114; the drift step
+// constant-first 114; the strength as a real 114; the first draw's magnitude in a named local 162 (863 B); the first
+// draw through the existing unit-vector draw 119 (887 B). Re-measured: `long rate` 185. Body unchanged.
+// M3 lane 16 r288 (fast with 0x118140, 0x117c80, 0x30bf0, 0x1eb640 and 0x1ecf50 MATCH each run; control 114 at
+// 884/880 B, +0x2). Forms: the first draw's count as the table's element count 114; the draw test as `g_55e714 ==
+// false` 114; the drift's lower bound test written constant-first 114; the strength's sum written constant-first 114
+// (same code each); the fraction held as a double 119 (884 B). Body unchanged at 114.
+// M3 lane GB r181 (12 untried compiled fast trials with all 8 matched peers 0x118140, 0x117c80, 0x30bf0, 0x1462e0,
+// 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats; control 114 at 884/880 B, +0x2, fr=0x1c;
+// body unchanged): on HEAD (9 trials): `(fraction * 0.15f) * oscillation * oscillation` 116 (884 B), existing
+// `function_146650()` with `short rate` after `fraction` 119 (887 B), direct table axis draw with `function_x84d9e8`
+// 123 (889 B), post-draw `sine`/`cosine` locals with `function_x84d9e8` 145 (880 B), direct table axis draw with
+// `rotate_vector_146320` 162 (863 B, fr=0x18) or `rotate_direction` 164 (864 B, fr=0x18), uncasted `field_2_3` after
+// `fraction` 163 (881 B), direct assignment to the initialized flag 171 (891 B), and parenthesized `(oscillation *
+// oscillation)` with `real oscillation` 189 (886 B). On the held 103 verbatim opening (3 trials): direct table axis
+// with `function_x84d9e8` 184 (880 B), plain inline rotation with inline cross expressions and j,k,i dot 185 (880 B),
+// and incoming-scalar inline-cross rotation helper 196 (880 B). Body unchanged at 114.
+// M3 lane GB r184 (17 untried compiled fast trials across 2 batches with all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH every run, 0 caveats on core trials; control 114
+// at 884/880 B, +0x2, fr=0x1c; body unchanged): on HEAD: existing cross-TU `function_293133` 156 (880 B, 0x293130
+// MATCH) and `function_29c9ee` 134 (882 B, 0x29c860 MATCH); two-step `time` (`real time = (real)function_146650();
+// time *= g_510c54->field_2_3;`) before `fraction` 121 (884 B), after `fraction` 185 (881 B), or on HEAD keeping
+// `short rate` 114 (884 B); reusing `angle` as accumulator on HEAD 140 (884 B). Single-expression `angle` without
+// `fraction` or `oscillation` locals (`function_146650() * field_2_3` then `function_x82e52f * cos * cos * 0.15f`):
+// double `cos`, `(real)cos`, and two-step `time` all score 146 (880/880 B, matching lines 2..32 verbatim while folding
+// `1/65535 * 0.15f`), with `record` local 168 (880 B), with `function_x84d9e8` 184 (880 B), with `rotate_vector_146320`
+// 197 (857 B, fr=0x18), with `function_259a0` 219 (860 B, 0x259a0 MATCH); splitting `angle *= 0.15f` 132 (884 B) and
+// `angle = function_x82e52f(...); angle = ...` 129 (884 B). On the held 103 verbatim opening: existing `function_293133`
+// 155 (880 B) and `function_29c9ee` 123 (882 B). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
