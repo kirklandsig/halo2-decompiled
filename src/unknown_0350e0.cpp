@@ -5098,6 +5098,14 @@ bool __stdcall function_391f0(void *state);
 // order) 286 (1032 B); the current-cluster arm last (a `!=` test, the -1.0 in an else) 288 (1032 B); the structure
 // global read at each use in the visible-cluster loop 258; the visible count read at the loop test in place of the
 // `short count` local 263. Body unchanged at 242.
+// M3 lane 15 r248 (reduced-image screens with 0x37a60, 0x391f0, 0x398d0 and 0x4b3d0, MATCH each run; control 242 at
+// 1016 B). Allocator reading: the structure pointer's weighted cost is not above zero here, so it stays in a stack
+// slot, where retail holds it in ESI through the whole body and spills the fog index instead; retail also passes
+// 0x38450's state in EBX and keeps the step global in EBP across the 0x37260 calls. Forms: the cluster table and
+// current row formed ahead of the count and cluster guard 269; the fog distance read ahead of the 0x4b3d0 call 242
+// (same code); the structure pointer read after the two array fills 242 (same code); the visible-list global read at
+// both uses 268; the portal count read ahead of the portal list 242 (same code). Still BLOCKED-BY 0x38450 and
+// 0x37260. Body unchanged at 242.
 // @retail 0x36b50
 void function_36b50()
 {
@@ -6387,6 +6395,16 @@ void function_4a780();
 // the second point read from the frame at each use (no reference) 332 (1896 B: the length is retail's, but the five
 // exits still fold the result to `xor al, al` and the box block moves); the projection buffer and count declared beside
 // the shape 261 (same code); the radius sum written i, j, k 261 (same code). Body unchanged.
+// M3 lane 15 r248 (reduced-image screens with 0x335e0, MATCH each run unless named; control 259 at 1886 B, +0x5d).
+// Forms: 0x1320f0's flag declared ahead of its count (retail's call here sets the count, then the flag, then the
+// mode) 259, but matched callers 0x31c80 (184) and 0x3f2c0 (2) break, so main's order is retail's and the setup here
+// is only scheduling; 0x30ca0's bit declared ahead of its value (retail sets the value first) 257, 0x30ca0 matching
+// in either order, so nothing but this call moves; the up vector read from the frame at each use (no reference) 331
+// (1896 B); the forward vector alike 366 (1875 B); the box position in one expression an axis (no center local) 328
+// (1896 B). Every return as a goto to one final return 234 at 1896 B (all five exits then read the result byte back
+// as retail; check.py --fast agrees, seven peers MATCH): NOT kept, new gotos in a body that still differs. On that
+// form: axial clamped first 231, the two depth stores exchanged 232, both 228, the box scale last 234,
+// the half extents ahead of the matrix 229. Axial first on this body re-measured 256. Body unchanged.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {

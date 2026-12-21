@@ -4257,6 +4257,25 @@ real g_47ff30 = 2.5f;
 // fr=0xfc`). On HEAD: typed `+0x1f4` physics struct + `normalize3d(&up)` `667` (`3247 B, fr=0x100`, -5 under bar),
 // + `vector3f_scale` end `712` (`3252 B, +0x66, fr=0xfc`), and typed struct + 4-factor negated `vehicle_friction`
 // `721` (`3244 B, fr=0x100`). Body unchanged at 672.
+// M3 lane GB r183 (22 untried compiled fast trials across 2 batches checking all 13 matched peers 0x30bf0, 0xba1d0,
+// 0xd1210, 0x11d790, 0x141590, 0x141f60, 0x142a60, 0x2053c0, 0x2056e0, 0xeec90, 0xef070, 0xef4f0 and 0xf44a0 MATCH
+// every run, 0 caveats; control 672 at 3244/3244 B, +0x2, fr=0x100, rt=ebx, al=688, mk=477; body unchanged): on HEAD,
+// replacing the three friction `vector3f_add_scaled` calls with existing `vector3f_scale` + `vector3f_add` reproduces
+// retail's batched three-store friction-add sequence keeping `force.j`/`force.k` in registers at `682` (`3230 B,
+// 762/756 insns, al=642, mk=376`, identical `682` for both `vector3f_add` operand orders; + existing
+// `vehicle_turn_about` `683`, + `normalize3d(&up)` and `real_point3d_set` `693`, + `vector3f_scale`/`vector3f_add` bank
+// rotation `672` at `3244 B`, bank `vector3f_scale`/`vector3f_add` alone `695` at `mk=399`); typing `definition` as a
+// single struct extending `s_unit_definition` `673` (`3244 B`; + `normalize3d(&up)` and `vector3f_scale`/`vector3f_add`
+// friction `732`); `0xf44a0`-style `up` via `vector3f_scale` + `vector3d_from_points3d` `711` (literal z-axis) / `824`
+// (`*g_4687b0`); ternary `boost` with init-declared `maximum_speed` ties `672` (+ inline `elevation` `737`). Clean
+// scalar-mass `dot3f` + `vector3f_scale` end without grouped `vector3f` masses: `714` (HEAD negation), `733`
+// (`-facing->k * facing->i`, `fr=0xfc, +0x66`), `716` (with `vector3f_scale`/`vector3f_add` friction, `fr=0xfc, al=469,
+// mk=299`; also `716` with `vehicle_turn_about`, `normalize3d`, `real_point3d_set` and inline torque), and `707` with
+// macro-ABS 4-factor friction (`fr=0xfc, rt=edx, 754/756 insns, mk=269`). Match-pursuit with `vector3f` masses and
+// `vector3f_scale`/`vector3f_add` friction: macro-ABS `685` (`fr=0xf8, rt=edx`) / `718` (with `PIN/max`, `forward,
+// left, up` forces and `memcpy` planar copies); pointer-friction + embedded reciprocal + transform builder `652` (base) /
+// `682` (with `vector3f_scale`/`vector3f_add` friction, `743/756 insns`) / `652` (+ `memcpy` planar copies). Body
+// unchanged at 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -4953,6 +4972,14 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // bytes, one reference at the call) joins the slot of the acceleration, the working velocity copy and the airborne left
 // vector, the newest 12-byte slot it does not overlap; for retail's layout it would have to pass that slot and join the
 // input's.
+// M3 lane 15 r248 (reduced-image screens with 0xa75d0, 0x142640, 0x1427f0, 0xba690 and 0xf6670, MATCH each run;
+// control 942 at 4698 B). Reading: the planar control input takes the forward point's 8-byte home here, where retail
+// puts it in the 12-byte home of the angular output, so the frame difference is a choice of slot class. Forms: the
+// control input's rotation written field first (`vehicle->steering * cosine + vehicle->throttle * sine`, x alike) 942
+// (same code); the input's x computed ahead of its y 942 (same code); the airborne block's planar forward and left as
+// aggregate copies 1123 (4730 B), the forward alone 1023 (4666 B, retail's length); the angular output declared ahead
+// of the linear one 942 (same code). Still BLOCKED-BY 0xa75d0, 0x142640 and 0x1427f0 (the call/inline split). Body
+// unchanged.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -6983,6 +7010,17 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // replacing `(real)fabs` across all cases 696 (2956 B); `bit_vector_test` on `control_flags` bits 12 and 1 739
 // (2976 B); `TEST_FIELD_BIT` on `control_flags` bits 12/1 and shifted `flags348` bit 5 764 (3000 B). Still BLOCKED-BY
 // 0xf8070 (contributor). Body unchanged at 534.
+// M3 lane 15 r248 (reduced-image screens with 0xf78e0, 0xf78b0, 0xf8070 and 0x24590, MATCH each run; control 534 at
+// 2974 B, 63 aligned rows, 19 with registers masked). NOT kept although the count falls: 0xc0005a5's test assigned
+// straight to the flag, `forced = !(name == 0xc0005a5 && 0.0f >= vehicle->unknown25c); if (!forced) result = 0.0f;`,
+// 428 (2974 B). It is a false gain: main's body already has retail's `comiss` against memory, `jb`, zero copy and
+// `xor bl, bl` there, and this form loads the field, compares the other way and branches with `ja`, so 23 masked rows
+// differ for 19, a NaN now falls into the zero where retail skips it, and only the positions after it line up better.
+// Other forms: 0xe00057c's limit read ahead of the reverse speed 533 (the reverse selection moves later); 0xe00057c's
+// limit test as an early `break` 534 (same code); 0xe000583's test as `(object_flags & 0xc) == 0` 534 (same code);
+// the switch on `(dword)name` 539; the blend's scale and bias commuted 534 (same code). Re-measured on this body:
+// `*active = forced || result > 0.0f` 534, `result` declared ahead of `forced` 534. Still BLOCKED-BY 0xf8070. Body
+// unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {

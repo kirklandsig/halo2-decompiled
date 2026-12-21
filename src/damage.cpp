@@ -3459,6 +3459,24 @@ struct s_unit_event
 // pointer `462` (`1880 B`); two-arm `goto` into destroy body `487` (`1868 B`); hoisted `bool in_campaign =
 // g_4e6948->state == 1` `532` (`1900 B`). Diagnostic on the held `29` base: single-call `do_call`/`players_only`/`kill`
 // with positive `flags & 1` first scores `309` (`1884 B, +0x76`, still drops `mov esi, 1`). Body unchanged at 420.
+// M3 lane GB r182 (15 untried compiled fast trials + 1 base repro across 2 batches checking all 20 matched peers
+// 0xd6800, 0xdaa50, 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590,
+// 0xd05c0, 0xe68c0, 0xe6900, 0xcbd50, 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at
+// 1868/1868 B, +0xc, al=211, mk=54, esi1=1; body unchanged): on clean HEAD (9 trials): uniform byte vehicle bit-or
+// (`vehicle[0x352] |= 1`) and `!(state == 1 && function_db110(...))` arm-2 test both tie `420` (`1868 B, esi1=1`);
+// `if (permutation->flags & 0x10001)` outer guard around the destroy arms `425` (`1868 B`); seat search with
+// `seat_index = NONE` + `for (i)` `453` (`1876 B`); swapped `section_index == NONE` arm first `460` (`1880 B`); hoisted
+// seat-table base pointer before the ejection loop `521` (`1852 B`); inlined `barrel_index` expressions in `0x60`/`0x300`
+// `530` (`1852 B`); `0x80` block with `mode != 4` first `560` (`1908 B`); `else if` chain in `section_index == NONE`
+// `580` (`1826 B, +0x2`). On the `79` base (`region_states` + `objects` + `function_e6900` + `do/while(false)` destroy +
+// `long` notification locals, repro `79` at `1868 B, +0x5a, al=51, mk=9, esi1=1`; 6 trials): `if (permutation->flags &
+// 0x10001)` + positive `flags & 1` first inside `do/while(false)` scores `78` (`1868 B, +0x5a, al=48, mk=6, esi1=1`),
+// keeping `mov esi, 1` (`cmp [eax+8], esi`); without `0x10001`, positive `flags & 1` first inside `do/while(false)`
+// drops `mov esi, 1` to `337` (`1868 B, al=47, mk=5, esi1=0`, same `337` with `vehicle[0x352] |= 1` or `function_a7a30`
+// notifications); uniform byte `vehicle[0x352] |= 1` alone on the `79` base also drops `mov esi, 1` to `337` (`1868 B,
+// al=54, mk=12, esi1=0`), showing the 16-bit vehicle store (`or word ptr [eax + 0x352], si`) is needed to hold `1` in
+// `ESI`; `bool destroy = false;` assigned in both destroy arms `377` (`1900 B, al=74, mk=33, esi1=0`). Body unchanged at
+// 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)

@@ -4789,6 +4789,21 @@ void function_48010(real const *color);
 // with ternary destination 261 (1324 B); 5-arm C device-pointer program setter on HEAD 262 (1324 B), on switch(mode)
 // 261 (1325 B), and 5-arm member program setter or a file-local forced-inline program bind on switch(mode) 261 each
 // (1325 B; all five expand and merge the entire bind tail whole). Body unchanged.
+// M3 lane GB r182 (22 compiled untried fast trials across 2 batches with all 12 matched peers 0x4fe20, 0x1f2b0,
+// 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 MATCH every run, 0
+// caveats on 0x47930; control 202 at 1392/1392 B, +0x135; body unchanged): on HEAD: two-bind C program setter (zero
+// arm plus once after the combiner chain) 208 (`1399 B`), one-bind C setter at exit 258 (`1327 B`), alpha-output or
+// both output ternaries 250 / 249 (`+0xa`), alpha ternary on `switch (mode)` 245; separate `case 0:` and `case 2:`
+// format switch (held as a patch, match-only: identical arms) gives 201 (`1412 B, +0x21d, al=99`) on HEAD, 169 (`1412
+// B, +0x21e, al=58`, same with `case 1..8` or per-arm `return`) on `switch (mode)` (matching bytes `0..+0x21d`
+// verbatim), 150 (`1392 B, +0x21e, al=63`, all five calls out of line) with one C setter at exit, 179 (`1421 B`) with
+// two C setters, 184 (`1347 B, +0x21e, al=35`, matching the second output-flag branch verbatim while tail-merging all
+// five expanded binds before colouring) with the 5-arm member or interface program setter (179 at `al=40` with two
+// member binds), and 335 / 204 with an inner blend `switch (mode)` (C / member setter). Moving the body to the
+// contiguous non-Ob1 peer file (diagnostic, 6 trials) still leaves 13 state expansions and 1 C program bind (255 HEAD,
+// 282 / 252 separate / shared format switch on `switch (mode)`, 266 / 237 with `function_1cc30` + `function_1cd90` +
+// `function_1ccf0` / C setter, 335 with `case 1..8` + alpha ternary), adding `/Op` spills at `+0x105`. Body unchanged
+// at 202.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
