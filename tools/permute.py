@@ -55,15 +55,31 @@ cover the order of independent statements, a call argument held in a local,
 a field cached in a local or read again, x != 0 against x, early returns, a
 volatile local, integer width and signedness, casts, and do/while. No
 variant is scored twice.
+--batch K (with --fast) adds the batch sieve: each worker proposes K variants
+at a time, builds them as renamed copies of the function in one compile of its
+source and one link with the reduced image's other objects, and keys each
+copy's code. Most variants compile to code an earlier one already had; those
+take that variant's score with no build, and only variants with new code are
+scored on the reduced image (see BatchSieve). A share of the repeats (--audit,
+5% by default) is scored anyway, and one that scores differently from its
+code's first variant is printed as a hidden change.
+--check-mutations compiles a few single-mutation variants of the function for
+every mutation, as batch copies, and prints how many of each do not compile:
+a mutation that often writes text that does not compile wastes builds, and
+its failures point at a bug in it. It searches nothing.
 
     python tools/permute.py <va> [--tries N] [--seed S] [--time-limit SECONDS]
                             [--write | --write-only-match]
-                            [--fast [--jobs N] [--depth N] [--anneal]]
+                            [--fast [--jobs N] [--depth N] [--anneal] [--batch K [--audit SHARE]]]
+    python tools/permute.py <va> --check-mutations [--batch K] [--seed S]
 """
 import argparse
 import bisect
+import dataclasses
 import difflib
 import functools
+import hashlib
+import json
 import os
 import random
 import re
@@ -78,12 +94,14 @@ from dataclasses import dataclass
 from functools import cached_property
 
 import build
+import build_lock
 import check
 from inventory import read_rows
 from linkmap import LinkMap
 from pe import Pe
-from reduced import _skip_literal, find_body, library_symbols, match_brace, pinning_units, reduced_units
-from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
+from reduced import (Image, _skip_literal, fields_within, find_body, library_symbols, match_brace, pinning_units,
+                     reduced_units, rel_target)
+from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path, xdk_dir
 
 WORST = 10 ** 6
 DEFAULT_TRIES = 200
@@ -3004,10 +3022,101 @@ def mut_test_field_bit(body, rng, context=None):
     return body[:s] + new + body[e:]
 
 
+NAMED_TEST = re.compile(r'^(?P<indent>[ \t]*)bool\s+(?P<name>test\d+)\s*=\s*(?P<cond>.+);\s*$')
+
+
+def mut_name_test(body, rng, context=None):
+    """'if (A || B) S' <-> 'bool test0 = A || B; if (test0) S': a whole test,
+    with && or || in it or a comparison, held in a named bool (a flag local:
+    kept only in a byte match). The way back takes a bool named so that is
+    read only by the if below it."""
+    lines = body.split('\n')
+    cands = []
+    for i, line in enumerate(lines):
+        h = _if_head(line)
+        if (h and h[2].strip() in ('', '{') and re.search(r'&&|\|\||[<>!=]=|[<>]', h[1])
+                and _starts_statement(lines, i, labels=False)):
+            cands.append(('name', i))
+        m = NAMED_TEST.match(line)
+        if m and i + 1 < len(lines) and len(re.findall(r'\b%s\b' % m.group('name'), body)) == 2:
+            h = _if_head(lines[i + 1])
+            if h and h[1].strip() == m.group('name'):
+                cands.append(('inline', i))
+    if not cands:
+        return None
+    kind, i = rng.choice(cands)
+    if kind == 'name':
+        indent, cond, rest = _if_head(lines[i])
+        n = 0
+        while re.search(r'\btest%d\b' % n, body):
+            n += 1
+        lines[i:i + 1] = [f'{indent}bool test{n} = {cond.strip()};', f'{indent}if (test{n}){rest}']
+    else:
+        m = NAMED_TEST.match(lines[i])
+        rest = _if_head(lines[i + 1])[2]
+        lines[i:i + 2] = [f'{m.group("indent")}if ({m.group("cond").strip()}){rest}']
+    return '\n'.join(lines)
+
+
+NARROW_DECL = re.compile(r'^(?P<indent>[ \t]*)(?:const\s+)?(?:unsigned\s+|signed\s+)?[A-Za-z_]\w*[ \t]*\**[ \t]*'
+                         r'(?P<name>[A-Za-z_]\w*)\s*(?:=\s*(?P<value>[-+]?(?:0x[0-9a-fA-F]+|\d+(?:\.\d*)?f?|true|false'
+                         r'|NONE|NULL))\s*)?;\s*$')
+
+
+def mut_narrow_scope(body, rng, context=None):
+    """A local declared with a constant (or no) value moves into the innermost
+    block that holds every use of it, as its first statement: 'long i = 0;
+    if (p) { ... i ... }' -> 'if (p) { long i = 0; ... }'. Only when no
+    loop lies between (a loop's body would start the value again each time
+    round) and the block is not a switch's."""
+    lines = body.split('\n')
+    starts = [0]
+    for line in lines[:-1]:
+        starts.append(starts[-1] + len(line) + 1)
+    pairs = _brace_map(body)
+    cands = []
+    for i, line in enumerate(lines):
+        m = NARROW_DECL.match(line)
+        if not m or line.split()[0] in KEYWORDS or not _starts_statement(lines, i, labels=False):
+            continue
+        name = m.group('name')
+        if any(x.start() < starts[i] for x in re.finditer(r'\b%s\b' % name, body)):
+            continue  # the name is used above: another scope's local, or a parameter
+        outer = _enclosing(body, starts[i], pairs)
+        uses = [x.start() for x in re.finditer(r'\b%s\b' % name, body) if x.start() > starts[i] + len(line)]
+        if not uses or (outer is not None and uses[-1] > pairs[outer]):
+            continue
+        block = _enclosing(body, uses[0], pairs)
+        while block is not None and block != outer and not all(block < u < pairs[block] for u in uses):
+            block = _enclosing(body, block, pairs)
+        if block is None or block == outer or not block > starts[i]:
+            continue
+        chain, ok = block, True
+        while chain is not None and chain != outer:
+            if _block_kind(body, chain) in ('for', 'while', 'do', 'switch', 'other'):
+                ok = False
+            chain = _enclosing(body, chain, pairs)
+        if ok:
+            cands.append((i, block))
+    if not cands:
+        return None
+    i, block = rng.choice(cands)
+    line = lines[i]
+    first = next(k for k in range(len(lines)) if starts[k] > block)
+    unit = _indent_unit(body)
+    inner = _indent(lines[first]) if lines[first].strip() and lines[first].strip() != '}' else \
+        _indent(lines[first - 1]) + unit
+    moved = inner + line.strip()
+    lines.insert(first, moved)
+    del lines[i]
+    return '\n'.join(lines)
+
+
+
 TYPED_MUTATIONS = [mut_reorder_fields, mut_move_statement, mut_hoist_argument, mut_inline_local, mut_cache_field, mut_uncache_field,
                    mut_zero_compare, mut_early_return, mut_volatile_local, mut_retype_wide, mut_recast,
                    mut_redundant_cast, mut_do_while, mut_single_exit, mut_inline_helper, mut_test_field_bit,
-                   mut_remove_alias, mut_existing_helper]
+                   mut_remove_alias, mut_existing_helper, mut_name_test, mut_narrow_scope]
 WEIGHTS.update(dict.fromkeys(TYPED_MUTATIONS, 1))  # drawn only with --anneal (run_fast's anneal)
 PARSE_ERRORS = (ValueError, IndexError)  # unbalanced text (match_brace), a declaration with nowhere to go
 
@@ -3225,6 +3334,8 @@ class Result:
     uphill: int = 0
     restarts: int = 0
     scores: dict = None
+    # --batch: what the batch sieve did (SieveStats)
+    sieve: object = None
 
 
 def run(va, tries=200, seed=0, time_limit=None, scratch=None, log=print):
@@ -3358,6 +3469,8 @@ class FastSearch:
         self.restarts = 0
         self.end = ''  # why the search ended, when it ended on its own
         self.done = False
+        self.codes = {}  # --batch: a code key -> (reduced-image score, note, try) of the first variant with that code
+        self.sieve = SieveStats()
 
     def text(self, body):
         return self.prefix + body + self.suffix
@@ -3407,13 +3520,15 @@ class FastSearch:
             self.done, self.end = True, 'no new mutations'
             return None, None
 
-    def offer(self, candidate, score, note, n, rng=None):
+    def offer(self, candidate, score, note, n, rng=None, confirm=True):
         """Takes a variant's reduced-image score: confirms it if it beats the
-        best's, else lets the strategy say whether the walk moves to it."""
+        best's, else lets the strategy say whether the walk moves to it.
+        confirm False (a --batch repeat, whose code was already offered) never
+        confirms: the strategy alone says whether the walk moves to it."""
         with self.lock:
             self.stalled += 1
             self.scores[score] += 1
-            if score >= self.best_fast:
+            if score >= self.best_fast or not confirm:
                 delta = score - self.walk_score
                 if self.strategy.accepts(delta, self.progress(), rng):
                     self.uphill += delta > 0
@@ -3436,6 +3551,31 @@ class FastSearch:
                     if full == 0:
                         self.done, self.end = True, 'match'
 
+    def remember(self, key, score, note, n):
+        """--batch: try n, the first variant with the code key, scored score."""
+        with self.lock:
+            self.sieve.new += 1
+            self.codes.setdefault(key, (score, note, n))
+
+    def known(self, key):
+        """--batch: (score, note, try) of the first variant with the code key, or None."""
+        with self.lock:
+            return self.codes.get(key)
+
+    def audited(self, n, score, known):
+        """--batch: try n, whose code is known's, scored score anyway."""
+        with self.lock:
+            self.sieve.audits += 1
+            if score != known[0]:
+                self.sieve.hidden += 1
+                self.log(f'batch audit: try {n} has the code of try {known[2]} ({known[0]}) but scores {score} on '
+                         'the reduced image: a hidden change')
+
+    def sieve_count(self, what):
+        """--batch: counts one more variant in SieveStats field what."""
+        with self.lock:
+            setattr(self.sieve, what, getattr(self.sieve, what) + 1)
+
 
 def _work(search, scorer, rng, tries, deadline):
     """One worker of a --fast search."""
@@ -3447,6 +3587,390 @@ def _work(search, scorer, rng, tries, deadline):
             break
         score, note = scorer.score_text(search.text(candidate))
         search.offer(candidate, score, note, n, rng)
+
+
+# ------------------------------------------------------ --batch: batch sieve
+#
+# Most variants of a function compile to code some earlier variant already
+# had: a renamed local, a reordered pair of independent statements, a cast
+# the compiler drops. Scoring each on the reduced image costs a compile and
+# a link per variant; the batch sieve finds the repeats for a fraction of
+# that. It writes K variants as renamed copies of the function, appended to
+# its source file, into one batch translation unit, compiles that once, and
+# links it once in place of the source's object with the reduced image's
+# other objects (the copies take part in link-time code generation beside
+# the same callees as the function itself, and keep the source's flags). Each
+# copy's code is read from that image and keyed (code_key): its bytes, with
+# every address field replaced by what it points to. A variant whose key was
+# seen before takes the score of the variant that first had it, with no
+# build; only one with new code goes on to the reduced image's score, as
+# without --batch. A copy that does not compile fails its variant there and
+# then. A share of the repeats (audit) is still scored, to check that the
+# copies' code follows the function's: a repeat that scores differently from
+# its first variant is counted as hidden, and printed.
+
+BATCH_ROUNDS = 8  # compiles of one batch at most: each drops the copies the compiler reported errors in
+BATCH_AUDIT = 0.05  # the share of repeats that are scored anyway, to measure hidden changes
+COPY_NAME = re.compile(r'__batch\d+|permute_batch_\d+')
+COUNTER_NAME = re.compile(r'^(\$SG|\$L|\$T)\d+')  # names the compiler numbers per translation unit
+
+
+class BatchFailed(Exception):
+    """A batch that cannot be built as a whole: an error outside the copies, or a failed link."""
+
+
+def _declarator(text, va):
+    """(start, end): the text from the line after the marker of the function
+    marked // @retail va to the opening brace of its body."""
+    start, _ = find_body(text, va)
+    markers = [m for m in re.finditer(r'^[ \t]*//[ \t]*@retail[ \t]+(0x[0-9a-fA-F]+)\b[^\n]*\n', text, re.M)
+               if int(m.group(1), 16) == va and m.end() <= start]
+    return markers[-1].end(), start - 1
+
+
+def batch_copy(text, va, marked, body, j, static=False):
+    """(the definition of copy j of the function marked va in text, with body
+    as its body, and its Marked, for build.tu_source). A function is renamed
+    <name>__batch<j>. A method is defined on a struct permute_batch_<j>
+    derived from its class, so the body sees the same members; static says
+    the method is a static member. The copy keeps the original's address
+    escape (see build.tu_source), so it keeps its calling convention."""
+    s, e = _declarator(text, va)
+    declarator = re.sub(r'(?<![\w:])(?:inline|__inline|__forceinline)\s+', '', text[s:e])
+    member = marked.name.rpartition('::')[2]
+    escape = marked.standard or marked.retail in build.outside_callees(read_rows(FUNCTIONS_CSV))
+    if marked.kind == 'function':
+        name = f'{member}__batch{j}'
+        renamed, n = re.subn(r'(?<![\w:~])%s(\s*\()' % re.escape(member), name + r'\1', declarator, count=1)
+        if not n:
+            raise ValueError(f'cannot find {member} in its declarator')
+        return f'{renamed}{{{body}}}\n', dataclasses.replace(marked, name=name, retail=0, standard=escape)
+    if marked.kind != 'method':
+        raise ValueError(f'--batch cannot copy a {marked.kind}')
+    cls = f'permute_batch_{j}'
+    qualified = re.compile(r'(?<![\w:])(?:[A-Za-z_]\w*\s*::\s*)+%s(\s*\()' % re.escape(member))
+    if not qualified.search(declarator):
+        raise ValueError(f'cannot find {marked.name} in its declarator')
+    declaration = ' '.join(qualified.sub(member + r'\1', declarator, count=1).split())
+    defined = qualified.sub(f'{cls}::{member}' + r'\1', declarator, count=1)
+    struct = f'struct {cls} : {marked.cls} {{ {"static " if static else ""}{declaration}; }};\n'
+    return (f'{struct}{defined}{{{body}}}\n',
+            dataclasses.replace(marked, name=f'{cls}::{member}', cls=cls, retail=0, standard=escape))
+
+
+def _static_method(marked, context):
+    """Whether the class of a method marked declares it static (read from the
+    source and headers in context, a Context)."""
+    member = marked.name.rpartition('::')[2]
+    return bool(context and re.search(r'\bstatic\b[^;{}()]*\b%s\s*\(' % re.escape(member), context.text))
+
+
+def code_key(img, symbol):
+    """A key of the code at symbol in img (a reduced.Image) that two links
+    give alike when, and only when, they built the same code: its bytes with
+    every address field zeroed, then what each field points to, named by the
+    symbol it falls in and the offset (an offset within the function itself
+    for its own jumps and tables). Names the compiler numbers per translation
+    unit (string literals, labels) and the copies' own names are kept apart
+    from the number."""
+    linkmap, image = img.linkmap, img.image
+    start, end = linkmap.extent(symbol)
+    code, masked = img.code(symbol)
+    data = bytearray(code)
+    for offset in masked:
+        if 0 <= offset < len(data):
+            data[offset] = 0
+
+    def label(va):
+        if start <= va < end:
+            return f'+{va - start:x}'
+        target = linkmap.symbol_at(va)
+        if target is None:
+            return '?'
+        name = COUNTER_NAME.sub(r'\1', COPY_NAME.sub('COPY', target.name))
+        return f'{name}+{va - target.va:x}'
+
+    fields = [(f - start, 'r', label(rel_target(image, f))) for f in fields_within(img.relative, start, end)]
+    fields += [(f - start, 'a', label(int.from_bytes(image.read(f, 4), 'little')))
+               for f in fields_within(img.absolute, start, end)]
+    return hashlib.sha1(bytes(data) + repr(sorted(fields)).encode()).hexdigest()
+
+
+class BatchSieve:
+    """--batch: builds batches of variants of one function in a FastScorer's
+    scratch root and gives each variant's code key (see code_key), after that
+    scorer has linked the reduced image once (its response file lists the
+    objects the batch is linked with)."""
+
+    def __init__(self, scorer, k, context=None):
+        self.scorer, self.k = scorer, k
+        self.root = scorer.root
+        self.xdk = os.path.abspath(scorer.xdk or xdk_dir())
+        marked = scorer.marked
+        if marked.kind not in ('function', 'method'):
+            raise SystemExit(f'--batch cannot copy {marked.name}, a {marked.kind}; run without --batch')
+        self.static = marked.kind == 'method' and _static_method(marked, context)
+        self.stem = os.path.splitext(os.path.basename(marked.path))[0]
+        self.own = [m for m in build.marked_sources(self.root) if m.path == marked.path]
+        self.folder = os.path.join(self.root, 'build', 'batch')
+        self.image = os.path.join(os.path.dirname(scorer.image), 'batch.img')
+        self.inputs = None  # build.tu_inputs, read once
+        self.errors = {}  # a copy that did not compile -> its first error
+        self.batches = self.compiles = self.links = 0
+        self.seconds = 0.0
+
+    def keys(self, text, bodies, link=True):
+        """The code key of the variant of text (the function's source file)
+        with each of bodies as the function's body: None for one whose copy
+        does not compile (its first error in self.errors), False for one
+        whose code the batch image does not show, or when the compiler's
+        errors outlast BATCH_ROUNDS. link False stops after the compile:
+        True for each copy that compiles. Raises BatchFailed when the batch
+        cannot be built as a whole."""
+        started = time.time()
+        os.makedirs(self.folder, exist_ok=True)
+        if self.inputs is None:
+            self.inputs = build.tu_inputs(self.root)
+        alive = list(range(len(bodies)))
+        keys = [None] * len(bodies)
+        with build_lock.writer(os.path.join(self.root, 'build', '.writer.lock')) as lease:
+            for _ in range(BATCH_ROUNDS):
+                if not alive:
+                    break
+                source, ranges, copies = self._source(text, bodies, alive)
+                errors = self._compile(text, source, copies, lease)
+                if errors is None:
+                    found = self._link(copies, lease) if link else dict.fromkeys(copies, True)
+                    for j in alive:
+                        keys[j] = found.get(j, False)
+                    alive = []
+                    break
+                bad = set()
+                for line, message in errors.items():
+                    for j, (first, last) in ranges.items():
+                        if first <= line <= last:
+                            bad.add(j)
+                            self.errors.setdefault(j, message)
+                if not bad:
+                    raise BatchFailed('the batch does not compile outside its copies')
+                alive = [j for j in alive if j not in bad]
+        for j in alive:
+            keys[j] = False
+        self.batches += 1
+        self.seconds += time.time() - started
+        return keys
+
+    def _source(self, text, bodies, alive):
+        """(the batch source: text, then a copy per alive body, {copy: its
+        (first, last) line in the batch source}, {copy: its Marked})."""
+        out, ranges, copies = [text if text.endswith('\n') else text + '\n'], {}, {}
+        line = out[0].count('\n') + 1
+        for j in alive:
+            definition, copies[j] = batch_copy(text, self.scorer.va, self.scorer.marked, bodies[j], j, self.static)
+            ranges[j] = (line, line + definition.count('\n') - 1)
+            line += definition.count('\n')
+            out.append(definition)
+        return ''.join(out), ranges, copies
+
+    def _compile(self, text, source, copies, lease):
+        """Compiles the batch; None, or {a line of the batch source with an error: the first error there}."""
+        source_path = os.path.join(self.folder, f'{self.stem}_batch_source.cpp')
+        tu_path = os.path.join(self.folder, f'{self.stem}_batch.cpp')
+        with open(source_path, 'w', encoding='utf-8', newline='') as f:
+            f.write(source)
+        classes, polymorphic, outside = self.inputs
+        name = os.path.basename(self.scorer.marked.path)
+        with open(os.path.join(self.root, 'config', 'files.json'), encoding='utf-8') as f:
+            flags = build.file_flags(text, name, json.load(f))
+        marked = self.own + [copies[j] for j in sorted(copies)]
+        tu = build.tu_source(os.path.abspath(source_path), marked, self.stem, classes, polymorphic, outside,
+                             keep_results='/GL-' in flags)
+        # one function the link is told to keep (/INCLUDE), which keeps every copy's stand-in
+        first = len(self.own)
+        calls = ' '.join(f'standin_{self.stem}_{first + n}();' for n in range(len(copies)))
+        tu += f'extern "C" void __cdecl permute_batch_{self.stem}(void) {{ {calls} }}\n'
+        with open(tu_path, 'w', encoding='utf-8', newline='') as f:
+            f.write(tu)
+        obj = os.path.join(self.folder, f'{self.stem}_batch.obj')
+        includes = ['/I', os.path.join(self.root, 'include'), '/I', os.path.join(self.root, 'src')]
+        self.compiles += 1
+        try:
+            build.run_tool('CL.Exe', ['/c', *build.compile_flags(build.source_flags(flags)), *includes, tu_path,
+                                      '/Fo' + obj], self.root, self.xdk, lease=lease, compiler_output=obj)
+        except SystemExit as exc:
+            listed = os.path.basename(source_path)
+            errors = {}
+            for m in re.finditer(re.escape(listed) + r'\((\d+)\)\s*:\s*((?:fatal )?error[^\n]*)', str(exc)):
+                errors.setdefault(int(m.group(1)), m.group(2).strip())
+            return errors or {0: str(exc)[-300:]}
+        if not build.object_file_ok(obj):
+            raise BatchFailed('the compiler wrote no whole batch object')
+        return None
+
+    def _link(self, copies, lease):
+        """Links the batch in place of the source's object; {copy: its code key}."""
+        out = os.path.join(self.root, 'build')
+        with open(os.path.join(out, f'link_{build.REDUCED_NAME}.rsp'), encoding='utf-8') as f:
+            lines = f.read().splitlines()
+        target = f'"{build.tool_arg(os.path.join(out, "obj", self.stem + ".obj"))}"'
+        if target not in lines:
+            raise BatchFailed('the reduced image was not linked from the source\'s object')
+        batch_obj = os.path.join(self.folder, f'{self.stem}_batch.obj')
+        lines[lines.index(target)] = f'"{build.tool_arg(batch_obj)}"'
+        lines.append(f'/INCLUDE:_permute_batch_{self.stem}')
+        response = os.path.join(self.folder, 'link_batch.rsp')
+        with open(response, 'w', encoding='utf-8') as f:
+            f.write(''.join(line + '\n' for line in lines))
+        os.makedirs(os.path.dirname(self.image), exist_ok=True)
+        d3d = build.d3d_objects(self.root, self.xdk, lease=lease)
+        self.links += 1
+        try:
+            # /OPT:NOICF: identical copies stay apart, each under its own name, where the linker would fold
+            # them into one body and drop the others' names from the map
+            build.run_tool('Link.Exe', build.link_arguments(self.image, response, d3d,
+                                                            ['/FORCE:UNRESOLVED', '/OPT:NOICF']),
+                           self.root, self.xdk, lease=lease)
+        except SystemExit as exc:
+            raise BatchFailed(f'the batch does not link: {str(exc)[-300:]}') from None
+        img = Image(LinkMap.read(os.path.splitext(self.image)[0] + '.map'), Pe(self.image))
+        found = {}
+        for j, m in copies.items():
+            symbols = img.linkmap.find(m.name)
+            if symbols:
+                found[j] = code_key(img, symbols[0])
+        return found
+
+
+@dataclass
+class SieveStats:
+    """What --batch did: variants with new code (scored on the reduced image),
+    repeats (given their first variant's score, with no build), variants whose
+    copy did not compile, audits (repeats scored anyway) and the hidden
+    changes among them, variants the batch gave no key (scored as without
+    --batch), batches built, and the seconds spent building them."""
+    new: int = 0
+    repeats: int = 0
+    failed: int = 0
+    audits: int = 0
+    hidden: int = 0
+    unkeyed: int = 0
+    batches: int = 0
+    seconds: float = 0.0
+
+
+def _work_batch(search, scorer, sieve, rng, tries, deadline, audit=BATCH_AUDIT):
+    """One worker of a --fast --batch search: proposes sieve.k variants at a
+    time, keys them in one batch, gives each repeat the score of the code's
+    first variant, and scores the rest on the reduced image (scorer)."""
+    if search.fast_baseline is None or not os.path.exists(
+            os.path.join(scorer.root, 'build', f'link_{build.REDUCED_NAME}.rsp')):
+        # the batch links with the objects of this scorer's reduced image, so it must have linked one
+        score, note = scorer.score_text(search.text(search.original))
+        if search.fast_baseline is None:
+            search.start(score, note)
+    original_keyed = False
+    while deadline is None or time.time() < deadline:
+        batch = []
+        while len(batch) < sieve.k:
+            candidate, n = search.propose(rng, tries)
+            if candidate is None:
+                break
+            batch.append((candidate, n))
+        if not batch:
+            break
+        bodies = [c for c, _ in batch] + ([] if original_keyed else [search.original])
+        try:
+            keys = sieve.keys(search.text(search.original), bodies)
+        except BatchFailed as exc:
+            search.log(f'batch: {exc}; scoring its variants one by one')
+            keys = [False] * len(bodies)
+        if not original_keyed:
+            original_keyed = True
+            key = keys.pop()
+            if not key:
+                search.log('batch: the batch image holds no code for the original\'s copy; scoring every variant '
+                           'one by one')
+                for candidate, n in batch:
+                    search.offer(candidate, *scorer.score_text(search.text(candidate)), n, rng)
+                return _work(search, scorer, rng, tries, deadline)
+            with search.lock:
+                search.codes.setdefault(key, (search.fast_baseline, 'the original', 0))
+        for (candidate, n), key in zip(batch, keys):
+            if search.done or (deadline is not None and time.time() >= deadline):
+                break  # a match, or the time is up: the rest of the batch is not scored
+            if key is None:
+                search.sieve_count('failed')
+                search.offer(candidate, WORST, 'its copy does not compile', n, rng)
+                continue
+            known = search.known(key) if key else None
+            if known is not None and rng.random() >= audit:
+                search.sieve_count('repeats')
+                search.offer(candidate, known[0], f'the code of try {known[2]}: {known[1]}', n, rng, confirm=False)
+                continue
+            score, note = scorer.score_text(search.text(candidate))
+            if known is not None:
+                search.audited(n, score, known)
+            elif key:
+                search.remember(key, score, note, n)
+            else:
+                search.sieve_count('unkeyed')
+            search.offer(candidate, score, note, n, rng)
+        with search.lock:
+            search.sieve.batches, search.sieve.seconds = (search.sieve.batches + 1,
+                                                          search.sieve.seconds + sieve.seconds)
+            sieve.seconds = 0.0
+
+
+def check_mutations(va, per=8, seed=0, k=64, scratch=None, log=print):
+    """--check-mutations: draws up to per distinct single-mutation variants of
+    the function for each mutation (MUTATIONS and TYPED_MUTATIONS), compiles
+    them as batch copies (see BatchSieve; no link), and returns {mutation's
+    name: (variants made, variants that do not compile, the first error and
+    the variant's changed lines)}. A mutation that often makes text that does
+    not compile wastes builds, and its failures point at a bug in it."""
+    own = scratch is None
+    scratch = scratch or new_scratch()
+    try:
+        root = os.path.join(scratch, 'check')
+        os.makedirs(root, exist_ok=True)
+        prepare_scratch(root)
+        scorer = FastScorer(va, root, os.path.join(ROOT, 'build', 'permute', f'{va:08x}', 'check', 'reduced.img'))
+        with open(os.path.join(ROOT, scorer.marked.path), encoding='utf-8', newline='') as f:
+            original = f.read()
+        start, end = find_body(original, va)
+        body = original[start:end]
+        context = function_context(original, start, root)
+        sieve = BatchSieve(scorer, k, context)
+        rng = random.Random(seed)
+        drawn = []
+        for mut in MUTATIONS + TYPED_MUTATIONS:
+            found = set()
+            for _ in range(per * 8):
+                out = mutate(body, rng, 1, [mut], context)
+                if out is not None and out != body:
+                    found.add(out)
+                if len(found) >= per:
+                    break
+            drawn += [(mut.__name__, v) for v in sorted(found)]
+        log(f'{len(drawn)} single-mutation variants of {va:#x}, compiled {k} at a time')
+        results = {}
+        for at in range(0, len(drawn), k):
+            chunk = drawn[at:at + k]
+            sieve.errors = {}
+            keys = sieve.keys(original, [v for _, v in chunk], link=False)
+            for j, ((name, variant), key) in enumerate(zip(chunk, keys)):
+                made, failed, example = results.get(name, (0, 0, None))
+                if key is None and example is None:
+                    changed = [l.strip() for l in difflib.unified_diff(body.split('\n'), variant.split('\n'), n=0,
+                                                                       lineterm='')
+                               if l[:1] in '+-' and l[:3] not in ('+++', '---')]
+                    example = (sieve.errors.get(j, ''), changed[:4])
+                results[name] = (made + 1, failed + (key is None), example)
+        return results
+    finally:
+        shutil.rmtree(os.path.join(ROOT, 'build', 'permute', f'{va:08x}'), ignore_errors=True)
+        if own:
+            shutil.rmtree(scratch, ignore_errors=True)
 
 
 def _fast_baseline_check(va, fast_baseline, baseline, allow_mismatch=False, log=print):
@@ -3474,7 +3998,7 @@ def context_units(context, rows, marked, depth=None):
 
 
 def run_fast(va, tries=None, seed=0, time_limit=None, scratch=None, log=print, jobs=1, depth=None, anneal=False,
-             context=(), allow_mismatch=False):
+             context=(), allow_mismatch=False, batch=None, audit=BATCH_AUDIT):
     """The --fast search with jobs workers, each scoring on its own scratch root
     with its own seed (seed, seed + 1, ...), and one more root for the full
     builds: first the original's, whose map gives the library objects the
@@ -3484,7 +4008,9 @@ def run_fast(va, tries=None, seed=0, time_limit=None, scratch=None, log=print, j
     as .img files (see build.build). anneal: the Anneal walk, with
     TYPED_MUTATIONS besides MUTATIONS. context: other functions whose units
     each reduced image also builds, for a function whose own units build
-    differently from the full image."""
+    differently from the full image. batch: the batch sieve, with batches of
+    that many variants (see BatchSieve); audit is the share of its repeats
+    scored anyway."""
     if tries is None:
         tries = DEFAULT_TRIES if time_limit is None else float('inf')
     own = scratch is None
@@ -3534,9 +4060,15 @@ def run_fast(va, tries=None, seed=0, time_limit=None, scratch=None, log=print, j
             search.progress = lambda: (time.time() - t0) / time_limit
         elif tries != float('inf'):
             search.progress = lambda: search.tries / tries
+        if batch:
+            typed = function_context(original, start, full.root) if full.marked.kind == 'method' else None
+            sieves = [BatchSieve(s, batch, typed) for s in scorers]
+            work_items = [(_work_batch, (search, s, sieve, random.Random(seed + k), tries, deadline, audit))
+                          for k, (s, sieve) in enumerate(zip(scorers, sieves))]
+        else:
+            work_items = [(_work, (search, s, random.Random(seed + k), tries, deadline)) for k, s in enumerate(scorers)]
         with ThreadPoolExecutor(jobs) as pool:
-            work = [pool.submit(_work, search, s, random.Random(seed + k), tries, deadline)
-                    for k, s in enumerate(scorers)]
+            work = [pool.submit(f, *a) for f, a in work_items]
             try:
                 for w in work:
                     w.result()  # a worker's exception, or Ctrl-C, stops the others after their current try
@@ -3545,7 +4077,7 @@ def run_fast(va, tries=None, seed=0, time_limit=None, scratch=None, log=print, j
         return Result(search.baseline, search.best_score, search.text(search.best), original, search.tries,
                       time.time() - t0, fast_baseline=search.fast_baseline, fast_best=search.best_fast,
                       confirmations=search.confirmations, end=search.end or 'time limit', uphill=search.uphill,
-                      restarts=search.restarts, scores=dict(search.scores))
+                      restarts=search.restarts, scores=dict(search.scores), sieve=search.sieve if batch else None)
     finally:
         shutil.rmtree(images, ignore_errors=True)
         if own:
@@ -3590,6 +4122,14 @@ def main():
                          'confirming each improvement with a full build')
     ap.add_argument('--anneal', action='store_true',
                     help='with --fast: simulated annealing with restarts, and the typed mutations too')
+    ap.add_argument('--batch', type=int, default=None, metavar='K',
+                    help='with --fast: the batch sieve: build K variants at a time as renamed copies in one compile '
+                         'and link, and score on the reduced image only those whose code is new')
+    ap.add_argument('--check-mutations', action='store_true',
+                    help='compile a few single-mutation variants of the function for every mutation, in batches, '
+                         'and print how many of each do not compile (no search)')
+    ap.add_argument('--audit', type=float, default=BATCH_AUDIT, metavar='SHARE',
+                    help=f'with --batch: the share of repeats scored anyway (default {BATCH_AUDIT})')
     args = ap.parse_args()
     if args.jobs < 1 or (args.jobs > 1 and not args.fast):
         ap.error('--jobs takes a positive count, and needs --fast')
@@ -3601,14 +4141,27 @@ def main():
         ap.error('--context needs --fast')
     if args.allow_mismatch and not args.fast:
         ap.error('--allow-mismatch needs --fast')
+    if args.batch is not None and (args.batch < 1 or not (args.fast or args.check_mutations)):
+        ap.error('--batch takes a positive count of variants, and needs --fast')
+    if not 0 <= args.audit <= 1:
+        ap.error('--audit takes a share from 0 to 1')
     va = check.parse_addresses([args.address]).pop()
     context = tuple(check.parse_addresses(args.context))
+    if args.check_mutations:
+        results = check_mutations(va, seed=args.seed, k=args.batch or 64)
+        for name, (made, failed, example) in sorted(results.items(), key=lambda r: (-r[1][1], r[0])):
+            print(f'{name:28} {made:3} variants, {failed:3} do not compile'
+                  + (f': {example[0]}' if example else ''))
+            for line in (example[1] if example else []):
+                print(f'{"":32}{line}')
+        sys.exit(0)
     # progress is watched while a run is in flight, so flush each line as it is
     # printed: redirected output would otherwise arrive only when the run ends
     log = functools.partial(print, flush=True)
     if args.fast:
         result = run_fast(va, args.tries, args.seed, args.time_limit, jobs=args.jobs, depth=args.depth,
-                          anneal=args.anneal, context=context, allow_mismatch=args.allow_mismatch, log=log)
+                          anneal=args.anneal, context=context, allow_mismatch=args.allow_mismatch, log=log,
+                          batch=args.batch, audit=args.audit)
     else:
         result = run(va, DEFAULT_TRIES if args.tries is None else args.tries, args.seed, args.time_limit, log=log)
     rate = result.tries / result.seconds if result.seconds else 0
@@ -3617,6 +4170,11 @@ def main():
               f'{result.fast_best} (baseline {result.fast_baseline}); full image: best {result.best} '
               f'(baseline {result.baseline}), {result.confirmations} confirming builds'
               + (' MATCH' if result.best == 0 else ''))
+        if result.sieve is not None:
+            s = result.sieve
+            print(f'batch sieve: {s.batches} batches in {s.seconds:.1f}s; {s.new} variants with new code scored, '
+                  f'{s.repeats} repeats given their code\'s score, {s.failed} copies did not compile, {s.unkeyed} '
+                  f'unkeyed; {s.audits} repeats audited, {s.hidden} hidden changes')
         if args.anneal:
             scores = ', '.join(f'{"failed" if s == WORST else s}: {n}' for s, n in sorted((result.scores or {}).items()))
             print(f'annealing: ended by {result.end}; {result.uphill} worse variants taken, {result.restarts} restarts; '

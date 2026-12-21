@@ -840,6 +840,13 @@ CASES = [
       '\n\tif (thing->ready && !TEST_FIELD_BIT(g_thing->ready))\n\t\treturn 1;\n\treturn 0;\n'}),
     (permute.mut_test_field_bit, '\n\twhile (TEST_FIELD_BIT(thing->ready))\n\t\tindex++;\n\treturn index;\n',
      {'\n\twhile (thing->ready)\n\t\tindex++;\n\treturn index;\n'}),
+    (permute.mut_name_test, '\n\tif (index > 0 && thing)\n\t\treturn 1;\n\treturn 0;\n',
+     {'\n\tbool test0 = index > 0 && thing;\n\tif (test0)\n\t\treturn 1;\n\treturn 0;\n'}),
+    (permute.mut_name_test, '\n\tbool test0 = index > 0;\n\tif (test0)\n\t{\n\t\treturn 1;\n\t}\n\treturn 0;\n',
+     {'\n\tif (index > 0)\n\t{\n\t\treturn 1;\n\t}\n\treturn 0;\n'}),
+    (permute.mut_narrow_scope, '\n\tlong total = 0;\n\tif (thing)\n\t{\n\t\ttotal = thing->value;\n\t\tindex = total;\n'
+     '\t}\n\treturn index;\n',
+     {'\n\tif (thing)\n\t{\n\t\tlong total = 0;\n\t\ttotal = thing->value;\n\t\tindex = total;\n\t}\n\treturn index;\n'}),
 ]
 
 
@@ -879,6 +886,14 @@ def test_typed_mutations_leave_alone_what_they_must():
     # a loop between the assignment and the return
     assert permute.mut_early_return('\n\tlong result = 0;\n\twhile (index)\n\t{\n\t\tresult = 1;\n\t}\n'
                                     '\treturn result;\n', rng(), ctx) is None
+    # a loop between the declaration and its uses would start the value again each time round; a use outside
+    assert permute.mut_narrow_scope('\n\tlong total = 0;\n\twhile (thing)\n\t{\n\t\ttotal += 1;\n\t}\n\treturn 0;\n',
+                                    rng(), ctx) is None
+    assert permute.mut_narrow_scope('\n\tlong total = 0;\n\tif (thing)\n\t{\n\t\ttotal = 1;\n\t}\n\treturn total;\n',
+                                    rng(), ctx) is None
+    # the one-statement body of an if: a declaration cannot go before it
+    assert permute.mut_name_test('\n\tif (thing)\n\t\tif (index > 0)\n\t\t\treturn 1;\n\treturn 0;\n', rng(),
+                                 ctx) is None
     # a's address is taken, so only p can be volatile
     assert permute.mut_volatile_local('\n\tlong a = 0;\n\tlong *p = &a;\n', rng(), ctx) == \
         '\n\tlong a = 0;\n\tlong *volatile p = &a;\n'
@@ -1236,3 +1251,178 @@ def test_option_conflicts(monkeypatch, capsys, flags, message):
     assert message in capsys.readouterr().err
 
 
+
+
+# ------------------------------------------------------------- --batch
+
+BATCH_SOURCE = '''// @flags /O2 /Gr
+// @retail 0x1234
+static inline long f(long a, long b)
+{
+	return a + b;
+}
+
+// @retail 0x2000
+bool s_thing::update(long mode) const
+{
+	return mode == this->mode;
+}
+'''
+
+
+def test_batch_copy_renames_a_function_and_keeps_its_body():
+    m = build.Marked('src/x.cpp', 0x1234, 'f', 'long', ['long', 'long'])
+    definition, copy = permute.batch_copy(BATCH_SOURCE, 0x1234, m, '\n\treturn b + a;\n', 3)
+    assert definition == 'static long f__batch3(long a, long b)\n{\n\treturn b + a;\n}\n'
+    assert (copy.name, copy.retail, copy.kind, copy.params) == ('f__batch3', 0, 'function', ['long', 'long'])
+
+
+def test_batch_copy_defines_a_method_on_a_derived_struct():
+    m = build.Marked('src/x.cpp', 0x2000, 's_thing::update', 'bool', ['long'], cls='s_thing', kind='method',
+                     const=True)
+    definition, copy = permute.batch_copy(BATCH_SOURCE, 0x2000, m, '\n\treturn this->mode == mode;\n', 0)
+    assert definition.splitlines()[:2] == ['struct permute_batch_0 : s_thing { bool update(long mode) const; };',
+                                           'bool permute_batch_0::update(long mode) const']
+    assert (copy.name, copy.cls, copy.kind, copy.const) == ('permute_batch_0::update', 'permute_batch_0', 'method',
+                                                            True)
+    static, _ = permute.batch_copy(BATCH_SOURCE, 0x2000, m, '', 0, static=True)
+    assert static.startswith('struct permute_batch_0 : s_thing { static bool update(long mode) const; };')
+
+
+def test_batch_copy_refuses_a_constructor():
+    m = build.Marked('src/x.cpp', 0x2000, 's_thing::s_thing', '', [], cls='s_thing', kind='constructor')
+    with pytest.raises(ValueError):
+        permute.batch_copy(BATCH_SOURCE, 0x2000, m, '', 0)
+
+
+BATCH_MAP = '''  Preferred load address is 00400000
+
+ 0001:00000000 00001000H .text                   CODE
+
+  Address         Publics by Value              Rva+Base     Lib:Object
+
+ 0001:00000000       @callee@4                  00401000 f   a.obj
+ 0001:00000010       @other@4                   00401010 f   a.obj
+ 0001:00000100       @f__batch0@8               00401100 f   x_batch.obj
+ 0001:00000110       @f__batch1@8               00401110 f   x_batch.obj
+ 0001:00000120       @f__batch2@8               00401120 f   x_batch.obj
+ 0001:00000130       @f__batch3@8               00401130 f   x_batch.obj
+ 0001:00000140       @end@0                     00401140 f   x_batch.obj
+
+FIXUPS: 1101 10 10 10
+'''
+
+
+class BatchImage:
+    """A Pe stand-in over the bytes of .text at 0x401000."""
+
+    def __init__(self, data, fixups=()):
+        self.data, self.fixups = bytes(data), set(fixups)
+
+    def read(self, va, size):
+        return self.data[va - 0x401000:va - 0x401000 + size]
+
+
+def _copy(at, callee, tail=0x90):
+    """call callee; one byte; ret, as linked at at."""
+    return b'\xe8' + (callee - (at + 5)).to_bytes(4, 'little', signed=True) + bytes([tail, 0xc3])
+
+
+def test_code_key_follows_the_code_not_where_it_was_linked():
+    data = bytearray(b'\xcc' * 0x140)
+    for at, callee, tail in ((0x401100, 0x401000, 0x90), (0x401110, 0x401000, 0x90), (0x401120, 0x401010, 0x90),
+                             (0x401130, 0x401000, 0x40)):
+        data[at - 0x401000:at - 0x401000 + 7] = _copy(at, callee, tail)
+    img = permute.Image(LinkMap(BATCH_MAP), BatchImage(data))
+    keys = [permute.code_key(img, img.linkmap.find(f'f__batch{j}')[0]) for j in range(4)]
+    assert keys[0] == keys[1]  # the same call and bytes, at another address
+    assert len({keys[0], keys[2], keys[3]}) == 3  # another callee; another byte
+
+
+class StubSieve:
+    """A BatchSieve stand-in: each body's key is keys[body] (None: it does not compile)."""
+
+    def __init__(self, keys, k=4):
+        self.keys_of, self.k, self.seconds, self.calls = keys, k, 0.0, []
+
+    def keys(self, text, bodies):
+        self.calls.append(list(bodies))
+        return [self.keys_of.get(b, False) for b in bodies]
+
+
+class CountingScorer:
+    root = '/nonexistent'
+
+    def __init__(self, scores):
+        self.scores, self.scored = scores, []
+
+    def score_text(self, text):
+        self.scored.append(text)
+        return self.scores[text], 'fast'
+
+
+def test_batch_worker_scores_only_new_code(monkeypatch):
+    """C and D share a code (D is not built), E does not compile, F has no key (scored as without --batch)."""
+    monkeypatch.setattr(permute.os.path, 'exists', lambda path: True)
+    s, confirmed = search({})
+    proposals = iter([('C', 1), ('D', 2), ('E', 3), ('F', 4)])
+    s.propose = lambda rng, tries: next(proposals, (None, None))
+    sieve = StubSieve({'B': 'k0', 'C': 'k1', 'D': 'k1', 'E': None})
+    scorer = CountingScorer({'<C>': 6, '<F>': 7})
+    permute._work_batch(s, scorer, sieve, random.Random(0), 100, None, audit=0)
+    assert scorer.scored == ['<C>', '<F>']
+    assert sieve.calls[0] == ['C', 'D', 'E', 'F', 'B']  # the original keyed with the first batch
+    assert dict(s.scores) == {6: 2, 7: 1, permute.WORST: 1}
+    assert (s.sieve.new, s.sieve.repeats, s.sieve.failed, s.sieve.unkeyed) == (1, 1, 1, 1)
+    assert confirmed == []
+
+
+def test_batch_worker_repeat_of_a_rejected_code_is_not_confirmed_again(monkeypatch):
+    monkeypatch.setattr(permute.os.path, 'exists', lambda path: True)
+    s, confirmed = search({'<C>': 9})
+    proposals = iter([('C', 1), ('D', 2)])
+    s.propose = lambda rng, tries: next(proposals, (None, None))
+    permute._work_batch(s, CountingScorer({'<C>': 3}), StubSieve({'B': 'k0', 'C': 'k1', 'D': 'k1'}),
+                        random.Random(0), 100, None, audit=0)
+    assert confirmed == ['<C>']  # D, the same code, takes C's score without a second full build
+
+
+def test_batch_audit_counts_a_hidden_change(monkeypatch):
+    monkeypatch.setattr(permute.os.path, 'exists', lambda path: True)
+    lines = []
+    s, _ = search({}, lines.append)
+    proposals = iter([('C', 1), ('D', 2)])
+    s.propose = lambda rng, tries: next(proposals, (None, None))
+    permute._work_batch(s, CountingScorer({'<C>': 6, '<D>': 7}), StubSieve({'B': 'k0', 'C': 'k1', 'D': 'k1'}),
+                        random.Random(0), 100, None, audit=1)
+    assert (s.sieve.audits, s.sieve.hidden) == (1, 1)
+    assert any('try 2 has the code of try 1 (6) but scores 7' in line for line in lines)
+
+
+def test_batch_worker_falls_back_when_the_original_has_no_key(monkeypatch):
+    monkeypatch.setattr(permute.os.path, 'exists', lambda path: True)
+    lines = []
+    s, _ = search({}, lines.append)
+    proposals = iter([('C', 1)])
+    s.propose = lambda rng, tries: next(proposals, (None, None))
+    scorer = CountingScorer({'<C>': 6})
+    permute._work_batch(s, scorer, StubSieve({}), random.Random(0), 100, None)
+    assert scorer.scored == ['<C>'] and any('one by one' in line for line in lines)
+
+
+@pytest.mark.parametrize('flags', [['--batch', '8'], ['--fast', '--batch', '0']])
+def test_batch_needs_fast_and_a_count(monkeypatch, capsys, flags):
+    monkeypatch.setattr(permute.sys, 'argv', ['permute.py', '0x1234', *flags])
+    with pytest.raises(SystemExit):
+        permute.main()
+    assert '--batch' in capsys.readouterr().err
+
+
+def test_batch_worker_stops_scoring_a_batch_at_a_match(monkeypatch):
+    monkeypatch.setattr(permute.os.path, 'exists', lambda path: True)
+    s, _ = search({'<C>': 0})
+    proposals = iter([('C', 1), ('D', 2)])
+    s.propose = lambda rng, tries: next(proposals, (None, None))
+    scorer = CountingScorer({'<C>': 0, '<D>': 3})
+    permute._work_batch(s, scorer, StubSieve({'B': 'k0', 'C': 'k1', 'D': 'k2'}), random.Random(0), 100, None)
+    assert s.done and scorer.scored == ['<C>']
