@@ -3477,6 +3477,36 @@ struct s_unit_event
 // al=54, mk=12, esi1=0`), showing the 16-bit vehicle store (`or word ptr [eax + 0x352], si`) is needed to hold `1` in
 // `ESI`; `bool destroy = false;` assigned in both destroy arms `377` (`1900 B, al=74, mk=33, esi1=0`). Body unchanged at
 // 420.
+// M3 lane GB r187 (18 valid untried compiled fast trials across 3 batches checking all 20 matched peers 0xd6800, 0xdaa50,
+// 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0, 0xe68c0,
+// 0xe6900, 0xcbd50, 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B, +0xc; body
+// unchanged): on clean HEAD (8 trials): existing `function_cbd50` for both weapon slots and `s_tag_block_of` for
+// region/permutation both tie `420` (`1868 B`); clean `region_states` local + existing `function_e6900` (`523` at `1852 B,
+// +0x5a, al=110, mk=47`), plus `function_138880`, `function_138860`, `function_cbd50`, or uniform `*(word *)` vehicle bits
+// all tie `523`, and plus two-use notification pointers `519` (`1852 B, +0x5a, al=109, mk=47`). On the `79` base (`long`
+// notification locals, 7 trials): `if (permutation->flags & 0x10001)` with either `bool destroyed = false` or positive
+// `flags & 1` `do/while(false)` scores `78` (`1868 B, +0x5a, al=57, mk=6, esi1=1, je1=1`), proving `bool destroyed` under
+// `0x10001` keeps `mov esi, 1` without `do/while(false)`; `0x10001` with two-arm destroy `523` (`1852 B, esi1=0`), with
+// `bool alive = false` `337` (`1868 B, esi1=0`); nested `if (state == 1)` `goto` `337` (`1868 B, esi1=0`); `s_tag_block_of`
+// and `function_138860` at the first mode test both tie `79` (`1868 B`, `n1`/`n2` SIB unchanged). On the `29` base
+// (two-use notification pointers, 3 trials): `if (permutation->flags & 0x10001)` + `bool destroyed = false` (or positive
+// `flags & 1` `do/while(false)`) sets a new held lead of `28` (`1868/1868 B, +0x76, al=29, mk=4, esi1=1, je1=1`, NOT kept:
+// match-only `objects` local, two-use notification pointers, `bool destroyed`, and `0x10001` guard); assigning `destroyed =
+// !function_db110(...)` / `(state != 1) || !function_db110(...)` without `0x10001` scores `332` (`1900 B, esi1=0`). Body
+// unchanged at 420.
+// M3 lane GB r189 (12 untried compiled fast trials checking all 20 matched peers 0xd6800, 0xdaa50, 0xda860, 0xdb110,
+// 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0, 0xe68c0, 0xe6900, 0xcbd50,
+// 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B, +0xc; body unchanged): on clean
+// HEAD (6 trials): ordered `case 0..4` switch on `permutation->unknown02` `457` (`1876 B`, `al=241, mk=79`, same `457`
+// combined with `switch + __assume(0)` on `section_index != NONE`), while `switch + __assume(0)` on `section_index !=
+// NONE`, a `word *` vehicle flags pointer, and a `byte *` object flags pointer all tie `420` (`1868 B`, same code);
+// ternary-to-if destroy test `523` (`1900 B`). On the `28`/`29` held leads (6 trials): ordered `case 0..4` switch `193`
+// (`1880 B, al=58, mk=36`); `word *` vehicle flags pointer and byte-offset notification addition both tie `28` (`1868 B`,
+// same code); an `s_damage_object_header *` base pointer local in both notifications `58` (`1868 B, +0x5a, al=33, mk=5,
+// esi1=1`, shifting the notification SIB operands from `[edx+ecx+8]`/`[esi+ecx+8]` to `[ecx+eax+8]`/`[esi+eax+8]`);
+// `goto` on `g_4e6948->state != 1` `293` (`1868 B, al=24, mk=4, esi1=0`); two-arm destroy calling a file-local plain-inline
+// destroy helper `519` (`1852 B, +0x5a, al=66, mk=31, esi1=0`, confirming inlining still duplicates `object`/`accumulator`
+// uses in both arms). Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -4992,6 +5022,19 @@ enum
 // after `kill` 283 (`1880 B`, loses event `ax`); reusing `current` across the `damage > 0` tests 464 (`1849 B`);
 // `if (object_count > 0) do ... while` pass loop 479 (`1881 B`, emits `test esi, esi; jle; dec esi`); combined
 // left-hand zero checks, De Morgan guards and template tag helper 563 (`1848 B`). Body unchanged at 309.
+// M3 lane GA r188 (13 untried compiled fast trials + 1 repro with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
+// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on
+// 0xd7b80; control 309 at 1885/1880 B, +0x21; repro of held 229 lead 229 at 1881/1880 B, +0x32; body unchanged): on
+// HEAD (9), uniform `s_damage_object_datum` pool access, renaming 4-byte locals (`definition`/`info`/`object_count`),
+// `dword` `objects[]`/`index`/`current_index`, and `word` `unknown2c`/`unknown2e` in `s_damage_region_accumulator` all
+// tie 309 (`1885 B`, same code); `region_absorbs` assigned inside range check 310 (`1883 B`); 4-level nested kill `if`
+// with block-local `silent` bool 335 (`1887 B`, `+0x2`); `word`-cast datum/tag indices 433 (`1897 B`, breaks datum CSE
+// and moves `object_count` to `EDI` with `lea eax, [edi - 1]` and kill `object` to `EBX`); bitfield unions on
+// `s_damage_effect_definition::flags` and `s_damage_info_region::flags` 446 (`1891 B`); split `flags & 5` / `else if
+// (flags & 0x200)` 543 (`1905 B`). On rebuilt `229` (4): `dword` `objects[]`/`index`/`current_index` ties 229; `i <
+// object_count - 1` 149 (`1880/1880 B`, `+0x32`, NOT kept: positional resync from dropping retail's `lea edx, [edi + 1]`
+// while keeping the post-kill `info` reload and shifting `accumulator` by -4 B, plus match-only base); 4-level nested
+// kill `if` with `silent` 271 (`1889 B`, `+0x2`); `word`-cast datum/tag indices 446 (`1900 B`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

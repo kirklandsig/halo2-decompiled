@@ -2020,7 +2020,7 @@ void function_3eec0()
 
 extern void *g_509438;
 extern real const g_45dc10;
-real g_525924 = g_45dc10;
+real g_525924;
 struct s_octree_output
 {
     long node;
@@ -2034,7 +2034,10 @@ public:
     void function_3f970(short index, plane3f const *planes, real const *bounds, point3f const *center, real radius) const;
 };
 extern real const g_45dc98;
-real g_525930 = g_45dc98;
+real g_525930;
+// Retail startup at 0x376550 and 0x3765b0 copies the two octree radii.
+static bool const initialize_octree_radii =
+    (g_525924 = g_45dc10, g_525930 = g_45dc98, true);
 
 // @retail 0x3f830
 void __stdcall function_3f830(byte const *tree, point3f const *center)
@@ -4790,6 +4793,13 @@ typedef char assert_clip_4a1e0[(offsetof(s_clip_context_4a1e0, view.clip) == 0xa
 // reads). On main's body: the four clamps written in place ahead of the mapping, the y pair from the existing top and
 // bottom, 230 (1381 B); that with a later resource test for the flag and centre stores 223 (1387 B), with the null
 // case first 223 (so the 88 above rests on the saved-y0 clamp order, not on the tail). Body unchanged.
+// M3 lane 5 r346 (fast screens with 0x404b0, 0x32350, 0x31170, 0x497a0, 0x1650a0 and 0x3a550; control 196). New
+// file-local helpers, all reverted: the two default arms through one inline taking the screen rectangle and the
+// view, with the mapping through a second inline taking the bounds, the clip rectangle and the screen rectangle by
+// pointer, 703 (1020 B: the mapping is left as a call); that with the four clamps ahead of the mapping 703; both
+// helpers `__forceinline`, clamps first, 250 (1378 B); the defaults helper alone with the clamps-first mapping
+// written in place 253 (1378 B, first +0xc6); the mapping helper alone, clamps first, 705 (left as a call); that
+// `__forceinline` 220 (1376 B). Body unchanged.
 // The index comes first: both open callers (0x404b0, 0x32350) set its register last, which only this order gives.
 // @retail 0x4a1e0
 void function_4a1e0(long resource_index, s_view_source *source, s_view_camera *camera,
@@ -6405,6 +6415,18 @@ void function_4a780();
 // as retail; check.py --fast agrees, seven peers MATCH): NOT kept, new gotos in a body that still differs. On that
 // form: axial clamped first 231, the two depth stores exchanged 232, both 228, the box scale last 234,
 // the half extents ahead of the matrix 229. Axial first on this body re-measured 256. Body unchanged.
+// F654. Opening 259, first +0x5d. Both output slots remain reversed and four exits clear AL.
+// One return with setup feeding the continuation store and first draw 421. Live readiness for
+// the state writes and draw 454, stored directly 480, or tested at entry 470. A separate
+// ordinary return inside both queries with one draw 331, setup feeding two draw paths 420
+// or rejecting a failed start before the shared draw 355. Continuation decided before setup 491.
+// Live setup failure first 459, activity first 270 (all five result loads but only one draw),
+// disjoint draw conditions 450. Rejecting failure inside the active guard 372, publishing the
+// setup result directly 379. Indexing the two frame points together 372 or both axes 366.
+// In-place cone interval 338 or 396 with dot3f_kij. Translating both fields in a loop 364.
+// On the original fields, extending the first endpoint in place 307,
+// both from the shared depth 307. The latter with dot3f_kij restores XMM1, both plane stores
+// and k,i,j while keeping both crosses, 231. NOT kept: each part alone regresses, 307 and 329.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {

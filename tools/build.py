@@ -857,6 +857,32 @@ def ballast_source(functions=BALLAST_FUNCTIONS):
     return '\n'.join(out) + '\n'
 
 
+def tu_inputs(root, headers=None):
+    """What tu_source needs besides a source's own markers, read from the
+    whole tree at root: the class names its sources and headers declare, the
+    classes with a vtable, and the functions retail calls from outside LTCG
+    (outside_callees). headers, if given, lists the headers to read."""
+    src = os.path.join(root, 'src')
+    if headers is None:
+        headers = [os.path.join(d, n) for base in ('include', 'src') for d, _, ns in os.walk(os.path.join(root, base))
+                   for n in ns if n.endswith('.h')]
+    parsed = [os.path.join(src, name) for name in _source_names(root)] + headers
+    classes = set().union(*(_read(path, 'declared', _declared) for path in parsed))
+    polymorphic = _polymorphic(_read(path, 'class bodies', _class_bodies) for path in parsed)
+    outside = outside_callees(read_rows(os.path.join(root, 'config', 'functions.csv')))
+    return classes, polymorphic, outside
+
+
+def link_arguments(exe, response, d3d, force=()):
+    """The linker's arguments for an image at exe (its map next to it) of the
+    objects listed in the response file response: the D3D members d3d after
+    them, then the libraries. force is ['/FORCE:UNRESOLVED'] for a reduced
+    image. tools/permute.py --batch links its batch images with these too."""
+    map_path = os.path.splitext(exe)[0] + '.map'
+    return ['/LTCG', '/NODEFAULTLIB', '/ENTRY:entry', '/SUBSYSTEM:CONSOLE', '/MAP:' + map_path, '/MAPINFO:FIXUPS',
+            '/FIXED:NO', *force, f'/OUT:{exe}', '@' + tool_arg(response), *d3d, *LIBRARIES]
+
+
 def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse=False, timings=None):
     """Builds the image and returns its map's path. units, if given, is the set
     of sources ('src/<name>.cpp', 'src/stubs/<name>.cpp') of a reduced image
@@ -931,10 +957,7 @@ def _build(root, xdk, units, exe, include, jobs, reuse, timings, lease):
     for m in marked_sources(root):
         marked_by_path.setdefault(m.path, []).append(m)
 
-    parsed = [os.path.join(src, name) for name in _source_names(root)] + headers
-    classes = set().union(*(_read(path, 'declared', _declared) for path in parsed))
-    polymorphic = _polymorphic(_read(path, 'class bodies', _class_bodies) for path in parsed)
-    outside = outside_callees(read_rows(os.path.join(root, 'config', 'functions.csv')))
+    classes, polymorphic, outside = tu_inputs(root, headers)
 
     objects, entry_calls, entry_decls, standard = [], [], [], []
     for name in _source_names(root):
@@ -1030,8 +1053,7 @@ def _build(root, xdk, units, exe, include, jobs, reuse, timings, lease):
         f.write(''.join(f'"{tool_arg(obj)}"\n' for obj in objects))
         f.write(''.join(f'/INCLUDE:{symbol}\n' for symbol in include))
     # the D3D members go after the program's objects and before the libraries (see D3D_OBJECTS)
-    link = ['/LTCG', '/NODEFAULTLIB', '/ENTRY:entry', '/SUBSYSTEM:CONSOLE', '/MAP:' + map_path, '/MAPINFO:FIXUPS',
-            '/FIXED:NO', *force, f'/OUT:{exe}', '@' + tool_arg(response), *d3d, *LIBRARIES]
+    link = link_arguments(exe, response, d3d, force)
     with build_lock.writer(exe + '.lock') as image_lease:
         if reuse:
             stamp = exe + '.inputs'

@@ -830,9 +830,10 @@ int port_primitive_culled(D3DPRIMITIVETYPE primitive)
 		primitive == D3DPT_QUADLIST;
 }
 
-/* round 252 (speed): the near plane and the depth clip as the pixel stage
-   and the device read them (graphics_pixel.c) */
-int port_pixel_clip_planes(float *near_plane, float *far_plane);
+/* (round 252 (speed): the near plane and the depth clip as the pixel
+   stage and the device read them, graphics_pixel.c's
+   port_pixel_clip_planes; graphics.h declares it since lane 4's round
+   367, so this file's own declaration is gone, round 255) */
 
 /* round 252 (speed): what the cull at the assembly needs of a draw (the
    note above port_cull): the states the device's cuts and its cull will
@@ -1454,7 +1455,17 @@ static inline __attribute__((always_inline)) DWORD port_raster_lookup_needs(DWOR
    one over w (port_triangle_depth_plane's steps) from them; the stages
    and the reads as before. 0 where the triangle has no such planes, -1
    (the planes to be worked again one at a time) where any number is not
-   a number, else 1. */
+   a number, else 1.
+
+   Round 255 (speed): only the stages the planes' STAGES or NEEDS name
+   are made; another stage's place in the planes is left as it was. No
+   reader takes such a stage (graphics_pixel.c's port_pixel_lods_at and
+   the plan's forms test the two masks stage by stage; the drawing
+   backend's record copies the stages they name alone, lane 4's round
+   368), and a number that is not a number in a stage left out no longer
+   sends the triangle to the form one at a time, whose numbers for the
+   stages that are made are the same. The set-up's check compares the
+   stages made. */
 static inline __attribute__((always_inline)) int port_lod_planes_four(struct port_triangle const *triangle,
 	struct port_pixel_state const *state, struct port_lod_planes *planes)
 {
@@ -1507,18 +1518,21 @@ static inline __attribute__((always_inline)) int port_lod_planes_four(struct por
 			port_raster_vec d0 = port_setup_splat(d[0]), d1 = port_setup_splat(d[1]), d2 = port_setup_splat(d[2]);
 			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 			{
-				port_raster_vec p0 = port_setup_load(triangle->texture[0][stage]) * d0;
-				port_raster_vec p1 = port_setup_load(triangle->texture[1][stage]) * d1;
-				port_raster_vec p2 = port_setup_load(triangle->texture[2][stage]) * d2;
-				port_raster_vec da01 = p0 - p1, da20 = p2 - p0;
-				port_raster_vec across = (da01 * vdy20 - vdy01 * da20) * vinverse;
-				port_raster_vec down = (da20 * vdx01 - vdx20 * da01) * vinverse;
+				port_raster_vec p0, p1, p2, da01, da20, across, down, low, high, middle, out[3];
+				if (!((stages | needs) & (1u << stage)))
+					continue;
+				p0 = port_setup_load(triangle->texture[0][stage]) * d0;
+				p1 = port_setup_load(triangle->texture[1][stage]) * d1;
+				p2 = port_setup_load(triangle->texture[2][stage]) * d2;
+				da01 = p0 - p1;
+				da20 = p2 - p0;
+				across = (da01 * vdy20 - vdy01 * da20) * vinverse;
+				down = (da20 * vdx01 - vdx20 * da01) * vinverse;
 				/* the three planes' numbers coordinate by coordinate: at
 				   the first corner, across, down */
-				port_raster_vec low = __builtin_shufflevector(p0, across, 0, 4, 1, 5);
-				port_raster_vec high = __builtin_shufflevector(p0, across, 2, 6, 3, 7);
-				port_raster_vec middle = __builtin_shufflevector(low, down, 3, 5, 3, 5);
-				port_raster_vec out[3];
+				low = __builtin_shufflevector(p0, across, 0, 4, 1, 5);
+				high = __builtin_shufflevector(p0, across, 2, 6, 3, 7);
+				middle = __builtin_shufflevector(low, down, 3, 5, 3, 5);
 				out[0] = __builtin_shufflevector(low, down, 0, 1, 4, 2);
 				out[1] = __builtin_shufflevector(middle, high, 0, 1, 4, 5);
 				out[2] = __builtin_shufflevector(down, high, 2, 6, 7, 3);
@@ -1541,14 +1555,22 @@ static __attribute__((noinline)) int port_lod_planes_other(int mode, struct port
 	if (mode == 2)
 	{
 		struct port_lod_planes four;
-		int made_four;
-		memcpy(&four, planes, sizeof(four));
+		int made_four, same;
+		DWORD stage;
+		/* (round 255: the four-lane form's stages left out filled with a
+		   pattern first, so a reader of one would show) */
+		memset(&four, 0xa5, sizeof(four));
 		made_four = port_lod_planes_four(triangle, state, &four);
 		/* the planes are only read where some are made (the stages and
-		   the reads always) */
-		port_setup_checked(PORT_SETUP_LOD, made_four < 0 || (made_four == made && four.stages == planes->stages &&
-			four.needs == planes->needs && (!made || (memcmp(four.q, planes->q, sizeof(four.q)) == 0 &&
-			memcmp(four.p, planes->p, sizeof(four.p)) == 0))), made_four < 0);
+		   the reads always), and (round 255) only the stages the masks
+		   name */
+		same = made_four == made && four.stages == planes->stages && four.needs == planes->needs &&
+			(!made || memcmp(four.q, planes->q, sizeof(four.q)) == 0);
+		for (stage = 0; same && made && stage < PORT_TEXTURE_STAGES; stage++)
+			if (((four.stages | four.needs) & (1u << stage)) &&
+				memcmp(four.p[stage], planes->p[stage], sizeof(four.p[stage])) != 0)
+				same = 0;
+		port_setup_checked(PORT_SETUP_LOD, made_four < 0 || same, made_four < 0);
 	}
 	return made;
 }
@@ -3898,6 +3920,7 @@ struct port_pipe_draw
 	unsigned long long sources[PORT_TEXTURE_STAGES][PORT_RASTER_BANDS];
 	unsigned long long needs[PORT_RASTER_BANDS];
 	unsigned long until;
+	int through_w;   /* round 255: a stage's rows are known for a triangle weighed through 1/w */
 	/* the check's hashes of the stages' bytes when the bands got it (0 a
 	   stage off, 1 one passed over) */
 	unsigned long long hashes[PORT_TEXTURE_STAGES];
@@ -4358,16 +4381,60 @@ static int port_pipe_rows(void)
    HALO2_PORT_RASTER_PASSES: unset or 1, this; 0, the whole draw waited
    for. The pipe's check (HALO2_PORT_RASTER_PIPE=check) compares a stage's
    bytes over a whole draw, so it turns this off. The draws handed over so
-   and the bands found waiting are counted for the queue's notes. */
-#define PORT_PIPE_SOURCE_TRIANGLES 16   /* a pass's triangles at most */
+   and the bands found waiting are counted for the queue's notes.
+
+   Round 255 (speed): the same for a triangle weighed through 1/w, whose
+   read is projected too (the scene's draws that read the target just
+   drawn at each pixel's own place: 30.8 s of the 34.8 s of waits round
+   254 left in a run of 321 s). The band walk gives such a pixel each
+   corner's share, none below 0, and reads the second coordinate over q,
+   both weighed by the shares: with q of one sign at the corners that is a
+   mean of the corners' own numbers, weighed by shares none below 0, so it
+   lies between them; and over the pixels of a band's rows it lies between
+   its values where the triangle's edges cross the band's first and last
+   row and at the corners between them (a quotient of two planes over the
+   screen takes its least and its most at the corners of a piece cut
+   straight: port_pipe_rows_through_w). The table is made from those,
+   with the same margin; up to PORT_PIPE_SOURCE_TRIANGLES_W triangles a
+   draw (the scene's meshes that read the target have up to a few
+   thousand, and a small triangle costs a few steps: its corners'
+   numbers serve). The draws handed over with such a triangle are counted
+   too.
+
+   It is off unless asked for: HALO2_PORT_RASTER_PASSES=w turns it on, or
+   a number above 16, which is also the most triangles a draw may have.
+   Unset, 1 or flat: round 254's passes alone (a triangle weighed through
+   1/w waits for the whole draw, as before). Measured, it spared a third
+   of the hand-over's waits for an earlier draw and brought no frames:
+   the steady scene ran as fast with it as without on a machine with
+   processors free, where the device's thread is what the frame waits
+   for, and 17 to 20% slower in two pairs on a machine four times
+   oversubscribed, where every band found waiting is another thread
+   asking for a processor.
+
+   Round 255 also, whatever the switch says but 0: a swizzled texture with
+   one level, read the same way, after the copy of a swizzled target's
+   rows back into its memory (round 254's queued copies, which the device
+   has to ask for: 11.5 s of the 62 s of waits a run still had). Its
+   coordinate is a fraction of its height, so the rows are that times the
+   height; the copy's bands write the texels of their own rows
+   (port_pipe_sourced). */
+#define PORT_PIPE_SOURCE_TRIANGLES 16     /* a pass's triangles at most */
+#define PORT_PIPE_SOURCE_TRIANGLES_W 4096 /* round 255: with triangles weighed through 1/w */
 static int port_pipe_passes_value = -1;
+static unsigned port_pipe_passes_most;   /* 0: flat triangles alone (unless asked for, above) */
 static unsigned long port_pipe_passes_count, port_pipe_passes_waits;
+static unsigned long port_pipe_passes_through_w;   /* round 255: of the count, draws with a triangle through 1/w */
 
 static int port_pipe_passes(void)
 {
 	if (port_pipe_passes_value < 0)
 	{
 		char const *asked = getenv("HALO2_PORT_RASTER_PASSES");
+		if (asked && !strcmp(asked, "w"))
+			port_pipe_passes_most = PORT_PIPE_SOURCE_TRIANGLES_W;
+		else if (asked && atoi(asked) > PORT_PIPE_SOURCE_TRIANGLES)
+			port_pipe_passes_most = (unsigned)atoi(asked);
 		port_pipe_passes_value = !(asked && !strcmp(asked, "0")) && port_pipe_mode_value != 2;
 	}
 	return port_pipe_passes_value;
@@ -4396,16 +4463,160 @@ static unsigned long long port_pipe_source_bands(long first, long last, long hei
 	return port_pipe_rows_bands(first, last, bands);
 }
 
+/* round 255: a triangle weighed through 1/w, its corners' rows Y (less
+   the half: a pixel's centre is at its whole number), its second
+   coordinate over w (N) and its q over w (D, above 0) at each: the least
+   and the most of N over D where the corners' shares, none below 0, put
+   the pixel in the rows R0 to R1, a row more at both ends (the corners'
+   places are rounded to a sixteenth of a pixel before the shares are
+   taken, so the same shares may lie that much off these rows); 0 when no
+   pixel of the triangle can be in those rows. The quotient of two planes
+   has no least or most inside a piece with straight sides, nor along a
+   side, so its corners are enough: the triangle's own in the rows, and
+   where its edges cross the two rows. */
+static int port_pipe_rows_through_w(double const y[3], double const n[3], double const d[3], double r0, double r1,
+	double *from, double *to)
+{
+	double a = r0 - 1.0, b = r1 + 1.0, low = 0.0, high = 0.0;
+	int found = 0, i, k;
+	for (i = 0; i < 3; i++)
+	{
+		int j = (i + 1) % 3;
+		if (y[i] >= a && y[i] <= b)
+		{
+			double value = n[i] / d[i];
+			low = !found || value < low ? value : low;
+			high = !found || value > high ? value : high;
+			found = 1;
+		}
+		for (k = 0; k < 2; k++)
+		{
+			double line = k ? b : a;
+			if ((y[i] < line && y[j] > line) || (y[i] > line && y[j] < line))
+			{
+				double along = (line - y[i]) / (y[j] - y[i]);
+				double value = (n[i] + along * (n[j] - n[i])) / (d[i] + along * (d[j] - d[i]));
+				low = !found || value < low ? value : low;
+				high = !found || value > high ? value : high;
+				found = 1;
+			}
+		}
+	}
+	*from = low;
+	*to = high;
+	return found;
+}
+
+/* the whole number at or below X, for a number within a long's range
+   (the C library's floor is a call on this host: 2.7 ms a frame of map
+   C's steady scene in the function below) */
+static inline long port_pipe_whole_below(double x)
+{
+	long whole = (long)x;
+	return (double)whole > x ? whole - 1 : whole;
+}
+
+/* round 255: the bands each band may read through a stage for one
+   triangle weighed through 1/w, added to SOURCES; 0 when they are not
+   known beforehand: a corner far out, q not of one sign, or numbers
+   outside the range where the band walk's single precision keeps the
+   read within a tenth of a row of the exact number. The walk's shares
+   are each right to a few parts in ten million whatever the size of w
+   (the game's is in its depth units, up to 16777215), and whatever they
+   are the read stays a mean of the corners'; its error is that of the
+   two sums, a few parts in ten million of the largest coordinate over
+   the least q, 65536 at most here. The corners' q over w may be a
+   million apart at most, which keeps the double precision below exact
+   to a thousandth of a row where an edge crosses a row next to a corner.
+   A triangle of three blocks of rows at most takes its corners' numbers
+   for all of them (a draw of thousands of small triangles costs a few
+   steps each); a taller one the numbers of each block's piece. */
+static int port_pipe_sources_through_w(struct port_pipe_draw const *d, unsigned stage,
+	struct port_triangle const *triangle, unsigned long long *sources)
+{
+	struct port_raster_queued const *q = d->q;
+	struct port_sampler const *s = &q->pixel.samplers[stage];
+	double y[3], n[3], over[3], up, down, most = 0.0, least = 1e300, over_least = 1e300, over_most = 0.0, sign;
+	double low = 0.0, high = 0.0, scale = s->linear ? 1.0 : (double)s->height;
+	long block, top, bottom, first, last;
+	int i;
+	sign = triangle->texture[0][stage][3] < 0.0f ? -1.0 : 1.0;
+	for (i = 0; i < 3; i++)
+	{
+		/* (the coordinate in rows: a texture not read in texels has it as
+		   a fraction of its height, port_pipe_sources) */
+		double w = triangle->w[i], v = scale * (double)triangle->texture[i][stage][1];
+		double qi = sign * (double)triangle->texture[i][stage][3], value;
+		if (!(fabs((double)triangle->x[i]) <= 8192.0) || !(fabs((double)triangle->y[i]) <= 8192.0) ||
+			!(w >= 1e-18 && w <= 1e18) || !(qi >= 1e-18 && qi <= 1e18) || !(fabs(v) <= 1e24))
+			return 0;
+		y[i] = (double)triangle->y[i] - 0.5;
+		n[i] = sign * v / w;
+		over[i] = qi / w;
+		value = n[i] / over[i];
+		low = !i || value < low ? value : low;
+		high = !i || value > high ? value : high;
+		if (fabs(v) > most)
+			most = fabs(v);
+		if (qi < least)
+			least = qi;
+		if (over[i] < over_least)
+			over_least = over[i];
+		if (over[i] > over_most)
+			over_most = over[i];
+	}
+	if (!(most <= 65536.0 * least) || !(over_most <= 1e6 * over_least))
+		return 0;
+	up = fmin(y[0], fmin(y[1], y[2]));
+	down = fmax(y[0], fmax(y[1], y[2]));
+	top = port_pipe_whole_below(up) - 1;
+	bottom = -port_pipe_whole_below(-down) + 1;
+	if (top < (long)q->y0)
+		top = (long)q->y0;
+	if (bottom >= (long)d->y1)
+		bottom = (long)d->y1 - 1;
+	if (top > bottom)
+		return 1;
+	first = top / PORT_RASTER_BAND_ROWS;
+	last = bottom / PORT_RASTER_BAND_ROWS;
+	/* the filter's second row and the half it steps back, and the rounding
+	   (above), inside 2.5 rows */
+	if (last - first < 3)
+	{
+		unsigned long long bands = port_pipe_source_bands(port_pipe_whole_below(low - 2.5),
+			port_pipe_whole_below(high + 2.5), (long)s->height, s->address_v);
+		for (block = first; block <= last; block++)
+			sources[(unsigned long)block % port_pipe_band_count] |= bands;
+		return 1;
+	}
+	for (block = first; block <= last; block++)
+	{
+		double from, to;
+		if (!port_pipe_rows_through_w(y, n, over, (double)(block * PORT_RASTER_BAND_ROWS),
+				(double)((block + 1) * PORT_RASTER_BAND_ROWS - 1), &from, &to))
+			continue;
+		sources[(unsigned long)block % port_pipe_band_count] |= port_pipe_source_bands(port_pipe_whole_below(from - 2.5),
+			port_pipe_whole_below(to + 2.5), (long)s->height, s->address_v);
+	}
+	return 1;
+}
+
 /* the bands each band of the draw may read through a stage, into its
-   SOURCES; 0 when they are not known beforehand (above) */
-static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
+   SOURCES; 0 when they are not known beforehand (above); *THROUGH_W
+   (round 255), whether a triangle weighed through 1/w is among them */
+static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage, int *through_w)
 {
 	struct port_raster_queued const *q = d->q;
 	struct port_sampler const *s = &q->pixel.samplers[stage];
 	unsigned long long *sources = d->sources[stage];
+	/* round 255: a swizzled texture's coordinate is a fraction of its
+	   height (graphics_pixel.c's reads multiply it out at level 0, the
+	   only level here); a texture in rows has it in texels */
+	double scale = s->linear ? 1.0 : (double)s->height;
 	unsigned t, i;
-	if (!port_pipe_passes() || q->clear || !q->count || q->count > PORT_PIPE_SOURCE_TRIANGLES ||
-		q->pixel.texture_modes[stage] != 1 || !s->linear || s->swizzled || s->cube || s->volume || s->mip_levels != 1 ||
+	if (!port_pipe_passes() || q->clear || !q->count ||
+		q->count > (port_pipe_passes_most > PORT_PIPE_SOURCE_TRIANGLES ? port_pipe_passes_most : PORT_PIPE_SOURCE_TRIANGLES) ||
+		q->pixel.texture_modes[stage] != 1 || !s->linear == !s->swizzled || s->cube || s->volume || s->mip_levels != 1 ||
 		s->format == PORT_SHADOW_FORMAT || !s->height || s->height > 8192 || !d->y1 || q->y0 >= d->y1)
 		return 0;
 	memset(sources, 0, sizeof(d->sources[stage]));
@@ -4415,7 +4626,15 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 		double x[3], y[3], v[3], q0 = triangle->texture[0][stage][3], twice, gx, gy, across0, across1, margin;
 		double low, high, left, right, up, down, most = 0.0, wide;
 		long block, top, bottom;
-		if (port_triangle_perspective(triangle) || !(fabs(q0) < 1e6) || (q0 != 0.0 && fabs(q0) < 1e-3))
+		/* round 255: weighed through 1/w, from its corners and its edges */
+		if (port_triangle_perspective(triangle))
+		{
+			if (!port_pipe_passes_most || !port_pipe_sources_through_w(d, stage, triangle, sources))
+				return 0;
+			*through_w = 1;
+			continue;
+		}
+		if (q->count > PORT_PIPE_SOURCE_TRIANGLES || !(fabs(q0) < 1e6) || (q0 != 0.0 && fabs(q0) < 1e-3))
 			return 0;
 		for (i = 0; i < 3; i++)
 		{
@@ -4423,7 +4642,7 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 				return 0;
 			x[i] = triangle->x[i];
 			y[i] = triangle->y[i];
-			v[i] = triangle->texture[i][stage][1] / (q0 != 0.0 ? q0 : 1.0);
+			v[i] = scale * (double)triangle->texture[i][stage][1] / (q0 != 0.0 ? q0 : 1.0);
 			if (!(fabs(x[i]) <= 8192.0) || !(fabs(y[i]) <= 8192.0) || !(fabs(v[i]) <= 65536.0))
 				return 0;
 			if (fabs(v[i]) > most)
@@ -4469,11 +4688,18 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 }
 
 /* a read whose rows are known against a write in rows from the same start
-   with the same pitch: a row's band is the same in both */
+   with the same pitch: a row's band is the same in both. Round 255: and
+   a swizzled texture's read whose rows are known against the copy of a
+   swizzled target's rows back into that memory (kind 4), of the same
+   size: each band of the copy writes the texels of its own rows
+   (port_raster_clear_rows), so a texel's band is its row's there too */
 static int port_pipe_sourced(struct port_pipe_range const *read, struct port_pipe_range const *write)
 {
-	return read->sourced && read->from == write->from && read->pitch == write->pitch && !write->swizzled &&
-		write->kind != 4;
+	if (!read->sourced || read->from != write->from)
+		return 0;
+	if (read->swizzled)
+		return write->kind == 4 && read->width == write->width && read->height == write->height;
+	return read->pitch == write->pitch && !write->swizzled && write->kind != 4;
 }
 
 static void port_pipe_ranges_of(struct port_pipe_draw *d)
@@ -4481,6 +4707,7 @@ static void port_pipe_ranges_of(struct port_pipe_draw *d)
 	struct port_raster_queued const *q = d->q;
 	unsigned stage;
 	d->write_count = d->read_count = 0;
+	d->through_w = 0;
 	/* round 254: a swizzled target's pixels into rows or back: one of the
 	   two memories written, the other read, each band its rows of both.
 	   The rows are laid out as the draws into them have them */
@@ -4525,12 +4752,17 @@ static void port_pipe_ranges_of(struct port_pipe_draw *d)
 		r->banded = 0;
 		r->kind = 0;
 		r->pitch = s->pitch;
-		r->sourced = port_pipe_sources(d, stage) ? (int)stage + 1 : 0;
+		/* (round 255: the texture's size and layout, for port_pipe_sourced) */
+		r->width = s->width;
+		r->height = s->height;
+		r->swizzled = s->swizzled != 0;
+		r->sourced = port_pipe_sources(d, stage, &d->through_w) ? (int)stage + 1 : 0;
 		if (s->palette)
 		{
 			r = &d->reads[d->read_count++];
 			r->banded = 0;
 			r->sourced = 0;
+			r->swizzled = 0;
 			r->from = (BYTE const *)s->palette;
 			r->to = (BYTE const *)(s->palette + 256);
 		}
@@ -5338,6 +5570,8 @@ static void port_pipe_hand_over(unsigned long number, struct port_raster_queued 
 				{
 					memset(d->needs, 0, sizeof(d->needs));
 					port_pipe_passes_count++;
+					if (d->through_w)
+						port_pipe_passes_through_w++;
 				}
 				for (band = 0; band < port_pipe_band_count; band++)
 					d->needs[band] |= needs[band];
@@ -5648,8 +5882,9 @@ static void port_raster_notes(void)
 		port_raster_visibility_asked, port_raster_visibility_waited, port_raster_visibility_checked,
 		port_raster_visibility_different, port_raster_queue_swizzled);
 	/* round 254: the draws that follow the bands of the ones before */
-	fprintf(stderr, "raster passes: %lu draws whose bands wait for rows alone, %lu times a band was found waiting\n",
-		port_pipe_passes_count, __atomic_load_n(&port_pipe_passes_waits, __ATOMIC_RELAXED));
+	fprintf(stderr, "raster passes: %lu draws whose bands wait for rows alone, %lu times a band was found waiting; "
+		"%lu of the draws with a triangle weighed through 1/w\n",
+		port_pipe_passes_count, __atomic_load_n(&port_pipe_passes_waits, __ATOMIC_RELAXED), port_pipe_passes_through_w);
 	/* round 253: the waits' wall time (above port_raster_wait_ns) */
 	if (port_raster_wait_since_ns)
 		fprintf(stderr, "raster waits: %llu ms since the queue began; the device's thread waited %llu ms for every "

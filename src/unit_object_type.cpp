@@ -2261,7 +2261,12 @@ void function_cfec0(long unit_index)
 
 	if (!TEST_FIELD_BIT((unit->flags_134 >> 21) & 1))
 	{
+#if GAME_BUILD
+		// The actor direction writer stores all three components of a vector3f.
+		real actor_vector[3];
+#else
 		real actor_vector[2];
+#endif
 		real range;
 
 		bit_vector_set(&unit->flags_134, 21, true);
@@ -7488,7 +7493,7 @@ public:
 // MiniMax E (11-15): no new form, no lower score (492): the call boundaries agree with retail's except that 0x106030 (src/weapons.cpp) is expanded here where retail calls it out of line, and that file is not this lane's. What is left in this file is the pool register, the base and index order of the first lookup and the frame slot layout.
 // MiniMax E (11-20): no new form, no lower score (508): the frame agrees (0x3c) and the body is 1799 bytes against retail's 1785, but the first block still loads the pool global into eax and the unit into ebp where retail loads the global into ecx and takes the first unit's row pointer in edx, so the frame homes differ (+0x38/+0x40/+0x14 against +0x28/+0x2c/+0x24); the call to 0x106030 (src/weapons.cpp, another file) is expanded here where retail calls it out of line: BLOCKED-BY 0x106030.
 // MiniMax A (11-20): no new form, no lower score (508): the head still loads the object pool into EAX and the table into ECX where retail loads the pool into ECX and keeps it in that register, the unit's pointer goes to EBP and a frame slot where retail keeps it in EDX, and the 0x106030 call boundary and the frame's flag bytes still differ.
-// score 495 (was 508; Codex M455's 493 not kept at review, see below): Early object and tag homes differ.
+// score 476 (was 495): Early object and tag homes differ. Codex M455's 493 not kept at review, see below.
 // Early object/tag spills, magazine flags, later register/slot choices and the
 // expanded 0x106030 call remain. The ordinary whole-file check confirmed the
 // indexed pass and native countdown at 492 (530 before), then at retail length.
@@ -8142,6 +8147,14 @@ public:
 // B`); plain `!= 0`/`== 0` bit tests without `TEST_FIELD_BIT` 510 (`1767 B`); ternary `hand == 0` weapon slot read
 // 518 (`1758 B, fr=0x38`). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY `0x106030` and
 // held-pair escape / symbol-count residuals. Body unchanged at 495.
+// AC787. Use compatibility for the first slot and as the magazine loop guard,
+// 476 with indexing or the old cursor. Frame 0x40 vs 0x3c, slot refill expanded,
+// held player tested in memory then read through CL. Conditional bound 530.
+// function_1008f0 for slots or both 549/617, both with conditional bound 632.
+// Single entry scan 511, with loop guard or bound 515/507. With scan and guard,
+// slot query 508 or both 540, both with bound 603. The 515 and 508 forms
+// recover the 0x106030 call. Presence in the flag 550 or 548 with slot query,
+// first ordinal test ahead of compatibility 506.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -8190,44 +8203,42 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 		dword weapon_flags = *(dword *)(local_67e06b_4 + 0x12c);
 		dual_wieldable = TEST_FIELD_BIT((weapon_flags >> 22) & 1) || TEST_FIELD_BIT((weapon_flags >> 23) & 1);
 		second_hand_only = (*(dword *)(local_67e06b_4 + 0x12c) >> 23) & 1;
-		long *slot = unit->weapon_object_indices;
-		for (long i = 0; i < 4; i++, slot++)
+		for (long i = 0; i < 4; i++)
 		{
-			if (*slot != NONE)
+			if (unit->weapon_object_indices[i] != NONE)
 			{
-				long held_definition_index = UNIT_GET(*slot)->definition_index;
+				long held_definition_index = UNIT_GET(unit->weapon_object_indices[i])->definition_index;
 
-				if (weapon->definition_index == held_definition_index ||
-					*(long *)(local_67e06b + 0x304) == held_definition_index)
+				bool compatible = weapon->definition_index == held_definition_index ||
+					*(long *)(local_67e06b + 0x304) == held_definition_index;
+
+				if (compatible && first_slot == NONE)
 				{
-					if (first_slot == NONE)
+					first_slot = i;
+				}
+				for (long m = 0; compatible && m < *(long *)(local_67e06b + 0x2c0); m++)
+				{
+					s_unit *slot_weapon = UNIT_GET(unit->weapon_object_indices[i]);
+					long rounds;
+
+					if (function_106030(unit->weapon_object_indices[i]))
 					{
-						first_slot = i;
+						byte *slot_definition = UNIT_DEFINITION_GET(slot_weapon);
+
+						if (*(long *)(slot_definition + 0x2c0) <= m)
+						{
+							continue;
+						}
+						rounds = *(short *)(*(byte **)(slot_definition + 0x2c4) + m * 0x5c + 0xc);
 					}
-					for (long m = 0; m < *(long *)(local_67e06b + 0x2c0); m++)
+					else
 					{
-						s_unit *slot_weapon = UNIT_GET(*slot);
-						long rounds;
-
-						if (function_106030(*slot))
-						{
-							byte *slot_definition = UNIT_DEFINITION_GET(slot_weapon);
-
-							if (*(long *)(slot_definition + 0x2c0) <= m)
-							{
-								continue;
-							}
-							rounds = *(short *)(*(byte **)(slot_definition + 0x2c4) + m * 0x5c + 0xc);
-						}
-						else
-						{
-							rounds = *(short *)((byte *)slot_weapon + 0x22a + m * 0x10);
-						}
-						if (rounds > 0)
-						{
-							has_rounds = true;
-							total += rounds;
-						}
+						rounds = *(short *)((byte *)slot_weapon + 0x22a + m * 0x10);
+					}
+					if (rounds > 0)
+					{
+						has_rounds = true;
+						total += rounds;
 					}
 				}
 			}

@@ -42,6 +42,7 @@
 #include "checks.h"
 #include <float.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 ENTRY(DirectSoundCreate, 12);
@@ -360,8 +361,62 @@ static int play_impulse(LPDIRECTSOUND device)
     return 1;
 }
 
+/* A live submix can carry different samples on its left and right sides. */
+static int mixed_centre(void)
+{
+    enum { frames = sound_block_frames };
+    struct sound_pair middle[frames] = {0}, rear[frames] = {0};
+    struct sound_mix mix = {.centre = middle, .rear = rear};
+    struct voice_settings sends = {.routed = 1, .count = 2, .pairs = {{2, 0}, {3, 0}}, .levels = {1, 1}};
+    const struct sound_pair samples[] = {{2400, -800}, {-2400, 800}, {1600, -1600}, {0, 3200}};
+    sound_device.buffers = calloc(1, sizeof *sound_device.buffers);
+    if (!sound_device.buffers)
+        return 1;
+    sound_device.light_spatial = 1;
+    sound_device.buffers->voice = sends;
+    unsigned failures = 0;
+    /* Render one steady block, then change both sends and split the glide into two calls. */
+    const unsigned blocks[] = {frames, frames / 4, 3 * frames / 4};
+    for (unsigned block = 0; block < 3; ++block) {
+        if (block == 1) {
+            sound_device.buffers->voice.levels[0] = 0.5;
+            sound_device.buffers->voice.levels[1] = 0.25;
+        }
+        unsigned count = blocks[block];
+        struct sound_bus *bus = &sound_device.buffers->bus;
+        bus->pending = 1;
+        for (unsigned i = 0; i < count; ++i) {
+            bus->samples[i] = samples[i % 4];
+            middle[i] = (struct sound_pair){0, 0};
+        }
+        sound_bus_mix(&mix, count);
+        for (unsigned i = 0; i < count; ++i) {
+            struct sound_pair input = samples[i % 4];
+            double mean = (input.left + input.right) * 0.5;
+            double progress = block ? (double)(sound_device.frame - frames + i + 1) / frames : 0;
+            failures += middle[i].left != mean * (1 - 0.5 * progress) ||
+                        middle[i].right != mean * (1 - 0.75 * progress) ||
+                        mix.dry[i].left || mix.dry[i].right || rear[i].left || rear[i].right;
+        }
+        sound_device.frame += count;
+    }
+    free(sound_device.buffers);
+    sound_device.buffers = NULL;
+
+    /* A stereo voice assigns one input channel to each successive send. */
+    memset(middle, 0, sizeof middle);
+    sound_route(&mix, &sends, 2, NULL, NULL, samples, 4);
+    for (unsigned i = 0; i < 4; ++i)
+        failures += middle[i].left != samples[i].left || middle[i].right != samples[i].right;
+    if (failures)
+        fprintf(stderr, "Centre and low-frequency routing differed on %u frames.\n", failures);
+    return failures != 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "centre"))
+        return mixed_centre();
     if (argc != 4 || strcmp(argv[1], "levels") ||
         (strcmp(argv[2], "voice") && strcmp(argv[2], "stream") && strcmp(argv[2], "rooms") &&
          strcmp(argv[2], "impulse")) ||

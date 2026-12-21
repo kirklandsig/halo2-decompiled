@@ -1190,6 +1190,18 @@ test has 111, 117 and 122 checks (108, 114 and 119); the console test two
 more and the fix-up's test three more in each of its two Windows runs, so
 the 17 Windows programs make 753 checks in 148 runs, every one passing
 with each DLL.
+Round 297 (2026-12-21): the runtime gives the port's host code memory
+that instructions written at run time can run in, on Linux and on Windows
+alike (`port_host_code_memory` and its free, `runtime/host_memory.h`;
+lane 4's round 368 request: the graphics folder's written code for a
+draw's colour steps and a vertex program's steps asked Linux for such
+memory itself, so only the Linux image ran it). The memory test writes
+its own functions into a block and runs them, on one thread while another
+writes more (14 checks on Linux, 13 as a Windows program), so the runtime
+has 16 plain C calls for host code on Linux, each passing its tests, and
+the 17 Windows programs make 766 checks in 148 runs, every one passing
+with each DLL (`runtime/README.md`, "Memory for instructions written at
+run time").
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1209,8 +1221,9 @@ every check of each of the 76 calls the
 runtime exports, with the console's settings and saved games, input and
 the scripted gamepad among them, and of the plain C calls the runtime
 gives the port's other host code (all but the Linux event-device
-backend's), the graphics memory's twin views and the call that hears of
-memory with a new user among them (`runtime/host_memory.h`), and the
+backend's), the graphics memory's twin views, the call that hears of
+memory with a new user and, since round 297, the memory that written
+instructions run in among them (`runtime/host_memory.h`), and the
 fix-up of aligned SSE moves (`runtime/host_faults.h`). On Linux
 the event-device backend sends the game's rumble to a device that takes
 it since 2026-12-14, tested against a stand-in device, the game's own
@@ -1334,7 +1347,9 @@ lane 4's 357 to 359, lane 11's 259 and this lane's 283 to 287; 2026-12-17:
 #2186 lane 4's rounds 360 and 361 and this lane's 290; 2026-12-18: #2201
 lane 2's rounds 246 to 248 and lane 4's 362 and 363, and #2204 lane 2's
 round 250, lane 4's 364 and this lane's 293; 2026-12-20: #2216 lane 2's
-rounds 251 and 252, lane 4's 365 and 366 and this lane's 294 and 295); the test
+rounds 251 and 252, lane 4's 365 and 366 and this lane's 294 and 295;
+2026-12-21: #2225 lane 2's rounds 253 and 254, lane 4's 367 and 368 and
+this lane's 296); the test
 programs' own (`HALO2_PORT_TEST_*`) are left out. The list is checked
 against the code: every `HALO2_PORT_` name a C or Python file under
 `port/` reads has a row (the window's by its one row, the tests' drive
@@ -1386,6 +1401,14 @@ reads it.
 | `HALO2_PORT_RASTER_AHEAD` | `graphics/` (lane 2, round 250) | unset or `1`: a queued draw set up by whichever drawing thread has no band to draw; `0`: by the queue's thread alone (no pixel changes) |
 | `HALO2_PORT_RASTER_CLEAR` | `graphics/` (lane 2, round 250) | unset or `1`: the device's clear, the present's copy for the window and the wait for one memory taken in the queue's order (the device's calls of lane 4's round 364); `0`: none of them queued, the device waits and works on the memory itself |
 | `HALO2_PORT_RASTER_BAND` | `graphics/` (lane 2, round 246) | unset or `1`: the band walk's cheaper forms (a shared draw's triangles' corners worked out once, by the drawing thread, for every band; the depth and stencil compares in line; a row's columns trimmed at both ends to those the edges keep); `0`: the forms before; `check`: the new forms compared with the old at every triangle and pixel, the counts on the error output |
+| `HALO2_PORT_RASTER_ROWS` | `graphics/` (lane 2, round 253) | unset or `1`: two draws writing the same memory in rows from the same start with the same pitch go on without waiting for each other whatever their sizes and formats; `0`: only when all are the same (no pixel changes) |
+| `HALO2_PORT_RASTER_TESTED` | `graphics/` (lane 2, round 253) | unset or `1`: a depth buffer a draw only tests (depth writes and the stencil off) counts as read for the queue's order; `0`: as written (no pixel changes) |
+| `HALO2_PORT_PIXEL_BYTES` | `graphics/` (lane 2, round 253) | unset or `1`: an 8888 texture's texels converted four parts at once; `0`: a part at a time (no pixel changes) |
+| `HALO2_PORT_PIXEL_DECODE` | `graphics/` (lane 2, round 253) | unset or `1`: a compressed level decoded a block at a time for the drawing backend; `0`: a texel at a time (no pixel changes) |
+| `HALO2_PORT_RASTER_PASSES` | `graphics/` (lane 2, round 254) | unset or `1`: a full-screen pass that reads the target the draw before it wrote goes to the bands at once, each band waiting for the rows it reads; `0`: it waits for the whole draw (no pixel changes) |
+| `HALO2_PORT_RASTER_VISIBILITY` | `graphics/` (lane 2, round 254) | unset or `1`: a visibility test's draw is queued and its count given later, once the device asks for that; `0`: drawn at once; `check`: also drawn at once and the counts compared (no pixel changes) |
+| `HALO2_PORT_RASTER_KEEP` | `graphics/` (lane 2, round 254) | unset or `1`: only the parts of a pixel state its draw reads are copied into the queue; `0`: all of it; `check`: the parts left out filled with a pattern (no pixel changes) |
+| `HALO2_PORT_PIXEL_LEVELS` | `graphics/` (lane 2, round 254) | unset or `1`: a texture's levels worked out once for each format word; `0`: for every stage of every draw; `check`: both, compared (no pixel changes) |
 | `HALO2_PORT_PIXEL_FLAT` | `graphics/` (lane 2, round 246) | unset or `1`: a draw whose texture stages are all flat textures takes the stages' loop's flat form; `0`: the loop (`HALO2_PORT_PIXEL_PLAN=check` compares either with the interpreter) |
 | `HALO2_PORT_PIXEL_LEVEL_SLOTS` | `graphics/` (lane 2, round 246) | unset or `1`: a stage's odd levels keep their compressed blocks' palettes and alpha values in four slots of their own, so the two levels a pixel weighs do not put out each other's blocks (the values read are the same); `0`: every level in the same four, as before |
 | `HALO2_PORT_PIXEL_WRAP` | `graphics/` (lane 2, round 245) | unset or `1`: the bilinear texture readers bring a coordinate the wrap mode takes back into a level whose size is a power of two there before they choose how to read the four texels; `0`: as before |
@@ -1397,6 +1420,8 @@ reads it.
 | `HALO2_PORT_VERTEX_WIDE` | `graphics/` (lane 4, round 358) | `0`: the four-vertex run's scalar operations (the move, the reciprocal, the clamped reciprocal, the reciprocal square root) done lane by lane, as in round 357 (default: on all four lanes at once, with the same bits) |
 | `HALO2_PORT_VERTEX_BLOCK` | `graphics/` (lane 4, round 365) | unset: blocks of 16 vertices; a number: that many a block, rounded down to a multiple of four from 4 to 16; `0`: one group of four, as before |
 | `HALO2_PORT_VERTEX_ROWS` | `graphics/` (lane 4, round 366) | unset or `1`: the vertex stage's blocks run in rows; `0`: round 365's runner |
+| `HALO2_PORT_STREAM_ROWS` | `graphics/` (lane 4, round 368) | unset or `1`: a block of vertices drawn from the streams has its attributes read four vertices at a time straight into the vertex stage's rows, only those the program reads; `0`: a vertex at a time, as before; `check`: both, compared |
+| `HALO2_PORT_VERTEX_CODE` | `graphics/` (lane 4, round 368) | unset or `1`: each vertex program written once as the host's own instructions for its plan in rows (on the Linux image; elsewhere the loops run); `0`: the loops over the plan, as before; `check`: both, compared |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
 | `HALO2_PORT_VULKAN_TEXTURE_HINT` | `graphics/` (lane 4, round 364) | unset or `1`: a hint of 512 slots, by the texture's address, in front of the texture table's search (the search is made where the hint names nothing or another texture); `0`: the search alone, as before; `check`: the search made too wherever the hint names an entry, the two answers compared and a difference counted and told |
@@ -1409,6 +1434,8 @@ reads it.
 | `HALO2_PORT_VULKAN_PRESENT_EPOCH` | `graphics/` (lane 4, rounds 362 and 363) | unset (anything but `1`): a present leaves the memory's epoch where it is, so a texture drawn in several frames is compared again only after one of the other waits (the default since round 363); `1`: a present moves the epoch, as from round 357 |
 | `HALO2_PORT_VULKAN_SETS_KEPT` | `graphics/` (lane 4, round 365) | unset or `1`: each uniform slot's descriptor set kept and written again; `0`: a set made at every draw and the pools reset, as before |
 | `HALO2_PORT_VULKAN_STATE_KEPT` | `graphics/` (lane 4, round 365) | unset or `1`: a draw records only the state commands that change what its command buffer holds; `0`: every one at every draw, as before |
+| `HALO2_PORT_VULKAN_RECORD_PLANES` | `graphics/` (lane 4, round 367) | unset or `1`: the new record of texture planes (the planes made for the stages a shader reads them on alone, the draw's stages worked out once a draw); `0`: the old; `check`: both, compared |
+| `HALO2_PORT_VULKAN_RECORD_WIDE` | `graphics/` (lane 4, round 368) | unset or `1`: a triangle weighed through 1/w has its three corners and its record written in one pass from the processor's SSE registers; `0`: one number at a time, as before; `check`: both, compared |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |

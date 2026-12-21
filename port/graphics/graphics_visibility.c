@@ -18,6 +18,13 @@
    later and divides the pixels by what the draw covered: the flare's
    visible fraction (kept within 0 and 1, then times 256).
 
+   Round 369 (lane 2's request of its round 254): with the software path
+   alone, a test's draw stays in lane 2's queue like any other draw and
+   its count comes when the draw is drawn; the test's result is whole by
+   the time the game reads it (the read waits for the test's last draw if
+   it must). Before, each such draw stopped the device's thread until
+   every queued draw was drawn.
+
    With HALO2_PORT_VISIBILITY_LOG naming a file, each test ended and each
    result read is a line there, written at once (a run that stops at a
    fault keeps every line before it; the frame notes are written at most
@@ -34,15 +41,21 @@
 /* function_20bb0's indices are slot * 3 + set, with 511 slots
    (visibility_slot.h's s_visibility_storage) and three sets: below 1533 */
 #define PORT_VISIBILITY_TESTS 2048
-/* the tests whose backend queries may still be out, by serial */
-#define PORT_VISIBILITY_RING 64
+/* the tests whose counts may still be out, by serial: the backend's
+   queries, and since round 369 the software path's queued draws. A test's
+   index is tested again three frames later and every slot is tested at
+   most once a frame (function_20bb0), so the serials of the tests that
+   can still wait for a count lie within 3 * 512 of each other: 2048
+   keeps them apart (64 before round 369, when only the backend's few
+   queries were out) */
+#define PORT_VISIBILITY_RING 2048
 
 struct port_visibility_test
 {
 	unsigned long serial;     /* the count this result is (0: never ended) */
 	unsigned long pixels;     /* the answer */
 	unsigned long software;   /* the software path's own count (with the check, of every draw) */
-	unsigned long pending;    /* backend queries not read yet */
+	unsigned long pending;    /* counts still out: backend queries not read yet, queued software draws not taken */
 	unsigned long frame;      /* frames presented when it ended */
 	unsigned long seen, triangles, drawn;   /* its draws: given to the target layer, their triangles past the
 	                                           cull, drawn by either path (for the log) */
@@ -73,6 +86,63 @@ enum
 	PORT_VIS_LOST, PORT_VIS_UNCLEARED
 };
 
+/* a count that comes after its draw (a backend query's result, or since
+   round 369 the count of a draw the software path kept in its queue): to
+   the count still running when it is that one's, else to the test that
+   took that count, found through the ring. SOFTWARE is what goes to the
+   software path's own count beside the answer (the pixels again for a
+   queued draw, 0 for a query). A count whose test is gone (its index
+   went to a later test, or the count was cleared with no test ended) is
+   counted lost. */
+static void port_visibility_late(unsigned long serial, unsigned long pixels, unsigned long software)
+{
+	struct port_visibility_test *test;
+	unsigned slot = (unsigned)(serial % PORT_VISIBILITY_RING);
+	if (serial == port_visibility_now.serial && !port_visibility_now.ended)
+	{
+		port_visibility_now.pixels += pixels;
+		port_visibility_now.software += software;
+		if (port_visibility_now.pending)
+			port_visibility_now.pending--;
+		return;
+	}
+	if (port_visibility_ring[slot].serial == serial)
+	{
+		test = &port_visibility_tests[port_visibility_ring[slot].index];
+		if (test->serial == serial)
+		{
+			test->pixels += pixels;
+			test->software += software;
+			if (test->pending)
+				test->pending--;
+			return;
+		}
+	}
+	port_visibility_count[PORT_VIS_LOST]++;
+}
+
+/* round 369: the counts of the queued draws that are drawn by now, each
+   to its test (lane 2's queue gives them in the draws' order and stops at
+   the first not drawn yet). With the software path alone a queued draw's
+   count is the test's answer and the software path's count both, as the
+   same draw's was when it was drawn at once. */
+static void port_visibility_collect(void)
+{
+	unsigned long serial, pixels;
+	while (port_raster_visibility_read(&serial, &pixels))
+		port_visibility_late(serial, pixels, pixels);
+}
+
+/* everything a test still waits for brought in: the backend's queries
+   read, and (round 369) the test's last queued draw drawn, which leaves
+   every count queued before it finished too */
+static void port_visibility_settle(struct port_visibility_test const *test)
+{
+	port_vulkan_queries_settle();
+	port_raster_visibility_wait(test->serial);
+	port_visibility_collect();
+}
+
 /* ---- the push words (graphics_draw.c's reader) ---- */
 
 /* method 0x17c8: the game writes 1 (function_20bb0), which clears the
@@ -85,6 +155,13 @@ void port_visibility_clear(DWORD value)
 		port_graphics_note("graphics: a report clear other than the pixel count's (method 0x17c8): passed over");
 		return;
 	}
+	/* round 369: the counts finished since the last clear go to their
+	   tests before the serial moves on; and lane 2's queue is told, for
+	   this test, whether its draws' counts may come later: only while the
+	   software path alone draws (with the backend on, or its check, a
+	   test's draw is drawn at once and counted here, as before) */
+	port_visibility_collect();
+	port_raster_visibility_later(!port_vulkan_on());
 	port_visibility_now.serial++;
 	port_visibility_now.pixels = port_visibility_now.software = port_visibility_now.pending = 0;
 	port_visibility_now.seen = port_visibility_now.triangles = port_visibility_now.drawn = 0;
@@ -120,6 +197,15 @@ void port_visibility_software(unsigned long pixels, int answer)
 {
 	if (!port_visibility_serial())
 		return;
+	/* round 369: the draw stayed in lane 2's queue and its count comes
+	   later (port_visibility_collect): one more count out for this test,
+	   nothing to add yet and nothing to wait for. The answer PIXELS is 0
+	   then, and ANSWER is 1: only the software path alone queues so. */
+	if (port_raster_visibility_queued())
+	{
+		port_visibility_now.pending++;
+		return;
+	}
 	/* round 354: while a test counts, a draw's count is its whole count
 	   (lane 2's queue hands it over at its finish: graphics_target.c's
 	   port_target_drawn) */
@@ -137,31 +223,12 @@ void port_visibility_query_made(unsigned long serial)
 }
 
 /* a query's result: to the count still running, or to the test that took
-   that count (found through the ring); a test whose index went to a later
+   that count (port_visibility_late); a test whose index went to a later
    test before the query was read loses it (counted) */
 void port_visibility_query_read(unsigned long serial, unsigned long pixels)
 {
-	struct port_visibility_test *test;
 	port_visibility_count[PORT_VIS_QUERIES_READ]++;
-	if (serial == port_visibility_now.serial && !port_visibility_now.ended)
-	{
-		port_visibility_now.pixels += pixels;
-		if (port_visibility_now.pending)
-			port_visibility_now.pending--;
-		return;
-	}
-	if (port_visibility_ring[serial % PORT_VISIBILITY_RING].serial == serial)
-	{
-		test = &port_visibility_tests[port_visibility_ring[serial % PORT_VISIBILITY_RING].index];
-		if (test->serial == serial)
-		{
-			test->pixels += pixels;
-			if (test->pending)
-				test->pending--;
-			return;
-		}
-	}
-	port_visibility_count[PORT_VIS_LOST]++;
+	port_visibility_late(serial, pixels, 0);
 }
 
 void port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS])
@@ -223,9 +290,10 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 	if (!port_visibility_now.serial || port_visibility_now.ended)
 		port_visibility_count[PORT_VIS_UNCLEARED]++;
 	test = &port_visibility_tests[index];
-	/* this index's earlier test: its queries still out go to no test now */
+	/* this index's earlier test: its counts still out are brought in
+	   first, so none of them is added to the test that takes its place */
 	if (test->pending)
-		port_vulkan_queries_settle();
+		port_visibility_settle(test);
 	test->serial = port_visibility_now.serial;
 	test->pixels = port_visibility_now.pixels;
 	test->software = port_visibility_now.software;
@@ -262,8 +330,11 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 		return E_FAIL;
 	}
 	test = &port_visibility_tests[index];
+	/* round 369: and the test's queued draws drawn and counted (the game
+	   reads a result two frames after the test, when they are long drawn:
+	   the wait is for the test's own last draw alone) */
 	if (test->pending)
-		port_vulkan_queries_settle();
+		port_visibility_settle(test);
 	if (test->pending)
 	{
 		/* the backend went off with queries out: the software path's count
