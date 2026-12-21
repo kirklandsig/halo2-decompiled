@@ -1923,6 +1923,17 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // diagnostics, removed at once: a second call of 0x38390 from a new unreferenced function 822, and the same function
 // referenced through a function-pointer global 822; 0x38390 still expands here in both, so its single caller is not
 // what makes the link expand it. Still BLOCKED-BY 0x38390 (the link's inline limit). Body unchanged at 822.
+// M3 lane GB r179 (14 untried compiled fast trials with 0x38390, 0x391f0, 0x28580 and 0x12de70 all MATCH, 0x36b50 242,
+// and 0 caveats every run; control 822 at 3483/3483 B, +0x17, fr=0xd0, ret 8; 0x38390 still expands in every form; body
+// unchanged): inlining `combined`, `vx * delta` velocity updates, `maximum * particle_inverse_sqrt` with left-side
+// `scale`, unary `-extent.depth`, nested extent guards, and left-side base addition in the spawn arm all tie 822 (same
+// code); dropping the `structure` local, `for (long j = 0; j < count; ++j)` indexing `start + j`, three separate
+// `varied` jitter locals, and `(dword)(long)` alpha with `1.0f / (0.2f * 0.2f)` all tie 822 (`3483 B`, minor schedule
+// shifts); computing `radius` from the copied `extent` 821 (`3468 B`, -1 under bar, shorter because retail reads `state`
+// directly); named volume pointer + three `varied` locals + left-side speed clamp 821 (`3483 B`, -1 under bar);
+// short-circuit inline exclusion squared distance with `else { for ... break; }` 840 (`3491 B`); swapping the live and
+// dead arms (`if (particle->age < 0.0f)`) 840 (`3483 B`). Still BLOCKED-BY 0x38390 (the link's inline limit). Body
+// unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
