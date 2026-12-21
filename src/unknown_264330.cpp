@@ -1856,6 +1856,27 @@ s_node_view *function_26be30(s_iterator *iterator);
 // kept. Retail's tail tests the walk's current prop for NONE again ahead of its second 0x25d700 call (`cmp esi, -1`
 // twice), which is this body's two separate tests, so the tail's nesting is retail's and the two calls there are the
 // link-time inliner's decision alone. Still blocked by those three inline decisions.
+// M3 lane GA r180 (29 compiled untried fast trials across 4 batches with 0x1e34e0 and 24 callees/peers MATCH unless
+// noted, 0 caveats on 0x262ba0 every run; control 338 at 1624/1616 B, +0x11, fr=0xa0; body unchanged). On the 338
+// base: `context` declared before `motion`, renaming `motion`/`context` in either alphabetical order (with or without
+// `context` first), named `change` with `+=` or explicit `lhs + change`, explicit `lhs + function_2683f0`, two-use
+// `progress` local, and positive case 2 `function_25da40` all tie 338 (`1624 B`, `motion`/`context` stay swapped at
+// `+0x40`/`+0x78`); `sample`/`update` declared ahead of `old_state` 335 (`1624 B`); switch order `0/1/2/3/4` 331
+// (`1616 B`), combined with `sample`/`update` first 328 (`1616 B`, NOT kept: match-only case order
+// and moved declarations); case 2 early breaks with `point3f const *target` 347 (`1628 B`); plain `long maximum = 1`
+// 367 (`1628 B`); `do { node = ...; if (!node) break; ... } while (true);` 725 (`1864 B`, `0x1e34e0` 25, bundle 768).
+// Tail & ablation findings: dropping `long current` and reading `*(long *)(actor + 0x338)` directly in the tail (with
+// 3 exits, `if/else if` with `seen_close`, or short-circuit `&&` calls; 344 at `1648 B` each, + two-use `progress`
+// 344) eliminates `push ebp` shrink-wrapping, snaps `maximum` to `[esp+0x1c]` and `actor` to `[esp+0x20]`, and pushes
+// the first difference from `+0x11` to `+0x69` (verbatim prologue and loop entry; with `sample`/`update` first,
+// verbatim through `+0xdd`); with `switch 0/1/2/3/4` + `sample`/`update` first 335 (`1640 B`). Adding typed `point3f
+// const *target` + post-switch `function_25d740` (pure real parts alone: 358 at `1656 B` with 3-exit direct tail,
+// same with explicit add or two-use `progress`; 360 with 2-exit direct tail at `+0x31`; + `sample`/`update` first
+// 355): pairing with one-use `real change = function_2683f0(...)` and `lhs + change` recovers retail's `movss xmm1,
+// [ebp+0x10]; addss xmm1, xmm0` and drops to 325 (`1664 B`, `+0x69`; + `switch 0/1/2/3/4` + `sample`/`update` first
+// 335 at `1652 B`), and with `seen_close` + `sample`/`update` first to 322 (`1664 B`, `+0x69`, -16). NOT kept: the 325 and 322 drops depend on match-only one-use `change` (and `seen_close` / moved declarations), while
+// the pure real subset scores 358/360 and the three inline boundaries (tail 0x25d700 x2, case 2 0x25d740) remain. Body
+// unchanged at 338.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {
