@@ -668,8 +668,13 @@ waited still runs with no volume test of its own (it goes on to a wait
 on something else, such as a device), the level answer stands where the
 wait passed, makes no push, and lists the waits that thread has meanwhile.
 It walks again when that thread waits for a volume (that volume first,
-before other scripts' waits), when the thread ends, or after
-`LEVEL_STAND_MOST` (600 s). The report gives each stand: the script,
+before other scripts' waits), when the thread ends or has run to its
+end (round 343: such a thread stays in the list, finished; after the
+structure change script 337's did, and the answer stood 602 s beside
+volume 0), or after `LEVEL_STAND_MOST` (600 s). Since round 343 the
+answer does not go for a structure change back to a structure its own
+change left (a script waits on the index in a loop and asks for the
+old one again); a set back clears that. The report gives each stand: the script,
 when, what its thread did meanwhile and why the stand ended. From 75 s
 of a stand on, the view is turned 40 degrees to the right every 20 s (a
 look round, round 340: the clusters the players see are the active ones,
@@ -829,6 +834,15 @@ back was moved by it, not carried by the level: the walk begins again
 set back is an old one; one run of round 340 took the move for a ride
 and stood to its end).
 
+**An exit status lost at the end (lane 12's round 294).** Under Wine a
+thread that is still ending while the main thread leaves can cost the
+program its exit status: the process then ends by signal 11 with no
+crash line, or with another status than the one the game asked for.
+Lane 12's start-up test keeps its status since; for this harness such
+an end, right at a run's time limit with the exit's own line already
+written, is the start-up's exit and not a fault in the run (none came
+in round 343's twelve runs: every one ended with its status 5).
+
 **The host's record of a fault (`--fault-record`, round 340).** A run
 can end by a signal of the host's with no crash line from the start-up:
 the fault was on a thread the program's own handler is never told of, or
@@ -908,6 +922,39 @@ says so when the faulting thread is of that kind and its segment
 registers are gone. With the software backend the process has 24
 threads, all Wine's, and no such end can come.
 
+**The program's threads (`--new-threads`, round 343).** Lane 12's round
+295 start-up writes, with `HALO2_PORT_WINDOWS_NEW_THREADS=1`, a line for
+each thread of the program as it begins (its id and its stack's range,
+the main thread marked; the threads that began before it read the
+setting come when it does) and one as it ends. `--new-threads` gives the
+run that setting; the report counts the lines apart from the layers'
+other lines (how many began and ended, the most at once, those still
+running at the end, the main thread, the stacks' sizes, and the first 24
+lines), and report.json keeps 80. Only the program's threads have lines,
+so a host's record of a fault tells them from a host library's threads;
+every game or port thread has an 8 MB stack (the link's /STACK), as many
+host library threads do, so the size alone does not.
+
+**The threads' places at each script read (`--script-places`, round
+343).** With `--scripts`, each read of the script threads also asks the
+Windows start-up for every thread's place (lane 7's round 337: link.py's
+`WindowsPlaceRequests` through a request file in the run folder, named
+to the program by `HALO2_PORT_WINDOWS_PLACES_FILE`); the answer is
+taken between reads, so no read waits for it, and `samples.tsv` then has
+a row a thread for each answered read. The report says how many were
+asked and answered. The start-up only reads the other threads'
+registers for it (lane 12's round 295).
+
+**A link that fails (round 343).** Lane 7's link fails its Windows step
+for a port file that does not compile (`windows link: failed, not
+linked`, `--allow-left-out` lets it go on) and, since its round 338, for
+names an image lacks (`windows link: failed, names missing`, with a line
+`missing from image-LIB.exe: NAME (GROUP), referred to by ...` for each;
+`--allow-missing` lets it go on). The harness stops before Wine runs and
+names the link's line, the flag for that kind, and the names the run's
+image lacks; `--allow-missing` passes the flag on, for a scratch run
+only.
+
 **A kept way (`--level-way FILE`, round 342).** The search finds the way
 to volumes 12 and 13 of the level after the second and not the stair to
 volume 7 (1 run of 18 in round 340, 1 of 12 in round 341): the stair's
@@ -973,8 +1020,13 @@ what the globals read, how long, why it ended) and each stand place
 (how far it was, the pushes, how near the unit came).
 
 The kept file, `ways/level-way.txt`, is for that level (52 trigger
-volumes): 80 places in five ways, to volumes 12, 13, 7, 8 and 0 in the
-order the level asks for them, each leg walked by a real run; a stand
+volumes): since round 343, 106 places in eight ways, to volumes 12, 13,
+7, 8, 9, 10, 0 and 45 in the order the level asks for them, each leg
+walked by a real run (the ways to 9, 10, 0 and 45 are port/play's round
+403 places: after volume 8 the other script waits for volume 9, then 10,
+and only then lets the structure change; volume 0 is reached round the
+low room's south end, not across its west wall, where round 342's runs
+died; 45 lies past a door beside volume 0); a stand
 place after volume 28's wait (the script then waits for a machine, which
 moves only while the player stands in part of that box: port/play's
 round 401 found it at one place and not 0.33 further on, and this
@@ -982,11 +1034,66 @@ harness's runs agree, 1 run of 12 in round 341 and 1 of 6 in round
 342's first batch having stood 600 s outside that part); a hold
 before volume 13 (a squad comes through that volume's door after script
 global 21 is set, and a player who comes soon after is shot: port/play's
-round 401) until global 21 is set and global 37 reads 0 again, 600 s at
+round 401) until global 21 is set and, since round 343, global 19 too
+(the squads' script sets it once its waves are over: port/play's round
+403; global 37, round 342's test, is only the reminders' flag), 900 s at
 most; and one avoided place on the way to volume 0 (a rise there drains
-the shield: port/play's round 401). The way to volume 0 ends where round
-342's runs came to, 4.7 from the box's middle: the search goes on from
-there.
+the shield: port/play's round 401). The way to volume 0 is led to by the
+ways to 10, 9, 8, 7, 13 and 12, so a unit set back anywhere on them
+joins it.
+
+**A wait with a way first (round 343).** When the level's scripts wait
+for several volumes, a wait the way file has a way for, with a place of
+that way's own within 4.0 of the unit at a height that fits, goes
+before any other, however near (the ways linked before it do not count:
+in round 343's batch A they did, and as the chain reaches back to the
+level's first rooms, the structure row for volume 0 went first as soon
+as volume 27's wait passed in 3 runs of 6); among such waits, and
+among the others, the order is as before (a structure change a stand
+ended for, then the volume waits, nearest first). In round 342's batch C
+every run set back near volume 0 then went for script 338's volume 9,
+nearer and with no way kept, behind a wall, and searched for it to the
+run's end while the way to volume 8 began beside the unit. The answer
+says once when such a wait went first.
+
+**The player's unit and what kills it (round 343).** With
+`--answer-level` the level answer reads, every second, the player's
+unit's body and shield vitality and every other unit the object headers
+hold (a biped or a vehicle with a body above 0; the fields as
+src/damage.cpp's view of an object reads them: the four vitality floats
+from +0xe4 and a unit's team at +0x138; the headers' type byte as
+include/object_dispatch.h has it). Each read gives how many units of
+another team stand within 5, 10 and 20 of the player (flat), how many of
+its own, and the nearest six of another team within 25: distance,
+height, place in the player's start frame, body and shield. A read
+whose shield fell 0.1 or more, or whose body fell, is a hit; a set back
+after the unit's reads is a death, kept with the newest read of the
+lowest body before it. The report gives the last read, each death
+(where, the units near, the hits in the 30 s before) and the first hits;
+report.json keeps every read that changed. Counts, distances and places
+only: no name.
+
+**The retreat (round 343).** While the level answer walks (a way or the
+search), a shield under 0.45 sends the unit back along its own track
+(its places 0.5 apart, the newest 240) to the latest place it stood at
+with a full shield 4.0 or more back; there it stands until the shield is
+0.95 again or 40 s have gone, and walks on (a kept way joined again at
+its nearest place). A place of the track not reached in 2 pushes is
+passed over; a body that falls 0.2 more while it stands sends it further
+back; within 2.5 of the box's middle there is no retreat (the unit goes
+in); after a retreat that stood its 40 s without the shield coming back
+there is none for 40 s. port/play's driver (lane 3's round 403) has the
+same rule. `--no-retreat` leaves it out (the reads go on).
+
+**The campaign's difficulty (`--difficulty`, round 343).** `--difficulty
+easy|normal|heroic|legendary` adds taps of the direction pad to the
+run's copy of the script, 8 s before the press whose comment names the
+difficulty screen, one a second: one up for easy, one down for heroic,
+two for legendary (the screen opens on its second entry); normal adds
+nothing. The taps go after the script's own lines, so every line keeps
+its number for the report's notes. port/play's round 403 chose so too:
+its five runs on easy all came through the next level's low room into
+trigger volume 0.
 
 **Record steps (round 339).** Besides `+OFFSET` and `->OFFSET`, a
 watch's steps can follow a handle or an index held at the address (its
@@ -1362,8 +1469,9 @@ scratch folder, write what a build and a run write:
   nearer the unit all the while (nothing gone for until the hold ends,
   then the held wait first), and one ended at its most; avoided places
   no cells of the search and on no plan; the kept file of the folder
-  (five ways, one hold, one stand place, one avoided place, no leg
-  longer than 3.5). And
+  (eight ways since round 343, one hold on globals 21 and 19, one stand
+  place, one avoided place, no leg longer than 3.5, the way to volume 0
+  led to by the ways to 10, 9, 8, 7, 13 and 12). And
   the stand-in level rebuilt from round 341's reads, in the start's
   frame: the stair shut toward the platform, its foot reached only
   through the door, the room beyond and a strip under the landing. Its
@@ -1371,6 +1479,23 @@ scratch folder, write what a build and a run write:
   (the note says how far it came), as in the real level; a finer search
   that gave up goes on from another side only when that is switched on
   (off by default: it did not pass this level either);
+- a wait with a way first (`level_way_first`, round 343): a stand-in
+  level whose script waits for a volume the way file has a way to while
+  another script's wait, nearer, has none: the way's wait goes first and
+  passes, and the answer says so once; without the rule the nearer wait
+  goes first, and so it does when only a way linked before the wait's
+  own way is near the unit (round 343's batch A);
+- the player's unit and what kills it (`level_vitality`, round 343): a
+  stand-in level with a unit of another team beside the middle of the
+  way between two volumes, whose shield and then body fall while the
+  player stands within its reach, and one of the player's team beside
+  it, read through stand-in object headers at the offsets the harness
+  reads: without the retreat the unit dies, the death is kept with the
+  newest read of its lowest body (the unit of another team within reach,
+  its place in the start frame, the counts within 5, 10 and 20) and the
+  hits before it; with the retreat the unit goes back along its track,
+  stands until its shield is full, walks on, is not killed, and both
+  waits pass; the report's lines for both;
 - where the level changes its structure (`level_structure`): a stand-in
   level with a structure index and a table of four structure changes.
   The script's volume wait passes, then it waits for the index at 2 or
@@ -1380,7 +1505,10 @@ scratch folder, write what a build and a run write:
   table and both changes. A row whose volume changes nothing is left
   alone after 30 s and the other row of that structure taken; a script
   that waits on the index from the level's start does not keep the
-  answer from the volume waits; with no table nothing is gone for;
+  answer from the volume waits; with no table nothing is gone for.
+  Round 343: once the index is 2 the script's thread stays in the list,
+  finished, and another script waits for the index to be 0 again: no
+  stand for the finished thread, and the row back is not gone for;
 - a level set back (`level_set_back`): a stand-in level whose game time
   falls back once, the player put back at the start and the script
   waiting again from its first volume: the passed wait is forgotten and
@@ -1389,6 +1517,27 @@ scratch folder, write what a build and a run write:
   inside the box by an old read, then at the start: moved by the set
   back, not carried, and the walk goes on); a walk across a set back not
   learnt from, and the free walk's size learnt again after one;
+- the campaign's difficulty (`difficulty_taps`, round 343): the run's
+  copy of the campaign script keeps every line under its number, with
+  easy's tap of the direction pad after them, 8 s before the difficulty
+  screen's press (moved by the script's delay); heroic's and legendary's
+  taps; a script with no such screen refused before Wine runs; normal
+  adds nothing, and the settings name the difficulty;
+- the threads' places at each script read (`script_places`, round 343):
+  link.py's request file in the run's folder named to the program as
+  Wine sees it, a read making the request, the start-up's answer taken
+  at the next poll before the next read (two threads' rows), a request
+  still out at the end dropped with its file, the report's line; no
+  request without the option;
+- the program's threads (`program_threads`, round 343): the run given
+  the setting, the stand-in start-up's thread lines counted apart from
+  the layers' other lines (two began, one ended, the main thread, 8 MB
+  stacks), none without the option, and the lines' pieces are what
+  port/runtime/windows/start.c writes;
+- a link that fails for names an image lacks (`left_out_images`, round
+  343 too): the harness stops before Wine runs with the link's line, the
+  flag for that kind (`--allow-missing`) and the names the image lacks,
+  and passes the flag on when asked;
 - the host's record of a fault (`fault_record`): four made-up records
   (a fault in a host library's code with the stack run out, one in the
   image's code reading a mapped data file, an image copied to another
@@ -1467,7 +1616,7 @@ scratch folder, write what a build and a run write:
   and a run's stop line at the time limit (its own end, or a signal's
   after the runtime's lines).
 
-## How far a run gets (rounds 328 to 342, 2026-12-15 to 19)
+## How far a run gets (rounds 328 to 343, 2026-12-15 to 20)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
@@ -2851,6 +3000,140 @@ machine's load was 35 to 110 with the runs.
   to 11 screens light the same count of pixels in both, none with the
   same checksum, as in rounds 340 and 341.
 
+**Round 343: volume 0 entered and the structure changed, on the
+campaign's easiest difficulty; what kills the unit.** Main's source
+changed again (main b16a1870b), so the four images were linked anew:
+9,120,768 bytes each unoptimised, 5,340,672 and 5,341,184 optimised, no
+name missing with either C library. The machine's load was 80 to 105
+with the runs. Every run had `--level-way` with the kept file (its ways
+to volumes 9, 10 and 0 and the hold on global 19 now port/play's round
+403 reading), the host's record of a fault, Wine's exception lines,
+`--new-threads`, and (one run a batch) `--script-places`.
+
+- *Batch A* (six runs of 3,600 s: four software runs and one Vulkan run
+  with the driver's own setting for no drawing threads, all four images
+  and `--difficulty easy`; a sixth software run on the campaign's
+  default difficulty):
+
+| image (wide cells, backend, difficulty) | next level | 27, 28, 12 passed | 13 | 7 (the stair) | 8 | volume 0 | set backs | frames |
+|---|---|---|---|---|---|---|---|---|
+| unoptimised `msvcrt` (1, software, easy) | from 869 s | 27 at 1,127 s; then the way-first fault (below): 1,501 s of search for volume 0 from the first rooms, while the level's own waits for 28, 12 and 13 passed | (passed during the search) | **3,140 s**, by the search after the way was left at its landing (place 55 of 60) | 3,177 s | **the structure index went from 0 to 2 at 3,338 s**, by the way from volume 8 to its end | none | 25,995 |
+| unoptimised `ucrtbase` (1.5, software, easy) | from 954 s | 27 at 1,201 s; the same fault | (passed during the search) | **2,898 s**, by the way | 2,929 s | **0 to 2 at 3,050 s**; the unit died there 166 s later while the answer stood; after the set back (the level back to where volume 7's wait passed) a retreat, then **0 to 2 again at 3,409 s** | 1 | 26,938 |
+| optimised `msvcrt` (2, software, easy) | from 926 s | 1,168, 1,199, 1,265 s | 1,504 s; set back once 54 s later; again at 1,689 s | **2,123 s**, by the search after the way was left at its landing | 2,169 s | **0 to 2 at 2,395 s** (one retreat on the way, 41 s); then 602 s stood beside the box (below), and volume 15 (script 341's wait) passed at 3,016 s | 1 | 29,097 |
+| optimised `ucrtbase` (1, software, easy) | from 945 s | 1,182, 1,201, 1,271 s | 1,476 s | **1,626 s**, by the way | 1,661 s | the way to volume 0 left at its 73rd place (the drop off the upper floor: the unit 1.5 above the place, 3.1 from it); the search for 1,500 s | none | 27,161 |
+| optimised `ucrtbase` (1, Vulkan, no drawing threads, easy) | from 2,201 s | 2,464, 2,499, 2,693 s | 3,310 s; set back once 155 s later; again at 3,541 s | begun twice | - | - | 1 | 7,807 |
+| unoptimised `msvcrt` (1, software, the default difficulty) | from 929 s | 27 at 1,168 s; the same fault | (passed during the search) | 23 tries, each ended by a set back in the room beyond the door | - | - | 23 | 23,544 |
+
+- **Volume 0 is entered and the level's structure changes** (rounds 340
+  to 342: never; the nearest 4.5 from the box's middle). Three runs of
+  the four on the easiest difficulty that reached volume 8 walked the
+  linked way (volumes 9, 10, then 0: port/play's round 403 route round
+  the room's south side) to its end and stood in the box 121 to 226 s
+  after volume 8's wait passed; each time the structure index went from
+  0 to 2 within 2 s, scripts 337 and 338 ran to their end (338's waits
+  for volumes 9 and 10 passed on the way), and three other scripts began
+  to wait: for volume 15, for volume 16, and on the structure index
+  (back to 0; the same script had waited for 2 before, in a loop). One run passed volume 15 at
+  3,016 s. The fourth run left the way at the drop off the upper floor
+  (it stood 1.5 above the place below the drop, 3.1 from it, and three
+  pushes gained nothing, three times) and searched to its limit.
+- **What kills the unit** (`--answer-level` reads the player's unit and
+  the other units every second: body and shield, and the units of
+  another team within 5, 10 and 20, flat; counts and distances only).
+  On the default difficulty the unit died 23 times in the room beyond
+  volume 13's door (the run never came through it): 292 hits, a median
+  drop of 0.10 of the shield or body a read; at each hit the nearest
+  unit of another team was 1.03 away at the median (203 hits of 292
+  within 1.5, 254 within 3, none beyond 10), and the three nearest were
+  bipeds at every hit. At the last read before each death (9 to 18 s
+  before the level reloaded: the game shows the death that long) 3 to
+  11 such units stood within 5, the nearest 0.31 to 3.13 away, and none
+  of the player's team within 20; in 18 deaths the body was down to
+  0.00 to 0.59 with the shield gone, in 5 it was still full (the shield
+  0.01 to 1.00) and the unit was dead by the next read. On the easiest
+  difficulty the same room set the level back 5 times in 16 entries
+  (batches A and B; 4 to 9 units within 5 at the last reads, the
+  nearest 0.45 to 1.73 away). After the structure change, beside volume
+  0 and on the way to volumes 45 and 16, 15 more deaths in 4 runs: 0 to
+  6 units within 5 at the last read, the nearest within 3.4 in 13 (0.26
+  to 3.34 away) and 4.54 and 5.27 away in the other two.
+  The retreat (back along the unit's own track when the shield falls
+  under 0.45) began 21 times on the default difficulty and saved the
+  unit once (18 ended by a set back, 2 with no place further back): the
+  units follow it at touching distance. On the easiest it began 2 times
+  in batch A (both near volume 0, the shield full again after 31 and 41
+  s, the unit then walked into the box) and 22 in batch B.
+  *A fault of the death's record, found reading these:* the record took
+  the newest read with the lowest body, and when the body had not fallen
+  in the reads that could be a read made after the level reloaded (the
+  checkpoint's own place and units, the same numbers each time). The
+  numbers above leave such reads out; since the round's end only reads
+  up to the last script read before the set back count.
+- **The way-first rule's fault** (found in batch A, fixed before batch
+  B): the rule counted the ways linked before a wait's own way, and
+  that chain reaches back to the level's first rooms, where a place of
+  the upper floor lies 7.7 away behind a wall. So in 3 runs of 6 the
+  structure row for volume 0 (another script's wait on the structure
+  index) went first as soon as volume 27's wait passed, the way failed
+  at once and the search ran its 1,501 s from there. Since batch B only
+  the wait's own way counts. Two more faults of the answer after the
+  change, fixed with it: it stood 602 s beside volume 0 (script 337's
+  thread stays in the list, finished, after its last wait; such a
+  thread now ends the stand), and once it went for the row back to
+  structure 0 by volume 2, 25.5 away (a row back to a structure the
+  answer's own change left is no longer gone for; a set back clears
+  that).
+- **The campaign's difficulty** (`--difficulty`): one tap up on the
+  difficulty screen, 8 s before the script's press there, in each of the
+  five runs that asked for it; the reader noted the tap read by the
+  game every time. The level's damage shows it: 0 to 39 hits a run on
+  the easiest difficulty and 23 set backs in the room on the default.
+- **The program's threads** (`--new-threads`): 56 began in each
+  software run (57 in the one with `--script-places`), 1 ended, 55 still
+  running at the limit; 8 in the Vulkan run with no drawing threads.
+  Every stack 8 MB, as port/runtime's round 295 says.
+- **The threads' places at each script read** (`--script-places`): 1,683
+  requests in the run, 1,682 answered (the last dropped at the end);
+  every answered read has the threads' rows. With Wine's exception
+  channel on, the start-up's register reads for them give 191 lines a
+  request (321,502 in the run, the standard error 193 MB); the other runs
+  had 21 to 213 such lines, all the start-up's reads of the threads'
+  registers at the limit.
+- *Batch B* (six runs of 3,600 s, all `--difficulty easy`: five
+  software runs on the four images and one Vulkan run with the driver's
+  drawing threads; the way-first rule, the stand and the row back fixed):
+
+| image (wide cells, backend) | next level | 27, 28, 12 passed | 13 | 7 (the stair) | 8 | 9, 10 | volume 0 | after the change | set backs | frames |
+|---|---|---|---|---|---|---|---|---|---|---|
+| unoptimised `msvcrt` (1, software) | from 915 s | 1,153, 1,171, 1,245 s | 1,490 s | 1,658 s, by the way | 1,707 s | 1,742 s; 10 on the way | **0 to 2 at 1,861 s** | 15 at 1,871 s; the way to 45 left at its 6th place; then 10 set backs on the way to volume 16 | 10 | 22,599 |
+| unoptimised `ucrtbase` (1.5, software) | from 895 s | 1,133, 1,150, 1,209 s | 1,420 s and 3 times more (3 set backs in the room) | 2,354 s, by the search after the landing | 2,398 s | 2,438 s; 10 on the way | **0 to 2 at 2,854 s** (the way left at its 75th place, then the search) | 15 at 2,871 s; the way to 45 left at its 6th place | 3 | 23,251 |
+| optimised `msvcrt` (2, software, `--script-places`) | from 912 s | 1,163, 1,197, 1,260 s | 1,484 s | script 337's wait not passed (the way left at its 38th place, then 1,540 s of search); script 338's at 3,285 s | 3,335 s | 3,499 and 3,551 s | 7.0 from the middle at the limit | - | none | 22,758 |
+| optimised `ucrtbase` (1, software) | from 927 s | 1,164, 1,202, 1,278 s | 1,467 s | 1,878 s, by the search after the way's 39th place | 1,925 s | 1,958 and 2,055 s | **0 to 2 at 2,224 s** | 15 at 2,234 s; the way to 45 left at its 6th place | none | 25,328 |
+| unoptimised `msvcrt` (1, Vulkan) | from 1,339 s | 1,589, 1,626, 1,729 s | 2,159 s | 2,624 s, by the search after the way's 38th place | 2,675 s | 2,740 s; 10 on the way | **0 to 2 at 2,950 s**; set back beside the box at 3,113 s; **again at 3,373 s** | 15 at 2,965 and 3,388 s | 2 | 14,753 |
+| optimised `msvcrt` (1.5, software) | from 827 s | 1,064, 1,097, 1,156 s | 1,344 s | 1,727 s, by the search after the landing | 1,754 s | 1,785 and 1,866 s | **0 to 2 at 1,945 s**; set back on the way to 45 at 2,522 s (to volume 8's wait); **again at 2,852 s** | 15 at 1,958 and 2,860 s; the way to 45 left at its 6th place | 2 | 25,562 |
+
+- **The structure changed in 5 runs of 6** (154 to 456 s after volume
+  8's wait passed; twice more after a set back); with batch A, in 8
+  runs of the 10 on the easiest difficulty that reached volume 8, and
+  no run went for volume 0 from the first rooms again. Volume 15 passed
+  in every run after the change, 8 to 17 s later. The answer stood for
+  no finished thread and went for no row back to structure 0.
+- **The next stop: the way to volume 45.** After volume 15 script 341
+  waits on two reads of the script function 326 and then on volume 45 (port/play's round
+  403: until neither the player nor a group is in it, behind a door
+  that opens beside a raised landing). The kept way to it was left at
+  its 6th place in 5 walks of 5: the unit stood 0.81 to 0.88 below the
+  place, 0.9 from it, and three pushes gained nothing, three times (the
+  place is on the second ramp up to the landing). After it
+  one run went for script 344's volume 16 (12.6 away, no way kept) and
+  was set back 10 times on the way (2 to 4 units of another team
+  within 5 at 9 of the 10 last reads).
+- **The stair's landing** (place 55 of the way to volume 7, or 38 and 39
+  when joined further on) still sends 5 of 6 runs to the search, which
+  finds the stair in 262 to 376 s (once only after 1,729 s).
+- **No run ended by a signal** (12 runs, 2 on the Vulkan backend); every
+  run ran to its time limit, exit status 5, 0 of 10 presses lost in each.
+
 **What does not work yet, and whose it is:**
 
 - *The scripts' fixed press times* (port/play's scripts; the scripted
@@ -2959,10 +3242,14 @@ machine's load was 35 to 110 with the runs.
   current structure at 2 or more. The level's own table of structure
   changes says where (round 341): trigger volume 0 changes it from 0 to
   2. The answer takes the row and walks for the box by the kept way
-  (round 342: 6 runs came within 4.5 to 9.3 of the box's middle). None
-  stood in it: the unit died there every time, 9 to 270 s after it came
-  near, and after the set back the answer goes for another script's
-  nearer wait (volume 9) and not back by the way (round 342 above).
+  (round 342: 6 runs came within 4.5 to 9.3 of the box's middle, none
+  stood in it). Round 343, on the campaign's easiest difficulty and by
+  port/play's round 403 route (volumes 9 and 10 first, round the room's
+  south side): 8 runs of the 10 that reached volume 8 stood in it, and
+  the index went from 0 to 2 each time (3 times more after a set back).
+  Then scripts wait for volumes 15, 45 and 16: 15 passed after every
+  change; the kept way to 45 is left on the second ramp up to its
+  landing (5 walks of 5); 16 not reached.
 - *An end by the host's signal 11* (port/graphics' Vulkan backend, or
   the host's software graphics driver under it; not the start-up, not
   the harness): 2 runs of 18 in round 340 and 2 of 12 in round 341, none
@@ -2992,7 +3279,16 @@ machine's load was 35 to 110 with the runs.
   set backs in 26 entries in batches B and C, 20 to 72 s after the
   wait passed, one at 100 s; a hold until script global 37 reads 0
   does not prevent them) and near volume 0 (6 runs of 6 that came
-  near). What kills the unit at either place has not been read.
+  near). Round 343 read what kills it (above): bipeds of another team at
+  touching distance (the nearest 1.03 away at the median hit, 3 to 11
+  within 5 at a death), a tenth of the shield or body a second on the
+  default difficulty; the retreat saves it once in 21 there, since
+  they follow. On the easiest difficulty (`--difficulty easy`) the room
+  set the level back 5 times in 16 entries, and volume 0 was walked into
+  in 8 runs of the 10 that reached volume 8 (batches A and B). After the
+  change the same kind of death comes beside volume 0 and on the way to
+  volumes 45 and 16 (15 deaths in 4 runs). The answer still never
+  fights.
 - *A death and the revert* (the harness; the death's cause not found):
   in 1 run of 13 in round 338 the player's unit died on the spiral's walk
   in the second level and the level went back to its start. Since round
@@ -3031,14 +3327,19 @@ wait passes (6 of 6), hold before the door, walk to volume 13 (11 walks
 of 11 since the drop is answered), climb the stair to volume 7 (8 runs
 of 11 that reached the room before it; 5 of 5 in the last batch), walk
 into volume 8 (7 runs) and on toward trigger volume 0, to 4.5 from its
-middle. Left: the player's unit kept alive in the room beyond the door
-(17 set backs in 26 entries) and near volume 0 (6 runs of 6 died there:
-the box is not stood in yet, and what the level does when its structure
-changes is not seen); after a set back there, the wait the file has a
-way for taken before another script's nearer one; the way's turn on the
-stair's landing; the search itself, which still does not find the stair
-from the platform; `--answer-revert` in a real revert; and the look
-tests' other branch should it come.
+middle. With `--difficulty easy` and the file's ways by volumes 9 and
+10 (round 343) they stand in volume 0 and the level's structure changes
+from 0 to 2 (8 runs of 10 that reached volume 8), and volume 15 passes
+after it in each. Left: the player's
+unit kept alive in the room beyond the door on the default difficulty
+(23 set backs in 23 tries in round 343: the answer does not fight);
+the way to volume 45 up the second ramp to the door's landing (left
+there in 5 walks of 5), and volume 16; the drop off the upper floor on
+the way to volume 9 (lost twice in 10); the way's turn on the stair's
+landing (5 runs of 6 in batch B went on by the search); the search itself,
+which still does not find the stair from the platform;
+`--answer-revert` in a real revert; and the look tests' other branch
+should it come.
 Of the Windows start-up, the Windows runtime and Wine, one thing is
 open. 4 runs of 30 in rounds 340 and 341 ended by the host's signal 11
 with no crash line, at 2,041 to 2,843 s (none of round 342's 26 runs
