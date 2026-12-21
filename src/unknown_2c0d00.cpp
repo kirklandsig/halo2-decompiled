@@ -2153,6 +2153,12 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // inline marker-match helper 865 (`__forceinline`, `3711 B`) / 1208 (plain `inline`, outlined `3433 B`); swapped
 // marker-loop `&&` guards 868 (`3711 B`); non-redundant `bool straight = (actor_index != NONE)` with outer `else
 // straight = true;` 891 (`3750 B, +0xe`). Body unchanged at 702.
+// M3 lane 16 r276 (fast screen with 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70 and 0x2c1fb0 MATCH and 0x2c0c40 75 /
+// 0x2c1d90 68 as in the control each run; control 702 at 3727/3731 B, +0x4a): on 702 base, the sphere count guard
+// dropped (the loop's own test covers it) 801 (3716 B); the moving test's first dot tested in place with no `dot`
+// local 865 (3711 B); the type-7 device spheres as one bool assignment of the whole test 833 (3742 B, +0x1); `if
+// (!enabled) continue;` first inside the `priority == 0` block 861 (3712 B); `moving = <second dot> > 2.0f;` under
+// the first dot test 733 (3731 B). Body unchanged at 702.
 // M3 lane 5 r329 (11 fast trials with 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740,
 // 0x2c2910, 0x2c2a70, 0x2c3030 and 0x25d810 MATCH every run; control 702 at 3727/3731 B, +0x4a): the heading dot's
 // j/k products sort by the two pointer parameters' symbol numbers (numbered from the last parameter: direction 3,
@@ -2164,6 +2170,136 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // `unit_object` local for the location copy and the raised point through point_offset_along_vector tie 702; a `long`
 // object count 892 (3731 B); `aligned` before `straight` 704, `actor` before `self_unit` 704, `location` or
 // `object_indices` declared at the top 702. Body unchanged at 702.
+// M3 lane GB r167 (14 untried compiled fast trials on the 702 base with all 12 matched peers 0x2c0d00, 0x2c1c00,
+// 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH every
+// run; control 702 at 3727/3731 B, +0x4a, 921/921 insns, al=148; body unchanged): `distance_squared` before
+// `object_radius` with `!(distance_squared <= r*r)` ties 702 (3727 B, al=155), and combined with 1-expr sphere
+// `squared` + `!(squared <= r*r)` + direction-first sphere dot + grouped `moving | (sphere_flags | obstacle_flags)`
+// scores 699 (-3 under bar, 3727 B, alone or with combined `||` sphere Z-guards); combined `||` sphere Z-guards alone
+// and offset-first marker up dot + direction-first left dot tie 702 (3727 B); a moving-vehicle bool in the vehicle
+// actor check scores 701 (3727 B, -1 under bar, al=147); a shared radius-plus-inflation local 794
+// (3731 B, +0x1); vehicle `vector3d_from_points3d` + `dot3f(direction, &delta)` (or `dot3f_kij`) + direct `+0x248`
+// + direction-first velocity dot 850 each (3726 B, al=132, -16 aligned diffs while flipping marker-loop alignment);
+// keeping `vehicle_index` with `dot3f`/`dot3f_kij` 860 each (3715 B; + sphere/object bundle 859); object
+// `vector3d_from_points3d` + `distance_squared` before `object_radius` 860 (3715 B); dropping `team` in the vehicle
+// check 865 (3711 B). Body unchanged at 702.
+// M3 lane 15 r237 (H2M_FAST with 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910,
+// 0x2c2a70, 0x2c3030 and 0x25d810, all MATCH; control 702). Allocator reading: in the sphere block the scaled sphere
+// radius (weight 228) loses XMM3 to the centre's height difference (232), while retail colours the radius first; the
+// difference's j row (416) outranks its i row (352) because the moving dot makes it the product's destination, where
+// retail multiplies into the direction's j. A forced-ranking search (12 links) found no single decision below 696
+// (the j row ranked last), so the block needs several moves at once. Forms: the moving dot as
+// `dot3f_kij(&difference, direction)` 706; as `dot3f(&difference, direction)` 702 (same score); the sphere counter as
+// `long` 832 (3750 B, +0x1); the heading's height named once for both height guards 711 (3726 B); the scaled radius
+// ahead of the point transform in both arms re-measured 922; the sphere difference rows in i, j, k order 702 (same
+// score). Body unchanged at 702.
+// M3 lane GA r169 (13 untried compiled fast trials with all 12 matched peers 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70,
+// 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH every run; control 702 at
+// 3727/3731 B, +0x4a, 921/921 insns, al=148, mk=57; body unchanged): `k,j,i` object offset + `distance_squared`
+// before `object_radius` with `!(<=)` (`al=151, mk=51`), sphere moving `basis_dot_xzy(direction, &difference)`
+// (`al=142, mk=55`), `type == 0` `dot3f_kij(&offset, other_direction)` (`al=146, mk=59`) and `memcpy` for `location`
+// (`al=142, mk=55`) all tie 702 (`3727 B`); `dword` grouped `moving | (sphere_flags | obstacle_flags)` 704 (`al=141`);
+// sphere moving `dot3f_kij(direction, &difference)` 706; `4.0f * (k * k)` sphere squared + `!(<=)` + `dot3f_kij` 708
+// (`mk=50`); combined object + in-place sphere scale + `basis_dot_xzy` + grouped flags 711 (`3726 B, mk=50`);
+// in-place `local_a47c5e *= scale` alone 714 (`3726 B`); that bundle plus direct `*(long *)(object + 0x248)` and
+// manual vehicle `delta` + `basis_dot_xzy` 853 (`3719 B`); manual vehicle `delta` keeping `vehicle_index` with
+// `dot3f_kij` / `basis_dot_xzy` 856 / 857 (`3715 B`); `transform4x3f_apply_point` return pointer in the sphere loop
+// 871 (`3721 B, fr=0x2cb0, +0x1`). Body unchanged at 702.
+// M3 lane GB r174 (12 untried compiled fast trials with all 12 matched peers 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70,
+// 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH every run; control 702 at
+// 3727/3731 B, +0x4a, 921/921 insns, fr=0x2cac, al=143; body unchanged): sphere `difference` via `vector3f_assign`
+// scores 700 (`3727 B, al=141`, fixing the sphere velocity dot `i`-row, -2 under bar); raised point via inline
+// `real_point3d_set`, marker loop `0.2f`/`0.1f` margin locals, and sphere `upper`/`lower` Z-bound locals score 701
+// each (`3727 B, al=147`, -1 under bar); `(long)self_unit[0x3dc] == 1`, `object_get` at the unit location and outer
+// loop lookup only, object `k,j,i` squared distance ahead of `object_radius` keeping `>=`, `fabsf` in both marker
+// loops, and `position->z` on the RHS of both sphere Z-guards all tie 702 (`3727 B, al=143`); `word moving` with
+// `(sphere_flags | obstacle_flags) | moving` scores 707 (`3725 B, al=146`); clean distance/enabled/sphere bundle
+// with non-blocking arm first scores 726 (`3731 B, al=153`); direct `*(long *)(object + 0x248)` with nested
+// `vehicle_actor` and `approaching` bool scores 852 (`3726 B, 921/921 insns, al=108`). All 12 trials still reload
+// `position` at the sphere deltas and keep `local_a47c5e` in `xmm4`. Body unchanged at 702.
+// M3 lane 16 r285 (fast screens with 0x2c41b0, 0x29a190, 0x29cbb0 and the 12 matched peers, all MATCH each run;
+// control 702 at 3727/3731 B): the declared order (actor_index, ..., direction, previous_direction, unit_index,
+// ignore_index) re-measured on this body, definition, four declarations and three calls together, 738 (3731 B; the
+// entry dot rows then match, 0x2c41b0 625 -> 624); the vehicle index read at both uses with no local 862 (3710 B);
+// the three per-sphere filters as one `||` condition 747 (3720 B); the marker loops writing the object-scope offset
+// (no inner offset declarations) 702 (same code); the vehicle index tested in place and its local declared after the
+// team test 852 (3726 B), which gives retail's registers in the vehicle block (actor EBX, object EDI) and in both
+// marker loops (position EBX, direction EBP; aligned rows 148 -> 115), with the no-actor `else straight = true;`
+// 438 (3726 B, first +0x91; both match-only leads). Allocator reading: in the marker loops position and direction
+// tie at priority 20 and the later parameter (direction) colours first; retail's order needs position ranked above
+// it. Body unchanged at 702.
+// M3 lane 5 r341 (fast screens with 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910,
+// 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190, all MATCH each run; control 702 at 3727/3731 B, aligned 129, masked
+// 33): `straight` declared without a value, set true at the top of the actor block ahead of the dot test and in a
+// no-actor else 706 (the two stores merge into one ahead of the branch); the vehicle's actor fetched by a ternary
+// 702 (same code); the sphere test with the combined radius written out twice and no local 865 (3711 B); the object
+// test with the squared length inside the comparison and no local 865 (3711 B); the sphere's radius declared ahead
+// of its center 702 (same code). Body unchanged at 702.
+// M3 lane 16 r288 (fast screens with 0x2c0d00, 0x2c1c00, 0x2c1e70 MATCH and 0x2c41b0 625 each run; control 702
+// at 3727/3731 B, +0x4a): both marker loops' upper bounds written sum first (`marker->unknown6c + 0.2f > dot`,
+// `marker->unknown6c - 0.1f > dot`) 702 (same code); the motion disable test as `!(0.0f < *(real *)(object +
+// 0xec))` 702 (loads the field and compares it with zero, where retail and HEAD compare zero with the field);
+// the vehicle dot as one z, x, y expression 703; the self unit picked by a ternary 888 (first +0xb); the restricted
+// spheres bool assigned from its bit with the no-obstacle test under `!restricted_spheres` 868 (3726 B, first
+// +0x1). Body unchanged at 702.
+// M3 lane GA r174 (11 valid untried compiled fast trials with all 12 matched peers 0x2c0d00, 0x2c1c00, 0x2c1c70,
+// 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH every run;
+// control 702 at 3727/3731 B, +0x4a; body unchanged): on the 702 base, wrapping the sphere body in positive Z-guards
+// plus distance `if`, and keeping Z-guard `continue` while wrapping the 1-expr distance/moving/add body in a
+// positive `if`, both score 701 (3727 B, -1 under bar); typed `s_ai_object *` entry `unit`/`self_unit`, `while`
+// marker loops, and a 4-site inline tag-bytes lookup helper all tie 702 (3727 B, same code); `short moving` 707
+// (3725 B); negated Z-guard comparisons `!(<=)`/`!(>=)` 711 (3727 B); reusing `type` only at the vehicle bitmask
+// test 743 (3731 B, +0x1); `while` outer and sphere loops with post-increment index copy 782 (3759 B); unified
+// sphere transform matrix pointer 910 (3680 B). On the held match-only `else straight = true;` + direct `+0x248`
+// base, combining direct pool lookups at `unit_index`/`object` with `k,j,i` `distance_squared`-first `!(<=)`,
+// hoisted `enabled`, 1-expr sphere `!(<=)`, direction-first vehicle velocity dots, and grouped flags scores 403
+// (3710 B, +0x91; held as a patch, NOT kept: redundant store and match-only forms). Body unchanged at 702.
+// M3 lane GA r176 (14 untried compiled fast trials across 2 batches with all 12 matched peers 0x2c0d00, 0x2c1c00,
+// 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH
+// every run; control 702 at 3727/3731 B, +0x4a; body unchanged): direction-first `dot3f` in both marker loops and
+// the vehicle velocity test scores 699 (3727 B, -3 under bar); declaring `enabled = true` ahead of the
+// classification `if` scores 701 (3727 B, -1 under bar); combining both scores 698 (3727 B, -4 under bar), and
+// adding 1-expr sphere `!(<=)` + grouped `moving | (sphere_flags | obstacle_flags)` scores 697 (3727 B, -5 under
+// bar); splitting the definition flag lookup from `definition` and a 2-site inline component priority accessor
+// both tie 702 (3727 B, same code); `vector3d_from_points3d` at all three point subtractions and typed inline
+// `self_unit` accessors score 704 (3727 B); `switch (type)` scores 822 (3760 B); bundling `enabled`,
+// `vector3d_from_points3d` on the sphere delta, 1-expr `<` and direction-first vehicle `dot3f` scores 857
+// (3711 B); `vector3d_from_points3d` on the sphere delta alone and with 1-expr `<` score 860 (3715 B); a 2-site
+// inline friendly-team check scores 946 (3680 B, +0xe); a 2-site inline enemy-inflation helper in `type == 0`
+// scores 948 (3631 B). Body unchanged at 702.
+// M3 lane GA r181 (12 untried compiled fast trials with all 12 matched peers 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70,
+// 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH every run; control 702 at
+// 3727/3731 B, +0x4a; body unchanged): `!(<=)` on both radius gates with direction-first `dot3f` in both marker loops
+// and vehicle velocity plus `enabled = true` ahead of the classification `if` scores 698 (`3727 B`, -4 under bar; +
+// uninitialized `straight` with two `else` arms 735 at `+0x3c`); sphere moving `direction->j * difference.j +
+// difference.k * direction->k + direction->i * difference.i` with combined `&&` scores 700 (`3727 B`, -2 under bar);
+// combining both sphere Z-guards into one `||`, nested positive `<=` on both radius gates or on the sphere gate alone,
+// and `!(<=)` `continue` on both radius gates all tie 702 (`3727 B`); `dword combined_flags` and a nested `toward`
+// bool with `definition->model.tag_index` each score 704 (`3727 B`); single `word device_flags` read in `type == 7`
+// scores 844 (`3727 B`); uninitialized `straight` with two `else` arms scores 874 (`3727 B, +0x3c`), and with
+// uninitialized `aligned` too scores 917 (`3743 B, +0x3c`). Body unchanged at 702.
+// M3 lane GB r187 (22 untried compiled fast trials across 2 batches on the 702 base with all 12 matched peers
+// 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and
+// 0x29a190 MATCH every run, 0x29cbb0 115 throughout; control 702 at 3727/3731 B, +0x4a, al=143, mk=57; body unchanged):
+// on clean 702 (9 trials, no `else straight = true;`): `OBJECT_DATUM_GET` at all four `ai_object_get` sites ties `702`
+// (`3727 B`), at `unit_index` alone scores `866` (`3711 B, al=133`), and with a typed spheres-block pointer `705`
+// (`3731 B, al=132`); the typed spheres-block pointer alone scores `706` (`3731 B`), plus an `ai_properties` pointer
+// `703` (`3731 B`); a typed subobject view at `self_unit + 0x3dc` scores `704` (`3727 B`); testing `*(long *)(object +
+// 0x248) != NONE` in place with `vehicle_index` after the team test plus `object_radius`-first `!(d2 <= r*r)`, early
+// `enabled`, direction-first velocity dots, 1-expr `i,j,k` sphere `squared` + `!(<=)`, and `moving | (sphere_flags |
+// obstacle_flags)` scores `845` (`3726 B, al=90, mk=31`; `788` at `3731 B, al=82, mk=43, 0x2c41b0=624` with retail
+// slot-9 `previous_direction` order; `849` at `3726 B, al=84, mk=30` with `OBJECT_DATUM_GET(unit_index)`, direct
+// `*(long *)(object + 0x248)`, and `basis_dot_xzy(&delta, direction)`). Match-pursuit combinations on the 702 base
+// adding `else straight = true;` (13 trials, NOT kept: redundant store and match-only forms): single-file `vehicle_index`
+// after team + clean bundle reaches `490` (`3726 B, +0x91, al=83, mk=25`), + `OBJECT_DATUM_GET(unit_index)` `384`
+// (`3710 B, al=77`), + slot-9 order `377` (`3714 B, +0x202, al=64, 0x2c41b0=624`; `412` with spheres block + `(j+k)+i`
+// dot); direct `*(long *)(object + 0x248)` + `OBJECT_DATUM_GET(unit_index)` + slot-9 reaches `363` (`dx,dz,dy`, `3731 B,
+// al=76`), `292` (`basis_dot_xzy` either arg order or explicit `k,j,i` velocity dots, `3746 B, +0x202, al=54, mk=27..28`),
+// and a new aligned low of **`289`** with `dot3f_kij(&delta, direction)` (`3746 B, +0x202, al=49, mk=28, 0x2c41b0=624`:
+// all 668 opening instructions verbatim, leaving only the vehicle dot's `xmm1` mul, the 3 slot-9 velocity dot `j`/`k`
+// flips, and the sphere loop's `xmm3`/`xmm4` + `eax` reload + `moving` register); single-file `basis_dot_xzy(&delta,
+// direction)` reaches `206` (`3726 B, 921/921, +0x91, al=75, mk=22`; same with `||` Z-guards; `210` with combined `&&`
+// moving; `387` with sphere `vector3d_from_points3d`). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

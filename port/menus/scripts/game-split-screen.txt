@@ -1,0 +1,49 @@
+# port/menus/scripts/game-split-screen.txt: a scripted gamepad (port/runtime's
+# format) that starts a split screen game with one player and reads the screens
+# a game brings (round 251): lane 3's slow presses to the main menu, split
+# screen, the sign-in, A on the lobby's start entry (the countdown, the map
+# copies and the level's load), then in the game: start opens the pause screen
+# and B closes it; the pause screen's second entry (its settings page) and
+# B back; its third (the handicap) and B back; one up from its first entry
+# (the list wraps) to end game, whose dialog's first choice ends the game; the
+# post-game statistics, whose B takes the host back to the lobby; B out of the
+# lobby, the sign-in and the main menu's sign-out dialog. The steps in the game
+# count from the level's start ('level mark', then '+SECONDS': the countdown and
+# the map copies take no fixed time), each a tap (one read, one press at any
+# frame rate). A start here is a game, never the campaign: the guard still
+# stops the run at a campaign screen. Needs the player's executable for the
+# physics library's start-up values (port/menus/README.md, "A game start").
+# menus: --seconds 1000 --game-start --cache menus-game
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+210   tap dpad-down           # main menu [0x6]: focus to the second entry
+235   tap dpad-down           # main menu [0x6]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6]: A on split screen
+272   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
+297   press a-button 8        # split screen lobby [0xe]: A on the start entry (focused as it opens): the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++60   tap start-button        # in the game [any]: start opens the pause screen
++15   tap b-button            # pause screen [0xc3]: B closes it
++15   tap start-button        # in the game [any]: start opens it again
++15   tap dpad-down           # pause screen [0xc3]: focus to the second entry (settings)
++1    tap a-button            # pause screen [0xc3]: A on the settings
++20   tap b-button            # the controller settings [0xc8] (the pause screen's settings page on split screen): B back to the pause screen
++15   tap b-button            # pause screen [0xc3]: B closes it (B on its pages goes back to it)
++15   tap start-button        # in the game [any]: start opens the pause screen
++15   tap dpad-down           # pause screen [0xc3]: focus to the second entry
++5    tap dpad-down           # pause screen [0xc3]: focus to the third entry (handicap)
++1    tap a-button            # pause screen [0xc3]: A on the handicap
++20   tap b-button            # handicap [0x2d]: B back
++15   tap b-button            # pause screen [0xc3]: B closes it (B on its pages goes back to it)
++15   tap start-button        # in the game [any]: start opens the pause screen
++15   tap dpad-up             # pause screen [0xc3]: up from the first entry wraps to the last (end game)
++1    tap a-button            # pause screen [0xc3]: A on end game: its dialog
++15   tap dpad-up             # dialog, end game [0x7]: focus to the first choice (it opens on the second)
++1    tap a-button            # dialog, end game [0x7]: A ends the game
++60   tap b-button            # post-game statistics [0x10]: B, the host's way back to the lobby
++40   tap b-button            # split screen lobby [0xe]: B leaves
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap b-button            # main menu [0x6]: B asks whether to sign out (a dialog)
++25   tap b-button            # dialog, sign out [0x7]: B keeps the profile signed in
++25   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)

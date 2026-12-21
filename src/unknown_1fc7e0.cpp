@@ -831,6 +831,74 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // and worsens `al`); extracting `next_state == 1` ahead of `switch (next_state)` 1069 (`5108 B, fr=0xac, al=388,
 // mk=450`, NOT kept: replaces retail's single `dec eax` switch dispatch with `cmp si, 1` and worsens `mk`). Still
 // BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r165 (16 untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, al=566, mk=196; body unchanged): reading `actor->unit_index` and
+// `grenade_entry->grenade_type` directly without locals in the grenade block scores 1098 (`5108 B, al=560, mk=195`, -3
+// under keep bar); reloading `blend.field_0 * 2.0f`, `1.0f <=` lead/follow compares, `short cluster`, and reversed
+// `vector3f_add(&actor->aim_offset_step, &actor->aim_offset, ...)` all tie 1101 (`5112 B, fr=0xac`; reversed add
+// `al=564, mk=194`); dropping `old_type`, dropping `state`, dropping both, in-place ternary ramp clamp without `factor`,
+// and a 2-use `gate_unit_index` local all score 1105 (`5108..5112 B`); existing `vector3d_from_points3d` on `aim` 1109
+// (`5104 B`); default-initialized `ramp` switch 1112 (`5108 B`); existing `vector3f_add` on `aim_point` 1117 (`5096 B,
+// al=538, mk=168`, cuts masked diff by 28 via base-register addressing), and combined with the state-2 step-first and
+// compare edits 1117 (`5096 B, al=536, mk=166`); reading `state->location.cluster_index` directly without `cluster` 1120
+// (`5108 B, mk=190`); all clean retail-shape edits combined 1133 (`5088 B, al=531, mk=166`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r167 (12 untried compiled fast trials on the 1101 base with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, ins=1277/1284, eq=199, al=1007, mk=964; body unchanged): default `0.97f` `threshold`
+// with single-branch override 1096 (`5116 B, eq=200`, -5 under keep bar, pre-branch store away from retail's `if/else`,
+// NOT kept); `0.0f < entry->unknown1c`, explicit `case 0:` in `switch (next_state)`, lead-only
+// `point_offset_along_vector`, `i, k, j` facing dot with `facing.i * actor->aim_direction.i` (emits retail's `j, k, i`
+// sum order), `unknown7c4` countdown `threw` flag with `goto reset`, and negated `> 0` cooldown/`unknown70a` guards all
+// tie 1101 (`5112 B`); 2-use `can_see` bool for `unknown738` 1105 (`5108 B`); existing `point_offset_along_vector` with
+// inline minimum-range `sqrt` adjustment 1113 (`5100 B`, matches retail's base-register addressing without breaking
+// `0x1e2f50`); existing `byte_flags_set` on `unknown6fc` bit 0 1118 (`5108 B`, recovers retail's `or byte ptr [ebp +
+// 0x6fc], 1` while `0x1fe0e0` expands inline); direct `short` conversion on `second_barrel` at both barrel calls 1120
+// (`5100 B`, drops retail's `setne`); single-store blend via `factor` 1140 (`5080 B`). Still BLOCKED-BY 0x1fe0e0,
+// 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at 1101.
+// M3 lane GA r171 (12 untried compiled clean single-file fast trials with all 7 matched peers 0x1c8df0, 0x200110,
+// 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0 and 0x1e2f50 MATCH every run, 1 reduced-image global caveat; control 1101 at
+// 5112/5128 B, +0x2, fr=0xac, al=714, mk=126; body unchanged): existing `prop_node_get`/`prop_node_state`/
+// `prop_node_view` at both target-type 1 sites, De Morgan on the `unknown738` gate, structured `else` in the grenade
+// block without the inner `goto reset`, initializing `blocker = NONE`, unsigned `1u` cluster bit shift, existing
+// `s_unit_definition` seat array lookup, and setting `actor->flags810 |= 0x10000` ahead of `scale = 1.0f` all tie 1101
+// (`5112 B, fr=0xac`, `al=714, mk=126..127`); `actor->state` stored inside each `switch (next_state)` case 1120
+// (`5192 B`); separate `switch (type)` for target copy only 1170 (`5108 B`) and for `changed` only 1179 (`5108 B`);
+// dropping `TEST_FIELD_BIT` on seat bit 12 and unit `flags_134` bit 25 1226 (`5112 B`); dropping `TEST_FIELD_BIT` on
+// `weapon->bit1` 1274 (`5108 B`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110. Body unchanged at
+// 1101.
+// M3 lane 5 r344 (reduced-image screens with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0, 0x1fdbf0, 0x1e5280,
+// 0x1e1f20, 0x1e2030, 0x1e1fd0 and 0x1e5380, MATCH each run unless named; control 1101 at 5112/5128 B; body
+// unchanged). Two readings the earlier rounds do not list. (1) Retail keeps `or byte ptr [ebp + 0x6fc], 1` in the
+// weapon block where ours folds the 0x6fc clear and the bit into one store of 1 across the two lookups, so retail
+// treats a call between them as one that may write memory. A result written through a pointer to the callee's own
+// local (a diagnostic) in 0x1e5280 gives that `or` (1107, 5108 B), but twelve of 0x1e5280's matched callers then
+// differ (0x1abcf0, 0x1ac010, 0x1aec30, 0x1af160, 0x1b7cc0, 0x1bf5c0, 0x1ca2d0, 0x1e3b60, 0x1e5240, 0x1f38c0,
+// 0x257320, 0x25eea0); the same in 0x1e1f20 gives it too (1118, 5108 B), and 0x1af160, 0x267370 and 0x2967b0 then
+// differ. So both stay non-writing and the `or` belongs to the 0x1fe0e0 call itself: with 0x1fe0e0 compiled in an
+// /Ob1 file (lane 12's diagnostic, a call) the `or` is there with no other change (1340 at 5052 B), and the pointer
+// form inside 0x1fe0e0 on top of that gives the same code. (2) The 0x1fe0e0 call is one site level of the link-time
+// inliner's calibration, and no flag is needed to show it: with the call under a repeated `if (weapon_index !=
+// NONE)` inside the weapon block it stays a call, and the code is the /Ob1 form's row for row (1340 at 5052 B; the
+// repeated test leaves no code); under that and `if (weapon)` 1331 (5060 B, the pointer test stays). The repeated
+// test with `inline` on 0x1e4220's definition (this function is its only caller, 0x1e4220 still MATCH) 1245
+// (5136 B): lane 12's two-callee base with no body moved. A repeated test is match-only, so nothing is kept. Still
+// BLOCKED-BY 0x1fe0e0 (one level of inliner calibration), 0x1e4220 (its file's /Ob1) and 0x200110.
+// M3 lane 5 r345 (reduced-image screens with 0x1fe0e0, 0x1e4220, 0x200110, 0x1fdbf0, 0x1c8df0 and 0x113da0, all MATCH
+// each run; control 1101; body unchanged). A trial of /Ob1 on 0x1fe0e0's file, whose eleven functions all still match:
+// 0x1fe0e0 is then called here as in retail (the callee's file decides, not this one's), and this function goes to 1340
+// (5052 B, +0x2). With `inline` on 0x1e4220's definition as well 1245 (5136 B), and with the 0x200110 cleanup too 1235
+// (5128 B, retail's length). No match, so the flag is not kept; the scores are a lead. On top of those three, r242's
+// body re-measured 948 (5120 B, +0x6f, 160 aligned rows off with stack offsets masked, 83 with registers masked too);
+// with r272's tail (the two flags and the scale declared at their first use) 981 (134/61), and the cluster index read at
+// both uses 976 (132/56). On that 976 form: an unread failure code set at every failing test 976 (130/54), and also set
+// per state after the reset 973 (5132 B, 139/63), both diagnostics (dead stores); the five countdowns as pre-decrements
+// 976 (same counts); the facing dot spelled i, k, j 976 (131/55); both 976 (131/55). What is left on it is the reading of
+// r241 and r272: retail holds actor_index in ESI and the entry in EDI from the end of the target block through the
+// transition, loading both on the state 4, skip and reset edges, where ours reads their homes; then the byte test of
+// 0x113da0's result, the length sum inside the expanded 0x1c8df0, and scratch registers in the aim block. Still BLOCKED-BY
+// 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110 on main.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {

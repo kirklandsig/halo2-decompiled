@@ -35,6 +35,19 @@
    realigns the stack on entry and calls the host's function (a compiler
    barrier after the call keeps it a call, not a jump on the game's stack).
 
+   The arguments stay where the game put them, on its 4-byte-aligned stack,
+   and the compiler does not know that: in a function that realigns its
+   frame, clang still takes the incoming arguments for 16-byte aligned, and
+   when they make 16 bytes or more (two doubles, two 64-bit integers, four
+   4-byte arguments) it hands them on to the host's function in one aligned
+   16-byte move, which faults on the game's stack at every call (the port
+   runtime's fix-up then makes the move, a signal and two system calls each
+   time). Those functions read each argument into a volatile local first
+   (PORT_GAME_READ), one plain load of its own size an argument; a load of
+   8 bytes or less is never an aligned 16-byte move, and the volatile
+   copies cannot be joined into one. port/link/link_test.py's runtime
+   check calls each with a stack that is 4 bytes off 16.
+
    Host code, built as port/link.py builds the port's C files (the host's
    own 32-bit ABI). An ELF host only: a Windows build links the game with
    a Microsoft C library, which has the console's meanings itself. */
@@ -50,6 +63,7 @@
 
 #define PORT_GAME __attribute__((force_align_arg_pointer, noinline, used))
 #define PORT_GAME_CALLED() __asm__ __volatile__("" : : : "memory")
+#define PORT_GAME_READ(type, name) type volatile name##_read = name
 
 /* ---------------------------------------------------------------- memory
 
@@ -235,7 +249,9 @@ PORT_GAME int port_game_atoi(const char *text)
 #define PORT_GAME_MATH2(name) \
 	PORT_GAME double port_game_##name(double x, double y) \
 	{ \
-		double result = name(x, y); \
+		PORT_GAME_READ(double, x); \
+		PORT_GAME_READ(double, y); \
+		double result = name(x_read, y_read); \
 		PORT_GAME_CALLED(); \
 		return result; \
 	}
@@ -300,14 +316,22 @@ PORT_GAME char *port_game_fgets(char *text, int count, FILE *file)
 
 PORT_GAME size_t port_game_fread(void *data, size_t size, size_t count, FILE *file)
 {
-	size_t result = fread(data, size, count, file);
+	PORT_GAME_READ(void *, data);
+	PORT_GAME_READ(size_t, size);
+	PORT_GAME_READ(size_t, count);
+	PORT_GAME_READ(FILE *, file);
+	size_t result = fread(data_read, size_read, count_read, file_read);
 	PORT_GAME_CALLED();
 	return result;
 }
 
 PORT_GAME size_t port_game_fwrite(const void *data, size_t size, size_t count, FILE *file)
 {
-	size_t result = fwrite(data, size, count, file);
+	PORT_GAME_READ(const void *, data);
+	PORT_GAME_READ(size_t, size);
+	PORT_GAME_READ(size_t, count);
+	PORT_GAME_READ(FILE *, file);
+	size_t result = fwrite(data_read, size_read, count_read, file_read);
 	PORT_GAME_CALLED();
 	return result;
 }
@@ -526,14 +550,18 @@ PORT_GAME void port_game___cxa_pure_virtual(void)
 
 PORT_GAME long long port_game___divdi3(long long dividend, long long divisor)
 {
-	long long result = dividend / divisor;
+	PORT_GAME_READ(long long, dividend);
+	PORT_GAME_READ(long long, divisor);
+	long long result = dividend_read / divisor_read;
 	PORT_GAME_CALLED();
 	return result;
 }
 
 PORT_GAME unsigned long long port_game___udivdi3(unsigned long long dividend, unsigned long long divisor)
 {
-	unsigned long long result = dividend / divisor;
+	PORT_GAME_READ(unsigned long long, dividend);
+	PORT_GAME_READ(unsigned long long, divisor);
+	unsigned long long result = dividend_read / divisor_read;
 	PORT_GAME_CALLED();
 	return result;
 }

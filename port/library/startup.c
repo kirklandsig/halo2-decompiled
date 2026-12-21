@@ -1,6 +1,8 @@
 /* The port loads the physics library's start-up values from the player's own executable. */
+#ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
 #define _FILE_OFFSET_BITS 64
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -9,6 +11,10 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+/* A Windows build reads these headers as the runtime's host layer (port/runtime/windows), which has
+   open, pread and fstat over the C library, O_NONBLOCK and S_ISREG, and memchr. It has no open
+   relative to a folder, so open_in_folder below has a Windows form of its own. */
 
 #define g_415440 __identifier("?g_415440@@3JA")
 #define g_415444 __identifier("?g_415444@@3PADA")
@@ -40,22 +46,44 @@ static uint32_t word(const unsigned char *p)
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
+#ifdef _WIN32
+/* The name joined to the folder's: a folder that is missing, or is a file, opens nothing either way. */
+static int open_in_folder(const char *folder, const char *name)
+{
+    size_t length = strlen(folder), size = strlen(name) + 1;
+    char *path = malloc(length + 1 + size);
+    int fd;
+    if (!path)
+        return -1;
+    memcpy(path, folder, length);
+    path[length] = '/';
+    memcpy(path + length + 1, name, size);
+    fd = open(path, O_RDONLY | O_CLOEXEC);
+    free(path);
+    return fd;
+}
+#else
+static int open_in_folder(const char *folder, const char *name)
+{
+    int fd, dir = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (dir < 0)
+        return -1;
+    fd = openat(dir, name, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    close(dir);
+    return fd;
+}
+#endif
+
 static int open_executable(void)
 {
     const char *path = getenv("HALO2_PORT_XBE");
     const char *drive;
-    int dir, fd;
     if (path)
         return open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     drive = getenv("HALO2_PORT_DRIVE_D");
     if (!drive || !*drive)
         return -1;
-    dir = open(drive, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (dir < 0)
-        return -1;
-    fd = openat(dir, "default.xbe", O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-    close(dir);
-    return fd;
+    return open_in_folder(drive, "default.xbe");
 }
 
 static int read_at(int fd, uint32_t offset, void *out, size_t size)
@@ -64,7 +92,7 @@ static int read_at(int fd, uint32_t offset, void *out, size_t size)
     if (offset > executable_size || size > executable_size - offset)
         return 0;
     while (size) {
-        ssize_t n = pread(fd, p, size, offset);
+        ssize_t n = pread(fd, p, size, (off_t)offset);
         if (n < 0 && errno == EINTR)
             continue;
         if (n <= 0)

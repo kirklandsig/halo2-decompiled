@@ -1,0 +1,44 @@
+# port/menus/scripts/game-split-screen-two.txt: a scripted gamepad (port/runtime's
+# format) that starts a split screen game with two players and has the second
+# leave it (round 251): lane 3's slow presses to the main menu, split screen,
+# the second gamepad's sign-in with a new profile (as split-screen-two.txt), A
+# on to the lobby with two players and A on its start entry. In the game (steps
+# counted from the level's start): the second player's start opens its own
+# pause screen (in its own window) and its B closes it; the first player's
+# start and B the same; the second player's start, A on its first entry
+# (quit), whose dialog's first choice (0xa1) signs that player out; the game
+# then ends by itself (round 251: 18 s later, one player left), and the
+# post-game statistics' B takes the host back to the lobby; B out of the lobby,
+# the sign-in and the main menu's sign-out dialog. Each step in the game is a
+# tap. Needs the player's executable (port/menus/README.md, "A game start").
+# Round 251 ran it with five more steps after the leave (start and A on the
+# second gamepad, the first player's end game), which met the post-game
+# statistics; they are gone and the later steps keep their seconds.
+# menus: --seconds 1100 --game-start --cache menus-game
+60    press start-button 8    # title screen [0x9]: start
+105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
+150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
+190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
+210   tap dpad-down           # main menu [0x6]: focus to the second entry
+235   tap dpad-down           # main menu [0x6]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6]: A on split screen
+272   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A signs it in: its own profile choice
+297   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the new profile (the first entry)
+322   pad 2 press start-button 8 # profile name keyboard [0xa7]: the second player's start (the offered name)
+347   pad 2 press b-button 8  # profile edit menu [0x26]: the second player's B closes its new profile's menu
+372   press a-button 8        # sign-in [0x1e]: A goes on (two controllers signed in)
+397   press a-button 8        # split screen lobby [0xe]: A on the start entry (focused as it opens): the countdown
+level mark                    # [any]: the game's level begins (its tick 0)
++60   pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen
++15   pad 2 tap b-button      # pause screen [0xc3]: the second player's B closes it
++15   tap start-button        # in the game [any]: the first player's start opens its pause screen
++15   tap b-button            # pause screen [0xc3]: the first player's B closes it
++15   pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen
++15   pad 2 tap a-button      # pause screen [0xc3]: the second player's A on its first entry (quit): its dialog
++15   pad 2 tap dpad-up       # dialog, quit [0x7]: focus to the first choice (it opens on the second)
++1    pad 2 tap a-button      # dialog, quit [0x7]: the second player's A: it leaves; the game ends by itself about 20 s later
++157  tap b-button            # post-game statistics [0x10]: B, the host's way back to the lobby
++40   tap b-button            # split screen lobby [0xe]: B leaves
++25   tap b-button            # sign-in [0x1e]: B back to the main menu
++25   tap b-button            # main menu [0x6]: B asks whether to sign out (a dialog)
++25   tap b-button            # dialog, sign out [0x7]: B keeps the profile signed in

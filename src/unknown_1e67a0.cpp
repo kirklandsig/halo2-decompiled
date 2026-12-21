@@ -2054,6 +2054,79 @@ struct s_physics_initial_state
 // 3-element velocity loop 122 (`1382 B`) and a 3-element rotation dot loop 164 (`1382 B`). A 911 s permuter run
 // (`--fast --anneal --jobs 1`, 56 tries, 1 restart, reduced and full baseline both 72 differing insns) found no variant
 // below 72. Rotation j/k products remain axis-first at `+0x1f3`. Body unchanged at 75.
+// The branch displacement differs at +0x1f3. The axis loads first in four products from
+// +0x2a3. Component setters for the two axes 351, all four directions 432, all seven input
+// records 420, also default velocity 478. Horizontal dot plus vertical term via dot_product2d
+// or dot_product2d_stepwise on the two side dots 76/100, all four projections 101/160.
+// Scaled velocity as an aggregate 204, vector3f_assign into a separate value 183 or into
+// the sample 216, scaling the sample in a loop 225. The 216 uses eight j and k memory
+// multiplies where retail uses four. The movement provider's channel_valid on the input
+// or stored animation 129/140, with s_source_a 137/116. With vector3f_assign into velocity
+// using a named scale or field reads, input animation 131/192, stored animation 145/208.
+// M3 lane 15 r235 (H2M_FAST with 0x1e5af0, 0x1e6360, 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0, all MATCH each run;
+// control 75 at 1385/1382 B, +0x1f3). Combinations of earlier one-point forms: the old-cross side dot through dot3f_kij
+// with the moved-away dot as (rotated, goal) 74 (1385 B); that with bit_vector_set on flag bits 1..4 76; with both
+// crosses through cross3f_staged 74; with bit_vector_set and both staged crosses 76; with only the old cross staged 74.
+// The four rotation j/k products still load the axis first at +0x1f3. Body unchanged.
+// M3 lane GA r170 (58 untried compiled fast trials across 6 batches + 2 arena diagnostics, 0 caveats on 0x1e5bb0;
+// control 75 at 1385/1382 B, +0x1f3, 364/364 insns; body unchanged): on the 75 base, a file-local pointer-returning
+// rotation helper (capturing its return pointer), a file-local pointer-returning cross helper, `fabs(angle - 0.0f) <
+// 0.0001f`, a file-local rotation helper with `cross_i` inlined, a file-local rotation helper with versine first, a
+// file-local inline bit-1 test on `s_havok_component`, a filled POD mode union in `s_physics_initial_state`, and
+// `__forceinline` dot/cross/rotation copies all tie 75 (`1385 B`); direct `alignment` dot 83 (`1391 B`), reverse
+// `cross_k/j/i` rotation 92 (`1385 B`), a file-local inline channel-validity test 129 (`1371 B`), a file-local
+// `(j+k)+i`-grouped rotation dot 129 (`1371 B`), a typed physics-component view with `havok_component_get` 133
+// (`1382 B`; + `component_time_step()` 137), a file-local sine-and-cosine helper (sin-first or cos-first) 137
+// (`1382 B`), double-precision angle product 152 (`1371 B`), `j/k/i`-staged stores or no-cross-locals rotation 177
+// (`1375 B`), aggregate-cross rotation 190 (`1370 B`), `__forceinline` output-struct rotation 198 (`1397 B`; plain
+// inline stays out of line at 418), in-place `scale_particle_vector_2b` on `movement` 200 (`1382 B`), direct tail
+// dots 203 (`1382 B, +0x2`), direct cross rows 209 (`1389 B, +0x2`), a file-local inline angle-zero test 248
+// (`1333 B`, drops `[ebp+4]/[ebp+8]` to `0x10008`), a file-local value-returning flag helper on bits 0..4 / all 6
+// 357 / 350 (`+0x3a`), and a template 2-arg datum lookup 383 (`1358 B, +0x4`, out of line). Combined real inline
+// accessors (`havok_component_get`, physics view, flag methods 0..4 + bit 6, channel validity, `component_time_step()`)
+// score 77 (`1386 B`, moving `rotated.{i,j,k}` past `projection` without crossing `0x14008`; without
+// `component_time_step()` 219 at `1336 B`), and adding 11 inline scalar setters, 4/7 input vector setters, both
+// `cross3f_staged`, or cross-TU `rotate_vector_146320` all tie 77 (`1386 B`). Without `state_up` (direct `&state->up`,
+// single-exit): cross-TU `rotate_vector_146320` 111 (`1393 B`), `dot3f_kij` on `old_cross` side dot 112 (`1393 B`),
+// channel-validity test 92 (`1382 B`), combined accessors 113 (`1394 B`; + preset `moved_away` 110; + 11 scalar and 7
+// vector setters 133, + `old_cross` staged + preset 170), `bit_vector_set` 1..4 + scalar setters 133 (`1382 B`, same
+// with `old_cross` staged), pointer-returning rotation 134 (`1382 B`), sine-and-cosine helper 150 (`1397 B`), direct
+// tail dots 190 (`1397 B`); on the reference-to-copy preset base, no-`vector_k` rotation 152 (`1382 B`) and
+// `bit_vector_set` 1..4 188 (`1367 B`). Retail caller parameter order with direct typed `s_biped_physics_output *` and
+// `s_animation_state *` parameters (dropping both cast locals; caller `0x118700` `MATCH` every run): with `state_up`
+// 131 (`1382 B`), + `sine`/`cosine` locals 74 (`1385 B, mk=23`, -1 under bar and one-use trig locals, not kept), +
+// `bit_vector_set` 1..4 134 (`1382 B`), direct output only 142 (`1397 B`; without `state_up` 145), without `state_up`
+// 122 (`1382 B`; + preset `moved_away` 165; with reference-to-copy + preset 119 at `1385 B`). Non-folding 8-local
+// 32-term arena diagnostics (not counted): 75 on the kept base, 123 without `state_up` + staged + preset. Rotation
+// `j`/`k` products still load the axis first at `+0x1f3`. Body unchanged at 75.
+// M3 lane 16 r283 (fast screen with 0x1e5af0 and 0x118700, MATCH each run; control 75 at 1385 B, +0x1f3). Reading of the
+// last reassociation pass: the axis loads through the state's up pointer rank 0x10008 (i), 0x14008 (j) and 0x18008
+// (k), the rotated copy's components about 0x11f00 to 0x11fa0, so the i product takes the vector first and the j and k
+// products the axis first; retail takes the vector first in all three. Forms: the up pointer declared ahead of the
+// rotated copy 131 (1382 B: the i products turn axis-first as well); the rotated copy declared after the rotation angle
+// and the up pointer 155 (1396 B); the copy taken from the forward parameter 167 (1391 B); the two turning tests as
+// nested ifs 75 (same code); the rotated vector declared at the function's top and assigned in place 75 (same code);
+// the rotated vector set member by member 190 (1388 B). Body unchanged at 75.
+// M3 lane GB r179 (12 untried compiled fast trials across 2 batches with all 6 matched peers 0x1e5af0, 0x1e6360,
+// 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH every run, 0 caveats on 0x1e5bb0; control 75 at 1385/1382 B,
+// +0x1f3; body unchanged): reusing the address-taken `movement` local for `rotated` (`angle` first, no `state_up`,
+// or `scale * movement` velocity) 178 each (`1385 B`; without `scale` local 161; with preset `moved_away` 142 at
+// `1383 B`; restoring `state_up` phase with a `sine` local 203 at `1382/1382 B`, confirming `movement.{j,k}` still
+// rank below `[ebp+4]/[ebp+8]` even when `&movement` escapes to 0x1cd6c0); file-local rotation helper capturing both
+// `j` and `k` locals 82 (`1385 B`; + preset `moved_away` + `dot3f_kij` on `old_cross` side dot 110 at `1383 B`);
+// two-step `(j + k) + i` dot with `k` local 129 (`1371 B`) and with `j` and `k` locals 136 (`1371 B`); cross-first
+// rotation with `k` local 214 (`1372 B, +0x2`). Rotation `j`/`k` products stay axis-first at `+0x1f3`. Body unchanged
+// at 75.
+// M3 lane GB r185 (14 untried compiled single-file fast trials with all 6 matched peers 0x1e5af0, 0x1e6360, 0x1e6120,
+// 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH every run, 0 caveats on 0x1e5bb0; control 75 at 1385/1382 B, +0x1f3; body
+// unchanged): commuted `scale * movement` velocity rows, `memcpy` for `rotated` initialization (alone or with final
+// `state->forward` store), swapped `(cross, state_up)` side-dot arguments (alone or with `dot3f(&rotated,
+// facing_goal)`), reversed `new_cross`-first side-dot product, and a file-local reference-taking rotation helper all
+// tie 75 (`1385/1382 B, +0x1f3`); existing `basis_dot_xzy` on `old_cross` side dot only 77 and on both side dots 98
+// (`1385 B`); direct early-return snap arm (`state->forward = *facing_goal; state->flags |= 32; return;`) 92 (`1385
+// B`); sibling 0x1e68a0's direct bit-0 flag assignment (`state->flags = 1` / `= 0`) and `sinf`/`cosf` each score 116
+// (`1382/1382 B, +0x1f3`); `fabsf`/`sinf`/`cosf` 134 (`1371 B`); direct `(*(dword *)(component + 4) & 2) == 0` flag-64
+// test 387 (`1336 B, +0x3a`). Rotation `j`/`k` products stay axis-first at `+0x1f3`. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

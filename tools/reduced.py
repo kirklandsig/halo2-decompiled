@@ -180,7 +180,10 @@ class Image:
 
     @classmethod
     def read(cls, map_path, image_path):
-        return cls(LinkMap.read(map_path), Pe(image_path))
+        with build.build_lock.writer(str(image_path) + '.lock'):
+            if os.path.exists(str(image_path) + '.building'):
+                raise SystemExit('link incomplete; run the checker again')
+            return cls(LinkMap.read(map_path), Pe(image_path))
 
     def callees(self, symbol):
         """See callees."""
@@ -216,9 +219,12 @@ class FullBuild(Image):
         """The tree's last full build, or None when it has none."""
         out = os.path.join(root, 'build')
         map_path, image_path = os.path.join(out, build.MAP_NAME), os.path.join(out, build.EXE_NAME)
-        if not (os.path.exists(map_path) and os.path.exists(image_path)):
+        if not os.path.isdir(out):
             return None
-        return cls(LinkMap.read(map_path), Pe(image_path), os.path.getmtime(image_path), os.path.join(out, 'obj'))
+        with build.build_lock.writer(image_path + '.lock'):
+            if os.path.exists(image_path + '.building') or not (os.path.exists(map_path) and os.path.exists(image_path)):
+                return None
+            return cls(LinkMap.read(map_path), Pe(image_path), os.path.getmtime(image_path), os.path.join(out, 'obj'))
 
     def counterpart(self, symbol):
         """The full image's symbol with symbol's name and object, or None."""

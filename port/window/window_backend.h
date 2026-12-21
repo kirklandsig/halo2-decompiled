@@ -14,11 +14,23 @@
    picture of the frame's shape (or of HALO2_PORT_WINDOW_ASPECT) that fits
    the window's inside, centred, and the rest is black bars
    (port_window_fit). A backend draws the frame there, by the nearest
-   pixel (port_window_draw), or has the system scale it to that place. */
+   pixel (port_window_draw), or has the system scale it to that place.
+
+   The picture's filter (HALO2_PORT_WINDOW_FILTER, README.md "Sharp or
+   smooth pixels"): nearest (the default: each picture pixel the frame's
+   pixel nearest its centre), linear (each picture pixel blended from the
+   four frame pixels round its centre, weighted by distance) or sharp (the
+   frame first made larger by the largest whole factor that fits the
+   picture, each pixel repeated, then linear from that to the picture's
+   size, so only the seams between the frame's pixels are blended).
+   port_window_smoothing tells a backend what a picture of a given size
+   needs; port_window_draw draws every filter on the processor. */
 #ifndef PORT_WINDOW_BACKEND_H
 #define PORT_WINDOW_BACKEND_H
 
 #include <stddef.h>
+
+#include "window.h" /* the events' parts and the messages' kinds */
 
 #define PORT_WINDOW_KEYS 512 /* key positions 0-511 */
 
@@ -63,19 +75,51 @@ struct port_window_backend
 	void (*describe)(char *text, size_t room);
 	/* the library's number for the window (0 when it has none) */
 	unsigned (*window_id)(void);
+	/* the window's title from now on (plain ASCII text); 1 when the
+	   backend set it, 0 when it cannot (it says why in a note) */
+	int (*title)(const char *text);
+	/* the window taken off the display at once, at the player's close
+	   (window.c, port_window_on_close): nothing is drawn in it or asked of
+	   it after that, while the program may still be ending; 1 when the
+	   backend did it */
+	int (*hide)(void);
+	/* round 342 (README.md "Where the events' time goes"): 0 when the
+	   system's queue holds no message of any kind now (so a pump would
+	   take nothing), 1 when it may hold one; NULL when the backend cannot
+	   tell cheaply (its pump is always made). Asked at a frame whose
+	   taking of the events the game's next read can make instead */
+	int (*waiting)(void);
 };
+
+/* the window's title as it opens; with HALO2_PORT_WINDOW_TITLE_RATE=1
+   window.c adds the game's frame rate to it once a second (README.md,
+   "The frame rate in the title") */
+#define PORT_WINDOW_TITLE "Halo 2 (native port)"
 
 /* the backends */
 extern const struct port_window_backend port_window_library_backend;
+/* the library's backend's 2-D renderer (HALO2_PORT_WINDOW_RENDERER): its
+   name while it draws the frames, NULL while the window's surface does.
+   For tests: from now on (on, 1) each frame the renderer draws is read
+   back before it goes to the display; the last one's pixels (blue, green,
+   red, a fourth byte; rows of width * 4 bytes, top first) and size, or
+   NULL when none was read */
+const char *port_window_library_renderer(void);
+void port_window_library_keep_drawn(int on);
+const unsigned char *port_window_library_drawn(unsigned *width, unsigned *height);
 #ifdef _WIN32
 extern const struct port_window_backend port_window_system_backend;
 /* for tests of the system's backend: one of the five system calls it
    reads the display's place and the free room with (the display named
    for a window, that display's place, a window's rectangle, the screen's
-   metrics, the system's parameters), by its name in the system's library,
-   handed to a stand-in of the test's from now on and at a later opening;
-   NULL gives the system's own back. 1 when the name is one of the five */
+   metrics, the system's parameters), or the call that sets the window's
+   title (round 342), by its name in the system's library, handed to a
+   stand-in of the test's from now on and at a later opening; NULL gives
+   the system's own back. 1 when the name is one of the six */
 int port_window_system_stand_in(const char *name, void *call);
+/* for tests of the system's backend: how many times the window asked
+   again for a size the system cut while the display read no size */
+unsigned long port_window_system_asked_again(void);
 #endif
 
 /* events, from the backend's pump (on the presenting thread) */
@@ -103,10 +147,72 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 	struct port_window_picture *picture);
 
 /* the frame drawn into an area of 32-bit pixels (blue, green, red, the
-   fourth byte opaque) at the picture's place, each of the picture's
-   pixels the frame's pixel nearest its centre, and the bars black */
+   fourth byte opaque) at the picture's place, by the filter (each of the
+   picture's pixels the frame's pixel nearest its centre, or blended as
+   port_window_smoothing says), and the bars black */
 void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned char *pixels, unsigned width,
 	unsigned height, unsigned pitch, const struct port_window_picture *picture);
+
+/* what a picture of the given size needs by HALO2_PORT_WINDOW_FILTER:
+   PORT_WINDOW_NEAREST (the nearest pixel gives it: the nearest filter,
+   linear at the frame's own size, sharp at a whole multiple of the frame
+   both ways), PORT_WINDOW_LINEAR (blended from the frame itself: linear,
+   or sharp where no whole factor above 1 fits), or PORT_WINDOW_SHARP (the
+   frame first made factor_x times wider and factor_y times taller, each
+   pixel repeated, then blended to the picture's size; factor_x by
+   factor_y is never larger than the picture). The factors are 1 but for
+   PORT_WINDOW_SHARP */
+#define PORT_WINDOW_NEAREST 0
+#define PORT_WINDOW_LINEAR 1
+#define PORT_WINDOW_SHARP 2
+int port_window_smoothing(unsigned frame_width, unsigned frame_height, unsigned picture_width,
+	unsigned picture_height, unsigned *factor_x, unsigned *factor_y);
+/* the filter's name (nearest, linear or sharp), for the opening line */
+const char *port_window_filter_name(void);
+
+/* the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC, README.md
+   "Waiting for the display's refresh"): 1 when the setting asks for it
+   (read before a backend's open). A backend whose drawing has the wait
+   says so (waits 1, with the display's refresh rate in hertz, 0 when not
+   known) once it is set up at the opening, and again (waits 0) when it no
+   longer has it (the renderer gave up); one whose drawing has none says
+   why in a note. It hands over the seconds each drawn frame's hand-over
+   took while the wait was on (port_window_on_waited, a part of the
+   showing's time: the wait, and any drawing the backend's renderer does
+   at its hand-over), timed with port_window_clock (seconds, steady) */
+int port_window_refresh_wanted(void);
+void port_window_on_refresh_wait(int waits, int hertz);
+void port_window_on_waited(double seconds);
+double port_window_clock(void);
+
+/* the showing's parts (README.md "The window's own cost", round 341): a
+   backend's show tells the seconds each part of a frame took, timed with
+   port_window_clock. PORT_WINDOW_PART_COPY: the frame's pixels read into
+   memory of the window's or the library's (the window's surface drawn,
+   the renderer's texture taken, the system's stretch from the frame);
+   PORT_WINDOW_PART_DRAW: the picture made from there (the library's
+   conversion into a surface of another format, the renderer's clear and
+   copy, the bars); PORT_WINDOW_PART_HANDOVER: the hand-over to the
+   display (the surface's update, the renderer's present, the system's
+   device context let go). Together they are most of the showing's time
+   (the picture's fit and the backend's own questions are the rest) */
+#define PORT_WINDOW_PART_COPY 0
+#define PORT_WINDOW_PART_DRAW 1
+#define PORT_WINDOW_PART_HANDOVER 2
+#define PORT_WINDOW_PARTS 3
+void port_window_on_part(int part, double seconds);
+
+/* the events' parts (README.md "Where the events' time goes", round 342):
+   a backend's pump tells the seconds each ask of its queue took (the
+   number PORT_WINDOW_EVENT_ASK when the ask gave a message,
+   PORT_WINDOW_EVENT_EMPTY for the last, which found the queue empty), each
+   message's handling (PORT_WINDOW_EVENT_HANDLE) and its checks after the
+   queue (PORT_WINDOW_EVENT_KEEP), timed with port_window_clock, and the
+   kind of each message it took (PORT_WINDOW_MESSAGE_..., window.h);
+   window.c counts them for the taking under way (a frame's, a read's or an
+   answer's) and times the gamepad state and the title itself */
+void port_window_on_event_part(int part, double seconds);
+void port_window_on_message(int kind);
 
 /* the settings' text (window.c) */
 const char *port_window_setting(const char *name);

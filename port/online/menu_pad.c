@@ -15,16 +15,31 @@
        tap BUTTON             down for one of the game's reads of the
                               gamepad (two for an analog button), then up
                               for one more before the next line
+       tap BUTTON BUTTON ...  (up to four, round 248) each down in turn
+                              for its reads, the next one going down at
+                              the very read the one before it is let go;
+                              then up for one more read
+       end                    (round 263) the program ends itself, the way
+                              the host's Ctrl+C ends it (the runtime's
+                              port_host_interrupt): for a copy that the
+                              script outside must not signal (a Windows
+                              program under Wine)
 
    A tap is for a list. The game's menus take a held dpad direction again
    once it has been down 250 ms (function_1907bf), so on a slow copy a
    hold of 0.8 s moved two or three items, and a list that wraps round
-   then ends on an item that looks like a lost move. A tap counts the
+   then ends on an item that looks like a lost move. A tap of two
+   buttons is for a move and a choice together: the system link browser
+   takes its focus back to the first item whenever its list of games
+   changes, which at slow frames often came in the three reads between a
+   dpad tap and the A tap of the next line (round 248). A tap counts the
    game's reads through the runtime's before-read call (the hook a
    backend uses that reads its devices when asked), so it is taken only
    with HALO2_PORT_GAMEPADS=0, where no device backend needs that call;
    otherwise, or when the game does not read the gamepad for 30 s, a tap
-   is a 0.1 s press.
+   is a 0.1 s press. With HALO2_PORT_GAMEPADS=0 the reads are counted
+   from the start (menu_pad_reads; menu_run.py reads it for the copy's
+   frame times, round 248).
 
    BUTTON is one of the game's own button names (its text parser's list,
    the order the runtime's input follows): a-button, b-button, x-button,
@@ -37,7 +52,12 @@
    reported and left out. Without the variable it does nothing.
 
    Host code, through the runtime's backend calls
-   (port/runtime/host_input.h), as a host input device would press them. */
+   (port/runtime/host_input.h), as a host input device would press them.
+   The thread is one this file starts itself, so its first call is the
+   runtime's port_host_fault_stack (port/runtime/host_faults.h): on Linux
+   that gives it an alternate signal stack, so a stack overflow on it is
+   reported as on the game's threads; on Windows the host layer's thread
+   start keeps the room already (round 263). */
 
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -48,6 +68,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "../runtime/host_faults.h"
 #include "../runtime/host_input.h"
 
 #define MENU_PAD_POLL_SECONDS 0.05
@@ -117,8 +138,12 @@ enum
 static volatile int menu_pad_port = -1;
 static volatile int menu_pad_state = MENU_PAD_IDLE;
 static volatile int menu_pad_left;
-static volatile int menu_pad_tap_reads; /* reads a tap is down for */
-static const struct menu_pad_button *volatile menu_pad_tap_button;
+#define MENU_PAD_TAP_MOST 4
+static volatile int menu_pad_tap_reads; /* reads the button down now is down for */
+static const struct menu_pad_button *volatile menu_pad_tap_button; /* the button down now */
+static const struct menu_pad_button *menu_pad_tap_buttons[MENU_PAD_TAP_MOST]; /* a tap's buttons, in turn */
+static volatile int menu_pad_tap_count; /* how many */
+static volatile int menu_pad_tap_next;  /* the next one to go down */
 static volatile unsigned long menu_pad_reads; /* the game's reads of the port */
 static int menu_pad_taps;                     /* 1: taps count reads; -1: they cannot */
 
@@ -141,6 +166,15 @@ static void PORT_HOST_CALL menu_pad_before_read(int port)
 		if (menu_pad_left > 0)
 		{
 			menu_pad_left--;
+			break;
+		}
+		if (menu_pad_tap_next < menu_pad_tap_count)
+		{
+			/* the tap's next button, down at this read as the one before goes up */
+			menu_pad_tap_button = menu_pad_tap_buttons[menu_pad_tap_next++];
+			menu_pad_tap_reads = menu_pad_tap_button->analog >= 0 ? 2 : 1;
+			menu_pad_set(port, menu_pad_tap_button, 1);
+			menu_pad_left = menu_pad_tap_reads - 1;
 			break;
 		}
 		menu_pad_set(port, menu_pad_tap_button, 0);
@@ -169,48 +203,83 @@ static int menu_pad_taps_counted(void)
 	return menu_pad_taps > 0;
 }
 
-/* a tap (see the top of the file), made before it returns */
-static void menu_pad_tap(int port, const struct menu_pad_button *button)
+/* the names of a tap's buttons, for its lines */
+static void menu_pad_tap_names(char *out, size_t room, const struct menu_pad_button *const *buttons, int count)
+{
+	int i;
+	out[0] = 0;
+	for (i = 0; i < count; i++)
+		snprintf(out + strlen(out), room - strlen(out), "%s%s", i ? ", " : "", buttons[i]->name);
+}
+
+/* a tap of one button or several in turn (see the top of the file), made
+   before it returns */
+static void menu_pad_tap(int port, const struct menu_pad_button *const *buttons, int count)
 {
 	double start = menu_pad_now();
 	unsigned long reads = menu_pad_reads;
+	char names[MENU_PAD_LINE];
+	int i, down = 0;
+	menu_pad_tap_names(names, sizeof(names), buttons, count);
 	if (!menu_pad_taps_counted())
 	{
-		menu_pad_set(port, button, 1);
-		menu_pad_sleep(0.1);
-		menu_pad_set(port, button, 0);
-		fprintf(stderr, "port online: pad: %s pressed for 0.1 s at %.2f s\n", button->name, start);
+		for (i = 0; i < count; i++)
+		{
+			menu_pad_set(port, buttons[i], 1);
+			menu_pad_sleep(0.1);
+		}
+		menu_pad_set(port, buttons[count - 1], 0);
+		fprintf(stderr, "port online: pad: %s pressed for 0.1 s each at %.2f s\n", names, start);
 		return;
 	}
 	/* again before every tap: the runtime's start of its device backends
 	   (XInitDevices) sets the calls after this thread has begun */
 	port_gamepad_backend_calls(menu_pad_before_read, 0);
-	menu_pad_tap_button = button;
-	menu_pad_tap_reads = button->analog >= 0 ? 2 : 1;
+	for (i = 0; i < count; i++)
+	{
+		menu_pad_tap_buttons[i] = buttons[i];
+		down += buttons[i]->analog >= 0 ? 2 : 1;
+	}
+	menu_pad_tap_count = count;
+	menu_pad_tap_next = 1;
+	menu_pad_tap_button = buttons[0];
+	menu_pad_tap_reads = buttons[0]->analog >= 0 ? 2 : 1;
 	__sync_synchronize();
 	menu_pad_state = MENU_PAD_PENDING;
 	while (menu_pad_state != MENU_PAD_IDLE && menu_pad_now() - start < MENU_PAD_TAP_WAIT)
 		menu_pad_sleep(0.005);
 	if (__sync_bool_compare_and_swap(&menu_pad_state, MENU_PAD_PENDING, MENU_PAD_IDLE))
 	{
-		menu_pad_set(port, button, 1);
-		menu_pad_sleep(0.1);
-		menu_pad_set(port, button, 0);
-		fprintf(stderr, "port online: pad: %s: no read of the gamepad in %g s; pressed for 0.1 s at %.2f s\n",
-			button->name, MENU_PAD_TAP_WAIT, menu_pad_now());
+		for (i = 0; i < count; i++)
+		{
+			menu_pad_set(port, buttons[i], 1);
+			menu_pad_sleep(0.1);
+		}
+		menu_pad_set(port, buttons[count - 1], 0);
+		fprintf(stderr, "port online: pad: %s: no read of the gamepad in %g s; pressed for 0.1 s each at %.2f s\n",
+			names, MENU_PAD_TAP_WAIT, menu_pad_now());
 		return;
 	}
 	if (menu_pad_state != MENU_PAD_IDLE)
 	{
 		menu_pad_state = MENU_PAD_IDLE;
-		menu_pad_set(port, button, 0);
+		menu_pad_set(port, menu_pad_tap_button, 0);
 		fprintf(stderr, "port online: pad: %s: the game stopped reading the gamepad; up at %.2f s\n",
-			button->name, menu_pad_now());
+			names, menu_pad_now());
 		return;
 	}
 	fprintf(stderr, "port online: pad: %s tapped at %.2f s (%d read%s down, %lu reads in %.2f s)\n",
-		button->name, start, menu_pad_tap_reads, menu_pad_tap_reads == 1 ? "" : "s",
-		menu_pad_reads - reads, menu_pad_now() - start);
+		names, start, down, down == 1 ? "" : "s", menu_pad_reads - reads, menu_pad_now() - start);
+}
+
+/* a button by its name, or NULL */
+static const struct menu_pad_button *menu_pad_button_named(const char *name)
+{
+	size_t i;
+	for (i = 0; i < sizeof(menu_pad_buttons) / sizeof(menu_pad_buttons[0]); i++)
+		if (strcmp(name, menu_pad_buttons[i].name) == 0)
+			return &menu_pad_buttons[i];
+	return 0;
 }
 
 /* one line of the file: a press, made before it returns */
@@ -219,9 +288,8 @@ static void menu_pad_line(int port, char *line)
 	char *word, *name, *end, *save = 0;
 	char whole[MENU_PAD_LINE];
 	double hold = 0;
-	int tap;
-	const struct menu_pad_button *button = 0;
-	size_t i;
+	const struct menu_pad_button *buttons[MENU_PAD_TAP_MOST];
+	int count = 0;
 	char *cut = strchr(line, '\n');
 	if (cut)
 		*cut = 0;
@@ -229,52 +297,80 @@ static void menu_pad_line(int port, char *line)
 	if (cut)
 		*cut = 0;
 	snprintf(whole, sizeof(whole), "%s", line);
-	/* "press BUTTON HOLD" or "tap BUTTON", the words apart by spaces */
+	/* "press BUTTON HOLD", "tap BUTTON [BUTTON ...]" or "end", the words apart by spaces */
 	word = strtok_r(line, " \t", &save);
+	if (word && strcmp(word, "end") == 0)
+	{
+		if (strtok_r(0, " \t", &save))
+		{
+			fprintf(stderr, "port online: pad: line left out: %s\n", whole);
+			return;
+		}
+		/* the runtime's own way to end a run (host_faults.h): its line,
+		   then the end Ctrl+C gives on this host */
+		fprintf(stderr, "port online: pad: asked to end the run at %.2f s\n", menu_pad_now());
+		fflush(stderr);
+		port_host_interrupt();
+		return;
+	}
+	if (word && strcmp(word, "tap") == 0)
+	{
+		while ((name = strtok_r(0, " \t", &save)) != 0)
+		{
+			if (count == MENU_PAD_TAP_MOST || !(buttons[count] = menu_pad_button_named(name)))
+			{
+				count = 0;
+				break;
+			}
+			count++;
+		}
+		if (!count)
+		{
+			fprintf(stderr, "port online: pad: line left out: %s\n", whole);
+			return;
+		}
+		menu_pad_tap(port, buttons, count);
+		return;
+	}
 	name = word ? strtok_r(0, " \t", &save) : 0;
-	tap = word && strcmp(word, "tap") == 0;
-	end = name && !tap ? strtok_r(0, " \t", &save) : 0;
+	end = name ? strtok_r(0, " \t", &save) : 0;
 	if (end)
 		hold = strtod(end, &end);
-	if (!word || !name || (!tap && (strcmp(word, "press") != 0 || hold <= 0 || !end || *end))
-		|| strtok_r(0, " \t", &save))
+	if (!word || !name || strcmp(word, "press") != 0 || hold <= 0 || !end || *end
+		|| strtok_r(0, " \t", &save) || !(buttons[0] = menu_pad_button_named(name)))
 	{
 		fprintf(stderr, "port online: pad: line left out: %s\n", whole);
 		return;
 	}
-	for (i = 0; i < sizeof(menu_pad_buttons) / sizeof(menu_pad_buttons[0]); i++)
-		if (strcmp(name, menu_pad_buttons[i].name) == 0)
-			button = &menu_pad_buttons[i];
-	if (!button)
-	{
-		fprintf(stderr, "port online: pad: line left out: %s\n", whole);
-		return;
-	}
-	if (tap)
-	{
-		menu_pad_tap(port, button);
-		return;
-	}
-	menu_pad_set(port, button, 1);
-	fprintf(stderr, "port online: pad: %s down at %.2f s\n", button->name, menu_pad_now());
+	menu_pad_set(port, buttons[0], 1);
+	fprintf(stderr, "port online: pad: %s down at %.2f s\n", buttons[0]->name, menu_pad_now());
 	menu_pad_sleep(hold);
-	menu_pad_set(port, button, 0);
-	fprintf(stderr, "port online: pad: %s up at %.2f s\n", button->name, menu_pad_now());
+	menu_pad_set(port, buttons[0], 0);
+	fprintf(stderr, "port online: pad: %s up at %.2f s\n", buttons[0]->name, menu_pad_now());
 }
 
 static void *menu_pad_thread(void *unused)
 {
 	long offset = 0;
 	char line[MENU_PAD_LINE];
-	int port = port_gamepad_claim();
+	int port;
 	(void)unused;
+	port_host_fault_stack(); /* first of all: a stack overflow here is reported too */
+	port = port_gamepad_claim();
 	menu_pad_port = port;
 	fprintf(stderr, "port online: pad: plugged into port %d at %.2f s\n", port, menu_pad_now());
 	if (port < 0)
 		return 0;
 	for (;;)
 	{
-		FILE *f = fopen(menu_pad_file, "r");
+		FILE *f;
+		/* the reads are counted from the start (round 248: menu_run.py
+		   reads menu_pad_reads, one a frame, for the copy's frame times);
+		   set again each time, as the runtime's start of its device
+		   backends may set the calls after this thread has begun */
+		if (menu_pad_taps_counted())
+			port_gamepad_backend_calls(menu_pad_before_read, 0);
+		f = fopen(menu_pad_file, "r");
 		if (f)
 		{
 			if (fseek(f, offset, SEEK_SET) == 0)

@@ -289,7 +289,11 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 int __stdcall XNetQosRelease(XNQOS *qos) { (void)qos; return 0; }
 #endif
 
-/* the online service's probe: no online service natively either */
+/* the online service's probe: offline the transport never starts, so
+   qos_service_lookup 0x7b5e0 does not call it; if it is called, it fails.
+   The native one (online_native.cpp) answers with a probe that reached no
+   one, so the game does not start a new probe every frame */
+#ifndef PORT_ONLINE_NATIVE
 int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
 {
 	(void)zero0; (void)zero1;
@@ -297,6 +301,7 @@ int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
 		*result = NULL;
 	return 1;
 }
+#endif
 
 /* ---- the online service ------------------------------------------------
 

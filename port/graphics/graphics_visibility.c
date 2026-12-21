@@ -120,6 +120,10 @@ void port_visibility_software(unsigned long pixels, int answer)
 {
 	if (!port_visibility_serial())
 		return;
+	/* round 354: while a test counts, a draw's count is its whole count
+	   (lane 2's queue hands it over at its finish: graphics_target.c's
+	   port_target_drawn) */
+	port_raster_wait();
 	if (answer)
 		port_visibility_now.pixels += pixels;
 	port_visibility_now.software += pixels;

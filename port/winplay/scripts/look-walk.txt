@@ -1,0 +1,16 @@
+# port/winplay/scripts/look-walk.txt: a second gamepad script (port/runtime's
+# format) for run.py --then look-walk --then-repeat: walk.txt's steps in a
+# round of 20 s. The view up 3 s and down 3 s, each followed by the stick
+# centred, then forward 8 s: whatever second the level asks for the view up
+# or down, both come within the next 10 s, and the left stick is tried
+# every 20 s. Sticks only: no button, so a round does no harm on a menu, a
+# loading screen or a scene. Times are seconds after the round's start;
+# run.py moves them to where the second script begins and repeats the round
+# to the time limit.
+0   stick right 0 1       # the view up
+3   stick right 0 0
+5   stick right 0 -1      # the view down
+8   stick right 0 0
+10  stick left 0 1        # forward
+18  release               # both sticks centred
+20  release               # the round's end

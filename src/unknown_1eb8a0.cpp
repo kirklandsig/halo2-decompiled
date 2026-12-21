@@ -1364,6 +1364,103 @@ void function_1eb6f0(s_ease_input *input, s_ease_state *state, s_ease_output *ou
 // after both stores 577; the refresh's target rows as `pos + direction * dt` 567, the activation's target rows as `pos +
 // delta * r` 567 and the refresh's weight rows as `target + direction * w` 567 (the same count each). Body unchanged at
 // 567.
+// M3 lane GB r165 (12 untried compiled fast trials with 0x1eb6f0, 0x1eb640, 0x1ed4a0 and 0x30bf0 all MATCH every run,
+// 0 caveats; control 567 at 2877/2881 B, +0x9; body unchanged): on clean HEAD (10 trials), in-place `*= 0.5f` on `up`/
+// `down` and `up2`/`down2` before `step - up - down` 579 (`2876 B`; + existing `scale_particle_vector_2b` on the three
+// tick-rate scales and `particle_direction_squared_2b(&qr)` 577 at `2876 B`), fail-first `len <= 0.001f` in the settle
+// align arm 585 (`2881/2881 B`), `if`-clamps for settle `settle_distance`/`settle_minimum`/`len4`/`m2` 611 (`2880 B`; +
+// `scale_particle_vector_2b` and `particle_direction_squared_2b(&qr)` 609 at `2880 B`), interleaved in-place `lo *= 0.5f;
+// hi *= 0.5f;` 673 (`2873 B`; + in-place ramp halves 674 at `2872 B`; + `ticks += 0.5f` 674 at `2875 B`), factored
+// `(up + down) * 0.5f` at both ramps 737 (`2852 B`), and `if`-clamp on `f` on clean HEAD 746 (`2804 B`). On match-pursuit
+// forms combining a file-local 3-site step-speed helper with existing vector helpers including
+// `particle_direction_squared_2b(&qr)`, in-place `*= 0.5f` ramp and output halves, and `ticks += 0.5f` (2 trials, NOT
+// kept: one-caller helper and match-only forms): `MIN` clamp on `f` 719 (`2865 B, +0x1d`); `f = third3` `if`-clamp +
+// `n += rem / e` + `rem_ticks` 684 (`2886 B, +0x1d`). Body unchanged at 567.
+// M3 lane 15 r237 (H2M_FAST with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50, all MATCH; control 567). Retail
+// selects the first clamp's 12/8 factor (`mov al, [esi+0xc]`, then the 12/8 constant load) ahead of the 0.375
+// product and compares the product with the rate times the factor. Forms: that factor declared ahead of the first
+// clamp's product 679 (2858 B); ahead of all three clamps' products 718 (2855 B); the activation block's fast byte
+// read once into a `bool fast` local 716 (2876 B); the alignment dot as `dot3f(a, d)` 567 (same score); the first two
+// hoists with the `fast` local 714 (2862 B). Each form that changes how the first block reads the fast byte takes the
+// caller 0x1eb6f0 from MATCH to 22. Body unchanged at 567.
+// M3 lane GA r169 (14 untried compiled fast trials with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50 all MATCH
+// every run, 0 caveats; control 567 at 2877/2881 B, +0x9; body unchanged): on clean HEAD (12 trials), `basis_dot_xzy`
+// on `qr` length 570 (`2877 B`); `basis_dot_xzy` on `s->alignment` and `align` 601 (`2871 B`); `vector3f_scale` on
+// `s->impulse` alone 613 (`2893 B, al=535, mk=224`); refresh-only `point_offset_along_vector` 659 (`2868 B`);
+// `vector3d_from_points3d` on `delta` alone 665 (`2880 B`); `length_sq3f` on both `delta` lengths 668 (`2880 B`);
+// `vector3d_from_points3d` on both direction refreshes alone 678 (`2872 B, mk=235`); `dot3f_kij` on `s->alignment`
+// and `align` 681 (`2870 B`); activation-only `point_offset_along_vector` 684 (`2867 B`); `basis_dot_xzy` on the
+// `0.8660254f` direction check and `w` 690 (`2866 B`); 2-use `3.f - cnt` local alone 702 (`2857 B`); grouped
+// `step - (up * 0.5f + down * 0.5f)` at both ramps 760 (`2846 B`). On the match-pursuit 3-site step-helper lead
+// (2 trials, NOT kept: one-caller helpers and match-only forms): passing `(s_ease_state const *, real)` to the step
+// helper 721 (`2809 B, al=252, mk=99`), and grouped ramp sum-subtraction 766 (`2810 B, al=269, mk=113`). Body
+// unchanged at 567.
+// M3 lane GB r174 (12 untried compiled fast trials with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50 all MATCH
+// every run except `copy_vector` moving `0x1eb6f0` to 8, 0 caveats; control 567 at 2877/2881 B, +0x9; body unchanged):
+// compound `*=`/`+=` assignments on `delta`, `s->target` weight and `qr`, `0.f > rem`/`rem2`/`lo`, exact float
+// fractions (`3.f / 8.f`, `1.f / 3.f`, `1.f / 4.f`, `2.f / 5.f`, `1.f / 5.f`), and dropping the explicit `double`
+// cast in settle `step` with a named `remain = len - step` ternary all tie 567 (`2877 B`, same code); existing
+// `bit_vector_set(&out->flags, 2, ...)` 570 (`2877 B`); ternary limit clamps for `step` and `len3` 571 (`2877 B`);
+// ternary `out->flags = ...` 582 (`2885 B`); existing `vector3f_negate_ab` in both settle arms 666 (`2917 B`);
+// existing `real_point3d_set` on all three `s->target` writes 683 (`2880 B, +0x5`); existing `vector3f_assign` on
+// explicit vector writes 695 (`2881/2881 B`); existing `copy_vector` on all six vector copies 733 (`2870 B, +0x2`,
+// `0x1eb6f0` 8); existing `real_truncate` on all four integer truncations 740 (`2932 B, +0x5`). Body unchanged at 567.
+// M3 lane AO r19 (fast with 0x1eb6f0 and 0x1ed4a0 MATCH each run; control 567 at 2877/2881 B, +0x9: our EBX takes d's
+// stack slot at entry, retail's takes q's). Forms: the activation pin and its 0.4 scale as one statement 567; the settle
+// angle threshold written constant-first 567 (same code each); the first delta length through magnitude3d 668 (2880 B,
+// +0x5), both delta lengths through it 668; n2 as one conditional 578 (2880 B); the unlimited target written in one
+// expression per axis (no store and reload of the dt step) 730 (2855 B); the settle minimum as `MAX(dist, 0.001f)` 569;
+// the settle length clamp as `MIN(len, m)` 568. Body unchanged at 567.
+// M3 lane 16 r288 (fast with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50 MATCH each run; control 567 at
+// 2877/2881 B, +0x9). Forms: the closing flags write as the other arm under the negated test 567; the remaining time
+// compared as `(real)(s->duration - counter) > 4.f` 567 (same code each); the first clamp's `e` set in both arms of
+// an if/else (no default store) 689 (2879 B); `n` as one conditional 677 (2876 B); the first clamp's floor
+// as `MAX(rem, 0.f)` 568. Body unchanged at 567.
+// M3 lane GA r174 (13 untried compiled fast trials with 0x1eb6f0, 0x1eb640, 0x1ed4a0, 0x30bf0 and 0x1ecf50 MATCH every
+// run, 0 caveats; control 567 at 2877/2881 B, +0x9; body unchanged): on clean 567 HEAD (11 trials), retail's `j,k,i`
+// order for `w` alone and `k,j,i` order for `s->alignment` alone both tie 567 (`2877 B`); existing `distance3d(pos,
+// &s->target)` scores 569 (`2877 B`); forming `down` before `up` via `0.5f * ((e - third) * 3.f)` and `0.5f * (e * 4.f)`
+// at both ramps scores 579 (`2876 B`, still scheduling `step - up` ahead of `down`); explicit `j,i,k` settle arm-1
+// position stores with existing `scale_particle_vector_2b` score 593 (`2883 B`); retail's `j,k,i` `align` dot alone or
+// with all three dot orders scores 612 (`2889 B`, `614` with `scale_particle_vector_2b` + `particle_direction_squared_2b`,
+// `616` also on the `564` paired `point_offset_along_vector` + `vector3d_from_points3d` base); non-folding `0.5f * (...)`
+// `hi` before `lo` scores 673 (`2873 B`); `point_offset_along_vector` on activation plus the first refresh target only
+// (paired with `vector3d_from_points3d`) scores 685 (`2872 B, +0x5`). On the held match-pursuit lead with a plain
+// inline 3-site step helper (`(distance, fast)`), existing `particle_direction_squared_2b(&qr)`, existing
+// `scale_particle_vector_2b`, non-folding `0.5f * (...)` `hi`/`lo` and `down`/`up`, conditional-dereference `qr`,
+// fail-first `0.001f >= e3`, and `f = third3` if-clamp (2 trials, held as a patch, NOT kept: one-caller helper and
+// match-only forms): keeping `third3` scores 541 (`2883/2881 B, +0x1d, al=419, mk=172`, `0x1eb6f0` MATCH, killing the
+// hoisted zero without a separate length helper), and inlining `e3 * 0.33333334f` scores 561 (`2865 B, +0x1d, mk=169`).
+// Body unchanged at 567.
+// M3 lane GB r180 (18 untried compiled fast trials across 2 batches with all 5 matched peers 0x1eb6f0, 0x1eb640,
+// 0x1ed4a0, 0x30bf0 and 0x1ecf50 MATCH every run, 0 caveats; control 567 at 2877/2881 B, +0x9, fr=0x24, 734/734 insns,
+// al=717, mk=268; body unchanged): on clean HEAD (10 trials), existing `copy_vector(&nq, &qr)` alone, `len - m + 0.001f
+// < step`, split `rem_ticks - 0.5f` in the `cnt >= 5.f` arm, and `dist >= lo` all tie 567 (`2877 B`); `++s->counter`
+// with reversed closing compares 568 (`2877 B`); moving `m` inside `if (len > 0.001f)` 569 (`2877 B`);
+// `point_offset_along_vector` only on the second (`w`) refresh update 573 (`2883 B, al=607, mk=251`); `double
+// rate_scale` local in settle 588 (`2884 B`); swapping `nlen != 0.f` first in settle align 641 (`2871 B, fr=0x20`);
+// `qr_rate` local with `scale_particle_vector_2b` and `particle_direction_squared_2b(&qr)` 701 (`2854 B`). On the
+// `564` paired `point_offset_along_vector` + `vector3d_from_points3d` base: + `scale_particle_vector_2b` +
+// `particle_direction_squared_2b(&qr)` + `copy_vector(&nq, &qr)` 566 (`2883 B, al=633, mk=246`). On the held
+// match-pursuit lead with a plain inline 3-site step helper, existing `particle_direction_squared_2b(&qr)`, existing
+// vector helpers, conditional-dereference `qr`, and fail-first `0.001f >= e3` (7 trials, held as a patch, NOT kept:
+// one-caller helper and match-only forms): inlining `e3 * 0.33333334f` only inside `MIN` for `f` while keeping
+// `third3` for `lo`/`hi` 510 (`2868/2881 B, exact 734/734 insns, al=501, mk=105`); adding `vector3f_scale(&qr,
+// g_510c54->rate, &qr)`, explicit `k,j,i` `0.866` dot, and `!(4.f >= ...)` gives 632 (`2874 B, mk=86`), 637 with
+// `f = third3` if-clamp + `copy_vector(&nq, &qr)` (`2882 B, al=430, mk=84`), and 645 with `MIN(third3, ...)` (`2871 B,
+// mk=83`); single-evaluated `rem_w` if-clamp 686 (`2828 B, 719/734 insns`; + `real half = 0.5f` + `copy_vector(&nq,
+// &qr)` 688); inlining `e3 * 0.33333334f` at all three output sites + `copy_vector(&nq, &qr)` + `half` + `j,k,i` `w`
+// and `align` dots 645 (`2870 B, mk=128`). Body unchanged at 567.
+// M3 lane GA r183 (12 untried compiled fast trials with 0x1eb6f0, 0x1eb640, 0x30bf0 and 0x24590 MATCH every run
+// except the output ticks-per-second local breaking 0x1eb6f0 to 34, 0 caveats; control 567 at 2877/2881 B, +0x9; body
+// unchanged): `down` before `up` at both ramps keeping `* 0.5f`, inlining `ratio` in settle arm 1, and explicit
+// `k,j,i` `qr` `sqrt` all tie 567 (`2877 B`, same code); inline `k,j,i` `dist` `sqrt` dropping `dl`/`magnitude3d` 568
+// (`2877 B`); `vector3f_add_scaled` on the refresh `w` target update 573 (`2883 B`); unary `-len4`/`-m2` in settle
+// `vector3f_add_scaled` dropping `back` 586 (`2880 B`); `vector3f_scale(&delta, dt / len, &delta)` alone 668 (`2880 B,
+// +0x5`); `0.5f * ((... - third3) * 3.f)` in `lo`-then-`hi` order 673 (`2873 B`); activation `delta`/`impulse`
+// `vector3f_scale` + `vector3f_add` combined 688 (`2883 B`); 4-use output `rate` local 699 (`2849 B`); 3-use output
+// ticks-per-second local 745 (`2847 B, +0x2`, breaking `0x1eb6f0` to 34); `MIN(t, rate * (s->fast ? 12.f : 8.f))`
+// inside all three clamps 815 (`2957 B, +0x5`). Body unchanged at 567.
 // @retail 0x1eb8a0
 void function_1eb8a0(
 	s_ease_state *s,

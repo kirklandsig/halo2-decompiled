@@ -477,12 +477,12 @@ static inline real actor_looking_normalize3d(vector3f *vector)
 
 void rotate_vector_146320(vector3f *v, vector3f const *axis, real sine, real cosine); /* inline in src/unknown_146240.cpp */
 
-/* function_1697c0 fills 0x5c bytes; the shared result type covers the first
-   0x4c (as unknown_1c20f0.cpp's collision buffer) */
+/* function_1697c0 fills 0x5c bytes, all of them in the shared result type
+   (include/unknown_0259a0.h); this file reads them through this
+   wrapper */
 struct s_collision_result_buffer_1697c0
 {
 	s_collision_result_1697c0 result;
-	byte unknown4c[0x5c - 0x4c];
 };
 // MATCH (was 24), M3 lane 3 r353. Five parts, each needed for the match:
 // (1) the shared rotation's dot is spelled i, j, k (0x146320 matches in every spelling), which numbers the
@@ -2366,6 +2366,77 @@ struct s_actor_looking_structure_view
 // (1.f - cosine)` with no dot or versine local 150 (926 B; 0x146320 10, 0x296e60 265); the dot as `i + j` then `+= k`
 // 144 (927 B; 0x146320 6, 0x296e60 67), as three statements 143 (928 B; 0x146320 4, 0x296e60 64), as `i` then `+= j +
 // k` 127 (928 B; 0x146320 6, 0x296e60 254). Body unchanged.
+// andrewnakas lanes HH and HI (fast screen with 0x146320 and 0x296e60, MATCH each run; control 4; forced builds with
+// the setter gate opened at the previous function). Forced bound MATCH: the 4 is exactly two reassociation decisions
+// in the inlined rotate_vector_146320 (product at +0x1eb from the equal-rank pair 0x14008, product at +0x209 from
+// 0x14008 vs 0x18008); any one of the four pairs of single rank forces gives a byte match, singles give 2 at best.
+// The deref classes (v.i 0x14008, v.j 0x14008, v.k 0x18008, a.i 0x10008, a.j 0x14008, a.k 0x12008) come from the
+// helper's address temps and are fixed before any commutative spelling is seen: in the shared helper all 64 cross
+// operand orders, 47 dot term/operand orders, 12 declaration orders and `(*v).i` keep 4 (both peers MATCH); of the
+// 240 dot/versine/projection/cross orders only DIVPJK and DVIPJK keep both peers (this one 9); `dot * (1.f -
+// cosine)` 4 (0x146320 6); axis before v in the signature and all callers 15 (fixes +0x209 but flips the dot's
+// v.j*a.j load); cosine before sine breaks 0x296e60 (291). Peers need: dot first, rows in i, j, k order, crosses
+// after the projection in ijk, jik or jki, sine before cosine. Body unchanged.
+// M3 lane 16 r284 (fast screen with 0x146320, 0x296e60 and 0x2980d0, MATCH each run; control 4, the two products of
+// the inlined rotation at +0x1ee and +0x209). The rotation through the existing header twins: the cross-i-first one 129
+// (927 B, first +0x55), the one with the vector's k named 244 (894 B, first +0x2); the candidate copied from the facing
+// member by member, i, j, k, 92 (931 B, first +0x55); diagnostic, not kept: an identical copy of the shared rotation
+// as a file-local inline in this file 4 (the same code, so a header home for the helper would not move the ranks); the
+// angle product written constant first 4 (same code). Body unchanged.
+// M3 lane 5 r340 (fast screen with 0x296e60, 0x146320 and 0x2980d0, all MATCH unless noted; control 4). Forms: the up
+// axis in a `vector3f const *` local declared at the function's top 179 (first +0x2), declared ahead of forward 165
+// (first +0x2); re-measured on this base, forward declared bare and then assigned 4 (same code). In the shared
+// rotation helper: the vector's three members read into named reals at its top 467 (671 B; 0x146320 149, 0x296e60
+// 299), those and the axis's three 464 (674 B; 0x146320 149, 0x296e60 349); the helper `__forceinline` 4 (same code).
+// Body unchanged.
+// M3 lane 15 r243 (fast screen with 0x296e60, 0x146320 and 0x2980d0, all MATCH each run; control 4): the loop's hit test
+// read through a `bool` view of the first byte 4 (same code); the best-index test written `NONE != best_index` 4 (same
+// code); the loop score read through a `vector3f const &` bound to the element just ahead of it 146 (928 B, first
+// +0x55); the selected test written `!(dot3f(best, &forward) >= 0.7f)` 38 (first +0x55); the best test written
+// `!(score <= best_score)` 68 (928 B). Body unchanged.
+// M3 lane 15 r244 (fast screen with 0x296e60, 0x146320 and 0x2980d0, all MATCH each run; control 4, the rotation's
+// two products at +0x1ee and +0x209): the publication arm storing the vector ahead of the type 12; the best-index test
+// and the selected dot joined in one `&&` test, the `best` pointer formed inside the arm, 142 (927 B, first +0x55); the
+// loop counter declared ahead of the `for` 4 (same code); `result = true` set ahead of the world-space call and the
+// publication 15; the entry tests as two guard clauses returning the result 143 (942 B, first +0x55). The two
+// products stay in every form. Body unchanged.
+// M3 lane 15 r245 (fast screen with 0x296e60, 0x146320, 0x297660, 0x2980d0 and 0x24590, MATCH each run; control 4).
+// Rank reading of the last sort (levels in 0x2000 steps, vector i, j, k / axis i, j, k): retail's rotation needs the
+// axis k under the projection local (level 0), the axis i at 1 or 2, the vector's k above the axis j and the axis j at
+// or above the vector's i and j. Lane 6 r325's 15 form (late const pointer, dot3f score, two-statement clamp) reads
+// 2,2,4 / 1,2,0, which fits, so only its loop score's order is left there. Every grouped score (inline or through a
+// file-local helper, in each spelling and clamp shape read) gives the level pattern vector i = vector k = axis j, so
+// its rotation cannot be retail's; the flat dot gives vector i = vector j = axis j with the vector's k two levels above
+// (retail's pattern), but that sum is sorted, and forward's i and j get late numbers in member order (its k is numbered
+// at the clear), which puts the k product first: retail's i, k, j would need forward's j numbered before its i with
+// the k's number plus 0x100 between them. Level knobs read: a file-local pathfinding getter with early returns lowers
+// the axis i one step, the actor lookup written out here raises it one step, a pointer formed for the copy raises the
+// five address temporaries two levels. Forms: that getter with the score through dot3f 197 (927 B, first +0x38: the
+// getter's select becomes a branch); forward read through a `vector3f const *` local declared beside the array for the
+// loop's dot3f score on the late pointer with the two-statement clamp 146 (928 B, first +0x55), also for the selected
+// test 137 (928 B); the score through a file-local grouped `(i + k) + j` dot, no pointer, two-statement clamp 141 (928
+// B); that on the late pointer with the clamp as an if statement 141 (928 B). Body unchanged.
+// M3 lane 5 r343 (fast screen with 0x296e60, 0x146320 and 0x2980d0, MATCH each run; control 4). Forms: the direction
+// counter and the best index both `long` 217 (901 B, first +0x2); the candidate copy through memcpy re-measured 123 (928
+// B, first +0x55); the actor's facing copied once into a `vector3f const` ahead of forward and used for forward and the
+// candidate copies 215 (935 B, first +0x2); the actor pointer declared `* const` 4; the loop score grouped `(j + i) + k`
+// re-measured 6 (first +0x20c); a `found` flag set beside the best index and tested in place of `best_index != NONE` 148
+// (932 B, first +0x33); the best direction kept as a by-value copy taken at each new best, the tail working on the copy,
+// 175 (947 B, first +0x2); the eight candidates rotated in a loop of their own ahead of the trace-and-score loop 229
+// (938 B, first +0x2). Body unchanged.
+// M3 lane 1 r266 (fast screen with 0x146320, 0x296e60 and 0x2980d0, MATCH each run; control 4): the fraction set in an
+// else arm of the hit test, no default at its declaration, 99 (first +0x2: the frame loses the default's cell); the
+// direction counter `long` with the best index left `short` 219 (899 B); the loop's hit test held in a named `bool` 14
+// (the rotation products still differ, and the selected test's products swap operands); the candidate copied from the
+// facing through the existing three-value setter 162 (first +0x55); the published vector written through that setter
+// 132 (927 B). Body unchanged.
+// M3 lane 1 r267 (fast screen with 0x146320, 0x296e60 and 0x2980d0, MATCH each run; control 4): the clamp through a
+// file-local inline maximum of two reals taken by value, `looking_real_max(0.6f, score)`, on main's grouped score 4
+// (same code); that inline on `dot3f(&directions[i], &forward)` in one statement with the fraction product 127 (928 B,
+// first +0x55); that with the pathfinding pointer read through a file-local inline getter 33 (924 B, first +0x55);
+// that with both traces through a file-local seven-argument inline forwarding to the eight-argument declaration 36
+// (924 B); the getter and the seven-argument inline with the inline maximum on main's grouped score 127 (927 B). Body
+// unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -3191,6 +3262,46 @@ struct s_actor_looking_turn_request
 // slot spills at +0x2c instead of +0x30. Separate idle success after or inside the copy test 467/555,
 // track forward fallback 552. With the count, getter and turn path 483/553/487. The 483 puts DI at
 // +0x20 but splits the two looking decodes. The original 0xcc frame and expanded combat test remain.
+// M3 lane 1 r252 (442). Retail stores the turn side as a constant in each of two arms (a jump to the true store, the
+// false store after the second compare); ours forms it with a set-on-equal. Case 1's stores as idle then valid 442;
+// the side test as `first == A || first == B` with `current_side = first != B` inside 487; the desired side as
+// `!(yaw <= 0.f)` 487; the animation record through a named pointer 442; case 2-4's cosine stored before the allow
+// flag 442 (same code each where 442). BLOCKED-BY 0x1fdd90 stands. Body unchanged.
+// M3 lane 5 r344 (reduced-image screens with 0x1fdd90, 0x2973f0, 0x297600, 0x2967b0, 0x2980d0, 0x2982f0, 0x296d60,
+// 0x297560, 0x110ab0, 0x30bf0, 0xb8d30, 0x10f630 and 0x1f8660, MATCH each run; control 442 at 2016/2020 B, 308 of
+// retail's 532 rows equal once aligned with stack offsets masked, 425 with registers masked too; body unchanged).
+// Three causes the rounds above do not list, each ruled out. (1) Symbol count (diagnostic): 4, 16, 28, 32 or 40
+// unused initialised locals at the top 442 each (same code), and 16 or 32 of them on the out-of-line form (r131's
+// implied `animation_state != 6 &&` ahead of the 0x1fdd90 call, 591 at 1952 B) 591 each, so no numbering threshold
+// moves this body. (2) Callee write summaries (diagnostic: the result written through a pointer to the callee's own
+// local): in 0x1fdd90 on the out-of-line form 591 (same code); in 0x1f8660 on main 442 and on the out-of-line form
+// 591 (same code each), both callees still MATCH; so no reload in this body waits on either callee's summary.
+// (3) The scratch register turn in the turn block: the unit index pushed for 0x110ab0 goes through EDX on main,
+// through ECX on the out-of-line form and through EAX in retail, and the request's forward copy runs one register
+// out the same way; the out-of-line form (315 rows equal, 439 with registers masked) is one scratch pick from
+// retail's turn there, which fits lane 2's reading that one more temporary ahead of it is missing. In 0x1fc7e0 the
+// 0x1fe0e0 call from the same callee file is likewise one site level from retail's (this round's note there).
+// Still BLOCKED-BY 0x1fdd90 (expanded here, called in retail: inliner calibration, r131).
+// M3 lane 5 r345 (reduced-image screens with 20 peers and callees, MATCH each run; control 442). A trial of /Ob1 on
+// 0x1fdd90's file: its eleven functions, 0x1ff360, 0x1c8df0, 0x200110, 0x1e4220 and 0x113da0 stay MATCH, 0x1fe620 (373)
+// and 0x104150 (734) are unchanged, 0x1fdd90 is then called as in retail, and this function alone goes to 591 (1952 B,
+// +0x12). No form below matches, so the flag is not kept; the scores are a lead. With the flag:
+// - lane 2 r235's form rebuilt 411 (2024 B, +0xbb, 491 of 532 rows equal); on it a separate vector local for the looking
+//   half 405 at retail's 2020 B (483 rows equal), the same with that local in its own block, or with the idle flag stored
+//   ahead of the looking flag; the aiming vector's block closed before the idle call 411 (same code).
+// - the looking flag taken from all three call results 582 (1960 B: the actor index moves to EDI), with the separate
+//   vector 582; the flag as a constant in every looking arm 437 (2048 B).
+// - the looking vector stored on each path, no flag, 492 (2064 B, +0x4e): the state 6 and else copies then merge as in
+//   retail, but the two decoder calls stay apart; with the separate vector 492; the state 6 and/or else arm through the
+//   vector 492 in five spellings (same code).
+// - an identity inline around the looking calls' index, type, vector, flag or point argument, seven sets: 411 each on the
+//   first form, 492 each on the per-path form (same code).
+// - the two decoder types named as pointers in the looking block 469 (2032 B), at the top or beside the flags 578.
+// Left on the 405 form, all in the looking half: the copied i, j, k take EDX/ECX/EAX (retail EAX/ECX/EDX, the target in
+// EDI); retail's state 6 arm enters the else arm's copy after its address; retail shares the override and mode 2 calls from
+// the flag's address on, each arm keeping the point's push and its own type address, where ours shares only the last push
+// and the call; retail stores the idle flag between the second and third stores of the 0x2980d0 arm's own copy. Body
+// unchanged; BLOCKED-BY 0x1fdd90 on main's flags.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

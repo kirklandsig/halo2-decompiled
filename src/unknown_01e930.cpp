@@ -1341,6 +1341,106 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // `290` (`1109 B, fr=0x34`); combining protect-only `if`, post-increment attempts, and hoisted `movie` `299` (`1062 B`).
 // Restored `/arch:SSE` diagnostic with `function_80e14`, `function_163870()`, interleaved surround, and protect-only
 // texture `if` scores `293` (`1085 B, +0x15, fr=0x40`). Body and flags unchanged at 245.
+// M3 lane 15 r234 (fast screens, the file's matched peers MATCH each run; control 245): frame reading. Retail's 0x40
+// frame is ours plus one 4-byte cell: retail packs the retry count alone at +0x4, then a cell at +0x8 made by `large`
+// held as a dword (flags & 0x100, kept in memory), which the texture data and the stereo volumes join; a 16-byte cell
+// at +0x10 made by `start` (with the stereo bins, the first clock's zero pair and the surround volumes); a 32-byte cell
+// at +0x20 (the loop clock's pair, the surround bins, the memory status). `start` packs ahead of the stereo bins only
+// with 4 counted references, which the header's clock reader (a zeroed result assigned from the raw counter) gives by
+// merging its zero pair with start (start's high half then sits in that pair, as in retail). Left: `large` has to lose
+// its register to start's low half (retail: size EBP, block ESI, start low EDI, large in memory). Forms: dword large
+// with `(large | 0x40) << 16` 260 (retail's +0x10/+0x20 cells, large in EDI); that with `block` defined after the first
+// clock read 287; with the texture outputs zeroed at their declaration 261 (1104 B); the existing retry helper with
+// dword large 314 (1070 B, the loop unrotated as retail's; 313 with /arch:SSE as a diagnostic); dword large with both
+// clock reads through the header's reader 259. Body unchanged.
+// M3 lane 15 r238 (reduced-image screens with 0x163870, 0x155e50, 0x1565e0 and 0x156620, all MATCH each run; control
+// 245). The admission query read into a `bool loading` local 244; that local also holding the second query, with the
+// skip flag started true and cleared under it, 244 (both tests then retail's `cmp al, bl` and the head retail's up to
+// the frame size); the skip flag as `!loading` 279; the 244 form with the block cleared after the start clock 257, with
+// the size as a ternary on the 0x100 mask 276. Body unchanged.
+// M3 lane GA r172 (11 compiled untried in-place fast trials on the 245 base with all 17 non-caveat matched peers
+// 0x155e50, 0x155f60, 0x1565e0, 0x156560, 0x1566c0, 0x156620, 0x156690, 0x156710, 0x156810, 0x156ab0, 0x1568d0,
+// 0x155f80, 0x156040, 0x163870, 0x2148b0, 0x12d2f0 and 0x12c600 MATCH every run, 0 caveats on 0x156090; control 245
+// at 1098/1098 B, +0x2, fr=0x3c; body and flags unchanged): chained material 1.0f + chained bitmap NONE stores and
+// `(real)timing_ticks_to_seconds(elapsed) >= 0.1f` tie 245 (`1098 B`, same code); `(bool)((flags >> 8) & 1)` +
+// `open_flags` 240 (`1098 B`, -5 under keep bar); shared bottom `goto fail` cleanup 241 (`1098 B`, -4 under bar and
+// match-only); `open_flags` + `short format = 10` + `texture` ahead of `unknown54` 242 (`1100 B`); `open_flags` +
+// positive movie `if/else` 243 (`1106 B`); positive nested `if (block)` + `if (g_4e9188.movie)` (keeping texture early
+// returns) 231 (`1104 B`, NOT kept: swapped `if/else` and longer than retail's `1098 B`); `open_flags` + literal 10 in
+// `function_1358c0` + chained stores 253 (`1085 B`); `open_flags` without sound-interface local 256 (`1108 B`); literal
+// 10 in `function_1358c0` alone 260 (`1083 B`); `g_4e9188.permanent_memory_size` inside retry call 297 (`1117 B,
+// fr=0x34`). Still blocked by `/arch:SSE`, frame `0x3c` vs `0x40`, and the two entry `ebx` stores. Body unchanged at 245.
+// M3 lane AO r18 (reduced-image screens with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0 MATCH each run;
+// control 245). Retail keeps `flags & 0x100` as a dword in a frame cell, builds the size branchless from it, holds the
+// size in EBP and the block in ESI. Forms: the attempt counter declared at the top with the block 261; that and the
+// texture data zeroed at the top 293 (1107 B); the texture size zeroed at the top 291 (1107 B); the first gate's
+// result compared `== false` 245 (same code); include/unknown_080e10.h's function_80e14 for the retry loop on this
+// body 298 (1084 B); `dword large = flags & 0x100` 275 (1102 B); no `large` local, the mask written at both uses 260;
+// the size set by an `if` over a default 273. Body unchanged.
+// M3 lane 1 r261 (fast screens in a file of its own with /arch:SSE, the allowed move, screened only; 0x155e50, 0x1565e0,
+// 0x1566c0, 0x156620 and 0x1568d0 MATCH each run; in place unchanged at 245). Lane GA's function_80e14 lead rebuilt:
+// 294 at 1087 B (first +0x15). On it: the copy flags stored through a 32-bit-wide bit-field view of the member 294
+// (same code: a plain immediate store, so `mov edx, 3` is not a bit-field store); the surround bins and volumes as
+// one pair of four-element arrays at function scope shared by both arms 320 (1067 B, first +0x2); the second
+// loading query through the existing 0x163870 294 (same code); the texture outputs declared data first 294 (same
+// code); the copy flags stored ahead of the width and height 293; a dword `large = flags & 0x100` for the size
+// conditional and the movie open 279 (1100 B). None matches, so the file is as it was. Body unchanged.
+// M3 lane 16 r287 (fast screens in place with 0x155e50, 0x1565e0, 0x1566c0, 0x156620, 0x1568d0, 0x163870, 0x12d2f0 and
+// 0x12c600, all MATCH each run; control 245 at 1098 B). The size by arithmetic with the `bool large` kept for the movie
+// open: `((flags & 0x100) | 0x40) << 16` 277, `0x400000 | ((flags & 0x100) << 16)` 277 and `0x400000 + ((flags & 0x100)
+// << 16)` 277, one code for the three (retail's and / or 0x40 / shl 16 with the size stored ahead of the two zero
+// stores, but the bool is then computed apart by shr / and and kept as a byte); a megabyte count `large ? 20 : 4`
+// shifted left by 20, 269; the count as `4 + ((flags & 0x100) >> 4)` 253; a signed dword mask with `0x400000 + (large
+// << 16)` used for the size and the movie open 270. Body unchanged.
+// M3 lane 1 r264 (fast screens in place with 0x155e50, 0x1565e0, 0x1566c0, 0x156620 and 0x1568d0, all MATCH each run;
+// control 245 at 1098 B). The two admission tests as one guard 245; the material's first dword store after the clear
+// dropped 251 (retail keeps it); the movie's size read through the movie field cast at each use, no movie local, 245;
+// the page count tested ahead of the size 245; the block typed `byte *` 245 (the same code each but the second).
+// Body unchanged.
+// M3 lane GA r175 (12 untried compiled in-place fast trials with all 16 non-caveat matched peers 0x155e50, 0x155f60,
+// 0x1565e0, 0x156560, 0x1566c0, 0x156620, 0x156690, 0x156710, 0x156810, 0x156ab0, 0x1568d0, 0x156040, 0x163870,
+// 0x12d2f0 and 0x12c600 MATCH every run, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and
+// flags unchanged): on 245, combining `if (large)` open flags with `copy_flags` first and bitmap dimensions in the
+// size product, a `for`/`else` retry without `continue`, a two-use texture pointer local, a two-site forced-inline
+// protect-and-status helper, an admission `allowed` bool, or a `surround` bool local all score `240` (`1098 B`, -5
+// under keep bar); with movie width/height passed to `function_23e340` `241` (`1100 B`); with existing
+// `function_80e13` `251` (`1106 B`); a two-site forced-inline audio-channel helper alone `257` (`1082 B`); open-flags
+// ternary driving `size` `258` (`1102 B`); direct mask-selected `size` with `if (large)` open flags `273` (`1098 B`);
+// unrotated `timed_out` retry loop `306` (`1077 B`). Still blocked by `/arch:SSE`, the two entry `ebx` stores, and
+// frame `0x3c` vs `0x40`. Body unchanged at 245.
+// M3 lane GA r181 (12 untried compiled fast trials: 8 in place on the 245 base, 4 screened with `/arch:SSE` on this
+// file and restored; all 15 non-caveat matched peers 0x155e50, 0x155f60, 0x1565e0, 0x156560, 0x1566c0, 0x156620,
+// 0x156690, 0x156710, 0x156810, 0x156ab0, 0x1568d0, 0x156040, 0x163870, 0x12d2f0 and 0x12c600 MATCH every run, 0
+// caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place on 245 (8):
+// combining `open_flags` (`if (large) open_flags = 0x8002000`) with `short` width/height locals, `short format = 10`
+// plus explicit width/height/bits casts, or storing `flag1 = true` ahead of `g_4e6389` all score `240` (`1098 B`, -5
+// under keep bar); `open_flags` with positive final texture `if/else` and `g_55ece8` dimensions scores `243`
+// (`1106 B`); `0x400000 | (large ? 0x1000000 : 0)` and nested `size`/`page_count` guards with `(real)` timeout cast
+// tie `245` (`1098 B`); `open_flags` with `size` passed to the memory-protection call scores `248` (`1098 B`);
+// `while (block == NULL)` with break-on-success scores `282` (`1076 B`). Screened with `/arch:SSE` on this file (4,
+// restored): `open_flags` with `(real)` timeout cast on 245 scores `241` (`1098 B`); on the `function_80e14` +
+// `function_163870()` base, post-`memset` `short` width/height locals alone, with a file-local format/copy-flags pair
+// helper, and with a defaulted `bool` parameter on the memory-status helper all score `295` (`1086 B, +0x15`). Body
+// and flags unchanged at 245.
+// M3 lane GA r186 (20 untried compiled fast trials across 2 batches: 15 in place on the 245 base, 5 screened with
+// `/arch:SSE` on this file and restored; all 15/16 non-caveat matched peers 0x155e50, 0x155f60, 0x1565e0, 0x156560,
+// 0x1566c0, 0x156620, 0x156690, 0x156710, 0x156810, 0x156ab0, 0x1568d0, 0x156040, 0x163870, 0x12d2f0, 0x12c600 and
+// 0x2148b0 MATCH every run, 0 caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and flags
+// unchanged): in place on 245 (15): combining `open_flags` (`if (large) open_flags = 0x8002000`) with
+// `bool loading = function_2148b0(NULL)` at admission alone or reused with a started-true skip flag scores `239`
+// (`1098/1098 B`, -6 under keep bar and match-only call-result local/skip flag, NOT kept; matches retail's `cmp al, bl`
+// at one or both calls); with `bool loading = function_2148b0(NULL)` reused as `!loading` `278` (`1098 B`);
+// `open_flags` combined with `bool ready = function_163870()` (admission only or reused), function-scope uninit
+// `attempts`, `dword size`, ternary clamped elapsed `>= 0.1f`, a typed material struct, or top uninit texture outputs
+// with direct movie casts all score `240` (`1098 B`, -5 under keep bar, NOT kept); `open_flags` with shared `goto`
+// cleanup (`1098 B`) or positive `if (block)` wrapping the tail (`1106 B`) scores `243`; skipping the NULL store to
+// `permanent_memory` ahead of `if (!block)` regresses to `287` on 245 (`1102 B`) and `288` with `open_flags`
+// (`1104 B`); `long large = (flags & 0x100) != 0` with `open_flags` `287` (`1107 B, fr=0x44`). Screened with
+// `/arch:SSE` on this file (5, restored): `open_flags` + `bool ready = function_163870()` + `(real)` timeout cast on
+// 245 scores `241` (`1098 B`); on the `function_80e14` + interleaved surround + per-arm open + positive final texture
+// + `texture` before `unknown54` base (`1087 B, +0x15, fr=0x40`), `bool ready = function_163870()`, `g_55ece8` dims in
+// size, and `bool loading = function_2148b0(NULL)` with started-true skip flag (both `cmp al, bl` exact) all score
+// `294`, and `short format = 10` with `copy_flags = 3` ahead of `height` scores `293`. Body and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

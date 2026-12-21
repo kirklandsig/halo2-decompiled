@@ -1096,6 +1096,25 @@ bool g_47f05b;
 // or `zone` 34/34/34 (same code: its name does not move the 1 or the reload); the fixed allocator's size as a default
 // constructor argument with the body passing the buffer alone 34 (same code); the fixed base's constructor defined
 // inline after its declaration 34 (same code). 0x453760 stays dropped in all. Body unchanged.
+// M3 lane 5 r334 (fast screen with the 14 matched peers above MATCH every run, 0x146e30 120; control 34 at 141/146 B,
+// +0x25): file-local creators (one taking the block and returning the fixed allocator, a size getter for 0x15040, one
+// building the pool at the address it is given): the fixed creator and
+// the size getter with g_479888 read at both placements 36 (146 B; the reload moves onto the constructed arm and the
+// join forms the pool address with a lea as retail does, but the 1s become immediates and the buffer is `mov`/`add`);
+// the same with `block` passed to the creator 34 (the control's code); with the pool creator too 34; that with g_479888
+// read at both placements 36; the creator's buffer as `(c_havok_fixed_memory *)block + 1` 34. The 0x453760 store
+// stays dropped in all five. Body unchanged at 34.
+// M3 lane 1 r257 (fast screen with 0x146ac0, 0x146b30, 0x146b80, 0x22c0a0 and 0x22c3e0, MATCH each run, and for the
+// header form also 0x146bf0, 0x146de0, 0x1470f0 and 0x147110 MATCH, 0x146e30 120; control 34 at 141/146 B, +0x25; header
+// and body restored). Shared header: the reference count set in the count header's member-initialiser list 34 (same
+// code). Body: the pool placed through a typed pool pointer cast of its address 34 (same code); a block-scope storage
+// type inside the function (the fixed allocator plus a 0x15010-byte member, built with that member and its size less
+// 0x10) 35 (140 B: retail's arm reload and join LEA come back, the 0x453760 store still dropped); that placed through
+// g_479888 with no `block` local 35 (140 B); that type declared without a vtable of its own 35 (140 B). The 0x453760
+// store drops in all five. Body unchanged at 34.
+// M3 lane GA r180 (reduced-image screen with 16 peers, 15 MATCH; control 34). The start-up block typed as a fixed memory
+// followed by its own 0x15010-byte storage, the page pool placed at that type's size, and the allocator's reference
+// header made a member instead of a base: 35 (140 B, +0x25). Not kept. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
@@ -1417,6 +1436,12 @@ void function_146de0(void)
 // Both held as patches. NOT kept: gain of six and a one-use limit. Without it, unit length
 // or prefix 123/123, quotient with remainder 122/122 (all 411 B, size spills). Direct signed
 // gap 126, misaligned blocks only 125, normalized residue 119. The update stays a call.
+// M3 lane 1 r258 (fast screen; control 120 at 389 B). Forms: the padding after the loop with the handle stored once
+// after the loop as well 143 (360 B); that with a short padding 140 (363 B); the handle stored once after the loop
+// with the in-loop adjustment 126 (393 B); the adjustment declared at its first assignment 120 (the same code).
+// Re-measured: the post-loop padding with the handle stored in the loop 147 (356 B), through a named aligned pointer
+// 145 (358 B). Retail expands the update at this one site, the only one whose call sits two loops deep (the retry
+// loop around the pump loop); still BLOCKED-BY 0x12c600.
 // @retail 0x146e30
 c_havok_abstract_allocator *function_146e30(void)
 {
