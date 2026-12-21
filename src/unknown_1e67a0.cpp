@@ -2117,6 +2117,16 @@ struct s_physics_initial_state
 // two-step `(j + k) + i` dot with `k` local 129 (`1371 B`) and with `j` and `k` locals 136 (`1371 B`); cross-first
 // rotation with `k` local 214 (`1372 B, +0x2`). Rotation `j`/`k` products stay axis-first at `+0x1f3`. Body unchanged
 // at 75.
+// M3 lane GB r185 (14 untried compiled single-file fast trials with all 6 matched peers 0x1e5af0, 0x1e6360, 0x1e6120,
+// 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH every run, 0 caveats on 0x1e5bb0; control 75 at 1385/1382 B, +0x1f3; body
+// unchanged): commuted `scale * movement` velocity rows, `memcpy` for `rotated` initialization (alone or with final
+// `state->forward` store), swapped `(cross, state_up)` side-dot arguments (alone or with `dot3f(&rotated,
+// facing_goal)`), reversed `new_cross`-first side-dot product, and a file-local reference-taking rotation helper all
+// tie 75 (`1385/1382 B, +0x1f3`); existing `basis_dot_xzy` on `old_cross` side dot only 77 and on both side dots 98
+// (`1385 B`); direct early-return snap arm (`state->forward = *facing_goal; state->flags |= 32; return;`) 92 (`1385
+// B`); sibling 0x1e68a0's direct bit-0 flag assignment (`state->flags = 1` / `= 0`) and `sinf`/`cosf` each score 116
+// (`1382/1382 B, +0x1f3`); `fabsf`/`sinf`/`cosf` 134 (`1371 B`); direct `(*(dword *)(component + 4) & 2) == 0` flag-64
+// test 387 (`1336 B, +0x3a`). Rotation `j`/`k` products stay axis-first at `+0x1f3`. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,

@@ -1408,6 +1408,20 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // ternary driving `size` `258` (`1102 B`); direct mask-selected `size` with `if (large)` open flags `273` (`1098 B`);
 // unrotated `timed_out` retry loop `306` (`1077 B`). Still blocked by `/arch:SSE`, the two entry `ebx` stores, and
 // frame `0x3c` vs `0x40`. Body unchanged at 245.
+// M3 lane GA r181 (12 untried compiled fast trials: 8 in place on the 245 base, 4 screened with `/arch:SSE` on this
+// file and restored; all 15 non-caveat matched peers 0x155e50, 0x155f60, 0x1565e0, 0x156560, 0x1566c0, 0x156620,
+// 0x156690, 0x156710, 0x156810, 0x156ab0, 0x1568d0, 0x156040, 0x163870, 0x12d2f0 and 0x12c600 MATCH every run, 0
+// caveats on 0x156090; control 245 at 1098/1098 B, +0x2, fr=0x3c; body and flags unchanged): in place on 245 (8):
+// combining `open_flags` (`if (large) open_flags = 0x8002000`) with `short` width/height locals, `short format = 10`
+// plus explicit width/height/bits casts, or storing `flag1 = true` ahead of `g_4e6389` all score `240` (`1098 B`, -5
+// under keep bar); `open_flags` with positive final texture `if/else` and `g_55ece8` dimensions scores `243`
+// (`1106 B`); `0x400000 | (large ? 0x1000000 : 0)` and nested `size`/`page_count` guards with `(real)` timeout cast
+// tie `245` (`1098 B`); `open_flags` with `size` passed to the memory-protection call scores `248` (`1098 B`);
+// `while (block == NULL)` with break-on-success scores `282` (`1076 B`). Screened with `/arch:SSE` on this file (4,
+// restored): `open_flags` with `(real)` timeout cast on 245 scores `241` (`1098 B`); on the `function_80e14` +
+// `function_163870()` base, post-`memset` `short` width/height locals alone, with a file-local format/copy-flags pair
+// helper, and with a defaulted `bool` parameter on the memory-status helper all score `295` (`1086 B, +0x15`). Body
+// and flags unchanged at 245.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-21: 11240 functions match
+
+```
+matched 11240 of 11326 game functions (2590294 of 2786206 bytes, 92.97%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, `0x24cf66` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted):
+- @andrewnakas's #2230: `0x16a8e0` 343 to 326 through the existing basis_dot_xzy and normalize3d helpers, no new match; `0x24cf66` lost as an accepted link-time coin flip (its source is unchanged).
+
+## 2026-12-21: 11241 functions match
+
+```
+matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2229: closer scores and notes, no new match.
+
 ## 2026-12-21: 11241 functions match
 
 ```

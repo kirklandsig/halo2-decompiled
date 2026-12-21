@@ -1828,6 +1828,19 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 // `obstacles`/`search` ahead of `last` 687, and with a local copy-out count 847 (`3048 B, fr=0x1f88`); copy-out loop
 // guarding `i >= 0 && !truncated` without `break` 797 (`3029 B`). Still BLOCKED-BY 0x2c0d60 and 0x2c0d00. Body unchanged
 // at 625.
+// M3 lane GB r185 (14 untried compiled single-file fast trials with all 12 matched peers 0x270930, 0x26ccb0, 0x29a190,
+// 0x2c0d00, 0x2c1fb0, 0x2c3550, 0x2c35c0, 0x2c3cc0, 0x2c3680, 0x2c3900, 0x2c3d40 and 0x2c4030 MATCH unless noted and
+// 0 caveats on 0x2c41b0 every run; control 625 at 2986/2986 B, +0xa, fr=0x1f88; body unchanged): naming `length_sq` in
+// `avoidance_normalize2d`, signed `short hit_flags` in trace classification, unsigned `0xffffu` actor mask, guarded
+// `do/while` node walk hoisting `output_index` with early `parent` step, setup-scoped `s_path_source const *` pointer,
+// and flipping passthrough ahead of avoidance (`if (input->type != NONE || obstacles->count <= 0)`) all tie 625
+// (`2986/2986 B, +0xa, fr=0x1f88`); inner `s_path_settings const *` pointer 626 (`2986 B`); early-return
+// `avoidance_normalize2d` 687 (`2986 B`, breaks matched `0x2c3680`); `step + 1 >= count` at both last-step tests 688
+// (`2986 B, fr=0x1f88`); explicit `else` fallback on retry `start`/`start_node` 688 (`2986 B, +0x1, fr=0x1f8c`);
+// three-use `s_avoidance_limits const *` local 709 (`2993 B`); merging setup and search under one `if (input->type ==
+// NONE)` 738 (`3011 B, +0x1, fr=0x1f8c`); `point2f` copy-in and copy-out in both transform loops 748 (`2945 B,
+// fr=0x1f88`); and caching `*out_count` across the trace loop 761 (`3025 B, +0x1, fr=0x1f8c`). Still BLOCKED-BY
+// 0x2c0d60 and 0x2c0d00. Body unchanged at 625.
 // @retail 0x2c41b0
 bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short count,
  s_path_step_view const *steps, bool avoid, short *out_count,
