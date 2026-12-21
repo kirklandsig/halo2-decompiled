@@ -24,6 +24,7 @@
 #include "object_tag_definitions.h"
 #include "path.h"
 #include "axis_rotation.h"
+#include "normalize3d.h"
 #include <math.h>
 #include <string.h>
 
@@ -1125,7 +1126,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 
 	vector3f v = *input;
 	v.k = 0.0f;
-	real distance = normalize_inline(&v);
+	real distance = normalize3d(&v);
 	if (distance == 0.0f)
 		v = actor->unknown290;
 
@@ -1289,7 +1290,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		actor->unknown5d6 = 0;
 		actor->unknown6d1 = actor->unknown004 == 0xf || actor->unknown274 != NONE;
 	}
-	else if (actor_get(actor_index)->unknown018 != NONE && function_110ab0(actor_get(actor_index)->unknown018))
+	else if (function_1f50e0(actor_index))
 	{
 		actor->unknown5d0 = false;
 		actor->unknown6d1 = false;
@@ -1300,38 +1301,25 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		actor->unknown5d0 = false;
 		actor->unknown620 = (short)real_to_long(g_510c54->field_2_3 * 2.0f);
 
-		bool play = false;
-		bool wait = false;
-		if (!actor->unknown6cc)
+		vector3f direction;
+		if (actor->unknown6cc &&
+			(actor->unknown686 <= 0 || actor->unknown684 < 1 ||
+			!function_2967b0(actor_index, (s_type_952051 *)actor->unknown688, false, &direction, NULL, NULL) ||
+			(direction.k = 0.0f, !(function_30bf0(&direction) > 0.0f))))
 		{
-			play = true;
+			actor->unknown6c8 = 0;
+			actor->unknown6cc = false;
 		}
-		else if (actor->unknown686 > 0 && actor->unknown684 >= 1)
+		else if (!actor->unknown6cc || actor->unknown290.j * direction.j + actor->unknown290.k * direction.k +
+			direction.i * actor->unknown290.i > 0.98f)
 		{
-			vector3f direction;
-			if (function_2967b0(actor_index, (s_type_952051 *)actor->unknown688, false, &direction, NULL, NULL))
-			{
-				direction.k = 0.0f;
-				if (function_30bf0(&direction) > 0.0f)
-				{
-					if (actor->unknown290.j * direction.j + actor->unknown290.k * direction.k +
-						direction.i * actor->unknown290.i > 0.98f)
-						play = true;
-					else
-						wait = true;
-				}
-			}
-		}
-		if (wait)
-		{
-			actor->unknown44d = true;
+			function_1f57f0(actor_index, actor->unknown6c8, NULL);
+			actor->unknown6c8 = 0;
+			actor->unknown6cc = false;
 		}
 		else
 		{
-			if (play)
-				function_1f57f0(actor_index, actor->unknown6c8, NULL);
-			actor->unknown6c8 = 0;
-			actor->unknown6cc = false;
+			actor->unknown44d = true;
 		}
 	}
 	else
@@ -1379,7 +1367,8 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 			if (element && *(real const *)(element + 0x3c) > 0.0f && *(real const *)(element + 0x38) > 0.0f &&
 				(function_26c180(actor_index), actor->unknown27c.unknown10 != NONE))
 			{
-				vector3f turned = v;
+				vector3f turned;
+				vector3f_assign(&turned, v.i, v.j, v.k);
 				real angle = *(real const *)(element + 0x38);
 				long ticks = function_1469f0(*(real const *)(element + 0x3c));
 				if (1.6f > distance)
@@ -1458,7 +1447,7 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 		}
 
 		/* turning in place or moving */
-		real dot = actor->unknown290.k * facing.k + actor->unknown290.j * facing.j + facing.i * actor->unknown290.i;
+		real dot = dot3f(&actor->unknown290, &facing);
 		if (actor->unknown604 && !(threshold > 0.99f))
 			threshold = 0.99f;
 		bool moving;
@@ -1745,11 +1734,11 @@ void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f
 				real length = function_30bf0(&offset);
 				if (length > 0.0f && block->unknown04 * 2.0f + object->unknown03c > length)
 				{
-					real along = (offset.i * v.i + v.j * offset.j + offset.k * v.k) * length;
+					real along = dot3f(&offset, &v) * length;
 					if (along > 0.0f)
 					{
 						approached = true;
-						if (actor->unknown290.k * v.k + actor->unknown290.j * v.j + v.i * actor->unknown290.i > 0.99f)
+						if (dot3f(&v, &actor->unknown290) > 0.99f)
 						{
 							s_object_definition const *definition = (s_object_definition const *)g_4e3b44[object->tag_index & 0xffff].bytes;
 							short shift = 1;
