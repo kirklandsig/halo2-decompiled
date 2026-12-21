@@ -16,7 +16,11 @@ off-screen or dummy video driver (both open nothing), DISPLAY and
 WAYLAND_DISPLAY taken out of its environment and its runtime folder
 (XDG_RUNTIME_DIR) a fresh empty one, so no driver can find a display
 server either. The library's other parts are not started (window.c starts
-its video part only). The modes:
+its video part only). The Linux test program is linked with the linker's
+wrapping of the host's clock call and its lock call (window_test_calls.c,
+round 346), which count each call on the calling thread: off, no-library,
+no-display and answer check that 1000 answers with no window open make
+neither, with nothing timed. The modes:
 
   off          HALO2_PORT_WINDOW not set: nothing shown, nothing loaded
                (and no state file written)
@@ -218,7 +222,12 @@ whose stand-in game writes it: a window that could not open ends the run
 as Ctrl+C does and is said last with what to do (status 4), an open one
 is said at once. The frames modes check the state file's "open: " line
 too, and with --wine the Windows program's frames and no-display modes
-check theirs, written by a Windows path.
+check theirs, written by a Windows path. Round 347, what draws the game
+(README.md, "Which graphics card draws"): the program demo.py lists the
+graphics devices with, against a stand-in for the host's Vulkan loader
+(window_test_vulkan.c), the device a run takes and what a player without
+a card's 32-bit driver is told, all with made-up devices, cards and
+drivers.
 
 With --wine the Windows backend on the system's own window calls
 (window_system.c) runs too, under Wine and still with no display: the
@@ -274,7 +283,11 @@ frames mode with HALO2_PORT_WINDOW_VSYNC=1: the system's calls add no
 wait for the display's refresh, and one line says so. title runs with
 HALO2_PORT_WINDOW_TITLE_RATE=1: the system's own reading of the window's
 text gives each rate the window set, the minimised window's frames
-counted too.
+counted too. The programs of one Wine prefix share the display's size,
+which reads as none for a moment while another of them starts; the test
+program writes a line each time it does, and a mode with a check that
+failed in a run with such a moment is run again (three runs at most, with
+a note), while one that failed without stands (round 347).
 
 On a host without the window library the modes that need it are reported
 as skipped and the rest must pass. Also: the window's C files compile for
@@ -334,7 +347,20 @@ CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "S
 # the system DLLs its objects import from, its modes, and the status of a
 # program the system's Ctrl+C ended (the window's close gives the same)
 WINDOWS_TEST = "window_test_windows.c"
+# round 346: the Linux test program's counts of two host calls on the
+# calling thread (window_test_calls.c), the calls wrapped by the linker in
+# every object of the program
+TEST_CALLS = "window_test_calls.c"
+TEST_WRAPPED = ("clock_gettime", "pthread_mutex_lock")
+# round 347: a stand-in for the host's Vulkan loader, for demo.py's word on
+# what will draw the game (demo_cards)
+TEST_VULKAN = "window_test_vulkan.c"
 WINE_C_LIBRARY = "msvcrt"
+# round 347: how often a mode is run in all when a check failed while the
+# display Wine's programs share read no size, and the test program's line
+# for each time it did (wine_checks)
+WINE_TRIES = 3
+MOMENT_RE = re.compile(r"^MOMENT display ", re.M)
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
@@ -570,13 +596,22 @@ def build(log):
         if p.returncode != 0:
             problems.append("%s did not compile for Linux: %s" % (src.name, p.stderr.strip()[-600:]))
         window_objs.append(str(obj))
+    # round 346: the test's counts of the host's clock reads and lock
+    # takings on the calling thread (window_test_calls.c), through the
+    # linker's wrapping of the two calls (TEST_WRAPPED)
+    calls_obj = OUT / "obj" / "window_test_calls.o"
+    p = run(RUNTIME_CC + ["-Werror", "-c", "port/window/" + TEST_CALLS, "-o", str(calls_obj)], log)
+    if p.returncode != 0:
+        problems.append("%s did not compile: %s" % (TEST_CALLS, p.stderr.strip()[-600:]))
     test_obj = OUT / "obj" / "window_test.o"
     p = run(game_cxx(probe) + ["-Iport/runtime", "-c", "port/window/window_test.cpp", "-o", str(test_obj)], log)
     if p.returncode != 0:
         problems.append("window_test.cpp did not compile: %s" % p.stderr.strip()[-1500:])
     exe = OUT / "window_test"
     if not problems:
-        p = run(LINK + [str(test_obj)] + window_objs + objs + ["-lpthread", "-ldl", "-o", str(exe)], log)
+        wrap = ["-Wl,--wrap=" + name for name in TEST_WRAPPED]
+        p = run(LINK + wrap + [str(test_obj), str(calls_obj)] + window_objs + objs + ["-lpthread", "-ldl", "-o",
+                                                                                       str(exe)], log)
         if p.returncode != 0:
             problems.append("the test did not link: %s" % p.stderr.strip()[-1500:])
     return exe, window_objs, problems, probe
@@ -737,6 +772,8 @@ def demo_checks(log):
     checks += demo_level(log, demo, env, data, lines, fake)
     checks += demo_end(log, demo, env, data, fake)
     checks += demo_window_opens(log, demo, env, data, fake)
+    checks += demo_kept_drives(log, demo, env, data, fake)
+    checks += demo_cards(log, demo, env, data)
     shutil.rmtree(fake)
     shutil.rmtree(data)
     p = run([sys.executable, "port/window/demo.py", "--dry-run", "--data", str(OUT / "demo-data"), "--driver", "dummy"],
@@ -1138,6 +1175,382 @@ def demo_window_opens(log, demo, env, data, fake):
                    report.startswith("the run ended with exit 0") else "FAIL", "demo",
                    "a state file whose line has no end yet is not taken: the run goes on (status %s)" % status))
     shutil.rmtree(base, ignore_errors=True)
+    return checks
+
+
+def made_up_card(folder, number, kind, maker, driver):
+    """a made-up device in a folder of the kernel's list of them: its
+    class, its maker's number, and a link to its kernel driver's folder"""
+    place = folder / ("0000:00:%02x.0" % number)
+    place.mkdir(parents=True)
+    (place / "class").write_text(kind + "\n")
+    (place / "vendor").write_text(maker + "\n")
+    if driver:
+        (folder.parent / "drivers" / driver).mkdir(parents=True, exist_ok=True)
+        os.symlink(str(folder.parent / "drivers" / driver), str(place / "driver"))
+
+
+def demo_cards(log, demo, env, data):
+    """demo.py on what will draw the game (round 347): the program that
+    lists the graphics devices, built and run against a stand-in for the
+    host's Vulkan loader (window_test_vulkan.c: devices made up by the
+    environment, no driver, a driver that faults or never answers), the
+    device a run takes, --card, --cards, a run refused for a name no device
+    has, and what a player is told when no card draws (made-up lists of the
+    host's cards and drivers, so the checks read the same on any host)"""
+    checks = []
+    base = OUT / "demo-cards"
+    shutil.rmtree(base, ignore_errors=True)
+    base.mkdir(parents=True)
+    p = run(RUNTIME_CC + ["-Werror", "-c", "port/window/host/vulkan_devices.c", "-o", str(base / "devices.o")], log)
+    loader = base / "libvulkan.so.1"
+    pl = run(RUNTIME_CC + ["-Werror", "-shared", "-fPIC", "port/window/" + TEST_VULKAN, "-Wl,-soname,libvulkan.so.1",
+                           "-o", str(loader)], log)
+    program, why = demo.card_program()
+    checks.append(("PASS" if p.returncode == 0 and pl.returncode == 0 and program and why is None and
+                   demo.elf_kind(str(program)) == demo.ELF_32_X86 else "FAIL", "demo",
+                   "the program that lists the graphics devices builds with no warning, a 32-bit x86 program as the "
+                   "game is (%s)" % (why or os.path.relpath(str(program), str(ROOT)))))
+    if not program or pl.returncode:
+        return checks
+    here = dict(env, LD_LIBRARY_PATH=str(base))
+    own, package, virtual, soft = (2, "Made-up Card 9000"), (1, "Made-up Graphics"), (3, "Made-up Virtual"), \
+        (4, "llvmpipe (made up, 256 bits)")
+
+    def asked(devices, **more):
+        return dict(here, PORT_WINDOW_TEST_DEVICES=";".join("%d:%s" % device for device in devices), **more)
+
+    listed = [demo.graphics_devices(asked(devices)) for devices in ([own, soft], [soft], [package, own, soft],
+                                                                    [(0, "x\ty")], [soft] * 20)]
+    checks.append(("PASS" if listed == [([own, soft], None), ([soft], None), ([package, own, soft], None),
+                                        ([(0, "x y")], None), ([soft] * 16, None)] else "FAIL", "demo",
+                   "demo.py lists the devices a loader gives, in its order, each with its kind and name (a tab in a "
+                   "name made a space; the first 16, as the graphics device takes)"))
+    none = demo.graphics_devices(asked([]))
+    refused = demo.graphics_devices(dict(here, PORT_WINDOW_TEST_LOADER="refuse"))
+    absent = demo.graphics_devices(here, loader="libport-window-absent-vulkan.so.1")
+    fault = demo.graphics_devices(dict(here, PORT_WINDOW_TEST_LOADER="fault"))
+    waits = demo.graphics_devices(dict(here, PORT_WINDOW_TEST_LOADER="wait"), seconds=1)
+    checks.append(("PASS" if none[0] == refused[0] == absent[0] == [] and "give no device" in none[1] and
+                   "found no driver a 32-bit program can load (its error -9)" in refused[1] and
+                   "no Vulkan loader a 32-bit program can load" in absent[1] and fault[0] is None and
+                   "signal 11" in fault[1] and waits[0] is None and "did not answer in 1 s" in waits[1] else "FAIL",
+                   "demo", "and says why when it gets none: no device, no driver, no loader; and when a driver faults "
+                   "or never answers (the program is stopped after its time), that they are not known"))
+    # the device a run takes: the graphics device's rule, and a card of its
+    # own named over one in the processor's package
+    twin = (2, "Made-up Graphics")
+    cases = [
+        ([own, soft], "", (0, None)), ([soft, own], "", (1, None)), ([soft], "", (0, None)), ([], "", (None, None)),
+        ([package, own, soft], "", (1, own[1])), ([virtual, soft], "", (0, None)), ([virtual, own], "", (1, own[1])),
+        ([package, soft], "", (0, None)), ([package, twin], "", (0, None)),
+        ([package, own, soft], "Graphics", (0, None)), ([package, own, soft], "llvmpipe", (2, None)),
+        ([package, own, soft], "no such", (None, None)),
+    ]
+    wrong = ["%s, %r: %s" % (devices, wanted, demo.device_choice(devices, wanted))
+             for devices, wanted, want in cases if demo.device_choice(devices, wanted) != want]
+    checks.append(("PASS" if not wrong else "FAIL", "demo",
+                   "the device a run takes: the first that is not a software one, else the first (the graphics "
+                   "device's own rule), but a card of its own named over one in the processor's package or a virtual "
+                   "machine's, when its name leads there; or the first whose name holds the name asked for: %d cases%s"
+                   % (len(cases), " (wrong: %s)" % "; ".join(wrong) if wrong else "")))
+    # the rule's words in the graphics device, which this copies: a change
+    # there must come here too
+    pick = re.search(r"static int port_vulkan_pick\(void\)\n\{.*?\n\}\n",
+                     (ROOT / "port" / "graphics" / "graphics_vulkan.c").read_text(errors="replace"), re.S)
+    words = ('getenv("%s")' % demo.CARD_SETTING, "strstr(properties.deviceName, wanted) != NULL",
+             "properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU", "chosen < 0 && software >= 0")
+    checks.append(("PASS" if pick and all(word in pick.group(0) for word in words) else "FAIL", "demo",
+                   "the graphics device still picks by those rules (port_vulkan_pick in port/graphics)"))
+    # the dry run's words, --card, --cards, a refused run
+    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+
+    def said(p):
+        lines = p.stdout.splitlines()
+        at = next((i for i, line in enumerate(lines) if line.startswith("  what draws the game: ")), None)
+        return "" if at is None else lines[at][len("  what draws the game: "):]
+
+    p1 = run(dry, log, env=asked([own, soft]))
+    p2 = run(dry, log, env=asked([package, own, soft]))
+    p3 = run(dry + ["--card", "Graphics"], log, env=asked([package, own, soft]))
+    p4 = run(dry, log, env=asked([own, soft], HALO2_PORT_VULKAN_DEVICE="llvmpipe"))
+    p5 = run(dry + ["--graphics", "software"], log, env=dict(here, PORT_WINDOW_TEST_LOADER="fault"))
+    p6 = run(dry + ["--graphics", "software", "--card", "x"], log, env=here)
+    setting = "  %s=" % demo.CARD_SETTING
+    checks.append(("PASS" if said(p1) == "Made-up Card 9000 (a graphics card); also here: %s (a software driver: the "
+                   "processor draws) (--card NAME takes another)" % soft[1] and setting not in p1.stdout and
+                   said(p2).startswith("Made-up Card 9000 (a graphics card), named for the run by demo.py: the game's "
+                                       "own choice would be Made-up Graphics; also here: ") and
+                   setting + own[1] in p2.stdout.splitlines() and
+                   said(p3).startswith("Made-up Graphics (a graphics card in the processor's package), by the name "
+                                       "asked for") and setting + "Graphics" in p3.stdout.splitlines() and
+                   said(p4).startswith("%s (a software driver: the processor draws), by the name asked for" % soft[1])
+                   and said(p5).startswith("the port's own software path") and p6.returncode == 2 and
+                   "goes with the default --graphics vulkan" in p6.stderr and
+                   all(p.returncode == 0 for p in (p1, p2, p3, p4, p5)) else "FAIL", "demo",
+                   "demo.py's dry run says what draws the game and what else is here, names the card of its own for "
+                   "the run where the game would take another, takes --card and the environment's name, and asks no "
+                   "loader with --graphics software (where --card is refused)"))
+    fresh = "no-card-%d" % os.getpid()
+    p1 = run(dry + ["--card", "No Such Card"], log, env=asked([own, soft]))
+    p2 = run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--seconds", "1",
+              "--tag", fresh, "--root", str(base / "drives"), "--card", "No Such Card"], log, env=asked([own, soft]))
+    checks.append(("PASS" if p1.returncode == 0 and "has the name asked for, No Such Card" in said(p1) and
+                   said(p1).endswith("a run stops here, before the build") and p2.returncode == 2 and not p2.stdout and
+                   "nothing was built or started" in p2.stderr and "Made-up Card 9000" in p2.stderr and
+                   not (ROOT / "build" / "port" / fresh).exists() and not (base / "drives").exists() else "FAIL",
+                   "demo", "demo.py --card with a name no device has: a run is refused (exit 2, nothing built), with "
+                   "the devices there are; the dry run says so"))
+    cards = [sys.executable, "port/window/demo.py", "--cards"]
+    p1 = run(cards, log, env=asked([package, own]))
+    p2 = run(cards, log, env=dict(here, PORT_WINDOW_TEST_LOADER="refuse"))
+    lines = p1.stdout.splitlines()
+    checks.append(("PASS" if p1.returncode == 0 and len(lines) == 3 and "<-" not in lines[1] and
+                   lines[2] == "  Made-up Card 9000 (a graphics card)  <- a run draws on this one" and
+                   p2.returncode == 1 and p2.stdout.startswith("no graphics device for the game here: ") else "FAIL",
+                   "demo", "demo.py --cards lists them, marks the one a run takes and stops (0); with none it says why "
+                   "(1); no data folder needed"))
+    # what a player is told with no card drawing: the host's cards and
+    # drivers (made up)
+    pci = base / "pci" / "devices"
+    made_up_card(pci, 1, "0x060000", "0x8086", "")                  # not a display's
+    made_up_card(pci, 2, "0x030000", "0x8086", "i915")
+    made_up_card(pci, 3, "0x030200", "0x10de", "nvidia")
+    made_up_card(pci, 4, "0x030000", "0x15ad", "vmwgfx")
+    found = demo.host_cards(str(pci))
+    checks.append(("PASS" if found == [("Intel", "i915"), ("NVIDIA", "nvidia"), (None, "vmwgfx")] and
+                   demo.host_cards(str(base / "none")) == [] else "FAIL", "demo",
+                   "demo.py reads the host's graphics cards from the kernel's list: maker and kernel driver (%s)"
+                   % found))
+    manifests, d32, d64 = base / "icd", base / "lib32", base / "lib64"
+    manifests.mkdir()
+    for name, bits in (("libboth.so", (32, 64)), ("libonly64.so", (64,)), ("libonly32.so", (32,)), ("libgone.so", ())):
+        for n in bits:
+            made_up_elf((d32 if n == 32 else d64) / name, n, 3 if n == 32 else 62)
+        (manifests / (name + ".json")).write_text('{"ICD": {"library_path": "%s"}}' % name)
+    # one driver in two manifests, a form each, named by its path
+    for n, folder in ((32, d32), (64, d64)):
+        made_up_elf(folder / "libpath.so", n, 3 if n == 32 else 62)
+        (manifests / ("path%d.json" % n)).write_text('{"ICD": {"library_path": "%s"}}' % (folder / "libpath.so"))
+    (manifests / "broken.json").write_text("{")
+    (manifests / "other.json").write_text('{"ICD": 3}')
+    missing = demo.drivers_only_64([str(manifests), str(base / "none")], cache=lambda name: [],
+                                   dirs=[str(d32), str(d64)])
+    checks.append(("PASS" if missing == ["libonly64.so"] else "FAIL", "demo",
+                   "demo.py finds the Vulkan drivers a host has in their 64-bit form alone, by the loader's manifests "
+                   "(a driver in both forms, in one manifest or two, is not one; a broken manifest is passed over): %s"
+                   % missing))
+    nvidia = demo.card_advice([("NVIDIA", "nvidia"), (None, "vmwgfx")], ["libGLX_nvidia.so.0"], "550.163.01")
+    unknown = demo.card_advice([("NVIDIA", "nvidia")], [])
+    mesa = demo.card_advice([("NVIDIA", "nouveau"), ("AMD", "amdgpu")], [])
+    nothing = demo.card_advice([(None, "vmwgfx")], [])
+    second = demo.second_card_advice([("Intel", "i915"), ("NVIDIA", "nvidia")], ["libGLX_nvidia.so.0"], "550.1")
+    checks.append(("PASS" if any("libnvidia-gl-550:i386" in line for line in nvidia) and
+                   any("64-bit form alone: libGLX_nvidia.so.0" in line for line in nvidia) and
+                   not any("mesa-vulkan-drivers" in line for line in nvidia) and
+                   any("libnvidia-gl-NNN:i386" in line and "NNN: the installed" in line for line in unknown) and
+                   not any("NNN" in line for line in nvidia + second) and
+                   any("mesa-vulkan-drivers:i386" in line for line in mesa) and
+                   not any("libnvidia-gl" in line for line in mesa) and len(nothing) == 1 and
+                   "nothing to install" in nothing[0] and "vmwgfx" in nothing[0] and
+                   any("libnvidia-gl-550:i386" in line for line in second) and
+                   demo.second_card_advice([("Intel", "i915")], ["libGLX_nvidia.so.0"]) == [] and
+                   demo.second_card_advice([("NVIDIA", "nvidia")], []) == [] else "FAIL", "demo",
+                   "what a player is told to install for a card that cannot draw: NVIDIA's driver by its installed "
+                   "number, the Mesa drivers for the others (nouveau's card too), nothing on a host with no such "
+                   "card; and for an NVIDIA card beside the one that draws, when only its 32-bit form is missing"))
+    # after a run: the graphics device's own line from the log
+    out = base / "run"
+    out.mkdir()
+    (out / "run.log").write_text("image-run.elf\n# standard error\ngraphics: Vulkan backend on (Made-up Card 9000), "
+                                 "depth buffer: made up\nport window: made up\n")
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        demo.report_run(out, 0.0, {})
+    (out / "run.log").write_text("image-run.elf\n# standard error\ngraphics: Vulkan backend off, the headless device "
+                                 "goes on: made up\nport window: made up\n")
+    printed_off = io.StringIO()
+    with contextlib.redirect_stdout(printed_off):
+        demo.report_run(out, 0.0, {})
+    checks.append(("PASS" if "  graphics: Vulkan backend on (Made-up Card 9000), depth buffer: made up" in
+                   printed.getvalue().splitlines() and "software path" not in printed.getvalue() and
+                   "  graphics: Vulkan backend off, the headless device goes on: made up" in
+                   printed_off.getvalue().splitlines() and "its own software path" in printed_off.getvalue() else
+                   "FAIL", "demo",
+                   "after a run demo.py prints the graphics device's own line on what drew it, from the run's log, "
+                   "and says what it means when no device did"))
+    # this host, for the report
+    devices, why = demo.graphics_devices(env)
+    log.append("this host's graphics devices for a 32-bit program: %s" % (devices or why))
+    shutil.rmtree(base, ignore_errors=True)
+    return checks
+
+
+# round 346: demo.py keeps the console's drives between runs. A stand-in
+# for the link in a made-up tree (it takes --port-root and
+# --keep-run-files as port/link.py does) writes as the game would: a line
+# more in a file of drive z each run, and a sparse file of a megabyte on
+# drive u (the cache partitions' kind); it counts the drives' files it
+# found before the run in its report, holds the run PORT_WINDOW_TEST_HOLD
+# seconds, and empties a folder of its own after the run unless asked to
+# keep it
+DEMO_DRIVES_LINK = '''import os, pathlib, shutil, sys, time
+args = sys.argv[1:]
+tag = args[args.index("--tag") + 1]
+out = pathlib.Path("build") / "port" / tag
+out.mkdir(parents=True, exist_ok=True)
+root = pathlib.Path(args[args.index("--port-root") + 1]) if "--port-root" in args else out / "run" / "root"
+keep = "--keep-run-files" in args
+before = sum(1 for p in root.rglob("*") if p.is_file()) if root.is_dir() else 0
+(root / "z").mkdir(parents=True, exist_ok=True)
+with open(str(root / "z" / "runs.txt"), "a") as f:
+    f.write("a run\\n")
+(root / "u").mkdir(parents=True, exist_ok=True)
+with open(str(root / "u" / "cache.bin"), "wb") as f:
+    f.truncate(1 << 20)
+time.sleep(float(os.environ.get("PORT_WINDOW_TEST_HOLD", "0")))
+(out / "run.log").write_text("port window: made up\\n")
+(out / "run.txt").write_text("the run ended with exit 0 (run.log); %d files on the drives before the run; root %s\\n" %
+                             (before, root))
+if not keep:
+    shutil.rmtree(str(root))
+sys.exit(0)
+'''
+
+
+def demo_kept_drives(log, demo, env, data, fake):
+    """demo.py keeps the console's drives between runs (round 346, README.md
+    "Kept between runs"): the link told to use build/port/window-drives and
+    keep its files, or --root's folder, or (--fresh) its own fresh folder;
+    what the drives hold counted in drives, files and bytes on disk; the
+    start's lines and a line after the run say so; a second run on the same
+    folder while one goes is refused before anything starts. fake: the
+    made-up tree, whose graphics device calls the window"""
+    import fcntl
+    checks = []
+    # what a folder of drives holds, in counts (made-up drives)
+    made = OUT / "demo-drives-count"
+    shutil.rmtree(made, ignore_errors=True)
+    (made / "z" / "deep").mkdir(parents=True)
+    (made / "u").mkdir()
+    (made / "z" / "a.txt").write_text("x" * 5000)
+    (made / "z" / "deep" / "b.txt").write_text("y")
+    with open(str(made / "u" / "sparse.bin"), "wb") as f:
+        f.truncate(3 << 20)
+    (made / "loose.txt").write_text("not a drive")
+    os.symlink(str(made / "z"), str(made / "elsewhere"))
+    summary = demo.drives_summary(made)
+    disk = sum(os.lstat(str(p)).st_blocks * 512 for p in (made / "z" / "a.txt", made / "z" / "deep" / "b.txt",
+                                                        made / "u" / "sparse.bin"))
+    words = demo.drives_text(summary)
+    checks.append(("PASS" if summary == (2, 3, 5001 + (3 << 20), disk) and
+                   words.startswith("2 drives, 3 files: ") and "3.0 MB in size" in words and
+                   demo.drives_summary(made / "no-such") is None and
+                   demo.drives_text(None).startswith("none yet") and
+                   demo.drives_text((0, 0, 0, 0)).startswith("none yet") else "FAIL", "demo",
+                   "demo.py counts the drives' folders (not a loose file or a link), their files and bytes, and the "
+                   "bytes on disk apart (a sparse file of 3 MB holds %d): %s" % (
+                       os.lstat(str(made / "u" / "sparse.bin")).st_blocks * 512, words)))
+    shutil.rmtree(made, ignore_errors=True)
+    # the dry run in this tree: the default folder, --root, --fresh
+    kept = ROOT / "build" / "port" / "window-drives"
+    dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
+    p = run(dry, log, env=env)
+    lines = p.stdout.splitlines()
+    command = next((line for line in lines if line.startswith("  command: ")), "")
+    said = next((line for line in lines if line.startswith("  the console's drives: ")), "")
+    checks.append(("PASS" if p.returncode == 0 and "--port-root %s --keep-run-files" % kept in command and
+                   said.startswith("  the console's drives: kept between runs in build/port/window-drives (") and
+                   "--fresh for a blank console, --root DIR for another folder" in said and
+                   demo.KEPT_DRIVES == kept else "FAIL", "demo",
+                   "demo.py's dry run: the console's drives kept between runs in build/port/window-drives (the link "
+                   "given --port-root and --keep-run-files), and the line says so"))
+    other = OUT / "demo-drives-other"
+    pr = run(dry + ["--root", str(other)], log, env=env)
+    pf = run(dry + ["--fresh"], log, env=env)
+    pb = run(dry + ["--fresh", "--root", str(other)], log, env=env)
+    fresh_lines = pf.stdout.splitlines()
+    checks.append(("PASS" if pr.returncode == 0 and "--port-root %s --keep-run-files" % other in pr.stdout and
+                   "  the console's drives: kept between runs in %s (none yet" % os.path.relpath(str(other), str(ROOT))
+                   in pr.stdout and
+                   pf.returncode == 0 and "--port-root" not in pf.stdout and "--keep-run-files" not in pf.stdout and
+                   "  the console's drives: fresh: a blank console in the link's run folder, emptied after the run "
+                   "(--fresh)" in fresh_lines and pb.returncode == 2 and "do not go together" in pb.stderr and
+                   not other.exists() else "FAIL", "demo",
+                   "demo.py --root DIR keeps the drives there, --fresh gives the link no folder (its own fresh one, "
+                   "emptied), the two together are refused; a dry run makes no folder"))
+    pw = run(dry + ["--", "--windows", "--windows-run", "30"], log, env=env)
+    checks.append(("PASS" if pw.returncode == 0 and any(line.startswith("  note: the Windows image's run keeps its "
+                                                                         "drives in the link's own run folder")
+                                                         for line in pw.stdout.splitlines()) else "FAIL", "demo",
+                   "demo.py's dry run with the link's --windows-run after --: a note that the Windows image's run "
+                   "keeps its drives in the link's own folder"))
+    # runs with the stand-in link in the made-up tree
+    (fake / "port" / "link.py").write_text(DEMO_DRIVES_LINK)
+    fake_kept = fake / "build" / "port" / "window-drives"
+    shutil.rmtree(fake_kept, ignore_errors=True)
+
+    def demo_run(tag, more=(), hold=0, wait=True):
+        command = [sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--seconds", "5",
+                   "--tag", tag] + list(more)
+        child = subprocess.Popen(command, cwd=fake, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 errors="replace", env=dict(env, PORT_WINDOW_TEST_HOLD=str(hold)),
+                                 preexec_fn=default_signals)
+        if not wait:
+            return child
+        out, err = child.communicate(timeout=120)
+        log.append("$ (in %s, the stand-in link) %s\n%s%s" % (fake, " ".join(command), out, err))
+        report = fake / "build" / "port" / tag / "run.txt"
+        return child.returncode, out.splitlines(), err, report.read_text() if report.exists() else ""
+
+    runs = fake_kept / "z" / "runs.txt"
+    first = demo_run("drives-1")
+    second = demo_run("drives-2")
+    after_line = "demo.py: the console's drives, kept for the next run in build/port/window-drives: "
+    checks.append(("PASS" if first[0] == 0 and "0 files on the drives before the run; root %s" % fake_kept in first[3]
+                   and any(line.startswith("  the console's drives: kept between runs in build/port/window-drives "
+                                           "(none yet: a blank console") for line in first[1]) and
+                   any(line.startswith(after_line + "2 drives, 2 files: ") for line in first[1]) and
+                   second[0] == 0 and "2 files on the drives before the run" in second[3] and
+                   any(line.startswith("  the console's drives: kept between runs in build/port/window-drives "
+                                       "(2 drives, 2 files: ") for line in second[1]) and
+                   runs.exists() and runs.read_text().count("a run") == 2 else "FAIL", "demo",
+                   "two runs: the second finds what the first wrote on the drives (the stand-in link: 2 files before "
+                   "it, its file of drive z two lines long), the start's line and the line after each run say what "
+                   "the folder holds"))
+    third = demo_run("drives-3", ["--fresh"])
+    checks.append(("PASS" if third[0] == 0 and "0 files on the drives before the run" in third[3] and
+                   not any(line.startswith(after_line) for line in third[1]) and
+                   runs.read_text().count("a run") == 2 and
+                   not (fake / "build" / "port" / "drives-3" / "run" / "root").exists() else "FAIL", "demo",
+                   "--fresh: the run starts on blank drives of the link's own, emptied after it, and the kept "
+                   "folder is left as it was"))
+    # a run on the folder while another holds it: refused before the link
+    # starts; first this test's own hold of the lock, then a demo run's
+    fd = os.open(str(fake_kept), os.O_RDONLY)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    refused = demo_run("drives-refused")
+    dry_held = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy",
+                               "--dry-run"], cwd=fake, capture_output=True, text=True, errors="replace", env=env)
+    os.close(fd)
+    holding = demo_run("drives-holding", hold=3, wait=False)
+    began = time.time()
+    while time.time() - began < 30 and not (fake / "build" / "port" / "drives-holding" / "run.txt").exists() and \
+            runs.read_text().count("a run") < 3:
+        time.sleep(0.1)
+    during = demo_run("drives-during")
+    out, err = holding.communicate(timeout=120)
+    log.append("$ (in %s, the stand-in link holding 3 s) demo.py ... --tag drives-holding\n%s%s" % (fake, out, err))
+    checks.append(("PASS" if refused[0] == 2 and not refused[1] and "in use by another run of demo.py" in refused[2]
+                   and not (fake / "build" / "port" / "drives-refused").exists() and dry_held.returncode == 0 and
+                   "in use by another run now, so a run would stop here" in dry_held.stdout and
+                   during[0] == 2 and "in use by another run of demo.py" in during[2] and
+                   not (fake / "build" / "port" / "drives-during").exists() and holding.returncode == 0 and
+                   runs.read_text().count("a run") == 3 else "FAIL", "demo",
+                   "a run on the kept drives while their lock is held (by this test; by a demo.py run whose game "
+                   "goes on 3 s) is refused before the link starts (exit 2, why on the standard error), the dry run "
+                   "says a run would stop there, and the run that holds it goes on to its end"))
+    shutil.rmtree(fake_kept, ignore_errors=True)
     return checks
 
 
@@ -2297,7 +2710,7 @@ def wine_checks(probe, win_objs, log, library_dll=None):
     else:
         notes.append("windows under Wine: the keys mode through the window library's own DLL was not run (no "
                      "--windows-library FILE; this host has no Windows build of the library)")
-    for mode in modes:
+    def run_mode_once(mode):
         # the modes with a window: a desktop of Wine's own with no display
         # driver; no-display: Wine's ordinary desktop, which has no display here
         where = [] if mode == "no-display" else ["explorer", "/desktop=%s,800x600,null" % desktop]
@@ -2317,14 +2730,34 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             if result.exists() and "hold begins" in result.read_text(errors="replace"):
                 time.sleep(1.5)
                 other = start("display", ["explorer", "/desktop=%s-other,1600x900,null" % desktop])
-            finish(started)
+            text = finish(started)
             if other:
                 finish(other)
             else:
                 checks.append(("FAIL", "windows", "fullscreen-display: the hold began, so the second program could "
                                                   "start during it"))
-        else:
-            finish(started)
+            return text
+        return finish(started)
+
+    # round 347: the programs of one Wine prefix share the display's size,
+    # and while another of them starts (any lane's on this machine) it reads
+    # as none for some 30 to 150 ms, and a window the system places in that
+    # moment is cut to nothing (README.md, "Full screen and the display's
+    # size"). The test program writes a MOMENT line each time that happens.
+    # A mode with a check that failed and such a moment in its run is run
+    # again, at most WINE_TRIES times in all, and a note says what failed;
+    # one that failed with no such moment stands
+    for mode in modes:
+        for tried in range(1, WINE_TRIES + 1):
+            checks_before, notes_before = len(checks), len(notes)
+            moments = len(MOMENT_RE.findall(run_mode_once(mode)))
+            failed = [what for state, _, what in checks[checks_before:] if state != "PASS"]
+            if not failed or not moments or tried == WINE_TRIES:
+                break
+            del checks[checks_before:], notes[notes_before:]
+            notes.append("windows under Wine, %s: run again (run %d of at most %d): %d checks failed in a run in which "
+                         "the display Wine's programs share read no size %d time%s; the first: %s" % (
+                             mode, tried + 1, WINE_TRIES, len(failed), moments, "" if moments == 1 else "s", failed[0]))
     return checks, notes, None
 
 

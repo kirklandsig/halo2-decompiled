@@ -1874,6 +1874,13 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // with named Block 2 dots, and 696 (4237 B) with `dot_product2d` + `.k` at all 3 forward dots (`d=R,L,R`, `v=R,L,R`,
 // `b3=L,L,R`, showing plain `vector3f_scale` inherits `.i/.j` pointer rank vs direct `.k` field rank). Body unchanged
 // at 381.
+// M3 lane 15 r248 (reduced-image screens with 0xbadc0, 0x142eb0, 0x1cf9f0, 0x1d2280, 0x1d2070, 0x1d1e40, 0x1d1260 and
+// 0x1eb550, MATCH each run; control 381 at 4262 B, +0x14). Forms: function_1d24a7's dot through function_1d24a6 379
+// (under the bar), its height product first with the planar dot added after 381; Block 3's height scaled ahead of its
+// planar scale 383; Block 2's double dot velocity first 381; the tail's half step in a `real` local for both
+// conversions 555 (4237 B, first +0x9: retail reads the step global for each). Re-measured on this body: Block 4's
+// double dot velocity first 381, the four response updates as a larger-of ternary 381 (same code). Body unchanged at
+// 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

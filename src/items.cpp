@@ -2104,6 +2104,16 @@ struct s_item_flags_view_10b850
 // `s_item_header` pool-data pointer local across entry and case 4 801 (4096 B); single logical `||` in case 4 803
 // (4096 B); direct `g_510c54->rate` in gravity subtractions only 838 (4102 B); positive-dot `slow` compare `> -1.5f`
 // 861 (4102 B). Still BLOCKED-BY 0x16a040. Body unchanged at 748.
+// M3 lane GA r184 (12 untried compiled fast trials on the 748 base with all 15 matched peers 0x10b190, 0x10b360,
+// 0x10b4d0, 0x10c880, 0x10ca80, 0x10d5f0, 0x10d710, 0x109a00, 0x146320, 0x168f40, 0x1697c0, 0x181db0, 0x170d70,
+// 0x1ecf50 and 0x1eb550 MATCH every run, 0 caveats on 0x10b850; control 748 at 4096/4096 B, +0x2, fr=0x14c; body
+// unchanged): point-first predicted `position`, non-compound gravity subtractions, `TEST_FIELD_BIT` no-gravity reusing
+// `update_position`, flow `0.0f - dot` with `1.5f > lift`, `0.0f - item_dot` in `slow`, case-4 byte-offset `+2`
+// `TEST_FIELD_BIT`, and typed `s_item_collision_data` flow material lookup all tie 748 (`4096 B`, identical code);
+// `0x10ca80`-style bit-29 bitfield test and store 789 (`4101 B`); in-place `+=` second nudge 805 (`4097 B`); existing
+// `item_cross_product` on marker `matrix.left` alone 815 (`4110 B`); SSE ternary abs in flow alone 871 (`4114 B,
+// fr=0x148`, dropping the x87 `fabs` cell); settle-first condition + `if/else` bounce correction on 748 891 (`4133 B`).
+// Still BLOCKED-BY 0x16a040. Body unchanged at 748.
 // @retail 0x10b850
 void __stdcall function_10b850(long object_index)
 {

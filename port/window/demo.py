@@ -24,7 +24,7 @@ interrupt ignored and ends the run itself at one, as at its time limit,
 so the interrupt goes to the link (a second one ends the run at once);
 with an older link it goes to the running game (which ends as it does
 when the window is closed). Either way the link then writes its report
-and deletes the run's fresh folder as after any run. While the game is
+as after any run. While the game is
 still being built, or at a further Ctrl+C, the link itself is stopped.
 A hang-up or termination signal is treated the same. (demo.py reads which
 way from the game's ignored signals.)
@@ -160,9 +160,45 @@ does (the game would go on with nothing to see), and says why last of all,
 with what to do; it then ends with status 4. In a run of the Windows image
 (the link's --windows-run after --) the file is not set: the link hands the
 Windows program host paths only for the settings it knows.
+
+The console kept between runs (round 346; README.md, "Kept between
+runs"). The console's writable drives (HALO2_PORT_ROOT: the game's cache
+partitions, the player's profile and settings, saved games) are kept in
+build/port/window-drives, so the next run starts where the last one left
+off: the game's first-start work (its cache filled from the data) is not
+done again, and the profile, settings and campaign's saves are there.
+--root DIR keeps them in another folder; --fresh starts a blank console
+in the link's own run folder and empties it after the run (as every run
+before round 346 did). While a run goes it holds the system's advisory
+lock on the folder, and a second run on the same folder is refused before
+anything is built (exit 2). The start's lines and the dry run say what
+the folder holds (drives, files, bytes on disk), and so does a line after
+the run. A run of the Windows image (the link's --windows-run after --)
+keeps its drives in the link's own run folder: the link's Windows run
+takes no --port-root.
+
+What draws the game (round 347; README.md, "Which graphics card draws").
+The game is a 32-bit x86 program, so it can draw on a graphics card only
+through the 32-bit form of the card's Vulkan driver, which many 64-bit
+desktops lack; without it the game runs all the same, drawn by the
+processor and many times slower, and says so only in its log. Before the
+build demo.py builds a small program of the same kind
+(port/window/host/vulkan_devices.c, into build/port/window-check) and
+runs it in the run's own environment to list the devices the game would
+get. It says which one draws; with only a software one, or none, it says
+which graphics cards the host has, which drivers it has in their 64-bit
+form alone, and what to install, and the run goes on. The game takes the
+first device that is not a software one; where that is not a card of its
+own and a later one is (a laptop with two), demo.py names the later one
+for the run (HALO2_PORT_VULKAN_DEVICE). --card NAME, or that setting in
+the environment, names another by a part of its name, and a run that names
+none of the devices is refused (exit 2), since the game would fall back to
+its slowest path. --cards lists the devices and stops. After the run the
+game's own line on it is printed from the log.
 """
 
 import argparse
+import json
 import os
 import pathlib
 import re
@@ -246,6 +282,66 @@ NO_WINDOW_STATUS = 4
 # would not reach it: the link hands the Windows program host paths only
 # for the settings it knows, port/link.py's WINDOWS_PATH_SETTINGS)
 WINDOWS_RUN_OPTION = "--windows-run"
+# round 346 (README.md, "Kept between runs"): the console's writable drives
+# (the runtime's HALO2_PORT_ROOT: a folder for each drive the game writes,
+# with its cache partitions, the player's profile and settings, and saved
+# games) kept between runs, in this folder of the tree's build folder
+# unless --root names another, or --fresh asks for a blank console (the
+# link's own fresh folder, emptied after the run: every run before round
+# 346). A blank console costs a player the game's first-start work again
+# (its cache filled from the data), their profile and settings, and the
+# campaign's progress. Two runs on one folder at once would write the same
+# files, so a run holds the system's advisory lock on the folder itself
+# while it goes, and a second run that finds it held is refused before
+# anything is built (exit 2)
+KEPT_DRIVES = ROOT / "build" / "port" / "window-drives"
+# round 347 (README.md, "Which graphics card draws"): the program that
+# lists the graphics devices a 32-bit program gets, how it is built (the
+# port's clang command for the 32-bit Linux host), where, how long it may
+# take (it loads the host's drivers), and the graphics device's own setting
+# that names a device by a part of its name
+# (port/graphics/graphics_vulkan.c, port_vulkan_pick)
+CARD_SOURCES = ("port/window/host/vulkan_devices.c", "port/graphics/vulkan_api.h")
+CARD_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-msse2", "-mfpmath=sse", "-w"]
+CARD_FOLDER = ROOT / "build" / "port" / "window-check"
+CARD_SECONDS = 30
+CARD_SETTING = "HALO2_PORT_VULKAN_DEVICE"
+CARD_OWN, CARD_SOFTWARE = 2, 4
+CARD_KINDS = {1: "a graphics card in the processor's package", CARD_OWN: "a graphics card",
+              3: "a virtual machine's graphics card", CARD_SOFTWARE: "a software driver: the processor draws"}
+# the host's graphics cards as its kernel lists them: the makers with a
+# Vulkan driver of their own, and which driver (the open-source Mesa
+# drivers, or NVIDIA's own)
+PCI_DEVICES = "/sys/bus/pci/devices"
+CARD_MAKERS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
+NVIDIA_VERSION = "/sys/module/nvidia/version"
+NVIDIA_LIBRARY = "libGLX_nvidia.so.0"
+# the drivers' manifests, which the Vulkan loader reads: a JSON file each,
+# naming the driver's library
+DRIVER_FOLDERS = ("/etc/vulkan/icd.d", "/usr/local/etc/vulkan/icd.d", "/usr/local/share/vulkan/icd.d",
+                  "/usr/share/vulkan/icd.d")
+# what a player does without the driver's 32-bit form (one for each of the
+# two families of drivers, and one for a host with no loader)
+CARD_ADVICE = {
+    "mesa": [
+        "  on Debian and Ubuntu: sudo dpkg --add-architecture i386; sudo apt update; sudo apt install "
+        "mesa-vulkan-drivers:i386 libvulkan1:i386",
+        "  on Fedora: sudo dnf install mesa-vulkan-drivers.i686 vulkan-loader.i686",
+        "  on Arch (its multilib packages): lib32-vulkan-icd-loader with lib32-vulkan-radeon (AMD) or "
+        "lib32-vulkan-intel (Intel)",
+        "  elsewhere: the 32-bit (i386 or i686) package of the Mesa Vulkan drivers and of the Vulkan loader"],
+    "nvidia": [
+        "  on Ubuntu: sudo dpkg --add-architecture i386; sudo apt update; sudo apt install libnvidia-gl-NNN:i386 "
+        "libvulkan1:i386 (NNN: the installed driver's number)",
+        "  on Debian: sudo dpkg --add-architecture i386; sudo apt update; sudo apt install nvidia-vulkan-icd:i386 "
+        "libvulkan1:i386",
+        "  on Fedora: sudo dnf install libGLX_nvidia.so.0 vulkan-loader.i686 (a library's file name alone names its "
+        "32-bit package there)",
+        "  on Arch (its multilib packages): lib32-nvidia-utils lib32-vulkan-icd-loader",
+        "  elsewhere: the 32-bit form of the NVIDIA driver's libraries, of the same version as the driver"],
+}
+# the graphics device's own line on it, in a run's log
+CARD_LINE_RE = re.compile(r"^graphics: Vulkan backend (on|off)\b.*$", re.M)
 # the sound's host outputs (port/sound/output.c's table, and auto: the
 # first of them that opens); pulse and alsa on Linux, windows in the
 # Windows image
@@ -876,6 +972,188 @@ def window_library(environment, cache=None, dirs=LIBRARY_DIRS):
     return None, "the window library %s is not on this host" % name
 
 
+def card_program():
+    """the program that lists the graphics devices (CARD_SOURCES), built
+    when it is not there or older than its sources: (its file, None), or
+    (None, why)"""
+    sources = [ROOT / name for name in CARD_SOURCES]
+    if not all(source.is_file() for source in sources):
+        return None, "this tree does not have the program that lists the graphics devices"
+    program = CARD_FOLDER / "vulkan_devices"
+    try:
+        if program.is_file() and program.stat().st_mtime > max(s.stat().st_mtime for s in sources):
+            return program, None
+        CARD_FOLDER.mkdir(parents=True, exist_ok=True)
+        # built beside it and put in place whole, so two runs at once each
+        # find a whole program
+        made = CARD_FOLDER / ("vulkan_devices.%d" % os.getpid())
+        p = subprocess.run(CARD_CC + [str(sources[0]), "-o", str(made), "-ldl"], cwd=str(ROOT), capture_output=True,
+                           text=True, errors="replace", timeout=300, stdin=subprocess.DEVNULL)
+        if p.returncode or not made.is_file():
+            return None, "the program that lists the graphics devices could not be built (%s)" % (
+                (p.stderr.strip().splitlines() or ["no word why"])[0])
+        os.replace(str(made), str(program))
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, "the program that lists the graphics devices could not be built (%s)" % e
+    return program, None
+
+
+def graphics_devices(environment, seconds=CARD_SECONDS, loader=None):
+    """the graphics devices the host's Vulkan loader gives the game, in the
+    loader's order: ([(kind, name)], None); ([], why) when it gives none;
+    (None, why) when it could not be asked. environment: the run's own (the
+    loader reads its settings there). loader: another library's name than
+    the usual loader's"""
+    program, why = card_program()
+    if program is None:
+        return None, why
+    try:
+        p = subprocess.run([str(program)] + ([loader] if loader else []), env=environment, capture_output=True,
+                           text=True, errors="replace", timeout=seconds, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None, "the host's Vulkan drivers did not answer in %g s; the game may wait on them too" % seconds
+    except OSError as e:
+        return None, "the program that lists the graphics devices did not start (%s)" % e.strerror
+    if p.returncode:
+        return None, "a Vulkan driver of the host's %s while the devices were listed; the game may meet the same" % (
+            "stopped the program that asked (signal %d)" % -p.returncode if p.returncode < 0 else
+            "ended the program that asked (exit %d)" % p.returncode)
+    devices = []
+    for line in p.stdout.splitlines():
+        parts = line.split("\t")
+        if parts[0] == "none" and len(parts) == 2:
+            return [], parts[1]
+        if parts[0] == "device" and len(parts) == 4 and parts[2].isdigit():
+            devices.append((int(parts[2]), parts[3]))
+    return (devices, None) if devices else (None, "the program that lists the graphics devices said nothing")
+
+
+def device_taken(devices, wanted):
+    """the place of the device the game takes (the rule of
+    port/graphics/graphics_vulkan.c, port_vulkan_pick): the first whose name
+    contains wanted, or None; with nothing wanted, the first that is not a
+    software one, else the first"""
+    if wanted:
+        return next((i for i, (_, name) in enumerate(devices) if wanted in name), None)
+    return next((i for i, (kind, _) in enumerate(devices) if kind != CARD_SOFTWARE), 0 if devices else None)
+
+
+def device_choice(devices, wanted):
+    """(the place of the device that draws, or None; the name demo.py sets
+    for it, or None where the game's own choice is that one, or it was
+    named). The game's own choice stands, but where it is no card of its
+    own and a later device is (a laptop's two cards), the later one is
+    named for the run, when its name leads the game to it"""
+    taken = device_taken(devices, wanted)
+    if wanted or taken is None or devices[taken][0] in (CARD_OWN, CARD_SOFTWARE):
+        return taken, None
+    for i, (kind, name) in enumerate(devices):
+        if kind == CARD_OWN and device_taken(devices, name) == i:
+            return i, name
+    return taken, None
+
+
+def device_words(device):
+    """a device in words: its name and what it is"""
+    kind, name = device
+    return "%s (%s)" % (name, CARD_KINDS.get(kind, "a device of another kind"))
+
+
+def host_cards(folder=PCI_DEVICES):
+    """the host's graphics cards as its kernel lists them: [(maker, or None
+    for one with no Vulkan driver of its own, kernel driver or "")]"""
+    cards = []
+    try:
+        entries = sorted(pathlib.Path(folder).iterdir())
+    except OSError:
+        return cards
+    for entry in entries:
+        try:
+            if not (entry / "class").read_text().strip().startswith("0x03"):      # a display controller
+                continue
+            maker = CARD_MAKERS.get((entry / "vendor").read_text().strip())
+        except OSError:
+            continue
+        driver = entry / "driver"
+        cards.append((maker, os.path.basename(os.readlink(str(driver))) if driver.is_symlink() else ""))
+    return cards
+
+
+def drivers_only_64(folders=None, cache=loader_cache, dirs=LIBRARY_DIRS):
+    """the host's Vulkan drivers, by their manifests, whose library is here
+    in its 64-bit form and not in its 32-bit one: [library's name]. cache:
+    the loader's cache for a name (a stand-in in the tests)"""
+    if folders is None:
+        home = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+        folders = DRIVER_FOLDERS + (os.path.join(home, "vulkan", "icd.d"),)
+    kinds = {}
+    for folder in folders:
+        try:
+            files = sorted(pathlib.Path(folder).glob("*.json"))
+        except OSError:
+            continue
+        for file in files:
+            try:
+                library = json.loads(file.read_text(errors="replace"))["ICD"]["library_path"]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if not isinstance(library, str) or not library:
+                continue
+            name = os.path.basename(library)
+            places = [library if library.startswith("/") else str(file.parent / library)] if "/" in library else []
+            places += cache(name) + [os.path.join(d, name) for d in dirs]
+            kinds.setdefault(name, set()).update(elf_kind(place) for place in places)
+    return sorted(name for name, found in kinds.items() if ELF_64_X86 in found and ELF_32_X86 not in found)
+
+
+def card_advice(cards, only_64, version=None):
+    """what a player is told when no graphics card draws: the host's cards,
+    the drivers it has in their 64-bit form alone, and what to install for
+    each maker's card. version: NVIDIA's installed driver's, when known"""
+    named = [(maker, driver) for maker, driver in cards if maker]
+    if not named:
+        return ["This host shows no graphics card of a maker whose Vulkan driver the port knows of%s, so there is "
+                "nothing to install." % (" (its display's kernel driver: %s)" % ", ".join(
+                    sorted(set(driver or "none" for _, driver in cards))) if cards else "")]
+    lines = ["The port is a 32-bit x86 program, so it draws on a graphics card only through the 32-bit form of the "
+             "card's Vulkan driver, and found none here. This host's graphics card%s: %s." % (
+                 "" if len(named) == 1 else "s", ", ".join("%s's (kernel driver %s)" % (maker, driver or "none")
+                                                          for maker, driver in named))]
+    if only_64:
+        lines.append("Vulkan drivers here in their 64-bit form alone: %s." % ", ".join(only_64))
+    families = []
+    for maker, driver in named:
+        family = "nvidia" if maker == "NVIDIA" and driver != "nouveau" else "mesa"
+        if family not in families:
+            families.append(family)
+    for family in families:
+        lines.append("Install the 32-bit form of %s:" % ("NVIDIA's driver" if family == "nvidia" else
+                                                       "the Mesa Vulkan drivers (AMD's, Intel's and nouveau's cards)"))
+        number = (version or "").split(".")[0]
+        lines += [line.replace("-NNN:", "-%s:" % number).replace(" (NNN: the installed driver's number)", "")
+                  if number.isdigit() else line for line in CARD_ADVICE[family]]
+    return lines
+
+
+def second_card_advice(cards, only_64, version=None):
+    """what a player is told when the game draws on the card in the
+    processor's package while the host has an NVIDIA card too, whose own
+    driver is here in its 64-bit form alone (a laptop's two cards); [] when
+    that is not so"""
+    if NVIDIA_LIBRARY not in only_64 or not any(maker == "NVIDIA" and driver == "nvidia" for maker, driver in cards):
+        return []
+    return ["This host has an NVIDIA card too, whose Vulkan driver is here in its 64-bit form alone. With its 32-bit "
+            "form the game would draw on that card:"] + card_advice([("NVIDIA", "nvidia")], [], version)[2:]
+
+
+def nvidia_version():
+    """the version of NVIDIA's kernel driver, or None"""
+    try:
+        return pathlib.Path(NVIDIA_VERSION).read_text().strip()
+    except OSError:
+        return None
+
+
 def window_state(path):
     """the window's state from the file the game's window writes at its
     first frame: {"kind": "open" or "none", "words": the rest of the
@@ -904,6 +1182,80 @@ def no_window_advice(words):
     if "could not open a window" in words:
         return ["The display did not give the window library a window; its own words for why are above."]
     return []
+
+
+def drives_summary(path):
+    """what the console's drives in path hold: (drives, files, size in
+    bytes, bytes on disk), each drive a folder of path (the cache
+    partitions are sparse files, so their bytes on disk are fewer than
+    their size); None when path is not a folder"""
+    try:
+        entries = sorted(pathlib.Path(path).iterdir())
+    except OSError:
+        return None
+    drives = files = size = disk = 0
+    for entry in entries:
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        drives += 1
+        for folder, _, names in os.walk(str(entry)):
+            for name in names:
+                try:
+                    st = os.lstat(os.path.join(folder, name))
+                except OSError:
+                    continue
+                files += 1
+                size += st.st_size
+                disk += getattr(st, "st_blocks", 0) * 512
+    return drives, files, size, disk
+
+
+def size_text(count):
+    """a count of bytes in a person's words"""
+    for unit, size in (("GB", 1 << 30), ("MB", 1 << 20), ("KB", 1 << 10)):
+        if count >= size:
+            return "%.1f %s" % (count / size, unit)
+    return "%d bytes" % count
+
+
+def drives_text(summary):
+    """the drives' summary (drives_summary) in words"""
+    if summary is None or not summary[1]:
+        return "none yet: a blank console, which this run fills"
+    drives, files, size, disk = summary
+    return "%d drive%s, %d file%s: %s on disk (%s in size; the game's cache partitions are sparse)" % (
+        drives, "" if drives == 1 else "s", files, "" if files == 1 else "s", size_text(disk), size_text(size))
+
+
+def hold_drives(path):
+    """the lock on the kept drives' folder for a run (the system's advisory
+    lock on the folder itself, let go when demo.py ends): the folder's open
+    descriptor, held; None when another run holds it; -1 on a host with no
+    such lock"""
+    try:
+        import fcntl
+    except ImportError:
+        return -1
+    fd = os.open(str(path), os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def drives_in_use(path):
+    """whether another run holds the lock on the folder now (for the dry
+    run: the lock taken and let go at once)"""
+    if not os.path.isdir(str(path)):
+        return False
+    fd = hold_drives(path)
+    if fd is None:
+        return True
+    if fd >= 0:
+        os.close(fd)
+    return False
 
 
 def running_game(link_pid, out):
@@ -1043,6 +1395,14 @@ def report_run(out, began, sound):
                 print("  the whole table, a row for every line of counts: %s" % table_file)
             except OSError as e:
                 print("  the whole table could not be written to %s: %s" % (table_file, e.strerror))
+        drawn = CARD_LINE_RE.search(text)
+        if drawn:
+            # the graphics device's own word on what drew the frames
+            print("what drew the game (the graphics device's line in the run's log):")
+            print("  " + drawn.group(0))
+            if drawn.group(1) == "off":
+                print("  so no graphics device drew it: the game drew with its own software path, on the processor, "
+                      "its slowest (--cards lists the devices here)")
         level = level_lines(text)
         if level:
             # the stand-in's line, and the loader's when the start-up values
@@ -1066,6 +1426,54 @@ def report_run(out, began, sound):
             print("\n".join("  " + line for line in ended))
 
 
+def print_cards(wanted):
+    """demo.py --cards: the graphics devices the game can draw on, the one
+    a run would take marked; exit 1 where there is none, or they could not
+    be listed"""
+    devices, why = graphics_devices(dict(os.environ))
+    if not devices:
+        print("no graphics device for the game here: %s" % why)
+        print("\n".join(card_advice(host_cards(), drivers_only_64(), nvidia_version())))
+        return 1
+    taken, _ = device_choice(devices, wanted)
+    print("the graphics devices the host's Vulkan loader gives a 32-bit program, in its order:")
+    for i, device in enumerate(devices):
+        print("  %s%s" % (device_words(device), "  <- a run draws on this one" if i == taken else ""))
+    if taken is None:
+        print("none of them has the name asked for (%s)" % wanted)
+    elif devices[taken][0] == CARD_SOFTWARE and not wanted:
+        print("\n".join(card_advice(host_cards(), drivers_only_64(), nvidia_version())))
+    return 0
+
+
+def graphics_said(devices, why, taken, named, wanted):
+    """demo.py's words on what will draw the game: (the line's words, the
+    notes after it, whether a run stops before the build)"""
+    if devices is None:
+        return "not known (%s); the run goes on, and its log says what drew it" % why, [], False
+    if wanted and taken is None:
+        return "no graphics device here has the name asked for, %s (%s)" % (
+            wanted, "; ".join(device_words(device) for device in devices) or why), [], True
+    if not devices:
+        return "no graphics device (%s): the game draws with its own software path, on the processor, its slowest" \
+            % why, card_advice(host_cards(), drivers_only_64(), nvidia_version()), False
+    others = [device_words(device) for i, device in enumerate(devices) if i != taken]
+    line = device_words(devices[taken])
+    if named:
+        line += ", named for the run by demo.py: the game's own choice would be %s" % \
+            devices[device_taken(devices, "")][1]
+    elif wanted:
+        line += ", by the name asked for"
+    if others:
+        line += "; also here: %s (--card NAME takes another)" % ", ".join(others)
+    if devices[taken][0] not in (CARD_OWN, CARD_SOFTWARE) and not wanted:
+        return line, second_card_advice(host_cards(), drivers_only_64(), nvidia_version()), False
+    if devices[taken][0] != CARD_SOFTWARE or wanted:
+        return line, [], False
+    return line + ", many times slower than a graphics card", \
+        card_advice(host_cards(), drivers_only_64(), nvidia_version()), False
+
+
 def main():
     ap = argparse.ArgumentParser(description="builds the whole game with the port's link and runs it in the port's "
                                              "window (the largest scale that fits the display, sound off, "
@@ -1078,6 +1486,11 @@ def main():
     ap.add_argument("--seconds", type=float, default=3600.0, help="the run is stopped after this long (default 3600)")
     ap.add_argument("--graphics", choices=("vulkan", "software"), default="vulkan",
                     help="the graphics device's drawing path (default vulkan, the faster one)")
+    ap.add_argument("--card", metavar="NAME", help="the graphics device to draw on, by a part of its name (--cards "
+                    "lists them; default: a graphics card before any other; README.md, \"Which graphics card "
+                    "draws\")")
+    ap.add_argument("--cards", action="store_true", help="list the graphics devices the game can draw on here, and "
+                                                         "stop")
     ap.add_argument("--mouse", type=float, default=None, metavar="S", help="the mouse's sensitivity (default 1)")
     ap.add_argument("--walk", type=float, default=None, metavar="PART", help="how far W, A, S, D push the left stick "
                     "while the walk key (left shift) is held: the part of the stick's travel the game sees, above 0 "
@@ -1115,8 +1528,11 @@ def main():
     ap.add_argument("--map-file", metavar="FILE", help="a keyboard and mouse map file (README.md, \"The map\")")
     ap.add_argument("--driver", metavar="NAME", help="the window library's video driver; dummy and offscreen show "
                                                      "nothing anywhere (a check with no display)")
-    ap.add_argument("--root", metavar="DIR", help="the folder for the console's writable drives, kept after the run "
-                                                  "(default: a fresh one that is deleted after the run)")
+    ap.add_argument("--root", metavar="DIR", help="the folder for the console's writable drives, kept between runs "
+                                                  "(default: %s)" % os.path.relpath(KEPT_DRIVES, ROOT))
+    ap.add_argument("--fresh", action="store_true", help="a blank console: the drives in a fresh folder of the link's, "
+                                                         "emptied after the run (no profile, settings or saved games "
+                                                         "kept; the game fills its cache again)")
     ap.add_argument("--tag", default=TAG, help="the link's output folder under build/port (default %s)" % TAG)
     ap.add_argument("--controls", action="store_true", help="print the default controls and stop")
     ap.add_argument("--frames", nargs="+", metavar="LOG", help="print the frames' table, every row, and the "
@@ -1131,6 +1547,12 @@ def main():
         return 0
     if args.frames:
         return print_frames(args.frames)
+    if args.cards:
+        return print_cards(args.card or os.environ.get(CARD_SETTING, ""))
+    if args.card is not None and (not args.card or args.graphics != "vulkan"):
+        print("demo.py: --card takes a part of a graphics device's name, and goes with the default --graphics vulkan "
+              "(the software path draws on no device)", file=sys.stderr)
+        return 2
     data = args.data or os.environ.get("HALO2_PORT_DRIVE_D")
     if not data or not os.path.isdir(os.path.join(data, "maps")):
         print("demo.py: --data (or HALO2_PORT_DRIVE_D) must name the folder that holds the game's maps folder",
@@ -1145,6 +1567,13 @@ def main():
     if args.sound_queue is not None and args.sound is None:
         print("demo.py: --sound-queue goes with --sound (the sound is off without it)", file=sys.stderr)
         return 2
+    if args.fresh and args.root:
+        print("demo.py: --fresh and --root do not go together (--root keeps the drives in a folder, --fresh asks for "
+              "a blank console)", file=sys.stderr)
+        return 2
+    # the console's drives: kept between runs (KEPT_DRIVES, or --root's
+    # folder), or a blank console with --fresh
+    drives = None if args.fresh else pathlib.Path(os.path.abspath(args.root)) if args.root else KEPT_DRIVES
     in_tree = device_hands_frames(ROOT)
     if not in_tree and not args.dry_run:
         print("demo.py: the graphics device in this tree does not hand its frames to the window (no call of "
@@ -1235,6 +1664,42 @@ def main():
               file=sys.stderr)
         print("\n".join(WINDOW_LIBRARY_ADVICE), file=sys.stderr)
         return 2
+    # what will draw the game, asked of the host's Vulkan loader before
+    # anything is built
+    card_line, card_notes = "the port's own software path, on the processor (--graphics software)", []
+    if args.graphics == "vulkan":
+        if args.card:
+            settings[CARD_SETTING] = args.card
+        wanted = settings.get(CARD_SETTING, env.get(CARD_SETTING, ""))
+        devices, why = graphics_devices(dict(env, **settings))
+        taken, named = device_choice(devices, wanted) if devices else (None, None)
+        if named:
+            settings[CARD_SETTING] = named
+        card_line, card_notes, stops = graphics_said(devices, why, taken, named, wanted)
+        if stops and not args.dry_run:
+            print("demo.py: %s, so nothing was built or started: the game would fall back to its own software path, "
+                  "its slowest. Give --card another name, or leave it (and %s) out" % (card_line, CARD_SETTING),
+                  file=sys.stderr)
+            return 2
+        if stops:
+            card_line += ": a run stops here, before the build"
+    # the kept drives: held for the run, so a second run on them at once is
+    # refused before anything is built
+    held = None
+    if drives is not None and not args.dry_run:
+        try:
+            drives.mkdir(parents=True, exist_ok=True)
+            held = hold_drives(drives)
+        except OSError as e:
+            print("demo.py: the console's drives cannot be kept in %s: %s; give --root DIR for another folder, or "
+                  "--fresh for a blank console" % (drives, e.strerror), file=sys.stderr)
+            return 2
+        if held is None:
+            print("demo.py: the console's drives in %s are in use by another run of demo.py (it holds their lock), so "
+                  "nothing was built or started; wait for that run to end, or give --root DIR for another folder, or "
+                  "--fresh for a blank console" % drives, file=sys.stderr)
+            return 2
+    drives_before = drives_summary(drives) if drives is not None else None
     # the window's state at the first frame, read while the run goes (not
     # in a run of the Windows image, which would get the host's path)
     out = ROOT / "build" / "port" / args.tag
@@ -1245,8 +1710,8 @@ def main():
     env.update(settings)
 
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse", "--port-opt", "3"]
-    if args.root:
-        command += ["--port-root", os.path.abspath(args.root), "--keep-run-files"]
+    if drives is not None:
+        command += ["--port-root", str(drives), "--keep-run-files"]
     for name, _ in standing:
         command += ["--stand-in", name]
     command += ["--run", "%g" % args.seconds] + args.link
@@ -1266,6 +1731,12 @@ def main():
                              "on, through the host's %s output, with the output's own default queue (%s, measured "
                              "for the whole game)" % (sound["HALO2_PORT_SOUND_OUTPUT"],
                                                       "%d ms" % whole_game if whole_game else "its number unread")))
+    print("  what draws the game: " + card_line)
+    for note in card_notes:
+        print("    " + note)
+    if windows_run and args.graphics == "vulkan":
+        print("  note: that is the Linux image's; the Windows image asks its own system's Vulkan loader, which is not "
+              "asked here")
     print("  the first level: " + "; ".join(level_said))
     for note in level_notes:
         print("  note: " + note)
@@ -1276,6 +1747,17 @@ def main():
     print("  the window's state: " + ("written by the game at its first frame to %s; demo.py prints it at once, and "
                                       "ends the run there if the window could not open" % state if state else
                                       "not watched in a run of the Windows image (%s after --)" % WINDOWS_RUN_OPTION))
+    where = os.path.relpath(str(drives), str(ROOT)) if drives is not None and \
+        str(drives).startswith(str(ROOT) + os.sep) else str(drives)
+    print("  the console's drives: " + (
+        "fresh: a blank console in the link's run folder, emptied after the run (--fresh)" if drives is None else
+        "kept between runs in %s (%s)%s: the profile, settings, saved games and the game's cache stay for the next "
+        "run (--fresh for a blank console%s)" % (
+            where, drives_text(drives_before), "; in use by another run now, so a run would stop here" if
+            args.dry_run and drives_in_use(drives) else "", "" if args.root else ", --root DIR for another folder")))
+    if drives is not None and windows_run:
+        print("  note: the Windows image's run keeps its drives in the link's own run folder, not there (the link's "
+              "Windows run takes no --port-root)")
     print("  command: " + " ".join(command))
     print("the controls (the default map; closing the window or Ctrl+C here ends the run):")
     print("\n".join("  " + line for line in controls_table()))
@@ -1293,6 +1775,11 @@ def main():
     status = run_link(command, ROOT, env, out, state, window)
     if status < 0:
         status = 128 - status       # the link ended by a signal: the shell's number for it
+    if drives is not None:
+        print("demo.py: the console's drives, kept for the next run in %s: %s" % (where,
+                                                                                drives_text(drives_summary(drives))))
+    if held is not None and held >= 0:
+        os.close(held)
     report_run(out, began, sound)
     if window.get("kind") == "none":
         # last of all: why the run ended early, and what to do about it

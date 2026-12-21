@@ -2811,6 +2811,19 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // `bit_vector_test` + tail `case 2` `object_flags.unknown0` bitfield 1054 (4718 B); `vector3f_add` +
 // `scale_vector_by_double` on `average_velocity` 1062 (4722 B, fr=0x11c). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body
 // unchanged at 976.
+// M3 lane GB r184 (16 untried compiled /Ob1 fast trials on the 976 base with all 15 matched peers 0xfaa30, 0x24590,
+// 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xf86f0, 0xf8db0, 0xfc030, 0xb9c60, 0xfa170, 0x29c860 and
+// 0x293130 MATCH unless noted and 0xfaa60 unchanged at 1112 every run, 0 caveats on 0xf8eb0; control 976 at 4682/4682
+// B, +0x2, fr=0x114; body unchanged): existing `point_offset_along_vector` on collision velocity blend, commuted
+// `(speed + magnitude3d(&velocity)) * 0.5f`, movement `up`-only `cross3f_staged(&forward, &left, &up)` and
+// `cross3f(&forward, &left, &up)` (changes 18 rows), loop-head `magnitude3d(&projectile->linear_velocity)`, commuted
+// `unknown15c + unknown158` arming add, negated `!(velocity == 0)` movement guard alone, and
+// `(real)sqrt(length_sq3f(&movement))` distance all tie 976 (4682 B); `double angle` in guidance turn 995 (4682 B,
+// loses 0xfa100); `vector3f_scale` + `vector3f_add` `end_point` 999 (4695 B); existing `cross3f` on spin crosses 1002
+// (4687 B, +0x6); cross-TU `function_29c9ee` and `function_293133` on guidance turn 1017 (4690 B) and 1018 (4686 B);
+// plain `cross3f(&up, &forward, &left)` + `cross3f(&forward, &left, &up)` on guidance basis 1019 (4693 B); speed-curve
+// `average_velocity` via `vector3f_add` + `scale_particle_vector_2b` 1020 (4703 B); speed-curve velocity step via
+// `point_offset_along_vector` 1028 (4661 B). Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3720,6 +3733,23 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // four scale clamps or on `(real)(1.0f - ...)` falloff alone 1142 each (4808 B); uniform `bit_vector_set` across all
 // `projectile->flags` sets 1196 (4828/4828 B); scoping `markers` + `parameters` in a block like matched `0xfd0e0`
 // 1202 (4744 B, fr=0x214) and scoping `parameters` alone 1203 (4744 B, fr=0x214). Still BLOCKED-BY 0xfaa30 (/Ob1) and
+// `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged at 1112.
+// M3 lane GB r184 (16 untried compiled /Ob1 fast trials on the 1112 base with all 12 matched peers 0xfaa30, 0xfbfd0,
+// 0xfd4c0, 0xfd7d0, 0xfd560, 0xf8200, 0xfa580, 0xfbd40, 0xfcbc0, 0xfc330, 0xfcea0 and 0xfd0e0 MATCH and 0xf8eb0
+// unchanged at 976 every run, 0 caveats; control 1112 at 4812/4828 B, +0x2, fr=0x21c; body unchanged): writing
+// `parameters->tag_index` ahead of `PROJECTILE_GET` with `owner.unknown4` before `owner.unknown0` in
+// `projectile_impact_effect_parameters` 1101 (4812/4828 B, snaps the third impact-effect site to retail's exact
+// sequence; NOT kept: statement and store order, match-only); bounce `reflected = parallel - perpendicular *
+// perpendicular_scale` (dropping `vector3f_scale` on `perpendicular`) and existing `projectile_normalize` tie 1112
+// (4812 B); bounce velocity via `vector3d_from_points3d` + `vector3f_add` 1129 (4828 B); existing
+// `scale_particle_vector_2b` for initial friction 1142 (4808 B); second damage `material_index` passed directly as
+// `c_type_47f957` 1144 (4792 B); bounce `reflected` via `vector3f_add_scaled` 1148 (4840 B); fifth-`if`
+// `1.0f > chance_fraction` potential update (with ternary, `if/else`, or `word` response fields) 1149 each (4828 B;
+// with initial-friction `vector3f_scale` + settle `vector3f_assign` 1152 at 4792 B); dropping `flags = 0` in
+// `projectile_effect_parameters_initialize` (`0xfcbc0` `= 4`) with bounce inline perpendicular + initial-friction
+// `vector3f_scale` 1155 (4860 B) or + fifth-`if` potential 1171 (4860 B); two-arm `basis_dot_xzy` falloff storing
+// `1.0f - (...)` in `damage_scale` 1205 (4840 B) and two-statement without `else` 1212 (4796 B); `bit_vector_set` on
+// drift bit 13 and case-0 bit 9 1215 (4792 B). Still BLOCKED-BY 0xfaa30 (/Ob1) and
 // `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged at 1112.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,

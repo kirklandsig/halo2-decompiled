@@ -210,6 +210,27 @@ nothing is copied), or the run stops at the level's first game tick.
   were put together, and under the cull's check the triangles compared
   at the cull and those not dropped as they were (and the check's own
   line, when the run printed one).
+- **The device's steps in the queue's order** (round 254): the last
+  counts of the line the raster stage prints with the queue's notes: the
+  visibility tests' draws queued with their pixel counts to come, the
+  waits for such a count, the check's counts compared and different
+  (HALO2_PORT_RASTER_VISIBILITY=check), and the swizzled targets' copies
+  into rows queued. All 0 until the device makes the calls. Then, from
+  the next line, the full-screen passes handed over whose bands wait only
+  for the rows they read, and how often a band was found waiting. (The
+  queue's notes come every 4096 waits or, since this round, every 32768
+  draws.)
+- **The waits** (round 253): the wall time the device's thread and the
+  queue's hand-over spent in the waits that waited, from the line the
+  raster stage prints with the queue's notes: the device's thread waiting
+  for every queued draw, for the draws of some memory and for a free
+  slot; the hand-over waiting for an earlier draw whose memory it meets
+  and for a free plan; the meets' time by what was met (writes laid out
+  another way, an earlier draw reading what this one writes, an earlier
+  draw writing what this one reads); and the waits the round's two ways
+  of telling draws apart spared or shortened. With `--span` the
+  differences between the first and last lines inside the span, else the
+  whole run; each as milliseconds and as a share of the wall time.
 - **Draws by shape** (`--census`): a shape is what decides a draw's cost
   in the software stages: the target's size and write mask, the pixel
   program or the fixed stages, the number of texture stages, fog, the
@@ -1710,3 +1731,227 @@ device's other files 3.7 ms, lane 2's part of a draw 2.8 ms (the assembly
 does while it waits 4 to 5 ms, the game 2.8 ms, and 1.2 ms of the host's
 clock that the frame notes' timing costs (a player's run does not). The
 three menus with the most text are still at 14 to 18 frames a second.
+
+## What it found (round 253 of lane 2)
+
+The machine was never quiet this round: other work kept its load between
+18 and 90 on 32 processors, and in the round's later runs the drawing
+threads were without a processor for half the time they were awake. A
+run alone could not be had, so the changes were timed in pairs (two runs
+at once, the same image, the change on in one and off in the other), by
+the processor time a frame each function took, which the load moves far
+less than the frames a second.
+
+**The waits** (the table above). The hand-over, which gives each queued
+draw to the bands, stops at a draw whose memory meets an earlier draw's
+until that draw is done; the bands then run dry behind it. In map C's
+level, without this round's changes, that wait was 31% of the wall time:
+16% a draw reading what an earlier draw writes (a texture drawn into, then
+read), 5% a draw writing what an earlier draw reads, and 10% writes to
+the same memory laid out another way. In the menus the last kind was
+none.
+
+**Writes in the same rows** (kept; HALO2_PORT_RASTER_ROWS, on unless 0).
+Two draws that write the same memory, both in rows (a target not
+swizzled, or a depth buffer), from the same start with the same pitch,
+were taken as laid out alike only when their widths, heights and formats
+were the same too. A band draws the rows it is dealt by the row alone,
+so a pixel of either draw in the same row is drawn by the same band, in
+the draws' order, whatever the sizes and formats; round 250 had already
+said so for a clear's rows. Over a whole run 5,281 waits were spared;
+the run with it had no wait on writes laid out another way at all, the
+run without had 16.3 s of them. Over the run the hand-over waited 26,269
+times for an earlier draw against 44,968 (120 s against 169 s), and in
+the level's span that wait fell from 31% of the wall time to 14%; the
+time moved to the bands themselves (the hand-over waiting for a free
+plan, the device's thread for the queued draws), which under the load
+were short of processors.
+
+**A depth buffer only tested** (kept; HALO2_PORT_RASTER_TESTED, on
+unless 0). A draw with the depth test on, depth writes off and the
+stencil off never stores a depth word, so its depth buffer counts as
+read: it no longer meets a texture another draw reads from that memory,
+nor another draw that only tests it. A small gain: 1,537 waits spared
+in a run of about 1.5 million draws.
+
+**The 8888 texels' four parts at once** (kept; HALO2_PORT_PIXEL_BYTES,
+on unless 0). A bilinear read of a four-byte texel made each of its four
+parts through the table of the 256 values over 255, a load each. The
+four bytes now become four whole numbers in one vector and one four-lane
+division by 255 gives the table's own values (checked number by number
+when the stage starts, and used only where the draw's unit rounds to the
+nearest); a row's two texels come in one read. The reader of 8888
+textures in rows took 8 and 9% less processor time a frame in the menus
+in two pairs (83.7 to 76.8 ms and 83.2 to 75.6 ms of processor time a
+frame); the swizzled ones were unchanged within the pairs' spread, the
+division costing what the loads did.
+
+**A compressed level decoded a block at a time** (kept;
+HALO2_PORT_PIXEL_DECODE, on unless 0). The Vulkan path asks the pixel
+stage for a texture level's values (to make the backend's own copy of a
+texture), and each texel of a compressed level was decoded from its
+block alone: the block's colours and alphas worked out 16 times. Each
+block is now decoded once with the same sums. On the Vulkan path in map
+C the decode's share of the main thread went from about 3.4% to 1.6%; a
+test of 13.6 million texels took a third of the time, byte for byte the
+same.
+
+**The Vulkan path** spends a third of its main thread in the raster and
+pixel stages' files though no draw reaches the software stages (4
+primitives of 684,088 in a run, on the 64 x 64 swizzled targets): the
+level of detail's planes for each triangle (12 to 14%), the assembly (6%),
+the triangle's levels (5%), the texture planes (2%). The samples put
+about half the planes' time on the lines finding which stages need them,
+a test that called into the
+pixel stage's file up to five times a triangle and kept its answer in
+memory across the calls; the test is now made in line (the form one
+number at a time still calls, and the set-up's check compares the two):
+a bench of the planes alone, the best of ten runs, went from 58.1 to
+50.9 ns a triangle, the planes the same byte for byte, and side by side
+on the Vulkan path in map C (the same frames) the main thread's planes
+went from 3.31 to 2.43 ms a frame. The planes are
+still made for all four stages whatever the draw reads; the Vulkan
+backend's record copies all of them, so that waits on the graphics lane.
+
+**Every frame the same.** The graphics test gave its 11 checksums by
+default, under the plan's, the set-up's, the cull's, the queue's and the
+pipeline's checks, and with the four switches off; the bench's 15 frames
+came out the same 840 ways (the start's files and the new ones, the
+switches one at a time and together, the checks, 8 and 128 draws in
+flight, one to 32 drawing threads), and the plan's check found no pixel
+different.
+
+**What is left.** With the bubbles behind the meets mostly gone, the
+bands are what a frame waits for when processors are short. The meets
+that are left are real orders (a texture drawn, then read); finer tests
+(the rectangle a draw writes against the part of a texture another reads)
+could pass some. The device's thread still copies each draw's pixel state
+(2,952 bytes) into the queue and the whole list of a draw that the cuts
+touch.
+
+## What it found (round 254 of lane 2)
+
+**The start, alone.** For a few minutes the machine was nearly quiet
+(load 8 before the run), and the round's starting image ran alone: map
+C's steady scene at 20.0 frames a second over 126 s, 26.2 in its best
+thirty seconds. Even there the device's thread spent 46% of the wall time
+waiting for every queued draw. The rest of the round the load stood
+between 45 and 137, so changes were timed in pairs, two runs at once.
+
+**Who waits.** A scratch image timed each of the device's waits by the
+place that made it. One cause hides another here: a wait that finds the
+queue empty costs nothing, so when the first wait of a frame goes, the
+next one inherits its time. In the steady scene, in the order they came
+up:
+
+- the visibility tests of the lens flares, about six ended a frame: a
+  test's draw answers with its own pixel count, so it was drawn at once,
+  after every queued draw. The game reads each count two frames later;
+- the swizzled targets, about three draws a frame: such a target is drawn
+  in a copy of its pixels in rows, made before the draw and put back
+  after it, each of the two after every queued draw. With the visibility
+  tests out of the way the first of them waited 60 ms a frame;
+- a texture's lock, one every four frames, 9 ms a frame;
+- the frame file this harness asks for, once a second: about 50 ms of
+  every second. It is the harness's own cost, not the game's.
+
+**Counts that come later** (in graphics_raster.c, off until the device
+asks; HALO2_PORT_RASTER_VISIBILITY). A visibility test's draw goes in the
+queue like any other, with the test's number; its pixels, added up over
+the bands when it is counted done, are given back to the device
+afterwards. A test whose result is read before its draws are done waits
+for those draws alone.
+
+**Swizzled targets in the queue's order** (the same way;
+HALO2_PORT_RASTER_CLEAR=0 turns it off with the queued clears). The copy
+into rows and the copy back are queued as clears are, each band copying
+the pixels of its own rows. A band that reads what it wrote itself waits
+for no other band, so a run of such draws goes through without a stop.
+
+Both need calls from the device's files, which are another lane's; its
+half is a few lines (with the same step for a texture's lock and a vertex
+buffer's busy test, which now wait only for draws on their own memory).
+With both halves in, side by side with the start's image under a load of
+about 70: the steady scene 7.73 to 9.06 frames a second (+17%), the
+device's thread waiting for every queued draw 49.7% of the wall time to
+4.9%, and what is left of it is the frame file.
+
+**A draw's state copied in parts** (kept; HALO2_PORT_RASTER_KEEP, on
+unless 0). Three quarters of a draw's 2,952-byte pixel state are the
+tables of 16 texture levels a stage, most of them never read. The queue
+now copies only the lines a draw reads, into the slot and out of it for
+each band. The check fills the lines left out with a pattern, so a reader
+that did reach one would show.
+
+**A texture's levels worked out once a shape** (kept;
+HALO2_PORT_PIXEL_LEVELS, on unless 0). The levels' places and sizes
+follow from the texture's format word alone, so they are kept for each
+such word instead of worked out for every stage of every draw. The work
+went from 0.44 to 0.03 ms a frame on the device's thread.
+
+**The queue without its lock** (kept). The device's thread took the
+queue's lock twice for each draw, against every drawing thread that
+counted one done. It now reads and moves the counts without it, and takes
+it only to sleep or to wake the queue's thread: 0.28 to 0.09 ms a frame.
+
+**A finer test for the meets, not made.** Round 253 thought the rectangle
+a draw writes, against the part of a texture another reads, could spare
+some of the waits on a texture just drawn. Measured on 31,689 of them it
+would have cut their 107.4 s to 106.4 s: nearly all read a whole target
+that was just drawn, one full-screen pass after the other.
+
+**Passes that follow the bands of the draw before** (kept;
+HALO2_PORT_RASTER_PASSES, on unless 0). That is what those waits needed
+instead. The rows such a pass reads are known beforehand: it is a few flat
+triangles that read a one-level texture in rows, so a pixel's row in the
+texture comes from a plane over the screen. The hand-over works out, for
+each of the draw's bands, which bands wrote the rows it may read (with a
+margin for the filter's second row and the rounding), and hands the draw
+over at once. Each band then waits until those bands alone are past the
+earlier draw, and a thread that meets a band that must wait goes on to
+another one. The same table, read the other way round, serves a draw that
+writes what a pass before it reads. Any other read waits for the whole
+earlier draw as before, and the pipeline's check, which hashes a texture
+over a whole draw, turns this off.
+
+One image with the switch off and on, two runs at once, under a load of
+about 105: over the 150 s both spent in the steady scene, 711 and 753
+frames (+6%), for the same processor time a frame (0.63 processor-seconds
+in the other threads). The menus gained more: choose profile 3.00 to 3.68
+frames a second, campaign options 3.28 to 4.32, select level 9.92 to
+13.44, choose difficulty 10.68 to 14.32. Over the whole run the
+hand-over's waits for an earlier draw went from 216.6 to 104.5 s, and
+161,827 draws were handed over this way. Much of what was spared turned
+into waiting for a free plan (138.8 to 250.8 s), which means the bands
+have all the work they can take: on a machine this full, processors are
+what is short.
+
+**All of it, side by side with the start.** With the device's half in,
+under a load of about 117: the steady scene 4.08 to 5.02 frames a second
+(+23%, the same 60 s of both runs) and the seven menu screens 6 to 34%
+faster. Without it, under a load of 81 to 117: the menu screens 11 to 39%
+faster, but the steady scene only 7.51 to 7.77 (+3.5%, the same 132 s),
+because there the device's thread still waits for every queued draw at
+each visibility test and swizzled target. The end was not measured alone.
+
+What is left of those waits was counted by its reason, in a run of 321 s:
+34.8 s, of which 34.4 s were draws with perspective whose texture
+coordinates are projected too, 30.8 s of them draws of the scene that read
+the target just drawn through their first stage (about half of that time
+in draws of at most 16 triangles). Such a draw's rows are not on a plane
+over the screen, but they lie between those at each triangle's corners
+where the corners' last coordinates have one sign, so a coarser table
+could be made from the corners.
+
+**Every frame the same.** The graphics test gave its 11 checksums by
+default, under every check, and with the round's switches off, with and
+without the device's half. A stress program made of random draws, clears,
+target switches, visibility tests, locks and busy tests, linked with the
+start's files and with the new ones, hashed every target's bytes and
+every count. Before the passes, 16 seeds of 24 frames gave the same hash
+in twelve ways (one to 32 drawing threads, 8 draws in flight, the checks,
+the switches off): 31,656 draws a way, 11,271 of them on swizzled targets.
+With them, 24 seeds of 16 frames did in fifteen ways: 47,828 draws a way,
+20,455 of them handed over as passes, most from chains of random passes
+between the targets (turned over, scaled, wrapped, blended, partly
+covering), and 1,747 visibility counts compared, none different.

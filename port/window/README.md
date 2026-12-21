@@ -1,6 +1,7 @@
 <!-- port/window: notes for the port's window: what it does, how a player
      turns it on (with the sound, through demo.py), whether the window
-     opened (the library's 32-bit form, the state file), the picture in a
+     opened (the library's 32-bit form, the state file), which graphics
+     card draws (the driver's 32-bit form), the picture in a
      resized or full-screen window, full
      screen and the display's size, the two ways to draw, the picture's
      filter (sharp or smooth pixels), the wait for the display's refresh,
@@ -25,6 +26,9 @@ as before (frames only to the frame file, `port/graphics/README.md`).
 | `window_system.c` | Windows only: the window through Windows's own window calls, loaded at run time, when no library DLL is there |
 | `window_backend.h` | what the common part and the two backends share |
 | `window_test.cpp`, `window_test_windows.c`, `test.py` | the test (below): the Linux test program, the Windows one, the script that builds and runs both |
+| `window_test_calls.c` | for the Linux test program only: counts the host's clock reads and lock takings on the calling thread (the linker wraps the two calls in that program), so a check can tell a call did neither without timing it (round 346) |
+| `window_test_vulkan.c` | for `test.py` only: a stand-in for the host's Vulkan loader, whose devices the environment makes up, for the checks of `demo.py`'s word on what draws the game (round 347) |
+| `host/vulkan_devices.c` | a small 32-bit program of `demo.py`'s that lists the graphics devices the host's Vulkan loader gives a 32-bit program ("Which graphics card draws"); not part of the game (the link takes no file of a folder within a folder) |
 | `demo.py` | one command that builds the whole game and runs it in the window (below) |
 
 ## One command: the game in a window
@@ -59,11 +63,16 @@ the renderer wait for the display's refresh at each frame ("Waiting for
 the display's refresh"; off by default). Closing the
 window, or Ctrl+C in the terminal, ends the run. `demo.py --controls` prints the controls,
 `--dry-run` what it would set and start. It draws with the Vulkan backend
-(`--graphics software` for the software path), keeps the console's
-writable drives in a fresh folder that is emptied after the run (`--root
-DIR` keeps them in DIR), and takes a scripted gamepad and the frame
-file out of the run's environment (the sound's switches too, without
-`--sound`). Either way out
+(`--graphics software` for the software path) and says before the build
+which graphics device that will be, and what to install where it is only
+the processor (`--card NAME` takes another device, `--cards` lists them:
+"Which graphics card draws"), keeps the console's
+writable drives between runs in `build/port/window-drives`, so the
+profile, settings, saved games and the game's cache are there at the next
+start (`--root DIR` keeps them in DIR, `--fresh` starts a blank console
+that is emptied after the run; "Kept between runs"), and takes a
+scripted gamepad and the frame file out of the run's environment (the
+sound's switches too, without `--sound`). Either way out
 ends the run cleanly: the link runs in a session of its own, so Ctrl+C
 reaches `demo.py` alone, which hands it on the way the link takes it.
 Lane 7's link (since its round 322) starts the game with the interrupt
@@ -74,7 +83,7 @@ the window's close). `demo.py` tells the two apart by the game's ignored
 signals. The window's close ends the game by the interrupt signal
 either way (the runtime's `port_host_interrupt`, which the close calls,
 sets an ignored signal back to its default first). The link
-then writes its report and empties the run's folder; `demo.py` ends
+then writes its report (and, with `--fresh`, empties the run's drives); `demo.py` ends
 with the link's status (130 after Ctrl+C with lane 7's link, the
 shell's number for an interrupt; 0 after the window's close). Ctrl+C
 while the game is still being built, or once more after those, stops
@@ -424,6 +433,144 @@ no state file: the link hands the Windows program Windows paths only for
 the settings it knows, and the Linux image's file would reach it as a
 host path ("Requests"). The Windows program itself takes the setting by
 a Windows path (the `--wine` test's `frames` and `no-display` modes).
+
+## Which graphics card draws
+
+The port is a 32-bit x86 program, so it draws on a graphics card only
+through the 32-bit form of the card's Vulkan driver. Many 64-bit desktops
+have the driver in its 64-bit form alone, as with the window library
+("Whether the window opened"), and then the port runs all the same, but
+the processor draws every frame: through a software Vulkan driver where
+the host has one in 32-bit form, else on the port's own software path, the
+slowest. Before round 347 nothing told the player: the graphics device's
+one line on it goes to the game's standard error, which the link keeps in
+its log, and `demo.py` did not print it, so what a player saw was a game
+that crawls.
+
+`demo.py` now asks before the build. Only a 32-bit program can ask for
+what the game will get, so it builds one (`host/vulkan_devices.c`, with
+the port's clang command, into `build/port/window-check`; again only when
+its source changes) and runs it in the run's own environment. The program
+loads the host's Vulkan loader as the graphics device does and prints each
+device's kind and name; it draws nothing and opens no window. The start's
+lines (and the dry run's) then say:
+
+- **What draws the game**: the device's name and what it is (a graphics
+  card; one in the processor's package; a virtual machine's; a software
+  driver: the processor draws), and the other devices there are.
+- **With only a software driver, or no device at all**, what a player can
+  do: the host's graphics cards as its kernel lists them (the maker and
+  the kernel driver), the Vulkan drivers the host has in their 64-bit form
+  alone (from the drivers' manifests the loader reads and each library's
+  header), and the 32-bit packages to install for that maker's card
+  (NVIDIA's by the installed driver's number). On a host with no such card
+  it says there is nothing to install. The run goes on.
+- **With two cards** (a laptop's: one in the processor's package and one
+  of its own). The graphics device takes the first that is not a software
+  one, which may be the slower. Where a card of its own comes later in the
+  loader's list, `demo.py` names it for the run
+  (`HALO2_PORT_VULKAN_DEVICE`) and says so. When the second card is an
+  NVIDIA one whose driver is here in its 64-bit form alone, it says what
+  to install to have the game draw on it.
+
+`--card NAME`, or `HALO2_PORT_VULKAN_DEVICE` in the environment, names
+the device by a part of its name. With a name no device has, the game
+would fall back to its software path without a word at the terminal, so
+`demo.py` refuses the run before the build (exit 2) and lists the devices
+there are. `demo.py --cards` prints the list, marks the device a run would
+take, and stops (exit 1 when there is none). When the devices cannot be
+listed (a driver that faults or does not answer in 30 s, no program built)
+the line says why and the run goes on. After the run `demo.py` prints the
+graphics device's own line from the log, on what in fact drew the game,
+and when it says the Vulkan backend turned itself off, what that means.
+
+The rule for the device is a copy of the graphics device's
+(`port/graphics/graphics_vulkan.c`, `port_vulkan_pick`); `test.py` checks
+that the words it was copied from are still there. The check is of the
+Linux image: a run of the Windows image asks its own system's loader, and
+a note says so.
+
+**Measured with the whole game (round 347)**, the Linux image in a
+scratch tree, the dummy driver, UTC 04:26 to 04:35 on 2026-12-21, load 30
+to 37 from other work:
+
+| The host's Vulkan devices | `demo.py`'s word before the build | The game's own |
+| --- | --- | --- |
+| made up (a stand-in loader): a card in the processor's package, a card of its own, a software one | the card of its own, named for the run; the game's own choice would be the first | asked for a device on the card of its own |
+| the same, `--card Graphics` | the card in the processor's package, by the name asked for | asked for a device on that card |
+| this host's own (100 s) | llvmpipe, a software driver; no graphics card of a known maker here, nothing to install | `Vulkan backend on (llvmpipe ...)`; 1,100 frames, 16.0 a second over the last 100 |
+
+The stand-in loader refuses the device in the end (it draws nothing), so
+those two runs then drew on the software path, and `demo.py` said so after
+them. No host here has a graphics card, so a run on a real card and the
+install lines are for a person (checklist, item 21).
+
+## Kept between runs
+
+A player plays over many sittings: closes the window and comes back
+another day. Until round 346 every `demo.py` run started from a blank
+console: the link gave the console's writable drives (the runtime's
+`HALO2_PORT_ROOT`: the game's cache partitions, the player's profile and
+settings, saved games) a fresh folder of the run's own and emptied it
+after the run. So every start made the player create a profile again,
+lost the settings and the campaign's progress, and had the game copy its
+cache from the data again before and while the menus played (below: 435
+to 562 MB written in the game's first 165 s, on this busy host).
+
+`demo.py` now keeps the drives between runs in `build/port/window-drives`
+(the link's `--port-root` with `--keep-run-files`):
+
+- `--root DIR` keeps them in DIR instead; `--fresh` starts a blank console
+  in the link's own run folder and empties it after the run (as every run
+  did before); the two together are refused.
+- While a run goes, `demo.py` holds the system's advisory lock on the
+  folder itself, so a second `demo.py` on the same folder at the same time
+  (two runs would write the same files) is refused before anything is
+  built: exit 2, with what to do (wait, `--root`, `--fresh`).
+- The start's lines (and the dry run) say what the folder holds, and so
+  does a line after the run: `demo.py: the console's drives, kept for the
+  next run in build/port/window-drives: 4 drives, 21 files: 822.0 MB on
+  disk (1.4 GB in size; the game's cache partitions are sparse)`. The
+  dry run also says when another run holds the folder now.
+- A run of the Windows image (the link's `--windows-run` after `--`)
+  keeps its drives in the link's own run folder: the link's Windows run
+  takes no `--port-root` yet ("Requests"); `demo.py` says so.
+- To start again from nothing, delete the folder (or run once with
+  `--fresh`, which leaves it as it is).
+
+**What the game keeps, and when.** The game writes its global
+preferences (each gamepad's last profile, and the record of which maps
+its cache's slots hold) only once a main-menu item has been chosen (lane
+14's round 264, `port/online/README.md`, "When the game writes its
+preferences"). A run that ends at the title or the main menu leaves the
+preferences the game wrote at its start, and the next start copies the
+cache again (run B below). A player who chose anything (the campaign) in
+a run starts the next one with the cache, the profile and the settings
+in place (run D).
+
+**Measured with the whole game (round 346).** Four runs of `demo.py` on
+the Linux image (the dummy driver, the Vulkan path, scale 1, no sound),
+in a scratch tree, at a load of 20 to 90 from other work on this host,
+the game's own reads and writes counted once a second from the system's
+account of its process (bytes to and from the disk), and the kept
+folder's size on disk:
+
+| Run | The drives at its start | Input | The game's first 165 s: written, read | After the run |
+| --- | --- | --- | --- | --- |
+| A | blank (the kept folder, new) | none: the title and its attract | 562 MB, 604 MB (the cache copied from the data; its writing over 205 s into the game) | 4 drives, 18 files, 644 MB on disk |
+| B | A's | none | 352 MB, 395 MB: the same files made again (their times new), the cache copied again | not counted (the folder was deleted under the run by mistake, 200 s into it; everything above is from before) |
+| C | blank | the window's key script, round 344's timed presses into the first level (a main-menu item chosen on the way), with the player's executable read in place | 435 MB, 482 MB | 4 drives, 21 files (3 on drive u: the profile), 822 MB on disk; 910 MB written and 1.1 GB read in the run |
+| D | C's | the same key script | **0 MB**, 60 MB: no file of drives z and u (the cache, the profile) written; the game wrote only to drive n, from the level on (about 0.5 MB a second, as C did in the level) | the same 21 files, 944 MB on disk; 229 MB written and 321 MB read in the run |
+
+In run D the same timed presses showed the level's opening (the
+letterboxed picture) 157 s after the window opened, against 243 s in run
+C, and the level's full picture from 191 s, against 458 s. The presses
+are timed from the window's opening, and with a kept profile the title
+takes it with no name screen, so they land on other screens in run D
+(some may have cut the opening short): the difference is not the start's
+time alone. What the counts show is that run D spent nothing on the copy
+that took run C's first minutes, and kept its profile (no file of drive
+u written).
 
 ## What it does
 
@@ -856,6 +1003,35 @@ Wine's own with no display driver, all in one prefix):
   goes back to the display's size a quarter of a second after the
   moment. A size that holds is the display's for every one of the
   system's calls, and full screen follows it.
+
+**The moments, measured (round 347).** A small trace under Wine (the
+display's readings and a window placed at 640 x 480 inside about every 15
+ms for 9 s) saw what each start of another program in the prefix does: the
+desktop window's rectangle and both metrics read 0 for some 30 to 150 ms,
+and a window placed in that moment is cut to nothing (111 x 0 inside).
+With four programs started during the 9 s, 21 of 480 placings were cut,
+none of them while the display read 1024 x 768 after it; with three
+streams of programs starting one after another, 116 of 1,873 were, 8 of
+them although the display had read a size just before. With none started
+by the trace, none of 559 was. So a window that asks for its size again
+once the display reads one (at most three times) is cut again about once
+in 200 asks, and the window's code is as it was.
+
+That was the cause of the `cut` mode's fails at the end of round 346 (and,
+by its notes, of `fullscreen-display`'s at that round's start): the test
+hands the backend the system's own readings back and gives it two frames,
+a few milliseconds, to put the window right, and a moment of Wine's lasts
+longer. With programs starting one after another beside it, round 346's
+`cut` passed 7 of 12 runs and its `fullscreen-display` 8 of 10; with none,
+`cut` passed 6 of 6. The test program now reads the display every 5 ms on
+a thread of its own and writes a line each time it stops giving a size,
+and `test.py` runs a mode again (three runs at most) when a check failed
+**and** its run had such a moment, with a note that names the first check
+that failed. A mode that failed with no such moment stands: a window built
+to never ask for its size again failed `cut` in 3 of 3 turns, with no
+second run. With three streams of programs starting, `cut`,
+`display-none` and `fullscreen-display` passed 10 turns of 10, one `cut`
+of them by a second run.
 
 `test.py --wine` checks it (`fullscreen-display`): six switches, each
 over the display's own size; the window left 100 x 60 larger than the
@@ -1616,8 +1792,13 @@ window resized during the wait gets the next frame at its new size. It
 takes them at most every 50 ms (since they were last taken by a frame,
 a read or an answer), so a caller may call it as often as it likes:
 anything sooner returns at once (a lock and a clock read), as does a
-call on another thread or with no window open (off, failed or
-closed). In round 339's level run the calls at each draw had taken
+call on another thread. With no window open (off, failed or closed) it
+reads one flag of the window's and returns: no clock read and no lock
+(round 346, lane 4's round 365 asked for it; the `off`, `no-library`,
+`no-display` and `answer` modes count the calls the host saw on the
+calling thread over 1000 answers: none). Lane 4's device already makes
+the call only while a window is wanted, so this matters for a run whose
+window failed to open or was closed, and for any later caller. In round 339's level run the calls at each draw had taken
 the events 1,696 times by 181 s (against 608 frames and 477 reads by
 then); in round 340's on main, 3,511 times by 582 s (3,031 frames,
 2,902 reads), 50 ms in them all. The cost: in the `answer`
@@ -1844,6 +2025,36 @@ as before. Should Wine on a real display show a window's drawing only at
 the thread's next empty ask (nothing here can show it), that ask is now
 the read's, about a millisecond after the frame's in the level.
 
+**Read in nanoseconds (round 346).** `port_window_read_status` gives
+the parts in whole microseconds cut from the window's running sums
+(`event_part_microseconds`), so one taking's part of under a microsecond
+can leave them unchanged: the `events` mode's check that a read's asks
+and handling of six waiting events took time failed so in 1 of 25 runs
+of round 344's build and 4 of 25 of round 345's (the library's
+off-screen driver; once in a `--wine` run's native part at the end of
+round 345). The status now also gives the same sums in whole
+nanoseconds (`event_part_nanoseconds`, kept modulo 2 to the 32nd, so a
+difference over less than 4.29 s of a part is exact in unsigned
+arithmetic; whole numbers, not a double, since the game's objects, which
+read the status too, align a double otherwise than the window's own code
+does). Both tests read their parts from it, and one check more holds the
+two within a microsecond of each other.
+
+The same round's repeats of the `events` mode (40 runs of round 345's
+build and 40 of this round's, taken in turn, the library's off-screen
+driver, ended at UTC 20:36) failed that check in neither build, but
+another one in 2 of round 345's runs: in the pause with answers, "the
+rates of 0.0 frames a second after the first are the title's text
+already". Most likely (the repeats kept no NOTE line, so this is read
+from the code): the pause's first rate counts the frames presented since
+the title's last rate; when those took about a rate's second, it can
+read as the title already does (the same rate to a tenth, twice), so the
+loop stopped on it, a rate that was not 0.0. The test now waits for the
+pause's first rate of 0.0 and then for one more, in both test programs
+(the Windows one counts the system's title calls over the whole pause,
+as before), and the native NOTE line says how many rates came before the
+first of 0.0 and how many of those were the title's text already.
+
 ## The calls (`window.h`)
 
 C calling convention, no platform type, so host code and a game object
@@ -1911,11 +2122,11 @@ its state).
 | `title` | the game's frame rate in the title ("The frame rate in the title"), 260 frames of 640 x 480 a pause of 10 ms apart, the last 110 with the window hidden: `HALO2_PORT_WINDOW_TITLE_RATE=1` on the dummy and the off-screen driver (each time the status says the title had a new rate: the title reads `Halo 2 (native port), R frames a second` with R the window's frames over its seconds to one decimal, the library's own reading of the window's title is the same, the rate counts exactly the frames the test handed over since the one before (the first: since the window opened, its first frame too), the hidden window's frames as well; at least two rates in the 2.6 s, the first not before about a second, none within 0.9 s of another, none more than 2 s apart by the test's clock; no rate after the first above one frame a pause, each within a quarter of the test's own count over its clock), unset, `0` and an unknown word (the title the window's own all along, as the library reads it; the word said once). Each: every frame handed over, the hidden ones not drawn; the opening line names the rate in the title only when it is on; no line says the library lacks the call |
 | `scale` | `HALO2_PORT_WINDOW_SCALE=auto` (160 x 120 and 320 x 240 frames on the dummy driver, the game's 640 x 480 on the off-screen one; both drivers give a usable area of 1024 x 768, so 1008 x 704 of free room): the scale is the largest whole one whose window fits the room, worked out again by the test from the library's usable area (5, 2 and 1 here: for 320 x 240, scale 3 at 720 high would fit only without the frame's allowance), the window that size and the picture in it, the opening line says so with the same room; a frame of half the size later: the window follows it at the same scale |
 | `close`, `quit` | the window's close and the library's quit: one line, then the program ends by the interrupt signal |
-| `answer` | `port_window_answer` ("Answered within a long frame"), on both drivers with `HALO2_PORT_WINDOW_TITLE_RATE=1`: with no frame and no read, 50 ms after the last events, an answer takes a key and a button waiting (the events counted, no read) and the game's next read has them; 100 calls back to back take nothing (at most 5 allowed for a call the host held up); a call on another thread takes nothing; an answer at once after a frame, or after a read, takes nothing; a 2.5 s wait with the call every 20 ms: 25 to 50 answers, the first rate given within it counting just the frames handed before it, and the title given again at `0.0 frames a second` with no frame counted; the keys let go within it read as let go; the close taken by an answer (the program's own interrupt handler set): the handler runs once, the window closed and hidden; an answer after it does nothing. `off`, `no-library` and `no-display` check that it does nothing with no window |
-| `events` | (round 342, both drivers, with `HALO2_PORT_WINDOW_TITLE_RATE=1` and a line of counts every 40 frames; "Where the events' time goes") 80 frames each followed by a read, 15 ms apart: every frame and every read took the events once, the parts lie inside the frames' and the reads' times, the empty asks and the gamepad state took time, the title was set within the frames' events; W, D, the left button, a motion, a repaint of the window and an event of no kind the window knows put in the queue, then a read: it takes 4 input, 1 of the window's own and 1 other, and gives the left stick up and right and the right trigger as the `input` mode does; their releases, then a frame: it takes the 3 input and the next read holds nothing; a pause with an answer every 20 ms: the rates of `0.0 frames a second` after the first are the title's text already, given without the library's call, and the library keeps that title; `test.py` reads the two lines of counts and the two of the events by part (40 frames each, none left to the read) |
+| `answer` | `port_window_answer` ("Answered within a long frame"), on both drivers with `HALO2_PORT_WINDOW_TITLE_RATE=1`: with no frame and no read, 50 ms after the last events, an answer takes a key and a button waiting (the events counted, no read) and the game's next read has them; 100 calls back to back take nothing (at most 5 allowed for a call the host held up); a call on another thread takes nothing; an answer at once after a frame, or after a read, takes nothing; a 2.5 s wait with the call every 20 ms: 25 to 50 answers, the first rate given within it counting just the frames handed before it, and the title given again at `0.0 frames a second` with no frame counted; the keys let go within it read as let go; the close taken by an answer (the program's own interrupt handler set): the handler runs once, the window closed and hidden; an answer after it does nothing, and (round 346) 1000 answers after it read no clock and take no lock. `off`, `no-library` and `no-display` check that it does nothing with no window; since round 346 `off`, `no-library` and `no-display` also check that 1000 such answers read no clock and take no lock: the Linux test program is linked with the linker's wrapping of the host's clock call and its lock call (`window_test_calls.c`), which count each call on the calling thread, so no time is measured; first a read of the window's status shows the counts move ("Answered within a long frame") |
+| `events` | (round 342, both drivers, with `HALO2_PORT_WINDOW_TITLE_RATE=1` and a line of counts every 40 frames; "Where the events' time goes") 80 frames each followed by a read, 15 ms apart: every frame and every read took the events once, the parts lie inside the frames' and the reads' times, the empty asks and the gamepad state took time, the title was set within the frames' events; W, D, the left button, a motion, a repaint of the window and an event of no kind the window knows put in the queue, then a read: it takes 4 input, 1 of the window's own and 1 other, and gives the left stick up and right and the right trigger as the `input` mode does; their releases, then a frame: it takes the 3 input and the next read holds nothing; a pause with an answer every 20 ms: the rates of `0.0 frames a second` after the first are the title's text already, given without the library's call, and the library keeps that title (since round 346 the test waits for the pause's first rate of 0.0 and then one more: "Read in nanoseconds"); `test.py` reads the two lines of counts and the two of the events by part (40 frames each, none left to the read). Since round 346 the parts are read in nanoseconds (`event_part_nanoseconds`), and one check more holds them within a microsecond of the whole microseconds: the read's asks and handling of the six events can take under a microsecond together, which the whole microseconds, cut from running sums, could lose ("Where the events' time goes") |
 | `close-handler`, `quit-handler` | the same in a program that sets its own handler of the interrupt signal before the window opens (as a start-up may), the close on the off-screen and the dummy driver, the quit on the off-screen one: the library leaves the handler in place when it starts; with the window focused and W, the left button, a wheel notch and the mouse's motion all reaching the game's read, the close (followed, in the same turn of the queue, by D, the right button, the full-screen key and the focus back): the handler runs once and the call comes back to the program; the window closed and hidden (the library's own flags, and `hidden_at_close`), the mouse let go and not asked for again, no full-screen switch, the game's read nothing held; a frame after it not shown nor counted, no event taken, `port_window_wanted` 0, nothing held at later reads, no second interrupt at a second close, the gamepad still plugged in; one line of the window's and one of the runtime's; the program then ends by itself |
 | `frame-file` | (`--frame-file`) a frame file of the graphics device shown pixel for pixel |
-| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, `HALO2_PORT_WINDOW_RENDERER` only with `--renderer` (and refuses a word that is not one of its four), takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the tree: it builds in the tree itself when the graphics device calls the window, and where it does not (a made-up tree) a run is refused with one line and nothing built while the dry run says so; the first level: the link's stand-in for stop 8 passed once while the tree's link offers it (read with the link's own reader, and both forms of the file's test), left out with `--no-stand-ins`, not doubled when given after `--`; where the game source fills the block itself (made-up game files in a made-up tree whose link offers the stand-in): a registration's record that takes `&g_484b38` found with its file and line, in `src/*.cpp` and in `include/*.h`, and not in a comment, a string, a logical and, a field's address through it or a longer name; the dry run then leaves the stand-in out and names the place, passes it with only the look-alikes, and passes one given after `--` once, as given, with one note that the game's own block is then not made; the physics library's start-up values: `--xbe`'s file set as `HALO2_PORT_XBE`, a file that is not there refused, the environment's passed through, the loader's own find at the data folder's root named, none found said (stop 9), a tree with no loader said (made-up empty files only); the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 1000 ms where the tree's sound device has its own clock and 2000 ms where it does not (the limits read from `port/sound/host_output.c` and the clock from `port/sound/mixer.c`, each checked against the test's own reading; in made-up trees: 1000 with the clock, the tree's most below that, 2000 without it or with the clock's setting at 0) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; where the tree's host output marks its own default as measured for the whole game (`whole_game_queue_ms` in `port/sound/host_output.c`; this tree's reading checked against the test's own, then made-up trees: the name and its number read, a look-alike name not), no queue set and the output's own default named in the dry run's sound line, for the Windows image after `--` (`--windows`, `--windows-run=N`) and `--sound windows` as on Linux, the environment's queue and `--sound-queue` still ruling, and a tree without the name keeping 1000 ms (2000 without the clock) for the windows output too; the window's and the sound's lines and the first level's (the link's stand-in, the loader's word on the start-up values) picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; how a run ended: the link's own note picked out of made-up reports in the link's words (a fault, a signal, Ctrl+C, the time limit in both its forms, an exit, a missing function, the Windows program's status row; none from a report that does not say, from a later row or from a note that only holds the words), and the link's `ended` row read whole before the first line's note (a signal's note with the runtime's refusal after it; an empty row passed over), with the `end` row's words after a time limit's, what `demo.py` adds to it (stop 9 and `--xbe` only after a memory fault in a run whose loader found no start-up values; the close only after the interrupt signal in a run whose window said it was closed; `--seconds` at the time limit), the reports read only when written since the run began, and end to end with a stand-in link in a made-up tree: after a run that stops in a fault `demo.py`'s last three lines are the heading, the link's note and the hint, and after a link that fails before any run nothing is said of an older run's end; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end; with a link that starts the game with the interrupt ignored and ends the run itself (lane 7's since its round 322) it reaches the link, which ends the game as at its time limit and goes on to its own end; and with no game yet it stops the link; the frames table: one row for each frame line of the window's counts with the frames a second since the row before (none in the first row), a black frame and the same picture twice told by their columns, a line that only looks like a frame line left out, the frame lines kept out of the window's first and last four lines; a table of 90 rows cut to its first 20 and last 40 with a line that says 30 rows were left out; the run's stretches: rows in a row that are black, the same picture or changing pictures (split where the share lit moves by more than 10 points from the row before, and not by a slow drift of less each row), each with its frames, seconds, rows, frames a second from the row before it (from the window's opening for the first, worked out again by the test) and its least and most share of pixels not black (a few lit pixels said as under a tenth of a percent, not none), 50 stretches cut to their first and last 20 with a line that says 10 were left out; the whole table as tab-separated text, a row for each line of counts with what it shows; `--frames LOG` on made-up logs (the whole table of 90 rows and its stretches; a log with no lines of counts status 1, one that cannot be read status 2, the others still printed); and after a made-up run (a run's log and a Windows program's beside the link's report) the stretches after the table, the whole table written beside each log and named, and the run's end still said last; a made-up long run whose standard error the link cut (its last part in `run.log`, the whole in `run-stderr.txt`, named in the stream's heading): the stream read whole after the run and with `--frames` and said so, the opening line, all 30 frames, the loader's line and the stop-9 hint after a fault there, and a whole file older than the run or not ending with the kept part not read; the same for a made-up long Windows run (its last part in `windows/run.log` under a heading that does not say so, the program's whole stream with its carriage returns in `windows/run/stderr.txt`, with and without Wine's own stream after it in the log): the stream read whole, all 30 frames and the opening line, the standard output that was not cut left as it is, and a whole file older than the run or not ending with the kept part not read; whether the window opens (round 345, "Whether the window opened"; made-up library files, an ELF header alone each, so it reads the same on any host): a file's kind from its header (32-bit x86, 64-bit x86, another machine's; none for a text file or no file), the search for the library's 32-bit form in 11 cases (a 32-bit file after a 64-bit one in the folders, the loader's cache first, `LD_LIBRARY_PATH` first, only the 64-bit form named once though a link leads to it too, only another machine's, none, `HALO2_PORT_WINDOW_LIBRARY` naming a 32-bit file, a 64-bit one, no file, another name searched, and `system`), this host's loader cache as `ldconfig -p` lists it, the state file's line (taken only once whole; another word or no file is nothing yet), the word to a player for each reason the window gives, the dry run's line on the library found on this host (or none: the same as the search gives) and on the state file, its line without the library (a run would stop there, exit 0), no state file with `--windows-run` after `--`; a run without the library refused before the link starts (exit 2, what to install); and end to end with a stand-in link in a made-up tree whose stand-in game writes the state file: a window that could not open said at once, the run ended as Ctrl+C ends it (the link's report: interrupted, well before the game's 30 s), why and what to install last of all, status 4; an open window's line printed and the run left to its own end; a line with no end yet not taken |
+| `demo` | (no build, no run) `demo.py`'s controls table holds the default map's pairs, all of them, and names the full-screen keys; its dry run sets the window on at the largest scale that fits the display (`auto`), passes `--scale 3` on as it is and refuses `--scale 0`, adds no compile flag to the link, sets full screen only with `--fullscreen`, `HALO2_PORT_WINDOW_RENDERER` only with `--renderer` (and refuses a word that is not one of its four), takes the sound's switch and a scripted gamepad out, refuses to start with no display, and with `--driver dummy` takes the display's variable out; the tree: it builds in the tree itself when the graphics device calls the window, and where it does not (a made-up tree) a run is refused with one line and nothing built while the dry run says so; the first level: the link's stand-in for stop 8 passed once while the tree's link offers it (read with the link's own reader, and both forms of the file's test), left out with `--no-stand-ins`, not doubled when given after `--`; where the game source fills the block itself (made-up game files in a made-up tree whose link offers the stand-in): a registration's record that takes `&g_484b38` found with its file and line, in `src/*.cpp` and in `include/*.h`, and not in a comment, a string, a logical and, a field's address through it or a longer name; the dry run then leaves the stand-in out and names the place, passes it with only the look-alikes, and passes one given after `--` once, as given, with one note that the game's own block is then not made; the physics library's start-up values: `--xbe`'s file set as `HALO2_PORT_XBE`, a file that is not there refused, the environment's passed through, the loader's own find at the data folder's root named, none found said (stop 9), a tree with no loader said (made-up empty files only); the sound: off without `--sound` (its switch, its wave file and its queue taken out), `--sound` sets the auto output with the largest queue the tree's sound takes up to 1000 ms where the tree's sound device has its own clock and 2000 ms where it does not (the limits read from `port/sound/host_output.c` and the clock from `port/sound/mixer.c`, each checked against the test's own reading; in made-up trees: 1000 with the clock, the tree's most below that, 2000 without it or with the clock's setting at 0) and takes the wave file out, an output and a queue named are passed on, the environment's queue kept unless `--sound-queue` is given, a queue outside the limits or not a number, a queue without `--sound` and an unknown output refused; another tree's limits (lane 11's queue up to 10000 ms) taken, its own when the file cannot be read; where the tree's host output marks its own default as measured for the whole game (`whole_game_queue_ms` in `port/sound/host_output.c`; this tree's reading checked against the test's own, then made-up trees: the name and its number read, a look-alike name not), no queue set and the output's own default named in the dry run's sound line, for the Windows image after `--` (`--windows`, `--windows-run=N`) and `--sound windows` as on Linux, the environment's queue and `--sound-queue` still ruling, and a tree without the name keeping 1000 ms (2000 without the clock) for the windows output too; the window's and the sound's lines and the first level's (the link's stand-in, the loader's word on the start-up values) picked out of a made-up run log, from the run's log and the Windows program's, each only when written since the run began; how a run ended: the link's own note picked out of made-up reports in the link's words (a fault, a signal, Ctrl+C, the time limit in both its forms, an exit, a missing function, the Windows program's status row; none from a report that does not say, from a later row or from a note that only holds the words), and the link's `ended` row read whole before the first line's note (a signal's note with the runtime's refusal after it; an empty row passed over), with the `end` row's words after a time limit's, what `demo.py` adds to it (stop 9 and `--xbe` only after a memory fault in a run whose loader found no start-up values; the close only after the interrupt signal in a run whose window said it was closed; `--seconds` at the time limit), the reports read only when written since the run began, and end to end with a stand-in link in a made-up tree: after a run that stops in a fault `demo.py`'s last three lines are the heading, the link's note and the hint, and after a link that fails before any run nothing is said of an older run's end; its ways out, with stand-ins for the link and the game: an interrupt sent to its process group reaches the game alone and the link goes on to its own end; with a link that starts the game with the interrupt ignored and ends the run itself (lane 7's since its round 322) it reaches the link, which ends the game as at its time limit and goes on to its own end; and with no game yet it stops the link; the frames table: one row for each frame line of the window's counts with the frames a second since the row before (none in the first row), a black frame and the same picture twice told by their columns, a line that only looks like a frame line left out, the frame lines kept out of the window's first and last four lines; a table of 90 rows cut to its first 20 and last 40 with a line that says 30 rows were left out; the run's stretches: rows in a row that are black, the same picture or changing pictures (split where the share lit moves by more than 10 points from the row before, and not by a slow drift of less each row), each with its frames, seconds, rows, frames a second from the row before it (from the window's opening for the first, worked out again by the test) and its least and most share of pixels not black (a few lit pixels said as under a tenth of a percent, not none), 50 stretches cut to their first and last 20 with a line that says 10 were left out; the whole table as tab-separated text, a row for each line of counts with what it shows; `--frames LOG` on made-up logs (the whole table of 90 rows and its stretches; a log with no lines of counts status 1, one that cannot be read status 2, the others still printed); and after a made-up run (a run's log and a Windows program's beside the link's report) the stretches after the table, the whole table written beside each log and named, and the run's end still said last; a made-up long run whose standard error the link cut (its last part in `run.log`, the whole in `run-stderr.txt`, named in the stream's heading): the stream read whole after the run and with `--frames` and said so, the opening line, all 30 frames, the loader's line and the stop-9 hint after a fault there, and a whole file older than the run or not ending with the kept part not read; the same for a made-up long Windows run (its last part in `windows/run.log` under a heading that does not say so, the program's whole stream with its carriage returns in `windows/run/stderr.txt`, with and without Wine's own stream after it in the log): the stream read whole, all 30 frames and the opening line, the standard output that was not cut left as it is, and a whole file older than the run or not ending with the kept part not read; whether the window opens (round 345, "Whether the window opened"; made-up library files, an ELF header alone each, so it reads the same on any host): a file's kind from its header (32-bit x86, 64-bit x86, another machine's; none for a text file or no file), the search for the library's 32-bit form in 11 cases (a 32-bit file after a 64-bit one in the folders, the loader's cache first, `LD_LIBRARY_PATH` first, only the 64-bit form named once though a link leads to it too, only another machine's, none, `HALO2_PORT_WINDOW_LIBRARY` naming a 32-bit file, a 64-bit one, no file, another name searched, and `system`), this host's loader cache as `ldconfig -p` lists it, the state file's line (taken only once whole; another word or no file is nothing yet), the word to a player for each reason the window gives, the dry run's line on the library found on this host (or none: the same as the search gives) and on the state file, its line without the library (a run would stop there, exit 0), no state file with `--windows-run` after `--`; a run without the library refused before the link starts (exit 2, what to install); and end to end with a stand-in link in a made-up tree whose stand-in game writes the state file: a window that could not open said at once, the run ended as Ctrl+C ends it (the link's report: interrupted, well before the game's 30 s), why and what to install last of all, status 4; an open window's line printed and the run left to its own end; a line with no end yet not taken. The console kept between runs (round 346, "Kept between runs"): what a folder of made-up drives holds (its drive folders, not a loose file or a link; their files, bytes, and bytes on disk apart: a sparse file of 3 MB holds none); the dry run's line and the link's `--port-root build/port/window-drives --keep-run-files`; `--root DIR` there instead, `--fresh` with no folder given to the link, the two together refused, no folder made by a dry run; the note for `--windows-run` after `--`; and with a stand-in link in a made-up tree (it writes a line more on drive z and a sparse file on drive u each run, and counts the drives' files before it): a second run finds the first's files, both runs' lines say what the folder holds, `--fresh` leaves the folder as it was and its own drives are emptied, and a run while the folder's lock is held (by the test; by a running `demo.py` whose stand-in game goes on 3 s) is refused before the link starts (exit 2) while the holder goes on to its end; the dry run says a run would stop there. Since round 347 also what draws the game ("Which graphics card draws"), against a stand-in for the host's Vulkan loader whose devices the environment makes up (`window_test_vulkan.c`): the program that lists the devices builds with no warning as a 32-bit one; the devices in the loader's order, the first 16; why there are none (no loader, no driver, no device) and that they are not known when a driver faults or never answers; the device a run takes in 12 cases, and the graphics device's own rule still in its words; the dry run's line, `--card`, the environment's name, `--cards`, a run refused for a name no device has; the host's cards from a made-up kernel list and its drivers from made-up manifests; what to install for each maker; and the graphics device's line after a run |
 | `windows` | (`--wine`) the Windows backend on the system's own calls, under Wine with no display (below) |
 
 Also: the window's C files compile for Windows with the port's Windows
@@ -2101,6 +2312,20 @@ system; a 32-bit library that is there but does not load (a library it
 needs in turn missing) is stood in for by a made-up file with a 32-bit
 header alone, which the game's load refuses the same way; a host without
 `ldconfig` is stood in for by the search's cases with an empty cache.
+Kept between runs (round 346): tested with a stand-in link and in four
+whole-game runs ("Kept between runs"), not over a player's days of
+sittings; a run that ends by a fault or a kill in the middle of the
+game's writes is not tried here (the game's own checks of its cache and
+preferences then decide; `--fresh`, or deleting the folder, starts from
+nothing); the lock is the system's advisory lock, so a program that does
+not ask for it (another tool given `--port-root` on the same folder) is
+not kept out.
+Which graphics card draws (round 347): tested with a stand-in loader and
+made-up lists of cards and drivers, and in the whole game with the same
+stand-in ("Which graphics card draws"); no host here has a graphics card,
+so a real card's driver, and what the install lines bring, are for a
+person on such a host. The line on a second card's missing driver knows
+NVIDIA's own driver alone.
 
 ## Checklist for the supervised run (a person at a real display)
 
@@ -2348,6 +2573,28 @@ of the next run will carry each stretch's frame rate themselves.
    the game's motion felt as smooth, or the mouse later, with the wait.
    On Wayland, or with a compositor on in full screen, there should be no
    tear in either run (and the wait is then not needed).
+20. **Kept between runs** ("Kept between runs"; round 346). In a first
+   run make a profile, choose the campaign, play to a checkpoint and close
+   the window; the line after the run names `build/port/window-drives`
+   and what it holds. Start again with the same command: the start's
+   line gives the same drives and files, the title's list offers your
+   profile and takes it with no name screen, the campaign's saved
+   progress and your settings (the look's sensitivity, inverted look) are
+   there, and the menus come up without the first start's copy (with
+   `HALO2_PORT_WINDOW_COUNTS=100` the frames a second at the menus, which
+   the copy held down, are worth recording for both starts). A second
+   `demo.py` started in another terminal while the first runs must say
+   the drives are in use and start nothing.
+21. **The graphics card** ("Which graphics card draws"; round 347). Before
+   the run, `demo.py --cards`: your card must be in the list and marked as
+   the one a run draws on. If only a software driver is there (or
+   nothing), read what it says to install, install it, and ask again: note
+   the system, the line that worked and whether the card then came up. In
+   the run the start's `what draws the game` line and, after it, the
+   graphics device's own line must name the same card. On a laptop with
+   two cards, the line should name the card of its own; compare the frame
+   rate in the title with a second run on the other (`--card` and a part
+   of its name).
 
 Windows (on a real Windows machine, not tested yet): the same list with
 the Windows image (`port/link.py --windows`, "Measured with the whole
@@ -3855,25 +4102,78 @@ hour by default) with nothing to see and nothing said until its end. The
 link emptied both runs' drives (0 files left, no `z/` or `n/`); no
 picture was kept.
 
+**Twenty-fifth round (round 346): the console kept between runs.** Four
+runs of `demo.py` in a scratch tree, the Linux image, the dummy driver,
+the Vulkan path, `--scale 1`, no sound (UTC 20:29 to 21:07 on
+2026-12-20, load 20 to 90 from other work): two of 240 s with no input
+and no executable (A on blank kept drives, B on A's), and two of 600 s
+with round 344's timed key presses into the first level and the
+player's executable read in place (C on blank kept drives, D on C's).
+Their table is in "Kept between runs": in its first 165 s the game wrote
+562 MB to blank drives (A), 352 MB to drives whose last run chose no
+menu item (B: the cache copied again), 435 MB to blank drives with the
+key presses (C), and nothing to C's drives (D), whose profile and cache
+files it left as they were. The window opened in each run (`demo.py`'s
+line at 65, 102, 111 and 110 s, the link reusing the tree's objects);
+no stretch went unanswered for half a second in A, against 8 in C and
+12 in D (the longest 0.59 and 0.69 s), at a load of 80 to 90. The kept folder was deleted after the
+runs (no `z/` or `n/` left); no picture was kept.
+
+**Twenty-sixth round (round 347): which graphics card draws.** Runs of
+`demo.py --fresh` in a scratch tree, the Linux image, the dummy driver,
+the Vulkan path, `--scale 1`, no sound, no executable, no input (UTC 04:26
+to 04:35 on 2026-12-21, load 30 to 37): 100 s on this host's own device and
+two of 15 s with a stand-in Vulkan loader of two made-up cards. Their table
+is in "Which graphics card draws": what `demo.py` said before the build was
+the device the game then asked for in each. The window opened 50 to 70 s
+after the command (the link building the scratch tree's objects or reusing
+them). The link emptied the runs' drives; no picture was kept.
+
 ## Requests
 
-Open (round 345):
+Open (round 346, still not on main in round 347):
+
+- **Lane 7 (`port/link.py`, `windows_run`), the kept drives for the
+  Windows image:** the Linux run takes `--port-root` (`proot =
+  Path(args.port_root).resolve() if args.port_root else rdir / "root"`),
+  but `windows_run` always makes a fresh `root = rdir / "root"` (the
+  lines `root = rdir / "root"` and `root.mkdir()` after `rdir.mkdir()`),
+  so a run of the Windows image starts from a blank console whatever
+  `demo.py` keeps ("Kept between runs"). Asked: in `windows_run`, in place
+  of those two lines, `root = Path(args.port_root).resolve() if
+  args.port_root else rdir / "root"` and `root.mkdir(parents=True,
+  exist_ok=True)` (the `HALO2_PORT_ROOT="Z:" + str(root)` after it then
+  gives the Windows program the kept folder), and at the run's end leave
+  a `--port-root` folder's drives in place as the Linux run does with
+  `--keep-run-files`. Until then `demo.py` says in its start lines that
+  the Windows image's run keeps its drives in the link's own folder.
+
+Open (round 345, half done):
 
 - **Lane 7 (`port/link.py`), the window's file settings in the Windows
-  run:** `WINDOWS_PATH_SETTINGS` (the tuple `windows_run_env` reads to
-  give the Windows program a host path as a path on Wine's drive `Z:`)
-  holds the gamepad script, the frame file, the executable and the places
-  file, but none of the window's settings that name a file. Add
-  `"HALO2_PORT_WINDOW_STATE_FILE"`, `"HALO2_PORT_WINDOW_KEY_SCRIPT"`,
-  `"HALO2_PORT_WINDOW_MAP_FILE"` and `"HALO2_PORT_WINDOW_LIBRARY"` to it
-  (after `"HALO2_PORT_WINDOWS_PLACES_FILE"`; the function converts only
-  values that start with `/`, so the library's `system` or a bare name
-  stays as it is). Then `demo.py`'s state file, `--map-file` and a key
-  script reach the Windows image as they reach the Linux one, and
-  `demo.py` can watch a run of the Windows image too (it sets no state
-  file there today: "Whether the window opened"). Until then nothing
-  breaks: the Windows image is not watched, and a key script or map file
-  for it must be given as a Windows path by hand (as round 344 did).
+  run:** lane 7's round 338 (on main: `git log origin/main --grep 'lane 7
+  round 338'` finds 27490e7f4) added `"HALO2_PORT_WINDOW_KEY_SCRIPT"` and
+  `"HALO2_PORT_WINDOW_LIBRARY"` to `WINDOWS_PATH_SETTINGS`, so a key
+  script and the library's file given as host paths reach the Windows
+  program as `Z:` paths. Still asked (relayed to lane 7 after round
+  345): `"HALO2_PORT_WINDOW_STATE_FILE"` and `"HALO2_PORT_WINDOW_MAP_FILE"`
+  in the same tuple (after `"HALO2_PORT_WINDOW_LIBRARY"`). Then
+  `demo.py`'s state file and `--map-file` reach the Windows image as they
+  reach the Linux one, and `demo.py` can watch a run of the Windows image
+  too (it sets no state file there today: "Whether the window opened").
+  Until then nothing breaks: the Windows image is not watched, and a map
+  file for it must be given as a Windows path by hand.
+
+Done in round 346:
+
+- **Lane 4, round 365 (relayed): `port_window_answer` free with no
+  window.** It read the clock and took the window's lock before it tested
+  whether the window was open. It now reads one flag first (set and
+  cleared with the window's state) and returns with no clock read and no
+  lock while no window is open ("Answered within a long frame"; the test
+  counts the host's calls on the calling thread over 1000 answers: none).
+  Lane 4's device already calls it only while a window is wanted, so
+  nothing changes on its side.
 
 Done in round 343 (lane 4's round 363, on main since the port's pull
 request #2201, 2026-12-18; checked in the whole game, "Measured with the

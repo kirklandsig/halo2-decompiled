@@ -185,6 +185,8 @@ static pthread_cond_t g_clock_changed = PTHREAD_COND_INITIALIZER;
 static int g_clock_stage;
 /* the busy thread's own clock once its work was done, in seconds */
 static double g_clock_own;
+/* 1: the sleeping thread's clock has been read, so it may end */
+static int g_idle_read;
 static volatile unsigned long g_spin;
 
 /* a clock's time in seconds, or -1 when it cannot be read */
@@ -229,12 +231,19 @@ static void *work_then_wait(void *argument)
 	return NULL;
 }
 
-/* sleeps 0.4 s */
+/* sleeps 0.4 s, then waits (asleep) until its clock has been read: a
+   thread that has ended has no clock to read, and on a loaded machine the
+   busy thread's 0.2 s of work can take longer than the sleep (round 296:
+   the second read failed at a load of 83 on 32 processors) */
 static void *sleep_a_while(void *argument)
 {
 	struct timespec moment = {0, 400 * 1000000L};
 	(void)argument;
 	nanosleep(&moment, NULL);
+	pthread_mutex_lock(&g_clock_guard);
+	while (!g_idle_read)
+		pthread_cond_wait(&g_clock_changed, &g_clock_guard);
+	pthread_mutex_unlock(&g_clock_guard);
 	return NULL;
 }
 
@@ -695,6 +704,10 @@ int main(void)
 			own >= 0.2 && used >= own);
 		TEST_CHECK("clock_gettime", "a sleeping thread's clock grows by little", before >= 0 && after >= before &&
 			after < 0.1);
+		pthread_mutex_lock(&g_clock_guard);
+		g_idle_read = 1;
+		pthread_cond_broadcast(&g_clock_changed);
+		pthread_mutex_unlock(&g_clock_guard);
 		TEST_CHECK("pthread_join", "joins the thread whose clock was read", made_idle && pthread_join(idle, NULL) == 0);
 		/* the busy thread let go; it ends on its own */
 		pthread_mutex_lock(&g_clock_guard);

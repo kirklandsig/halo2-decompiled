@@ -2,6 +2,66 @@
 
 The newest entry comes first.
 
+## 2026-12-21: 11241 functions match
+
+```
+matched 11241 of 11326 game functions (2592523 of 2786206 bytes, 93.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2224: tools only: `tools/retail_inlines.py` ranks the game functions retail's link may have expanded inline inside a target, from the retail bytes alone (read-only), with tests and a README row; no source change.
+
+## 2026-12-21: 11241 functions match
+
+```
+matched 11241 of 11326 game functions (2592523 of 2786206 bytes, 93.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2233: notes only: closure records above `0x1f6090` (1320) and `0x16a8e0` (326) with what was measured on the current bodies; no code change, both claims released to the lanes.
+
+## 2026-12-21: 11241 functions match
+
+```
+matched 11241 of 11326 game functions (2592523 of 2786206 bytes, 93.05%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+1 new matches, none lost:
+- Machine 3's batch 690 (#2232): `0xcf3d0` match.
+
+## 2026-12-21: 11240 functions match
+
+```
+matched 11240 of 11326 game functions (2590294 of 2786206 bytes, 92.97%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, `0x24cf66` lost (a layout flipper whose match comes and goes; its source is unchanged; accepted):
+- @andrewnakas's #2230: `0x16a8e0` 343 to 326 through the existing basis_dot_xzy and normalize3d helpers, no new match; `0x24cf66` lost as an accepted link-time coin flip (its source is unchanged).
+
+## 2026-12-21: 11241 functions match
+
+```
+matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2229: closer scores and notes, no new match.
+
+## 2026-12-21: 11241 functions match
+
+```
+matched 11241 of 11326 game functions (2592183 of 2786206 bytes, 93.04%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+0 new matches, none lost:
+- @andrewnakas's #2228: closer scores and notes, no new match.
+
 ## 2026-12-20: 11241 functions match
 
 ```
