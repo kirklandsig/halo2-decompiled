@@ -4073,6 +4073,18 @@ short __stdcall function_259d90(long actor_index, long object_index, s_cs_state 
 // word/dword load widths changed register weights); adding case 6's 16-bit word bitfield and cases 18/21 two-use
 // target locals 637 (`2360 B, act=edi`); case 12 `if`/`else if` + case 20 `!unknownac` first + case 2 inverted
 // `should_finish` 546 (`2380 B, +0x9, act=edi`). Body unchanged at 399.
+// M3 lane GB r188 (17 untried compiled fast trials checking all 6 matched peers 0x110ab0, 0x258a00, 0x258cf0,
+// 0x25a130, 0x259ec0 and 0x259d90 MATCH every run, 0 caveats; control 399 at 2416/2396 B, +0x51, act=ebx, al=157,
+// mk=102; body unchanged): on HEAD (9 trials): `case 12` `case 2` first, `arg_2->flags3` in the request cases
+// (6/18/21/14), `arg_2->flags3`/`unknown8` everywhere, prefix `--` on `> 0` tail timers, and a typed `+0x41c` turn
+// struct all tie 399 (`2416 B, +0x51, act=ebx`, same code); `case 20` aggregate iterator initialiser + De Morgan
+// `!(unknownac || unknownd0)` 403 (`2420 B, act=ebx`); `case 4` manual displacement subtraction 447 (`2432 B, al=139,
+// act=ebx`); `case 7/8` nested `if` dropping `local_9` 463 (`2400 B, act=ebx`); `long local_3` 563 (`2444 B,
+// act=ebx`). On the clean retail-shaped base (case 2 aggregate copy, case 4 `dot3f`, `case 7/8 -> case 0` fallthrough,
+// no `case 13`; 8 trials): `arg_2->flags3` in request cases, `arg_2->flags3`/`unknown8` everywhere, `case 20`
+// aggregate iterator + De Morgan, and `case 12` `case 2` first all stay `act=edi` at 639 (`2368 B, +0x9`); `long
+// local_3` 638 (`2364 B, act=edi`); `case 7/8/0` before `case 1` 646 (`2368 B, act=edi`); nested `case 7/8`
+// fallthrough 649 (`2356 B, act=edi`); request cases before `case 5` 651 (`2356 B, act=edi`). Body unchanged at 399.
 // @retail 0x259430
 short __stdcall function_259430(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

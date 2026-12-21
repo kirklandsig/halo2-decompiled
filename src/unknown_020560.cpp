@@ -2621,6 +2621,19 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 // in `edi` (`xor edi, edi`), and makes all 141 scan-2 unrolled and 161 tail instructions byte-exact (`576` at `2099 B,
 // fr=0x30`, breaking `0x23690` via `ret 0x14`; `537` at exact `2122/2122 B, fr=0x2c, al=81, mk=96`, all 5 peers MATCH
 // when `source` is kept on stack via a diagnostic address read, NOT kept). Body unchanged at 417.
+// M3 lane GB r189 (12 valid untried compiled fast trials checking all 6 matched peers/caller 0x22750, 0x22c30, 0x24550,
+// 0x146020, 0x23690 and 0x226d0 MATCH every run, 0 caveats; control 417 at 2094/2122 B, +0x2, fr=0x1c; body unchanged):
+// on clean HEAD with `inline` on `function_022c30` (4 trials): reading `count` through `s_0226d0_block` ties `417`
+// (`2094 B, fr=0x1c`); reusing `closest_distance` with early `fraction = 0.0f` and `if (second) ... else` scores `421`
+// (`2103 B, fr=0x1c`), and adding a pre-guard `sample` local with single-difference `particle_direction_squared_2b`
+// scores `530` (`2023 B, fr=0x1c`); `if (count != 1) ... else` scores `591` (`2100 B, fr=0x1c`). On the `397`/`399`
+// held leads with `inline` on `function_022c30` (8 trials): `samples` after scan 1 (`399` updated for retail `0x22750`
+// order and `inline 0x22c30`) scores `400` (`2108 B, fr=0x28, al=73, edi=1`, all 5 `offset.i` stores and `mulss xmm0,
+// xmm0` exact, still 1 scan-2 pointer; same `400` with `first` from `source->entries` and `samples` for scan 2 +
+// `second`); `samples` for `first` + `second` with `source->entries` in scan 2, `color3f` local in the fallback, and
+// swapped `dot3f(&offset, &delta)` all tie `397` (`2124 B, fr=0x2c, al=75, edi=0`); `if (count != 1) ... else` `551`
+// (`2126 B, fr=0x2c`); flat `if/else if` entry chain `586` (`2106 B, fr=0x2c`); inline `(j, k, i)` dot + 1-diff
+// `particle_direction_squared_2b` `635` (`2051 B, fr=0x20`). Body unchanged at 417.
 // @retail 0x22cf0
 void __stdcall function_22cf0(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)

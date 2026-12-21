@@ -4845,6 +4845,25 @@ void function_48010(real const *color);
 // identity upload tie 202 (`1392 B`); program reference local on `switch (mode)` 208 (`1392 B`); range blend tests
 // `mode <= 3` / `mode <= 5` 213 (`1367 B`); inner combiner `switch (mode)` 215 on HEAD (`1400 B`) and 277 on outer
 // `switch (mode)` (`1452 B`). Diagnostic `#pragma auto_inline(off)` ties 202 (`1392 B`). Body unchanged at 202.
+// M3 lane GB r190 (18 valid untried compiled fast trials across 2 batches with all 12 matched peers 0x4fe20, 0x1f2b0,
+// 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 MATCH every run, 0
+// caveats on 0x47930; control 202 at 1392/1392 B, +0x135; body unchanged): on HEAD (13 trials): replacing the member
+// render-state call inside `function_0222d0` with the void C render-state setter keeps `0x222d0` matched while
+// lowering its inline cost so `0x47930` expands 16/18 state sites and 3/5 program binds with retail's `+0x92c` before
+// `+0x928` tail order at 235 (`1350 B`), whereas the interface render-state wrapper (with a null or global device
+// pointer) and the device-pointer member call keep the same inline cost and tie 202 (`1392 B`, 13/18 state sites and
+// 1/5 program bind); depth-enable and depth-write ternaries, per-arm `return`, and `inline` `function_1ccf0` calling
+// the member program setter all tie 202 (`1392 B`); `if/else-if/else` format dispatch scores 237 (`1420 B, +0x139`,
+// 234 with `switch (mode)`); explicit `if (mode == 0) return; if (mode > 0 && mode <= 8)` with member binds and
+// per-arm `return` scores 244 (`1339 B`); per-arm `return` with member binds scores 262 on HEAD (`1324 B`) and 261 on
+// `switch (mode)` (`1325 B`, still merging all five binds into one); a non-inline file-local stipple helper outlines at
+// 285 (`1339 B, +0xf8`). On separate `case 0:`/`case 2:` format switch + `switch (mode)` (`case 0:` + `case 1..8:` +
+// unreachable default) + `if/else` texture modes (5 trials, NOT kept: identical format arms): C program setter with
+// per-arm `return` and depth ternaries, with the interface render-state wrapper in `function_0222d0`, or with `inline`
+// `function_1cc30` + `function_1cd90` + `function_1ccf0` (calling the member program setter) all score 169 (`1412 B,
+// +0x21e`, 13/18 state sites and 1/5 program bind); member program setter with per-arm `return` or with the interface
+// render-state wrapper both score 184 (`1347 B, +0x21e`, still merging all five binds before colouring). Body unchanged
+// at 202.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6170,6 +6189,18 @@ dword g_4b8430;
 // read inside loop 177 (2406 B); signed angle index 319 (2388 B); decoding straight into packed_vector and position
 // 431 (2354 B); direct fade-bound reads inside loop 481 (2381 B) or with direct index-table read 516 (2361 B). Body
 // unchanged at 127.
+// M3 lane GB r188 (17 untried compiled fast trials checking 0x4ebd0, 0x4ede0, 0x4efa0, 0x4ca00, 0x4dd70, 0x4dcd0,
+// 0x4efb0, 0x3f220, 0x11d000, 0x141ce0 and 0x12de70 MATCH every run; control 127 at 2406/2406 B, +0xc2, al=8, mk=6;
+// body unchanged): on HEAD without the geometry local (4 trials): a typed 24-byte record struct with a `model_index`
+// local, a typed struct holding `s_tag_array` for the model table, and `table` before `node` all score 125 (`2406 B,
+// +0xc2, al=6, mk=4`, still fusing the model load); a `while` part loop 205 (`2418 B`). On the clean-bounds `2` base
+// (`0x4ebd0` entry reference + no geometry local, 13 trials, NOT kept: match-only reference): `s_stream_description`
+// for `stream`, `clamp_callback` into `clamped_alpha`, `size` between `light` and `position`, a `1.0f - fraction`
+// local, function-scope `basis`, a full 5-field packed bitfield union, a 3-field coordinates bitfield union, `color`
+// before `light`, and a `shader_def` local all tie 2 (`2406 B, +0x736, al=2, mk=0`); `constants` before fade and
+// `alpha` after `function_4ca00` 16 each (`2406 B`); a shared decode buffer 56 (`2406 B, +0x2, al=2, mk=0`);
+// `fabs >= 0.0001f` 513 (`2408 B`). Every trial leaves the second grow's reload pair as `forward.j` (`[esp+0x54]`)
+// ahead of `up.i * size` (`[esp+0xd8]`). Body unchanged at 127.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7579,6 +7610,21 @@ void function_47ea0(short stage, byte flags);
 // perspective test); adding a height local at both draws recovers base +0x10 but grows frame to 0x20bc (286 at
 // 1612 B, al=35, NOT kept). Diagnostic always-true perspective term with the ordered both-bounds forms gives 208
 // (1605 B, al=27/28, base +0xc, NOT kept). Body unchanged at 317.
+// M3 lane GB r188 (15 untried compiled fast trials across 2 batches checking 0x480a0, 0x484b0, 0x4fe20, 0x501e0,
+// 0x4f010 and 0x508d0 MATCH every run; control 317 at 1592/1592 B, +0x7f, al=89, mk=59, base +0xc; body unchanged):
+// on HEAD (5 trials): existing `vector3f_add_scaled`, a 3-use `origin` pointer (`&points[i].field_0`) in the
+// filtered arm, and a `real size[2]` union in `s_501e0` all tie 317 (`1592 B, al=89, mk=59, base +0xc`); swapped
+// `if (!filtered)` first 319 (`1592 B, al=126`); `while` loops 357 (`1624 B, fr=0x20c0`). On the clean loop-2 base
+// (`basis_dot_xzy` depth + `position` before `depth` + 2-use `radius` + `PIN`, 5 trials): 3-use `origin` pointer,
+// `vector3f_add_scaled`, `size[2]` union, and a post-width `height` local in the ordinary draw all score 331
+// (`1576 B, al=24, mk=23, base +0xc`); swapped `if (!filtered)` 332 (`1575 B, al=60, base +0xc`). Pairing that loop
+// 2 with a plain-inline ordered normalizer (the `lighting_normalize_ordered` form without `__forceinline`, 5 trials):
+// 3-use `origin` pointer and post-width `height` in the ordinary draw tie 316 (`1592 B, al=23, mk=22, base +0xc`);
+// post-width `height` in both draws 315 (`1592 B, +0x97, al=20, mk=19, base +0xc`, matching `movss xmm2` before the
+// multiply without growing the frame, NOT kept: match-only locals and -2 under bar); swapped `if (!filtered)` 318
+// (`1592 B, al=60, base +0xc`); `real width = field_c; if (!(width > field_10)) width = field_10;` recovers retail's
+// `add ebp, 0x10` base at exact `fr=0x20b8` (`318` at `1594 B, al=12, mk=11`, only loop-1 perspective normalization
+// and `ja` vs `jbe/jmp` remain, NOT kept). Body unchanged at 317.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)

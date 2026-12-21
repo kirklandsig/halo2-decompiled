@@ -1623,6 +1623,13 @@ extern "C" void _ReadWriteBarrier(void);
 // body reading `slot.state` with the barrier 6 (main's code), without it 44; the parameter handed by value to the
 // `__forceinline` routine, (actor, record) 44, (record, actor) 44. The record folds to the plain pointer in every
 // form, so the slot still loads after the busy branch. Body unchanged.
+// F653. Payload/whole slot. Cancelling a pending direction source on occupancy
+// or fallback scored 42/38, cancelling the recipient 41/38. Publishing the flag
+// and rank results as validity scored 47/43, including eligibility 63/56, using
+// the masked kind 52/42. Resolving all three outcomes before writing scored
+// 57/49, carrying the signed fallback rank 47/45, choosing the direction or
+// rank address 51/51. The payload loads at +0xa and saves ESI before the test.
+// The whole slot still loads after the branch.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {

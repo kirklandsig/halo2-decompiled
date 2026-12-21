@@ -6206,6 +6206,17 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // the wall turn 682 (2785 B, 0x29c860 MATCH) / 709 (2800 B, fr=0x7c, 0x293130 MATCH); `bit_vector_set` on mode-6
 // `flags_348` bit 5 409 (2722 B, widens byte OR to dword); single-read `byte mode = biped->physics_mode` 575 (2718 B)
 // and nested `long mode = biped->physics_mode` 577 (2712/2712 B, +0x3d). Body unchanged at 408.
+// M3 lane GA r188 (12 untried compiled fast trials with all 8 matched peers 0xdd360, 0xe1c40, 0xe3910, 0x107ed0,
+// 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
+// fr=0x78; body unchanged): `turned`-first `0.98f` dot products, `turned.i * turn_sine + turned.j * turn_cosine`
+// planar turn, typed 32-byte orientation struct replacing `byte orientation[0x20]`, `turned.k = 0.0f` first in planar
+// clamp, and existing `real_point3d_set` in pitch all tie 408 (`2722 B`, same code); swapped mode-6 tail guard
+// `biped->physics_mode == 6 && biped->unknown390 != NONE` 413 (`2722 B`); existing `cross3f_staged(&biped->up,
+// &facing, &side)` in the clamp wall arm 519 (`2728 B`); `biped_rotate` via `vector3f_scale` + `vector3f_add` 539
+// (`2731 B, +0x2`, same with `cross3f_staged`); plain bit masks `&(1 << 11)` and `&(1 << 20)` keeping `wall` as
+// `TEST_FIELD_BIT` 559 (`2719 B`); typed `{ short size; short offset; }` header block pointers with `(long)((dword)
+// (long)size >> 5) > 0` 572 (`2718 B`, emitting `movsx; shr eax, 5`); existing `cross3f(&facing, &biped->forward,
+// &cross)` + `dot3f(&biped->up, &cross)` on wall `sine` alone 622 (`2741 B`). Body unchanged at 408.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
