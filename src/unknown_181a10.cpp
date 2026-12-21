@@ -2057,6 +2057,38 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // tie 232 (1244 B, fr=0x40); binding a `s_query_batch_result &` in the record arm on `232` 329 (1213 B, +0x1e,
 // fr=0x44); moving the pointer-check clamp into a non-forced member method 378 (1211 B, stays a call). Body unchanged
 // at 238.
+// M3 lane GA r182 (19 untried compiled fast trials across 2 batches with all 12 matched peers 0x1829b0, 0x1821d0,
+// 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410 MATCH every
+// run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40, al=107, mk=92): 224 (-14, exact 1243/1243 B,
+// +0x2, fr=0x40, al=107, mk=90, plain confirmed) needs a match-only part, so the body stays at 238. The 224 form
+// combines matched 0x182020's direct-data `if/else` clamp in `batch_shape_pointer` (a real form: 233 at 1245 B alone,
+// emitting retail's `mov ecx, 0x10; cmp`, under the keep bar) with direct `second->shape->data` reads in the kind-24
+// arm in place of the `data` copy (match-only: 236 at 1245 B alone). Try the 224 form again with any change that
+// could reach a byte match. Other trials on 224: `0x182020`-style
+// key clamp, a file-local `0x182b90`-style material-index helper, split root checks + local world pointer, unsigned
+// `entry`/`surface` + `long plane_index`, and `plane_distance_to_point` in both arms all tie 224 (`1243 B`); `dot3f`
+// for `plane.d` 226 (`1243 B`); `second` read before `first` 231 (`1243 B`); `0x1829b0`-style `bool include` around
+// the exclusion check 234 (`1243 B`); `for`-loop root walk + `root->type == 1/2` 295 (`1243 B`); chaining
+// `bsp3d_get_plane`'s return pointer in both arms 311 (`1229 B, fr=0x44, +0x1e`) / instance arm only 318 (`1228 B`);
+// `0x182020` clamp with a `value` local + direct kind-24 323 (`1243 B`); dropping `second` local 358 (`1220 B`). On
+// HEAD: identity `* 1.0f` z,y,x origin helper 250 (`1259 B, fr=0x40`), plain inline z,y,x converters for origin/hit/
+// normal keeping `real_point3d_set` publish 338 (`1264 B`), template if/if/return pin 344 (`1258 B`).
+// M3 lane GA r187 (22 untried compiled fast trials + 1 repro across 2 batches with all 12 matched peers 0x1829b0,
+// 0x1821d0, 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410
+// MATCH every run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on HEAD (8),
+// positive outer `if (root->type == 1 && root->entity)`, a file-local root-entity helper, and a file-local static
+// 3-out-param key decoder all tie 238 (`1247 B`); a non-union 3-float `origin` with a file-local pointer writer
+// (alone or also with a pointer plane-distance helper) and a `real origin[3]` array with a pointer writer all score
+// 250 (`1259 B, fr=0x40`, matching `movss [eax+0x58]` ahead of `add eax, 0x50` while keeping `origin` contiguous);
+// direct `real origin[3]` 309 (`1245 B`); non-union 3-float `origin` with direct z,y,x writes and a pointer
+// plane-distance reader 311 (`1247 B`); a file-local static z,y,x point converter on both `origin` and `hit` with
+// aggregate publish 333 (`1259 B`); non-aligned 4-float contact and transform views with z,y,x `origin`, y,x,z `hit`,
+// and aggregate publish 349 (`1245 B`, all keep `fr=0x40`). On the held `224` base (repro 224 at `1243/1243 B`, 14):
+// nested exclusion `if` with scoped byte pointer, `max_key` local, typed world-surface record with `world` local, and
+// split `root->type != 1` / `!root->entity` checks all tie 224 (`1243 B`); `plane.d` `+=` x-term association 225
+// (`1243 B`); signed `long` shape data field and nested `parent`/`parent_shape` (alone or with nested exclusion) 232
+// (`1243-1244 B`); file-local inline 3-out-param key decoder 233 (`1245 B`, `if`) / 322 (`1225 B`, `case 1/5` switch
+// with unreachable default, matching direct switch 322); file-local single-exit exclusion helper 307 (`1246 B`).
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

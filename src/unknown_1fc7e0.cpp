@@ -23,6 +23,7 @@
 #include <math.h>
 #include "vector_products.h"
 #include "units.h"
+#include "object_tag_definitions.h"
 
 /* the actor (0x888 bytes) as its combat update reads it */
 struct s_actor_combat_view
@@ -145,7 +146,8 @@ struct s_combat_unit_flags_134
 
 struct s_combat_unit_view
 {
-	byte unknown000[0x14];
+	long tag_index;
+	byte unknown004[0x14 - 0x4];
 	long parent_index;
 	byte unknown018[0xaa - 0x18];
 	byte type;
@@ -279,7 +281,9 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 	long arg_0, long arg_5, bool arg_6, bool arg_7, bool arg_8, long *arg_9);
 
 /* one tick of the actor's combat */
-// score 1101 (was 1547): M3 lane GD r26 kept calling existing matched function_1c8df0 (inlined at both visibility sites,
+// score 1065 (was 1101): Frame 0xac vs 0xa4. The first weapon tag call still expands,
+// the constant alert calls merge and the transition uses SI for the next state.
+// M3 lane GD r26 kept calling existing matched function_1c8df0 (inlined at both visibility sites,
 // replacing the local copy, 1547 -> 1129) and `if (weapon_tag_data->barrel_count <= 0) allowed = false;` in special_mode
 // case 1 (1129 -> 1101 plain, 5112/5128 B, 1277/1284 insns, 55/55 calls, all 48 matched peers/callees MATCH). Remaining:
 // 0x1fe0e0 inlines here where retail calls it, 0x1e4220 stays a call at three constant-bool sites where retail inlines it,
@@ -885,6 +889,28 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // test with `inline` on 0x1e4220's definition (this function is its only caller, 0x1e4220 still MATCH) 1245
 // (5136 B): lane 12's two-callee base with no body moved. A repeated test is match-only, so nothing is kept. Still
 // BLOCKED-BY 0x1fe0e0 (one level of inliner calibration), 0x1e4220 (its file's /Ob1) and 0x200110.
+// M3 lane 5 r345 (reduced-image screens with 0x1fe0e0, 0x1e4220, 0x200110, 0x1fdbf0, 0x1c8df0 and 0x113da0, all MATCH
+// each run; control 1101; body unchanged). A trial of /Ob1 on 0x1fe0e0's file, whose eleven functions all still match:
+// 0x1fe0e0 is then called here as in retail (the callee's file decides, not this one's), and this function goes to 1340
+// (5052 B, +0x2). With `inline` on 0x1e4220's definition as well 1245 (5136 B), and with the 0x200110 cleanup too 1235
+// (5128 B, retail's length). No match, so the flag is not kept; the scores are a lead. On top of those three, r242's
+// body re-measured 948 (5120 B, +0x6f, 160 aligned rows off with stack offsets masked, 83 with registers masked too);
+// with r272's tail (the two flags and the scale declared at their first use) 981 (134/61), and the cluster index read at
+// both uses 976 (132/56). On that 976 form: an unread failure code set at every failing test 976 (130/54), and also set
+// per state after the reset 973 (5132 B, 139/63), both diagnostics (dead stores); the five countdowns as pre-decrements
+// 976 (same counts); the facing dot spelled i, k, j 976 (131/55); both 976 (131/55). What is left on it is the reading of
+// r241 and r272: retail holds actor_index in ESI and the entry in EDI from the end of the target block through the
+// transition, loading both on the state 4, skip and reset edges, where ours reads their homes; then the byte test of
+// 0x113da0's result, the length sum inside the expanded 0x1c8df0, and scratch registers in the aim block. Still BLOCKED-BY
+// 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110 on main.
+// AC787. One function_1fe620 call for the state resolved by the delay and wait
+// cases 1065, also with the parent tag field and unit.seats.address (alone 1101).
+// Dispatch only on admission 1120, admission vs reset 1115. Continuity by new
+// or old kind 1184/1115, during selection 1184. Signed sample kind 1245,
+// uninitialized 1157 invalid on state 4. Blend failure resets directly 1108.
+// NOT kept: grouped starts 1010 retest state 1, wait first 1057 changes case
+// order, NONE guard on the final store 1091 changes test order. Single start
+// condition 1129. Cancel primary or secondary requests 1106/1096, both 1099.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
@@ -949,7 +975,9 @@ void __stdcall function_1fc7e0(long actor_index)
 		actor->value620--;
 
 	if (unit && unit->parent_index != NONE && unit->parent_seat_index != NONE &&
-		TEST_FIELD_BIT((*(s_unit_seat_definition * const *)(g_4e3b44[*(long const *)combat_unit_get(unit->parent_index) & 0xffff].bytes + 0x1cc))[unit->parent_seat_index].flags.bit12) &&
+		TEST_FIELD_BIT(((s_unit_seat_definition const *)((s_unit_definition const *)
+			g_4e3b44[combat_unit_get(unit->parent_index)->tag_index & 0xffff].bytes)->unit.seats.address)
+			[unit->parent_seat_index].flags.bit12) &&
 		TEST_FIELD_BIT(combat_unit_get(actor->unit_index)->flags_134.bit25))
 	{
 		actor->target_type = 0;
@@ -1236,18 +1264,14 @@ transition:
 			{
 			case 1:
 				if (!function_1fee20(actor_index, (s_combat_delay const *)entry) && !not_facing)
-				{
 					next_state = 2;
-					function_1fe620(actor_index, (byte const *)&blend, (byte const *)entry);
-				}
-				break;
-			case 2:
-				function_1fe620(actor_index, (byte const *)&blend, (byte const *)entry);
 				break;
 			case 3:
 				function_1fed70(actor_index, (s_combat_wait_range const *)&blend);
 				break;
 			}
+			if (next_state == 2)
+				function_1fe620(actor_index, (byte const *)&blend, (byte const *)entry);
 			actor->state = next_state;
 		}
 	}

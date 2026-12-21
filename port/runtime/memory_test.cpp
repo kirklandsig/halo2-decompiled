@@ -9,7 +9,9 @@
    has them, right above the physical memory. The test gives the runtime
    the call through which XPhysicalProtect tells host code of memory with
    a new user (port_host_physical_protect_call, host_memory.h) and counts
-   the calls it makes. */
+   the calls it makes. Last, memory for instructions written at run time
+   (port_host_code_memory, host_memory.h): the test writes small functions
+   into it and runs them, on one thread while another writes more. */
 
 #include "test.h"
 #include "host_memory.h"
@@ -81,6 +83,161 @@ static bool host_can_map(DWORD address)
 		return false;
 	VirtualFreeEx(GetCurrentProcess(), result, 0, HOST_MEM_RELEASE);
 	return result == (void *)address;
+}
+#endif
+
+/* ---- instructions written at run time (port_host_code_memory) ---- */
+
+/* the host's errno, for the calls' refusals (the two numbers are the same
+   in Linux's C library and Windows's) */
+#ifdef __ELF__
+extern "C" int *__cdecl __errno_location(void);
+static int host_errno() { return *__errno_location(); }
+#else
+extern "C" int *__cdecl _errno(void);
+static int host_errno() { return *_errno(); }
+#endif
+enum { HOST_ENOMEM = 12, HOST_EINVAL = 22 };
+
+typedef long (__cdecl *written_number)(void);
+typedef void (__cdecl *written_rows)(float *rows, long count);
+
+/* writes a function that returns a number (6 bytes) */
+static void write_number(BYTE *at, DWORD number)
+{
+	at[0] = 0xb8; /* mov eax, number */
+	at[1] = (BYTE)number;
+	at[2] = (BYTE)(number >> 8);
+	at[3] = (BYTE)(number >> 16);
+	at[4] = (BYTE)(number >> 24);
+	at[5] = 0xc3; /* ret */
+}
+
+/* writes a function that doubles every float of count rows of four, each
+   row on a 16-byte boundary: a loop of the kind the graphics folder
+   writes (24 bytes) */
+static void write_doubler(BYTE *at)
+{
+	static const BYTE code[24] = {
+		0x8b, 0x44, 0x24, 0x04, /* mov eax, [esp + 4]: the rows */
+		0x8b, 0x4c, 0x24, 0x08, /* mov ecx, [esp + 8]: their count */
+		0x0f, 0x28, 0x00,       /* movaps xmm0, [eax] */
+		0x0f, 0x58, 0xc0,       /* addps xmm0, xmm0 */
+		0x0f, 0x29, 0x00,       /* movaps [eax], xmm0 */
+		0x83, 0xc0, 0x10,       /* add eax, 16 */
+		0x49,                   /* dec ecx */
+		0x75, 0xf1,             /* jnz, back to the first movaps */
+		0xc3};                  /* ret */
+	for (long i = 0; i < 24; i++)
+		at[i] = code[i];
+}
+
+/* a thread that calls one written function until it is told to stop */
+static struct
+{
+	written_number call;
+	long expected;
+	volatile long started, stop, calls, wrong;
+} g_runner;
+
+static unsigned long __stdcall run_written(void *parameter)
+{
+	(void)parameter;
+	g_runner.started = 1;
+	while (!g_runner.stop)
+	{
+		if (g_runner.call() != g_runner.expected)
+			g_runner.wrong = g_runner.wrong + 1;
+		g_runner.calls = g_runner.calls + 1;
+	}
+	return 0;
+}
+
+static __declspec(align(16)) float g_rows[12];
+
+#ifdef __ELF__
+/* Linux's map of the process: whether the mapping that holds an address
+   is shown under a name, "[anon:NAME]" (1 or 0; -1 when the map could not
+   be read or has no such mapping), and whether the kernel keeps names for
+   anonymous mappings at all (the call that sets one, tried on a page of
+   the test's own) */
+extern "C" int __cdecl open(const char *path, int flags, ...);
+extern "C" long __cdecl read(int fd, void *buffer, unsigned long size);
+extern "C" int __cdecl close(int fd);
+extern "C" int __cdecl prctl(int option, ...);
+#define HOST_PR_SET_VMA 0x53564d41
+#define HOST_PR_SET_VMA_ANON_NAME 0
+
+static bool host_names_mappings()
+{
+	void *page = mmap(NULL, 0x1000, HOST_PROT_READ | HOST_PROT_WRITE, HOST_MAP_PRIVATE | HOST_MAP_ANONYMOUS, -1, 0);
+	bool named;
+	if (page == (void *)-1)
+		return false;
+	named = prctl(HOST_PR_SET_VMA, HOST_PR_SET_VMA_ANON_NAME, (unsigned long)page, 0x1000UL,
+		(unsigned long)"port test probe") == 0;
+	munmap(page, 0x1000);
+	return named;
+}
+
+static bool host_hex(const char **text, DWORD *value)
+{
+	const char *at = *text;
+	DWORD number = 0;
+	for (;; at++)
+	{
+		if (*at >= '0' && *at <= '9')
+			number = number * 16 + (DWORD)(*at - '0');
+		else if (*at >= 'a' && *at <= 'f')
+			number = number * 16 + (DWORD)(*at - 'a' + 10);
+		else
+			break;
+	}
+	if (at == *text)
+		return false;
+	*text = at;
+	*value = number;
+	return true;
+}
+
+static int host_map_shows(DWORD address, const char *name)
+{
+	static char map[0x40000];
+	long length = 0, got;
+	int fd = open("/proc/self/maps", 0 /* O_RDONLY */);
+	if (fd < 0)
+		return -1;
+	while (length < (long)sizeof(map) - 1 && (got = read(fd, map + length, sizeof(map) - 1 - (unsigned long)length)) > 0)
+		length += got;
+	close(fd);
+	map[length] = 0;
+	/* each line: start-end, the rights, three more words, then the name */
+	for (const char *line = map; *line;)
+	{
+		const char *at = line, *end = line;
+		DWORD first = 0, past = 0;
+		while (*end && *end != '\n')
+			end++;
+		if (host_hex(&at, &first) && *at == '-' && (at++, host_hex(&at, &past)) && first <= address && address < past)
+		{
+			char wanted[100] = "[anon:";
+			unsigned long wanted_length;
+			test_copy(wanted + 6, name);
+			test_copy(wanted + test_length(wanted), "]");
+			wanted_length = test_length(wanted);
+			for (; at + wanted_length <= end; at++)
+			{
+				unsigned long i = 0;
+				while (i < wanted_length && at[i] == wanted[i])
+					i++;
+				if (i == wanted_length)
+					return 1;
+			}
+			return 0;
+		}
+		line = *end ? end + 1 : end;
+	}
+	return -1;
 }
 #endif
 
@@ -301,6 +458,128 @@ int main()
 		}
 		TEST_CHECK("XPhysicalAlloc", "maps the game's block whole once the twin block is gone", alone &&
 			!host_can_map(0x83144000));
+	}
+
+	/* memory for instructions written at run time (host_memory.h): what
+	   the graphics folder's writers of a draw's and a vertex program's
+	   steps rely on */
+	{
+		const DWORD length = 0x2800, whole = 0x3000; /* two and a half pages are three */
+		BYTE *code = (BYTE *)port_host_code_memory(length, "port test code");
+		TEST_CHECK("port_host_code_memory", "gives memory on a page boundary", code != NULL && ((DWORD)code & 0xfff) == 0);
+		if (code)
+		{
+			bool zero = true;
+			for (DWORD i = 0; zero && i < whole; i++)
+				zero = code[i] == 0;
+			TEST_CHECK("port_host_code_memory", "zero-filled and readable to the end of its last page", zero);
+
+			write_number(code, 0x12345678);
+			TEST_CHECK("port_host_code_memory", "a function written into it runs", ((written_number)code)() == 0x12345678);
+
+			/* a loop over rows of floats, in the block's last 32 bytes */
+			bool doubled = true;
+			write_doubler(code + whole - 32);
+			for (long i = 0; i < 12; i++)
+				g_rows[i] = (float)i + 0.5f;
+			((written_rows)(code + whole - 32))(g_rows, 3);
+			for (long i = 0; i < 12; i++)
+				doubled = doubled && g_rows[i] == 2.0f * (float)i + 1.0f;
+			TEST_CHECK("port_host_code_memory", "a loop of SSE instructions written at the end of its last page runs", doubled);
+
+#ifdef __ELF__
+			if (host_names_mappings())
+				TEST_CHECK("port_host_code_memory", "on Linux the process's map shows the block under its name",
+					host_map_shows((DWORD)code, "port test code") == 1 &&
+					host_map_shows((DWORD)code + whole - 1, "port test code") == 1);
+			else
+				printf("NOTE written code: the host's kernel keeps no names for anonymous mappings; the name is not checked\n");
+#endif
+
+			/* another thread calls the first function all the while; this
+			   one writes new functions through the rest of the block, the
+			   first function's page among them, and runs each, in rounds
+			   (the same places written again with other numbers) */
+			g_runner.call = (written_number)code;
+			g_runner.expected = 0x12345678;
+			HANDLE thread = CreateThread(NULL, 0x4000, run_written, NULL, 0, NULL);
+			DWORD start = GetTickCount();
+			while (thread && !g_runner.started && GetTickCount() - start < 10000)
+				SwitchToThread();
+			bool each = thread != NULL && g_runner.started;
+			long before = g_runner.calls, rounds = 0, written = 0;
+			while (each && (rounds < 20 || g_runner.calls - before < 1000) && GetTickCount() - start < 30000)
+			{
+				for (DWORD at = 16; each && at + 6 <= whole - 32; at += 6)
+				{
+					DWORD number = ((DWORD)rounds << 16) | at;
+					write_number(code + at, number);
+					each = ((written_number)(code + at))() == (long)number;
+					written++;
+				}
+				rounds++;
+			}
+			long beside = g_runner.calls - before;
+			g_runner.stop = 1;
+			if (thread)
+			{
+				WaitForSingleObject(thread, INFINITE);
+				CloseHandle(thread);
+			}
+			TEST_CHECK("port_host_code_memory", "one thread writes and runs new functions while another runs one written before in the same page",
+				each && rounds >= 20 && beside >= 1000 && g_runner.wrong == 0);
+			printf("NOTE written code: %ld functions written and run in %ld rounds, beside %ld calls on the other thread\n",
+				written, rounds, beside);
+
+			/* a second block; the refusals */
+			BYTE *other = (BYTE *)port_host_code_memory(1, NULL);
+			bool apart = other != NULL && ((DWORD)other & 0xfff) == 0 && (other + 0x1000 <= code || other >= code + whole);
+			if (apart)
+			{
+				write_number(other + 0x1000 - 6, 77);
+				apart = ((written_number)(other + 0x1000 - 6))() == 77 && ((written_number)code)() == 0x12345678;
+			}
+			TEST_CHECK("port_host_code_memory", "a second block, of 1 byte and with no name, is a whole page of its own", apart);
+			TEST_CHECK("port_host_code_memory", "refuses a length of 0, and one that does not round up to pages (errno EINVAL)",
+				port_host_code_memory(0, "port test code") == NULL && host_errno() == HOST_EINVAL &&
+				port_host_code_memory(0xfffff001, NULL) == NULL && host_errno() == HOST_EINVAL);
+			TEST_CHECK("port_host_code_memory", "gives NULL for more than the host has (errno ENOMEM)",
+				port_host_code_memory(0xfffff000, NULL) == NULL && host_errno() == HOST_ENOMEM);
+
+			/* 32 blocks at a time: two are out, 30 more come, then none */
+			BYTE *many[32];
+			long got = 0;
+			int last_error = 0;
+			for (; got < 32; got++)
+			{
+				many[got] = (BYTE *)port_host_code_memory(0x1000, "port test code");
+				if (!many[got])
+				{
+					last_error = host_errno();
+					break;
+				}
+			}
+			TEST_CHECK("port_host_code_memory", "gives 32 blocks at a time, and then none (errno ENOMEM)",
+				got == 30 && last_error == HOST_ENOMEM);
+			bool freed = true;
+			for (long i = 0; i < got; i++)
+				freed = port_host_code_memory_free(many[i]) == 0 && freed;
+			BYTE *again = (BYTE *)port_host_code_memory(0x1000, NULL);
+			TEST_CHECK("port_host_code_memory_free", "frees each, and the places are there again",
+				freed && again != NULL && port_host_code_memory_free(again) == 0);
+
+			TEST_CHECK("port_host_code_memory_free", "refuses an address inside a block, and NULL (errno EINVAL); the block stays",
+				port_host_code_memory_free(code + 0x1000) == -1 && host_errno() == HOST_EINVAL &&
+				port_host_code_memory_free(NULL) == -1 && host_errno() == HOST_EINVAL &&
+				((written_number)code)() == 0x12345678);
+			bool held = !host_can_map((DWORD)code) && !host_can_map((DWORD)code + 0x2000);
+			TEST_CHECK("port_host_code_memory_free", "takes a whole block away: the host can map its first page again",
+				held && port_host_code_memory_free(code) == 0 && host_can_map((DWORD)code));
+			TEST_CHECK("port_host_code_memory_free", "refuses a block freed already (errno EINVAL)",
+				port_host_code_memory_free(code) == -1 && host_errno() == HOST_EINVAL);
+			if (other)
+				port_host_code_memory_free(other);
+		}
 	}
 
 	/* the memory status */

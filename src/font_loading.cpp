@@ -8,6 +8,7 @@
 
 #include "unknown_11c920.h"
 #include "async.h"
+#include "async_write.h"
 #include "font_loading.h"
 #include "language.h"
 #include "unknown_120d80.h"
@@ -362,8 +363,7 @@ bool function_121b00(void)
 			function_x73bce5(&output, path);
 			async_create_file_blocking((file_reference_data *)&output, 2, 2, 4, 7, &input);
 			dword text_size = strlen(text) + 1;
-			s_file_write_flags write_flags(0);
-			function_1a1050(input, text, text_size, 0, write_flags, 7, 6, &bytes_written, &done);
+			function_1a1050_no_flush(input, text, text_size, 0, 7, 6, &bytes_written, &done);
 			font_copy_wait(&done);
 			async_flush_file_blocking(input, 7);
 			function_1a1550(input, 7, 6, &done);
