@@ -1276,6 +1276,17 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // (1581 B); the player-count test ahead of the ratings flag 317 (same code); the deadline test as `local_17 >=
 // local_27` 318; the timeout flag at function scope 462 (1601 B). Still BLOCKED-BY 0x5b080 (the only retail caller
 // that keeps it out of line). Body unchanged at 317.
+// M3 lane GA r179 (12 compiled untried clean single-file fast trials with all 12 matched peers 0x5b080, 0x5b040,
+// 0x5b060, 0x58d20, 0x706f0, 0x71e00, 0x71ff0, 0x72140, 0x71480, 0x6d380, 0x6d4c0 and 0x75890 MATCH every run;
+// control 317 at 1597/1589 B, +0x7, fr=0x3e4, 53/52 calls; body unchanged): `dword cur_count` high-water local with
+// inlined `local_27` scores 314 (`1597 B`, -3 under keep bar); signed `long` high-water compare, `long *local_11`
+// indexing `[2]`/`[4]`, pre-increment on scan and identity loops, live count + pre-increment scan, reversed
+// `function_193400(local_8) < local_16.field_358` at both sites, reversed `local_17 < local_21`, and reversed
+// `1000 * config < local_10 || config < *(long *)(local_11 + 0x10)` all tie 317 (`1597 B, fr=0x3e4, 53 calls`);
+// flipped `> local_17` `if/else` with inlined `local_27` and reversed `function_193400(local_8) >= local_24` at both
+// balance checks both 319 (`1597 B`); flipped `local_27 > local_17` `if/else` 322 (`1597 B`); `field_360 != 0` with
+// swapped `*(long *)(local_9 + 0x184) != local_2->player_count` 406 (`1597 B`). Still BLOCKED-BY 0x5b080's expansion
+// at this site and 0x75890's `/Ob1` boundary. Body unchanged at 317.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {
