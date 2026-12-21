@@ -2996,6 +2996,15 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // `add_mask` 855 (`2796 B`); `memset` on `word histogram[16]` 866 (`2792 B`); existing `function_192e60` in player
 // loop 904 (`2744 B`). Top `0x192e60` still expands and `0x193300`/`0x631f0` stay calls throughout. Body unchanged at
 // 791.
+// M3 lane GA r186 (12 untried compiled fast trials on the 791 base with all 18 matched peers 0x6d4c0, 0x73530, 0x63220,
+// 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0,
+// 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH every run, 0 caveats on 0x7e210; control 791 at 2808/2828 B, +0x2;
+// body unchanged): ternary `first` with `count - first` spread, positive-first player average `if`, nested
+// `if (count <= available)` around `balance_teams_can_add`, inlined `excess` expression, and 5-case `switch` minimum
+// all tie 791 (`2808 B`, same code); `else if (available > 0)` fallback mask ties 791 (`2812 B`); five separate opening
+// failure `if`s (`return false` or `{ result = false; return result; }`) 863 (`2796 B`); `adjusted = rating` 864
+// (`2792 B`); `if`-statement player min/max 867 (`2792 B`); unscoped `long histogram[16] = {0}` 885 (`2760 B`) and
+// `memset` 889 (`2760 B`). Body unchanged at 791.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
