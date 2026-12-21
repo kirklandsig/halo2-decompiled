@@ -4743,6 +4743,19 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // (`2314 B, fr=0xec`); `__forceinline` `cross3f` `function_1275d8` with scalar velocity + `real_point3d_set` + retail
 // tail 532 (`2336 B, fr=0xf4`) and alone 563 (`2361 B, fr=0xf4`). Still BLOCKED-BY `local_4` spill / state-pointer
 // competition, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
+// M3 lane GA r191 (13 untried compiled clean single-file fast trials with all 14 matched peers 0x125b40, 0x220790,
+// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0, 0x11d950, 0x155760, 0xcaf60, 0xba1d0, 0x11bed0 and
+// 0x18c060 MATCH and 0 caveats on 0x127400 every run; control 336 at 2297/2290 B, +0x12, fr=0xe8; body unchanged):
+// top-level `const` on non-reassigned locals, unsigned `0xffffu` index masks across all five lookups, and left-hand
+// `local_2 * (...)` alone in `function_1275d8` all tie 336 (identical code); reverse `k,j,i` velocity rescale and
+// `j,k,i` velocity projection row order each 335 (`2296 B, fr=0xe8`, NOT kept: -1 under bar and statement order);
+// reverse `z,y,x` position lerp and `local_23->up` ahead of `local_23->forward` each 340 (`2297 B, fr=0xe8`);
+// countdown environment loop 428 (`2314 B, fr=0xe8`); explicit `bool`-to-`byte` ternary for `local_1->unknown07` 441
+// (`2317 B, fr=0xe8`); `.n[0..2]` indexing on lerp/position-clear/velocity 454 (`2301 B, fr=0xec, +0x7`);
+// `2.0f * (arg_0->w * arg_0->w) - 1.0f` alone in `function_1275d8` 473 (`2306 B, fr=0xec, +0x7`); named environment
+// tag index with `if/else` reverb lookup 497 (`2340 B, fr=0xec, +0x7`); vehicle guard ordered seat, mode, parent 532
+// (`2300 B, fr=0xe8`, drops `NONE` off `EBX` to immediate `-1` compares while keeping `local_4` spilled). Still
+// BLOCKED-BY `local_4` spill / loop-head NONE split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
