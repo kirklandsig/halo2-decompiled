@@ -6129,6 +6129,18 @@ dword g_4b8430;
 // read inside loop 177 (2406 B); signed angle index 319 (2388 B); decoding straight into packed_vector and position
 // 431 (2354 B); direct fade-bound reads inside loop 481 (2381 B) or with direct index-table read 516 (2361 B). Body
 // unchanged at 127.
+// M3 lane GB r188 (17 untried compiled fast trials checking 0x4ebd0, 0x4ede0, 0x4efa0, 0x4ca00, 0x4dd70, 0x4dcd0,
+// 0x4efb0, 0x3f220, 0x11d000, 0x141ce0 and 0x12de70 MATCH every run; control 127 at 2406/2406 B, +0xc2, al=8, mk=6;
+// body unchanged): on HEAD without the geometry local (4 trials): a typed 24-byte record struct with a `model_index`
+// local, a typed struct holding `s_tag_array` for the model table, and `table` before `node` all score 125 (`2406 B,
+// +0xc2, al=6, mk=4`, still fusing the model load); a `while` part loop 205 (`2418 B`). On the clean-bounds `2` base
+// (`0x4ebd0` entry reference + no geometry local, 13 trials, NOT kept: match-only reference): `s_stream_description`
+// for `stream`, `clamp_callback` into `clamped_alpha`, `size` between `light` and `position`, a `1.0f - fraction`
+// local, function-scope `basis`, a full 5-field packed bitfield union, a 3-field coordinates bitfield union, `color`
+// before `light`, and a `shader_def` local all tie 2 (`2406 B, +0x736, al=2, mk=0`); `constants` before fade and
+// `alpha` after `function_4ca00` 16 each (`2406 B`); a shared decode buffer 56 (`2406 B, +0x2, al=2, mk=0`);
+// `fabs >= 0.0001f` 513 (`2408 B`). Every trial leaves the second grow's reload pair as `forward.j` (`[esp+0x54]`)
+// ahead of `up.i * size` (`[esp+0xd8]`). Body unchanged at 127.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7538,6 +7550,21 @@ void function_47ea0(short stage, byte flags);
 // perspective test); adding a height local at both draws recovers base +0x10 but grows frame to 0x20bc (286 at
 // 1612 B, al=35, NOT kept). Diagnostic always-true perspective term with the ordered both-bounds forms gives 208
 // (1605 B, al=27/28, base +0xc, NOT kept). Body unchanged at 317.
+// M3 lane GB r188 (15 untried compiled fast trials across 2 batches checking 0x480a0, 0x484b0, 0x4fe20, 0x501e0,
+// 0x4f010 and 0x508d0 MATCH every run; control 317 at 1592/1592 B, +0x7f, al=89, mk=59, base +0xc; body unchanged):
+// on HEAD (5 trials): existing `vector3f_add_scaled`, a 3-use `origin` pointer (`&points[i].field_0`) in the
+// filtered arm, and a `real size[2]` union in `s_501e0` all tie 317 (`1592 B, al=89, mk=59, base +0xc`); swapped
+// `if (!filtered)` first 319 (`1592 B, al=126`); `while` loops 357 (`1624 B, fr=0x20c0`). On the clean loop-2 base
+// (`basis_dot_xzy` depth + `position` before `depth` + 2-use `radius` + `PIN`, 5 trials): 3-use `origin` pointer,
+// `vector3f_add_scaled`, `size[2]` union, and a post-width `height` local in the ordinary draw all score 331
+// (`1576 B, al=24, mk=23, base +0xc`); swapped `if (!filtered)` 332 (`1575 B, al=60, base +0xc`). Pairing that loop
+// 2 with a plain-inline ordered normalizer (the `lighting_normalize_ordered` form without `__forceinline`, 5 trials):
+// 3-use `origin` pointer and post-width `height` in the ordinary draw tie 316 (`1592 B, al=23, mk=22, base +0xc`);
+// post-width `height` in both draws 315 (`1592 B, +0x97, al=20, mk=19, base +0xc`, matching `movss xmm2` before the
+// multiply without growing the frame, NOT kept: match-only locals and -2 under bar); swapped `if (!filtered)` 318
+// (`1592 B, al=60, base +0xc`); `real width = field_c; if (!(width > field_10)) width = field_10;` recovers retail's
+// `add ebp, 0x10` base at exact `fr=0x20b8` (`318` at `1594 B, al=12, mk=11`, only loop-1 perspective normalization
+// and `ja` vs `jbe/jmp` remain, NOT kept). Body unchanged at 317.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
