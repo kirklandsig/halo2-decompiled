@@ -1782,9 +1782,14 @@ class ToyWorld:
     BOXES5 = {27: ((5, -1, -3), (6, 4, 4)), 28: ((9, 1, -3), (5, 6, 2)), 12: ((18, -5, -5), (12, 16, 4.2)),
               13: ((25, -4, -4.5), (4, 4, 1.5)), 7: ((16.5, 1, -2.5), (2, 3, 1.4)), 8: ((6, 0, -2.5), (2, 0.8, 1.3)),
               9: ((16.5, -7, -5), (3, 3, 3)), 10: ((17, -11, -5), (3, 2, 3)), 0: ((22, -14, -5), (5, 4, 3)),
+              15: ((23.5, -13, -5), (2, 2, 3)),
               45: ((27, -16, -5), (2, 2, 3)), 16: ((26, -19, -5), (3, 3, 3)), 46: ((29, -21, -5), (2, 2, 3)),
               2: ((22, -21, -5), (3, 3, 3)),
-              4: ((17, -25, -5), (3, 3, 3))}
+              43: ((19.5, -24, -5), (2, 2, 3)), 42: ((17, -23.5, -5), (2, 2, 3)), 17: ((20, -27, -5), (2, 2, 3)),
+              41: ((23, -28, -5), (2, 2, 3)), 40: ((26, -27, -5), (2, 2, 3)), 39: ((26, -31, -5), (2, 2, 3)),
+              18: ((22, -32, -5), (2, 2, 3)), 24: ((19, -32, -5), (2, 2, 3)), 19: ((19, -35, -5), (2, 2, 3)),
+              20: ((22, -35, -5), (2, 2, 3)), 32: ((25, -35, -5), (2, 2, 3)), 34: ((25, -38, -5), (2, 2, 3)),
+              35: ((22, -38, -5), (2, 2, 3)), 4: ((18, -41, -5), (3, 3, 3))}
     BOXES2 = {5: ((-0.62, -3.2, -0.5), (0.72, 0.72, 2.0)), 0: ((-3.0, 4.0, -0.5), (1.5, 1.5, 2.0)),
               3: ((-5.5, 4.0, 3.5), (1.5, 1.5, 1.5))}
 
@@ -1920,13 +1925,24 @@ def driver_toy_world():
     assert "the held lines (3) given back to the script: inside volume 3" in text
     assert done, "the walk did not reach the waits' end:\n" + "\n".join(text.splitlines()[-40:])
     passed = [g for g, _ in driver.s["passed"]]
-    assert passed == [27, 28, "device", 12, 13, 7, 8, 9, 10, 0, 45, 16, 46, 2, 4], passed
+    assert passed == [27, 28, "device", 12, 13, 7, 8, 9, 10, 0, 15, 45, 16, 46, 2, 43, 42, 17, 41, 40, 39,
+                      18, 24, 19, 20, 32, 34, 35, 4], passed
+    # a game that was going when volume 15 became a goal (round 404): a goal 45 counted within 60 ticks of
+    # goal 0 is taken back, one counted later keeps its place with volume 15 put in before it
+    for t45, want_goal, want_n in ((7010, 15, 10), (7900, 16, 12)):
+        dm = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
+        dm.s.update({"origin": (0.0, 0.0, 0.0), "fa": 0.0, "fa_settled": True, "max_tick": 8000, "play": 1.0,
+                     "passed": [(g, 100 * k) for k, g in enumerate((27, 28, "device", 12, 13, 7, 8, 9, 10))] +
+                     [(0, 7000), (45, t45)], "goal": 11})
+        dm.play(9000.0, 8000, {}, None, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        assert drive.GOALS[dm.s["goal"]] == want_goal and len(dm.s["passed"]) == want_n, dm.s["passed"]
     assert world.in13_early == 0, "inside volume 13 before global 37 read 0"
     assert "standing on the ramp" in text and "to the door from" in text
     assert all(re.match(r"^\+\d+t? (stick left -?\d\.\d{3} -?\d\.\d{3}|stick left 0 0|stick left 0 1|"
                         r"press right-trigger 150t|stick left 0 0)$", l) or l in held for l in sent), sent[:20]
     # the reads the driver needs are all among its watches; the options
     for spec in (drive.PLACE, drive.FACING, drive.VOLUMES, drive.DEVICE_VALUE, drive.VITALITY, drive.global_spec(37),
+                 drive.global_spec(36), drive.TEAM, drive.device_specs(445)[3], drive.device_specs(446)[3],
                  drive.box_spec(47, 0x30)):
         assert spec in drive.WATCHES, spec
     assert len(set(drive.WATCHES)) == len(drive.WATCHES)
@@ -1953,6 +1969,149 @@ def driver_toy_world():
     dr.s["vit_now"] = (1.0, 1.0, 0.7, 0.0)
     assert dr.shield(3.0, 300, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0))
     assert trail[dr.s["retreat_i"]][0] == 5.0 and [p[0] for p in dr.s["retreat_path"]] == [5.0], dr.s["retreat_path"]
+    # the waits before volumes 2 and 17 (round 404): for global 36 or device 416, and for devices 445 and
+    # 446, each at most its option's ticks after the goal before; none where nothing of them is read
+    dh = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
+    dh.s["passed"] = [(46, 1000)]
+    assert dh.hold(2, 1100) is None and dh.hold(17, 1100) is None and dh.hold(4, 1100) is None
+    dh.s["g36"], dh.s["dev"] = 0, {416: 0.0, 445: 0.0, 446: None}
+    assert "global 36" in dh.hold(2, 1100) and "445" in dh.hold(17, 1100)
+    assert dh.hold(2, 1000 + drive.DEFAULTS["hold2_max"]) is None and dh.s["hold_open"] == 2
+    dh.s.pop("hold_open")
+    dh.s["g36"] = 1
+    assert dh.hold(2, 1100) is None
+    dh.s.pop("hold_open")
+    dh.s["g36"], dh.s["dev"][416] = 0, 0.8
+    assert dh.hold(2, 1100) is None
+    dh.s.pop("hold_open")
+    assert dh.hold(17, 1000 + drive.DEFAULTS["hold17_max"] - 1) and dh.hold(17, 1000 + drive.DEFAULTS["hold17_max"]) is None
+    dh.s.pop("hold_open")
+    dh.s["dev"][446] = 0.2
+    assert dh.hold(17, 1100) is None and dh.s["hold_open"] == 17
+    dh.s["dev"][446] = 0.0
+    assert dh.hold(17, 1101) is None            # (once open, the walk goes on though the door shuts again)
+    # a restored state: the first set back to a save stands only until the shield is full, a later one
+    # restore_stand ticks more for each before it, and a shield falling under 0.7 ends the stand
+    logr = []
+    dr2 = drive.Driver(lambda l: None, lambda: "", logr.append, [], drive.parse_opts([]))
+    dr2.s["origin"], dr2.s["fa"] = (0.0, 0.0, 0.0), 0.0
+    dr2.s["vit_now"], dr2.s["restored"] = (1.0, 1.0, 1.0, 1.0), {"tick": 5000, "n": 1}
+    assert not dr2.restored(1.0, 5001, (0.0, 0.0, 0.0)) and "restored" not in dr2.s
+    dr2.s["vit_now"], dr2.s["restored"] = (1.0, 1.0, 1.0, 0.8), {"tick": 5000, "n": 1}
+    assert dr2.restored(1.0, 5001, (0.0, 0.0, 0.0)) and dr2.restored(1.0, 5599, (0.0, 0.0, 0.0))
+    assert not dr2.restored(1.0, 5600, (0.0, 0.0, 0.0))
+    dr2.s["vit_now"], dr2.s["restored"] = (1.0, 1.0, 1.0, 1.0), {"tick": 5000, "n": 3}
+    assert dr2.restored(1.0, 5001, (0.0, 0.0, 0.0)) and dr2.restored(1.0, 5599, (0.0, 0.0, 0.0))
+    assert not dr2.restored(1.0, 5600, (0.0, 0.0, 0.0))
+    dr2.s["restored"] = {"tick": 5000, "n": 3}
+    assert dr2.restored(1.0, 5001, (0.0, 0.0, 0.0))
+    dr2.s["vit_now"] = (1.0, 1.0, 1.0, 0.6)
+    assert not dr2.restored(1.0, 5050, (0.0, 0.0, 0.0)) and "falling" in logr[-1]
+    # the actors read: those in use with a unit, by squad and team, the nearest to the log
+    loga = []
+    da = drive.Driver(lambda l: None, lambda: "", loga.append, [], drive.parse_opts([]))
+    ra = {drive.TEAM: 1}
+    for i, (salt, squad, team, place) in enumerate(((0x8001, 60, 3, (4.0, 3.0, 1.0)), (0, 61, 2, (1.0, 0.0, 0.0)),
+                                                    (0x8003, 61, 2, (0.0, -2.0, 0.0)))):
+        sp = drive.actor_specs(i)
+        ra[sp[0]], ra[sp[2]], ra[sp[4]], ra[sp[3]] = salt, 0x40000 | squad, team, struct.pack("<3f", *place)
+    got = da.actors(1.0, 300, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    assert [(a[0], a[1], a[2]) for a in got] == [(0, 60, 3), (2, 61, 2)] and da.s["team"] == 1, got
+    assert "2 read (own team 1; by team 2: 1, 3: 1)" in loga[-1] and "squad 61 team 2 2.0 away at -90 degrees" in \
+        loga[-1] and "squad 60 team 3 5.1 away at +37 degrees, +1.0 high" in loga[-1], loga
+    assert all(w in drive.WATCHES for i in range(drive.ACTORS_WATCHED) for w in drive.actor_specs(i))
+    # the fight: no fight without a hit or an enemy very near; then the walk's steps dropped, a look push
+    # to the side the enemy is on, the trigger once the view is on it and no friend is in the line, the
+    # stick's rate learned from what a push turned, and its end when no enemy is near
+    sentf, logf = [], []
+    df = drive.Driver(sentf.extend, lambda: "", logf.append, [], drive.parse_opts([]))
+    df.s["origin"], df.s["fa"], df.s["team"] = (0.0, 0.0, 0.0), 0.0, 1
+    df.s["actors"] = [(0, 60, 3, (0.0, 6.0, 0.25)), (1, 61, 2, (3.0, 0.0, 0.0))]
+    here, ahead = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)
+    assert not df.fight(1.0, 100, here, ahead) and not sentf       # (not hit, and none within fight_near)
+    assert df.enemy(3) and not df.enemy(2) and not df.enemy(1)
+    df.s["hit_at"], df.s["pending"] = 95, {"t0": 90, "n": 60}
+    assert df.fight(2.0, 110, here, ahead) and "pending" not in df.s
+    assert sentf[:3] == ["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"], sentf
+    assert sentf[3] == "+0 stick right -0.75 0" and sentf[4] == "+8t stick right 0 0", sentf   # 90 degrees left
+    assert df.fight(2.5, 115, here, ahead) and len(sentf) == 5      # (the push not over yet)
+    left60 = (0.5, math.sqrt(0.75), 0.0)
+    assert df.fight(3.0, 121, here, left60)                        # the push turned 60 degrees in 8 ticks
+    assert abs(df.s["fight"]["rate"]["x0.75"] - (0.5 * 3.5 + 0.5 * 60.0 / 8)) < 0.01, df.s["fight"]["rate"]
+    assert sentf[5] == "+0 stick right -0.50 0" and "press" not in " ".join(sentf), sentf
+    del sentf[:]
+    df.s["fight"].pop("push")
+    assert df.fight(4.0, 140, here, (0.0, 1.0, 0.0))                 # the view on it: the trigger
+    assert sentf == ["+0 press right-trigger 15t"], sentf
+    del sentf[:]
+    df.s["actors"].append((2, 61, 2, (0.0, 3.0, 0.0)))              # a friend in the line: no trigger
+    assert df.fight(5.0, 150, here, (0.0, 1.0, 0.0)) and not sentf, sentf
+    df.s["actors"] = [(1, 61, 2, (3.0, 0.0, 0.0))]
+    for k in range(3):
+        on = df.fight(6.0 + k, 160 + 10 * k, here, (0.0, 1.0, 0.0))
+    assert not on and sentf[-1] == "+0 stick right 0 0" and "the fight ends (no enemy near)" in logf[-1], (sentf, logf[-1])
+    assert not df.fight(9.0, 200, here, ahead)
+    # the rest after a fight: not cut short by an enemy near alone, but by a hit since the fight's end
+    df.s["actors"] = [(0, 60, 3, (0.0, 2.0, 0.25))]
+    assert df.s["fight"]["rest_until"] == 180 + 200 and not df.fight(9.5, 210, here, ahead)
+    df.s["hit_at"] = 215
+    assert df.fight(9.6, 220, here, ahead) and "a fight begins" in logf[-2], logf[-2:]
+    df.fight_end(230, "the test")
+    # a fight of a later game time (the level set back since): its ticks are dropped, its rates kept
+    df.s["actors"] = [(0, 60, 3, (0.0, 6.0, 0.25))]
+    df.s["fight"].update({"on": True, "since": 5000, "push": {"t0": 5040, "n": 8}, "said": 5040})
+    df.s["hit_at"], rates = 5050, dict(df.s["fight"]["rate"])
+    assert not df.fight(9.65, 240, here, ahead) and df.s["fight"]["rate"] == rates and "hit_at" not in df.s
+    assert "on" not in df.s["fight"] and "push" not in df.s["fight"] and sentf[-1] == "+0 stick right 0 0"
+    # at a retreat's end, still hit: shield() says it stands there, and a fight with stand set begins
+    # though the rest after the last fight is not over
+    df.s["vit_now"], df.s["retreat"], df.s["retreat_path"] = (1.0, 1.0, 1.0, 0.3), 250, []
+    assert df.shield(9.66, 260, here, ahead) and df.s["retreat_stood"] == 260
+    df.s["actors"] = [(0, 60, 3, (0.0, 6.0, 0.25))]
+    df.s["hit_at"], df.s["fight"]["rest_until"] = 255, 900
+    assert not df.fight(9.67, 260, here, ahead) and df.fight(9.67, 260, here, ahead, True)
+    df.fight_end(270, "the test")
+    for k in ("retreat", "retreat_path", "retreat_stood", "vit_now", "trail", "trail_full"):
+        df.s.pop(k, None)
+    # the last target is kept while no other is much nearer; one 2.0 away is taken before it at 7.0
+    df.s["actors"] = [(0, 60, 3, (7.0, 0.0, 0.25)), (5, 62, 3, (6.0, 1.0, 0.25))]
+    df.s["hit_at"], df.s["fight"]["rest_until"], df.s["fight"]["target"] = 295, 0, 0
+    assert df.fight(9.7, 300, here, ahead) and df.s["fight"]["target"] == 0
+    df.s["actors"].append((6, 62, 3, (-2.0, 0.0, 0.25)))
+    df.s["fight"].pop("push", None)
+    assert df.fight(9.8, 310, here, ahead) and df.s["fight"]["target"] == 6
+    df.fight_end(320, "the test")
+    # a push that goes the other way twice turns the stick's sign over
+    df.s["actors"] = [(0, 60, 3, (0.0, 6.0, 0.25))]
+    df.s["hit_at"], df.s["fight"]["rest_until"] = 990, 0
+    df.s["actors"] = [(0, 60, 3, (6.0, 4.0, 0.25))]                 # 34 degrees left: half deflection
+    assert df.fight(10.0, 1000, here, ahead) and sentf[-2] == "+0 stick right -0.50 0", sentf[-3:]
+    right10 = (math.cos(math.radians(10)), -math.sin(math.radians(10)), 0.0)
+    assert df.fight(11.0, 1012, here, right10) and df.s["fight"]["sign"]["x"] == -1.0
+    right15 = (math.cos(math.radians(15)), -math.sin(math.radians(15)), 0.0)
+    assert df.fight(12.0, 1024, here, right15) and df.s["fight"]["sign"]["x"] == 1.0
+    assert sentf[-2] == "+0 stick right 0.50 0", sentf[-3:]
+    df.fight_end(1030, "the test")
+    assert drive.parse_opts(["friends=2,5", "fight=0"])["friends"] == "2,5"
+    # a crawling game (under pace_low ticks a second for 20 seconds): the view is turned away, once in 30
+    # seconds, and not in a game at its usual pace
+    sentp = []
+    dp = drive.Driver(sentp.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
+    assert not any(dp.pace(100.0 + k, 5000 + 10 * k) for k in range(40)) and not sentp
+    turned = [dp.pace(140.0 + k, 5400 + k) for k in range(50)]
+    assert turned.count(True) == 2 and turned.index(True) >= 14, turned
+    assert sentp == ["+0 stick right 0.75 0", "+12t stick right 0 0"] * 2, sentp
+    # after a retreat: forward again along the places it went back by, then the way from its nearest place
+    outr = []
+    db = drive.Driver(outr.extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
+    db.s["origin"], db.s["fa"] = (0.0, 0.0, 0.0), 0.0
+    assert not db.returning(100, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    db.s["return"], db.s["return_from"], db.s["hint_i"] = [(1.0, 0.0, 0.0), (2.0, 0.0, 0.0)], 100, 7
+    assert db.returning(100, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and outr[-2] == "+0 stick left -0.000 1.000", outr
+    db.s.pop("pending")
+    assert db.returning(130, (1.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and db.s["return"] == [(2.0, 0.0, 0.0)]
+    db.s.pop("pending")
+    assert not db.returning(160, (2.0, 0.1, 0.0), (1.0, 0.0, 0.0)) and "return" not in db.s and "hint_i" not in db.s
     # a way file in port/winplay's form: its ways replace the driver's, its avoid lines add to the option's
     wf = os.path.join(work, "ways.txt")
     with open(wf, "w") as f:
@@ -1968,6 +2127,18 @@ def driver_toy_world():
     assert dw.nearest_point([(0.0, 0.0, -3.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -4.0)) == 1
     assert dw.nearest_point([(0.0, 0.0, -3.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -3.1)) == 0
     assert dw.nearest_point([(0.0, 0.0), (3.0, 0.0, -4.0)], (0.1, 0.0, -4.0)) == 0
+    # a unit under a way's place again and again: four tries from the nearest place, then the way is given
+    # up for the search (round 404)
+    logu = []
+    du = drive.Driver(lambda l: None, lambda: "", logu.append, [], drive.parse_opts([]))
+    du.s["origin"], du.s["fa"] = (0.0, 0.0, 0.0), 0.0
+    far_box = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (30.0, 30.0, -1.0), (2.0, 2.0, 2.0))
+    for k in range(6):
+        du.s.pop("pending", None)
+        du.approach(99, far_box, (1.2, 0.0, 0.0), (1.0, 0.0, 0.0), 100 * k, 1.0 * k, {99: [(1.0, 0.0, -2.0)]})
+    assert du.s.get("hint_off") and du.s["hint_restarts"] == 4, du.s
+    assert sum("under or over the known way's point" in t for t in logu) == 4 and \
+        any("is blocked before its point 1" in t for t in logu), logu
     with open(wf, "a") as f:
         f.write("way 7  1 2\n")
     for bad in (["ways=" + wf], ["ways=" + os.path.join(work, "none.txt")]):
