@@ -1953,6 +1953,20 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // through vector3d_from_points3d 1288 (under 8); the mass push's `* -1.0f` as a negation 1365 (6249 B); the first
 // steering product's negation on its first factor 1365 (6249 B); the contact's flag bit as a mask test 1291 (same code);
 // the ray's scale through vector3f_scale (with its header) 1348 (6249 B). Body unchanged at 1291.
+// M3 lane GA r173 (14 untried compiled fast trials with all 5 matched peers 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0
+// and 0x2277b0 MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc; body unchanged): on HEAD (12
+// trials), existing `dot3f(&local_42, local_76)` in closing powered friction drops 1291 -> 1289 (`6238 B, 1453/1455
+// insns`, -2 under keep bar, NOT kept); `0.9f`-/`0.45f`-first wheel wobble, `if/else` dead-zone clamp, and a typed
+// 0xa8 wheel struct replacing raw `local_7` byte offsets all tie 1291 (`6238 B`, same code); `local_22 <= 0.0f` spring
+// ternary 1326 (`6238 B`); uncast `double` `sqrt(local_63 * 0.9f)` through `scale_vector_by_double` in static friction
+// 1336 (`6238 B`, emitting retail's x87 `fsqrt`/`fmul`/`fchs` chain); explicit `local_70` ternary 1349 (`6265 B`);
+// cached `contact_count` and cached `is_sliding` bool across both `function_2078f0` calls 1357 each (`6247`/`6238 B,
+// fr=0x5d0`); `/ 16.0f` with reordered push-down divide 1381 (`6265 B`); `cross3f_staged` on wheel velocity 1417
+// (`6217 B`), + `vector3d_from_points3d` unpowered slip + uncast `double` static friction 1408 (`6217 B`). On the
+// clean `fr=0x58c`/`imul=3` structural base (2 trials): copy-free magnitude + typed wheel struct + `cross3f_staged`
+// wheel + `contact` ptr + in-place `field_4c` + copied `local_58` + uncast `double` static friction 1544 (`6088 B,
+// fr=0x588, imul=3`); + `vector3d_from_points3d` slip + direct `local_72.position` + `goto` past duplicate-handle
+// append 1613 (`6024 B, fr=0x57c, imul=3`). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
