@@ -5,8 +5,9 @@
 # notes use: x forward along the start's facing, y to its left, z up, from
 # the unit's centre at the start. The places are unit centres that runs
 # really stood at (round 341's one run up the stair, read from its watch
-# table; port/play's round 401 for the hold, the last places toward volume 0
-# and the place to avoid), so each leg has been walked in this order.
+# table; port/play's round 401 for the hold and the place to avoid, and its
+# round 403 for the ways to volumes 9, 10, 0 and 45 and the door's sign),
+# so each leg has been walked in this order.
 
 level 52
 
@@ -31,8 +32,11 @@ way 12  16.30 9.95 -2.0  17.30 9.93 -2.0  18.10 9.93 -2.0  18.60 9.90 -2.1
 # placed at its door as the global is set, and a player who comes soon after
 # is shot (port/play's round 401: 12 deaths in 14 approaches). So the walk
 # waits where volume 12's wait passed, on the ramp, until global 21 is set
-# and global 37 reads 0 again
-hold 13  global 21 not 0  global 37 is 0  most 600
+# and global 19 too: the script that places the squads sets it once their
+# waves are over (port/play's round 403: 1,437 to 1,864 ticks after global
+# 21, and every run then walked into volume 13; global 37, the hold of
+# round 342, is only the reminders' flag, and 17 of 26 entries after it died)
+hold 13  global 21 not 0  global 19 not 0  most 900
 
 # to volume 13: down the ramp, over the low platform, off its far left side
 # and along the floor to the door
@@ -60,14 +64,36 @@ way 7  16.96 1.87 -2.0
 way 8  15.30 2.27 -2.0  13.60 2.12 -2.0  12.45 1.90 -2.0  10.85 1.60 -2.0
 way 8  9.17 1.29 -2.0  7.54 0.55 -2.0
 
-# to volume 0 (the level's structure changes there): from volume 8 down to
-# the lower floor (three of those places are port/play's), then on along
-# the low floor as round 342's batch B walked it (two runs, 4.5 and 6.5
-# from the box's middle at the nearest); from the last place the straight
-# walk and the search go on. A rise 5 short of the box drains the unit's
-# shield for as long as it stands there: the search keeps off it
-way 0  8.15 0.22 -2.0  9.20 0.04 -2.0  10.30 -0.48 -2.0  11.62 -1.28 -2.0
-way 0  12.60 -1.85 -2.5  14.30 -2.70 -2.5  16.90 -4.36 -4.0  17.40 -6.20 -4.0
-way 0  17.10 -7.90 -4.0  18.10 -9.00 -4.0  18.20 -9.80 -4.0  17.80 -11.00 -4.0
-way 0  19.50 -10.70 -4.0  20.10 -10.60 -4.0
+# after volume 8 the other script waits for volume 9, then volume 10, and
+# only then lets the level's structure change (port/play's round 403):
+# to volume 9, from volume 8 down to the low room's floor; volume 9 is a
+# tall box over the room's north end, and the way runs into it at its east
+# side (a straight walk at its middle meets a wall)
+way 9  8.15 0.22 -2.0  9.20 0.04 -2.0  10.30 -0.48 -2.0  11.62 -1.28 -2.0
+way 9  12.60 -1.85 -2.5  14.30 -2.70 -2.5  16.90 -4.36 -4.0  17.40 -6.20 -4.0
+
+# to volume 10, a long narrow box along the low room's south side: south
+# along the room's floor from its north end
+way 10  17.10 -7.90 -4.0  18.10 -9.00 -4.0  17.95 -10.15 -4.0  16.80 -10.50 -4.0
+way 10  16.80 -12.06 -4.0  16.40 -13.30 -4.0
+
+# to volume 0 (the level's structure changes there; round 342's runs came
+# 4.5 from its middle at the room's west wall and died there): from volume
+# 10 round the room's south end, east along its south side and north along
+# the far room's east side into the box (port/play's round 403, the first
+# run in). A rise 5 short of the box drains the unit's shield for as long
+# as it stands there: the search keeps off it
+way 0  16.00 -14.80 -4.0  15.97 -16.11 -4.0  16.94 -16.33 -4.0  17.76 -17.21 -4.0
+way 0  19.28 -17.04 -4.0  20.49 -17.40 -4.0  22.35 -17.40 -4.0  23.05 -17.65 -4.0
+way 0  25.00 -17.63 -4.0  25.00 -16.26 -4.0  25.00 -14.93 -4.0  25.00 -13.47 -4.0
 avoid 0  20.7 -13.9 1.6
+
+# after the structure changes, a script waits until neither the player nor
+# a group is in volume 45, behind a door that opens only while the unit
+# stands beside it (port/play's round 403): up a ramp south from the box's
+# floor to a walk over it, east, up a second ramp north to a landing beside
+# the door, through it and east toward volume 45's west end
+way 45  23.83 -10.48 -4.0  24.00 -11.28 -3.78  24.27 -12.49 -3.16  25.02 -12.53 -3.06
+way 45  25.38 -13.12 -3.0  25.77 -11.73 -2.39  25.58 -10.87 -2.0  26.62 -9.96 -2.0
+way 45  28.35 -9.92 -4.2  30.51 -9.06 -4.2  33.01 -8.61 -4.2  34.45 -8.15 -4.2
+way 45  35.70 -9.15 -4.2  37.20 -9.17 -4.2

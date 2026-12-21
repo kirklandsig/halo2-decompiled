@@ -295,7 +295,11 @@ reached through pointers, offsets and indexes read from other watched
 values or from expressions of their own, as whole numbers, floats or
 doubles (watch.tsv); with --sample-command (round 338), a program of the
 caller's called after each sample, the run going on again, with the
-run's process id, the sample's seconds and number and the game time. A
+run's process id, the sample's seconds and number and the game time; with
+--sample-module (round 339), a Python file of the caller's whose
+sample(view) is called then with what the sample read (the watched
+values, the script threads, each thread's place) and the lines the run's
+two streams wrote since the last call. A
 fault's report also follows the frame pointer chain from the faulting frame, so
 the callers above a function with a large frame are named (run.txt's
 frame rows). The fault handler runs on a thread's alternate signal stack
@@ -1243,12 +1247,18 @@ def scratch_sources(pairs, root=None, cwd=None):
 
 def source_built(port_file, scratch):
     """What a compile of port_file ends with: the file to build (its
-    --source form when it has one) after the flag that keeps port_file's
-    own folder's headers in reach of a form that lies elsewhere."""
+    --source form when it has one) after the flags that keep port_file's
+    own folder's headers in reach of a form that lies elsewhere: in reach
+    of its quoted includes only (-iquote), which is where the compiler
+    looks for the file itself. Until round 339 the folder was a plain
+    include path, which also put it in front of the host's headers: a form
+    of the compiler layer's own C file (port/compat, whose headers are
+    named as the C library's) then read those in the host's place and did
+    not compile."""
     other = scratch.get(port_file)
     if other is None:
         return [], port_file
-    return ["-I" + (os.path.dirname(port_file) or ".")], other
+    return ["-iquote", os.path.dirname(port_file) or "."], other
 
 
 def build_port_sources(args, compile_cmd, objdir):
@@ -4356,6 +4366,25 @@ SAMPLE_STACK_BYTES = 8192
 # it. Its output goes to sample-command.log beside run.txt.
 SAMPLE_COMMAND_SECONDS = 60
 SAMPLE_COMMAND_LOG = "sample-command.log"
+# --sample-module (round 339, lane 3's round 402 request): a Python file of
+# the caller's, loaded once before anything is built, whose sample(view)
+# link.py calls after each Linux sample, once the run goes on again, on the
+# thread that takes the samples (so the next sample and the progress reads
+# wait for it). The view (SampleView) carries what the sample read: the
+# --watch values, the game time and the script threads, each thread's
+# place and call chain, the frame file's picture, and the lines the run's
+# standard output and standard error have written since the last call.
+# Where the file has them, begin(view) is called as the run starts and
+# end(view) once it has ended, with the streams' last lines. A call that
+# raises is written to sample-module.log beside run.txt (the first
+# SAMPLE_MODULE_KEPT whole, then one in SAMPLE_MODULE_EVERY) and counted;
+# the run goes on. A caller that loads link.py as a module and wraps
+# Sampler.take and StreamLines.__init__ (as port/play's driver does) still
+# works: both keep their arguments.
+SAMPLE_MODULE_LOG = "sample-module.log"
+SAMPLE_MODULE_NAME = "port_link_sample_module"
+SAMPLE_MODULE_KEPT = 5
+SAMPLE_MODULE_EVERY = 100
 SAMPLE_CHAIN_LINKS = 128
 SAMPLE_STACK_SPAN = 0x400000      # how far above a frame its caller's frame may be
 
@@ -5173,6 +5202,76 @@ def sleep_words(sleep, game_time):
     return "until tick %d" % sleep
 
 
+class SampleView(object):
+    """What a --sample-module file's begin, sample and end get (see
+    SAMPLE_MODULE_LOG): link (this file's names, for its helpers), words (the
+    option's words after the file), folder (the tag's folder, where run.txt
+    goes), sampler (the Sampler: sampler.code.function(address) names a
+    code address), pid (the run's process; in begin and end of a run under
+    --trace-files, its tracer's), seconds (of the run), number (the
+    sample's, 1 up; 0 in begin and end), game_time (or None), scripts
+    ((game time, script threads) as read_scripts gives them, or None),
+    reads ({a --watch's text as given: its value}: a whole number, the
+    bytes of a float or double kind, None when not read), texts (the same
+    values as watch.tsv writes them), labels ({LABEL: value} for the watches
+    given with one), threads (a row a thread of the run: thread id, is the
+    main thread, system call number or None when running, stack pointer,
+    instruction pointer, call chain), picture (the frame file's (checksum,
+    pixels not black, distinct colours) or None), output and errors (the lines
+    the run's standard output and standard error wrote since the last
+    call, without their line ends), streams (the run's two StreamLines,
+    output then error, whose chunks hold every line so far), and say(text),
+    which writes a line to the module's log."""
+
+
+class OwnNames(object):
+    """This file's own names as attributes (a SampleView's link), however
+    the file was started: run as a program, or loaded as a module under any
+    name, listed among the loaded modules or not."""
+
+    def __getattr__(self, name):
+        try:
+            return globals()[name]
+        except KeyError:
+            raise AttributeError(name)
+
+    def __setattr__(self, name, value):
+        globals()[name] = value
+
+
+OWN_NAMES = OwnNames()
+
+
+def load_sample_module(text):
+    """--sample-module's value read: (the loaded module, its file's path,
+    the words after it). SystemExit says what is wrong: no file named, no
+    such file, a file Python cannot load, or one with no sample function."""
+    try:
+        words = shlex.split(text)
+    except ValueError as e:
+        sys.exit("--sample-module: %s" % e)
+    if not words:
+        sys.exit("--sample-module: no file named")
+    path = Path(words[0]).resolve()
+    if not path.is_file():
+        sys.exit("--sample-module: no such file: %s" % words[0])
+    import importlib.machinery
+    import importlib.util
+    try:
+        # read as Python source whatever the file's name ends with
+        loader = importlib.machinery.SourceFileLoader(SAMPLE_MODULE_NAME, str(path))
+        spec = importlib.util.spec_from_loader(SAMPLE_MODULE_NAME, loader)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[SAMPLE_MODULE_NAME] = mod
+        spec.loader.exec_module(mod)
+    except Exception as e:
+        sys.modules.pop(SAMPLE_MODULE_NAME, None)
+        sys.exit("--sample-module: %s does not load: %s: %s" % (words[0], type(e).__name__, e))
+    if not callable(getattr(mod, "sample", None)):
+        sys.exit("--sample-module: %s has no sample(view) function" % words[0])
+    return mod, path, words[1:]
+
+
 class Sampler:
     """Takes --sample's samples of a run (see SAMPLE_STACK_BYTES): each
     (seconds, [(thread id, is the main thread, system call number or None,
@@ -5182,7 +5281,7 @@ class Sampler:
     also reads the scripts' bodies asked for."""
 
     def __init__(self, image, every, unlink=None, sym_obj=None, frame_file=None, watch=(), bodies=None,
-                 command=None, log=None):
+                 command=None, log=None, module=None, module_log=None):
         self.every, self.frame_file = every, frame_file
         self.code = ImageCode(image, unlink, sym_obj)
         self.script_addrs = script_globals(image)
@@ -5194,6 +5293,15 @@ class Sampler:
         self.command, self.command_log, self.command_runs = command, log, []
         if command and log is not None:
             open(log, "w").close()
+        # --sample-module: (the loaded file, its path, the option's words
+        # after it) and its log's path, emptied for this run; the run's two
+        # streams (run_image_wait's StreamLines, or None) and how many of
+        # each one's lines the file's functions have been given
+        self.module, self.module_log, self.module_runs = module, module_log, []
+        self.streams, self.streams_seen, self.module_raised = None, [0, 0], 0
+        self.module_lock = threading.Lock()     # one call at a time (the run's end may come during a sample's)
+        if module and module_log is not None:
+            open(module_log, "w").close()
 
     def due(self, now):
         return now - self.last >= self.every
@@ -5263,6 +5371,8 @@ class Sampler:
         self.samples.append((seconds, rows, scripts, picture))
         if self.command:
             self.run_command(pid, seconds, scripts)
+        if self.module:
+            self.run_module("sample", pid, seconds)
 
     def run_command(self, pid, seconds, scripts):
         """--sample-command: the program called once a sample is taken and
@@ -5289,6 +5399,82 @@ class Sampler:
                 log.write("not started: %s\n" % e)
             log.write("== status %s, %.2f s\n" % (status, time.time() - t))
         self.command_runs.append((seconds, status, time.time() - t))
+
+    def module_view(self, pid, seconds, sample):
+        """The SampleView a --sample-module function gets: the newest
+        sample's reads when sample is true, or none of them (begin and
+        end); the streams' lines since the last view either way."""
+        view = SampleView()
+        view.link = OWN_NAMES
+        view.words = list(self.module[2])
+        view.folder = Path(self.module_log).parent if self.module_log is not None else None
+        view.sampler, view.pid, view.seconds = self, pid, seconds
+        view.number = len(self.samples) if sample else 0
+        view.say = self.module_say
+        view.scripts, view.threads, view.picture = None, [], None
+        view.reads, view.texts, view.labels = {}, {}, {}
+        if sample and self.samples:
+            row = self.samples[-1]
+            view.threads, view.scripts, view.picture = list(row[1]), row[2], row[3]
+            if self.watches and self.watched and self.watched[-1][0] == row[0]:
+                for w, v in zip(self.watches, self.watched[-1][1]):
+                    view.reads[w[0]] = v
+                    view.texts[w[0]] = watch_text(v, w[3])
+                    m = WATCH_LABEL_RE.match(w[0].strip())
+                    if m:
+                        view.labels[m.group(1)] = v
+        view.game_time = view.scripts[0] if view.scripts else None
+        lines = []
+        for i in (0, 1):
+            st = self.streams[i] if self.streams else None
+            n = len(st.chunks) if st is not None else 0
+            lines.append([c.decode("latin-1").rstrip("\n") for c in st.chunks[self.streams_seen[i]:n]] if n else [])
+            self.streams_seen[i] = n
+        view.output, view.errors = lines
+        view.streams = tuple(self.streams) if self.streams else ()
+        return view
+
+    def module_say(self, text):
+        """A line of a --sample-module file's own in its log."""
+        if self.module_log is not None:
+            with open(self.module_log, "a") as log:
+                log.write(str(text).rstrip("\n") + "\n")
+
+    def run_module(self, which, pid, seconds):
+        """--sample-module: the file's function which ('begin', 'sample' or
+        'end') called with a SampleView; a file without begin or end is not
+        called for it. A call that raises is counted and written to the log
+        (the first SAMPLE_MODULE_KEPT whole, then one in
+        SAMPLE_MODULE_EVERY); module_runs keeps (which, seconds, None or
+        the error's last line, wall seconds)."""
+        call = getattr(self.module[0], which, None)
+        if call is None:
+            return
+        with self.module_lock:
+            t, error = time.time(), None
+            try:
+                call(self.module_view(pid, seconds, which == "sample"))
+            except Exception:
+                import traceback
+                text = traceback.format_exc()
+                error = text.strip().splitlines()[-1]
+                self.module_raised += 1
+                if self.module_raised <= SAMPLE_MODULE_KEPT or self.module_raised % SAMPLE_MODULE_EVERY == 0:
+                    self.module_say("== %s at %.3f s raised (%d so far):\n%s" % (
+                        which, seconds, self.module_raised, text))
+            self.module_runs.append((which, seconds, error, time.time() - t))
+
+    def module_words(self):
+        """run.txt's words for --sample-module's calls."""
+        runs = [r for r in self.module_runs if r[0] == "sample"]
+        others = [r[0] for r in self.module_runs if r[0] != "sample"]
+        bad = [r for r in self.module_runs if r[2] is not None]
+        return "the sample module (%s) called %d time%s%s, %s, the longest %.2f s (%s)" % (
+            " ".join([str(self.module[1])] + list(self.module[2])), len(runs), "" if len(runs) == 1 else "s",
+            " and for its %s" % " and ".join(others) if others else "",
+            "no call raised" if not bad else "%d raised (the first, %s at %.1f s: %s)" % (
+                len(bad), bad[0][0], bad[0][1], bad[0][2][:160]),
+            max([r[3] for r in self.module_runs] or [0.0]), SAMPLE_MODULE_LOG)
 
     def command_words(self):
         """run.txt's words for --sample-command's calls."""
@@ -5426,6 +5612,8 @@ def write_samples(out, sampler, where, game_code):
             "values are read a moment apart; no thread's place is read)" % (len(sampler.samples), sampler.every)
     if getattr(sampler, "command", None):
         note += "; " + sampler.command_words()
+    if getattr(sampler, "module", None):
+        note += "; " + sampler.module_words()
     if nmain:
         top = ", ".join("%s %d%%" % (n, 100 * c // nmain) for n, c in main_counts.most_common(12))
         inner = ", ".join("%s %d%%" % (n, 100 * c // nmain) for n, c in inner_counts.most_common(8))
@@ -5789,16 +5977,21 @@ def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamp
     t0 = time.time()
     if sampler is not None:
         sampler.last = t0           # the first sample one interval after the start
-    reader = None
-    if (progress is not None and progress[0]) or maps is not None or sampler is not None or counters:
-        reader = ProgressReader(proc, progress[0] if progress is not None else (), bool(trace), maps, sampler, t0,
-                                counters)
-        reader.start()
     streams = None
     if stamps is not None:
         streams = (StreamLines(proc.stdout, t0), StreamLines(proc.stderr, t0, STAMPED_LINE_RE))
         for s in streams:
             s.start()
+    if sampler is not None and getattr(sampler, "module", None):
+        # --sample-module: the file sees the streams as they come, and its
+        # begin is called before the reader that takes the samples starts
+        sampler.streams = streams
+        sampler.run_module("begin", proc.pid, 0.0)
+    reader = None
+    if (progress is not None and progress[0]) or maps is not None or sampler is not None or counters:
+        reader = ProgressReader(proc, progress[0] if progress is not None else (), bool(trace), maps, sampler, t0,
+                                counters)
+        reader.start()
 
     def communicate(timeout):
         if streams is None:
@@ -5896,6 +6089,8 @@ def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamp
             progress[1].extend(reader.rows)
     if streams is not None:
         stamps.extend(streams[1].stamps)
+    if sampler is not None and getattr(sampler, "module", None):
+        sampler.run_module("end", proc.pid, time.time() - t0)
     return (None if timed_out else proc.returncode), outs.decode("latin-1"), errs.decode("latin-1")
 
 
@@ -7254,9 +7449,12 @@ WINDOWS_OBJECT_FOLDERS = ("obj", "port", "keep")   # what --reuse keeps of windo
 # as it gets the HALO2_PORT_DRIVE_<LETTER> folders. HALO2_PORT_XBE names the
 # player's executable, which the port's loader reads in place. The window's
 # scripted keys and its library (lane 8's round 344 request, round 338):
-# a library named without a '/' (SDL2.dll, system) is left as it is
+# a library named without a '/' (SDL2.dll, system) is left as it is. The
+# window's state file, which the window writes at its first frame, and its
+# key map file (lane 8's round 345 request, round 339)
 WINDOWS_PATH_SETTINGS = ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_FRAME_FILE", "HALO2_PORT_XBE",
-                         "HALO2_PORT_WINDOWS_PLACES_FILE", "HALO2_PORT_WINDOW_KEY_SCRIPT",
+                         "HALO2_PORT_WINDOWS_PLACES_FILE", "HALO2_PORT_WINDOW_STATE_FILE",
+                         "HALO2_PORT_WINDOW_MAP_FILE", "HALO2_PORT_WINDOW_KEY_SCRIPT",
                          "HALO2_PORT_WINDOW_LIBRARY")
 WINDOWS_DRIVE_PREFIX = "HALO2_PORT_DRIVE_"
 WINDOWS_FIND_EVERY = 0.5           # seconds between two searches for the Windows run's process
@@ -7889,8 +8087,9 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
         scratch[port_file] = other
 
     def source_args(src):
-        # a scratch form keeps its folder's headers in reach
-        return ["-c", src] if src not in scratch else ["-I" + os.path.dirname(src), "-c", scratch[src]]
+        # a scratch form keeps its folder's headers in reach of its quoted
+        # includes (source_built)
+        return ["-c", src] if src not in scratch else ["-iquote", os.path.dirname(src), "-c", scratch[src]]
 
     def port_c(cmd, src):
         cmd = with_port_opt(cmd, getattr(args, "port_opt", None)) + ["-D" + d for d in args.define]
@@ -10286,6 +10485,19 @@ def main():
                          "time read ('-' when none); link.py waits for it, up to %d s, before it reads on. "
                          "Its output and status: %s beside run.txt; run.txt's sample line counts the calls. "
                          "Not for the Windows run" % (SAMPLE_COMMAND_SECONDS, SAMPLE_COMMAND_LOG))
+    ap.add_argument("--sample-module", default=None, metavar="'FILE [WORDS]'",
+                    help="with --run and --sample: load the Python file FILE (before anything is built) and "
+                         "call its sample(view) after each sample of the Linux run, once the run goes on "
+                         "again; link.py waits for it before it reads on. The view has the sample's reads: "
+                         "reads ({a --watch's text: its value}), texts (as watch.tsv writes them), labels "
+                         "({LABEL: value}), game_time, scripts (the script threads), threads (each thread's "
+                         "place and call chain), picture, the lines the run's two streams wrote since the "
+                         "last call (output, errors; streams has them whole), pid, seconds, number, words "
+                         "(WORDS), folder, sampler, link (this program's own names) and say(text), which "
+                         "writes to %s beside run.txt. Its begin(view) is called as the run starts and its "
+                         "end(view) once it has ended, where the file has them. A call that raises is "
+                         "written there and counted in run.txt's sample line, and the run goes on. Not for "
+                         "the Windows run" % SAMPLE_MODULE_LOG)
     ap.add_argument("--watch", action="append", default=[],
                     metavar="[LABEL=]NAME[+OFFSET|-OFFSET|->OFFSET|+[INDEX&MASK]*SCALE...][:SIZE|:float[N]|:double]",
                     help="with --sample: also read a value at each sample, from the global NAME (its name "
@@ -10429,7 +10641,7 @@ def main():
             sys.exit("--script-body: %s" % wrong)
         if not args.sample:
             sys.exit("--script-body goes with --sample: the bodies are read at the samples")
-    if args.sample_command:
+    if args.sample_command is not None:
         if not args.sample or args.run is None:
             sys.exit("--sample-command goes with --run and --sample: it is called after each sample")
         try:
@@ -10437,6 +10649,11 @@ def main():
                 sys.exit("--sample-command: no program named")
         except ValueError as e:
             sys.exit("--sample-command: %s" % e)
+    args.sample_module_loaded = None
+    if args.sample_module is not None:
+        if not args.sample or args.run is None:
+            sys.exit("--sample-module goes with --run and --sample: it is called after each sample")
+        args.sample_module_loaded = load_sample_module(args.sample_module)
     if args.stack_limit is not None:
         if args.run is None:
             sys.exit("--stack-limit goes with --run: it is the run's stack limit")
@@ -11390,7 +11607,8 @@ def main():
                         sym_obj.setdefault(name, obj_src.get(obj, obj))
             sampler = Sampler(rimage, args.sample, unlink, sym_obj, frame_file, args.watch, script_bodies(args),
                               shlex.split(args.sample_command) if args.sample_command else None,
-                              out / SAMPLE_COMMAND_LOG) if args.sample else None
+                              out / SAMPLE_COMMAND_LOG, args.sample_module_loaded,
+                              out / SAMPLE_MODULE_LOG) if args.sample else None
             stamps = []
             if count_obj:
                 caddr = symbol_address(rimage, COUNT_TABLE)

@@ -2970,6 +2970,20 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // ids declared inside the group loop's body 791; the group loop's inner player scan bounded by the summary's player count
 // 833; the rating read after the identity and group copies 791; the adjusted rating's NONE test on the summary's first
 // value 791; the histogram fill through a named count 791 (the 791s the same code). Body unchanged.
+// M3 lane GA r177 (16 compiled untried fast trials on the 791 base with all 18 matched peers 0x6d4c0, 0x73530,
+// 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0,
+// 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH every run, 0 caveats on 0x7e210; control 791 at 2808/2828 B,
+// +0x2, fr=0xd0, ret 4; body unchanged): a 2-site file-local guest-bit helper ties 791 (2808 B, same code); excess
+// early return `{ result = false; return result; }` 799 (2796 B); result-first `ratings_party_spread` 837 (2808 B);
+// existing matched `function_1934b0(variant)` in `add_mask` 848 (2816 B), + result-first `ratings_party_spread` 848
+// (2800 B), + 2-site guest-bit helper 848 (2816 B), + 5-case `switch` minimum 848 (2816 B), + local `bool adding_group
+// = false;` right after the mask clears 839 (2816 B), + guest-bit helper & pre-read group rating 845 (2832 B, fr=0xd4),
+// + flipped excess ternary & positive-first player average 847 (2816 B); two-call `function_1931a0` max ternary in
+// place of the hand-written scan 861 (2760 B, both calls stay out of line); scoped `machine_ids` + `long histogram[16]
+// = {0}` 885 (2760 B, fr=0xb0), + `memset` or two scoped `long` histograms 889 each (2760 B, fr=0xb0), +
+// `function_1934b0` in `add_mask` 885 (2768 B, fr=0xb0), + result-first `ratings_party_spread` 888 (2756 B, fr=0xb0).
+// Every upstream form shifts the tail out of 791's coincidental `add_mask` alignment while top 0x192e60 still expands
+// and 0x193300/0x631f0 stay calls. Body unchanged at 791.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
