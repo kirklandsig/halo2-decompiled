@@ -4276,6 +4276,16 @@ real g_47ff30 = 2.5f;
 // left, up` forces and `memcpy` planar copies); pointer-friction + embedded reciprocal + transform builder `652` (base) /
 // `682` (with `vector3f_scale`/`vector3f_add` friction, `743/756 insns`) / `652` (+ `memcpy` planar copies). Body
 // unchanged at 672.
+// M3 lane GA r189 (12 untried compiled fast trials with all 13 matched peers 0x30bf0, 0xba1d0, 0xd1210, 0x11d790,
+// 0x141590, 0x141f60, 0x142a60, 0x2053c0, 0x2056e0, 0xeec90, 0xef070, 0xef4f0 and 0xf44a0 MATCH every run, 0 caveats;
+// control 672 at 3244/3244 B, +0x2, fr=0x100; body unchanged): `MIN`/`MAX` and ternary `MIN`/`MAX` bank clamp,
+// `-0.25f * turn * maximum_bank`, `static real const s_ticks`, `sqrt(length_sq3f(&up))`, and `state->unknown6c *
+// vehicle_friction(...)` on all three friction blocks all tie `672` (`3244 B`, same code); flipped `fabs(length) >=
+// 0.0001f` with `length_sq3f(&up)` `671` (`3244 B`, -1 under bar and flipped compare is match-only); `vector3f_scale`
+// + `vector3f_add_scaled` force sum (`facing`, `up`, `left`) `719` (`3244 B`); direct `normalize3d(&up) == 0.0f` with
+// `vector3f_assign` `737` (`3219 B`; + `real_point3d_set` on both positions and `MIN`/`MAX` bank `734` at `3223 B`);
+// pre-initialized `real boost = 1.0f` `759` (`3229 B`; combined with commuted rate, direct `normalize3d`, `MIN`/`MAX`
+// bank, and `static real const s_ticks` `763` at `3209 B`). Body unchanged at 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {

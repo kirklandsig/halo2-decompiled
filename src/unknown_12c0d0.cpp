@@ -2297,6 +2297,20 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // when assigning `result = shared` ahead of the throttle test; 219/190 without `shared`). Left on the 117/118 lead:
 // `edi`/`ebp` swap from delayed `result = shared`, `xor ebx, ebx` after `0x12c990`, and the loop's two `and 0xffff`
 // masks. Body unchanged at 153.
+// M3 lane GA r189 (26 untried compiled fast trials across 2 batches on the 153 base with all 10 matched peers
+// 0x12c0d0, 0x12c960, 0x12ccf0, 0x12c990, 0x12c450, 0x12c820, 0x12cb10, 0x12ccb0, 0x12cb80 and 0x12d5a0 MATCH unless
+// noted, 0 caveats; control 153 at 661/658 B, +0x16; body unchanged): dropping `local_2` in `0x12c990`'s first arm,
+// dropping the texture local in `0x12c960` (keeping `result` after the build call), `dword priority`, `NULL, NULL`
+// fallback out-pointers, passing `wait`/`restricted`/`priority` in the fallback loop, split `0x12de70`-style
+// `restricted`/`wait`, `long level;` declared at top, `if/else` `g_4e6470 == 1` wait, and shifted `(flags >> 3/4) & 1`
+// priority all tie `153` (`661 B`, same code); dropping both `local_2` and `local_4` in `0x12c990` (alone or with no
+// texture local in `0x12c960`) `151` (`660 B`, -2 under bar, all 10 peers MATCH); `wait &=` outside `if (!unscaled)`
+// `154` (+ `failed = true` switch `170` at `679 B`); `mode == 1` before `mode == 0` `154`; `bias + level_bias * 0.01f
+// + g_4e647c` `155`; `short priority` `158`; `cache_format == 3` before `g_4e6474 == 1` `177`; `!(minimum_scale >
+// bias)` `188`; `wait = false` clear outside `if (!unscaled)` `190` (`646 B`, + `failed = true` switch `191`, +
+// `0x12c960` result ahead of build `220`); negative `!(bitmap->flags & 0x200)` single-exit keeping later returns `213`;
+// ternary `scale` `220` (breaks `0x12c450`); `result`-first shared return `221`; shared return inside `if (!unscaled)`
+// `225`; `shared` local with direct `result = function_12c990(...)` `227`. Body unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {

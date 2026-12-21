@@ -3005,6 +3005,18 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // failure `if`s (`return false` or `{ result = false; return result; }`) 863 (`2796 B`); `adjusted = rating` 864
 // (`2792 B`); `if`-statement player min/max 867 (`2792 B`); unscoped `long histogram[16] = {0}` 885 (`2760 B`) and
 // `memset` 889 (`2760 B`). Body unchanged at 791.
+// M3 lane GA r189 (16 untried compiled fast trials across 2 batches on the 791 base with all 18 matched peers 0x6d4c0,
+// 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0,
+// 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH every run, 0 caveats on 0x7e210; control 791 at 2808/2828 B,
+// +0x2, fr=0xd0, ret 4; body unchanged): initializing `bool adding_group = false` after `available`, `else if`
+// `ratings_party_spread` with typed `long field_610`, chained `out->average = out->minimum = out->maximum = NONE`,
+// unsigned `1u` mask shifts, flipped player extrema ternaries, and split `!summary` + `else if` opening all tie 791
+// (`2808 B`, same code); positive-first excess ternary and ternary `add_mask` `maximum` 797 each (`2808 B`);
+// pre-zeroed `out->imbalance` 826 (`2788 B, fr=0xcc`); 2-use `group_count` local 851 (`2808 B`); `variant->type == 2`
+// first in `add_mask` 858 (`2796 B`, + excess early return 871 at `2780 B`); 1-call 2-use `function_1931a0` floor local
+// 859 (`2760 B, fr=0xcc`); `function_1934b0(variant)` + `if/else if` minimum in `add_mask` 860 (`2796 B`); nesting
+// `add_mask` inside `if (!adding_group)` 872 (`2784 B`); `player_count` local after `!summary` 874 (`2776 B`). Body
+// unchanged at 791.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

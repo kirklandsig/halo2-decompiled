@@ -1135,6 +1135,21 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // with `function_1f50e0` veto, the cast-free `point2f` jump helper (`77/77` calls), `vector3f_assign` facing, `moved`
 // outside `switch (entry->type)`, inner `current->unknown5ac != NONE` and 16-byte tail jump copy 1608 (`7100 B, +0x13,
 // fr=0x1b0, 77/77 calls`). Body unchanged at 1509.
+// M3 lane GA r189 (20 untried compiled fast trials across 2 batches on the 1320 base with all 10 matched peers
+// 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH every
+// run; control 1320 at 7148/7132 B, +0x13, fr=0x1b0, 79/77 calls; body unchanged): single-exit `else if` tail pending
+// jump ties 1320 (`7148 B, fr=0x1b0`); existing `function_e70b0` at both `0x346` action reads 1326 (`7148 B,
+// fr=0x1b0`); target-object and last-jump `vector3d_from_points3d`/`point_offset_along_vector`/`vector3f_add` 1330
+// (`7132/7132 B, fr=0x1ac`); 16-byte `memcpy` tail jump copy 1333 (`7136 B, fr=0x1b0`, same 1333 with `else if` tail;
+// + `function_e70b0` 1566 at `7140 B`); pending-animation `0.98f` `dot3f` 1377 (`7152 B, fr=0x1b0`); all 6 existing
+// vector helpers together 1563 (`7144 B`, `vector3f_scale` on `throttle` or `case 5` alone 1577 each); direct
+// `!function_210770(..., &vector)` in `case 1/6` 1566 (`7144 B, fr=0x1b0`); existing `copy_vector(&turned, &v)` 1585
+// (`7148 B, fr=0x1ac`); cast-free jump-block view in `actor_path_jump_pending` (`77/77` calls) 1644 (`7220 B,
+// fr=0x1b0`; + tail `memcpy`/`else if` & `copy_vector` 1655 at `7208 B, fr=0x1ac`); inlining both jump sites directly
+// (`77/77` calls) 1665 (`7240 B, fr=0x1b0`; + tail `memcpy`/`else if` 1640 at `7216 B`; + `function_e70b0` & `default:`
+// case 3 1608 at `7080 B, fr=0x1ac`; + all 6 vector helpers & tail `memcpy` 1611 at `7080 B, fr=0x1b0`); `default:`
+// case 3 facing switch 1687 (`7004 B, fr=0x1b0`) and single `switch (override_axis)` 1686 (`7016 B, fr=0x1b0`). Body
+// unchanged at 1320.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)
