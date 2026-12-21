@@ -2254,6 +2254,19 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // base, combining direct pool lookups at `unit_index`/`object` with `k,j,i` `distance_squared`-first `!(<=)`,
 // hoisted `enabled`, 1-expr sphere `!(<=)`, direction-first vehicle velocity dots, and grouped flags scores 403
 // (3710 B, +0x91; held as a patch, NOT kept: redundant store and match-only forms). Body unchanged at 702.
+// M3 lane GA r176 (14 untried compiled fast trials across 2 batches with all 12 matched peers 0x2c0d00, 0x2c1c00,
+// 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70, 0x2c3030, 0x25d810 and 0x29a190 MATCH
+// every run; control 702 at 3727/3731 B, +0x4a; body unchanged): direction-first `dot3f` in both marker loops and
+// the vehicle velocity test scores 699 (3727 B, -3 under bar); declaring `enabled = true` ahead of the
+// classification `if` scores 701 (3727 B, -1 under bar); combining both scores 698 (3727 B, -4 under bar), and
+// adding 1-expr sphere `!(<=)` + grouped `moving | (sphere_flags | obstacle_flags)` scores 697 (3727 B, -5 under
+// bar); splitting the definition flag lookup from `definition` and a 2-site inline component priority accessor
+// both tie 702 (3727 B, same code); `vector3d_from_points3d` at all three point subtractions and typed inline
+// `self_unit` accessors score 704 (3727 B); `switch (type)` scores 822 (3760 B); bundling `enabled`,
+// `vector3d_from_points3d` on the sphere delta, 1-expr `<` and direction-first vehicle `dot3f` scores 857
+// (3711 B); `vector3d_from_points3d` on the sphere delta alone and with 1-expr `<` score 860 (3715 B); a 2-site
+// inline friendly-team check scores 946 (3680 B, +0xe); a 2-site inline enemy-inflation helper in `type == 0`
+// scores 948 (3631 B). Body unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
