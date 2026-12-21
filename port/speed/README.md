@@ -217,9 +217,11 @@ nothing is copied), or the run stops at the level's first game tick.
   (HALO2_PORT_RASTER_VISIBILITY=check), and the swizzled targets' copies
   into rows queued. All 0 until the device makes the calls. Then, from
   the next line, the full-screen passes handed over whose bands wait only
-  for the rows they read, and how often a band was found waiting. (The
-  queue's notes come every 4096 waits or, since this round, every 32768
-  draws.)
+  for the rows they read, and how often a band was found waiting; since
+  round 255 also how many of those passes had a triangle weighed through
+  1/w (absent from an older run's line, and then left out of the table).
+  (The queue's notes come every 4096 waits or, since round 254, every
+  32768 draws.)
 - **The waits** (round 253): the wall time the device's thread and the
   queue's hand-over spent in the waits that waited, from the line the
   raster stage prints with the queue's notes: the device's thread waiting
@@ -1955,3 +1957,106 @@ With them, 24 seeds of 16 frames did in fifteen ways: 47,828 draws a way,
 20,455 of them handed over as passes, most from chains of random passes
 between the targets (turned over, scaled, wrapped, blended, partly
 covering), and 1,747 visibility counts compared, none different.
+
+## What it found (round 255 of lane 2)
+
+**The steady scene alone.** For half an hour the other lanes left most
+of the machine free (a load of about 30 on 32 processors with the run's
+own 17 in it), and three runs went one after the other, each alone, with
+their threads short of a processor only 3 to 5% of the time. Map C's
+steady scene over the same 126 s:
+
+- the round's starting files: 18.1 frames a second;
+- the same with the device's half of round 254 (another lane's few
+  lines, still not in): 23.6, +31%;
+- that with this round's extension of the passes on: 23.7.
+
+So the device's half is worth more alone than under load (+23% last
+round), and the extension below is worth nothing there. With the half in,
+the device's thread is busy 84% of a frame (35.5 ms of 42.3): it is what
+the frame waits for now, and the drawing threads have 16 to 18 processors
+at work of the 20 that were free.
+
+**Passes whose triangles are weighed through 1/w** (in graphics_raster.c;
+off unless HALO2_PORT_RASTER_PASSES=w, or a number above 16, the most
+triangles such a draw may have). Round 254 left the draws of the scene
+that read the target just drawn at each pixel's own place: their texture
+coordinates are projected, so the row a pixel reads is not on a plane
+over the screen. But the band walk gives a pixel each corner's share,
+none below 0, and reads the row coordinate over the last one, both
+weighed by the shares. Where the last coordinate has one sign at the
+three corners, that is a mean of the corners' own quotients, so it lies
+between them; and over the pixels of a few rows it lies between its
+values where the triangle's edges cross the first and the last of those
+rows and at the corners between them, since a quotient of two planes is
+largest and smallest at the corners of a piece cut straight. The
+hand-over makes the same table as for a flat pass from those points, with
+a row more at each side of the rows and two and a half rows' margin for
+the filter and the rounding. A triangle of at most three blocks of rows
+uses its corners alone, so a mesh of thousands of small triangles costs a
+few steps each. Triangles whose numbers could round badly are refused
+(corners far off the screen, last coordinates of two signs or a million
+times apart), and the draw then waits as before.
+
+**A swizzled texture read after its copy back** (the same table). A
+swizzled texture's coordinate is a fraction of its height, so its rows
+are that times the height; the queued copy of a swizzled target's rows
+back into its memory writes each band's own rows. A pass that reads such
+a target follows the copy's bands. This needs the device's half too.
+
+**What it gave.** One image, the switch off and on, two runs at once,
+twice, while the machine was held at four times its processors: over the
+whole run the hand-over's waits for an earlier draw fell from 101.0 to
+75.0 s and from 71.2 to 46.9 s, the reads of what the draw before wrote
+from 56.1 to 32.8 s, with about 15,800 draws handed over this way in ten
+minutes. But the frames went the other way: the steady scene 2.86 to 2.29
+frames a second in the first pair and 3.58 to 2.96 in the second (a third
+run beside it, 2.99), the menu screens up to 25% slower, for 6.5% more
+processor time a frame. Each run had about two processors there; a band
+found waiting sends its thread to look for another, and when none is
+free that is one more thread asking for one, ahead of the device's
+thread, whose wait for every queued draw grew from 72.8 to 86.7 s. Alone,
+the two settings came out the same in the steady scene (23.6 and 23.7),
+for 2.6% more processor time. In the menus one pair of runs alone gave 3
+to 29% more frames with it on, and a second pair, made after the other
+lanes' work had come back, gave up to 31% fewer with it on: there the run
+with it on waited 22% of its time for a processor and the other 12%, so
+neither pair says much. With no gain shown and a loss under load, round
+254's passes stay the default and the extension is a switch.
+
+**What is left of the meets.** A scratch image counted the hand-over's
+waits by their reason with the extension on: 43.4 s in a run of 574 s.
+About 34 s of it, three quarters, is draws weighed through 1/w that the
+bound still refuses: 10.4 s in draws of at most 16 triangles that read
+the target through their first stage, 15.6 s in meshes of up to 4,096
+triangles, and 7.8 s where a queued clear waits for such a draw before
+it. Which of the bound's tests refuses them was not counted. Most of the
+rest, about 10 s, is the light passes' reads in the second mode (all
+three coordinates projected), which the table doesn't cover.
+
+**Planes for the stages that are named** (kept). The four-lane form of a
+triangle's level-of-detail planes, which the band walk's set-up and the
+drawing backend's record both ask for, now makes only the stages named
+as read or needed; the other stages' planes are left as they were, which
+the record's lane agreed to. Its check fills them with a pattern and
+compares the named ones. It is 0.3% of the drawing threads' time, so no
+gain shows.
+
+**Every frame the same.** A scratch test walked 800,000 random triangles
+weighed through 1/w as the band walk does, with its own single-precision
+steps, in the four rounding modes of the vector unit, and compared the
+row every pixel read with the table's bands: 6.9 billion pixels, none
+outside; two planted faults (the edges' crossings left out, the margin
+taken away) were caught at once, by 18 million and 1.7 million pixels.
+The stress program of round 254 got projected quads and meshes in its
+chains of passes. With the final file, 12 seeds in 23 ways gave the same
+hash as the start's files, with the device's half and without it: about
+51,000 draws a way, 32,382 handed over as passes with the extension on,
+13,801 of them through 1/w, and 1,687 visibility counts compared. The
+forms the code went through before, with the extension on in nearly
+every way, did the same over 60 more seeds. The graphics test gave its
+11 checksums in eight passes (with and without the device's half: by
+default, under every check, with the switches off, with the extension
+on), and a run of the whole game under the checks compared 4,331
+visibility counts and over a million samplers' levels with none
+different.

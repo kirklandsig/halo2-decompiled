@@ -2984,6 +2984,39 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // `function_1934b0` in `add_mask` 885 (2768 B, fr=0xb0), + result-first `ratings_party_spread` 888 (2756 B, fr=0xb0).
 // Every upstream form shifts the tail out of 791's coincidental `add_mask` alignment while top 0x192e60 still expands
 // and 0x193300/0x631f0 stay calls. Body unchanged at 791.
+// M3 lane GB r182 (14 compiled untried fast trials on the 791 base with all 18 matched peers 0x6d4c0, 0x73530,
+// 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0,
+// 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH every run, 0 caveats on 0x7e210; control 791 at 2808/2828 B,
+// +0x2, ret 4, al=629, mk=289; body unchanged): `do`-`while` lower scan matching `function_1931a0`, early `return
+// result;` in `available > 0`, opening `{ result = false; return result; }`, and nested `if (variant->type != 5)` in
+// `add_mask` all tie 791 (`2808 B`, same code); excess `return false;` 799 (`2796 B, al=627, mk=287`); pre-read group
+// player rating before the guest check 832 (`2828 B`); `switch`-based `ratings_party_spread` 837 (`2828 B`); merged
+// single `if (function_1934b0(variant))` team/balance block 838 (`2812 B`); `if`-form excess 843 (`2808 B`); existing
+// `function_193f50()` in player loop 844 (`2808 B`); existing `function_192db0` 852 (`2764 B`); `!function_193490` in
+// `add_mask` 855 (`2796 B`); `memset` on `word histogram[16]` 866 (`2792 B`); existing `function_192e60` in player
+// loop 904 (`2744 B`). Top `0x192e60` still expands and `0x193300`/`0x631f0` stay calls throughout. Body unchanged at
+// 791.
+// M3 lane GA r186 (12 untried compiled fast trials on the 791 base with all 18 matched peers 0x6d4c0, 0x73530, 0x63220,
+// 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0, 0x1934d0,
+// 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH every run, 0 caveats on 0x7e210; control 791 at 2808/2828 B, +0x2;
+// body unchanged): ternary `first` with `count - first` spread, positive-first player average `if`, nested
+// `if (count <= available)` around `balance_teams_can_add`, inlined `excess` expression, and 5-case `switch` minimum
+// all tie 791 (`2808 B`, same code); `else if (available > 0)` fallback mask ties 791 (`2812 B`); five separate opening
+// failure `if`s (`return false` or `{ result = false; return result; }`) 863 (`2796 B`); `adjusted = rating` 864
+// (`2792 B`); `if`-statement player min/max 867 (`2792 B`); unscoped `long histogram[16] = {0}` 885 (`2760 B`) and
+// `memset` 889 (`2760 B`). Body unchanged at 791.
+// M3 lane GA r189 (16 untried compiled fast trials across 2 batches on the 791 base with all 18 matched peers 0x6d4c0,
+// 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470, 0x1934b0,
+// 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH every run, 0 caveats on 0x7e210; control 791 at 2808/2828 B,
+// +0x2, fr=0xd0, ret 4; body unchanged): initializing `bool adding_group = false` after `available`, `else if`
+// `ratings_party_spread` with typed `long field_610`, chained `out->average = out->minimum = out->maximum = NONE`,
+// unsigned `1u` mask shifts, flipped player extrema ternaries, and split `!summary` + `else if` opening all tie 791
+// (`2808 B`, same code); positive-first excess ternary and ternary `add_mask` `maximum` 797 each (`2808 B`);
+// pre-zeroed `out->imbalance` 826 (`2788 B, fr=0xcc`); 2-use `group_count` local 851 (`2808 B`); `variant->type == 2`
+// first in `add_mask` 858 (`2796 B`, + excess early return 871 at `2780 B`); 1-call 2-use `function_1931a0` floor local
+// 859 (`2760 B, fr=0xcc`); `function_1934b0(variant)` + `if/else if` minimum in `add_mask` 860 (`2796 B`); nesting
+// `add_mask` inside `if (!adding_group)` 872 (`2784 B`); `player_count` local after `!summary` 874 (`2776 B`). Body
+// unchanged at 791.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

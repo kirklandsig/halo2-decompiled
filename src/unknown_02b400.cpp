@@ -1934,6 +1934,38 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // short-circuit inline exclusion squared distance with `else { for ... break; }` 840 (`3491 B`); swapping the live and
 // dead arms (`if (particle->age < 0.0f)`) 840 (`3483 B`). Still BLOCKED-BY 0x38390 (the link's inline limit). Body
 // unchanged at 822.
+// M3 lane GB r185 (12 untried compiled fast trials with 0x38390, 0x391f0, 0x28580, 0x12de70 and 0x259d0 all MATCH
+// every run, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0, calls=2, 0x36b50 242; body unchanged): on clean
+// HEAD (`calls=2`, `0x38390` still expanded, `0x36b50` 242): all 15 random draws via existing `function_259d0` /
+// `function_x82e52f` 885 (`3519 B`), + two-arm lifetime with a `life` local (`divs=6`, still tail-merging the scale
+// products) 885 (`3535 B`), + assignment-in-divisor `1.0f / (particle->lifetime = ...)` 885 (`3520 B`), + plain `j <
+// start + count` loop 887 (`3519 B`), + `for/break` exclusion scan 905 (`3543 B`), + live-count two-cursor `for`
+// gather 923 (`3536 B, +0x9`). Guard-free `while` two-cursor gather with all 15 `function_259d0`/`function_x82e52f`
+// draws keeps `0x38390` out of line (`calls=3`): single-arm lifetime 980 (`3354 B, fr=0xcc`), two-arm `life` local 938
+// (`3368 B, fr=0xcc`), + `transform4x3f` view 965 (`3368 B, fr=0xcc`), assignment-in-divisor + plain `j` 967 (`3368 B,
+// fr=0xcc`), and two-arm `life` + plain `j` + `for/break` exclusion scan 925 (`3389 B, fr=0xd0, +0x9`, `0x36b50` 249);
+// guarded two-cursor `for` gather with the same two-arm `life` + plain `j` + `for/break` + `transform4x3f` view 886
+// (`3392 B, fr=0xd0, +0x26, calls=3`, `0x36b50` 249). Still BLOCKED-BY 0x38390 (the link's inline limit). Body
+// unchanged at 822.
+// M3 lane GB r191 (26 untried compiled fast trials across 3 batches with 0x391f0, 0x28580, 0x12de70 and 0x259d0 MATCH
+// every run and 0x38390 MATCH on all 22 body-only trials, 0 caveats; control 822 at 3483/3483 B, +0x17, fr=0xd0,
+// calls=2, 0x36b50 242; body unchanged): in 0x38390, indexing `volume->planes[i]` directly (alone, with
+// `vector3d_from_points3d`, without `delta`, or with inline distance) breaks 0x38390 (`2`/`2`/`15`/`13`) while still
+// auto-inlining it here (`822, calls=2`). On clean HEAD (`calls=2, ret 8, 0x36b50 242`): Transform 1 all three rows
+// `up*z + left*y + fwd*x`, direct `PIN(*(short *)((byte *)g_4e8c20 + 8), 1, 4)`, and a const extent pointer for both
+// copy and radius tie 822 (`3483 B`); single-if `vector3f_assign` force/accel + `vector3f_add_scaled` 843 (`3467 B`);
+// named `0.2f * 0.2f` alpha radius 849 (`3499 B`); `if (remaining < duration)` fade 864 (`3467 B`); preloaded `varied`
+// + `function_259d0(-1, 1)` on the 3 jitter draws alone 867 (`3515 B`); two-arm `vector3f_assign` force/accel with
+// right-side `k * inv` 877 (`3516 B`); full unguarded `function_259d0` + `vector3f_assign` + `if (function_12de70)` +
+// `for (j = start)` + `for/break` 978 (`3621 B`, still expanding 0x38390). On the `if (volume_count > 0)` match-pursuit
+// lead (`calls=3, ret 4, fr=0xd0, 0x36b50 249`, NOT kept: match-only repeated volume guard, moved declarations, wrapped
+// 0x12de70 and swapped `!wrapped` arms): `vector3f_assign` force + two-arm `vector3f_assign` accel stops IR-level
+// tail-merging without moving `particle->lifetime = life` past gravity, keeping all 3 products in both arms (`814` at
+// `3449 B` with `function_x82e52f` jitter, identical for in-place `force`, `i,k,j`, and Arm-1 `inv*k`/Arm-2 `k*inv`;
+// `809` at `3450 B, al=210, mk=106` with `function_259d0(-1, 1)` jitter, identical for `i,j,k`, right-side `k*inv`,
+// direct `g_509418`, and `vector3f_add_scaled`), while direct `force.* / mass` divisions in `vector3f_assign` or
+// `i,k,j` still tail-merge (`825`, `3433 B`); a plain `inline` three-pointer jitter helper outlines (`1118`, `3136 B,
+// calls=4`). Still BLOCKED-BY 0x38390 (the link's inline limit). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {

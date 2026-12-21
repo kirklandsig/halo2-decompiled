@@ -667,6 +667,14 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // 119 (2825 B); the speed vector declared after the left vector 131 (first +0x218); the request's length read ahead of
 // its copy and normalisation 600 (2814 B); the turn angle call written into its store after the side test 124
 // (2825 B); local_12 through vector3f_scale re-measured 180 (2798 B). Body unchanged.
+// F654. Normalizing the output heading before taking the fixed basis 610, with the left dot 616.
+// Selecting the basis by value 280 or 296 with that dot. Separate settings and candidate scopes
+// with the left dot 125, still swapping +0x78 and +0x84. Distinct early and requested directions
+// 126 or 136 with the dot. One normalization after choosing the heading by priority, by path mode
+// or by pointer 623, 591, 577. Both rotations through function_1f8510 711. Correction inside the
+// path arm 229, rotation or correction there 480, explicit terminal and intermediate types 115.
+// Rotating on leaving path mode restores the second rotation 110. NOT kept: five gained and
+// the mode is tested just after the candidate can clear it. Both final setters still use EBX.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
