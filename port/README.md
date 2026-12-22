@@ -1236,8 +1236,9 @@ somewhere counts as gone; an open that finds no room leaves the disk as it
 was, in both builds; two threads cannot both delete one file, nor make one
 save twice; no half of a save stays; a sleep never ends early
 (`runtime/README.md`, "What a Windows PC does and Wine does not show",
-"Handles" and "Saved games"). The 19 Windows programs make 1,170 checks in
-157 runs, every one passing with each DLL.
+"Handles" and "Saved games"). With lane 8's second reading (its round
+350) the 19 Windows programs make 1,189 checks in 157 runs, every one
+passing with each DLL.
 Round 301 (2026-12-22): the same reading for the rest of the port's
 Windows code: the sound output, the sockets, the headset, the window and
 the window library (the physics library's start needed nothing). Put
@@ -1249,6 +1250,16 @@ takes keys, mice and wheels as real ones send them; the end of the
 session ends the game in order. Each is in its folder's README, with
 stand-ins that do what a PC does beside the test. The runtime itself is
 as round 300 left it.
+Round 302 (2026-12-22): on Windows the game goes on while its window is
+held by its title bar or a border, or has its system menu open. Until then
+it stood still that long, sound and network too, and a hold of half a
+minute broke a system link game apart. The window has a thread of its own
+there (`HALO2_PORT_WINDOW_THREAD=0` turns it off; `window/README.md`, "Held
+by its title bar"), and no key or button stays held after a hold, with
+either way. The Linux window needed no change. The two Linux sound outputs
+look again for a card or a sound server that goes while the game runs, as
+the Windows one has since round 301, in place of silence to the end
+(`sound/README.md`). The runtime is as round 300 left it.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1396,7 +1407,9 @@ lane 2's rounds 246 to 248 and lane 4's 362 and 363, and #2204 lane 2's
 round 250, lane 4's 364 and this lane's 293; 2026-12-20: #2216 lane 2's
 rounds 251 and 252, lane 4's 365 and 366 and this lane's 294 and 295;
 2026-12-21: #2225 lane 2's rounds 253 and 254, lane 4's 367 and 368 and
-this lane's 296, and #2237 lane 2's round 255 and lane 4's 369); the test
+this lane's 296, and #2237 lane 2's round 255 and lane 4's 369), but for
+the rows that name lane 4's round 370, lane 2's 256 or this lane's 302,
+whose port pull request was not merged when they were written; the test
 programs' own (`HALO2_PORT_TEST_*`) are left out. The list is checked
 against the code: every `HALO2_PORT_` name a C or Python file under
 `port/` reads has a row (the window's by its one row, the tests' drive
@@ -1454,12 +1467,16 @@ reads it.
 | `HALO2_PORT_PIXEL_DECODE` | `graphics/` (lane 2, round 253) | unset or `1`: a compressed level decoded a block at a time for the drawing backend; `0`: a texel at a time (no pixel changes) |
 | `HALO2_PORT_RASTER_PASSES` | `graphics/` (lane 2, rounds 254 and 255) | unset, `1` or `flat`: a full-screen pass that reads the target the draw before it wrote goes to the bands at once, each band waiting for the rows it reads; `w`, or a number above 16 (then also the most triangles such a draw may have): also a draw whose triangles are weighed through 1/w, from its corners' rows (a measurement: it spares waits and brought no frames); `0`: every such draw waits for the whole draw before it (no pixel changes) |
 | `HALO2_PORT_SWIZZLED_QUEUE` | `graphics/` (lane 4, round 369) | unset or `1`: on the software path the copy of a swizzled target into rows, and the copy back, wait in the queue in the draws' order; `0`: the device's own, after a wait each; `check`: both, compared; `open`: the copy back alone the device's own (a test's way to that path) |
+| `HALO2_PORT_RESOURCE_WAITS` | `graphics/` (lane 4, round 370) | unset or `1`: a lock and a vertex block's busy test wait for the queued draws that use that memory; `0`: for every queued draw, as before; `check`: both, one after the other, and the memory compared |
+| `HALO2_PORT_OUTSIDE` | `graphics/` (lane 4, round 370) | unset or `1`: a triangle whose corners all lie outside one side of the draw's rectangle is left out, and a draw of such triangles alone is not made; `0`: every triangle drawn, as before (no pixel changes) |
 | `HALO2_PORT_RASTER_VISIBILITY` | `graphics/` (lane 2, round 254) | unset or `1`: a visibility test's draw is queued and its count given later, once the device asks for that; `0`: drawn at once; `check`: also drawn at once and the counts compared (no pixel changes) |
 | `HALO2_PORT_RASTER_KEEP` | `graphics/` (lane 2, round 254) | unset or `1`: only the parts of a pixel state its draw reads are copied into the queue; `0`: all of it; `check`: the parts left out filled with a pattern (no pixel changes) |
 | `HALO2_PORT_PIXEL_LEVELS` | `graphics/` (lane 2, round 254) | unset or `1`: a texture's levels worked out once for each format word; `0`: for every stage of every draw; `check`: both, compared (no pixel changes) |
 | `HALO2_PORT_PIXEL_FLAT` | `graphics/` (lane 2, round 246) | unset or `1`: a draw whose texture stages are all flat textures takes the stages' loop's flat form; `0`: the loop (`HALO2_PORT_PIXEL_PLAN=check` compares either with the interpreter) |
 | `HALO2_PORT_PIXEL_LEVEL_SLOTS` | `graphics/` (lane 2, round 246) | unset or `1`: a stage's odd levels keep their compressed blocks' palettes and alpha values in four slots of their own, so the two levels a pixel weighs do not put out each other's blocks (the values read are the same); `0`: every level in the same four, as before |
 | `HALO2_PORT_PIXEL_WRAP` | `graphics/` (lane 2, round 245) | unset or `1`: the bilinear texture readers bring a coordinate the wrap mode takes back into a level whose size is a power of two there before they choose how to read the four texels; `0`: as before |
+| `HALO2_PORT_PIXEL_WIDE` | `graphics/` (lane 2, round 256) | unset or `1`: a span's pixels go side by side from the row's columns to the stored words, eight at once on a processor with AVX2 and FMA, else four; `4`: four on any processor; `0`: the steps before it; `check`: every band drawn both ways and compared; `check4`: the same with four (no pixel changes) |
+| `HALO2_PORT_RASTER_DELAY` | `graphics/` (lane 2, round 256) | for tests: every band of a queued draw waits this many microseconds before it is drawn, so a reader that does not wait for its draws is seen; unset or `0`: none (no pixel changes) |
 | `HALO2_PORT_RASTER_SETUP` | `graphics/` (lane 2, round 245) | unset or `1`: the triangle setup's cheaper forms (four numbers at once, exact; a triangle whose numbers are not all numbers worked again one at a time), and a triangle's levels take the logarithm only where a stage's rule reads it; `0`: the forms before; `check`: both, compared bit for bit, the counts on the error output |
 | `HALO2_PORT_VERTEX_PLAN` | `graphics/` (lane 4) | unset: each vertex program instruction decoded once; `0`: the words' interpreter; `check`: both, compared bit for bit |
 | `HALO2_PORT_VERTEX_REUSE` | `graphics/` (lane 4) | `0`: every index of an indexed draw runs its vertex again (default: once a draw) |
@@ -1469,7 +1486,7 @@ reads it.
 | `HALO2_PORT_VERTEX_BLOCK` | `graphics/` (lane 4, round 365) | unset: blocks of 16 vertices; a number: that many a block, rounded down to a multiple of four from 4 to 16; `0`: one group of four, as before |
 | `HALO2_PORT_VERTEX_ROWS` | `graphics/` (lane 4, round 366) | unset or `1`: the vertex stage's blocks run in rows; `0`: round 365's runner |
 | `HALO2_PORT_STREAM_ROWS` | `graphics/` (lane 4, round 368) | unset or `1`: a block of vertices drawn from the streams has its attributes read four vertices at a time straight into the vertex stage's rows, only those the program reads; `0`: a vertex at a time, as before; `check`: both, compared |
-| `HALO2_PORT_VERTEX_CODE` | `graphics/` (lane 4, round 368) | unset or `1`: each vertex program written once as the host's own instructions for its plan in rows, in the runtime's memory for such code (on the Linux image; the Windows image still runs the loops, by the file's own condition: round 298 ran the code there from a scratch copy and found no difference, `runtime/README.md`, "Memory for instructions written at run time"); `0`: the loops over the plan, as before; `check`: both, compared |
+| `HALO2_PORT_VERTEX_CODE` | `graphics/` (lane 4, rounds 368 and 370) | unset or `1`: each vertex program written once as the host's own instructions for its plan in rows, in the runtime's memory for such code, on both images (the Windows image ran the loops until round 370, which ran the whole game there with both: 5,701,504 blocks the same; `runtime/README.md`, "Memory for instructions written at run time"); `0`: the loops over the plan, as before; `check`: both, compared |
 | `HALO2_PORT_VERTEX_INDEXED` | `graphics/` (lane 4, round 369) | unset or `1`: in a vertex program's code a constant read through the address register is the host's own instructions too; `0`: a call out of the code for it, as in round 368 |
 | `HALO2_PORT_VULKAN_DEPTH_COLOUR` | `graphics/` (lane 4) | `0`: the depth buffer read as a colour texture goes through memory (default: made on the host device) |
 | `HALO2_PORT_VULKAN_TEXTURE_COMPARE` | `graphics/` (lane 4) | `0`: a texture's bytes hashed at every draw (default: compared with a copy) |
@@ -2354,10 +2371,13 @@ The Windows build has run only under Wine. These need a real PC (rounds
     other: it keeps its size to the eye and stays sharp. Unplug the second
     while the game is in full screen there, then leave full screen: the
     window must be on the display that is left.
-18. **The title bar held with the mouse** stops the game until the button
-    is up. That is the system's own rule for a program whose window and
-    game share a thread. It must go on afterwards, and a system link game
-    may have dropped the player by then.
+18. **The title bar held with the mouse**, a border dragged, and the
+    system menu left open, half a minute each, in a level and in a system
+    link game: the picture, the sound and the other players go on, and no
+    key or button stays held afterwards. Also while a level loads (the
+    last picture stays in the window) and with the mouse kept still. If
+    anything goes wrong there, `HALO2_PORT_WINDOW_THREAD=0` brings back the
+    old way, in which the game stops until the button is up.
 19. **The screen locked and unlocked, and the PC put to sleep and woken.**
     No key or button may stay held, the pointer must be the window's again,
     and the picture and the sound must go on.

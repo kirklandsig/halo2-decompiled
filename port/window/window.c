@@ -59,7 +59,10 @@
    Threads. The backends' calls are made on the thread that presents (the
    window belongs to it). The runtime's call before a read may come on
    another thread: it then gives the state the last frame's events made;
-   on the presenting thread it takes the waiting events first.
+   on the presenting thread it takes the waiting events first. On Windows
+   the window has a thread of its own (window_system.c,
+   HALO2_PORT_WINDOW_THREAD): its events then come from that thread as they
+   happen, under the lock, and the frames and the reads find them made.
 
    The window's own cost. The time spent inside the window's calls is
    added up by part (opening, showing a frame, a frame's events, the call
@@ -546,6 +549,16 @@ static struct
 	   more, in the run and at the last line */
 	double taken_at, unanswered_longest, unanswered_since;
 	unsigned long unanswered_halves, counted_halves;
+	/* round 302 of the runtime's lane (README.md "Held by its title bar"):
+	   the window has a thread of its own; the messages that took, by kind,
+	   and their handling's seconds; and the system's own loops: one under
+	   way and since when, those begun, their seconds, and the frames shown
+	   meanwhile; at the last line of counts too */
+	int own_thread, looping;
+	unsigned long thread_messages[PORT_WINDOW_MESSAGE_KINDS], counted_thread_messages;
+	double thread_time, counted_thread_time;
+	double loop_began, loop_time, loop_time_seen;
+	unsigned long loops, loop_frames;
 } port_window;
 
 /* round 346 (lane 4's round 365): 1 while the window is open, set and
@@ -780,7 +793,8 @@ static void port_window_events(int source)
 	if (pump)
 	{
 		port_window.takings[source]++;
-		if (port_window.taken_at > 0)
+		/* a window with a thread of its own is answered by that thread */
+		if (port_window.taken_at > 0 && !port_window.own_thread)
 		{
 			double stretch = now - port_window.taken_at;
 			if (stretch > port_window.unanswered_longest)
@@ -806,6 +820,20 @@ static void port_window_events(int source)
 	   presses in one turn of the events leaves the window as it was) */
 	if (switches % 2)
 		port_window_switch(!port_window.fullscreen);
+}
+
+/* the same for the window's own thread, after a message of its */
+void port_window_on_switch(void)
+{
+	int switches, on;
+	pthread_mutex_lock(&port_window_lock);
+	switches = port_window.state == PORT_WINDOW_OPEN ? port_window.switch_asked : 0;
+	on = !port_window.fullscreen;
+	if (switches)
+		port_window.switch_asked = 0;
+	pthread_mutex_unlock(&port_window_lock);
+	if (switches % 2)
+		port_window_switch(on);
 }
 
 /* the runtime's call just before the game reads a port */
@@ -977,6 +1005,24 @@ static void port_window_let_go(void)
 	port_window.wheel_waiting = 0;
 	port_window.motion_x = port_window.motion_y = 0;
 	port_window.mouse_x = port_window.mouse_y = 0;
+}
+
+/* the system's own loop begins or ends (window_backend.h) */
+void port_window_on_loop(int begins)
+{
+	double now = port_window_now();
+	pthread_mutex_lock(&port_window_lock);
+	if (port_window.state != PORT_WINDOW_CLOSED)
+		port_window_let_go();
+	if (begins)
+	{
+		port_window.loops++;
+		port_window.loop_began = now;
+	}
+	else if (port_window.looping)
+		port_window.loop_time += now - port_window.loop_began;
+	port_window.looping = begins;
+	pthread_mutex_unlock(&port_window_lock);
 }
 
 void port_window_on_focus(int gained)
@@ -1627,6 +1673,30 @@ void port_window_on_message(int kind)
 		kind = PORT_WINDOW_MESSAGE_OTHER;
 	pthread_mutex_lock(&port_window_lock);
 	port_window.messages[port_window.taking][kind]++;
+	pthread_mutex_unlock(&port_window_lock);
+}
+
+/* the window's own thread (window_backend.h) */
+void port_window_on_thread(void)
+{
+	pthread_mutex_lock(&port_window_lock);
+	port_window.own_thread = 1;
+	pthread_mutex_unlock(&port_window_lock);
+}
+
+/* the time the system's own loops took is not the handling's: a loop runs
+   inside the handling of the message that began it, and the messages it
+   hands on are inside it too */
+void port_window_on_thread_message(int kind, double seconds)
+{
+	if (kind < 0 || kind >= PORT_WINDOW_MESSAGE_KINDS)
+		kind = PORT_WINDOW_MESSAGE_OTHER;
+	pthread_mutex_lock(&port_window_lock);
+	port_window.thread_messages[kind]++;
+	seconds -= port_window.loop_time - port_window.loop_time_seen;
+	port_window.loop_time_seen = port_window.loop_time;
+	if (seconds > 0)
+		port_window.thread_time += seconds;
 	pthread_mutex_unlock(&port_window_lock);
 }
 
@@ -2441,6 +2511,22 @@ static void port_window_counts(const struct port_window_summary *summary)
 		port_window.unanswered_halves, port_window.answers, port_window.answer_time);
 	port_window.unanswered_since = 0;
 	port_window.counted_halves = port_window.unanswered_halves;
+	/* round 302 of the runtime's lane: what the window's own thread did, and
+	   the system's own loops, once there is anything to tell */
+	if (port_window.own_thread || port_window.loops)
+	{
+		unsigned long taken = port_window.thread_messages[0] + port_window.thread_messages[1] +
+			port_window.thread_messages[2];
+		fprintf(stderr, "port window: %s: %lu messages since the last line, %.3f ms in them; held by its title bar, a "
+			"border or its menu %lu times so far, %.3f s, %lu frames shown meanwhile%s\n",
+			port_window.own_thread ? "the window's own thread" : "no thread of the window's own",
+			taken - port_window.counted_thread_messages,
+			(port_window.thread_time - port_window.counted_thread_time) * 1e3, port_window.loops,
+			port_window.loop_time + (port_window.looping ? now - port_window.loop_began : 0.0),
+			port_window.loop_frames, port_window.looping ? " (held now)" : "");
+		port_window.counted_thread_messages = taken;
+		port_window.counted_thread_time = port_window.thread_time;
+	}
 	fprintf(stderr, "port window: the picture %u x %u at %u, %u in the window's %u x %u%s; full-screen switches %lu, "
 		"frames shown again %lu, full screen fitted to its display again %lu, frames not drawn %lu\n",
 		port_window.picture.width, port_window.picture.height, port_window.picture.x, port_window.picture.y,
@@ -2528,7 +2614,10 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		double began = port_window_now();
 		int opened = port_window_open(width, height);
 		pthread_mutex_lock(&port_window_lock);
-		port_window.state = opened ? PORT_WINDOW_OPEN : PORT_WINDOW_FAILED;
+		if (port_window.state == PORT_WINDOW_CLOSED)
+			opened = 0; /* closed while it opened */
+		else
+			port_window.state = opened ? PORT_WINDOW_OPEN : PORT_WINDOW_FAILED;
 		__atomic_store_n(&port_window_answerable, opened ? 1 : 0, __ATOMIC_RELEASE);
 		pthread_mutex_unlock(&port_window_lock);
 		if (!opened)
@@ -2608,6 +2697,8 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 		port_window.picture = picture;
 		if (redraw)
 			port_window.redraws++;
+		if (port_window.looping)
+			port_window.loop_frames++;
 	}
 	else
 		port_window.undrawn++;
@@ -2727,6 +2818,13 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 		}
 		status->left_to_read = port_window.left_to_read;
 	}
+	status->own_thread = port_window.own_thread;
+	memcpy(status->thread_messages, port_window.thread_messages, sizeof(status->thread_messages));
+	status->thread_microseconds = (unsigned long)(port_window.thread_time * 1e6);
+	status->looping = port_window.looping;
+	status->loops = port_window.loops;
+	status->loop_microseconds = (unsigned long)(port_window.loop_time * 1e6);
+	status->loop_frames = port_window.loop_frames;
 	status->unanswered_longest_microseconds = (unsigned long)(port_window.unanswered_longest * 1e6);
 	status->unanswered_half_seconds = port_window.unanswered_halves;
 	status->key_script_steps = port_window_key_script.state < 0 ? -1 : port_window_key_script.count;

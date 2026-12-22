@@ -106,13 +106,55 @@ static int six_places(const struct kernel_map *map, unsigned char order[6])
     return 1;
 }
 
+/* The device's own channel map for the six channels it was opened with,
+   when the library can say it (the map is the caller's to free). */
+static void device_order(void)
+{
+    struct kernel_map *(*current)(struct kernel_stream *) = dlsym(library, "snd_pcm_get_chmap");
+    struct kernel_map *map = current ? current(stream) : NULL;
+    if (!six_places(map, kernel_order))
+        memcpy(kernel_order, usual_order, sizeof(kernel_order));
+    free(map);
+}
+
+/* The device opened without waiting, so a busy one fails at once, then
+   switched to writes that wait for room; 0 when there is none to play on.
+   HALO2_PORT_SOUND_ALSA_DEVICE names a device other than the library's
+   default. */
+static int open_device(void)
+{
+    const char *device = getenv("HALO2_PORT_SOUND_ALSA_DEVICE");
+    stream = NULL;
+    if (open_stream(&stream, device && *device ? device : "default", kernel_playback, kernel_no_wait) < 0 || !stream) {
+        stream = NULL;
+        return 0;
+    }
+    if (set_waiting(stream, 0) < 0 ||
+        set_shape(stream, kernel_s16le, kernel_interleaved, sound_output_channels(), sound_output_rate, 1,
+                  kernel_latency_us) < 0) {
+        close_stream(stream);
+        stream = NULL;
+        return 0;
+    }
+    if (sound_output_channels() == 6)
+        device_order();
+    return 1;
+}
+
 /* A device that ran dry answers with a broken pipe: that is an underrun.
    The library's own recovery prepares the device again (and resumes it
-   after a suspend), then the same frames are written. */
+   after a suspend), then the same frames are written. A device the library
+   cannot recover is gone (a card pulled out, a driver that gave up): it is
+   let go and one asked for every second (host_output.h). */
 static int alsa_play(const int16_t *samples, unsigned frames)
 {
     unsigned retries = 0, width = sound_output_channels();
     int16_t ordered[6 * sound_host_period];
+    if (!stream) {
+        if (!sound_host_device_due() || !open_device())
+            return sound_host_lost;
+        sound_host_device_back("alsa");
+    }
     if (width == 6) {
         for (unsigned i = 0; i < frames && i < sound_host_period; ++i)
             for (unsigned c = 0; c < 6; ++c)
@@ -129,8 +171,12 @@ static int alsa_play(const int16_t *samples, unsigned frames)
         }
         if (written == -EPIPE)
             sound_host_underrun();
-        if (written == 0 || ++retries > 4 || recover(stream, (int)written, 1) < 0)
-            return 0;
+        if (written == 0 || ++retries > 4 || recover(stream, (int)written, 1) < 0) {
+            close_stream(stream);
+            stream = NULL;
+            sound_host_device_lost("alsa");
+            return sound_host_lost;
+        }
     }
     return 1;
 }
@@ -154,22 +200,13 @@ static void release(void)
 
 static void alsa_finish(int played)
 {
-    if (played)
-        drain(stream);
-    close_stream(stream);
-    stream = NULL;
+    if (stream) {
+        if (played)
+            drain(stream);
+        close_stream(stream);
+        stream = NULL;
+    }
     release();
-}
-
-/* The device's own channel map for the six channels it was opened with,
-   when the library can say it (the map is the caller's to free). */
-static void device_order(void)
-{
-    struct kernel_map *(*current)(struct kernel_stream *) = dlsym(library, "snd_pcm_get_chmap");
-    struct kernel_map *map = current ? current(stream) : NULL;
-    if (!six_places(map, kernel_order))
-        memcpy(kernel_order, usual_order, sizeof(kernel_order));
-    free(map);
 }
 
 /* ---- The question to the device: does it have six speakers? The device
@@ -233,12 +270,9 @@ unsigned sound_alsa_speakers(void)
     return answer;
 }
 
-/* HALO2_PORT_SOUND_ALSA_DEVICE names a device other than the library's
-   default. */
 const struct sound_sink *sound_alsa_open(void)
 {
     static const struct sound_host host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve, alsa_holding};
-    const char *device = getenv("HALO2_PORT_SOUND_ALSA_DEVICE");
     library = load();
     if (!library)
         return NULL;
@@ -253,22 +287,8 @@ const struct sound_sink *sound_alsa_open(void)
     delay = dlsym(library, "snd_pcm_delay");
     if (set_messages)
         set_messages(quiet);
-    stream = NULL;
-    /* Opened without waiting, so a busy device fails at once, then
-       switched to writes that wait for room. */
-    if (open_stream && set_waiting && set_shape && write_frames && recover && drain && close_stream &&
-        open_stream(&stream, device && *device ? device : "default", kernel_playback, kernel_no_wait) >= 0 &&
-        stream) {
-        if (set_waiting(stream, 0) >= 0 &&
-            set_shape(stream, kernel_s16le, kernel_interleaved, sound_output_channels(), sound_output_rate, 1,
-                      kernel_latency_us) >= 0) {
-            if (sound_output_channels() == 6)
-                device_order();
-            return sound_host_start(&host);
-        }
-        close_stream(stream);
-        stream = NULL;
-    }
+    if (open_stream && set_waiting && set_shape && write_frames && recover && drain && close_stream && open_device())
+        return sound_host_start(&host);
     release();
     return NULL;
 }

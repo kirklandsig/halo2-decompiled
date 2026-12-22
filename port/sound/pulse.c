@@ -54,9 +54,40 @@ static void (*disconnect)(struct pa_simple *);
    on a failure. */
 static uint64_t (*latency)(struct pa_simple *, int *);
 
+static struct pa_simple *(*connect_stream)(const char *, const char *, enum pulse_direction, const char *,
+                                           const char *, const struct pulse_spec *, const struct pa_channel_map *,
+                                           const struct pulse_buffer *, int *);
+
+/* A stream on the server's default device; 0 when the server is not there
+   or refuses it. */
+static int pulse_connect(void)
+{
+    unsigned channels = sound_output_channels();
+    const struct pulse_spec format = {pulse_s16le, sound_output_rate, (uint8_t)channels};
+    const struct pulse_buffer buffer = {~0u, sound_host_reserve * channels * sizeof(int16_t), ~0u, ~0u, ~0u};
+    const struct pa_channel_map speakers = {6, {1, 2, 3, 7, 5, 6}};
+    connection = connect_stream(NULL, "Halo 2", pulse_playback, NULL, "Game sound", &format,
+                                channels == 6 ? &speakers : NULL, &buffer, NULL);
+    return connection != NULL;
+}
+
+/* A write fails for good when the server has ended the stream: it ended
+   itself or was started again (an update, a fault, a new session), or its
+   device went with no other to move the stream to. The stream is let go
+   and a new one asked for every second (host_output.h). */
 static int pulse_play(const int16_t *samples, unsigned frames)
 {
-    return write_bytes(connection, samples, frames * sound_output_channels() * sizeof(*samples), NULL) >= 0;
+    if (!connection) {
+        if (!sound_host_device_due() || !pulse_connect())
+            return sound_host_lost;
+        sound_host_device_back("pulse");
+    }
+    if (write_bytes(connection, samples, frames * sound_output_channels() * sizeof(*samples), NULL) >= 0)
+        return 1;
+    disconnect(connection);
+    connection = NULL;
+    sound_host_device_lost("pulse");
+    return sound_host_lost;
 }
 
 /* The frames written and not played yet, from the server's latency (the
@@ -69,10 +100,12 @@ static unsigned pulse_holding(void)
 
 static void pulse_finish(int played)
 {
-    if (played && drain(connection, NULL) < 0)
-        fputs("sound: could not drain host output\n", stderr);
-    disconnect(connection);
-    connection = NULL;
+    if (connection) {
+        if (played && drain(connection, NULL) < 0)
+            fputs("sound: could not drain host output\n", stderr);
+        disconnect(connection);
+        connection = NULL;
+    }
     dlclose(library);
     library = NULL;
 }
@@ -197,23 +230,13 @@ const struct sound_sink *sound_pulse_open(void)
     library = load();
     if (!library)
         return NULL;
-    struct pa_simple *(*connect)(const char *, const char *, enum pulse_direction, const char *,
-                                 const char *, const struct pulse_spec *, const struct pa_channel_map *,
-                                 const struct pulse_buffer *, int *) = dlsym(library, "pa_simple_new");
+    connect_stream = dlsym(library, "pa_simple_new");
     write_bytes = dlsym(library, "pa_simple_write");
     drain = dlsym(library, "pa_simple_drain");
     disconnect = dlsym(library, "pa_simple_free");
     latency = dlsym(library, "pa_simple_get_latency");
-    if (connect && write_bytes && drain && disconnect) {
-        unsigned channels = sound_output_channels();
-        const struct pulse_spec format = {pulse_s16le, sound_output_rate, (uint8_t)channels};
-        const struct pulse_buffer buffer = {~0u, sound_host_reserve * channels * sizeof(int16_t), ~0u, ~0u, ~0u};
-        const struct pa_channel_map speakers = {6, {1, 2, 3, 7, 5, 6}};
-        connection = connect(NULL, "Halo 2", pulse_playback, NULL, "Game sound", &format,
-                             channels == 6 ? &speakers : NULL, &buffer, NULL);
-        if (connection)
-            return sound_host_start(&host);
-    }
+    if (connect_stream && write_bytes && drain && disconnect && pulse_connect())
+        return sound_host_start(&host);
     dlclose(library);
     library = NULL;
     return NULL;

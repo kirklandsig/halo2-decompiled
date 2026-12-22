@@ -240,6 +240,41 @@ void sound_host_underrun(void)
     pthread_mutex_unlock(&lock);
 }
 
+/* A device that went and comes again (host_output.h). A line for each, at
+   most lost_said_most in a process, so a device that comes and goes all
+   evening does not fill the log. */
+enum { again_us = 1000000, lost_said_most = 8 };
+static uint64_t asked_us; /* when a device was last asked for */
+static unsigned lost_said;
+
+static void say_device(const char *output, const char *text)
+{
+    if (lost_said < lost_said_most)
+        fprintf(stderr, "sound: %s output: %s%s\n", output, text,
+                lost_said + 1 == lost_said_most ? " (more of this is not said)" : "");
+    ++lost_said;
+}
+
+void sound_host_device_lost(const char *output)
+{
+    asked_us = monotonic_us();
+    say_device(output, "the sound device stopped, looking for one every second");
+}
+
+int sound_host_device_due(void)
+{
+    uint64_t now = monotonic_us();
+    if (now - asked_us < again_us)
+        return 0;
+    asked_us = now;
+    return 1;
+}
+
+void sound_host_device_back(const char *output)
+{
+    say_device(output, "a sound device is there, playing on it");
+}
+
 /* One output (under the lock, which it gives up while it calls the host):
    whatever is queued goes to the host in writes of at most ten
    milliseconds, oldest first, once the oldest frame is the lead old.
@@ -321,11 +356,17 @@ static void serve(void)
         gather(chunk, frames + change, frames);
         pthread_mutex_unlock(&lock);
         int ok = output->play(chunk, frames);
-        unsigned host_has = ok && follow_on && output->holding ? output->holding() : 0;
+        unsigned host_has = ok == 1 && follow_on && output->holding ? output->holding() : 0;
         pthread_mutex_lock(&lock);
         if (!ok) {
             failed = 1;
             break;
+        }
+        if (ok == sound_host_lost) {
+            /* nothing plays: the lead is held back for the next device */
+            streamed = 0;
+            holding = 1;
+            continue;
         }
         add(&streamed, frames);
         if (follow_on && host_has != sound_host_unknown && !closing) {

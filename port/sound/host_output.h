@@ -9,7 +9,8 @@
    with at most sound_host_period frames (each of sound_output_channels()
    samples, in output.h's order) and may wait for the host; it
    returns 1 when the host took every frame, 0 on a failure that ends the
-   output. finish is called once at the end: with played set it first lets
+   output, and sound_host_lost when the host's device is gone and the
+   frames with it (below). finish is called once at the end: with played set it first lets
    the host play what it holds, then it releases the host. reserve is the
    most frames the host keeps ahead of what it plays: a queue that had
    nothing to give for longer than that has let the host run dry. A nonzero
@@ -34,6 +35,20 @@ struct sound_host {
    server's target fill, the library's latency); the wave output keeps ten
    blocks of ten. */
 enum { sound_host_period = sound_output_rate / 100, sound_host_reserve = sound_output_rate / 20 };
+
+/* A device that goes away while the game runs (a card pulled out, a sound
+   server that ends or starts again): the output lets it go, drops the
+   frames that come and asks for a device again every second until one
+   opens. play returns sound_host_lost for each write until then, and the
+   queue holds its lead back again meanwhile, so the device that comes has
+   as much ahead of it as the first had. lost notes the time and says so,
+   due says whether a second has passed since the last asking (and counts
+   it as asked), back says that a device plays again. All on the queue's
+   thread. */
+enum { sound_host_lost = 2 };
+void sound_host_device_lost(const char *output);
+int sound_host_device_due(void);
+void sound_host_device_back(const char *output);
 
 /* Starts the queue and its thread for an output whose host is open; NULL
    when the thread cannot start (finish has then been called). */

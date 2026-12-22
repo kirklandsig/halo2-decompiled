@@ -778,6 +778,12 @@ LOST_KINDS = {"write": (LOST_MS, "the next write refused"),
               "absent": (LOST_MS, "none from the start"),
               "taken": (LOST_MS, "another program's from the start"),
               "halfway": (LOST_MS, "one that opens and then refuses, from the start")}
+# The two Linux outputs (since round 302): a card or a server that goes
+# while the game runs, and for the kernel library a card that opens again
+# before it takes a format. One that is not there at the start still leaves
+# the choice to the next output, or to silence.
+LOST_LINUX = {"alsa": {"write": "the next write refused", "shape": "the next write refused, then its format"},
+              "pulse": {"write": "the next write refused"}}
 LOST_LINE = "sound: windows output: the sound device stopped, looking for one every second"
 NONE_LINE = "sound: windows output: no sound device to play on now, looking for one every second"
 FOUND_LINE = "sound: windows output: a sound device is there, playing on it"
@@ -1295,7 +1301,18 @@ def outputs_linux(host, env, log):
                                       ("alsa", EDGE_SLOW_PPM, EDGE_LEAST_QUEUE_MS),
                                       ("pulse", EDGE_SLOW_PPM, EDGE_LEAST_QUEUE_MS))]
 
+    # a card or a server that goes while the game runs (LOST_LINUX)
+    losing = [(kind, how, begin(["passes", str(LOST_FRAMES), "20"], kind, SOUND_STAND_IN_APPEND="1",
+                                SOUND_STAND_IN_LOSE=f"{LOST_AFTER}:{LOST_MS}:{how}"))
+              for kind in ("alsa", "pulse") for how in LOST_LINUX[kind]]
+
     def finish():
+        for kind, how, lost in losing:
+            try:
+                label, problems = lost_device_check(lost.finish(log), how, kind)
+                check(f"{kind}: {label}", problems)
+            except (OSError, RuntimeError) as error:
+                failures.append(f"{kind} lost device ({how}): {str(error)[-2000:]}")
         for kind, (minute, contrast) in slow.items():
             try:
                 for label, problems in slow_pass_checks(minute.finish(log), contrast.finish(log), kind,
@@ -1368,15 +1385,15 @@ def outputs_linux(host, env, log):
         # the host held up in one write: the mixer never waits for it
         check(*held_host_check(attempt(driver, HELD_HOST_ARGUMENTS, kind, **HELD_HOST_SETTINGS), kind,
                                dry_note[kind]))
-        # a host that fails: the mixer's next write stops the output with one
-        # line; the frames before the failure were taken
-        result = attempt(driver, ["gap"], kind, SOUND_STAND_IN_FAIL_AFTER="3")
+        # a host that fails: its device is let go with one line and the output
+        # goes on; the frames before the failure were taken
+        result = attempt(driver, ["gap"], kind, SOUND_STAND_IN_FAIL_AFTER="3", SOUND_STAND_IN_APPEND="1")
         problems = []
-        if "STOPPED" not in result.stdout or result.stderr != ["sound: output stopped, using silence"]:
-            problems.append("no stop: " + " | ".join(result.stderr))
-        if not result.frames or result.frames != numbered(0, len(result.frames)):
-            problems.append(f"{len(result.frames)} frames before the failure")
-        check(f"{kind} failing host stops the output", problems)
+        if "STOPPED" in result.stdout or result.stderr[:1] != [LOST_LINE.replace("windows", kind)]:
+            problems.append("got " + " | ".join(result.stderr))
+        if not result.frames or result.frames[:3 * HOST_WRITE_FRAMES] != numbered(0, 3 * HOST_WRITE_FRAMES):
+            problems.append(f"{len(result.frames)} frames taken")
+        check(f"{kind} failing host is let go, and the output goes on without one", problems)
         # an explicit choice that cannot open: its one line, silence
         notice = {"alsa": "sound: ALSA unavailable, using silence",
                   "pulse": "sound: PulseAudio unavailable, using silence"}[kind]
@@ -1417,13 +1434,14 @@ def outputs_linux(host, env, log):
     return passed, failures, finish
 
 
-def lost_device_check(result, kind):
-    """A device lost or missing for a while (LOST_KINDS): (label, problems)."""
+def lost_device_check(result, kind, output="windows"):
+    """A device lost or missing for a while (LOST_KINDS, LOST_LINUX): (label, problems)."""
     first_line = NONE_LINE if kind in ("absent", "taken", "halfway") else LOST_LINE
+    how = LOST_KINDS[kind][1] if output == "windows" else LOST_LINUX[output][kind]
     problems = []
-    said = [l for l in result.stderr if not re.fullmatch(r"sound: windows output: (\d+ underruns, \d+ frames dropped|"
+    said = [l for l in result.stderr if not re.fullmatch(rf"sound: {output} output: (\d+ underruns, \d+ frames dropped|"
                                                          r"followed the device's clock: .*)", l)]
-    if said != [first_line, FOUND_LINE] or "STOPPED" in result.stdout or result.value("ACTIVE") != ["1"]:
+    if said != [l.replace("windows", output) for l in (first_line, FOUND_LINE)] or "STOPPED" in result.stdout or result.value("ACTIVE") != ["1"]:
         problems.append("messages " + " | ".join(result.stderr))
     taken = frame_numbers(result.record)
     gaps = [(i, b - a - 1) for i, (a, b) in enumerate(zip(taken, taken[1:])) if b != a + 1]
@@ -1454,7 +1472,7 @@ def lost_device_check(result, kind):
         problems.append(f"the last frame taken is {taken[-1] if taken else None}, not {LOST_FRAMES - 1}")
     writes = result.value("WRITES")
     problems += write_problems(writes)
-    return (f"a sound device gone for {LOST_MS} ms ({LOST_KINDS[kind][1]}): the output finds one again and plays to the "
+    return (f"a sound device gone for {LOST_MS} ms ({how}): the output finds one again and plays to the "
             f"end (a gap of {gap // 48 if gap is not None else '?'} ms, {write_text(writes)})", problems)
 
 

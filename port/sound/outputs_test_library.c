@@ -48,7 +48,11 @@
    or "absent" (no device from the start, N not used). "taken"
    (SOUND_STAND_IN_LOSE=0:MS:taken) is "absent" with the answer for a device
    another program has, and "halfway" opens and then refuses to be held
-   still until MS has gone by. SOUND_STAND_IN_REFUSE=six refuses only a format of
+   still until MS has gone by. The kernel library's and the server's stand-ins
+   know "write" (the next write fails for good, as on a card pulled out or a
+   server that ended, and nothing opens for MS milliseconds), and the kernel
+   library's "shape", whose device opens again at once but refuses its format
+   until MS has gone by. SOUND_STAND_IN_REFUSE=six refuses only a format of
    more than two channels, as a device that has no more does.
 
    Each stand-in also answers the outputs' question about the host's
@@ -258,6 +262,59 @@ static void finish(const char *what)
     frames_file = calls_file = NULL;
 }
 
+/* SOUND_STAND_IN_LOSE (above): what is lost and how, whether it has been,
+   until when no device opens. */
+enum { lose_none, lose_write, lose_stuck, lose_absent };
+static int lose_how, lose_read, lose_taken, lose_halfway, lose_shape, gone, stuck;
+static unsigned long lose_after, lose_ms, lose_writes;
+static uint64_t gone_until;
+
+static void lose_setting(void)
+{
+    const char *setting = getenv("SOUND_STAND_IN_LOSE");
+    char *end;
+    if (lose_read)
+        return;
+    lose_read = 1;
+    if (!setting || !*setting)
+        return;
+    lose_after = strtoul(setting, &end, 10);
+    lose_ms = *end == ':' ? strtoul(end + 1, &end, 10) : 0;
+    if (*end != ':')
+        return;
+    lose_taken = !strcmp(end + 1, "taken");
+    lose_halfway = !strcmp(end + 1, "halfway");
+    lose_shape = !strcmp(end + 1, "shape");
+    lose_how = !strcmp(end + 1, "write") || lose_shape ? lose_write : !strcmp(end + 1, "stuck") ? lose_stuck : lose_absent;
+    if (lose_how == lose_absent) {
+        gone = 1;
+        gone_until = now_us() + (uint64_t)lose_ms * 1000;
+    }
+}
+
+/* One write to the device; 1 when it is gone by now. */
+static int lost_now(void)
+{
+    if (!gone && (lose_how == lose_write || lose_how == lose_stuck) && !gone_until && lose_writes++ >= lose_after) {
+        char line[64];
+        gone = 1;
+        stuck = lose_how == lose_stuck;
+        gone_until = now_us() + (uint64_t)lose_ms * 1000;
+        snprintf(line, sizeof(line), "gone %lu", taken);
+        note(line);
+    }
+    return gone;
+}
+
+/* 1 while no device is there to open (a lost one's time has not passed). */
+static int still_gone(void)
+{
+    lose_setting();
+    if (gone && now_us() >= gone_until)
+        gone = stuck = 0;
+    return gone;
+}
+
 /* The frames the device holds that have not played yet. */
 static unsigned long ahead(void)
 {
@@ -380,9 +437,9 @@ int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, 
     setup();
     snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
     note(line);
-    if (refused("alsa")) {
+    if (refused("alsa") || (still_gone() && !lose_shape)) {
         finish("refused");
-        return -EBUSY;
+        return gone ? -ENODEV : -EBUSY;
     }
     stream.dry = 0;
     buffer_frames = rate / 2;
@@ -409,7 +466,7 @@ int snd_pcm_set_params(struct stand_in_stream *s, int format, int access, unsign
     frame_bytes = 2 * (channels ? channels : 2);
     opened_channels = channels;
     buffer_frames = latency / 1000 * (rate / 1000);
-    return 0;
+    return still_gone() ? -ENODEV : 0;
 }
 
 int snd_pcm_hw_params_malloc(struct stand_in_shape **shape)
@@ -505,6 +562,8 @@ long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long f
         return -EPIPE;
     if (failing())
         return -EIO;
+    if (lost_now())
+        return -ENODEV;
     if (ran_dry("underrun")) {
         s->dry = 1;
         return -EPIPE;
@@ -587,7 +646,7 @@ struct stand_in_connection *pa_simple_new(const char *server, const char *name, 
     frame_bytes = 2 * (spec->channels ? spec->channels : 2);
     if (error)
         *error = 0;
-    if (refused("pulse")) {
+    if (refused("pulse") || still_gone()) {
         finish("refused");
         return NULL;
     }
@@ -601,7 +660,7 @@ int pa_simple_write(struct stand_in_connection *c, const void *data, size_t byte
     (void)c;
     (void)error;
     held_up();
-    if (failing())
+    if (failing() || lost_now())
         return -1;
     ran_dry("dry");
     take(data, (unsigned)(bytes / frame_bytes), buffer_frames);
@@ -793,52 +852,11 @@ static pthread_t player;
 static int player_started;
 static int token;
 
-/* SOUND_STAND_IN_LOSE (above): what is lost and how, whether it has been,
-   until when no device opens, and the blocks a stuck device kept. */
-enum { lose_none, lose_write, lose_stuck, lose_absent };
+/* the wave calls' answers, and the blocks a stuck device kept */
 enum { answer_no_device = 2, answer_allocated = 4, answer_no_driver = 6, answer_bad_format = 32 };
-static int lose_how, lose_read, lose_taken, lose_halfway, gone, stuck;
-static unsigned long lose_after, lose_ms, lose_writes;
-static uint64_t gone_until;
 static struct stand_in_block *kept[64], kept_as[64];
 static unsigned kept_count;
 static uint64_t kept_until;
-
-static void lose_setting(void)
-{
-    const char *setting = getenv("SOUND_STAND_IN_LOSE");
-    char *end;
-    if (lose_read)
-        return;
-    lose_read = 1;
-    if (!setting || !*setting)
-        return;
-    lose_after = strtoul(setting, &end, 10);
-    lose_ms = *end == ':' ? strtoul(end + 1, &end, 10) : 0;
-    if (*end != ':')
-        return;
-    lose_taken = !strcmp(end + 1, "taken");
-    lose_halfway = !strcmp(end + 1, "halfway");
-    lose_how = !strcmp(end + 1, "write") ? lose_write : !strcmp(end + 1, "stuck") ? lose_stuck : lose_absent;
-    if (lose_how == lose_absent) {
-        gone = 1;
-        gone_until = now_us() + (uint64_t)lose_ms * 1000;
-    }
-}
-
-/* One write to the device; 1 when it is gone by now. */
-static int lost_now(void)
-{
-    if (!gone && (lose_how == lose_write || lose_how == lose_stuck) && !gone_until && lose_writes++ >= lose_after) {
-        char line[64];
-        gone = 1;
-        stuck = lose_how == lose_stuck;
-        gone_until = now_us() + (uint64_t)lose_ms * 1000;
-        snprintf(line, sizeof(line), "gone %lu", taken);
-        note(line);
-    }
-    return gone;
-}
 
 /* A wait on the device's lock until a time on the monotonic clock, or at
    most 10 ms; a write cuts it short. */
@@ -925,7 +943,7 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
     }
     lose_setting();
     if (gone && !lose_halfway) {
-        if (now_us() < gone_until) {
+        if (still_gone()) {
             finish("refused");
             return lose_taken ? answer_allocated : answer_no_device;
         }
