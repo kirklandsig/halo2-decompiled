@@ -3709,6 +3709,15 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // here), fade first with speed locals and the added acceleration 553 (1962 B, fr 0x30). NOT kept: none lowers 486.
 // Next: on the typed form with the random reference the frame is retail's and the body is about 100 bytes short; find
 // which values retail reads again.
+// F663. Still 0x60 vs 0x38 at +2. The old point uses +0x64 instead of the previous camera slot.
+// The three draws through function_36a40 give all three fmul st(2) at 546. random_signed_value
+// 529, function_x82e52f 486. The s_vector_perturbation written by function_4b3d0 at +0x10 gives
+// 485 at 2035 bytes. NOT kept, only one point and the velocity spills remain. With that record,
+// vector3f_scale then vector3f_add 527, passing the scale result to the add 527. Scaled or plain
+// add in separate divisor arms 518 recovers both roots from memory but splits the stores. With
+// the speed cap at both reads 529, with the bounded draws 539. rotate_axis_vector in place for
+// world, both projections or all three 546/520/566. With direct projection outputs 552 for both
+// projections and 505 for all three. Only 552 shares the old point at +0x3c. Frames 0x44/0x4c.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
