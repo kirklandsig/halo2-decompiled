@@ -1,6 +1,7 @@
 /* port/runtime/host_windows.c: the host calls of host_windows.h that are
-   more than a rename, for a Windows build of the runtime: files' status,
-   folder listings and free space on the C library and GetDiskFreeSpaceExW;
+   more than a rename, for a Windows build of the runtime: files and
+   folders by their wide names ("names", below), folder listings on the C
+   library;
    the clocks, sleeps and threads; mutexes and conditions on slim locks and
    condition variables; per-thread values; virtual memory on the process
    itself; libraries loaded at run time; C99's rounding to an integer.
@@ -61,9 +62,28 @@ struct port_file_data
 	unsigned long creation[2], access[2], write[2]; /* low word, high word */
 	unsigned long size_high, size_low;
 };
+PORT_IMPORT int __stdcall GetFileInformationByHandle(void *file, void *information);
 PORT_IMPORT int __stdcall GetFileAttributesExW(const unsigned short *path, int level, struct port_file_data *data);
 PORT_IMPORT int __stdcall GetFileTime(void *file, uint64_t *creation, uint64_t *access, uint64_t *write);
-#define PORT_FILE_IS_LINK 0x400ul /* FILE_ATTRIBUTE_REPARSE_POINT */
+#define PORT_FILE_READ_ONLY 0x1ul  /* FILE_ATTRIBUTE_READONLY */
+#define PORT_FILE_IS_FOLDER 0x10ul /* FILE_ATTRIBUTE_DIRECTORY */
+#define PORT_FILE_IS_LINK 0x400ul  /* FILE_ATTRIBUTE_REPARSE_POINT */
+
+/* files and folders by their wide names (below) */
+PORT_IMPORT void *__stdcall CreateFileW(const unsigned short *path, unsigned long access, unsigned long share,
+	void *security, unsigned long disposition, unsigned long flags, void *template_file);
+PORT_IMPORT int __stdcall DeleteFileW(const unsigned short *path);
+PORT_IMPORT int __stdcall CreateDirectoryW(const unsigned short *path, void *security);
+PORT_IMPORT int __stdcall RemoveDirectoryW(const unsigned short *path);
+PORT_IMPORT int __stdcall MoveFileExW(const unsigned short *from, const unsigned short *to, unsigned long flags);
+PORT_IMPORT int __stdcall SetFileAttributesW(const unsigned short *path, unsigned long attributes);
+PORT_IMPORT unsigned long __stdcall GetFullPathNameW(const unsigned short *path, unsigned long size,
+	unsigned short *full, unsigned short **last);
+PORT_IMPORT int __stdcall WideCharToMultiByte(unsigned int code_page, unsigned long flags, const unsigned short *wide,
+	int wide_length, char *text, int size, const char *instead, int *used_instead);
+/* a change made to an open file, by the kind of change (Windows Vista and
+   later; a kind the system or the file system does not know fails) */
+PORT_IMPORT int __stdcall SetFileInformationByHandle(void *file, int kind, const void *data, unsigned long size);
 
 /* MEMORYSTATUSEX */
 struct port_memory_status
@@ -96,7 +116,6 @@ PORT_IMPORT long __stdcall NtClose(void *handle);
    own names) */
 PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const int64_t *timeout);
 PORT_IMPORT unsigned long __stdcall RtlGetLastWin32Error(void);
-PORT_IMPORT int __stdcall MoveFileExA(const char *from, const char *to, unsigned long flags);
 
 typedef void (__stdcall *port_library_call)(void);
 PORT_IMPORT void *__stdcall LoadLibraryA(const char *name);
@@ -111,7 +130,8 @@ PORT_IMPORT int __stdcall SetThreadErrorMode(unsigned long mode, unsigned long *
 
 /* ---- the C library's (msvcrt.dll) ---- */
 
-int __cdecl _open(const char *path, int flags, ...);
+int __cdecl _open_osfhandle(intptr_t file, int flags);
+FILE *__cdecl _wfopen(const unsigned short *path, const unsigned short *mode);
 int __cdecl _vsnprintf(char *buffer, size_t size, const char *format, va_list arguments);
 /* the C library's fputs and fputc, under other names here (fputs and
    fputc are the header's) */
@@ -119,7 +139,7 @@ int __cdecl port_c_fputs(const char *text, FILE *stream) __asm__("_fputs");
 int __cdecl port_c_fputc(int character, FILE *stream) __asm__("_fputc");
 int64_t __cdecl _time64(int64_t *now);
 
-/* struct _stat64 and struct _finddata64_t, as the C library lays them out */
+/* struct _stat64 and struct _wfinddata64_t, as the C library lays them out */
 struct port_stat64
 {
 	unsigned int st_dev;
@@ -134,7 +154,6 @@ struct port_stat64
 	int64_t st_mtime;
 	int64_t st_ctime;
 };
-int __cdecl _stat64(const char *path, struct port_stat64 *status);
 int __cdecl _fstat64(int handle, struct port_stat64 *status);
 intptr_t __cdecl _get_osfhandle(int handle);
 
@@ -145,10 +164,10 @@ struct port_finddata64
 	int64_t time_access;
 	int64_t time_write;
 	int64_t size;
-	char name[260];
+	unsigned short name[260];
 };
-intptr_t __cdecl _findfirst64(const char *pattern, struct port_finddata64 *data);
-int __cdecl _findnext64(intptr_t handle, struct port_finddata64 *data);
+intptr_t __cdecl _wfindfirst64(const unsigned short *pattern, struct port_finddata64 *data);
+int __cdecl _wfindnext64(intptr_t handle, struct port_finddata64 *data);
 int __cdecl _findclose(intptr_t handle);
 
 uintptr_t __cdecl _beginthread(void(__cdecl *routine)(void *), unsigned int stack_size, void *argument);
@@ -292,15 +311,382 @@ char *port_host_strtok_r(char *text, const char *separators, char **next)
 	return word;
 }
 
+/* ---- names ----
+
+   What a Windows PC does with a file's name and Wine does not show (or
+   shows only in part), and what the calls below do about it:
+
+   - Letters. The runtime's paths are bytes, and the plain calls read them
+     in the process's code page. A folder with a letter that page lacks (a
+     user's name in another alphabet) cannot be named at all. The start-up's
+     manifest makes the code page UTF-8 (windows/start.c), so the bytes can
+     name every file; the calls here turn them into the system's own 16-bit
+     names by that page.
+   - Length. The system's plain form of a path ends at 260 characters (248
+     for a folder that is made); Wine has no such limit. The form with
+     "\\?\" in front takes 32,767. It is read as it is: whole from the
+     drive, backslashes only, no "." or "..", so the path is put in order
+     first.
+   - Names. The plain form takes "con", "prn", "aux", "nul", "com1" to
+     "com9" and "lpt1" to "lpt9", with any ending, for a device, and drops a
+     dot or a space at a name's end. The longer form does neither.
+   - Sharing. The C library's open lets no one delete the file or put
+     another in its place while it is open; the game does not know such a
+     rule, and Linux has none. The open here allows both, and the delete
+     takes the name away at once (POSIX's rule) where the file system can.
+   - Other programs. A virus scanner, an indexer or a backup may hold a file
+     for a moment after it was written, and a delete, a rename or an open
+     then fails though nothing is wrong. Those are tried again, four times
+     in 71 ms at most.
+   - Status. The C library in the system folder reads a file's size from
+     its folder's entry, which Windows brings up to date only when the file
+     is closed: the size of a file being written came back old. The size,
+     the kind and the time are asked of the file itself here.
+   - Length again: the C library makes a file longer by writing zeros, all
+     of them; the system's own call sets the length at once (the game sets a
+     map copy's whole length before it copies). */
+
+#define PORT_INVALID_HANDLE ((void *)(intptr_t)-1)
+
+/* the system's error for a failed call, as an errno */
+static int port_errno_from(unsigned long error)
+{
+	switch (error)
+	{
+	case 2:   /* file not found */
+	case 3:   /* path not found */
+	case 15:  /* no such drive */
+	case 53:  /* no such network path */
+	case 67:  /* no such network name */
+	case 123: /* a name the system does not take: nothing has it */
+	case 161: /* a bad path */
+		return ENOENT;
+	case 4: return EMFILE;
+	case 5:  /* access denied */
+	case 16: /* the current folder */
+	case 32: /* a sharing violation */
+	case 33: /* a locked part */
+		return EACCES;
+	case 6: return EBADF;
+	case 8:
+	case 14: return ENOMEM;
+	case 17: return EXDEV;
+	case 19: return EROFS;
+	case 39:
+	case 112: return ENOSPC;
+	case 80:
+	case 183: return EEXIST;
+	case 87: return EINVAL;
+	case 145: return ENOTEMPTY;
+	case 206: return ENAMETOOLONG;
+	case 267: return ENOTDIR;
+	default: return EIO;
+	}
+}
+
+static int port_file_fails(void)
+{
+	errno = port_errno_from(RtlGetLastWin32Error());
+	return -1;
+}
+
+/* whether a failed call is worth another try, after a wait: another
+   program holds the file (32, 33), or, for a call that takes a name away,
+   may hold it (access denied, or a folder not empty: a file deleted while
+   another program has it open keeps its name until it is closed, on a file
+   system without POSIX's delete) */
+static int port_try_again(int *tries, int takes_away)
+{
+	static const unsigned char waits[] = {1, 10, 20, 40}; /* ms */
+	unsigned long error = RtlGetLastWin32Error();
+	if (*tries >= (int)sizeof(waits) || !(error == 32 || error == 33 || (takes_away && (error == 5 || error == 145))))
+		return 0;
+	SleepEx(waits[(*tries)++], 0);
+	return 1;
+}
+
+static int port_separator(unsigned short c)
+{
+	return c == '/' || c == '\\';
+}
+
+/* whether the plain form reads a path's part as something else than its
+   own name (above); "." and ".." are not names */
+static int port_name_is_special(const unsigned short *name, int length)
+{
+	static const char devices[][8] = {"CON", "PRN", "AUX", "NUL", "COM", "LPT", "CONIN$", "CONOUT$"};
+	int stem = 0, i, k;
+	if (length == 0 || (name[0] == '.' && (length == 1 || (length == 2 && name[1] == '.'))))
+		return 0;
+	if (name[length - 1] == '.' || name[length - 1] == ' ')
+		return 1;
+	while (stem < length && name[stem] != '.' && name[stem] != ':')
+		stem++;
+	while (stem > 0 && name[stem - 1] == ' ')
+		stem--;
+	for (i = 0; i < (int)(sizeof(devices) / sizeof(devices[0])); i++)
+	{
+		int numbered = i == 4 || i == 5; /* COM and LPT, with one digit */
+		for (k = 0; devices[i][k] && k < stem; k++)
+			if ((name[k] >= 'a' && name[k] <= 'z' ? name[k] - 0x20 : name[k]) != devices[i][k])
+				break;
+		if (devices[i][k])
+			continue;
+		if (numbered ? stem == k + 1 && ((name[k] >= '1' && name[k] <= '9') || name[k] == 0xb9 || name[k] == 0xb2 ||
+			name[k] == 0xb3) : stem == k)
+			return 1;
+	}
+	return 0;
+}
+
+/* a relative path with a folder in it, made whole: the current folder in
+   front of it, in the same buffer */
+static __attribute__((noinline)) int port_name_from_here(unsigned short *path, int *length, int size)
+{
+	static const unsigned short here[] = {'.', 0};
+	unsigned short folder[PORT_HOST_WIDE_SIZE];
+	unsigned long got = GetFullPathNameW(here, PORT_HOST_WIDE_SIZE, folder, NULL);
+	int i, lead = (int)got;
+	if (got == 0 || got >= PORT_HOST_WIDE_SIZE)
+		return -1;
+	if (!port_separator(folder[lead - 1]))
+		folder[lead++] = '\\';
+	if (*length + lead >= size)
+		return -1;
+	for (i = *length; i >= 0; i--)
+		path[i + lead] = path[i];
+	for (i = 0; i < lead; i++)
+		path[i] = folder[i];
+	*length += lead;
+	return 0;
+}
+
+/* the characters a plain path may have: the system's 260 with the end,
+   less the 12 a folder's path must leave, less a few */
+#define PORT_PLAIN_PATH 240
+/* the room in front for the longer form ("\\?\UNC\") */
+#define PORT_NAME_LEAD 8
+
+int port_host_wide_name(const char *path, unsigned short *wide, int size)
+{
+	/* read behind the room, so the longer form is built from the buffer's
+	   start: what is written never passes what is still to be read */
+	unsigned short *name = wide + PORT_NAME_LEAD;
+	int length, from, to, root, i, separators = 0, special, network;
+	length = size > PORT_NAME_LEAD ? MultiByteToWideChar(0 /* the process's code page */, 0, path, -1, name,
+		size - PORT_NAME_LEAD) : 0;
+	if (length <= 0)
+	{
+		errno = ENAMETOOLONG;
+		return -1;
+	}
+	length--;
+	for (i = 0; i < length; i++)
+		separators += port_separator(name[i]);
+	if (separators && !port_separator(name[0]) && name[1] != ':' &&
+		port_name_from_here(name, &length, size - PORT_NAME_LEAD) != 0)
+	{
+		errno = ENAMETOOLONG;
+		return -1;
+	}
+	network = port_separator(name[0]) && port_separator(name[1]) && name[2] != '?' && name[2] != '.';
+	special = length >= PORT_PLAIN_PATH;
+	for (from = 0; from < length && !special; from = i + 1)
+	{
+		for (i = from; i < length && !port_separator(name[i]); i++)
+			;
+		special = port_name_is_special(name + from, i - from);
+	}
+	if (!special || !(network || (name[1] == ':' && port_separator(name[2]))))
+	{
+		/* the plain form: a name alone, a whole path with nothing special
+		   in it, or a form given in full already */
+		for (i = 0; i <= length; i++)
+			wide[i] = name[i];
+		return 0;
+	}
+	to = 0;
+	wide[to++] = '\\';
+	wide[to++] = '\\';
+	wide[to++] = '?';
+	wide[to++] = '\\';
+	if (network)
+	{
+		/* the server and its share are the root */
+		wide[to++] = 'U';
+		wide[to++] = 'N';
+		wide[to++] = 'C';
+		from = 2;
+		root = 2;
+	}
+	else
+	{
+		wide[to++] = name[0];
+		wide[to++] = ':';
+		from = 2;
+		root = 0;
+	}
+	{
+		int bottom = to; /* ".." goes no further up than this */
+		while (from < length)
+		{
+			int start;
+			while (from < length && port_separator(name[from]))
+				from++;
+			start = from;
+			while (from < length && !port_separator(name[from]))
+				from++;
+			if (from == start || (from - start == 1 && name[start] == '.'))
+				continue;
+			if (from - start == 2 && name[start] == '.' && name[start + 1] == '.')
+			{
+				while (to > bottom && wide[to - 1] != '\\')
+					to--;
+				if (to > bottom)
+					to--;
+				continue;
+			}
+			wide[to++] = '\\';
+			for (i = start; i < from; i++)
+				wide[to++] = name[i];
+			if (root > 0 && --root == 0)
+				bottom = to;
+		}
+		if (!network && to == bottom)
+			wide[to++] = '\\'; /* the drive's own folder */
+	}
+	wide[to] = 0;
+	return 0;
+}
+
 /* ---- files ---- */
 
 #define PORT_O_BINARY 0x8000
-#define PORT_READ_WRITE_PERMISSION 0x0180 /* _S_IREAD | _S_IWRITE */
+
+/* the system's words for an open: reading, writing and deleting; shared
+   with readers, writers and deletes; the dispositions */
+#define PORT_ACCESS_READ 0x80000000ul
+#define PORT_ACCESS_WRITE 0x40000000ul
+#define PORT_ACCESS_DELETE 0x00010000ul
+#define PORT_SHARE_ALL 7ul
+#define PORT_MAKE_NEW 1ul
+#define PORT_MAKE_ALWAYS 2ul
+#define PORT_OPEN_EXISTING 3ul
+#define PORT_OPEN_ALWAYS 4ul
+#define PORT_TRUNCATE_EXISTING 5ul
+#define PORT_FILE_NORMAL 0x80ul
+#define PORT_OPEN_LINK_ITSELF 0x00200000ul /* a link's own entry, not its file */
+
+/* the kinds of SetFileInformationByHandle used, and the words of a delete:
+   delete, at once by POSIX's rule, a read-only file too */
+#define PORT_CHANGE_END_OF_FILE 6
+#define PORT_CHANGE_DELETE_EX 21
+#define PORT_DELETE_WORDS 0x13ul
 
 int port_host_open(const char *path, int flags, int mode)
 {
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	unsigned long access = (flags & O_RDWR) ? PORT_ACCESS_READ | PORT_ACCESS_WRITE :
+		(flags & O_WRONLY) ? PORT_ACCESS_WRITE : PORT_ACCESS_READ;
+	unsigned long disposition = !(flags & O_CREAT) ? ((flags & O_TRUNC) ? PORT_TRUNCATE_EXISTING : PORT_OPEN_EXISTING) :
+		(flags & O_EXCL) ? PORT_MAKE_NEW : (flags & O_TRUNC) ? PORT_MAKE_ALWAYS : PORT_OPEN_ALWAYS;
+	int tries = 0, handle;
+	void *file;
 	(void)mode;
-	return _open(path, flags | PORT_O_BINARY, PORT_READ_WRITE_PERMISSION);
+	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	while ((file = CreateFileW(wide, access, PORT_SHARE_ALL, NULL, disposition, PORT_FILE_NORMAL, NULL)) ==
+		PORT_INVALID_HANDLE)
+		if (!port_try_again(&tries, 0))
+			return port_file_fails();
+	handle = _open_osfhandle((intptr_t)file, PORT_O_BINARY);
+	if (handle < 0)
+	{
+		int e = errno;
+		NtClose(file);
+		errno = e;
+	}
+	return handle;
+}
+
+FILE *port_host_fopen(const char *path, const char *mode)
+{
+	unsigned short wide[PORT_HOST_WIDE_SIZE], wide_mode[16];
+	int i;
+	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return NULL;
+	for (i = 0; i < 15 && mode[i]; i++)
+		wide_mode[i] = (unsigned char)mode[i];
+	wide_mode[i] = 0;
+	return _wfopen(wide, wide_mode);
+}
+
+int port_host_ftruncate(int handle, long long size)
+{
+	void *file = (void *)_get_osfhandle(handle);
+	if (file == PORT_INVALID_HANDLE)
+		return -1; /* errno: the C library's */
+	return SetFileInformationByHandle(file, PORT_CHANGE_END_OF_FILE, &size, sizeof(size)) ? 0 : port_file_fails();
+}
+
+/* one try at a delete: by POSIX's rule (the name is free at once, whoever
+   has the file open), else by the older call, which every file system has
+   and which refuses a read-only file, so that mark is taken off first */
+static int port_delete_once(const unsigned short *wide)
+{
+	unsigned long words = PORT_DELETE_WORDS;
+	struct port_file_data data;
+	void *file = CreateFileW(wide, PORT_ACCESS_DELETE, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING, PORT_OPEN_LINK_ITSELF,
+		NULL);
+	if (file != PORT_INVALID_HANDLE)
+	{
+		int done = SetFileInformationByHandle(file, PORT_CHANGE_DELETE_EX, &words, sizeof(words));
+		NtClose(file);
+		if (done)
+			return 1;
+	}
+	if (GetFileAttributesExW(wide, 0, &data) && (data.attributes & (PORT_FILE_READ_ONLY | PORT_FILE_IS_FOLDER)) ==
+		PORT_FILE_READ_ONLY)
+		SetFileAttributesW(wide, data.attributes & ~PORT_FILE_READ_ONLY);
+	return DeleteFileW(wide);
+}
+
+int port_host_unlink(const char *path)
+{
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	int tries = 0;
+	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	while (!port_delete_once(wide))
+		if (!port_try_again(&tries, 1))
+			return port_file_fails();
+	return 0;
+}
+
+/* a file's name taken away (the port's host code removes no folder so) */
+int port_host_remove(const char *path)
+{
+	return port_host_unlink(path);
+}
+
+int port_host_mkdir(const char *path)
+{
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	return CreateDirectoryW(wide, NULL) ? 0 : port_file_fails();
+}
+
+int port_host_rmdir(const char *path)
+{
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	int tries = 0;
+	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	while (!RemoveDirectoryW(wide))
+		if (!port_try_again(&tries, 1))
+			return port_file_fails();
+	return 0;
 }
 
 /* the writes and reads at an offset, one at a time (each moves the
@@ -346,14 +732,20 @@ ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset)
 /* 1970-01-01 in the system's file times: units of 100 ns since 1601 */
 #define PORT_UNIX_EPOCH_UNITS 116444736000000000LL
 
-/* the C library's status, with the last write time from the system itself
-   (units; 0: not known, and the C library's whole seconds stand). The C
-   library rounds the time down to a second; the game compares file times
-   exactly (its font table's with the one in its preferences), and the
+/* a status from the C library's, with the last write time from the system
+   itself (units; 0: not known, and the C library's whole seconds stand).
+   The C library rounds the time down to a second; the game compares file
+   times exactly (its font table's with the one in its preferences), and the
    Linux build gives them in units of 100 ns too, so one file has one time
    to the game whichever build looks at it (round 298, lane 7's request of
    its round 340). A time before 1970 has negative seconds and nanoseconds
    from 0 up, as on Linux. */
+static void port_status_time(struct stat *status, uint64_t units)
+{
+	status->st_mtim.tv_sec = (int64_t)(units / 10000000u) - PORT_UNIX_EPOCH_UNITS / 10000000;
+	status->st_mtim.tv_nsec = (long)(units % 10000000u) * 100;
+}
+
 static void port_status_from(struct stat *status, const struct port_stat64 *host, uint64_t units)
 {
 	status->st_mode = host->st_mode;
@@ -361,31 +753,45 @@ static void port_status_from(struct stat *status, const struct port_stat64 *host
 	status->st_mtim.tv_sec = host->st_mtime;
 	status->st_mtim.tv_nsec = 0;
 	if (units)
-	{
-		status->st_mtim.tv_sec = (int64_t)(units / 10000000u) - PORT_UNIX_EPOCH_UNITS / 10000000;
-		status->st_mtim.tv_nsec = (long)(units % 10000000u) * 100;
-	}
+		port_status_time(status, units);
 }
 
-/* a file's last write time from the system, or 0 when it does not say or
-   the name is a link's (whose own time this call gives, not that of the
-   file it names) */
-static uint64_t port_write_time(const char *path)
+/* the status of the file a link names: the link's own entry says nothing
+   of it, so the file is opened, for its status alone (a folder too), and
+   asked. 0 when that fails, the last error set */
+#define PORT_ACCESS_STATUS 0x80ul
+#define PORT_OPEN_FOLDER_TOO 0x02000000ul
+static int port_link_status(const unsigned short *wide, struct port_file_data *data)
 {
-	unsigned short wide[1024];
-	struct port_file_data data;
-	if (!MultiByteToWideChar(0 /* the ANSI code page, as the C library reads the name */, 0, path, -1, wide, 1024) ||
-		!GetFileAttributesExW(wide, 0 /* the standard block */, &data) || (data.attributes & PORT_FILE_IS_LINK))
+	/* the file's words: its attributes, three times, the drive's number,
+	   the size's two halves (high, low), and three more */
+	unsigned long words[13];
+	void *file = CreateFileW(wide, PORT_ACCESS_STATUS, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING, PORT_OPEN_FOLDER_TOO,
+		NULL);
+	int good;
+	if (file == PORT_INVALID_HANDLE)
 		return 0;
-	return ((uint64_t)data.write[1] << 32) | data.write[0];
+	good = GetFileInformationByHandle(file, words);
+	NtClose(file);
+	if (!good)
+		return 0;
+	data->attributes = words[0];
+	data->write[0] = words[5];
+	data->write[1] = words[6];
+	data->size_high = words[8];
+	data->size_low = words[9];
+	return 1;
 }
 
-/* the C library refuses a folder's name with a separator at its end */
+/* a name's status, asked of the file itself (above, "Status"). A separator
+   at a folder's end is taken off first: the system refuses one after a
+   file's name, which Linux's stat does as well */
 int port_host_stat(const char *path, struct stat *status)
 {
 	char trimmed[1024];
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
 	size_t length = strlen(path);
-	struct port_stat64 host;
+	struct port_file_data data;
 	if (length >= sizeof(trimmed))
 	{
 		errno = ENAMETOOLONG;
@@ -395,9 +801,16 @@ int port_host_stat(const char *path, struct stat *status)
 	while (length > 1 && (trimmed[length - 1] == '/' || trimmed[length - 1] == '\\') &&
 		!(length == 3 && trimmed[1] == ':'))
 		trimmed[--length] = 0;
-	if (_stat64(trimmed, &host) != 0)
+	if (port_host_wide_name(trimmed, wide, PORT_HOST_WIDE_SIZE) != 0)
 		return -1;
-	port_status_from(status, &host, port_write_time(trimmed));
+	if (!GetFileAttributesExW(wide, 0 /* the standard block */, &data) ||
+		((data.attributes & PORT_FILE_IS_LINK) && !port_link_status(wide, &data)))
+		return port_file_fails();
+	status->st_mode = (data.attributes & PORT_FILE_IS_FOLDER) ? S_IFDIR | 0777 :
+		S_IFREG | ((data.attributes & PORT_FILE_READ_ONLY) ? 0444 : 0666);
+	status->st_size = (data.attributes & PORT_FILE_IS_FOLDER) ? 0 :
+		(int64_t)(((uint64_t)data.size_high << 32) | data.size_low);
+	port_status_time(status, ((uint64_t)data.write[1] << 32) | data.write[0]);
 	return 0;
 }
 
@@ -413,29 +826,37 @@ int port_host_fstat(int handle, struct stat *status)
 	return 0;
 }
 
-/* MoveFileExA: a file at the new name is replaced (POSIX's rule), and a
-   move to another drive is a copy and a delete */
+/* MoveFileExW: a file at the new name is replaced (POSIX's rule), and a
+   move to another drive is a copy and a delete. The second name in a
+   function of its own: a frame with both would pass 4 KB */
 #define PORT_MOVEFILE_REPLACE_EXISTING 0x1
 #define PORT_MOVEFILE_COPY_ALLOWED 0x2
+static __attribute__((noinline)) int port_rename_from(const unsigned short *from, const char *to)
+{
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	int tries = 0;
+	if (port_host_wide_name(to, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	while (!MoveFileExW(from, wide, PORT_MOVEFILE_REPLACE_EXISTING | PORT_MOVEFILE_COPY_ALLOWED))
+		if (!port_try_again(&tries, 1))
+			return port_file_fails();
+	return 0;
+}
+
 int port_host_rename(const char *from, const char *to)
 {
-	unsigned long error;
-	if (MoveFileExA(from, to, PORT_MOVEFILE_REPLACE_EXISTING | PORT_MOVEFILE_COPY_ALLOWED))
-		return 0;
-	error = RtlGetLastWin32Error();
-	errno = error == 2 || error == 3 ? ENOENT : error == 5 ? EACCES : EIO; /* file or path not found, access */
-	return -1;
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	if (port_host_wide_name(from, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	return port_rename_from(wide, to);
 }
 
 int port_host_statvfs(const char *path, struct statvfs *status)
 {
-	unsigned short wide[1024];
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
 	uint64_t available, total, free_bytes;
-	if (!MultiByteToWideChar(0 /* the ANSI code page */, 0, path, -1, wide, 1024))
-	{
-		errno = ENAMETOOLONG;
+	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
 		return -1;
-	}
 	if (!GetDiskFreeSpaceExW(wide, &available, &total, &free_bytes))
 	{
 		errno = ENOENT;
@@ -455,6 +876,13 @@ struct port_host_directory
 	struct port_finddata64 data;
 	struct dirent entry;
 };
+
+/* the first name of a search, by the folder's pattern */
+static __attribute__((noinline)) intptr_t port_search_first(const char *pattern, struct port_finddata64 *data)
+{
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	return port_host_wide_name(pattern, wide, PORT_HOST_WIDE_SIZE) != 0 ? -1 : _wfindfirst64(wide, data);
+}
 
 DIR *port_host_opendir(const char *path)
 {
@@ -477,7 +905,7 @@ DIR *port_host_opendir(const char *path)
 		errno = ENOMEM;
 		return NULL;
 	}
-	directory->search = _findfirst64(pattern, &directory->data);
+	directory->search = port_search_first(pattern, &directory->data);
 	if (directory->search == -1)
 	{
 		int e = errno;
@@ -489,12 +917,17 @@ DIR *port_host_opendir(const char *path)
 	return directory;
 }
 
+/* a name with a letter the code page lacks (only without the UTF-8 page)
+   comes back with "?" for it, which no file has: such a file is listed and
+   cannot be opened */
 struct dirent *port_host_readdir(DIR *directory)
 {
-	if (!directory->first && _findnext64(directory->search, &directory->data) != 0)
+	if (!directory->first && _wfindnext64(directory->search, &directory->data) != 0)
 		return NULL;
 	directory->first = 0;
-	strcpy(directory->entry.d_name, directory->data.name);
+	if (!WideCharToMultiByte(0 /* the process's code page */, 0, directory->data.name, -1, directory->entry.d_name,
+		sizeof(directory->entry.d_name), NULL, NULL))
+		directory->entry.d_name[0] = 0;
 	return &directory->entry;
 }
 
@@ -802,7 +1235,12 @@ static int port_condition_wait(pthread_cond_t *condition, pthread_mutex_t *mutex
 	mutex->owner = 0;
 	mutex->count = 0;
 	WakeConditionVariable(&mutex->released);
-	if (!SleepConditionVariableSRW(&condition->variable, &mutex->lock, port_wait_milliseconds(deadline), 0) && deadline)
+	/* Windows counts a wait in its timer's ticks and may end it up to one
+	   early. The deadline has then not come, and the wait is told to its
+	   caller as a wake without a signal, which every caller must allow for
+	   (POSIX's rule), not as the time being up */
+	if (!SleepConditionVariableSRW(&condition->variable, &mutex->lock, port_wait_milliseconds(deadline), 0) &&
+		deadline && port_wait_milliseconds(deadline) == 0)
 		result = ETIMEDOUT;
 	while (mutex->owner && mutex->owner != self)
 		SleepConditionVariableSRW(&mutex->released, &mutex->lock, PORT_INFINITE, 0);
@@ -1145,9 +1583,16 @@ uint64_t port_host_free_memory(void)
 	return GlobalMemoryStatusEx(&status) ? status.available_physical : 0;
 }
 
+/* SYSTEM_INFO's word at 12: the highest address a program may use */
+uintptr_t port_host_highest_address(void)
+{
+	unsigned long information[9] = {0};
+	GetSystemInfo(information);
+	return information[3];
+}
+
 /* ---- memory seen at more than one address ---- */
 
-#define PORT_INVALID_HANDLE ((void *)(intptr_t)-1)
 #define PORT_PAGE_READWRITE 0x04
 #define PORT_FILE_MAP_WRITE 0x0002 /* reading and writing */
 #define PORT_ERROR_INVALID_ADDRESS 487

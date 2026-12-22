@@ -1215,6 +1215,18 @@ memory test five, and a second Windows run that crashes in written code.
 So the runtime has 17 plain C calls for host code on Linux, each passing
 its tests, and the 17 Windows programs make 778 checks in 149 runs, every
 one passing with each DLL.
+Round 299 (2026-12-22): the runtime's Windows calls read against what
+Windows documents, and what Wine lets pass put right: folders named with
+letters of any alphabet, paths past 260 characters, names Windows keeps
+for devices, files deleted or replaced while open, files another program
+holds for a moment, read-only files, waits that end early, the 1 ms timer
+under a hidden window, and a line that says so where the system has no
+memory for the game above 2 GB (`runtime/README.md`, "What a Windows PC
+does and Wine does not show"). Every image has a manifest now (UTF-8, long
+paths, its caller's rights). The host layer's test runs a second time over
+stand-ins as strict as Windows's documents, so the 18 Windows programs
+make 1,021 checks in 156 runs, every one passing with each DLL. What is
+left for a real PC is under "What only a Windows PC can show", below.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -2261,6 +2273,40 @@ console build stays the judge of what the game's source may contain.
   the program by the host's hang-up signal, with no console event:
   measured 2026-12-14) ([runtime/README.md](runtime/README.md) lists
   each).
+
+## What only a Windows PC can show
+
+The Windows build has run only under Wine. These need a real PC (round
+299); each says what to do and what should happen.
+
+1. **The game's fixed memory.** Start the game ten times. It needs a
+   64-bit Windows, and the addresses 0x80060000 to 0x83150000 and
+   0xf3140000 to 0xf4000000 free in its own space. If the first are not,
+   the standard error says so ("the game's memory ... could not be had").
+2. **A folder with other letters.** Put the drives' folder under one with
+   a space and letters outside English in its name. Saves and settings must
+   be there again at the next start. Before Windows 10 version 1903 only
+   the letters of the system's own code page work.
+3. **A protected folder.** Under `Program Files` the game's writes are now
+   refused rather than sent to a hidden copy, so the drives' folder must be
+   one the player may write to.
+4. **A memory stick.** With the drives' folder on FAT32 or exFAT, whose
+   file times are coarser, the second start should not copy the fonts
+   again.
+5. **Virus scanners.** An unsigned program may be held back by the
+   system's download check or its folder protection. A file held for up to
+   71 ms at a time is tried again; one held longer fails the call.
+6. **The window hidden or covered on Windows 11.** The game must keep its
+   speed; the program now asks for that.
+7. **A click in the console window** selects text and stops every program
+   that writes there until a key is pressed. That is Windows's own rule,
+   and the game then stands still.
+8. **Ctrl+C in a batch file** also asks whether to end the batch job.
+   Under Wine it does not ask.
+9. **A real gamepad**, its rumble, and its motors stopping at each way
+   out.
+10. **A synced folder** (files that are on the net until they are opened):
+    the first read of such a file can take long.
 
 ## The sort
 

@@ -18,7 +18,13 @@
    mode of the thread that loaded it, and a stand-in for one of the
    system's wave calls (waveOutOpen), through which the test checks the
    host layer's wave loader (host_wave.h) with a library that has only
-   that call. The test loads it with dlopen by its file name. */
+   that call. The test loads it with dlopen by its file name.
+
+   The Windows program is built twice. The second one, with
+   PORT_STRICT_SYSTEM, has the host layer built over strict_system.c: a
+   Windows that refuses what the real one refuses and Wine lets pass (long
+   paths, a file another program holds, a wait that ends early). Every
+   check must pass there too, and a few more ask how the layer met them. */
 
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -35,6 +41,9 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#ifndef _WIN32
+#include <dirent.h> /* on Windows host_windows.h has the folder calls */
+#endif
 
 #if defined(_WIN32) && defined(PORT_HOST_LAYER_LIBRARY)
 
@@ -91,6 +100,14 @@ int port_host_thread_id_source(void);
 __declspec(dllimport) void *__stdcall GetCurrentThread(void);
 __declspec(dllimport) unsigned long __stdcall GetThreadId(void *thread);
 #include "../host_wave.h"
+__declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
+__declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
+/* the C library's change of a file's read-only mark */
+int __cdecl _chmod(const char *path, int mode);
+#define chmod(path, mode) _chmod(path, mode)
+#endif
+#ifdef PORT_STRICT_SYSTEM
+extern int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 #endif
 
 static int test_failures;
@@ -246,6 +263,305 @@ static void *sleep_a_while(void *argument)
 	pthread_mutex_unlock(&g_clock_guard);
 	return NULL;
 }
+
+/* ---- names, open files and waits, as a real Windows PC has them
+   (host_windows.c, "names") ---- */
+
+/* whether a folder lists a name, byte for byte */
+static int is_listed(const char *folder, const char *name)
+{
+	DIR *directory = opendir(folder);
+	struct dirent *entry;
+	int found = 0;
+	if (!directory)
+		return 0;
+	while ((entry = readdir(directory)) != NULL)
+		if (strcmp(entry->d_name, name) == 0)
+			found++;
+	closedir(directory);
+	return found == 1;
+}
+
+/* a new file of these bytes; whether it worked */
+static int make_file(const char *path, const char *bytes)
+{
+	int size = (int)strlen(bytes), fd = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+	int good = fd >= 0 && write(fd, bytes, (size_t)size) == size;
+	if (fd >= 0)
+		close(fd);
+	return good;
+}
+
+/* a folder of this name made, a file in it written, found, read, renamed
+   and deleted, the folder listed by its name and removed: the number of the
+   first step that failed, 0 when all worked */
+static int use_folder(const char *parent, const char *name)
+{
+	static char folder[1100], file[1200], other[1200];
+	char bytes[4] = {0};
+	struct stat status;
+	FILE *stream;
+	int good;
+	snprintf(folder, sizeof(folder), "%s/%s", parent, name);
+	snprintf(file, sizeof(file), "%s/data.bin", folder);
+	snprintf(other, sizeof(other), "%s/other.bin", folder);
+	if (mkdir(folder, 0777) != 0)
+		return 1;
+	if (stat(folder, &status) != 0 || !S_ISDIR(status.st_mode))
+		return 2;
+	if (!make_file(file, "abc"))
+		return 3;
+	if (stat(file, &status) != 0 || !S_ISREG(status.st_mode) || status.st_size != 3)
+		return 4;
+	stream = fopen(file, "rb");
+	good = stream && fread(bytes, 1, 3, stream) == 3 && memcmp(bytes, "abc", 3) == 0;
+	if (stream)
+		fclose(stream);
+	if (!good)
+		return 5;
+	if (!is_listed(parent, name) || !is_listed(folder, "data.bin"))
+		return 6;
+	if (rename(file, other) != 0 || stat(file, &status) == 0 || stat(other, &status) != 0)
+		return 7;
+	if (unlink(other) != 0 || stat(other, &status) == 0)
+		return 8;
+	return rmdir(folder) == 0 && stat(folder, &status) != 0 ? 0 : 9;
+}
+
+static void test_names(const char *root)
+{
+	/* a space; a letter of Western Europe; Cyrillic; Japanese; a device's
+	   names and one with an ending; a dot at the end */
+	static const struct { const char *what, *name; } folders[] = {
+		{"with a space in its name", "with a space"}, {"named with a Latin letter past ASCII", "Zo\xc3\xab"},
+		{"named in Cyrillic", "\xd0\x98\xd0\xb3\xd1\x80\xd1\x8b"},
+		{"named in Japanese", "\xe3\x83\x98\xe3\x82\xa4\xe3\x83\xad\xe3\x83\xbc"},
+		{"named as a device (aux)", "aux"}, {"named as a device with an ending (nul.map)", "nul.map"},
+		{"named as a numbered device (Com1.bin)", "Com1.bin"}, {"with a dot at its name's end", "dot."}};
+	static char deep[1024], text[200];
+	size_t i, length;
+	int step;
+	for (i = 0; i < sizeof(folders) / sizeof(folders[0]); i++)
+	{
+		step = use_folder(root, folders[i].name);
+		snprintf(text, sizeof(text), "a folder %s and a file in it (made, read, listed, renamed, deleted)%s%d",
+			folders[i].what, step ? ": step " : "; steps failed: ", step);
+		TEST_CHECK("mkdir", text, step == 0);
+	}
+	/* a path past the system's 260 characters */
+	length = (size_t)snprintf(deep, sizeof(deep), "%s", root);
+	for (i = 0; i < 5 && length < sizeof(deep) - 80; i++)
+	{
+		length += (size_t)snprintf(deep + length, sizeof(deep) - length, "/a_folder_whose_name_makes_the_path_long_%d", (int)i);
+		if (mkdir(deep, 0777) != 0)
+			break;
+	}
+	step = use_folder(deep, "the last one");
+	snprintf(text, sizeof(text), "a folder at the end of a path past 260 characters and a file in it%s%d",
+		step ? ": step " : "; steps failed: ", step);
+	TEST_CHECK("mkdir", text, i == 5 && length > 260 && step == 0);
+	while (i-- > 0)
+	{
+		rmdir(deep);
+		*strrchr(deep, '/') = 0;
+	}
+	TEST_CHECK("rmdir", "the long path's folders are gone again", !is_listed(root, "a_folder_whose_name_makes_the_path_long_0"));
+}
+
+static void test_open_files(const char *root)
+{
+	static char path[1100];
+	char bytes[8] = {0};
+	struct stat status;
+	int fd, again, good, i;
+	snprintf(path, sizeof(path), "%s/open_file.bin", root);
+	fd = open(path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	good = fd >= 0 && write(fd, "abcde", 5) == 5;
+	TEST_CHECK("stat", "gives the size of a file that is still being written", good && stat(path, &status) == 0 && status.st_size == 5);
+	good = unlink(path) == 0 && stat(path, &status) != 0;
+	TEST_CHECK("unlink", "takes an open file's name away at once", good);
+	again = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+	good = again >= 0 && write(again, "new", 3) == 3 && lseek(fd, 0, SEEK_SET) == 0 && read(fd, bytes, 8) == 5 &&
+		memcmp(bytes, "abcde", 5) == 0;
+	TEST_CHECK("open", "makes a new file of that name while the old one is open, which keeps its bytes", good);
+	if (again >= 0)
+		close(again);
+	if (fd >= 0)
+		close(fd);
+	TEST_CHECK("unlink", "the new file is still there when the old one is closed, and goes in its turn",
+		stat(path, &status) == 0 && status.st_size == 3 && unlink(path) == 0 && stat(path, &status) != 0);
+	good = make_file(path, "abc") && chmod(path, 0400) == 0;
+	TEST_CHECK("unlink", "deletes a read-only file, as on Linux", good && unlink(path) == 0 && stat(path, &status) != 0);
+	/* a file's length set: longer, with zeros behind what it held and the
+	   position left alone, and shorter */
+	fd = open(path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	good = fd >= 0 && write(fd, "abcde", 5) == 5 && ftruncate(fd, 3 << 20) == 0 && lseek(fd, 0, SEEK_CUR) == 5 &&
+		fstat(fd, &status) == 0 && status.st_size == 3 << 20 && pread(fd, bytes, 8, 0) == 8;
+	for (i = 5; i < 8; i++)
+		good = good && bytes[i] == 0;
+	good = good && pread(fd, bytes, 8, (3 << 20) - 4) == 4 && bytes[0] == 0 && bytes[3] == 0;
+	TEST_CHECK("ftruncate", "makes a file longer with zeros and leaves the position", good);
+	TEST_CHECK("ftruncate", "makes it shorter", fd >= 0 && ftruncate(fd, 2) == 0 && fstat(fd, &status) == 0 && status.st_size == 2);
+	if (fd >= 0)
+		close(fd);
+	unlink(path);
+}
+
+/* waits on a condition nobody signals until 60 ms from now: what the last
+   wait gave, how many wakes came before it, and whether the time had come */
+static void test_timed_wait(void)
+{
+	struct timespec deadline, now;
+	int result, early = 0, past;
+	clock_gettime(CLOCK_REALTIME, &deadline);
+	deadline.tv_nsec += 60 * 1000000L;
+	if (deadline.tv_nsec >= 1000000000L)
+	{
+		deadline.tv_sec++;
+		deadline.tv_nsec -= 1000000000L;
+	}
+	pthread_mutex_lock(&g_guard);
+	while ((result = pthread_cond_timedwait(&g_ready, &g_guard, &deadline)) == 0 && early < 1000)
+		early++;
+	clock_gettime(CLOCK_REALTIME, &now);
+	pthread_mutex_unlock(&g_guard);
+	past = now.tv_sec > deadline.tv_sec || (now.tv_sec == deadline.tv_sec && now.tv_nsec >= deadline.tv_nsec);
+	TEST_CHECK("pthread_cond_timedwait", "says the time is up only when it is", result == ETIMEDOUT && past);
+#ifdef PORT_STRICT_SYSTEM
+	TEST_CHECK("pthread_cond_timedwait", "a wait the system ends early is a wake without a signal", early >= 1);
+#endif
+}
+
+#ifdef _WIN32
+/* the form a path is given to the system in: narrow text of the result, or
+   "" for a refusal */
+static const char *wide_form(const char *path)
+{
+	static unsigned short wide[PORT_HOST_WIDE_SIZE];
+	static char text[PORT_HOST_WIDE_SIZE];
+	int i = 0;
+	text[0] = 0;
+	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) == 0)
+		do
+			text[i] = (char)wide[i];
+		while (wide[i++]);
+	return text;
+}
+
+static void test_wide_names(void)
+{
+	static const struct { const char *path, *form; } forms[] = {
+		/* nothing special: as it is */
+		{"C:/games/drives/d/maps", "C:/games/drives/d/maps"}, {"C:\\a b\\..\\c.txt", "C:\\a b\\..\\c.txt"},
+		{"//server/share/a", "//server/share/a"}, {"C:/", "C:/"}, {"C:", "C:"}, {"", ""},
+		{"C:/console/com10/com/auxiliary/nul_", "C:/console/com10/com/auxiliary/nul_"}, {"C:/a/./../b", "C:/a/./../b"},
+		/* a name alone may be the device itself */
+		{"NUL", "NUL"}, {"nul", "nul"},
+		/* a special name: the longer form, put in order */
+		{"C:/x/aux/y.bin", "\\\\?\\C:\\x\\aux\\y.bin"}, {"c:\\x\\\\.\\y/../NUL.map", "\\\\?\\c:\\x\\NUL.map"},
+		{"C:/../../con", "\\\\?\\C:\\con"}, {"C:/lpt9 .x", "\\\\?\\C:\\lpt9 .x"}, {"C:/dot./x/", "\\\\?\\C:\\dot.\\x"},
+		{"C:/aux/..", "\\\\?\\C:\\"}, {"C:/end /x", "\\\\?\\C:\\end \\x"}, {"C:/ConOut$", "\\\\?\\C:\\ConOut$"},
+		{"//server/share/a/../../../com1", "\\\\?\\UNC\\server\\share\\com1"},
+		/* the longer form given already */
+		{"\\\\?\\C:\\aux\\x", "\\\\?\\C:\\aux\\x"}};
+	static char path[1200], want[1200];
+	unsigned int (__stdcall *code_page)(void);
+	size_t i, right = 0;
+	for (i = 0; i < sizeof(forms) / sizeof(forms[0]); i++)
+	{
+		if (strcmp(wide_form(forms[i].path), forms[i].form) == 0)
+			right++;
+		else
+			printf("NOTE port_host_wide_name(%s) gave %s, not %s\n", forms[i].path, wide_form(forms[i].path), forms[i].form);
+	}
+	TEST_CHECK("port_host_wide_name", "gives each path the form the system needs (20 paths)",
+		right == sizeof(forms) / sizeof(forms[0]) && right == 20);
+	/* the length: 239 characters go plain, 240 do not */
+	memset(path, 'p', sizeof(path));
+	memcpy(path, "C:/", 3);
+	path[239] = 0;
+	right = strcmp(wide_form(path), path) == 0;
+	path[239] = 'p';
+	path[240] = 0;
+	snprintf(want, sizeof(want), "\\\\?\\C:\\%s", path + 3);
+	TEST_CHECK("port_host_wide_name", "a path of 239 characters goes plain, one of 240 in the longer form",
+		right && strcmp(wide_form(path), want) == 0);
+	/* a relative path with a folder in it is made whole from the current
+	   one; one too long for the buffer is refused */
+	snprintf(want, sizeof(want), "%s", wide_form("here/aux/x"));
+	TEST_CHECK("port_host_wide_name", "a relative path with a special name is made whole",
+		strncmp(want, "\\\\?\\", 4) == 0 && want[5] == ':' && strlen(want) > 18 &&
+		strcmp(want + strlen(want) - 11, "\\here\\aux\\x") == 0);
+	memset(path, 'p', sizeof(path));
+	path[sizeof(path) - 1] = 0;
+	errno = 0;
+	TEST_CHECK("port_host_wide_name", "a path past its buffer is refused (ENAMETOOLONG)",
+		wide_form(path)[0] == 0 && errno == ENAMETOOLONG);
+	/* asked of the system by name: the start-up's manifest wants UTF-8 */
+	code_page = (unsigned int (__stdcall *)(void))GetProcAddress(LoadLibraryA("kernel32.dll"), "GetACP");
+	TEST_CHECK("getenv", "the program's code page is UTF-8, so its settings and paths keep every letter",
+		code_page && code_page() == 65001);
+}
+#endif
+
+#ifdef PORT_STRICT_SYSTEM
+/* a file another program holds for a moment, a file system without
+   POSIX's delete, and the names' forms so far */
+static void test_strict_system(const char *root)
+{
+	static char path[1100], other[1100];
+	struct stat status;
+	struct timespec from, to;
+	int fd, good;
+	snprintf(path, sizeof(path), "%s/held.bin", root);
+	snprintf(other, sizeof(other), "%s/held_other.bin", root);
+	make_file(path, "abc");
+	port_strict_hold = 2;
+	fd = open(path, O_RDWR | O_CLOEXEC);
+	TEST_CHECK("open", "tries again when another program holds the file for a moment", fd >= 0 && port_strict_hold == 0);
+	if (fd >= 0)
+		close(fd);
+	port_strict_hold = 3;
+	TEST_CHECK("rename", "tries again when another program holds the file for a moment",
+		rename(path, other) == 0 && port_strict_hold == 0 && stat(other, &status) == 0);
+	port_strict_hold = 5;
+	TEST_CHECK("unlink", "tries again when another program holds the file for a moment",
+		unlink(other) == 0 && port_strict_hold == 0 && stat(other, &status) != 0);
+	mkdir(path, 0777);
+	port_strict_hold = 2;
+	TEST_CHECK("rmdir", "tries again when a file just deleted still has its name in the folder",
+		rmdir(path) == 0 && port_strict_hold == 0 && stat(path, &status) != 0);
+	make_file(path, "abc");
+	port_strict_hold = 1000;
+	clock_gettime(CLOCK_MONOTONIC, &from);
+	errno = 0;
+	good = unlink(path) != 0 && errno == EACCES;
+	clock_gettime(CLOCK_MONOTONIC, &to);
+	TEST_CHECK("unlink", "gives up on a file that stays held (EACCES, ten calls)", good && port_strict_hold == 990);
+	printf("NOTE the give-up took %.0f ms\n", seconds_between(&from, &to) * 1000.0);
+	port_strict_hold = 0;
+	port_strict_old = 1;
+	TEST_CHECK("unlink", "deletes a file where the file system has no POSIX delete", unlink(path) == 0 && stat(path, &status) != 0);
+	good = make_file(path, "abc") && chmod(path, 0400) == 0;
+	TEST_CHECK("unlink", "and a read-only one", good && unlink(path) == 0 && stat(path, &status) != 0);
+	port_strict_old = 0;
+	/* two.bin of the times folder test.py makes: 1766454400 s and 9999999
+	   units of 100 ns, five bytes */
+	snprintf(other, sizeof(other), "%s/times/two.bin", root);
+	port_strict_link = 1;
+	good = stat(other, &status) == 0 && status.st_mtim.tv_sec == 1766454400 && status.st_mtim.tv_nsec / 100 == 9999999 &&
+		status.st_size == 5 && S_ISREG(status.st_mode);
+	TEST_CHECK("stat", "gives a link the size and the time, to 100 ns, of the file it names", good);
+	good = stat(root, &status) == 0 && S_ISDIR(status.st_mode);
+	snprintf(other, sizeof(other), "%s/no_such_file.bin", root);
+	TEST_CHECK("stat", "a link to a folder is a folder, and one to nothing fails (ENOENT)",
+		good && stat(other, &status) != 0 && errno == ENOENT);
+	port_strict_link = 0;
+	TEST_CHECK("port_host_wide_name", "no call gave the system a path in a form Windows refuses", port_strict_refused == 0);
+	if (port_strict_refused)
+		printf("NOTE %d paths refused\n", port_strict_refused);
+}
+#endif
 
 int main(void)
 {
@@ -563,7 +879,22 @@ int main(void)
 		}
 		TEST_CHECK("remove", "deletes a file", remove(second) == 0 && fopen(second, "r") == NULL);
 		TEST_CHECK("remove", "fails for a file that is not there", remove(second) != 0);
+		test_names(root);
+		test_open_files(root);
+#ifdef PORT_STRICT_SYSTEM
+		test_strict_system(root);
+#endif
 	}
+#ifdef _WIN32
+	test_wide_names();
+#endif
+#ifdef PORT_STRICT_SYSTEM
+	port_strict_early = 1;
+#endif
+	test_timed_wait();
+#ifdef PORT_STRICT_SYSTEM
+	port_strict_early = 0;
+#endif
 
 	/* ---- threads ---- */
 	{

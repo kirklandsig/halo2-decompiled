@@ -11,7 +11,11 @@
 /* the host's own calls, to look at where the console paths landed
    (setenv is test.h's) */
 extern "C" char *__cdecl getenv(const char *name);
-/* the host's C library, as the compiler layer's fopen reaches it */
+/* the host's C library, as the compiler layer's fopen reaches it: on
+   Windows through the runtime's own (host_windows.c) */
+#ifndef __ELF__
+#define fopen port_host_fopen
+#endif
 extern "C" void *__cdecl fopen(const char *name, const char *mode);
 extern "C" char *__cdecl fgets(char *text, int count, void *file);
 extern "C" int __cdecl fputs(const char *text, void *file);
