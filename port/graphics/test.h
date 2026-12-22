@@ -220,13 +220,27 @@ extern "C" void __cdecl port_vulkan_set_counts(unsigned long long counts[3]);
 /* round 365: the pixel stage's state commands (HALO2_PORT_VULKAN_STATE_KEPT):
    recorded, left out as already recorded */
 extern "C" void __cdecl port_vulkan_state_counts(unsigned long long counts[2]);
+/* round 371: draws made as one with the draw before them
+   (HALO2_PORT_VULKAN_MERGE): draw commands given, draws added, their
+   triangles; and the switch */
+extern "C" void __cdecl port_vulkan_merge_counts(unsigned long long counts[3]);
+extern "C" int __cdecl port_vulkan_merge_choose(int mode);
 extern "C" int __cdecl port_vulkan_first_lane(void);
 extern "C" unsigned long __cdecl port_vulkan_subgroup_lanes(void);
 /* the visibility tests: ended, read, read with the check's two counts
    apart, the largest difference, the backend's queries made, read and
-   lost, ended with no clear before (graphics.h; the same count) */
-#define PORT_VISIBILITY_COUNTS 8
+   lost, ended with no clear before, and (round 371) ended in a frame
+   left out, read with the last count known (graphics.h; the same count) */
+#define PORT_VISIBILITY_COUNTS 10
 extern "C" void __cdecl port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS]);
+/* round 371: the frames left out (graphics.h, graphics_frames.c) */
+extern "C" int port_frame_left_out;
+struct port_frames_counts
+{
+	unsigned long drawn, left_out, draws, clears, kept;
+};
+extern "C" void __cdecl port_frames_counts_of(port_frames_counts *out);
+extern "C" void __cdecl port_frames_choose(char const *value, int visibility_wait);
 
 /* round 350: the window (port/window), which the device hands each
    presented frame (graphics_target.c, port_window_frame). A frame test
