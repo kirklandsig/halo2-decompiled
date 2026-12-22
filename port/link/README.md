@@ -396,6 +396,33 @@ debugger read another process's memory). Each sample has:
   indexes nested more than four deep) stops link.py before anything is
   built, with the reason; one whose global the image lacks, or whose index
   names such a watch, is listed after the run as not read, with why.
+- **`--watch-file FILE`** (round 341, lane 3's request of its round 404):
+  more watches, one a line in `--watch`'s form (what follows a `#` is a
+  comment), **and the file may grow while the run goes**. Before a sample
+  link.py reads the file again when it has changed, and a line added is
+  watched from that sample on; its index may name the label of any watch
+  before it, on the command line or in the file. The list only grows: a
+  line changed is one more watch, and a line taken out stops none. A line
+  watched already is passed over, so a program can write its whole list
+  again. A last line without its line end may be half written, so it
+  counts only once a second look finds it the same. The lines the file
+  has when link.py starts are held to `--watch`'s form before anything is
+  built; one that comes later and cannot be read stops nothing.
+  `watch-added.tsv` (beside `run.txt`, in `windows/` for the Windows run)
+  is written as they come, one line each: the seconds, the watch, and
+  `from the next sample` or `no:` with why. `watch.tsv` has a column for
+  every watch, empty in the rows from before it was added, and run.txt's
+  `watched` line ends with how many were added and the second each lot was
+  first read at. It needs `--sample`, and the Windows run follows the file
+  too, from its start. Two more ways to add watches while a run goes: a
+  `--sample-module` file calls `view.watch(SPEC, ...)`, and a caller that
+  has the sampler itself (port/play's driver, port/winplay's reader)
+  `sampler.add_watches([SPEC, ...])`; both return `{SPEC: why}` for those
+  that cannot be read, empty when all can, and the next sample reads the
+  rest. The image's names are read once, at the first addition, with the
+  run going on. Through port/play's `run.py`:
+  `--link-arg=--watch-file=FILE`. link_test.py's `watchadd` check covers
+  the three ways, the Windows run's sampler and the refusals.
 - with `--script-body N[,N...]` or `--script-body all` (round 329, lane
   3's request), **the whole body of each script named by its index** in
   the scenario's script block (decimal, or hex with `0x`; repeatable).
@@ -474,6 +501,7 @@ debugger read another process's memory). Each sample has:
   | `pid`, `seconds`, `number` | the run's process (in `begin` and `end` of a run under `--trace-files`, its tracer's), the sample's seconds and its number (1 up; 0 in `begin` and `end`) |
   | `words`, `folder` | WORDS (split as a shell would split them), and the tag's folder |
   | `link`, `sampler`, `say(text)` | link.py's own names (its helpers), the sampler, and a line of the file's own into `sample-module.log` |
+  | `watch(SPEC, ...)` | adds watches from the next sample on (round 341, `--watch-file` above): `{SPEC: why}` for those that cannot be read; in `begin` they are in the first sample |
 
   A file as short as this one writes a line a sample to the log:
 
@@ -718,8 +746,8 @@ readings, through the same functions (`read_scripts`, `read_watches`).
 The globals' addresses come from the image's map (`windows_globals`: the
 names outside its code sections, a Microsoft name by its own name and a
 C name without its leading underscore), moved to where Wine put the
-image. So the same `--watch` specs work in both runs, for example the
-player's unit and its place:
+image. So the same `--watch` specs work in both runs (and the same
+`--watch-file`, round 341), for example the player's unit and its place:
 
     --sample 2 --watch 'unit=g_4e8c24->0x44->0x2c' \
         --watch 'g_4e0300->0x44->8+[unit&0xffff]*12->0x64:float3'
@@ -746,7 +774,11 @@ nothing stopped from here: link.py's Windows run gives the start-up a
 file of the run's folder (`windows/run/places-request`), each sample
 makes it (`WindowsPlaceRequests`), and the reader takes the answer
 between its reads, when the file is gone (no read waits for it; a
-request is given 2 s). A sample whose request was answered has a row a
+request is given 2 s, and since round 341 twice as long as the last one
+after each that gets no answer in time, up to 10 s: on a machine under a
+load of 200 a start-up's first three answers all came after 2 s, and
+link.py then took it for one that answers none and asked no more; now a
+late answer keeps the requests going). A sample whose request was answered has a row a
 thread in `samples.tsv`, in the Linux file's columns:
 
     SECONDS<TAB>0xID[ (main)]<TAB>in the image's code | outside the image<TAB>PLACE<TAB>CALLS<TAB>GAME TIME<TAB>PICTURE
@@ -783,8 +815,20 @@ same (0.31 s in both), since no read waits for an answer. A sample taken
 while the request before it is still out asks none. `--sample`'s help
 and the summary name the setting; a harness that samples through
 `WindowsSampler` itself (port/winplay) gets no request unless it passes
-one (the constructor's last argument), and `take`'s and
+one (the constructor's `requests`), and `take`'s and
 `write_samples`' forms are as before for it.
+
+Leave Wine's exception channel off in a run that asks for places, as
+link.py's own runs do (`WINEDEBUG` is `-all` there). With it on (`+seh`)
+Wine writes four lines for each thread the start-up reads (a trace of its
+registers), so a request with 40 threads adds 160 lines, 17 KB, to the
+run's standard error (round 341: a 20 s run with
+`--sample 2` and that channel on, 11 requests). Lane 6's round 343
+counted 321,502 such lines, about 191 a request, in one run of 3,600 s
+with a request every 2 s, whose stream came to 193 MB. The answers
+themselves are larger still: 79 KB each for 40 threads at the 4,096
+stack words a thread link.py asks for, so a long run with many requests
+sets `HALO2_PORT_WINDOWS_STACK_WORDS` lower.
 
 **The threads' places at the Windows time limit (round 329).** The
 Windows start-up writes where the main thread is when its time limit
@@ -1212,7 +1256,7 @@ default 64), `--stack-limit KB` (round 334: the run's soft stack limit, set
 for the run alone, at least 64; the main thread's stack grows no further and
 the C library's threads started without a size of their own get that
 size, so a game run that goes deeper ends at a stack overflow and its
-report shows: "A stack overflow", below), `--press`, `--pad-script`, `--sample`, `--watch` and `--frame` (above),
+report shows: "A stack overflow", below), `--press`, `--pad-script`, `--sample`, `--watch`, `--watch-file` and `--frame` (above),
 `--keep-run-files`, `--count-calls` (a counting entry in front of each C
 runtime call of the game's objects; with `--run`, how often the game made
 each: below, "The game's C runtime calls"), `--port-opt LEVEL` (the port's own C files, the
@@ -1272,6 +1316,7 @@ What it writes under `build/port/<tag>/`:
 | `run/frame.bmp`, `frame-counts.tsv` | with `--frame`: the frame file and its counts file, deleted once `run.txt` has their numbers unless `--keep-run-files`; a copy of the counts |
 | `run/gamepad-script.txt` | with `--press`: the presses as the runtime's scripted gamepad reads them |
 | `samples.tsv`, `scripts.tsv`, `watch.tsv`, `script-bodies.txt` | with `--sample`: each thread's place and call chain at each sample (with the game time and the picture), the game's script threads' changes, (`--watch`) the watched values' changes, and (`--script-body`, round 329) the whole bodies of the scripts asked for by index |
+| `watch-added.tsv` | with `--sample`, when watches were added while the run went (`--watch-file`, `view.watch`; round 341): each one with the seconds and whether it can be read, or why not, written as it came (in `windows/` for the Windows run) |
 | `sample-command.log`, `sample-module.log` | with `--sample-command` (round 338): each call's arguments, output and status; with `--sample-module` (round 339): the file's own lines (`view.say`) and the calls that raised, with their tracebacks |
 | `run-stdout.txt`, `run-stderr.txt` | with `--run`, when a stream is longer than `run.log` keeps (its last 20,000 characters): the whole of it, each byte as the run wrote it (the prints a scratch root adds to the game's code); deleted by a later run of the tag whose stream fits |
 | `run.log`, `run.txt`, `run-order.tsv` | with `--run`: the run's output, where it stopped (the code addresses on its stack; at a fault, what kind of access, or for a fault with no address the faulting instruction; at the time limit, every thread, what it waited in and the image's code on its stack), the files it opened (with `--trace-files`), what it left in each drive, and (`--run-through`) the missing functions in the order the game first calls them |
@@ -1378,7 +1423,8 @@ run reached is the `progress` row:
 WORDS give the devices' counters and the game's sound work calls, in both
 files (the Windows file's since round 326). The counts by the second are
 in `progress.tsv` beside it. `--watch` values are in `watch.tsv`, with one
-column for each spec in the order given. The script threads are in
+column for each spec in the order given (those added while the run went,
+round 341, after them in the order they came, empty until then). The script threads are in
 `scripts.tsv`, as deep as `--script-depth` (default 8), and the bodies
 `--script-body` asks for in `script-bodies.txt` (round 329). With
 `--sample` the Windows run writes the same files in `windows/` since round
@@ -3501,13 +3547,14 @@ follow an offset computed at run time, a pointer read back from memory, a
 call through a pointer or inline assembly, so an empty list is not proof.
 
 On main (round 316) it reads 1,885 files with 23,107 locals and by-value
-parameters and 5,990 globals, and lists 21 rows for 16 variables. Five are
-faults, all in the game's source, for its owners to answer:
+parameters and 5,990 globals, and lists 21 rows for 16 variables. Five were
+faults, all in the game's source, and **main has answered all five** (the
+last on 2026-12-21; round 341's `--reach` lists none):
 
 | Variable | Size, reached | What it does in the port |
 | --- | --- | --- |
 | `result` in `function_16eff0` (`src/unknown_03d380.cpp:444`), **answered on main** (batch 666: the local is a full `s_location`, and the read names its `cluster_index`; its row left `port/link/reach_known.tsv` in round 325) | 6, 8 | `function_11bed0` writes a location of 8 bytes. Padding at -O0. With `--game-opt 2` the low half of the return address: the run into the first level stopped there |
-| `actor_vector` in `function_cfec0` (`src/unit_object_type.cpp:2264`) | 8, 12 | `function_1e3370` writes a vector of three floats. **In today's build** the third is written over the local `unit`, and the next statement writes through it. Only a unit with an actor gets there; no run has been seen to stop at it |
+| `actor_vector` in `function_cfec0` (`src/unit_object_type.cpp`), **answered on main** (8b868b5d3, 2026-12-21: the game build's local holds the three floats, the console build's keeps its two; its row left `port/link/reach_known.tsv` in round 341) | 8, 12 | `function_1e3370` writes a vector of three floats. The third was written over the local `unit`, and the next statement writes through it. Only a unit with an actor gets there; no run was seen to stop at it |
 | `collision` in `function_cafc0` (`src/unknown_0cafc0.cpp:181`; the record is 0x4c bytes in `include/unknown_0259a0.h:37` and 0x5c in the other files that declare it, `src/damage.cpp` among them), **answered on main** (a7e39008e, 2026-12-16: the shared record covers all 0x5c bytes its fill call writes; its row left `port/link/reach_known.tsv` in round 331) | 76, 92 | `function_1697c0` fills the whole record. **In today's build** that overwrites the local `offset`, the direction of the next cast and of the position the function returns |
 | `g_47d8f4` (`src/unknown_1932c0.cpp:54`), **answered on main** (a7e39008e, 2026-12-16: it is the whole 0x2c request in the five files that declare it; its row left `port/link/reach_known.tsv` in round 331) | 12, 44 | used as a pending message request (`include/pending_messages.h:18`). The request code reads and writes `g_46dd5c`, `g_46dd60` and the table `g_475480`, which the image puts there |
 | `g_4771c8` (`src/online_tasks.cpp:16`), **answered on main** (b158c4066, 2026-12-16: the cache is its real 0x2588-byte record, with the filling task's index and entry in it; its row left `port/link/reach_known.tsv` in round 333) | 9600, 9608 | `function_8bf70` takes it and the two words after it as one record. `g_479748`, the first of them, starts with a value and `g_4771c8` does not, so they are in different sections and other variables follow it |
@@ -3536,8 +3583,9 @@ below):
 **The known list** (`port/link/reach_known.tsv`, round 317; 11 variables
 since round 331, when main's a7e39008e answered `collision` and `g_47d8f4`
 and `--reach` said both were gone; 10 since round 333, when main's
-b158c4066 answered `g_4771c8` the same way; 11 since round 340, with the
-first of a port file, below) holds these
+b158c4066 answered `g_4771c8` the same way; 11 in round 340, with the
+first of a port file, below; 10 since round 341, when main's 8b868b5d3
+answered `actor_vector`, none of them a fault) holds these
 variables, each with its size, the farthest byte reached and why it is or
 is not a fault. `--reach` marks each row of `reach.tsv` against it (its
 last column), and its summary line names the variables the list lacks,
@@ -3561,6 +3609,40 @@ other compilers and targets skip it (the list is the port compiler's;
 clang's linux target builds four game files fewer).
 
 ## Current numbers (2026-12-21, 1,828 game files)
+
+Round 341 (main 54e1c3cf8, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 447
+names undefined (GCC's two more than round 340's are `ceil` and `floor`,
+which `port/graphics/graphics_raster.c` calls); 0 platform names; the one
+weak override; both Windows images with no name missing (9,094,656 and
+9,095,680 bytes). **The worktree's own runs end with 0 fix-up moves at 0
+places**, at the start and at the end: the 30 s run, both 240 s data runs
+and the level run. `--reach` lists 10 variables, 0 new and 0 gone, and
+none of them is a fault any more: main answered the last one
+(`actor_vector`, "Variables shorter than their use").
+
+New: a watch list that grows while a run goes (`--watch-file`, above).
+In the level run a `--sample-module` file wrote the play driver's watches
+into the file as the run went: 304 are read from 20.1 s on, and 162 more,
+the 32 actors' among them, from 212.2 s, the next sample after the one
+that first read the level's game time; one the image lacks is named at
+once, and the run goes on. A 60 s Windows run with the game's data
+followed a file that grew the same way (2 more from 31.2 s). A list of
+466 watches costs a sample about 2 ms (the test program), and the first
+addition reads the image's names once, 0.1 s with the run going on.
+
+The frames follow the machine's load: 1,298 and 1,261 in the start's data
+runs and 1,728 in its level run (load 93 to 114, map C at 217.4 s), 622,
+632 and 778 in the end's (load 176 to 180, map C at 207.1 s); frame 200
+every pixel lit in all four data runs. The census: 38 threads, 72 in the
+level runs, every one with the runtime's alternate stack. The Windows
+runs: 30 s with samples, 1,756 and 1,697 frames, 15 of 16 and 15 of 17
+requests answered; 60 s with the game's data, 366 and 266 frames, the
+game time to 1,718 and 1,645 ticks, 12 of 13 requests answered at the
+start and none of 3 at the end, whose answers came late ("The threads'
+places at a Windows sample", above: a late answer keeps the requests
+going since; the same run once more with that change, at a load of 160,
+had 12 of 13 answered, all in time).
 
 Round 340 (main 3e077b11d, no define): every list the same at its start
 and end in each link, and the same as round 339's (1,828, 1,824 and 339
@@ -4439,13 +4521,13 @@ In order of what each brings in (the port's compiler):
    Left for the crash report: a walk of the stack's frames by the
    start-up itself (lane 12's), which would name the callers of a
    function that keeps no frame pointer.
-7. The four variables shorter than their use that are left ("Variables
-   shorter than their use" above; the fifth, in `function_16eff0`, is
-   answered on main), in the game source: two of them are written past in
-   today's build whenever their code runs. link_test.py's `gamereach`
-   check says when one is answered (its row is then deleted from
-   `port/link/reach_known.tsv`) and fails on a new one; run `--reach`
-   after large merges for the port's own files too.
+7. (Answered.) The five variables shorter than their use that were faults
+   ("Variables shorter than their use" above), all in the game source:
+   main has given each its room, the last, in `function_cfec0`, in round
+   341. link_test.py's `gamereach` check fails on a new one and says when
+   a listed one is gone (its row is then deleted from
+   `port/link/reach_known.tsv`); run `--reach` after large merges for the
+   port's own files too.
 8. An optimised game build, if one is wanted: `--game-opt 2` is ready for
    the link and for the Windows image (both link with no name missing,
    round 317); the probe's command would need the same flags. The

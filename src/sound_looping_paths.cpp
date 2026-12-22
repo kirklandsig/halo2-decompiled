@@ -2154,6 +2154,17 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // 893 (`3327 B, +0x10`) and `duplicate |= ...` without `&& !duplicate` 925 (`3301 B, +0x10`); writing
 // `targets.elements[targets.count - 1]` directly in the override add block 947 (`3382 B, +0x17`). Still BLOCKED-BY
 // 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane GA r194 (12 untried compiled single-file fast trials with all 11 matched peers 0x18bb80, 0x188f90, 0x18a5a0,
+// 0x18a5e0, 0x16b840, 0x2195f0, 0x2197b0, 0x2197f0, 0x219650, 0x14b240 and 0x13cb40 MATCH every run, 0 caveats on
+// 0x18ae80; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged): dropping the `(long)` cast in
+// `loop_path_source`, `const` read-only pointers with `0xffffu` masks, pointer arithmetic in `loop_path_get`, explicit
+// `fraction = fraction / range`, left-associated `3.0f * fraction * fraction - 2.0f * fraction * fraction * fraction`,
+// and `dword` loop counters across the four later loops all tie 302 (`3327 B, +0x2a6`); a named `fade` local at both
+// `elapsed / loop_path_fade_time` sites and an explicit `used` bit read-modify-write local with `1u` 305 each (`3327
+// B`); explicit `(word)` flag-update assignments at all five sites 307 (`3327 B`); dropping `index = NONE` and
+// re-reading the detail slot with swapped `&&` 418 (`3327 B`); preset `target->audible = false` with a single `if` 724
+// (`3302 B, +0x27`); dropping `definition` in `loop_path_fade_time` 773 (`3310 B, +0x27`). Still BLOCKED-BY 0x12aff0
+// and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
