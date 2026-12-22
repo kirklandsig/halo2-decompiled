@@ -281,7 +281,10 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 	long arg_0, long arg_5, bool arg_6, bool arg_7, bool arg_8, long *arg_9);
 
 /* one tick of the actor's combat */
-// score 1057 (was 1065): the grenade block reads the unit index and the grenade type from their fields at both calls,
+// score 996 (was 1057): both follow and lead guards written as `(1.0f > x ? x : 1.0f) > 0.0f` (matching retail's
+// `movss [1.0f]; comiss; jbe` at 0x1fd664 and 0x1fd705, 1057 -> 1000) and the aim-offset sum step-first (`vector3f_add`
+// with `aim_offset_step` first, matching retail's load order at 0x1fd77d, 1000 -> 996 plain, 5120/5128 B, all 10 peers
+// and layout flippers MATCH). Earlier 1057 (was 1065): the grenade block reads the unit index and the grenade type from their fields at both calls,
 // no locals, and is then retail's instruction for instruction, registers included; 0x113da0's result is tested as a
 // byte, as its other two callers do (retail `test al, al`). Earlier 1065 (was 1101): Frame 0xac vs 0xa4. The first weapon tag call still expands,
 // the constant alert calls merge and the transition uses SI for the next state.
@@ -936,6 +939,18 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // visibility test as a range 1057, the reset edge storing the state first 1057, the parent seat through its
 // element's address 1057, the rate doubled by adding it to itself 1057. Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its
 // file's /Ob1) and 0x200110. Body unchanged.
+// M3 lane GA r198 (1057 -> 996 kept, plain-confirmed at 5120/5128 B, +0x2, fr=0xac, all 10 matched peers and layout
+// flippers 0x41640/0xc2d00/0x185be0/0x1c4590 MATCH, 0x24cf66 unchanged at 2; 17 compiled untried clean single-file
+// fast trials across 2 batches on the 1057 body, control 1057 at 5112/5128 B, al=372, mk=453): `!(1.0f > x) || x >
+// 0.0f` and `(1.0f > x ? x : 1.0f) > 0.0f` at both follow and lead guards 1000 (`5120/5128 B`, `al=365, mk=449`, -57);
+// plus step-first `vector3f_add(&actor->aim_offset_step, &actor->aim_offset, &actor->aim_offset)` 996 (plain 996, kept;
+// same 996 with `point_offset_along_vector` on follow and lead); pre-decrement timers, single bool alert dispatch,
+// direct `actor->state` in transition/ramp, `i, k, j` facing dot, and combined `&&` grenade check all tie 1057;
+// in-place blend clamp 1060; `switch (next_state)` case 1 -> case 2 fallthrough 1065 (`5104 B, al=349, mk=428`);
+// ternary secondary `flags810` bits only 1067 (`5100 B`); `bit_vector_set` on the 3 non-scale tail flags 1052 (and
+// 993 at `5128/5128 B` on 1000, NOT kept: adds a reload of `actor->flags810` absent in retail and worsens `al`/`mk`
+// `365/449 -> 371/455`), on all 4 tail flags 1053; `vector3f_add` on `aim_point` on 1000 / 996 gives 1015 / 1011
+// (`5104 B, al=341, mk=424`). Still BLOCKED-BY 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110 on main.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
@@ -1332,7 +1347,7 @@ aim:
 
 				ignore_object = state->unknown40;
 				follow = function_1e9700(15) + blend.field_4;
-				if ((follow >= 1.0f || follow > 0.0f) && !actor->unknown73b)
+				if (((1.0f > follow ? follow : 1.0f) > 0.0f) && !actor->unknown73b)
 				{
 					point3f base;
 					point3f prop_point;
@@ -1343,7 +1358,7 @@ aim:
 					vector3d_from_points3d(&base, &prop_point, &delta);
 					vector3f_add_scaled((vector3f *)&actor->aim_point_base, &delta, blend.field_4, (vector3f *)&actor->aim_point_base);
 				}
-				if (blend.field_8 >= 1.0f || blend.field_8 > 0.0f)
+				if ((1.0f > blend.field_8 ? blend.field_8 : 1.0f) > 0.0f)
 				{
 					/* the prop's velocity */
 					vector3f const *velocity = (vector3f const *)((byte const *)state + 0x1c);
@@ -1357,7 +1372,7 @@ aim:
 				}
 			}
 
-			vector3f_add(&actor->aim_offset, &actor->aim_offset_step, &actor->aim_offset);
+			vector3f_add(&actor->aim_offset_step, &actor->aim_offset, &actor->aim_offset);
 			actor->aim_point.x = actor->aim_point_base.x + actor->aim_offset.i;
 			actor->aim_point.y = actor->aim_point_base.y + actor->aim_offset.j;
 			actor->aim_point.z = actor->aim_point_base.z + actor->aim_offset.k;

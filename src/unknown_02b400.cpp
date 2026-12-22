@@ -2051,6 +2051,18 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // function_184445 on the return transform 827, input 860, both 946, both with input fields
 // or returning through the vertex 900/909. All draws via function_259a0 or function_180d82
 // restore the nine doublings at 875 each, with random_real_range_28580 on ten draws 874 each.
+// M3 lane GA r198 (15 untried compiled clean fast trials with 0x38390, 0x391f0, 0x28580, 0x12de70 and 0x259d0 all
+// MATCH, 0x36b50 242 and 0 caveats every run; control 822 at 3483/3483 B, +0x17, fr=0xd0, al=877, mk=619; body
+// unchanged): on HEAD 822: fade ratio local with ternary, `real *jitter = &particle->jitter_x`, named `long ix/iy/iz`
+// wrap truncations, `fade * distance` alpha order, inverted `active > limit || inside` admission, `else`-arm `while`
+// exclusion scan, typed `real_bounds const *` spawn lifetime/size, separate `transform4x3f const *` pointers for both
+// matrices (`al=855`), inline `players` clamp inside `records->count / (...)`, and single-expression clamp `scale`
+// with `point_offset_along_vector` position update all tie 822 (`3483/3483 B`); named volume pointer with
+// `real_bounds` spawn 821 (`3483/3483 B`, NOT kept: under keep bar); jitter base pointer with `vector3f_add_scaled`
+// velocity update 827 (`3483 B`); fade ratio `if/else` 841 (`3483 B`); hoisted `vertices`/`particles` base pointers
+// ahead of the loop 862 (`3448 B, +0x2, fr=0xc4`); guard-free `while (i < volume_count)` with separate `transform4x3f
+// const *` pointers 963 (`3348 B, +0x2, fr=0xcc`, keeps 0x38390 out of line, 0x36b50 242). Still BLOCKED-BY 0x38390.
+// Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
