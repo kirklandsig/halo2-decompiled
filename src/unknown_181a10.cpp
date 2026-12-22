@@ -15,7 +15,7 @@ class c_query_collector
 {
 public:
 	virtual ~c_query_collector() {}
-	virtual void collect(s_batch_contact const *) {}
+	virtual void collect(s_batch_contact const *) = 0;
 	static void operator delete(void *block)
 	{
 		g_480118->allocate((long)block, 8, 0x1a);
