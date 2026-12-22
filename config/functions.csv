@@ -3137,7 +3137,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 000dffa0,200,game,speed,a16 pad,,,00030bf0,src/unknown_0dc450.cpp,matched
 000e0070,348,game,speed,a16 pad,,,00030bf0 000baf40 000c5460 000df5f0 000e57e0,src/bipeds.cpp,matched
 000e01d0,2712,game,speed,a16 pad,,,0002b400 00030bf0 000bf5d0 000cbd50 000e5d50 000e63b0 001012c0 0011d090 0011dbb0 001417b0 00142360 001faf80,src/bipeds.cpp,todo
-000e0c70,245,game,speed,a16 pad,,,001c3770 001d5120,src/bipeds.cpp,todo
+000e0c70,245,game,speed,a16 pad,,,001c3770 001d5120,src/bipeds.cpp,matched
 000e0d70,75,game,speed,a16 pad,,,,src/bipeds.cpp,matched
 000e0dc0,62,game,speed,a16 pad,,,,src/unknown_0cafc0.cpp,matched
 000e0e00,236,game,speed,a16 pad,,,001d35d0 001ec5f0,src/bipeds.cpp,matched

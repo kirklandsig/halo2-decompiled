@@ -1153,6 +1153,7 @@ typedef struct VkMemoryBarrier
 	X(vkDestroyFence, void, (VkDevice, VkFence, const void *)) \
 	X(vkResetFences, VkResult, (VkDevice, uint32_t, const VkFence *)) \
 	X(vkWaitForFences, VkResult, (VkDevice, uint32_t, const VkFence *, VkBool32, uint64_t)) \
+	X(vkGetFenceStatus, VkResult, (VkDevice, VkFence)) \
 	X(vkCreateImage, VkResult, (VkDevice, const VkImageCreateInfo *, const void *, VkImage *)) \
 	X(vkDestroyImage, void, (VkDevice, VkImage, const void *)) \
 	X(vkGetImageMemoryRequirements, void, (VkDevice, VkImage, VkMemoryRequirements *)) \

@@ -2453,6 +2453,22 @@ struct s_actor_looking_structure_view
 // built i, j, k clear with the score through dot3f 196 (924 B, +0x55); the hit fraction multiplied into the default
 // (`fraction *= trace.distance * 0.2f`) 135 (927 B, +0x55); the fraction's default set after the loop's trace 130 (924
 // B, +0x2); the score in two statements, `k + i` and then j added in front, 4 (same code). Body unchanged.
+// M3 lane 16 r293 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, MATCH each run; control 4).
+// The two small inlines retail's code suggests, taken together with the late direction pointer and the two-statement
+// clamp of lane 6 r325's lead. Q: the pathfinding pointer through a file-local inline getter; W: both traces through
+// a file-local seven-argument inline forwarding to the eight-argument declaration; L: a `const` direction pointer
+// formed after the rotation for the trace and the score; T: the clamp and the fraction product as two statements; the
+// score grouped / dot3f / basis_dot_xzy. W 9 / 128 (928 B) / 55; WT 145 (925 B) / 20 (924 B) / 38; WL 144 / 128 / 55;
+// WLT 140 / 20 / 41; Q 126 / listed / 145; QT 31 / 122 / 77; QL 92 / 35 / not run; QLT 144 / 122 / not run; QW 127 /
+// 38 / 145; QWT 36 / 123 / 77; QWL 92 / 38 / not run; QWLT 144 / 123 / not run. LEAD, not kept: WT with dot3f, 20 at
+// 924 B (first +0x227), has every cross product of the rotation as retail's with no pointer local; left are one pair
+// of loads in the j row, the loop score's order (ours k, j, i, retail i, k, j) and the fraction in XMM1 for XMM2.
+// Retail's registers there are those of the one-statement clamp. On WT with dot3f: its arguments swapped 20, the
+// selected test's swapped 20, the angle ahead of the fraction 20, the clamp through an inline maximum 20, no `best`
+// pointer 28, the fraction set in an if / else 103 (first +0x2), dot3f_kij 144 (927 B). On W with dot3f: the maximum,
+// either dot swapped, the angle first or no `best` pointer 128 each, the if / else fraction 129. On W grouped: the
+// maximum, the selected test swapped, the angle first or no `best` pointer 9 each. QW with dot3f and the maximum 36,
+// with the selected test swapped 38; Q grouped with it swapped 126. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -3339,6 +3355,19 @@ struct s_actor_looking_turn_request
 // 532/605. Merge the inherited vector before testing success 557/599. The 462 has the call,
 // 0xc8 frame and displacement at +0x30 but AX for the state. The 496 has ESI and DI but
 // spills at +0x2c. Both keep separate looking calls where retail shares one.
+// M3 lane 14 r270 (H2M_FAST with 0x1fdd90, 0x297600, 0x2973f0, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x297560,
+// 0x110ab0, 0x30bf0, 0xb8d30, 0x10f630 and 0x1f8660, MATCH each run unless noted; control 442 at 2016/2020 B, +0x2): the
+// marker record declared with the direction 442; the override's admission test named once for both choices 463 (1996 B);
+// the reference vector reset on `!(length > 0.f)` 513 (2012 B); the two pose names as one array 442; the three published
+// vectors stored through the re-got output record 461; the turn's yaw test ahead of its side test re-measured 449. The
+// two idle cosines as one lo/hi pair together with the looking modes as if / else-if 438 (each alone 440; under the
+// bar), with the pose array 439, with the marker declared early 438, with the output record 460 (2012 B). In 0x1fdd90:
+// an early return of its state test 442 (0x1fdd90 10 at 51 B), a switch on its state 516 (2020 B, 0x1fdd90 17 at 52
+// B). On the 438 form: the opening forward copies chained, the combat flag set under its length test, the output mode by
+// if / else or the looking mode in a named short 438 each; the turn permission assigned as the rejection's result 440;
+// the target point through the re-got output record 441; the turn side set inside `first == A || first == B` 483; the
+// looking modes as a range test 528 (2012 B); the aiming modes as if / else-if 529 (2026 B); the looking output by if /
+// else 576 (2076 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

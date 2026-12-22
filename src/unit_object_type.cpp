@@ -8160,6 +8160,12 @@ public:
 // hand's slot index as a long with the NONE test first 498. The held total counted down from the total 512 (1802
 // B). The pickup loop's result set after the player index 476. The first pass's state pair swapped 476. The dual
 // pair filled by a loop 476.
+// M3 lane 16 r292 (476, unchanged; fast screens with the fifteen peers MATCH each run). The unit looked up by its
+// masked index 500 (1767 B), with the weapon, the holder or all four lookups that way 500 each; with the four modes
+// cleared by memset 500. No local for the magazine count 473 (1799 B), and 473 with the magazines' count and
+// address as one typed pair; either with the unit lookup 497. NOT kept: three points. function_101240 for bit 3 497
+// (1785 B, retail's length), function_101640 for the held weapon 476; with the unit lookup 526 (1735 B) and 476
+// (1787 B), both 526, with the typed pair too 523.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {

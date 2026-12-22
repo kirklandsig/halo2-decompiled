@@ -4144,6 +4144,28 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // Read the current phase once, the pending phase once or both before the walk 495 each. Share the current
 // phase with stopping 619. Filter stopped tracks and explicit fades first 625, then share the alternate
 // decision 683 or its mask 683. Body unchanged.
+// F662. BL still takes the request before the EBP save. Retail keeps the track
+// in EBP and reloads the definition from +0x54. Start once and retain the result
+// by start state 494 or fade decision 608. Join the two replacement index stores
+// 645, promote the pending phase there too 648, also use function_21b910 for
+// both replacements 696. Carry the crossfade decision through the fades and
+// track update 615. With a common lookup 703, common fade 647, both 706.
+// Read the alternate bit inside the definition guard on the common start-state
+// or phase promotion forms 673/646.
+// NOT kept: 494 reaches 2518 bytes but saves only one point and has one start
+// call where retail has two. With two calls using the chosen state 654,
+// also holding the start index across the old-end lookup 654. With the request
+// inside the definition guard 616/616. The initial result at +0xd before
+// the EDI save is the same byte read at +0x11 on the unavailable exit.
+// Claude lane 1 r270 (17 untried trials on the fast screen; control 495 at 2504/2518 B). On the match-only stack (one
+// phase wrapper for both phases, the alternate track's local scoped to the guard, interleaved impulse tests, no end
+// flags): base 725 (2486 B), track declared first 719, the seed as a ternary 719, the walk re-indexed 725, an early
+// return 700, the stop arm's two stores swapped 725, an inline "has an alternate" test 649 (2502 B); all of them but
+// the ternary and that test 688, walk, early return, stop order and test 686 (2521 B), with the ternary in place of
+// the test 688. All five earlier changes together 744 (2483 B, +0x2), with a plain phase wrapper 744 (same code), with
+// the tag block read through one pointer 631 (2522 B, the best of the round), also with the start flag through the
+// flag view 631, also without end flags, walk re-indexed and early return 722 (2546 B); without the block pointer but
+// with the early return and swapped stores 721 (2509 B); with the alternate test 751 (2546 B). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

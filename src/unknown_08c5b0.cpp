@@ -1069,6 +1069,18 @@ static inline long bungienet_user_voice_setting(short kind)
 // with 1 over a switch whose result-6 and result-7 cases only break, plain read, 17 (95 B); a named bool of `kind != 0 &&
 // kind == 1`, plain read, 32 (103 B, first +0x9; a diagnostic, the first test is implied by the second); the selector
 // as `if (kind != 1) setting = 1; else ...` 4 (same code). Body unchanged.
+// M3 lane 1 r271 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4). Plain reads (no volatile):
+// the kind through a local two-view overlay (word written, short read) 32 (95 B); through a one-entry local array 32;
+// the selector as an inline pick of (kind == 1 && available, payload, 1) 32; the test written `kind - 1 == 0` 13 (95
+// B), with the existing read 30 (98 B); written `(kind == 1) == true` 32; the default setting 1 from an inline getter
+// shared with 0x8c5b0 32, with the existing read 4 (the same code). Records returned by value from a file-local inline
+// taking the request, plain reads: {request, index} with the kind read through the record 10 (98 B: the compare folds
+// into memory and the index is copied from ECX), filled the other way round 10; {request, kind} with the index read
+// through the record 48 (113 B: a short member keeps a stack home), filled the other way round 48, with the index read
+// from the parameter 53 (117 B); {kind as a long, index} 32 (100 B); {request, kind, index} 56 (119 B); {request, kind
+// as a long} with the test on the short cast 4 (98 B: a load that stays unfolded with no volatile, but the request
+// still takes EAX and the kind ECX). Reading: a value captured in a record is not folded into its compare, but the
+// request keeps its lead over the kind in each. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {

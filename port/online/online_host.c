@@ -382,7 +382,8 @@ int port_net_host_wait(int count, const int *sockets, const unsigned char *wante
 	unsigned char *ready, int milliseconds)
 {
 	struct pollfd polls[PORT_NET_WAIT_MAX];
-	int i, found = 0, result;
+	int i, found = 0, result, left = milliseconds;
+	unsigned int start;
 	if (count < 0 || count > PORT_NET_WAIT_MAX)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	for (i = 0; i < count; i++)
@@ -393,9 +394,14 @@ int port_net_host_wait(int count, const int *sockets, const unsigned char *wante
 		polls[i].revents = 0;
 		ready[i] = 0;
 	}
-	do
-		result = poll(polls, (nfds_t)count, milliseconds);
-	while (result < 0 && errno == EINTR);
+	/* a wait a signal cut short goes on for the time that is left */
+	start = port_net_milliseconds();
+	while ((result = poll(polls, (nfds_t)count, left)) < 0 && errno == EINTR)
+	{
+		unsigned int gone = port_net_milliseconds() - start;
+		if (milliseconds >= 0)
+			left = gone >= (unsigned int)milliseconds ? 0 : milliseconds - (int)gone;
+	}
 	if (result < 0)
 		return port_net_failed();
 	for (i = 0; i < count; i++)
@@ -551,7 +557,11 @@ int PORT_NET_CALL port_net_send_frame(int s, const struct port_net_frame *frame,
    looks, and kept until its time has come: the delay and a random part of
    the jitter, so a datagram can overtake an earlier one. Some are dropped.
    The far end's copy does the same with what this one sends, so the way
-   there and back takes twice the delay. */
+   there and back takes twice the delay. With PORT_NET_LAG_ROOM datagrams
+   kept, what comes stays in the host's buffer, and is lost when that is
+   full, as on a real link. */
+
+#define PORT_NET_LAG_ROOM 4096
 
 struct port_net_lag_item
 {
@@ -566,6 +576,7 @@ struct port_net_lag_item
 
 static pthread_mutex_t port_net_lag_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct port_net_lag_item *port_net_lag_first;
+static int port_net_lag_kept;                 /* the items in the list */
 static unsigned int port_net_lag_delay, port_net_lag_jitter, port_net_lag_loss;
 static unsigned int port_net_lag_seed;
 static struct port_net_lag port_net_lag_seen;
@@ -621,7 +632,13 @@ static void port_net_lag_take(int s, unsigned int now)
 	for (;;)
 	{
 		struct port_net_lag_item *item, **at;
-		int length = port_net_host_read_frame(s, &frame, data, sizeof(data), &from, 1);
+		int length;
+		if (port_net_lag_kept >= PORT_NET_LAG_ROOM)
+		{
+			port_net_record(PORT_NET_ERROR_WOULD_BLOCK, port_net_host_would_wait());
+			return;
+		}
+		length = port_net_host_read_frame(s, &frame, data, sizeof(data), &from, 1);
 		if (length < 0)
 			return;
 		port_net_lag_seen.read++;
@@ -646,6 +663,7 @@ static void port_net_lag_take(int s, unsigned int now)
 			;
 		item->next = *at;
 		*at = item;
+		port_net_lag_kept++;
 		for (item = item->next; item && item->s != s; item = item->next)
 			;
 		if (item)
@@ -676,6 +694,7 @@ static void port_net_lag_forget(int s)
 		{
 			*at = item->next;
 			free(item);
+			port_net_lag_kept--;
 		}
 		else
 			at = &item->next;
@@ -712,6 +731,7 @@ int PORT_NET_CALL port_net_receive_frame(int s, struct port_net_frame *frame, vo
 		{
 			item = *at;
 			*at = item->next;
+			port_net_lag_kept--;
 		}
 		pthread_mutex_unlock(&port_net_lag_lock);
 		if (item)
@@ -1351,7 +1371,8 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
 {
 	static const char *const kinds[] = { "?", "plain", "secure", "qos-probe", "qos-reply" };
 	static const char *const whats[] = { "send", "recv", "drop (no port header)", "drop (key not registered)",
-		"drop (no room for the sender)", "drop (unknown kind)" };
+		"drop (no room for the sender)", "drop (unknown kind)", "drop (nothing after the header)",
+		"drop (not from its sender)" };
 	char kind[16], head[PORT_NET_TRACE_BYTES * 2 + 1], where[32], failed[24];
 	const unsigned char *bytes = (const unsigned char *)buffer;
 	int i, shown;
@@ -1382,7 +1403,7 @@ void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_
 	if (result < 0)
 		snprintf(failed, sizeof(failed), " (failed, %d)", port_net_host_last_reason());
 	fprintf(stderr, "port online: packet %s s=%d %s %d bytes%s %s %s [%s] at %u ms\n",
-		what >= 0 && what <= PORT_NET_TRACE_DROP_KIND ? whats[what] : "?", s, kind, length, failed,
+		what >= 0 && what <= PORT_NET_TRACE_DROP_SENDER ? whats[what] : "?", s, kind, length, failed,
 		what == PORT_NET_TRACE_SEND ? "to" : "from", where, head, port_net_milliseconds() - port_net_trace_start);
 	fflush(stderr);
 }

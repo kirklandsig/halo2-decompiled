@@ -281,7 +281,9 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 	long arg_0, long arg_5, bool arg_6, bool arg_7, bool arg_8, long *arg_9);
 
 /* one tick of the actor's combat */
-// score 1065 (was 1101): Frame 0xac vs 0xa4. The first weapon tag call still expands,
+// score 1057 (was 1065): the grenade block reads the unit index and the grenade type from their fields at both calls,
+// no locals, and is then retail's instruction for instruction, registers included; 0x113da0's result is tested as a
+// byte, as its other two callers do (retail `test al, al`). Earlier 1065 (was 1101): Frame 0xac vs 0xa4. The first weapon tag call still expands,
 // the constant alert calls merge and the transition uses SI for the next state.
 // M3 lane GD r26 kept calling existing matched function_1c8df0 (inlined at both visibility sites,
 // replacing the local copy, 1547 -> 1129) and `if (weapon_tag_data->barrel_count <= 0) allowed = false;` in special_mode
@@ -916,6 +918,16 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // (5116 B). The blocked arm's timer first 1065. The projectile's data pointer named 1065. NOT kept: `fire =
 // special_pending` in the last arm 1055 (5120 B), because retail tests the flag there and sets a constant, so the
 // gain is only row alignment.
+// M3 lane 16 r292 (1065 -> 1057 kept, above; fast screens with 0x1c8df0, 0x200110, 0x1fe0e0, 0x1e4220, 0x113da0,
+// 0x1fdbf0, 0x1e2f50, 0x1e5280, 0x1e1f20 and 0x1e2030 MATCH each run). On 1065: the direct reads alone 1058, the
+// byte test alone 1064; vector3f_add for the aim point 1080 (5096 B; retail's base-register addressing appears,
+// aligned rows off 392 -> 375), with the byte test 1079, with both 1072 (367); that with the offset step first in
+// its sum 1072 (361, the closest rows, NOT kept: score rises with the shorter length); the aim vector through
+// vector3d_from_points3d 1069, with the byte test and the aim point 1083; the minimum-range shift through
+// vector3f_add_scaled 1077, with those two 1091; the squared distance through vector3d_from_points3d and
+// length_sq3f 1068 (385); the cluster index read at both uses 1101; all of the direct forms together 1117. On 1057:
+// the offset step first 1057 (aligned 379, retail's load order, NOT kept: the same count); the squared distance
+// form 1062, the cluster form 1094.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
@@ -1023,11 +1035,8 @@ void __stdcall function_1fc7e0(long actor_index)
 		{
 			if (grenade_entry)
 			{
-				long unit_index = actor->unit_index;
-				short grenade_type = grenade_entry->grenade_type;
-
-				if (function_cdff0(unit_index, grenade_type) == 0)
-					function_cccd0(unit_index, grenade_type, 1);
+				if (function_cdff0(actor->unit_index, grenade_entry->grenade_type) == 0)
+					function_cccd0(actor->unit_index, grenade_entry->grenade_type, 1);
 			}
 			if (function_1e4310(actor_index))
 			{
@@ -1042,7 +1051,7 @@ void __stdcall function_1fc7e0(long actor_index)
 	}
 
 	if (actor->value620 > 0 || !function_1e2030(actor_index) || actor->unknown6d0 ||
-		!function_113da0(actor->unit_index) || actor->unknown26c != NONE && actor->unknown5d4 ||
+		!(byte)function_113da0(actor->unit_index) || actor->unknown26c != NONE && actor->unknown5d4 ||
 		unit && unit->type == 0 && function_e4020(actor->unit_index))
 	{
 		goto reset;

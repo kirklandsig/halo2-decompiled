@@ -4885,6 +4885,36 @@ void function_48010(real const *color);
 // row zero, ten or both 258/252/312. Three or four bind groups each 208 direct (five
 // exits), 268 via member (one exit but only one device update). With four groups and
 // common one-stage alpha output 211. No change to the shared setters.
+// M3 lane 1 r271 (fast screens with 0x4fe20, 0x222d0, 0x1ccf0, 0x1cc30 and 0x1cd90, all MATCH unless said; control 202
+// at 1392 B, +0x135). Retail expands the first twelve of the eighteen state setters in source order (the zero arm's
+// among them) and all five program binds; this body expands thirteen and one. (a) Only the setter 0x222d0's body
+// changed, this function's body as it is: the C form of the SDK's setter call 235 (1350 B); the member call through a
+// `__forceinline` wrapper 300 (1285 B, nine states expand); through a `static inline` wrapper 284 (1300 B, and 0x222d0
+// stops matching); the cache store through an inline 202; the value read back from the cache for the call 245 (1425 B,
+// +0x3d); the store chained into the argument 202; a pointer local to the cache entry 202. (b) With no arm written
+// twice: `switch (mode)` with case 0 and default, or with cases 1 to 8 and an unreachable default, C bind 201 / 201
+// (1392 B), member bind 261 / 261 (1325 B), bind through function_1ccf0 230 / 230 (1357 B); the if/else arms with the
+// member bind 262 (1324 B); the format with 0 and 2 on one arm, C / member bind 241 (1405 B, +0x13b) / 268 (1340 B).
+// (c) With the format's case 0 and default as two copies of the 0x54 arm (identical arms, so match-only) and the mode
+// switch with cases 1 to 8, first difference +0x21e: C bind 169 (1412 B, 58 aligned rows), member bind 184 (1347 B, 35
+// aligned rows: all five binds expand as in retail); that with function_1cc30 and function_1cd90 called and marked
+// `inline` 184. Bind forms on it: a `__forceinline` helper with no argument around the C or the member call, the
+// device pointer's own method, a reference or a pointer parameter, the result tested for failure 184 each; the
+// `__forceinline` helper around function_1ccf0 158 (1392 B, the binds stay calls); a plain `static inline` helper with
+// no argument 149 (1393 B, one bind expands). (d) 0x222d0's body on the member-bind form of (c): a trailing `return;`,
+// a const type local, the device pointer's method, a result local, the cache store by pointer plus index 184 each; the
+// texture modes as if/else 184; the value held in a local, or the value and the type, 150 / 150 (1392 B, thirteen
+// states expand); the C setter call 195 (1357 B); the `__forceinline` wrapper 266 (1292 B). (e) 0x222d0's body on the
+// C-bind form of (c): the C setter call 172 (1373 B, every state expands), with the type or the value in a local 172
+// each, with the value read back from the cache 177 (+0x3d), through a `__forceinline` wrapper 169; the member call
+// with the value in a local 235 (1447 B), through a `__forceinline` wrapper 250 (1308 B). (f) On the member-bind form
+// of (c), aimed at the program's address taking EDX where retail keeps it immediate and holds the constant 1 there:
+// the clear or the bind through the first member's address, the clear through an inline, as a counted loop or through
+// a local pointer, a `return` after each bind 184 each; the last arm's three stores in the other order 184 (39 aligned
+// rows); the program in a local pointer at each bind 169 (1412 B). Reading: the linker expands these setters in source
+// order until an allowance is spent, and 0x222d0's own size decides where it stops; retail's binds do not count
+// against it, as `__forceinline` ones do not, and what is left on the member form is one expansion too many (the 4/5
+// arm's blend op) and the register of the constant 1. Body unchanged.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -6236,6 +6266,18 @@ dword g_4b8430;
 // single-vector fast constant setter and member stipple/draw calls) scores 8 (`2406 B, +0x611`), moving `up.i * size`
 // ahead of both `forward.k` and `forward.j` (`d8, k, j, size`) while pushing `left.i` behind `forward.j`, showing that
 // cross-TU LTCG inlining sets the split-piece free-list phase. Body unchanged at 127.
+// M3 lane GB r195 (10 untried compiled fast trials with all 11 matched peers 0x4ebd0, 0x4ede0, 0x4efa0, 0x4ca00,
+// 0x4dd70, 0x4dcd0, 0x4efb0, 0x3f220, 0x11d000, 0x141ce0 and 0x12de70 MATCH every run; control 127 at 2406/2406 B,
+// +0xc2; body unchanged): on plain HEAD without the geometry local (2 trials): signed `long model_index` with a
+// typed `s_tag_reference const *entry`, and explicit `sizeof`/`offsetof` byte indexing both score 125 (`2406 B,
+// +0xc2`, model load still fused). On the clean-bounds `2` base (`0x4ebd0` entry reference + no geometry local, 8
+// trials, NOT kept: match-only reference): `size` on the LHS of all nine basis-scale products and inlining
+// `PIN(alpha, 0.0f, 1.0f)` into the eleventh vertex upload tie 2 (`2406 B, +0x736`); replacing only the entry or
+// only the exit `function_0222d0` call with a direct two-sided lighting state write each scores 4 (`2406 B, +0x736`,
+// leaving `g2` as `k, j, d8, size` while flipping `g3` to `k` ahead of `up.j * size`); naming `real angle` inside
+// the aligned branch scores 6 (`2406 B, +0x611`, swapping `forward.k` ahead of `left.i` at `g0`/`g1`), and before
+// the branch 366 (`2382 B`); loading `first_index` before `count` scores 6 (`2406 B, +0x736`); passing `position`
+// directly to rows 12..14 scores 21 (`2406 B, +0x334`). Body unchanged at 127.
 // @retail 0x4e260
 void __stdcall function_4e260(long tag, long context, long first, long second,
     long third, dword handle, byte *material)
@@ -7674,6 +7716,17 @@ void function_47ea0(short stage, byte flags);
 // then ternary-raised 318 (`1594 B, al=12, mk=11`, same with post-width `height` local), with `if (width < field_10)`
 // 316 (`1598 B, al=17`); split `if (perspective)` call with `width` ternary 308 (`1593 B, al=18`, + post-width
 // `height` 314 at `1594 B, al=15`). Body unchanged at 317.
+// M3 lane GB r195 (10 untried compiled fast trials checking 0x480a0, 0x484b0, 0x4fe20, 0x501e0, 0x4f010 and 0x508d0
+// MATCH every run; control 317 at 1592/1592 B, +0x7f, fr=0x20b8, base +0xc; body unchanged): on HEAD (7 trials):
+// `s_501e0` member width getter ties 317 (`1592 B`, same code); pre-width `height` local feeding `width` ternary 323
+// (`1594 B, fr=0x20bc, base +0x10`) or keeping field ternary 330 (`1601 B, fr=0x20bc, base +0x10, jbe/jmp`);
+// `perspective == true` and `!!perspective` both hoist `setne` to a stack byte at 328 (`1592 B, fr=0x20bc`);
+// `basis_dot_xzy` depth + 2-use `radius` + `PIN` (keeping `position` after `depth`) 331 (`1576 B, fr=0x20b8, base
+// +0xc, al=42`); existing `normalize3d` + clean loop 2 332 (`1575 B, fr=0x20b8, base +0xc, al=42`). On the clean
+// loop-2 + plain-inline ordered normalizer base (3 trials, NOT kept: match-only): `s_501e0` member width getter 315
+// (`1592 B, +0x97, fr=0x20b8, base +0xc, jbe/jmp`); pre-width `height` local feeding `width` 330 (`1599 B, fr=0x20bc,
+// base +0x10, al=29`) or keeping field ternary 309 (`1606 B, fr=0x20bc, base +0x10, jbe/jmp, al=14, mk=9`). Body
+// unchanged at 317.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)
