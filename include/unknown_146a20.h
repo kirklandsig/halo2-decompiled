@@ -141,7 +141,7 @@ public:
 	{
 	}
 
-	__declspec(noinline) void *function_22c330(long alignment, long limit, long size, long offset, s_fixed_memory_entry *entry);
+	void *function_22c330(long alignment, long limit, long size, s_fixed_memory_entry *entry, long offset);
 
 	/* unknown_22c0a0.cpp */
 	virtual void *allocate(long size, long memory_class);
