@@ -3182,6 +3182,16 @@ finish:
 // one changed flag set from the mask compare, set again by the scan and tested once after both arms 152 (first +0x60);
 // the mask compare in a named bool 2 (the same pair); the identifier message through the bounded copy and terminator
 // in place of the formatting call 46 (585 B, first +0x7a). Body unchanged.
+// M3 lane 13 r259 (fast screens; control 2 in the image of this function alone and with 0x8e240 or 0x7f070, the same
+// pair as the whole image; control MATCH with 0x53610, 0xc2d00, 0x53de0, 0x55060 and 0x560e0 listed, which all
+// MATCH). In the image alone: both lookups taking the membership from one shared inline that tests availability 2,
+// also 2 with 0x8e240 or 0x7f070 and 2 in the whole image (a register trace gives both bodies the same numbers:
+// players result 4, mask result 17, where retail's order needs the players' above the mask's); the players lookup's
+// result typed as a void pointer 2, as a byte pointer 2; the membership pointer declared at the lookups' top 2; the
+// mask read through a dword-pointer membership 2 (the same pair each). With the five listed: the shared inline and
+// the identity size as a named constant leave the code unchanged; the lookups with a membership local and no result
+// local 89; both loop counters `dword` 186 (614 B); the scan recording the first differing player's index in place of
+// the flag 125 (595 B). Body unchanged.
 // @retail 0x54590
 void function_54590(void)
 {

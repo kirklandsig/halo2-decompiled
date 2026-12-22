@@ -5029,6 +5029,14 @@ struct s_weapon_projectile_creation
 // NONE declared first (a constant moved earlier) 734 (same code); the unit index as one conditional definition 744 (5189
 // B); the item flag and the unit index read through a second weapon lookup 1181 (5213 B); the special marker declared just before its random pick 749 (5212 B, first +0x1); the
 // synchronized point zeroed member by member 1169 (5193 B). Body unchanged.
+// M3 lane 5 r347 (full check): a form that matches byte for byte (5212 B, nothing else moved) was measured. It is not
+// in this file yet, because it needs one-use locals whose number decides the stack slots (the marker in turn, the
+// second barrel, the parent object, the game mode); without any one of them 35 rows differ, all of them slots. What
+// that form shows of retail's code: the unit index comes from weapon_get_owner_unit_index; the average is summed with
+// vector3f_add; the walk to the aiming driver reads +0x24c of the unit it holds at each step; the target is cleared
+// unless its type is 1, or 0 with a value at +0x1fc; the tracer's count is reset in the arm that sets the flag; the
+// speed limit adds the scaled forward vector in one step; the damage event's defaults are stored in 0xd6660's order;
+// 0x101b10 takes the weapon first and 0x1a4c00 the point before the direction. Body unchanged at 734.
 // @retail 0x104150
 void __stdcall function_104150(long weapon_index, short barrel_index)
 {

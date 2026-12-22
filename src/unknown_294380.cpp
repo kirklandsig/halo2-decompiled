@@ -835,6 +835,22 @@ __forceinline void object_get_forward(long object_index, vector3f *forward);
 // The stored axis leaves the extra load in the first reset instead of the second.
 // With function_294240 for both projected contributions as well 389,
 // or throughout 389.
+// M3 lane 13 r260 (reduced-image screens with 0x293b30, 0x293d30 and 0x294050 MATCH each run; control 164). NOT
+// kept: everything here is on the 5 form of the earlier rounds (one-caller helper and statement order). Forward
+// scale written per component in the order i,j,k 67; i,k,j 69; j,i,k 69; j,k,i 71; k,i,j 69; k,j,i 69; the first two
+// ahead of the resets 67 and 69. Scale through the helper ahead of the resets 18, two resets swapped 7, the speed
+// zeros ahead of the scale 14, the scale after the speed read 11, after the first zero weight 10, after the second
+// 9, after all three with the speed read last 17, after two weights with the speed read and the last weight behind
+// it 21, the speed read after the first weight 5 or after all three 5, the scale ahead of the nearest distance 32.
+// Steering declared ahead of the speed 5, copied from forward and scaled in place 774 (3727 B), copied first 778
+// (3727 B), initialised by the scale 750 (3735 B), written out after the weights 67. The centre weight in its own
+// local 485 (3720 B), the resulting speed in its own local 497 (3720 B): retail's frame has neither. The path
+// strength summed ahead of the direction 38. The height damping as a plain difference, the speed floor, the wander
+// limit and the sum of the speed ramp in other spellings 5 each; the arrival scale as a ternary 28, with the other
+// ternaries 28, those with the scale after the speed read 41. Reading: retail reloads steering's i, k, j after the
+// walk, the 5 form k, j, i. The reloads go out in the order their split values were numbered, so retail numbers two
+// of the three components before the resulting speed and the reused weight are split; no plain form found does that
+// without moving the scale. Body unchanged at 164.
 // @retail 0x294380
 void function_294380(long arg_0, long arg_1)
 {
