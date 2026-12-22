@@ -113,6 +113,8 @@ static int alsa_play(const int16_t *samples, unsigned frames)
 {
     unsigned retries = 0, width = sound_output_channels();
     int16_t ordered[6 * sound_host_period];
+    if (!stream)
+        return 0; /* no device yet: the queue looks for one */
     if (width == 6) {
         for (unsigned i = 0; i < frames && i < sound_host_period; ++i)
             for (unsigned c = 0; c < 6; ++c)
@@ -144,8 +146,14 @@ static unsigned alsa_holding(void)
     return delay && delay(stream, &frames) >= 0 && frames >= 0 ? (unsigned)frames : sound_host_unknown;
 }
 
+/* The library keeps the configuration it read at an open, and closing the
+   library leaves it behind (about 70 KB each time): given back first, as a
+   wait for a card opens it every second. */
 static void release(void)
 {
+    int (*forget_settings)(void) = dlsym(library, "snd_config_update_free_global");
+    if (forget_settings)
+        forget_settings();
     if (set_messages)
         set_messages(NULL);
     dlclose(library);
@@ -154,6 +162,8 @@ static void release(void)
 
 static void alsa_finish(int played)
 {
+    if (!stream)
+        return;
     if (played)
         drain(stream);
     close_stream(stream);
@@ -233,15 +243,16 @@ unsigned sound_alsa_speakers(void)
     return answer;
 }
 
+const struct sound_host sound_alsa_host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve, alsa_holding};
+
 /* HALO2_PORT_SOUND_ALSA_DEVICE names a device other than the library's
    default. */
-const struct sound_sink *sound_alsa_open(void)
+int sound_alsa_open(void)
 {
-    static const struct sound_host host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve, alsa_holding};
     const char *device = getenv("HALO2_PORT_SOUND_ALSA_DEVICE");
     library = load();
     if (!library)
-        return NULL;
+        return -1;
     open_stream = dlsym(library, "snd_pcm_open");
     set_waiting = dlsym(library, "snd_pcm_nonblock");
     set_shape = dlsym(library, "snd_pcm_set_params");
@@ -256,7 +267,8 @@ const struct sound_sink *sound_alsa_open(void)
     stream = NULL;
     /* Opened without waiting, so a busy device fails at once, then
        switched to writes that wait for room. */
-    if (open_stream && set_waiting && set_shape && write_frames && recover && drain && close_stream &&
+    int usable = open_stream && set_waiting && set_shape && write_frames && recover && drain && close_stream;
+    if (usable &&
         open_stream(&stream, device && *device ? device : "default", kernel_playback, kernel_no_wait) >= 0 &&
         stream) {
         if (set_waiting(stream, 0) >= 0 &&
@@ -264,13 +276,13 @@ const struct sound_sink *sound_alsa_open(void)
                       kernel_latency_us) >= 0) {
             if (sound_output_channels() == 6)
                 device_order();
-            return sound_host_start(&host);
+            return 1;
         }
         close_stream(stream);
         stream = NULL;
     }
     release();
-    return NULL;
+    return usable ? 0 : -1;
 }
 
 #endif

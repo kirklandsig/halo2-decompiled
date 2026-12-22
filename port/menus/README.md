@@ -112,6 +112,7 @@ headless anyway):
     python3 port/menus/run.py game-link-back-host game-link-back-guest --parallel   # a guest joins the lobby after the host's first game (menus-f, menus-g)
     python3 port/menus/run.py game-link-type-host game-link-type-guest --parallel   # the game type changed between two games (menus-f, menus-g)
     python3 port/menus/run.py game-split-screen-type   # the same on split screen
+    python3 port/menus/run.py game-split-screen-statistics   # the last game's statistics opened again from the lobby (round 271)
     python3 port/menus/run.py game-split-screen-again --slack 80   # a loaded machine: 80 s more after each game's start and for its end (round 257)
     python3 port/menus/run.py --dpad-hold auto   # d-pad holds scaled from the newest runs' frame time
     python3 port/menus/run.py --no-gate --dpad-hold 3.5   # no gate: d-pad held 3.5 s (2 to 3.5 s a frame)
@@ -122,6 +123,30 @@ headless anyway):
     python3 port/menus/run.py --table-only       # the tables again from the last runs
     python3 port/menus/run.py --clean            # port/play/run.py --clean: frames, scratch roots
     python3 port/menus/test.py                   # the checks (no data needed)
+
+The runner ends with status 0 only when every path it was given went as its
+script is written (round 271; before, it ended with 0 whatever happened). A
+path's table has a line "as the script is written: yes", or NO with every
+reason, and the summary repeats the reasons as WRONG lines:
+
+- the run left no report (its table then takes the place of an older run's,
+  which the summary used to go on showing), ended before its time limit (a
+  fault, a missing function, the dashboard asked for), or was stopped by the
+  guard;
+- a press of the script never came (the run ended before it);
+- a press was not read by the game, or was read on another screen than the
+  one its comment names; or the runner could read no button counts at all;
+- a d-pad press moved the focus more than once;
+- the newest picture before the next press is black (less than one pixel in
+  300 lit), whatever screen the game's memory names;
+- the run ended on another screen than the main menu, or than the one the
+  script's `--ends SCREEN` gives: the last press's own result, which no later
+  press names. Three scripts whose last presses go wherever the game left
+  them give `--ends any`.
+
+What it still does not judge: what a screen shows (a wrong row, text or
+picture that is not black passes; `--look` keeps the frames to look at), and
+which row has the focus, but by the screen its A opens next.
 
 Each path runs as port/play's run `menus-NAME` (`build/play/menus-NAME/`,
 with port/play's own report), with port/play's defaults (Vulkan, the
@@ -154,7 +179,9 @@ SIGTERM to the runner ends it the way the guard ends a run: each run in
 progress lets its game go on (a gate's stop ends) and stops its port/play
 run through port/play/run.py's own SIGTERM path, the tables it has are
 written, and no further run starts; so a runner stopped from outside
-leaves no game stopped and no run going.
+leaves no game stopped and no run going. An error of the runner's own ends
+its run the same way, and stops no other path; a run that does not end 120 s
+after SIGTERM is killed with everything it started (round 271).
 `--parallel` plays each tag's scripts in a thread of its own; `--spread
 TAG,TAG` (with `--parallel`) shares the scripts that give no tag of their
 own among the tags listed, in turn, so the pass takes a third thread (each
@@ -163,8 +190,8 @@ new tag links its own image first).
 A script can carry its own run settings on a comment line starting with
 `# menus:` (port/play/run.py's `--seconds`, `--tag`, `--env`, `--link-arg`,
 `--graphics`, `--port-opt`, `--sample`, `--every`, `--online-loopback`,
-`--cache`, and the runner's own `--game-start` and `--preferences`); the
-runtime's reader skips it as a comment.
+`--cache`, and the runner's own `--game-start`, `--preferences` and
+`--ends`); the runtime's reader skips it as a comment.
 
 ## How the runner reads the game
 
@@ -473,6 +500,7 @@ holds every other script to the lobby rules above.
 | `game-split-screen.txt` | split screen with one player: the lobby's start, then in the game the pause screen opened and closed, its settings page and B back, its handicap and B back, end game and its dialog, the post-game statistics' B back to the lobby, and B out to the main menu |
 | `game-split-screen-two.txt` | split screen with two players (the second signs in with a new profile on the sign-in): in the game each player's start opens its own pause screen (the second's in channel 5's window 1), and the second player quits through its pause screen's first entry and dialog (0xa1), which signs it out; the game then ends by itself (round 251: 18 s later, one player left) and the post-game statistics' B takes the host back to the lobby |
 | `game-split-screen-unplug.txt` | split screen with one player: in the game its gamepad comes out (the reconnect dialog) and goes back in, A closes the dialog, and a third gamepad with no player goes in and presses start and A; then end game back to the lobby |
+| `game-split-screen-statistics.txt` | split screen with one player, one game as in `game-split-screen-again.txt` and B back to the lobby; there white, which a lobby offers once a game was played, opens that game's statistics again as a screen of its own (0xb9), B closes it over the lobby, and B out to the main menu (round 271) |
 | `game-link-host.txt`, `game-link-guest.txt` | a system link pair (bases 51500 and 51600, tags menus-c and menus-d, never with the join pairs): the guest joins the host's lobby and the host starts the game; in the game both open their pause screens and its settings page (0xc4 on system link), the guest quits through its pause screen (dialog 0x37), which takes it to the main menu, and the host's game then ends by itself (round 251: 21 s after the guest left); B on the post-game statistics takes the host back to its lobby |
 | `game-link-host-ends.txt`, `game-link-guest-stays.txt` | the same pair, but the host ends the game through its pause screen with the guest still in: both copies get the post-game statistics; the guest's B there gives the leave choice (0x98), whose first choice takes it out of the session to the games list (round 251), and the host's B takes it back to its lobby, alone |
 
@@ -1186,6 +1214,23 @@ menus-g, as round 256's.
 | `game-link-type-host.txt`, `game-link-type-guest.txt` | the same tags: a pair plays a first game of the lobby's default type; the host's B takes both copies back to the lobby, where the host alone opens the squad settings, picks the fifth game type and its first variant, and starts a second game of it; in it each copy's pause list has change teams (its fourth entry), which opens the change teams page (0xc6); the host ends the game, the guest leaves through the leave choice (0x98) and the host out of its lobby |
 | `game-split-screen-type.txt` | the same on one split screen copy: a first game, the game type changed in the lobby that opens after it, a second game with change teams in its pause list |
 
+## The screens no path opens
+
+The source gives 75 screen ids a name; the scripts name 49 of them (test.py
+holds the list below to that). Of the rest:
+
+- 0x5 is the empty screen behind every menu, open the whole time; 0xb6, 0xcc
+  and 0xe7 come and go by themselves (a task, the games list's search, the
+  joining screen) and are in the tables' screens in order;
+- the campaign's, which are lane 3's: 0xb, 0xc, 0x12, 0xd1, 0xda, and 0xee, a
+  saved campaign game being read;
+- the ones that need a user signed in to the online service, which the port
+  answers as unreachable: 0x15, 0x1b, 0x1f, 0x22, 0x24, 0xba, 0xc0, 0xd2, 0xd3,
+  0xd7, 0xd8, 0xd9, 0xe6, 0xec;
+- two that nothing in this build opens: 0xcb, the legal notice (its flag,
+  `g_54d598.value08`, is only ever cleared), and 0x11, the maps from the
+  second kind of variant list (`function_2b1bc9` has no caller).
+
 ## Script rules
 
 - Start with port/play's presses to the main menu, campaign-slow.txt's
@@ -1227,8 +1272,9 @@ menus-g, as round 256's.
   `function_25106c`, `network_session_set_countdown`; a countdown of 10 s
   or more, and the map copies, come before any level), or the session
   manager past its pre-game state (2, 3, 7 or 8). Its table then says so,
-  lists the screens it read and the session manager's readings.
-  `--no-guard` turns it off.
+  lists the screens it read and the session manager's readings. A game whose
+  screens it cannot read for 20 s is stopped too (round 271): it would run
+  with nothing guarding it. `--no-guard` turns it off.
 - **A lobby (0xe) opens with its start entry focused.** Its two entries
   (`c_session_lobby_screen::handle_lobby_choice`): the first starts the
   countdown, the second opens the squad settings (0x17). They are buttons
@@ -1322,6 +1368,27 @@ menus-g, as round 256's.
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 271 reached
+
+A review of the runner, its checks and which screens the paths open, with
+no change to a path that was there (three scripts gained `--ends any`).
+
+| Path | Seconds | Presses on the screen named | As written | Median / slowest frame | Machine's load |
+| --- | --- | --- | --- | --- | --- |
+| `game-split-screen` | 1000 | 28 of 28 | yes | 0.20 / 5.0 s | 54 to 72 |
+| `game-split-screen-statistics` (new) | 860 | 21 of 21 | yes | 0.20 / 2.4 s | 66 to 78 |
+| `settings` | 445 | 12 of 12 | yes | 0.11 / 2.6 s | about 66 |
+| `online` | 385 | 10 of 10 | yes | 0.40 / 2.6 s | 66 to 78 |
+| `profile-edit` | 695 | 22 of 22 | yes | 0.20 / 1.8 s | 66 to 78 |
+| `lobby-settings` | 820 | 30 of 30 | yes | 0.30 / 2.3 s | 70 to 80 |
+| `join-host-leaves` with | 680 | 16 of 16 | yes | 0.21 / 2.1 s | 75 to 95 |
+| `join-guest-stays` | 700 | 10 of 10 | yes | 0.20 / 3.9 s | 75 to 95 |
+| `settings`, cut at 130 s on purpose | 130 | 2 of 12 | NO: ten presses never came, and it ended on the name keyboard | | |
+
+The runner as it was called the last one "2 of 2" and ended with status 0.
+In these runs every press left a picture with over 305,000 of its 307,200
+pixels lit, so the black picture rule (under 1,024) is far from any of them.
 
 ## What round 257 reached
 
@@ -2268,12 +2335,14 @@ doubled with the frame time.
 ## Tests
 
 `python3 port/menus/test.py` (Python 3, standard library; clang for
-ten checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
-needs no game data. 44 checks (four new in round 257, two in round 256, two in round 255, one in round 254, two in round 253, four in round 252, two in round 251), which pass with
-this tree's port/play reader (lane 3's, which knows taps since its round
-395 and the pad word since its round 397, on main since round 251's
-base), with the older one that knew none (rounds 246 to 248 ran them in
-both; round 249 on main), and with lane 3's round 397 reader from a
+fourteen checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
+needs no game data. 51 checks (seven new in round 271, four in round 257, two
+in round 256, two in round 255, one in round 254, two in round 253, four in
+round 252, two in round 251), four at a time (`-j N` for another number),
+which pass with this tree's port/play reader (lane 3's, which knows taps
+since its round 395 and the pad word since its round 397, on main since
+round 251's base), with the older one that knew none (rounds 246 to 248 ran
+them in both; round 249 on main), and with lane 3's round 397 reader from a
 scratch tree (round 250):
 
 - every script reads with no problem (the lines port/play's reader cannot
@@ -2321,6 +2390,17 @@ scratch tree (round 250):
   the start entry), and an A on the games list after the mark, the join
   of a copy that has left its own session, right after the move down to
   the game;
+- since round 271, that a path is called good only when all of it went as
+  its script is written: eight stand-in runs side by side (a good one, a
+  press that never came, a last press the game did not read, a fault, a
+  wrong last screen, a black picture, no report over an older good table,
+  half a report),
+  of which one is good, status 1, then the good one alone, status 0; the
+  `--ends` setting; a press that names no screen still held to being read;
+  no game left running after an error of the runner's or
+  by a harness that ignores SIGTERM; the guard's stop of a game it cannot
+  see; and every screen the source names either on some script's way or in
+  the list of those that are not ("The screens no path opens");
 - since round 252, the readings of teams, the handicap and the finish
   countdown: their offsets under the console's layout (clang: the
   session's variant, the variant's engine and flags, the slot's team and

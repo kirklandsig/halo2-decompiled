@@ -167,6 +167,9 @@ int port_gamepad_script_start(void);
 unsigned port_gamepad_script_ports(void);
 /* 1 while a gamepad is plugged into the port (any source's) */
 int port_gamepad_connected(int port);
+/* port_gamepad_claim (host_input.h) for one port alone: that port, or -1
+   when it is taken or the script's */
+int port_gamepad_claim_port(int port);
 /* 1 when the game's last XInputGetState of the port gave it the port's
    newest state (the last port_gamepad_set_state), 0 when the state has
    changed since, or the game has not read it: the scripted gamepad's tap

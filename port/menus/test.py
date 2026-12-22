@@ -41,7 +41,12 @@ runner's own level reading and its --level-mark option are gone); and since
 round 256 the order of that round's system link games (a leading guest
 handing the lead on from its own lobby, a leader and a host with two
 players quitting one player after the other, two games from one lobby)
-with the game source's rules they stand on.
+with the game source's rules they stand on; and since round 271 that a path
+is called good, and the runner ends with status 0, only when all of it went as
+its script is written, that the guard stops a run it cannot see, that no
+game is left running by an error of the runner's, and that every screen
+the source names is on some path or in the README's list of those that
+are not.
 Nothing here reads the game's data: every HALO2_PORT_DRIVE_* setting is
 cleared first. Python 3, standard library only; scratch files go to a
 temporary folder under build/menus.
@@ -49,6 +54,7 @@ temporary folder under build/menus.
 
 import argparse
 import json
+import multiprocessing
 import os
 import re
 import shutil
@@ -57,6 +63,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -1422,9 +1429,13 @@ def read_buttons_follow_the_games_order():
     analog = [int(x, 0) for x in re.search(r"g_440c38\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(1).split(",")]
     masks = [int(x, 0) for x in re.search(r"g_440c40\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(1).split(",")]
     runtime = {"a-button": ("analog", 0), "b-button": ("analog", 1), "x-button": ("analog", 2),
-               "y-button": ("analog", 3), "dpad-up": ("bits", 0x01), "dpad-down": ("bits", 0x02),
+               "y-button": ("analog", 3), "black-button": ("analog", 4), "white-button": ("analog", 5),
+               "left-trigger": ("analog", 6), "right-trigger": ("analog", 7), "dpad-up": ("bits", 0x01), "dpad-down": ("bits", 0x02),
                "dpad-left": ("bits", 0x04), "dpad-right": ("bits", 0x08), "start-button": ("bits", 0x10),
-               "back-button": ("bits", 0x20)}
+               "back-button": ("bits", 0x20), "left-thumb": ("bits", 0x40), "right-thumb": ("bits", 0x80)}
+    # (a button a script may press and the runner does not read would be
+    # "not read" in every run)
+    assert sorted(menus.READ_BUTTONS) == sorted(PLAY.BUTTONS), menus.READ_BUTTONS
     for button, off in menus.READ_BUTTONS.items():
         kind, value = runtime[button]
         if kind == "analog":
@@ -1780,7 +1791,7 @@ def runner_table_from_a_stand_in_run():
         out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
                             "--menus-out", mout, "--no-gate"], cwd=ROOT, capture_output=True, text=True)
-        assert p.returncode == 0, p.stdout + p.stderr
+        assert p.returncode == 1, p.stdout + p.stderr
         with open(os.path.join(mout, "path.json")) as f:
             data = json.load(f)
         rows = data["presses"]
@@ -1797,6 +1808,9 @@ def runner_table_from_a_stand_in_run():
         with open(os.path.join(mout, "summary.txt")) as f:
             summary = f.read()
         assert "path: 2 of 3 presses on the screen named" in summary, summary
+        assert "0 of 1 paths went as their scripts are written" in summary, summary
+        # no game ran under the stand-in, so no button count was read
+        assert any("no button counts" in w for w in data["wrong"]), data["wrong"]
         assert "0x9 > 0x6 > 0x13 > 0x8" in summary, summary
         assert not os.path.exists(os.path.join(out, "menus-path", "frames")), "the frames were kept"
         with open(os.path.join(mout, "path.tsv")) as f:
@@ -1848,7 +1862,7 @@ def parallel_runs_each_tag_in_a_thread():
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py")] + paths + [
             "--play", fake, "--out", out, "--menus-out", mout, "--no-gate", "--parallel"], cwd=ROOT,
             capture_output=True, text=True)
-        assert p.returncode == 0, p.stdout + p.stderr
+        assert p.returncode == 1, p.stdout + p.stderr
         for name in ("one", "two"):
             with open(os.path.join(mout, name + ".json")) as f:
                 data = json.load(f)
@@ -1974,7 +1988,7 @@ def guard_stops_a_campaign_screen():
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
                             "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
                            capture_output=True, text=True, env=env, timeout=50)
-        assert p.returncode == 0, p.stdout + p.stderr
+        assert p.returncode == 1, p.stdout + p.stderr
         assert os.path.exists(image + ".stopped"), "the run was not stopped: " + p.stdout
         with open(os.path.join(mout, "path.json")) as f:
             data = json.load(f)
@@ -1989,7 +2003,7 @@ def guard_stops_a_campaign_screen():
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--table-only", "--play", fake,
                             "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
                            capture_output=True, text=True, env=env, timeout=50)
-        assert p.returncode == 0, p.stdout + p.stderr
+        assert p.returncode == 1, p.stdout + p.stderr
         with open(os.path.join(mout, "path.json")) as f:
             again = json.load(f)
         for key in ("guard", "screens", "presses", "stop"):
@@ -2100,7 +2114,7 @@ def taps_appended_once_the_game_runs():
                             os.path.join(d, "play"), "--menus-out", mout, "--port-out", os.path.join(d, "port"),
                             "--no-guard", "--reader", older_reader_file(d), "--runtime", runtime_file(d, True)],
                            cwd=ROOT, capture_output=True, text=True, env=env, timeout=60)
-        assert p.returncode == 0, p.stdout + p.stderr
+        assert p.returncode == 1, p.stdout + p.stderr
         with open(noted) as f:
             got = json.load(f)
         assert menus.FOLLOW_ENV in got["env"], got["env"]
@@ -2342,7 +2356,7 @@ def stand_in_ends_with_its_runner():
             assert game, "the stand-in game never started"
             menus.time.sleep(0.5)
             runner.send_signal(signal.SIGTERM)
-            assert runner.wait(20) == 0, "the runner did not end on SIGTERM"
+            assert runner.wait(20) == 1, "the runner did not end on SIGTERM, or called a stopped run good"
             assert os.path.exists(image + ".stopped"), "the runner did not stop its run on SIGTERM"
             left = processes_running(image, fake)
             assert not left, "left behind after the runner's SIGTERM: %s" % left
@@ -3033,7 +3047,7 @@ def guard_stops_a_lobby_start():
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
                             "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
                            capture_output=True, text=True, env=env, timeout=50)
-        assert p.returncode == 0, p.stdout + p.stderr
+        assert p.returncode == 1, p.stdout + p.stderr
         assert os.path.exists(image + ".stopped"), "the run was not stopped: " + p.stdout
         with open(os.path.join(mout, "lobby.json")) as f:
             data = json.load(f)
@@ -3058,12 +3072,12 @@ def guard_stops_a_lobby_start():
             "2.0: 0x1ec00000 - 0x1ec00100 -", menus.slots_words([2.0, 0x1ec00000, None, 0x1ec00100, None])
         with open(os.path.join(mout, "summary.txt")) as f:
             summary = f.read()
-        assert "the guard stopped it: the lobby's start" in summary, summary
+        assert re.search(r"the guard stopped the run at [0-9.]+ s: the lobby's start", summary), summary
         # the stopped run's table again, from the readings the table keeps
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--table-only", "--play", fake,
                             "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
                            capture_output=True, text=True, env=env, timeout=50)
-        assert p.returncode == 0, p.stdout + p.stderr
+        assert p.returncode == 1, p.stdout + p.stderr
         with open(os.path.join(mout, "lobby.json")) as f:
             again = json.load(f)
         for key in ("guard", "screens", "presses", "stop", "sessions", "slots"):
@@ -3403,7 +3417,7 @@ def guard_lets_a_game_start_go_on():
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out", out,
                             "--menus-out", mout, "--port-out", os.path.join(d, "port")],
                            cwd=ROOT, capture_output=True, text=True, env=env, timeout=50)
-        assert p.returncode == 0, p.stdout + p.stderr
+        assert p.returncode == 1, p.stdout + p.stderr
         assert " --script %s " % script in p.stdout and menus.FOLLOW_ENV not in p.stdout, p.stdout
         assert not os.path.exists(os.path.join(mout, "run-scripts")), os.listdir(mout)
         with open(os.path.join(mout, "start.json")) as f:
@@ -3447,7 +3461,7 @@ def guard_lets_a_game_start_go_on():
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--table-only", "--play", fake,
                             "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port")], cwd=ROOT,
                            capture_output=True, text=True, env=again_env, timeout=50)
-        assert p.returncode == 0, p.stdout + p.stderr
+        assert p.returncode == 1, p.stdout + p.stderr
         with open(os.path.join(mout, "start.json")) as f:
             again = json.load(f)
         assert again["settings"]["game start"] == data["settings"]["game start"], again["settings"]
@@ -3693,8 +3707,8 @@ def every_frame_reads_each_frame_once():
         assert "7 frames read, numbers 98 to 105, 1 numbers between them not read" in text, text
         assert "even 2 / 1 / 0, odd 2 / 0 / 1" in text and "102 at 15.0 s: 5000, 105 at 18.0 s: 10" in text, text
         assert "every frame: 7 read" in menus.summary_text([data]), menus.summary_text([data])
-        again = menus.guard_from_table(os.path.join(out, "path.json"))
-        assert again[5] == frames, again[5]
+        again = menus.kept_readings(menus.kept_table(os.path.join(out, "path.json")))
+        assert again["frames"] == frames, again["frames"]
     for extra, want in (([], False), (["--every-frame"], True)):
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "settings", "--dry-run"] + extra,
                            cwd=ROOT, capture_output=True, text=True)
@@ -3736,7 +3750,7 @@ def gate_moves_a_long_dpad_hold_once():
             p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), script, "--play", fake, "--out",
                                 os.path.join(d, "play"), "--menus-out", mout, "--port-out", os.path.join(d, "port")]
                                + extra, cwd=ROOT, capture_output=True, text=True, env=env, timeout=60)
-            assert p.returncode == 0, p.stdout + p.stderr
+            assert p.returncode == 1, p.stdout + p.stderr
             with open(result) as f:
                 most, moves = [int(x) for x in f.read().split()]
             with open(os.path.join(mout, "path.json")) as f:
@@ -3761,26 +3775,326 @@ def gate_moves_a_long_dpad_hold_once():
         assert read["most"] >= 8 and not read.get("paused"), read
 
 
+# a stand-in game that plays a whole path: the title (9), start opens the
+# main menu (6), A the settings (0x13), B goes back, and one d-pad tap; it
+# counts each press down for a few of the runner's polls. MENUS_TEST_MODE
+# 'unread' leaves the last tap uncounted, 'ends' shows a dialog (8) after it
+WHOLE_GAME_C = textwrap.dedent("""\
+    /* a stand-in game for port/menus/test.py's whole path check */
+    #include <stdlib.h>
+    #include <string.h>
+    #include <unistd.h>
+    struct screen { char before[0x70]; long id; };
+    static struct screen shown;
+    char g_54d598[0x1268];
+    volatile unsigned char g_4e61b8[0x1b0];
+    static void press(int place, int screen)
+    {
+        usleep(350000);
+        g_4e61b8[place] = 1;
+        usleep(150000);
+        g_4e61b8[place] = 0;
+        shown.id = screen;
+    }
+    int main(void)
+    {
+        const char *mode = getenv("MENUS_TEST_MODE");
+        shown.id = 9;
+        *(struct screen **)(g_54d598 + 0x19c) = &shown;
+        usleep(5500000); /* a busy machine's runner takes seconds to find its game */
+        press(START, 6);
+        press(A, 0x13);
+        press(B, 6);
+        press(strcmp(mode, "unread") ? UP : 0, strcmp(mode, "ends") ? 6 : 8);
+        usleep(600000);
+        return 0;
+    }
+""")
+
+# a stand-in for port/play/run.py that plays WHOLE_GAME_C and writes the
+# report a run writes, but what its name (the path's) asks for: 'missed'
+# leaves the last press out, 'fault' ends on a signal, 'black' draws nothing
+# after the last press, 'silent' ends before its game starts and leaves
+# nothing at all, 'broken' leaves half a report
+WHOLE_PLAY = textwrap.dedent("""\
+    import argparse, json, os, subprocess, sys
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--name"); ap.add_argument("--tag"); ap.add_argument("--out"); ap.add_argument("--script")
+    a, _ = ap.parse_known_args()
+    mode = a.name[len("menus-"):]
+    image = os.path.join(os.environ["MENUS_TEST_PORT"], a.tag, "image-run.elf")
+    if mode == "silent":
+        sys.exit(1)
+    subprocess.run([image], env=dict(os.environ, MENUS_TEST_MODE=mode), timeout=30)
+    pad = [{"line": line, "script second": at, "run second": at, "what": what, "note": ""} for line, at, what in (
+        (3, 5.8, "start-button down"), (4, 6.3, "a-button down"), (5, 6.8, "b-button down"),
+        (6, 7.3, "dpad-up tap (down for one read of the game)"))]
+    if mode == "missed":
+        pad.pop()
+    d = os.path.join(a.out, a.name)
+    os.makedirs(d, exist_ok=True)
+    stop = {"signal": 11, "at": {"text": "somewhere"}, "what": "a fault"} if mode == "fault" else {"time limit": True}
+    # a kept picture of 100 pixels after each press, the last one black
+    frames = [{"number": i + 1, "second": 5.9 + i * 0.5, "lit": 0 if mode == "black" and i == 3 else 99,
+               "pixels": 100, "colours": 9, "crc": "0"} for i in range(4)]
+    rep = {"settings": {}, "frames": frames, "summary": {"gamepad": pad, "stop": stop, "reached": {
+           "frames": 10, "frames_last_changed": 8.0, "seconds": 8.1}}}
+    with open(os.path.join(d, "report.json"), "w") as f:
+        f.write(json.dumps(rep)[:200 if mode == "broken" else None])
+""")
+
+WHOLE_SCRIPT = textwrap.dedent("""\
+    # a test path back to the main menu
+    # menus: --seconds 9 --tag %s
+    5.8   press start-button 0.1  # title screen [0x9]: start
+    6.3   press a-button 0.1      # main menu [0x6]: A
+    6.8   press b-button 0.1      # settings [0x13]: B
+    7.3   tap dpad-up             # main menu [0x6]: the menu still answers
+""")
+
+
+def build_game(d, text, tags=("menus",), defines=()):
+    """TEXT built as each tag's run image under D/port; the first image."""
+    clang = shutil.which("clang")
+    if not clang:
+        raise Skip("no clang")
+    src = os.path.join(d, "game.c")
+    with open(src, "w") as f:
+        f.write(text)
+    images = [os.path.join(d, "port", tag, "image-run.elf") for tag in tags]
+    for image in images:
+        os.makedirs(os.path.dirname(image))
+    p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", images[0], src] + ["-D%s=%d" % x for x in defines],
+                       capture_output=True, text=True)
+    if p.returncode:
+        raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+    for image in images[1:]:
+        shutil.copy(images[0], image)
+    return images[0]
+
+
+@check
+def a_path_is_good_only_when_all_of_it_went_as_written():
+    """The runner ends with status 0, and its summary calls a path good,
+    only when every press came, was read by the game on the screen its
+    comment names, the run lasted to its time limit and it ended on the main
+    menu (the last press's own result). A press that never came, a last
+    press the game did not read, a run that ended by a fault, one that ended
+    on another screen, one that drew nothing after a press and one that left
+    nothing are each called wrong; the
+    last one's table takes the place of an older good one. A report the
+    runner cannot read is that path's failure alone: the good path comes
+    after it in the same thread. Half a table and an older runner's summary
+    in the folder stop nothing."""
+    modes = {"good": None, "missed": "1 press never came, the first line 6",
+             "unread": "1 press not read, or read on another screen, the first line 6",
+             "fault": "the run did not last to its time limit: signal 11",
+             "ends": "the run ended on another screen than 0x6: ",
+             "black": "1 press left a black picture, the first line 6", "silent": "the run left no report"}
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        tags = ["menus-" + m for m in sorted(modes)]
+        first = menus.INPUT_STATES
+        build_game(d, WHOLE_GAME_C, tags, [(name, first + menus.READ_BUTTONS[b]) for name, b in (
+            ("START", "start-button"), ("A", "a-button"), ("B", "b-button"), ("UP", "dpad-up"))])
+        fake, mout = os.path.join(d, "whole_play.py"), os.path.join(d, "menus")
+        with open(fake, "w") as f:
+            f.write(WHOLE_PLAY)
+        paths = []
+        # (sorted, so 'broken' plays before 'good' on its tag)
+        for mode, tag in sorted(list(zip(sorted(modes), tags)) + [("broken", "menus-good")]):
+            paths.append(os.path.join(d, mode + ".txt"))
+            with open(paths[-1], "w") as f:
+                f.write(WHOLE_SCRIPT % tag)
+        os.makedirs(mout)
+        old = {"name": "silent", "settings": {}, "presses": [], "screens": [], "stop": menus.STILL_GOING}
+        for name, text in (("silent.json", json.dumps(old)), ("half.json", json.dumps(old)[:40]),
+                           ("summary.json", json.dumps([old])[:50])):
+            with open(os.path.join(mout, name), "w") as f:
+                f.write(text)
+
+        def run(which, *extra):
+            return subprocess.run([sys.executable, os.path.join(HERE, "run.py")] + which + [
+                "--play", fake, "--out", os.path.join(d, "play"), "--menus-out", mout, "--port-out",
+                os.path.join(d, "port")] + list(extra), cwd=ROOT, capture_output=True, text=True, timeout=60,
+                env=dict(os.environ, MENUS_TEST_PORT=os.path.join(d, "port")))
+        p = run(paths, "--parallel")
+        assert p.returncode == 1, "a pass with wrong paths ended with status %d: %s" % (
+            p.returncode, p.stdout[-3000:] + p.stderr)
+        assert "this time 1 of 8 paths went as their scripts are written" in p.stdout, p.stdout[-3000:]
+        assert "broken.txt: the runner failed" in p.stdout, p.stdout[-3000:]
+        for mode, words in modes.items():
+            with open(os.path.join(mout, mode + ".json")) as f:
+                data = json.load(f)
+            if words is None:
+                assert data["wrong"] == [], (mode, data["wrong"], data["reads"])
+            else:
+                assert len(data["wrong"]) == 1 or mode == "silent", (mode, data["wrong"])
+                assert any(w.startswith(words) for w in data["wrong"]), (mode, data["wrong"])
+        with open(os.path.join(mout, "summary.txt")) as f:
+            summary = f.read()
+        assert "good: 4 of 4 presses" in summary and "missed: 3 of 4 presses" in summary, summary
+        assert "1 of 7 paths went as their scripts are written" in summary, summary
+        assert not [n for n in os.listdir(mout) if ".part-" in n], os.listdir(mout)
+        p = run([os.path.join(d, "good.txt")])
+        assert p.returncode == 0, "a good path ended with status %d: %s" % (p.returncode, p.stdout + p.stderr)
+
+
+@check
+def a_press_naming_no_screen_must_still_be_read():
+    """A press whose comment names any screen is not judged by the screen,
+    but the game must have read it; with no button counts to go by it stays
+    unjudged."""
+    report = {"summary": {"reached": {"seconds": 30.0}, "gamepad": [
+        {"line": n, "run second": at, "what": "b-button down", "note": "spare [any]: B"} for n, at in (
+            (1, 10.0), (2, 20.0))]}}
+    watch = [(0.0, {"5.4": 6}, {})]
+    reads = [{"button": "b-button", "gamepad": 0, "second": 10.1, "most": 1, "top": 6}]
+    for known, want in ((True, ["-", "not read"]), (False, ["-", "-"])):
+        rows = menus.press_rows(report, watch, {}, [], reads if known else [], known=known)
+        assert [r["as expected"] for r in rows] == want, (known, rows)
+
+
+@check
+def ends_setting():
+    """--ends takes a screen id or any; every script that does not give it
+    ends on the main menu, so its last press must be able to lead there."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        path = os.path.join(d, "x.txt")
+        for value, good in (("0x10", True), ("any", True), ("lobby", False), ("", False)):
+            with open(path, "w") as f:
+                f.write("# x\n# menus: --ends=%s\n60 press start-button 8 # title screen [0x9]: start\n" % value)
+            problems = menus.check_script(PLAY, path)[1]
+            assert (not problems) == good, (value, problems)
+    # a script that ends on presses naming no screen cannot say where it is
+    for path in scripts():
+        last = presses(steps_of(path))[-1]
+        given = menus.script_settings(path)[0].get("--ends")
+        assert (menus.expected_screen(last["note"]) == "any") == (given == ["any"]), (os.path.basename(path), given)
+
+
+@check
+def every_screen_is_named_or_accounted_for():
+    """Every screen the game's source names is on some script's way, or in
+    the README's list of the screens no path opens."""
+    with open(os.path.join(HERE, "README.md")) as f:
+        text = f.read()
+    section = text[text.index("## The screens no path opens"):text.index("## Script rules")]
+    listed = set(int(x, 16) for x in re.findall(r"\b0x[0-9a-f]+\b", section))
+    opened = set(menus.expected_screen(s["note"]) for path in scripts() for s in steps_of(path))
+    names = menus.screen_names()
+    assert len(names) >= 75, "the source names %d screens" % len(names)
+    missing = sorted(set(names) - opened - listed)
+    assert not missing, "no path opens, and the README does not list: %s" % " ".join(
+        "0x%x (%s)" % (i, names[i]) for i in missing)
+    both = sorted(opened & listed)
+    assert not both, "listed as not opened, and opened: %s" % " ".join("0x%x" % i for i in both)
+    counts = re.search(r"The source gives (\d+) screen ids a name; the scripts name (\d+) of them", section)
+    assert [int(x) for x in counts.groups()] == [len(names), len(opened & set(names))], (
+        counts.groups(), len(names), len(opened & set(names)))
+
+
+def watch_in_process(d, image, limit="20", **changes):
+    """run_watched on the guard check's stand-in harness with the runner's
+    names in CHANGES set for the call: what it returned, or the exception it
+    raised."""
+    fake = os.path.join(d, "guard_play.py")
+    with open(fake, "w") as f:
+        f.write(GUARD_PLAY)
+    before = dict((name, getattr(menus, name)) for name in changes)
+    os.environ.update(MENUS_TEST_GAME=image, MENUS_TEST_LIMIT=limit)
+    try:
+        for name, value in changes.items():
+            setattr(menus, name, value)
+        return menus.run_watched([sys.executable, fake, "--name", "x", "--out", d], image), fake
+    except RuntimeError as e:
+        return e, fake
+    finally:
+        for name, value in before.items():
+            setattr(menus, name, value)
+        for name in ("MENUS_TEST_GAME", "MENUS_TEST_LIMIT"):
+            del os.environ[name]
+
+
+@check
+def no_game_is_left_when_the_runner_fails():
+    """An error of the runner's own while it watches a run ends the run
+    first (the game would go on with nothing guarding it)."""
+    def broken(mem, addrs):
+        raise RuntimeError("a reading that fails")
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        image = build_game(d, GAME_C)
+        got, fake = watch_in_process(d, image, read_facts=broken)
+        left = processes_running(image, fake)
+        for pid, _, _ in left:
+            os.kill(pid, signal.SIGKILL)
+        assert isinstance(got, RuntimeError), got
+        assert not left, "left running after the runner's error: %s" % left
+
+
+@check
+def guard_stops_a_run_it_cannot_see():
+    """A run whose screens cannot be read (an image without the window
+    manager) is stopped: the guard would let the campaign open."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        image = build_game(d, GAME_C.replace("g_54d598", "g_000000"))
+        got, _ = watch_in_process(d, image, limit="8", BLIND_AFTER=1.0)
+        assert got["guard"] and "could not read the game's screens" in got["guard"]["text"], got["guard"]
+        assert os.path.exists(image + ".stopped"), "the run was not stopped"
+        assert not got["reads known"] and not got["seen"], got
+
+
+@check
+def a_run_that_will_not_stop_is_ended_whole():
+    """A harness that does not end on SIGTERM is killed with everything it
+    started, the game in a process group of its own among it."""
+    text = ("import signal, subprocess, sys, time\n"
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+            "p = subprocess.Popen(['sleep', '61.5'], start_new_session=True)\n"
+            "print(p.pid, flush=True)\ntime.sleep(60)\n")
+    proc = subprocess.Popen([sys.executable, "-c", text], stdout=subprocess.PIPE, text=True)
+    child = int(proc.stdout.readline())
+    menus.end_run(proc, 0.5)
+    proc.stdout.close()
+    for _ in range(40):
+        if not menus.alive(child):
+            break
+        menus.time.sleep(0.05)
+    left = menus.alive(child)
+    if left:
+        os.kill(child, signal.SIGKILL)
+    assert not left, "the game was left running"
+
+
+def run_check(name):
+    """One check's result: (name, 'ok', 'FAILED' or 'skipped', its
+    words)."""
+    fn = next(fn for fn in CHECKS if fn.__name__ == name)
+    try:
+        fn()
+    except Skip as e:
+        return name, "skipped", str(e)
+    except AssertionError as e:
+        return name, "FAILED", str(e)
+    except Exception:  # a check that breaks is one check failed, not the end of the others
+        return name, "FAILED", traceback.format_exc()
+    return name, "ok", ""
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("-k", default="", help="run only the checks whose name has this")
+    ap.add_argument("-j", type=int, default=4, help="how many checks run side by side (4)")
     args = ap.parse_args()
-    failed = skipped = passed = 0
-    for fn in CHECKS:
-        if args.k not in fn.__name__:
-            continue
-        try:
-            fn()
-            passed += 1
-            print("ok      %s" % fn.__name__)
-        except Skip as e:
-            skipped += 1
-            print("skipped %s: %s" % (fn.__name__, e))
-        except AssertionError as e:
-            failed += 1
-            print("FAILED  %s: %s" % (fn.__name__, e))
-    print("%d passed, %d failed, %d skipped" % (passed, failed, skipped))
-    return 1 if failed else 0
+    names = [fn.__name__ for fn in CHECKS if args.k in fn.__name__]
+    counts = {"ok": 0, "FAILED": 0, "skipped": 0}
+    # a process a check: one check's changes to the runner or to the
+    # environment never reach another
+    with multiprocessing.get_context("fork").Pool(max(1, args.j), maxtasksperchild=1) as pool:
+        for name, result, words in pool.imap(run_check, names, chunksize=1):
+            counts[result] += 1
+            print("%-7s %s%s" % (result, name, ": " + words if words else ""), flush=True)
+    print("%d passed, %d failed, %d skipped" % (counts["ok"], counts["FAILED"], counts["skipped"]))
+    return 1 if counts["FAILED"] or not names else 0
 
 
 if __name__ == "__main__":
