@@ -3038,6 +3038,18 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // the 14 (the gate as a call): pass 2 14, passes 3 and 4 41, pass 4 65, all four 100. In all of them pass 4 still
 // reloads `first` before the state pointer, where retail reloads the state first; the index locals only move the
 // operand order of the decay sum. Body unchanged.
+// AC804. Main 245 first differs at +0x33, EBP for the front count instead of EDX.
+// The indexed rewrite with the suppression call and both clamps scored 370. Searching
+// past unmarked or retained records, advancing only over retained records or leaving
+// the last for the stamp test scored 423/380/362/405. On the two-row form, paired
+// or duplicate decisions named 109/109, both 224, either with the query 100/100.
+// Front count live from entry 22, after clamping 406, first scan from that count 2,
+// separate reserved count from entry 22, populated length reduced after clamping 426.
+// Advancing on fetch in fallback, paired, duplicate or output scans 327/409/368/9,
+// both admissions 439, duplicate and output 394. At 368 EDI then ESI reload the cursor
+// and index in a 0x2c frame. NOT kept: best 2 repeats the third loop bound and mixes
+// field accesses. At +0x205 equal-priority reloads still restore the count in ESI
+// before the list in EDI. Retail restores the list first.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
