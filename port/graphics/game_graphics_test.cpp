@@ -237,8 +237,18 @@ int main()
 		TEST_CHECK("function_014a60", "surfaces and textures released, the globals cleared",
 			!g_509374 && !g_509378 && !g_50937c && !g_509380);
 		TEST_CHECK("function_01d2a0", "the 4 x 4 resources released", !g_485ae4 && !g_485ae8 && !g_485aec);
+		/* round 348 (lane 7): stages 0, 1 and 3 still have the palette
+		   function_12560 sets on all four: its last release leaves it
+		   there, and it goes when no stage has it any more */
 		D3DResource_Release(g_484dbc);
+		unsigned int held = video_used();
+		for (DWORD stage = 0; stage < 4; stage++)
+		{
+			D3DDevice_SetTexture(stage, NULL);
+			D3DDevice_SetPalette(stage, NULL);
+		}
 		unsigned int end = video_used();
+		TEST_CHECK("function_014a60", "a palette released while stages have it stays until they get another", held > end);
 		if (end != start)
 			printf("video memory in use: %u at the start, %u at the end\n", start, end);
 		TEST_CHECK("function_014a60", "the device's memory is back where it started", end == start);
