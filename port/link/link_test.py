@@ -430,6 +430,12 @@ call, and links it with port/link.py's generated stand-ins three times:
            compiler that was killed or found no room) is always tried again.
            The debug information's types GCC's link reads: the same from the
            record as from the compiler
+  data     the folder of the game's data (round 346, port/link/data_folder.c):
+           a program of that file and a stand-in for the runtime's mapping,
+           started with a whole folder made up here (map files of a header
+           alone), then with one thing wrong at a time: each gets its line,
+           a whole one none, main runs either way, a folder that is not
+           there is not made, and port/link.py's report has the words
   output   run.log keeps the last part of a long standard output; the
            whole of it goes to run-stdout.txt byte for byte, and a later
            run whose output fits deletes that file; a folder named in
@@ -4076,6 +4082,153 @@ template <int N> struct s_port_test { static int value; int __attribute__((noinl
 template <int N> int s_port_test<N>::value = N;
 int port_test_use(void) { s_port_test<4> t; return t.get(); }
 """
+
+
+# the runtime's mapping stood in for: d:\\maps in the setting's folder, else
+# in $PORT_TEST_ROOT/d, its name found without regard to case
+DATA_HOST = """\
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include "port/runtime/host_paths.h"
+int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size)
+{
+	const char *folder = getenv("HALO2_PORT_DRIVE_D");
+	char drive[2048];
+	struct dirent *entry;
+	DIR *directory;
+	if (strcmp(console_path, "d:\\\\maps") != 0)
+		return -1;
+	snprintf(drive, sizeof(drive), "%s%s", folder && *folder ? folder : getenv("PORT_TEST_ROOT"),
+		folder && *folder ? "" : "/d");
+	snprintf(host_path, size, "%s/maps", drive);
+	if ((directory = opendir(drive)) != NULL)
+	{
+		while ((entry = readdir(directory)) != NULL)
+			if (strcasecmp(entry->d_name, "maps") == 0)
+				snprintf(host_path, size, "%s/%s", drive, entry->d_name);
+		closedir(directory);
+	}
+	return 0;
+}
+int main(void)
+{
+	puts("main ran");
+	return 0;
+}
+"""
+
+
+def check_data(link, out, compiler):
+    """port/link/data_folder.c's lines at the start (round 346), on folders
+    made up here. The number of failures (0 or 1)."""
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    source = ROOT / "port" / "link" / "data_folder.c"
+    if not source.exists() or not hasattr(link, "data_words"):
+        print("ok   data: skipped (this tree's link says nothing of the game's data)")
+        return 0
+    ddir = out / "data"
+    if ddir.exists():
+        shutil.rmtree(ddir)
+    ddir.mkdir(parents=True)
+    host, image = ddir / "data-host.c", ddir / "data.elf"
+    host.write_text(DATA_HOST)
+    base = link.folder_c_command("port/link") or (
+        (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
+    q = link.run([f for f in base if f != "-c"] + ["-I.", "-o", rel(image), rel(source), rel(host)])
+    if q.returncode != 0:
+        print("FAIL data: the program does not build: %s" % q.stderr[-500:])
+        return 1
+
+    def map_file(path, extra=0, cut=None, version=8, head=b"daeh", foot=b"toof"):
+        data = head + struct.pack("<II", version, 0x800 + extra)
+        data = data.ljust(0x7fc, b"\0") + foot + b"\1" * extra
+        path.write_bytes(data if cut is None else data[:cut])
+
+    def folder(name, maps="maps"):
+        maps = ddir / name / maps
+        (maps / "fonts").mkdir(parents=True)
+        for n in ("MainMenu.map", "shared.map", "single_player_shared.map", "a.map"):
+            map_file(maps / n, 100)
+        return ddir / name, maps
+
+    whole, _ = folder("whole")
+    upper, _ = folder("upper", "MAPS")
+    longer, maps = folder("longer")
+    map_file(maps / "a.map", 100)
+    with open(maps / "a.map", "ab") as f:
+        f.write(b"more")
+    (maps / "notes.txt").write_text("no map")
+    (maps / "._a.map").write_text("a hidden file beside it")
+    other, maps = folder("\u0434\u0430\u043d\u043d\u044b\u0435")
+    (maps / "MainMenu.map").unlink()
+    nomenu, maps = folder("nomenu")
+    (maps / "MainMenu.map").unlink()
+    nofonts, maps = folder("nofonts")
+    (maps / "fonts").rmdir()
+    cut, maps = folder("cut")
+    map_file(maps / "a.map", 100, 0x800 + 60)
+    short, maps = folder("short")
+    map_file(maps / "a.map", 100, 1000)
+    kind, maps = folder("kind")
+    map_file(maps / "a.map", 100, version=7)
+    map_file(maps / "b.map", 100, foot=b"none")
+    map_file(maps / "c.map", 100, head=b"none")
+    many, maps = folder("many")
+    for i in range(11):
+        map_file(maps / ("m%02d.map" % i), 100, 0)
+    (ddir / "bare").mkdir()
+    (ddir / "file").write_text("no folder")
+    env = dict((k, v) for k, v in os.environ.items() if not k.startswith("HALO2_PORT_"))
+    env["PORT_TEST_ROOT"] = str(ddir / "root")
+    cases = (                    # name, the setting, what each line must hold, in any order
+        ("whole", whole, []), ("upper", upper, []), ("longer", longer, []),
+        ("unset", None, ["none. Set HALO2_PORT_DRIVE_D"]), ("empty setting", "", ["none. Set HALO2_PORT_DRIVE_D"]),
+        ("not there", ddir / "nowhere", ["nowhere, which is no folder"]),
+        ("a file", ddir / "file", ["file, which is no folder"]),
+        ("no maps", ddir / "bare", ["there is no maps folder in "]),
+        ("the maps folder", whole / "maps", ["is the maps folder itself"]),
+        ("no menus", nomenu, ["mainmenu.map is missing"]), ("no fonts", nofonts, ["the fonts folder is missing"]),
+        ("other letters", other, ["mainmenu.map is missing from " + str(other)]),
+        ("cut", cut, ["a.map is cut short: 2108 of its 2148 bytes"]),
+        ("short", short, ["a.map is cut short: it has only 1000 bytes"]),
+        ("another kind", kind, ["%s.map is no map file of this game" % n for n in "abc"]),
+        ("many", many, ["is cut short: it has only 0 bytes"] * 8 + ["and 3 more map files"]))
+    wrong = []
+    for name, setting, wanted in cases:
+        e = dict(env)
+        if setting is not None:
+            e["HALO2_PORT_DRIVE_D"] = str(setting)
+        r = subprocess.run([str(image)], capture_output=True, env=e, timeout=30, stdin=subprocess.DEVNULL)
+        rows, words = link.data_words(r.stderr.decode("latin-1"))
+        said = [row[2] for row in rows]
+        left = list(said)
+        for w in wanted:
+            hit = next((x for x in left if w in x), None)
+            if hit is not None:
+                left.remove(hit)
+            else:
+                left.append("(not said: %s)" % w)
+        if r.returncode != 0 or r.stdout != b"main ran\n" or left or len(said) != r.stderr.count(b"\n") or \
+                any(row[0] != "data" or len(row) != 5 for row in rows) or \
+                (words != "the game's data: " + " ".join(said) if said else words):
+            wrong.append("%s: exit %s, %s" % (name, r.returncode, left or r.stderr[-300:]))
+    if (ddir / "nowhere").exists():
+        wrong.append("the folder that is not there was made")
+    taken = link.port_link_files()
+    if "port/link/data_folder.c" not in taken:
+        wrong.append("the link does not take the file")
+    shutil.rmtree(ddir, ignore_errors=True)
+    if wrong:
+        print("FAIL data: %s" % "; ".join(wrong))
+        return 1
+    print("ok   data: %d folders, each with its lines and main run: nothing wrong with 3, no folder given, one that is "
+          "not there (and is not made), no maps folder in it, the maps folder itself, a file missing, one cut short, one "
+          "of another kind, 11 at once (8 named)" % len(cases))
+    return 0
 
 
 def check_symbols(link, out):
@@ -8711,6 +8864,8 @@ def main():
     failures += check_names(link, compile_cmd, out, drv, args.compiler, ms_names)
     # refused: the files a compiler refuses, not tried again with --reuse
     failures += check_refused(link, compile_cmd, out, args.compiler)
+    # data: what the program says of the game's data folder at its start (port/link/data_folder.c)
+    failures += check_data(link, out, args.compiler)
     # symbols: the objects' symbols read without nm and readelf, and the renamed copies --reuse keeps
     failures += check_symbols(link, out)
     # sources: the source index from the record an earlier link left, and the questions --reuse asks

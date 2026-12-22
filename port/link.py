@@ -7354,12 +7354,25 @@ PAD_LINE_RE = re.compile(r"^port link: pad: (.*)$", re.M)
 # port/link/start.cpp's line at the end of a run (round 338): the port
 # runtime's SSE fix-up's moves in the whole run and the places it made them
 FIXUP_END_RE = re.compile(r"^port link: sse fix-up: (\d+) moves made unaligned in the run, at (\d+) places?$", re.M)
+# port/link/data_folder.c's lines at the start (round 346): what is wrong
+# with the folder of the game's data
+DATA_LINE_RE = re.compile(r"^port link: game data: (.*)$", re.M)
 # the port runtime's scripted gamepad (port/runtime/gamepad_script.c,
 # HALO2_PORT_GAMEPAD_SCRIPT): each step it makes, as it writes it
 RUNTIME_PAD_RE = re.compile(r"^port runtime: gamepad script: (.*)$", re.M)
 # the lines of a run's standard error that run.txt gives with the second of
 # the run they came in (the presses: what the game was given and when)
 STAMPED_LINE_RE = re.compile(r"^port (?:link: pad|runtime: gamepad script): ")
+
+
+def data_words(text):
+    """What a run's program said of the game's data (port/link/data_folder.c),
+    from its standard error (one character a byte: a folder's or a file's
+    name is read as UTF-8 here): (the "data" rows of run.txt, the
+    summary's words), ([], "") when it had nothing to say."""
+    lines = [x.encode("latin-1", "replace").decode("utf-8", "replace") for x in DATA_LINE_RE.findall(text)]
+    return [("data", "", x, "", "") for x in lines], \
+        "the game's data: %s" % " ".join(lines) if lines else ""
 
 
 def pad_script(presses):
@@ -10453,6 +10466,10 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     if pads:
         rlines.append(("pad", "runtime", "%d lines; last: %s" % (len(pads), pads[-1]), "", ""))
     note = ""
+    drows, dnote = data_words(both)
+    rlines.extend(drows)
+    if dnote:
+        note += "; " + dnote
     if log_cut:
         # the streams windows/run.log keeps only the end of
         rlines.append(("log", "cut", log_cut, "run.log", ""))
@@ -12979,6 +12996,10 @@ def main():
                 run_lines.append(("progress", "", psum, "progress.tsv", pnote))
             elif pnote:
                 run_lines.append(("progress", "", "", "", pnote))
+            drows, dnote = data_words(errs)
+            run_lines.extend(drows)
+            if dnote:
+                run_note += "; " + dnote
             when = dict((line, t) for t, line in reversed(stamps))
             if rscript is not None:
                 # the runtime's scripted gamepad: each step as it wrote it,
