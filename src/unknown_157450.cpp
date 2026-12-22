@@ -603,6 +603,7 @@ struct s_juggernaut_globals
 
 extern s_juggernaut_globals *g_510c9c;
 
+bool function_15dea0(void);
 bool juggernaut_is(short player_index);
 bool function_15db30(long player_index);
 long function_c8f60(long unit_index, short seat_index);
@@ -1004,7 +1005,7 @@ bool function_159dd0(long player_index)
 {
 	bool result = false;
 
-	if (game_engine_get() && g_4e6948->mode_180 == 7 && juggernaut_is((short)player_index) && (g_4e6948->flags22c & 0x20))
+	if (function_15dea0() && g_4e6948->mode_180 == 7 && juggernaut_is((short)player_index) && (g_4e6948->flags22c & 0x20))
 	{
 		result = true;
 	}
