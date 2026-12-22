@@ -4286,6 +4286,10 @@ real g_47ff30 = 2.5f;
 // `vector3f_assign` `737` (`3219 B`; + `real_point3d_set` on both positions and `MIN`/`MAX` bank `734` at `3223 B`);
 // pre-initialized `real boost = 1.0f` `759` (`3229 B`; combined with commuted rate, direct `normalize3d`, `MIN`/`MAX`
 // bank, and `static real const s_ticks` `763` at `3209 B`). Body unchanged at 672.
+// M3 lane 16 r290 (672, unchanged): MAX with its operands swapped 720 (3249 B). The 0x218 test as a one-case switch
+// 672. Both cleared positions copied from the zero point 730 (3250 B). Both slip magnitudes through fabs 746 (3207
+// B). The turn-rate product grouped 673. The bank clamp through MIN and MAX 672. The facing's k named 693 (3259 B).
+// Forward push with the mass first 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
