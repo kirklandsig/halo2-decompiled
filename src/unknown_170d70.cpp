@@ -2079,6 +2079,12 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // ours the reverse (490 against 396). The order of each transform's three terms follows the vector pointer's symbol
 // number modulo eight: the first two transforms agree here, the third needs one more symbol ahead of it and the
 // fourth two, none of them ahead of the second.
+// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 172 at 1468 B, +0x2a), all in the rotation
+// helper: the sine terms declared before the squares 172, the diagonals with the square first 172, the k products with
+// j first or with i and j first 172 each, the sine as the left factor of its products 172 (all the same code); the
+// first diagonal written after its pair 200 (1466 B, +0x26); the lower member stored and then lowered in place 352
+// (1477 B); the diagonals as square less square times cosine, plus cosine 359 (1440 B, +0x19); the sine terms from a
+// copy of the axis scaled in place 440 (1543 B, +0x2). Body unchanged.
 // AC799 (fast, 172 at 1468/1464 B). The ratio still stores at +0x2a against +0x34. The second matrix spills
 // forward.i here. Retail spills the cosine complement. Using axis_rotation_from_sine_cosine for the moving
 // axis only (343) puts the complement in retail's slot and keeps forward.i in XMM6, but leaves the second pair's sums
