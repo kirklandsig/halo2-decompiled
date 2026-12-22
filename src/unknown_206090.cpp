@@ -2019,6 +2019,15 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // copied `local_56` 1467 (`6173 B`), adding `local_2`/`local_3`/`local_1` prologue order + single `return` +
 // `vector3d_from_points3d` slip + float closing `sqrt` 1450 (`6153 B`), and keeping indexed `field_b10[local_38]`
 // without `contact` ptr 1535 (`6365 B`). Body unchanged at 1291.
+// Claude lane 1 r270 (16 untried trials on the fast screen with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0;
+// control 1291 at 6238/6238 B), all on the retail-shaped stack with the copy-free friction helper, rebuilt at 1495
+// (6133 B): contact velocity as its own vector 1495, with the cross product through the shared helper 1471 (6165 B),
+// early returns in place of the nested tests 1492, both 1492, all three with the second velocity vector 1421 (6149 B,
+// the best of the round). The contact velocity through one pointer in the cross product and the add 1495 (6144 B,
+// +0x2), also in the gravity subtraction 1510, also with early returns 1507; the load factor multiplied last 1510; the
+// factors of the grip cap and of the mass product swapped 1507; all of these 1508. The contact normal through one
+// pointer in the loaded-contact block 1558 (6080 B), also in the slip projection 1558, with early returns 1553, with
+// the load factor last 1553. Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
