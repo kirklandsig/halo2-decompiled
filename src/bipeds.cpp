@@ -14,6 +14,7 @@ files; 0xdc370, at the start of the range, is c_a's destructor
 #include "data_array.h"
 #include "unknown_0259d0.h"
 #include "vector_products.h"
+#include "vector2f_products.h"
 #include "normalize3d.h"
 #include "unknown_1cec30.h"
 #include "object_markers.h"
@@ -66,6 +67,14 @@ struct s_biped_flags_348
 	word field_f : 1;
 };
 
+/* where one of an object's variable blocks is: its size and its offset from
+   the object, in bytes */
+struct s_biped_block
+{
+	short size;
+	short offset;
+};
+
 struct s_biped
 {
 	long definition_index;
@@ -88,7 +97,10 @@ struct s_biped
 	long unknown0d4;
 	byte unknown0d8[0x10a - 0xd8];
 	byte flags_10a;
-	byte unknown10b[0x116 - 0x10b];
+	byte unknown10b;
+	s_biped_block original_orientations;
+	s_biped_block orientations;
+	short node_matrices_size;
 	short node_matrices_offset;
 	byte unknown118[0x12c - 0x118];
 	long actor_index;
@@ -100,14 +112,19 @@ struct s_biped
 	dword control_flags;
 	byte unknown14c[0x150 - 0x14c];
 	vector3f facing_goal;
-	byte unknown15c[0x168 - 0x15c];
+	vector3f unknown15c;
 	vector3f unknown168;
-	byte unknown174[0x1b0 - 0x174];
+	byte unknown174[0x180 - 0x174];
+	vector3f unknown180;
+	vector3f unknown18c;
+	byte unknown198[0x1b0 - 0x198];
 	vector3f control;
 	bool unknown1bc;
 	byte unknown1bd[0x1fc - 0x1bd];
 	short seat_index;
-	byte unknown1fe[0x2c4 - 0x1fe];
+	byte unknown1fe[0x212 - 0x1fe];
+	char current_weapon_index;
+	byte unknown213[0x2c4 - 0x213];
 	real crouch;
 	byte unknown2c8[0x2e4 - 0x2c8];
 	real unknown2e4;
@@ -159,7 +176,8 @@ struct s_biped
 	long unknown3e0;
 	long unknown3e4;
 	long unknown3e8;
-	byte unknown3ec[0x3f8 - 0x3ec];
+	long unknown3ec;
+	byte unknown3f0[0x3f8 - 0x3f0];
 	byte unknown3f8;
 	byte unknown3f9;
 	byte unknown3fa[0x404 - 0x3fa];
@@ -4246,7 +4264,7 @@ bool __stdcall function_e0ef0(long arg_159e6d)
 
 struct rigid_transform_scaled;
 struct real_quaternion_transform;
-bool function_1faf80(long arg_159e6d, vector3f *facing, void const *definition_flight, vector3f const *control, real rate,
+bool function_1faf80(long arg_159e6d, void const *definition_flight, vector3f *facing, vector3f const *control, real rate,
 	real *turn);
 bool function_bf5d0(long object_index);
 void matrix4x3_rotation_between_vectors(transform4x3f *matrix, vector3f const *arg_5f338b,
@@ -4265,1417 +4283,183 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 	vector3f cross;
 
 	cross3f(axis, v, &cross);
-	vector3f_scale(&cross, sine, &cross);
-	vector3f_add_scaled(&cross, v, cosine, v);
+	v->i = v->i * cosine + cross.i * sine;
+	v->j = v->j * cosine + cross.j * sine;
+	v->k = v->k * cosine + cross.k * sine;
 }
 
 /* turns the biped toward its desired facing: flying ones by their flight
    controls, walking ones at the definition's turn rate (or by a turning
    animation when they stand), and a grabbing one toward its target */
-// MiniMax I (11-20): no new form, no lower score (537): this round only re-measured the body; the frame is still 0x7c against retail's 0x78 - the definition's row pointer is taken into ebx where retail takes it into ebp - so the changed flag byte sits at [esp+0x12] against retail's [esp+0x11] and the flight threshold's home at +0x14 against +0x18, and ours is 2726 bytes against retail's 2712.
-// MiniMax I (11-19): no new form, no lower score (537): the frame is still 0x7c against retail's 0x78 - the definition's row pointer is taken into ebx where retail takes it into ebp - so the changed flag byte sits at [esp+0x12] against retail's [esp+0x11] and the flight threshold's home at +0x14 against +0x18.
-// MiniMax E (11-20): no new form, no lower score (537): the frame is 0x7c against retail's 0x78 - this build keeps the definition's row pointer in ebx and homes the index offset at [esp+0x1c] where retail keeps it in ebp; a single index local used at all three lookups measures 644 and both weapon reads taken from the biped local 670, so the body stands.
-// MiniMax G (11-20): no new form, no lower score (598): the changed byte is still at +0x12 where retail keeps it at +0x11, this build's frame is still 0x7c against retail's 0x78 because retail keeps the definition pointer in ecx with a home at +0x18 where this build keeps it in ebp with a home at +0x1c, and the flight call's arguments are still one register out; the listed three-part combination gives 590 in the full image, so the body stands.
-// score 408 (was 422): Full frame 0x78 and 650/650 rows agree (2722 B, retail 2712). biped_rotate now uses existing vector3f_scale + vector3f_add_scaled (fixing its cross registers, addss operand order, and v.j/v.i/v.k store order). Changed byte (+0x12 vs +0x11), special long (+0x14 vs byte +0x12), wall cross/overshoot schedules, node count test, and pitch j row still differ.
-// Earlier detail: The 0x78 frame agrees. The changed byte is at +0x12 versus +0x11, then the flight
-// threshold uses +0x14 versus +0x18 and the vector schedules differ.
-// MiniMax E (11-17): no new form, no lower score (548): the frame is still 0x7c against retail's 0x78, and the definition's row pointer is still taken into ebx where retail takes it into ebp and pushes ebp as well, so the definition, biped and state homes sit four bytes apart and the flight call's arguments stay one register out.
-// MiniMax R (11-16): no new form, no lower score (548 in the full image, 612 in the reduced one): our frame is 0x7c against retail's 0x78; retail masks the tag index before its saves and keeps index * 12 in EBP with the definition in ECX, where this build masks it after the first push, keeps the index in EBX and brings the definition back in EBP; holding the mode's special flag as a byte instead of a long gives 656.
-// MiniMax C (11-15): no new form, no lower score (548): the prologue still differs - retail computes the pool offset in ebp (pushing ebp before the shift) and keeps it there, while this build computes it in ebx and pushes ebp later, and this build masks the object index after the pushes where retail masks it before, so the first field load and every call argument after it stay one register out.
-// MiniMax B (11-13): no new form, no lower score (548); the frame agrees, but the flight-call homes, the state bytes and the vector scheduling still differ.
-// MiniMax D (11-15): no new form, no lower score (548): the flag byte still sits at [esp+0x12] where retail keeps
-// it at [esp+0x11], the flight scalar still has a home of its own that is not retail's, and the body is 2738 bytes
-// against retail's 2712, so the two cold exits land in a different place in the body.
-// Earlier: round 101 (m3 lane 12) and r73 notes are at the end of this note. Frame 0x78 agrees; flight-call homes, state bytes and vector scheduling remain.
-// MiniMax B (11-18): no new form, no lower score (612 measured, main's note says 548): the prologue's pool offset is still computed in EBX where retail keeps it in EBP, the flag byte still sits at [esp+0x12] against retail's [esp+0x11], and the body is 2743 bytes against retail's 2712, so the cold exits land elsewhere; the frame 0x78 and the flight-call homes are unchanged.
-// Earlier first line, 548 (was 548): round 101 (m3 lane 12) and r73 notes are at the end of this note. Frame 0x78 agrees; flight-call homes, state bytes and vector scheduling remain.
-// Earlier score 548 (was 548): round 101 (m3 lane 12) and r73 notes are at the end of this note. Frame 0x78 agrees; flight-call homes, state bytes and vector scheduling remain.
-// round 101 (m3 lane 12) and r73 notes are at the end of this note. Frame 0x78 agrees; flight-call homes, state bytes and vector scheduling remain.
-// MiniMax B (11-14): no new form, no lower score (548); the prologue already differs - retail computes the pool offset in EBP
-// (pushing EBP before the shift) and keeps it there, while ours computes it in EBX and pushes EBP later, so the first field load
-// and every call argument after it are one register out.
-// Earlier score 548 (was 561): round 101 (m3 lane 12) and r73 notes are at the end of this note. Frame 0x78 agrees; flight-call homes, state bytes and vector scheduling remain.
-// MiniMax S (11-14): no new form, no lower score (548): this build's frame is 0x7c against retail's 0x78, and the biped index and the definition pointer sit in swapped registers, so every home after the prologue is four bytes out and the flight-call arguments are one register out; the parameter order is retail's and the callers are in files this lane may not edit.
-// MiniMax S (11-09): no new form, no lower score (605 in the reduced build); retail keeps the biped
-// index in EBP and the definition pointer in ECX with a home at +0x18, ours keeps the definition in
-// EBP and the index in EBX with a home at +0x1c, and retail's changed-result byte sits at +0x11
-// against our +0x12, so retail's frame is 0x78 and ours is 0x7c. Retail's remaining byte homes need
-// the special flag to live in memory, which is the form review rejects; a named index at the top
-// measures 603 and the same name used at the tail 635, the special flag as a bool 649.
-// MiniMax R (11-06): no new form, no lower score (605 in the reduced build); the frame is 0x7c here and 0x78 in retail, and the definition pointer is held in EBP here and in memory in retail.
-// MiniMax S (11-10): no new form, no lower score (561); the frame 0x78 agrees and the flight-call homes, the state bytes and the
-// vector scheduling are unchanged.
-// Earlier: 604 (was 654): the logic now follows retail (see below); frame is 0x78 like retail. Still differs: the
-// `special` flag (retail stores 0 before the 0x6000084 test and 1 under the 0x7000039 test; the plain compare gives
-// sete, and the flag-set-inside-a-test form scores 571 but is the form review rejects), register assignment and the
-// scheduling of the wall-turn vector maths, `or byte ptr [edi+0x348], 0x20` (ours loads al first).
-// Behaviour fixed against retail: returns true for physics_mode 6 without a target (0xe0228 stores 1 before the
-// mode-6 test); `left` is retail's (sine = up . (facing x forward) > 0, 0xe03e3-0xe0441 and 0xe04c7-0xe04ef) so the 0xa00000f/0x900000e
-// choices at 0xe0500-0xe05a7 are no longer swapped, with the turn rotating by -/+sin (0xe05e9-0xe0602, 0xe077b-0xe07ab) and the
-// overshoot signs of 0xe0727-0xe0779 and 0xe07c5; the wall turn is a full axis rotation with the (up . forward)(1 - cos) term
-// (0xe0654-0xe0708) not just forward*cos + up x forward*sin; the animation rotation is built from
-// (turned, forward) (ecx = turned, edx = forward at 0xe0952-0xe0958) and the node count read after it (0xe096a);
-// the planar clamp sets turned.k to 0 (0xe08f3), not facing.k.
-// Tried: reading the definition at each use (654), split definition reads (667), wall products reordered (no
-// change), unsigned `>> 5` for the node count (658-660), `changed = mode != 3` as an initialiser (663), shared
-// cross products / unified workspaces / one exit (earlier rounds, 672-720). Retail's `shr eax, 5` on the movsx'd
-// short at 0xe097f is not reproduced (ours is sar).
-// M288: Direct flight-rate argument 593 (seven-point gain, rejected); staged shared
-// projections 633, both 616; complete facing/turn setters 624, with rate 624, with staged
-// projections 616, all three 616, with role names 616. Original complete body restored.
-// P258: Default flight threshold D, existing bit tests B, per-use state S:
-// D/B/DB/S/DS/BS/DBS/direct-rate+BS fast 649/656/643/646/632/654/639/654
-// (control 642); expanded 651/650/604/648/618/639/634/639 (control 649).
-// DB plain 615; BS plain 639. Original threshold, tests and state receiver restored.
-// F323: Frame 0x78 agrees; first +0x4e is the flight exit span, with scalar homes and vector scheduling still different.
-// Full-width special/wall/left truth subsets 1/2/4/3/5/6/7 and all native bytes
-// fast 600/639/652/631/615/633/622/642 (control 642); special alone plain 561,
-// 2728/2712 bytes. Keep only long special; every producer, condition and call is original.
-// F329: Shared wall side, shared angle sine/cosine and complete triple-product crosses,
-// seven subsets: 611/604/669/598/643/669/669; all with direct cross producer 643
-// (unchanged reduced control 600; full 561). The 598 form gains only two. All restored;
-// frame 0x78, flight scalar/byte homes and wall-vector scheduling remain.
-// M313: Native orientation/shared short-hand getter/entry scalar declaration subsets, then branch scalar declaration; original body restored;
-// fast 600/616/616/600/600/616/616/616.
-// N321: Common final result, bool/long/byte width and result-first lifetimes on the retained
-// long-special graph tie or regress against reduced control 605, except byte common result 603
-// (two-point lead, restored). Full baseline 561 retained; flight/result/vector homes remain. Scores
-// 605/625/610/605/618/603/605/618.
-// Original executable source restored.
-// P274: Complete walking up/forward/desired-facing input values, subsets 1/2/4/3/5/6/7,
-// fast 645/663/651/699/666/675/720 (control 605); all with entry declarations 720.
-// Original body restored; flight/result-byte homes and vector scheduling remain.
-// AC488: shared mode-result, separate walking-state admission and flight-zero branch
-// subsets 1/2/4/3/5/6/7: 600/600/608/600/608/608/608; all with walking-only state receiver 611.
-// Reduced control 600, full 561; original complete body restored. Flight scalar/result-byte
-// homes and vector scheduling remain; existing matched flight contract preserved.
-// P276: Actual typed animation-state/turn-tag/read-only receiver subsets 1/2/4/3/5/6/7,
-// then full native unsigned state keys: fast 600 each (control 600; full 561). All actual
-// data declarations and complete body restored; flight/result-byte homes and vector schedule remain.
-// P278: Actual flight-clamp/rate, walking-limit/angle/cosine/sine/overshoot scalar lexical homes
-// independently, then all: reduced 605 each, control 605/full 561. Original body restored;
-// scalar/result homes and vector scheduling remain.
-// Round 543: Existing complete vector setter at axial/clamp/pitch producers, seven
-// subsets then all projections: fast 605/601/639/611/673/676/642/677 (control 600; full 561).
-// All regress and grow; original producers, helpers and complete body restored.
-// Round 379: Ordinary-state/planar/right-turn complementary truth subsets 1/2/4/3/5/6/7, then
-// complementary unchanged result: 605/633/610/633/610/633/633/626 (fast control 605; full 561).
-// Original full-width special and complete truth graph restored; result/flight scalar homes and
-// vector scheduling remain.
-// P292: Multi-use actual up/forward/goal field pointers, subsets 1/2/4/3/5/6/7,
-// then all references: reduced 607/683/690/630/598/687/638/638 (control 600).
-// NOT kept: 598 gains only two; first +7 is entry scheduling; original entire
-// body restored. Full 561 retained; flight-result/scalar and vector homes remain.
-// AC500: Admitted-mode tag ownership with producer-local/entry-only declaration, each with
-// original/direct/if-else/default flight threshold: 607/617/607/680/607/617/607/680 (fast control 600, full 561).
-// Original tag lifetime, threshold producer and complete body restored; flight/result homes remain.
-// DH314: False-default special state before key exclusion, true from its native test,
-// bool/byte/char/signed-char/short/word/long/dword carriers:
-// 656/656/656/656/645/645/651/651 (reduced control 600; full 561).
-// Exact-match-only flag forms regress; original producer, guard and complete body restored.
-// N344: Existing result/special/wall/left lexical homes: result/handled, special_turn/turn_override,
-// wall_turn/use_up_axis, turn_left/negative_turn: eight fast 600 (control 600; full 561).
-// NOT kept: no exact home/copy repair. Original truth symbols, widths, helpers and complete body restored.
-// P292: Multi-use actual up/forward/goal field pointers, subsets 1/2/4/3/5/6/7,
-// then all references: reduced 607/683/690/630/598/687/638/638 (control 600).
-// NOT kept: 598 gains only two; first +7 is entry scheduling; original entire
-// body restored. Full 561 retained; flight-result/scalar and vector homes remain.
-// F356: Existing complete staged projection outputs at first/second/pair/third/fourth/pair/all sites, then all direct shared outputs on the retained long-special graph:
-// 599/613/597/612/612/604/636/605. NOT kept: no qualifying match or gain; original complete body restored.
-// F356 ordinary confirmation of the initial pair: 604, 2720/2712 bytes versus baseline 561;
-// NOT kept: full-image count regresses despite eight-byte shortening. Original body restored.
-// M342: Both native double trig results at walking/yaw/pitch phase subsets 1/2/4/3/5/6/7,
-// then all const: fast 623/605/601/602/623/623/602/602 (control 600, full 561). NOT kept:
-// no exact native-result lifetime graph. Original complete body restored; flight/result/vector homes remain.
-// M349: Actual special/wall/left entry-only declarations, seven subsets, then
-// constant-false result first: eight fast 600s against control 600 (full 561).
-// NOT kept: no byte match for declaration allocation. Original body restored;
-// result/flight scalar homes and vector scheduling remain.
-// DH324: Actual initial mode/current-state/prior-turn discriminator values, seven
-// subsets then immutable values: fast 599/599/611/599/611/601/609/609 (control 600, full 561).
-// NOT kept: 599 gains only one against reduced 600. Original field observations and
-// complete body restored; result/flight/vector homes remain.
-// P320: Parallel axial projection/cosine/sine-cross parts, P/C/S/PC/PS/CS/all/const-all:
-// P320: fast 610/610/612/614/614/614/587/587 (control 605, full 561). NOT kept:
-// P320: 587 lengthens 2733 to 2748 against retail 2712, and only the complete
-// P320: combination gains while its parts regress. Original complete body restored;
-// P320: result/flight scalar homes and vector scheduling remain.
-// M362: Existing yaw cross ordinary/staged 600/600; complete indexed yaw
-// publication with original/ordinary/staged cross 617/617/617; existing
-// scale/add-scaled with ordinary/staged cross 600/600; weighted staged cross
-// and existing sum 605 (reduced control 600, full 561). NOT kept: no gain;
-// original yaw helper, flight/result homes and complete body restored.
-// M364: Original early-return changed result in char/signed-
-// char/byte/short/word/int/long/dword storage: 610/610/610/623/623/625/625/625. NOT kept: no
-// native result-byte/flight-home match; original result domain and complete body restored.
-// AC546: In-place first-wall/clamp/yaw output phases, seven subsets then coordinate
-// publication: 624/622/585/672/737/643/695/623 (control 605). NOT kept: 585
-// lengthens away and combines regressing parts; yaw adds an out-of-line call.
-// Isolated forced native/setter yaw 635/605; 18 calls recovered, but frame 0x8c
-// or a tie remains. Original complete body, helper and long special restored.
-// Y590: Actual wall-projection/axial-scalar/matrix-conversion last-use scopes,
-// seven subsets then all with planar temporary termination: 600 each (fast control
-// 600, full 561). NOT kept: no byte change; complete original body restored.
-// Changed-result/flight homes and vector scheduling remain.
-// F388: Whole facing/turned/axis component-array views, subsets 1/2/4/3/5/6/7:
-// fast 604/604/611/614/605/605/613; all with side/aim/look views 619
-// (control 600, full 561). NOT kept: regressions and growth; original body
-// restored, result/flight-scalar homes and vector scheduling remain.
-// M383: Actual trig-input double carriers at walking/yaw/pitch phase subsets 1/2/4/3/5/6/7,
-// then all const: 600/623/602/623/602/611/611/611 (reduced control 600; full 561). NOT kept:
-// no native flight/result-home repair; original input/result domains and complete body restored.
-// M388: Final four copies via memcpy/memmove/vector setter, native byte writer, then
-// transfers plus writer and point setter plus writer: 600/593/659/593/593/593/659/659
-// (fast control 600). NOT kept: seven-point leads below gate; memmove adds four calls.
-// Original publications/body restored; result/flight homes and vector schedule remain.
-// Direct flight-rate argument on the current full-width-special graph, alone/with byte writer:
-// 610/603 (control 600); both regress. Original scalar producer and whole body restored.
-// AC546: In-place first-wall/clamp/yaw output phases, seven subsets then coordinate
-// publication: 624/622/585/672/737/643/695/623 (control 605). NOT kept: 585
-// lengthens away and combines regressing parts; yaw adds an out-of-line call.
-// Isolated forced native/setter yaw 635/605; 18 calls recovered, but frame 0x8c
-// or a tie remains. Original complete body, helper and long special restored.
-// Lane 15 round 58 (plain; aligned = LCS mnemonic differences, 216 for this body): the node test as
-// `long node_count = *(short *)(+0x10c) / sizeof(real_quaternion_transform); if (node_count > 0)` 591 (retail's shr/jle),
-// with the two transform pointers named before it 593 (that block then retail's exactly, aligned 190); the current
-// weapon after the 0xe5d50 call through unit_get_current_weapon 610 (retail's movsx dx sequence, aligned 188); both
-// 612 (aligned 176); with the flight rate passed directly 622 (aligned 167). All lengthen to 2738-2744 bytes and the
-// positional count rises; they wait on the early misalignment (result byte, flight slot, wall-turn products).
-// P383: Complete overshoot/within-turn admission in bool/byte/short/long (reduced control 605; full 561):
-// 603/603/603/603/603/603/603/603. NOT kept: two-point gains below gate and no native result/flight-home
-// equality; original direct geometric test, helper graph and whole body restored.
-// P393: Complete normalization fallback/side-admission outcomes, positive then complementary
-// bool/byte/short/long: 588/588/588/588/588/588/588/588 (fast control 605; full 561). NOT kept: one-use
-// outcomes remain unmatched and grow 2733 to 2743 bytes against retail 2712. Original
-// normalizer tests and whole body restored; result/flight homes and vector scheduling remain.
-// Round 101 (m3 lane 12, plain checks; --fast builds this function differently, 605 with 595 aligned differences against the
-// plain build's 381): the turn angle's product written definition-first 561 (same code); the facing limit as `limit = 0.99f;
-// if (!(flags & 8)) limit = definition + 0.0001f;` (retail loads 0.99 first and jumps over the other arm) 614 (2735 bytes,
-// aligned 369); the wall block's side and facing through the existing cross3f 598 (2714 bytes, aligned 398), through
-// cross3f_staged 604 (aligned 417); the sine as cross3f(facing, forward) with dot3f(up, cross) 639, with dot3f(cross, up) 646.
-// Round 164 (m3 lane 6, plain; --fast still builds this at 600-605 with every callee and 0x11dbb0's callers listed; masked =
-// aligned count with registers and stack offsets masked, 250 for this body): the current weapon read after the first 0xe5d50
-// call as retail does (a sign-extended short) 578 (masked 217); the animation value in a named two-use local with the 0x6000084
-// test in a nested block 573 (masked 231); both 576 (masked 215); the wall turn through the existing rotate_direction (the same
-// formula) 634 (2757 bytes, masked 214), with both 631; the pitch rows with double sine and cosine (retail computes them on the
-// x87 stack with unrounded fsin/fcos and loads the pitch twice) 587 (masked 256). Body unchanged.
-// M3 lane 16 r104 (plain, 0xdd360/0xe0ef0/0xdc5c0 unchanged): the mode-6 first weapon through the existing
-// unit_get_current_weapon at its current place 594 (2743 B); the wall cosine through dot3f 563 (2742 B, masked aligned 154 ->
-// 140); the wall turn's axial term through dot3f 610; both 573; the pitch rows through vector3f_scale then vector3f_add_scaled 571.
-// M3 lane 2 r73 (plain, all 66 functions of this file unchanged; masked = aligned count with registers and esp offsets masked,
-// 250 at 561): the mode-6 `|= 0x20` through flags_348_bits.field_5 568 (2721 B, masked 249; the `or byte ptr` is retail's but
-// scheduled before the four copies), through word_flags_set(&flags_348, 5, true) 568 (2721 B, masked 247: retail's fused `or
-// byte ptr` at retail's place); the mode tests nested, `if (mode != 3) { changed = true; if (mode != 6) ... }` 561 (same code);
-// the overshoot clamp's wall arm through cross3f 611 (masked 245). LEAD 554 (2735 B, aligned 376, masked 228; seven points,
-// under the gate): word_flags_set with the wall cosine through dot3f. On it: dot3f's operands swapped, the pitch rows as
-// `v * cosine + axis * sine`, the pitch rows' addends swapped, biped_rotate's addends swapped 554 each (same code: the sum
-// and product orders do not follow the source); the wall turn's cross part through cross3f 589 (masked 258). On that 554
-// base the flight rate passed directly 554 (same code). KEPT, 561 -> 549 (2738 B, 650 lines as retail, aligned 442,
-// masked 237): word_flags_set and both three-term dot products (the wall cosine and the wall turn's axial term) through
-// dot3f; biped_rotate's cross through cross3f at the same bytes. On 549: the current weapon through unit_get_current_weapon
-// after the first 0xe5d50 call 618 (masked 220); the first wall block's side and facing through cross3f 552 (2726 B,
-// aligned 416, masked 216); the clamp's wall arm through cross3f 600 (2716 B, masked 213); both 624 (masked 204); every
-// remaining cross product through cross3f (the triple products as cross3f + dot3f) 690 (2776 B, masked 197); the whole
-// first wall block through helpers 636; every planar product through dot_product2d/cross_product2d 621; the three
-// TEST_FIELD_BIT tests through the file's field_bit_test 647.
-// P436: Baseline remeasured 548 (opening heading 549); frame 0x78 agrees, result byte
-// +0x12 versus +0x11 and flight scalar +0x14 versus +0x18 remain. Fixed existing
-// biped/tag/state receivers, special/wall results, native angle/cosine and phase limits:
-// eight fast 614s (control 614). NOT kept: no byte change or eligible gain; original
-// complete body restored. Native-width immutable inputs differ from earlier double-carrier forms.
-// P439: Lower-first yaw then pitch producers: raw-result updates, lower-default selection,
-// exhaustive arms and standard upper-bound selection: 604/603/604/627/610/610/612/604.
-// NOT kept: no supported native result-byte/flight-home repair; every original clamp,
-// unordered path, helper and complete body restored. Ordinary raw/default/exhaustive yaw
-// and upper-selection pitch 607/601/611/629 regress against full 548.
-// MiniMax A (11-13): no new form tried this round, no lower score (548): the flag byte is still at [esp+0x12]
-// here and at [esp+0x11] in retail, the two cold exits still land at a different place in the body than
-// retail's, and the body is 2738 bytes against retail's 2712, so the block layout after the flag test differs.
-// M3 lane 4 r196 (plain): `bool special` (direct compare) 610 (2734 B); `bool wall` declared ahead of `long special` 575
-// (2746 B); the overshoot test as `left ? overshoot < 0.0f : overshoot > 0.0f` 548 (same code); the 0.98 test's products
-// turned-first 548 (same code); the flight rate as `rate = 0.99f; if (!(control_flags & 8)) rate = threshold;` (retail loads
-// 0.99 first) 613 (2747 B).
-// P471: Standard range transfers for paired facing fallbacks, planar goal, turn input,
-// up reset, forward publication, final publications and planar clamp; existing consumer
-// orientation record: 648/577/611/662/562/581/626/612. NOT kept: apparent gains
-// add calls absent from native transfers or enlarge the frame; original body/includes restored.
-// P473: Standard first-product-seeded wall-cosine/axial/planar reductions, masks 1/2/4/3/5/6/7,
-// then explicit operations: 696/679/678/687/701/689/693/778. NOT kept: no native result/flight-home
-// equality; original entire body, dots, planar tree and includes restored.
-// P476: Standard typed changed/special/left predicate-result contracts, masks 1/2/4/3/5/6/7, then wall-bit contract. Reduced control 612 versus full 548. Scores 660/673/702/662/727/722/738/782.
-// NOT kept: unmatched diagnostic source forms; original executable body restored.
-// P497: Serial walking/aim angle, sine and cosine workspaces, seven subsets then all with shared bounds: 602/607/609/603/603/607/610/646 (reduced control 614; full 548).
-// NOT kept: every reduced frame remains 0x7c versus native 0x78; unsupported scalar-storage interaction is unmatched. Original complete body restored.
-// P499: Complete standard vector walking-cosine/axial/pitch contributions, seven subsets, then perpendicular
-// contribution: 790/765/736/831/891/847/914/998. NOT kept: All regress against reduced control 612 and grow beyond
-// native 2712 bytes; added calls and larger frames do not recover changed-result or flight homes. Original
-// complete executable body restored.
-// P502: Existing yaw-helper vector/axis/output ownership, seven subsets then immutable inputs:
-// 679/686/682/686/679/686/686/686. NOT kept: all regress against reduced 614, shorten away from retail and miss
-// native frame/result/flight homes. Original body/helper restored.
-// P505: Existing yaw vector/axis/both reference contracts and forced original expansion, then destination-pointer
-// return under all four object contracts: 614/614/614/614/614/614/614/614. NOT kept: All eight tie reduced control
-// 614 versus full baseline 548; native result/flight homes and reduced frame mismatch remain. Original helper and
-// complete body restored. Original complete executable body restored.
-// P508: Complete turn-side-oriented overshoot, branch/selection and unary/zero-subtraction
-// producers: 607/614/607/607/607/614/607/607 (reduced 614, full 548). NOT kept: seven-point
-// leads miss the gate, frame stays 0x7c versus native 0x78, and sign stand-ins miss equality. Full body restored.
-// P529: Actual initial-side/clamp-side/turn-input coordinate aggregate initialization,
-// seven subsets then immutable initial side: 614/614/634/614/634/634/634/634
-// (reduced control 614, full 548). NOT kept: no improvement or native result/flight-home
-// equality; original complete executable source restored.
-// MiniMax S (11-16): no new form, no lower score (548): this build's frame is still 0x7c against retail's 0x78, because retail keeps the definition pointer in ecx with a home at +0x18 that the rate then reuses where this build keeps it in ebp with a home at +0x1c, so every later home sits four bytes high; the flight call's arguments are still one register out.
-// P583: Actual paired aim/look validation-call outcomes, positive/complementary
-// bool/byte/short/long: 638/638/638/638/638/638/638/638 (reduced control 612; full 548). NOT kept: no exact frame/result/flight-home
-// recovery; original nested calls, tests and complete body restored.
-// MiniMax C (11-16): no new form, no lower score (548): our frame is still 0x7c against retail's 0x78, because retail keeps the definition pointer in ecx, spills it to its frame slot and reloads it after the flight call where this build keeps it in ebp for the whole body, so the biped, state and definition homes sit four bytes apart and the flight call's arguments are still one register out.
-// MiniMax S (11-17): no new form, no lower score (548): this build's frame is still 0x7c against retail's 0x78, because retail keeps the definition pointer in ecx with a home at +0x18 that the rate then reuses where this build keeps it in ebp with a home at +0x1c, so every later home sits four bytes high, and the flight call's arguments are still one register out.
-// Round 562: header getter at entry 612; header getter for initial hand reads 612; header getter at entry
-// and initial hand reads 612; header getter for final hand read 612; header getter at entry and final hand
-// read 612; header getter for both hand reads 612; header getter for entry and all hand reads 612; object
-// getter for all lookups 612; shared hand owner with short slot 571; short weapon slot alone 614; shared
-// hand owner with short slot after aim query 573.
-// NOT kept: The two shared-hand forms lower the reduced score but grow to 2748 and 2749 bytes against 2712
-// in retail. Both retain the reduced 0x7c frame. The short slot alone regresses.
-// The changed byte and flight threshold still use different stack homes.
-// Flight settings pointer before/after threshold 620/614, reference before/after 620/614.
-// Typed tag section confined to flight, pointer/reference 608/608. Shared across movement,
-// pointer/reference 596/596. NOT kept: the shared pointer reaches retail length but scores
-// 588 in the full image against 548 at opening.
-// Round 418: Single entry mode byte 607; reuse changed as the gate 590; compare initializer 592; initializer
-// through the gate 625; explicit mode-result arms 628; same arms through the gate 628; nested mode gate 607;
-// nested gate with walking-only state 615. NOT kept: the 590 form retains the reduced frame excess and retests
-// the result, and the 592 form stores the result with setne and repeats the mode comparison.
-// Direct returns for aim/look/both 614/614/614. Combined mode rejection alone/with aim/with look/with
-// both 614/614/614/614. Separate target and mode guards with both query guards 599 (reduced control 614,
-// full 548). NOT kept: it places the changed-result epilogue before the queries and reverses the mode
-// branch.
-// MiniMax A (11-18): no new form, no lower score (548): the frame 0x78 agrees with retail's; the changed byte still
-// sits at +0x12 where retail keeps it at +0x11, the mode's special flag is held as a long in the dword home at +0x14
-// where retail keeps a byte at +0x12 (the byte form measures 656), and the flight call carries its arguments in ecx,
-// edx and eax where retail uses edx, eax and ecx.
-// Round 190 (m3 lane 8, plain checks): KEPT 548 -> 537 (2726 B): the pitch rows through a `heading` pointer to the turned
-// vector (retail addresses its j and k as [esi+4]/[esi+8], ours read [edi+0x16c]/[edi+0x170]); rows i and j still form
-// axis * sine before cosine * v where retail forms cosine * v first (row k agrees); the rows respelled `v * cosine` or
-// `sine * axis` 537 (same code). On 537: the pointer for every use of that vector (the 0xe5d50 call, 0x11d090, the yaw
-// rotation, the four copies) 664 (frame 0x84); the first weapon through the existing unit_get_current_weapon inside the
-// 0x1012c0 argument (retail's order and movsx dx sequence) 605 (2725 B: mnemonic-aligned 205 -> 181, two instructions
-// short of retail ahead of the tail); a pointer to the forward vector for every use in the turning block 666 (2670 B;
-// retail reads forward through EBX only in the wall sine, the cosines and the 0.98 test); the wall sine as
-// cross3f_staged(&facing, &forward) dotted with up, cross first / up first, 646/650. Diagnostic: K unused initialised
-// locals at the top, K = 1/2/3/5/8: 640/575/577/543/578. Then, with vector2f_products.h included: the 0.98 test as
-// dot_product2d(forward, turned) 592 (2728 B), the planar cosine as dot_product2d(forward, facing) 641, both 607.
-// Shared flight/stationary threshold beside the result or inside the turning modes.
-// Conditional/branched/tag-first/default-override 609/609/651/666 in both scopes
-// against reduced 612 (full 548). NOT kept: the best gain is three, with the same
-// reduced 0x7c frame and the threshold still separate from the saved tag home.
-// Saved animation key, signed/unsigned, tested after orientation with entry or walking-only state base:
-// 620/620/643/643. Test at the consumer with the same base choices: 626/626/627/627.
-// Reduced control 612, full 548. NOT kept: The two 2712-byte forms change the entry schedule,
-// and none of the forms improves the reduced score or recovers the full result and flight homes.
-// Round 640: typed animation fields and named key fields 602/602; key-record reference
-// or pointer 610/610; state or key record confined to walking 624/626; saved mode or
-// previous turn 643/623; keys before tag 621; whole-state reference 602. Reduced
-// control 602, full 537. The key-record forms recover the reduced frame and flight
-// threshold slot but lengthen the body and leave the return byte at +0x12.
-// Saved animation key through the stationary decision 636.
-// One animation key for the walking and stationary tests 636.
-// Walking predicate as a byte permitting the stationary turn 645.
-// Byte permitting stationary turns until the saved animation excludes them 660.
-// Shared return with the grab result assigned at admission 602.
-// Shared return combines a captured grab admission with the earlier result 729.
-// Shared return combines the earlier result with a captured grab rejection 729.
-// Shared true return with the unchanged result tested only outside grab admission 606.
-// NOT kept: the admission-time assignment ties, and the other result and animation-state forms regress.
-// The reduced image still differs in the 0x11dbb0 context. The full 0x78 frame, changed byte at +0x12
-// and flight threshold at +0x14 remain in the restored body.
-// Reduced control 602, full control 537.
-// M3 lane 16 r148 (plain; 0xe1c40 and 0xdd360 unchanged each time): K dead longs at the top, K = 1/2/3/4/5/6/8/11:
-// 640/575/577/543/543/543/578/589 in the full image (no state below 537). The wall turn through include/axis_rotation.h's
-// rotation helper 613 (2729 B), through rotate_direction 613 (re-measured); `bool special` from the direct compare 596
-// (2722 B); the planar turn with both rows named 635 (2743 B); the animation value read once into a named two-use local
-// at the top 658 (2740 B).
-// Multiway physics dispatch after the original result test 669/669; result initialized from entry mode
-// 651/651; ragdoll case sets false 656/657; split walking exclusions 632; animation guard in the
-// ordinary case 656. Reduced control 598. The full result byte and flight threshold homes remain.
-// Turn side produced in both facing branches, direct/complete arms/branch-local sines 641/641/650.
-// Named sine only in planar/wall 641/632. False-default in both, wall only, or planar only 644/665/665.
-// NOT kept: all regress against reduced 598 with the 0x7c frame. Full 537 (0x78) retained. The changed
-// byte and flight-threshold slot still differ. Original body restored.
-// M3 lane 4 r232 (plain checks; aligned = difflib count of differing rows with addresses masked, 301 on this body). The
-// byte homes follow the count of byte locals: retail has changed +0x11, the special flag +0x12 (a byte, stored 0 ahead of
-// the 0x6000084 test and 1 under the 0x7000039 test) and wall +0x13, and its flight rate reuses the definition's home
-// +0x18. Forms, each alone and together (A the node count as `long node_count = *(short *)(+0x10c) /
-// sizeof(real_quaternion_transform)` with the two transform pointers named ahead of `if (node_count > 0)`; B the first
-// weapon through unit_get_current_weapon inside the 0x1012c0 argument, after the 0xe5d50 call; C the stationary limit as
-// `limit = 0.99f; if (!(flags & 8)) limit = threshold + 0.0001f;`; A and B need unknown_11cb00.h and unknown_1e1f20.h
-// included, which alone change nothing): A 603 (2733 B, aligned 289), B 605 (2725 B, aligned 319), C 547 (2722 B, aligned
-// 301), A+B 609 (aligned 272), A+C 610 (2715 B, aligned 291), B+C 601 (aligned 319), A+B+C 590 (2712 B, retail's length,
-// aligned 270). LEAD (match-only, a false-default flag set under a test): A+B+C with `bool special = false; if (key ==
-// 0x7000039) special = true;` inside the 0x6000084 test 542 (2712 B, aligned 258: the flight call is then retail's row for
-// row, rate at +0x18); the flag declared ahead of a nested 0x6000084 test 541 (the 0 store then sits ahead of the `je` as
-// retail's); that with the animation value in a two-use `key` local 531 (2712 B, aligned 249). Left on the 531 form: the
-// changed and special bytes exchanged (+0x12/+0x11 against +0x11/+0x12), the wall blocks' product operand orders (retail
-// goal-first except with up.j) and the zero held in XMM5 across the turn's sine negation where ours uses XMM3 and consumes
-// it. On it, one / two paren pairs in the first side row 584 (2676 B) / 598 (2726 B): the paren phase changes this
-// function's lengths, not only its operand orders. Body unchanged.
-// M3 lane 8 r209 (plain checks with 0xe1c40 0xdd360, both unchanged; the fast image gives 598 here and is not
-// faithful). The wall block's product operand loads do not follow the written operand order: with every row read through
-// biped's fields all 64 written orders compile alike (compile-only screen); they follow the access path. The side rows
-// with the goal read through a `vector3f const *goal = &biped->facing_goal` pointer 588 (2722 B), with both up and goal
-// through pointers 590 (2726 B). On lane 4 r232's 531 lead (A+B+C plus the false-default special flag and the two-use
-// key; re-measured 531 at 2712 B, match-only): the goal pointer 594 (2694 B: the side products other than up.i * goal.k
-// and up.i * goal.j load as retail's and facing's i/j rows copy side then multiply by up as retail, but the turning block
-// shortens), plus the sine's forward through a pointer 597 (2691 B; LTCG still folds two of its reads to biped-relative
-// loads), both up and goal through pointers 552 (2696 B). Retail reads the sine's forward through EBX throughout and sums
-// it (up.k * t3 + up.j * t2) + t1 * up.i.
-// Defaulted special-state byte with two result name ranks 661/661, both admitted
-// assignments 628, stationary branch first 599, previous turn key cases 608,
-// key before sine fallback 623, predicate arms 630, key cases with special byte 634.
-// NOT kept: the reduced 602 control differs from full 537. Stationary-first gains
-// three in the reduced image and grows by a byte. Result and rate homes still differ.
-// M3 lane 13 r133 (plain checks; al = aligned differing rows / registers masked, 442/230 on this body). Retail keeps
-// three byte flags in memory (changed +0x11, special +0x12, wall +0x13), this build two (changed +0x12, wall +0x13).
-// The mode tests nested (`if (mode != 3) { changed = true; if (mode != 6) ... }`, retail's store order) 537 (same
-// code but the mode-6 tail's two adds); the grab arm's first weapon through unit_get_current_weapon inside the
-// 0x1012c0 argument after the 0xe5d50 call 605 at 2725 B (al 459/219: the grab block is then retail's but for
-// registers); `changed` renamed `result` 537 (same code); the wall bit read at each of its three tests 536; the
-// special key compared at its one use 598 (2700 B). All restored.
-// Mode-3 guard, mode-3 guard before tag/state acquisition, result at the end of the admitted mode, or result set
-// in completed mode arms, with long special 631/588/584/598 and with boolean special 579/630/624/638. NOT kept:
-// the reduced frame stays 0x7c and the closest forms eliminate the changed byte. Reduced control 602.
-// The changed flag occupies +0x12 in the full image and the flight rate uses +0x14.
-// Tag lookup after state address 598, inside movement gate 605. Separate flight
-// and walking lookups 677 with flight-arm acquisition or 686 with call-local
-// acquisition. One branch-local reacquisition 630 for either branch.
-// NOT kept: the reduced control is 598 and separate lookups enlarge the body.
-// Round 629: The changed byte and flight threshold still occupy different homes.
-// turn key carried through both paths 612.
-// previous key as the selected value 615.
-// turn key selected in each facing arm 638.
-// conditional validated key override 615.
-// signed short direction 637.
-// signed short with conditional key override 655.
-// signed turn expression with explicit overrides 635.
-// signed turn expression with conditional override 635.
-// NOT kept: all eight forms raise the reduced control of 602.
-// Animation-key case fallthrough with special or ordinary permission 595/595. Three
-// walking outcomes by if/else, exclusion-first or special-first conditional, default
-// ordinary, key cases or a second dispatch 628/642/643/626/628/708.
-// NOT kept: the 595 forms gain three in the reduced image and grow the frame to 0x80.
-// The full 0x78 frame still needs the changed byte and flight threshold at +0x11 and +0x18.
-// M3 lane 5 r231 (plain, control 537): the wall turn's `along` as dot3f(&biped->up, &turned) 536 (2725 B, one step);
-// `(1.0f - turn_cosine) * dot3f(...)` 537; the wall cosine as dot3f(&facing, &biped->forward) 537; `left = 0.0f < sine`
-// 537 (same code each); the planar turn naming the new j first 632 (2742 B). All restored.
-// Typed keys with Boolean special result direct or declared before admission 615/615. False-default result 606.
-// Shared mode key 611, with entry-scope byte 633, admitted byte 615, nested modes 615, or renamed changed result
-// 611. NOT kept: preview control 602 with the orientation-callee caveat. The variants recover the 0x78 frame and
-// flight spill. The two 615 direct assignment forms also recover the changed byte, with the entry key and tag
-// homes exchanged.
-// Turn-selector snapshot 629, named immediate result 606, conditional result 590,
-// deferred result 606, branch-set result 590, three turn outcomes by selection
-// 618, branches 614, or a named immediate decision 614. NOT kept: the two
-// 590 forms expand the reduced frame from 0x7c to 0x84; retail uses 0x78.
-// The full changed-byte and flight-threshold homes remain displaced.
-// M3 lane 1 r153 (plain checks; the fast image gives 602 here): the flight rate ternary written in the 0x1faf80 call
-// 536 (under the bar); `special` as a direct bool 596 (2722 B: changed +0x11 and special +0x12 are retail's homes, but
-// through sete where retail branches). Diagnostics (flag-set-in-test forms, match-only): `special = false` then set by
-// an if, in place 564 (the two bytes swapped against retail); declared at the top beside changed 590; just ahead of a
-// nested 0x6000084 test (the else-if split into `mode != 5` and a nested if) 563, that block then retail's but for the
-// swapped bytes; the same with the flag declared ahead of changed 563 or renamed to sort first 563 (the homes follow
-// neither); and with the mode-6 exit returning `changed` 543 (2714 B: both bytes at retail's homes, so one more
-// reference to changed flips the tie, but that exit then merges with the final return where retail keeps `mov al, 1`).
-// With both bytes placed 543 remain: the wall-vector products' operand order and xmm scheduling.
-// M3 lane 4 r252 (plain checks, control 537, aligned 301): the turn angle as turning speed * rate 537, the mode-6
-// limit as 9.424778f * rate 537, the overshoot tests written overshoot-first 537 (same code each); the wall side
-// through the existing cross3f (facing rows written out) 538 (aligned 297); the wall flag through the file's
-// field_bit_test 531 (aligned 296; only the yaw rotation's xmm numbering at the end moves, under the bar); with the
-// flags_134 bit 11 test, the unit flags bit 20 test or both also through field_bit_test 603 (2720 B, aligned 274 each);
-// with the side through cross3f 603 (2721 B, aligned 293). Body unchanged.
-// M3 lane 15 r135 (the coordinator's rotation-family screen, h2m fast): the wall turn through include/axis_rotation.h's helper 556 (2732 B). Restored. biped_rotate (the look
-// turn) is a different rotation (no projection term) and was not switched.
-// M3 lane 16 r178 (fast 602 here, unfaithful; plain control 537): `special` as `== 0x7000039 ? true : false` compiles to
-// the direct bool's sete (fast 645); the pitch rows with the trig written inline, `(real)cos(pitch) * heading->i + axis.i
-// * (real)sin(pitch)` and no sine/cosine locals, plain 607 (2724 B: fcos is then evaluated first, and the rows still form
-// axis * sine before cosine * v); that with the addends swapped or each product's operands swapped, fast 599/599 (same
-// order); sine/cosine declared cosine first, fast 604. The x87 row order (retail cosine * v first in rows i and j) follows
-// none of the spellings.
-// M3 lane 4 r254 (plain checks, control 537; the call set agrees with retail, 18 calls): `turned` copied ahead of the
-// turn angle 538 (2727 B); special as `0x7000039 == key` 537 (same code); `else if (mode != 5)` with a two-use key
-// local and a nested 0x6000084 test 640 (2737 B); `(definition->biped.flags & 1)` through field_bit_test 530 (2725 B,
-// under the bar); the names[1] ternary as if/else 553 (2719 B); with that bit-0 test: the wall flag through
-// field_bit_test 603 (2720 B), names[1] as if/else 551 (2718 B), turned copied first 531, flags_134 bit 11 or unit
-// flags bit 20 through field_bit_test 602 each (2719 B). Body unchanged.
-// M3 lane 15 r141 (plain checks with 0xe1c40, 0xdd360, 0xdc5c0, all unchanged; control 537, aligned 301; the reduced
-// image builds this body with a 0x7c frame, 598 to 602, whatever callers and callees are listed with it). Reading of the
-// first wall block: a product's operands are sorted by a rank, not by the written order (the six side products written
-// goal-first compile to the same code), and each biped field read ranks by a two-bit phase: here up.i 3, up.j 2, up.k 1,
-// goal.i 1, goal.j 0, goal.k 1. Retail's block (goal.j * up.k, up.j * goal.k, goal.k * up.i, up.j * goal.i, goal.i *
-// up.k, goal.j * up.i, then side * up.j, side * up.k and up.i * side in the facing rows) fits no single phase per field,
-// so retail read these through other expressions (inline products taking the two vectors by address would do it).
-// Forms: the first side and facing rows through the existing cross3f 543 (2716 B, aligned 287); the facing rows alone
-// through cross3f 537 (same code); both through cross3f_staged 596 (2702 B, aligned 293); all four cross products of
-// the function through cross3f 595 (2703 B, aligned 306); the two later ones only (the overshoot side and the turned
-// rows) through cross3f 594 (retail's 2712 B, aligned 283). Body unchanged.
-// The changed and special result homes and the flight threshold spill still differ.
-// Shared turn-state byte, implicit or explicit zero test 629/629; named moving or stationary decision 601/601.
-// Special byte assigned in both arms, named for byte ordering, positive permission in both arms, or direct named
-// comparison 628/628/628/628. NOT kept: the best gains one against reduced control 602 and keeps that image's larger frame.
-// The changed byte and flight threshold still occupy different stack homes.
-// Movement pointer or reference, at entry or in the movement gate, with conditional or
-// branch-assigned threshold: 646 in all eight forms. NOT kept: all enlarge the existing
-// 0x7c reduced image and leave the frame there against retail's 0x78. Reduced control 598.
-// M3 lane 8 r236 (plain check): 0x1faf80's parameters are now (object_index, facing, settings, control, threshold,
-// turn), the order both retail callers' argument setup shows, and 0x1faf80 still matches byte for byte. This call's
-// setup is then retail's but for one push/lea pair (retail forms the facing address before it pushes the settings
-// address). The count reads 569 at 2722 bytes (retail 2712) where it read 537 at 2726: the body is now one row shorter
-// than retail's 650 rows, so the rows behind the call pair off one place apart; row for row after alignment the
-// difference falls from 442 to 437.
-// Stationary gates split at turn state, at object flags, at both, or with the animation exception first:
-// 602 each with a long exception, 645 each with a bool. NOT kept: long forms tie the reduced control,
-// and bool forms grow by four bytes. The full changed-byte and flight-threshold homes still differ.
-// M3 lane 13 r156 (plain checks with 0xdd360, MATCH throughout; control 537, aligned 442 / register-masked 230): the wall
-// sine summed with the up.k term first 537 (same code: the sum order follows operand ranks, not the text); the flight
-// rate as the threshold overridden by 0.99f under the control flag 650 (2734 B, frame 0x7c); the node count as `(long)(size
-// / sizeof(real_quaternion_transform)) > 0` in place 552 (2725 B, aligned 444); that with the two node pointers ahead of
-// the test, the current weapon through unit_get_current_weapon after the 0xe5d50 call, the stationary limit as 0.99f
-// then the threshold under `!(flags & 8)` and `special` as a direct bool 612 (2703 B, aligned 446 / masked 211); the
-// flight rate written in the call with that limit form 549 (2722 B). The reduced image, linked with or without the
-// extra functions, builds this body with a 0x7c frame (602), so its allocator ranking is not this build's. Body unchanged.
-// The changed byte stays at +0x12 in the reduced control, and the special state still needs +0x12
-// beside retail's changed byte at +0x11. Explicit mode-3 result, true default, mode-6 default,
-// and joint bypass result 587/642/633/653. With bool special 653/635/645/620 (reduced control 601).
-// NOT kept: the 587 form adds length and still shifts the result byte; all bool forms grow the frame.
-// Not kept (coordinator review 2026-11-25, Gemini lane GA round 5): 554 at retail's 2712 bytes from three forms kept
-// only with a byte match together: a and b declared ahead of the count test, the stationary limit stored as 0.99f
-// and then overwritten when bit 3 is clear, and the count test as an unsigned division by the transform's size in
-// place of the >> 5 (it reads differently for a negative count). Leads: the node-transform block and frame agree.
-// M3 lane GB r11 (plain checks with 0xdd360 and 0xe1c40, both MATCH throughout; control 569 at 2722/2712 B, fast preview
-// unfaithful at 601/2731 B; 19 plain trials on the post-r236 base): `switch (*(long *)(state + 0x70))` with `bool locked = false`
-// (`case 0x6000084: break; case 0x7000039: locked = true; default: ...`) reproduces retail's exact animation dispatch (`cmp 0x6000084;
-// mov byte, 0; je; cmp 0x7000039; jne; mov byte, 1`) at 567 (2726 B, mk 255; bytes swapped +0x12/+0x11; renaming changed->updated,
-// special->locked 567 same code); that + clamp-arm `cross3f` 563 (exact 2712/2712 B, al 411, mk 235 vs control 442/269, -6 under bar);
-// that + `field_bit_test` on all 4 bit tests 566 (2720 B, al 412, mk 239); all three + inline `rate`/`limit` 564 (2713 B); +
-// `unit_get_current_weapon` 595 (mk 235); switch + `unit_get_current_weapon` + inline `rate`/`limit` 574 (mk 236). Individual forms on 569:
-// `unit_get_current_weapon` after `0xe5d50` 576 (2721 B, mk 257); all 4 wall `cross3f` 585 (2699 B); clamp-arm `cross3f` 571 (2712 B,
-// al 425, mk 255); `unit_get_current_weapon` + all 4 `cross3f` 590 (2712 B, mk 255); `biped_rotate` staged `rotated` + direct `unknown168`
-// pitch 675 (fr 0x7c); `biped_rotate` via `vector3f_scale`/`vector3f_add` + direct pitch 584; inline `rate`/`limit` 568 (2716 B);
-// `function_x84d9e8` wall turn 579 (2725 B); `cross3f`+`dot3f` triple products 627 (2740 B); `field_bit_test` all 4 568 (2716 B, al 422,
-// mk 255); `field_bit_test` bit 0 + `unit_get_current_weapon` + inline `rate`/`limit` 576 (mk 252); direct `bool special` +
-// `unit_get_current_weapon` 602 (2718 B, first diff +0x52, changed +0x11 / special +0x12 match retail, mk 246). Body unchanged.
-// M3 lane 16 r197 (plain checks with 0xdd360, 0xe1c40, 0xe0c70, 0xe3910; 0xdd360 and 0xe1c40 MATCH throughout). LEAD
-// 527 at 2725 B (aligned 437 -> 408 at 650/650 rows; match-only, a one-use local in a new inline): the turn angle and the
-// mode-6 limit through a file-local per-tick inline holding the tick length in a local (`real rate = g_510c54->rate;
-// return rate * per_second;`, the same inline as 0xe3910's 15 lead); the turn angle is then retail's `fld [rate]; fmul
-// [definition + 0x1ec]`. On that lead: the wall turn through the existing rotate_direction 540 (2719 B, aligned 405); the
-// four wall crosses through cross3f 571 (2712 B, aligned 392); the clamp-arm crosses only 567 (2712 B, aligned 387); the
-// pitch rows on the field (no heading pointer) 540 (2737 B); the heading pointer named at the top of the mode-6 block 527
-// (aligned 403). Body unchanged.
-// M3 lane 3 r325: the reduced image builds this body as the full build does (569 at 2722 B, first +0x4e, aligned 437)
-// once 0x11dbb0 and that callee's other two callers, 0x107ed0 and 0x27a100, are listed with it; without them 0x11dbb0
-// takes another convention there and this body gets the 0x7c frame the earlier rounds saw (605). Fast trials on that
-// image (0xdd360 and 0xe1c40 MATCH in each): `special` as a bool from the comparison 645 (2735 B, frame 0x7c), as a
-// byte 645 (same code), as a bool started false and set under the test 595 (2739 B), the state's name read into a
-// local for both tests with the bool 614 (2746 B), `changed` initialised from the mode test 658 (2681 B). Body unchanged.
-// M3 lane 14 r174 (plain checks with 0xdd360 and 0xe1c40, MATCH throughout; the reduced image with 0x11dbb0, 0x107ed0 and
-// 0x27a100 now reads 601 at 2731 B, not this build's 569). `special` typed bool from the comparison 601 (2718 B): all
-// three byte homes become retail's (changed +0x11, special +0x12, wall +0x13; first difference +0xb0) but the store is
-// a `sete` where retail stores 0 ahead of the first name test and 1 behind a `jne`; that with the mode-2 arm's rate
-// written in the call 601; with the four wall crosses through cross3f 611 (2695 B); the bool started false and set
-// under the test 568 (2726 B, homes back to +0x12); the pitch rows on the field with no heading pointer 583 (2734 B).
-// Jump targets put our extra bytes in small pieces: -2 by +0x28b, +4 by +0x321, +10 by +0x3e4, +4 by +0x7e6, +10 at
-// the end; in the 0x390 block retail reads the current weapon after the 0xe5d50 call as a 16-bit value.
-// GA r42 (16 plain checks with 0xdd360/0xe1c40 MATCH and 0xdc5c0 unchanged at 158; control 569 at 2722/2712 B,
-// aligned 374, masked 132): 509 HELD (2715/2712 B, 650/650 rows, aligned 347, masked 129); reverted at review: the turned_j staging is a statement-order change (kept only when it
-// finishes a byte match) and the helper calls alone measure 566-572, under the keep bar. The form used existing
-// cross_product2d/dot_product2d (vector2f_products.h) for the 2D planar/overshoot/0.98f products (fixing [ebx+4]
-// addressing), existing cross3f for the clamp-arm crosses (matching its 19-row turned=side x up schedule), and staging
-// turned_j before writing turned.i then turned.j (matching retail's planar store order, pitch i/j x87 order, and
-// realigning the mode-6 second-weapon, yaw-clamp, and tail blocks). Also tried: vec2 products alone 566 (2712 B,
-// mk 132); pitch addends swapped 569 (mk 129); heading*cos+axis*sin + vec2 566 (2712 B); turned_j alone 613 (2738 B);
-// vec2 + turned_j 600 (2727 B); vec2 + double pitch 575 (2716 B, fr 0x7c); switch(physics_mode) 589 (2728 B); dual
-// switch 599 (2736 B, changed +0x11 / special +0x12); rate/limit as if-override 603 (2727 B); anim switch + rate/limit
-// if 607 (2731 B); anim switch + vec2 + clamp cross3f without turned_j 572 (2703 B, mk 122); anim switch + kept form
-// 508 (2719 B, al 342, mk 125; + pitch swap 508; + unit_get_current_weapon + limit-if + double pitch 592, fr 0x7c).
-// One fallback after both projections, with full dots, shared horizontal dot, shared final i
-// product, or shared final i with branch-local sign: 665/663/694/679 with length returned
-// inside each projection, 661/663/691/679 with normalization selected after projection.
-// The reduced control is 601. All eight shorten the extent below 2712 and miss the 0x78 frame.
-// GA45 (28 plain trials with 0xdd360/0xe1c40/0xe3910/0xe4770/0x185be0/0x1c4590/0x24cf66 MATCH and 0xdc5c0 158):
-// KEPT 569 -> 422 (2722/2712 B, 650/650 rows, al 462 -> 361, mk 271 -> 259, fr 0x78): turn angle and mode-6 limit
-// through existing biped_tick_length() (already in this file for 0xe3910; fixes all 15 turn-angle/trig rows), wall
-// turn through existing rotate_direction(), and mode-6 first weapon through existing unit_get_current_weapon() after
-// 0xe5d50 (fixes 83 consecutive mode-6 rows plus pitch i/k and the tail). Also tried (plain): biped_tick_length() alone
-// 526 (2724 B, angle only 526); + inline limit 527; + inline rate/limit 526; + field_bit_test bit 0 573 (2719 B, al 382)
-// or all 4 527; + cross_product2d/dot_product2d 577 (+ clamp cross3f 577, + all 4 cross3f 611); + unit_get_current_weapon
-// 581; + nested bool special 524 (2728 B, alone 567); + double pitch trig 583; biped_tick_length() + rotate_direction()
-// 540 (2719 B, al 386; + inline limit 540; + field_bit_test bit 0 446 at 2712 B, all 4 526); + vec2 + all 4 cross3f +
-// unit_get_current_weapon 626; on kept 422: + clamp cross3f 576 (2704 B, al 355, + inline limit 572 at 2712 B, al 338),
-// + vec2 568 (2713 B, al 343, + clamp cross3f 587), + field_bit_test bit 0 572 (+ clamp cross3f 586), + first two
-// cross3f 588 (2712 B, al 341), + all 4 cross3f 577 (2712 B, al 372); vec2 + weapon + inline limit 566 (2712 B).
-// M3 lane 6 r266 (fast with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0 and 0x27a100, all MATCH; control 422 at 2722 B):
-// biped_rotate's cross through cross3f_staged 422 (same code); the wall side vector alone through cross3f 569 (2719 B);
-// the projected facing alone through cross3f 448; the planar facing copied member by member 610 (2728 B); its first two
-// members copied as a vector2f, then k = 0, 593 (2712 B). Body unchanged.
-// M3 lane GA r52 (24 fast trials with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 all MATCH; control 422 at 2722/2712 B,
-// 650/650 rows, fr 0x78, al 361, mk 259): on 422 base: anim switch (case 0x6000084: return changed; case 0x7000039: special = true)
-// 419 (2726 B, al 351, mk 243, changed/special +0x12/+0x11); nested `bool special = false; if (== 0x7000039) special = true;`
-// 419 (2726 B, al 351, mk 243, same code); direct `bool special` 602 (2718 B, +0x52, fixes changed +0x11 / special +0x12);
-// stationary limit if-override 506 (2724 B, al 360, mk 253); inline rate call 617 (2736 B); switch + limit-if 503 (2728 B,
-// al 350, mk 237); switch + clamp cross3f 562 (2712 B, al 349, mk 245); switch + 4x TEST_FIELD_BIT 561 (2713 B, mk 236);
-// 4x TEST_FIELD_BIT 567 (2712 B); nested mode tests 425 (2723 B); node count `(dword)short / sizeof(orientation)` with a/b
-// pointers before test 568 (2712 B, 648/650 rows, al 331, mk 233: node block byte-exact, -3 rows exposing a -3 deficit in
-// wall/2D turn blocks that shifts the tail), count alone 529 (2721 B); switch + limit-if + node 549 (2701 B, 644/650, al 328,
-// mk 231); direct bool + limit-if + node 613 (2693 B); biped_rotate via vector3f_scale/vector3f_add 422 (same code); pitch via
-// vector3f_scale/vector3f_add 569 (2719 B); 2D turn `turned_j` swap 628 (2742 B); wall sine/overshoot via cross3f+dot3f 635
-// (2749 B); wall turn via existing axis_rotation.h function_x84d9e8 alone 422 (2722 B), + nested bool special 419 (2726 B),
-// + anim switch with early return 413 (2726 B, +0x52: moves changed/special to +0x11/+0x12 via extra read of changed, not kept
-// since it grows away from 2712 B and jumps to epilogue rather than the mode-6 check), + nested bool + node 566 (2716 B, + limit-if
-// 549), + nested bool + clamp cross3f 562 (2712 B). Body unchanged.
-// M3 lane 4 r290 (fast with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0 and 0x27a100, all MATCH; control 422 at 2722 B): the
-// stationary limit as the threshold sum overridden by 0.99 under the control flag 608 (2724 B, first +0x2); `left` declared
-// at its assignment 422 (same code); the wall cosine as `dot3f(&facing, &biped->forward)` 608 (2730 B); the limit as a 0.99
-// default overridden when the flag is clear, with the node count `long node_count = size / 0x20u` and both transform
-// pointers ahead of its test 560 (2697 B); the planar cosine through dot_product2d 575 (2721 B). Reading: retail's
-// stationary limit is a 0.99 default and an override (`movss xmm1, 0.99; jne; movss; addss`) where ours is a two-arm
-// ternary with a `jmp`; retail keeps the turn-sine negation's zero live in xmm5 (`movaps xmm1, xmm5`). Body unchanged.
-// M3 lane GB r53 (26 fast trials across 2 batches + plain check of all 65 bipeds.cpp functions, callees and layout
-// flippers 0x185be0/0x1c4590/0x24cf66/0xc2d00, all matched peers MATCH and unmatched peers unchanged): KEPT 422 -> 408
-// (2722/2712 B, 650/650 rows, fr 0x78, al 439 -> 425, mk 149 -> 146): biped_rotate via existing vector3f_scale(&cross,
-// sine, &cross) + vector3f_add_scaled(&cross, v, cosine, v) (matches cross xmm2/3, all three v*cos+cross*sin adds, and
-// v.j/v.i/v.k store order). Also tried on 422: switch(physics_mode) 528 (2748 B); dual switch 532 (2752 B); single-exit
-// changed = true + nested bool special 413 (2726 B, +0x52, changed +0x11 / special +0x12, NOT kept: flag-in-test/+4 B);
-// biped_rotate taking angle 519 (+ add_scaled 521); mode-6 top heading pointer 581 (fr 0x84); vec2 + clamp cross3f +
-// node count 583 (+ turned_j 597, + anim switch/limit-if 595, + flight-if/rot 626, + all 4 cross3f 521); diagnostic
-// rotate2d helper 530 / 620. On kept 408: cross3f_staged 408 (same code); scale v + add_scaled cross 545 (fr 0x7c);
-// single-exit changed = true alone 408 (same code); + nested bool special or anim switch 399 (2726 B, +0x52, al 414,
-// mk 139, NOT kept: flag-in-test/+4 B); pitch via vector3f_scale + vector3f_add_scaled 652 (fr 0x84); node_count
-// division 566 (2712 B, mk 123); vec2 products 569 (2716 B); clamp cross3f 576 (2704 B); cross*=sine + add_scaled 408;
-// pitch heading-first 408.
-// M3 lane GB r55 (14 fast trials with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and cross-TU peers, all MATCH;
-// control 408 at 2722/2712 B, fr 0x78, +0x4e, al 425, mk 146): cross-TU existing rotate_vector_146320 408 (same code
-// alone), + wall1 cross3f 593 (2712/2712 B, al 422, mk 140: matches wall1 cross and sine order), + clamp cross3f 576
-// (2704 B, mk 145), + all4 cross3f 577 (2712 B), + wall1 cross3f + limit override + sizeof node count 566 (2712 B),
-// + wall sine cross3f+dot3f 629; cross-TU rotate_vector_170d70 519 (2728 B); wall1/all4 cross3f alone 588/577 (2712 B);
-// wall1/clamp cross3f_staged 581/576 (2703/2704 B); wall sine and overshoot via cross3f+dot3f 652 (2760 B, al 405);
-// double pitch sine/cosine 481 (2729 B, fr 0x7c); wall cosine x,z,y dot 544. Body unchanged.
-// M3 lane 7 r262 (h2m fast with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40, all MATCH; control 408 at 2722 B, aligned
-// 344): one `side` vector in the turn block shared by the wall cross and the clamp arm's cross 566 (2713 B); `bool const
-// wall` 408; the stationary limit as an if/else statement 408; the flying rate so 408 (all three the same code); the
-// mode-6 yaw's sine and cosine named ahead of the rotation like the pitch's 565 (2713 B). Body unchanged.
-// M3 lane 3 r346 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360 and 0xe1c40, all MATCH; control 408 at 2722 B,
-// register-masked aligned 98). Frame reading: under 0x80 bytes the slots keep packing order, bytes by reference count;
-// a byte `special` with two references (one store, one read) packs after changed and before wall, retail's +0x11 /
-// +0x12 / +0x13. Forms: the animation word read into a named local used for both tests, nested under `mode != 5`, 565
-// (2713 B, masked 93), the same with an early `return changed` 565 (same code); that with `bool special = animation ==
-// 0x7000039` 597 (2712 B, masked 91, retail's byte slots but `sete`); plus the node count as `size / sizeof(orientation)`
-// with both node pointers ahead of the test 597 (2712 B, masked 86: the node block is retail's and the tail runs three
-// rows short); the nested local with that node count 572 (2716 B, masked 88). Body unchanged.
-// M3 lane 7 r267 (fast with 0x11dbb0, 0x107ed0 and 0x27a100, all MATCH; control 408 at 2722 B, register-masked aligned
-// 177). Reading: in the pitch block only the j row evaluates `axis.j * sine` ahead of `cosine * heading->j` (the i and
-// k rows, and all three in retail, take the heading product first). Forms: `special` a function-scope bool started
-// false and set under the animation test 429 (2726 B); no `special` local, the animation word compared again at the
-// stationary test 609 (2703 B); the pitch rows as `sine * axis.x` 408 (same code); the pitch rows as the axis scaled into
-// a local and vector3f_add_scaled onto the heading 652 (2784 B, frame moves); `changed` declared ahead of the biped
-// lookup 465 (2720 B). Body unchanged.
-// M3 lane 3 r351 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360 and 0xe1c40, all MATCH; control 408 at 2722 B,
-// aligned 344, register-masked 164). Reading: retail's two triple products (the wall sine and the wall overshoot) have
-// one shape - the i part first, scaled by up.i in place, then the j and k parts, up.k * k part + up.j * j part, and the
-// i term added last - so both came from one inline taking (&facing, the other vector, &biped->up); and with the first
-// wall block's side and facing through cross3f four of the six side products take retail's operand order (the second,
-// goal.k * up.j, and the sixth, up.i * goal.j, do not). Forms: both first-block crosses through cross3f with the nested
-// bool special and a single `return changed` 583 (2716 B, aligned 352, masked 159); a file-local inline `(a x b) . c`
-// for both triple products 503 (2726 B, aligned 376, masked 162: its terms come out j, k, i), its body as cross3f then
-// dot3f 642 (2752 B), the first with the first-block crosses through cross3f 495 (masked 154); every block-exact form
-// at once (the first-block crosses and the clamp arm's through cross3f, the nested bool special, a single return, the
-// node count as a division with both pointers ahead of its test, the stationary limit as a 0.99 default overridden)
-// 581 at retail's 2712 B (aligned 341: the animation dispatch, the limit and the node block are then retail's; the
-// wall sine, the wall turn with its overshoot and the planar products remain). Diagnostic (K unused longs at the top
-// of the cross3f and bool special form): the side products' operand order moves with the number of locals (K 0 the
-// second and sixth off, K 4 to 6 the second and fifth, K 7 only the second, K 1 to 3 another schedule), and K 7 on the
-// full stack makes the clamp arm's crosses retail's (545, 2701 B). Body unchanged.
-// M3 lane 2 r191 (reduced-image screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360 and 0xe1c40, all MATCH in each;
-// control 408 at 2722 B, aligned 344, register-masked 165; body unchanged). Reading of the last operand sort (a load
-// through an address temporary ranks by that temporary's number on eight levels; a named local ranks under level 1): on
-// this body the first wall block reads up's i, j, k on levels 6, 4, 2 and the goal's on 6, 0, 2, the same temporaries
-// in the side rows, the facing rows and the sine, so every up load outranks the side locals. Retail's twelve products
-// need two different sets: in the side rows up.j and goal.j over goal.i and goal.k over up.i and up.k; in the facing
-// rows up.i over the side values over up.j and up.k, the pattern (axis i high, j and k low) of the wall turn's dot and
-// cross products too. One temporary per field cannot give both, so retail read these through helper parameters, one
-// set per expansion. The written operand order never matters (goal-first side rows: the same ranks); the statement
-// order does (side rows written k, j, i: up 4, 0, 6 and goal 6, 2, 6). Forms: the side rows in the orders i,k,j /
-// j,i,k / j,k,i / k,i,j / k,j,i 616 (2694 B) / 615 (2693 B) / 616 (2693 B) / 564 (2703 B) / 565 (2703 B); the side
-// alone, the facing alone, both through cross3f 570 (2719 B) / 434 / 588 (2712 B: four of the six side products are
-// retail's, the second and sixth not, and the facing rows keep up first; up reads 5, 4, 2 and goal 4, 4, 6 in the
-// first cross, up 7, 6, 6 in the second). The wall turn through a file-local copy of rotate_direction with a separate
-// result parameter behind the cosine, called with turned for both: 565 (2713 B, register-masked aligned 165 -> 149,
-// the turn block 67 -> 51); the axis then reads 5, 0, 0 and the dot's three and the cross's six products sit on
-// retail's sides; left there, the dot's sum takes the i product first (retail last) and the i row adds the axial term
-// first. The same copy with the result parameter first 408 (the in-place helper's code), with its cross through
-// cross3f 562 (2716 B), with both first-block crosses through cross3f 588 (the crosses' code alone). Not kept: a second
-// spelling of the shared rotation, and the count rises; it is the 0xe3910 lead's shape, so the family's helper wants
-// its result parameter last.
-// Measuring the wall heading against the target tangent scored 629. Measuring the target against each heading plane
-// gave 643. Keeping the target tangent across rotation, through the clamp as well, or for the floor signs gave
-// 611/705/621. Building it after rotation for the clamp gave 641. The two wall tests as three coordinate-plane
-// areas scored 561 with scalar sums or 617 with a vector dot. Both kept the 0x78 frame and the result at +0x12.
-// The opening flight threshold already uses +0x18.
-// M3 lane GA r64 (21 compiled fast trials with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40, 0x1faf80 all MATCH;
-// control 408 at 2722/2712 B, +0x4e, 650/650 insns, al=425, mk=146; body unchanged): nested `bool special = false`
-// under `mode != 5` with `animation` local 563 (2717 B, mk=121; renamed `anim_special` or `updated` 563 each, same
-// `+0x11`/`+0x12` swap), without `animation` local 405 (2726 B, mk=139); `0.99f` default + override `limit` alone
-// 507 (2724 B, mk=154; + nested `special` 542 at 2719 B); `sizeof(orientation)` unsigned node count with hoisted
-// `a`/`b` alone 568 (2712/2712 B, 648/650 insns, al=415, mk=115: fixes node block and pitch `j` row), without
-// `node_count` local 530 (2721 B, mk=134); nested `special` + `node_count` 570 (2720 B), + `limit` override 538
-// (2712/2712 B, mk=158; + `cross3f` 594 at 2702 B; + `forward` ptr 535 at 2715 B); `forward` ptr alone 527 (2725 B);
-// dropping `heading` ptr 629 (2748 B). With single-exit `changed = true` + nested `bool special` (recovers `+0x11`/`+0x12`):
-// alone 399 (2726 B, +0x52, al=414, mk=139, NOT kept: +4 B longer than 2722/2712 B), + `limit` 498 (2728 B), +
-// hoisted `a`/`b` without `node_count` local 522 (2725 B, al=403, mk=127; + `limit` 531 at 2713 B; + `(k+j)+i` sine
-// 566 at 2721 B), + `node_count` local 561 (2716/2712 B, +0x52, 648/650 insns, al=404, mk=108; + `limit` 537 at 2704 B).
-// M3 lane GC r3 (32 fast trials across 3 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100, 0x1faf80 all
-// MATCH; control 408 at 2722/2712 B, +0x4e, 650/650 insns, fr=0x78, al=213, mk=86; body unchanged): `changed = true`
-// per non-3 mode branch under `if (physics_mode != 3)` with nested `bool special = false; if (anim != 0x6000084) { if
-// (anim == 0x7000039) special = true; ... }` recovers retail's exact `+0x11`/`+0x12`/`+0x13` byte homes and animation
-// dispatch while keeping the separate `return true` epilogue: alone 478 (2721 B, +0x52, 649/650, al=208, mk=86, drops 1
-// insn in biped_rotate), + `dot_product2d` on 0.98f dot 399 (2726 B, +0x52, 650/650, al=203, mk=80; same 399 with 4-way
-// if/else-if; NOT kept: flag set inside a test + duplicated `changed = true` + 4 B longer), + `animation` local 556
-// (2713 B, 648/650), + `field_bit_test` wall/bit0/3/all4 559/559/556/558 (all4 2712 B, al=197, mk=81), + clamp/wall1
-// `cross3f` 565/581 (2703/2712 B), + `limit` override 545 (2726 B), + `node_count` with hoisted a/b 560 (2714 B, al=191,
-// mk=67), + `animation` + `field_bit_test` 3 557. Other trials on 408: `if (mode == 6) ... else if (mode != 3)` +
-// special 638; nested `mode != 3` + `mode != 6` + special 405 (2726 B, al=204, mk=81, +0x11/+0x12 swapped); `changed`
-// before biped lookup + special 462; `if/else` uninitialized `changed` + special 516 (2722 B, +0x11/+0x12/+0x13 exact);
-// `field_bit_test` bit0 573 (2718 B) / all4 565 (2712 B, al=202, mk=81); `dot_product2d` 0.98f only 463 / both cosines
-// 571; `rigid_transform_scaled orientation` 408 (same code); inline `biped_rotate` 567 (2715 B); right-associated triple
-// products diagnostic 511 / full balanced diagnostic 647 (al=197); 3-case `switch(physics_mode)` + `dot_product2d`
-// variants 653-684 (2738-2756 B).
-// M3 lane GA r69 (22 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
-// 0x27a100 and 0x1faf80, all MATCH; control 408 at 2722/2712 B, 650/650 insns, fr=0x78, +0x4e, al=425, mk=244; body
-// unchanged): replacing both wall triple products with existing `cross3f(&facing, &other, &cross)` + `dot3f` evicts
-// `facing.k` from `XMM5` while keeping `fr=0x78`, recovering retail's `XMM5=0.0f`/`XMM6=facing.i`/`XMM7=facing.j`,
-// dropping the spurious `facing.k` load in `nonwall`, recovering `turn_cosine=XMM4` in `planar_turn` and byte-exact
-// `clamp` `side = up x facing` (25/25 insns): alone 642 (2752 B, 659 insns, al=402, mk=248; `basis_dot_xzy` 646;
-// + `turned_j`-first 638 at mk=234), + `wall1`/`clamp` `cross3f` 620 (2741 B, `dot3f(&cross, &up)` same 620;
-// `cross3f_staged` 642), + `limit` override + `sizeof(orientation)` `node_count` 642 (al=404, mk=217; `dot3f(&cross,
-// &up)` 635; `cross3f_staged` 646), + single-exit nested `bool special` 637 (al=392, mk=204; `dot3f(&cross, &up)` 634
-// at al=378, mk=197), + `vector2f_products.h` 658 / 619 (`al=377, mk=187`) / 592 (`2723 B`, `652/650` insns,
-// `+0x52`, `al=381, mk=187`, 83-insn mid + 49-insn planar/clamp + 107-insn node/mode-6 masked-eq, shifted +3 by
-// `rotate_direction`). Also tried: `turned_j`-first alone 621 (2739 B), + retail triple order 619, + all 4 `cross3f`
-// 542 (2715 B, 650/650), + `limit` + `node_count` 511 (2720 B, 650/650), + single-exit `special` 578 (649/650); both
-// `rate` and `limit` overrides 435 (2722 B, 650/650); diagnostic inline triple helper alone 574 (2718 B, 649/650,
-// al=398) / full combo 513 (2729 B, 650/650, +0x52).
-// M3 lane 5 r292 (fast with 0x11dbb0, 0x107ed0 and 0x27a100, all MATCH; control 408). Reading: in the first wall cross
-// the six loads through the biped rank on a four-step grid that repeats (up.i and goal.i share the top weight), so ours
-// puts up.i above goal.k and goal.j where retail puts every goal member between up.j and up.i/up.k; retail also reads
-// the forward vector through a pointer register (EBX) in the wall sine and the 0.98 dot. Forms: the physics mode read
-// once into a named local for its five tests 476 (2722 B, first +0x30); a pointer to the up vector for the wall block
-// 668 (2760 B); a pointer to the forward vector for the wall sine and cosine only 596 (2728 B); one forward pointer for
-// the whole walking block (both sines and cosines, the turn copy, the 0.98 dot, the final store) 609 (2697 B); that
-// with the mode local 627 (2712 B). Body unchanged.
-// M3 lane 4 r309 (fast with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360 and 0xe1c40, all MATCH; control 408 at 2722 B,
-// register-masked aligned 164): `left` declared where it is first set 408 (same code); the clamp's planar arm as
-// `turned = facing; turned.k = 0.0f;` 624 (2742 B); that arm with the up reset stored after the three turned stores
-// 407 (2722 B); the planar rotation with both rows named before the stores 621 (2739 B); the overshoot test as
-// `(left && 0 > overshoot) || (!left && overshoot > 0)` 408 (same code). Body unchanged.
-// M3 lane 6 r293 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control 408,
-// aligned 344, register-masked 164): on the current body, `special` as a bool from the comparison 600 (2719 B); as a bool
-// started false and set under the test 406 (2726 B; the false store still follows the 0x6000084 test); the wall side's
-// three rows written goal first 408 (same code); that with the false-then-set flag 406 (2726 B); the facing goal bound
-// to a `vector3f const &` for the wall side's rows 560 at retail's 2712 B (aligned 338, masked 147: a lead for the
-// length only). Body unchanged.
-// M3 lane 14 r203 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control 408,
-// aligned 344, register-masked 164). Reading: in the yaw turn retail emits the cross's two axis.k products before the
-// two axis.j products and then scales by the sine from XMM4 (one more XMM register live), ours the reverse with the
-// sine in XMM2; in the pitch block only the j row's x87 order differs (row i is retail's). Forms: the animation word
-// read once into a two-use local at the top of the walking/flying block, the special flag still a direct compare,
-// 589 (2715 B); the turn's sine computed before its cosine 408 (aligned 349); the 0.98 dot written i first, the planar
-// cosine written i first, the turn's negation as unary minus 408 each (same code). Body unchanged.
-// M3 lane 14 r204 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control 408).
-// The stationary limit as a 0.99 default overridden when the control flag is clear 507 (2724 B: the limit block is then
-// retail's row for row, but the turn sine's negation still lacks retail's copy of the zero register, so the tail runs
-// one row short); that with the flight rate overridden the same way 435 (2722 B); that with the turn's sine computed
-// before its cosine 511 (2724 B); the planar sine through cross_product2d 565 at retail's 2712 B; the planar overshoot
-// through cross_product2d 408. Body unchanged.
-// M3 lane GA r82 (14 compiled untried fast trials with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and 0x1faf80,
-// all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e; body unchanged): `bool changed = physics_mode != 3` emits
-// `setne dl` at 587 (2697 B), with `if (changed && ...)` 605 (2699 B), plus nested `bool special` 604 (2702 B, putting
-// `changed`/`wall`/`special` at `+0x13`/`+0x12`/`+0x11`, showing retail's `changed` has lowest live-range priority);
-// cleanly nested `if (mode != 3) { changed = true; if (mode != 6) ... }` keeping `long special` 411 (2723 B); wall
-// `sine` summed `(k + j) + i` alone 408 (same code); `dot3f(&facing, &biped->forward)` 606 (2730 B); `biped_rotate`
-// axis-first cross 408 (same code), `cross.j`-first 505 (2718 B), `(cosine, sine)` parameter order 412 (2722 B);
-// `dot_product2d_stepwise` on 0.98f dot 433 (2722 B), on both cosines 556 (2732 B), plus `cross_product2d` 529
-// (2734 B); flight `rate` as 0.99f default overridden alone 600 (2736 B); `function_x84d9e8` wall turn on 408 408 (same
-// code).
-// M3 lane 14 r206 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100 and 0xe1c40, all MATCH; control 408, 164 aligned rows
-// with registers and stack offsets masked). The tail's open rows are the yaw rotation's four independent products
-// (retail multiplies by axis.k first, ours by axis.j) with its cosine register, and the pitch j row's operand order;
-// every call and jump after the dispatch block also counts, from the 10 extra bytes ahead of it. Trig spellings
-// through the float library calls in place of the narrowed double calls, for the turn (T), yaw (Y) and pitch (P)
-// pairs: Y and P 501 (2712 B, masked 187); P 463 (2724 B, masked 162); Y 502 (2712 B, 649/650 rows); T 566 (2712 B);
-// T, Y and P 530 (2723 B, masked 164). Body unchanged.
-// M3 lane 2 r206 (H2M_FAST with 0xdd360, 0x11dbb0, 0x107ed0, 0x27a100 and 0xe1c40, all MATCH; control 408 at 2722 B,
-// aligned 344, masked 164): the wall overshoot written in the wall sine's spelling ((facing x turned) . up, i term
-// first) 408 (aligned 342, masked 165); that with the stationary limit as a 0.99 default overridden when the control
-// flag is clear 507 (2724 B); that with the node count as the block size over the node record's size in a long, both
-// node pointers formed ahead of its test, 568 (2712 B, masked 136: retail's `movsx; shr 5; test; jle` block and
-// length, but the wall rows still differ, so it pays only once they match); all three 553 (2700 B); the wall sine in
-// the overshoot's k-first spelling 408 (same code). Body unchanged.
-// M3 lane 3 r363 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100 and 0xe1c40, all MATCH; control 408 at 2722 B). Reading
-// of the length: by the jump targets the 10 extra bytes are spread over the arms (wall arm -2, planar arm +6, limit
-// block +6, wall turn -5, planar turn +7), so no one block holds them. Forms: the turn sine as a ternary on a named
-// sine step 569 (2712 B); the turned copy declared ahead of the angle 464 (2720 B); the wall cosine ahead of the wall
-// sine 596 (2724 B); the planar cosine ahead of the planar sine 614 (2735 B); both orders 599 (2725 B). Body unchanged.
-// M3 lane 15 r206 (fast screen with 0x11dbb0, 0x107ed0, 0x27a100 and 0xe1c40, all MATCH; control 408 at 2722/2712 B).
-// Diagnostic only (unused initialised locals at the top, never kept): 4 give 566 (2715 B), 8 give 578, 16 give 581, 24
-// give 557, 32 give 408 (the same code), 48 give 581, and 64, 96 and 128 give 559 at retail's 2712 B (masked aligned rows
-// 287-288 against 331), so the body's schedule follows its symbol count in blocks of 32. Forms: the wall flag as
-// `(flags & 8) != 0` 408; `changed` named `result` 408; with `special` a bool from the direct compare as well 600
-// (2718 B), that alone 600; the 0xbf5d0/0.98 test as two nested ifs 408 (the same code each at 408). Body unchanged.
-// M3 lane GD r34 (22 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
-// 0x27a100 and 0x1faf80, all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e, 650/650 insns, al=347, mk=245; body
-// unchanged): declaring `bool special = false;` inside `else if (biped->physics_mode != 5)` before `if (*(long *)(state
-// + 0x70) != 0x6000084)` hits 405 (2726 B, al=337, mk=229; -3 under keep bar) and reproduces retail's exact 11-insn
-// `0xe02a9..0xe02d4` sequence (`cmp 0x6000084; mov byte [esp+0x11], 0; je; cmp 0x7000039; jne; mov byte [esp+0x11], 1`),
-// leaving `changed` at +0x12 and `special` at +0x11 (renaming `changed -> result` and `special -> animation_special`
-// keeps +0x12/+0x11, 405; nested `if (mode != 3) { changed = true; if (mode != 6) ... }` same 405). Stacking on that
-// `special` form: `limit` override 504 (mk=223), `node_count` via `sizeof(orientation)` 566 (2716 B, al=305, mk=201),
-// both 542 (2704 B, mk=220), + flight `rate` override 600 (2716 B, mk=200), + `wall1`/`clamp` `cross3f` 590 (2716 B),
-// + triple `cross3f`/`dot3f` alone 651 (2764 B); on the full `GA r69` stack (`wall1`/`clamp`/`triple` `cross3f` + `limit`
-// + `node_count` + pre-check `special`): 634 (2759 B, al=307, mk=201), with `rotate_vector_170d70` 634 (mk=199), with
-// `function_x84d9e8` 634 (mk=201), with `vector2f_products.h` 618 (2742 B, al=283, mk=171), + `rotate_vector_170d70` 622
-// (mk=178). Other HEAD trials: `wall1` `cross3f` alone 588 (2712 B), `clamp` `cross3f` alone 576 (2704 B), both +
-// pre-check `special` 569 (2712 B, mk=239), `rotate_vector_170d70` 519 (2728 B), `biped_rotate` via `cross3f_staged` 408
-// (same code) or `vector3f_scale(v, cosine)` first 422, pitch `double sine/cosine` 481 (fr=0x7c), pitch via
-// `vector3f_scale` + `vector3f_add_scaled` 657 (fr=0x84).
-// M3 lane GD r37 (16 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
-// 0x27a100 and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e; body unchanged): `bool special`
-// declared at function scope (before or after `changed`) or inside `if (mode != 3 && mode != 6)` (assigned false
-// before the 0x6000084 check) and lexical renames (`z_changed`/`m_special`/`a_wall`, inner or function scope) all tie
-// 405 (2726 B, al=204, mk=82) and keep `changed`/`special`/`wall` at +0x12/+0x11/+0x13 (function-scope
-// `special = false` init 429; `if (mode == 3) changed = false; else { changed = true; ... }` 598 at 2727 B, + `limit`
-// override and `node_count` via `sizeof` 582 at 2712/2712 B, still +0x12/+0x11/+0x13). Pitch: dropping `heading` ptr
-// 629 (2748 B); `vector3f_scale(&axis, sine, &axis)` + `vector3f_add_scaled` 657 (fr=0x84); `heading->c * cosine` or
-// `j`-row reversed sum 408 (same code). Yaw `v`-first inline cross 568 (2719 B); `wall1` `cross3f_staged` 581 (2703 B);
-// `clamp` `cross3f_staged` 576 (2704 B); `forward` ptr for wall sine/cosine + 0.98 dot 590 (2682 B). Body unchanged.
-// M3 lane GA r100 (14 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
-// and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e, ins=650/650, al=425, mk=146; body unchanged):
-// `switch (*(long *)(state + 0x70))` (`case 0x6000084: break; case 0x7000039: special = true; default:`) 405 (2726 B,
-// +0x4e, 650/650, al=420, mk=139, reproduces retail 0xe02a9..0xe02d4 with changed/special still at +0x12/+0x11; -3 under
-// keep bar; + uninitialized `changed` `if/else` 598 at 2727 B); 5-case `switch (biped->physics_mode)` on HEAD 518
-// (2748 B, +0x3d); all-4 `cross3f` (`wall1`+`clamp`) + `limit` override + `sizeof(rigid_transform_scaled)` `node_count`
-// 598 (2703 B, 650/650, aligns wall1 first load `[edi+0x154]`), + `dot_product2d` on `0.98f` only 590 (2712 B) / both
-// cosines 597 (2704 B, 650/650, delta -4 at `0x11dbb0`), + 5-case `switch (physics_mode)` 602 (2712 B); `cross3f` wall
-// triples summed `(up.k*k + up.j*j) + i*up.i` or `i*up.i + (up.k*k + up.j*j)` both 636 (2752 B, al=374, recovers
-// `xmm7=facing.j`/`xmm4=facing.k`/`xmm6=facing.i`), full combo + `heading` ptr 697 (2792 B); `heading` ptr across mode 6
-// 573 (2760 B); `biped_rotate(..., yaw)` taking angle directly 521 (2731 B); separate `scaled` local in `biped_rotate`
-// and pitch `sine * axis.c` LHS both 408 (same code). Body unchanged.
-// M3 lane GD r41 (13 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
-// and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e, 650/650 insns, al=425, mk=146; body unchanged):
-// function-scope `bool special = false; bool changed;` with `if (mode == 3) changed = false; else { changed = true; ... }`
-// 598 (2727 B, +0x50, 651/650, al=421, mk=143; same 598 with explicit `else return changed;`, `special` stays +0x11 and
-// `changed` stays +0x12); `bool changed = true; if (mode == 3) changed = false;` 605 (2700 B, 646/650, mk=185); nested
-// `if (mode != 3)` with empty `mode == 6` arm + `bool special = false` pre-check 405 (2726 B, +0x4e, 650/650, al=420,
-// mk=139, -3 under keep bar, `ch=+0x12/sp=+0x11/wl=+0x13`); `bool special = false` pre-check + `dot_product2d` on 0.98f
-// dot 460 (2728 B, 651/650, al=417, mk=136), + `wall1` 2x `cross3f` 584 (2712/2712 B, 648/650, al=407, mk=123); two-use
-// `mode_name` alone 565 (2713 B, al=427, mk=128), two-use `action_name` alone 565 (2713 B, al=427, mk=128), both +
-// `bool special = false` 571 (2721 B, 649/650, al=433, mk=125); mode-6 second weapon via `biped` instead of second
-// `BIPED_GET` 528 (2712/2712 B, 650/650, mk=152); mode-6 single-exit `changed = true`, explicit `axis->j * v->k` cross in
-// `biped_rotate`, and pitch `heading->c * cosine + sine * axis.c` (j reversed) all 408 (same code). Body unchanged.
-// M3 lane GD r43 (14 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
-// and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr 0x78, +0x4e, 650/650 insns, al 425, mk 146; body unchanged):
-// synchronized instruction-delta combinations targeting the +1 wall1 / -4 turn / +2 clamp / +1 node_count cancellations:
-// wall1 + clamp cross3f + turned_j + sizeof(orientation) node_count (a/b ahead of test) 511 (2729 B, 652 insns, al 333,
-// mk 139); + nested bool special = false 509 (2733 B, 652 insns, al 323, mk 132, bf5d0/11dbb0/mode6 delta 0); + limit
-// override 539 (2724 B, 650 insns, al 317, mk 157; same 539 with rotate_vector_170d70; + dot_product2d 590 at 649 insns);
-// + uninitialized bool changed if/else 525 (2725 B, 651 insns, al 319, mk 159; + dot_product2d 476 at 2727 B, 650 insns,
-// al 329, mk 153); wall1 cross3f + node_count alone 584 (2697 B, 645 insns, al 321, mk 118); + nested bool special 574
-// (2701 B, 645 insns, al 311, mk 111: wall_test and anim_a00000f delta 0); + turned_j 571 (2718 B, 649 insns, al 297,
-// mk 111; without special 566 at 2714 B, al 307, mk 118); + limit override 565 (2689 B, 642 insns); + turned_j + limit
-// override 576 (exact 2712/2712 B, 646 insns, al 319, mk 144); limit + turned_j + clamp cross3f + node_count 540 (2716 B,
-// 650 insns). Body unchanged at 408.
-// M3 lane GA r108 (22 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
-// and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr 0x78, +0x4e, 650/650 insns, al 425, mk 245; body unchanged):
-// `bool special = false` pre-check + mode-6 single-exit `changed = true` (same with `switch (*(long *)(state + 0x70))`)
-// drops 408 -> 399 (2726 B, +0x52, 650/650 insns, al 414, mk 229, NOT kept: 2726 B moves +4 B away from retail 2712 B):
-// raises `changed`'s spill cost above `special` and matches all three byte homes (`changed +0x11`, `special +0x12`,
-// `wall +0x13`), all 11 `0xe02a9..0xe02d4` insns, and both epilogues verbatim; `changed = true` in each non-3 `if/else if`
-// arm + `bool special = false` also fixes `+0x11/+0x12` at 478 (2721 B, same with mode-6 `changed = true`). Stacking on
-// the 399 lead (`+0x11/+0x12` preserved throughout): `clamp cross3f` 557 (2712/2712 B, 650/650 insns), `wall1 cross3f`
-// 583 (2716 B), all-4 `cross3f` 564 (2712/2712 B), `limit` override 498 (2728 B, mk 223), `rigid_transform_scaled`
-// `orientation` + `sizeof(orientation)` `node_count` inside/pre-test 559/561 (2716 B, al 411/404, mk 212/201), `clamp` +
-// `limit` 531 (2712/2712 B), `0.98f` `dot_product2d` 455 (2728 B), all-4 `cross3f` + `limit` + pre-test `node_count` 581
-// (2712/2712 B). Other HEAD trials: `can_turn` + `special` 582 (2694 B, `+0x12/+0x11`), typed `orientation` + `node_count`
-// 566 (2712/2712 B, mk 228), `vector3f_assign` pitch 408 / clamp 518 (2727 B), local `vector3f c` wall triples 643
-// (2758 B), full-block `forward` ptr 462 (+ 4 `cross3f` 557 at 2713 B), `TEST_FIELD_BIT` bit 0 408. Body unchanged.
-// M3 lane GB r108 (33 compiled untried fast trials + 1 repro across 3 batches with 0xdd360, 0xe1c40, 0x11dbb0,
-// 0x107ed0, 0x27a100 and 0x1faf80 all MATCH; control 408 at 2722/2712 B, fr=0x78, +0x4e, 650/650 insns, al=367,
-// mk=187; body unchanged): on the `399` lead (`bool special = false` pre-check + mode-6 single-exit `changed = true`,
-// repro 399 at 2726 B, +0x52, al=354, mk=177, `ch=+11` preserved throughout): `cross3f(&facing, &turned, &cross)` +
-// `dot3f(&cross, &biped->up)` or `dot3f(&biped->up, &cross)` in wall `overshoot` 592/592 (`2743 B, 655/650 insns`,
-// slashing `al` to 289 and `mk` to 159 by matching retail's `0xe0750..0xe07c9` schedule); + `clamp cross3f` alone 618
-// (`2745 B, al=265, mk=177`); + `clamp cross3f` + `sizeof(orientation)` `node_count` with pre-test `a`/`b` (`C1`)
-// 594 (`2722 B`, `ov_up` 598 at `2726 B`); `C1` + `wall1 cross3f` 601 (`2729 B, al=268, mk=176`); `C1` + `limit =
-// 0.99f` override (`f07`) 433 (`2724 B, 650/650 insns, al=325`: aligns every anchor from `0x30bf0` clamp through mode 6
-// at delta 0, but `limit` override swaps mode-6 `yaw`/`sin(yaw)` between `+0x14` and `+0x18`; + `wall1 cross3f` 606 at
-// `al=280`, + `turnj` 587, `cross3f_staged` 604, on HEAD 439 at `2720 B`, without mode-6 `changed` 438); `C1` + `limit`
-// default-first 487 (`2715 B`); `C1` + `turned_j` 559 (`2712/2712 B, 649/650 insns`); `C1` + wall1 `cross3f`+`dot3f`
-// `sine` 638 (`+ wall1 cross3f` 622, + `turned_j` 622, + `limit 0.99f` 630 at `al=275, mk=161`). Other `399` trials:
-// `turned_j` 623 (+ `node_count` 616 at `mk=164`, + `clamp` 508, + `limit 0.99f`/`def` 572/604, + `clamp`/`all4`+`limit`
-// 534/534 at `2720/2724 B, 650/650 insns`); `limit 0.99f` alone 498 (HEAD 507), + `node_count` 537 (`2704 B`), + `clamp`
-// 531 (`2712 B`); wall1 `sine` `(k+j)+i` 465 (+ `turned_j`+`node_count` 608), wall1 `cross3f`+`dot3f` `sine` 617. Body
-// unchanged at 408.
-// M3 lane 14 r213 (reduced-image screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH
-// each run; control 408 at 2722 B, 344 aligned rows). Frame reading: the byte homes are handed out by reference count,
-// then by which object reaches its count first; `changed` (two stores, one read) and a bool `special` (two stores, one
-// read) tie at three, and `special` reaches three first, in the stationary test, so it takes the lowest byte. Any
-// fourth reference of `changed` reverses them, a read as well as a store: on the r108 lead's nested bool `special`,
-// the tail written `if (biped->unknown390 == NONE) return changed; if (biped->physics_mode == 6) { ... return true; }
-// return changed;` gives 399 at 2726 B (331 aligned rows), the same code as that lead's `changed = true` single exit;
-// that tail alone on this body 408 (same code). The first wall block's two crosses in a new file-local inline taking
-// (up, goal, result), built on cross3f: 585 at retail's 2712 B (362 aligned rows; five of the six side products then
-// take retail's operand order, the second, goal.k * up.j, does not, and the facing rows still load up first); its
-// parameters as (goal, up, result) 588 (2712 B, 368 aligned rows); its rows written out through the parameters 586
-// (2712 B, 362); the cross3f one on the 399 lead 576 (2713 B, 346). Diagnostic: one paren pair round the first facing
-// product 597 (2729 B, 347). Body unchanged.
-// M3 lane GA r118 (16 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
-// and 0x1faf80 all MATCH throughout; control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=334, mk=147; body
-// unchanged): keeping `byte orientation[0x20]` with `(long)((dword)(long)*(short *)((byte *)biped + 0x10c) /
-// sizeof(orientation)) > 0` matches `0xe096a..0xe0a96` (111 straight insns) and hits exact `2712/2712 B` on HEAD
-// (`566`, `648/650, al=309, mk=123`; with pre-test `a`/`b` `568`, `al=301, mk=115`) and `2716 B` on `399` (`559`,
-// `al=299, mk=116`; pre-test `a`/`b` `561`, `al=291, mk=108`, `ch=+0x11`), shifting mode 6 by -2 insns; on `399` +
-// an unsigned node-count local pre-`a`/`b`: `function_x84d9e8` ties `561` (`al=291, mk=108`), `limit = 0.99f` override `537`
-// (`2704 B, 645/650`), `overshoot` `cross3f(&facing, &turned, &cross)` + `dot3f(&cross, &biped->up)` `578` (`2731 B,
-// 653/650, al=285, mk=119`; `+ turned_j` `588` at `654/650`; on HEAD an unsigned node-count local `584` at `2727 B, al=295`).
-// `double` pitch `sin`/`cos` `481` HEAD / `475` `399` (`fr=0x7c, 652/650`); `heading->c * cosine` pitch, `0.98f`
-// `i`-first or `turned`-LHS dot, and `k,j,i` `up`-LHS wall `sine` all tie `408` (`399` on `399`). Body unchanged.
-// M3 lane GA r122 (26 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
-// and 0x1faf80 all MATCH throughout; control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=344, mk=177; body
-// unchanged): hoisting `a`/`b` ahead of `*(short *)((byte *)biped + 0x10c) >> 5 > 0` hits `404` on HEAD (`2722 B,
-// 650/650, al=339, mk=171`, under keep bar) and `395` on the `399` lead (`2726 B, +0x52, 650/650, al=326, mk=161`, NOT
-// kept: `+4 B` longer than HEAD away from retail `2712 B`); unsigned `/ 32` inside `if` without hoisting `a`/`b` `530`
-// (`2721 B`). Mode-6 yaw/pitch: `biped_rotate` taking `(axis, v, sine, cosine)` `519` (`2728 B`), `(v, axis, cosine,
-// sine)` `412` (`2722 B`), two `vector3f_scale` + `vector3f_add` `544` (`fr=0x7c`), direct `cosine * v + cross` and
-// component-wise `a->k*b->i - a->i*b->k` cross tie `408`, yaw `sin`/`cos` locals ahead of `biped_rotate` `565` (`2713 B,
-// 648/650, mk=160`); a file-local linear-combination helper shared by yaw and pitch (`567`, `2713 B, 648/650, mk=157`)
-// or pitch alone on `399` + hoisted `a`/`b` (`560`, `2717 B, 648/650, mk=139`) matches all 22 pitch insns verbatim.
-// Wall crosses/triples/`dot_product2d_stepwise`: `clamp turned` `cross3f` alone `565` HEAD (`2712 B`) / `554` `399`
-// (`2713 B, al=314, mk=156`); `399` + second crosses `cross3f` `591`, + first crosses `cross3f` `560`, HEAD + hoisted
-// `a`/`b` + `wall1 side` `cross3f` `571`; direct `(k+j)+i` `wall1 sine` `472` HEAD / `461` `399`+hoisted `a`/`b`; a
-// file-local `(k+j)+i` triple-product helper on `399` (`+ all4 cross3f + limit + node_count` `589`, `+ limit +
-// node_count` `512` at `650/650`, `+ clamp turned cross3f` both/sine-only `586`/`590`); `399` + all-4 `cross3f` +
-// `overshoot` `cross3f`+`dot3f` + hoisted `a`/`b` `619` (`2745 B, 656/650, al=238, mk=156`); `399` + `clamp turned`
-// `cross3f` + `overshoot` `cross3f`+`dot3f` + `node_count` + `dot_product2d` `580` (`2734 B, al=286`);
-// `dot_product2d_stepwise` on `0.98f` `433` / both cosines `556`. Body unchanged.
-// M3 lane 16 r253 (fast screen with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and 0x1faf80, all MATCH; control
-// 408 at 2722/2712 B, aligned 344, masked 164; body unchanged). The existing 2D products re-measured on this body
-// (earlier rounds measured them on the 569 one), the header included: the planar sine and cosine through
-// cross_product2d / dot_product2d 531 (2724 B, aligned 365); the cosine through dot_product2d_stepwise 579 (2729 B);
-// the planar overshoot through cross_product2d 408 (same code); the 0.98 test through dot_product2d 463 (2724 B,
-// aligned 341, masked 161); all three 569 (2716 B). Body unchanged.
-// M3 lane 14 r215 (fast screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
-// 408 at 2722 B, 344 aligned rows): the grab arm's `return true` as the single exit `changed = true;` 408 (the same
-// code); that with `bool special = false; if (*(long *)(state + 0x70) == 0x7000039) special = true;` for the long 401
-// (2726 B, 333 aligned rows: retail's homes for changed, special and wall; a flag set in a test, match-only); with
-// special declared beside changed at the top 425; with the stationary limit as an if/else 401 (the same code); with
-// `left` declared where it is set 401 (the same code). Diagnostic only: 1, 2, 3, 4, 6, 8 and 16 unused initialised
-// locals at the top of the 401 form 560, 568, 565, 561, 577, 575, 578. Body unchanged.
-// M3 lane 4 r324 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
-// 408 at 2722 B, aligned 344, masked 164). Retail keeps the joined cosine in XMM0 and the sine in XMM1 in both turn arms
-// (ours the other way round), and sums the wall sine's triple product k, j, i. Forms: `real cosine;` declared ahead of
-// `real sine;` 408, the wall sine written up-first k, j, i 408, the half-turn test as `cosine < -0.9f` 408 (the same
-// code each); the planar cosine computed ahead of the planar sine 614 (2735 B); the wall cosine as
-// `dot3f(&facing, &biped->forward)` 606 (2730 B). Body unchanged.
-// M3 lane 13 r219 (fast screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
-// 408 at 2722 B, aligned 344, masked 165). Ours keeps facing.k in XMM5 from both arms of the facing block to the
-// overshoot and the clamp, where retail re-reads it from the facing home. Forms: the flight arm's two branches the other
-// way round (`> 0` first) 423; the turned copy ahead of the turn angle 464 (2720 B); one side vector at the walking
-// block's scope for both wall paths 566 (2713 B); facing declared ahead of special and wall 408 (the same code); the
-// clamp's up reset after the three turned stores 407. Body unchanged.
-// M3 lane 1 r231 (fast screens with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and 0x1faf80): kept, the clamp's
-// wall-arm side vector through the existing `cross3f(&biped->up, &facing, &side)` in place of its three hand-written
-// rows, 408 (listing identical; it removes a hand-written copy of an existing helper's body). Forms: the first wall
-// block's side and facing through `cross3f(&up, &facing_goal, &side)` and `cross3f(&side, &up, &facing)` 588 (2712 B);
-// the turn angle written `moving_turning_speed * biped_tick_length()` 408 (same code); the turn-state key at +0x7c read
-// once into a local used by both tests 565 (2713 B); the turn sine's negation written in each arm of the wall test 570
-// (2730 B); the kept form plus the first wall block's side through `cross3f` 567 (2720 B). The orientation buffer typed
-// as the quaternion-transform record does not compile here (the type is incomplete in this file). Body unchanged at
-// 408.
-// M3 lane 5 r315 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
-// 408 at 2722 B, aligned 344, masked 164). Forms: the planar turn reading the forward vector directly for both rows (no
-// `turned_i` temporary) 578 (2715 B, aligned 404); that with the turn sine computed ahead of the cosine 578; the turn
-// sine ahead of the cosine alone 408 (aligned 349, the same rows); the planar form with the 0.98 test's products
-// written turned-first 578 (same code as the planar form); with the planar overshoot written facing-first 578 (same
-// code). Body unchanged.
-// M3 lane 1 r234 (fast screens with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and 0x1faf80, all MATCH; control
-// 408 at 2722/2712 B, +0x4e). Retail's first wall block loads the goal first in four of the six side products (all but
-// the two against up.j); ours in two. Which operand loads first follows where each member is first read in the
-// function, not the spelling: with the planar arm written first (`if (!wall)`, the goal's members then read there
-// ahead of the wall rows) four of the six load as retail's, 621 (2735 B). Forms: that arm order 621; the facing rows
-// through the existing cross3f(&side, &biped->up, &facing) 544 (2727 B); the side rows written k, j, i 556 (2712 B,
-// retail's length); with the facing rows k, j, i as well 559 (2712 B); the side rows written j, i, k 607 (2701 B).
-// Body unchanged.
-// M3 lane 5 r318 (fast screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
-// 408 at 2722/2712 B, +0x4e, register-masked aligned 110). Forms: the planar facing's `k = 0` moved into an `else` of
-// the normalize test 579 (2720 B); a forward-vector pointer used for exactly the reads retail makes through EBX (the
-// wall sine, both cosines and the 0.98 test) 597 (2701 B); `bool changed = biped->physics_mode != 3;` 581 (2712 B,
-// first +0x47); the half-turn key tests as a switch on the +0x7c key 414; the clamp's up reset written between the
-// turned j and k stores 408 (the clamp's stores then follow retail's order, masked 109; a statement-order tie, not
-// kept). Body unchanged.
-// M3 lane 3 r379 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
-// 408 at 2722/2712 B, +0x4e). Retail builds the stationary limit default-first (0.99 loaded ahead of the flag branch,
-// the sum only on the threshold path), ours as a diamond; its cosine sits in XMM0 there, ours in XMM1. Forms:
-// `left = sine > 0.0f;` written at the end of each facing arm 603 (2717 B); the stationary threshold named ahead of
-// the limit 532 (2725 B); the first wall block's side rows spelled in retail's load order (goal first in four
-// products) 408 (same code: the spelling does not move the loads); the pitch j row written `axis.j * sine + cosine *
-// heading->j` 408 (same code; only that row loads in the other order); re-measured, the pitch rows on the field with no
-// heading pointer 458 (2733 B); the stationary limit written inside its test (no limit local) 438 (2721 B). Body
-// unchanged.
-// M3 lane 15 r221 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
-// 408 at 2722/2712 B, +0x4e, register- and offset-masked aligned rows 175 of 650). Forms: the walking block's test
-// written `if (changed && biped->physics_mode != 6)` on the false-then-set flag 573 (retail's 2712 B, masked 146: the
-// entry's tests thread as before, the byte homes stay exchanged); `special` typed bool from its comparison 600 (2719
-// B); both 598 (2704 B, masked 139); the `changed` test with the node count as `(long)(size / 0x20u) > 0` in place 591
-// (2693 B); the `changed` test with the flight arm's rate written in the call 581 (2698 B). The node count through
-// `sizeof` of the quaternion-transform record does not compile here (the type is incomplete in this file). Body
-// unchanged.
-// M3 lane 15 r222 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
-// 408 at 2722/2712 B, +0x4e). Forms: the look test's current weapon read through `biped` instead of a fresh biped
-// lookup 528 (2712 B, retail's length; retail does look the biped up again there); the yaw and pitch clamps as
-// `PIN(x, -limit, limit)` 408 (same code); the four facing copies as one chained assignment 408 (same code); the
-// half-turn key read once into a named `long` for both tests 573 (2717 B); the turn sine negated as `-turn_sine` 408
-// (same code). Body unchanged.
-// M3 lane 5 r322 (fast screens with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH; control
-// 408 at 2722/2712 B, +0x4e). Forms: the stationary limit as a ternary on the cleared flag (`!(flags & 8) ? threshold
-// + 0.0001f : 0.99f`) 470 (2730 B: still a two-armed diamond, only the arms change places; retail loads 0.99 first and
-// adds on the threshold path); the wall cosine written out in the sine's read order (j, k, i, no dot3f) 570 (2703 B);
-// the yaw's sine and cosine named ahead of the rotation call 570 (2718 B); `facing`, `sine`, `cosine` and `left`
-// declared ahead of the special and wall flags 408 (same code); the first wall block's side vector declared with
-// `facing` at the block top 408 (same code). Body unchanged.
-// M3 lane GA r124 (24 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100
-// and 0x1faf80 all MATCH throughout; control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=344, mk=177; body
-// unchanged): dropping `bool wall` and testing `TEST_FIELD_BIT((definition->biped.physics.flags >> 3) & 1)` at all 3
-// `if`s still CSEs into `[esp+0x13]` with retail's exact `0xe02c8..0xe02d8` `ecx`/`cl` bytes (`438` HEAD at `2721 B`,
-// `431` on the `399` pre-check `bool special` + mode-6 `changed = true` lead at `2725 B`, `434`/`427` with hoisted
-// `a`/`b`), while `(definition->biped.physics.flags & 8) != 0` spills frame to `0x7c` (`572` at `2712 B`). Combining
-// that inline `wall` bit-test with `399` + `turned_j`-first + `cross3f(&side, &biped->up, &turned)` + unsigned
-// `sizeof(orientation)` `node_count` with hoisted `a`/`b` + `limit = 0.99f` override (same with or without nested
-// `if (physics_mode != 3)`) hits `458` (`2726 B, 651/650 insns, al=415, mk=229`), matching `special`/`wall`/`limit`/
-// `movaps` turn-sine negate, all 20 `clamp turned` insns, all 30 `node_count` + store + mode-6 entry insns, and pitch
-// `i`/`j` rows with mode-6 aligned at delta 0 (but `limit` override swaps `yaw`/`pitch` slot `+0x14`/`+0x18` and flips
-// `biped_rotate`; dropping `limit` `609`, keeping `bool wall` `539` or without `limit` `509`, adding `wall1` `cross3f`
-// `575`). Other untried forms: `395` (`399` + hoisted `a`/`b`) + `clamp` `cross3f` + `turned_j` `587`, + `wall1`
-// `cross3f` + `turned_j` `598` (`mk=214`), + `facing` `cross3f` alone `534`, + both second `cross3f` (`facing`+`turned`)
-// `560` (`2712 B`); a file-local node-block helper taking `&count` `574` HEAD / `567` `399` (`2722 B, mk=218`); a
-// file-local two-vector pitch helper (`inline` calls out-of-line at `584`/`571`; forced-inline inlines at `565` HEAD
-// `2712 B` / `556` `395` `2713 B, al=379`, flipping pitch rows to `axis` first); pitch `cosine` before `sine` `471`.
-// Body unchanged at 408.
-// M3 lane 15 r224 (H2M_FAST with 0xe0c70; control 408). The planar cosine i term first, the planar sine facing first,
-// the planar overshoot facing first and the 0.98 test's sum i term first 408 each (same code); the planar fallback
-// setting `turned` before the up reset 407 (2722 B, one point). Screened without 0xe0c70 the reduced image differs
-// (786). Body unchanged.
-// M3 lane 8 r312 (reduced-image screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH
-// each run; control 408 at 2722/2712 B, +0x4e). Forms: the flying arm's goal through a named pointer 573 (2717 B); the
-// two transform pointers declared ahead of the node-count test 404 (2722 B; a moved declaration, match-only); `left =
-// 0.f < sine` 408 (same code); the mode-6 test nested under the mode-3 test that sets `changed` 411 (2723 B); the
-// pointers ahead of the test with `long node_count = size / 0x20u` tested `> 0` 572 (2716 B: the node block is then
-// retail's instruction for instruction, one row early). Body unchanged.
-// M3 lane GB r126 (12 untried fast trials with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100 and 0x1faf80 all MATCH;
-// control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=344, mk=165; body unchanged): reordering `0x1faf80`
-// parameters to `(object_index, settings, facing, control, threshold, turn)` across its definition and both callers
-// keeps both `0x1faf80` and `0x1197b0` MATCH and reproduces retail's `lea ebx; push ecx` call setup, scoring 590
-// (`2726 B`, `al=351, mk=166`; `rate` takes `+0x14` and reloads `definition`; restored); right-associated `i + (k + j)`
-// wall sine 472 (`2732 B, al=354, mk=173`); a file-local i-first `(k + j) + i` triple-product inline for wall sine and
-// overshoot 584 (`2731 B`), + a file-local header-block accessor taking `&node_count` 508 (`2734 B`), on the 399 lead +
-// limit override + `sizeof(rigid_transform_scaled)` `node_count` 604 (`2736 B, +0x52`); `k, j, i` wall cosine alone or
-// with facing-first planar cosine 570 each (`2703 B, 646/650 insns`); direct right-associated `i + (k + j)` in both
-// triples + `k, j, i` wall cosine 583 (`2727 B, al=327`); a standalone file-local inline or forced-inline pitch helper
-// taking `(v, axis, sin(pitch), cos(pitch))` directly 565 each (`2712/2712 B, al=313, mk=171`); `biped_rotate` with
-// `k, j, i` cross rows 516 (`2727 B`); a file-local wall-projection inline built on `cross3f_staged` + `cross3f` 588
-// (`2714 B, mk=158`, zeroing wall1 and clamp segment deltas). Body unchanged at 408.
-// M3 lane 15 r225 (reduced-image screen with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40 and 0x1faf80, all MATCH
-// each run; control 408 at 2722/2712 B, +0x4e). Forms in the look block and the turn: the look limit written
-// `9.424778f * biped_tick_length()` 408 (same code); the negated limit named once and used by both clamps 521 (2716 B);
-// the facing goal copied first of the four copies 412; `look` declared beside `aim` at the block top 408 (same code);
-// `overshoot` declared first in the turn block 408 (same code). Re-measured: the flight arm's branches the other way
-// round 423. Body unchanged.
-// M3 lane GD r70 (20 compiled untried fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100,
-// 0x1faf80 and 0x1197b0 all MATCH throughout; control 408 at 2722/2712 B, +0x4e, fr=0x78, 650/650 insns, al=344,
-// mk=165; body unchanged): on HEAD, nesting `physics_mode != 6` inside `physics_mode != 3` 411 (`2723 B, mk=148`);
-// pre-check `bool special` with `changed`/`special` renamed in both alphabetical orders 405 each (`2726 B, mk=139`,
-// `changed` still `+0x12`, confirming reference-count order decides); `(j+k)+i` wall cosine 573 (`2721 B, 648/650`),
-// + inline `wall` bit-test 475 (`2732 B`); `biped_rotate` scaling `v` by `cosine` first 545 (`fr=0x7c`), via
-// `cross3f(v, axis)` + `-sine` 517 (`2726 B`), or inline `v`-first cross + `cosine * v` 507 (`2712 B`); staged pitch
-// `real` locals 570 (`2719 B, mk=143`). On the `399` + inline `wall` + `turned_j` + `clamp cross3f` + unsigned
-// `node_count` with hoisted `a`/`b` base: adding `(j+k)+i` wall cosine + renamed `threshold = 0.99f` override reaches
-// 480 (`2731 B, al=301, mk=124`, matching `special`/`wall`, `clamp turned`, all 106 `0.98f`/`node_count`/mode-6 entry
-// insns, pitch `i`/`j` and tail; keeping `dot3f` cosine raises `mk` to `162` at `538`, dropping override `633`); on
-// that base, `0x1faf80` retail param order `(object_index, settings, facing, control, threshold, turn)` keeps both
-// `0x1faf80` and `0x1197b0` MATCH and reaches `478` (`al=299, mk=122`), `overshoot` `i/j/k` reals `534` (`650/650,
-// al=295, mk=125`), `cross3f`+`(k+j)+i` `overshoot` `610` (`al=288`) / both triples `605` (`mk=129`), `wall1` `cross3f`
-// both `528` (`650/650, mk=128`) / facing-only `567`, inline `v`-first `biped_rotate` `414` (`2712/2712 B, al=306`),
-// and a file-local `(j+k)+i`-dot rotation diagnostic `450` (`2722 B, al=297`). Body unchanged at 408.
-// M3 lane GB r143 (20 untried compiled fast trials across 2 batches with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
-// 0x27a100, 0x1faf80 and 0x1197b0 all MATCH throughout, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
-// 650/650 insns, al=425, mk=146; body unchanged): `biped_rotate` with `j,i,k` cross 505 (`2718 B`), `j,k,i` cross 488
-// (`2723 B`), local `axis`/`v` pointer copies returning `vector3f *` 518 (`2727 B`), and `vector3f_scale(v, cosine, v)`
-// + `vector3f_add_scaled(v, &cross, sine, v)` 422 (`2722 B`); pitch via `vector3f_assign` ties 408 (same code), via
-// `vector3f_scale(heading, cosine, heading)` + `vector3f_add_scaled` 570 (`2719 B, mk=143`: fixes pitch row `j` while
-// flipping row `i`), via a file-local in-place `vector3f_scale`+`vector3f_add_scaled` pitch helper 565 (`2712/2712 B,
-// al=395`), while adding a `scaled` vector local (axis-first, heading-first, or inside a file-local pitch helper, alone
-// or with nested `special`/unsigned node count) spills the frame (`+0x0`, 598..655); direct `cross3f_staged`+`cross3f`
-// in `wall1` 573 (`2712/2712 B, 650/650`), `side`-only `cross3f_staged` 563 (`2714 B`), `facing`-only `cross3f_staged`
-// 542 (`2724 B`); both wall triples via `cross3f_staged`+`dot3f(&biped->up, &cross)` 649 (`2756 B`); nested
-// `physics_mode != 3` + inline `wall` `TEST_FIELD_BIT` + pre-check `bool special` (matching `0xe02ac..0xe02d8` bytes
-// with `+0x11`/`+0x12` swapped) 436 (`2725 B, 650/650, mk=133`), + hoisted `a`/`b` and unsigned `sizeof(orientation)`
-// `node_count` 566 (`2716 B, 648/650, mk=108`); full structural combination (with `(j+k)+i` or `dot3f` wall cosine)
-// 617 (`al=393, mk=131`) / 717 (`+0x0`). Body unchanged at 408.
-// M3 lane GB r146 (16 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
-// 0x27a100, 0x1faf80 and 0x1197b0 MATCH throughout, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
-// fr=0x78, 650/650 insns, al=398, mk=301; body unchanged): `k,j,i` wall1 `sine` with retail `up`-side placement and
-// `biped_rotate` with a separate `scaled` vector local both tie 408 (`2722 B`, same code); `biped_rotate` via
-// `cross3f` + direct linear combination 422 (`2722 B`); direct `biped->flags_348 |= 0x20` 432 (`2722 B`); `(double)`
-// casts on pitch `sine`/`cosine` 481 (`2728 B`); inline `cos(pitch)`/`sin(pitch)` without locals 566 (`real`, `2712
-// B`) / 567 (`double`, `2712 B, 650/650`); threshold-first stationary `limit` overridden to `0.99f` 567 (`2714 B`);
-// `(long)*(short *)((byte *)biped + 0x10c) >= 32` 566 (`2712 B`, emits `cmp word, 0x20`); walking-block `goal` /
-// `up` pointers 565 (`2717 B`) / 716 (`2641 B, fr=0x7c`); ternary `turn_sine` 591 (`2720 B`); whole-mode-6 `heading`
-// pointer 594 (`2766 B, fr=0x84`); planar two-local (`turned_i`/`turned_j`, either order) 626 (`2743 B`) and `old_i`
-// local 624 (`2740 B`). Body unchanged at 408.
-// M3 lane GA r147 (12 untried compiled fast trials + 1 base repro with all 7 matched peers 0xdd360, 0xe1c40, 0x11dbb0,
-// 0x107ed0, 0x27a100, 0x1faf80 and 0x1197b0 MATCH throughout, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
-// fr=0x78, 650/650 insns; body unchanged): on HEAD, `turned_j` first in planar turn 628 (`2742 B, ins=655`); a
-// file-local inline 2D rotation helper (`j` first) 620 (`2738 B, ins=654`); `k,j,i` wall1 `sine` paired with `(j+k)+i`
-// wall `cosine` 569 (`2716 B, ins=648, mk=133`); all four wall crosses via `cross3f` 577 (`2712/2712 B, ins=652`);
-// `heading` pointer scoped inside the first aim check 573 (`2760 B, fr=0x84`); pre-check `bool special` + mode-6 single
-// exit with renamed `threshold = 0.99f` override 498 (`2728 B, ins=650`) or with unhoisted unsigned `node_count` 522
-// (`2725 B, ins=650, mk=135`); `biped_rotate` using `v->k * axis->j - axis->k * v->j` cross and `cosine * v + sine *
-// cross` 422 (`2722 B, ins=650`). On the pre-check `bool special` + inline `wall` + `(j+k)+i` wall `cosine` +
-// `turned_j` + clamp `cross3f` + hoisted unsigned `node_count` + `threshold` override base (480, `2731 B, fr=0x78,
-// ins=652, mk=124`: aligns `0xe08f9..0xe0b1b` at delta 0, +1 insn in `biped_rotate`, +1 `fxch` in pitch row `k`):
-// scoped `heading` pointer 560 (`2765 B, fr=0x88`); `v`-first inline `biped_rotate` 480 (`2731 B, ins=652, mk=137`),
-// plus wall1 `cross3f` and `k,j,i` `sine` 599 (`2723 B, fr=0x84, ins=648`); wall1 `side` `cross3f` + `facing`
-// `cross3f_staged` + `k,j,i` `sine` 570 (`2712/2712 B, ins=652`). Body unchanged at 408.
-// M3 lane GA r149 (15 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0,
-// 0x27a100, 0x1faf80 and 0x1197b0 MATCH throughout, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e, fr=0x78,
-// 650/650 insns; body unchanged): `point_offset_along_vector` in `biped_rotate`, both mode-6 weapon lookups via
-// `function_cbd50` (inlining only the first as in retail), `up`-LHS `overshoot`, and nested `0.98f` `if`s +
-// `unknown34a == 0` all tie 408 (`2722 B, 650 insns`); `flags_348_bits.field_5 = 1` 432 (`2722 B`); `if/else`
-// `names[1]` 495 (`2726 B`); `i,k,j` `biped_rotate` cross 506 (`2719 B`); both mode-6 lookups via
-// `unit_get_current_weapon` 538 (`2701 B`); `basis_dot_xzy` wall cosine 545 (`2728 B`); `point_offset_along_vector`
-// pitch and `field_bit_test` on all three bit tests 570 each (`2719 B`); planar clamp `turned = facing; turned.k = 0.0f`
-// 595 (`2734 B`); `scale_vector_by_double` pitch 603 (`2743 B, fr=0x7c`); `physics_mode == 3` early return 654 (`2685
-// B, fr=0x7c`); dropping `changed` with direct returns 656 (`2684 B, fr=0x7c`). Body unchanged at 408.
-// M3 lane 5 r327 (H2M_FAST with 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100, MATCH each run;
-// control 408 at 2722/2712 B, +0x4e; al = rows that differ after aligning, 344, and with registers and stack offsets
-// masked 164): 0x1faf80's settings parameter ahead of the facing vector, alone 590 (2726 B, al 351; 0x1faf80 and its
-// other caller match in either order); `special` started false and set under its test, the grab arm ending in
-// `changed = true`, 399 (al 331); both together 397 (2726 B, al 329, masked 155: the first 66 rows are then retail's, but
-// it rests on a flag set inside a test, so match-only). On that 397: both crosses of the first wall block through the
-// existing `cross3f` 578 (2715 B, al 321, masked 141), with pointers to the up and goal vectors, up first 560 (2712 B, al
-// 366) or goal first 570 (2718 B, al 352), up pointer only 560 (al 371), goal pointer only 577 (al 328), and
-// `cross3f_staged` for the first cross 561 (2713 B, al 365). Left from row 66 on: operand order inside vector products.
-// Retail's six side products want the first vector's j above both other goal terms and its i and k below them; the
-// cross3f forms give four or five of the six, never all (goal pointer first leaves products 2 and 5 and the facing rows'
-// up.j, no pointers leave products 2 and 6). Body unchanged at 408.
-// M3 lane GD r94 (12 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0,
-// 0x11dbb0, 0x1faf80 and 0x27a100 MATCH throughout, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
-// 650/650 insns; body unchanged): nesting `physics_mode != 6` inside `physics_mode != 3` with `switch (*(long *)(state
-// + 0x70))` (`bool special = false; case 0x6000084: break; case 0x7000039: special = true; default:`) keeping the
-// separate `return true` epilogue 405 (`2726 B, 650/650`, -3 under keep bar); both wall triple products through
-// `cross3f` + `up.k * cross.k + up.j * cross.j + up.i * cross.i` 646 (`2753 B, 660/650`, +9 shift before mode 6), +
-// `clamp` `cross3f` + unsigned `node_count` with hoisted `a`/`b` 648, + `wall1` `cross3f` + `limit = 0.99f` override
-// 641, + `switch` anim + single-exit `changed = true` + inline `wall` bit-test 621 (`+0x52`), + `turned_j` first +
-// planar clamp `turned` before `biped->up` 626, + `rotate_vector_170d70` + `j,k,i` wall cosine 617; `overshoot`-only
-// `cross3f` + `k,j,i` dot + `clamp` `cross3f` + unsigned `node_count` 586 (`+ limit` override 628); direct `k,j,i`
-// wall sine + `clamp` `cross3f` + unsigned `node_count` + `turned_j` first 513 (`2725 B, 652/650`, aligns `0xbf5d0`,
-// `0x11dbb0` and mode-6 entry at delta 0 while swapping `yaw`/`sin(yaw)` slots and adding +1 insn in `biped_rotate`
-// and +1 `fxch` in pitch); `clamp` `cross3f` + `turned_j` first + planar clamp order 592; `wall1` `cross3f` + `cross3f`
-// `k,j,i` sine + `j,k,i` wall cosine 574 (`2722 B`). Body unchanged at 408.
-// M3 lane GD r97 (21 untried compiled fast trials across 2 batches with all 7 matched peers 0xdd360, 0xe1c40,
-// 0x107ed0, 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH throughout, 0 caveats on 0xe01d0; control 408 at
-// 2722/2712 B, +0x4e; body unchanged): uncast `sin`/`cos` on all three angles or on `yaw` alone, `heading`-first pitch
-// rows, retail `wall1` `side` operand order, `biped_rotate` `v`-first `k,j,i` inline cross, unary `-limit`, and unary
-// `-turn_sine` all tie 408 (`2722 B`); `biped_rotate` `(cosine, sine)` parameter order 412 (`2722 B`); `sinf`/`cosf`
-// on `pitch` alone 463 (`2724 B`), on `yaw` alone 502 (`2712/2712 B`), on `angle`+`yaw` 564 (`2714 B`), on all three
-// 567 (`2716 B`), on `angle` alone 573 (`2704 B`), + `bool special` 604 (`2701 B`); `copy_vector` on the 4 tail copies
-// 464 (`2732 B`) / all vector copies 619 (`2741 B`); `double` `sine`/`cosine` with `heading`-first pitch 481 (`2729
-// B`); explicit unsigned `>> 5` node count 530 (`2721 B`, same combined with `heading`-first pitch + uncast `yaw` +
-// inline cross); named `yaw_sine`/`yaw_cosine` locals 570 (`2718 B`); equivalent `cross3f(facing_goal, up)` +
-// `cross3f(up, side)` wall1 projection 582 (`2703 B`). Body unchanged at 408.
-// M3 lane 1 r247 (H2M_FAST with 0x11dbb0, 0x107ed0, 0x27a100, 0xdd360, 0xe1c40, 0x1faf80 and 0x1197b0 MATCH every run;
-// control 408 at 2722/2712 B, +0x4e, aligned 344, masked 164): one `side` vector at the walking block's scope shared by
-// both wall blocks 563 (2714 B, masked 171); the clamp's wall arm building `turned` through the existing
-// `cross3f(&side, &biped->up, &turned)` alone 576 (2704 B, masked 162); the wall cosine through the existing `dot3f_kij`
-// 551 (2718 B, masked 209); the animation key read once into a two-use `long animation` with the walking guard split
-// (`physics_mode != 5`, then the key test) and `special` a bool from the direct compare 599 (2714 B, +0x52, masked
-// 153); the same split guard and key with `special` kept a long 573 (2717 B, masked 154). Reading: the masked rows are
-// the wall blocks' product/register schedule (retail keeps facing.i/j in XMM6/XMM7 across the join and reloads
-// facing.k, ours keeps all three) and the special flag's branchy byte stores. Body unchanged at 408.
-// M3 lane GB r165 (12 compiled untried fast trials across 2 batches with all 7 matched peers 0xdd360, 0xe1c40,
-// 0x107ed0, 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712
-// B, +0x4e, fr=0x78; body unchanged): typed `s_animation_state *state` replacing `+0x70`/`+0x7c` raw offsets,
-// `biped_rotate` with `v`-first `i,j,k` inline cross (`vector3f_scale`+`vector3f_add_scaled`), `biped_rotate` with
-// `vector3f_scale(&cross, sine, &cross)` + direct `cosine * v + cross`, `wall1` `facing` `up`-first operand order, all
-// three wall crosses (`wall1` `side`/`facing` and `clamp` `turned`) swapped operand order, and `i`-first 2D dot
-// products (planar `cosine` and `0.98f` guard) all tie 408 (`2722 B`); nesting `physics_mode != 6` inside `!= 3`
-// keeping `long special` 411 (`2723 B`); `biped_rotate` in `vehicle_turn_about` `(axis, sine, cosine, v)` parameter
-// order 519 (`2728 B`); two-use `real neg_limit = 0.0f - limit` in mode 6 521 (`2716 B`); a file-local inline pitch
-// helper in `vehicle_turn_toward` `(side, sine, v, cosine)` parameter order 565 (`2712/2712 B`); staged scalar pitch
-// rows 570 (`2719 B`); dropping `TEST_FIELD_BIT` to plain shifted bit checks at all three sites 573 (`2713 B`). Body
-// unchanged at 408.
-// M3 lane 5 r335 (H2M_FAST with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100, 0x1faf80 and 0x1197b0, all MATCH each
-// run; control 408 at 2722/2712 B, +0x4e). Operand order on the first wall cross: the up vector's i, j and k loads sit
-// at levels 6, 4 and 2 where retail's order needs 6, 0 and 2, and only two of the six products come out in retail's
-// order; with goal.i and up.i, and goal.k and up.k, on shared levels, no uniform shift of this spelling gives retail's
-// order. Diagnostic, not kept: on round 327's flag form with the side through cross3f, zero to seven unused long locals
-// at the top put 4, 4, 5, 4, 3, 2, 4 and 4 of the six products in retail's order (560 down to 487, never all six).
-// Forms: the wall flag read at each of its three uses 438 (2721 B); `turned` copied ahead of the turn trig 408 (same
-// code); `left` set by an if/else on the sine 408 (same code); the first two together 438; the mode tests nested (the
-// grab flag, then the mode-6 test inside the mode-3 test) with the wall flag at each use 439 (2722 B). Body unchanged.
-// M3 lane GB r173 (12 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0,
-// 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats; control 408 at 2722/2712 B, +0x4e; body unchanged):
-// `object_header_get` for both biped lookups and `(left && 0.0f > overshoot) || (!left && overshoot > 0.0f)` both tie
-// 408 (2722 B); mode-6 `if/else if` yaw/pitch clamps 496 (2717 B); `TEST_FIELD_BIT` on `control_flags` bit 3 and
-// `biped.flags` bit 0 498 (2717 B); `real_point3d_set` on planar clamp `turned` 519 (2728 B); `vector3f_assign` on
-// planar `facing` 600 (2719 B); `bit_vector_test` on the three shifted dword flags or `wall` alone 606 (2730 B) and on
-// all five dword flags 620 (2712/2712 B); `vector3f_assign` on planar turn 626 (2744 B); `cross3f` + `dot3f_kij` on
-// both wall triple products 629 (2746 B); `scale_vector_by_double` in `biped_rotate` 642 (2601 B, +0x2). Body
-// unchanged at 408.
-// M3 lane 5 r341 (fast screens with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100, 0x1faf80 and 0x1197b0, all MATCH
-// each run; control 408 at 2722/2712 B, +0x4e, aligned rows 228, register-masked 85): the 0.98 test written
-// `dot < 0.98f` 408 (same code); the planar facing copied i and j one at a time with k zeroed 609 (2728 B); `left`
-// declared where the sine test sets it 408 (same code); the wall fallback as `!function_30bf0(&facing)` 408 (same
-// code); the stationary test written `cosine <= limit` 408 (same code). Body unchanged.
-// M3 lane GB r177 (14 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0,
-// 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e, fr=0x78;
-// body unchanged): typed `s_biped` fields replacing raw `+0x10c/+0x10e/+0x110/+0x112/+0x12a/+0x15c/+0x180/+0x18c/+0x3ec`
-// offsets and `biped->up.k * ... + biped->up.j * ... + ... * biped->up.i` overshoot both tie 408 (2722 B); unnested
-// `switch` on animation state with `bool special` 405 (2726 B, -3, not kept; `changed` stays +0x12); `heading` pointer
-// after `biped_rotate` for pitch and tail copies 419 (2722 B, pitch unchanged, tail copy order differs); default-first
-// `0.99f` override at both mode-2 `rate` and stationary `limit` 435 (2722 B) and stationary `limit` alone 507 (2724 B,
-// removes diamond branch); `wall1` `cross3f` facing-only 544 (2727 B), side-only 567 (2720 B), and both 587 (2712/2712
-// B); `if (changed && biped->physics_mode != 6)` with pre-check `bool special` 565 (2712/2712 B) and with inline `wall`
-// bit tests 571 (2701 B); `heading` pointer scoped around look/rotate 573/593 (2760/2765 B, fr=0x84) and with
-// stationary `0.99f` override 616 (2765 B, fr=0x84). Body unchanged at 408.
-// M3 lane GA r178 (12 untried compiled fast trials with all 7 matched peers 0xdd360, 0xe1c40, 0x107ed0, 0x1197b0,
-// 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e, fr=0x78;
-// body unchanged): existing `cross3f_staged` in `biped_rotate`, existing `rotate_vector_170d70` or `function_x84d9e8`
-// on the wall turn, compound `*=`/`+=` pitch rows, and `TEST_FIELD_BIT` on `definition->biped.flags & 1` alone all tie
-// 408 (2722 B); unnested animation-state `switch` with `bool special` paired with `changed = true` single exit 399
-// (2726 B, +0x52, -9, NOT kept: relies on match-only flag set in test and removes retail's separate `return true`
-// epilogue while growing length away from retail's 2712 B); `cross3f_staged` + direct linear update in `biped_rotate`
-// 422 (2722 B); `vector3f_assign` on planar clamp `turned` 519 (2728 B); existing `cross_product2d` on planar `sine`
-// and `overshoot` 572 (2716 B); negated `!(norm > 0.0f)` at both facing fallbacks 593 (2714 B); `copy_vector` on the
-// walking-block vector copies only 599 (2720 B); `cross3f_staged` + `dot3f` on wall `sine` 626 (2742 B). Body
-// unchanged at 408.
-// M3 lane GB r184 (12 untried compiled fast trials with all 8 matched peers 0xdd360, 0xe1c40, 0xe3910, 0x107ed0,
-// 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
-// fr=0x78; body unchanged): overwriting `facing` in place in the overshoot wall clamp via `cross3f_staged(&biped->up,
-// &facing, &facing)` (no `side` local) 571 (2719 B), + `cross3f(&facing, &biped->up, &turned)` 573 (2712/2712 B,
-// reproduces retail's clamp cross sequence while swapping `facing`/`turned` slots +0x1c/+0x28), +
-// `cross3f_staged(&facing, &biped->up, &turned)` 574 (2712/2712 B); first wall cross in-place `facing` (`cross3f` +
-// `cross3f_staged`, no `side` local) 580 (2703 B), both wall crosses in-place `facing` 574 (2712/2712 B);
-// `cross3f_staged(&side, &biped->up, &turned)` keeping `side` 581 (2698 B); mode-6 pitch reusing dead `axis` via
-// `vector3f_scale` + `vector3f_add_scaled` 657 (2788 B, fr=0x84); cross-TU `function_29c9ee` and `function_293133` on
-// the wall turn 682 (2785 B, 0x29c860 MATCH) / 709 (2800 B, fr=0x7c, 0x293130 MATCH); `bit_vector_set` on mode-6
-// `flags_348` bit 5 409 (2722 B, widens byte OR to dword); single-read `byte mode = biped->physics_mode` 575 (2718 B)
-// and nested `long mode = biped->physics_mode` 577 (2712/2712 B, +0x3d). Body unchanged at 408.
-// M3 lane GA r188 (12 untried compiled fast trials with all 8 matched peers 0xdd360, 0xe1c40, 0xe3910, 0x107ed0,
-// 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at 2722/2712 B, +0x4e,
-// fr=0x78; body unchanged): `turned`-first `0.98f` dot products, `turned.i * turn_sine + turned.j * turn_cosine`
-// planar turn, typed 32-byte orientation struct replacing `byte orientation[0x20]`, `turned.k = 0.0f` first in planar
-// clamp, and existing `real_point3d_set` in pitch all tie 408 (`2722 B`, same code); swapped mode-6 tail guard
-// `biped->physics_mode == 6 && biped->unknown390 != NONE` 413 (`2722 B`); existing `cross3f_staged(&biped->up,
-// &facing, &side)` in the clamp wall arm 519 (`2728 B`); `biped_rotate` via `vector3f_scale` + `vector3f_add` 539
-// (`2731 B, +0x2`, same with `cross3f_staged`); plain bit masks `&(1 << 11)` and `&(1 << 20)` keeping `wall` as
-// `TEST_FIELD_BIT` 559 (`2719 B`); typed `{ short size; short offset; }` header block pointers with `(long)((dword)
-// (long)size >> 5) > 0` 572 (`2718 B`, emitting `movsx; shr eax, 5`); existing `cross3f(&facing, &biped->forward,
-// &cross)` + `dot3f(&biped->up, &cross)` on wall `sine` alone 622 (`2741 B`). Body unchanged at 408.
-// M3 lane GB r192 (16 valid untried compiled fast trials across 2 batches with all 8 matched peers 0xdd360, 0xe1c40,
-// 0xe3910, 0x107ed0, 0x1197b0, 0x11dbb0, 0x1faf80 and 0x27a100 MATCH every run, 0 caveats on 0xe01d0; control 408 at
-// 2722/2712 B, +0x4e, fr=0x78, 650/650 insns; body unchanged): on HEAD (10 trials), renaming the 12-byte vectors and
-// 4-byte turn/overshoot floats ties 408 (`2722 B`, same code); mode-2 inline `rate` (no local) 438 (`2721 B`); both
-// mode-2 `rate` and stationary `limit` threshold-first overrides 492 (`2720 B`), mode-2 `rate` threshold-first alone
-// 594 (`2728 B`); two-step `if (yaw > limit)` clamp for mode-6 `yaw`/`pitch` 512 (`2712/2712 B, 648/650 insns`);
-// expanding `biped_rotate` at the mode-6 call site via `cross3f` + `vector3f_scale` + `vector3f_add_scaled` 521
-// (`2720 B`); `heading` pointer spanning `function_11d090` + `biped_rotate` + pitch only 594 (`2766 B, fr=0x84`);
-// `overshoot`-only `cross3f(&facing, &turned, &cross)` + `dot3f(&biped->up, &cross)` 598 (`2739 B`), with
-// `basis_dot_xzy` 596 (`2739 B`), and with `cross3f_staged` + `dot3f` 594 (`2737 B`). On the 395 lead (pre-check
-// `bool special = false` + mode-6 single-exit `changed = true` + hoisted `a`/`b`, 6 trials): moving `biped->up =
-// *g_4687b0;` after `turned` in the planar clamp 394 (`2726 B, +0x52, 650/650 insns`, NOT kept: flag set inside test,
-// moved declarations/stores, and +4 B away from retail 2712 B); mode-2 inline `rate` 427 (`2725 B`); both
-// threshold-first overrides 432 (`2725 B`); two-step yaw/pitch clamps 500 (`2716 B`); inlined `biped_rotate` helpers
-// 514 (`2724 B`); mode-6 second weapon through `biped` 514 (`2713 B`). Body unchanged at 408.
-// AC795. Extra bytes at the planar k load (+6, saved again in the side clamp), limit and incoming branch (+6),
-// wall reconstruction (+13 including the separate k store) and node test (+3). The result byte still differs at +0x4e.
-// Both wall signs through cross3f and accumulation 624, direct accumulation 577, sine / overshoot alone 568/573
-// (both 2705 B plus 7 pad). Three weighted areas / weighting the cross in place 548/679, k+j then i 569,
-// planar area scaled first 567. vehicle_cross on side / projection / both reconstructions / last alone 567/587/579/576,
-// vehicle_dot on cosine / with vehicle_cross on both signs 470/625, function_245540_triple_product 623.
-// vehicle_turn_toward / vehicle_turn_about / both 570/519/566, UNIT_ANIMATION_STATE 408 (same code).
-// matrix_cross on the projection and clamp 589, vector_basis_cross on the clamp 576, cross_out_11ea30 and
-// dot_11ea30 on both signs 628, dot_11ea30 on cosine alone / with the pair 408/628. Body unchanged.
-// M3 lane 16 r294 (fast screens with 0xdd360, 0xe1c40, 0x11dbb0, 0x107ed0, 0x27a100, 0x1faf80 and 0x1197b0 MATCH each
-// run; control 408 at 2722 B, +0x4e). Retail sums the wall arm's sine and the wall overshoot alike, up . (facing x v)
-// as k, j, i. The sine written that way 408 (same code: the compiler orders the operands itself); both through one
-// shared inline helper 503 (2726 B); the k-first sine with the stationary limit started at the 0.99 default 507 (2724
-// B), with the shared helper too 507 (2728 B); the shared helper with the animation flag as a bool 606 (2723 B). Body
-// unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
 	s_biped *biped = BIPED_GET(arg_159e6d);
 	s_biped_definition *definition = BIPED_DEFINITION(biped);
-	byte *state = (byte *)biped + *(short *)((byte *)biped + 0x12a);
-	bool changed = false;
+	short state_offset = *(short *)((byte *)biped + 0x12a);
+	s_animation_state *state = (s_animation_state *)((byte *)biped + state_offset);
+	s_biped_struct_definition *biped_definition = &definition->biped;
+	bool result = false;
+	real sine;
+	real cosine;
 
 	if (biped->physics_mode != 3)
 	{
-		changed = true;
-	}
-	if (biped->physics_mode != 3 && biped->physics_mode != 6)
-	{
-		if (biped->physics_mode == 2)
+		result = true;
+		if (biped->physics_mode != 6)
 		{
-			if (*(long *)((byte *)biped + 0x3ec) <= 0)
+			if (biped->physics_mode == 2)
 			{
-				real rate = (biped->control_flags & 8) ? 0.99f : definition->biped.cosine_stationary_turning_threshold;
+				if (biped->unknown3ec <= 0)
+				{
+					real rate = (biped->control_flags & 8) ? 0.99f :
+						biped_definition->cosine_stationary_turning_threshold;
 
-				function_1faf80(arg_159e6d, &biped->facing_goal, &definition->biped.physics.flying_physics, &biped->control, rate,
-					&biped->unknown3a0);
-			}
-			else
-			{
-				biped->unknown3a0 = 0.0f;
-			}
-		}
-		else if (biped->physics_mode != 5 && *(long *)(state + 0x70) != 0x6000084)
-		{
-			long special = *(long *)(state + 0x70) == 0x7000039;
-			bool wall = TEST_FIELD_BIT((definition->biped.physics.flags >> 3) & 1);
-			vector3f facing;
-			real sine;
-			real cosine;
-			bool left;
-
-			if (wall)
-			{
-				vector3f side;
-
-				side.i = biped->up.j * biped->facing_goal.k - biped->up.k * biped->facing_goal.j;
-				side.j = biped->up.k * biped->facing_goal.i - biped->up.i * biped->facing_goal.k;
-				side.k = biped->up.i * biped->facing_goal.j - biped->up.j * biped->facing_goal.i;
-				facing.i = side.j * biped->up.k - side.k * biped->up.j;
-				facing.j = side.k * biped->up.i - side.i * biped->up.k;
-				facing.k = side.i * biped->up.j - side.j * biped->up.i;
-				if (function_30bf0(&facing) == 0.0f)
-				{
-					facing = biped->forward;
-				}
-				sine = (facing.j * biped->forward.k - facing.k * biped->forward.j) * biped->up.i +
-					(biped->forward.i * facing.k - facing.i * biped->forward.k) * biped->up.j +
-					(facing.i * biped->forward.j - biped->forward.i * facing.j) * biped->up.k;
-				cosine = dot3f(&biped->forward, &facing);
-			}
-			else
-			{
-				facing = biped->facing_goal;
-				facing.k = 0.0f;
-				if (normalize2d((point2f *)&facing) == 0.0f)
-				{
-					facing = biped->forward;
-				}
-				sine = biped->forward.j * facing.i - biped->forward.i * facing.j;
-				cosine = biped->forward.j * facing.j + biped->forward.i * facing.i;
-			}
-			left = sine > 0.0f;
-			if (-0.9f > cosine)
-			{
-				if (*(long *)(state + 0x7c) == 0xa00000f)
-				{
-					left = true;
-				}
-				else if (*(long *)(state + 0x7c) == 0x900000e)
-				{
-					left = false;
-				}
-			}
-			if (biped->unknown34a == 1 || (definition->biped.flags & 1))
-			{
-				real angle = biped_tick_length() * definition->biped.moving_turning_speed;
-				real turn_cosine = (real)cos(angle);
-				real turn_sine = (real)sin(angle);
-				vector3f turned = biped->forward;
-				real overshoot;
-
-				if (left)
-				{
-					turn_sine = 0.0f - turn_sine;
-				}
-				if (wall)
-				{
-					rotate_direction(&turned, &biped->up, turn_sine, turn_cosine);
-					overshoot = (turned.j * facing.i - turned.i * facing.j) * biped->up.k +
-						(turned.i * facing.k - turned.k * facing.i) * biped->up.j +
-						(turned.k * facing.j - turned.j * facing.k) * biped->up.i;
+					function_1faf80(arg_159e6d, &biped_definition->physics.flying_physics, &biped->facing_goal,
+						&biped->control, rate, &biped->unknown3a0);
 				}
 				else
 				{
-					real turned_i = turned.i * turn_cosine - turned.j * turn_sine;
-
-					turned.j = turned.j * turn_cosine + turned.i * turn_sine;
-					turned.i = turned_i;
-					overshoot = turned.j * facing.i - turned.i * facing.j;
+					biped->unknown3a0 = 0.0f;
 				}
-				if (left ? 0.0f > overshoot : overshoot > 0.0f)
-				{
-					if (wall)
-					{
-						vector3f side;
+			}
+			else if (biped->physics_mode != 5)
+			{
+				long name = state->unknown70;
+				bool special = false;
 
-						cross3f(&biped->up, &facing, &side);
-						if (function_30bf0(&side) > 0.0f)
+				if (name != 0x6000084)
+				{
+					if (name == 0x7000039)
+					{
+						special = true;
+					}
+
+					bool aligned = field_bit_test(biped_definition->physics.flags, 3);
+					vector3f direction;
+					real side;
+					real facing;
+
+					if (aligned)
+					{
+						vector3f const *goal = &biped->facing_goal;
+						vector3f across;
+
+						cross3f(&biped->up, goal, &across);
+						cross3f(&across, &biped->up, &direction);
+						if (function_30bf0(&direction) == 0.0f)
 						{
-							turned.i = side.j * biped->up.k - side.k * biped->up.j;
-							turned.j = side.k * biped->up.i - side.i * biped->up.k;
-							turned.k = side.i * biped->up.j - side.j * biped->up.i;
+							direction = biped->forward;
+						}
+						side = triple_product3f(&direction, &biped->forward, &biped->up);
+						facing = dot3f(&biped->forward, &direction);
+					}
+					else
+					{
+						direction = biped->facing_goal;
+						direction.k = 0.0f;
+						if (normalize2d((point2f *)&direction) == 0.0f)
+						{
+							direction = biped->forward;
+						}
+						side = cross_product2d((vector2f *)&direction, (vector2f *)&biped->forward);
+						facing = dot_product2d((vector2f *)&biped->forward, (vector2f *)&direction);
+					}
+
+					bool right = side > 0.0f;
+
+					if (facing < -0.9f)
+					{
+						if (state->unknown7c == 0xa00000f)
+						{
+							right = true;
+						}
+						else if (state->unknown7c == 0x900000e)
+						{
+							right = false;
+						}
+					}
+					if (biped->unknown34a != 1 && !(biped_definition->flags & 1))
+					{
+						if (biped->unknown34a == 0 && !special && !TEST_FIELD_BIT((biped->flags_134 >> 11) & 1))
+						{
+							real threshold = 0.99f;
+
+							if (!((biped->control_flags >> 3) & 1))
+							{
+								threshold = definition->biped.cosine_stationary_turning_threshold + 0.0001f;
+							}
+							if (facing <= threshold && !field_bit_test(definition->unit.flags, 20))
+							{
+								names[1] = right ? 0xa00000f : 0x900000e;
+							}
 						}
 					}
 					else
 					{
-						biped->up = *g_4687b0;
-						turned.i = facing.i;
-						turned.j = facing.j;
-						turned.k = 0.0f;
+						real angle = biped_tick_length() * biped_definition->moving_turning_speed;
+						vector3f turned = biped->forward;
+						real overshoot;
+
+						cosine = (real)cos(angle);
+						sine = (real)sin(angle);
+						if (right)
+						{
+							sine = -sine;
+						}
+						if (aligned)
+						{
+							vector3f const *up = &biped->up;
+
+							rotate_direction(&turned, &biped->up, sine, cosine);
+							overshoot = triple_product3f(&direction, &turned, up);
+						}
+						else
+						{
+							rotate2d((point2f *)&turned, sine, cosine);
+							overshoot = cross_product2d((vector2f *)&direction, (vector2f *)&turned);
+						}
+						if (right ? overshoot < 0.0f : overshoot > 0.0f)
+						{
+							if (aligned)
+							{
+								vector3f across;
+
+								cross3f(&biped->up, &direction, &across);
+								if (function_30bf0(&across) > 0.0f)
+								{
+									cross3f(&across, &biped->up, &turned);
+								}
+							}
+							else
+							{
+								vector3f_assign(&turned, direction.i, direction.j, 0.0f);
+								biped->up = *g_4687b0;
+							}
+							function_30bf0(&turned);
+						}
+						if (biped->unknown13c != NONE && function_bf5d0(arg_159e6d) &&
+							dot_product2d((vector2f *)&biped->forward, (vector2f *)&turned) < 0.98f)
+						{
+							transform4x3f rotation;
+							rigid_transform_scaled orientation;
+
+							matrix4x3_rotation_between_vectors(&rotation, &turned, &biped->forward);
+							orientation_from_matrix4x3(&rotation, &orientation);
+
+							real_quaternion_transform *current =
+								(real_quaternion_transform *)((byte *)biped + biped->orientations.offset);
+							real_quaternion_transform *original =
+								(real_quaternion_transform *)((byte *)biped + biped->original_orientations.offset);
+
+							if ((long)((dword)biped->original_orientations.size / sizeof(rigid_transform_scaled)) > 0)
+							{
+								function_11dbb0((real_quaternion_transform *)&orientation, current, current);
+								function_11dbb0((real_quaternion_transform *)&orientation, original, original);
+							}
+						}
+						biped->forward = turned;
 					}
-					function_30bf0(&turned);
-				}
-				if (biped->unknown13c != NONE && function_bf5d0(arg_159e6d) &&
-					0.98f > biped->forward.j * turned.j + biped->forward.i * turned.i)
-				{
-					transform4x3f rotation;
-					byte orientation[0x20];
-
-					matrix4x3_rotation_between_vectors(&rotation, &turned, &biped->forward);
-					orientation_from_matrix4x3(&rotation, (rigid_transform_scaled *)orientation);
-					if (*(short *)((byte *)biped + 0x10c) >> 5 > 0)
-					{
-						real_quaternion_transform *a = (real_quaternion_transform *)((byte *)biped +
-							*(short *)((byte *)biped + 0x112));
-						real_quaternion_transform *b = (real_quaternion_transform *)((byte *)biped +
-							*(short *)((byte *)biped + 0x10e));
-
-						function_11dbb0((real_quaternion_transform *)orientation, a, a);
-						function_11dbb0((real_quaternion_transform *)orientation, b, b);
-					}
-				}
-				biped->forward = turned;
-			}
-			else if (!biped->unknown34a && !special && !(TEST_FIELD_BIT((biped->flags_134 >> 11) & 1)))
-			{
-				real limit = (biped->control_flags & 8) ? 0.99f : definition->biped.cosine_stationary_turning_threshold + 0.0001f;
-
-				if (limit >= cosine && !(TEST_FIELD_BIT((definition->unit.flags >> 20) & 1)))
-				{
-					names[1] = left ? 0xa00000f : 0x900000e;
 				}
 			}
 		}
@@ -5686,40 +4470,44 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 		vector3f aim;
 
 		function_e5d50(arg_159e6d, biped->unknown390, &biped->unknown444, (point3f *)&aim);
-		if (function_e63b0(&aim, function_1012c0(unit_get_current_weapon(arg_159e6d))))
+		if (function_e63b0(&aim, function_1012c0(unit_action_pool_hand_weapon_get(g_4e0300, arg_159e6d, 0))))
 		{
 			vector3f look;
 
 			function_e5d50(arg_159e6d, biped->unknown390, &biped->unknown168, (point3f *)&look);
 			if (function_e63b0(&look, function_1012c0(function_cbd50(arg_159e6d,
-				*((char *)BIPED_GET(arg_159e6d) + 0x212)))))
+				BIPED_GET(arg_159e6d)->current_weapon_index))))
 			{
-				real yaw = PIN(look.i, 0.0f - limit, limit);
+				real yaw = PIN(look.i, -limit, limit);
 				vector3f axis;
 
 				function_11d090(&biped->unknown168, &axis);
-				biped_rotate(&biped->unknown168, &axis, (real)sin(yaw), (real)cos(yaw));
+				sine = (real)sin(yaw);
+
+				real yaw_cosine = (real)cos(yaw);
+
+				biped_rotate(&biped->unknown168, &axis, sine, yaw_cosine);
 				if (biped->unknown3f8)
 				{
-					real pitch = PIN(look.j, 0.0f - limit, limit);
-					real sine = (real)sin(pitch);
-					real cosine = (real)cos(pitch);
+					real pitch = PIN(look.j, -limit, limit);
 					vector3f *heading = &biped->unknown168;
 
-					heading->i = cosine * heading->i + axis.i * sine;
-					heading->j = cosine * heading->j + axis.j * sine;
-					heading->k = cosine * heading->k + axis.k * sine;
+					sine = (real)sin(pitch);
+					cosine = (real)cos(pitch);
+					heading->i = heading->i * cosine + axis.i * sine;
+					heading->j = heading->j * cosine + axis.j * sine;
+					heading->k = heading->k * cosine + axis.k * sine;
 				}
-				*(vector3f *)((byte *)biped + 0x15c) = biped->unknown168;
-				*(vector3f *)((byte *)biped + 0x18c) = biped->unknown168;
-				*(vector3f *)((byte *)biped + 0x180) = biped->unknown168;
+				biped->unknown15c = biped->unknown168;
+				biped->unknown18c = biped->unknown168;
+				biped->unknown180 = biped->unknown168;
 				biped->facing_goal = biped->unknown168;
 				word_flags_set(&biped->flags_348, 5, true);
 			}
 		}
-		return true;
+		result = true;
 	}
-	return changed;
+	return result;
 }
 
 struct s_vehicle_ray;
