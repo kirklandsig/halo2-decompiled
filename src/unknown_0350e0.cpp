@@ -3681,6 +3681,26 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // The moved point through the existing point_offset_along_vector 556 (1964 B); with the cycle bit from the flags'
 // low byte 554 (1966 B); with the divisor read at both uses 559 (1961 B); with the size store as if/else 558 (1961 B);
 // with all three 546 (1973 B). None lowers 486. Still BLOCKED-BY 0x142570's file inline setting (see above).
+// M3 lane 14 r269 (reduced-image screens with 0x259d0 MATCH each run; control 486 at 2036 B, frame 0x60; A = aligned
+// rows that do not pair, fr = frame; body unchanged). Two whole bodies in retail's shape, one switch at a time. Both
+// send the element position, the moved point and the element position again through one shared three-component
+// transform (diagnostic: it stands in for the existing 0x142570, which this file may not expand, see above). Raw
+// offsets: 571 (1948 B, fr 0x30, A 353); the three random steps through one helper 867 (1654 B); speed test in doubles
+// 559 (1958 B, A 453), its components read once into locals 540 (1979 B, fr 0x3c, A 344), on a copied vector 556 (1962
+// B, fr 0x40); a velocity pointer per element 580; acceleration added through the shared helper 569; do/while 571 (same
+// code); travel read from the camera 545 (1973 B), as one expression 577, as a k, i, j dot 562 (1954 B); flags in one
+// local 582, three flag reads up front 595; the fade ahead of the phase store with the distance after the arms join
+// 587; the parameters as typed vectors 577. With the speed components in locals: travel from the camera 516 (2004 B, fr
+// 0x40, A 365, the best count here), that with the added acceleration 524 (1996 B, fr 0x34), do/while 540, k, i, j dot
+// 531 (1985 B), velocity pointer 532. Typed records for the entry, view and parameters: 564 (1941 B, fr 0x38 as retail,
+// A 438); fade ahead of the phase store 547 (1939 B, fr 0x38), phase read back from its store 568; offsets y first 564,
+// through a reference 564; speed components in locals 547 (1958 B, fr 0x44); travel as one expression 555 (fr 0x30), k,
+// i, j dot 564; acceleration through the shared helper 563; the random vector through a reference 563 (1940 B, fr
+// 0x38); flags read cycle, size, reset 563. With the random reference: fade first 578, that with the added acceleration
+// 594, speed locals 543 (1958 B), fade first and flags cycle, size, reset 551 (1915 B, fr 0x38, A 329, the best pairing
+// here), fade first with speed locals and the added acceleration 553 (1962 B, fr 0x30). NOT kept: none lowers 486.
+// Next: on the typed form with the random reference the frame is retail's and the body is about 100 bytes short; find
+// which values retail reads again.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
@@ -5288,7 +5308,7 @@ s_frame_storage g_frame_storage;
 
 s_light_frame_storage g_light_frame_storage;
 
-s_light_definition_storage g_light_definition_storage = {{{
+s_light_definition_storage g_0047fda0 = {{{
     0x1000a, 2, {0}, {2.0f, 1.0f, 1.0f / 180.0f, 1.5f, 2.0f}, {0},
     {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
     NONE, NONE, 1, 1.0f, {0}, 1, {NONE, NONE}, 0.0f, {NONE, NONE},
@@ -5477,8 +5497,8 @@ struct s_view_source;
 extern long g_509440;
 bool function_c17f0(long light, s_light_shape_ab *shape, bool respect_engine);
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count);
-s_bit_vector_pool *function_1320f0(long kind, long count, bool flag, long mask, byte const *projections,
-    byte const *origin, real radius, void *filter, real plane_offset, long bsp);
+s_bit_vector_pool *function_1320f0(long kind, long mask, byte const *projections, long count,
+    byte const *origin, real radius, void *filter, bool flag, real plane_offset, long bsp);
 bool first_person_weapon_get_marker(long object, long marker, point3f *position, vector3f *forward, vector3f *up);
 real function_31b40(vector3f const *direction, vector3f *up);
 void function_31660(long light, long tag, s_index_state_31660 *visibility, long parent, long root, bool flag, bool *special);
@@ -5532,8 +5552,8 @@ void function_31c80()
         long mask = (*(dword *)definition >> 12) & 0x400;
         short projection_count;
         function_c1d90((s_light_frame_ab *)(light + 0x84), (s_light_shape_ab *)shape, (s_light_projection_ab *)projections, &projection_count);
-        s_bit_vector_pool *visibility = function_1320f0(1, projection_count, false, mask, projections,
-            (byte const *)(light + 0x18), *(real *)(light + 0x24), parent_visibility, 0.0f, bsp);
+        s_bit_vector_pool *visibility = function_1320f0(1, mask, projections, projection_count,
+            (byte const *)(light + 0x18), *(real *)(light + 0x24), parent_visibility, false, 0.0f, bsp);
         function_31660(light_index, *(long *)(light + 4), (s_index_state_31660 *)visibility, parent, root, *(short *)shape == 0, &special);
         if (*(dword *)definition & 0x400000) function_31c20(visibility, special, parent);
         s_bit_vector_pool *state = (s_bit_vector_pool *)g_4c0b78.state;
@@ -6017,7 +6037,9 @@ void function_4a780();
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
 #define ABSOLUTE_32350(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
-// score 261 (was 315): 1886 of 1896 bytes. Frame 0xb40 and both query slots match.
+// score 237 (was 259): 1886 of 1896 bytes. 0x1320f0 declares its count after its projections, as retail's call loads
+// position, count and projections in turn (see r269 below); the arms' cross products and the exits are what is left.
+// Earlier 261 (was 315): 1886 of 1896 bytes. Frame 0xb40 and both query slots match.
 // First +0x5d is a branch displacement. The two extent slots are reversed at 0x32454,
 // the dot still sums k,j,i, and the box loads differ. The 0x4a1e0 argument registers
 // agree, with EDX set early. All six exits are present, but four still return zero
@@ -6248,6 +6270,31 @@ void function_4a780();
 // On the original fields, extending the first endpoint in place 307,
 // both from the shared depth 307. The latter with dot3f_kij restores XMM1, both plane stores
 // and k,i,j while keeping both crosses, 231. NOT kept: each part alone regresses, 307 and 329.
+// M3 lane 14 r269 (reduced-image screens with 0x335e0, MATCH each run; control 259 at 1886 B; A = aligned rows that do
+// not pair, 169 for the control). KEPT: 0x1320f0's count declared after its projections, 237 (1886 B, A 143). Retail's
+// call here evaluates its list from the right and loads the position in eax, the count in ecx and the projections in edx,
+// so the count sits between them; from the box block on every scratch register then steps as in retail. 0x3f2c0, 0x3fdf0
+// and 0x1320f0 match with it. Correction to r248: 0x31c80 reads 184 in that screen on unmodified main too, so its 184 says
+// nothing about the order; in the full build it matches with the new one.
+// NOT kept, before the reorder (P = both planes stored, then moved back in place; D = the dot through dot3f_kij; C = the
+// axial extent clamped first, radial from it; E = the half extents ahead of the matrix; X = the body nested to one
+// return, the special arm testing the continuation byte after its transition): the special arm alone joined 313, with
+// P D 285, with C 281, with E 276; P D C E 222 (1886 B, A 111); X 234 (1896 B), X P D 206, X P D C 202, X P D C E 197
+// (1896 B, A 105). On that last body the box centre through the shared helper, up ahead of the cross, the radius in the
+// call or ahead of the pass flag and the count read or declared first are the same code; extents j, k, i 207 and the
+// cross read back from the box 334 on X P D C.
+// NOT kept, on the reorder: P D 209 (1886 B, A 109; D alone 329, P alone 308, so neither part stands by itself); one plain
+// exit with the special arm's two calls kept apart 346 (1811 B), with P D 318, D 416, P 392; X P D C E 175 (1896 B, A 79);
+// that with 0x30ca0's bit declared first 173 (A 77), and only the two cross arms and the box block still differ.
+// The six view-state bits: retail stores 0x14 and calls 0x30ca0 once, which is six calls to it with five expanded. With
+// its body in this file all six expand (308, 1885 B; so do 24 in a row); with the last value held in a local, or the
+// function's own result, five expand and the last stays a call as in retail (298, 1897 B, A 105; 299, A 79 on the reorder).
+// What is left is operand order, and it follows the order in which the axis components are first named: retail has up i
+// between forward j and forward k in all three cross products. Up named straight from the frame 173 (same code), forward
+// so 323 (1879 B), both 384 (1822 B: the two arms fold into one); up i read once more by the function itself then gives
+// retail's box cross (diagnostic, 386 at 1819 B). Arms written out as assignments 132 at 1896 B but A 130 (the stores
+// spread through the arm, a chance fit), k first 375, j first 334; the dot i, k, j 376, i, j, k 302. Next: a plain
+// form in which this function names forward i, forward j and up i itself and leaves the other three to the inline products.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
@@ -6319,7 +6366,7 @@ bool __stdcall function_32350(long index, real input_alpha)
                     *(real *)(g_47fd18 + 0x74) = alpha;
                     function_c1d90((s_light_frame_ab *)g_47fd18, (s_light_shape_ab *)shape, (s_light_projection_ab *)projections, &projection_count);
                     real radius = (real)sqrt(box.radius.k * box.radius.k + box.radius.j * box.radius.j + box.radius.i * box.radius.i);
-                    function_1320f0(2, projection_count, false, 0, projections, (byte const *)&box.matrix.position, radius, &g_547f88, 0, *(short *)(object + 0x2c));
+                    function_1320f0(2, 0, projections, projection_count, (byte const *)&box.matrix.position, radius, &g_547f88, false, 0, *(short *)(object + 0x2c));
                     visibility_object_lists_update_flags((s_visibility_object_lists *)&g_54aa68, index, false, 0);
                     function_2cbc0(object_type);
                     function_44720();

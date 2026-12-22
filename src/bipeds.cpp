@@ -6260,6 +6260,15 @@ PRIVATE inline void biped_rotate(vector3f *v, vector3f const *axis, real sine, r
 // moved declarations/stores, and +4 B away from retail 2712 B); mode-2 inline `rate` 427 (`2725 B`); both
 // threshold-first overrides 432 (`2725 B`); two-step yaw/pitch clamps 500 (`2716 B`); inlined `biped_rotate` helpers
 // 514 (`2724 B`); mode-6 second weapon through `biped` 514 (`2713 B`). Body unchanged at 408.
+// AC795. Extra bytes at the planar k load (+6, saved again in the side clamp), limit and incoming branch (+6),
+// wall reconstruction (+13 including the separate k store) and node test (+3). The result byte still differs at +0x4e.
+// Both wall signs through cross3f and accumulation 624, direct accumulation 577, sine / overshoot alone 568/573
+// (both 2705 B plus 7 pad). Three weighted areas / weighting the cross in place 548/679, k+j then i 569,
+// planar area scaled first 567. vehicle_cross on side / projection / both reconstructions / last alone 567/587/579/576,
+// vehicle_dot on cosine / with vehicle_cross on both signs 470/625, function_245540_triple_product 623.
+// vehicle_turn_toward / vehicle_turn_about / both 570/519/566, UNIT_ANIMATION_STATE 408 (same code).
+// matrix_cross on the projection and clamp 589, vector_basis_cross on the clamp 576, cross_out_11ea30 and
+// dot_11ea30 on both signs 628, dot_11ea30 on cosine alone / with the pair 408/628. Body unchanged.
 // @retail 0xe01d0
 bool __stdcall function_e01d0(long arg_159e6d, long *names)
 {
