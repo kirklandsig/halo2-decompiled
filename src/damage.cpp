@@ -243,6 +243,13 @@ struct s_damage_effect_definition
 	string_handle damage_group_b;
 };
 
+/* the damage effect tag up to its definition */
+struct s_damage_effect_tag
+{
+	byte unknown00[0x10];
+	s_damage_effect_definition definition;
+};
+
 /* a damage info region (0x38 bytes) */
 /* a damage info region's permutation (0x50 bytes) */
 struct s_damage_info_permutation
@@ -4558,545 +4565,16 @@ enum
 
 /* damages an object, and the objects it rides in: for each, the shield
    first, then the body and regions, then the aftermath */
-// score 309 (was 309; 371 before m3 lane 4 r248): the loop's frame homes and ESI/EDI roles are retail's (1885 bytes for 1880); left: the reported
-// block's shield material (retail reads the accumulator's info field there, ours the info local, which then stays live
-// in EDI), the head (the count in ESI where retail has EDI, `add ecx, 0x10` for retail's `lea ecx, [eax + 0x10]`, the
-// store order of the child flags and of friendly), the loop's first index (`dec esi` for `lea eax, [edi - 1]`), the
-// kill block's object pointer (ESI, retail EBX, so info is reloaded after it), and scratch rotations in the inlined info
-// lookup, the team block and the accumulator's three node fields. Earlier (371): The 0xf4 frame agrees. The 1893-byte
-// body exceeds retail's 1880 bytes, and the flag homes
-// and ESI/EDI assignments differ. Earlier scores were 470 and 661, with 470 at 1907 bytes.
-// Retail's bools sit at esp+0x13..0x17, then object, i, definition, info. This build orders them differently and
-// keeps region_absorbs in memory where retail holds it in bl. Retail holds object_count in EDI and this build holds it in ESI.
-// The position of the 0xd5b60 call also differed earlier. Done: shield/body children flags were swapped (retail: body from
-// info bit 4, shield from bit 6); the loop's walk of 0xd5b60 is damage_object_model_info (retail inlines it
-// there but calls it at the first use). Retail calls 0xd5b60 after the parent walk, but there the link-time
-// inliner inlines it (1986 bytes, 661); called before the walk it stays a call (544, 470 with the original
-// nested unknown7c branch), which is the form kept. Tried: the unknown7c store as one else-if 5 worse than the
-// nested form (the compare is repeated); the walk's info/definition declared in the other order 517 on the
-// 544 tree (but it shares the tag lookup, which retail recomputes); i/object/info hoisted to function scope
-// 544; body/shield declared in the other order 544; the damage-info walk taking the datum index instead of
-// the object 666.
-// Stand-in image 552 -> 371: the parent walk is a while loop, so the function_d5b60 call behind it stays a call as in
-// retail (0xd7c2b; a for loop there raises the site's static frequency and LTCG inlines it); the pass loop keeps the
-// current object index in a local and calls function_d5b60, which LTCG inlines there.
-// M3 lane 12 r168 (h2m fast with 0xdb210 MATCH; control 371 at 1893 B). Frame read from the listing: retail keeps the five
-// bools at frame +3..+7 (body, friendly, reported, shield children, then the region flag), then object +8, the loop index
-// +0xc, definition +0x10, info +0x14; ours puts the loop index at +0 below the bools. In the loop the two bodies read the
-// same variables in the same order except for two extra reloads in ours (the index after the side-effect block, whose
-// team call takes its second argument in SI, and info after the kill block): retail keeps the index in EDI and info in
-// ESI, ours the other way round, so the index gets one more reference and sorts first. Tried: the reported block's
-// shield material read through the accumulator's info field (retail reads [accumulator+4] there) 365 (1890 B; info and
-// definition then take retail's homes; a gain under 8, not kept); on it the loop as `for (i = object_count; --i >= 0;)`
-// 365, `long i = object_count; while (i-- > 0)` 505 (1895 B), the test written `i > NONE` 368 (1893 B), the friendly flag
-// declared ahead of the definition 364 (a moved declaration), `kill = true;` ahead of the hit byte's store 363 (statement
-// order; match-only). Retail also computes the first index into EAX with `lea eax, [edi - 1]` where ours decrements the
-// count's register in place. All restored.
-// M3 lane 14 r138 (fast; control 371). Frame read push-normalised (F = locals base): retail packs body, friendly,
-// reported, shield, region_absorbs at F+3..F+7, then object F+8, i F+0xc, definition F+0x10, info F+0x14; ours has i at
-// F+0, a 3-byte hole, the five flags at F+7..F+0xb (body, reported, region_absorbs, friendly, shield), object F+0xc, info
-// F+0x10, definition F+0x14 (damage, count and datum offset agree). Registers: after the team test retail reloads i into
-// EDI and the object into ESI (then the datum pointer in ESI, i kept across 0x1df560's ESI argument); ours swaps them,
-// so i is reloaded once more and info goes to EDI. Tried: `i < object_count - 1` 380 (1888 B); the owner stores through
-// `object` instead of a second lookup 405 (1885 B); info looked up ahead of the object 522 (1913 B); region_absorbs
-// declared at function scope 371 (same code); `objects[i]` at every use with no current_index local 525 (1920 B); i
-// declared at function scope 371 (same code). Diagnostics (behaviour changes, reverted): one or two fewer i references
-// 404/462 with i still at F+0 (the layout is not a near tie on i's count); one extra object reference 501.
-// Typed object model field 371 (kept). Region absorption from the tests 391, explicit range arms 394, passing
-// predicate 392, short region selector 455, renamed parent slot and pass object 371, child/absorption names 371,
-// conditional model index 371, and model index inside the info arm 371. NOT kept: all other forms tie or raise
-// the score and leave the first flag home.
-// Completed count at the join 400, count after link 371, shared original-target test 547, report status first 498,
-// reverse while 371, shared masked slot 534, shared owner team 371, and child permissions from the info result 482.
-// NOT kept: The count-after-link, reverse while and shared team forms tie and the rest regress. The flag homes remain.
-// m3 lane 4 r248 (fast, plain confirmed): the side-effect block's datum local dropped, its type and object read through
-// the pool at each use as the db210 test below does, 371 -> 309 (1885 B): kept (the object through DAMAGE_OBJECT or the
-// pool cast is the same code). With it the reported block's shield material read through the accumulator's info field
-// (retail's `[accumulator + 4]` read there; the d8cb0 and db210 tests already read that field) 297 (1882 B): not kept,
-// it mixes the field and the info local (match-only). Alone that info-field read 365; with the datum local kept and
-// only the object re-read 297. On 297: the info lookup after the definition lookup
-// 376; the child flags declared body first 295; `for (i = object_count; --i >= 0;)` 297; `kill = true;` ahead of the
-// hit byte's store 295; both 293; with them `friendly` declared ahead of the definition 291; the definition through a
-// named tag pointer plus 0x10 (as 0xd82e0 writes it) 293, with friendly first 291; `object_count` declared first 300;
-// the accumulator's direction field typed as a vector pointer 291 (same code). Orders not kept (match-only).
-// M3 lane 2 r138 (h2m fast; control 309, aligned 92, registers masked 35, registers and frame slots masked 13): the
-// definition through a named damage-tag pointer plus 0x10 on this body 309 (same code); the kill block's two vitality
-// stores through the owner-store pointer 404 (1890 B); `for (i = object_count; --i >= 0;)` with the parent test
-// `i < object_count - 1` 304 (1884 B, aligned 136); the pending team event named once for the test and the call 309
-// (same code); the victim's player index named once for the test and the call 471 (1894 B). Body unchanged.
-// M3 lane 2 r140 (h2m fast; control 309, aligned 92, registers masked 42): the three node fields as ternaries on
-// `i == 0` 469 (1898 B); `kill` declared at the top of the pass 309; the pass's report declared there 309; the team
-// event test as two nested ifs 309 (all three the same code); the node fields stored in the record's order (0c, 10,
-// 14) in both arms 369 (1881 B: a positional rise, but the node block is then retail's, its shared `mov [esp+0x44],
-// eax` tail included). Lead (match-only parts): that order with the accumulator-field shield read 286 (1880 B), with
-// the body flag declared first and `kill = true` ahead of the hit byte 285, with friendly ahead of the definition 283
-// (aligned 45, registers masked 10: the frame is retail's; left are the head count ESI for EDI with its `dec`, the
-// event word in BX for AX, and the info reload after the kill block). On 283: the definition through a named tag
-// pointer 283; `i < object_count - 1` 466; `for (i = object_count; --i >= 0;)` 283; an `if (0 < object_count)` guard
-// 283 (1882 B, not folded); the event word or the victim index named 283 (the same colouring). Body unchanged.
-// m3 lane 4 r251 (H2M_FAST with 0xdb210 and 0xd8cb0, both MATCH; control 309): the five flag locals renamed to sort
-// first or last 309 (same code: names do not order these bool homes); the tag named and the definition formed as `jpt +
-// 0x10` 309 (same code; retail's `lea ecx, [eax + 0x10]` head is not that); the team identifier read once into a named
-// short for the test and the call 309 (same code); `reported` declared first 489; the parents array declared first 309
-// (same code); r248's match-only forms together (the shield material through the accumulator's info field, body flag
-// first, friendly ahead of a named tag pointer, `kill = true;` first) 291 at 1882 B, with all five flag homes and the
-// info/definition homes as retail; left there: the tag load in ECX + add (retail EAX + lea) and the count in ESI
-// (retail EDI, its first index `lea eax, [edi - 1]` so the count is not decremented in place).
-// M3 lane 14 r150 (h2m fast with 0xd9b60/0xdb210/0xd8cb0; control 309 at 1885 B for retail's 1880, aligned 92; 371 before
-// r248). The aligned rows fall into: the five
-// flag homes and the info/definition homes (declaration orders, match-only above); the head's tag load (ECX + add for
-// EAX + lea); the count's register (ours ESI, saved in the prologue, with EDI saved at the loop; retail EDI, with ESI
-// saved at the loop) and the pass index's first value (`dec esi` + `js` on the count's own register; retail `lea eax,
-// [edi - 1]`, `test eax, eax`, `jl`, the count's register left alone); the team event block (event word BX for AX, so
-// the victim's index loads straight into EAX where retail loads EDX and copies it at the call); the node fields' last
-// store (ECX for EAX, so the two arms' tails do not merge); the kill block's object (ESI, evicting info, which is then
-// reloaded; retail EBX, the dead kill flag's register, with info kept in ESI across the two calls); the reported
-// block's info read; scratch rotations in the object-definition lookup and the tail. Reading: in retail the count and
-// info keep their registers past the point where ours ends them (the count across the pass index's first value, info
-// across the kill block), and each time ours then takes ESI where retail takes the next register. Tried for the
-// count: `for (long i = object_count; i-- > 0;)` 499 (1890 B: the count is tested and the decrement moves to the loop
-// top), as a while loop 499 (same code); one function-scope variable for the parent walk and the pass index 309 (same
-// code); the single-object arm's two stores swapped 310; the walk as a for loop 610 (1944 B: 0xd5b60 is then
-// expanded at its first call); the walk's store and increment as two statements, or with the increment after the
-// parent read, 309 / 309 (same code). Diagnostic, restored: a read of the count at the top of the pass 506 (1899 B: it
-// reads the count's home and the head is unchanged, so a later read does not keep the register). For the team event
-// block: the victim's player index named in a nested test for the test and the call 309, with the event word named
-// too 309 (both the same code).
-// M3 lane 14 r151 (fast screen with 0xd9b60/0xdb210/0xd8cb0; plain confirmed with all of this file): KEPT the reported
-// block's shield material read through the accumulator's info field 309 -> 297 (1882 B, aligned rows 92 -> 53): retail
-// reads [accumulator+4] there while it holds info in a register, so the source read the field (the block's other info
-// reads stay on the local, as retail's). Reading (frame trace, replayed): the five flags all have 3 references, so their
-// order comes from the frame's density sort with the middle pivot; retail's flag order and its definition-below-info
-// dword order follow from one more late reference to the definition or one fewer early one to the inlined info result.
-// The event block: the event word (3 references) ranks below the victim's player index (56 against 38), which takes EAX
-// for the call first, so the word gets EBX; forcing either rank alone makes the body worse (392/412), as does forcing
-// the count into EDI only part way (274 on the 283 lead). On 297: the definition through a named tag pointer 297; the
-// pass index declared ahead of its `for` 297; the victim index named in a nested test 297; the event test split in two
-// nested ifs 297 (all the same code); the kill block writing through the owner-store pointer 400 (1887 B). The r140 lead
-// parts re-measured on this body: all of them 283 (1880 B), the node stores in record order alone 286 (match-only).
-// The first flag stores still use different slots. Parent append through end pointer with count 522;
-// counted append with an exclusive/current reverse cursor 473/532; pointer append with those cursors
-// 448/503; derive the last index from count 304; accumulate the last valid index 267; derive it from
-// the end pointer 510. NOT kept: 304 gains five at retail length. The 267 form also reaches retail
-// length, but starts at NONE and increments before the store. Retail counts from zero after the store.
-// The initial child-permission homes and the parent count register still differ. NOT kept: the chained
-// defaults gain one, the separate range test loses one at 1883 bytes, and other forms tie or regress.
-// chained child defaults 308; single child flags word 309; native child permission masks 309; shared
-// primary pass Boolean 540; nested damage-report admission 309; late absorption initialization 449;
-// separate region span and flag tests 310; separate shield-and-body gate 309.
-// Clear permissions on exclusion 493, explicit defaults in no-info arm 352,
-// snapshot of flags used at the two child gates 538, selected flags then both
-// permissions 355, defaults at info lookup 457, counted single-target append 309,
-// combined event mask 473, rolling damage initialized first 484.
-// NOT kept: the counted append ties and the rolling damage form only fixes length.
-// The child-permission homes and parent count register still differ.
-// GB15 (fast with 0xd9b60/0xdb210/0xd8cb0; control 309 at 1885/1880 B, +0x21, fr=0xf4; 14 trials, body unchanged):
-// consistent accumulator.field_4_2-> replacing all info-> after assignment / in damage block / after 0xd9110: 324 each
-// (1883 B, fixes all 5 flag homes and definition/info homes, but 0xd8119 reads [eax] where retail reads [esi]); + body
-// first 322 (+0x32), + record-order node stores 399 (1880 B), + all retail orders 396 (1880 B, +0x32), + while loop 324,
-// + i > NONE 329. Dropping `current` (DAMAGE_OBJECT at owner stores) 466 (1902 B, naturally recovers retail's `lea eax,
-// [reg - 1]; test eax, eax; jl` loop head), + consistent accumulator.field_4_2-> 462. `kill` after owner stores 396
-// (1888 B, al 221); `(bool)` cast on kill 309; named `damage_tag` local 309; `if/do-while` parent walk 309 (all same code).
-// GB28 (fast with 0xd9b60/0xdb210/0xd8cb0, 0xdb210/0xd8cb0 MATCH; control 309 at 1885/1880 B, +0x21; 13 trials, body unchanged):
-// accumulator.field_4_2-> in pre-damage block only 309, + reported shield_material 297 (1882 B, al 179, mk 22; mixed read, match-only),
-// + retail orders 283 (1880 B, +0x32, mk 15: lines after kill block through tail exact, leaving only def lea, count EDI/lea, d5b60/obj_def
-// scratch, event AX/BX and kill EBX/ESI); const member-address definition 309; inline tag_get 309; 2-use owner_player local 312 (nested 309);
-// direct DAMAGE_OBJECT owner stores 466 (1902 B); forceinline set_owner 309; while reverse pass 309; prefix --i 309; short region_index 444;
-// event type via s_damage_object_datum 498.
-// M3 lane 2 r160 (fast screen with 0xd9b60 5, 0xdb210 and 0xd8cb0 MATCH each time; control 309 at 1885 B): the kill
-// block's two vitality stores through a block-local pointer from its own lookup 355 (1902 B); the event word read into a
-// named short ahead of the tests 309 (same code); the event block's type test through the pool datum 498 (1891 B); the
-// side-effect block's team read through `object` 340 (1880 B); that block's type test through `object` 279 (1885 B: not
-// kept, retail reads the pool datum's type byte there, at +3 of the entry it then takes the object from), both 373
-// (1867 B); the report call taking `objects[i]` 309 (same code). The r140 lead rebuilt (accumulator-field shield read,
-// node stores in record order, body flag first, friendly ahead of the definition, `kill = true` first): 283 at 1880 B.
-// On it four groups are left: the head's tag load (ECX with an in-place add; retail EAX then `lea ecx, [eax + 0x10]`),
-// the count (ESI; retail EDI, with the first index through `lea eax, [edi - 1]`), the scratch pair in the inlined info
-// lookup (ECX / EAX exchanged) and the event block (word in BX; retail AX, victim index in EDX). A forced-ranking search
-// on that lead lists eight register moves (2665 candidate decisions, none of the 24 tried lowers 283), so more than
-// three decisions still separate it from retail.
-// M3 lane GB r36 (14 fast trials with 0xd9b60 5, 0xdb210 and 0xd8cb0 MATCH; control 309 at 1885/1880 B, +0x21, fr=0xf4,
-// al=233, mk=21; body unchanged): object_definition before info 321 (1889 B), inside if (info) 406 (1880 B, fr=0xf0);
-// info after memset(&accumulator) 463; object_count > i + 1 311; i + 1 != object_count 310; if (object_count > 0) guard
-// 311; (word)data->unknown7e != 0xffff 310 (mk=20); nested event/info ifs 309/309; DAMAGE_OBJECT in kill block 370
-// (1914 B); definition_tag pointer local 309; object_count before objects[] 309; on r140's 283 lead: object_definition
-// first 294 (1882 B, mk=15), (word)unknown7e + guard 284 (1883 B, al=166, mk=10, 533/533 insns).
-// Carrying the previous ancestor index or slot at pass end scored 466/541, and at entry 520/497.
-// Selecting the optional parent index or slot at the multiplier scored 344/348, or 512 for the
-// index at pass entry. Storing both child exclusions scored 503. Appending the target before its
-// ancestors scored 573, or 577 with a carried parent. The first child-flag store still differs.
-// M3 lane GA r64 (22 fast trials across 2 batches with 0xd9b60/0xdb210/0xd8cb0/0xd82e0/0xd5b60/0xd9490/0xd9640, all
-// peers MATCH unless noted; control 309 at 1885/1880 B, +0x21, al=233, mk=20; body unchanged): unknown84 2-bit bitfield
-// 309; reused info local across initial/loop lookups 309; inverted parent-walk if/else 309; loop-top header local 505
-// (1862 B); embedded effect member on s_damage_definition 309 (breaks 0xdb210 at 64); typed s_damage_effect_definition
-// parameter on 0xd9b60 309; accumulator outer scope 309; kill=(flags&4)!=0 309; next_i=i+1 local 336; d6800 (flags&0x80)==0
-// 309; child (flags&0x10/0x40)==0 309; c_type_47f957 copies at unknown7c 309; combined walk mask (flags&0x205) 473;
-// word unknown7e 310 (mk=19); body block info->flags&2 290 (1881 B, al=255, mk=24: NOT kept, drops retail's [esp+0x38]
-// read and raises al/mk). On r140 lead (283 at 1880 B, +0x32, al=168, mk=10): + (word)unknown7e + count guard 284
-// (1883 B, 533/533 insns, al=166, mk=8, last 170 insns byte-exact); + bitfield+reused info 283; nested event if 283;
-// kill accumulator.field_4_2->flags&0x80 283; kill if-assign 493; direct DAMAGE_OBJECT owner stores 458 (1899 B,
-// recovers lea eax,[esi-1]/test/jl loop head).
-// M3 lane 14 r199 (fast screen with 0xd9b60, 0xdb210 and 0xd8cb0, all MATCH; control 309 at 1885 B, aligned 92): the
-// region index as an if/else in place of the ternary 361 (1882 B); the model tag looked up inside the region-entry arm
-// 384 (1887 B); the larger body damage named ahead of the shield comparison 309 (same code); the parent count as a
-// `short` 346 (1889 B); the first pass's damage taking the damage call's result, the amount copied from it, 484 (1880 B,
-// aligned 98). Body unchanged.
-// M3 lane 2 r198 (fast screen with 0xd9b60, 0xdb210 and 0xd8cb0, all MATCH; control 309 at 1885 B). Allocator reading:
-// the kill flag ranks 78 and takes EBX first; its live range runs to the kill test's block, so the kill block's object
-// cannot take EBX as retail's does. A forced-ranking search over 32 single decisions: the count in EDI alone 302, no other
-// below 304. Forms: the kill test split as nested ifs after the first two tests 309, after the third 309, after the first
-// 309 (all the same code); the owner-store pointer in its own `{}` block 309 (same code); the pass loop tested `i != NONE`
-// 314 (1892 B). Body unchanged.
-// M3 lane GC r17 (12 untried fast trials with 0xd9b60, 0xdb210, 0xd8cb0, 0xd82e0, 0xd5b60, 0xd9490 and 0xd9640 all
-// MATCH; control 309 at 1885/1880 B, +0x21, al=85, mk=13; body unchanged): on clean HEAD: `def_tag_index` local 309,
-// block-local `victim` / `victim_index` in kill block 309/309, split outer `if (data->unknown7e != NONE)` 309, inline
-// aftermath report helper 309 (all identical code); `0xd82e0`-style `region` pointer 441 (`1887 B`, `mk=17`);
-// `if (object_index != NONE) do ... while` parent walk 313 (`1885 B`). On `r140` 283 lead (`1880 B`, `+0x32`, `al=41,
-// mk=8`): inline aftermath report helper, inline owner helper, and inline `damage_effect_def_get` all tie 283 (same
-// code); inline kill helper stays out of line under `/Ob1` 549 (`1792 B`). Still blocked by the four register-ranking
-// decisions (`lea` head, count `EDI`/`lea`, event `AX`, kill `EBX`). Body unchanged.
-// M3 lane GC r34 (22 untried fast trials with all 11 matched peers MATCH each run; control 309 at 1885/1880 B, +0x21,
-// al 69, mk 21; body unchanged): on clean HEAD (14 trials), `if (i != object_count - 1)` 304 (1884 B, -5 under bar,
-// al 75, mk 29); `&g_4e3b44[...].bytes[0x10]`, `((s_damage_definition *)...)->unknown10`, `object_count` after
-// `reported`, datum-typed parent walk, 3-level/4-level nested event ifs, combined shield if, split body if, shift/bool
-// `damage_flags_word` kill tests, `(char)info->flags >= 0`, and `damage * function_dc230(...)` all tie 309 (same code
-// or 1-insn diff); `info` ahead of `object` 510 (1905 B); direct `objects[i]` dropping `current_index` 525 (1920 B).
-// On the `r140` 283 lead (1880/1880 B, +0x32, al 45, mk 11; 8 trials): subscript/member10 def, 4-level event if,
-// combined shield if, and shift/bool kill bits all tie 283; `i != object_count - 1` 466 (mk 21); direct `objects[i]`
-// 518 (1916 B). Still blocked by the five register-ranking decisions (`lea` head, count `EDI`/`lea`, `d5b60`/def
-// scratch, event `AX`, kill `EBX`).
-// M3 lane GB r109 (53 untried fast trials + 1 repro across 4 batches with all 11 matched peers MATCH each run; control
-// 309 at 1885/1880 B, +0x21, al 76, mk 23; body unchanged): initializing `current = DAMAGE_OBJECT(current_index)` ahead
-// of `kill = (data->flags >> 2) & 1` makes the team-event block (0xd7d21..0xd7d5f: `ax` event word, `ebx` type mask,
-// `edx` victim index, `mov eax, edx` before `0x15cd90`) byte-exact; on clean HEAD that scores 400 (1888 B, al 69, mk 23;
-// same with bare `bool kill;` assigned after `current`; + `accumulator.field_4_2->shield_material` 390, al 43, mk 16),
-// while on the held `r140` 283 base it drops to 229 (1881/1880 B, 534/533 insns, +0x32, al 36, mk 9; match-only lead,
-// not kept). Other clean HEAD forms: C89 retail-order top declarations 308 (+0x25); `if (i != 0)` / `if (i > 0)` node
-// stores 310 (record order 364); forceinline parent walk 328; `amount = damage = d9b60(...)` 484 (1880 B); split
-// `(flags & 1) || (flags & 4) || (flags & 0x200)`, `damage = amount = ...`, `byte kill`, split `accumulator.flags` ORs,
-// bare `current` before `kill`, `region_absorbs` first, C89 loop decls, nested `0xdbc80` guard, `(long)unknown7e != NONE`,
-// local `+0x10` struct, forceinline event/kill helpers, and `s_type_1e6529::flags` bitfields all tie 309. On the 229
-// lead: `kill` after `owner_object_index` 230, after all 3 owner stores or forceinline owner setter 236 (al 40), after
-// `if (friendly)` 496 (recovers `lea eax, [esi - 1]` but loses event `ax`); `object_count = 1` first / `reported` before
-// `objects[]` 230; `object_count` before `amount` or first 238; `i > NONE` 239; `if (object_count > 0)` guard 235;
-// direct `DAMAGE_OBJECT` / `object->owner_*` owner stores 427/430 (both recover `lea eax, [esi - 1]`); `report` at loop
-// top, reused `info`, `accumulator.field_4_2->` in pre-damage/kill/shield, `word df` kill local, nested `body_depleted`,
-// `region_absorbs` first, `kill` in `if (info)` scope, kill `victim = object`, `while (i >= 0)`, `for (--i >= 0)`,
-// `(word)unknown7e != 0xffff`, and shift/bool `unknown7` all tie 229. Left on the 229 lead: `lea` def head, count
-// `EDI`/`lea`, inlined `0xd5b60`/def `eax`/`ecx` swap, and kill-block `EBX` vs `ESI`.
-// M3 lane GA r115 (19 untried fast trials + 1 repro across 2 batches with all 11 matched peers MATCH each run; control
-// 309 at 1885/1880 B, +0x21; body unchanged): on clean HEAD (13 trials), `s_damage_info` flag bitfields (bits 4/6),
-// function-scope `index` for the parent walk, `accumulator` declared at loop top, `byte *object_definition`, `const`
-// `definition`, inline `tag_bytes` helper at all 3 tag sites, nested `0xdb210` / shield / side-effect / `damage == 0`
-// `if`s, `DAMAGE_OBJECT(current_index)->tag_index` for `object_definition`, and `bool damage_active` all tie 309 (same
-// code); by-value `s_damage_owner` inline owner setter 404 (1889 B, recovers `lea eax, [esi - 1]` while copying the
-// 12-byte owner through registers). On GB r109's held 229 lead (repro 229 at 1881/1880 B, +0x32): `info->flags & 2`
-// in the body block 202 (1880 B, drops retail's `[esp+0x38]` read and worsens aligned/masked diffs, kill block stays
-// ESI); `accumulator.field_4_2->flags & 1` in shield block, `accumulator` at loop top, `DAMAGE_OBJECT` for
-// `object_definition`, kill-block `s_damage_object &victim = *object`, and `accumulator.field_4_2->flags & 0x80` in
-// kill test all tie 229.
-// M3 lane GC r50 (12 compiled untried fast trials + 1 repro with all 11 matched peers MATCH each run; control 309 at
-// 1885/1880 B, +0x21; body unchanged): on HEAD 309: separate `objects[object_count] = index; object_count++;` and
-// nested side-effect `if` tie 309 (same code); `current` before owner stores with `kill` after `owner_object_index` or
-// after all 3 owner stores 399 / 396 (`1888 B`, both recover event `ax` with `al 68/70`). On rebuilt `229` lead
-// (`1881/1880 B, 534/533 insns, +0x32, al 36, mk 14`): separate `object_count++`, C++ if-init `local_9127e6`, nested
-// kill `if` (preserving retail test order), nested `node_index`/`region_index` guards, nested side-effect `if`, and
-// nested zero-damage `if` all tie 229 (same code); `if (object_index != NONE) do ... while` parent walk 233 (`al 38`);
-// `object_definition` before `info` 244 (`al 43`). All leave `object_count` in `ESI` and kill-block `object` in `ESI`.
-// M3 lane GC r53 (18 compiled untried fast trials + 2 repro/control across 2 batches with all 11 matched peers MATCH
-// each run; control 309 at 1885/1880 B, +0x21; body unchanged): on rebuilt 229 lead (`1881/1880 B, 534/533 insns, +0x32,
-// al 36, mk 9`): `current->` vitality stores in the kill block 344 (`1883 B, al 80, mk 18`, moves kill-block object to
-// `EBX` across the calls while spilling `kill` to `[esp+0x14]`), `DAMAGE_OBJECT(current_index)` in the kill block 294
-// (`1910 B`), `long kill` 492 (`1880/1880 B, 533/533 insns`, recovers `lea eax, [esi - 1]` by breaking count/index
-// coalescing), `s_damage_owner const *owner` 452 (`1888 B`), `objects[i]` in `DAMAGE_OBJECT`/`function_d5b60` 507
-// (`1901 B`), `objects[i]` across all loop calls 285 (`1882 B, al 132, mk 26`), `accumulator.field_4_2->flags & 0x100`
-// in the `0xdb210` guard 258 (`1882 B, al 98, mk 25`), while `(data->flags & 4) != 0`, `(dword *)bytes + 4`, `long const`
-// count with `--i`, `object_count++` after parent advance, a `__forceinline` vitality-report helper, a 16-byte-header
-// tag struct, `objects[object_count++] = object_index` in the fast-path `if`, and `objects[i]` in the kill-block calls
-// all tie 229. On HEAD 309: `s_damage_owner const *owner` 414 (`1894 B`), `objects[i]` in `DAMAGE_OBJECT`/`function_d5b60`
-// 516 (`1904 B`), while `(dword *)bytes + 4` and fast-path `object_count++` tie 309.
-// M3 lane GB r118 (14 compiled untried fast trials + 1 repro with all 11 matched peers MATCH each run; control 309 at
-// 1885/1880 B, +0x21; body unchanged): on HEAD `309` (5 trials), typed model/node structs and a non-forceinline
-// `static inline` owner setter tie `309` (same code); `if (object_count <= 0) return;` `311` (`1889 B`);
-// `s_damage_object_datum *` local in the side-effect block `371` (`1893 B`); `short kill` `453` (`1882 B`, recovers
-// `lea eax, [esi - 1]` and moves kill-block `object` off `esi` to `eax`). On rebuilt `229` lead (`1881/1880 B,
-// 534/533 insns, +0x32, al 32, mk 6`; 9 untried trials): `long last = object_count - 1`, `last` + `long parent_index
-// = objects[i + 1]`, typed model/node structs, a `__forceinline` kill helper, and a pre-kill `s_damage_object *`
-// copy of `object` all tie `229` (same code); `if (object_count <= 0) return;` `235` (`1885 B`); non-forceinline
-// `static inline` owner setter `236` (`1881 B`); side-effect `s_damage_object_datum *` local `305` (`1889 B`);
-// `short kill` `492` (`1880/1880 B`, recovers `lea eax, [esi - 1]` while losing event `ax`). Body unchanged at 309.
-// M3 lane 13 r217 (fast screen with 0xd9b60, 0xdb210 and 0xd8cb0, all MATCH; control 309 at 1885 B, aligned 21 with
-// registers masked): the kill flag declared once ahead of the pass loop 309 (same code); the object formed from the
-// array element ahead of the index local 528 (1918 B); the body vitality named for the clamp in the reported block's
-// else arm 306 (1882 B, the clamp then reads it once where retail reads it twice; aligned 27); the pass index or the
-// object pointer as const locals 309 / 309 (same code); the accumulator zeroed by an initializer in place of the memset
-// 433 (1893 B); a short pass index 410; the count declared after the reported flag 309. Body unchanged.
-// M3 lane 16 r255 (fast screen with 0xd9b60, 0xdb210 and 0xd8cb0, all MATCH; control 309 at 1885 B, aligned 122,
-// 81 with frame offsets masked): the pass loop as `for (i = object_count; i-- > 0;)` 499 (1890 B, aligned 116); the
-// running damage declared after the parent walk 342 (1889 B); the parent walk as a `for` over the parent chain 610
-// (1944 B); the count left uninitialised at its declaration and zeroed in the walk's arm 313 (1889 B); the first
-// pass's 0x200 flag set ahead of the accumulator's amount stores 315 (1885 B, aligned 128). Body unchanged.
-// M3 lane 12 r249 (fast screen with 0xd82e0, 0xd9b60, 0xdb210, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640 and 0xdc230, all
-// MATCH; control 309 at 1885 B): the pass's report, mode-4 clear, apply and notify tail as one file-local inline helper
-// shared with 0xd82e0's child loop (the same four statements there), `inline` 309 and `__forceinline` 309 (0xd82e0
-// MATCH both); the first info lookup in a block of its own 309; the definition through the tag's typed record pointer
-// as 0xd82e0 forms it 309; the direct-owner argument as `!(data->flags & 0x80)` 309 (all the same code). Body unchanged.
-// M3 lane 3 r376 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH; control 309 at 1885 B). Allocator
-// reading: the count is one candidate over the head (B1-B12, ranked 68) and takes ESI because ESI and EDI both score 0
-// for it and nothing coloured earlier holds ESI there (retail leaves ESI unused until the pass loop and gives the count
-// EDI); the first index then prefers the count's register and is decremented in place. Forms: the count declared ahead
-// of the damage call 316; the body flag declared first 308; that with friendly ahead of the definition 308 (friendly's
-// store then precedes the definition's spill as retail's, the flag homes still differ); that with `reported` moved up
-// beside friendly 494; friendly declared first of all, then body, shield 308. Body unchanged.
-// M3 lane 2 r223 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B),
-// testing whether the byte flags' frame homes follow their names: `friendly` renamed `is_friendly` 309; the two children
-// flags renamed `children_take_shield` / `children_take_body` 309; `reported` renamed `damage_reported` 309;
-// `region_absorbs` renamed `absorbed` 309; `kill` renamed `object_killed` 309 (all the same code: the flags' homes here
-// do not follow their names). Body unchanged.
-// M3 lane 11 r236 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B,
-// aligned rows 92). Frame reading: the five byte flags share one density and land in the back end's quicksort order; the
-// first info lookup's result (7 refs) and the definition (6 refs) swap homes, and a simulation of that quicksort gives
-// retail's whole layout once the two tie on references. Forms (all match-only): the reported block's shield material
-// read through the accumulator's info field 297 (1882 B, aligned 53, retail's frame exactly); that with the body flag
-// declared first 295 (aligned 51); with the definition built in two steps from the tag base 297; with friendly declared
-// ahead of the definition 295; the accumulator read, body first and friendly first together 293 (aligned 49). On that
-// 293 form: the count declared ahead of the array 293; the parent walk as a `for` 606 (1941 B); the single-object arm
-// setting the count first 294; the pass index declared ahead of its loop 293; the walk's store and increment split 293.
-// A forced-ranking search placing the count in EDI on the 293 form gives 287 (the first index still decrements in
-// place). Left on 293: the definition load in ECX (retail loads EAX, then `lea ecx, [eax + 0x10]`), the 0x15cd90
-// block's colours, the node-field store order, the kill block's object register and the pop order. Body unchanged.
-// M3 lane 5 r321 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B).
-// Allocator reading: the kill block's object (two references, B82) takes ESI over EBX on register order because the
-// loop's info piece from B78 to the end ranks -46 (four references over 37 blocks) and is coloured last; retail keeps
-// info in ESI there, so its info range must end earlier (the reported block's accumulator-field read, above). The
-// head's count takes ESI because ESI and EDI both score 0 for it. Forms: the first info lookup and the child flags
-// ahead of the parent walk 451 (1889 B); the walk's parent read through a named object pointer 309 (same code); the
-// walk index declared at function scope ahead of the walk test 318; the attacker's player index named for the event
-// test and call 312; the report declared at function scope 309 (same code). Body unchanged.
-// M3 lane 8 r310 (reduced-image screen with 0xd9b60/0xdb210/0xd8cb0/0xd82e0, all MATCH each run; control 309). Ranking:
-// the victim's player index (56, EAX) ranks above the event word (38, EBX); retail behaves as if the word is coloured
-// first. Evidence for the reported block's read: matched 0xd9110 reads the shield material through the accumulator's
-// info pointer, the path retail takes. `kill = true` ahead of the 0x84 store 307; the body flag first, friendly ahead
-// of the definition and `kill = true` first 306 (both statement order, match-only); the reported block's shield
-// material through the accumulator's info, re-measured, 297 (1882 B); the three order forms with that read 291 (1882 B,
-// the lead, match-only); that lead with the pass loop as a pre-decrement `while` 291 (same code). Body unchanged.
-// M3 lane 15 r223 (fast screen with 0xdb210 MATCH each run; control 309 at 1885 B): the pass loop tested `0 <= i`
-// 309 (1885 B); the parent walk counting into a walk-local counter copied to the count after the walk 343
-// (1889 B); `reported` declared just ahead of the pass loop 316 (1889 B); the parent test written
-// `object_count - i > 1` 313 (1885 B); the definition formed from a named pointer to the tag element 309 (1885
-// B). Body unchanged.
-// M3 lane GC r61 (14 compiled untried fast trials + 1 repro with all 11 matched peers 0xd5b60, 0xd6800, 0xd6a70,
-// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210 and 0xdc230 MATCH throughout; control 309 at
-// 1885/1880 B, +0x21, al 92, mk 21; body unchanged): on HEAD 309: `accumulator.damage *= function_dc230(...)`, a
-// file-local inline mode-4 predicate at all three sites, a three-site `owner` pointer (event player, owner stores,
-// `0xd6800`, keeping `data->owner.team` direct), and `i` declared ahead of `objects[]` all tie 309 (1885 B, same
-// code); the existing `s_tag_block_of` template on the node, model-entry and region blocks 310 (1885 B). On the
-// rebuilt 229 held lead (1881/1880 B, +0x32, 534/533 insns, al 36, mk 9): `accumulator.damage *=`, the mode-4
-// predicate, the three-site `owner` pointer, `i` ahead of `objects[]`, flipped parent-walk `if/else`, nested
-// `0xdb210` flag-or-info `if`, and reading `accumulator.field_4_2` at every pre-damage/shield/body/reported site
-// except the two `info->flags` tests all tie 229; `s_tag_block_of` on the three blocks 230; `definition` ahead of
-// `friendly`, `body_children`, `shield_children` 237 (`+0x1c`, al 43, mk 17). All four remaining allocator choices
-// (`lea` def head, count `EDI`/`lea`, inlined `0xd5b60`/def scratch swap, and kill-block `EBX` vs `ESI`) stay
-// unchanged. Body unchanged at 309.
-// M3 lane GA r128 (20 compiled untried fast trials + 1 repro with all 11 matched peers 0xd5b60, 0xd6800, 0xd6a70,
-// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210 and 0xdc230 MATCH throughout, 0 caveats on target;
-// control 309 at 1885/1880 B, +0x21, al=92, mk=21; body unchanged): on clean HEAD (11 trials): `bit_vector_test` on
-// `info->flags` 350 (`1896 B`), `bit_vector_test` on `data->flags` 389 (`1896 B`), `datum_get_inlined` at the two type
-// checks 538 (`1945 B`), top-scope `s_damage_owner const *owner = &data->owner` across all owner uses 412 (`1897 B`),
-// owner store orders `player, object, team` and `team, player, object` 313 / 313 (`1885 B`), `kill` initialized after
-// the team check 402 (`1888 B`), `objects[]` + `object_count` declared at function top 316 (`1885 B`), while ternary
-// `kill`, `long raw_info = function_d5b60(...)` at both lookups, and a named `parent` pointer with split
-// `object_count++` in the walk all tie 309 (same code). On the rebuilt 229 held lead (`1881/1880 B, +0x32, 534/533
-// insns, al=36, mk=9`; 9 trials): `datum_get_inlined` 571 (`1944 B`), `bit_vector_test` on `info->flags` 274 (`1892
-// B`), top-scope `owner` 349 (`1891 B`), owner store orders `player, object, team` and `team, player, object` 233 /
-// 233, `kill` after team check 350 (`1887 B`), `objects[]` + `object_count` at top 238, and nested `victim_player` /
-// `attacker_player` locals in the event block both tie 229 (same code). Body unchanged at 309.
-// M3 lane 3 r384 (reduced-image screen with 0xdb210, 0xd9b60, 0xd8cb0, 0xd82e0 and 0xd5b60, all MATCH each run; control
-// 309 at 1885 B): the count declared ahead of the parents array 309 (same code); the pass's object definition declared
-// ahead of its info lookup 321 (1889 B); the running damage declared after the reported flag 310; the accumulator
-// zero-initialised at its declaration in place of the memset 433 (1893 B); every info read after the accumulator's info
-// store made through the accumulator's info field 324 (1883 B). Allocator reading (unchanged): the head's count takes
-// ESI on a tie (ESI and EDI both score 0), the kill flag takes EBX and ends at the kill test. Body unchanged.
-// M3 lane 16 r269 (reduced-image screen with 0xdb210 MATCH each run; control 309 at 1885 B). Forms: the team event's
-// victim player index read again through DAMAGE_OBJECT(current_index) at the call 448 (1888 B); the victim index named
-// in a nested test inside the event test (on main, as lane 14 r150 had it on the 297 form) 309; `kill` initialised
-// through TEST_FIELD_BIT 309 (same code); the count declared without an initialiser and zeroed in the walk arm 313
-// (1889 B); the kill block's two vitality stores through a second lookup of the object 355 (1902 B); the reported
-// block's larger body damage named before its test 309 (same code). Body unchanged.
-// M3 lane GC r81 (17 compiled untried fast trials across 2 batches with all 12 matched peers including 0x15cd90 MATCH
-// throughout, 0 caveats on 0xd7b80; control 309 at 1885/1880 B, +0x21, al=61, mk=13; body unchanged): reordering
-// `function_15cd90`'s parameters to `(player_index, other_player_index, identifier)` keeps `0x15cd90` MATCH and ties
-// 309 on HEAD (297 with `accumulator.field_4_2->shield_material`, 283 on the `r140` base, 229 at `1881/1880 B, al=32,
-// mk=6` on the rebuilt `229` lead); reading `accumulator.field_4_2` at all pre-damage, shield, body and reported sites
-// (keeping `info` at `node_index`, kill `& 0x80`, and `0xdb210` `& 0x100`) 297 on HEAD (`1882 B, al=44, mk=10`, same
-// with reordered `0x15cd90`, 229 on the `229` lead, mixed read / match-only); `datum_get_inlined` at the `0xdb210` type
-// test alone 515 (`1931 B, al=129, mk=40`); typing `accumulator.unknown14` as `vector3f const *` (with or without
-// reordered `0x15cd90`), block-scoped `s_damage_owner const *owner` inside the damage-active block (HEAD and `229`),
-// `0xd8cb0`-style `(char)(info->flags & 0x80) == 0`, a separate 16-byte-header tag struct member `&->effect` (HEAD and
-// `229`), `TEST_FIELD_BIT` on `body_children`/`shield_children`, and `i = i - 1` on `229` all tie 309 / 229 (same
-// code). Body unchanged at 309.
-// M3 lane GB r146 (17 untried compiled fast trials + 1 repro with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
-// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH unless noted, 0 caveats;
-// control 309 at 1885/1880 B, +0x21, al=304, mk=228; repro of held `229` lead 229 at 1881/1880 B, +0x32, al=228,
-// mk=174; body unchanged): reordering `function_d9b60` to `(data, object_index, definition, friendly)` breaks
-// `0xd82e0` (2) and ties 309 HEAD / 229 `229`, while `(definition, data, object_index, friendly)` keeps `0xd82e0`
-// MATCH and ties 309 HEAD / 229 `229` (restored); pre-`0xd9b60` `owner` pointer across all 4 owner sites (HEAD/229),
-// `walk_flags` local (HEAD/229), `!i` at all 7 `i == 0` sites (HEAD/229), `object_count++` in the fast-path walk
-// (HEAD), two-step `jpt` definition lookup (`229`), split `accumulator.flags |= 1; |= 0x40;` (`229`), `drop_shield`
-// local (`229`), top-scope `i` `while` loop (`229`), and `real zero = 0.0f` in the kill block (`229`) all tie
-// 309/229 (same code); `if/else` body-vitality clamp (`229`) 251 (`1895 B`). Body unchanged at 309.
-// M3 lane GB r149 (16 compiled untried fast trials + 1 repro with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
-// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on
-// 0xd7b80; control 309 at 1885/1880 B, +0x21, al=69, mk=21; body unchanged): on HEAD 309 (9 trials), 2-use `model_tag`
-// local 305 (`1883 B`, -4 under bar, `al=89, mk=27`), `for (long i = object_count - 1; i >= 0; )` with `i--` at body
-// end, a 3-site inline unit-type test helper, and `region` pointer inside `if` all tie 309 (`1885 B`, same code);
-// `dword object_count` 310 (`1885 B`); inverted `region_entry_index != NONE` 455 (`1890 B`); `while (i > 0) { --i; }`
-// 499 (`1890 B`); parent walk bounded by `object_count < k_maximum_damage_parents` 526 (`1892 B, al=62, mk=18`, emits
-// `lea eax, [esi - 1]; test eax, eax; jl` at +7 B); function-wide `dword flags = data->flags` 559 (`1912 B`). On
-// rebuilt `229` held lead (repro 229 at `1881/1880 B, +0x32, al=36, mk=9`; 7 trials): 3-site unit-type helper, `bool
-// can_kill` ahead of kill `if`, and `i--` at body end all tie 229 (`1881 B`, same code); `dword object_count` 230
-// (`1881 B`); 2-use `model_tag` local 241 (`1880 B`); `while (i > 0) { --i; }` 482 (`1883 B`); function-wide `flags`
-// local 562 (`1916 B`). Body unchanged at 309.
-// M3 lane 13 r235 (fast screen with the twelve matched peers, all MATCH each run; control 309 at 1885 B): the two
-// child flags left uninitialised and set true in an else arm of the info test 352 (1889 B, +0x1c); `reported` typed
-// dword 330 (1888 B); the child flags in one declaration 309 (same code); the d9b60 result named `damage` first and
-// copied to `amount` 484 (1880 B, the same code as the chained form); the info test nested around the model test 309
-// (same code). Body unchanged.
-// The child flag slots and count register still differ. bit_vector_set on single accumulator bits 309,
-// setting bit 9 directly from the pass test 478. Shared tests on effect/region flags 318/436, report
-// clear and notification test 316, both header reads via object_header_get 309. Four Boolean results via
-// bit_vector_test 309, two byte_flags_set calls on the hit byte 362, pass amount via the accumulator 309.
-// Default region then entry override 386, byte count 535, signed byte pass index 547. Whole tag for flags
-// or all effect reads 385 each (saves the tag base). Typed material via s_tag_array 309, delaying the
-// accumulator store to use the selected entry for the region 442.
-// Child slots and count register still differ. Report after the active block 273 or after the model block 487,
-// with the accumulated material 264 or 488. Held 273 and 264 as patches for moving the test onto inactive
-// paths, also a mixed info read at 264. Status from thresholds before or after the call 319/318.
-// Separate hit and request through the multiplier 452, merge before it 476. Both recover the first index
-// with lea but still count in ESI. One hit condition 309, joint or separate object masks 336/325,
-// final kill result 309, request bit or whole flags 490/497. Direct initial flag 310, cleared direction
-// with separate or chained absent indices 368/369, conditional indices and primary direction only 368.
-// M3 lane GD r99 (14 untried compiled fast trials + 1 repro checking all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
-// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH unless noted, 0 caveats
-// on 0xd7b80; control 309 at 1885/1880 B, +0x21; repro of held 229 lead 229 at 1881/1880 B, +0x32; body unchanged):
-// on HEAD (8), `s_damage_info` bitfield union for loop bits 0/1/7/8, nested `damage == 0.0f`, and reordering
-// `function_d9b60` to `(data, definition, &friendly, object_index)` all tie 309 (`1885 B`, same code), while
-// `(object_index, data, definition, &friendly)` ties 309 and breaks `0xd82e0`; swapped `MAX(unknown24, unknown28)` 308
-// (`1885 B`, -1 under bar); `long node = node_index` 360 (`1881 B`); `s_damage_object_flags` copy local 383 (`1903 B`,
-// `+0x2`); `short owner_team` local 404 (`1894 B`). On the rebuilt 229 lead (6), `s_damage_info` bitfields, reordered
-// `(data, definition, &friendly, object_index)` `function_d9b60`, and combined split body-`if` + swapped `MAX` + nested
-// `damage == 0.0f` all tie 229 (`1881 B`, same code); `long node = node_index` 283 (`1881 B`); `s_damage_object_flags`
-// copy local 309 (`1902 B`, `+0x2`); `short owner_team` local 340 (`1890 B`). Body unchanged at 309.
-// The first child flag still lands at +0xf instead of +0xb. Using the accumulator as the sole info lookup result
-// before or after the tag gave 454/490. Initializing it with info, with the node too, with both amounts as well
-// or with the node after the tag gave 460/486/572/461. Reading the primary bit instead of testing the index gave
-// 430/513/497 by mask, bit_vector_test or one model-scope result. Active tests only 414, before the first handoff 418,
-// the last three decisions 329, both child checks 323, a shared result after depletion 324. Carrying damage in the
-// accumulator across passes gave 342/360/342 at the clear, at entry or using the field throughout. Carrying both
-// amounts gave 367/384. Separate info with the node or both amounts in the initializer gave 478/538.
-// M3 lane 15 r234 (fast screen with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B):
-// allocator reading as before (the count's head piece, B1..B12, takes ESI on a 0/0 score tie with EDI). The head's
-// four declarations in the orders not yet listed: friendly, shield, body, definition 309; definition, shield, body,
-// friendly 313 (first difference +0x1c); shield, friendly, body, definition 309; definition, friendly, shield, body
-// 313; shield, body, friendly, definition 309 (the 309s the same code). Body unchanged.
-// M3 lane 15 r238 (reduced-image screens with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309
-// at 1885 B). Re-measured: the first pass's flag assigned 0x200 in place of the or 310; `i < object_count - 1` 304
-// (1884 B); the definition through a named tag pointer plus 0x10 309 and the accumulator declared at function scope 309
-// (both the same code). New: region_absorbs assigned from its condition 332 (1883 B); the reported block's shield test
-// as two compares in place of MAX 265 (1880 B, but aligned rows 92 -> 108 and register-masked 20 -> 36: retail selects
-// the larger of the two amounts with `movaps` and makes one compare, so the shorter body is farther from retail).
-// Body unchanged.
-// M3 lane 5 r341 (fast screens with 0xd9b60, 0xdb210, 0xd8cb0 and 0xd82e0, all MATCH each run; control 309 at 1885 B,
-// aligned rows 85, register-masked 15). Reading: after the kill test retail moves the object pointer into EBX (the kill
-// flag is dead there) and keeps info in ESI; ours takes ESI for the object and reloads info after the kill block, one
-// extra row that shifts the shield and body blocks. Forms: the region block as one entry arm (`current_index ==
-// object_index && region_entry_index != NONE`) and one shared arm for the default region 309 (same code); the children
-// flags as `(flags & 0x10) == 0` and `(flags & 0x40) == 0` 309 (same code); the damage test written `0.0f < damage` 309
-// (same code); the node test written `node_index > NONE` 372 (1890 B); the friendly bit or'ed by a conditional
-// expression 405 (1889 B). Body unchanged.
-// M3 lane GA r173 (15 untried compiled fast trials with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70, 0xd82e0,
-// 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on 0xd7b80;
-// control 309 at 1885/1880 B, +0x21; body unchanged): on HEAD (7 trials), a typed 20-byte model region-entry struct
-// (with `c_type_47f957` at `+0x10`) and splitting the `0xdb210` check into nested `if`s both tie 309 (`1885 B`, same
-// code); a file-local inline region-absorbs predicate 332 (`1883 B`); `FLOOR(CEILING(object->body_vitality, 1.0f),
-// 0.0f)` 359 (`1903 B`); writing only `body_vitality` or only `shield_vitality` in the kill block via `current->` 407
-// / 402 (`1888`/`1904 B`); a file-local plain-inline kill helper 492 (`1825 B`, out of line under `/Ob1`, recovering
-// `lea eax, [esi - 1]`). On the rebuilt held `229` lead (`1881/1880 B, +0x32, 534/533 insns`; 8 trials): the typed
-// region-entry struct, combined shield `if`, and split `0xdb210` `if` all tie 229 (`1881 B`, same code); writing
-// `body_vitality` via `DAMAGE_OBJECT(current_index)` 277 (`1903 B`) or `current->` 349 (`1890 B`) drops `object`'s
-// second kill-block ref and eliminates the post-kill `info` reload (`info` stays in `ESI`), while `current->` on
-// `shield_vitality` scores 345 (`1903 B`); `0 <= i` with `FLOOR(CEILING(...))` 292 (`1901 B`); the region-absorbs
-// helper with `(dword)` definition arithmetic 299 (`1880/1880 B`). Body unchanged at 309.
-// M3 lane GA r176 (12 untried compiled fast trials with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70, 0xd82e0,
-// 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on 0xd7b80;
-// control 309 at 1885/1880 B, +0x21; body unchanged): a 2-site inline shield-material helper (passing `info` at both
-// sites), a 2-site inline default-material helper, constant-first type masks (`3 & (1 << type)`, `2 & (1 << type)`),
-// a 3-site inline mode-4 predicate helper, a 2-site typed object-datum accessor, a typed 16-byte node-entry struct
-// on `info->unknownc8`, and a named 3-use `0.0001f` report-threshold constant all tie 309 (`1885 B`, same code);
-// the 2-site shield-material helper passing `accumulator.field_4_2` at the second site scores 297 (`1882 B, +0x21`,
-// NOT kept: match-only mixed read matching direct `accumulator.field_4_2->shield_material`); combined
-// `data->flags & 0x101` at `function_d82e0` scores 301 (`1882 B, +0x21`, NOT kept: retail emits two separate
-// `test al, 1` / `test ah, 1` checks matching HEAD, so combining the mask is a 3-byte positional resync away from
-// retail); explicit `if/else if/else` body-vitality clamp on HEAD scores 330 (`1901 B`); plain bitfield tests
-// without `TEST_FIELD_BIT` on `object->damage_flags` score 361 (`1880/1880 B`); inline effect-flag predicates plus
-// a node-region helper score 473 (`1902 B`). Body unchanged at 309.
-// M3 lane GA r182 (14 untried compiled fast trials + 1 repro with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
-// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on
-// 0xd7b80; control 309 at 1885/1880 B, +0x21; repro of held 229 lead 229 at 1881/1880 B, +0x32; body unchanged): on
-// HEAD (7), empty-increment `for` parent walk, a file-local inline pool-type accessor at both type checks, a bitfield
-// union on `s_damage_region_accumulator::flags`, and De Morgan inner guards on shield/vehicle checks all tie 309
-// (`1885 B`); `0.0f` on the left of all float zero checks 310 (`1885 B`); file-local inline clamp and maximum helpers
-// 306 (`1882 B`, -3 under bar, reads `body_vitality` once where retail reads it twice, NOT kept); a file-local
-// template tag-pointer helper across all 3 tag lookups 555 (`1855 B`, out of line under `/Ob1`). On rebuilt `229` (7),
-// empty-increment `for` parent walk, the inline pool-type accessor, and the accumulator flags bitfield union all tie
-// 229 (`1881 B`); all 7 `accumulator.field_4_2` reads with the pool-type accessor and a file-local inline owner setter
-// after `kill` 283 (`1880 B`, loses event `ax`); reusing `current` across the `damage > 0` tests 464 (`1849 B`);
-// `if (object_count > 0) do ... while` pass loop 479 (`1881 B`, emits `test esi, esi; jle; dec esi`); combined
-// left-hand zero checks, De Morgan guards and template tag helper 563 (`1848 B`). Body unchanged at 309.
-// M3 lane GA r188 (13 untried compiled fast trials + 1 repro with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70,
-// 0xd82e0, 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on
-// 0xd7b80; control 309 at 1885/1880 B, +0x21; repro of held 229 lead 229 at 1881/1880 B, +0x32; body unchanged): on
-// HEAD (9), uniform `s_damage_object_datum` pool access, renaming 4-byte locals (`definition`/`info`/`object_count`),
-// `dword` `objects[]`/`index`/`current_index`, and `word` `unknown2c`/`unknown2e` in `s_damage_region_accumulator` all
-// tie 309 (`1885 B`, same code); `region_absorbs` assigned inside range check 310 (`1883 B`); 4-level nested kill `if`
-// with block-local `silent` bool 335 (`1887 B`, `+0x2`); `word`-cast datum/tag indices 433 (`1897 B`, breaks datum CSE
-// and moves `object_count` to `EDI` with `lea eax, [edi - 1]` and kill `object` to `EBX`); bitfield unions on
-// `s_damage_effect_definition::flags` and `s_damage_info_region::flags` 446 (`1891 B`); split `flags & 5` / `else if
-// (flags & 0x200)` 543 (`1905 B`). On rebuilt `229` (4): `dword` `objects[]`/`index`/`current_index` ties 229; `i <
-// object_count - 1` 149 (`1880/1880 B`, `+0x32`, NOT kept: positional resync from dropping retail's `lea edx, [edi + 1]`
-// while keeping the post-kill `info` reload and shifting `accumulator` by -4 B, plus match-only base); 4-level nested
-// kill `if` with `silent` 271 (`1889 B`, `+0x2`); `word`-cast datum/tag indices 446 (`1900 B`). Body unchanged at 309.
-// M3 AC794 (15 trials, 17 callees match throughout). First +0x21, child flag slot. Retail keeps info in ESI through
-// both kill calls. Here the object takes ESI. PIN already reads body vitality twice. Cancel a protected kill 309,
-// include depletion 312, mask in one or two steps 361/363. Resolve in the unprotected arm or set both result bits
-// separately 309. Lower test with CEILING 309, lower bound first 361 (four reads), upper limit as default 317.
-// Shared vitality result or final selection 304 each. Zero default across both arms 272 (1881 B, NOT kept: one-use
-// result merges the stores and clears XMM0 before the material choice). Three damage locals 309, explicit max 308.
-// M3 lane GB r192 (12 untried compiled fast trials with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70, 0xd82e0,
-// 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on 0xd7b80;
-// control 309 at 1885/1880 B, +0x21; body unchanged): on clean HEAD (10 trials), `s_damage_effect_definition const *`,
-// two-step `byte const *tag` + `const` definition, `c_type_47f957` for `s_damage_info::unknownce` and `entry + 0x10`,
-// flipped parent-walk `if/else`, block-local `bool silent` without nested kill `if`, top-scope `i` `while (i >= 0)`
-// loop, reused `info` across head and loop, `if/else` `max_body` in the reported block, and named `short event` with
-// nested `object->player_index != NONE` all tie `309` (`1885 B`); `if (object_count > 0)` guarding the pass loop
-// scores `311` (`1889 B`). On the rebuilt held `229` lead (`1881/1880 B, +0x32, 534/533 insns`; 2 trials), combining
-// `tag`/`const` definition + `c_type_47f957` `unknownce` + `silent`, and combining `if/else` `max_body` + named
-// `event` with nested victim test both tie `229` (`1881 B`). Body unchanged at 309.
-// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 309 at 1885 B, +0x21): on the body itself,
-// the two hit bits or'ed in one at a time 309, `reported` declared ahead of the count 309, the top flag bit tested as
-// `(data->flags & 0x80) == 0` 309, the next object's falloff as `damage *=` on the accumulator's own value 309 (all
-// the same length and first difference); the model tag looked up at its use with no pointer local 384 (1887 B).
-// Repeats: `friendly` or the children flags renamed and the report at function scope 309 each. Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
 {
-	bool shield_children = true;
 	bool body_children = true;
-	s_damage_effect_definition *definition =
-		(s_damage_effect_definition *)(g_4e3b44[data->definition_index & 0xffff].bytes + 0x10);
+	bool shield_children = true;
 	bool friendly = false;
-	real amount = function_d9b60(data, (byte const *)definition, object_index, &friendly);
+	s_damage_effect_tag *tag = (s_damage_effect_tag *)g_4e3b44[data->definition_index & 0xffff].bytes;
+	s_damage_effect_definition *definition = &tag->definition;
+	real amount = function_d9b60(data, (byte const *)&tag->definition, object_index, &friendly);
 	real damage = amount;
 	long objects[k_maximum_damage_parents];
 	long object_count = 0;
@@ -5176,14 +4654,14 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 			if (i == 0)
 			{
 				accumulator.unknown0c = unknown0c;
-				accumulator.unknown14 = (long)unknown14;
 				accumulator.unknown10 = node_index;
+				accumulator.unknown14 = (long)unknown14;
 			}
 			else
 			{
 				accumulator.unknown0c = NONE;
-				accumulator.unknown14 = 0;
 				accumulator.unknown10 = NONE;
+				accumulator.unknown14 = 0;
 			}
 
 			long region_index = accumulator.unknown00 ? *(short *)((byte *)accumulator.unknown00 + 6) :
@@ -5221,8 +4699,8 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 					if (!((1 << ((s_damage_object_datum *)g_4e0300->data)[current_index & 0xffff].type) & 3) ||
 						function_1df560(data->owner.team, DAMAGE_OBJECT(current_index)->team))
 					{
-						*(byte *)&data->unknown84 = (*(byte *)&data->unknown84 & 0x3f) | 0x80;
 						kill = true;
+						*(byte *)&data->unknown84 = (*(byte *)&data->unknown84 & 0x3f) | 0x80;
 					}
 				}
 
@@ -5265,7 +4743,7 @@ void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node
 				{
 					if (accumulator.shield_damage > MAX(accumulator.unknown28, accumulator.unknown24))
 					{
-						data->unknown7c = info->shield_material;
+						data->unknown7c = accumulator.field_4_2->shield_material;
 						data->unknown78 = object->shield_vitality;
 					}
 					else
