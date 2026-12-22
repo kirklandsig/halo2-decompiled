@@ -1102,7 +1102,10 @@ setting first:
   volumes that kill, retreats, covers and restored saves, whom a fight takes
   and how its look pushes learn, blows, rounds and taken weapons, saves on
   the way, the pace and the threads' times, and new watches in a going run;
-  `driver_dry_run_and_beside` checks `--drive`'s command, settings and
+  the aim on both axes, the trigger's pulls, the racks and the way back from
+  them, the platform, a blocked walk and the skipped scene (round 409);
+  `driver_look_rule` holds `Look` to the game's rule and a short made-up
+  fight; `driver_dry_run_and_beside` checks `--drive`'s command, settings and
   refusals, the hand-over's cut, the calls link.py makes, the report's lines
   from the driver's log, and `--difficulty` from every entry the screen can
   open on;
@@ -2707,7 +2710,7 @@ to 407)" has the runs that found all this.
 | 26 | (-42.6, -56.2, -12.0) | a lift, device 410: every player on it. It goes down some 30 ticks after the unit steps on, which counts as passed |
 | 22 | the lift's lower end, 27.0 below | script 380: the game saves and the last group is placed |
 | "last" | the hall there | **none of the group left** (8 enemies, squads 97 to 101), and about 300 ticks |
-| "end" | | script 387 asleep outside script 380: the closing scene has begun. The driver sends nothing and logs what is loaded next |
+| "end" | | script 387 asleep outside script 380: the closing scene has begun (5,223 ticks). From 300 ticks on the driver presses A every 150, which skips it (`skip=0` watches it), and logs what is loaded next |
 
 Device 424's volume 23, on the slope between 29 and 21, is no wait for the
 player. **Volume 48 kills** ("Volumes that kill", below).
@@ -2814,14 +2817,14 @@ Grenades (three at most) go at one with another within 2.0 of it, 2.5 to 7.0
 away. Before volumes 34, 35, 31 and 26 a step goes only to where the unit has
 walked (`EDGES`). A jump that has begun is let end before any of this.
 
-**Look pushes.** The view turns by time, not by ticks: half deflection gave
-0.3 degrees a tick at 24 to 28 ticks a second and 7 to 11 at 2.5 to 5. So
-what a push turned is learned for each deflection (`fine` 0.38, half, three
-quarters), the long ones apart, and a push lasts 0.4 s of the game's pace at
-most. A turn over 25 degrees (50 under 16 ticks a second) is one long push,
-let go by the sample that reads the view within 8 degrees of its end; over
-70 at 12 ticks a second or more it is made at full deflection. A push over a
-stall teaches nothing.
+**Look pushes.** By the game's own rule for the look stick since round 409
+("The aim by the game's own rule", below). Where the rule is not read
+(`model=0`, and the checks' toy worlds) they are as until round 408: what a
+push turned is learned for each deflection (`fine` 0.38, half, three
+quarters), the long ones apart; a push lasts 0.4 s of the game's pace at
+most, one axis at a time; and a turn over 25 degrees (50 under 16 ticks a
+second) is one long push, let go by the sample that reads the view within 8
+degrees of its end.
 
 **Samples** come every 0.12 s (`DRIVE_SAMPLE`) in a fight, for 150 ticks
 after a hit and while an enemy within 12 sees the unit: three runs with one a
@@ -2854,7 +2857,11 @@ under one tick a second.
 (volume 5) that moves nothing goes back and round by `CONTROL_ROUND`. And
 the play begins when the game's tick goes back at the opening scene's end; a
 level first read above 1,000 ticks still shows the last level's count, so
-one drop more is waited for.
+one drop more is waited for. After a skipped closing scene the fourth level's
+opening scene is not played out: its tick never went back in one run and went
+from 499 to 4 in another, so its play is taken to begin at tick 400 (2,400
+after a watched one; the scene there is 2,234 ticks long), and a drop after
+that is met as a set back.
 
 **What an enemy sees.** An actor keeps a reference to each object it knows
 of (`include/props.h`: the pool `g_502418`, 0x3c bytes each, chained from
@@ -3035,6 +3042,121 @@ threads do not help on a busy machine. Rounds 406 and 407 left most of the
 drawing out with a scratch copy of the graphics folder's draw file; that is
 a setting now (`HALO2_PORT_DRAW_FRAMES`, "How far a run gets (round 408)").
 
+## The aim by the game's own rule (round 409)
+
+Until round 408 a fight's look pushes turned the view to the side first and
+up or down after, each push waited for before the next, and what one turns
+was learned from the pushes themselves. In round 408's five long runs the
+middle one of 1,482 pushes up or down turned a third of what it was meant
+to, that of 5,004 to the side seven tenths, and 597 fights took 0.22 to 0.27
+of an enemy's body and shield in 100 ticks (a whole one is 2).
+
+The game's code says what a push does (`src/unknown_1248b0.cpp`,
+`unknown_217c40.cpp`, `function_185be0`), and `drive.py`'s `Look` does the
+same sums, with every number read from the running game (`LOOK_READS`; none
+is written down in the driver):
+
+1. each axis loses a dead zone of 9,000 of the stick's 32,767;
+2. the two axes together are stretched twice, from the stick's round to a
+   square: a push on both turns each faster than alone, twice as fast on the
+   diagonal;
+3. what is left goes through a curve to a share of the player's look speed,
+   so many degrees a **second** (not a tick: that is why a push turned so
+   differently at each pace);
+4. an axis held past a threshold speeds up over a set time, and starts again
+   when it is let go.
+
+`Look.push(ex, ey, least)` turns this round: the deflections and the time
+that turn the view by so much on both axes at once, no quicker than `least`
+(three ticks in a fight, `aim_least`, so that a frame more or less is no
+large part of it).
+
+**In a fight** each sample makes the push again (`Driver.aim`): what is left
+to turn to where the target and the unit will be as it ends (`lead`, from
+their last places), less what the push before still turns. Three things had
+to be right before that held in the running game:
+
+- *When a push turns the view.* From the line written to the first turn is
+  0.2 to 0.3 s at 10 to 20 ticks a second, not the 0.06 s of the script's
+  reading: the runtime's log says when each line was made
+  (`Driver.steps_made`), and the wait to the next one is learned from that.
+- *The aim help.* The game slows the view near a target; by how much is read
+  at the start (`Look.near`), then learned from the pushes made there
+  (`f["slow"]`). It holds within 8 degrees (`aim_cone`), and the part of a
+  turn inside them takes so much more. The part of the last push still to
+  come has to be counted the same way (`still_turns`): counted at full
+  speed, the aim swung from side to side over the target.
+- *A stop of the game.* It stands for up to 10 seconds as a new group comes
+  in, and turns the view by the stick over all of that time in its next
+  frame: pushes sent again meanwhile turned it 135 degrees. While the tick
+  stands nothing is sent (`stood`).
+
+The trigger is held for as long as the view is on the target (0.25 to the
+side and 0.3 up or down of its middle, and 1.5 degrees), and from the push's
+end on when that is near; it is let go for one sample every 45 ticks. A
+weapon that fires once a pull is told by its rounds (`trigger`: twice 4 at most
+gone in a hold of 30 ticks, the others use 10 and more) and pulled every 12
+ticks: held, it let 3 rounds go in 50 ticks, for 40 of 96 stretches of run
+s's fights, each round worth two or three of the other weapon's. The steps
+away and up to a target keep their way in the world as the view turns.
+
+**On the move** (`Driver.moving`, `moving=0` for none): outside a fight, with
+a push of the walk or of a retreat under way, the same aim and trigger at
+the nearest enemy within 9.0 that sees the unit, the move stick turned
+against the view so that the feet go on where they went. Not in a jump or a
+push at half a stick, not under the two squads that cannot die, on a run or
+while a weapon is fetched.
+
+In a made-up fight (a target walking round the unit, a made-up curve, the aim
+help and the delays as above) the view was on the target 0.74 of the time at
+11 frames a second, 0.78 at 16 and 0.72 at 27 while the unit stepped from side
+to side, and 0.81 and 0.85 (at 11 and 27) while it stood; the learned pushes
+gave 0.11 at best. `test.py`'s `driver_look_rule` keeps a short form of it.
+
+In the game (sums over whole runs, in body and shield of an enemy per 100
+ticks of a fight): 0.22 to 0.45 in six runs, 0.44 in run g. Round 408's
+five long runs took 0.22 to 0.27. The view was on the target in 0.47 of a
+fight's samples, 0.13 before.
+
+**What else a fight needed** (round 409, from run a's lost lives):
+
+- *Marks of a later game time.* After a set back the ticks are lower than
+  the marks kept (`swapped`, `threw` and others), and a rule that waits 60
+  ticks from one waited until the clock had caught up: a dry weapon was fired
+  for 400 ticks with 144 rounds in the other. `forget_later` drops them all.
+- *The way back.* Firing on the move is off on a retreat: the feet follow
+  the view as it turns, so the unit went back at half its pace.
+- *Side steps.* In a fight under fire the unit stood on one spot. It now
+  steps from side to side (`dodge`, 16 ticks each way about the place the
+  fight began at), and the aim counts the steps told (`drift`).
+  What it is worth is not shown: fights with side steps took 0.28 to 0.65 of
+  the enemy and lost 0.05 to 0.15 of the unit's own per 100 ticks, those
+  without 0.11 to 0.42 and 0 to 0.04; but only a fight under fire has them.
+- *Bursts that harm* are no reason to go up to an enemy for a blow, nor to
+  change the weapon: both counts begin again when its body or shield falls.
+  With rounds left the unit goes up only to one that has 0.7 or less; with
+  none it stays at one within 2.2 and closes to 0.9, where a blow reaches (it
+  had stepped away from it 22 times in 450 ticks).
+- *Who cannot die.* Past volume 2 only squads 61 and 62 (script 346, until
+  its door is 0.3 open); squad 60's two can, and are fought.
+- *A way back that passes an enemy* is no way back: loops are cut out of the
+  trail (`joins`), and where every way is closed the fight goes on.
+- *Volume 17's doorway.* While one of 61 or 62 stands by it the unit waits at
+  the stair's head (`head_of_stair`, 2,500 ticks at most). The 11 or 12 the
+  volume then sets down come one after the other to a unit that stays in the
+  doorway and fires first (`AMBUSH`); one that walks in meets them all. Only
+  up to 7.3 off: rounds at ones that did not see the unit took 0.002 of body
+  and shield each from 7 on and 0.006 from 5 to 7, and those from 2 to 5 at
+  ones that did 0.03 to 0.05.
+- *A fight that takes of its target* is not broken off by time (run b left one
+  at 0.36, its own shield whole, and met it with 1.18 again, eight times).
+- *The platform before volume 21* stands some 400 ticks at its lower end and
+  goes up again with whoever is on it. Run s fought there for 393, was taken
+  back up with three of them, and lost its first two lives so. After 150
+  ticks there the unit now runs off it (`PLATFORM`).
+- *A walk blocked beside its way* goes back to a nearer place of any of the
+  way's lines (`rejoin`), and only then on to a later one.
+
 ## Rounds for the lift (round 408)
 
 Round 407's run k came to the third level's last group with both weapons
@@ -3043,12 +3165,26 @@ the way: two in volume 21's room, where the game writes the checkpoint
 before the hall, at (-7.87, -67.30) and (-7.23, -66.29), and others beside
 the lift's lower end, at (-41.95, -53.42), (-37.39, -48.49) and (-42.10,
 -48.81), all of the two types runs took with 180 or 240 rounds. `ARMS` has
-ways to them, and to those near volumes 45, 2, 17, 39, 19, 32 and 4, each
-planned with `ways.py` (`ways.py --weapons` lists what a level keeps).
+ways to them, and to those near volumes 45, 16, 46, 2, 17, 39, 19, 32 and 4,
+each planned with `ways.py` (`ways.py --weapons` lists what a level keeps).
 `ARMS_UNDER` says before which goals the unit goes there with more rounds
-left than `arms_under` (100): 200 before volume 31, 150 before the last
-group. The run from volume 21 to 31 waits for a weapon that is wanted and
+left than `arms_under` (200; 100 until round 409): 300 before volume 46's
+waves, 250 before volume 31 and before the last group. Those at 16, where the
+game writes the checkpoint before the waves, and on the lower floor behind
+volume 2's door are round 409's: with the new aim a fight uses its rounds
+three times as fast, and run a went into the waves with 138 and through the
+door with none, where one enemy's blow killed it, 8,000 ticks lost. The run
+from volume 21 to 31 waits for a weapon that is wanted and
 near, unless the unit is under fire.
+
+Volume 17's two rows hold eight racks, and `ARMS_17` has six places on them:
+a full one gives up to 240 rounds as the unit walks over it, and is empty
+after that; the unit goes back by the places it came by (`way_back`). The
+fight in the doorway takes more than one hand holds, and nothing else is kept
+before volume 39, so the unit goes back there from as far as volume 40 with
+nothing left, from 9.0 off with 60 and from 3.5 with 120. Which rack is nearest is told by the walk and not by the straight line
+(a wall is between the rows), and with none left it goes before its shield
+is up.
 
 What it gave: run b came to the last group with nothing in either weapon,
 after 14,000 ticks with one or none of them loaded. Run c began from run b's
@@ -3074,11 +3210,18 @@ the yard's gate). The driver stands at (10.45, 15.2) between fights, inside
 (`Driver.waves4`). Some never come: they stand higher, in a side room at
 (25.25, 30.45), on the west walkway or on the start's floor, or wait behind
 the wall in the north, at (24.45, 37.85), and script 404 waits for them.
-`HUNTS4` has the ways there, the room's by the ramp from (20.45, 28.65);
-before it had, run c pushed 4,000 ticks at the wall under the room, and run
-d 4,300 at the one in the north, where it ended. The way round that one is
-planned and not walked (run c's group came out by itself). The waves took
-run c 26,300 ticks (from 814 to 27,118).
+`HUNTS4` has the ways there, the room's by the ramp from (20.45, 28.65),
+and since round 409 one out of the nook under the west walkway, (12.05,
+30.05): before it had them, runs pushed 800 to 4,300 ticks at the walls
+between. **The way round the north wall is walked** (round 409's run s: from
+(20.8, 38.2) it fought the group there, and the wave fell). The waves took
+run c 26,300 ticks and run s 19,200 (to tick 24,262), with no life lost.
+
+**The yard keeps four weapons** (round 409, `ARMS4_YARD`): one on its floor
+at (6.85, 24.05), and up the ramp at (9.05, 27.05) two on the west walkway,
+(7.85, 33.85), and one on the middle platform, (15.85, 24.45). The ways to
+them are **planned, not walked**. Runs c and s lived on what dead enemies let
+fall, and stood before the gate with none.
 
 **The gate.** Once the waves are over script 377 waits for the player in
 volume 67 (the yard) and not every player in 68, sets global 43 and wakes
@@ -3088,7 +3231,10 @@ broken open from outside in two steps and global 44 set. The driver turns
 the view there (`Driver.look_at`). Two strong enemies (squad 31) come out of
 it, whom bullets and blows from the front take next to nothing from; no
 script waits for them. Run c and the three beside it wore them down in 4,400
-ticks, by its fights' retreats into the yard.
+ticks; run s, dry, went up to one for blows and lost its life to it. So they
+are not fought (`ARMOURED`): with 0.7 of the shield and neither within 1.1 of
+the way ahead the unit runs past them, which took run h one blow (0.14) and
+440 ticks to volume 16.
 
 **From there each section has a script of its own**, woken by the one
 before; it waits for the unit in one of its volumes and sets a global, which
@@ -3112,16 +3258,19 @@ before; it waits for the unit in one of its volumes and sets a global, which
 The other goals between them (`GOALS4`) are volumes smaller scripts wait
 for. The ways (`HINTS`) are planned with `ways.py` over the three
 structures, before any run had been there. Run c walked them all from the
-gate to volume 89 (goal 1089), and one needed mending: loose containers
-stand before volume 50 that the level's mesh does not have. On the short
-stair to volume 88 the unit slid off the side at (58.3, 242.6), and took
-some 900 ticks to come up again by itself. Past 89 they are **planned, not
-walked**: run c was set back on its way to 52, both weapons dry. `ARMS` has
-this level's weapons only as far as volume 37, in the first structure;
-`ways.py --weapons --volumes 132` lists the rest (two lie within 2 of the way
-at volume 88). When a planned way is held
-at one place, suspect a loose thing there: look at a kept frame and at where
-other units have stood (`watch.tsv`), and plan round it.
+gate to volume 89 (goal 1089), and two needed mending: loose containers
+stand before volume 50 that the level's mesh does not have, and on the short
+stair to volume 88 the unit slid off the side at (58.3, 242.6), 900 ticks to
+come up again by itself: since round 409 the way goes up it by its middle.
+Round 409's run h walked them on to 96 in the third structure; from 58 on they
+are **planned, not walked**. To 52 the unit runs, both weapons dry (`RUSH_DRY`),
+and before 58 it was killed, five enemies 2 to 5 above it. `ARMS` has this
+level's weapons in the yard, as far as volume 37, and the only three of the
+second structure: two on the stair's platform at volume 88, (57.9, 240.7) and
+(55.85, 241.45), and one at 52, (23.45, 264.05); the third has none by the
+way. When a planned way is held at one place, suspect a loose thing there (at
+(72.4, 158.4) before 49 too): look at a kept frame and at where other units
+have stood (`watch.tsv`), and plan round it.
 
 ## The head-up display was never drawn (round 408)
 
@@ -3151,6 +3300,27 @@ the fix is asked for in the round's report.
 To look for others of its kind, compare each global's retail address (it is
 in its name) with the size the image gives its neighbours (`nm -S`): one
 that lies inside another is stored twice.
+
+## How far a run gets (round 409, 2026-12-22)
+
+On easy, one frame drawn in ten seconds, at a load of 34 to 147. Runs a, b, s
+and h had the driver changed under them as they went; f and g had one version
+each from the third level's first tick on.
+
+| Run | From | Furthest point | Set back by an enemy |
+| --- | --- | --- | --- |
+| a | start-up | 46 at 2,760.8 s, 2 at 3,937.2, 17 at 4,363.1; its limit of 5,400 s before 41 | nine times: before 0, three in 46's waves, five between 2 and 41 |
+| b | a's save before volume 2 | 18 not reached: 17 at 923.4 s, 41 at 2,481.1, 39 at 2,719.3; ended by hand at 3,334 s | ten times: four at squad 60's two past volume 2, five in 17's doorway, one before 18 (37,093 ticks: the game writes no checkpoint between 17 and there) |
+| s | start-up | the last group beaten at the first try (4,104.5 s), the fourth level's waves beaten (5,151.9 s) and its gate opened; its limit of 5,400 s | twice on the platform before 21, once by one of the fourth level's gate's two |
+| f | start-up, one version | **the third level to its end** (its last group beaten at 3,788.9 s), then the fourth's waves (4,644.1 s), its gate and volume 19 (4,831.5 s); its limit of 4,860 s | twice, both by one enemy at arm's length: past volume 2 and in 17's doorway |
+| g | start-up, one later version | **the third level to its end in 2,895.8 s with no life lost**; then the fourth level as far as volume 77 (4,427.6 s); its limit of 4,500 s | twice, in the fourth level: by the gate's two, and before volume 41 by squad 66's five, met on the way |
+| h | s's save before the fourth level's gate | 16 by the run past its two (167.9 s), 88 at 1,246.4, 52 at 1,800.6 and again at 2,371.4, and **96, in the third structure, at 2,698.7 s**; its limit of 3,000 s | twice: past 52 the first time, and before 58 |
+
+**Runs f and g are the first from start-up through the third level on one
+version of the driver**, and s the first of all. No run stopped at a fault of the game.
+The driver kept here is g's and three rules more: the run past the gate's two and the run
+to 52, tried by h only, and the yard's weapons, tried by none. Still left to luck: 17's doorway with dry weapons (g
+came through on blows) and 88 to 52: 108 and 72 rounds, four enemies on the next weapon.
 
 ## How far a run gets (round 408, 2026-12-22)
 
@@ -3430,237 +3600,67 @@ their count (global 17 to 4 by 693 s, the normal path).
 
 ## How far a run gets (round 395, 2026-12-16)
 
-On this branch (round 394's with main d1a907ff1 merged: the coordinator's
-port pull request #2163), with `--xbe`, `--stand-in g_484b38`, main's
-graphics device (Vulkan), `--port-opt 3` and no file trace, at a machine
-load of 110 to 190; one copy each, the campaign, kept caches (`--cache`),
-1,100 s unless named, `--sample 2` with 106 to 223 watches (the player, the
-control, flag 1, the device groups, the level's globals). The scripts were
-scratch variants of `tutorial.txt`: campaign.txt's presses, the look
-pushes down 1.2 s, up 2.2 s and down 4 s at 660, 675 and 690 s (full
-deflection) unless named, a step forward at 740 s, a route in the game's
-reads (the legs named in reads: right, forward, right, back, right), a
-wait of 120 to 150 reads and an action phase with X every 1 or 1.5 s. No
-run stopped at a fault: each went to its time limit.
+The campaign, one copy each, 1,100 s unless named, at a load of 110 to 190,
+`--sample 2` with 106 to 223 watches; scratch variants of `tutorial.txt`: its
+look pushes at 660, 675 and 690 s, a step forward at 740 s, a route in the
+game's reads (the legs named in reads: right, forward, right, back, right), a
+wait of 120 to 150 reads and an action phase with X every 1 or 1.5 s. No run
+stopped at a fault: each went to its time limit.
 
 | Run | Route (reads), action phase | Furthest point |
 | --- | --- | --- |
 | a1 | 7, 8, 34, back 10; sweeps of the view at half with X | the second level from 404.2 s; look tests (global 17 to 4) and walk test passed; the place tests passed by 761.9 s; **the device test from 788.6 s** to the limit: the player 0.82 from the control on its back, 17 looks at it refused; 4,580 frames |
-| b1 | as a1; turns with X | the second level from 427.1 s; the same tests; the device test from 799.0 s: 0.81 away on its back, 21 looks refused; 5,020 frames |
-| c1 | 7, 8, 36, back 16; sweeps | from 428.9 s; the device test from 807.2 s; ended 1.24 away past the console's far end, no look at it; 5,122 frames |
-| d1 | 7, 8, 32, back 16; turns | from 426.4 s; the forward leg went half as far (something in the way), the strafe stopped at the table: the place test not passed, 3.81 away at the limit; 4,957 frames |
-| e2 | 7, 8, 24, back 17, 11; sweeps up and down at half with X, yaw steps | from 421.1 s; the device test from 831.9 s; on the control's front 1.24 away, but the view stayed 40 to 85 degrees down (the sweeps never brought it up): no look at it; 4,171 frames |
-| f2 | 7, 8, 24, back 20, 13 | from 478.3 s; the right leg ended at y -4.65, the back leg met the console at x 1.25; the device test from 839.7 s, 1.28 to 1.59 away on its back; 4,050 frames |
-| g2 | 7, 8, 22, back 18, 14 | from 479.0 s; the back leg passed the console's far side, the last leg went on past the control (1.04 to 1.69 away); the device test from 870.1 s; first sight of the control's power (0.0); 3,902 frames |
+| b1, c1, d1, e2, f2, g2 | as a1 with a forward leg of 22 to 36 reads and a back leg of 16 to 20 | the second level from 421.1 to 479.0 s; five into the device test (799.0 to 870.1 s) and 0.81 to 1.69 from the control on its back, past its end or with the view too low, 21 looks refused; d1 stopped at the table, the place test not passed |
 | h3 | 7, 12, 21, back 17, 5; every object header's first word watched (1,132 watches) | from 444.3 s; the device test from 795.1 s; stopped at the console's corner 0.69 away, 29 looks at it, side-on; the level's objects by type: one control (79), 73 machines; 3,849 frames |
 | i3 | as h3, 106 watches | from 445.4 s; the device test from 807.2 s; on the front 1.21 away, **6 looks at it from the front**, no target (the power); 3,863 frames |
 | j3 | 7, 12, 22, back 18, 4 | from 464.0 s; push 2 passed test 3 early and ran on into test 4: the look count lost (global 17 to 0, 18 to 1 at 678.1 s), the other branch; the player never moved; 4,130 frames |
 | k4 | as i3, 1,000 s, through the deep-read wrapper (scripts.tsv's expressions up to 8,227 characters) | from 402.4 s; the device test from 764.4 s; the tutorial thread's scripts 76, 68 and 70 read whole; 2,913 frames |
 | m5 | campaign.txt alone, 560 s; every machine's and the control's flags and two groups (223 watches) | the second level from 402.4 s to the limit; group 6 is on the control alone; no group shared; 1,111 frames |
 | m6b | campaign.txt alone, 540 s; the objects of the first 64 script object names (`g_4de2d0`) | the second level from 422.7 s to the limit; 17 names hold objects; the control is name 4, the machines the device test's later lines power are names 0x1b and 0x0f (objects 55 and 68); 1,048 frames (a first try, stopped by me while it still compiled, watched the wrong words) |
-| v4 | 7, 8, 22, back 18, 5; look pushes at half (7, 14, 14 s); the view set from its bottom stop, then yaw sweeps with X; deep-read wrapper | from 429.3 s; the look count lost the same way (push 1 ran on into test 3), the tests set the look inverted, and the tutorial went on: the device test from 789.2 s; on the front 1.25 away, 16 looks from the front, no target; 2,662 frames |
-| w4 | as v4, 106 watches | from 427.2 s; the same loss of the look count; the device test from 842.3 s; on the front 1.24 away, 2 looks from the front; 2,745 frames |
-| x4 | as v4 with the full look pushes | from 427.3 s; look tests on the normal path; the device test from 845.0 s; on the front 1.26 away (the control about 30 degrees right), 1 look from the front; 2,622 frames |
+| v4, w4, x4 | 7, 8, 22, back 18, 5; look pushes at half, or full (x4); the view set from its bottom stop, then yaw sweeps with X | the second level from 427.2 to 429.3 s; at half the look count was lost and the look set inverted, and the tutorial went on; the device test from 789.2 to 845.0 s; on the front 1.24 to 1.26 away, 16, 2 and 1 looks from the front, no target |
 | z5 | `tutorial.txt` as kept (7, 8, 22, back 18, 7; the view set from its bottom stop; sweeps of 28 degrees each way with X at five heights) | the second level from 421.3 s; look tests on the normal path (global 17 to 4 by 692.2 s); the place tests passed by 782.6 s; **the device test from 782.6 s** to the limit; the player 1.08 from the control on its front, **125 looks at it from the front** (the dot product -0.73 to -0.26, the view 15 to 27 degrees down), the target never set, the control's power 0.0 throughout; 3,442 frames |
 
-**What is left before the second level plays on**: the control's power.
-With `tutorial.txt` the player reaches the control's front, in range,
-and looks at it (z5: 125 times), but its `+0x130` group reads 0.0 from
-the level's first ticks, so `function_107870` refuses the use and the
-device test waits to the limit. Which statement powers it off at the
-level's start, and what should power it back, needs a script's whole
-body by index (scripts that never sleep never show in `scripts.tsv`):
-for the game source's owners and lane 7. Then: the fourth look push
-once `g_54e880` has its retail value.
+**What was left then**: the control's power (its `+0x130` group), 0.0 from the
+level's first ticks: the next round's section.
 
 ## How far a run gets (round 394, 2026-12-16)
 
-On this branch (round 393's with main 5ada79565 merged: the link
-connection fix is on main), with `--xbe`, `--stand-in g_484b38`, main's
-graphics device (Vulkan), `--port-opt 3` and no file trace, at a machine
-load of 40 to 190; one copy each, the campaign, kept caches (`--cache`)
-warm from round 393's. No run of the round stopped at a fault: each went
-to its time limit, or was stopped from outside (p1).
+Ten runs of the campaign to their time limits (1,010 to 1,150 s, a load of 40
+to 190), the second level from 385 to 452 s in most; and two copies by system
+link (p1), whose menu moves landed differently in the two and gave no lobby.
+What they found, each since built into `tutorial.txt` and the driver:
 
-| Run | Script, settings | Furthest point |
+- look pushes before the tests are up (t1, s1), or a push landing in the next
+  test (t8), leave the look inverted or the other branch, to the limit;
+- one push a test at 660, 675 and 690 s passes them and the walk test (t2 on);
+- the place test (within 0.83 to 1.58 of the flag) passed at 755 to 762 s by
+  steps forward 2 to 3 s and right 6 to 9 (t6, t7, t9); a strafe alone stops
+  3.65 from it, between a table and crates (t3 to t5);
+- the device test ran from 780 to 812 s to the limit, the player 1.47 to 2.38
+  from the control.
+
+## How far a run gets (rounds 388 to 393, 2026-12-15)
+
+Each round stopped where the one before had found the next missing part;
+every stop of them is passed on main since. In short (`campaign.txt` or
+`campaign-slow.txt`, main's Vulkan device unless said):
+
+| Round | Furthest point | First stop |
 | --- | --- | --- |
-| t1 | the look pushes at 470, 485 and 500 s (one a test), a push up at 520 s, a spiral of walks; 1,100 s, watches of the player, the flag and the level's globals | the second level from 415.8 s; its look tests from 521.4 s, after the pushes: the look inverted, waiting on the second test to the limit; 3,423 frames |
-| s1 | the same script, 3,259 watches (every object header's place, to 639) | the same: the second level from 451.5 s, waiting on the second look test; the scan of every object's place; 4,489 frames |
-| t2 | the look pushes at 660, 675 and 690 s, a turn right of 0.55 s and a walk of 7 s; 1,060 s | the first level's opening cut short (the second level from 235.7 s); the look tests (from 309.5 s) on the normal path, the walk test passed; the place test not passed (the player 2 nearer); 3,492 frames |
-| t3 | the same look pushes, a strafe right of 5 s, a turn at a quarter deflection | the second level from 412.8 s; look tests and walk test passed; the place test not passed (the strafe 1.2 nearer; the quarter turn did not turn); 2,989 frames |
-| t4 | the same look pushes, a strafe right of 25 s, then a turn at half deflection held, the action button every 1.5 s; 1,150 s | the second level from 408.9 s; look tests and walk test passed (by 731.7 s); the place test from 746.1 s to the limit: the strafe stopped 3.65 from the flag (between a table and crates); 4,392 frames |
-| t5 | as t4 with a strafe of 12 s | the second level from 410.5 s; the same tests, the same stopping place; the place test from 750.0 s to the limit; 4,411 frames |
-| t6 | the look pushes at 660, 675, 690 s; a step forward; the view levelled; right 2 s, forward 2 s, right 9 s; a turn at half held, X every 1.5 s; 1,010 s | the second level from 385.5 s; look tests and walk test passed; **the place test passed at 755.5 s** (0.83 from the flag at the nearest); **the device test from 780.1 s** to the limit, the player 2.02 from the control; 4,471 frames |
-| t7 | as t6 with forward 3 s and right 8 s | the second level from 386.0 s; the same tests; the place test passed at 761.8 s; the device test from 788.5 s to the limit, the player 2.38 from the control; 4,353 frames |
-| t8 | `tutorial.txt` as kept: as t6 with right 7 s, then back 3 s; at a load of about 186 | the second level from 409.5 s; the first two look tests on the normal path, then global 17 back to 0 and the other branch (from 751.1 s) to the limit; the player never moved; 2,382 frames |
-| t9 | as t8 with right 6 s | the second level from 410.1 s; look tests and walk test passed; the place test passed at 758.2 s (1.58 from the flag); the device test from 811.8 s to the limit, the player 1.47 from the control (the strafe stopped short, the step back went away from it); 2,743 frames |
-| p1 | the two slow system link scripts on kept caches, no scratch wrapper; stopped from outside at 1,039 s | both copies past the title, the profile and the name keyboard; the main menu's d-pad holds landed differently in the two (load about 175): the host's focus on campaign, the join's on settings and then the profile keyboard; no lobby |
+| 388 | the first level's load to its end and its first game tick, 173 to 187 s | stop A, passed with `--define`; stop 8, passed with `--stand-in g_484b38`; stop 9 |
+| 389 | the same tick at 194.8 s; two players on one machine the multiplayer level's first tick at 1,686.4 s, after the lobby's wait for the map copies (stop S1) | stop 9 |
+| 390 | the same tick at 312.7 s with `campaign-slow.txt`; two copies by system link to the join | stop 9; stop J1 |
+| 391 | the same tick at 248.8 s; two copies in the shared game at 420.0 and 423.3 s | stop 9 |
+| 392 | two copies on main's device, the whole way through the menus, the join and the lobby's wait, to the first tick at 3,106.3 and 3,118.3 s; with warm caches at 624.9 and 611.6 s | stop 9 |
+| 393 | the first level's opening to its end (about 396 s) and the second level from 437 s: its look tests (492 s), walk test (604 s) and the test of the place (612 s) | none: each run went to its limit, at the tutorial's device group test |
 
-**What is left before the second level plays on**: the device test (the
-control's use: how near and how faced; a route that ends at the control
-whatever the pace); the look tests' other branch in t8 (global 17 going
-back to 0); and, for a script that lands the same in every run, steps
-keyed to the game's ticks or reads rather than seconds (lane 12).
+The stops, as other sections name them:
 
-## How far a run gets (round 393, 2026-12-15)
-
-On this branch (round 392's with main c9db9c772 merged: the physics
-library's loader is on main), with `--xbe`, `--stand-in g_484b38`, main's
-graphics device (Vulkan), `--port-opt 3` and no file trace, at a machine
-load of 100 to 140. No run of the round stopped at a fault: each went
-to its time limit.
-
-| Run | Script, settings | Furthest point |
-| --- | --- | --- |
-| c1 | `campaign.txt`, 900 s, `--cache camp` (cold) | the first level's opening to its end (about 396 s), the second level from about 437 s, its tutorial waiting on its first look test; 4,490 frames |
-| t1 | round 393's first `tutorial.txt` (walks of 10 s with quarter turns), 1,150 s, `--sample 1`, the cache warm | the three look tests and the walk test passed (by 492 and 662 s); the test of the place (flag 1) not passed by the limit; 4,749 frames |
-| t2b | the look phase and a square spiral of walks, 900 s, `--sample 4`, 1,030 watches | the look tests, the walk test (604 s) and the test of the place (742 s) passed; the device group test from 762 s to the limit; 4,274 frames |
-| t3 | `tutorial.txt` with the spiral and an action phase from 815 s, 1,100 s, 10 watches at `--sample 2` | the look tests (492 s), the walk test (604 s) and the place test (612 s) passed; the device group test from 624 s to the limit; 6,099 frames |
-| t4 | round 393's last `tutorial.txt` (the view levelled at 592 s, the action button after every leg), the same watches | the look tests passed, then the other branch (a view test on another object) from 504.5 s to the limit; the player never moved; 5,139 frames |
-| mvvk, l2sw | `campaign.txt`, 600 s, side by side, cold caches of their own: main's Vulkan backend against lane 2's software pixel stage with its spans on (a scratch copy of the port with lane 2's two graphics files) | both in the second level: Vulkan from about 406 s (3.7 frames a second there; the menus 3.2), the software stage from about 506 s (1.2; the menus 1.2) |
-
-**What is left before the second level plays on** (the first level is
-its opening alone, and it plays): the look tests' branch (which of the
-two the tutorial takes after its third look test), the tutorial's device
-group test (item 4 of "Past the physics start-up"), and, for a script
-that lands the
-same in every run, steps keyed to the game's own state rather than to
-seconds (port/runtime's scripted gamepad; requests in round 393's
-report).
-
-## How far a run gets (round 392, 2026-12-15)
-
-On this branch (round 391's with main merged at cbd799bc6; neither the
-physics library's loader nor the join's game-source fix is on main),
-with `--stand-in g_484b38`, main's graphics device and the scratch J1
-wrapper:
-
-- System link, two copies, `system-link-host-slow.txt` and
-  `system-link-join-slow.txt` (the sixth pair): both copies through
-  the game's own menus, the search and the join to one pregame lobby
-  with two players (by about 485 s), and the host's start at 600 s;
-  then the lobby's wait for the map copies (stop S1) on both, about
-  2,500 s at 1.2 to 4.4 s a frame (the joining copy's copies were done
-  6 minutes before the host's). **Both copies reached the multiplayer
-  level's first game tick and stop 9**: the host at 3,106.3 s (frame
-  1461), the joining copy at 3,118.3 s (frame 1587), in
-  `function_31c7d0`+0x63 under the same physics step as the campaign's.
-  This is the whole two-copy path on main's device, with the same stops
-  as round 391's on lane 4's device.
-- The same pair again on the caches the sixth left (`--cache`, the
-  seventh pair): the same menus and join, and no wait in the lobby;
-  both copies at the first tick and stop 9 about 25 s after the host's
-  start, at 624.9 s (frame 334) and 611.6 s (frame 399) of their runs.
-- Of the five pairs before it, one lost a main-menu move, one doubled
-  one, and two lost the join to the list's focus ("Two copies on main's
-  device").
-
-## How far a run gets (round 391, 2026-12-15)
-
-On this branch (round 390's, main at 1405fa302), with `--stand-in
-g_484b38` (stop 8) and no `--define`, every path ends at stop 9, the
-physics library's start-up values, in the level's first game tick (the
-loader, Codex lane B's `port/library/`, is not on main yet):
-
-- `campaign-slow.txt` (round 391's: first press at 60 s, presses held
-  8 s) on main's device at a load of about 90: the title by 31 s (later
-  than any run before without the file trace), every press landed, the
-  load from about 345 s and stop 9 at 403.4 s, frame 734.
-- `campaign.txt` (round 391's: first press at 30 s, held 8 s) on main's
-  device: stop 9 at 248.8 s, frame 734, every press landed (round 390's
-  run of the old script at a load of 100 never got there).
-- `campaign.txt` with lane 4's round 350 device: stop 9 at 253.1 s,
-  frame 1608 (the level's copy into the cache held the load's first
-  screen for 50 s; an earlier run of the 20 s script reached it at
-  191.0 s, frame 740).
-- System link, two copies with lane 4's round 350 device and a scratch
-  stand-in for stop J1 ("Past the join"): both copies in the shared game
-  and at stop 9, the host at 420.0 s and the joining copy at 423.3 s.
-
-## How far a run gets (round 390, 2026-12-15)
-
-On this branch (round 389's with main merged at 1405fa302), with no
-`--define` (stop A is gone: main's compiler layer declares `min` and
-`max`) and `--stand-in g_484b38` (stop 8): `campaign-slow.txt` at a
-720 s limit reached the first level's load from about 284 s and its
-first game tick at 312.7 s, frame 734, and stopped at stop 9, the
-physics library's start-up values (the final run; the menus drew about
-one frame a second at a load of 50 to 60, and the kept frames show the
-title by 16 s, the profile choice by 21 s, the name keyboard by 68 s,
-the main menu by 114 s, campaign options by 155 s, select level by
-196 s and the difficulty screen by 238 s).
-`campaign.txt` at a load of 100 did not get there in 420 s: the menus
-drew 0.3 frames a second and the difficulty screen came after its last
-spare press (use `campaign-slow.txt` on a busy machine). With lane 4's
-round 349 device `campaign.txt` reaches the same stop at 181.6 s,
-frame 736. Two copies with `system-link-host.txt` and
-`system-link-join.txt` reach the join (stop J1, "System link with two
-copies"), and the host alone reaches the multiplayer level's first tick
-and stop 9 at 412.1 s. The loader for stop 9 (Codex lane B's,
-`port/library/`) is not on main yet.
-
-## How far a run gets (round 389, 2026-12-15)
-
-The same as round 388's (below): on this branch (round 388's with main
-merged at 950aac1d6) `campaign.txt` with stop A's `--define` and
-`--stand-in g_484b38` reaches the first level's load and its first game
-tick, and stops at stop 9, the physics library's start-up values: 194.8
-s, frame 766, at a 420 s limit beside other runs. The loader for those
-values (Codex lane B's, `port/library/`) is not on main yet, so the
-player's path goes no further this round. `split-screen.txt` with a
-2,400 s limit goes through its lobby's wait (Stop S1, about 1,400 s at
-the menus' pace) to the multiplayer level's first game tick and the same
-stop 9: 1,686.4 s, frame 1452. `system-link.txt` reaches the same wait
-in its lobby (600 s run).
-
-## How far a run gets (round 388, 2026-12-15)
-
-Measured on this branch (round 387's with main merged on 2026-12-15),
-`campaign.txt`, the Vulkan backend, `--port-opt 3`, no file trace, a
-420 s limit. Each attempt passes the stops before it with a run setting;
-none changes a file of the game or of another lane:
-
-| Attempt | Settings | Furthest point | First stop |
-| --- | --- | --- | --- |
-| 1 | main as it is | nothing: before the game's main | stop A: a missing function at the start-up (below) |
-| 2 | `--define 'min(a,b)=(((a)<(b))?(a):(b))'` | the first level's load to its end and its first game tick: 185.1 s, frame 763 (under the file trace with `campaign-slow.txt`: 446.5 s, frame 735) | stop 8 (below) |
-| 3 | 2 and `--stand-in g_484b38` | the first level's load to its end and its first game tick: 173.2 s, frame 783 (two repeats, each beside another run: 186.8 s, frame 770, and 185.5 s, frame 739; the software pixel stage with `campaign-slow.txt`: 375.7 s, frame 735) | stop 9 (below) |
-
-The stops, in the order a run meets them:
-
-- **Stop A** (new on 2026-12-15; the port's platform layer).
-  `src/unknown_01cf50.cpp:8955` and `:8957` on round 389's branch
-  (`:8934` and `:8936` on round 388's; the function at 0x1f5c0)
-  call `min` of two `long` values, which the console's own headers give
-  and the port's headers do not declare. The port's compiler then
-  refuses the file ("platform layer", `use of undeclared identifier
-  'min'`), its object is missing, and the run image stops in the static
-  constructors, before the game's main: the missing
-  `s_shader_cache::s_shader_cache`, called from
-  `c_shader_cache_initializer::c_shader_cache_initializer`+0x23
-  (`src/unknown_043a40.cpp`), with or without the data. The link lacks
-  134 game names. `--define` with the two-argument form above passes it:
-  every file compiles and no game name is missing.
-- **Stop 8** (the game source: the physics solver's scratch block
-  `g_484b38`, `src/unknown_31c100.cpp`, which nothing in the source
-  writes; port/link/README.md, item 7). In the level's first game tick
-  the physics step (`simulation_316a20::function_316a20`+0x1cd,
-  `src/unknown_316a20.cpp`) calls `function_31c100`, whose first write
-  through the null block (`scratch->active = 1`) faults at
-  `function_31c100+0x80`: a write at address 0x10. `--stand-in g_484b38`
-  passes it.
-- **Stop 9** (the physics library's start-up values). In the level's
-  first game tick the physics step needs them; the port loads the
-  physics library's start-up values from the player's own executable
-  (Codex lane B's loader in `port/library/`), and port/play goes no
-  further on this path until that loader is on main
-  (port/library/README.md will say how to point it at the player's
-  own executable).
-
-**What is left before the first level plays:** stop A in the port's
-headers (until then `--define`), stop 8 in the game source (until then
-`--stand-in g_484b38`), and the start-up values loader. Past those, lane 7's
-measurements of round 307 (port/link/README.md, "Where the run stops")
-have the first level's opening play to its end and the second level
-start, at these settings about 375 s into the run.
-
+- **Stop A**: the port's headers did not declare the console's `min` and
+  `max` of two values, so one file (`src/unknown_01cf50.cpp`) was refused
+  and the run image stopped before the game's main.
+- **Stop 8**: the physics solver's scratch block `g_484b38`
+  (`src/unknown_31c100.cpp`), which nothing in the source writes: a write
+  at address 0x10 in the level's first game tick (`function_31c100+0x80`).
+- **Stop 9**: the physics library's start-up values, in the same tick;
+  `port/library/` loads them from the player's own executable (`--xbe`).
