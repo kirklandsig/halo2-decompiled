@@ -80,10 +80,10 @@ struct s_burst_weapon_entry
 
 /* aims a burst: picks its duration, where it starts beside the target and the way it returns, and stores both on the actor */
 // @retail 0x1fe620
-void function_1fe620(long actor_index, byte const *pattern_data, byte const *entry_data)
+void function_1fe620(long actor_index, byte const *pattern_data, byte const *entry_bytes)
 {
 	s_burst_pattern const *pattern = (s_burst_pattern const *)pattern_data;
-	s_burst_weapon_entry const *entry = (s_burst_weapon_entry const *)entry_data;
+	s_burst_weapon_entry const *entry = (s_burst_weapon_entry const *)entry_bytes;
 	s_burst_actor *actor = (s_burst_actor *)actor_get(actor_index);
 	bool scatter = false;
 
