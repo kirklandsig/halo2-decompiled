@@ -182,8 +182,10 @@ def scripts_tutorial():
     seconds, not by ticks), up, down, up and down (round 397: main starts
     the look threshold at its retail value, so the first test, up, no longer
     passes by itself), pitch only, full, 15 s apart or more, the first three
-    let go after 4 to 6 of the game's reads (round 398: a full push speeds
+    let go after 8 to 12 ticks (round 398: a full push speeds
     up by frames, and the next test begins 6 or more reads after a pass;
+    counted in ticks since round 408, as a read lasts half as long with few
+    frames drawn: 4 to 6 reads until then;
     a push held on past its test's pass runs into the next test, which
     wants the other way, and the tests count the look inverted or reset the
     count: round 395's v4 and w4, round 397's c7 and i7, round 398's k8 and
@@ -264,11 +266,11 @@ def scripts_tutorial():
         "the last look push held under 3 s"
     for p in pushes[:-1]:
         end = [s for s in looks if s["line"] > p["line"]][0]
-        assert end["line"] == p["line"] + 1 and end["clock"] == "reads", \
-            "line %d: a look push not let go a number of reads after it (round 398)" % p["line"]
-        assert 4 <= delay(end) <= 6, \
-            "line %d: a look push let go after under 4 reads (short of its test) or over 6 (the next test " \
-            "begins 6 or more reads after a pass and wants the other way)" % p["line"]
+        assert end["line"] == p["line"] + 1 and end["clock"] == "ticks", \
+            "line %d: a look push not let go a number of ticks after it (round 408)" % p["line"]
+        assert 8 <= delay(end, "ticks") <= 12, \
+            "line %d: a look push let go after under 8 ticks (short of its test) or over 12 (the next test " \
+            "begins that long after a pass and wants the other way)" % p["line"]
     # the wait: the first centred look stick after the walk test, in reads
     wait = [s for s in level if stick(s, "right") and s["line"] > walk["line"]][0]
     assert wait["words"] == ["right", "0", "0"] and wait["clock"] == "ticks", wait
@@ -2041,6 +2043,8 @@ class MadeUpMap:
         far = self.structure()
         size = len(self.near)
         for at, n, data in ((0xa8, 1, machine), (0xb0, 1, struct.pack("<2I", 0x6d616368, 1).ljust(0x28, b"\0")),
+                            (0x90, 2, b"".join(struct.pack("<2hI3f", k, n, 0, *self.frame.world(q)).ljust(0x54, b"\0")
+                                               for k, n, q in ((1, -1, (3.0, -1.0, 0.2)), (0, 9, (30.0, 0.0, 0.0))))),
                             (0x108, 3, boxes),
                             (0x210, 1, struct.pack("<3I", 0x40000, size, self.FAR).ljust(0x44, b"\0"))):
             struct.pack_into("<iI", level, at, n, self.put(self.tags, self.BASE, data))
@@ -2130,6 +2134,9 @@ def ways_over_made_up_map():
     code, text = told("--list", "--boxes", "1")
     assert code == 0 and "machine 0: type 0, script object 7, at (6.00, 0.00, 0.00), 5.0 across, not by itself" in text, text
     assert "volume 1: (1.00, 0.00, 0.00)" in text and "1.00 high" in text, text
+    # the weapons the level keeps, those in the region only (round 408)
+    code, text = told("--weapons")
+    assert code == 0 and text == "weapon 0: type 1, script object -1, at (3.00, -1.00, 0.20)\n", text
     assert "name" not in text
     with open(path, "rb") as f:
         assert f.read() == data
@@ -2854,7 +2861,7 @@ def driver_toy_world():
         test_ = thread("f6", "f21", "f0", "s%d" % script, "f0", "s68", "f0")
         d2.level2(310.0, at_, {}, here, ahead, test_)
         d2.level2(311.0, at_ + 59, {}, here, ahead, test_)          # (not again before 60 ticks)
-        assert sent2[1 + 2 * k:] == ["+0 stick right 0 %d" % up, "+%dr stick right 0 0" % (6 if k else 4)], sent2
+        assert sent2[1 + 2 * k:] == ["+0 stick right 0 %d" % up, "+%dt stick right 0 0" % (12 if k else 8)], sent2
         d2.level2(312.0, at_ + 70, {}, here, ahead, thread("f0", "s68", "f0"))      # (between the tests: no push)
         at_ += 100
     d2.level2(313.0, at_, {}, here, ahead, thread("f0", "s69", "f0"))
@@ -3168,6 +3175,22 @@ def driver_toy_world():
         dq.s.update(state)
         dq.sample_rate(tick_)
         assert dq.sampler.every == want, (state, tick_, dq.sampler.every)
+    # (round 408: or 10 of the game's ticks at its pace, never under the run's own interval)
+    for pace_, own_, want in ((30, 0.12, 1.0 / 3.0), (5, 0.12, 1.0), (60, 0.25, 0.25)):
+        dq = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
+        dq.sampler = type("Sampler", (), {"every": own_})()
+        dq.s["pace"] = [(k_ * 0.5, int(k_ * 0.5 * pace_)) for k_ in range(10)]
+        dq.sample_rate(500)
+        assert abs(dq.sampler.every - want) < 0.02, (pace_, own_, dq.sampler.every)
+    # (and in a fight 4 of its ticks at the least, 0.4 s at the most; its own interval while the pace is unread)
+    for pace_, want in ((40, 0.12), (30, 4.0 / 30.0), (16, 0.25), (3, 0.4), (None, 0.12)):
+        dq = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
+        dq.sampler = type("Sampler", (), {"every": 0.12})()
+        dq.s["fight"] = {"on": True}
+        if pace_:
+            dq.s["pace"] = [(k_ * 0.5, int(k_ * 0.5 * pace_)) for k_ in range(10)]
+        dq.sample_rate(500)
+        assert abs(dq.sampler.every - want) < 0.02, (pace_, dq.sampler.every)
     # a long stand with the view on the floor (round 405): down once, and level again before the walk or with a
     # hit; none within 300 ticks of a hit
     dv8, sentw, logw = fighter([])
@@ -3243,6 +3266,17 @@ def driver_toy_world():
     for k in range(20):
         d8.sample(95.0 + k, 18720 + 12 * k, r8)
     assert not any("start-button" in l for l in sv), sv
+    # no save with the game's last checkpoint long ago (round 408): it waits for one, at the next goals too
+    sv2, slog2 = [], []
+    d8b = drive.Driver(sv2.extend, lambda: "", slog2.append, [], drive.parse_opts(["save_at=2", "resume=2"]))
+    old8 = dict(r8, **{drive.CHECKPOINT: 11000})
+    for sec_, tick_ in ((1.0, 18700), (2.0, 18712), (3.0, 18724), (5.0, 18790), (6.0, 18802)):
+        d8b.sample(sec_, tick_, old8)
+    assert not any("start-button" in l for l in sv2), sv2
+    assert sum("no save before goal 2 yet: the game's last checkpoint is of tick 11000" in t_ for t_ in slog2) == 1, slog2
+    d8b.sample(7.0, 18814, dict(r8, **{drive.CHECKPOINT: 18806}))
+    assert sv2[-1] == drive.QUIT_LINES[-1] and d8b.s["saving"]["phase"] == "quit", sv2
+    assert any("the game's checkpoint is of tick 18806" in t_ for t_ in slog2), slog2
     # a file named save-now in the run's folder asks for a save at once, and is taken away
     d8.folder = work
     open(os.path.join(work, "save-now"), "w").close()
@@ -3464,6 +3498,19 @@ def driver_toy_world():
         ds_.s.pop(k, None)
     ds_.approach(17, box17, (23.93, -44.83, -7.0), (1.0, 0.0, 0.0), 300, 6.0)
     assert ds_.s["hint_line"] == 1 and "from its point 3 of 20" in "".join(logs_), logs_
+    # fallen off volume 39's platform on the way to 18: by the line that goes back to the jump up to it, and on the
+    # platform by the way itself (round 408)
+    box18 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (19.0, -68.0, -2.0), (3.0, 3.0, 1.4))
+    for start_, line_, said_ in (((25.0, -62.0, -2.5), 0, False), ((31.4, -62.5, -4.0), 1, True)):
+        ds_.s.pop("pending", None)
+        ds_.s.update(hint_i=4, hint_fail=0, hint_line=0, goal=drive.GOALS.index(18))
+        del logs_[:]
+        ds_.approach(18, box18, start_, (1.0, 0.0, 0.0), 400 + 100 * line_, 6.5)
+        assert ds_.s["hint_line"] == line_ and any("fallen under the known way" in l for l in logs_) == said_, logs_
+    assert ds_.s["hint_i"] == 1 and drive.LEADS[18][0][0][1][:2] == (31.9, -58.5), ds_.s["hint_i"]
+    for k in ("hint_i", "hint_line", "pending"):
+        ds_.s.pop(k, None)
+    ds_.s["goal"] = drive.GOALS.index(17)
     # a known way given up for the search is tried again after 1,200 ticks of it, and the search then goes on with
     # what it had found (round 407)
     ds_.s.update(search=ds_.new_search((20.0, -42.0, -6.2)), hint_off=True, hint_i=7, detours=2, hint_line=0)
@@ -3589,6 +3636,171 @@ def driver_toy_world():
         d3.sample(1000.0 + i, 3000 + 30 * i, toy.reads(), None)
         assert (d3.s["l2"]["phase"] == "done") == gone and ("level5 mark" in sent3) == gone, (place, sent3, log3)
     assert sent3[-1] == "level5 mark" and any("the ride has begun" in t for t in log3), (sent3, log3)
+
+
+@check
+def driver_fourth_level():
+    """The fourth level (round 408): its play told from the opening scene's end or from a kept save, its goals kept apart
+    from the third level's rules, the stand between its first waves, the look at the gate, and its scripts' waits; and
+    the rounds the unit takes with it to the third level's last group."""
+    drive = load_drive()
+    third = [g for g in drive.GOALS if isinstance(g, int)]
+    fourth = [g for g in drive.GOALS4 if isinstance(g, int)]
+    assert not set(third) & set(fourth) and all(drive.FOURTH <= g < drive.FOURTH + drive.VOLUMES4 for g in fourth)
+    assert len(set(drive.GOALS4)) == len(drive.GOALS4) and drive.GOALS4[-1] == "end4"
+    assert all(g in drive.HINTS and drive.DWELL[g] == 5 for g in fourth)
+    # each way goes on from about where one before it ends (ways planned ahead have no hole between them)
+    ends = [drive.YARD4]
+    for g in fourth[1:]:
+        way = drive.HINTS[g]
+        assert min(math.dist(way[0][:2], e[:2]) for e in ends) < 13.0, (g, way[0])
+        ends = (ends + [q[:3] for q in way])[-12:]
+    assert set(drive.TOLD4) < set(fourth) and set(drive.TOLD4.values()) | {43, 44} <= set(drive.GLOBALS)
+
+    def flat_box(place, half):
+        return ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), tuple(c - half for c in place), (2 * half,) * 3)
+
+    def world(at, tick_globals=(), boxes=(), fw=(1.0, 0.0, 0.0), more=()):
+        r = {drive.VOLUMES: drive.VOLUMES4, drive.PLACE: struct.pack("<3f", *at), drive.FACING: struct.pack("<3f", *fw),
+             drive.VITALITY: struct.pack("<4f", 30.0, 70.0, 1.0, 1.0)}
+        r.update((drive.global_spec(n), int(n in tick_globals)) for n in drive.GLOBALS)
+        for n, place, half in boxes:
+            for field, v in zip(drive.BOX_FIELDS, flat_box(place, half)):
+                r[drive.box_spec(n, field)] = struct.pack("<3f", *v)
+        r.update(more)
+        return r
+
+    def driver(opts=()):
+        sent, logs = [], []
+        return drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts(list(opts))), sent, logs
+
+    start = drive.START4
+    # the level after the third's end: nothing is sent in its opening scene; its play begins where the ticks go back
+    d, sent, logs = driver()
+    d.s.update({"play": 1.0, "lvl": 0.5, "goal": drive.GOALS.index("end"), "passed": [("last", 9000)], "max_tick": 60000,
+                "origin": (60.49, -9.18, 7.01), "fa": 1.0, "arms": {(0, 0, 0): 5}, "fight": {"rate": {"x": 1}, "on": True}})
+    d.sample(9.0, 60000, {drive.VOLUMES: 52})
+    for sec, tick in ((10.0, 400), (11.0, 1500), (12.0, 2230)):
+        d.sample(sec, tick, world(start))
+        assert not sent and "fourth" not in d.s, (tick, logs)
+    d.sample(13.0, 4, world(start))
+    assert d.s["fourth"] and d.goals[d.s["goal"]] == drive.GOALS4[0] and d.s["fight"] == {"rate": {"x": 1}}, d.s
+    assert "arms" not in d.s and "the fourth level's play begins (tick 4)" in logs[-1], logs
+    assert math.dist(d.s["origin"], start) < 1e-6 and d.s["fa"] == 0.0 and d.past(46) and d.past("last")
+    # from a kept save, at a goal by its name or its number; a goal that is not one is refused
+    for word, goal in (("1079", 1079), ("waves4", "waves4"), ("gate4", "gate4"), ("1018", 1018)):
+        d, sent, logs = driver(["resume=" + word])
+        for sec, tick in ((1.0, 0), (2.0, 5), (3.0, 6000), (4.0, 6012)):
+            assert "play" not in d.s
+            d.sample(sec, tick, world((start[0] + 10.4, start[1] + 15.0, start[2] - 1.57)))
+        assert d.goals[d.s["goal"]] == goal and [g for g, _ in d.s["passed"]] == list(
+            drive.GOALS4[:drive.GOALS4.index(goal)]) and "from a kept save, at goal %s" % goal in logs[-1], logs
+    try:
+        drive.parse_opts(["resume=yard"])
+        raise AssertionError("a goal that is none was taken")
+    except ValueError:
+        pass
+
+    def at_goal(goal, at, **more):
+        d, sent, logs = driver()
+        d.s.update({"play": 1.0, "lvl": 0.5})
+        d.begin4(1.0, 1000, at, goal, "a check")
+        d.s["passed"] = [(g, 900) for g, _ in d.s["passed"]] or [("start", 900)]
+        d.s.update(more)
+        del sent[:], logs[:]
+        return d, sent, logs
+    # between the waves: a walk back to the yard's place from beside it, none on it; the script's global ends the waves
+    yard = tuple(a + b for a, b in zip(start, drive.YARD4))
+    d, sent, logs = at_goal("waves4", (yard[0], yard[1] - 5.0, yard[2]))
+    d.waves4(2.0, 1010, (yard[0], yard[1] - 5.0, yard[2]), (0.0, 1.0, 0.0))
+    assert any(l.startswith("+0 stick left") and l != "+0 stick left 0 0" for l in sent), sent
+    d, sent, logs = at_goal("waves4", yard)
+    d.waves4(2.0, 1010, yard, (0.0, 1.0, 0.0))
+    assert not any(l.startswith("+0 stick left") and l != "+0 stick left 0 0" for l in sent), sent
+    d.sample(3.0, 1100, world(yard))
+    assert d.goals[d.s["goal"]] == "waves4"
+    d.sample(4.0, 1200, world(yard, {43}))
+    assert d.goals[d.s["goal"]] == "gate4" and "goal waves4 done" in logs[-1], logs
+    # the gate: the view turned to it by look pushes and then left; its device or the script's global ends the wait
+    gate = tuple(a + b for a, b in zip(start, drive.GATE4))
+    toward = math.atan2(gate[1] - yard[1], gate[0] - yard[0])
+    d, sent, logs = at_goal("gate4", yard, globals={43: 1})
+    assert d.look_at(gate, yard, (math.cos(toward + 1.5), math.sin(toward + 1.5), 0.0), 1010)
+    assert sent[0].startswith("+0 stick right ") and float(sent[0].split()[3]) > 0, sent       # (to the right)
+    d, sent, logs = at_goal("gate4", yard, globals={43: 1})
+    assert not d.look_at(gate, yard, (math.cos(toward + 0.1), math.sin(toward + 0.1), 0.0), 1010) and not sent, sent
+    d.sample(5.0, 1300, world(yard, {43}, fw=(math.cos(toward), math.sin(toward), 0.0)))
+    assert d.goals[d.s["goal"]] == "gate4" and "the view on the gate" in logs[-1], logs
+    d.sample(6.0, 1400, world(yard, {43, 44}, fw=(math.cos(toward), math.sin(toward), 0.0)))
+    assert d.goals[d.s["goal"]] == 1016 and "goal gate4 done" in logs[-1], logs
+    # a section's volume: passed by the unit inside its box (the box of the volume without FOURTH), or by the global its
+    # script sets past the wait, and by no rule of the third level's volume of that number
+    far = (yard[0] + 40.0, yard[1], yard[2])
+    for goal, inside, said, done in ((1016, True, (), True), (1016, False, (37,), True), (1016, False, (), False),
+                                     (1018, False, (36,), True), (1018, False, (37,), False), (1017, False, (36,), False),
+                                     (1043, False, (24,), False), (1041, False, (24,), True)):
+        d, sent, logs = at_goal(goal, yard)
+        for sec, tick in ((2.0, 1010), (3.0, 1020)):
+            d.sample(sec, tick, world(yard, said, [(goal - drive.FOURTH, yard if inside else far, 1.0)]))
+        assert ("goal %d done" % goal in "".join(logs)) == done, (goal, inside, said, logs)
+    # the volumes that kill are read up to the level's own count, all of them where the count is not read
+    d, sent, logs = driver()
+    kill = world(start, (), [(48, far, 2.0), (100, yard, 2.0)])
+    kill.update({drive.kill_spec(48): 1, drive.kill_spec(100): 2})
+    kill.update((k, 0) for k in drive.KILL_BITS)
+    for count, want in ((52, [48]), (132, [48, 100]), (None, [48, 100])):
+        d.kills(1000, dict(kill, **{drive.VOLUMES: count}), start)
+        assert [n for n, _ in d.s["kill"]] == want, (count, d.s["kill"])
+    # rounds in hand for the third level's lift (ARMS_UNDER): with 180 left the unit takes a weapon the level keeps in
+    # volume 21's room before the hall, and before the last group with 140, not with 160; elsewhere not above arms_under
+    for goal, rounds, box_at, takes in ((31, (180, 0), (-7.6, -67.0, -13.0), True),
+                                        (31, (201, 0), (-7.6, -67.0, -13.0), False),
+                                        (31, (150, 40), (-7.6, -67.0, -13.0), True),
+                                        ("last", (140, 0), (-41.0, -53.8, -27.0), True),
+                                        ("last", (160, 0), (-41.0, -53.8, -27.0), False),
+                                        (29, (140, 0), (20.2, -79.4, -4.0), False), (29, (60, 20), (20.2, -79.4, -4.0), True)):
+        d, sent, logs = driver()
+        d.s.update({"origin": (60.49, -9.18, 7.01), "fa": math.radians(-57.5), "goal": drive.GOALS.index(goal),
+                    "rounds": rounds, "weapon": 5, "vit_now": (30.0, 70.0, 1.0, 1.0), "fallen": []})
+        at = d.unframe(box_at) + (box_at[2] + 7.01,)
+        if goal == 31:
+            # (the run to volume 31 waits for a weapon that is wanted there, not where the unit is under fire)
+            box31 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (at[0] - 10.0, at[1], at[2] - 0.5), (1.0,) * 3)
+            if takes:
+                assert not d.rush(1.0, 1000, at, 31, box31) and "rush" not in d.s, logs
+            hit = driver()[0]
+            hit.s.update(d.s, hit_at=0 if not takes else 990)
+            assert hit.rush(1.0, 1000, at, 31, box31), (rounds, hit.s)
+        assert bool(d.take(1000, at, (1.0, 0.0, 0.0))) == takes, (goal, rounds, logs)
+        assert ("to the weapons kept" in "".join(logs)) == takes, logs
+    # an enemy of the yard's waves that stands off higher, or behind a wall, is gone to by a planned way (HUNTS4), from
+    # the way's place nearest the unit; one near on its own floor, or a place no way comes near, by a straight walk
+    d, sent, logs = driver()
+    d.s.update({"fourth": True, "origin": drive.START4, "fa": 0.0})
+
+    def at4(*q):
+        return tuple(a + b for a, b in zip(drive.START4, q))
+    for foe, unit, first, last in (((25.2, 29.8, -0.42), (22.2, 29.2, -1.46), (22.05, 29.45), (25.25, 30.45)),
+                                   ((25.8, 32.6, -0.42), (22.2, 32.6, -0.78), (21.45, 30.65), (25.25, 30.45)),
+                                   ((25.2, 29.8, -0.42), (10.4, 15.3, -1.57), (12.85, 20.65), (25.25, 30.45)),
+                                   ((9.2, 32.5, 0.14), (10.4, 15.3, -1.57), (9.05, 27.05), (9.25, 32.25)),
+                                   ((3.7, 4.0, -0.3), (10.4, 15.3, -1.57), (10.45, 11.45), (6.65, 3.85)),
+                                   ((26.93, 37.09, -1.57), (10.4, 15.3, -1.57), (18.85, 27.05), (24.45, 37.85)),
+                                   ((23.65, 37.24, -1.57), (22.2, 32.65, -1.46), (19.25, 32.05), (23.45, 37.65)),
+                                   ((25.8, 32.0, -0.42), (25.2, 30.1, -0.43), None, None),
+                                   ((12.0, 20.0, -1.57), (10.4, 15.3, -1.57), None, None)):
+        way = d.hunt_way(at4(*foe), at4(*unit))
+        assert (way is None) == (first is None), (foe, unit, way)
+        if way:
+            assert way[d.nearest_point(way, at4(*unit))][:2] == first and way[-1][:2] == last, (foe, unit, way)
+    d.s.pop("fourth")
+    assert d.hunt_way(at4(25.2, 29.8, -0.42), at4(22.2, 29.2, -1.46)) is None
+    # every kept weapon's way ends in reach of its box or in it, on a floor of its own height
+    for goal, known in drive.ARMS.items():
+        assert goal in drive.GOALS + drive.GOALS4, goal
+        for way, (x0, x1, y0, y1) in known:
+            assert x0 < x1 and y0 < y1 and all(len(q) == 3 for q in way), (goal, way)
+            assert x0 - 6.5 <= way[-1][0] <= x1 + 6.5 and y0 - 6.5 <= way[-1][1] <= y1 + 6.5, (goal, way)
 
 
 @check

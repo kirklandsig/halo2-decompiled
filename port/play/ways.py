@@ -14,6 +14,8 @@ It prints numbers only, never a name out of the file, and writes nothing.
         --machines 0 -- -7.7,-67.1,-13.0 -41.0,-53.8,-12.0
     ... --list          the machines in the region: their number, type, script object number, place and size, and
                         which are set not to open by themselves
+    ... --weapons       the weapons the level keeps in the region: their number, type, script object number and place
+                        (round 408; drive.py's ARMS)
     ... --boxes 21,26   those trigger volumes' corners and heights
 """
 
@@ -39,6 +41,7 @@ INSTANCE = 16           # a tag's entry: its group, its number, its address, its
 # the scenario's lists (count, address): the machines, their types, the trigger volumes, the structures
 # (src/unknown_11c1b0.cpp), and the sizes of an entry of each
 MACHINES, MACHINE_SIZE, TYPES, TYPE_SIZE = 0xa8, 0x48, 0xb0, 0x28
+WEAPONS, WEAPON_SIZE = 0x90, 0x54       # (a placed one begins as a machine does: type, script object, flags, place)
 VOLUMES, VOLUME_SIZE = 0x108, 0x44
 STRUCTURES, STRUCTURE_SIZE = 0x210, 0x44
 # a model's nodes: each one's parent, place and turn at rest (src/unknown_0b7740.cpp reads the parents there)
@@ -112,6 +115,11 @@ class MapFile:
         a = self.list(self.scenario + MACHINES)[1] + index * MACHINE_SIZE
         kind, name = self.get(a, "<hh")
         return kind, name, self.get(a + 8, "<3f"), self.get(a + 0x14, "<f")[0], self.word(a + 0x3c)
+
+    def weapons(self):
+        """[(type, script object number, place)] of the weapons the level keeps."""
+        n, a = self.list(self.scenario + WEAPONS)
+        return [self.get(a + i * WEAPON_SIZE, "<hh") + (self.get(a + i * WEAPON_SIZE + 8, "<3f"),) for i in range(n)]
 
     def tag_of(self, address, group, span):
         """The address of the first tag of GROUP that the SPAN bytes at ADDRESS refer to, or 0."""
@@ -286,10 +294,11 @@ def main(argv):
     ap.add_argument("--region", type=lambda t: numbers(t, 6), help="x0,x1,y0,y1,z0,z1 in the start's frame")
     ap.add_argument("--machines", default="", help="the placed machines whose shapes to add, by number")
     ap.add_argument("--frame", type=lambda t: numbers(t, 4), help="the start in the world: x,y,z,degrees (the third "
-                    "level's is taken from its boxes)")
+                    "level's is taken from its boxes, the fourth's is drive.py's)")
     ap.add_argument("--jump", type=float, default=1.2, help="how high a jump reaches (1.08; 1.3 crouched)")
     ap.add_argument("--drop", type=float, default=4.0)
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--weapons", action="store_true")
     ap.add_argument("--boxes", default="")
     ap.add_argument("places", nargs="*", type=lambda t: numbers(t, 3))
     a = ap.parse_args(argv)
@@ -299,7 +308,7 @@ def main(argv):
     if a.frame:
         frame = Frame(a.frame[:3], math.radians(a.frame[3]))
     else:
-        got = drive.start_frame(reads)
+        got = (drive.START4, 0.0) if a.volumes == drive.VOLUMES4 else drive.start_frame(reads)
         if got is None:
             ap.error("--frame is needed for this level")
         frame = Frame(*got)
@@ -321,6 +330,10 @@ def main(argv):
                 print("machine %d: type %d, script object %d, at %s, %.1f across%s" % (
                     i, kind, name, shown(q), 2.0 * size[0] if size else 0.0,
                     ", not by itself" if flags & 1 else ""))
+    for i, (kind, name, place) in enumerate(memory.weapons() if a.weapons else ()):
+        q = frame.into(place)
+        if all(region[2 * k] <= q[k] <= region[2 * k + 1] for k in range(3)):
+            print("weapon %d: type %d, script object %d, at %s" % (i, kind, name, shown(q)))
     if len(a.places) < 2:
         return 0
     memory.structure(a.structure)

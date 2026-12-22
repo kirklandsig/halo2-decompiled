@@ -23,8 +23,8 @@ changes no game file.
 | `scripts/system-link-join.txt` | the joining copy of the same run: the list of games found, and a join of the hosting copy's game |
 | `scripts/system-link-host-slow.txt`, `scripts/system-link-join-slow.txt` | the same two copies paced for main's graphics device (round 392): presses 45 s apart from 60 s, longer d-pad holds, and the join's A right after its move |
 | `scripts/resume.txt` | the presses from start-up into the campaign's saved game, for a run that begins from saves another run kept (`--saves-from`) |
-| `scripts/tutorial.txt` | campaign.txt's presses, then the start of the second campaign level (it begins as the first level's opening ends; the runtime's level count does not see it begin, round 399), whose tutorial waits for the player to look, to walk, to go to a place and to use a control (rounds 393 to 399, with the player's executable named: `--xbe`): four full look pushes (up, down, up, down) from 640 s, the first three let go after a count of the game's reads; then (round 399) every step timed in the game's ticks, each as long as in round 398's s8: a step forward, a route round a table and behind a console into the box in front of the control (trigger volume 5), the view set, the action button held, and steps along the console with the action button; then a route through a doorway onto the lift (trigger volume 0), and a step right and one back off it on the level above into trigger volume 3, after which the level runs a car to the level's end; then (rounds 400 and 401) the next level's first steps, counted from `level5 mark` (the next level's play is the fifth level the runtime counts in a run of this file; round 400 took them 9,000 ticks after that stop), in the player's settled start frame: into trigger volume 27 and on into volume 28, where the player stands 600 ticks while the level's device comes down, then two legs that slide along the walls through an opening and down a ramp into volume 12 (one run of one; round 401's section has the way on from there, found by a driver beside the run); since round 402 three hand-overs (`# drive: hand over volume N` to `# drive: given back`) give the second level's legs into the device test's box, the route to the lift and the steps off its top to the driver under `run.py --drive` |
-| `drive.py` | (round 402) the driver: from each of link.py's samples of a running game it walks the player's unit by pushes of the move stick appended to the run's followed gamepad script: in the second level into the device test's box at the kept script's hand-over, in the next level into the trigger volumes script 337 waits for, in turn (round 401's scratch driver, brought in with a test on a made-up world); since round 403 on through the low room's volumes 9 and 10 into volume 0 (the structure's switch), up to the door past it and through the waves of scripts 341 and 344 toward volumes 16, 46 and 2, with a retreat along its own trail, way places with a height, lane 6's way files (`--drive-opt ways=FILE`) and watches of the difficulty and 15 devices; since round 404 the waits between volume 2 and volume 4 (volumes 43, 42, 17, 41, 40, 39, 18, 24, 19, 20, 32, 34 and 35), waits for the doors scripts 344 and 346 unlock late, a stand after a restored save, a read of the game's first 32 actors (squad, team and place, logged with their bearings when the shield falls) and a first fight: the look stick turned at the nearest enemy and the trigger held; volume 15 as a goal of its own, heights on the stair to volume 7 and on the way into volume 2, a known way into volume 16, the walk forward again after a retreat, a fight from a retreat's end, and a look push away from a view that slows the game to a crawl; since round 405 it is link.py's own `--sample-module` (the wrapper it ran in before is gone), turns the view the way the walk goes, saves, quits and goes on from the save, keeps out of volumes that kill, throws grenades and strikes blows, and has ways past volume 2 to volumes 43, 42 and 17; since round 406 it reads whether an enemy sees the unit, what a burst takes from it and the rounds left in the unit's weapons, passes over enemies behind walls and those its bursts do nothing to, sizes its look pushes by the game's pace, answers the second level's look tests as they come, and has ways on to volumes 41, 40 and 39, the last by a jump onto a stair; since round 407 it fights the nearest enemy that sees the unit, turns the view to where the last hit came from after a second set back to one save, leaves alone two squads that cannot die, has the known ways from volume 18 to volume 21, and goes on past volume 4 by what the last structure's scripts wait for, to the level's last group; and it writes down what the threads of a slow run did |
+| `scripts/tutorial.txt` | campaign.txt's presses, then the start of the second campaign level (it begins as the first level's opening ends; the runtime's level count does not see it begin, round 399), whose tutorial waits for the player to look, to walk, to go to a place and to use a control (rounds 393 to 399, with the player's executable named: `--xbe`): four full look pushes (up, down, up, down) from 640 s, the first three let go after 8 and 12 ticks (round 408); then (round 399) every step timed in the game's ticks, each as long as in round 398's s8: a step forward, a route round a table and behind a console into the box in front of the control (trigger volume 5), the view set, the action button held, and steps along the console with the action button; then a route through a doorway onto the lift (trigger volume 0), and a step right and one back off it on the level above into trigger volume 3, after which the level runs a car to the level's end; then (rounds 400 and 401) the next level's first steps, counted from `level5 mark` (the next level's play is the fifth level the runtime counts in a run of this file; round 400 took them 9,000 ticks after that stop), in the player's settled start frame: into trigger volume 27 and on into volume 28, where the player stands 600 ticks while the level's device comes down, then two legs that slide along the walls through an opening and down a ramp into volume 12 (one run of one; round 401's section has the way on from there, found by a driver beside the run); since round 402 three hand-overs (`# drive: hand over volume N` to `# drive: given back`) give the second level's legs into the device test's box, the route to the lift and the steps off its top to the driver under `run.py --drive` |
+| `drive.py` | the driver (round 402 on): from each of link.py's samples of a running game it plays the levels after the first by pushes and presses appended to the run's followed gamepad script. It answers the second level's look tests, uses its control and rides its lift; it walks the third level from trigger volume to trigger volume to its end, and the fourth from its start on (round 408), by the waits of the levels' own scripts, known ways and a search; it fights, retreats, takes weapons, and saves the game for later runs. "The driver's rules" and "The third level, place by place" say what it does; given to run.py with `--drive` |
 | `ways.py` | (round 407) plans a way over a level's floors for the driver's `HINTS` before a run has been there: reads the user's map file in place and prints places, never names |
 | `test.py` | checks the harness and the scripts with no game data present |
 
@@ -977,8 +977,8 @@ setting first:
 - the tutorial script (rounds 394 to 399): campaign.txt's presses at its
   times first, nothing in the level before 600 s, four full look pushes
   begun at seconds (up, down, up, down since round 397; pitch only; 15 s
-  apart or more; the first three let go 4 to 6 of the game's reads after
-  they begin, round 398, the fourth held 3 s or more), then the walk
+  apart or more; the first three let go 8 to 12 ticks after they
+  begin, rounds 398 and 408, the fourth held 3 s or more), then the walk
   test's step forward and, since round 399, every later step timed in
   the game's ticks: a route of the move stick (right, forward and back
   only), ending with a strafe right and a push forward into the console
@@ -1094,87 +1094,26 @@ setting first:
   raw words;
 - the frame counts and the PNG copy (top row first), and the map letters
   (stable from run to run, past Z);
-- the driver (round 402): `driver_toy_world` walks `drive.py` through a
-  made-up world with no game (the second level's device box at a
-  hand-over, then every wait of the next level in order, never inside
-  volume 13 while global 37 reads 1), and `driver_dry_run_and_beside`
-  checks `--drive`'s command, settings and refusals, the hand-over's cut,
-  the calls link.py makes and the report's lines from the driver's log
-  ("The driver in port/play (round 402)"); since round 403 the toy
-  world's waits go on through volumes 9, 10, 0, 45, 16, 46, 2 and 4, and
-  the checks add the retreat along the trail (a made-up trail, the shield
-  and then the body falling), a made-up way file in port/winplay's form
-  (its ways and avoided places taken, a bad line and a missing file
-  refused), way places with a height, and `--difficulty` (each
-  difficulty's taps before the difficulty screen's press in the three
-  campaign scripts, normal unchanged, refusals, and a dry run's copy of
-  the script) ("The low room, volume 0 and the door past it (round
-  403)"); since round 404 the toy world's waits go on from volume 2
-  through 43, 42, 17, 41, 40, 39, 18, 24, 19, 20, 32, 34 and 35 to
-  volume 4, and the checks add the waits before volumes 2 and 17 (for
-  global 36 or device 416, for devices 445 and 446, each with its most
-  ticks, none where nothing of them is read), the stand after a
-  restored save (until the shield is full, longer for a later set back
-  to the same save, ended by a falling shield), the actors read
-  (records in use only, by squad and team, the nearest in the log with
-  their bearings) and the fight (none without a hit, the walk's steps
-  dropped, the look push to the enemy's side, the stick's rate learned
-  from a push, the trigger only with the view on the enemy and no
-  friend in the line, its end with no enemy near, the rest after it
-  cut short only by a hit, a fight of a later game time dropped with
-  its rates kept, a fight from a retreat's end, a much nearer enemy
-  taken before the kept target, and the stick's sign turned over after
-  two pushes the other way at half deflection), volume 15 put into a
-  going game's goals, the look push of a crawling game (once in 30
-  seconds), the walk forward again after a retreat, and a way's place
-  given up after four tries from under it ("Past volume 2: the
-  stair's waits, restored saves and a first fight (round 404)"); since
-  round 405 the toy world has a look stick, and the checks add the wide
-  turn (one long push, let go early by a sample that reads the view near
-  its end, a turn past the back read as one), the step back from a near
-  enemy (to the side after one that moved nothing, left alone when a
-  retreat begins), the blow, the change of weapon, the goals' own
-  distances, the view turned the way the walk goes (from goal 46 on
-  only), the second way onto the way into volume 2, a search's blocked
-  step made again with a jump (from goal 43 on only), and the volumes
-  that kill (those whose bit is clear are logged and kept out of, those
-  off and those without a number are not: "Into volume 2 facing the walk
-  (round 405)"); a run begun from a kept save (the start's frame taken
-  from two boxes, no walk before the ticks run on), and the state saved
-  on the way (the pause's presses timed in seconds, the menus' once the
-  level is gone, the walk taken up from the save's tick, once a goal, a
-  save asked for by a file, and a pause that did not open given up:
-  "Runs from a kept save (round 405)"); and the console presses dropped
-  once the device test is passed, the sampler's call chains for the first
-  thread only, its interval in and out of a fight, and the view on the
-  floor (timed pushes that learn their rate, in a long stand and on the
-  walk with no enemy near, level again for an enemy or a hit: "Where a
-  run's time goes (round 405)"); since round 406 the checks add what an
-  enemy sees of the unit (its references walked, one that sees nothing of
-  the unit passed over, near or far), bursts that take nothing from their
-  target, the rounds of the weapons (a dry one changed, one taken from
-  where an enemy fell), look pushes by the game's pace, a place jumped up
-  to (tried again from the place before it), the look tests
-  answered as they come, pushes back and forth before a known way's
-  place, a fight at the side of a retreat, the retreat's place farther
-  from the enemies, volume 17 counted by global 24, and new watches added
-  to a going run ("What an enemy sees, and whether a burst arrives (round
-  406)" and the two sections after it); since round 407 the toy world goes
-  on past volume 4 through 29, 21, 31, 26 and 22 to the level's last
-  group, and the checks add the target taken among those that see the
-  unit, the view turned to where the hit came from after a second set
-  back, the two squads that cannot die, a taken weapon given up after 10
-  bursts, the waits told by the scripts' frames, the hold at a shut
-  device with the search for an enemy, the shorter reach before a jump
-  and a begun jump let end, and the threads' times of a slow run (read
-  from the test's own process), a unit held beside the second level's
-  control taken round it, and the play's start told from the opening
-  scene's when the level is first read late; a retreat to a place out of
-  sight, an energy weapon's charge, the second weapon changed for a
-  fallen enemy's, and each of the smaller rules; and `--difficulty`
-  counted from every entry the screen can open on, the entry a kept cache
-  remembers, and a report that names a difficulty not asked for ("The structure 3, from its
-  scripts, to the level's end (round 407)" and the sections after it);
+- the driver (round 402 on): `driver_toy_world` walks `drive.py` through a
+  made-up world with no game, from the second level's look tests and
+  control through every goal of the third level in order to its last group,
+  and checks each rule of "The driver's rules (rounds 403 to 407)" by
+  itself: ways, heights and jumps, waits told by the scripts' frames, doors,
+  volumes that kill, retreats, covers and restored saves, whom a fight takes
+  and how its look pushes learn, blows, rounds and taken weapons, saves on
+  the way, the pace and the threads' times, and new watches in a going run;
+  `driver_dry_run_and_beside` checks `--drive`'s command, settings and
+  refusals, the hand-over's cut, the calls link.py makes, the report's lines
+  from the driver's log, and `--difficulty` from every entry the screen can
+  open on;
+- the fourth level (round 408, `driver_fourth_level`), with no game: its
+  play told from its opening scene's end or taken up from a kept save (a
+  goal by its name or number), its goals kept apart from the third level's
+  rules, each known way going on from one before it, the stand between the
+  first waves, the look at the gate, a section's volume counted by the box
+  or by the global its script sets; the volumes that kill read up to the
+  level's own count; and the weapons a unit takes on the way to the third
+  level's lift;
 - ways.py (round 407, `ways_over_made_up_map`) on a made-up map file: no
   way over a gap, a way over a machine's tilted arm once its shape is
   added, round a wall, the lists of machines and volumes, no name out of
@@ -2731,983 +2670,251 @@ from the volume (the frame there: a dark wall with three small red and
 yellow lights low at the left, as in the room beyond the door), so what
 fires was seen only as those lights, if they are it.
 
-## The low room, volume 0 and the door past it (round 403)
+## The third level, place by place (rounds 403 to 407)
 
-Round 402's runs came no nearer than 4.6 to trigger volume 0 and were
-killed in the low room between volume 8 and it. This round read the
-next level's scripts for what they wait for there (the script bodies
-link.py's `--script-body all` read in round 400's runs, by number and
-kind only), chose the campaign's difficulty on its screen and gave the
-driver the waits and ways found. **All five runs given the easy
-difficulty came into volume 0 and switched the structure's index from
-0 to 2** (the first runs to), found the door past it, saw scripts 341
-and 344 through their waves into volumes 16 and 46's rooms, and one
-(e) came into volume 2, where the structure's index went back to 0.
+What the level's scripts wait for, and the way from each place to the
+next, in the start's frame (x forward, y left, z from the start's
+centre). The scripts are given by number and their functions by kind, read
+with link.py's `--script-body all`. The driver has the goals in `GOALS`,
+the known ways in `HINTS`, the lines onto them in `LEADS` and the scripts'
+waits that pass a goal in `Driver.told`. "How far a run gets (rounds 403
+to 407)" has the runs that found all this.
 
-**Script 338 waits for two more volumes before the structure.** After
-volume 7 it places two squads; then it waits for any of: the player in
-volume 8, the player in volume 9, or a squad's strength at 0.35 or
-under; then for the player in volume 9 (it sets script global 26 and
-places another squad); then for the player in volume 10 (it saves the
-game, places up to two more squads while fewer than seven of a group
-live) and only then powers device 417 (script function 256, the power
-setter: `function_2a47f0` calls `function_107140` in
-`src/devices.cpp`) and waits, as script 337 does, for the structure's
-index to equal 2. Volume 9 is a tall box over the low room's north end
-(its middle at (13.72, -6.23), 2.0 below the start's centre to 4.0
-below at its base, about 8.2 by 4.7, turned 12 degrees off the start's
-line like the level's walls); volume 10 a long narrow one along the low
-room's south side (its middle at (14.37, -14.35), 14.3 by 2.3). Device
-417 (at (14.16, -19.50), beyond volume 10) rose from power 0 to 0.95 in
-the first few ticks after each run's unit came into volume 10. Volume 0
-itself (the structure switch, 4.4 by 2.4 at (24.75, -10.98)) lies at
-the north end of the room volume 1 spans (6.4 by 10.8, its middle at
-(24.14, -14.28)); the searches' stall in round 402 at about (20.0 to
-20.2, -10.6 to -11.6) is that room's west wall, and the way in runs
-round the south: from volume 10 by (15.97, -16.11), (17.76, -17.21),
-(20.49, -17.40) and (25.00, -17.63), then north along x 25 into the
-box (run d's search, the first in; a push north from (23.1, -16.2), the
-end of round 402's run m's search, moves nothing).
+| Goal | Where (middle, or a place in it) | What the script waits for, and what is known of the way |
+| --- | --- | --- |
+| 27, 28, 12, 13, 7, 8 | see round 401's section | **13:** the stand on volume 12's ramp ends when script 335's waves are over (global 19), 1,437 to 1,864 ticks after global 21 in round 403's runs, or after 3,000. **7:** the stair climbs 0.5 inside its open west edge, by a place on the landing's west side, (17.35, -0.82) |
+| 9 | (13.72, -6.23) | script 338, after 8 or 9 or a squad down to 0.35 of its strength. The way passes the box at (16.9, -4.36); a straight walk at its middle meets a wall |
+| 10 | (14.37, -14.35), 14.3 by 2.3 | the same script; it then powers device 417. The way begins at the ramp's foot and goes through the gap at x 17.2 (a wall stands at y -5.58) |
+| 0 | (24.75, -10.98) | the structure switch 0 to 2. Round the south: (15.97, -16.11), (17.76, -17.21), (20.49, -17.40), (25.00, -17.63), then north along x 25 |
+| 15 | (24.66, -10.63), inside 0's box and 0.2 to 0.4 smaller a side | script 341 begins here and not at the switch: a unit in 0 and south of 15 waits for ever |
+| 45 | (41.42, -8.59) | script 341's waves; passed when that script waits for 16. The waves wait behind **device 418, a door above the floor**: up a ramp south from (23.83, -10.48) along x 24, east over the walk 3.0 below the start by (24.27, -12.49) and (25.38, -13.12), up a ramp north along x 25.7 to (25.58, -10.87); the door opens beside a unit |
+| 16 | (35.78, -28.26) | script 344 begins, and the game saves. From 45's west end south along x 38, through a dip at (35.2, -21.1), west along y -23.6, south at x 28.5, back east along y -28.4 |
+| 46 | (49.11, -43.27) | script 344's waves; passed at its last wave's count. Devices 415 and 416 are unlocked 900 to 1,300 ticks later (global 36); the walk goes on as far as the ramp's foot meanwhile |
+| 2 | (22.51, -44.46), 5.55 below | the switch 2 to 0, through device 416: the ramp down begins at (38.52, -37.73) and is reached from the east along y -37.7 only. The door shuts behind the unit, so the trail is forgotten. The first enemy stands 4.6 ahead, at (20.0, -41.9), and one blow of it kills |
+| 43 | (17.88, -45.62) | script 346 places two squads that **cannot die** (script function 293) until device 445 or 446 is 0.3 open |
+| 42 | (16.60, -45.69), 1.0 up | 60 ticks later 445 and 446 are unlocked; the walk waits for one of them 120 ticks at most |
+| 17 | (21.13, -44.58), 4.0 below the start | the stair's foot is at (19.3, -48.8); it climbs west to (15.6, -49.5) and comes back east along y -47.6. Passed also when global 24 clears: enemies push the unit off the open edge within a second or two |
+| 41 | (22.67, -56.65) | east out of 17 to (23.5, -45.4), south along x 23.3 to (23.3, -51.3), then (24.2, -52.2) and (25.7, -54.2). The straight way is a dead end |
+| 40 | (32.02, -61.33) | (24.2, -52.3), (25.7, -54.2), (27.0, -57.1), (29.8, -57.9), or a squad down to 0.25 |
+| 39 | (26.50, -62.83), a platform 1.5 up | **a jump** up to a stair's landing at (31.1, -60.0, -3.05); see "The jump before volume 39" |
+| 18, 24, 19, 20, 32 | 2.0 below the start | west and up by (25.3, -64.0) to 18 at (20.0, -67.2); (17.8, -66.9), (17.9, -67.6), over something low at (18.5, -68.5) into 24 at (19.3, -68.7); 19 at (27.0, -68.2); (29.7, -71.2) to 20 at (32.5, -66.3); past a wall at x 38.8 by (41.0, -65.7), (41.6, -68.4) into 32 at (41.0, -70.7). |
+| 34 | (48.75, -78.82) | a lock (script 369): device 440 shuts behind the unit, 439 opens. The game saves at 32 as it begins |
+| 35 | (38.79, -75.63), 7.4 tall | outside: 2.0 down over the edge past 439, at half a stick, onto a ledge 1.5 wide at (49.7, -80.5), and back north under the lock by (49.2, -78.7), (47.0, -75.8), (46.6, -70.7) to (45.1, -69.5, -4.1). Nothing is under the floor's other sides |
+| 4 | (20.70, -80.27) | the switch 0 to 3, and the game saves: west along y -70 to (28.5, -72.9), then (24.5, -72.9), (23.3, -78.0), (19.7, -77.6) |
+| 29 | (16.3, -80.8) | script 373: two groups come, and **one of them has to be down to 0.35 of its strength** before device 424, the door in front of 21, opens. One group flies |
+| 21 | (-8.8, -67.8, -13.0) | script 376: every player in the box; 424 shuts, the game saves, and device 425 on the other side opens with a blast. Gravity is 0.75 of itself from here to the lift |
+| 31 | the hall beyond | any player, then a unit within 4 of device 427, a door |
+| 26 | (-42.6, -56.2, -12.0) | a lift, device 410: every player on it. It goes down some 30 ticks after the unit steps on, which counts as passed |
+| 22 | the lift's lower end, 27.0 below | script 380: the game saves and the last group is placed |
+| "last" | the hall there | **none of the group left** (8 enemies, squads 97 to 101), and about 300 ticks |
+| "end" | | script 387 asleep outside script 380: the closing scene has begun. The driver sends nothing and logs what is loaded next |
 
-**Global 19, not global 37, is the door's sign.** Script 335 (the
-breach at volume 13's door) places a squad, sets global 21, then places
-squad after squad while a group's count is 2 or under (at most 300
-ticks each), and sets global 19 once that group's count is 0 or its
-other count 2 or under: global 19 is the end of its waves. Global 37 is
-only the reminders' flag: script 327 plays one of five reminder lines
-by global 46's count while it is set and clears it after the fifth;
-script 337 sets it at the play's start and clears it after volume 13's
-wait. So the stand on the ramp now ends when global 19 is set, global
-37 clears or the cap (3,000 ticks after global 21) comes, whichever is
-first. In this round's five runs global 19 was set 1,437 to 1,864 ticks
-after global 21 and every run then walked to the door and into volume
-13 (one shot on the way and set back once, then in).
+Device 424's volume 23, on the slope between 29 and 21, is no wait for the
+player. **Volume 48 kills** ("Volumes that kill", below).
 
-**After volume 0: script 341's waves and device 418.** Once the
-structure reads 2, the level's start-up script (387) runs script 382,
-calls script function 263 on device 418 (`function_2a4aa0` calls
-`function_107590` in `src/unknown_107590.cpp`, which sets or clears bit
-0 of a machine's flags) and wakes scripts 341 and 344. Script 341 is
-the room's fight: from the play's start it has made object 50 (object
-names list index 50); it waits for the player in volume 15 (at volume
-0's place), saves the game, places three squads, then repeats a wave:
-it waits on comparisons of a group's counts (with 4; behind a test
-script 6 makes, a squad's count with 0; then with 2, or another count
-with 1), places the next squad, removes object 50 (script function 52),
-waits until **neither the player nor that group is in volume 45** (a
-long narrow box east of the room, its middle at (41.42, -8.59)), makes
-object 50 again, and so on. After its last wave it sets global 24,
-waits for the group's counts to fall to 0 (one wait capped at 900
-ticks), runs script 340 (spoken lines, each wait for the player near
-an object capped at 60 or 120 ticks) and script 308, clears global 24,
-sets global 31, places one more squad, plays an effect and damage at
-two cutscene flags, removes object 423 (the breach), sets global 26 and
-waits for the player in volume 16 (at (35.78, -28.26), south-east).
-Script 344 is the next room's: it waits for volume 16, saves, and
-repeats the same waves with object 49 and **volume 46** (its middle at
-(49.11, -43.27)); after them it sets global 36, unlocks devices 415 and
-416 (script function 263 again; at (33.89, -44.78) and (32.62,
--39.02)), wakes two scripts and waits for the structure's index 0, the
-switch at volume 2 (its middle at (22.51, -44.46), 5.55 below the
-start), and then locks them again.
+**The hall past volume 21** has two platforms, 13.0 and 10.0 below the
+start, with a gap of 5 between them. What joins them is an arm of the big
+gun in the hall's middle (device 412), a part of that machine's own shape.
+The way: from (-15.5, -63.4, -13.4) onto it at (-16.7, -63.6, -12.8), by
+(-27.0, -57.5, -11.0) to (-34.4, -52.1, -10.1), down under the second
+platform's edge at (-36.2, -52.25, -12.0), and by (-41.0, -53.8) through
+device 427 at (-41.6, -54.8) onto the lift. The arm moves (its floor was
+read up to 4 apart in height at one place), so the places on it have no
+heights. At x -35.5 the edge holds a unit, and south of it is a floor at
+-20.0 that no way leads up from.
 
-For thousands of ticks after the switch script 341 stood at its first
-volume 45 wait in every run, while the driver searched volume 1's room
-for a way east and found none on its floor (a push east at (25.0,
--9.4) slides south at x 25.5). The way is above the floor. Run c's
-search climbed a ramp south from (23.83, -10.48) on the floor (4.0
-below the start) along x 24 to a walk 3.0 below the start over the
-room's floor ((24.27, -12.49), then east to (25.38, -13.12)), and a
-second ramp north along x 25.7 to a landing 2.0 below the start at
-(25.58, -10.87), beside **device 418, a door**: its power (read by its
-object name, watched since this round) rose from 0 to 1 in about 30
-ticks while the unit stood beside it and fell back to 0 once it left.
-Through it the unit came to (28.35, -9.92) and on east, down to a floor
-4.2 below the start. **The waves wait behind that door**: in all five
-runs script 341's first volume 45 wait passed 90 to 260 ticks after
-the door's first opening (in b the next wave's own volume 45 wait
-passed 50 ticks after that). The driver shoots nothing (what brought
-the groups' counts down was not read), yet in all five runs script
-341 then went through all its waves, ran script 340 and made the
-breach; the driver walked the door's way from the moment it was found
-(the runs reloaded it) and counted volume 45 passed once script 341
-waited for volume 16. All five then came into volume 16, script 344's
-waves went the same way (the driver walking at volume 46 and counting
-it passed once script 344 stood at a top-level wait on an equality),
-devices 415 and 416 opened in the runs that saw its end, and run e's
-search came down to a floor 6.5 below the start, west through device
-416's place along y -39 and **into volume 2 at tick 18,906 (5,486.6
-s): the structure's index went from 2 to 0**, scripts 341 and 344
-ended and the two doors closed again. Volume 4 (at (20.70, -80.27),
-the switch from 0 to 3) is 40 on; e walked 8 toward it, met fire,
-went back along its trail and was killed, and the game put it back at
-script 344's save after volume 16 (tick 13,123), from where it came
-through volume 46's waves again before the limit.
+**Volumes that kill.** A trigger volume can carry a kill number (its short
+at +0x40, -1 for none); while that number's bit is clear in the game's kill
+volume globals (`include/kill_volumes.h`), a unit inside the box is killed,
+whatever its shield (`function_1ec500`). The game then restores its save, so
+a harness sees a set back with full vitality and no enemy near. The driver
+reads every number and the bits, logs which are on, and its search keeps out
+of those with 0.4 round them (`Driver.kills`). In the third level only 48
+is on, from the first tick: the drop under the way to volume 21, 11.0 by
+17.3 round (-4.7, -68.0), from 15.3 below the start down to 28.9. (Round
+405's section had another middle for it, which was wrong.)
 
-**The difficulty.** `run.py --difficulty easy|normal|heroic|legendary`
-puts taps of the direction pad before the script's press on the
-difficulty screen (the first line whose comment names the screen):
-the first comes 8 s before that press, the others a second apart, up or
-down from the entry the screen opens on. Until round 407 that was taken
-to be always the second, normal, and it is not (see "The difficulty
-asked for is not always the one played (round 407)"). The run then
-follows a copy of the script in its
-folder (`script.txt`, or the driver's `followed.txt`), and the report's
-settings line names the difficulty. The driver reads the game's own
-value (the game options' short at +0x132, 0 easy to 3 legendary) and
-logs it at each level: it read 0 in all five runs given easy and 1 in
-the two given normal, from the first level on. The two normal runs
-(f and g, beside the five) never came to the next level: both stood at
-the second level's look tests (the first look push's ring on screen)
-until stopped by hand; the second level's scripts test the difficulty
-only for legendary, so the choice is not the cause, and two short
-normal runs on fresh caches (h on f's port tag, i on another) passed
-the look and device tests. f had a fresh cache too; g reused f's,
-whose profile may have kept a look f's pushes turned over (round 395
-saw a push held into the next test invert the look). f's own cause
-was not found.
+**A dead unit's record** stops being readable at once, so the last sample
+before a set back can still show it whole.
 
-**The driver's changes** (all reach running games, the wrapper loading
-`drive.py` again):
+## The driver's rules (rounds 403 to 407)
 
-- *Goals.* After volume 8: volume 9, volume 10, volume 0, volume 45
-  (passed when script 341 waits for volume 16), volume 16, volume 46
-  (passed when script 344 stands at a top-level wait on an equality),
-  then script 387's next two structure waits, volume 2 (structure 2
-  back to 0; run e) and volume 4 (0 to 3), which no run has reached.
-- *Ways.* Into volume 9 from volume 8 (lane 6's round 342 places,
-  which pass through volume 9's box at (16.9, -4.36): a straight walk
-  at its middle meets a wall); from the low room's north end into
-  volume 10; from volume 10 round the south end into volume 0 (run d's
-  search); from volume 0 up the two ramps, through the door and east
-  to volume 45's end (run c's); and from volume 46's room through
-  device 416's place into volume 2 (run e's, added after the runs). A way's place may now have a
-  height as its third number: the unit must be within 0.6 of it as
-  well, since the walk and the landing lie over the room's floor; a
-  unit under or over its next place (fallen off the walk) walks the
-  way again from the nearest place, the height counting four times
-  (at most three times). When the known way to the present goal
-  changes in a running game, the walk begins again.
-- *The retreat.* Under a shield of 0.45 the unit used to go back to
-  where its shield was last full; in round 402's run m that place was
-  1.07 away and still under fire, and it died standing there. It now
-  keeps a trail of the places it walked (0.5 apart, the latest 120,
-  each marked if its shield was full there) and goes back along it, in
-  the reverse of the order it came, to the latest full-shield place
-  4.0 or more away (`retreat_min`); a place it cannot reach after two
-  pushes is skipped, the retreat ends when the shield is back to 0.95
-  or after 900 ticks, and if its body falls by 0.2 more while it
-  stands, it goes on to an older place.
-- *The trigger on the low platform* is off by default (`fire=0`): in
-  round 402's run m the facing's height went from 0.0008 to 0.558
-  (about 34 degrees up) after the 150-tick hold, the weapon's climb,
-  and the frames after it look at the ceiling; the hold changed
-  nothing at the door. This round's five runs held it (they had passed
-  the platform before the change).
-- *Watches.* The difficulty, and devices 408 to 418, 464, 465, 470 and
-  471 by their object names: each one's place, position and power,
-  logged when they change (287 watches in all).
-- *Lane 6's way file.* `--drive-opt ways=FILE` reads a way file in
-  port/winplay's form (its `ways/level-way.txt`): its `way N` lines
-  replace the driver's ways for those volumes and its `avoid` lines add
-  to the avoided places (the other lines are left alone; a bad line or
-  a missing file is refused). The kept tutorial script reaches volume
-  12 by itself in every run that comes to the next level (eleven of
-  eleven in rounds 402 and 403), so this round's runs kept the
-  driver's own ways; lane 6's way 12 is there for a script that does
-  not.
-- *Scripts watched.* 334, 337, 338, 341, 344 and 387: the driver logs
-  each one's place in its body (the functions it is inside) when it
-  changes.
+What `drive.py` does now, by what it is for. Where an older round's section
+says otherwise, this holds.
 
-## Past volume 2: the stair's waits, restored saves and a first fight (round 404)
+**Walking.**
 
-Round 403's run e came into trigger volume 2 (the structure's index
-back to 0), walked 8 on at volume 4's middle, stood against a wall
-while its shield fell, went back along its trail to a door that had
-shut behind it and was killed there; the game put it back 5,800 ticks,
-at the save script 344 makes at volume 16. This round read the scripts
-the level's start-up script wakes at that switch (by number and kind
-only, from the bodies round 400's runs read), gave the driver the
-waits between volume 2 and volume 4 in their order, two waits for
-doors, a stand after a restored save, a read of the game's actors and
-a first fight.
+- A known way is a list of places; a third number is a height, and the unit
+  must be within 0.6 of it. A unit under or over its next place takes the
+  way up again from the nearest one, the height counting four times. A push
+  toward a place with a height is 14 ticks at most.
+- Four pushes that bring the unit no nearer to a place send it on to the
+  way's later place nearest to it, three times a goal; then, or after three
+  pushes that move nothing, the way is given up for the search and tried
+  again after 1,200 ticks. A push that moved nothing is first made again
+  with a jump, then with side steps.
+- `LEADS` has more lines onto a known way (where the game saves, where
+  fights end up, the floor under volume 39's platform); the walk takes the
+  line with the place nearest the unit, a height counting four times. A unit
+  1.2 or more under its line goes over to another line that has a place
+  within 0.6 of its height (round 408: a fall off that platform cost an
+  unchanged run 43,869 ticks).
+- From volume 2 on, the next way begins 5 ticks inside a box, 30 before it.
+- From goal 46 on the view goes the way the walk goes (`face`): a push more
+  than 50 degrees off the view is preceded by a turn.
+- **Over a drop** the unit goes on at half a stick, 8 ticks at a time, and
+  not back. **Off the side of a stair** (0.6 below the next place and 0.6
+  beside it) it goes back to the way's nearest place on its own floor.
+- **The last stretch to volumes 4 and 29 is run** (`RUSH`), from 10 away with
+  0.6 of the shield: no fight and no way back until inside, 900 ticks at
+  most; so are the hall from 29.5 to volume 31 and from 23 to the lift.
+- A volume whose box is within `near` is entered whatever the shield, at the
+  box's own height only.
+- A wait for a door does not search round it: the unit walks as far as the
+  door (device 416, 445 or 446, 424) and, where a group has to fall first,
+  goes for the nearest enemy (`Driver.hunt`).
 
-**What waits between volume 2 and volume 4.** At the structure's index
-0 the start-up script (387) runs script 383 and wakes five scripts;
-three of them make the way:
+**A retreat** begins under a shield of 0.45. It goes back along the trail of
+places walked, to the latest where the shield was full and which is 1.0
+farther from every enemy than the unit is, or to a place of `COVER` where
+there is one (below). It ends when the shield is full, wherever the unit
+is; the walk then goes forward again along the same places. Places more
+than 1.0 above the unit are left out, but not a cover's. An enemy within 1.5
+is fought first. Hit at the retreat's end for 60 ticks with the body 0.15
+lower and no harm done, or under the two squads that cannot die, the unit
+goes on along the way instead, with no retreat for 400 or 500 ticks.
 
-- *Script 346* places a squad five ticks later, then waits for the
-  player in **volume 43** (8.7 by 8.3 round (17.88, -45.62), on the
-  same floor as volume 2, 6.5 below the start, and reaching west of
-  it), sleeps three ticks, places two more squads and marks both with
-  script function 293 (with true; with false again after the doors),
-  sets global 24, waits for the player in **volume 42** (5.2 by 8.2
-  round (16.60, -45.69), its base 5.5 below the start: a landing 1.0
-  above that floor), plays spoken lines at the second squad, sleeps 60
-  ticks, **unlocks devices 445 and 446** (script function 263), waits
-  until one of them reads 0.1 or more (at most 150 ticks), plays more
-  lines, waits until one reads 0.3, and then for a group's count at 0
-  or the player in volume 17.
-- *Script 349* waits for the player in **volume 17** (4.2 by 4.1 round
-  (21.13, -44.58), its base 4.0 below the start: 2.5 above volume 2's
-  floor and over it), places three squads and sets global 26, then
-  waits in turn for **volume 41** (12.1 by 8.3 round (22.67, -56.65),
-  tall), a squad's strength at 0.25 or under **or volume 40** ((32.02,
-  -61.33)), **volume 39** ((26.50, -62.83), its base 2.6 below the
-  start), a group's count at 0 or volume 18, **volume 18** (2.0 by 1.5
-  round (19.56, -66.57), its base 2.0 below the start), and the
-  structure's index 3.
-- *Script 366* waits for volume 18 too, then **volume 24** ((20.79,
-  -69.37)), a group's count at 0 or **volume 19** ((28.54, -68.70)),
-  that count at 0, **volume 20** ((33.44, -66.44)) and **volume 35**
-  (16.1 by 9.5 round (38.79, -75.63), 7.4 tall from 4.5 below the
-  start); *script 369* waits for **volume 32** ((44.17, -73.48); all
-  players inside, or 90 ticks), moves the others to a cutscene flag,
-  takes device 440's power and gives device 439 its power 45 ticks
-  later (a lock: one door shuts behind, the other opens), places two
-  squads, and waits for **volume 34** ((48.75, -78.82)) and then a
-  squad's strength or volume 35.
+**After a set back** it stands until its shield is full (600 ticks at most),
+from the second set back to the same save on for 300 at least, turned to
+where the one stood that last hit it. A fight's state is dropped, what its look pushes
+taught is kept.
 
-Volume 4 itself (1.9 by 3.1 round (20.70, -80.27), the switch to
-structure 3) is 14 south of volume 18 in a straight line, but by the
-boxes' places the way to it runs east through 24, 19 and 20, through
-the lock at 32, on to 34 and back west through 35. The driver's goals
-after volume 2 are now 43, 42, 17, 41, 40, 39, 18, 24, 19, 20, 32, 34,
-35 and 4 (volume 43 also counted passed once global 24 reads 1 again,
-volume 40 once script 349 stands at a wait for one volume again).
+**When it fights** (`Driver.fight`). An enemy is an actor of neither the
+player's team nor a friend's (`friends`, team 2). A fight begins for one
+within 9.0 and a hit in the last 150 ticks; for one within `fight_near` (4.0;
+`NEAR` and `WAVES` have 5.5 and 6.0 for volumes 43, 42, 17 and 45, 46); or
+for three that see the unit (`crowd`). Any drop of the shield or the body
+is a hit. One that has not seen the unit for 45 ticks is passed over, but
+within 2.2; one over or under it by more than 3.0 too (7.0 before volume
+21, `HIGH`; and on the way to 42 and 17 those 1.5 above are walked past,
+`DASH`). A fight ends with no enemy in range, 150 ticks after the last harm
+done with the shield at 0.8 or more, 250 without a hit, or in a retreat. 200
+ticks of walk follow, cut short by an enemy within 3.0.
 
-**Two waits for doors.** The walk at a volume behind a door a script
-unlocks late now waits (`Driver.hold`):
+**Whom and how.** The target is the nearest of those that see the unit, or
+any within 2.2; it is kept 40 ticks after it last saw the unit, and a new
+one 60. The trigger is held 15 ticks with the view within 6 degrees to the
+side (more for a near one) and 8 up or down, and no friend nearer within 10
+degrees; a friend in the line for 30 ticks has the unit step aside. Within
+2.2 it steps back, within 1.5 it strikes a blow, 25 ticks apart. A target
+that loses nothing to four full bursts is left alone where it stands. After
+four at one that still stands, the unit walks up to it, with its shield at
+half and fewer than three that see it (with both weapons dry after two).
+Grenades (three at most) go at one with another within 2.0 of it, 2.5 to 7.0
+away. Before volumes 34, 35, 31 and 26 a step goes only to where the unit has
+walked (`EDGES`). A jump that has begun is let end before any of this.
 
-- *Volume 2.* Goal 46 passes at script 344's last wave's count; its
-  spoken lines, global 36 and the unlocking of devices 415 and 416 come
-  about 1,100 ticks later, and round 403's run e pushed at the shut
-  door for that long. The walk at volume 2 now stands until global 36
-  reads 1 (watched since this round) or device 416 reads 0.5 or more,
-  at most `hold2_max` (1,500) ticks after goal 46.
-- *Volume 17.* The walk stands until device 445 or 446 (watched since
-  this round) reads 0.1 or more, at most `hold17_max` (400) ticks after
-  goal 42; once one has opened the walk goes on though it shuts again.
+**Look pushes.** The view turns by time, not by ticks: half deflection gave
+0.3 degrees a tick at 24 to 28 ticks a second and 7 to 11 at 2.5 to 5. So
+what a push turned is learned for each deflection (`fine` 0.38, half, three
+quarters), the long ones apart, and a push lasts 0.4 s of the game's pace at
+most. A turn over 25 degrees (50 under 16 ticks a second) is one long push,
+let go by the sample that reads the view within 8 degrees of its end; over
+70 at 12 ticks a second or more it is made at full deflection. A push over a
+stall teaches nothing.
 
-With none of these read (an older watch list) there is no wait.
+**Samples** come every 0.12 s (`DRIVE_SAMPLE`) in a fight, for 150 ticks
+after a hit and while an enemy within 12 sees the unit: three runs with one a
+second turned to an enemy for 200 ticks and hardly fired. Four ticks is the
+least (`fight_ticks`, 0.4 s at most): below 15 ticks a second they had come
+2 ticks apart, each a stop of the game. On a calm walk
+they come every 10 of the game's ticks at its pace, a second apart at most
+(`calm_ticks`, round 408; a second at any pace before: at 26 ticks a second
+pushes of 22 to 25 ticks came 35 to 37 apart, the unit standing until the
+next sample).
 
-**A restored save.** After a set back the unit now stands until its
-shield is full (at most `restore_full`, 600 ticks), and
-`restore_stand` (300) ticks more for each earlier set back to the same
-save, at most five (round 403's run d walked on at once each time and
-was killed seven times soon after two saves); a shield that falls under
-0.7 while it stands ends the stand.
+**Rounds.** The weapon in hand is at the unit's +0x212, its four weapons'
+handles from +0x218, the first magazine's two counts in each; an energy
+weapon's spent share is at +0x184 (`function_101db0`), and what is left
+counts as rounds, in hundredths. A dry weapon is changed at once for one
+with rounds. With no enemy near, a dry second weapon is changed for one
+where an enemy fell within 7 (`Driver.take`; the button changes the weapon
+in hand). `ARMS` has the ways to weapons the level keeps; a taken one counts
+as dry after 10 full bursts without harm.
 
-**The game's actors.** The driver's watches now read the first 32
-records of the game's actor pool (`g_4f55f0`, 0x888 bytes a record,
-`include/squads.h`): each record's first word (nonzero while in use),
-its unit (+0x18) and squad (+0x30), and that unit's place and team
-(the unit's +0x138, `include/slot_handler.h`), with the player's own
-team beside them: 161 more watches, 465 in all (this round's first
-three runs began with 296 and read no actors, its last three with 457,
-before the lock's two devices were added; since round 406 a driver
-loaded again adds its new watches to a going run, where link.py can,
-"What an enemy sees" below). Every 150 ticks, and whenever the shield has
-fallen since the last sample, the log gives the count by team and the
-nearest six within 30: squad, team, distance, bearing from the unit's
-facing and height over it.
+**The view and the pace.** In a long stand, and on the walk before goal 46
+with no enemy within 12, the view goes 60 degrees down (`rest_down`): the
+same ramp made 4.4 ticks a second with it level and 7.6 to 7.9 with it on
+the floor. Under `pace_low` ticks a second over 20 seconds the driver logs
+what the run's threads do for 20 seconds (`Driver.slow_view`, for lane 4)
+and turns the view away; it had cost run e of round 404 180 seconds at
+under one tick a second.
 
-**A first fight** (`Driver.fight`, the `fight` option, on by default
-where actors are read). An enemy is an actor whose team is neither the
-player's own nor one the `friends` option names (team 2: the next
-level's first script allies teams 1 and 2 with script function 309,
-and 3 with 7). With an enemy within `fight_range` (9.0) and the shield
-hit in the last 150 ticks, or one within `fight_near` (4.0; 2.5 in the
-runs until their last quarter hour), the walk
-stops (a `+0 drop` and both sticks centred) and each sample makes one
-push of the look stick at the nearest enemy, sideways first and then
-up or down, as many ticks (1 to 8) as the pushes before say the view
-needs: the driver keeps what a tick turned the view for each
-deflection (three quarters for more than 50 degrees to the side, half
-otherwise) and turns the stick's sign over when two pushes at half
-deflection go the other way. Half deflection turned the view 1.2 to 2.3
-degrees a tick sideways and 0.3 to 0.6 up or down in the runs; full
-deflection turned it 10 to 21 a tick after its first ticks, which is
-past the back within one sample and reads as a turn the other way, so
-no push is faster than three quarters and the sign is judged at half
-only. With the view within 6 degrees of the enemy to the side (more
-for a near one: the angle 0.45 to its side makes at its distance) and
-8 up or down, and no friend nearer within 10 degrees of that line, it
-holds the trigger 15 ticks. A fight ends with no enemy in range for three samples, with the
-shield not hit for 250 ticks (an enemy behind a wall), after
-`fight_max` (450) ticks, or when the shield is low (the retreat then
-runs as before); `fight_rest` (200) ticks of the walk follow, cut short
-by a hit with an enemy within `fight_near` (run f walked on through its
-rest with three of them 0.7 to 1.3 away). The last target is kept from
-sample to sample unless another enemy is much nearer (the kept one more
-than one and a half times as far, and outside `fight_near`). The goals
-a script's state passes (45, 46, 43, 40) are counted before the fight's
-and the shield's rules: run f fought through the samples in which
-script 344 stood at its last wave's count, and goal 46 passed 1,335
-ticks late, at the script's last wait.
+**Two faults before the play.** A walk to the second level's control
+(volume 5) that moves nothing goes back and round by `CONTROL_ROUND`. And
+the play begins when the game's tick goes back at the opening scene's end; a
+level first read above 1,000 ticks still shows the last level's count, so
+one drop more is waited for.
 
-The six runs' fights: 102 in the three runs that read actors (34, 30
-and 38), 2,734 bursts of the trigger. The count of enemy records fell
-during a fight in most of the long ones (5 to 0 in 280 ticks with 11
-bursts, 7 to 6 in 452 with 39, 11 to 8), and run f, the one run with
-fights from the start of the wave rooms, came through volume 0, script
-341's waves, volume 16 and script 344's waves to volume 2 with no set
-back at all (round 403's five runs had 2 to 9 set backs each).
+**What an enemy sees.** An actor keeps a reference to each object it knows
+of (`include/props.h`: the pool `g_502418`, 0x3c bytes each, chained from
+the actor's +0x58 by their +0x2c): the object at +0x20, how well it is seen
+at +0x27, 0 for not at all (`src/unknown_265cb0.cpp`). The driver reads the
+first 20 of each chain; a chain that ends without the player's unit is an
+enemy that knows nothing of it (-1). The actors themselves are the first 32
+records of `g_4f55f0` (0x888 bytes, `include/squads.h`): in use at +0, unit
++0x18, squad +0x30; the unit's team is at its +0x138, its body and shield at
++0xe4.
 
-**Volume 15, script 341's first wait.** Script 341 does not begin its
-waves at the structure's switch but at the player in volume 15, a box
-inside volume 0's and 0.2 to 0.4 smaller on each side (3.8 by 2.2
-round (24.66, -10.63)). Round 403's five runs happened to stop inside
-both; three of this round's first runs to the switch (a, b and f)
-stopped in volume 0 0.2 to 0.7 south of volume 15's edge, script 341
-stayed at its wait for volume 15, and that wait (for one volume) read
-to the driver as its later wait for volume 16: goal 45 was counted
-passed 5 to 11 ticks after goal 0, and the runs searched for volume 16
-with no wave ever placed. Volume 15 is now a goal of its own after
-volume 0: the unit walks on into it and stands until script 341 is
-seen past that wait (or 300 ticks inside). A game that was going when
-the goal came in is put right as it loads the driver again (a goal 45
-counted within 60 ticks of goal 0 is taken back): all three then
-walked into volume 15 and script 341 placed its squads at once.
+**What a burst does**, from 1,406 bursts of round 407's runs (a whole
+enemy's body and shield count as 2): 0.111 within 2.0, 0.041 at 2 to 4,
+0.025 at 4 to 6, 0.035 at 6 to 8; 0.054 with rounds and 0.030 with both
+weapons reading empty. How far the view was off made no clear difference up
+to 0.6 to the side of the target.
 
-**The stair to volume 7.** Three of the six runs (c, d and e) walked
-the known way's last places at the floor's height, beside or under the
-stair, and then searched under the box for 4,000 to 9,000 ticks (lane
-6's round 342 saw the same stair climbed in 8 of 11 runs). Three
-causes, each put right during the runs: the way's stair places had no
-heights, so a unit on the floor under them counted as arrived (they
-have heights now, and a unit under one walks the way again from its
-nearest floor place); from the east side of the stair's half-way
-landing a straight push at the next place went back down the first
-flight (a place on the landing's west side, (17.35, -0.82), comes
-first now); and a push of 30 ticks down the first flight drifted 0.4 to
-one side and off it (toward a place with a height a push is now 14
-ticks at most, each aimed again). A unit that is still under a place
-after four tries gives the way up for the search (before, it pushed at
-the place from under it without end). All three then climbed the stair
-at the next try.
+**Cover** (`COVER`). Places out of sight, from the level's collision mesh and
+where the runs read each group: on volume 17's floor, where the game saves
+in an open doorway at (19.75, -45.49), the corner behind it, (17.75, -43.2),
+by (21.9, -44.35) and (21.1, -44.45) from inside the room, or (21.75,
+-48.7) for a unit south of y -47.4; on volume 39's platform the stair the
+unit came up by; before volume 21 the corner at the ramp's head, (13.2,
+-81.9); before 31 the south corner of volume 21's room, (-8.3, -68.3);
+against the last group the pocket by (-40.4, -50.0) and down to (-41.7,
+-49.6). Round 407's runs had a full shield 60 to 240 ticks after they came
+to the first or the third.
 
-**After a retreat.** A retreat used to end where the shield was full
-again, and the walk then pushed at its way's next place from there:
-run c went 14 back round two corners and pushed at a place behind two
-walls until the way was given up. The unit now walks forward again
-along the places it went back by, to where the shield fell, and takes
-the way up at its nearest place (`Driver.returning`). The way to
-volume 0 also begins with the low room's own places now, and where a
-door shuts behind the player (volume 2, and volume 32's lock) the
-trail is forgotten, so no retreat leads back to a shut door.
+**Weapons the level keeps.** Before volume 17's floor stand two rows of four
+racks, script objects 451 to 458, at x 18.3 to 18.9 north of the doorway and
+x 20.1 to 20.7 south of it; round 407's run j took 240 rounds at (18.58,
+-42.70) and later 220 at the second row. More are in "Rounds for the lift
+(round 408)".
 
-**A way into volume 16.** From volume 45's west end south along x 38,
-west through a dip in the floor at (35.2, -21.1), on west along y
--23.6, south at x 28.5 and back east along y -28.4 into the box: the
-places round 403's searches found in 320 to 480 seconds, as a known
-way.
+**Watches.** A driver loaded again while a run goes adds its new watches
+(link.py's `watch`, its round 341) and logs how many cannot be read.
 
-**A view that costs seconds a frame.** Run e's fight on the landing
-past volume 8 left its view on the trees in the middle of that room;
-from then on the run made 10 to 24 frames in 30 seconds (others beside
-it 75 to 100) and under one tick a second, for 180 seconds, with the
-game's process as busy as before. A look push to the right, appended
-by hand, brought it to 159 frames in 30 seconds within a minute. The driver now turns
-the view away itself (`Driver.pace`): under `pace_low` (2.5) ticks a
-second over 20 seconds, and no fight on, a look push of 12 ticks to
-the right, at most one in 30 seconds. The cost is the graphics
-device's (a request for lane 4 is in the round's report).
+## The jump before volume 39 (round 407)
 
-**The way into volume 2.** The ramp down to the door (device 416)
-begins at (38.52, -37.73) and is reached from the east along y -37.7
-only. Run f came to the sunken walk south of it, at (39.6, -41.1), and
-pushed at a wall there until the way was given up. The way now begins
-with that walk's places and the room's east side, north to y -37.7
-(eight places before the ramp's top), and the ramp's and the lower
-floor's places have their heights (4.3, 6.3 and 6.5 below the start),
-for the room's floor goes on over the door: 16 places in all. Run f
-took it up at its first place and was in the box 2,290 ticks later, a
-fight and a retreat on the ramp between; all 13 of the round's entries
-into volume 2 came by it (run b's five from the save's place north of
-it, each past one side step at (41.46, -28.93): a second way onto it,
-from the north, is still wanted).
+The landing is 1.0 over the floor with nothing below it. From some 25
+tries in six runs and the level's collision mesh:
 
-**Inside volume 2.** Four of the six runs came into volume 2 (the
-structure's index 2 to 0; device 416 reads power 0 at the same tick:
-the door behind is shut), 13 times in all, and none came to volume 43,
-7.4 to 7.8 on: 11 of the 13 ended in a restored save 106 to 1,122 ticks
-after the switch (b: 194, 146, 327, 426 and 279 ticks; c: 591, 556 and
-106; f: 167, 1,122 and 379), and two were going at the run's limit, one
-with its shield at 0.17 and one with its body at 0.56. What the actor
-reads show there (run f): three enemy records in two squads from the
-switch on, one of them 4.5 away behind the player 28 ticks after it,
-2.4 away 100 ticks after it, and 0.4 to 1.6 away all through the third
-time in; five more are on the lower floor from the door's opening on
-(read 2.5 below the room above; run e, which went down the ramp to
-them, was killed past the door, 6.4 short of where the others came
-into the box, with three of them within 1.6). Six of the eleven ended
-between two samples with the body whole and the shield read at 0.49
-to 1.00 (in run f's two an enemy was 1.3 and 2.4 away): one blow from
-close by, not fire. The other five fell under fire over 279 to 1,122
-ticks. Three of the driver's own faults showed there and are put
-right:
+- the run-up has to begin within 0.15 of its place (`Driver.arrived`, eight
+  short pushes), about 1.2 before the landing's edge: seven tries from up to
+  0.4 farther back all came down under it;
+- **from x 31.9**: from 31.48 to 31.70 none of seven came up, from 31.73 to
+  31.84 two of five, from 31.9 on every one. Something stands on the
+  landing's west part that the mesh does not have; the way on from there is
+  north round it, by (31.5, -60.15);
+- the view has to be within 5 degrees, since the stick's few hundredths to
+  the side that would make up for more are too small for the game to read;
+- it is judged after 50 ticks (one lasts about 46 on the flat).
 
-- *An old target kept.* Run f's first time in, the fight took up the
-  target of the fight before, 7.2 away, with another 2.4 away behind
-  it (hence the rule above).
-- *A set back in a fight.* The fight's ticks were the old game time's:
-  after the set back of 4,646 ticks the driver waited for a look push
-  that would end at the old time, and run f stood 2,600 ticks with no
-  line. A set back now drops the fight's state but what its pushes
-  taught (and a fight whose ticks lie ahead of the game's is dropped
-  whenever it is met).
-- *A retreat with nowhere to go.* The trail is forgotten at volume 2
-  (the door shut), so the retreat went one place back, 0.6 away, and
-  the unit stood there 800 ticks, an enemy 2.7 away, until its shield
-  and then its body were gone. Standing at a retreat's end and hit in
-  the last 100 ticks, with an enemy in range, the unit now fights from
-  there, the rest after a fight not kept.
-
-What is not put right: the turn. Run f's third time in began its fight
-at once, the nearest enemy 1.6 away and 173 degrees behind; pushes of
-8 ticks at three quarters turned the view 21 to 33 degrees each (2.6
-to 4.2 a tick there, against 10 to 15 in the first fights), one push
-every 11 to 18 ticks, so the turn took 235 ticks, and the run ended 69
-ticks after it with one burst fired.
-
-## Into volume 2 facing the walk (round 405)
-
-Round 404's thirteen entries into trigger volume 2 all ended in its
-room, and its report put that down to a slow turn at an enemy behind the
-player. This round read the kept watch table of its run f again, with
-every actor's place in the start's frame, and found the cause one step
-earlier: the walk never turned the view. The unit came down the ramp and
-west along the corridor walking backwards, its view still 170 degrees
-off the way it went (east, where the last fight had left it). The first
-enemy the switch places stands 4.6 ahead of the unit, at (20.0, -41.9)
-on the edge of the landing, comes on at 0.03 to 0.04 a tick and arrives
-about 150 ticks later, all of that time behind the view. The second
-stands at (21.0, -47.6). Neither fires on the way in: the one blow that
-ended six entries came from the first, 0.4 to 0.6 away.
-
-What the driver does now:
-
-- **The view goes the way the walk goes** (`Driver.face`, the `face`
-  option's goal, 46, and every goal after it): before a push of the walk
-  more than `face_off` (50) degrees off the view, the unit stands and
-  turns, three look pushes at most, and the view is levelled when it is
-  20 degrees or more up or down.
-- **A wide turn is one long push** (`Driver.look_push`): over 50 degrees
-  the look stick is held at three quarters for four fifths of the turn
-  wanted, up to `turn_most` (30) ticks, and `look_judge` lets it go at
-  once when a sample reads the view within 15 degrees of the end or past
-  it. What reads as 40 degrees or more the other way is a turn past the
-  back. The long pushes' degrees a tick are learned apart from the short
-  ones'.
-- **Close to an enemy** the unit steps back while it turns (`step_away`,
-  2.2; to one side and then the other when the last step moved nothing),
-  strikes a blow at one within `melee` (1.3) in front, at most every 25
-  ticks, and takes the other weapon after `swap_bursts` (12) full bursts
-  of 15 ticks at one target. (Counted by samples at first, it changed
-  weapons every 25 ticks in this round's first fights.)
-- **A fight begins farther off** on the way to volumes 43, 42 and 17
-  (`NEAR`, 5.5; `fight_near` elsewhere), so it begins while the first
-  enemy is still 4.6 away. And 6.0 on the way to volumes 45 and 46
-  (`WAVES`), which are waits for a script's waves of enemies to be
-  beaten: round 404's three runs that fought were through the first in
-  525 to 908 s, the three that did not in 744 to 2,170.
-- **Known ways to 43 and 42**: west along y -41.9, the line the first
-  enemy came along, and up the landing's east edge where it stood.
-- **A second way onto a known way** (`LEADS`): the walk takes up
-  whichever line has the place nearest the unit. Volume 2's second line
-  begins at the save north of the room, (42.4, -28.4), where round 404's
-  runs b and c were put back nine times, and goes round the wall at
-  (41.4, -28.9) that each of them pushed at first. A third begins in the
-  south end of volume 46's room, where the last wave often ends.
-- **A fight that does no harm ends** after `fight_well` (150) ticks with
-  the shield at 0.8 or more and no enemy within `step_away`, the waves
-  apart: one of this round's fired 98 bursts in 400 ticks at an enemy 3.5 away that it did
-  not bring down, at 2.2 game ticks a second. And a friend in the line of
-  fire for 30 ticks has the unit step to one side, then the other.
-- **Three places of the known ways moved**, each a snag of several
-  rounds: the stair to volume 7 climbs 0.5 inside its open west edge (at
-  0.3 one run fell off it twice); the walk before volume 9 no longer
-  stops at (14.3, -2.7), against a low lip that held most runs since
-  round 403 for 300 to 500 ticks; and the way to volume 10 begins at
-  the ramp's foot and goes through the gap at x 17.2 (a wall at y -5.58
-  held runs 200 to 700 ticks).
-- **A known way from volume 16 to volume 46's room**: round 404's runs
-  pushed three times at a wall and then searched for 1,000 to 2,000 ticks;
-  the line their searches all found is a way now.
-- **The walk goes on while device 416 is shut** (`Driver.hold_walk`), by
-  the known way as far as the foot of the ramp before it. The door unlocks
-  900 to 1,300 ticks after script 344's last wave, and round 404's runs
-  stood all of that where the wave had ended, with 25 still to walk.
-- **The rest after a fight ends with an enemy within `fight_close` (3.0)**,
-  hit or not. The normal run died from a full shield inside a second, in
-  that rest, with an enemy 1.6 behind it. Deaths from a full shield all
-  had one close behind the view, here and in round 404's volume 2: a blow
-  from behind seems to kill at once (read from the runs, not found in the
-  game's source).
-- **An enemy that stands still under eight full bursts and hits nothing
-  is left alone** while it stays there (a body whose record is still in
-  use, or one behind something): one run fired 260 bursts at such a one.
-- **A push along a known way that moved nothing is made again with a
-  jump**, before any goal, ahead of the side steps.
-- **A retreat leaves out places more than 1.0 above the unit**, and so
-  does the walk forward again: a unit that fell off a ledge on the way
-  back pushed at five of them for 600 ticks with its shield full.
-- **What to do when the weapons do little.** The group of six that holds
-  the ramp and the door of device 416 took hundreds of bursts from runs
-  begun at the save there without falling. Not for want of rounds: a
-  frame of run f, 1,650 s in, reads a full magazine. Two later frames
-  show the cause of some of it: the bursts go into a wall a step ahead.
-  The driver knows where an enemy stands and not whether anything is in
-  between. A burst may also start with the view 6 degrees off, 0.4
-  beside a target 4 away. So a fight also throws grenades, up to three
-  (`throws`), when another enemy stands within 2.0 of the one aimed at,
-  2.5 to 7.0 away, and no friend is within 2.5 of it; and after four full
-  bursts at one target that still stands (`charge`) the unit walks up to
-  it and strikes, with its shield at half or more and the target within
-  1.0 of its own height. In the retreat a unit that is being hit with an
-  enemy within 1.5 strikes first and goes back after.
-- **Past enemies on the floor above** (`DASH`). At volume 43 the script
-  places two enemies 2.4 above the landing's edge, over volume 42. Runs e
-  and f shot it out with them from below and lost a full shield four
-  times, 2.3 short of the volume. On the way to volumes 42 and 17 an
-  enemy more than 1.5 and 1.0 above the unit is walked past now, and on
-  the way to 42 the unit turns back at a shield of 0.12, not 0.45. All
-  three runs were in volume 42 on their first walk after that.
-- **A hit does not take the view back in a fight.** The level view that a
-  hit asks for after a stand (`Driver.risen`) also ran while the fight
-  was lifting the view at an enemy above, each undoing the other: run f
-  stood 200 ticks under fire between the two.
-- **The wait before volume 17 is 120 ticks** (`hold17_max`, 400 before).
-  Devices 445 and 446 are unlocked about 60 ticks after volume 42 is
-  entered. In these runs one or the other began to open 75 to 370
-  ticks after that, most often as the unit came by an end of the
-  landing, and took about 110 ticks. The way up goes through no door.
-- **The way from volume 42 to 17.** Volume 17 lies on the floor above,
-  4.0 below the start. A wall runs under its edge at x 18.5, and a run
-  pushed at that for 400 ticks. The stair is at the landing's south end:
-  its foot is round (19.3, -48.8) and it climbs west to (15.6, -49.5).
-  Run g walked it to its top at tick 23,845, seconds before its limit,
-  then took the straight line to the volume and fell off that floor's
-  edge. The known way (`HINTS`) goes on from the stair's top by the
-  places where the other units stood on that floor (95 half-unit cells
-  in the three runs' watch tables); that last part is not walked yet.
-- **A jump** (`jump`, from goal 43 on): a search's step that does not
-  arrive is made once more with the jump button before its edge is shut.
-
-**Volumes that kill** (lane 6's question). A trigger volume of the level
-can carry a kill number (its short at +0x40, -1 for none); while that
-number's bit is clear in the game's kill volume globals
-(`include/kill_volumes.h`: all clear as a level starts, set and cleared by
-the level's scripts), a unit inside the box is killed, whatever its
-shield (`function_1ec500`, which tests one such volume a tick, in turn). The game then restores its save, so to a harness it is a set
-back with full vitality and no enemy near. The driver reads every
-volume's number and the bits now (54 more watches), logs which volumes
-kill and which are on when either changes, and a search keeps out of
-those on, with 0.4 round them on its own floor (`Driver.kills`).
-
-In the second level one volume of the 52 kills: 48, its middle at
-(-59.86, -32.53, -22.16) in the start's frame, 11.0 by 17.3 by 13.6, and
-on from the level's first tick. That is far below the route and 81 to the
-right of its first door. The place where lane 6's runs were set back,
-(20.9, 5.5, -3.5), is inside volume 12 and no other, so no kill volume
-sets the level back there. A dead unit's record stops being readable at
-once, so the last sample before a set back can still show it whole.
-
-## Runs from a kept save (round 405)
-
-A run from start-up takes about 1,900 seconds to the next level's play
-and 3,000 to 5,000 more to volume 2, so a change to the driver there cost
-an hour and a half a try. The game's own saved game does away with that:
-
-- The pause screen's last entry of five saves and quits. Its dialog
-  opens on cancel, the second choice, so a press up comes before the A.
-  The quit goes back to the game's last checkpoint and writes that state
-  to the player's profile (`function_1241b0`, `src/unknown_123b30.cpp`),
-  not the moment of the pause. The main menu is back within 15 s.
-- With a saved state on the profile, the campaign screen's first entry
-  goes on from it (`src/unknown_2b116a.cpp`: item 0 is there when the
-  profile holds one). Save, quit, the menus and the load took 100 s
-  together in the run that first did it. In play it took 105 to 107 s.
-  It gave back 40 and 99 ticks before volumes 2 and 13, but 1,643 and
-  2,505 before volume 17: the game writes no state of its own between
-  volume 2's room and there, so 17 is not one of the save's goals.
-- The pause does not open during a scene (`function_13cb40`), and the
-  presses that pass the menus do not cut a scene short.
-- A paused game makes no ticks, so these presses are timed in seconds.
-
-In a run with the driver, `--keep-saves NAME` has it save before the
-goals in `SAVE_GOALS` (volume 2) once their way is open (`--drive-opt save_at=`
-names others, `save_by=` a second of the run at which it saves wherever
-it is, and a file named `save-now` put in `build/play/RUN/` asks a going
-run for one), go back in from the menu and walk on (`Driver.save`,
-`Driver.saving`). The run's own profile is copied to
-`build/play/saves/NAME` when it ends. Any number of runs can begin from
-that copy:
-
-    python3 port/play/run.py --script tutorial --drive --difficulty easy \
-        --seconds 7200 --keep-saves door ...            # plays to the save and on
-    python3 port/play/run.py --script resume --drive --drive-opt resume=2 \
-        --seconds 1800 --saves-from door ...            # begins at volume 2's door
-
-`scripts/resume.txt` presses start, one step down the profile list (its
-first entry makes a new profile, the kept one is the second), and A
-three times. (A kept cache's preferences can name the profile last
-played, where the list then begins, so `--saves-from` deletes them
-first.) `resume=N` tells the driver which goal the save stands
-before; it takes the start's frame from two of the level's boxes, counts
-the goals before N as passed, and walks once the ticks run on.
-
-## Where a run's time goes (round 405)
-
-Runs with the driver made 2.5 to 4 game ticks a second in this round's
-first half hour, against 6 to 11 in round 404, on a machine with a load
-of 150 to 190. Part of that was the harness. link.py stops the run
-(SIGSTOP) for each sample, and at `--sample 0.5` the driven runs were
-found stopped about 40 per cent of the time, 0.27 to 0.47 s at each sample. Timed inside
-the runs, the 465 watched places took 0.004 s of processor time a sample;
-the call chains of the 70 threads that were waiting, 65 of them the
-graphics driver's, took 0.06 s, and 0.2 to 0.4 s by the clock on that
-machine. The driver now has the sampler work out the first thread's
-chain only, the game's own (`quick_chains` in `drive.py`; a run says so
-in its `drive.log`): the stops fell to 0.03 to 0.12 s. The chains need
-nothing from the stopped process (they are worked out from a copy of each
-stack), so link.py could do them after the run goes on, which would serve
-every sampled run.
-
-Outside a fight the driver now takes a sample a second whatever `--sample`
-says, and the run's own interval in a fight and for 150 ticks after a hit
-(`Driver.sample_rate`).
-
-What is left is drawing. In round 404's run f, from 2,500 to 6,400 s of
-the run, 93 per cent of the main thread's 3,672 samples were in the
-graphics device and 80 per cent were waiting for the host's driver (half
-of them in the game's indexed draws, 13 per cent in its reads of the
-visibility tests, 14 in clears). In a scene the same runs make 30 ticks a
-second, in play 4 to 8. Fewer drawing threads in the host's software
-driver do not help on a busy machine: at the same menus a run with the
-driver's own count made 1.5 to 2.8 frames a second, one with
-`LP_NUM_THREADS=4` 0.7 to 1.6 and one with 0 0.3 to 1.0.
-
-The second level's console was the other wait. The kept script's action
-presses there are many, since the device test's end varies, and the walk
-to the lift began only once all were made: 3,500 ticks after the test had
-passed in round 404's run f. The driver now drops the presses still to
-come 20 ticks after the level's start-up thread is in script 72, the wait
-for the lift (`Driver.level2_lift`). In the four runs that had it first
-the ride began at ticks 6,571 to 6,891, against 9,741 to 10,958 in round
-404's six.
-
-**The view on the floor.** What the view holds sets the cost of a frame:
-on the same ramp a run made 4.4 ticks a second with the view level and
-7.6 to 7.9 with it on the floor. So the driver looks down to 60 degrees
-below level (`rest_down`) in a long stand (300 ticks after the last hit),
-and on the walk before goal 46 while no enemy is read within 12; it
-levels the view again at 9 (`quiet`, the distance of a fight), at a hit, and before a fight's
-first turn (`Driver.rest`, `Driver.quiet`, `Driver.risen`). The up and
-down pushes are timed and their degrees a tick learned (`Driver.tilt`):
-a push held at full deflection until the view read right went from one
-stop to the other, 170 degrees in 12 ticks. What a push turns a tick
-differs by half from one to the next, so a turn of 40 degrees or more
-goes four fifths of the way first; and a fight that finds the view more
-than 25 degrees up or down of its enemy makes one such push before its own
-small ones.
-
-The older rule that turns the view away to the side when the game crawls
-(`pace_low`) now waits, with the view on the floor or past goal 46, for
-less than one tick a second: on the loaded machine a run turned away and
-back again all the way down a ramp.
-
-## What an enemy sees, and whether a burst arrives (round 406)
-
-Round 405's runs fired hundreds of bursts at enemies that did not fall,
-and two of its frames showed why: the bursts went into a wall a step
-ahead. The driver knew where an enemy stands and not whether anything is
-in between. It reads more of each actor now, and what the unit's own
-weapons hold (1,961 more watches, 2,496 in all):
-
-- **How well it sees the unit** (`sight`). An actor keeps a reference to
-  each object it knows of (`include/props.h`: the pool `g_502418`, 0x3c
-  bytes each, chained from the actor's +0x58 by their +0x2c): the object
-  at +0x20, and at +0x27 how well the actor sees it now, 0 for not at
-  all (`src/unknown_265cb0.cpp` takes under 1 for not visible). The first
-  20 of the chain are read (the newest comes first, and beside friends an
-  enemy knows of a dozen objects and more: with 8 read, 97 of the first
-  two runs' 100 enemy readings gave no answer); the one whose object is
-  the player's unit is the answer, and a chain that ends without it is
-  one too: that enemy knows nothing of the unit. A wall between two
-  units hides each from the other, so an enemy that has not seen the unit
-  for `unseen` (45) ticks is passed over (`Driver.hidden`): no fight
-  begins for it, and one that is on ends when no other is near. Within
-  `step_away` (2.2) it is still fought, until it has not seen the unit
-  for 150 ticks and nothing has hit the unit in as many (run e stepped
-  back from one 1.6 away behind a wall and walked up again for 1,200
-  ticks). One whose chain is longer than what is read is fought as
-  before. (0 can also mean an enemy that has not noticed the unit yet; the
-  walk goes past it.)
-- **Its body and shield** (the same four numbers as the player's, at its
-  unit's +0xe4). A target that loses nothing to `dry` (4) full bursts is
-  left alone while it stays where it is, whatever stands between. The log
-  gives what a fight took from its targets, and each target's sight and
-  what it has left.
-- **The rounds left** (`rounds`: the weapon in the unit's hand by its
-  number at the unit's +0x212, its four weapons' handles from +0x218, and
-  the first magazine's two counts in each). Bursts that did an enemy in
-  plain sight no harm turned out to come from an empty weapon, with 99
-  rounds in the other. A dry weapon is now changed at once for one that
-  has rounds. With both dry the unit goes to where an enemy fell within 7
-  of it and holds the action button there for its weapon (`Driver.take`,
-  the `take` option). Run k did so once, at volume 40, and got one; it
-  read no round and did no harm.
-- **The aim follows the game's pace** (`Driver.look_push`). The view turns
-  by time and not by ticks. In round 405's runs, at 2.5 to 5 ticks a
-  second, the shortest push at half deflection (one tick) turned the view
-  7 to 11 degrees at the median where 4.5 to 5.8 were wanted (663 pushes
-  in six runs), past the target and back again. Where one tick at half
-  would pass the target, the push is now made at `fine` (0.38; the
-  stick's dead zone ends at 0.275, `src/unknown_1248b0.cpp`), its rate
-  learned apart. At the console's 30 ticks a second it is the other way
-  round: this round's quick runs (24 to 28 ticks a second) turned 0.3
-  degrees a tick at half and 1.4 at three quarters, 102 of 123 pushes to
-  the side turned less than half of what was wanted, and 20 fights fired
-  41 bursts. So a push may last 0.4 s of the game's pace, a wide turn
-  1.5 s, and where half would not turn 0.6 of the way in that time the
-  push is made at three quarters, up and down as well. Over 12 ticks a
-  second a turn of more than 70 degrees is made at full deflection, and
-  so is a tilt that would take three quarters over 20 ticks.
-- **Close by.** The unit steps back from a near enemy while its view is
-  still coming up or down too (run c stood under one for 34 ticks). A
-  blow reaches 1.5 (1.3 before). A retreat that finds an enemy within 1.5
-  turns on it, and that fight now goes on until none is within 3.0 (run b
-  turned to one and away again five times in 200 ticks, without a blow).
-- **A retreat goes away from the enemies.** Of the trail's places where
-  the shield was full it takes the latest that is at least 1.0 farther
-  from every enemy near than the unit is, where there is one: after an
-  earlier retreat the trail doubles back, and run b went "back" into the
-  room its enemies stood in. And when a place up a stair is not reached
-  from the floor below, the path's other places up there go with it
-  (`skip_place`; run e pushed at five of them for 100 ticks each).
-
-**Back and forth before a known way's place.** A known way was given up
-after three pushes in a row that moved the unit under 0.3. Run c was
-knocked off the low platform before volume 13 to the floor beside it and
-pushed at the way's first place, up on the platform, for 3,700 ticks: each
-push moved it 0.58, from one spot to another and back. Now four pushes
-that bring the unit no nearer to a place send it on to the way's later
-place nearest to it (three times a goal, then the way counts as blocked);
-c went from there into volume 13 within 640 ticks of the change.
-
-**Watches that come in while a run goes.** A run's watch list was fixed
-when it started, so a driver loaded again could not read anything new.
-Where link.py's view has `watch` (its round 341), the driver now adds its
-file's watches when it is loaded again, and its log says how many cannot
-be read; with an older link.py the new places stay unread until the next
-run.
-
-## The look tests answered as they come (round 406)
-
-`tutorial.txt` pushes the look stick for the second level's four look
-tests at 670, 690, 710 and 730 seconds of the run. Two things are wrong
-with a time in seconds there. The first test begins at about the level's
-game tick 525, so a slow run's pushes come before it: this round's first
-run from start-up, on a machine loaded to 175, made 0.6 to 2.5 ticks a
-second in the level's opening, was at tick 377 when the last push had
-gone, and could not get on. And a quick run stands and waits: one that
-began the level at 231 s had its first test waiting from about 260 s.
-
-A run with the driver answers the tests itself now
-(`Driver.level2_looks`, the `looks` option). As the level begins it drops
-the script's pushes (none is made yet) and watches the level's start-up
-thread, script 76: while it waits in script 61 the push is up, in script
-62 down, full, for 4 of the game's reads the first time and 6 after that,
-as the kept script has them, and again after 60 ticks while the same test
-still waits. Once the thread waits in script 69, the walk test, the rest
-of the script goes on from its step forward. In the first two runs that
-had it the four tests took 5 and 7 pushes; one was through them at 248 s
-of the run, where the script's last push comes at 733 s. A run without
-the driver plays the script as before, and so does one whose script
-threads are not read.
-
-## Into volume 17, and on to the outer lock (round 406)
-
-Script 349 waits for one volume after another from 17 on. Round 405's
-runs ended on the stair before volume 17; what lies past it, in the
-start's frame (x forward, y left, z from the start's floor):
-
-- **Volume 17** is a floor 4.0 below the start, over the room volume 42
-  is in. Its stair begins at (19.3, -48.8), climbs west to (15.6, -49.5)
-  and comes back east along y -47.6; round 405's known way holds. As the
-  script leaves its wait it clears global 24 (script 346 set it at volume
-  43), so the driver counts the volume from that as well: enemies on the
-  floor push the unit off its open edge within a second or two, before
-  the walk had seen it inside.
-- **Volume 41** lies south of it. The straight way, over the south end of
-  volume 17's floor, is a dead end: a wall 0.7 north of the volume's own
-  edge, which held two runs for 4,000 ticks and more. The way goes east
-  out of volume 17 to (23.5, -45.4), south along x 23.3 on the same floor
-  to (23.3, -51.3), and by (24.2, -52.2) and (25.7, -54.2) into the
-  volume's east side, all 4.0 below the start. (A second way, farther
-  east, goes up a low step at (27.0, -46.0) onto a floor 3.3 below the
-  start; the step held run e for hundreds of ticks.) `LEADS` has a line
-  from the dead end back north. Script 349's next wait is for volume 40
-  and a squad's strength together, which its thread's frames show, so
-  the driver counts volume 41 from that as well: run b was driven out of
-  it before the walk had counted it.
-- **Volume 40** is reached over the floor 4.0 below: (24.2, -52.3),
-  (25.7, -54.2), (27.0, -57.1), (29.8, -57.9). Run b read ten enemies
-  there, some of them shooting down from the platform south of it.
-- **Volume 39** is on that platform, 1.5 over volume 40's floor. The
-  floor below ends in walls at y -64.7 and at (22.0, -60.6), and at the
-  platform's north edge even a crouched jump from the lip at its foot
-  (25.3, -59.9, -3.6) is stopped. The way up is an open stair on the
-  east side, which the walk passes under without touching: it comes down
-  north along x 31.4 from (31.4, -62.6, -2.07) and ends at a landing at
-  (31.1, -60.0, -3.05), 1.0 over the floor. A jump from (31.2, -58.5)
-  reaches the landing; then up, and west along y -63.5. (Run b got up
-  that way after several tries; run k, under fire there, had not when its
-  time ended.)
-
-- **Volumes 18, 24, 19, 20, 32 and 34** lie on one floor 2.0 below the
-  start, and run b found its way through them by the search, with no
-  known way: from the platform west and up by (25.3, -64.0) to 18 at
-  (20.0, -67.2); round the wall south of it on its west side by
-  (17.8, -66.9), (17.9, -67.6) and over something low at (18.5, -68.5)
-  into 24 at (19.3, -68.7); east along y -68.7 into 19 at (27.0, -68.2);
-  by (29.7, -71.2) to 20 at (32.5, -66.3); past a wall at x 38.8 by
-  (41.0, -65.7), (41.6, -68.4) and (40.9, -69.4) into 32 at
-  (41.0, -70.7); and on by (43.1, -73.4), (45.4, -75.1) and
-  (47.9, -76.7) into 34 at (48.8, -78.1). (In the driver's `HINTS` since
-  round 407.)
-- **Volume 34 is a lock** (script 369): once the unit is in, the door
-  behind it, device 440, loses its power and the outer one, 439 at
-  (49.4, -79.2), opens. The game saves at volume 32 as it begins. Volume
-  35 counts from the corridor of 32 already, at (42.6, -73.7), since its
-  box is tall. Then volume 4 alone is left before the structure's index 3.
-- **The way outside to volume 4.** The outer door opens on an edge, and
-  the way is over it: 2.0 lower a floor goes back north under the lock.
-  From (49.7, -80.5), once down, by (49.2, -78.7, -4.2),
-  (47.0, -75.8, -4.4) and (46.6, -70.7, -4.4) up to (45.1, -69.5, -4.1),
-  then west along y -70 on the floor 4.0 below the start, by
-  (38.6, -69.7), (33.7, -70.1) and (30.9, -70.8), to (28.5, -72.9). Off
-  that floor's other sides, at (50.7, -82.0) and (46.0, -81.3), there is
-  nothing: two of run b's walks ended there, 4 to 6 lower, with its save.
-  From (28.5, -72.9) on by (24.5, -72.9), (23.3, -78.0) and
-  (19.7, -77.6) into **volume 4** at (20.7, -80.0). Three enemies held b
-  on that floor for 17,000 ticks.
-- **The structure's index is 3** from there (tick 111,646 in run b): the
-  scripts 349, 366 and 369 are over, and the game saves. The driver's
-  list ends with volume 4, so it stands there. With a longer list tried
-  in run b's last minutes it went on west through volume 29 at
-  (16.3, -80.8), down through 23 at (9.1, -77.4, -6.9) and by
-  (-3.0, -67.2, -13.0) into 21 at (-8.8, -67.8, -13.0). What waits for
-  the player there is in the next section (round 407).
-
-**Jumping up to a place.** A known way's place may be marked `"jump"` as
-its fourth part (round 406). The walk never takes a way up there; it
-comes to the place before it, and from that one makes a single push with
+A place marked `"jump"` in a way is one the walk takes with a single push,
 the jump button, and the crouch button held in the air: that reaches 1.3
-where a plain jump reaches 1.08. Not up, it goes back for another run at
-it, twelve times at most; up or past the place, it goes on from the later
-place nearest to it.
-
-The actors' lines in the driver's log give each one's place in that frame
-now: where the others stand is floor. The step east of volume 17 and the
-stair to volume 39 were found that way: one enemy had come down the stair
-and stood at its end for 500 ticks.
-
-## The structure 3, from its scripts, to the level's end (round 407)
-
-What waits for the player past volume 21 was not known after round 406,
-and its run b spent its last 10,000 ticks on a search for volume 48.
-The scripts' own bodies say it (link.py's `--script-body all`, read
-again from round 400's kept output; by number and kind, as before).
-Script 387, the level's own, starts scripts 373 and 376 as the structure's
-index becomes 3, and calls script 380 last:
-
-- **Volume 29** (script 373): the player in the box. Two groups of
-  enemies are placed round it. Then the wait is not for a place: **a
-  group down to 0.35 of its strength or less**. Only then does device 424
-  open, the door in front of volume 21. Run b searched round it for 1,100
-  and 500 ticks as round a wall. A walk that goes past the enemies on the
-  slope is stopped there until they are down.
-- **Volume 23**, on the slope between, is no wait for the player: script
-  373 tests a squad of its own there, for 20 s at most.
-- **Volume 21** (script 376): every player in the box, one alive. Device
-  424 shuts behind them; the game saves; device 425, on the box's other
-  side, is opened with a blast.
-- **Volume 31**, the hall beyond: any player in it. Then **within 4 of
-  device 427**, a door that opens by itself for a unit from then on.
-- **Volume 26**, the floor of a lift (device 410) at
-  (-42.6, -56.2, -12.0): every player on it. The lift goes down.
-- **Volume 22**, round its lower end, 27.0 below the start (script 380):
-  every player in it. The game saves, and the level's last group is
-  placed. **When none of it is left**, and after about 300 ticks more,
-  the level ends.
-- **Volume 48 kills.** It is the drop under the way to volume 21, from
-  2.3 below that floor on, and read as on in all eight of round 406's runs
-  that came to this level.
-
-`GOALS` goes on past volume 4 by these now: 29, 21, 31, 26, 22 and
-`"last"`, the last group. The scripts' frames count the waits
-(`Driver.told`), as they did volume 41's: a unit driven out of a box again
-is not sent back into it. Before device 424 the driver walks as far as the
-door, and as long as it is shut it goes for the nearest enemy
-(`Driver.hunt`: a straight walk to where one stands, then the search, the
-fight taking over when it is near); the same is all it does at `"last"`.
-
-**Past volume 21 the way was planned before a run had been there**, with
-`ways.py` (next section). The two platforms of that hall, 13.0 and 10.0
-below the start, have a gap of 5 between them, no floor of the structure's
-joins them, and the floor under the gap leads up to neither the second
-one nor the lift. What joins them is **an arm of the big gun in the hall's
-middle** (device 412): a part of that machine's own shape, 10 wide and 24
-long, tilted up by 8 degrees. The way goes from (-15.5, -63.4, -13.4) onto
-it at (-16.7, -63.6, -12.8), by (-27.0, -57.5, -11.0) to (-34.4, -52.1,
--10.1), down to the floor of 12.0 below at (-35.5, -52.2), and by
-(-41.0, -53.8) through the door (device 427, at (-41.6, -54.8)) onto the
-lift at (-42.6, -56.2). At the lift's lower end the hall of the last group
-is out through the same side, by (-41.0, -53.8, -27.0). Script 376 sets
-the gravity to 0.75 of what it was as the door opens with its blast, and
-back to 1 as the lift goes down (its script function 127): a jump goes a
-third higher there.
-
-**Runs j, k and l walked it**, and it holds, but for three things that the
-map alone does not tell:
-
-- **The arm moves.** Its floor was read up to 4 apart in height at one
-  place, so the places on it have no heights in `HINTS`: with them the
-  driver took itself for under or over the way.
-- **The way down off the second platform** has to end under its edge, at
-  (-36.2, -52.25, -12.0). At x -35.5 run j was held on the edge, went off
-  it to the south and stood on a floor at -20.0 that no way leads up from.
-- **The lift goes down under the unit** some 30 ticks after it stepped on,
-  so volume 26 counts as passed once device 410 moves.
-
-**The level's end.** The last group is 8 enemies (squads 97 to 101),
-with 3 friends that stay at the hall's side. Rounds decide it: run l
-came there with 111 and beat the group at the first try, run j with 105
-and 180. Run k's save at the lift's foot was made with both its weapons
-dry, so each of its lives there began dry, and the group set it back
-seven times. A unit should come to the lift with rounds; the driver has
-no rule for that yet. In run l the last fight took 2,680 ticks, from
-volume 22 to the last one's fall. Script 387 was past script 380 172
-ticks later, with the shield filled up, and the closing scene began.
-`GOALS` ends in `"end"`: from there on the driver sends nothing and only
-logs what is loaded next. What counts is script 387 asleep outside
-script 380. "Script 380 not in its frames" was wrong: four frames are
-read of a script, and its wait on the last group is one deeper at times.
-Run k took such a reading for the end, stood still and was set back.
-
-**The ways from volume 18 to volume 21** are in `HINTS`: run b's walk,
-with its search's wrong turns left out. The way to volume 35 is the way
-out of the lock's outer door and back under it, since the box is tall
-enough to hold both floors and that way leads on to volume 4.
+where a plain jump reaches 1.08. Twelve tries, then the search.
 
 ## Planning a way before a run has been there (`ways.py`, round 407)
 
-Rounds 401 to 406 found each way by a search in a running game, some of
-them after thousands of ticks. `ways.py` plans it from the level itself:
+`ways.py` plans a way from the level itself:
 
 ```
 python3 port/play/ways.py --data FOLDER --structure 3 \
@@ -3727,647 +2934,305 @@ nothing and prints numbers only. The command above takes under 2 seconds.
 - `--machines` adds the shapes of placed machines: the structure's mesh has
   neither doors nor lifts nor the gun's arms. `--list` gives the machines
   in the region with their numbers, `--boxes 21,26` the corners of trigger
-  volumes. A shape stands as the model has it at rest; an animation may
-  move it.
+  volumes, `--weapons` (round 408) the weapons the level keeps, by type and
+  script object. A shape stands as the model has it at rest; an animation
+  may move it.
 - The third level's structures by index: 0 holds the start to volume 0 and
   volumes 43 to 4, 2 the rooms between volumes 0 and 2, 3 all past volume
-  4 (the driver's log has the switches). Another level needs `--frame`,
-  the start's place in the world and its facing, which that log has too.
+  4. `--volumes 132` is the fourth level, with structures 0, 1 and 2 and
+  the driver's own start frame for it. Another level needs `--frame`, the
+  start's place in the world and its facing (the driver's log has both).
 - What it was checked against: the 125 steps between the places of the
-  known ways from volume 42 to the lift, most of them walked by runs. 124
-  have a planned way as short; the other is the jump before volume 39. The
-  ones past volume 4 need the shapes of the car, the gun and the lift
-  (machines 23, 0 and 7).
+  known ways from volume 42 to the lift. 124 have a planned way as short;
+  the other is the jump before volume 39.
 - What it does not know: enemies, crates and other loose things, doors that
   are shut, and ledges that only a pushed-up crouch passes.
 
-## A fight aims at one that sees the unit (round 407)
+## Runs from a kept save (round 405)
 
-Round 406's run j was set back 20 times to one save because the fight
-turned to the nearest enemy, which had not seen the unit, while another
-one shot it. `Driver.fight` takes the nearest **of those that see the unit**
-now, unless one is within `step_away` (2.2); a target that has stopped
-seeing the unit is left for one that does. From the second set back to one
-save on, the view is first turned to where the one stood that last hit the
-unit, and the stand there is 300 ticks at most (before, 300 more for each
-set back, 1,500 at the most, which changed nothing).
+A run from start-up takes over half an hour to volume 2, so a change to the
+driver there is tried from the game's own saved game:
 
-Three smaller rules came with it:
+- The pause screen's last entry of five saves and quits. Its dialog opens on
+  cancel, so a press up comes before the A. It writes the game's **last
+  checkpoint**, not the moment of the pause (`function_1241b0`,
+  `src/unknown_123b30.cpp`), so a save asked for by hand keeps the very
+  place where a run is set back again and again. It gave back 18 to 7,448
+  ticks (round 408's run b, 73 s of the run and all of script 344's waves
+  again). So the driver's own save waits (`SAVE_AGE`) until the last
+  checkpoint is at most 600 ticks old, for up to two goals more
+  (`SAVE_LATE`), and is else not made. The game keeps that checkpoint's
+  tick (`CHECKPOINT`, set by `function_123e20`), and the driver's log has a
+  line at each new one.
+- With a saved state on the profile the campaign screen's first entry goes
+  on from it (`src/unknown_2b116a.cpp`). Save, quit, the menus and the load
+  took 100 to 107 s together.
+- The pause does not open during a scene (`function_13cb40`). A paused game
+  makes no ticks, so these presses are timed in seconds.
 
-- **Script 346's two squads cannot die** (its script function 293) from
-  volume 43 until device 445 or 446, the doors past volume 42, are 0.3
-  open; lane 6's round 345 found the same. No burst is fired at them
-  before that (`UNDYING`), but at one within 2.2.
-- **A weapon taken from an enemy** counts as dry after 10 full bursts that
-  do no harm; 40 were allowed before.
-- **The way to the next volume begins inside each box** from volume 2 on
-  (lane 6's round 346): 5 ticks inside count, not 30.
+In a run with the driver, `--keep-saves NAME` has it save before the
+goals in `SAVE_GOALS` (volume 2) once their way is open (`--drive-opt save_at=`
+names others, `save_by=` a second of the run, and a file named `save-now`
+put in `build/play/RUN/` asks a going run for one), go back in from the
+menu and walk on (`Driver.save`, `Driver.saving`). The run's own profile is
+copied to `build/play/saves/NAME` when it ends. Any number of runs can begin
+from that copy:
 
-## The jump before volume 39 (round 407)
+    python3 port/play/run.py --script tutorial --drive --difficulty easy \
+        --seconds 7200 --keep-saves door ...            # plays to the save and on
+    python3 port/play/run.py --script resume --drive --drive-opt resume=2 \
+        --seconds 1800 --saves-from door ...            # begins at volume 2's door
 
-Runs b and k of round 406 and run c of this round made 11 clean tries at
-this jump, up to a landing 1.0 over the floor with nothing below it. What
-their logs and the level's collision mesh say:
+`scripts/resume.txt` presses start, one step down the profile list (its
+first entry makes a new profile, the kept one is the second), and A
+three times. (`--saves-from` deletes a kept cache's preferences first: they
+can name the profile last played, where the list then begins.) `resume=N`
+tells the driver which goal the save stands before; it takes the start's
+frame from two of the level's boxes, counts the goals before N as passed,
+and walks once the ticks run on. Such a run plays the difficulty of the
+save.
 
-- **The run-up has to be short.** Four tries began at y -58.6, about 1.2
-  before the landing's edge: one came up, two were over the edge in the
-  air, one went off to the side. Seven began up to 0.4 farther back, and
-  all came down under the landing. A place of a way counted as reached
-  within 0.45, so most tries began too far off. The place before a
-  `"jump"` is now reached within 0.15, by up to eight short pushes
-  (`Driver.arrived`).
-- **Two tries were cut off in the air.** In run k a hit began a fight,
-  whose first act is to drop the steps still to come: a jump that has
-  begun is now let end before any fight or retreat. In run c the driver
-  read the unit 0.3 over the landing after 37 ticks, took it for up, and
-  its next push turned it off the edge: a jump is now judged after 50
-  ticks, when it is over (one lasts about 46 on the flat).
-- **The way aimed at the landing's west corner**, x 31.1, where the mesh
-  has it from 31.0 to 32.3. **Its west part cannot be jumped onto.** Run j
-  of this round made eleven tries, all from the right distance: from x
-  31.48 to 31.70 none of seven came up, each stopped at the edge and slid
-  along it to about x 31.2; from 31.73 to 31.84 two of three did, and the
-  third had its view 12 degrees too far that way. Something stands there
-  that the collision mesh does not have. It held the unit at (31.8, -61.0)
-  too, on its way west to the stair's foot, both times it was up, and the
-  way round it is north, by (31.5, -60.15). **The jump is now at x 31.9**,
-  and from there the first try, the eleventh, came up. Run k's first try,
-  from 31.80, did not come up and its second did; run l's from 31.76 did
-  not, and the one from 32.02 did. So between 31.73 and 31.84 it is two of
-  five, and from 31.9 on every one.
-- **The view has to be right.** The walk stick's few hundredths to the
-  side that would make up for a view 6 to 12 degrees off are too small for
-  the game to read. Before a jump the view is turned to within 5 degrees,
-  by six look pushes at most (`face`, with `close`).
-- **The run-up's own place used up the way's tries.** A unit within 0.45
-  of a place but not yet at it counts as under or over it, and four of
-  those end the way for the search. Standing 0.3 beside the run-up's place
-  at its own height had counted. It does not now, and a way with a jump in
-  it has twelve such tries.
+## The difficulty (rounds 403 and 407)
 
-Run j was in volume 39 twice: at 1,171.9 s, before these last three
-rules, and at 2,345.1 s, with them. Runs k and l, from start-up, were in
-it at 2,774.2 and 2,240.0 s.
+`run.py --difficulty easy|normal|heroic|legendary` puts taps of the
+direction pad before the script's press on the difficulty screen (the first
+line whose comment names the screen), in the run's own copy of the script.
+The screen opens on **the difficulty chosen last** (`c_difficulty_list::v1`,
+`src/unknown_2c4e9c.cpp`), which the game keeps in its preferences file on
+z: (`function_121060`, `src/unknown_120d80.cpp`), normal without one, and
+the list goes round at its ends. Until round 407 the taps were counted from
+normal, so a second run on a kept cache that asked for easy played
+legendary, and a third heroic. `run.py` now reads what the cache remembers
+(`remembered_difficulty`) and counts from there, and the report of a run
+with the driver gives the game's own value in the play (the game options'
+short at +0x132, 0 easy to 3 legendary), in capitals when it is not the one
+asked for.
 
-## What a slow view's threads do (round 407)
+## The look tests answered as they come (round 406)
 
-Where a view slows the game to a crawl (`pace_low`), the driver pushes
-the look stick away from it (round 404). Lane 4's round 370 asked what the
-run's threads do while such a view is still up, since that tells whether
-the drawing works all that time or waits for a processor. So before the
-push the driver now writes down where the unit stands and which way it
-looks, reads each thread's running and waiting time from the kernel
-(`schedstat`), and reads them again 20 seconds later; the line in
-`drive.log` gives both sums and the six busiest threads
-(`Driver.slow_view`). Then the look push comes as before. Without a
-process number of the run (a driver used by itself) there is no wait.
+`tutorial.txt` pushes the look stick for the second level's four look tests
+at 670 to 730 seconds of the run: too soon for a slow run and too late for a
+quick one. A run with the driver drops those pushes and answers the tests
+itself (`Driver.level2_looks`, the `looks` option): while the level's
+start-up thread, script 76, waits in script 61 the push is up, in script 62
+down, for 8 ticks the first time and 12 after that, and again after 60 ticks
+while the same test still waits. (Until round 408 it was 4 and 6 of the
+game's reads, which last half as long with few frames drawn: in both of
+that round's long runs each test but the first took two pushes.) Once the thread waits in
+script 69, the walk test, the script goes on from its step forward. The
+driver also drops the presses at the console that are still to come once
+the thread is in script 72, the wait for the lift (`Driver.level2_lift`).
 
-## Two faults before the play begins (round 407)
+## Where a run's time goes (round 405)
 
-**The second level's control.** Run b stood 0.62 from the middle of
-volume 5 and pushed at it twelve times without moving: something beside
-the control's box held the unit, and the lift never came. Run c had come
-to the same box from the left. So a walk to volume 5 that moved less than
-0.05 and ended outside the box now goes back and round by two places on
-run c's way (`CONTROL_ROUND`), one push at each, and then to the middle
-again; and the driver gives the walk 24 pushes, not 12.
+link.py stops the run (SIGSTOP) for each sample. The call chains of the 70
+threads that were waiting took most of it, so the sampler works out the
+first thread's chain only, the game's own (`quick_chains`): the stops fell
+from 0.27 to 0.47 s to 0.03 to 0.12 s. What is left is drawing: in round
+404's run f 93 per cent of the main thread's samples were in the graphics
+device, and 80 per cent were waits for the host's driver. Fewer drawing
+threads do not help on a busy machine. Rounds 406 and 407 left most of the
+drawing out with a scratch copy of the graphics folder's draw file; that is
+a setting now (`HALO2_PORT_DRAW_FRAMES`, "How far a run gets (round 408)").
 
-**The opening scene taken for the play.** The next level's play begins
-when the game's tick goes back, at the opening scene's end (from about
-6,400). Run d's first look at the new level came while the tick was still
-the second level's last, 7,064. So the drop to 1 at the scene's *start*
-was taken for the play: the driver pushed at a unit no push moves, and the
-start frame it took in the scene faced 0 degrees, not -57.5, so every
-known way would have been turned by that much. A level just loaded reads
-0 to 27 ticks in every other run. A load read above 1,000 now waits for
-one drop more.
+## Rounds for the lift (round 408)
 
-## The difficulty asked for is not always the one played (round 407)
+Round 407's run k came to the third level's last group with both weapons
+dry, and each of its seven lives there began so. The level keeps weapons on
+the way: two in volume 21's room, where the game writes the checkpoint
+before the hall, at (-7.87, -67.30) and (-7.23, -66.29), and others beside
+the lift's lower end, at (-41.95, -53.42), (-37.39, -48.49) and (-42.10,
+-48.81), all of the two types runs took with 180 or 240 rounds. `ARMS` has
+ways to them, and to those near volumes 45, 2, 17, 39, 19, 32 and 4, each
+planned with `ways.py` (`ways.py --weapons` lists what a level keeps).
+`ARMS_UNDER` says before which goals the unit goes there with more rounds
+left than `arms_under` (100): 200 before volume 31, 150 before the last
+group. The run from volume 21 to 31 waits for a weapon that is wanted and
+near, unless the unit is under fire.
 
-The difficulty screen opens on **the difficulty chosen last**
-(`c_difficulty_list::v1`, `src/unknown_2c4e9c.cpp`), which the game keeps
-in its preferences file on z: (`function_121060`,
-`src/unknown_120d80.cpp`), and the list goes round at its ends. A game
-with no such file begins on normal. `--difficulty` always counted its taps
-from normal. So a second run on a kept cache (`--cache`) that asked for
-easy, one tap up, went from easy round to legendary, and a third from
-legendary to heroic.
+What it gave: run b came to the last group with nothing in either weapon,
+after 14,000 ticks with one or none of them loaded. Run c began from run b's
+own save there, took 240 rounds at the first rack 170 ticks later and beat
+the group at its first try, in 4,346 ticks. Run d came to volume 39's floor
+with 33 rounds, took 240 beside it, and was on the lift with 114.
 
-Five runs called easy were not: c and i of round 406 and d of round 407
-played legendary, j of round 406 and e of round 407 heroic. Every run of
-rounds 403 to 407 whose log is kept fits the rule (a run from kept saves
-deletes the file first, so the run after it begins on normal again).
+## The fourth level, from its scripts (round 408)
 
-- `run.py` now reads the difficulty the kept cache remembers
-  (`remembered_difficulty`) and counts the taps from there. The settings
-  line says so when that is not normal.
-- The report of a run with the driver gives the game's own difficulty in
-  the play, and says in capitals when it is not the one asked for.
-- A run from kept saves plays the difficulty of the save, whatever is
-  asked for.
+It has 132 trigger volumes and three structures; the unit starts at
+(-592.15, -629.95, 1.57) in the world, and the places below are from there
+with the world's axes (`START4`; `ways.py --volumes 132`). In `drive.py` its
+goals are the volumes' numbers + 1000 (`FOURTH`), so that no rule of the
+third level's volumes is taken for one of its own.
 
-## Cover, and what is left in an energy weapon (round 407)
+**The yard's waves.** The level begins with fights in the yard before the
+start's own gate, and no place to go to: scripts 404, 405, 406, 409, 402,
+403 and 399 place squads as groups fall to 0 to 3. What they ask of the
+player: script 400 one inside volume 79 (a strip across the yard's south
+end), 402 nobody in volume 11 (the start), 405 nobody in volume 126 (outside
+the yard's gate). The driver stands at (10.45, 15.2) between fights, inside
+79 and 67, and goes for an enemy within 40 that has not come for 400 ticks
+(`Driver.waves4`). Some never come: they stand higher, in a side room at
+(25.25, 30.45), on the west walkway or on the start's floor, or wait behind
+the wall in the north, at (24.45, 37.85), and script 404 waits for them.
+`HUNTS4` has the ways there, the room's by the ramp from (20.45, 28.65);
+before it had, run c pushed 4,000 ticks at the wall under the room, and run
+d 4,300 at the one in the north, where it ended. The way round that one is
+planned and not walked (run c's group came out by itself). The waves took
+run c 26,300 ticks (from 814 to 27,118).
 
-**Places out of sight.** On volume 17's floor the game writes a checkpoint
-in a doorway, at (19.75, -45.49), open to the room its enemies stand in.
-A run set back there has no trail to go back along, and enemies set run c
-back to it 14 times. `COVER` in `drive.py` now holds ways to two places
-out of their sight, each with the box from which its first step is
-straight: the corner behind the doorway, (17.75, -43.2), and one beside
-the volume's south wall, (21.75, -48.7). They come from the collision mesh
-and 2,916 readings of where that floor's enemies stood in the first 1,000
-ticks after a set back, in four runs: those places see 22 in a hundred of
-the doorway and 3 or fewer of the two corners. A first choice was wrong,
-since the map counted a place inside a pillar as seen from nowhere: a
-place's own surroundings have to be free too.
+**The gate.** Once the waves are over script 377 waits for the player in
+volume 67 (the yard) and not every player in 68, sets global 43 and wakes
+374, which waits until **the player has the gate in view**: cutscene flag 3,
+at (21.08, 17.96, -0.79), within 30 degrees. Then the gate (device 101) is
+broken open from outside in two steps and global 44 set. The driver turns
+the view there (`Driver.look_at`). Two strong enemies (squad 31) come out of
+it, whom bullets and blows from the front take next to nothing from; no
+script waits for them. Run c and the three beside it wore them down in 4,400
+ticks, by its fights' retreats into the yard.
 
-**The doorway's corner is the better one.** Of run j's retreats to it
-from the room the two that came round the loose thing before the doorway,
-at (21.0, -45.4), were there in 200 ticks and had a full shield about 60
-later. Of its seven to the corner in the room, with the enemies coming
-after it, five were its end. So from the room's near half the way is back
-out by (21.9, -44.35) and (21.1, -44.45), and the room's own corner is for
-a unit south of y -47.4. Both this way and the known way to volume 41 now
-pass the loose thing on its north side: run k, going in by y -44.7, was
-held against it at (21.13, -44.61).
+**From there each section has a script of its own**, woken by the one
+before; it waits for the unit in one of its volumes and sets a global, which
+`TOLD4` counts as well as the box:
 
-**On volume 39's platform the cover is the stair** the unit came up by:
-none of the 42 places its enemies stood at in run j sees any of it, from
-(31.45, -62.4, -2.2) down to the landing. From the platform's east half
-the way goes round the stair's head, at (31.5, -63.3).
+| Script | Volume | Sets global | Where (a place in it) |
+| --- | --- | --- | --- |
+| 362 | 15 or 16 | 37 | (32.65, 17.45), outside the gate |
+| 342 | 18 | 36 | (53.85, 7.65) |
+| 330 | 22, 23 or 130 | 32 | (68.65, 9.45) |
+| 312 | 28, 29 or 30 | 29 | (75.85, 25.05) |
+| 297 | 37 | 28 | (83.65, 44.85) |
+| 287 | 41 | 24 | (106.05, 45.05), past the structure switch 0 to 1 (volume 0) |
+| 266 | 47 | 23 | a box over most of the second structure |
+| 245 | 50 | 20 | (64.65, 175.65) |
+| 230 | 51 | 14 | (83.05, 236.25); a slab 517 long and 17 deep across the way |
+| 201 | 53 | 13 | (-10.35, 299.85) |
+| 196 | 56, 57, 96, 58, 97, 61, 98 in turn | | from (-19.35, 378.65) to (32.45, 556.05), past the switch 1 to 2 (volume 2) |
+| 178 | 63, 69, 62, 64 in turn | | (18.05, 666.05) |
 
-**Before volume 21 it is round the corner at the ramp's head**, at (13.2,
--81.9). A second group comes with the opened door. Of the 139 places run k
-read it at, all see the ramp's head up to x 11.5, and 4 in a hundred see
-the hall from x 12.5 on. Before this place was known run k went back to
-(10.8, -77.2), was hit there from 8.9 away and was set back. With it runs
-j and k had a full shield some 190 to 240 ticks after each retreat. Two
-older rules had to give way to a known cover: a place more than 1.0 over
-the unit was dropped (a ramp leads up to this one), and a body still
-falling sent the unit back to an older place of its trail, down among
-those that shot at it.
+The other goals between them (`GOALS4`) are volumes smaller scripts wait
+for. The ways (`HINTS`) are planned with `ways.py` over the three
+structures, before any run had been there. Run c walked them all from the
+gate to volume 89 (goal 1089), and one needed mending: loose containers
+stand before volume 50 that the level's mesh does not have. On the short
+stair to volume 88 the unit slid off the side at (58.3, 242.6), and took
+some 900 ticks to come up again by itself. Past 89 they are **planned, not
+walked**: run c was set back on its way to 52, both weapons dry. `ARMS` has
+this level's weapons only as far as volume 37, in the first structure;
+`ways.py --weapons --volumes 132` lists the rest (two lie within 2 of the way
+at volume 88). When a planned way is held
+at one place, suspect a loose thing there: look at a kept frame and at where
+other units have stood (`watch.tsv`), and plan round it.
 
-**Before volume 31 it is the south corner of volume 21's room**, at (-8.3,
--68.3), beside the door that opens with a blast. The game writes a
-checkpoint in the middle of that room. The 91 places where runs k and l
-read the hall's first group see 80 to 91 in a hundred of most of the room
-and of the platform before it, and 11 of that corner.
+## The head-up display was never drawn (round 408)
 
-**Against the level's last group it is the pocket on the west side of the
-hall's near end**, by (-40.4, -50.0) and 0.5 down to (-41.7, -49.6): seen
-from none of the 108 places where runs k and l read that group, while 50
-to 75 in a hundred see the ground before it. Straight at it from the north
-a corner stands in the way, and run k was held there once.
+No frame of a level kept by rounds 393 to 408 has the display: no shield
+bar, no round counter, no sight and no motion tracker's face, only the
+tracker's ring and dots, which are drawn apart. A scratch build with notes
+in the display's code and at its draws showed why. Every part was ready
+(`function_1393f3`), its place right and the display's own opacity 1, and
+every quad came out with alpha 0, for two reasons of one kind: the record
+the display fills before a part is drawn, `g_4e6950` (0x80 bytes), is read
+by the shader's set-up under other names, and in the port each name is an
+object of its own that stays 0.
 
-**The charge.** An energy weapon has no rounds, so it read 0, like a dry
-weapon. The share of its charge that is spent is at +0x184 of the weapon
-(`function_101db0` adds each shot's), and what is left now counts as
-rounds, in hundredths. A full one still reads 0.
+- The part's image: +0x28 and +0x2c, read as `g_4e6978` and `g_4e697c`
+  (`src/unknown_01cf50.cpp`, case 16). Every part got a 4 by 4 stand-in.
+- The opacity: +0x70, a number for each player, read as `g_4e69c0`
+  (`function_336f0`'s case 40, and by four other files).
 
-**The second weapon.** With no enemy near, the second weapon dry and 60
-rounds or fewer in the first (`take_under`), the unit now takes one from
-where an enemy fell. It changes to the dry one first, since the button
-changes the weapon in hand for the one on the floor. Before, both had to
-be dry.
+**Proof**: in a scratch build with those three names joined to the record,
+and nothing else changed for it, the display is drawn from the moment the
+chapter's title fades: grenade counts, weapon and round counter, sight,
+tracker face and shield bar, each in its place. With the first two names
+joined and not the third, the parts got their own images and stayed clear.
+It is a fault of how the game's data is declared, not of the driver, so
+the fix is asked for in the round's report.
 
-**Weapons the level keeps.** Before volume 17's floor stand two rows of
-four placed racks, script objects 451 to 458, at x 18.3 to 18.9 north of
-the doorway and at x 20.1 to 20.7 south of it (`ways.py --list` shows
-them). Run j, both its weapons dry, was pushed against the first row and
-came away with 240 rounds, by the button that takes a weapon, held at
-(18.58, -42.70). `ARMS` holds the ways there, from outside the room and
-through its doorway, one from the head of the stair at volume 17, and one
-to the second row, where it later took one with 220.
-A unit with 100 rounds or fewer in both weapons (`arms_under`), its shield
-up and no hit for 150 ticks, goes there first: to each place once in 3,000
-ticks, and again after a set back.
+To look for others of its kind, compare each global's retail address (it is
+in its name) with the size the image gives its neighbours (`nm -S`): one
+that lies inside another is stored twice.
 
-## Smaller rules of the driver (round 407)
+## How far a run gets (round 408, 2026-12-22)
 
-- **Any drop of the shield or the body is a hit.** Until now a drop of
-  0.02 of the shield or less between two samples was none, and with the
-  shield gone nothing was. Run j, the first to come to volume 39's
-  platform in this round, spent its last 1,640 ticks there without a
-  burst, 213 rounds in hand: small shots took its shield from 0.25 to
-  nothing and then its body, the driver saw no hit, so it never fought
-  from there, and the run went back to volume 17's floor (1,280.2 s).
-  Every driver since round 404 had this fault.
-- **A target is kept through a sample without sight.** It counts as
-  seeing the unit for 40 ticks after it last did, and a new one is kept
-  for 60. Run j had swung between two enemies 20 to 36 degrees apart for
-  80 ticks under fire and fired nothing.
-- **A fight that goes well goes on.** One with the shield at 0.8 or more
-  ended after 150 ticks, meant for bursts that do no harm; now it ends
-  150 ticks after the last harm done.
-- **Three enemies that see the unit** within the fight's range begin a
-  fight before the first hit (`crowd`); samples come quickly while one
-  within 12 sees it.
-- **A look push over a stall teaches nothing.** The view turns by time, not
-  by ticks. Run j's game stood 5 seconds during one push of 8 ticks, which
-  turned the view 181 degrees; the rate learned from it cut every turn
-  after it short, 110 ticks for 85 degrees under fire. A push with such a
-  gap in it is not learned from now (`Driver.stalled`), a long push's rate
-  is held to 2.5 times the short one's, and the pace is the last second's
-  once a stall is over. (The stalls come from the scratch build these runs
-  use, which draws in 3 seconds of every 30.)
-- **A turn over 25 degrees is one long push** at 16 ticks a second or more
-  (over 50 before), watched at each sample and let go within 8 degrees of
-  its end. In short pushes run j took 100 ticks over 46 degrees.
-- **A sample every 0.12 s** is now `--drive`'s own (`DRIVE_SAMPLE`; it was
-  1 s). A look push is aimed from one sample to the next, and three runs
-  of this round started without `--sample` (f, h and i) turned to an enemy
-  for 200 ticks and hardly fired.
-- **A sight of -1** (the enemy knows nothing of the unit) had counted as
-  seeing it. It does not now.
-- **Both weapons dry and no harm done** in a fight: up to the enemy for a
-  blow at once, not after 4 bursts.
-- **A retreat ends** as soon as the shield is full again, wherever on the
-  way back the unit is.
-- **Close to a volume** (`near`) the unit goes on in whatever its shield,
-  but only at that volume's own height: run a had stood under volume 17's
-  floor and taken itself for there.
-- **Off the side of a stair**: a unit more than 0.6 below the known way's
-  next place and 0.6 beside it goes back to the way's nearest place on its
-  own floor, four times at most.
-- **A known way given up for the search** is tried again after 1,200 ticks
-  of searching.
-- **The pace** is measured anew after a set back. The tick going back had
-  read as a view that slows the game (run e, 915.9 s).
-- **No change to a weapon that reads no rounds** after 12 bursts at one
-  target while the one in hand has some: run k put away 180 rounds so.
-- **On from a retreat's end under the fire of squads that cannot die.**
-  Before volume 17 the driver does not fire at script 346's two squads,
-  and run k stood 500 ticks under theirs at its retreat's end, until it
-  was dead. After 60 ticks there it now goes on along the way, with no
-  retreat for 500 ticks.
-- **After a trip for a weapon the way is taken up anew**, at the place then
-  nearest, and so is the line onto it when a way given up is tried again.
-  Run j came away from the second row of racks with 220 rounds and pushed
-  for 700 ticks at its old place of the way, behind a wall, and later
-  took the same line again with the right one 0.4 away.
-- **Four more lines into the known ways** (`LEADS`): two to volumes 17
-  and 41, from the low floor east of the landing back up volume 42's
-  slope (a placed thing 2.5 across stands in the straight way at (21.7,
-  -47.5)), one to volume 40, from the room before volume 41, where a unit
-  goes back for a weapon, and one to volume 21, off the deck of the big
-  machine beside the ramp (-4.0), where the fights there end up.
-- **The group that opens the door before volume 21 flies.** An enemy more
-  than 3.0 over or under the unit was not fought; before that volume the
-  limit is 7.0 (`HIGH`). Runs k and l had walked about under the group.
-- **In a fight too, an enemy keeps a unit from its retreat only within
-  2.2** (`step_away`; it was 3.0 there). Run j, its shield gone, stood 220
-  ticks before volume 4 between two that fired from 2.5 to 2.8 away, and
-  was set back.
-- **The last stretch to volumes 4 and 29 is run** (`RUSH`): from 10 away,
-  with 0.6 of the shield or more, there is no fight and no way back until
-  the unit is inside, for 900 ticks at most (at 600 run l was stopped 0.5
-  before volume 31). The same holds for the hall past volume 21: from 29.5
-  to volume 31 and from 23 to the lift, and there from a retreat too, with
-  a full shield. Two squads follow the unit
-  from volume 35's room to volume 4's door. With the rule above run j
-  turned to one of the two, broke off with its shield low and was caught
-  again, six times in 580 ticks and for one burst, within 4 of the volume.
-  Its body lasted 500 ticks there without a shield; the stretch is about
-  200 long, and round 406's run b had a checkpoint soon after it.
-- **A retreat's end that is no cover is left at a run**, for 400 ticks
-  along the way: after 60 ticks there, with the body 0.15 lower, still
-  hit, and no harm done by its bursts. Run j had come down 2.0 off the
-  floor its trail was on, so no place of the trail could be reached, and
-  it stood in the open before volume 35 for 270 ticks, until it was dead.
-  Two of the three that hit it were 10 and 12 away.
-- **A fight's step has a footing** before volumes 34, 35, 31 and 26
-  (`EDGES`), whose halls have open edges: it goes only to where
-  the unit has walked, and there is none where no side has one. Run j
-  stepped back from one 2.1 away at (49.7, -80.6), and off the floor.
-- **Over a drop of the way: slowly on, not back.** A place at the foot of
-  a drop had counted as missed once the unit was at the edge above it, so
-  run j went back from the one past volume 34, at (49.75, -80.5), five
-  times, 0.1 short of the edge, and gave the way up. A full push over it
-  was wrong too: the unit flew 1.8 on, past the ledge below, which is some
-  1.5 wide, and down. It goes on now at half a stick, 8 ticks at a time.
-- **No walk up to one enemy** that stands after its full bursts while
-  three or more see the unit and it has rounds left: 3 of run j's first 25
-  such walks ended in a set back. With both weapons dry the walk begins
-  after two bursts without harm, also where a grenade did some, and such
-  an enemy is no longer left alone.
+Long runs draw one frame every ten seconds (`--env
+HALO2_PORT_DRAW_FRAMES=10s`, port/graphics' setting): the game then goes at
+25 to 35 ticks a second in play on a machine at a load of about 100, where
+round 407's runs needed a scratch copy of the draw file for it. A push
+counted in the game's reads lasts half as long at that pace, so the kept
+script's two on the first level are counted in ticks (`+8t`, `+12t`).
 
-What a burst does, from 1,406 bursts of runs c, g, j, k and l between two
-readings of one target 90 ticks apart or less (a whole enemy's body and
-shield count as 2): 0.111 within 2.0, 0.041 at 2 to 4, 0.025 at 4 to 6,
-0.035 at 6 to 8. How far the view was off its target made no clear
-difference up to 0.6 to the side of it, so the aim was left as it is. 492
-of them were made with both weapons reading empty, at 0.030 each; those
-with rounds did 0.054.
+Runs a and b had round 407's driver, unchanged from start-up to their limit
+of 5,400 s, both on easy, at a load of 67 to 124:
 
-A "save and quit" writes the game's **last checkpoint**, not the present
-moment, and puts the run back to it. So a save asked for by hand (the
-file `save-now` in the run's folder) keeps the very place where a run is
-set back again and again, and a later run with another driver can begin
-there. The same holds for the saves `--keep-saves` makes before volume 2:
-run k's cost it 64 ticks, run l's 4,252 and the waves of script 344 again,
-since the game's last checkpoint was the one before them.
+| Run | Volume (seconds) | Set back by an enemy | Ended |
+| --- | --- | --- | --- |
+| a | 0 (1,343.5), 2 (2,171.5), 17 (2,430.0), 39 (3,368.7), 18 (5,074.6), 35 (5,349.7) | once, in 17's doorway | before 4; 43,869 ticks lost to a fall off 39's platform |
+| b | 0 (1,283.8), 2 (2,512.6), 17 (2,738.6), 39 (3,808.2), 35 (4,510.7), 21 (4,997.9), 26, the lift (5,115.4), 22 (5,209.9) | none | at the last group, both weapons dry |
 
-## How far a run gets (round 407, 2026-12-22)
+Run e, from start-up with the look pushes in ticks, passed the second
+level's four look tests with one push each; a and b had needed seven.
 
-On this branch (round 406's with main 2bbe27f71 merged), with `--xbe`,
-main's Vulkan device, `--port-opt 3`, no file trace, the kept tutorial
-script (or `resume` from a kept save) and the driver as link.py's sample
-module, at most three runs at a time. The machine's load was 44 to 114,
-most of it other lanes' runs. As in round 406 the runs leave most of the
-drawing out (a scratch form of the graphics folder's draw file, by
-link.py's `--source`), so seconds and frame counts are not to be compared
-with a whole run's. They made 20 to 30 ticks a second, and no run stopped
-in a fault. The difficulty is the one the game played.
+The later runs had this round's driver, on easy, one frame drawn in ten
+seconds:
 
-| Run | Difficulty, driver | Furthest point |
+| Run | From | Furthest point | Set back by an enemy |
+| --- | --- | --- | --- |
+| c | b's save at the last group | the group beaten in 197.6 s; the fourth level's play from 571.2 s, its waves over at 1,724.7, the gate open at 1,733.6, volumes 1018 (1,993.7), 1029 (2,178.3), 1041 (2,371.5), 1077 (2,691.3), 1048 (3,137.1), 1050 (3,558.1) and 1089 (4,079.9) | twice: before volume 41 (1,064 ticks), and before 52 with both weapons dry (9,264 ticks, back to before 50) |
+| d | a's save before volume 2, one version | 17 at 971.0 s, 39 at 1,889.0, 21 at 2,840.4, the lift at 2,928.6, **the last group beaten at 3,423.9**, the fourth level's play from 3,690.1; held in its yard to the end at 4,327 | once, past volume 42 |
+| f | start-up, one version | 46 at 1,643.2 s, 17 at 1,960.6 and, after a set back, 2,273.9; 41 at 2,556.8, and no farther by 3,926 | seven times: in 17's doorway, then six times between 17 and 41 from one checkpoint |
+
+An own save now costs 210 and 365 ticks (f, d), where it had cost run b
+7,448. Run c's driver was mended four times on the way: the ways to
+enemies that stand off (twice), and the way round the containers before
+volume 1050, and once for the run past volume 21.
+
+What kept frames of the fourth level showed, in words: a yard of brown
+plastered walls under a roof of beams, a street with palms and planters
+before a wide terraced building, a lane between concrete walls with a
+parked truck, and, before volume 1050, corrugated containers.
+
+## How far a run gets (rounds 403 to 407, 2026-12-20 to 22)
+
+All with `--xbe`, main's Vulkan device, `--port-opt 3`, no file trace, the
+kept tutorial script (or `resume` from a kept save) and the driver as
+link.py's sample module. No run stopped in a fault. Ticks are the third
+level's play's; "set back" is a restored state, not counting the driver's
+own saves. The machine's load was 44 to 265, most of it other lanes' runs,
+and rounds 406 and 407 left most of the drawing out, so seconds compare
+only within a round. Until round 407 the difficulty was not always the one
+asked for; the table has the one played.
+
+| Round, run | Difficulty | Furthest point, from start-up unless said |
 | --- | --- | --- |
-| a | easy, changed as it went | play from 683.6 s; 13 at tick 6,095, 10 at 10,377 (1,075.2 s), 16 at 16,774; set back three times in script 344's waves; 46 at 23,021 (2,055.1 s); 2 at 25,837 and again at 25,397, 42 at 25,575 (2,304.7 s); on the stair to 17 and its floor, set back twice to 42, both weapons dry; ended by hand at 3,360 s |
-| c | easy, one version | play from 691.4 s; 13 at tick 6,201, 10 at 9,952 (1,058.5 s), 0 at 15,245, 16 at 21,953, 46 at 28,304 (1,916.2 s); 2 at 30,713, 42 at 31,385 (2,134.2 s), **17 at 34,907 (2,262.0 s), 41 at 43,254 (2,570.2 s), 40 at 44,447 (2,615.9 s), with no set back by an enemy from start-up to there**; three tries at the jump below 39, none up; a save asked for by hand put it back to the game's last checkpoint, on volume 17's floor at 35,356; set back to that 14 times more, until its limit of 4,500 s |
-| d | legendary (easy was asked for), one version | took the opening scene for the play (see "Two faults before the play begins"); ended by hand at 947 s |
-| e | heroic (easy was asked for), one version | play from 676.6 s; 13 at tick 6,157 (901.0 s); killed six times by the group at volume 13's door and set back to one save; that save kept by hand; ended at 1,233 s |
-| g | heroic, one version, from e's save | play from 116.2 s; **past the door where e was killed six times with no set back**: 13 at tick 6,385, 7 at 9,433, 10 at 12,267 (344.2 s); set back twice to a save at volume 10, then into volume 0 (656.3 s); set back seven times in script 341's waves, once after 15,800 ticks there; ended by hand at 2,139 s |
-| f, h, i | easy, from c's save on volume 17's floor | started without `--sample 0.12`: they turned to their enemies too slowly to fire, and say nothing of the driver; set back 3, 2 and 5 times; ended by hand |
-| j | easy, from the same save, changed as it went | set back eight times on volume 17's floor; 41 at tick 49,596 (2,081.6 s), 39 at 56,377 (2,345.1 s), 32 at 59,974 (2,477.5 s), 35 at 62,648 (2,575.4 s); set back seven times to the save at volume 32, twice by the driver's own steps over an open edge; 4 at 63,567 (3,468.8 s), 21 at 70,591 (3,744.6 s), 31 at 71,961 (3,885.6 s); off the hall's second platform to a floor with no way up, and back by a save asked for by hand; **the lift at 72,228 (4,102.9 s), the last group from 4,217.4 s**, three of its eight enemies left at its limit of 4,300 s |
-| k | easy, from start-up, changed as it went from tick 14,900 on | play from 690.3 s; 13 at tick 6,638, 0 at 12,001, 16 at 17,541, 2 at 26,765 (2,044.0 s), 17 at 31,989 (2,474.4 s), 39 at 40,002 (2,774.2 s), 35 at 48,984 (3,110.4 s), 21 at 58,851 (3,672.5 s), **the last group from 64,578 (3,931.7 s)**; set back four times before volume 17, once each after volumes 29 and 21, and seven times by the last group, one of them while the driver stood still (the end's rule, above); its limit of 4,700 s |
-| l | easy, from start-up, changed as it went from tick 1,800 on | play from 676.3 s; 13 at tick 6,903, 0 at 14,009, 16 at 17,954, 2 at 24,723 (1,840.2 s), 17 at 25,661 (1,878.2 s), 39 at 35,493 (2,240.0 s), 35 at 43,705 (2,543.9 s), 21 at 52,406 (2,872.6 s): **from start-up to there no set back by an enemy**; set back three times before volume 31, then 31 at 54,117 (3,085.7 s), 22 at 56,416 (3,169.8 s); **the last group down at 59,098 (3,278.1 s), the level over; the campaign's next level loaded at 3,461.4 s and its play begun at 3,541.5 s**; a save there, and first steps in it; its limit of 4,000 s |
-| m | easy, from that save at the next level's start | with a scratch driver: see "The next level" below; its limit of 600 s |
+| 403 a to e | easy | all five into volume 0 (ticks 7,390 to 17,181), the first runs to; e into volume 2 at 18,906 (5,486.6 s); 2 to 9 set backs each |
+| 403 f, g | normal | at the second level's look tests until stopped; h and i, short normal runs, passed them. f's cause was not found |
+| 404 a to f | easy | four into volume 2, the first at 6,399.2 s (tick 28,383); 11 of its 13 entries were killed there within 106 to 1,122 ticks; with the fight on 1, 2 and 0 set backs up to volume 2, without it 9, 5 and 2 |
+| 405 a to d | easy | script 344's waves over at 15,949 and 16,303 (a, b); no set back in 11,700 to 18,100 ticks |
+| 405 n | normal | in script 341's waves at its limit, set back twice |
+| 405 e, f, g | easy, from a save at volume 2's door | four entries into volume 2, none killed; 42 in 437 to 1,835 ticks more; g on volume 17's floor at 23,845 |
+| 406 k | easy, one driver, unchanged | 17 at 25,610 (2,111.0 s) with no set back from start-up; 41 at 38,085, 40 at 41,355 (3,187.7 s), its limit 3,300 s |
+| 406 b | easy | 17 at 34,147, 39 at 82,139, 34 at 90,855, **volume 4 at 111,678 (8,022.3 s)**, 21 at 115,736; 8 set backs past volume 2 |
+| 406 c, i | legendary | c set back six times about volume 7 |
+| 406 d | normal | 16 at 16,212; set back five times |
+| 406 j | heroic | 10 at 10,831; set back 20 times to one save just past it |
+| 406 e, f | easy, from b's save at volume 2's door | 17 at 34,750 and 35,663 |
+| 407 c | easy, one driver | 40 at 44,447 (2,615.9 s) with no set back by an enemy; then 14 to volume 17's floor |
+| 407 e, g | heroic | e killed six times at volume 13's door; g, from that save with a later driver, past it with none, then nine times to script 341's waves |
+| 407 j | easy, from c's save | the lift at 72,228, the last group from 4,217.4 s of the run, three of eight left at its limit |
+| 407 k | easy | the last group from 64,578 (3,931.7 s); set back seven times by it, both weapons dry each time |
+| 407 l | easy, its driver changed some forty times | 2 at 1,840.2 s, 17 at 1,878.2, 39 at 2,240.0, 21 at 2,872.6 with no set back by an enemy; three before volume 31; the last group beaten at 59,098 (3,278.1 s); **the next level loaded at 3,461.4 s, its play begun at 3,541.5 s** |
 
-(Run b never came to the next level: something beside the second level's
-control held its unit.)
+Rounds on the lift decided the last fight: l came with 111 and beat the
+group at the first try, j with 105 and 180, k with none. Fights of round
+407's c, a, g, j, k and l: 91 to 172 each from start-up, 307 to 1,373
+bursts, 0.032 of body and shield a burst with that round's first driver
+(c) and 0.068 with its last (k and l).
 
-Fights, by the drivers' logs: c 172 (1,373 bursts, 43.7 of body and
-shield taken, a whole enemy being 2), a 91 (614, 38.5), g 64 (307,
-13.6), j 168 (1,283, 65.7), k 153 (1,366, 92.7), l 117 (986, 67.3), m 14
-(83, 3.5). A burst took 0.032 in run c, whose driver was this round's
-first, and 0.068 in runs k and l. Run l, the one that finished the
-level, had its driver changed under it some forty times. So its time is
-no measure of the final driver, which **has not yet been run from
-start-up unchanged**.
-
-What the kept frames show, in words: the second menu's animation, a blue
-grid with ships in outline and red marks; the level's opening scene, a dim
-grey hall with a pillar, lit desks and three figures; from volume 17's
-floor, a raised platform with panelled sides and a clear rail, a winged
-figure in green armour crouched on it with a long weapon, and dark steel
-walls with lit strips. Frames kept later in the round are black: the
-scratch draw file had left that part of the time's drawing out.
-
-**The next level.** It has 132 trigger volumes and four structure
-switches (by volumes 0 to 3, between structures 0, 1 and 2), against 52
-volumes before. It loads 177 s of a run after the third level's closing
-scene began, and its own opening scene is over 2,234 ticks later. The
-unit stands at (-592.15, -629.95, 1.57) in the world, in volumes 9, 10
-and 11, with four of squads 0 to 2 beside it. The driver has no goals
-there yet: it stops at `"end"`. In runs l and m a scratch driver went on
-from there with the driver's own walk, fight and retreat, by a way from
-`ways.py --volumes 132 --structure 0`: out by the gate at (9.2 to 9.9,
-4.05), down to -1.56 at (10.45, 11.45), and on by (10.45, 16.45) to
-(12.25, 23.65), as places from the start with the world's axes. Squads 5
-and 8 stood there first, then 6 and 7 came. Run l fought ten times in
-4,900 ticks (111 bursts, 4.6 of body and shield taken) with its body
-whole. It then stood under one of squad 7 that fires from a place 1.7
-higher, at (9.2, 31.7), and found no way up: that is a ramp, by the
-planner, from (7.45, 28.65) by (7.65, 31.05) to (8.25, 31.45), not yet
-walked. Run m met the same waves and those after them, squads 9, 14 and
-17, and all of them fell, with its body whole and no set back. It did
-only a small part of that itself (14 fights, 83 bursts, 3.5 of body and
-shield taken, some two enemies' worth); the four beside it did the rest.
-Five of squad 16 were coming in by the start's own gate when its time
-ended (tick 11,491).
-
-**What its scripts wait for**, from the bodies run m read (419 scripts;
-by number and kind, as for structure 3). Script 411 is the first
-structure's and wakes the others. The level begins with waves and no
-place to go to: scripts 404, 405 and 409 wait for groups down to one or
-none, and script 406 places men by where the player is (volumes 78, 79,
-129, 108 and 4). In run m script 404's first such wait was over at tick
-9,909, and squad 16 came with the next. The last of these waits are
-script 409's, for globals 50, 53 and 54. What follows is put here in
-falling order of the scripts' numbers, since the numbers of the squads
-and volumes in them rise that way from the start's on. That order is a
-reading, **not yet walked**: volume 67 with nobody in 68 (377), 15 or 16
-(362), 17 (357 to 361), 18 (342), 19 (338), 20 (337), 22, 23 or 130
-(330), 27 (327), 21 (324), 28, 29 or 30 (312), 34 and 31 (310), 37
-(297), 38 (295), 41 (287), 47 (266), 48 and 49 (262 and 264), 50 (245),
-51 (230), 88 and 89 (225), 52 (221), 53 (201), 54 (197), 56 to 58, 61
-and 98 (196), 63, 69, 62 and 64 (178). `ways.py --volumes 132 --boxes N`
-prints where each is.
-
-## How far a run gets (round 406, 2026-12-22)
-
-*(Corrected in round 407: runs c, i and j asked for easy but played
-legendary, legendary and heroic. What this section said of j's and k's
-being two runs alike does not hold.)*
-
-On this branch (round 405's with main 54e1c3cf8 merged), with `--xbe`,
-main's Vulkan device, `--port-opt 3`, no file trace, the kept tutorial
-script and the driver as link.py's sample module, at most three runs at a
-time. The machine's load was 130 to 230, most of it other lanes' runs,
-and fell to 52 in run k's last hour.
-
-**These runs leave most of the drawing out.** Round 405's made 2.5 to 5
-game ticks a second at such a load, and this round's first run 0.6 to
-2.5: too slow for the script's look pushes. The others were built with a
-scratch form of the graphics folder's draw file (link.py's `--source`)
-that skips the draw calls but for the last 3 to 6 seconds of each 30, so
-that a kept frame can still be a whole one. They made 10 to 31 ticks a
-second, near the console's 30, and were in play after 720 to 1,140 s
-where round 405's took 1,810 to 2,490. The price is fewer looks: at that
-pace the samples come 7 to 10 ticks apart, where round 405's runs had one
-every tick or two. Rooms its easy runs passed with no set back (volumes
-7 to 10) set runs c and j back, which played legendary and heroic, and
-not the two that did play easy (b and k). What the game's code does in a
-tick is the same; seconds and
-frame counts are not to be compared with other rounds'. No run stopped in
-a fault.
-
-| Run | Furthest point |
-| --- | --- |
-| k | **the committed driver, unchanged from start to end, samples asked for every 0.12 s**, easy, from start-up, 3,300 s: play from 781.1 s; 13 at tick 6,078, 8 at 9,098, 10 at 10,239 (1,337.2 s), 0 at 12,521, script 341's waves over at 14,845, 16 at 16,175, script 344's over at 21,621 (1,851.1 s); saved, quit and gone on from its save (100 s, 18 ticks lost); volume 2 at 23,345, 42 at 23,713, **17 at 25,610 (2,111.0 s), and no set back from start-up to there**; killed on its floor 65 ticks later and set back to 22,743; 17 again at 29,119; set back from 33,774 to 29,715; **41 at 38,085 (3,023.9 s), 40 at 41,355 (3,187.7 s)**; at the landing below volume 39 under fire, not up it, when its time ended (tick 43,793); 77 fights, 467 bursts; 61,843 frames |
-| j | **the same driver file as k, unchanged, samples asked for every 0.25 s**, heroic (easy was asked for), from start-up: play from 761.0 s; 13 at tick 6,279 (1,026.0 s), 8 at 8,633, 9 at 9,048, **10 at 10,831 (1,600.6 s)**; set back three times to volume 7's save, then 20 times to one save the game made just past volume 10, at (15.95, -14.55), as four enemies came up; ended by hand there at 3,264 s |
-| b | easy, from start-up, the driver changing as it went: play from 1,138.5 s; volume 13 at tick 6,407, 10 at 11,285, 16 at 19,816, script 344's waves over at 25,431; saved, quit and gone on from its save (100 s, 74 ticks lost); volume 2 at 27,799, **17 at 34,147 (3,007.6 s)**, 41 at 51,503, 40 at 54,722; set back from there to 34,168; 41 and 40 again at 39,871 and 42,861; 39,000 ticks in the room below volume 39 until the stair was found; **39 at 82,139 (6,066.6 s), 18 at 84,792, 24 at 86,494, 19 at 87,011, 20 at 87,292, 32 at 89,859, 34 at 90,855, 35 at 94,349 (6,587.3 s)**; out of the lock and set back to volume 32 three times; **volume 4 at 111,678 (8,022.3 s), the structure's index 3 at 111,646**; from there with a longer list: set back twice near volume 4, 23 at 113,800, 21 at 115,736 (8,552.0 s); searching for a way on to volume 48 beside it, at tick 125,992, when its time ended; 8 set backs past volume 2's door in all, and its own save; 224 fights, 1,595 bursts |
-| c | legendary (easy was asked for), from start-up: play from 745.0 s; knocked off the platform before volume 13 (see above), 13 at tick 12,561; set back six times, five of them to one game save made at volume 7 with an enemy beside the unit; ended by hand at 1,812 s |
-| d | normal, from start-up, one sample a second and the sound channels watched too: play from 722.3 s; 13 at tick 5,730, 8 at 7,444, 10 at 9,649, structure 2 at 11,843, 16 at 16,212; set back five times, three of them in script 344's waves; ended by hand there at 2,031 s; 42,833 frames |
-| e | easy, from b's save at volume 2's door: play at 117 s; 2 at tick 30,349, 43 at 30,777, 42 at 30,986; **in volume 17 at 34,750 (510.9 s)**, held at the dead end north of 41 and at the low step; set back twice (at 51,966 to volume 43, at 48,955 to volume 17); on the way to 41 when ended by hand at 2,497 s; 46,001 frames |
-| f | easy, from the same save, samples asked for every 0.12 s and all 2,496 watches: 2 at tick 32,347, 43 at 33,433, 42 at 33,973, **17 at 35,663 (706.2 s)**; set back four times; on the stair to 17 again when ended by hand at 1,074 s; 21,182 frames |
-
-Fights, by the drivers' logs: b 224 (1,595 bursts), c 17 (57), d 45 (189),
-e 116 (524), f 32 (274), j 58 (107), k 77 (467). What they took from
-their targets, a whole enemy's body and shield counted as 2: d 17.8, e
-24.3, f 10.6, j 2.5, k 39.0 (b began before that was read). Fights with six
-bursts or more that did no harm: 3 of k's 77, 0 of j's, 18 of e's 116.
-
-**Two runs of one driver.** Runs j and k had the same driver and went at
-the same pace (23 ticks a second at the median). Volumes 7 to 10 set j
-back 3 times and k not once. Just past volume 10 the same squads came up
-at both: j was killed and set back there 20 times, k fought them from
-about the same spot and went on. They asked for samples 0.25 s and 0.12 s
-apart, but that made little difference to what they got: a sample takes
-about 0.1 s itself, and while the shield fell j's came 8 ticks apart and
-k's 7. (Round 407: j played heroic and k easy, so the two say nothing
-about chance. This section had put the difference down to it.)
-
-**Why j did not get past that save.** It holds the unit 4.1 from an enemy
-that does not see it, with two squads around the corner. A step out, and
-those hit it; the fight then turned the view to the nearest enemy, 88
-degrees to the left, that had not seen the unit, while one that had stood
-38 degrees to the right, and the shield was gone before the first burst.
-The target is still the nearest enemy, whether it sees the unit or not.
-Taking one that sees the unit first, and facing where the last hit came
-from before the step out, is written down here and not in the driver: no
-run could try it, since the kept save folder holds what the game has
-written to the file, not this save.
-
-**The first weapon taken from an enemy** (run k, tick 40,925, at volume
-40): with both weapons empty the unit went to where one fell and had its
-weapon after 255 ticks, seen in its hand in the last frame. That weapon
-reads no round, and its first 21 bursts took nothing from two targets, so
-the 40 bursts a taken weapon is allowed before it counts as dry are too
-many.
-
-One fault of the driver's own: b's failed five samples in a row at
-3,414 s, when the way to volume 41 gained a second line while the unit
-walked it (put right and checked), and stood about 600 ticks.
-
-Frames seen before they were deleted: on the stair to volume 17 (run e),
-a high hall with round yellow frames under its ceiling, a grey pillar, the
-floor above with a yellow and red edge, stairs and two green lamps below;
-at the dead end north of volume 41 (run b), a wall's corner, nearly
-black; on the floor outside the lock (run b, 7,771 s), a wide grey hall
-under a low concrete floor, pillars, a yellow and black edge, an enemy's
-blue shot on its way; at volume 4 (8,042 s), a red door with a yellow
-warning sign between white riveted walls; past it (8,254 s), a wall
-close up, nearly black; at the run's end, near volume 21, a slanted wall
-with a shot's mark in it, the whole picture one blue-green; and in run
-k's last, below volume 39, a hall with planters and tall plants, lit
-frames above, and in the unit's hand the weapon taken from an enemy.
-
-Next: a fight aimed first at an enemy that sees the unit, tried in
-several runs of one driver; the places from volume 18 to volume 4 as
-known ways in `HINTS`; and what waits for the player in the structure 3
-past volume 21.
-
-## How far a run gets (round 405, 2026-12-21)
-
-On this branch (round 404's with main 54e1c3cf8 merged), with `--xbe`,
-main's Vulkan device, `--port-opt 3`, no file trace, `--sample 0.5`, the
-kept tutorial script and the driver given to link.py by `--sample-module`:
-four runs from start-up side by side (7,200 s; a, b and c easy, n normal),
-a fifth (d, easy, 7,000 s asked for, ended by hand at 4,817 s to leave the
-machine to the others), and three of 2,700 s begun from run a's save at
-volume 2's door (e, f and g). The machine's load was 145 to 265, most of
-it other lanes' runs, so a second made 2.5 to 5 game ticks (6 to 11 in
-round 404): ticks are the fairer measure. No run stopped in a fault and no
-run's driver failed. The driver changed during the runs (each reloads it),
-as in round 404; the ways and rules above came in one after another.
-
-| Run | Furthest point |
-| --- | --- |
-| a | the second level's device test at 1,200.5 s; the next level's play from 2,474.5 s; volume 13 at tick 3,947, 7 at 5,856, 10 at 7,653; volume 0 (the structure 2) at 8,653; script 341's waves over at 11,878; 16 at 12,853; **script 344's over at 15,949** (round 404's best run: 23,886); device 416 unlocked at 17,241; saved, quit and gone on from its save (106 s); on the ramp before the door at its limit (tick 17,936); 16,233 frames; **no set back** |
-| b | play from 2,482.6 s; 13 at tick 3,788, 10 at 7,681, structure 2 at 8,501; 341's waves over at 12,008, 16 at 13,224, **344's at 16,303**; in the wait for device 416 at its limit; 15,200 frames; **no set back** |
-| c | play from 2,493.0 s; 13 at tick 4,329, 10 at 8,689, structure 2 at 10,110; 341's waves over at 14,596 (its view stuck on its lower stop for 600 ticks, put right), 16 at 17,568; on the way to volume 46 at its limit; 16,164 frames; **no set back** |
-| n | normal: **the look tests and the device test passed (1,199.9 s)**; play from 2,486.0 s; 13 at tick 4,194, 9 at 8,227, 10 at 9,351, structure 2 at 11,648; twice set back in script 341's waves (5,988 s and 6,522 s, both to tick 12,104); there again at its limit; 16,045 frames |
-| d | play from 1,812.6 s (the console presses dropped sooner); a save asked for by hand before volume 13 and gone on from (105 s, 99 ticks lost); structure 2 at tick 10,276; in 341's waves when ended; 11,761 frames; no other set back |
-| e | from a's save, at tick 17,263, 229.1 s in; through the ramp's group; **volume 2 at tick 19,385 (1,287.7 s)**, 43 at 19,921, 42 at 20,954; its requested save before 17 went back to 19,722 (107 s), then 43 and 42 again within 290 ticks; on the stair to 17 (0.85 up it) at 22,094; 5,448 frames; **no set back** but its own save |
-| f | from a's save; **volume 2 at tick 19,466 (1,155.5 s)**, 43 at 19,612, 42 at 21,307; its requested save went back to 19,068, before volume 2's switch; volume 2 again at 19,468, 43 at 19,700, 42 at 20,212; at the stair's side at its limit; 5,419 frames; **no set back** but its own save |
-| g | from a's save; **volume 2 at tick 20,345 (1,718.9 s)**, 43 at 20,686, 42 at 20,788; no save; **up the stair to the floor of volume 17 at 23,845**, off its edge again at 23,890; 5,245 frames; **no set back** |
-
-Fights: 102 in the five runs from start-up (21, 22, 23, 25 and 11), 5,023
-bursts. The easy runs a, b, c and d met no set back in 11,700 to 18,100
-ticks of the next level's play; round 404's three with the fight on had 1,
-2 and 0 up to volume 2, its three without 9, 5 and 2.
-
-The runs from the save went into volume 2 four times and none was killed
-there; round 404's thirteen entries ended in eleven restored saves, and
-two were going at their limit. Volumes 43 and 42 were reached five times
-each, for the first time. The three made 53 fights, 1,450 bursts and 30
-blows. From the switch to volume 42 took 1,563, 1,835 and 437
-ticks, and 738 the time run f made it again after its save.
-
-Next: walk the known way over the upper floor into volume 17 and go on to
-41 (the first place nobody has seen); teach the fight whether a wall is
-in between before it fires; then one run from start-up all the way, with
-the save before volume 2 left on.
-
-## How far a run gets (round 404, 2026-12-21)
-
-On this branch (round 403's with main b89f8908c merged), with `--xbe`,
-main's Vulkan device, `--port-opt 3`, no file trace, `--sample 1`, the
-driver beside each run and the kept tutorial script with its three
-hand-overs, six runs side by side beside other lanes' runs, all with
-`--difficulty easy`: a, b and c (8,400 s each; 296 watched places, no
-actor reads and so no fights) and d, e and f (8,300 s each; 457 watched
-places with the actors' reads, the fight on). All six were still going
-at their limits, with no fault, and no run's driver failed. All six
-passed the second level's look tests and its device test (the
-start-up thread in script 72 at 987 to 1,078 s): round 403's run f's
-stop there was not seen (that run was a normal one; these are easy). The driver changed during the runs (each
-reloads it): everything in the section above but the scripts' waits,
-the two door waits and the stand after a restored save, which were
-there from the start (the actors' reads and the fight from d, e and
-f's start).
-
-| Run | Furthest point |
-| --- | --- |
-| a | the next level's play from 2,004.3 s; volume 13 at 2,568 s, 7 at 2,707, 10 at 2,856; **volume 0 (the structure 2) at 3,069.1 s**; outside volume 15, so script 341 never began (put right at 4,060 s); 4 set backs to volume 8's save and 5 later ones; 16 at 6,826 s, 46 at 7,692; **into volume 2 at 8,358.9 s (tick 21,096)**, its shield at 0.17 there at the limit; 9 set backs; 39,948 frames |
-| b | play from 1,992.6 s; 13 at 2,529 s, 10 at 2,811; **0 at 2,878.6 s**; volume 15 at 4,090 s; 16 at 5,320, 46 at 6,375; **volume 2 at 6,945.1 s (tick 19,951)** and four times more, each ended 146 to 426 ticks later; 11 set backs (8 of them to the save before the door); 39,753 frames |
-| c | play from 1,948.6 s; 13 at 2,456 s; missed the stair to volume 7 for 9,300 ticks (put right during the run: 7 at 3,770 s); 10 at 3,940; a retreat of 14 left it behind two walls (put right: the walk forward again); **0 at 4,535.7 s**, 15 at 4,585, 45 passed at 5,329, 16 at 5,663, 46 at 7,196; **volume 2 at 7,440 s (tick 34,145)** and three times more, the last going at the limit (shield gone, body 0.56); 5 set backs; 39,451 frames |
-| d | play from 1,892.4 s; 13 at 2,425 s; the stair missed too (7 at 3,354 s), 10 at 3,852; one set back (3,972 s); **0 at 5,259.6 s**, 15 at 5,322, 45 passed at 6,230, 16 at 7,063, 46 at 8,180; on the way to volume 2 at the limit; **34 fights, 1,145 bursts; 1 set back**; 32,493 frames |
-| e | play from 1,905.7 s; 13 at 2,520 s; the stair missed (7 at 3,572 s), 10 at 4,104; one set back (4,284 s); the view left on the hall's trees: 10 to 24 frames in 30 s for 180 s (put right by a look push); **0 at 4,876.8 s**, 15 at 4,950, 45 passed at 5,629, 16 at 5,908, 46 at 6,825; down the ramp and through the door, killed 6 short of volume 2 (7,460 s) and set back 8,892 ticks to the save at volume 16; at goal 2 again at the limit; 30 fights, 871 bursts; 2 set backs; 33,717 frames |
-| f | play from 1,887.8 s; 13 at 2,469 s, 7 at 2,668, 10 at 2,914; **0 at 3,476.5 s**; 15 at 3,827 s; 16 at 4,807; 46 at 5,661 (script 344's waves over at tick 22,551); **volume 2 at 6,399.2 s (tick 28,383), the first of the six and with no set back before it**; three times in, each ended 167 to 1,122 ticks later; 38 fights, 718 bursts; 3 set backs; 37,942 frames |
-
-Frames seen before they were deleted: inside volume 2 at run a's
-limit, a dark corridor's wall with a row of orange panels, a strip of
-blue-white light along the floor at the right, a lamp above, the
-player's weapon low in the middle; at run c's, a wall close up, nearly
-black; in the hall past volume 8 (run e), leafy trees in the middle
-under a bright lamp, a ramp at the left, a marked platform in front.
-
-Next: the room inside volume 2 (the turn at an enemy behind: longer
-or faster look pushes for a wide turn, or a step away from one that
-close; then volumes 43, 42 and 17 with the door wait, not yet reached),
-a north lead onto the way into volume 2 (a way has one line of places:
-a second way onto it wants a form), and a run of the last
-quarter hour's fight rules from a level's start.
-
-## How far a run gets (round 403, 2026-12-20)
-
-On this branch (round 402's with main de4d9d022 merged), with `--xbe`,
-main's Vulkan device, `--port-opt 3`, no file trace, `--sample 1`, the
-driver beside each run (287 watched places by the end) and the kept
-tutorial script with its three hand-overs, seven runs side by side
-beside other lanes' runs: five with `--difficulty easy` (a to e, 6,600
-s each) and two normal (f and g); then two short normal runs (h, i). Every run that reached its limit
-ended at it, with no fault. The driver changed during the runs (each
-reloads it): the retreat along the trail and its two fixes, the walk
-begun again when its goal or known way changes, the ways to volume 0,
-up to the door and past it, way places with a height, the platform's
-trigger off, and goals 45 and 46 passed by scripts 341 and 344.
-
-| Run | Difficulty, limit | Furthest point |
-| --- | --- | --- |
-| a | easy, 6,600 s | the next level's play from 2,021.2 s; volume 12 by the script at tick 1,568; the stand until global 19 (1,566 ticks after global 21); 13 at 4,132 (killed just after, set back to 3,537, 13 again at 4,184), 7, 8, 9 and 10 by 6,950; **volume 0 at 7,476 (2,900.1 s), the structure 2**; killed, set back to volume 8's save (5,082), into 0 again at 8,908; set back to the save after it (9,319); **45 passed at 13,103, 16 at 16,531, 46 at 21,364** (5,489.2 s), script 344's end (devices 415 and 416 opened at 22,659); searching for volume 2 at the limit; 43,551 frames |
-| b | easy, 6,600 s | play from 1,988.8 s; global 19 1,864 ticks after 21; 13 at 4,464, 10 at 7,320; **0 at 7,837 (2,732.1 s)**; set back to 5,398, 0 again at 6,883; three set backs to the save after 0 (7,296 to 7,301); through the door, **the first past script 341's waves** (global 24 set at 8,812, script 340, the breach; 45 passed at 11,390, 4,430.8 s); **16 at 17,610, 46 at 24,220**, devices 415 and 416 opened at 25,337; searching for volume 2 at the limit; 44,578 frames |
-| c | easy, 6,600 s | play from 1,995.7 s; global 19 1,669 ticks after 21; 13 at 4,294, 10 at 7,088; the retreat's first form stalled it (put right during the run); **0 at 17,181 (3,405.1 s)**; **the first through device 418's door** (its search, tick 24,272); killed at (37.20, -9.17), 0.6 from volume 45, set back to 17,608; 45 passed at 20,605; **the first into 16** (24,363, 4,750.5 s); set back to 24,366; 46 at 31,639 (5,930.6 s); searching for volume 2 at the limit; 44,233 frames |
-| d | easy, 6,600 s | play from 1,902.7 s; global 19 1,437 ticks after 21; 13 at 4,077, 10 at 6,198; **the first into volume 0, at 8,270 (2,630.8 s)**; searched volume 1's room until the door's way was found; set back to 11,862; 45 passed at 15,497; four set backs to 15,516 to 15,523, each 300 to 2,900 ticks after the save; 16 at 19,940 (5,677.7 s); three set backs to it; walking at volume 46 at the limit; 49,513 frames |
-| e | easy, 6,600 s | play from 2,021.8 s; global 19 1,458 ticks after 21; 13 at 4,068, 10 at 6,872; **0 at 7,390 (2,751.2 s)**; three set backs to volume 8's save (5,087 to 5,097), 0 again at 6,771; four set backs to the save after it (6,916 to 6,931); 45 passed at 9,491; 16 at 13,133; 46 at 17,310; **volume 2 at 18,906 (5,486.6 s): the structure's index 2 to 0**; toward volume 4, killed and set back to 13,123; 16 and 46 again (6,067.2 s); walking to volume 2 at the limit; 44,814 frames |
-| f | normal (stopped by hand at 942 s) | the second level's look tests: the first look push's ring on screen, the unit never past it |
-| g | normal, 5,400 s (stopped by hand at about 2,050 s) | the same stop; a look-down push and the walk test's legs added to its followed copy turned the view to the floor and the unit did not move |
-| h, i | normal, 1,300 s each, with fresh caches (h on f's port tag), two side by side after the others | **the look tests passed in both**; volume 5 after 2 walks and the device test passed (the start-up thread in script 72 at 1,007 and 1,020 s) |
-
-The runtime's level count (lane 12's round 294 rule): five level starts
-in each of a to e, the next level's play counted at tick 1 (the count
-back to 1 from 6,416 in all five); the 26 restores of saved states (ticks
-3,536 to 24,366, 2 to 9 a run) were each "a saved state restored, not a
-new level". Its `+0 drop` and `pad N drop` lines (lane 12's round 295)
-were not needed by the driver, which keeps the step line form.
-
-Next: volume 4 (the structure 0 to 3, 40 past volume 2, run e met fire
-there); deaths after a save (d's seven set backs to two saves) want a
-wait for the shield before walking on from a save; the door into
-volume 2 opens only after script 344's spoken lines (goal 46 is passed
-at its last wave's count, a little early); run f's look-test stop in
-the second level is not explained (h and i passed).
+What kept frames showed, in words: inside volume 2, a dark corridor with a
+row of orange panels; on the stair to 17, a high hall with round yellow
+frames under its ceiling; past the lock, a wide grey hall under a low
+concrete floor; at volume 4, a red door with a yellow warning sign between
+white riveted walls.
 
 ## How far a run gets (round 402, 2026-12-19)
 
