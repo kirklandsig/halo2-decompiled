@@ -1797,6 +1797,17 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // x0, y0, x1, y1, the orthogonal flag as a conditional, the half height ahead of the half width or the tail flags in
 // address order 288 each; the plane distance written out in place of the dot helper 538 (2813 B); the cone depth in two
 // steps 590 (2785 B); a short loop index 660 (2808 B). Body unchanged.
+// F670. The +0x33 exit distance hides the first store at +0x7b. Retail forms the entry
+// before storing the third bound. Use the indexed clear's return, the cone clear's or
+// both 606/651/589, select the entry in each arm 633. Both origins via real_point3d_set
+// 528. Cone axes, reference or plane normal via vector3f_assign 399/681/603. The 681
+// reloads left.i and gets all six forward products but loses the reference slot (0x12c).
+// The shared inverse vector transform 495, with point2f_set for projections or also
+// corners 495/495, planar_scale in place 499 (retail's k,j,i loads and i,k,j length
+// sum, still no left.i reload), four-corner loop 496 (unrolled), normalize_inline 593,
+// local forward cross 525. memcpy for reference, cone vectors, origins or all 290
+// (same code)/600/562/573. Reference components with the shared transform 701, with
+// normalize_inline 662, with the transform and planar_scale 702, all with frame 0x12c.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
