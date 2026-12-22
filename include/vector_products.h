@@ -109,6 +109,14 @@ static __forceinline void vector3f_add(vector3f const *a, vector3f const *b, vec
 	result->k = a->k + b->k;
 }
 
+/* the point halfway between a and b */
+static inline void point3f_midpoint(point3f const *a, point3f const *b, point3f *result)
+{
+	result->x = (a->x + b->x) * 0.5f;
+	result->y = (a->y + b->y) * 0.5f;
+	result->z = (a->z + b->z) * 0.5f;
+}
+
 /* a + b * scale, for a position or velocity moved along b; result may be either input */
 static __forceinline void vector3f_add_scaled(vector3f const *a, vector3f const *b, real scale, vector3f *result)
 {
