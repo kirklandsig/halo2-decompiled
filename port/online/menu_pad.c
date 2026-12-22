@@ -494,7 +494,7 @@ static void *menu_pad_thread(void *unused)
 {
 	long offset = 0;
 	char line[MENU_PAD_LINE];
-	int port;
+	int port, longer = 0;
 	(void)unused;
 	port_host_fault_stack(); /* first of all: a stack overflow here is reported too */
 	port = port_gamepad_claim();
@@ -516,11 +516,19 @@ static void *menu_pad_thread(void *unused)
 		{
 			if (fseek(f, offset, SEEK_SET) == 0)
 			{
-				/* a whole line only: one still being written is read next time */
-				while (fgets(line, sizeof(line), f) && strchr(line, '\n'))
+				/* a whole line only: one still being written is read next
+				   time; one longer than any press is passed over to its end */
+				while (fgets(line, sizeof(line), f))
 				{
+					int whole = strchr(line, '\n') != 0;
+					if (!whole && strlen(line) < sizeof(line) - 1)
+						break;
 					offset += (long)strlen(line);
-					menu_pad_line(port, line);
+					if (whole && !longer)
+						menu_pad_line(port, line);
+					else if (whole)
+						fprintf(stderr, "port online: pad: line left out: longer than %d characters\n", MENU_PAD_LINE - 2);
+					longer = !whole;
 				}
 			}
 			fclose(f);

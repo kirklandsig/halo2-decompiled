@@ -85,6 +85,9 @@ NATIVE_SOURCES = ("online_offline.cpp", "online_native.cpp", "online_offline_tes
 HOST_SOURCES = ("online_host.c", "online_host_windows.c", "voice_codec.c", "voice_sound.c",
                 "voice_sound_windows.c", "voice_speakers_test_stand_in.c", "online_native_test_host.c")
 PORT_HOST_SOURCES = HOST_SOURCES[:-1]
+# --windows: what a real Windows PC does and Wine does not show, a program
+# of its own over the host's parts (round 301 of the runtime's lane)
+WINDOWS_TEST_SOURCE = "online_windows_test.c"
 # the sound headset's test runs with this library in front of the host's
 SERVER_SOURCE = "online_native_test_server.c"
 SERVER_LIBRARY = "libpulse-simple.so.0"
@@ -223,7 +226,7 @@ def windows(args, tree, probe, out, step, log, env):
     # the host side, as the Windows image builds a port C file: the
     # compiler's own headers first, then over the runtime's stand-in headers
     host_cc = [c for c in probe.WINDOWS_PORT_CC if c != "-w"] + ["-Wall", "-Wextra", NATIVE_FLAG]
-    for src in HOST_SOURCES + (SERVER_SOURCE,):
+    for src in HOST_SOURCES + (SERVER_SOURCE, WINDOWS_TEST_SOURCE):
         obj = os.path.join(win, src[:-2] + ".obj")
         cmd = host_cc + ["-c", os.path.join(HERE, src), "-o", obj]
         p = quiet(cmd)
@@ -283,7 +286,7 @@ def windows(args, tree, probe, out, step, log, env):
     def plain(name):
         return re.sub(r"@\d+$", "", re.sub(r"^(__imp_)?_?", "", name))
     clashes, lines, imported = [], [], {}
-    for src in HOST_SOURCES + (SERVER_SOURCE,):
+    for src in HOST_SOURCES + (SERVER_SOURCE, WINDOWS_TEST_SOURCE):
         refs = sorted(set(names(built[src], False)))
         lines.append("%s: %s\n" % (src, " ".join(refs)))
         clashes += ["%s refers to %s" % (src, r) for r in refs if plain(r) in own]
@@ -345,7 +348,8 @@ def windows(args, tree, probe, out, step, log, env):
         status = 1
     port = host_side[:-1] + [built["host layer"]] + game_side
     programs = [("online_offline_test.exe", port + [built["online_offline_test.cpp"]] + start),
-                ("online_native_test.exe", port + [host_side[-1], built["online_native_test.cpp"]] + start)]
+                ("online_native_test.exe", port + [host_side[-1], built["online_native_test.cpp"]] + start),
+                ("online_windows_test.exe", port + [built[WINDOWS_TEST_SOURCE]] + start)]
     linked = []
     for name, objects in programs:
         if not link(name, objects, ["/ENTRY:" + probe.WINDOWS_ENTRY]):
