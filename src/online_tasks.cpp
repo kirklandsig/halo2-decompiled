@@ -90,6 +90,43 @@ static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
 	iterator->datum_index = NONE;
 }
 
+/* the data iterator as the task lookup 0x6b800 inlines it: retail
+   reads the pool's high water index again on every step of the bitmap scan
+   (`mov reg, [data + 0x38]` inside the loop), hence the volatile read */
+PRIVATE __forceinline long function_6b892(s_record_pool *arg_0, long arg_1)
+{
+ long local_0 = NONE;
+ if (arg_1 >= 0)
+ {
+  for (; arg_1 < *(const volatile long *)&arg_0->high_water_index; arg_1++)
+  {
+   if (arg_0->bitmap[arg_1 >> 5] & (1 << (arg_1 & 0x1f)))
+   { local_0 = arg_1; break; }
+  }
+ }
+ return local_0;
+}
+
+PRIVATE __forceinline byte *function_6b891(s_record_pool_iterator *arg_0)
+{
+ s_record_pool *local_0 = arg_0->data;
+ long local_1 = function_6b892(local_0, arg_0->index + 1);
+ byte *local_2;
+ if (local_1 != NONE)
+ {
+  local_2 = local_0->data + local_0->size * local_1;
+  arg_0->index = local_1;
+  arg_0->datum_index = (*(short *)local_2 << 16) | local_1;
+ }
+ else
+ {
+  arg_0->index = local_0->maximum_count;
+  arg_0->datum_index = NONE;
+  local_2 = 0;
+ }
+ return local_2;
+}
+
 /* the datum index of the first task of a type for a controller (NONE or
    0xff match any controller), or NONE */
 // @retail 0x6b800
@@ -100,7 +137,7 @@ long online_task_find(long type, long controller_index)
 	long result = NONE;
 
 	online_task_iterator_new(&iterator);
-	while ((task = (s_type_9df9da *)data_iterator_next_used(&iterator)) != 0)
+	while ((task = (s_type_9df9da *)function_6b891(&iterator)) != 0)
 	{
 		if (task->type == type && (task->controller_index == controller_index || controller_index == NONE || controller_index == 0xff))
 		{
@@ -127,7 +164,8 @@ long online_task_find(long type, long controller_index)
 // `while (!result && ...)` (12), `count++; break` (12), task declared first
 // (12), `continue` on a type mismatch (12), nested ifs (12), count tested
 // after the increment (9), next() before the count test (18), do/while (12),
-// `count < 1` (14), data_iterator_next_inlined (45, and 0x6b800 57).
+// `count < 1` (14), data_iterator_next_inlined (45), plain high water read
+// in function_6b892 (45, and 0x6b800 57).
 // @retail 0x6b890
 long online_task_exists(long type, long controller_index)
 {
