@@ -1063,6 +1063,12 @@ static inline long bungienet_user_voice_setting(short kind)
 // get ECX and AX but test AX again. Reading the controller with the value on delivery or
 // fallback scored 11 (one load at +0x2d), separating inactive from uncommitted receipts
 // 34 (loads at +0x19 and +0x2d), whether updating during or after status resolution.
+// M3 lane 1 r268 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4): the kind test and the
+// availability held in a named bool that picks the payload or 1, existing read, 11; the selector reading its result
+// through a pointer to a constant 1 or to the payload setting, plain read, 34 (103 B, first +0x5); the selector seeded
+// with 1 over a switch whose result-6 and result-7 cases only break, plain read, 17 (95 B); a named bool of `kind != 0 &&
+// kind == 1`, plain read, 32 (103 B, first +0x9; a diagnostic, the first test is implied by the second); the selector
+// as `if (kind != 1) setting = 1; else ...` 4 (same code). Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
