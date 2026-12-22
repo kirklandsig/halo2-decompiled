@@ -9,7 +9,8 @@ struct s_render_mode_44370
     long target;
     dword clear_flags, field_8_7;
     real clear_depth;
-    byte clear_stencil, unknown11[7];
+    byte clear_stencil;
+    long field_14;
     short cull_mode, unknown1a;
     long group, unknown20;
 };

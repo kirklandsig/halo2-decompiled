@@ -2143,6 +2143,17 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // the target loop's index declared ahead of its target pointer 302 (same code); the primary's test as `choices.count
 // && inside` 307 (+0x26f). Re-measured: no `target` pointer 305, cluster stored ahead of the listener 301. Still
 // BLOCKED-BY 0x12aff0 and 0x188f90. Body unchanged at 302.
+// M3 lane GA r190 (11 untried compiled single-file fast trials with all 11 matched peers 0x18bb80, 0x188f90, 0x18a5a0,
+// 0x18a5e0, 0x16b840, 0x2195f0, 0x2197b0, 0x2197f0, 0x219650, 0x14b240 and 0x13cb40 MATCH every run, 0 caveats on
+// 0x18ae80; control 302 at 3327/3327 B, +0x2a6, fr=0x4e0; body unchanged): `fabsf(gain)` in the fade scan alone,
+// `continue` guards for `index == NONE` / `tag == NONE` / `duplicate` in the choice loop, and `target->audible == false`
+// in `word_flags_set` all tie 302 (`3327 B`, identical code); `fabsf` at all three `fabs` sites 306 (`3327 B, +0x2a6`);
+// `fabsf(-range)` + `fabsf(definition->fade_time)` 309 (`3327 B, +0x2a6`); shifted `(bool)` bit tests in the inside
+// repair block 651 (`3327 B, +0x27`), and in both choice and repair blocks 858 (`3338 B, +0x27`); testing `inside` first
+// in the inside-repair guard 766 (`3327 B, +0x27`); duplicate scan `if (choices.elements[j].tag == tag) duplicate = true;`
+// 893 (`3327 B, +0x10`) and `duplicate |= ...` without `&& !duplicate` 925 (`3301 B, +0x10`); writing
+// `targets.elements[targets.count - 1]` directly in the override add block 947 (`3382 B, +0x17`). Still BLOCKED-BY
+// 0x12aff0 and 0x188f90. Body unchanged at 302.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)

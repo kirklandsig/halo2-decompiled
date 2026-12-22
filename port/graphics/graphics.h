@@ -467,6 +467,30 @@ void port_raster_wait_memory(void const *bits, size_t bytes);
    and the wait until the copy is whole */
 int port_raster_copy(struct port_target const *target, void *out, unsigned long *ticket);
 void port_raster_copy_wait(unsigned long ticket);
+/* round 369 (lane 2's request of its round 254; graphics_raster.c defines
+   all six): a visibility test's draw left in the queue and a swizzled
+   target's two copies made in the queue's order, so that neither stops the
+   device's thread until every queued draw is drawn.
+   port_raster_visibility_later: 1 says the device takes a test's count
+   after the draw (graphics_visibility.c says so at each test's clear,
+   while the software path alone draws); 0, a test's draw is drawn at once
+   and port_raster answers its count, as before round 369.
+   port_raster_visibility_queued: asked right after port_raster, 1 (once)
+   when that draw went into the queue with its count still to come.
+   port_raster_visibility_read: the next finished count, in the draws'
+   order, with the serial of the test it belongs to (1 when it gave one).
+   port_raster_visibility_wait: returns when the last queued draw of the
+   test with that serial is drawn (0: of any test).
+   port_raster_swizzled_open: the copy of a swizzled target into rows,
+   queued; ROWS is then the target to draw on (lane 2's own rows).
+   port_raster_swizzled_close: the copy back, queued. Each answers 1 when
+   queued and 0 when not: the device then waits and copies as before. */
+void port_raster_visibility_later(int on);
+int port_raster_visibility_queued(void);
+int port_raster_visibility_read(unsigned long *serial, unsigned long *pixels);
+void port_raster_visibility_wait(unsigned long serial);
+int port_raster_swizzled_open(struct port_target const *swizzled, struct port_target *rows);
+int port_raster_swizzled_close(struct port_target const *swizzled, struct port_target const *rows);
 /* round 365: graphics_raster.c (lane 2's round 250, on main with port
    pull request 23) defines the four calls above and
    port_raster_snap_corners; the weak stand-ins round 364 put in
@@ -548,6 +572,11 @@ void port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[
    images of them compared with the memory at a presented frame, those
    that differed, and those one step apart in a byte at most */
 void port_swizzled_counts(unsigned long counts[7]);
+/* round 369: for the tests: the copies of a swizzled target into rows that
+   went into the software path's queue, the frame file's frames copied in
+   the queue's order, and with the copies' check those compared and those
+   that differed */
+void port_queued_copy_counts(unsigned long counts[4]);
 /* round 345: the triangles cut at the depth range on z, the window z
    from 0 to largest (D3DRS_DEPTHCLIPCONTROL's bit 0 with the depth test
    on z): the cut is made before the division, so every part at or behind
@@ -1167,6 +1196,19 @@ struct port_target_counts
 	   (port_raster_wait: port_raster_finish called), and of them those at
 	   the top of a present */
 	unsigned long raster_waits, raster_waits_presenting;
+	/* round 369: copies of a swizzled target into rows that went into the
+	   software path's queue (each with its copy back; the rest were the
+	   device's own, each after a wait), and the frame file's frames copied
+	   in the queue's order */
+	unsigned long swizzled_queued, frames_queued;
+	/* and with HALO2_PORT_SWIZZLED_QUEUE=check, the queued copies (into
+	   rows and back) compared with the device's own, and those that
+	   differed */
+	unsigned long swizzled_queue_checked, swizzled_queue_different;
+	/* and with HALO2_PORT_FRAME_FILE_QUEUE=check, the frames copied in the
+	   queue that were compared with the memory after a wait, and those
+	   that differed */
+	unsigned long frames_queue_checked, frames_queue_different;
 };
 extern struct port_target_counts port_target_counts;
 
