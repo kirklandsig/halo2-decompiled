@@ -1549,7 +1549,9 @@ let it go on). A name only game objects refer to fails nothing: the run
 gives it a stand-in, as before; `windows/undefined.tsv` lists every name
 missing either way. `results.json` has `windows_missing` (the names) and
 `windows_missing_fails`. link_test.py's `winmissing` check covers the
-lines and the status words on made-up rows.
+lines and the status words on made-up rows. (Status 6 comes last: a name that
+has to be joined to a record and cannot be, "Names inside another object"
+below.)
 
 A tree whose probe or runtime test lacks one of the names above gets one
 line saying which, and no Windows link (main before lane 12's round 266
@@ -1640,7 +1642,9 @@ global nothing in the source sets, from `port/link/stand_ins.cpp`:
 below, "Stand-ins a run asks for"), `--no-rename` (to measure what the
 renamed link fixes), `--no-linux-names` and `--no-member-tables` (to
 measure what the bridge and the replaced tables of a Linux-named link fix,
-"Linux names (the bridge)" below), `--no-host-link`, `--no-types`, `--reuse`,
+"Linux names (the bridge)" below), `--no-join` and `--allow-apart` (the
+globals whose address lies inside another file's record, "Names inside
+another object" below), `--no-host-link`, `--no-types`, `--reuse`,
 `--source PORTFILE=FILE` (a scratch form of a port file in the Linux link,
 below), `--windows`, `--windows-library NAME`, `--windows-dlls DIR`,
 `--windows-source PORTFILE=FILE`, `--windows-run [SECONDS]`,
@@ -1666,6 +1670,7 @@ What it writes under `build/port/<tag>/`:
 | `type-clashes.tsv` | globals (and, with Microsoft names, functions) whose objects disagree on the type |
 | `type-clashes-text.tsv` | the same question from the source text of every file, compiled or not |
 | `codegen-fail.txt` | files the probe accepts that do not compile to an object |
+| `inside.tsv`, `inside/` | every global whose retail address lies inside another object: joined to it, left apart, a constant, or not to be joined, each with why and with its state in `port/link/inside_known.tsv` (below, "Names inside another object"); the folder holds the link's copies of the objects this changes |
 | `bodies.tsv` | the port's compiler, unoptimised: the inline functions and class tables two or more objects define, of which the linker keeps the first without a word, whose definitions do not hold the same: each form's size and files, the file whose definition the link keeps, and the row held to `port/link/names_known.tsv` (below, "One name, two meanings"); another link writes the head line alone, and the summary says why |
 | `alignment.tsv` | every global at 16 bytes or more in its object, and any global whose image address does not keep its object's alignment (below, "Data alignment"), with its file, section and image address |
 | `port-resolved.tsv` | names the game needs that the port's own code defines |
@@ -4134,7 +4139,137 @@ name with its reason. `link_test.py`'s `gamereach` check fails on a function
 or a global the list lacks, and its `names` check holds both lists to small
 files that disagree in each of these ways, and in ways that do not count.
 
+## Names inside another object
+
+The game's source names a global by its retail address. Where one file
+defines a record there and another file defines a variable of its own at an
+address inside that record, the game has one piece of memory, and a link of
+the two files has two: the record's writer writes one, and the reader of the
+name reads the other, which stays zero. The console build has the same two
+objects; it is held to retail function by function, not run.
+
+Lane 3's round 408 found it by eye: the head-up display was never drawn in a
+level. Its record, `g_4e6950`, is cleared and written as one, and three files
+read `g_4e6978`, `g_4e697c` and `g_4e69c0`, which are its bytes 0x28, 0x2c
+and 0x70 on. Since round 350 every link finds such names by itself
+(`port/link/inside.py`) and makes each one a place in the record.
+
+**How it is found.** By the addresses in the names (`g_<address>`) and the
+objects' own sizes: every global that begins inside another one, whichever
+files define them, C++ and C names, in every compiler's link. A name no file
+defines counts too. A name with a word before the number (`g_storage_...`) is
+taken as an address only where its object could lie there.
+
+**How a record is told from an array declared too long.** Many globals were
+declared longer than they are, and the names after them are no part of them.
+An object is taken as one record that holds the name when both hold:
+
+1. No named object begins inside it and ends past its end. If one does, one of
+   the two lengths is wrong, and the object is left alone.
+2. The game uses the object at that place or past it: its code names a byte
+   of the object there (the farthest constant offset in the compiled code;
+   for an array, past the name's first byte, since a loop names the end of
+   its array), or the object's own start value fills it past there.
+
+So sixteen flags declared as an array (`g_4f55dc`) are a record, since the
+code reads its 15th by place. A text declared 256 bytes long of which the
+code names 8 (`g_509344`) is not, and its 54 names keep memory of their own.
+An object that only ever goes by its first byte, through a pointer, is
+left apart as well: that is the rule's blind side, and why the list below is
+read by a person.
+
+**A constant is left as it is.** Where nothing may write one of the two, two
+copies serve as well as one. Their start values are compared, and the summary
+says when they differ.
+
+**How it is joined.** In the link's own copies of the objects (`inside/`, and
+`windows/inside/` for the Windows images), never in the source: the file that
+defined the name refers to it, and the file that defines the record defines
+the name too, at the record's address plus the difference. A name inside a
+table inside a record goes to the outermost one. `inside.py` changes the ELF
+and the COFF objects itself, so no tool's options matter. After each link the
+image is asked: every joined name must be at its place, on Linux and in each
+Windows image.
+
+**Start values.** The record's stands. Where the name has one and the record
+has zero there, the name's is written into the record. Where both have one
+they must agree; two addresses that differ are said, and the record's is
+kept (an empty callback written under two names, in `g_4679b0`).
+
+**What cannot be joined stops the link's run.** A start value that contradicts
+the record's, or an address the record's own lacks; a file's own (static)
+variable; a record with no one definition; a table of 16 bytes or more whose
+file may count on an alignment the place does not have. Each gets a line,
+`CANNOT BE JOINED: NAME at RECORD+OFFSET: why`; no image is linked for a run,
+no Windows image is made, and link.py exits with 6 after its lists.
+`--allow-apart` lets the link go on with those names apart. `--no-join` leaves
+every name apart, as before round 350, for a comparison.
+
+**The list.** `inside.tsv` has every pair with its verdict and the reason, and
+the summary prints the joined names by record, the objects left apart with
+the number of names in each, and the constants. `port/link/inside_known.tsv`
+is that list as it was last read through, with why for each row. A pair it
+lacks is said on a line of its own (`new: ...`) and follows the rule. For a
+pair it has, its word stands: a Linux-named or an optimised build may name
+other places in the code, and must join the same names. A row that nothing in
+the source answers any more is named as gone, and fails nothing: when a file
+makes the name a place in the record itself, the name is no object any more,
+and there is nothing to join.
+
+Round 350, over 1,828 game files:
+
+| | Names | Objects they lie in |
+| --- | --- | --- |
+| joined | 18 | 11 records: the head-up display (3), the unit type's definition (3), sixteen flags (3), the cache record's state (2), and one name each in the system link's record, the input devices', the movie player's, the players' gamepad settings', the sound decoder's, the shader program table and the unit requests' table |
+| left apart | 74 | 8 objects declared too long or used by no place there: `g_509344` (54), `g_54e8e0` (9), `g_4c62f8` (5), `g_4c5038` (2), and four with one name each, `g_47e9d0`, `g_4c5018` and `g_4c5700` among them |
+| constants | 909 | the start values are the same wherever the whole name lies in the object |
+
+Two of the objects left apart are questions for the game source, since in the
+port a clearing does not reach what it reached in the console's memory:
+
+- `g_4c5018` is cleared as one, and the node matrix cache `g_4c5038` lies
+  inside it. The cache is declared with 255 matrices where 32 fit, so it ends
+  past the object that holds it and cannot be a place there.
+- `g_54e8e0` is declared with 16 player slots where the game has 4. The
+  slots' start clears the four and the 0x48 bytes after them, which are the
+  held controller events (`g_551aa0`), `g_551ae0` and `g_551ae4`.
+
+`link_test.py`'s `inside` check compiles three small files with such names,
+links them as before round 350, when the program reads zeros, and joined, when
+it reads what was written. It covers the C names, the start values, a name
+inside a table inside a record, a name gone from the files, four of the
+refusals above, the known list's part, and the same places in a Windows
+image.
+
 ## Current numbers (2026-12-22, 1,828 game files)
+
+Round 350 (main 4195da295, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 449
+names undefined; 0 platform names; the one weak override; the "one name"
+lists and `--reach` 0 new and 0 gone; both Windows images with no name
+missing (9,354,752 and 9,355,264 bytes). The program is 10,752,868 bytes
+unoptimised. The runs end with **0 fix-up moves at 0 places**.
+
+New: 18 names that lie inside another file's record are places in it
+("Names inside another object", above), the same 18 in the port's
+compiler's links, optimised or not, and in clang's Linux-named one, 0 new
+and 0 gone, each at its place in the Linux and the Windows images. GCC's
+339 objects have none of them. In a split-screen game the head-up display
+is drawn, on Linux and under Wine: the shield bar, the rounds, the sight
+and the motion tracker. Linked with `--no-join`, the same place in the same
+game shows none of it. In the campaign's first level (1,000-s runs, the level
+begun by 704 and 728 s) both show the bar, the sight and the tracker.
+
+The longer runs went three at a time, under a load of 87 to 121 at the
+start and 90 to 159 at the end. The data runs (150 s, for frame 200, which
+each passed with every pixel lit) presented 312 and 299 frames at the
+start, 1,267 and 298 at the end. The level runs (420 s, 8 drawing threads)
+presented 580 and 655 frames, and map C began in neither: 420 s were too
+short under that load. The census: 38 threads
+in the runs with the software drawing, 23 in the level runs. The Windows
+runs: 30 s with samples, 1,075 and 1,022 frames, 12 of 14 and 12 of 13
+requests answered; 60 s with the game's data, 239 and 246 frames, 11 of 13
+and 12 of 14 answered.
 
 Round 349 (main f78fce659, no define): every list the same at its start
 and end in each link but for one name in the GCC link, `__strcpy_chk`,

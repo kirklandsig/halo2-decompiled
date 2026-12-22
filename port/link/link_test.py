@@ -497,6 +497,16 @@ call, and links it with port/link.py's generated stand-ins three times:
            then (a stand-in for its process; no Windows program is run);
            and port/link.py itself stopped by the option without --sample,
            by a file that is not there and by a line that cannot be read
+  inside   the globals whose address lies inside another file's record (round
+           350, port/link/inside.py): a small program of three files linked
+           as before, when it reads zeros through such names, and with the
+           names joined, when it reads what the record's file wrote: C++ and C
+           names, start values on either side, a table inside a record with a
+           name inside it, a name no file defines; an array declared too long,
+           an object another one overlaps and a constant left apart; a name
+           gone from the files; what cannot be joined said and failing; the
+           known list's words; and, with the port's compiler, the same places
+           and start values in a Windows image (made, not run)
 
 Run from the repository root, with Python 3, the compilers and no Wine:
 
@@ -3975,6 +3985,295 @@ def check_names(link, compile_cmd, out, drv, compiler, ms_names):
           "linker keeps (the program answers 1001 or 2001 by the order of the files); by their callers: %s; none of "
           "the names that agree" % (shared, len(want), ", ".join(sorted(want)), ", ".join(
               "%s %s for %s" % (n, b, a) for n, (a, b) in sorted(want_sig.items()))))
+    return 0
+
+
+# Names inside another object (port/link/inside.py): a file that defines and
+# writes records, a file that defines names at addresses inside them, and one
+# that reads both. The addresses are no game object's.
+INSIDE_RECORDS = """
+struct s_record { long first; long handle; float values[4]; long lacked; char tail[8]; };
+s_record g_600000;                                      // used by its fields
+bool g_600100[16];                                      // an array used as a record, by its places
+struct s_start { long a, b, c; };
+s_start g_600200 = { 1, 0, 3 };                         // b's start value is in the other file
+struct s_outer { long head; long table[4]; long tail; };
+s_outer g_600300 = { 7, { 0, 11, 0, 0 }, 9 };           // a table inside, and a name inside that
+char g_600400[64];                                      // a text of 8 bytes declared 64 long
+struct s_long { long a[16]; };
+s_long g_600500;                                        // the next object begins inside it
+extern const long g_600600[4] = { 1, 2, 3, 4 };         // read only
+extern "C" { s_start g_600700; }                        // a C name
+s_record g_600800;                                      // the name is this file's too
+long g_600804;
+s_start g_600900;                                       // no start value, a name of its own with one
+long g_600a00[4] = { 0, 0, 0, 5 };
+s_outer g_600b00;                                       // used to its table's first place only
+void port_test_inside_write()
+{
+	g_600000.handle = 41; g_600000.values[2] = 2.5f; g_600000.lacked = 43; g_600000.tail[7] = 1;
+	g_600100[3] = true; g_600100[14] = true;
+	g_600400[7] = 1; g_600500.a[9] = 1; g_600b00.table[0] = 1;
+	g_600700.b = 44; g_600700.c = 45; g_600800.handle = 46; g_600800.tail[0] = 1; g_600900.c = 1;
+}
+void *port_test_inside_table() { return &g_600b00; }
+long port_test_inside_sum() { return g_600200.a + g_600200.b + g_600200.c + g_600300.table[1] + g_600900.b; }
+"""
+INSIDE_NAMES = """
+long g_600004;
+float g_600008[4];
+extern long g_600018;                                   // no file defines it
+bool g_600103 = false;
+long g_600204 = 2;
+long g_600304[4] = { 0, 11, 0, 0 };
+#ifndef PORT_TEST_NO_LAST
+long g_600308 = 11;
+#endif
+char g_600408;
+long g_600520[16];
+#ifdef PORT_TEST_WRONG_CONSTANT
+extern const long g_600604 = 3;
+#else
+extern const long g_600604 = 2;
+#endif
+long g_600b04[4] = { 0, 0, 0, 8 };                      // its own start value reaches the next name
+long g_600b0c;
+extern "C" { long g_600704; }
+long g_600904 = 6;
+#ifdef PORT_TEST_WRONG_NUMBER
+long g_600a0c = 6;
+#endif
+#ifdef PORT_TEST_WRONG_ADDRESS
+long *g_600a04 = g_600520;
+#endif
+#ifdef PORT_TEST_WRONG_OWN
+static long g_600a08; long port_test_inside_own() { return g_600a08++; }
+#endif
+#ifdef PORT_TEST_WRONG_PLACE
+__attribute__((aligned(16))) long g_600a04[3];
+#endif
+void *port_test_inside_table();
+long port_test_inside_read(long which)
+{
+	switch (which)
+	{
+	case 0: return g_600004 == 41;
+	case 1: return g_600008[2] == 2.5f;
+	case 2: return g_600018 == 43;
+	case 3: return g_600103;
+	case 4: return g_600204 == 2;
+	case 5: return g_600704 == 44;
+	case 6: return g_600304[1] == 11;
+	case 7: return g_600904 == 6;
+	case 9: return g_600b04[0] == 1 && &g_600b0c == (long *)port_test_inside_table() + 3 &&
+		((long *)port_test_inside_table())[4] == 8;
+	}
+	return 0;
+}
+void port_test_inside_set() { g_600204 = 20; g_600308 = 30; g_600904 = 60; g_600408 = 9; g_600520[0] = 9; }
+"""
+INSIDE_MAIN = """
+extern "C" int __cdecl printf(char const *, ...);
+void port_test_inside_write();
+long port_test_inside_sum();
+long port_test_inside_read(long which);
+void port_test_inside_set();
+extern long g_600804;
+extern char g_600400[64];
+int __cdecl main()
+{
+	long seen = 0, start = port_test_inside_sum();
+	port_test_inside_write();
+	for (long i = 0; i < 10; i++)
+		seen |= port_test_inside_read(i) << i;
+	seen |= (g_600804 == 46) << 8;
+	port_test_inside_set();
+	printf("seen %03lx start %ld after %ld apart %d\\n", seen, start, port_test_inside_sum(), g_600400[8]);
+	return 0;
+}
+"""
+INSIDE_WANTED = {
+    "g_600004": ("joined", "g_600000", 0x4), "g_600008": ("joined", "g_600000", 0x8),
+    "g_600018": ("joined", "g_600000", 0x18), "g_600103": ("joined", "g_600100", 0x3),
+    "g_600204": ("joined", "g_600200", 0x4), "g_600304": ("joined", "g_600300", 0x4),
+    "g_600308": ("joined", "g_600300", 0x8), "g_600408": ("apart", "g_600400", 0x8),
+    "g_600520": ("apart", "g_600500", 0x20), "g_600604": ("constant", "g_600600", 0x4),
+    "g_600704": ("joined", "g_600700", 0x4), "g_600804": ("joined", "g_600800", 0x4),
+    "g_600904": ("joined", "g_600900", 0x4), "g_600b04": ("joined", "g_600b00", 0x4),
+    "g_600b0c": ("joined", "g_600b00", 0xc)}
+
+
+def check_inside(link, probe, compile_cmd, out, drv, ms_names):
+    """The names inside another object (round 350, port/link/inside.py): the
+    made-up program linked as before round 350 reads zeros through the names
+    (the fault), and with the names joined what the records' file wrote; each
+    name's verdict; what cannot be joined, in words; the known list's part;
+    and with the port's compiler the same in a Windows image, by its map and
+    its bytes. The number of failures (0 or 1)."""
+    idir = out / "inside"
+    if idir.exists():
+        shutil.rmtree(idir)
+    idir.mkdir(parents=True)
+    inside, bad = link.load_inside(), []
+
+    def rel(p):
+        return os.path.relpath(p, ROOT)
+    texts = {"records": INSIDE_RECORDS, "names": INSIDE_NAMES, "main": INSIDE_MAIN}
+    for name, text in texts.items():
+        (idir / (name + ".cpp")).write_text(text)
+    index = link.SourceIndex()
+    for name, text in texts.items():
+        index.scan_file(rel(idir / (name + ".cpp")), text)
+
+    def build(cmd, suffix, defines=()):
+        """{the object's name in the lists: its path}, in the link's order"""
+        made = collections.OrderedDict()
+        for name in ("records", "names", "main"):
+            o = idir / (name + suffix)
+            q = link.run(list(cmd) + list(defines) + ["-c", "-o", rel(o), rel(idir / (name + ".cpp"))])
+            if q.returncode != 0:
+                raise RuntimeError("%s does not compile: %s" % (name, q.stderr[-500:]))
+            made[rel(o)] = o
+        return made
+
+    def planned(objects, known=False):
+        tables = dict((k, link.read_symbols(p)) for k, p in objects.items())
+        return tables, link.inside_plan(inside, tables, index, False, known)[0]
+
+    def answer(objects, tables, rows, name):
+        """What the program says, linked with the rows joined (None: as before)."""
+        names, unlink = link.link_name_map(tables) if ms_names else ({}, {})
+        keys = list(objects)
+        copies = link.rename_objects(list(objects.values()), keys, tables, names, idir / "link-objects", 1)[0] \
+            if names else list(objects.values())
+        if rows is not None:
+            copies = link.inside_join(inside, rows, keys, copies, idir / "joined", lambda n: names.get(n, n))
+        image = idir / name
+        q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(c) for c in copies] + [
+            "-Wl,--unresolved-symbols=ignore-all"])
+        if q.returncode != 0 or not image.exists():
+            return "the link failed: " + q.stderr[-400:], []
+        at = dict((unlink.get(n, n), a) for a, _, n in link.data_symbols(image))
+        return link.run([str(image)]).stdout.strip(), inside.misplaced(rows or [], at)
+    try:
+        objects = build(compile_cmd, ".o")
+        tables, rows = planned(objects)
+        got = dict((r.ident, (r.verdict, r.record, r.at)) for r in rows
+                   if not (r.verdict == "joined" and r.record_home is None))
+        if got != INSIDE_WANTED:
+            bad.append("the verdicts: %s" % sorted(set(got.items()) ^ set(INSIDE_WANTED.items())))
+        # before: the name no file defines is read at address 0, so it gets a home for this one link
+        lack = idir / "lacked.cpp"
+        lack.write_text("long g_600018;\n")
+        q = link.run(list(compile_cmd) + ["-c", "-o", rel(idir / "lacked.o"), rel(lack)])
+        apart = dict(objects)
+        apart[rel(idir / "lacked.o")] = idir / "lacked.o"
+        before, _ = answer(apart, dict((k, link.read_symbols(p)) for k, p in apart.items()), None, "before.elf")
+        after, wrong = answer(objects, tables, rows, "after.elf")
+        # (before: only the names' own start values are seen, 2, 11 and 6; the record's sum lacks the two it has not)
+        if before != "seen 0d0 start 15 after 15 apart 0" or after != "seen 3ff start 23 after 114 apart 0" or wrong:
+            bad.append("the program said %r before and %r after, off their places: %s" % (before, after, wrong))
+        # the lists as the joined copies have them
+        inside.joined_tables(rows, tables)
+        defined = collections.Counter(inside.ident_of(n) for syms in tables.values() for n, t, s in syms
+                                      if t not in link.UNDEF_TYPES and inside.ident_of(n))
+        if any(defined[n] != 1 for n, w in INSIDE_WANTED.items() if w[0] == "joined"):
+            bad.append("a joined name is not defined once in the lists: %s" % dict(defined))
+        # a name gone from the objects: no row and no fault, the rest as before
+        gone = planned(build(compile_cmd, "-gone.o", ["-DPORT_TEST_NO_LAST", "-Dg_600308=g_600520[1]"]))[1]
+        if set(r.ident for r in gone) != set(INSIDE_WANTED) - {"g_600308"} or link.inside_failing(gone):
+            bad.append("with one name gone: %s" % sorted(r.ident for r in gone))
+        # what cannot be joined: each said, and failing
+        for define, name, words in (("PORT_TEST_WRONG_NUMBER", "g_600a0c", "is not the record's there"),
+                                    ("PORT_TEST_WRONG_ADDRESS", "g_600a04", "an address"),
+                                    ("PORT_TEST_WRONG_OWN", "g_600a08", "a file's own variable"),
+                                    ("PORT_TEST_WRONG_PLACE", "g_600a04", "may count on its alignment")):
+            failing = link.inside_failing(planned(build(compile_cmd, "-wrong.o", ["-D" + define]))[1])
+            line = " ".join(link.inside_lines(inside, failing, []))
+            if [r.ident for r in failing] != [name] or words not in line or "CANNOT BE JOINED" not in line:
+                bad.append("%s: %s" % (define, [(r.ident, r.why) for r in failing]))
+        # a constant that says another thing than the object's: not joined, and said
+        other = planned(build(compile_cmd, "-wrong.o", ["-DPORT_TEST_WRONG_CONSTANT"]))[1]
+        if [r.ident for r in other if "DIFFER" in r.why] != ["g_600604"] or \
+                "THAT DIFFER: g_600604 in g_600600" not in link.inside_lines(inside, other, [])[0]:
+            bad.append("a constant of another value: %s" % [r.why for r in other if r.ident == "g_600604"])
+        # the known list: a listed verdict stands, one of another size does not, and what is gone is said
+        known = inside.read_known("verdict\trecord\tbytes\tname\tat\twhy\n"
+                                  "apart\tg_600000\t36\tg_600004\t0x4\twhy\njoined\tg_600100\t99\tg_600103\t0x3\twhy\n"
+                                  "apart\tg_600400\t64\t*\t-\twhy\napart\tg_600f00\t64\t*\t-\twhy\n")
+        tables = dict((k, link.read_symbols(p)) for k, p in objects.items())
+        elfs = dict((k, inside.Elf(p.read_bytes())) for k, p in objects.items())
+        held = dict((r.ident, r) for r in inside.plan(
+            tables, elfs.get, lambda keys, names: link.data_offsets([ROOT / k for k in keys], names),
+            lambda n: any("[" in d[2] for d in index.var_decls.get(n, ())), known))
+        if held["g_600004"].verdict != "apart" or not held["g_600004"].state.startswith("listed as apart") or \
+                held["g_600103"].state != "new" or held["g_600408"].state or held["g_600008"].state != "new" or \
+                inside.gone(held.values(), known) != [("g_600f00", "*")]:
+            bad.append("the known list's part: %s, gone %s" % (
+                [(n, r.verdict, r.state) for n, r in sorted(held.items())][:4], inside.gone(held.values(), known)))
+        listed = inside.read_known((ROOT / inside.KNOWN_FILE).read_text())
+        if not listed or not all(v[0] in ("joined", "apart") and v[1] and v[3] for v in listed.values()):
+            bad.append("%s: a row without a verdict, a size or a why" % inside.KNOWN_FILE)
+        # an alignment asked for: given to the record's section, or refused where the record lies between
+        def aligned(kind, rows, made, spell):
+            given = set()
+            for r in rows:
+                obj = kind(made[r.record_home].read_bytes())
+                sec, value = obj.place(spell(r.record_name))
+                try:
+                    copy = link.inside_join(inside, [r._replace(align=64)], list(made), list(made.values()),
+                                            idir / "aligned", spell, kind)[list(made).index(r.record_home)]
+                except ValueError as e:
+                    given.add((value % 64 != 0 and "alignment" in str(e), "refused"))
+                    continue
+                obj = kind(copy.read_bytes())
+                given.add(((obj.heads[sec][8] if kind is inside.Elf else 1 << (obj.heads[sec - 1][9] >> 20 & 15) - 1)
+                           == 64 and value % 64 == 0, "given"))
+            return given
+        if aligned(inside.Elf, inside.to_join(rows), objects, str) != {(True, "refused"), (True, "given")}:
+            bad.append("an alignment asked for: %s" % aligned(inside.Elf, inside.to_join(rows), objects, str))
+        # the Windows image, from the ELF objects' rows
+        tools = probe.windows_tools() if ms_names and probe is not None else None
+        if tools:
+            ns = argparse.Namespace(compiler="clang", target="msvc", std=None, cc=None, host_headers=False,
+                                    game_build=False, no_game_build=False, game_opt=None, define=[], flag=[],
+                                    port_flags=False, ms_native=False)
+            coff = build([c for c in link.game_command(ns, probe)[0] if c != "-fsyntax-only"], ".obj")
+            other = dict(zip(objects, coff))
+            wrows = [r._replace(homes=tuple(other[k] for k in r.homes), record_home=other[r.record_home])
+                     for r in inside.to_join(rows)]
+            if aligned(inside.Coff, wrows, coff, link.windows_coff_name) != {(True, "refused"), (True, "given")}:
+                bad.append("an alignment asked for in a COFF object: %s" % aligned(
+                    inside.Coff, wrows, coff, link.windows_coff_name))
+            for joined in (False, True):
+                paths = link.inside_join(inside, wrows if joined else [], list(coff), list(coff.values()),
+                                         idir / "windows", link.windows_coff_name, inside.Coff)
+                image = idir / "inside.exe"
+                q = link.run([tools["lld"], "/NOLOGO", "/NODEFAULTLIB", "/SUBSYSTEM:CONSOLE", "/ENTRY:main",
+                              "/FORCE:UNRESOLVED", "/SAFESEH:NO", "/OUT:%s" % image,
+                              "/MAP:%s" % image.with_suffix(".map")] + [str(p) for p in paths])
+                at = dict((link.windows_elf_name(n), a) for a, n in link.windows_map(image.with_suffix(".map"))[0])
+                off = inside.misplaced(wrows, at)
+                if len(off) != (0 if joined else len(wrows)):
+                    bad.append("the Windows image, %s: %d of %d names off their places %s %s" % (
+                        "joined" if joined else "as before", len(off), len(wrows), off[:4], q.stderr[-300:]))
+            read = link.pe_reader(image)
+            base = struct.unpack_from("<I", image.read_bytes(), struct.unpack_from("<I", image.read_bytes(), 0x3c)[0] +
+                                      52)[0]
+            by = dict((inside.ident_of(n), a) for n, a in at.items() if inside.ident_of(n))
+            starts = [struct.unpack("<3i", read(by[n] - base, 12)) for n in ("g_600200", "g_600900")] if read else None
+            if starts != [(1, 2, 3), (0, 6, 0)]:
+                bad.append("the Windows image's start values: %s" % starts)
+    except (RuntimeError, ValueError, KeyError, struct.error) as e:
+        bad.append("%s: %s" % (type(e).__name__, e))
+    if bad:
+        print("FAIL inside: " + "; ".join(bad)[:1800])
+        return 1
+    print("ok   inside: %d names at addresses inside another object: linked as before, the program reads %r; with the %d "
+          "that lie in a record joined, %r; start values carried; a too long array, an overlapped object and a constant "
+          "left apart; four that cannot be joined said; the known list held to%s" % (
+              len(INSIDE_WANTED), before, sum(1 for w in INSIDE_WANTED.values() if w[0] == "joined"), after,
+              "; the same places and start values in a Windows image" if tools else ""))
     return 0
 
 
@@ -9552,6 +9851,8 @@ def main():
     failures += check_reuse(link, out)
     # names: the names two files give different meanings (bodies.tsv, --reach's signatures.tsv)
     failures += check_names(link, compile_cmd, out, drv, args.compiler, ms_names)
+    # inside: the globals whose address lies inside another file's record (port/link/inside.py)
+    failures += check_inside(link, probe, compile_cmd, out, drv, ms_names)
     # refused: the files a compiler refuses, not tried again with --reuse
     failures += check_refused(link, compile_cmd, out, args.compiler)
     # data: what the program says of the game's data folder at its start (port/link/data_folder.c)
