@@ -345,6 +345,12 @@ int port_iswalnum(unsigned short c)
    runtime test reads a CR LF file the game's way). */
 extern int port_host_path(const char *console_path, char *host_path, size_t size)
 	__attribute__((weak));
+#ifndef __ELF__
+/* on Windows the runtime opens the host path by the system's own wide form
+   of it, so a long path or one with a device's name in it opens too
+   (port/runtime/host_windows.c, "names"); taken when it is linked */
+extern FILE *port_host_fopen(const char *path, const char *mode) __attribute__((weak));
+#endif
 
 FILE *port_fopen(const char *name, const char *mode)
 {
@@ -354,6 +360,10 @@ FILE *port_fopen(const char *name, const char *mode)
 			return NULL;
 		name = host_path;
 	}
+#ifndef __ELF__
+	if (port_host_fopen)
+		return port_host_fopen(name, mode);
+#endif
 	return fopen(name, mode);
 }
 

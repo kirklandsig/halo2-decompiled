@@ -206,7 +206,7 @@ PORT_GFX_EXPORT(D3DDevice_IsBusy, "_D3DDevice_IsBusy@0");
 void WINAPI port_D3DDevice_IsBusy(void)
 {
 	/* round 354: the device has caught up with every queued software draw */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_DEVICE);
 	port_memory_changes();   /* round 357 (graphics.h) */
 }
 
@@ -230,7 +230,7 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
 	if (callback)
 	{
 		/* round 354: the callback reads what the draws before it drew */
-		port_raster_wait();
+		port_raster_wait(PORT_STEP_CALLBACK);
 		port_graphics.callbacks++;
 		callback(context);
 		/* round 357: the callback may have written the memory (graphics.h) */

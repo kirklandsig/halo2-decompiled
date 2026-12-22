@@ -60,9 +60,10 @@ int port_net_host_wait(int count, const int *sockets, const unsigned char *wante
 int port_net_host_is_datagram(int s);
 int port_net_host_is_nonblocking(int s);
 
-/* the first IPv4 interface that is up and is not the loopback one (on a
-   POSIX host also running): 0 with its address (4 bytes, network order),
-   -1 with none */
+/* an IPv4 interface that is up and is not the loopback one: on a POSIX
+   host the first that is running, on Windows the one the system sends to
+   far hosts from, when there is one (online_host_windows.c). 0 with its
+   address (4 bytes, network order), -1 with none */
 int port_net_host_scan(unsigned char *address);
 /* the broadcast address of the interface that holds address, or
    255.255.255.255 when no interface does or it has none */
@@ -76,6 +77,14 @@ int port_net_host_ipv4(const char *text, unsigned char *address);
 unsigned int port_net_host_process(void);
 /* a pause of about a millisecond */
 void port_net_host_pause(void);
+
+#ifdef _WIN32
+/* for tests (online_windows_test.c): one of the socket library's calls this
+   host's part makes, by the library's name for it, handed to a stand-in of
+   the test's from now on; the pointer it had goes to was (when given). 1
+   when the call is one of them */
+int port_net_host_stand_in(const char *name, void *call, void *was);
+#endif
 
 #endif /* PORT_ONLINE_NATIVE */
 
