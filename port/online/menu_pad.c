@@ -19,6 +19,18 @@
                               for its reads, the next one going down at
                               the very read the one before it is let go;
                               then up for one more read
+       steer READS [BUTTON ...] [left X Y] [right X Y]
+                              (round 268) the whole gamepad at once, for a
+                              player in a map: the buttons named are down
+                              and the sticks stand at X and Y (-1 to 1, up
+                              and right positive) from the game's next read
+                              for READS of its reads, then everything is
+                              let go. The line does not wait: the next
+                              steer line takes its place at once, so a
+                              script that steers a player from what the
+                              copy's memory shows can write one a frame,
+                              and a player whose script stops writing
+                              stands still
        end                    (round 263) the program ends itself, the way
                               the host's Ctrl+C ends it (the runtime's
                               port_host_interrupt): for a copy that the
@@ -46,7 +58,10 @@
    y-button, black-button, white-button, left-trigger, right-trigger
    (analog, pressed fully), dpad-up, dpad-down, dpad-left, dpad-right,
    start-button, back-button, left-thumb, right-thumb (digital). Presses
-   are made one after another, in the file's order. Each press and
+   are made one after another, in the file's order; a press or a tap ends
+   a steer line that is still held. A steer line needs the count of the
+   game's reads, as a tap does (HALO2_PORT_GAMEPADS=0); without it the
+   line is reported once and left out. Each press and
    release is written to the standard error as "port online: pad: ..."
    with its time from the start. A line that does not read whole is
    reported and left out. Without the variable it does nothing.
@@ -72,6 +87,8 @@
 #include "../runtime/host_input.h"
 
 #define MENU_PAD_POLL_SECONDS 0.05
+#define MENU_PAD_STEER_POLL_SECONDS 0.01 /* while steer lines come: a line is read before the next frame */
+#define MENU_PAD_STEER_REST 2.0          /* so long after the last of them */
 #define MENU_PAD_LINE 256
 #define MENU_PAD_TAP_WAIT 30.0 /* seconds a tap waits for the game's reads */
 
@@ -147,6 +164,55 @@ static volatile int menu_pad_tap_next;  /* the next one to go down */
 static volatile unsigned long menu_pad_reads; /* the game's reads of the port */
 static int menu_pad_taps;                     /* 1: taps count reads; -1: they cannot */
 
+/* a steer line's state (round 268): written by this file's thread, taken
+   up by the game's at its next read, both under the lock */
+struct menu_pad_steer_state
+{
+	unsigned char analog[8];
+	unsigned short bits;
+	short sticks[4]; /* left x and y, right x and y */
+};
+static pthread_mutex_t menu_pad_steer_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct menu_pad_steer_state menu_pad_steer;
+static int menu_pad_steer_new;            /* a line not taken up yet */
+static int menu_pad_steer_left;           /* reads it is held for still */
+static double menu_pad_steer_last = -1e9; /* when the last line was read */
+static unsigned long menu_pad_steers;     /* how many were */
+
+/* the game's thread, before a read: the newest steer line set, or let go
+   once it has been held for its reads */
+static void menu_pad_steer_read(int port)
+{
+	static const unsigned char none[8];
+	pthread_mutex_lock(&menu_pad_steer_lock);
+	if (menu_pad_steer_left > 0)
+	{
+		if (menu_pad_steer_new)
+			port_gamepad_set_state(port, menu_pad_steer.bits, menu_pad_steer.analog, menu_pad_steer.sticks[0],
+				menu_pad_steer.sticks[1], menu_pad_steer.sticks[2], menu_pad_steer.sticks[3]);
+		menu_pad_steer_new = 0;
+		if (--menu_pad_steer_left == 0)
+			menu_pad_steer_left = -1; /* let go at the read after this one */
+	}
+	else if (menu_pad_steer_left < 0)
+	{
+		menu_pad_steer_left = 0;
+		port_gamepad_set_state(port, 0, none, 0, 0, 0, 0);
+	}
+	pthread_mutex_unlock(&menu_pad_steer_lock);
+}
+
+/* a steer line still held is let go: a press or a tap comes next */
+static void menu_pad_steer_end(int port)
+{
+	static const unsigned char none[8];
+	pthread_mutex_lock(&menu_pad_steer_lock);
+	if (menu_pad_steer_left != 0)
+		port_gamepad_set_state(port, 0, none, 0, 0, 0, 0);
+	menu_pad_steer_left = menu_pad_steer_new = 0;
+	pthread_mutex_unlock(&menu_pad_steer_lock);
+}
+
 /* runs in the game's thread just before XInputGetState copies a port's
    state, so the state set here is the one that read sees */
 static void PORT_HOST_CALL menu_pad_before_read(int port)
@@ -154,6 +220,7 @@ static void PORT_HOST_CALL menu_pad_before_read(int port)
 	if (port != menu_pad_port)
 		return;
 	menu_pad_reads++;
+	menu_pad_steer_read(port);
 	switch (menu_pad_state)
 	{
 	case MENU_PAD_PENDING:
@@ -282,6 +349,73 @@ static const struct menu_pad_button *menu_pad_button_named(const char *name)
 	return 0;
 }
 
+/* a stick's position from a word: -1 to 1, or 0 with *bad set */
+static short menu_pad_axis(const char *word, int *bad)
+{
+	char *end = 0;
+	double value = word ? strtod(word, &end) : 0;
+	if (!word || end == word || *end || !(value >= -1.0 && value <= 1.0))
+	{
+		*bad = 1;
+		return 0;
+	}
+	return (short)(value * 32767.0);
+}
+
+/* "steer READS [BUTTON ...] [left X Y] [right X Y]", its first word read:
+   the state is set at the game's next read; 0 when the line does not read
+   whole */
+static int menu_pad_steer_line(int port, char **save)
+{
+	struct menu_pad_steer_state state;
+	char *word = strtok_r(0, " \t", save), *end = 0;
+	long reads = word ? strtol(word, &end, 10) : 0;
+	int bad = 0;
+	memset(&state, 0, sizeof(state));
+	if (!word || end == word || *end || reads < 1 || reads > 1000)
+		return 0;
+	while ((word = strtok_r(0, " \t", save)) != 0)
+	{
+		int stick = strcmp(word, "left") == 0 ? 0 : strcmp(word, "right") == 0 ? 2 : -1;
+		if (stick >= 0)
+		{
+			state.sticks[stick] = menu_pad_axis(strtok_r(0, " \t", save), &bad);
+			state.sticks[stick + 1] = menu_pad_axis(strtok_r(0, " \t", save), &bad);
+		}
+		else
+		{
+			const struct menu_pad_button *button = menu_pad_button_named(word);
+			if (!button)
+				bad = 1;
+			else if (button->analog >= 0)
+				state.analog[button->analog] = 255;
+			else
+				state.bits |= button->bits;
+		}
+		if (bad)
+			return 0;
+	}
+	if (!menu_pad_taps_counted())
+	{
+		static int said;
+		if (!said++)
+			fprintf(stderr, "port online: pad: steer lines need HALO2_PORT_GAMEPADS=0: left out\n");
+		return 1;
+	}
+	port_gamepad_backend_calls(menu_pad_before_read, 0); /* again, as before a tap */
+	pthread_mutex_lock(&menu_pad_steer_lock);
+	menu_pad_steer = state;
+	menu_pad_steer_left = (int)reads;
+	menu_pad_steer_new = 1;
+	pthread_mutex_unlock(&menu_pad_steer_lock);
+	(void)port;
+	if (menu_pad_now() - menu_pad_steer_last > MENU_PAD_STEER_REST)
+		fprintf(stderr, "port online: pad: steer lines from %.2f s (%lu before)\n", menu_pad_now(), menu_pad_steers);
+	menu_pad_steer_last = menu_pad_now();
+	menu_pad_steers++;
+	return 1;
+}
+
 /* one line of the file: a press, made before it returns */
 static void menu_pad_line(int port, char *line)
 {
@@ -297,8 +431,15 @@ static void menu_pad_line(int port, char *line)
 	if (cut)
 		*cut = 0;
 	snprintf(whole, sizeof(whole), "%s", line);
-	/* "press BUTTON HOLD", "tap BUTTON [BUTTON ...]" or "end", the words apart by spaces */
+	/* "press BUTTON HOLD", "tap BUTTON [BUTTON ...]", "steer READS ..." or "end", the words apart by spaces */
 	word = strtok_r(line, " \t", &save);
+	if (word && strcmp(word, "steer") == 0)
+	{
+		if (!menu_pad_steer_line(port, &save))
+			fprintf(stderr, "port online: pad: line left out: %s\n", whole);
+		return;
+	}
+	menu_pad_steer_end(port);
 	if (word && strcmp(word, "end") == 0)
 	{
 		if (strtok_r(0, " \t", &save))
@@ -384,7 +525,8 @@ static void *menu_pad_thread(void *unused)
 			}
 			fclose(f);
 		}
-		menu_pad_sleep(MENU_PAD_POLL_SECONDS);
+		menu_pad_sleep(menu_pad_now() - menu_pad_steer_last < MENU_PAD_STEER_REST ? MENU_PAD_STEER_POLL_SECONDS :
+			MENU_PAD_POLL_SECONDS);
 	}
 	return 0;
 }
