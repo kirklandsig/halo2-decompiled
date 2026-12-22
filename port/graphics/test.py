@@ -123,6 +123,16 @@ OUTSIDE_MODES = ("headless", "vulkan", "vulkan-check")
 # round 371: draws next to each other with the same state made as one
 # (merge_test.cpp), on the backend and there with its check
 MERGE_TEST = "merge_test.cpp"
+# lane 2's round 260: the eleven faults lane 1's review found in the software
+# drawing (faults_test.cpp), a run of the program for each part, a few side
+# by side: on the headless device with eight drawing threads, and on the
+# backend the parts that say something of it (kill's test of a draw that
+# writes colour, sum and self are the software path's: graphics_shader.c
+# has neither yet; room, wrap and half are the software queue's)
+FAULTS_TEST = "faults_test.cpp"
+FAULTS_PARTS = {"headless": ["filter", "kill", "caster", "room", "wrap", "half", "sliver", "zcut", "blue", "range", "sum",
+                             "self", "bias", "nowhere", "busy"],
+                "vulkan": ["filter", "kill", "caster", "sliver", "zcut", "blue", "range", "bias", "nowhere", "busy"]}
 MERGE_MODES = ("vulkan", "vulkan-check")
 
 # round 371: the frames left out and the visibility tests answered without
@@ -2086,6 +2096,61 @@ def run_merge_test(objs, log, report):
     return status
 
 
+def run_faults_test(objs, log, report):
+    """faults_test.cpp, a run for each of FAULTS_PARTS; returns 0 when every check of every part passes"""
+    exe = build_test(FAULTS_TEST, objs, log)
+    if exe is None:
+        report.append("%s: did not build" % FAULTS_TEST)
+        return 1
+
+    def one(job):
+        mode, part = job
+        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env["HALO2_PORT_RASTER_THREADS"] = "8"
+        if mode == "vulkan":
+            env["HALO2_PORT_GRAPHICS"] = "vulkan"
+            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+            env.setdefault("LP_NUM_THREADS", "4")
+        try:
+            p = subprocess.run([str(exe), part], cwd=ROOT, capture_output=True, text=True, errors="replace",
+                               timeout=120, env=env)
+            output, status = p.stdout + "".join("stderr: " + line + "\n" for line in p.stderr.splitlines()), p.returncode
+        except subprocess.TimeoutExpired as e:
+            output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+            status = "timeout"
+        (OUT / ("%s-%s-%s.out" % (exe.name, mode, part))).write_text(output)
+        return output, status
+
+    jobs = [(mode, part) for mode in FAULTS_PARTS for part in FAULTS_PARTS[mode]]
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        got = dict(zip(jobs, pool.map(one, jobs)))
+    failed = 0
+    for mode in FAULTS_PARTS:
+        lines, counts, bad = [], [0, 0], []
+        backends = [next((line[len("backend "):] for line in got[mode, part][0].splitlines()
+                          if line.startswith("backend ")), "none") for part in FAULTS_PARTS[mode]]
+        if mode == "vulkan" and not any(b.startswith("vulkan") for b in backends):
+            report.append("the software drawing's eleven faults (%s, vulkan): NOT RUN: no Vulkan here" % FAULTS_TEST)
+            continue
+        for part in FAULTS_PARTS[mode]:
+            output, status = got[mode, part]
+            checks = re.findall(r"^(PASS|FAIL) (.*)$", output, re.M)
+            good = sum(1 for state, _ in checks if state == "PASS")
+            counts[0] += good
+            counts[1] += len(checks) - good
+            lines += ["  FAIL %s" % what for state, what in checks if state != "PASS"]
+            if status != 0 or "\ndone 0" not in output or not checks or good != len(checks):
+                bad.append(part)
+                if status == "timeout" or "\ndone " not in output:
+                    lines.append("  %s: stopped early or failed (exit %s)" % (part, status))
+        report.append("the software drawing's eleven faults (%s, %s): %d parts, %d checks pass, %d fail%s" % (
+            FAULTS_TEST, mode, len(FAULTS_PARTS[mode]), counts[0], counts[1],
+            "; parts failing: " + ", ".join(bad) if bad else ""))
+        report += lines
+        failed += len(bad)
+    return 1 if failed else 0
+
+
 def run_frames_test(objs, log, report):
     """frames_test.cpp in its ten runs (FRAMES_TEST above); returns 0 when its checks pass and each file left is
     the frame it should be"""
@@ -2464,6 +2529,8 @@ def main():
     if run_outside_test(objs, log, report):
         status = 1
     if run_merge_test(objs, log, report):
+        status = 1
+    if run_faults_test(objs, log, report):
         status = 1
     if run_frames_test(objs, log, report):
         status = 1

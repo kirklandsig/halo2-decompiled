@@ -2340,7 +2340,8 @@ the parts headed "round 258"; no pixel differs):
 **Bands of 16 rows** take 6% less work again (199 ms a frame for 212), at
 the same frames a second on a full machine. They are not in the files:
 30 bands are fewer than the 32 threads a quiet machine puts to work, and
-only a run alone can say what that costs.
+only a run alone can say what that costs. (Round 260 measured that:
+they are in the files since.)
 
 **What gave nothing, and is not in the files.** Comparing four blocks at a
 time: the 32-byte loads crossed 16-byte stores made just before, and the
@@ -2381,7 +2382,8 @@ go by the work a frame.
 
 Alone on a quiet machine the scene was not measured this round either:
 the load never fell under 40. Whether it holds 30 there, and whether
-bands of 16 rows cost frames there, is still open.
+bands of 16 rows cost frames there, is still open. (Both answered in
+round 260, below.)
 
 **Levels kept worked out** (graphics_pixel.c, the part headed "round 259
 (speed): levels kept worked out"). A flat stage's eight pixels read
@@ -2480,3 +2482,114 @@ seconds of processor time, and 45 to 85 by the clock: at a load of 170 a
 run at the lower priority waits ten times as long as it works. A time
 limit on a full machine needs the processor time beside it, or a slow
 run looks like a stall.
+
+## What it found (round 260 of lane 2)
+
+A round of mends first: a review of the three software drawing files (lane
+1's round 274) had found eleven faults, and lane 6 a floor that was black
+in the software path alone. Every one has a test of its own in
+`port/graphics/faults_test.cpp`, which `port/graphics/test.py` runs, on the
+backend too where the backend has the same rule. On the files as the round
+found them 13 of its 15 parts fail.
+
+**The eleven faults, and what the player saw.**
+
+| Fault | Before | Now |
+| --- | --- | --- |
+| a filter value of 3 | read as the nearest texel: square blocks close up, in 30% of the draws counted | weighs four texels, as 2 does |
+| alpha kill | not read: a shadow caster with holes threw a solid shadow | a texel whose alpha is 0 leaves the pixel out |
+| the queue's lists of triangles | each of 256 places kept the longest list it had held: up to 700 MB | given back down to 128 MB after long draws, never over 256 MB |
+| the draws' numbers | the picture stopped for good after 2^32 draws | they go round (tested across 2^31 and 2^32) |
+| thin triangles | the depth and colour planes went through the corners as they were, the pixels were chosen by the corners at their 1/256 step: a depth up to a tenth of the range off | both by the corners at their step |
+| the cut at the depth range | a triangle with a corner behind the eye was cut there wrongly | the cut at the eye comes first |
+| blue to alpha | the two products' bits were swapped (in the backend's shaders too) | each its own |
+| depth clip control 0 | held a depth outside the range at its end | leaves the pixel out |
+| the final sum V1 + R0 | could be 2 in the products it is a factor of | cut at 1 there, unless the draw asks for it open |
+| a draw that reads its own target | at other rows than it writes: the picture depended on which thread was first | reads the pixels from before the draw |
+| depth bias | not read: a decal was partly hidden by the wall it lies on | brings the decal towards the eye |
+
+**The black floor of the campaign's fourth level.** The floor was drawn
+right, then multiplied by 0. The game darkens the ground under an object by
+the object's shadow texture, whose border is white, so that outside the
+shadow nothing darkens. One such draw covered the floor, and its texture
+coordinates were no numbers: three of the vertex constants behind them were
+infinite, as the light they come from has a distance of 0. That is the
+missing starting values of the game's light frame, which
+`port/graphics/README.md` found in round 347 for the pass that draws the
+shadow itself ("The object shadow pass and its corners of no number"). The
+software path weighed texels with weights that are no numbers and drew 0;
+the backend's arithmetic happened to leave the floor as it was in that
+draw, and gives 0 in a simpler one. With the starting values in a scratch
+copy of the one source file every coordinate was a number and the floor
+right in every frame, so the cure is in the game's source, and the report
+asks for it.
+
+Until then, and for any such number, both paths now follow one rule: a
+texture coordinate that is not a finite number at a corner is a place far
+off the texture for that whole triangle, so the address mode answers (the
+border's colour, or the edge's texel), and its divisor is 1.
+
+*How it was found.* A scratch copy of the drawing wrote down every draw
+that covers one named pixel of one frame: the target's colour and depth
+before and after, the state, the corners and the textures' shapes. The
+floor's colour was there, then gone, and the draw that took it named its
+own cause. It takes one run and says more than any switch: with every
+switch of the software path off the floor was as black.
+
+**Choices, where the hardware's own rule is not known here.**
+- *The depth bias.* A step of it moves a triangle's depth towards the eye by
+  one step of the depth word and by the change of its depth across one
+  pixel. The game asks for 1 for what it lays on a surface already drawn
+  and 8 in one other place. Why so much: the two surfaces are cut into
+  other triangles, and their planes differ by about that. In the test's
+  wall 14,327 of 258,000 pixels of a decal are hidden without it and none
+  with it.
+- *Depth clip control 0* leaves out what lies outside the range, and so
+  does 1; only 0x10 holds it at the ends.
+- *A coordinate that is no number*, above.
+
+**The last reports never came in the whole game.** The counts each check
+prints "at the end" were printed by functions that run when a program ends
+by itself, and so were the sampler's last samples. A whole-game run ends
+otherwise: the first thing its end does is to stop the process at once
+(`port/link/start.cpp`). A function named at the exit runs before that one
+only if it was named after the game's own start, so the checks name theirs
+when they first count. The sampler cannot, as it begins before the program
+does: it takes the call that stops the process, writes what it has and
+passes it on. `test.py` ends a small program in the same way and looks for
+the samples of its last work: 50 of 50, and none with the sampler as it
+was.
+
+**30 frames a second is held when the machine has room.** Two runs of
+map C went side by side into the steady scene. From there they took turns:
+12 seconds each, the other stopped as a whole, the first 2 seconds of a
+turn not counted, in the order A B B A, and beside each turn the
+processors all other programs kept busy. 58 turns in two pairs, each form
+started first once (load 28 to 67 on 32 processors, low priority):
+
+| Processors busy elsewhere | Bands of 8 rows | Bands of 16 rows |
+| --- | --- | --- |
+| 11 to 12 | 30.0, 30.0 | 30.0, 30.0, 30.0, 29.9 |
+| 14 to 16 | 28.6 to 29.8 (29.2 on average) | 28.1 to 29.9 (29.1) |
+| 16 to 18 | 20.7 to 29.3 (25.5) | 23.6 to 25.9 (24.4) |
+| 18 to 20 | 21.4 to 24.6 (22.7) | 19.9 to 24.2 (22.1) |
+| 20 to 24 | 13.2 to 20.2 (18.1) | 15.6 to 18.7 (16.9) |
+| over 24 | 2.0 to 11.7 (6.7) | 1.9 to 13.9 (7.6) |
+
+With 11 or 12 busy elsewhere every turn gave 30 while a dozen
+processors had nothing to do: the level asks for no more. A run takes about
+seven processors then. Runs one after another could not show this: their
+rates followed the other programs, not the form.
+
+**Bands of 16 rows are in the files.** They take 6.1 and 8.5% less work a
+frame (223 to 210 ms and 221 to 203), out of the queue, the setting up and
+the band walk, and the rate is the same: 0.3 frames a second less, with a
+standard error of 0.6, once the processors busy elsewhere are allowed for.
+There are 30 bands for 480 rows, so more than 30 threads would not all find
+one; a machine with nothing else to do was not to be had for that.
+
+**What the mends cost.** 1.6 and 4.3% of the steady scene's work in two
+pairs, nearly all in the texture reads: a filter value of 3 weighs four
+texels where it took one. The bands' height gives that back and more: the
+round's start against its end, in turns, took 225 and 208 ms a frame (7.5%
+less) at 20.6 frames a second both.

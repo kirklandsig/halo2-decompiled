@@ -63,6 +63,47 @@ int main(int argc, char **argv, char **envp)
 }
 """
 
+# a program that ends as the port's run image does (round 260): a function given
+# to exit after main began ends the process at once with _exit, before any
+# destructor. Its own nanosleep stops the sampler's writer for good first, so the
+# samples of the work after that reach the file at the end of the run or never
+END_PROGRAM = r"""
+#define _GNU_SOURCE
+#include <stdlib.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+static volatile int ending;
+volatile double sink;
+int nanosleep(struct timespec const *wait, struct timespec *left)
+{
+	while (ending)
+		pause();
+	return (int)syscall(SYS_nanosleep, wait, left);
+}
+__attribute__((noinline)) void speed_test_last(void)
+{
+	struct timespec now;
+	double x = 0;
+	long i;
+	do {
+		for (i = 0; i < 100000; i++)
+			x += i * 0.5;
+		clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
+	} while (now.tv_sec == 0 && now.tv_nsec < 60000000);
+	sink = x;
+}
+static void last(void)
+{
+	struct timespec wait = {0, 100000000};
+	ending = 1;
+	syscall(SYS_nanosleep, &wait, NULL);
+	speed_test_last();
+	_exit(7);
+}
+int main(void) { atexit(last); return 0; }
+"""
+
 results = []
 
 
@@ -1189,6 +1230,37 @@ def test_scene():
     shutil.rmtree(d, ignore_errors=True)
 
 
+def test_sampler_end():
+    """the last samples of a program that ends itself with _exit from an exit-time function"""
+    src, exe = os.path.join(OUT, "speed_end.c"), os.path.join(OUT, "speed_end")
+    with open(src, "w") as f:
+        f.write(END_PROGRAM)
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-O1", "-g", "-no-pie", "-fno-pie", "-rdynamic", "-o",
+                        exe, src], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    if p.returncode != 0:
+        check("the ending test program builds", False, p.stdout[-300:])
+        return
+    samples = os.path.join(OUT, "samples-end.bin")
+    if os.path.exists(samples):
+        os.unlink(samples)
+    lib_dir = os.path.join(OUT, "sampler-end")
+    shutil.rmtree(lib_dir, ignore_errors=True)
+    env = dict(os.environ, LD_PRELOAD=run.build_sampler(lib_dir), HALO2_SPEED_SAMPLES=samples,
+               HALO2_SPEED_EXE="speed_end", HALO2_SPEED_INTERVAL_US="1000")
+    p = subprocess.run([exe], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                       timeout=120)
+    check("a program that ends itself with _exit under the sampler keeps its status", p.returncode == 7,
+          "exit %d %s" % (p.returncode, p.stdout.strip()[:200]))
+    try:
+        rows = run.read_samples(samples)[1]
+        names = run.Namer(run.read_maps(samples + ".maps"), exe).name_all(a for _, _, a in rows)
+    except (OSError, ValueError) as e:
+        check("its last samples reach the file (round 260)", False, str(e))
+        return
+    last = sum(1 for _, _, a in rows if names[a][1] == "speed_test_last")
+    check("its last samples reach the file (round 260)", last >= 5, "%d of %d samples" % (last, len(rows)))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name in ("HALO2_PORT_DRIVE_D",):
@@ -1198,6 +1270,7 @@ def main():
         print("speed test: missing %s; the sampler's checks are skipped" % ", ".join(missing))
     else:
         test_sampler()
+        test_sampler_end()
         test_places()
         test_levels()
         test_reads()

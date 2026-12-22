@@ -104,6 +104,18 @@
 
 #include "graphics.h"
 
+/* round 260: a check's last counts at the end of a run. The port's end of
+   a run (port/link/start.cpp) ends the process before the image's
+   destructors run, so in the whole game a destructor of this file never
+   did; a function given to atexit once the game has started does run. So
+   each check gives its own when its switch is first read; TOLD keeps two
+   threads that read it at once from giving it twice */
+static void port_pixel_at_end(void (*report)(void), int *told)
+{
+	if (!__atomic_exchange_n(told, 1, __ATOMIC_RELAXED))
+		atexit(report);
+}
+
 struct port_pixel_counts port_pixel_counts;
 struct port_pixel_unread port_pixel_unread;
 
@@ -890,8 +902,16 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind,
 	s->swizzled = !s->linear && s->kind < PORT_TEXEL_DXT1;
 	s->address_u = D3D__TextureState[stage][D3DTSS_ADDRESSU];
 	s->address_v = D3D__TextureState[stage][D3DTSS_ADDRESSV];
+	/* the map data gives 3 (the anisotropic filter) with an anisotropy of
+	   4: read as the linear one, whose four texels it weighs where the
+	   texture is magnified (its samples along the longer axis are not
+	   taken yet) */
 	s->mag_filter = D3D__TextureState[stage][D3DTSS_MAGFILTER];
+	if (s->mag_filter > D3DTEXF_LINEAR)
+		s->mag_filter = D3DTEXF_LINEAR;
 	s->min_filter = D3D__TextureState[stage][D3DTSS_MINFILTER];
+	if (s->min_filter > D3DTEXF_LINEAR)
+		s->min_filter = D3DTEXF_LINEAR;
 	s->border = D3D__TextureState[stage][D3DTSS_BORDERCOLOR];
 	if (s->kind == PORT_TEXEL_P8)
 	{
@@ -1315,6 +1335,33 @@ int port_pixel_begin(struct port_pixel_state *state)
 			port_pixel_unread.modes[11]++;
 		}
 	}
+	/* a stage's alpha kill (D3DTSS_ALPHAKILL 4): a pixel whose texel's
+	   alpha is 0 is left out. The game's draws with it on that write no
+	   colour (the light passes' casters into the shadow map) have no alpha
+	   test of their own, so theirs is the test: one combiner whose alpha is
+	   the texel's, kept above 0, which every form of the stage runs. The
+	   others go through port_pixel_shade, which answers 0 for the pixel */
+	if (state->program)
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if (D3D__TextureState[stage][D3DTSS_ALPHAKILL] == 4 && state->samplers[stage].on &&
+				state->texture_modes[stage] >= 1 && state->texture_modes[stage] <= 3)
+				state->kill |= 1u << stage;
+	if (state->kill && !(state->kill & (state->kill - 1)) && !state->alpha_test && !D3D__RenderState[D3DRS_COLORWRITEENABLE])
+		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+			if (state->kill & (1u << stage))
+			{
+				state->definition.PSCombinerCount = (state->definition.PSCombinerCount & ~0xffu) | 1;
+				state->definition.PSRGBInputs[0] = state->definition.PSAlphaInputs[0] = 0;
+				state->definition.PSRGBOutputs[0] = state->definition.PSAlphaOutputs[0] = 0;
+				state->definition.PSFinalCombinerInputsABCD = 0;
+				state->definition.PSFinalCombinerInputsEFG = (0x10 | (8 + stage)) << 8;
+				state->fog = 0;
+				state->alpha_test = 1;
+				state->alpha_function = D3DCMP_GREATER;
+				state->alpha_reference = 0;
+				state->kill = 0;
+				break;
+			}
 	if (state->blend && state->operation != 0x8006 && state->operation != 0x8007 && state->operation != 0x8008 &&
 		state->operation != 0x800a && state->operation != 0x800b)
 		port_graphics_note("graphics: a blend operation the pixel stage does not know: taken as adding");
@@ -1406,7 +1453,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 				state->stencil_fail = D3D__RenderState[D3DRS_STENCILFAIL];
 				state->stencil_depth_fail = D3D__RenderState[D3DRS_STENCILZFAIL];
 				state->stencil_pass = D3D__RenderState[D3DRS_STENCILPASS];
-				state->stencil_late = state->alpha_test && (state->stencil_fail != D3DSTENCILOP_KEEP ||
+				state->stencil_late = (state->alpha_test || state->kill) && (state->stencil_fail != D3DSTENCILOP_KEEP ||
 					state->stencil_depth_fail != D3DSTENCILOP_KEEP);
 				port_pixel_counts.stencil_draws++;
 			}
@@ -1670,9 +1717,9 @@ static inline __attribute__((always_inline)) void port_combiner_write_rgb(float 
 	if (out->sum_out)
 		for (i = 0; i < 3; i++)
 			next[out->sum_out][i] = out->sum[i];
-	if ((out->outputs & 0x40000) && out->ab_out)
+	if ((out->outputs & 0x80000) && out->ab_out)
 		next[out->ab_out][3] = out->ab[2];
-	if ((out->outputs & 0x80000) && out->cd_out)
+	if ((out->outputs & 0x40000) && out->cd_out)
 		next[out->cd_out][3] = out->cd[2];
 }
 
@@ -1701,9 +1748,9 @@ static void port_combiner_write(float next[16][4], struct port_half_out const *o
 			next[out->sum_out][i] = out->sum[i];
 	}
 	/* the blue of a dot product into the alpha as well (bits 18 and 19) */
-	if ((out->outputs & 0x40000) && out->ab_out)
+	if ((out->outputs & 0x80000) && out->ab_out)
 		next[out->ab_out][3] = out->ab[2];
-	if ((out->outputs & 0x80000) && out->cd_out)
+	if ((out->outputs & 0x40000) && out->cd_out)
 		next[out->cd_out][3] = out->cd[2];
 }
 
@@ -1727,7 +1774,9 @@ static inline __attribute__((always_inline)) void port_final_input(float const r
 			value = registers[reg][use_alpha ? 3 : 2];
 		else
 			value = registers[reg][use_alpha ? 3 : i];
-		value = port_clamp(value, 0.0f, 1.0f);
+		/* round 260 (lane 1's review): V1 + R0 runs to 2 where the program
+		   does not ask for it held at 1 (flag 0x80, port_combine) */
+		value = port_clamp(value, 0.0f, reg == PORT_REG_V1R0 && !invert ? 2.0f : 1.0f);
 		out[i] = invert ? 1.0f - value : value;
 	}
 }
@@ -1745,7 +1794,7 @@ static inline __attribute__((always_inline)) port_vec port_vfinal_input(float co
 		value = use_alpha ? port_vsplat(0.0f) : ef;
 	else
 		value = use_alpha ? port_vsplat(registers[reg][3]) : port_vload(registers[reg]);
-	value = port_vclamp(value, 0.0f, 1.0f);
+	value = port_vclamp(value, 0.0f, reg == PORT_REG_V1R0 && !invert ? 2.0f : 1.0f);
 	return invert ? port_vsplat(1.0f) - value : value;
 }
 
@@ -2223,6 +2272,9 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 			break;
 		}
 	}
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if ((state->kill & (1u << stage)) && registers[PORT_REG_T0 + stage][3] == 0.0f)
+			return 0;
 	/* R0 starts with stage 0's alpha */
 	registers[PORT_REG_R0][3] = registers[PORT_REG_T0][3];
 	port_combine(state, registers, out);
@@ -2384,11 +2436,16 @@ float port_stage_lod(float rho, float half_log, float const numbers[8])
 static int port_lods_mode_value = -1;
 static unsigned long port_lods_counts[3];   /* triangles compared, different, logs left out */
 
+static void port_lods_last_report(void);
+
 static __attribute__((noinline)) int port_lods_mode_read(void)
 {
+	static int told;
 	char const *asked = getenv("HALO2_PORT_RASTER_SETUP");
 	int mode = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
 	port_lods_mode_value = mode;
+	if (mode == 2)
+		port_pixel_at_end(port_lods_last_report, &told);
 	return mode;
 }
 
@@ -2404,7 +2461,7 @@ static void port_lods_report(char const *when)
 		"%lu stages' logarithms left out\n", when, port_lods_counts[0], port_lods_counts[1], port_lods_counts[2]);
 }
 
-__attribute__((destructor)) static void port_lods_last_report(void)
+static void port_lods_last_report(void)
 {
 	if (port_lods_mode_value == 2 && port_lods_counts[0])
 		port_lods_report("at the end, ");
@@ -3110,15 +3167,22 @@ static inline __attribute__((always_inline)) DWORD port_plan_spread(DWORD v)
 	return (DWORD)port_plan_spread8[v & 0xff] | ((DWORD)port_plan_spread8[(v >> 8) & 0xff] << 16);
 }
 
+/* (round 260: the last counts of the plan's check and of the machine code's) */
+static void port_plan_last_report(void);
+static int port_plan_last_told;
+
 int port_pixel_plan_mode(void)
 {
 	static int mode = -1;
 	if (mode < 0)
 	{
 		char const *asked = getenv("HALO2_PORT_PIXEL_PLAN");
-		mode = !asked || strcmp(asked, "0") != 0 ? 1 : 0;
+		int got = !asked || strcmp(asked, "0") != 0 ? 1 : 0;
 		if (asked && strcmp(asked, "check") == 0)
-			mode = 2;
+			got = 2;
+		if (got == 2)
+			port_pixel_at_end(port_plan_last_report, &port_plan_last_told);
+		mode = got;
 	}
 	return mode;
 }
@@ -3303,9 +3367,9 @@ static void port_plan_stage_of(struct port_plan_stage *st, D3DPIXELSHADERDEF con
 	if (c_sum)
 		for (lane = 0; lane < 3; lane++)
 			from[c_sum][lane] = PORT_PLAN_SUM;
-	if ((rgb_out & 0x40000) && c_ab)
+	if ((rgb_out & 0x80000) && c_ab)
 		from[c_ab][3] = PORT_PLAN_AB_BLUE;
-	if ((rgb_out & 0x80000) && c_cd)
+	if ((rgb_out & 0x40000) && c_cd)
 		from[c_cd][3] = PORT_PLAN_CD_BLUE;
 	if (a_ab)
 		from[a_ab][3] = PORT_PLAN_AB;
@@ -3442,12 +3506,29 @@ static int port_plan_code_eight_of(struct port_pixel_plan *plan, struct port_pix
 static int port_pixel_code_mode(void);
 int port_pixel_wide_mode(void);
 
+/* round 260: 1 when the final combiner reads V1 + R0 as it is (not
+   inverted, not its alpha) and the program does not hold the sum at 1: the
+   sum then runs to 2. None of the game's draws counted so far */
+static int port_final_sum_open(struct port_pixel_state const *state)
+{
+	DWORD abcd = state->definition.PSFinalCombinerInputsABCD;
+	int shift;
+	if (!state->program || (state->definition.PSFinalCombinerInputsEFG & 0x80))
+		return 0;
+	for (shift = 0; shift < 32; shift += 8)
+		if (((abcd >> shift) & 0x3f) == PORT_REG_V1R0)
+			return 1;
+	return 0;
+}
+
 static struct port_pixel_plan *port_plan_begin_in(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	int mode = port_pixel_plan_mode();
 	DWORD i, stage;
 	float k[4];
-	if (!mode || __sync_lock_test_and_set(&plan->busy, 1))
+	/* (a pixel's alpha kill and a V1 + R0 past 1 are port_pixel_shade's
+	   alone so far: such a draw goes a pixel at a time) */
+	if (!mode || state->kill || port_final_sum_open(state) || __sync_lock_test_and_set(&plan->busy, 1))
 		return NULL;
 	plan->check = mode == 2;
 	plan->nearest = port_pixel_rounds_nearest();
@@ -5173,9 +5254,9 @@ void port_pixel_plan_end(struct port_pixel_plan *plan)
 }
 
 /* the check's last counts when the program ends normally (a run stopped
-   at its time limit ends without them: the lines above every 500 draws
+   by a signal it cannot take ends without them: the lines above every 500 draws
    and at each difference stand) */
-__attribute__((destructor)) static void port_plan_last_report(void)
+static void port_plan_last_report(void)
 {
 	/* round 248: the plans' draws over every plan (the pool's too) */
 	int checked = port_pixel_plan_mode() == 2;
@@ -5561,7 +5642,10 @@ static int port_pixel_code_mode(void)
 	if (mode < 0)
 	{
 		char const *asked = getenv("HALO2_PORT_PIXEL_CODE");
-		mode = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
+		int got = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
+		if (got == 2)
+			port_pixel_at_end(port_plan_last_report, &port_plan_last_told);
+		mode = got;
 	}
 	return mode;
 }
@@ -7663,14 +7747,19 @@ static unsigned long long port_kept_told(unsigned which)
 	return all;
 }
 
+static void port_kept_last_report(void);
+
 static int port_kept_mode(void)
 {
+	static int told;
 	static int mode = -1;
 	int got = __atomic_load_n(&mode, __ATOMIC_RELAXED);
 	if (got < 0)
 	{
 		char const *asked = getenv("HALO2_PORT_PIXEL_KEPT");
 		got = asked && strcmp(asked, "0") == 0 ? 0 : asked && strcmp(asked, "check") == 0 ? 2 : 1;
+		if (got == 2)
+			port_pixel_at_end(port_kept_last_report, &told);
 		__atomic_store_n(&mode, got, __ATOMIC_RELAXED);
 	}
 	return got;
@@ -7721,10 +7810,12 @@ static int port_kept_is_written(struct port_kept_level const *k)
 	return 0;
 }
 
-/* the device's thread: the memory may have changed anywhere */
+/* the device's thread: the memory may have changed anywhere (round 260:
+   the time leaves out 0 when it goes round, the mark of a level that is not
+   compared yet) */
 void port_pixel_kept_moved(void)
 {
-	__atomic_store_n(&port_kept_now, port_kept_now + 1, __ATOMIC_RELEASE);
+	__atomic_store_n(&port_kept_now, port_kept_now + 1 ? port_kept_now + 1 : 1, __ATOMIC_RELEASE);
 }
 
 /* the device's thread: the memory of BYTES from BITS on may change, and no queued draw reads it any more */
@@ -7853,7 +7944,7 @@ void port_pixel_kept_report(FILE *out)
 		port_kept_told(9), port_kept_told(10), port_kept_told(11), port_kept_now, port_kept_told(7));
 }
 
-static __attribute__((destructor)) void port_kept_last_report(void)
+static void port_kept_last_report(void)
 {
 	if (port_kept_told(7) || (port_kept_told(0) && port_kept_mode() == 2))
 		port_pixel_kept_report(stderr);
@@ -9559,7 +9650,7 @@ static void port_mix_kept_report(char const *when)
 		when, port_mix_kept_asked, port_mix_kept_found, port_mix_kept_checked, port_mix_kept_different);
 }
 
-__attribute__((destructor)) static void port_mix_kept_last_report(void)
+static void port_mix_kept_last_report(void)
 {
 	if (port_mix_kept_checked)
 		port_mix_kept_report("at the end, ");
@@ -9611,6 +9702,8 @@ static int port_mix_of(struct port_pixel_plan *plan, DWORD const *modes, unsigne
 				__atomic_add_fetch(&port_mix_kept_different, 1, __ATOMIC_RELAXED);
 			made = again;
 			checked = __atomic_add_fetch(&port_mix_kept_checked, 1, __ATOMIC_RELAXED);
+			if (checked == 1)
+				atexit(port_mix_kept_last_report);
 			if (!(checked & 0xffff))
 				port_mix_kept_report("");
 		}
