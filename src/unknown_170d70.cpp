@@ -2057,6 +2057,10 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // `forward.k` 341 (`1464 B, 0x22850=111`) or `left.k` 317 (`1464 B, 0x22850=83`); early `tk` before `left.j` on the
 // accumulator form 349 (`1474 B, 0x22850=96`); hybrid `forward.j` accumulator keeping `tk`/`tki`/`tkj` 336 (`1479 B,
 // 0x22850=83`); row-ordered accumulator 302 (`1477 B, 0x22850=96`). Body and header unchanged at 199.
+// M3 lane 16 r290 (199, unchanged): the half-angle tangent named once 326 (1464 B). The limit through MAX 330. The
+// scaled forward vector named ahead of the difference 292 (1474 B). The forward copied by component 376 (1493 B;
+// 0x1726d0 loses its match and 0x170fd0 rises). The field of view named 375 (1484 B). The limit test as `limit >=
+// dot` 303 (1466 B).
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {

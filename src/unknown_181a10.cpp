@@ -2089,6 +2089,22 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // (`1243 B`); signed `long` shape data field and nested `parent`/`parent_shape` (alone or with nested exclusion) 232
 // (`1243-1244 B`); file-local inline 3-out-param key decoder 233 (`1245 B`, `if`) / 322 (`1225 B`, `case 1/5` switch
 // with unreachable default, matching direct switch 322); file-local single-exit exclusion helper 307 (`1246 B`).
+// M3 lane GA r193 (34 untried compiled fast trials across 3 batches with all 12 matched peers 0x1829b0, 0x1821d0,
+// 0x182800, 0x183670, 0x182020, 0x182b90, 0x181db0, 0x183da0, 0x14a300, 0x1cf280, 0x1cf300 and 0x1ee410 MATCH every
+// run, 0 caveats on 0x1822f0; control 238 at 1247/1243 B, +0x2, fr=0x40; body unchanged): on HEAD, a 2-use
+// `parent_shape` local in the `first->next` check scores 237 (`1246 B`, NOT kept: -1 under bar), and 232 (`1244 B`,
+// -6 under bar; `232` at `1243 B` also with direct `second->shape->data`) paired with `0x182020`-style `if/else`
+// `batch_shape_pointer`; `switch (data >> 29)` (`case 1` / `default`) scores 238 (`1243/1243 B`; `237` with
+// `0x182020` clamp, `238` + `parent_shape`); `bool excluded` ties 238 (`1247 B`); 4-statement `z*k + y*j + scale*d +
+// x*i` `plane.d` order scores 239 (`1247 B`, `239` combined on `0x182020` clamp + `parent_shape` + `switch`); preset-1
+// `batch_shape_pointer` (`limited = 1; if (limited <= ...) { limited = 16; ... }`) recovers `mov ecx, 1` and `mov
+// ecx, 0x10` at both sites at `1243/1243 B` (`321`, `321` with `parent_shape`, `322` with direct `second->shape->data`,
+// `321` with `material` before kind-24 `if`); a 2-use kind-24 `shape` local scores 327 (`1249 B`, moving `second` to
+// `esi`; `320..325` combined with `0x182020` clamp, `switch`, `parent_shape`, `plane.d`, `c_type_47f957` `material`,
+// or `0x182020`-style `key` clamp); aggregate `results[key].position = hit` scores 340 (`1227 B`; `348..363` combined
+// with `shape` local and `real_point3d_set` `origin`/`hit`). Match-only `short material` declared ahead of the kind-24
+// `if` or at top on `0x182020` clamp + `parent_shape` + `switch` reaches 230 (`1243/1243 B, +0x1a, fr=0x44`, NOT kept:
+// declaration move puts `material` ahead of `first`). Body unchanged at 238.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {

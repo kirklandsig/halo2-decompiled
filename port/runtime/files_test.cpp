@@ -2,8 +2,8 @@
    free-space and search calls through the game's declarations, with the
    results and error values the game's callers test (files.cpp,
    unknown_136770.cpp, unknown_1a08d0.cpp, unknown_2accd0.cpp,
-   unknown_216a50.cpp). test.py runs it with HALO2_PORT_ROOT set to an empty
-   folder. */
+   unknown_216a50.cpp). test.py runs it with HALO2_PORT_ROOT set to a folder
+   that holds only the three files of y/times, whose times it set. */
 
 #include "test.h"
 #include "host_paths.h"
@@ -204,6 +204,35 @@ int main()
 	}
 	TEST_CHECK("GetFileAttributesExA", "fails on a missing file",
 		GetFileAttributesExA("z:\\test\\missing", GetFileExInfoStandard, &data) == 0 && GetLastError() == ERROR_FILE_NOT_FOUND);
+	/* a file's time is its own to 100 ns on either host: test.py gives three
+	   files on y: their times in nanoseconds (KEPT_TIMES there, the numbers
+	   here in units of 100 ns since 1601), and both hosts must read these,
+	   the last two digits cut and never rounded up. The game compares two
+	   such times exactly (font_loading.cpp, its font table's) */
+	{
+		static const char *const names[3] = {"y:\\times\\one.bin", "y:\\times\\two.bin", "y:\\times\\old.bin"};
+		static const unsigned __int64 times[3] = {134109280001234567ULL, 134109280009999999ULL, 125911584000000001ULL};
+		bool exact = true, searched = true;
+		FILETIME read[3];
+		for (int i = 0; i < 3; i++)
+		{
+			WIN32_FILE_ATTRIBUTE_DATA kept;
+			test_fill(&kept, 0, sizeof(kept));
+			exact = GetFileAttributesExA(names[i], GetFileExInfoStandard, &kept) != 0 && exact;
+			read[i] = kept.ftLastWriteTime;
+			unsigned __int64 value = ((unsigned __int64)read[i].dwHighDateTime << 32) | read[i].dwLowDateTime;
+			exact = exact && value == times[i];
+			WIN32_FIND_DATA found;
+			HANDLE find = FindFirstFileA(names[i], &found);
+			searched = searched && find != INVALID_HANDLE_VALUE && CompareFileTime(&found.ftLastWriteTime, &read[i]) == 0;
+			if (find != INVALID_HANDLE_VALUE)
+				CloseHandle(find);
+		}
+		TEST_CHECK("GetFileAttributesExA", "gives the time set on a file to 100 ns, the rest cut (three files)", exact);
+		TEST_CHECK("CompareFileTime", "tells two files written in one second apart, and a file's time equal to itself",
+			CompareFileTime(&read[0], &read[1]) < 0 && CompareFileTime(&read[1], &read[1]) == 0 && CompareFileTime(&read[2], &read[0]) < 0);
+		TEST_CHECK("FindFirstFileA", "gives the same time as the attributes", searched);
+	}
 
 	/* delete (file_ref_delete sets NORMAL first) */
 	TEST_CHECK("SetFileAttributesA", "succeeds on a file", SetFileAttributesA("z:\\test\\new.bin", FILE_ATTRIBUTE_NORMAL) != 0);
