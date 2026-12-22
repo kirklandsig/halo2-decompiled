@@ -141,6 +141,14 @@ extern "C" void __cdecl port_swizzled_counts(unsigned long counts[7]);
    software path's queue, the frame file's frames copied in the queue, and
    with the copies' check those compared and those that differed */
 extern "C" void __cdecl port_queued_copy_counts(unsigned long counts[4]);
+/* round 370: the locks and busy tests that waited for their memory's queued
+   draws alone, compared and different with the check */
+extern "C" void __cdecl port_resource_wait_counts(unsigned long counts[3]);
+/* round 370: the triangles left out as they lie outside the draw's
+   rectangle and the draws not made as all of theirs do; the switch of it
+   set (0 or 1), returning what it was */
+extern "C" void __cdecl port_outside_counts_of(unsigned long counts[2]);
+extern "C" int __cdecl port_outside_choose(int mode);
 /* the pixel stage shapes the drawing backend's host device took as
    shaders, refused, and those past its room (graphics.h) */
 extern "C" void __cdecl port_vulkan_shader_counts(unsigned long counts[3]);

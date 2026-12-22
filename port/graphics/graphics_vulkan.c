@@ -1739,7 +1739,7 @@ static void port_vk_rows_to_memory(struct port_vulkan_image const *image, unsign
 	DWORD *memory = (DWORD *)port_video_pointer(image->physical);
 	DWORD const *words = (DWORD const *)rows;
 	DWORD x, y;
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_BACKEND);
 	for (y = 0; y < image->height; y++)
 		for (x = 0; x < image->width; x++)
 			memory[port_swizzle(x, y, image->width, image->height)] = words[(size_t)y * image->width + x];
@@ -1757,7 +1757,7 @@ static int port_vk_upload(struct port_vulkan_image *image)
 	VkBufferImageCopy region[2];
 	uint32_t regions;
 	unsigned char const *memory;
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_BACKEND);
 	/* round 351: over carried bytes: through the carry buffer when the
 	   image's rows lie as the memory's; else the carried bytes come to
 	   the memory first */
@@ -1808,7 +1808,7 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	unsigned char const *memory;
 	DWORD row, top = image->height, bottom = 0, left = image->width, right = 0;
 	VkBufferImageCopy region;
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_BACKEND);
 	memory = port_vk_memory_rows(image);
 	if (!memory)
 		return 0;
@@ -1909,7 +1909,7 @@ static int port_vk_to_staging(struct port_vulkan_image *image)
 static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows, size_t line_stride)
 {
 	DWORD row;
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_BACKEND);
 	/* round 349: the memory's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_MEMORY);
 	if (!port_vk_to_staging(image))
@@ -2207,7 +2207,7 @@ static int port_vk_carry_settle(DWORD start, DWORD end, int outside)
 	   software draw (graphics.h's port_raster_wait), as do the image's
 	   rows below, and the memory is read for an image or a texture only
 	   then */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_BACKEND);
 	for (i = 0; i < port_vk_carried.count; i++)
 		if ((port_vk_carried.at[i].start < end && start < port_vk_carried.at[i].end) != (outside != 0))
 			any = 1;
@@ -5208,7 +5208,7 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		return NULL;
 	/* round 354: the texture's bytes with every queued software draw in
 	   them (a render target read as a texture) */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_BACKEND);
 	/* a depth texture read through the shadow compare (round 344): its
 	   image holds each texel's depth itself (PORT_SHADOW_RAW), which the
 	   shaders compare before the filter weighs the texels
