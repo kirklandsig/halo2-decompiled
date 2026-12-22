@@ -7,6 +7,7 @@
 #include "unknown_11c920.h"
 #include "unknown_053310.h"
 #include "data_array.h"
+#include "data_slot_walk.h"
 #include "animation_cache.h"
 #include "physical_memory.h"
 #include "globals.h"
@@ -46,39 +47,6 @@ void __stdcall animation_cache_block_delete(long block_index);
 bool __stdcall animation_cache_block_busy(long block_index);
 long function_213760(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
 bool function_120ce0(long job, long priority);
-
-/* steps an iterator to the next datum in use, scanning the array's bitmap */
-static __forceinline byte *request_iterator_next(s_record_pool_iterator *iterator)
-{
-	s_record_pool *data = iterator->data;
-	long index = iterator->index + 1;
-	long next_index = NONE;
-	if (index >= 0)
-	{
-		for (; index < *(long volatile *)&data->high_water_index; index++)
-		{
-			if (data->bitmap[index >> 5] & (1 << (index & 0x1f)))
-			{
-				next_index = index;
-				break;
-			}
-		}
-	}
-	byte *datum;
-	if (next_index != NONE)
-	{
-		datum = data->data + data->size * next_index;
-		iterator->index = next_index;
-		iterator->datum_index = (*(short *)datum << 16) | next_index;
-	}
-	else
-	{
-		iterator->index = data->maximum_count;
-		iterator->datum_index = NONE;
-		datum = NULL;
-	}
-	return datum;
-}
 
 /* allocates the cache's memory (smaller from stage 2 on) and hands its pages
    to the physical memory */
@@ -134,7 +102,7 @@ long animation_cache_find_request(s_cache_resource *resource)
 		search.iterator.data = g_4e3b4c;
 		search.iterator.index = NONE;
 		search.iterator.datum_index = NONE;
-		while ((search.request = (s_animation_cache_request *)request_iterator_next(&search.iterator)) != NULL)
+		while ((search.request = (s_animation_cache_request *)data_iterator_next_used(&search.iterator)) != NULL)
 		{
 			if (resource == search.request->resource)
 			{

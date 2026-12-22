@@ -5,6 +5,7 @@
 #include "unknown_11c920.h"
 #include "globals.h"
 #include "data_array.h"
+#include "data_slot_walk.h"
 #include "unknown_1fb360.h"
 
 s_record_pool *g_4f5724;
@@ -53,29 +54,11 @@ bool recorded_animation_playing(long object_index)
 	return result;
 }
 
-/* the recorded animation of an object, and its datum index */
-PRIVATE __forceinline long function_1fb761(s_record_pool *arg_0, long arg_1)
-{
-	long local_0 = NONE;
-	if (arg_1 >= 0)
-	{
-		for (; arg_1 < *(long const volatile *)&arg_0->high_water_index; arg_1++)
-		{
-			if (arg_0->bitmap[arg_1 >> 5] & (1 << (arg_1 & 0x1f)))
-			{
-				local_0 = arg_1;
-				break;
-			}
-		}
-	}
-	return local_0;
-}
-
 /* the next datum: the scan reads the iterator's pool and the element reads `pool`, as retail's two
    pool homes in 0x1fb510 show */
 PRIVATE __forceinline byte *function_1fb762(s_record_pool_iterator *arg_0, s_record_pool *pool)
 {
-	long local_1 = function_1fb761(arg_0->data, arg_0->index + 1);
+	long local_1 = data_next_used_index(arg_0->data, arg_0->index + 1);
 	byte *local_2;
 	if (local_1 != NONE)
 	{
