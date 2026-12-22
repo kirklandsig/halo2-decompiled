@@ -2059,6 +2059,32 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // separate velocities and early returns 1299/1303. Direct wheel cross and five staged roots there
 // 1278 (6200 B, 0x58c, +0x62, release before search). NOT kept: one-caller list accessors, early
 // kinetic root and coefficient order. Existing shared lookups in their place give 1300.
+// M3 lane GB r202 (27 fast trials of a from-scratch rewrite from retail's listing, with 0x2056e0, 0x2078f0,
+// 0x2079f0 and 0x207ab0 MATCH every run, 0 caveats; main control 1291 at 6238/6238 B, +0x2, fr=0x5cc, al=1512,
+// mk=876). Rewrite deletes private function_206093..206096 for existing normalize3d, length_sq3f, dot3f,
+// vector3d_from_points3d, cross3f_staged, vector3f_add, vector3f_scale, vector3f_add_scaled,
+// scale_vector_by_double, point_offset_along_vector, s_vehicle_ray, s_impact_data and typed point/contact/impact
+// records, with in-place contact velocity, copied normal_velocity in the tangent projection, counted impact loop
+// and direct return. Pure field-per-use R1 1645 (6447 B, fr=0x588, imul=3, mk=651); + definition/contact/cdef
+// locals R2 1470 (6194 B, fr=0x58c, mk=530); + direct g_4e0300/g_51e9c4, pdef/query_result, early max_delta,
+// component-sub forward_proj and early kinetic root R3 1347 (6238 B, fr=0x58c, +0x11, mk=491); + definition
+// first and direct tangent sub R4 1449; + point local and length_sq3f(&tangent_velocity) R5 1255 (6238/6238 B,
+// fr=0x58c, +0x11, imul=3, al=1111, mk=505). On R5: single if/else locked_or_braking R6a 1260 (6238 B, mk=463);
+// + Loop 1 cross3f 1389; + normalize3d(&forward_proj) != g_45dbd8 1292 (6238 B, mk=438); both 1408; + if/else
+// locked coefficients and late root R6e 1531 (6133 B, fr=0x594, imul=0). On R6a: inlined kinetic root 1333
+// (imul=3); + late locked_or_braking 1553 (imul=0); if/else coefficients alone 1525 (imul=0); hoisted
+// component_index local R7d 1365 (6197 B, exact 1455/1455 insns, fr=0x58c, +0x62, al=1021, mk=420); no pdef
+// 1426; nested is_secondary with keep arm first 1277. On R7d + g_45dbd8: R8a 1275 (6213 B, fr=0x58c, +0x62,
+// al=1011, mk=381); all five g_45dbd8 tests 1335 (mk=374); forward_proj copy-sub + tangent -= 1366; ray.vector
+// before ray.point 1275 (mk=375); nested if (point->active) with component_index local R8e 1214 (rewrite's best;
+// 6213 B, fr=0x58c, +0x11, imul=3, al=1070, mk=419); dot3f_kij + impact g_45dbd8 1329; tangent -= alone on R8a
+// R9d 1265 (6213 B, fr=0x58c, +0x62, al=1020, mk=379); contact cross3f 1324. On R8e: inlining max_delta 1260;
+// + two-use locked_or_braking ternaries 1259; + inlined kinetic root (pure real forms) 1390 (6178 B, imul=3).
+// NOT kept: 1214/1255/1259/1265 rely on match-only early kinetic root and three-ternary coefficient order (without
+// them the rewrite scores 1333/1390/1531). Main's score 1291, rewrite's best 1214 (R8e, first +0x11: component
+// index inside if drops object priority so state takes EBP for EDI; on R9d at 1265, first +0x62: EBP saved at
+// +0x24 before ESI at +0x40 vs retail ESI at +0x54 then EBP at +0x24, plus Loop 3 search before release). Body
+// unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

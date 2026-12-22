@@ -1,5 +1,11 @@
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "unknown_0259d0.h"
+#include "unknown_11cb00.h"
+#include "camera_storage.h"
+#include "normalize3d.h"
+#include "vector_products.h"
+#include "matrix_transform.h"
 #include "floor_to_long.h"
 #include "effects.h"
 #include "sound_sources.h"
@@ -8,8 +14,10 @@
 // @flags /O2 /arch:SSE /Gr
 
 struct s_slot_entry_list;
+struct s_bsp3d;
 extern s_slot_entry_list *g_4e0340;
 bool g_46dd50 = true;
+
 struct s_184440
 {
     short field_0;
@@ -101,6 +109,8 @@ struct s_18444b
     real field_10;
     real field_14;
 };
+
+plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane);
 long function_48e70(real arg_0);
 long function_173fd0(s_effect_particle_system_definition *arg_0, long arg_1, long arg_2, short arg_3, long arg_4);
 void __stdcall function_175430(s_particle_system_datum *arg_0, point3f const *arg_1, vector3f const *arg_2);
@@ -108,21 +118,11 @@ dword vector3d_compress(vector3f const *arg_0);
 long function_1895f0(s_sound_position const *arg_0, real arg_1, long arg_2);
 bool function_23a220(point2f const *arg_0, short volatile arg_1, point2f const *arg_2, real arg_3);
 
-__forceinline real function_184441(vector3f const *arg_0, point3f const *arg_1)
-{
-    return arg_0->k * arg_1->z + arg_0->j * arg_1->y + arg_0->i * arg_1->x;
-}
-__forceinline real function_184442(vector3f *arg_0)
-{
-    real local_0 = (real)sqrt((double)arg_0->k * arg_0->k + (double)arg_0->j * arg_0->j + (double)arg_0->i * arg_0->i);
-    if (fabs(local_0) < 0.0001f)
-        return 0.0f;
-    real local_1 = 1.0f / local_0;
-    arg_0->i = local_1 * arg_0->i;
-    arg_0->j = local_1 * arg_0->j;
-    arg_0->k = local_1 * arg_0->k;
-    return local_0;
-}
+class c_particle_interface;
+class c_particle_model_interface;
+extern c_particle_interface g_479868;
+extern c_particle_model_interface g_479874;
+
 __forceinline real function_184443(real arg_0, real arg_1, real arg_2)
 {
     return arg_0 < arg_1 ? arg_1 : (arg_0 > arg_2 ? arg_2 : arg_0);
@@ -142,35 +142,32 @@ __forceinline void function_184445(transform4x3f const *arg_0, point3f *arg_1)
     arg_1->y = arg_0->up.j * local_0.z + arg_0->left.j * local_0.y + arg_0->forward.j * local_0.x + arg_0->position.y;
     arg_1->z = arg_0->up.k * local_0.z + arg_0->left.k * local_0.y + arg_0->forward.k * local_0.x + arg_0->position.z;
 }
-__forceinline void function_184446(transform4x3f const *arg_0, plane3f *arg_1)
-{
-    vector3f local_0 = arg_1->n;
-    arg_1->i = arg_0->forward.i * local_0.i + arg_0->up.i * local_0.k + arg_0->left.i * local_0.j;
-    arg_1->j = arg_0->forward.j * local_0.i + arg_0->up.j * local_0.k + arg_0->left.j * local_0.j;
-    arg_1->k = arg_0->left.k * local_0.j + arg_0->forward.k * local_0.i + arg_0->up.k * local_0.k;
-    arg_1->d = arg_0->position.z * arg_1->k + arg_0->position.y * arg_1->j + arg_0->scale * arg_1->d + arg_0->position.x * arg_1->i;
-}
-__forceinline real function_184447(void)
-{
-    return (real)random_next(&g_4e7408->seed) * 1.5259021893143654e-05f * 1.5f - 0.75f;
-}
-
-class c_particle_interface;
-class c_particle_model_interface;
-extern c_particle_interface g_479868;
-extern c_particle_model_interface g_479874;
 
 __forceinline bool function_184448(long arg_0)
 {
-    dword local_0 = *(dword *)((byte *)g_4e3b44 + (short)arg_0 * 0x10);
-    if (local_0 != 0x5052544d && local_0 != 0x70727433)
+    c_type_4e7709 *handler = NULL;
+    switch (*(dword *)((byte *)g_4e3b44 + (short)arg_0 * 0x10))
+    {
+    case 0x5052544d:
+        handler = (c_type_4e7709 *)&g_479874;
+        break;
+    case 0x70727433:
+        handler = (c_type_4e7709 *)&g_479868;
+        break;
+    default:
         return false;
-    c_type_4e7709 &local_1 = *(local_0 == 0x5052544d ? (c_type_4e7709 *)&g_479874 : (c_type_4e7709 *)&g_479868);
-    local_1.initialize(arg_0);
+    }
+    handler->initialize(arg_0);
     return true;
 }
 
-// score 973 (was 1014): real_point3d_set for the input of function_184445 restores the 0x11cc frame. The three
+// score 471 (was 973): From-scratch rewrite using existing shared helpers (bsp3d_get_plane, matrix_transform_vector,
+// dot3f, plane_distance_to_point, normalize3d, cross3f, point_offset_along_vector, vector3f_add_scaled,
+// function_259d0), real types (box3f, box2f, plane3f, short_rectangle2d, point2f), direct g_440b94 with bool
+// faces_forward, long edge/vertex indices, bool edge side, do/while worklist and switch in function_184448 (4593/4590 B,
+// 994/994 insns, frame 0x11cc, first +0x23 exit-branch displacement; first code difference +0x4e instance/geometry
+// order in non-NONE arm, folded surface lea, then 0.0f in XMM0 for XMM2 and six pow reloads).
+// Earlier 973 (was 1014): real_point3d_set for the input of function_184445 restores the 0x11cc frame. The three
 // vertex coordinates reach XMM registers before the scale branch as at 0x184889. First difference +0x1d, start
 // surface in ESI for EDI, instance at +0x7c for +0x98. The plane normal still goes through memory. 4594/4590 B.
 // Earlier 1014 (was 965; 965 until lane 13 r223, when `inline` on 0x48e70's definition matched 0x48ee0 and brought retail's reloads after each 0x48e70 call here, 4623 B against 4590): m3 lane 11 r158 unchanged (its line just above the marker); the frame is 0x11d4 against retail's 0x11cc, so every later slot sits at another offset;
@@ -1088,7 +1085,7 @@ __forceinline bool function_184448(long arg_0)
 // exact 4590/4590 B, frame 0x11cc, +0x23, al=263, mk=85), HELD, body unchanged here: replaced hand-written plane
 // transform/dot/cross/offset/force/random math with existing shared helpers (matrix_transform_vector, dot3f,
 // bsp3d_get_plane, plane_distance_to_point, point_offset_along_vector, cross3f, vector3f_add_scaled symmetrically on
-// both forces, function_259d0), real box3f/box2f/plane3f/short_rectangle2d/point2f types, bool positive dropping the
+// both forces, function_259d0), real box3f/box2f/plane3f/short_rectangle2d/point2f types, bool faces_forward dropping the
 // cached short axes, do-while worklist, tag-group switch in function_184448, arg_1 > arg_0 PIN test, and early
 // velocity/effect setup matching retail 0x185270..0x1852a0. Other trials on this base: 3-scalar plane transform with +=
 // split 425 (4590 B, mk=97; with 3-scalar point transform 425, with HEAD real_point3d_set 427); single-expr 3-scalar
@@ -1479,213 +1476,234 @@ __forceinline bool function_184448(long arg_0)
 // insertion slot 986, worklist bounded by its end pointer 1013. In-place matrix rotation and
 // both tangent planes built directly 1101. Both forces via vector3f_scale and vector3f_add 1023.
 // Vertex column products or running sum 1104/1004, both transforms that way 1071/989.
+// M3 lane GB r202 (36 fast trials of a from-scratch rewrite from retail's listing, all 12 peers MATCH every run,
+// 0 caveats on 0x184440; main control 973 at 4594/4590 B, +0x1d, frame 0x11cc, al=791, mk=399). Rewrite deletes
+// private function_184441/42/46/47 for existing bsp3d_get_plane, matrix_transform_vector, dot3f,
+// plane_distance_to_point, normalize3d, cross3f, point_offset_along_vector, vector3f_add_scaled, function_259d0,
+// box3f, box2f, plane3f, short_rectangle2d, point2f, direct g_440b94 with bool faces_forward, long edge/vertex indices,
+// bool edge side, do/while worklist and switch in function_184448. Initial batch (3x macro clamp, scan inside guard):
+// R1 851 (4593 B, mk=179); + __FILE__/__LINE__ random R2 853 (all six pow reloads in retail order); +
+// decal_project_point_17d9a0 R3 1007 (fr=0x11f4); + early velocity/forces and start surface pointer R4 848 (4590 B,
+// mk=150); + three-scalar plane rotation R5 864; combo R6 1014. With function_184443 clamp, while worklist scan and
+// sample copy ahead of random draws: R7a 486 (4590 B, 1000 insns, al=496, mk=128, all six pow reloads exact with
+// __FILE__/__LINE__); NULL/0 R7b 491; face_bounds after planes R7c 979; HEAD worklist/tag order R7d 978; + early
+// velocity/forces and three-scalar plane R7e 848; + early velocity/forces, start surface pointer and dot3f origin
+// R7f 449 (4590 B, mk=104). Stepping sample loop along u_plane.n/v_plane.n: R8a 842 (mk=98); + early velocity/forces
+// and dot3f origin R8b 839 (4590 B, +0x4e, mk=71, 434/444 second-half insns verbatim, +1 shift); running-sum plane
+// R8c 851; + duplicate marked NONE R8d 840; NULL/0 R8e 844; late face_bounds R8f 972. Adding bool found scan on R8b
+// removes the +1 shift: R9d 365 (rewrite's best; 4590/4590 B, 994/994 insns, +0x4e, al=435, mk=83, 453/470 back-half
+// insns verbatim; NOT kept: match-only early velocity/forces, start surface pointer and bool found flag); with
+// __FILE__/__LINE__ R9e 369; on R8a R9c 454; on R7f R9f 458; HEAD neighbour/worklist/cells on R7a R9a 1004 / R9b
+// 991. Pure real-form ablations (no early velocity/forces, no bool found, no start pointer, inlined origin distance,
+// HEAD worklist init order, chained cell clear): R10a 837; late neighbour R10b 993; NULL/0 R10c 837; + stepping
+// along u_plane.n/v_plane.n R10d 475 (4593 B, 994 insns, mk=115); with NULL/0 R11a 471 (kept, confirmed plain 471,
+// 4593/4590 B, 994/994 insns, fr=0x11cc, al=437, mk=111); ablations on R10d: late neighbour R11b 998 (4561 B), late
+// face_bounds R11c 926, real_bounds[3] loop R11d 856, if/ternary function_184448 R11e 749, both late R11f 1005. On
+// R9d: running-sum plane + duplicate NONE R10e 840 (mk=74); duplicate NONE + if/else axis R10f 819. Main's score
+// 973, rewrite's best 365 (match-only R9d) / 471 (kept pure real-form R11a, first +0x23 exit-branch displacement;
+// first code difference +0x4e non-NONE instance/geometry order, folded surface lea, then 0.0f in XMM0 for XMM2).
 // @retail 0x184440
-void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
+void __stdcall function_184440(long instance_index, long cluster_index, s_18444a const *event, long start_surface)
 {
-    long local_0[1024];
-    point3f local_1[8];
-    point2f local_2[8];
-    real_bounds local_3[3];
+    long worklist[1024];
+    point3f polygon3d[8];
+    point2f polygon2d[8];
+    box3f world_bounds;
     if (!g_46dd50)
         return;
-    s_184446 *local_4 = (s_184446 *)g_4e0348;
-    s_184443 const *local_5;
-    s_184442 *local_6;
-    if (arg_0 == NONE)
+    s_184446 *bsp = (s_184446 *)g_4e0348;
+    s_184443 const *instance;
+    s_184442 *geometry;
+    if (instance_index == NONE)
     {
-        local_6 = (s_184442 *)g_4e0340;
-        local_5 = NULL;
+        geometry = (s_184442 *)g_4e0340;
+        instance = NULL;
     }
     else
     {
-        local_5 = &local_4->field_144[arg_0];
-        local_6 = &local_4->field_13c[local_5->field_34].field_70;
+        instance = &bsp->field_144[instance_index];
+        geometry = &bsp->field_13c[instance->field_34].field_70;
     }
-    long local_7 = local_6->field_2c[arg_3].field_6;
-    short local_8 = local_4->field_10[local_7].field_8;
-    s_184447 *local_9 = NULL;
-    if (local_8 != NONE && local_8 >= 0)
+    long surface_material = geometry->field_2c[start_surface].field_6;
+    short global_material = bsp->field_10[surface_material].field_8;
+    s_184447 *material = NULL;
+    if (global_material != NONE && global_material >= 0)
     {
-        s_184448 *local_10 = (s_184448 *)g_4e034c;
-        if (local_8 < local_10->field_150)
-            local_9 = &local_10->field_154[local_8];
+        s_184448 *materials = (s_184448 *)g_4e034c;
+        if (global_material < materials->field_150)
+            material = &materials->field_154[global_material];
     }
-    if (local_9->field_34 == NONE)
+    if (material->field_34 == NONE)
         return;
-    s_184449 *local_11 = (s_184449 *)g_4e3b44[local_9->field_34 & 0xffff].bytes;
-    for (long local_12 = 0; local_12 < 3; local_12++)
+    s_184449 *definition = (s_184449 *)g_4e3b44[material->field_34 & 0xffff].bytes;
+    world_bounds.x0 = FLT_MAX;
+    world_bounds.x1 = -FLT_MAX;
+    world_bounds.y0 = FLT_MAX;
+    world_bounds.y1 = -FLT_MAX;
+    world_bounds.z0 = FLT_MAX;
+    world_bounds.z1 = -FLT_MAX;
+    long worklist_count = 1;
+    worklist[0] = start_surface;
+    long worklist_index = 0;
+    do
     {
-        local_3[local_12].lo = FLT_MAX;
-        local_3[local_12].hi = -FLT_MAX;
-    }
-    long local_13 = 1;
-    local_0[0] = arg_3;
-    for (long local_14 = 0; (short)local_14 < (short)local_13; )
-    {
-        long local_15 = local_0[(short)local_14++];
-        s_184440 *local_16 = &local_6->field_2c[local_15];
-        plane3f const *local_54 = &local_6->field_c[local_16->field_0 & 0x7fff];
-        plane3f local_17;
-        if (local_16->field_0 & 0x8000)
+        box2f face_bounds;
+        face_bounds.x0 = FLT_MAX;
+        face_bounds.x1 = -FLT_MAX;
+        face_bounds.y0 = FLT_MAX;
+        face_bounds.y1 = -FLT_MAX;
+        long surface_index = worklist[(short)worklist_index++];
+        s_184440 *surface = &geometry->field_2c[surface_index];
+        plane3f plane;
+        bsp3d_get_plane((s_bsp3d const *)geometry, surface->field_0, &plane);
+        if (instance)
         {
-            local_17.i = 0.0f - local_54->i;
-            local_17.j = 0.0f - local_54->j;
-            local_17.k = 0.0f - local_54->k;
-            local_17.d = 0.0f - local_54->d;
+            matrix_transform_vector(&instance->field_0, &plane.n, &plane.n);
+            plane.d = instance->field_0.scale * plane.d +
+                dot3f(&plane.n, (vector3f const *)&instance->field_0.position);
         }
-        else
-            local_17 = *local_54;
-        if (local_5)
-            function_184446(&local_5->field_0, &local_17);
-        real local_18 = (real)fabs(local_17.i);
-        real local_19 = (real)fabs(local_17.j);
-        real local_20 = (real)fabs(local_17.k);
-        short local_21 = local_20 >= local_19 && local_20 >= local_18 ? 2 : (local_19 >= local_18 ? 1 : 0);
-        short local_22 = local_21 * 2 + (local_17.n.n[local_21] > 0.0f);
-        short local_23 = g_440b94[local_22][0];
-        short local_24 = g_440b94[local_22][1];
-        word local_25 = local_16->field_2;
-        word local_26 = local_25;
-        short local_27 = 0;
+        real ax = (real)fabs(plane.i);
+        real ay = (real)fabs(plane.j);
+        real az = (real)fabs(plane.k);
+        short axis = az >= ay && az >= ax ? 2 : (ay >= ax ? 1 : 0);
+        bool faces_forward = plane.n.n[axis] > 0.0f;
+        long first_edge = surface->field_2;
+        long edge_index = first_edge;
+        long vertex_count = 0;
         do
         {
-            s_184441 const *local_28 = &local_6->field_34[local_26];
-            long local_29 = local_28->field_8[1] == local_15;
-            local_1[local_27] = *(point3f *)(local_6->field_3c + local_28->field_0[local_29] * 0x10);
-            if (local_5)
-                function_184445(&local_5->field_0, &local_1[local_27]);
-            local_2[local_27].x = local_1[local_27].n[local_23];
-            local_2[local_27].y = local_1[local_27].n[local_24];
-            local_27++;
-            long local_30 = local_28->field_8[!local_29];
-            long local_31 = 0;
-            while (local_31 < (short)local_13 && local_0[local_31] != local_30)
-                local_31++;
-            if (local_31 == (short)local_13 && local_30 != NONE &&
-                local_6->field_2c[local_30].field_5 == arg_1 && local_6->field_2c[local_30].field_6 == local_7)
-                local_0[(short)local_13++] = local_30;
-            local_26 = local_28->field_4[local_29];
-        } while (local_26 != local_25);
-        point3f local_28;
-        if (local_15 == arg_3)
+            s_184441 const *edge = &geometry->field_34[edge_index];
+            bool side = edge->field_8[1] == surface_index;
+            long neighbour = edge->field_8[!side];
+            point3f *vertex = &polygon3d[vertex_count];
+            *vertex = *(point3f *)(geometry->field_3c + edge->field_0[side] * 0x10);
+            if (instance)
+                function_184445(&instance->field_0, vertex);
+            polygon2d[vertex_count].x = vertex->n[g_440b94[axis * 2 + faces_forward][0]];
+            polygon2d[vertex_count].y = vertex->n[g_440b94[axis * 2 + faces_forward][1]];
+            vertex_count++;
+            long k = 0;
+            while (k < (short)worklist_count && worklist[k] != neighbour)
+                k++;
+            if (k == (short)worklist_count && neighbour != NONE &&
+                geometry->field_2c[neighbour].field_5 == cluster_index &&
+                geometry->field_2c[neighbour].field_6 == surface_material)
+                worklist[(short)worklist_count++] = neighbour;
+            edge_index = edge->field_4[side];
+        } while (edge_index != first_edge);
+        point3f origin;
+        if (surface_index == start_surface)
         {
-            real local_29 = 0.0f - (arg_2->field_30.z * local_17.k + arg_2->field_30.y * local_17.j + local_17.i * arg_2->field_30.x - local_17.d);
-            local_28.x = local_29 * local_17.i + arg_2->field_30.x;
-            local_28.y = local_29 * local_17.j + arg_2->field_30.y;
-            local_28.z = local_29 * local_17.k + arg_2->field_30.z;
+            point_offset_along_vector(&event->field_30, &plane.n,
+                0.0f - plane_distance_to_point(&plane, &event->field_30), &origin);
         }
         else
-            local_28 = local_1[0];
-        vector3f local_29;
-        vector3d_from_points3d(&local_1[0], &local_1[1], &local_29);
-        function_184442(&local_29);
-        vector3f local_30;
-        local_30.i = local_29.k * local_17.j - local_29.j * local_17.k;
-        local_30.j = local_17.k * local_29.i - local_29.k * local_17.i;
-        local_30.k = local_29.j * local_17.i - local_17.j * local_29.i;
-        vector3f local_55 = local_29;
-        real local_31 = function_184441(&local_55, &local_28);
-        vector3f local_56 = local_30;
-        real local_32 = function_184441(&local_56, &local_28);
-        real_bounds local_33[2] = { { FLT_MAX, -FLT_MAX }, { FLT_MAX, -FLT_MAX } };
-        for (short local_34 = 0; local_34 < local_27; local_34++)
         {
-            real local_35 = (local_55.k * local_1[local_34].z + local_55.j * local_1[local_34].y + local_1[local_34].x * local_55.i) - local_31;
-            real local_36 = (local_56.k * local_1[local_34].z + local_56.j * local_1[local_34].y + local_1[local_34].x * local_56.i) - local_32;
-            if (local_33[0].lo > local_35) local_33[0].lo = local_35;
-            if (local_35 > local_33[0].hi) local_33[0].hi = local_35;
-            if (local_33[1].lo > local_36) local_33[1].lo = local_36;
-            if (local_36 > local_33[1].hi) local_33[1].hi = local_36;
-            if (local_3[0].lo > local_1[local_34].x) local_3[0].lo = local_1[local_34].x;
-            if (local_1[local_34].x > local_3[0].hi) local_3[0].hi = local_1[local_34].x;
-            if (local_3[1].lo > local_1[local_34].y) local_3[1].lo = local_1[local_34].y;
-            if (local_1[local_34].y > local_3[1].hi) local_3[1].hi = local_1[local_34].y;
-            if (local_3[2].lo > local_1[local_34].z) local_3[2].lo = local_1[local_34].z;
-            if (local_1[local_34].z > local_3[2].hi) local_3[2].hi = local_1[local_34].z;
+            origin = polygon3d[0];
         }
-        for (long local_34 = 0; local_34 < local_11->field_14; local_34++)
+        vector3f u_axis;
+        vector3d_from_points3d(&polygon3d[0], &polygon3d[1], &u_axis);
+        normalize3d(&u_axis);
+        vector3f v_axis;
+        cross3f(&plane.n, &u_axis, &v_axis);
+        plane3f u_plane;
+        u_plane.n = u_axis;
+        u_plane.d = dot3f(&u_plane.n, (vector3f const *)&origin);
+        plane3f v_plane;
+        v_plane.n = v_axis;
+        v_plane.d = dot3f(&v_plane.n, (vector3f const *)&origin);
+        for (long i = 0; i < vertex_count; i++)
         {
-            s_effect_particle_system_definition *local_35 = &local_11->field_18[local_34];
-            if (local_35->tag_index == NONE || !function_184448(local_35->tag_index) || local_35->unknown30 <= 0)
+            point3f const *p = &polygon3d[i];
+            real u = plane_distance_to_point(&u_plane, p);
+            real v = plane_distance_to_point(&v_plane, p);
+            if (face_bounds.x0 > u) face_bounds.x0 = u;
+            if (u > face_bounds.x1) face_bounds.x1 = u;
+            if (face_bounds.y0 > v) face_bounds.y0 = v;
+            if (v > face_bounds.y1) face_bounds.y1 = v;
+            if (world_bounds.x0 > p->x) world_bounds.x0 = p->x;
+            if (p->x > world_bounds.x1) world_bounds.x1 = p->x;
+            if (world_bounds.y0 > p->y) world_bounds.y0 = p->y;
+            if (p->y > world_bounds.y1) world_bounds.y1 = p->y;
+            if (world_bounds.z0 > p->z) world_bounds.z0 = p->z;
+            if (p->z > world_bounds.z1) world_bounds.z1 = p->z;
+        }
+        for (long s = 0; s < definition->field_14; s++)
+        {
+            s_effect_particle_system_definition *sys_def = &definition->field_18[s];
+            if (sys_def->tag_index == NONE || !function_184448(sys_def->tag_index) || sys_def->unknown30 <= 0)
                 continue;
-            long local_36 = function_173fd0(local_35, NONE, local_9->field_34, (short)local_34, NONE);
-            if (local_36 == NONE)
+            long sys_index = function_173fd0(sys_def, NONE, material->field_34, (short)s, NONE);
+            if (sys_index == NONE)
                 continue;
-            s_particle_system_datum *local_37 = (s_particle_system_datum *)g_510c74->data + (local_36 & 0xffff);
-            real local_38 = local_11->field_1c;
-            if (fabs(local_38) < 0.0001f)
-                local_38 = 0.25f;
-            local_37->set_location(&arg_2->field_1c);
-            short local_39, local_40, local_41, local_42;
-            if (local_38 != 0.0f)
+            s_particle_system_datum *sys = (s_particle_system_datum *)g_510c74->data + (sys_index & 0xffff);
+            real spacing = definition->field_1c;
+            if (fabs(spacing) < 0.0001f)
+                spacing = 0.25f;
+            sys->set_location(&event->field_1c);
+            short_rectangle2d cells;
+            if (spacing != 0.0f)
             {
-                real local_43 = 1.0f / local_38;
-                local_39 = (short)function_48e70(function_184443(local_43 * local_33[0].lo, -1000.0f, 1000.0f));
-                local_40 = (short)function_48e70(function_184443(local_43 * local_33[1].lo, -1000.0f, 1000.0f));
-                local_41 = (short)floor_to_long_inline(function_184443(local_43 * local_33[0].hi, -1000.0f, 1000.0f));
-                local_42 = (short)floor_to_long_inline(function_184443(local_43 * local_33[1].hi, -1000.0f, 1000.0f));
+                real inv = 1.0f / spacing;
+                cells.left = (short)function_48e70(function_184443(inv * face_bounds.x0, -1000.0f, 1000.0f));
+                cells.top = (short)function_48e70(function_184443(inv * face_bounds.y0, -1000.0f, 1000.0f));
+                cells.right = (short)floor_to_long_inline(function_184443(inv * face_bounds.x1, -1000.0f, 1000.0f));
+                cells.bottom = (short)floor_to_long_inline(function_184443(inv * face_bounds.y1, -1000.0f, 1000.0f));
             }
             else
             {
-                if (local_15 != arg_3)
+                if (surface_index != start_surface)
                     continue;
-                local_39 = local_40 = local_41 = local_42 = 0;
+                cells.top = cells.left = cells.bottom = cells.right = 0;
             }
-            for (short local_43 = local_40; local_43 <= local_42; local_43++)
+            for (short y = cells.top; y <= cells.bottom; y++)
             {
-                for (short local_44 = local_39; local_44 <= local_41; local_44++)
+                for (short x = cells.left; x <= cells.right; x++)
                 {
-                    point3f local_45 = local_28;
-                    real local_46 = ((real)local_44 + function_184447()) * local_38;
-                    real local_47 = ((real)local_43 + function_184447()) * local_38;
-                    local_45.x += local_29.i * local_46;
-                    local_45.y += local_29.j * local_46;
-                    local_45.z += local_29.k * local_46;
-                    local_45.x += local_30.i * local_47;
-                    local_45.y += local_30.j * local_47;
-                    local_45.z += local_30.k * local_47;
-                    point2f local_48 = { local_45.n[local_23], local_45.n[local_24] };
-                    if (!function_23a220(local_2, local_27, &local_48, 0.0f))
+                    point3f sample = origin;
+                    point2f jitter;
+                    jitter.x = function_259d0(&g_4e7408->seed, NULL, 0, -0.75f, 0.75f);
+                    jitter.y = function_259d0(&g_4e7408->seed, NULL, 0, -0.75f, 0.75f);
+                    point_offset_along_vector(&sample, &u_plane.n, ((real)x + jitter.x) * spacing, &sample);
+                    point_offset_along_vector(&sample, &v_plane.n, ((real)y + jitter.y) * spacing, &sample);
+                    point2f sample2d;
+                    sample2d.x = sample.n[g_440b94[axis * 2 + faces_forward][0]];
+                    sample2d.y = sample.n[g_440b94[axis * 2 + faces_forward][1]];
+                    if (!function_23a220(polygon2d, (short)vertex_count, &sample2d, 0.0f))
                         continue;
-                    vector3f local_49;
-                    vector3d_from_points3d(&arg_2->field_30, &local_45, &local_49);
-                    real local_50 = function_184442(&local_49);
-                    vector3f local_51 = *g_4687a4;
-                    s_18444b *local_52 = (s_18444b *)(g_4e3b44[arg_2->field_0 & 0xffff].bytes + 0xb0);
-                    if (local_52->field_10 > 0.0f)
+                    vector3f dir;
+                    vector3d_from_points3d(&event->field_30, &sample, &dir);
+                    real distance = normalize3d(&dir);
+                    vector3f velocity = *g_4687a4;
+                    s_18444b *forces = (s_18444b *)(g_4e3b44[event->field_0 & 0xffff].bytes + 0xb0);
+                    if (forces->field_10 > 0.0f)
                     {
-                        real local_53 = function_184443(1.0f - local_50 / local_52->field_10, 0.0f, 1.0f);
-                        if (local_52->field_14 != 0.0f)
-                            local_53 = (real)pow(local_53, local_52->field_14);
-                        local_53 *= local_52->field_c;
-                        local_51.i += local_53 * local_49.i;
-                        local_51.j += local_53 * local_49.j;
-                        local_51.k += local_53 * local_49.k;
+                        real t = function_184443(1.0f - distance / forces->field_10, 0.0f, 1.0f);
+                        if (forces->field_14 != 0.0f)
+                            t = (real)pow(t, forces->field_14);
+                        vector3f_add_scaled(&velocity, &dir, t * forces->field_c, &velocity);
                     }
-                    if (local_52->field_4 > 0.0f)
+                    if (forces->field_4 > 0.0f)
                     {
-                        real local_53 = function_184443(1.0f - local_50 / local_52->field_4, 0.0f, 1.0f);
-                        if (local_52->field_8 != 0.0f)
-                            local_53 = (real)pow(local_53, local_52->field_8);
-                        local_53 *= local_52->field_0;
-                        local_51.i += arg_2->field_3c.i * local_53;
-                        local_51.j += arg_2->field_3c.j * local_53;
-                        local_51.k += arg_2->field_3c.k * local_53;
+                        real t = function_184443(1.0f - distance / forces->field_4, 0.0f, 1.0f);
+                        if (forces->field_8 != 0.0f)
+                            t = (real)pow(t, forces->field_8);
+                        vector3f_add_scaled(&velocity, &event->field_3c, t * forces->field_0, &velocity);
                     }
-                    function_175430(local_37, &local_45, &local_51);
+                    function_175430(sys, &sample, &velocity);
                 }
             }
         }
-    }
-    if (local_11->field_10 != NONE)
+    } while ((short)worklist_index < (short)worklist_count);
+    if (definition->field_10 != NONE)
     {
-        s_sound_position local_14;
-        local_14.position.x = (local_3[0].hi + local_3[0].lo) * 0.5f;
-        local_14.position.y = (local_3[1].hi + local_3[1].lo) * 0.5f;
-        local_14.position.z = (local_3[2].hi + local_3[2].lo) * 0.5f;
-        local_14.compressed_forward = vector3d_compress(g_4687a8);
-        local_14.velocity = *g_4687a4;
-        local_14.location = arg_2->field_1c;
-        function_1895f0(&local_14, 1.0f, local_11->field_10);
+        s_sound_position sound;
+        sound.position.x = (world_bounds.x1 + world_bounds.x0) * 0.5f;
+        sound.position.y = (world_bounds.y1 + world_bounds.y0) * 0.5f;
+        sound.position.z = (world_bounds.z1 + world_bounds.z0) * 0.5f;
+        sound.compressed_forward = vector3d_compress(g_4687a8);
+        sound.velocity = *g_4687a4;
+        sound.location = event->field_1c;
+        function_1895f0(&sound, 1.0f, definition->field_10);
     }
 }
