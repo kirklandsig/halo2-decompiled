@@ -31,11 +31,13 @@ disc's executable beside the data (step 5 below).
 **The short way**, once the tools of step 1 and the source of step 2 are
 there, is one command, from a terminal of a desktop session:
 
-    python3 port/window/demo.py --data /path/to/copy --sound -- --game-opt 2
+    python3 port/window/demo.py --data /path/to/copy --sound
 
 It checks that the host has the 32-bit libraries the window and the
 graphics card need and says what to install when it has not, builds the
-game, opens the window and keeps the player's saves for the next start
+game (optimised, as step 4 does), opens the window, says in the terminal
+what is wrong with the copy of the data when something is, and keeps the
+player's saves for the next start
 (`port/window/README.md`, "One command: the game in a window", has its
 options and the keys). The steps below are the same by hand.
 
@@ -139,9 +141,10 @@ command with `--windows`, and then copied to the Windows PC.
 
 **The short way**, with the tools of step 1 below:
 
-    python3 port/window/demo.py --windows-folder DIR --sound -- --game-opt 2
+    python3 port/window/demo.py --windows-folder DIR --sound
 
-builds the program and puts it in DIR with a start file, `play.cmd`, and
+builds the program (optimised) and puts it in DIR with a start file,
+`play.cmd`, and
 a page on how to play. Copy DIR to the PC and drag the folder that holds
 the game's `maps` folder onto `play.cmd` (`port/window/README.md`, "On a
 Windows PC"). The steps by hand:
@@ -237,9 +240,18 @@ only counted; a hidden file is passed over. It changes nothing: the game
 goes on as before, also with no data at all, as the port's test runs do.
 A whole folder gets no line.
 Letters' case does not matter, as in the runtime's drive mapping.
+The program started by hand writes the lines in its own terminal. Under
+link.py, and so under `port/window/demo.py`, the program's standard error
+goes to a log; since round 347 link.py prints these lines as they come,
+for the Linux program and for the Windows one, and `demo.py` says them
+again after the run. On a Windows PC `play.cmd` prints them after the
+game.
 link.py's report has the lines too: in the summary ("the game's data:
 ...") and as `data` rows in `run.txt` and `windows/run.txt`.
-`link_test.py`'s `data` check covers each row with files it makes up.
+`link_test.py`'s `data` check covers each row with files it makes up, and
+that the lines are printed while a run goes; its `player` check holds
+`demo.py`, the start file it writes, link.py and the program to the same
+words.
 
 ### A player's steps, from a fresh copy
 
@@ -259,11 +271,23 @@ nothing, the sound stayed off, and other lanes' work kept the machine busy
 | the program by hand with the settings of step 6 (no sound), 30 s | the same; the drives in `~/.local/share/halo2-port`; Ctrl+C ended it through `exit` |
 | the program with no data named | the line "none. Set HALO2_PORT_DRIVE_D ..." and a black window |
 
-The one command was run there before its `-- --game-opt 2`. With it, as
-the short ways above have it, both forms were run in the round's own
-tree: 25 s of the game in the window (every pixel lit, ended through
-`exit`), and the folder for a Windows PC (`play.cmd`, its page and the
-5.4 MB program).
+The one command was run there before it built the game optimised, which
+it does by itself since round 347. Both short ways above were then run in
+a copy of that round's tree ("The one command, optimised", next).
+
+**The one command, optimised.** Both short ways, run in round 347 (the
+objects kept from an earlier build, the window library's driver that shows
+nothing, the Windows program on a desktop of Wine's own with no display,
+load 70 to 105). The faulty copy had a made-up `shared.map` of 3,048
+bytes whose header names 5,000,000:
+
+| Run | What the terminal said |
+| --- | --- |
+| `demo.py --data`, a whole copy, 25 s | the window open 9.5 s after the start; nothing on the data |
+| the same, the faulty copy | at 8.6 s "shared.map is cut short: 3048 of its 5000000 bytes are there. Copy it again.", at 8.7 s the window open; the first line again after the run |
+| the same with `--unoptimised` | the same two lines, at 21.0 and 21.3 s (its first link) |
+| the Windows program (`-- --windows --windows-run 25`), the faulty copy | the window open, and the same line 0.1 s later |
+| `--windows-folder`, then its `play.cmd` by Wine's command interpreter, the faulty copy, 20 s | the 5.2 MB program; after the game what the window said, the same line, and what drew the game |
 
 Not checked here: the window on a real display, the sound by ear, a
 graphics card (this host draws Vulkan on the processor), and Windows
@@ -2057,6 +2081,12 @@ game found none of its own files, which the port does not supply (below).
   its own: status 99, the 64 stack words, 64 frames of that function and
   those words; with no alternate stack the run still ends by signal 11
   with no report (the kernel has nowhere to put the handler's frame).
+  Since round 347 link.py also names one made by a push or a call with the
+  stack pointer at a page's first byte ("a missing page just below the
+  stack pointer"): the word is written in the page below before the stack
+  pointer moves. The report was whole, but link.py called it only a write
+  to an address: 56 of 1,500 runs of the check's program with GCC, 11 with
+  clang; the check now runs it until one falls so.
   Measured with lane 12's round 290 runtime (its `sse_fixup.c` built with
   its folder's command, the same function on the main thread, outside the
   tree):
@@ -3742,7 +3772,8 @@ card, where the wait for the drawing is short, the game's own time is a
 large part of the 33 ms a frame has at 30 a second; that was not measured
 (no host here has a card). The times are those of a busy machine, so
 their ratio says more than their size. The player's steps build it so
-since round 346; `port/window/demo.py` takes the option after `--`.
+since round 346, and `port/window/demo.py` by itself since round 347
+(`--unoptimised` builds it as link.py does with neither option).
 
 **Plain -O2 hangs** before the title screen, in `cache_copy_buffer_reclaim`
 (`src/unknown_213d20.cpp:224`). It waits for a flag the file thread sets.
@@ -4040,6 +4071,29 @@ or a global the list lacks, and its `names` check holds both lists to small
 files that disagree in each of these ways, and in ways that do not count.
 
 ## Current numbers (2026-12-22, 1,828 game files)
+
+Round 347 (main accebb056, no define): every list the same at its start
+and end, and the same as at round 346's end, in each link: 1,828, 1,824
+and 339 objects; 185, 224 and 449 names undefined; 0 platform names; the
+one weak override; the "one name" lists 0 new and 0 gone; both Windows
+images with no name missing (9,101,312 bytes each). The runs end with **0
+fix-up moves at 0 places**, and `--reach` lists 0 new and 0 gone. The
+program's sizes are round 346's.
+
+New: `port/window/demo.py` builds the optimised game by itself, and what
+the program says of the game's data is printed while a run goes ("What
+the program says of the game's data", above). link.py names a stack
+overflow at a page's first byte too ("A stack overflow", above).
+
+The longer runs went three at a time, under a load of 72 to 130: 758 and
+737 frames in the start's 240 s data runs, 970 and 1,037 in the end's,
+frame 200 every pixel lit in three and 99.9% in the fourth (the end's
+first). The level runs (420 s, 8 drawing threads) reached map C at 318.4
+and 409.4 s, 1,774 and 1,765 frames, with the same program to the byte.
+The census: 38 threads in the runs with the software drawing, 23 in the
+level runs, every one with the runtime's alternate stack. The Windows runs: 30 s with
+samples, 1,766 and 1,658 frames, 15 of 16 requests answered in both; 60 s
+with the game's data, 283 and 302 frames, 12 of 12 and 12 of 13 answered.
 
 Round 346 (main accebb056, no define): every list the same at its start
 and end in each link but for one new port file, `port/link/data_folder.c`,
@@ -5106,9 +5160,8 @@ In order of what each brings in (the port's compiler):
    build: `--game-opt 2` is ready for the link and for the Windows image
    (both link with no name missing, round 317), and the game's own code
    takes about two thirds of its time with it ("What the optimised game
-   is worth", above). Left: `port/window/demo.py` builds the game's files
-   unoptimised unless it is given the option after `--` (lane 8's), and
-   the probe's command would need the same flags. The
+   is worth", above); `port/window/demo.py` builds it so by itself since
+   round 347. Left: the probe's command would need the same flags. The
    variable in `function_16eff0` has its full size on main since batch
    666 (the stop of the optimised Linux build and of lane 6's optimised
    Windows image under Wine, round 328); round 325's optimised walking run

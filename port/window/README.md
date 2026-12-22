@@ -40,7 +40,9 @@ from the worktree root, in a terminal of a desktop session, with your own
 copy of the game's data files (`--data` names the folder that holds the
 game's `maps` folder; `HALO2_PORT_DRIVE_D` works too). It builds the whole
 game with lane 7's link (the first start compiles for some minutes, later
-ones reuse the objects) and runs it for up to an hour (`--seconds N`) in
+ones reuse the objects; the game's files and the port's own optimised,
+since lane 7's round 347: `--unoptimised` builds them as the link does by
+itself) and runs it for up to an hour (`--seconds N`) in
 a window at the largest whole scale that fits the display (`--scale N`
 for another), with the keyboard and mouse plugged in as a gamepad and
 the sound off unless `--sound` asks for it (below). For a Windows PC,
@@ -49,7 +51,11 @@ file ("On a Windows PC"). Before it builds it
 checks that the host has the window library's 32-bit form, and refuses
 with what to install when it does not; once the game is up it prints the
 window's opening line, or why there is no window, at once, and ends a
-run whose window could not open ("Whether the window opened"). The window can be resized by its
+run whose window could not open ("Whether the window opened"). What the
+game finds wrong with the copy of its data as it starts (a map file
+missing or cut short, no fonts: a black picture otherwise) is printed in
+the terminal at once, and again after the run (`port/link/README.md`,
+"What the program says of the game's data"). The window can be resized by its
 edges, and F11 or Alt+Enter switch it to full screen and back
 (`--fullscreen` starts it so); the picture keeps its shape, with black
 bars where the window's shape differs ("The picture"). The window draws
@@ -600,8 +606,9 @@ table above: this host still held the data in memory.
 
     python3 port/window/demo.py --windows-folder DIR
 
-builds the port's Windows program on Linux (lane 7's link, about a minute
-and a half here from nothing, with the tools `port/link/README.md` lists
+builds the port's Windows program on Linux (lane 7's link, optimised
+unless `--unoptimised` is given, a few minutes from nothing, with the
+tools `port/link/README.md` lists
 under "On Windows") and puts it in DIR with two more files:
 
 | File | What it is |
@@ -636,7 +643,9 @@ off by default or what drew the game. `play.cmd`:
 - says before the game when the PC has no Vulkan loader for 32-bit
   programs, so no graphics card can draw the game, and what brings it (the
   card's current driver). After the game it prints what the window said
-  when it opened, the graphics device's own line on what drew the game
+  when it opened, what the game found wrong with the copy of its data
+  (nothing when that is whole; since lane 7's round 347), the graphics
+  device's own line on what drew the game
   (and, when the Vulkan drawing turned itself off, what that means), and
   how the game ended: by itself, by the window's close or Ctrl+C, at a
   fault, with the missing start-up values named when that is why, or with

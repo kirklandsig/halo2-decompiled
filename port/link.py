@@ -3850,13 +3850,17 @@ def has_memory_operand(insn):
 
 def stack_overflow_at(sig, addr, err, trap, esp):
     """Whether a fault report is a stack overflow's by the handler's own
-    rule (STANDINS_HEAD, round 333): a page fault (signal 11 or 7, trap 14)
+    rule (STANDINS_HEAD, round 333) and one case more: a page fault (signal 11 or 7, trap 14)
     at a page that is not there (error bit 0 clear) whose address lies in
-    the stack pointer's page or above it, within FRAME_SPAN bytes. Such a
-    report's stack words begin at the page past the fault's."""
+    the page of the word below the stack pointer (which a push or a call
+    writes before the stack pointer moves) or above it, within FRAME_SPAN
+    bytes. Such a report's stack words begin at the page past the fault's.
+    (The case more: a push or a call with the stack pointer at a page's
+    first byte. The handler then reads from the stack pointer, which is the
+    same place.)"""
     if sig not in (7, 11) or trap != PAGE_FAULT_TRAP or err is None or err & 1 or addr is None or esp is None:
         return False
-    page, sp = addr & ~0xfff, esp & ~0xfff
+    page, sp = addr & ~0xfff, (esp - 4) & ~0xfff
     return sp <= page and page - sp <= FRAME_SPAN
 
 
@@ -3914,9 +3918,10 @@ def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None, operand
             "stack overflow", "the main thread" if runtime["main"] else "thread %d, not the main thread" %
             runtime["thread"], ends)
     if overflow is not None:
-        return "a stack overflow: %s address 0x%x, a missing page at or above the stack pointer 0x%x (the " \
+        return "a stack overflow: %s address 0x%x, a missing page %s the stack pointer 0x%x (the " \
                "thread's stack is used up); the stack's words begin at the page past it, 0x%x%s" % (
-                   touch, addr, overflow, (addr & ~0xfff) + 0x1000, "; " + said if runtime is not None else "")
+                   touch, addr, "at or above" if addr >= overflow & ~0xfff else "just below", overflow,
+                   (addr & ~0xfff) + 0x1000, "; " + said if runtime is not None else "")
     if runtime is not None:
         return "a stack overflow: %s address 0x%x, %s the stack pointer 0x%x%s; %s" % (
             touch, addr, "%d bytes below" % (runtime["esp"] - addr) if addr < runtime["esp"] else "above",
@@ -6643,7 +6648,12 @@ def write_samples(out, sampler, where, game_code):
 
 class StreamLines(threading.Thread):
     """Reads a run's output stream line by line as it comes: its bytes, and
-    (seconds, line) for each line that keep (a compiled pattern) matches."""
+    (seconds, line) for each line that keep (a compiled pattern) matches.
+    each: set before the start, called with every line's bytes as it comes
+    (say_data_line); no argument, since a caller that loads link.py may
+    wrap __init__ as it is."""
+
+    each = None
 
     def __init__(self, stream, t0, keep=None):
         threading.Thread.__init__(self, daemon=True)
@@ -6653,6 +6663,8 @@ class StreamLines(threading.Thread):
     def run(self):
         for line in iter(self.stream.readline, b""):
             self.chunks.append(line)
+            if self.each is not None:
+                self.each(line)
             if self.keep is not None:
                 text = line.decode("latin-1").rstrip("\n")
                 if self.keep.match(text):
@@ -6941,6 +6953,7 @@ def run_image_wait(proc, seconds, threads, trace, progress, maps, sampler, stamp
     streams = None
     if stamps is not None:
         streams = (StreamLines(proc.stdout, t0), StreamLines(proc.stderr, t0, STAMPED_LINE_RE))
+        streams[1].each = say_data_line
         for s in streams:
             s.start()
     if sampler is not None and getattr(sampler, "module", None):
@@ -7357,6 +7370,7 @@ FIXUP_END_RE = re.compile(r"^port link: sse fix-up: (\d+) moves made unaligned i
 # port/link/data_folder.c's lines at the start (round 346): what is wrong
 # with the folder of the game's data
 DATA_LINE_RE = re.compile(r"^port link: game data: (.*)$", re.M)
+DATA_LINE_START = b"port link: game data: "
 # the port runtime's scripted gamepad (port/runtime/gamepad_script.c,
 # HALO2_PORT_GAMEPAD_SCRIPT): each step it makes, as it writes it
 RUNTIME_PAD_RE = re.compile(r"^port runtime: gamepad script: (.*)$", re.M)
@@ -7373,6 +7387,48 @@ def data_words(text):
     lines = [x.encode("latin-1", "replace").decode("utf-8", "replace") for x in DATA_LINE_RE.findall(text)]
     return [("data", "", x, "", "") for x in lines], \
         "the game's data: %s" % " ".join(lines) if lines else ""
+
+
+def say_data_line(line):
+    """A line of a run's standard error, its bytes: when it is one of the
+    program's own on the game's data (port/link/data_folder.c), it is
+    printed at once, as the program wrote it. The program writes them
+    before the game starts, and the run's streams are only shown at its
+    end: a player with a file missing would look at a black picture, with
+    the reason in a log, until then."""
+    if not line.startswith(DATA_LINE_START):
+        return
+    text = line.decode("utf-8", "replace").rstrip("\r\n")
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        # a terminal without the letters of a folder's name
+        print(text.encode("ascii", "backslashreplace").decode("ascii"))
+    sys.stdout.flush()
+
+
+class FileLines(object):
+    """Calls each with every whole line's bytes that a file has got since
+    the last call: a Windows run's standard error goes to a file, which
+    windows_wait then reads as it grows. A last line without its end waits
+    for it."""
+
+    def __init__(self, path, each):
+        self.path, self.each = path, each
+        self.place, self.rest = 0, b""
+
+    def __call__(self):
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self.place)
+                new = f.read()
+        except OSError:
+            return
+        self.place += len(new)
+        lines = (self.rest + new).split(b"\n")
+        self.rest = lines.pop()
+        for line in lines:
+            self.each(line)
 
 
 def pad_script(presses):
@@ -10182,8 +10238,10 @@ def windows_desktop_status(text):
     return int(m.group(1)) & 0xffffffff if m else None
 
 
-def windows_wait(cmd, cwd, env, stdout, stderr, preexec_fn):
+def windows_wait(cmd, cwd, env, stdout, stderr, preexec_fn, each=None):
     """Start a Wine command and wait for it to end: (its exit status, None).
+    each: called at every step of the wait and once more after it (a
+    FileLines that reads what the program has written so far).
     At Ctrl+C, which the program gets from the terminal too, it is waited
     for up to WINDOWS_INTERRUPT_WAIT seconds more (a second Ctrl+C ends
     that wait) and never stopped from here: (its status, or None when it had
@@ -10204,6 +10262,8 @@ def windows_wait(cmd, cwd, env, stdout, stderr, preexec_fn):
             except subprocess.TimeoutExpired:
                 status = None
             at = max(0.0, noted[0] - t0) if noted else None
+            if each is not None:
+                each()
             if status is not None:
                 return status, at
             if noted and (len(noted) > 1 or time.time() - noted[0] > WINDOWS_INTERRUPT_WAIT):
@@ -10319,6 +10379,8 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     reader = WindowsProgressReader(image, "HALO2_PORT_ROOT=" + env["HALO2_PORT_ROOT"], pfields, t0, sampler) \
         if pfields or sampler else None
     where, whole, waited_out, stopped_at = "", None, False, None
+    # what the program says of the game's data, printed as it says it
+    told = FileLines(err_path, say_data_line)
     if reader is not None:
         reader.start()
     if args.windows_desktop:
@@ -10339,7 +10401,8 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
         # let a process read only its descendants' memory)
         reaper = reader is not None and child_subreaper(True)
         with open(rdir / "wine-stdout.txt", "wb") as fo, open(rdir / "wine-stderr.txt", "wb") as fe:
-            wine_status, stopped_at = windows_wait(cmd, rdir, env, fo, fe, getattr(rt, "no_randomisation", None))
+            wine_status, stopped_at = windows_wait(cmd, rdir, env, fo, fe, getattr(rt, "no_randomisation", None),
+                                                   told)
         until = time.time() + WINDOWS_INTERRUPT_WAIT if stopped_at is not None else t0 + seconds + WINDOWS_DESKTOP_GRACE
         while True:
             whole = windows_desktop_status(status_path.read_text(errors="replace")) \
@@ -10360,7 +10423,7 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     else:
         with open(out_path, "wb") as fo, open(err_path, "wb") as fe:
             status, stopped_at = windows_wait([wine, str(image)], rdir, env, fo, fe,
-                                              getattr(rt, "no_randomisation", None))
+                                              getattr(rt, "no_randomisation", None), told)
     took = time.time() - t0
     if reader is not None:
         reader.stop()

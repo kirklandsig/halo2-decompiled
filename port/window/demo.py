@@ -15,7 +15,9 @@ window, or Ctrl+C in the terminal, ends the run. The window can be resized
 by its edges and switched to full screen with F11 or Alt+Enter
 (--fullscreen starts it so); the picture keeps its shape with black bars.
 The first start compiles the game (some minutes); later starts reuse the
-objects.
+objects. The game's files and the port's own are built optimised (the
+link's --game-opt 2 and --port-opt 3); --unoptimised builds them as the
+link does without those options.
 
 The ways out. The link runs in a session of its own, so the terminal's
 Ctrl+C reaches this script alone, which hands it on the way the link
@@ -204,6 +206,14 @@ the environment, names another by a part of its name, and a run that names
 none of the devices is refused (exit 2), since the game would fall back to
 its slowest path. --cards lists the devices and stops. After the run the
 game's own line on it is printed from the log.
+
+What is wrong with the data's folder (lane 7's rounds 346 and 347). The
+game looks at the folder as it starts and writes a line for each thing
+that is wrong with it (port/link/data_folder.c: a map file missing or cut
+short, no fonts), "port link: game data: ...". The link prints them in
+this terminal as they come, so a player with a black picture sees why, and
+demo.py says them again after the run. On a Windows PC the start file
+prints them after the game, with the graphics device's line.
 """
 
 import argparse
@@ -220,6 +230,12 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "window"
 TAG = "window-demo"
+# how the link builds the program: the game's files and the port's own
+# optimised, unless --unoptimised (lane 7's round 346: the game's own code
+# then takes about two thirds of its time in the first level;
+# port/link/README.md, "What the optimised game is worth"). The link's own
+# options after -- come last, so one of these given there counts
+OPTIMISED = ["--game-opt", "2", "--port-opt", "3"]
 
 # the default map (window.c, port_window_default_map) for a person: what to
 # press, the map's own pairs, and the gamepad's element they drive.
@@ -368,6 +384,11 @@ set "STATUS=%errorlevel%"
 echo What the window said when it opened:
 if exist "%HERE%\\window.txt" type "%HERE%\\window.txt"
 if not exist "%HERE%\\window.txt" echo nothing: the game ended before its first frame.
+"%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt" > nul
+if errorlevel 1 goto drew
+echo What is wrong with the folder of the game's files:
+"%SystemRoot%\\System32\\find.exe" "@DATA_LINE@" < "%HERE%\\log.txt"
+:drew
 echo What drew the game:
 "%SystemRoot%\\System32\\find.exe" "graphics: Vulkan backend" < "%HERE%\\log.txt"
 if errorlevel 1 echo the port's own drawing, on the processor.
@@ -437,6 +458,10 @@ plugged into the PC works beside them):
 
 @CONTROLS@
 
+If the picture stays black, close the window: play.cmd then says what is wrong
+with your copy of the game's files, when something is (a file missing, or one a
+copy left half done).
+
 Settings: any of the port's settings can be given before play.cmd starts, in a
 command prompt:
 
@@ -493,6 +518,10 @@ CARD_ADVICE = {
 }
 # the graphics device's own line on it, in a run's log
 CARD_LINE_RE = re.compile(r"^graphics: Vulkan backend (on|off)\b.*$", re.M)
+# the game's own lines on what is wrong with the data's folder, in a run's
+# log (port/link/data_folder.c); the start file of a Windows PC looks for
+# the same words
+DATA_LINE = "port link: game data: "
 # the sound's host outputs (port/sound/output.c's table, and auto: the
 # first of them that opens); pulse and alsa on Linux, windows in the
 # Windows image
@@ -1048,6 +1077,21 @@ def window_choices(args, environment):
     return settings
 
 
+def build_options(args):
+    """the link's options for how the program is built: optimised
+    (OPTIMISED), or none with --unoptimised"""
+    return [] if args.unoptimised else list(OPTIMISED)
+
+
+def build_said(args):
+    """the same in words, for the start's lines; an option of the two
+    given after -- is named, since it is the one that counts"""
+    given = [word for word in args.link if word.split("=", 1)[0] in OPTIMISED[::2]]
+    return ("unoptimised (--unoptimised)" if args.unoptimised else
+            "optimised, the game's files and the port's own (--unoptimised for the other)") + \
+        ("; %s given after -- counts" % ", ".join(given) if given else "")
+
+
 def windows_texts(settings):
     """the start file's and the guide's text for a Windows PC, with the
     settings given (each set only where the PC's environment has none), the
@@ -1056,6 +1100,7 @@ def windows_texts(settings):
              for name in sorted(settings)]
     start = WINDOWS_START_TEXT.replace("@SETTINGS@", "\n".join(lines)).replace("@IMAGE@", WINDOWS_IMAGE)
     start = start.replace("@CLOSED@", str(WINDOWS_CLOSED)).replace("@NOT_FOUND@", VALUES_NOT_FOUND)
+    start = start.replace("@DATA_LINE@", DATA_LINE.strip())
     sound = "The sound is on. To turn it off, take the line with HALO2_PORT_SOUND_OUTPUT\nout of play.cmd." \
         if "HALO2_PORT_SOUND_OUTPUT" in settings else \
         "The sound is off. To turn it on: set HALO2_PORT_SOUND_OUTPUT=windows before\nplay.cmd in a command prompt " \
@@ -1086,11 +1131,12 @@ def make_windows_folder(args, sound):
     start, guide = windows_texts(settings)
     out = ROOT / "build" / "port" / args.tag
     image = out / "windows" / WINDOWS_IMAGE
-    command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse", "--port-opt", "3",
-               "--windows", "--windows-library", WINDOWS_LIBRARY] + args.link
+    command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse"] + \
+        build_options(args) + ["--windows", "--windows-library", WINDOWS_LIBRARY] + args.link
     print("port window demo: the game in a folder for a Windows PC, %s" % folder)
     print("  its start file sets, where the PC's environment does not: " + ", ".join(
         "%s=%s" % (name, settings[name]) for name in sorted(settings)))
+    print("  the build: " + build_said(args))
     print("  command: " + " ".join(command))
     if args.dry_run:
         return 0
@@ -1767,6 +1813,14 @@ def report_run(out, began, sound):
             if drawn.group(1) == "off":
                 print("  so no graphics device drew it: the game drew with its own software path, on the processor, "
                       "its slowest (--cards lists the devices here)")
+        data = [line for line in text.splitlines() if line.startswith(DATA_LINE)]
+        if data:
+            # the game's own words on its data's folder: a missing map
+            # file's black picture has no other sign
+            print("what is wrong with the folder of the game's data (the game's own lines in the run's log):")
+            # the log is read as single bytes; a folder's name is UTF-8
+            print("\n".join("  " + line[len(DATA_LINE):].encode("latin-1", "replace").decode("utf-8", "replace")
+                            for line in data))
         level = level_lines(text)
         if level:
             # the stand-in's line, and the loader's when the start-up values
@@ -1903,6 +1957,9 @@ def main():
     ap.add_argument("--windows-folder", metavar="DIR", help="build the port's Windows program and put it in DIR with a "
                     "start file and a guide, to copy to a Windows PC, and stop (the other options here go into the "
                     "start file; README.md, \"On a Windows PC\")")
+    ap.add_argument("--unoptimised", action="store_true", help="build the program as the link does without its "
+                    "options for an optimised one, for a debugger (default: optimised, %s; a change of this compiles "
+                    "every file again, unless --tag names another folder)" % " ".join(OPTIMISED))
     ap.add_argument("--tag", default=TAG, help="the link's output folder under build/port (default %s)" % TAG)
     ap.add_argument("--controls", action="store_true", help="print the default controls and stop")
     ap.add_argument("--frames", nargs="+", metavar="LOG", help="print the frames' table, every row, and the "
@@ -2087,7 +2144,8 @@ def main():
     settings[WINDOW_STATE_SETTING] = str(state)
     env.update(settings)
 
-    command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse", "--port-opt", "3"]
+    command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse"]
+    command += build_options(args)
     if drives is not None:
         command += ["--port-root", str(drives), "--keep-run-files"]
     for name, _ in standing:
@@ -2100,6 +2158,7 @@ def main():
         "built in this tree" if in_tree else
         "not runnable in this tree: its graphics device does not hand its frames to the window (no call of "
         "port_window_present in port/graphics)"))
+    print("  the build: " + build_said(args))
     for name in sorted(settings):
         print("  %s=%s" % (name, settings[name]))
     if removed:

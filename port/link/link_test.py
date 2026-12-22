@@ -435,7 +435,14 @@ call, and links it with port/link.py's generated stand-ins three times:
            started with a whole folder made up here (map files of a header
            alone), then with one thing wrong at a time: each gets its line,
            a whole one none, main runs either way, a folder that is not
-           there is not made, and port/link.py's report has the words
+           there is not made, and port/link.py's report has the words; the
+           lines are printed while the run goes, a Linux run's and a
+           Windows run's (round 347)
+  player   (round 347) port/window/demo.py's one command and its folder for a
+           Windows PC ask the link for the optimised build, for the plain
+           one with --unoptimised, and an option given after -- counts;
+           demo.py, the start file it writes, link.py and the program have
+           the same words for a line on the game's data
   output   run.log keeps the last part of a long standard output; the
            whole of it goes to run-stdout.txt byte for byte, and a later
            run whose output fits deletes that file; a folder named in
@@ -490,6 +497,7 @@ Files go to build/port/link-test/. Exit status 0 when every check passes.
 
 import argparse
 import collections
+import concurrent.futures
 import importlib.util
 import json
 import os
@@ -4092,6 +4100,7 @@ DATA_HOST = """\
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 #include "port/runtime/host_paths.h"
 int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, size_t size)
 {
@@ -4116,9 +4125,127 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 int main(void)
 {
 	puts("main ran");
+	if (getenv("PORT_TEST_WAIT"))
+		sleep(3);
 	return 0;
 }
 """
+
+
+class TimedOutput(object):
+    """Standard output for a while: each text written, and when."""
+
+    encoding = "utf-8"
+
+    def __init__(self):
+        self.said = []
+
+    def write(self, text):
+        if text.strip():
+            self.said.append((time.time(), text))
+        return len(text)
+
+    def flush(self):
+        pass
+
+
+def said_while(call):
+    """(what call returned, [(seconds before its end, text)] of what it
+    printed)."""
+    before, sys.stdout = sys.stdout, TimedOutput()
+    try:
+        got = call()
+        said, end = sys.stdout.said, time.time()
+    finally:
+        sys.stdout = before
+    return got, [(end - at, text) for at, text in said]
+
+
+def data_lines_at_once(link, image, folder, env, ddir):
+    """The program's lines on the game's data, printed while the run goes
+    (round 347): the Linux run's from its pipe, a Windows run's from the
+    file its standard error goes to. [what is wrong]."""
+    wrong = []
+    wanted = "port link: game data: a.map is cut short: 2108 of its 2148 bytes are there. Copy it again."
+    run_env = dict(env, HALO2_PORT_DRIVE_D=str(folder), PORT_TEST_WAIT="1")
+    kept = dict(link.ENV)
+    link.ENV.clear()
+    try:
+        got, said = said_while(lambda: link.run_image(image, ddir, 30, env=run_env, stamps=[]))
+    finally:
+        link.ENV.update(kept)
+    if got[0] != 0 or [text for _, text in said] != [wanted] or said[0][0] < 1.5 or wanted not in got[2]:
+        wrong.append("the run's line as it comes: exit %s, printed (seconds before the end) %s" % (got[0], said))
+    errors = ddir / "windows-stderr.txt"
+    script = "printf 'port runtime: x\\nport link: game data: first \\320\\264.\\r\\nport link: game da' >&2; sleep 1; " \
+        "printf 'ta: second.\\r\\nport link: pad: y\\nport link: game data: no end' >&2; sleep 3; exit 4"
+    with open(errors, "wb") as f:
+        got, said = said_while(lambda: link.windows_wait(
+            ["sh", "-c", script], str(ddir), dict(os.environ), subprocess.DEVNULL, f, None,
+            link.FileLines(errors, link.say_data_line)))
+    if got != (4, None) or [text for _, text in said] != ["port link: game data: first \u0434.",
+                                                          "port link: game data: second."] or \
+            said[1][0] < 1.5 or said[0][0] - said[1][0] < 0.4:
+        wrong.append("a Windows run's lines as they come: %s, printed (seconds before the end) %s" % (got, said))
+    return wrong
+
+
+def check_player_command(link, out):
+    """port/window/demo.py, the player's one command (round 347): it asks
+    the link for the optimised build, and for the plain one with
+    --unoptimised, an option given after -- being the last; and it, the
+    start file it writes for a Windows PC, link.py and the program have the
+    same words for a line on the game's data. The number of failures (0 or
+    1)."""
+    path = ROOT / "port" / "window" / "demo.py"
+    if not path.exists() or "--unoptimised" not in path.read_text() or not hasattr(link, "DATA_LINE_START"):
+        print("ok   player: skipped (this tree's demo.py builds as the link does)")
+        return 0
+    ddir = out / "player"
+    shutil.rmtree(ddir, ignore_errors=True)
+    (ddir / "data" / "maps").mkdir(parents=True)
+    env = dict((k, v) for k, v in os.environ.items() if not k.startswith("HALO2_PORT_"))
+    wrong = []
+    here = ["--data", str(ddir / "data"), "--driver", "dummy", "--graphics", "software"]
+    asked = [(kind, words, levels) for kind in (here, ["--windows-folder", str(ddir / "folder")])
+             for words, levels in (([], ("2", "3")), (["--unoptimised"], (None, None)),
+                                   (["--", "--game-opt", "1"], ("1", "3")),
+                                   (["--unoptimised", "--", "--port-opt=2"], (None, "2")))]
+
+    def dry_run(case):
+        return subprocess.run([sys.executable, "-B", str(path), "--dry-run"] + case[0] + case[1], capture_output=True,
+                              text=True, env=env, cwd=str(ROOT), timeout=120)
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(dry_run, asked))
+    for (kind, words, levels), q in zip(asked, answers):
+        line = next((x for x in q.stdout.splitlines() if x.startswith("  command: ")), "")
+        got = []
+        for option in ("--game-opt", "--port-opt"):
+            found = re.findall(r" %s[ =](\S+)" % option, line)
+            got.append(found[-1] if found else None)
+        if q.returncode != 0 or not line or tuple(got) != levels or ("--windows " in line) != (kind is not here):
+            wrong.append("%s: exit %s, levels %s, not %s (%s)" % (" ".join(kind[:1] + words), q.returncode, got,
+                                                                 list(levels), q.stderr[-200:]))
+    if (ddir / "folder").exists():
+        wrong.append("the dry run made the folder")
+    spec = importlib.util.spec_from_file_location("port_link_test_demo", path)
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    start, guide = demo.windows_texts({})
+    words = link.DATA_LINE_START.decode("ascii")
+    source = (ROOT / "port" / "link" / "data_folder.c").read_text()
+    if demo.DATA_LINE != words or '#define PREFIX "%s"\n' % words not in source or \
+            start.count('find.exe" "%s" < "%%HERE%%\\log.txt"' % words.strip()) != 2 or "@" in \
+            start.replace("@echo off", "") or "@" in guide:
+        wrong.append("the words of a line on the game's data differ")
+    shutil.rmtree(ddir, ignore_errors=True)
+    if wrong:
+        print("FAIL player: %s" % "; ".join(wrong))
+        return 1
+    print("ok   player: port/window/demo.py's command and its folder for a Windows PC ask for the optimised build, "
+          "--unoptimised for the plain one, an option after -- counts; the four places that name a line on the game's "
+          "data agree")
+    return 0
 
 
 def check_data(link, out, compiler):
@@ -4221,13 +4348,17 @@ def check_data(link, out, compiler):
     taken = link.port_link_files()
     if "port/link/data_folder.c" not in taken:
         wrong.append("the link does not take the file")
+    at_once = hasattr(link, "say_data_line")
+    if at_once:
+        wrong += data_lines_at_once(link, image, cut, env, ddir)
     shutil.rmtree(ddir, ignore_errors=True)
     if wrong:
         print("FAIL data: %s" % "; ".join(wrong))
         return 1
     print("ok   data: %d folders, each with its lines and main run: nothing wrong with 3, no folder given, one that is "
           "not there (and is not made), no maps folder in it, the maps folder itself, a file missing, one cut short, one "
-          "of another kind, 11 at once (8 named)" % len(cases))
+          "of another kind, 11 at once (8 named)%s" % (len(cases), "; printed while the run goes, from the Linux run's "
+                                                       "pipe and a Windows run's file" if at_once else ""))
     return 0
 
 
@@ -8685,12 +8816,33 @@ def main():
         note = link.fault_description(rn, err, f)[2] if f else ""
         rm = link.REGISTERS_RE.search(err)
         esp = int(rm.group(5), 16) if rm else None
+        # a call at a page's first byte (round 347): the word it writes is in
+        # the page below the stack pointer's. The stack's place is random,
+        # so runs until one ends so, 600 at most, each named an overflow
+        # with its words from the page past the missing one
+        edge, unnamed = 0, []
+        for n in range(600):
+            q = subprocess.run([str(image), "overflow"], capture_output=True, stdin=subprocess.DEVNULL)
+            text = q.stderr.decode("latin-1")
+            g, gm = link.FAULT_RE.search(text), link.REGISTERS_RE.search(text)
+            if not g or not gm:
+                unnamed.append(text[:200])
+                break
+            at_edge = int(gm.group(5), 16) & 0xfff == 0
+            edge += at_edge
+            if at_edge or n == 0:
+                said = link.fault_description(rn, text, g)[2]
+                if "a stack overflow" not in said or at_edge and "a missing page just below the stack" not in said or \
+                        len(re.findall(r"port link: stack 0x[0-9a-f]{8}", text)) != link.STACK_WORDS:
+                    unnamed.append(said)
+            if edge:
+                break
         plain_status, plain_err = run(image, "overflow", "plain")
         if status != link.STOP_EXIT or not f or int(f.group(1), 16) != 11 or len(words) != link.STACK_WORDS or \
                 len(chain) < 8 or set(chain) != {"port_test_overflow"} or "a stack overflow" not in note or \
-                esp is None or not (int(f.group(3), 16) >> 12) >= (esp >> 12):
-            print("FAIL overflow: exit %s, %d stack words, the frame pointer chain %s, read as %r; standard error "
-                  "%r" % (status, len(words), chain[:4], note, err[-300:]))
+                esp is None or not (int(f.group(3), 16) >> 12) >= (esp - 4 >> 12) or unnamed:
+            print("FAIL overflow: exit %s, %d stack words, the frame pointer chain %s, read as %r; at a page's first "
+                  "byte %s; standard error %r" % (status, len(words), chain[:4], note, unnamed, err[-300:]))
             failures += 1
         elif plain_status != -11 or "port link: signal" in plain_err:
             print("FAIL overflow: with no alternate stack the run ended with %s and %r (expected the signal, no "
@@ -8699,7 +8851,9 @@ def main():
         else:
             print("ok   overflow: a stack overflow on a thread with an alternate signal stack is reported whole "
                   "(%d stack words, %d frames of port_test_overflow): %s; with no alternate stack the run still "
-                  "ends by signal 11 with no report" % (len(words), len(chain), note))
+                  "ends by signal 11 with no report; %s" % (
+                      len(words), len(chain), note, "a call at a page's first byte, the fault in the page below, named "
+                      "one too (run %d)" % (n + 1) if edge else "no call at a page's first byte in %d runs" % (n + 1)))
 
     # alignment: every global at its object's alignment in the image, the
     # 16-byte aligned one listed (port/link.py's alignment.tsv)
@@ -8866,6 +9020,8 @@ def main():
     failures += check_refused(link, compile_cmd, out, args.compiler)
     # data: what the program says of the game's data folder at its start (port/link/data_folder.c)
     failures += check_data(link, out, args.compiler)
+    # player: port/window/demo.py's one command builds the optimised program
+    failures += check_player_command(link, out)
     # symbols: the objects' symbols read without nm and readelf, and the renamed copies --reuse keeps
     failures += check_symbols(link, out)
     # sources: the source index from the record an earlier link left, and the questions --reuse asks
