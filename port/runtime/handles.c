@@ -8,7 +8,14 @@
    alike with CloseHandle (function_136fc0 closes a search handle with it),
    so one table holds every kind, and each entry carries its own close
    routine. unknown_01cf50.cpp also closes four handles at shutdown that no
-   game code sets (NULL): CloseHandle fails on them, as on any bad handle. */
+   game code sets (NULL): CloseHandle fails on them, as on any bad handle.
+
+   A call on an object holds it (port_handle_hold) until it is done with it
+   (port_handle_drop). A handle closed meanwhile by another thread is no
+   handle from then on, but its object stays, and its place in the table
+   stays taken, until the last call on it ends: the call never finds its
+   file, semaphore or thread freed under it, nor its host file's number
+   given to a file opened since. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -30,9 +37,14 @@ struct port_handle_entry
 	enum port_handle_kind kind;
 	void *object;
 	void (*close)(void *object);
+	int calls; /* the calls that hold the object now */
 };
 
 static struct port_handle_entry port_handles[PORT_HANDLE_COUNT];
+/* where the search for a free place starts: past the last one given, so a
+   closed handle's value comes back only after the rest of the table, and a
+   stale handle fails instead of reaching the object opened next */
+static long port_handle_next;
 static pthread_mutex_t port_handle_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static long port_handle_index(HANDLE handle)
@@ -48,16 +60,19 @@ static long port_handle_index(HANDLE handle)
 
 HANDLE port_handle_new(enum port_handle_kind kind, void *object, void (*close)(void *object))
 {
-	long i;
+	long n;
 	HANDLE result = NULL;
 	pthread_mutex_lock(&port_handle_lock);
-	for (i = 0; i < PORT_HANDLE_COUNT; i++)
+	for (n = 0; n < PORT_HANDLE_COUNT; n++)
 	{
+		long i = (port_handle_next + n) % PORT_HANDLE_COUNT;
 		if (port_handles[i].kind == PORT_HANDLE_FREE)
 		{
 			port_handles[i].kind = kind;
 			port_handles[i].object = object;
 			port_handles[i].close = close;
+			port_handles[i].calls = 0;
+			port_handle_next = i + 1;
 			result = (HANDLE)(uintptr_t)(PORT_HANDLE_BASE + (uintptr_t)i * 4);
 			break;
 		}
@@ -84,7 +99,7 @@ void *port_handle_object(HANDLE handle, enum port_handle_kind kind)
 	return object;
 }
 
-void *port_handle_lookup(HANDLE handle, enum port_handle_kind *kind)
+void *port_handle_hold_any(HANDLE handle, enum port_handle_kind *kind)
 {
 	void *object = NULL;
 	long i = port_handle_index(handle);
@@ -92,30 +107,68 @@ void *port_handle_lookup(HANDLE handle, enum port_handle_kind *kind)
 	if (i >= 0)
 	{
 		pthread_mutex_lock(&port_handle_lock);
-		*kind = port_handles[i].kind;
-		object = port_handles[i].object;
+		if (port_handles[i].kind != PORT_HANDLE_FREE && port_handles[i].kind != PORT_HANDLE_CLOSED)
+		{
+			*kind = port_handles[i].kind;
+			object = port_handles[i].object;
+			port_handles[i].calls++;
+		}
 		pthread_mutex_unlock(&port_handle_lock);
 	}
 	return object;
 }
 
+void *port_handle_hold(HANDLE handle, enum port_handle_kind kind)
+{
+	enum port_handle_kind found;
+	void *object = port_handle_hold_any(handle, &found);
+	if (found == kind)
+		return object;
+	if (found != PORT_HANDLE_FREE)
+		port_handle_drop(handle);
+	port_set_error(PORT_ERROR_INVALID_HANDLE);
+	return NULL;
+}
+
+/* takes an entry's object out and frees its place, under the lock; the
+   caller runs the close routine once the lock is free */
+static void port_handle_empty(struct port_handle_entry *entry, struct port_handle_entry *taken)
+{
+	*taken = *entry;
+	entry->kind = PORT_HANDLE_FREE;
+	entry->object = NULL;
+	entry->close = NULL;
+}
+
+void port_handle_drop(HANDLE handle)
+{
+	struct port_handle_entry taken = {PORT_HANDLE_FREE, NULL, NULL, 0};
+	long i = port_handle_index(handle);
+	if (i < 0)
+		return;
+	pthread_mutex_lock(&port_handle_lock);
+	if (--port_handles[i].calls == 0 && port_handles[i].kind == PORT_HANDLE_CLOSED)
+		port_handle_empty(&port_handles[i], &taken);
+	pthread_mutex_unlock(&port_handle_lock);
+	if (taken.close)
+		taken.close(taken.object);
+}
+
 static BOOL port_handle_free(HANDLE handle, enum port_handle_kind kind)
 {
-	void *object = NULL;
-	void (*close)(void *object) = NULL;
+	struct port_handle_entry taken = {PORT_HANDLE_FREE, NULL, NULL, 0};
 	BOOL found = FALSE;
 	long i = port_handle_index(handle);
 	if (i >= 0)
 	{
 		pthread_mutex_lock(&port_handle_lock);
-		if (port_handles[i].kind != PORT_HANDLE_FREE &&
+		if (port_handles[i].kind != PORT_HANDLE_FREE && port_handles[i].kind != PORT_HANDLE_CLOSED &&
 			(kind == PORT_HANDLE_FREE || port_handles[i].kind == kind))
 		{
-			object = port_handles[i].object;
-			close = port_handles[i].close;
-			port_handles[i].kind = PORT_HANDLE_FREE;
-			port_handles[i].object = NULL;
-			port_handles[i].close = NULL;
+			if (port_handles[i].calls)
+				port_handles[i].kind = PORT_HANDLE_CLOSED; /* the last call on it closes it */
+			else
+				port_handle_empty(&port_handles[i], &taken);
 			found = TRUE;
 		}
 		pthread_mutex_unlock(&port_handle_lock);
@@ -125,8 +178,8 @@ static BOOL port_handle_free(HANDLE handle, enum port_handle_kind kind)
 		port_set_error(PORT_ERROR_INVALID_HANDLE);
 		return FALSE;
 	}
-	if (close)
-		close(object);
+	if (taken.close)
+		taken.close(taken.object);
 	return TRUE;
 }
 

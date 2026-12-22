@@ -452,7 +452,39 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
    graphics_resources.c, graphics_visibility.c, graphics_push.c,
    graphics_vulkan.c) */
 void port_raster_finish(void);
-void port_raster_wait(void);
+/* round 370: the wait with the step that asks for it, so the notes say
+   which of the device's steps still wait for every queued draw, how many
+   of those waits were long, and what they cost (port_raster_wait_counts;
+   the time is read only where the frame times' file or the frame file's
+   notes are asked for, and never for the drawing backend's own waits,
+   several a draw with nothing queued) */
+enum
+{
+	PORT_STEP_LOCK,         /* a lock of a texture, a cube map's face or a volume */
+	PORT_STEP_PALETTE,      /* a palette's lock */
+	PORT_STEP_BUSY_VERTEX,  /* a busy test through a header of kind 0 (the geometry cache's blocks) */
+	PORT_STEP_BUSY,         /* a busy test of a header whose memory the device cannot size */
+	PORT_STEP_BLOCK,        /* the waits for a resource */
+	PORT_STEP_DEVICE,       /* the device's own busy test */
+	PORT_STEP_CALLBACK,     /* a callback the game put among its draws */
+	PORT_STEP_FREE,         /* a resource's memory given back */
+	PORT_STEP_CLEAR,        /* a software clear the queue did not take */
+	PORT_STEP_SWIZZLED,     /* a swizzled target's copies the queue did not take */
+	PORT_STEP_VISIBILITY,   /* a visibility test's draw drawn at once */
+	PORT_STEP_FRAME,        /* the frame file's and the window's frames the queue did not take */
+	PORT_STEP_CHECK,        /* the checks, and the tests' own reads */
+	PORT_STEP_BACKEND,      /* the drawing backend, before it reads or writes the memory */
+	PORT_STEPS
+};
+void port_raster_wait(int step);
+/* each step's waits, those of 20 microseconds or more (a wait that finds
+   nothing queued takes less), and their nanoseconds in all */
+struct port_step_counts
+{
+	unsigned long waits[PORT_STEPS], longer[PORT_STEPS];
+	unsigned long long ns[PORT_STEPS];
+};
+void port_raster_wait_counts(struct port_step_counts *out);
 /* lane 2's round 250 (graphics_raster.c): a software clear taken in the
    queue's order, between the draws queued before and after it (1 when it
    is queued: the device then neither waits nor sets the pixels; 0 when it
@@ -544,6 +576,46 @@ unsigned port_memory_changes_of(void const *bits, size_t bytes);
    kind that did, and those of a header of type 0 that marked its first
    page alone (HALO2_PORT_VULKAN_BUSY_OWN=2) */
 void port_busy_counts(unsigned long long counts[5]);
+/* round 370: the locks' and the vertex blocks' waits for their own memory
+   alone (HALO2_PORT_RESOURCE_WAITS), and with its check those compared
+   after a wait for every queued draw and those that differed */
+void port_resource_wait_counts(unsigned long counts[3]);
+/* round 370: the triangles left out as they lie outside the draw's
+   rectangle, and the draws not made as all of theirs do
+   (graphics_target.c's port_target_inside); and for the test the switch
+   HALO2_PORT_OUTSIDE set (0 or 1), returning what it was */
+void port_outside_counts_of(unsigned long counts[2]);
+int port_outside_choose(int mode);
+/* ---- the frames that are drawn (graphics_frames.c, round 371) ----
+
+   Every presented frame is drawn unless HALO2_PORT_DRAW_FRAMES asks for
+   fewer (one in N, or one every so many seconds). In a frame left out the
+   device passes over the draws and the clears before their vertices are
+   read; the game runs as ever. */
+extern int port_frame_left_out;     /* the frame the game is in is not drawn */
+/* D3DDevice_Swap, once a frame is counted: whether the next is drawn */
+void port_frames_next(void);
+/* whether a read of a visibility test's result waits for the count
+   (HALO2_PORT_VISIBILITY_WAIT: 1 it does, 0 it never does; not set, it
+   does unless frames are left out). Without the wait a count not there
+   yet is answered with the last one known for the same flare */
+int port_frames_visibility_waits(void);
+/* the notes' counts: what 0 a draw passed over, 1 a clear, 2 a draw or a
+   clear made in a frame left out, as its target is kept from frame to
+   frame (graphics_target.c's port_target_passed) */
+void port_frames_passed(int what);
+struct port_frames_counts
+{
+	unsigned long drawn, left_out;   /* frames */
+	unsigned long draws, clears;     /* passed over in them */
+	unsigned long kept;
+};
+void port_frames_counts_of(struct port_frames_counts *out);
+/* for the test: the setting as if it had been in the environment */
+void port_frames_choose(char const *value, int visibility_wait);
+/* in a frame left out: whether the draw (clear 0) or the clear (1) the
+   game asks for now is passed over (graphics_target.c); counted */
+int port_target_passed(int clear);
 /* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 none, 0x901 drops
    those whose corners turn anticlockwise on the screen, 0x900 those that
    turn clockwise), packed to the front; how many are left */
@@ -1401,6 +1473,13 @@ void port_vulkan_set_counts(unsigned long long counts[3]);
    (HALO2_PORT_VULKAN_STATE_KEPT): recorded, and left out because the
    command buffer held the same already */
 void port_vulkan_state_counts(unsigned long long counts[2]);
+/* round 371: the pixel stage's draws next to each other with the same
+   state made as one (HALO2_PORT_VULKAN_MERGE): the draw commands given to
+   the host device, the draws added to the one before them, and those
+   draws' triangles; and, for the test (merge_test.cpp), the switch set,
+   its value before */
+void port_vulkan_merge_counts(unsigned long long counts[3]);
+int port_vulkan_merge_choose(int mode);
 /* round 360: 1 where the pixel stage's shaders read the triangle's flat
    numbers from their subgroup's first lane (HALO2_PORT_VULKAN_FIRST_LANE) */
 int port_vulkan_first_lane(void);
@@ -1663,6 +1742,12 @@ void port_visibility_query_read(unsigned long serial, unsigned long pixels);
 /* the backend reads every query it has made, waiting for the host device
    (graphics_vulkan.c; nothing when it is off or has none) */
 void port_vulkan_queries_settle(void);
+/* round 371: the same for the queries of the commands the host device has
+   finished by now, with no wait */
+void port_vulkan_queries_look(void);
+/* round 371: whether a frame's copy for the window or the frame file
+   (port_vulkan_present) is there to take without a wait */
+int port_vulkan_window_ready(void);
 /* whether the backend counts its draws' pixels exactly (the host device's
    precise occlusion queries; without them a query may give any number
    above 0 for a draw with a pixel that passed), for the notes */
@@ -1670,8 +1755,10 @@ int port_vulkan_queries_precise(void);
 /* for the notes: tests ended, results read, results read with the check
    whose two counts differed, the largest difference, the backend's
    queries made, read, and lost (their test's entry went to a later test
-   before they were read), tests ended with no clear before them */
-#define PORT_VISIBILITY_COUNTS 8
+   before they were read), tests ended with no clear before them, and
+   (round 371) tests ended in a frame left out, reads answered with the
+   last count known for the same slot */
+#define PORT_VISIBILITY_COUNTS 10
 void port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS]);
 
 /* a log line on the host's standard error, at most once per message */
@@ -1732,6 +1819,9 @@ void port_time_count(int what);
 void port_time_enter(int part);
 void port_time_leave(void);
 void port_time_frame(void);
+/* round 370: the steady clock in nanoseconds where the times are read
+   (the frame times' file or the frame file's notes asked for), else 0 */
+uint64_t port_time_clock(void);
 void port_time_totals_get(struct port_time_totals *out);
 char const *port_time_part_name(int part);
 
