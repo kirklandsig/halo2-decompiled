@@ -198,7 +198,8 @@ call, and links it with port/link.py's generated stand-ins three times:
            either build; and the tree's own answer is said
   portopt  --port-opt: the port's C command with its optimisation level
            replaced (one -O flag, the rest kept in order), and the software
-           pixel stage's file compiles with its folder's command at -O3
+           pixel stage's file compiles with its folder's command at -O3;
+           --port-flag: its flag once in a port C file's command
   splitdebug the run image's file (round 342): its debug information goes to
            a file beside it that it names; it loads the same bytes, keeps
            its symbols and its build ID and runs the same; an image without
@@ -4038,22 +4039,43 @@ long g_600804;
 s_start g_600900;                                       // no start value, a name of its own with one
 long g_600a00[4] = { 0, 0, 0, 5 };
 s_outer g_600b00;                                       // used to its table's first place only
+struct s_storage { long first, second; long values[2]; long bits : 8; long last; };
+#include "port_test_fields.h"
+s_storage g_port_test_storage;                          // no address in its name: its fields' names give it
 void port_test_inside_write()
 {
 	g_600000.handle = 41; g_600000.values[2] = 2.5f; g_600000.lacked = 43; g_600000.tail[7] = 1;
 	g_600100[3] = true; g_600100[14] = true;
 	g_600400[7] = 1; g_600500.a[9] = 1; g_600b00.table[0] = 1;
+	g_port_test_storage.values[1] = 47; g_port_test_storage.last = 1;
 	g_600700.b = 44; g_600700.c = 45; g_600800.handle = 46; g_600800.tail[0] = 1; g_600900.c = 1;
 }
 void *port_test_inside_table() { return &g_600b00; }
 long port_test_inside_sum() { return g_600200.a + g_600200.b + g_600200.c + g_600300.table[1] + g_600900.b; }
 """
+# a header that names fields of a record with no address in its own name; it
+# needs the record's type from the file that includes it
+INSIDE_FIELDS = """
+extern s_storage g_port_test_storage;
+#define g_600c04 (g_port_test_storage.second)
+#define g_600c08 (g_port_test_storage.values + 0)
+#define g_600c10 (g_port_test_storage.bits)
+#ifdef PORT_TEST_WRONG_FIELD
+#define g_600c14 (g_port_test_storage.second)
+#else
+#define g_600c14 (g_port_test_storage.last)
+#endif
+"""
 INSIDE_NAMES = """
+long g_600c0c;
 long g_600004;
 float g_600008[4];
 extern long g_600018;                                   // no file defines it
 bool g_600103 = false;
 long g_600204 = 2;
+#ifdef PORT_TEST_TABLE
+__attribute__((aligned(16)))
+#endif
 long g_600304[4] = { 0, 11, 0, 0 };
 #ifndef PORT_TEST_NO_LAST
 long g_600308 = 11;
@@ -4081,6 +4103,12 @@ static long g_600a08; long port_test_inside_own() { return g_600a08++; }
 #ifdef PORT_TEST_WRONG_PLACE
 __attribute__((aligned(16))) long g_600a04[3];
 #endif
+#ifdef PORT_TEST_TABLE_WHOLE
+void port_test_inside_whole() { __asm__("movaps %%xmm0, %0" : "=m"(g_600304)); }
+#endif
+#ifdef PORT_TEST_TABLE_THROUGH
+void port_test_inside_through(long *p) { __asm__("movaps %%xmm0, (%0)" : : "a"(p) : "memory"); }
+#endif
 void *port_test_inside_table();
 long port_test_inside_read(long which)
 {
@@ -4094,6 +4122,7 @@ long port_test_inside_read(long which)
 	case 5: return g_600704 == 44;
 	case 6: return g_600304[1] == 11;
 	case 7: return g_600904 == 6;
+	case 10: return g_600c0c == 47;
 	case 9: return g_600b04[0] == 1 && &g_600b0c == (long *)port_test_inside_table() + 3 &&
 		((long *)port_test_inside_table())[4] == 8;
 	}
@@ -4113,7 +4142,7 @@ int __cdecl main()
 {
 	long seen = 0, start = port_test_inside_sum();
 	port_test_inside_write();
-	for (long i = 0; i < 10; i++)
+	for (long i = 0; i < 11; i++)
 		seen |= port_test_inside_read(i) << i;
 	seen |= (g_600804 == 46) << 8;
 	port_test_inside_set();
@@ -4129,7 +4158,7 @@ INSIDE_WANTED = {
     "g_600520": ("apart", "g_600500", 0x20), "g_600604": ("constant", "g_600600", 0x4),
     "g_600704": ("joined", "g_600700", 0x4), "g_600804": ("joined", "g_600800", 0x4),
     "g_600904": ("joined", "g_600900", 0x4), "g_600b04": ("joined", "g_600b00", 0x4),
-    "g_600b0c": ("joined", "g_600b00", 0xc)}
+    "g_600b0c": ("joined", "g_600b00", 0xc), "g_600c0c": ("joined", "g_port_test_storage", 0xc)}
 
 
 # two made-up files for port/link/past.py (check_past): places in the
@@ -4228,6 +4257,7 @@ def check_inside(link, probe, compile_cmd, out, drv, ms_names):
     texts = {"records": INSIDE_RECORDS, "names": INSIDE_NAMES, "main": INSIDE_MAIN}
     for name, text in texts.items():
         (idir / (name + ".cpp")).write_text(text)
+    (idir / "port_test_fields.h").write_text(INSIDE_FIELDS)
     index = link.SourceIndex()
     for name, text in texts.items():
         index.scan_file(rel(idir / (name + ".cpp")), text)
@@ -4245,7 +4275,12 @@ def check_inside(link, probe, compile_cmd, out, drv, ms_names):
 
     def planned(objects, known=False):
         tables = dict((k, link.read_symbols(p)) for k, p in objects.items())
-        return tables, link.inside_plan(inside, tables, index, False, known)[0]
+        return tables, link.inside_plan(inside, tables, index, False, known, fields()[0])[0]
+
+    def fields(defines=()):
+        """The made-up header's record, by its fields' names."""
+        return link.inside_fields(inside, [rel(idir / "port_test_fields.h")] + [rel(idir / (n + ".cpp")) for n in texts],
+                                  list(compile_cmd) + list(defines), idir / "fields", 1)
 
     def answer(objects, tables, rows, name):
         """What the program says, linked with the rows joined (None: as before)."""
@@ -4278,8 +4313,18 @@ def check_inside(link, probe, compile_cmd, out, drv, ms_names):
         before, _ = answer(apart, dict((k, link.read_symbols(p)) for k, p in apart.items()), None, "before.elf")
         after, wrong = answer(objects, tables, rows, "after.elf")
         # (before: only the names' own start values are seen, 2, 11 and 6; the record's sum lacks the two it has not)
-        if before != "seen 0d0 start 15 after 15 apart 0" or after != "seen 3ff start 23 after 114 apart 0" or wrong:
+        if before != "seen 0d0 start 15 after 15 apart 0" or after != "seen 7ff start 23 after 114 apart 0" or wrong:
             bad.append("the program said %r before and %r after, off their places: %s" % (before, after, wrong))
+        # the record with no address: from three of its fields, the header read through the file that includes it (a bit
+        # field has no address, and a value made from one counts); a field at another place than its name says is said
+        bases, elsewhere, asked, unread = fields()
+        if [(inside.plain_of(n), a) for n, a in bases.items()] != [("g_port_test_storage", 0x600c00)] or elsewhere or \
+                asked != [rel(idir / "port_test_fields.h")] or unread:
+            bad.append("the record with no address: %s" % ((bases, elsewhere, asked, unread),))
+        bases, elsewhere, _, _ = fields(["-DPORT_TEST_WRONG_FIELD"])
+        if list(bases.values()) != [0x600c00] or len(elsewhere) != 1 or \
+                not elsewhere[0].startswith("g_600c14 is defined as g_port_test_storage+0x4 "):
+            bad.append("a field elsewhere: %s" % ((bases, elsewhere),))
         # the lists as the joined copies have them
         inside.joined_tables(rows, tables)
         defined = collections.Counter(inside.ident_of(n) for syms in tables.values() for n, t, s in syms
@@ -4294,11 +4339,23 @@ def check_inside(link, probe, compile_cmd, out, drv, ms_names):
         for define, name, words in (("PORT_TEST_WRONG_NUMBER", "g_600a0c", "is not the record's there"),
                                     ("PORT_TEST_WRONG_ADDRESS", "g_600a04", "an address"),
                                     ("PORT_TEST_WRONG_OWN", "g_600a08", "a file's own variable"),
-                                    ("PORT_TEST_WRONG_PLACE", "g_600a04", "may count on its alignment")):
+                                    ("PORT_TEST_TABLE", "g_600304", "may count on its alignment")):
             failing = link.inside_failing(planned(build(compile_cmd, "-wrong.o", ["-D" + define]))[1])
             line = " ".join(link.inside_lines(inside, failing, []))
             if [r.ident for r in failing] != [name] or words not in line or "CANNOT BE JOINED" not in line:
                 bad.append("%s: %s" % (define, [(r.ident, r.why) for r in failing]))
+        # an alignment nothing can need: a table of less than 16 bytes, and one the list has as joined whose file's code
+        # has no instruction that needs it; one with such an instruction, by its name or through a register, is refused
+        if link.inside_failing(planned(build(compile_cmd, "-wrong.o", ["-DPORT_TEST_WRONG_PLACE"]))[1]):
+            bad.append("a table of 12 bytes is refused for its alignment")
+        list_ = inside.read_known("verdict\trecord\tbytes\tname\tat\twhy\njoined\tg_600300\t24\t*\t-\twhy\n")
+        for more, words in (([], None), (["-DPORT_TEST_TABLE_WHOLE"], "needs its alignment (16: movaps %xmm0,"),
+                            (["-DPORT_TEST_TABLE_THROUGH"], "may need its alignment (16: movaps %xmm0,(%eax), through a")):
+            got = planned(build(compile_cmd, "-wrong.o", ["-DPORT_TEST_TABLE"] + more), list_)[1]
+            why = dict((r.ident, r.why) for r in got)["g_600304"]
+            if [r.ident for r in link.inside_failing(got)] != (["g_600304"] if words else []) or \
+                    (words or "no instruction that needs its alignment") not in why:
+                bad.append("a table's alignment, %s: %s" % (more, why))
         # a constant that says another thing than the object's: not joined, and said
         other = planned(build(compile_cmd, "-wrong.o", ["-DPORT_TEST_WRONG_CONSTANT"]))[1]
         if [r.ident for r in other if "DIFFER" in r.why] != ["g_600604"] or \
@@ -4312,7 +4369,7 @@ def check_inside(link, probe, compile_cmd, out, drv, ms_names):
         elfs = dict((k, inside.Elf(p.read_bytes())) for k, p in objects.items())
         held = dict((r.ident, r) for r in inside.plan(
             tables, elfs.get, lambda keys, names: link.data_offsets([ROOT / k for k in keys], names),
-            lambda n: any("[" in d[2] for d in index.var_decls.get(n, ())), known))
+            lambda n: any("[" in d[2] for d in index.var_decls.get(n, ())), known, fields()[0]))
         if held["g_600004"].verdict != "apart" or not held["g_600004"].state.startswith("listed as apart") or \
                 held["g_600103"].state != "new" or held["g_600408"].state or held["g_600008"].state != "new" or \
                 inside.gone(held.values(), known) != [("g_600f00", "*")]:
@@ -4378,7 +4435,8 @@ def check_inside(link, probe, compile_cmd, out, drv, ms_names):
         return 1
     print("ok   inside: %d names at addresses inside another object: linked as before, the program reads %r; with the %d "
           "that lie in a record joined, %r; start values carried; a too long array, an overlapped object and a constant "
-          "left apart; four that cannot be joined said; the known list held to%s" % (
+          "left apart; four that cannot be joined said; a table's alignment asked for only where its file's code needs it; the known list held to; a record with no address found by three of its "
+          "fields' names, and one of them elsewhere said%s" % (
               len(INSIDE_WANTED), before, sum(1 for w in INSIDE_WANTED.values() if w[0] == "joined"), after,
               "; the same places and start values in a Windows image" if tools else ""))
     return 0
@@ -7766,8 +7824,33 @@ def check_portopt(link, out):
     if q.returncode != 0 or not obj.exists():
         print("FAIL portopt: port/graphics/graphics_pixel.c does not compile at -O3: %s" % q.stderr[-500:])
         return 1
+    # --port-flag (round 353): a flag at the end of a port C file's own command
+    import argparse as _argparse
+    target, form = "port/runtime/paths.c", out / "portflag_form.c"
+    form.write_text("#ifdef PORT_TEST_FLAG_R353\nint port_test_flag_given = 1;\n#else\nint port_test_flag_not = 1;\n#endif\n")
+    flag, said, seen = "-DPORT_TEST_FLAG_R353", {}, {}
+    only = link.port_link_files
+    link.port_link_files = lambda root=None: [target]
+    try:
+        for flags in ([], [flag]):
+            ns = _argparse.Namespace(compiler="clang", scratch_sources={target: os.path.relpath(form, ROOT)}, port_opt=None,
+                                     port_flag=flags, define=[], online_native=False, target="msvc-elf",
+                                     no_linux_names=False, no_member_tables=False, stand_in=[])
+            seen[len(flags)] = (link.build_port_sources(ns, [], out / ("portflag%d" % len(flags))) or [{}])[0]
+            said[len(flags)] = link.port_c_note(ns)
+    finally:
+        link.port_link_files = only
+    plain, given = seen[0].get("command", []), seen[1].get("command", [])
+    names = [[n for n, t, size in link.read_symbols(ROOT / seen[k]["object"]) if t in link.STRONG_TYPES]
+             if seen[k].get("object") else seen[k].get("error") for k in (0, 1)]
+    if names != [["port_test_flag_not"], ["port_test_flag_given"]] or given.count(flag) != 1 or \
+            [f for f in given if f != flag] != plain or flag not in said[1] or flag in said[0]:
+        print("FAIL portopt: --port-flag=%s: the object has %s with it and %s without; the commands %s and %s; the "
+              "summary says %r and %r" % (flag, names[1], names[0], given, plain, said[1], said[0]))
+        return 1
     print("ok   portopt: the port's C command at -O3 has one -O flag and keeps the rest in order (%d flags); "
-          "the software pixel stage compiles at -O3" % len(rest))
+          "the software pixel stage compiles at -O3; --port-flag adds its flag to a port C file's command once, "
+          "changes nothing else in it, and is in the summary's words" % len(rest))
     return 0
 
 

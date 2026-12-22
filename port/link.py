@@ -1017,6 +1017,8 @@ def port_c_note(args):
     level when --port-opt names one, and their floating point when it is
     not SSE2's (--host-fp folder)."""
     note = ", C files at -O" + args.port_opt if getattr(args, "port_opt", None) else ""
+    if getattr(args, "port_flag", None):
+        note += ", C files with " + " ".join(args.port_flag)
     if getattr(args, "host_fp", "sse") == "folder":
         note += ", C files with their folder's floating point (--host-fp folder)"
     return note
@@ -1382,7 +1384,7 @@ def build_port_sources(args, compile_cmd, objdir):
             cmd = with_host_fp(cmd, getattr(args, "host_fp", "sse"))
             if host_member_call(args):
                 cmd = cmd + [HOST_MEMBER_CALL_DEFINE]
-            cmd = cmd + game_runtime_defines(args, src)
+            cmd = cmd + game_runtime_defines(args, src) + list(getattr(args, "port_flag", None) or ())
         else:
             cmd = list(compile_cmd) + stand_in_defines(args, src) + member_tables_defines(args, src)
         if src.endswith(".c"):
@@ -10693,10 +10695,61 @@ INSIDE_COLUMNS = ("verdict", "name", "mangled", "bytes", "record", "at", "record
                   "record defined in", "in the known list")
 
 
-def inside_plan(inside, tables, index, whole, known=True):
+def inside_fields(inside, files, compile_cmd, outdir, jobs):
+    """Where the records begin that the game's source names without an address
+    but defines names with one as fields of ("#define g_48574c
+    (g_frame_storage.field_14c.value)"): ({the record's name in the objects:
+    its retail address}, faults: a line for each name defined at another
+    place than its address says, the files that define such names, those of
+    them the compiler could not read). Each file is asked with a small file
+    that includes it (inside.field_text), in outdir; a header that does not
+    stand by itself is read through the first source file that names it."""
+    if outdir.exists():
+        shutil.rmtree(outdir)
+    outdir.mkdir(parents=True)
+    texts = dict((f, (ROOT / f).read_text(errors="replace")) for f in files)
+    asked = [f for f in files if inside.field_names(texts[f])]
+
+    def ask(f):
+        names, refused, through = inside.field_names(texts[f]), [], f
+        made = outdir / (re.sub(r"\W", "_", f) + ".cpp")
+        obj = made.with_suffix(".o")
+        while True:
+            made.write_text(inside.field_text(str(ROOT / through), names, refused))
+            p = run(list(compile_cmd) + ["-c", "-o", os.path.relpath(obj, ROOT), os.path.relpath(made, ROOT)])
+            if p.returncode == 0:
+                break
+            more = [n for n in inside.field_errors(p.stderr) if refused.count(n) < 2]
+            if not more:
+                here = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"(?:[^"\n]*/)?%s"' % re.escape(os.path.basename(f)), re.M)
+                through = next((s for s in files if s.endswith(".cpp") and here.search(texts[s])), None) \
+                    if through == f and f.endswith(".h") else None
+                if through is None:
+                    return f, None
+                refused = []                    # (refused for what the header lacked)
+            refused += more
+        try:
+            got = inside.field_places(inside.Elf(obj.read_bytes()), names)
+        except (OSError, ValueError, IndexError, struct.error):
+            return f, None
+        return f, [(f,) + place for place in got]
+    places, unread = [], []
+    with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as pool:
+        for f, got in pool.map(ask, asked):
+            if got is None:
+                unread.append(f)
+            else:
+                places += got
+    bases, faults = inside.bases_of(places)
+    return bases, faults, asked, unread
+
+
+def inside_plan(inside, tables, index, whole, known=True, bases=None):
     """The names that lie inside another object: (port/link/inside.py's rows,
     the known list's rows no pair answers any more). whole: every game file is
-    in the link, so a listed pair it lacks is gone from the source."""
+    in the link, so a listed pair it lacks is gone from the source; known:
+    whether the known list is asked, or read_known's of another; bases:
+    inside_fields' addresses of the records whose names give none."""
     objs = {}
 
     def load(key):
@@ -10706,10 +10759,21 @@ def inside_plan(inside, tables, index, whole, known=True):
             except (OSError, ValueError, IndexError, struct.error):
                 objs[key] = None
         return objs[key]
+
+    def aligned(key, name):
+        """What in an object's code needs a table's alignment, in words."""
+        try:
+            q = run([find_tool("objdump") or "objdump", "-dr", "--no-show-raw-insn", key])
+            wrong = q.stderr.strip()[-120:] if q.returncode else ""
+        except OSError as e:
+            wrong = str(e)
+        return "its file's code cannot be read (objdump: %s) and may need its alignment (16)" % wrong if wrong else \
+            inside.aligned_use(q.stdout, name)
     path = ROOT / inside.KNOWN_FILE
-    listed = inside.read_known(path.read_text()) if known and path.exists() else None
+    listed = known if isinstance(known, dict) else inside.read_known(path.read_text()) if known and path.exists() \
+        else None
     rows = inside.plan(tables, load, lambda keys, names: data_offsets([ROOT / k for k in keys], names),
-                       lambda ident: any("[" in d[2] for d in index.var_decls.get(ident, ())), listed)
+                       lambda ident: any("[" in d[2] for d in index.var_decls.get(ident, ())), listed, bases, aligned)
     return rows, inside.gone(rows, listed) if listed and whole else []
 
 
@@ -10753,7 +10817,12 @@ def inside_lines(inside, rows, gone):
                  " (%s: delete the row)" % ", ".join("%s in %s" % (n, r) if n != "*" else r for r, n in gone)
                  if gone else "")]
     lines += ["  new: %s at %s+0x%x: %s (%s)" % (r.ident, r.record, r.at, r.verdict, r.why) for r in new]
-    lines += ["  %s at %s+0x%x: %s" % (r.ident, r.record, r.at, r.state) for r in rows if r.state.startswith("listed")]
+    said = collections.OrderedDict()
+    for r in rows:
+        if r.state.startswith("listed"):
+            said.setdefault((r.record, r.state), []).append("%s +0x%x" % (r.ident, r.at))
+    lines += ["  %s: %s: %s" % (record, state, ", ".join(names[:4]) + (
+        " and %d more" % (len(names) - 4) if len(names) > 4 else "")) for (record, state), names in said.items()]
     lines += ["  CANNOT BE JOINED: %s at %s+0x%x: %s" % (r.ident, r.record, r.at, r.why) for r in inside_failing(rows)]
     return lines
 
@@ -11756,6 +11825,11 @@ def main():
                          "software pixel stage, the sound) at -O<LEVEL> in place of the level their "
                          "folder's command names (-O1): a long data run spends nearly all its time "
                          "in the pixel stage. The game's files keep the probe's command")
+    ap.add_argument("--port-flag", action="append", default=[], metavar="FLAG",
+                    help="a compiler flag added to the command of each of the port's own C files in "
+                         "the Linux link, after the folder's own (repeatable; write "
+                         "--port-flag=-fsanitize=undefined): a program that checks the port's code "
+                         "while the game's files keep theirs, and --flag's opposite")
     ap.add_argument("--host-fp", choices=["sse", "folder"], default="sse",
                     help="the floating point of the port's own C files, on Linux and (since round "
                          "330) in the Windows build: 'sse' (the default) adds -msse2 -mfpmath=sse to "
@@ -12425,7 +12499,18 @@ def main():
         # place in it where the game uses that object as one record
         # (port/link/inside.py; inside/ holds the objects this changes)
         if not args.no_join:
-            inside_rows, inside_gone = inside_plan(inside, tables, index, whole_game(built))
+            here = set(r["file"] for r in built)
+            bases, elsewhere, asked, unread = inside_fields(
+                inside, sorted(os.path.relpath(h, ROOT) for h in glob.glob(str(ROOT / "include" / "**" / "*.h"), recursive=True)) +
+                sorted(f for f in here if f.startswith("src/")), list(compile_cmd) + ["-O0"], out / "fields", args.jobs)
+            inside_rows, inside_gone = inside_plan(inside, tables, index, whole_game(built), True, bases)
+            say("records named without an address: %d have one by the names defined as their fields (%d files read%s); %d "
+                "names defined elsewhere than their address says" % (
+                    len(bases), len(asked) - len(unread), ", %d the compiler refuses: %s" % (
+                        len(unread), ", ".join(unread[:3]) + (", ..." if len(unread) > 3 else "")) if unread else "",
+                    len(elsewhere)))
+            for line in elsewhere:
+                say("  DEFINED ELSEWHERE: " + line)
             inside_keys = [r["object"] for r in built + port_built]
             try:
                 link_objects = inside_join(inside, inside_rows, inside_keys, link_objects, out / "inside",

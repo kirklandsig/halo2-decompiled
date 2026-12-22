@@ -14,6 +14,11 @@ record's address plus the difference.
 
 It reads and writes 32-bit ELF and COFF objects itself (Elf, Coff), so the
 Linux and the Windows image are treated alike and no tool's options matter.
+A record named without an address (g_frame_storage) has one all the same
+where a file defines a name with an address as a field of it ("#define
+g_48574c (g_frame_storage.field_14c.value)"): the compiler says how far into
+the record the field lies (field_text, field_places), so the record begins
+that much before the name's address (bases_of).
 port/link/README.md ("Names inside another object") says how a record is
 told from an array declared too long, and what is done with start values;
 port/link/inside_known.tsv is the list as it was last read through.
@@ -28,6 +33,10 @@ import struct
 # a Linux-named object, whose own C++ names are _ZL<length>name) or
 # ?name@@3<type> (a C++ name in a Microsoft-named one)
 IDENT_RE = re.compile(r"^(?:\?(g_\w+)@@3|(?:_ZL\d+)?(g_\w+)$)")
+# a name with an address defined as something else: a field of a record, mostly
+FIELD_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(g_(?:[a-z]+_)*[0-9a-f]{6})[ \t]+(?=\S)", re.M)
+FIELD_PLACE_RE = re.compile(r"^_?port_place_(\d+)$")
+FIELD_LINES = "port_places"                  # the file name the generated lines give the compiler's messages
 ADDRESS_RE = re.compile(r"^g_((?:[a-z]+_)*)([0-9a-f]{6})$")
 
 DATA_LETTERS = set("BDRCVWGSubdrgs")         # nm's letters for a variable (link.py's read_symbols)
@@ -132,6 +141,16 @@ class Elf:
                 else:
                     got[off - at] = (self.text(self.strings, e[0]), add)
         return got
+
+    def holder(self, section, at):
+        """(the global that holds byte at of a section, how far into it), or
+        None (a file's own variable)."""
+        for name, i in self.named.items():
+            e = self.symbols[i]
+            if e[3] >> 4 and 0 < e[5] < len(self.heads) and e[1] <= at < e[1] + e[2] and \
+                    self.text(self.shstrndx, self.heads[e[5]][0]) == section:
+                return name, at - e[1]
+        return None
 
     def held(self, name, size):
         """A definition's start value: (its bytes, references)."""
@@ -284,7 +303,131 @@ class Coff:
         return bytes(self.data)
 
 
+# ------------------------------------------- code that needs an alignment
+
+# the instructions whose place in memory has to be a multiple of 16: the
+# aligned moves, and what takes all four numbers of a register from memory
+ALIGNED_RE = re.compile(
+    r"v?movap[sd]|v?movdqa|v?movnt(?:p[sd]|dqa?)|(?:add|sub|mul|div|min|max|sqrt|rcp|rsqrt|and|andn|or|xor|shuf|unpck[lh]|"
+    r"cmp\w*|hadd|hsub|addsub|blendv?|dp|round)p[sd]|cvt(?:t?p[sd]2dq|dq2ps|pd2ps)|movs[lh]dup|"
+    r"p(?!ush|op|ause|refetch|insr|extr|mov)\w+")
+OPERAND_RE = re.compile(r"\((%\w+)?(?:,(%\w+)(?:,\d)?)?\)")
+
+
+def aligned_use(listing, name):
+    """What in a disassembly (AT&T form, with its relocations) may need the
+    alignment of the global called name, in words: an instruction of
+    ALIGNED_RE that names it, or one through a register that may hold its
+    address (never the stack's). "" when there is none."""
+    code, through = "", ""
+    for line in listing.splitlines():
+        parts = line.split("\t")
+        if "R_386_" in line:
+            if code and line.split()[-1].split("+")[0] == name:
+                return "its file's code needs its alignment (16: %s)" % code
+            code = ""                                           # another object's place, or this one's plain use
+            continue
+        if code and "(" in code:
+            through = through or code
+        code = ""
+        said = parts[1].split(None, 1) if len(parts) > 1 else []
+        if len(said) != 2 or not ALIGNED_RE.fullmatch(said[0]) or "%xmm" not in said[1]:
+            continue
+        at = OPERAND_RE.search(said[1])
+        if at and at.group(1) in ("%esp", "%ebp") or not at and not re.search(r"(?:^|,)-?0x[0-9a-f]+(?:,|$)", said[1]):
+            continue
+        code = " ".join(parts[1].split())
+    if code and "(" in code:
+        through = through or code
+    return "its file's code may need its alignment (16: %s, through a register)" % through if through else ""
+
+
+# ------------------------------------------- names defined as a field
+
+def field_names(text):
+    """The names with an address that a file's text defines as something
+    else, in its order."""
+    return list(collections.OrderedDict.fromkeys(FIELD_RE.findall(text)))
+
+
+def field_text(include, names, refused=()):
+    """A C++ file that asks the compiler where the names lie: each one's
+    address as a constant of its own, port_place_<n>, whose relocation says
+    the object and how far into it. A name the included file has not defined
+    here (it stands in a branch this build leaves out) is passed over.
+    refused: the numbers of those the compiler refused, once each time; after
+    the first the name itself is taken for the address (a pointer made from
+    one), after the second it is left out (a value, a bit field)."""
+    lines = ['#include "%s"' % include]
+    for n, name in enumerate(names):
+        times = list(refused).count(n)
+        if times < 2:
+            lines += ["#ifdef %s" % name, '#line %d "%s"' % (n + 1, FIELD_LINES),
+                      'extern "C" char const *const port_place_%d = (char const *)%s(%s);' % (
+                          n, "" if times else "&", name), "#endif"]
+    return "\n".join(lines) + "\n"
+
+
+def field_errors(text):
+    """The numbers of the names the compiler refused, from its messages (GCC
+    puts the error at the definition and names this place in a note)."""
+    return set(int(n) - 1 for n in re.findall(
+        r"^%s:(\d+):(?:\d+:)? (?:(?:fatal )?error|note: in expansion of macro)" % FIELD_LINES, text, re.M))
+
+
+def field_places(obj, names):
+    """[(name, the object it lies in, how far into it)] from the compiled
+    field_text (an Elf). A name whose place the compiler could not work out
+    before the program starts has no relocation, and is left out; so is one
+    in a variable of the file's own."""
+    out = []
+    for symbol in obj.named:
+        m = FIELD_PLACE_RE.match(symbol)
+        if not m or not obj.place(symbol):
+            continue
+        ref = obj.references(*(obj.place(symbol) + (4,))).get(0)
+        if ref and ref[0].startswith("the file's own"):
+            ref = obj.holder(ref[0][len("the file's own "):], ref[1])       # GCC names its section
+        if ref:
+            out.append((names[int(m.group(1))], ref[0], ref[1]))
+    return sorted(out)
+
+
+def bases_of(places):
+    """Where the records begin that names are defined as fields of: places
+    [(file, name, object, offset)] -> ({object: address} for each object
+    whose own name gives no address and whose fields agree on one,
+    faults: a line for each name that lies elsewhere than its address says)."""
+    starts = collections.defaultdict(lambda: collections.defaultdict(list))
+    for file, name, record, off in places:
+        starts[record][int(ADDRESS_RE.match(name).group(2), 16) - off].append((name, off, file))
+    bases, faults = {}, []
+    for record in sorted(starts):
+        got, plain = starts[record], plain_of(record)
+        m = ADDRESS_RE.match(plain)
+        own = int(m.group(2), 16) if m else None
+        if own is not None and m.group(1) and own not in got:
+            own = None                                  # a number of another kind behind a word
+        votes = dict((b, len(set(n for n, _, _ in v))) for b, v in got.items())
+        best = own if own is not None else max(sorted(votes), key=votes.get)
+        if own is None and list(votes.values()).count(votes[best]) == 1:
+            bases[record] = best
+        for base in sorted(got):
+            if base != best:
+                # (a name with a word before its number may mean no address by it)
+                faults += ["%s is defined as %s+0x%x (%s), which is %06x where %s begins at %06x" % (
+                    n, plain, off, file, best + off, plain, best) for n, off, file in sorted(set(got[base]))
+                    if not ADDRESS_RE.match(n).group(1)]
+    return bases, faults
+
+
 # ---------------------------------------------------------------- the list
+
+def plain_of(name):
+    """A global's plain name as the source has it, from an object's name."""
+    m = re.match(r"^(?:\?(\w+)@@3|_ZL?\d+(\w+)$)", name)
+    return (m.group(1) or m.group(2)) if m else name
+
 
 def ident_of(name):
     """The plain name of a global as an object spells it, or None."""
@@ -367,16 +510,19 @@ class Thing:
         self.address, self.size, self.homes, self.letters = None, 0, [], set()
 
 
-def things_of(tables, load):
+def things_of(tables, load, bases=None):
     """[Thing] for every global whose name gives an address, defined or only
-    referred to, by address."""
+    referred to, by address; and for each of bases {name: address}, the
+    records whose fields' names give it (bases_of)."""
+    bases = bases or {}
     got = {}
     for key, syms in tables.items():
         for name, letter, size in syms:
-            if letter not in DATA_LETTERS and letter not in UNDEFINED_LETTERS or "g_" not in name[:8]:
+            if letter not in DATA_LETTERS and letter not in UNDEFINED_LETTERS or \
+                    "g_" not in name[:8] and name not in bases:
                 continue
-            ident = ident_of(name)
-            if not ident or not ADDRESS_RE.match(ident):
+            ident = ident_of(name) if name not in bases else plain_of(name)
+            if not ident or name not in bases and not ADDRESS_RE.match(ident):
                 continue
             own = key if letter in OWN_LETTERS else None
             t = got.get((name, own))
@@ -388,6 +534,10 @@ def things_of(tables, load):
                 t.size = max(t.size, size or 0)
     out = []
     for t in got.values():
+        if t.name in bases:
+            t.address = bases[t.name]
+            out.append(t)
+            continue
         align = None
         if ADDRESS_RE.match(t.ident).group(1) and t.homes:
             obj = load(t.homes[0])
@@ -398,7 +548,7 @@ def things_of(tables, load):
     return sorted(out, key=lambda t: (t.address, -t.size, t.name))
 
 
-def plan(tables, load, offsets, is_array, known=None):
+def plan(tables, load, offsets, is_array, known=None, bases=None, aligned=None):
     """Every pair of a name and an object it lies inside: [Row].
 
     tables: {object: [(name, nm letter, size)]}; load(object): its Elf, or
@@ -406,12 +556,14 @@ def plan(tables, load, offsets, is_array, known=None):
     objects' code adds to it}; is_array(plain name): whether the source
     declares it an array; known: read_known's list, whose verdict stands for
     a pair it has (so an optimised build, whose code names other places,
-    joins the same names), or None.
+    joins the same names), or None; bases: bases_of's, or None; aligned(object,
+    name): what in the object's code needs the name's alignment, in words
+    (aligned_use), or None (then a name that has one is not joined).
 
     A row's verdict: joined; apart (the object is no record there, or its
     declared length is wrong); constant (nothing may write one of the two,
     so two copies serve as well as one); cannot be joined (with why)."""
-    things = things_of(tables, load)
+    things = things_of(tables, load, bases)
     pairs, astride = [], collections.defaultdict(list)
     for i, r in enumerate(things):
         for t in things[i + 1:]:
@@ -518,12 +670,18 @@ def plan(tables, load, offsets, is_array, known=None):
                     align = max(align, at.alignment(t.name))
                 # a file may use a table of its own with instructions that
                 # need 16 bytes of alignment (a compiler gives more, but no
-                # instruction the port is built with needs more)
-                align = min(align, 16)
+                # instruction the port is built with needs more); none of
+                # them fits in less than 16 bytes. A pair the known list has
+                # is looked at in the file's code, a new one is said
+                align = min(align, 16) if t.size >= 16 else 1
                 if align == 16 and more % align:
-                    if is_array(t.ident) or t.size >= 16:
-                        faults.append("its file may count on its alignment (%d), which byte 0x%x of %s has not" % (
-                            align, more, top.ident))
+                    if aligned is None or known is None or state == "new":
+                        uses = ["its file may count on its alignment (16)"]
+                    else:
+                        uses = [u for u in (aligned(key, t.name) for key in t.homes) if u]
+                        if not uses:
+                            notes.append("its file's code has no instruction that needs its alignment")
+                    faults += ["%s, which byte 0x%x of %s has not" % (u, more, top.ident) for u in uses]
                     align = 1
                 elif align == 16 and obj.place(top.name)[1] % align:
                     faults.append("%s lies in its object where its alignment (%d) cannot be given" % (top.ident, align))
