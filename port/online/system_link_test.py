@@ -17,11 +17,12 @@ Steps:
 3. They are linked with link.py's run-image command, in place of the port's
    start-up object (port/link/start.cpp, whose main calls the game's main):
    the same objects, the same stand-ins for the names the image lacks.
-4. Five copies run at once, every one on 127.0.0.1 with a port base of its
-   own: a host and a client whose broadcasts reach each other
-   (PORT_ONLINE_LINK_BASES names the other's base), a client alone, whose
-   broadcasts reach only itself, and a second host and client pair in join
-   mode, where the client also joins the session it found (with the
+4. Five copies run, three at a time at most (round 249 of lane 15: all at
+   once before), every one on 127.0.0.1 with a port base of its own: a
+   host and a client whose broadcasts reach each other
+   (PORT_ONLINE_LINK_BASES names the other's base) and a client alone,
+   whose broadcasts reach only itself; then a second host and client pair
+   in join mode, where the client also joins the session it found (with the
    stand-ins system_link_test.cpp names for what the port build lacks).
    Broadcasts go to 127.255.255.255 (the loopback network's), so nothing
    leaves this machine.
@@ -34,7 +35,7 @@ it builds a port C file for Windows (over the runtime's stand-in headers),
 and they are linked with the Windows image's own lld-link command in place
 of the port's start-up object: the game, the port's code for Windows, the
 port's Windows start-up and the import libraries made from Wine's DLLs.
-The five copies then run under Wine, each with the start-up's time limit
+The copies then run under Wine, each with the start-up's time limit
 (HALO2_PORT_WINDOWS_SECONDS), so every copy ends itself: nothing here
 stops a Wine process. Wine's sockets are the host's, so the copies meet
 on the same loopback network. With --mixed the copies are of both kinds:
@@ -449,7 +450,7 @@ def main():
             print("built, not run under Wine: %s" % why_not)
             return finish(1)
 
-    # 4. three copies on the loopback network
+    # 4. the copies on the loopback network
     bases = []
     for _ in range(3 if args.no_join else 5):
         bases.append(free_base(bases))
@@ -463,61 +464,64 @@ def main():
         os.makedirs(exchange_join)
         roles += [("join-host", ["host", exchange_join, "join"], bases[3], str(bases[4])),
                   ("join-client", ["client", exchange_join, "join"], bases[4], str(bases[3]))]
-    procs = []
-    for name, argv, base, others in roles:
-        folder = os.path.join(work, name)
-        os.makedirs(folder)
-        run_env = dict(env, PORT_ONLINE_ADDRESS="127.0.0.1", PORT_ONLINE_PORT_BASE=str(base),
-                       HALO2_PORT_ROOT=os.path.join(folder, "root"))
-        run_env.pop("PORT_ONLINE_BROADCAST", None)     # the loopback network's own
-        run_env.pop("PORT_ONLINE_LINK_BASES", None)
-        if others:
-            run_env["PORT_ONLINE_LINK_BASES"] = others
-        command = [exe] + argv
-        extra = {}
-        # --mixed: the client and the joined host on the POSIX side
-        on_windows = args.windows or (args.mixed and name not in ("client", "join-host"))
-        if args.mixed and not on_windows:
-            command = [posix_exe] + argv
-        if on_windows:
-            # the folders as the Windows program names them; the start-up's
-            # time limit ends the copy; no host gamepad is searched
-            command = [wine, exe, argv[0], windows_path(argv[1])] + argv[2:]
-            run_env.update(HALO2_PORT_ROOT=windows_path(run_env["HALO2_PORT_ROOT"]), WINEDEBUG="-all",
-                           HALO2_PORT_WINDOWS_SECONDS=str(RUN_SECONDS), HALO2_PORT_GAMEPADS="0")
-            extra["preexec_fn"] = no_randomisation
-        # output in a file, not a pipe (under Wine a service of Wine's may
-        # outlive the program and hold a pipe open)
-        output = open(os.path.join(folder, "output.txt"), "w")
-        procs.append((name, base, output, on_windows, subprocess.Popen(
-            command, cwd=folder, env=run_env, stdout=output, stderr=subprocess.STDOUT,
-            stdin=subprocess.DEVNULL, **extra)))
-        log.append("run %s%s: base %d, link bases %s" % (name, " (Windows, under Wine)" if on_windows else "", base,
-                                                         others or "none"))
+    # the join pair once the first three are done, so that no more than
+    # three copies run at a time
     status = 0
-    deadline = time.time() + RUN_SECONDS
-    for name, base, output, on_windows, proc in procs:
-        if on_windows:
-            code = wait_windows(proc, deadline + WINDOWS_GRACE_SECONDS - time.time())
-        else:
-            try:
-                code = proc.wait(timeout=max(1, deadline - time.time()))
-            except subprocess.TimeoutExpired:
-                proc.terminate()
+    for group in (roles[:3], roles[3:]):
+        procs = []
+        for name, argv, base, others in group:
+            folder = os.path.join(work, name)
+            os.makedirs(folder)
+            run_env = dict(env, PORT_ONLINE_ADDRESS="127.0.0.1", PORT_ONLINE_PORT_BASE=str(base),
+                           HALO2_PORT_ROOT=os.path.join(folder, "root"))
+            run_env.pop("PORT_ONLINE_BROADCAST", None)     # the loopback network's own
+            run_env.pop("PORT_ONLINE_LINK_BASES", None)
+            if others:
+                run_env["PORT_ONLINE_LINK_BASES"] = others
+            command = [exe] + argv
+            extra = {}
+            # --mixed: the client and the joined host on the POSIX side
+            on_windows = args.windows or (args.mixed and name not in ("client", "join-host"))
+            if args.mixed and not on_windows:
+                command = [posix_exe] + argv
+            if on_windows:
+                # the folders as the Windows program names them; the start-up's
+                # time limit ends the copy; no host gamepad is searched
+                command = [wine, exe, argv[0], windows_path(argv[1])] + argv[2:]
+                run_env.update(HALO2_PORT_ROOT=windows_path(run_env["HALO2_PORT_ROOT"]), WINEDEBUG="-all",
+                               HALO2_PORT_WINDOWS_SECONDS=str(RUN_SECONDS), HALO2_PORT_GAMEPADS="0")
+                extra["preexec_fn"] = no_randomisation
+            # output in a file, not a pipe (under Wine a service of Wine's may
+            # outlive the program and hold a pipe open)
+            output = open(os.path.join(folder, "output.txt"), "w")
+            procs.append((name, base, output, on_windows, subprocess.Popen(
+                command, cwd=folder, env=run_env, stdout=output, stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL, **extra)))
+            log.append("run %s%s: base %d, link bases %s" % (name, " (Windows, under Wine)" if on_windows else "", base,
+                                                             others or "none"))
+        deadline = time.time() + RUN_SECONDS
+        for name, base, output, on_windows, proc in procs:
+            if on_windows:
+                code = wait_windows(proc, deadline + WINDOWS_GRACE_SECONDS - time.time())
+            else:
                 try:
-                    code = proc.wait(timeout=10)
+                    code = proc.wait(timeout=max(1, deadline - time.time()))
                 except subprocess.TimeoutExpired:
-                    proc.kill()
-                    code = proc.wait()
-                code = "time limit (%s)" % code
-        output.close()
-        with open(os.path.join(work, name, "output.txt"), errors="replace") as f:
-            text = f.read().replace("\r", "")
-        print("run %s (base %d%s): exit %s" % (name, base, ", Windows" if on_windows and args.mixed else "",
-                                               describe_windows_status(code) if on_windows else code))
-        print(text.strip()[-3000:])
-        if code != 0:
-            status = 1
+                    proc.terminate()
+                    try:
+                        code = proc.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        code = proc.wait()
+                    code = "time limit (%s)" % code
+            output.close()
+            with open(os.path.join(work, name, "output.txt"), errors="replace") as f:
+                text = f.read().replace("\r", "")
+            print("run %s (base %d%s): exit %s" % (name, base, ", Windows" if on_windows and args.mixed else "",
+                                                   describe_windows_status(code) if on_windows else code))
+            print(text.strip()[-3000:])
+            if code != 0:
+                status = 1
     return finish(status)
 
 

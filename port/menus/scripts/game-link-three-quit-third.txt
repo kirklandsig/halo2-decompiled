@@ -26,9 +26,9 @@
 420   tap dpad-down           # system link games [0xd]: focus down to the second entry (the hosting copy's game)
 421   tap a-button            # system link games [0xd]: A joins it (made after the move's release is read)
 level mark                    # [any]: this copy's level begins (its tick 0), once the host has started it
-+80   tap start-button        # in the game [any]: start opens the pause screen
++55   tap start-button        # in the game [any]: start opens the pause screen (the host quits at +91)
 +15   tap b-button            # pause screen [0xc3]: B closes it
-+215  tap start-button        # in the game [any]: start opens the pause screen (the host has quit; this copy leads)
++240  tap start-button        # in the game [any]: start opens the pause screen (the host has quit; this copy leads)
 +15   tap dpad-up             # pause screen [0xc3]: focus up to the last entry (end game, the leader's)
 +1    tap a-button            # pause screen [0xc3]: A on end game: its dialog
 +15   tap dpad-up             # dialog, end game [0x7]: focus to the first choice (it opens on the second)
