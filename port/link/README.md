@@ -1052,10 +1052,58 @@ a load of 160 to 180 on 32 processors:
 
 The program is the same: what the loader takes from it is, byte for byte,
 that of one built with nothing kept, but for the build ID the linker gives
-each link. What is left is mostly the reading of the sources' text.
+each link.
 
-`link_test.py`'s `reuse` check covers the port's objects, and `symbols`
-the reader and the renamed copies.
+**What a relink reads and asks (round 344).** Two things took most of
+what was left:
+
+- *The threads waited for each other.* Whether an object can be kept is a
+  few reads and a comparison, and the questions went to the same pool of
+  threads as the compiles. Python runs one thread at a time, and a thread
+  that comes back from a read waits for its turn, so eight threads took
+  many times as long as one: 6.3 s and 1.1 s for the game's objects,
+  12.3 s and 0.8 s for the renamed copies. Now the questions are asked on
+  one thread, and only what has to be built goes to the pool
+  (`kept_or_built`). The objects' symbols are read the same way, each
+  object once a link. On Windows the names of the port's objects and the
+  keep units come from one start of the name reader, not one for each.
+- *The sources' text was read whole.* The lists say where each name is
+  defined and declared, which link.py reads from the text of 2,437 files
+  (7 to 13 s), and it read the headers again for every file that includes
+  them (3 to 6 s). What it found in each file now stays in the tag's
+  folder (`source-index.json`), and with `--reuse` a file whose text is
+  the same, by its hash and not by its time, is not read through again. A
+  changed link.py reads everything anew. Without `--reuse` the record is
+  written and not used.
+
+The compiler command a port folder names is also read once a folder; it
+was read once for each of the folder's files (4 to 6 s of every link,
+kept objects or not).
+
+Relinks of the port's compiler with nothing to compile (`--reuse`, 8 jobs,
+no run of the image), by round 343's link.py and this one in turn, under
+a load of 90 to 160 on 32 processors:
+
+| Relink | Round 343 | Round 344 |
+| --- | --- | --- |
+| the Linux image, two pairs | 40 and 28 s | 9 and 9 s |
+| with both Windows images, two pairs | 38 and 34 s | 17 and 13 s |
+
+GCC's link has 1,489 files it cannot compile, which every link tries
+again, so its relink takes as long as before. Everything the old and the
+new link.py write for one tag is the same, file for file (13,499 files
+with the Windows link), but for time stamps and the order of the "kept"
+lines in `windows/link.log`.
+
+One fault came up in the reading and is mended: a function's `@retail`
+address, which the lists use for a missing name with no address in it, was
+the one of the function before it. Each mark now belongs to the first
+definition after it; all 7,527 functions named by their address agree with
+their mark, where 3 of 6,562 did. No list of the three links changed.
+
+`link_test.py`'s `reuse` check covers the port's objects, `symbols` the
+reader and the renamed copies, and `sources` the record of the text and
+the questions' order.
 
 **A port file left out fails its link (round 323, asked for by lane 6).**
 A port file that does not compile was left out of its link, and the link
@@ -1440,6 +1488,7 @@ What it writes under `build/port/<tag>/`:
 | `compare.txt` | with `--compare`: files that now build or no longer build, names new and gone; with loop lists on both sides, the waits that are endless now and the endless loops that are gone |
 | `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output), `work-call/` (the counting entry in front of the game's sound work call and the copies of its callers, round 326); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log`, `run.txt`, `progress.tsv` (the devices' counters and the sound work calls while it ran) and `progress/` (the tables of the fields' offsets, compiled for Windows), `run/stdout.txt`, `run/stderr.txt` (the program's streams whole; `run.log` keeps each one's last 20,000 characters), `run/root/` (its console drives, unless `--port-root` names another folder; what the run made there is deleted after it unless `--keep-run-files`), with `--sample` `samples.tsv`, `scripts.tsv` and `watch.tsv` (round 327) and `script-bodies.txt` (`--script-body`, round 329), and with `--windows-desktop` `run/start.bat`, `run/status.txt` and Wine's own output (`run/wine-stdout.txt`, `run/wine-stderr.txt`) |
 | `port-left-out.tsv` | every port file a link of this run leaves out, the failing ones first: one that does not compile (the Linux link's, and with `--windows` the Windows link's), with the place and text of the compiler's first error and its log, which fails its link unless `--allow-left-out`; and the files left out by rule (tests, files outside the link's folders, the runtime's Linux-only files in a Windows link) |
+| `source-index.json` | what link.py read in the text of each source file and header, with the text's hash, for the next link with `--reuse` (round 344; "And the Linux link's own objects", above) |
 | `summary.txt`, `results.json` | what is printed, and every file's status |
 
 Groups, decided only by where each name is or is not defined:
@@ -3793,6 +3842,36 @@ other compilers and targets skip it (the list is the port compiler's;
 clang's linux target builds four game files fewer).
 
 ## Current numbers (2026-12-21, 1,828 game files)
+
+Round 344 (main 663c51d22, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 447
+names undefined; 0 platform names; the one weak override; both Windows
+images with no name missing (9,097,728 and 9,098,240 bytes). This is the
+first round on a tree with main's port files of 2026-12-21 (lane 12's
+round 298 among them), and its own runs end with **0 fix-up moves at 0
+places**, all eight of them; `--reach` lists 10 variables, 0 new and 0
+gone.
+
+New: a relink with nothing to compile takes 9 s where it took 28 to 40,
+and 13 to 17 s with both Windows images where it took 34 to 38 ("What a
+relink reads and asks", above). The program is the same: the start's and
+the end's images are the same bytes in each of the three builds but for
+the build ID. The program is 10,519,920 bytes unoptimised, 6,461,740 with
+`--game-opt 2` and 6,579,652 with `--port-opt 3` as well.
+
+The start's longer runs went one after another, the end's three at a time
+(load 37 to 95), so their frame counts do not compare: 543 and
+944 frames in the start's 240 s data runs, 610 and 1,973 in the end's.
+Frame 200 was lit in all but 275 of its 307,200 pixels in the end's
+unoptimised run and in every one in the other three; it is a moving
+scene, and the image was the same. The level runs (420 s, 8 drawing
+threads) reached map C at 267.8 and 196.9 s, 2,139 and 1,780 frames, and
+the end's the next level at 414.6 s. The census: 38 threads in the runs
+with the software drawing, 23 in the level runs, every one with the
+runtime's alternate stack. The Windows runs: 30 s with samples, 1,684 and
+1,798 frames, 16 of 17 and 15 of 15 requests answered; 60 s with the
+game's data, 300 and 301 frames, 11 of 13 (one more came late) and 12 of
+13 answered.
 
 Round 343 (main 54e1c3cf8, no define): every list the same at its start
 and end in each link, and the same as round 342's: 1,828, 1,824 and 339
