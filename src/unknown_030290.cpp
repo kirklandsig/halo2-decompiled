@@ -6,6 +6,7 @@
 #include <math.h>
 #include "normalize3d.h"
 #include "vector_products.h"
+#include "vector_split.h"
 
 // @flags /O2 /Ob1 /Gr /arch:SSE
 #include "flags_storage.h"
@@ -44,16 +45,10 @@ void __stdcall function_31f50(long index, point3f const *origin, vector3f const 
 		vector3f perpendicular;
 		vector3f parallel;
 		vector3f delta;
-		delta.i = object->center.x - origin->x;
-		delta.j = object->center.y - origin->y;
-		delta.k = object->center.z - origin->z;
-		real projection = axis->k * delta.k + axis->j * delta.j + axis->i * delta.i;
-		parallel.i = axis->i * projection;
-		parallel.j = axis->j * projection;
-		parallel.k = axis->k * projection;
-		perpendicular.i = delta.i - parallel.i;
-		perpendicular.j = delta.j - parallel.j;
-		perpendicular.k = delta.k - parallel.k;
+
+		vector3d_from_points3d(origin, &object->center, &delta);
+		vector3f_split_by_normal(&delta, axis, &perpendicular, &parallel);
+
 		real width = bounds_vector_length(&perpendicular);
 		real length = bounds_vector_length(&parallel);
 		if (object->radius + width > *radial)

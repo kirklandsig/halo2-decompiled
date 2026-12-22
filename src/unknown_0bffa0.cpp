@@ -1797,6 +1797,12 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // x0, y0, x1, y1, the orthogonal flag as a conditional, the half height ahead of the half width or the tail flags in
 // address order 288 each; the plane distance written out in place of the dot helper 538 (2813 B); the cone depth in two
 // steps 590 (2785 B); a short loop index 660 (2808 B). Body unchanged.
+// M3 lane 11 r274 (fast screens; control 290 at 2830/2840 B, +0x33, frame 0x138): the cone branch tested by the point
+// count instead of the shape's kind 576 (2816 B); the plane point initialised from the matrix position, then moved in
+// place by the add-scaled helper 607 (2810 B, frame 0x144); the plane built in a local and copied into the entry 594
+// (2826 B, frame 0x148); the projected center written to the entry's first point, then copied to the local 561 (2859
+// B, frame 0x140); the matrix's left vector assigned before its forward vector 300 (2830 B). None below 290. Body
+// unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

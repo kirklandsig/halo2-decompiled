@@ -1122,6 +1122,16 @@ bool g_47f05b;
 // M3 lane GA r195 (one fast screen; 0x146980 and 0x146b80 MATCH): the memory object as a class that holds its own storage,
 // the pool placed after that class's size and the reference count raised by a member call 35 (140 B, +0x25). Body
 // unchanged at 34.
+// M3 lane 11 r274 (fast screens with 0x146ac0, 0x146b80, 0x22c3e0, 0x1470f0 and 0x147110 MATCH each run; control 34 at
+// 141/146 B, +0x25). Forms: a byte pointer carving the block, its buffer and then the pool 0x10 past the buffer's end,
+// no second read of the global 43 (139 B); the same with the pool's address from the global and the rounded-up sizes
+// 36 (146 B by chance); the pool placed 0x15010 bytes past the typed end of the fixed allocator, `(byte
+// *)((c_havok_fixed_memory *)g_479888 + 1) + 0x15010` 34 (same code); g_479894 and g_479898 declared with their own
+// allocator classes in all three files that declare them 34 (same code); the block typed as a record of three byte
+// arrays (allocator, 0x15010-byte buffer, pool), each placement and the size taken from its members 34 (same code);
+// both allocators as members of one arena type with the buffer between them, built by one placement 47 (143 B, +0x0:
+// one null test where retail has two). Three compiler-setting diagnostics (aliasing, processor and float consistency
+// options) 34 each. The 0x453760 store stays dropped in all. Body unchanged at 34.
 // @retail 0x146a20
 void function_146a20(void)
 {
