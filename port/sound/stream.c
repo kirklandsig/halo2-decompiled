@@ -49,12 +49,20 @@ void sound_stream_notify(void)
     }
 }
 
+/* The voice starts afresh: after a flush, and with a packet that comes
+   after the last one's frame. What it plays next is a start, with its own
+   gains from its first frame: no glide from what was cut off (routing.c),
+   whether or not a frame was rendered in between. The game flushes a
+   channel's stream once it has played out, before the channel takes
+   another sound (function_21ec00), and before it starts a sound again
+   where it was reset (function_21f5d0). */
 static void restart_voice(LPDIRECTSOUNDSTREAM s)
 {
     s->player.phase = 0;
     s->age = s->envelope_start = s->lfo_start[0] = s->lfo_start[1] = 0;
     s->source_tail = 0;
     memset(&s->filter, 0, sizeof(s->filter));
+    s->glide.known = 0;
 }
 
 static void discard_remaining(LPDIRECTSOUNDSTREAM s)
