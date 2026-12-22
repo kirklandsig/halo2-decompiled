@@ -3915,6 +3915,16 @@ real function_30bf0(vector3f *vector);
 // rotation helper (either arg order, or inlined into `projection`) 177 on both bases (`1870 B, +0x140`); `axis->n[1]`
 // pointer alias on dot `j` 181 (`1870 B`); staged `k`, `i`, `j` dot with separate `dj` 40 (`1872 B`). Body unchanged
 // at 204.
+// M3 lane GA r194 (12 untried compiled fast trials with 0xd37f0 375 and all 11 matched peers 0x3db00, 0x3dfe0, 0xd1e10,
+// 0x117c80, 0x30bf0, 0x170d70, 0x209520, 0x13b390, 0x146320, 0x224550 and 0x1ecf50 MATCH every run, 0 caveats except
+// T03; control 204 at 1870/1870 B, +0x1c; body unchanged): swapping the inner luminance-by-factor multiply and
+// right-grouping `lightmap * (limited * 2.0f)` both tie 204 (`1870 B`, same code); inlining `luminance` into the
+// `color0` scale argument (either inner multiply order) puts `1.18f`/`0.75f` in `XMM1` and green/red in `XMM2` while
+// moving the `mobile` branch ahead of luminance at 237 (`1870 B`; + per-channel `lighting_pin` final pins 230, +
+// existing `rotate_vector_146320` 240, + `lighting_pin` on `color2` 314, + direct `*=` color scales 394); a two-caller
+// inline luminance helper shared with `0xd37f0` and inlined into the `color0` scale argument 289 (`1870 B`, `0xd37f0`
+// unchanged at 375; + `rotate_vector_146320` 293, + existing `interpolate_real` 333 at `1854 B`); direct `*=` color
+// scales keeping `luminance` 391 (`1870 B`). Body unchanged at 204.
 // @retail 0xd4080
 void function_d4080(long type, s_effect_color_query const *query, long flag, s_lighting_record *record)
 {
