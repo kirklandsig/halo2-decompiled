@@ -594,9 +594,9 @@ struct s_path_step_view
 real function_30bf0(vector3f *vector);
 bool function_2104b0(short index, point3f const *point, point3f *output);
 bool function_210690(short index, point3f const *point, point3f *output);
-void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
+void __stdcall function_2c0d60(long actor_index, byte flags,
  s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,
- point3f const *position, real radius, vector3f const *direction, long unit_index, long ignore_index);
+ point3f const *position, real radius, vector3f const *direction, vector3f const *previous_direction, long unit_index, long ignore_index);
 void obstacle_list_group(s_obstacle_list *obstacles, real radius);
 
 bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius);
@@ -1989,8 +1989,8 @@ bool __stdcall function_2c41b0(long actor_index, s_type_f17a25 *state, short cou
    blocking.flag0_count = 0;
    blocking.flag3_count = 0;
    *(short *)blocking.unknown08 = 0;
-   function_2c0d60(actor ? &previous_direction : NULL, actor_index, (byte)flags, &state->settings,
-    obstacles, &blocking, &world_start, maximum_height, &direction, state->source.object_index, state->source.unknown0c);
+   function_2c0d60(actor_index, (byte)flags, &state->settings,
+    obstacles, &blocking, &world_start, maximum_height, &direction, actor ? &previous_direction : NULL, state->source.object_index, state->source.unknown0c);
    for (short i = 0; i < obstacles->count; ++i)
    {
     s_obstacle *entry = &obstacles->obstacles[i];
