@@ -63,7 +63,9 @@ struct s_2f800_size
 };
 
 extern real const g_45e628;
-real g_5234dc = g_45e628;
+real g_5234dc;
+// Retail startup at 0x3763b0 copies the default view angle.
+static bool const initialize_default_view_angle = (g_5234dc = g_45e628, true);
 
 struct s_2f970_view
 {

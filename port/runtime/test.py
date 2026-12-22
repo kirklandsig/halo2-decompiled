@@ -98,12 +98,13 @@ RANKED = [
 # stack overflow's report (Linux's here; on Windows the call's result),
 # and the program's own interrupt (Linux's half here; the Windows
 # start-up's test runs Windows's), and from host_memory.h again the memory
-# that instructions written at run time run in, given and taken away
+# that instructions written at run time run in, given and taken away, and
+# the name of the block an address is in
 HOST_CALLS = ["port_host_path", "port_evdev_attach", "port_gamepad_script_check", "port_gamepad_script_port",
               "port_gamepad_backend_calls", "port_gamepad_port_calls", "port_gamepad_stop_rumble",
               "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call",
               "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_fault_stack", "port_host_interrupt",
-              "port_host_code_memory", "port_host_code_memory_free"]
+              "port_host_code_memory", "port_host_code_memory_free", "port_host_code_memory_name"]
 
 # the runtime: host code for the host's own 32-bit ABI. -mstackrealign:
 # the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
@@ -296,6 +297,30 @@ def host_stdout_check(output):
             "is printf's stream: what fputs, fprintf and fputc send to it comes out in its place")
 
 
+# files with a write time of their own, in nanoseconds since 1970, for the
+# file tests on both hosts (files_test.cpp's y:\\times, the host layer
+# test's times folder under its root): two in one second, the later one a
+# single unit of 100 ns before the next second, and one from 2000. The
+# tests hold the same numbers in the game's units, so the Linux and the
+# Windows program must read one time from one file (round 298). A link to
+# the first has the first's time.
+KEPT_TIMES = {"one.bin": 1766454400123456789, "two.bin": 1766454400999999999, "old.bin": 946684800000000199}
+KEPT_TIMES_FOLDER = {"files_test": "y/times", "host_layer_test": "times"}
+
+
+def make_kept_times(root, stem):
+    """the files of KEPT_TIMES in a test's fresh root, for the two tests that
+    read them (KEPT_TIMES_FOLDER)"""
+    if stem not in KEPT_TIMES_FOLDER:
+        return
+    folder = root / KEPT_TIMES_FOLDER[stem]
+    folder.mkdir(parents=True)
+    for name, when in KEPT_TIMES.items():
+        (folder / name).write_bytes(b"kept\n")
+        os.utime(folder / name, ns=(when, when))
+    (folder / "link.bin").symlink_to("one.bin")
+
+
 def run_host_test(name, src, log):
     """A test that is plain host C (a .c file): built with the runtime's own
     compiler and flags and linked with the host's libraries alone, since
@@ -316,6 +341,7 @@ def run_host_test(name, src, log):
     if data.exists():
         shutil.rmtree(data)
     data.mkdir(parents=True)
+    make_kept_times(data, stem)
     try:
         p = run([str(exe)], log, env=dict(os.environ, HALO2_PORT_ROOT=str(data), LC_ALL="C"), timeout=600)
         output, status = p.stdout, p.returncode
@@ -477,7 +503,28 @@ def overflow_report_checks(output, errors, mode):
              "the stack overflow's report is one line, the exception's with its callers (%d lines)" % len(lines))]
 
 
-ERROR_CHECKS = {"sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks,
+# the crash report's own line for a crash inside code written at run time
+# (windows/start.c; memory_test.cpp's crash way: byte 0x1230 of its block)
+WRITTEN_CODE_LINE_RE = re.compile(r"^port windows: the crash is in written code: (0x[0-9a-f]{8}) is byte 0x00001230 of "
+                                  r"the block \"port test code\"$")
+
+
+def written_code_report_checks(output, errors, mode):
+    """In the memory test's crash way: the crash report's line (a read of
+    address 0x10), and right after it the line that names the block, with
+    the same address."""
+    if mode != "crash":
+        return []
+    lines = errors.replace("\r", "").splitlines()
+    at = [i for i, line in enumerate(lines) if WINDOWS_CRASH_AT.match(line)]
+    named = [WRITTEN_CODE_LINE_RE.match(line) for line in lines[at[0] + 1:at[0] + 2]] if at else []
+    return [("PASS" if len(at) == 1 and named and named[0] and "; reading 0x00000010" in lines[at[0]] and
+             named[0].group(1) == WINDOWS_CRASH_AT.match(lines[at[0]]).group(1) else "FAIL",
+             "port_host_code_memory_name", "a crash in written code is reported with the block's name and the "
+             "address's place in it, right after the crash's line")]
+
+
+ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks,
                 "gamepad_windows_test.cpp": overflow_report_checks}
 
 
@@ -543,6 +590,7 @@ def run_family(name, test, objs, log):
     if data.exists():
         shutil.rmtree(data)
     data.mkdir(parents=True)
+    make_kept_times(data, stem)
     # the gamepad backend searches an empty folder, so no test sees the
     # machine's own event devices
     (data / "input").mkdir()
@@ -634,6 +682,12 @@ WINDOWS_TEST_RUNS = {
                                            "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
         ("the console's closing's motor stop", {"HALO2_PORT_TEST_MODE": "close",
                                                  "HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
+    ],
+    # the memory test, and a crash inside code written at run time, whose
+    # block the start-up's crash report names (round 298)
+    "memory_test.cpp": [
+        (None, {}),
+        ("a crash in written code", {"HALO2_PORT_TEST_MODE": "crash"}),
     ],
     # the fix-up's test, and its way out: a fault the fix-up leaves, with
     # no handler of the test's, ends in the start-up's crash report
@@ -1563,6 +1617,7 @@ def run_windows(args):
         for shows, extra in WINDOWS_TEST_RUNS.get(test, [(None, {})]):
             test_root = out / ("root_" + stem)
             test_root.mkdir()
+            make_kept_times(test_root, stem)
             test_env = dict(env, HALO2_PORT_ROOT="Z:" + str(test_root))
             if extra:
                 # a run with gamepad settings of its own
@@ -1657,6 +1712,7 @@ def run_windows(args):
         else:
             test_root = out / "root_host_layer_test"
             test_root.mkdir()
+            make_kept_times(test_root, "host_layer_test")
             output, code = run_under_wine([wine, str(host_exe)], log, out / "host_layer_test.out",
                                           env=dict(env, HALO2_PORT_ROOT="Z:" + str(test_root)), timeout=600)
             results = {}
