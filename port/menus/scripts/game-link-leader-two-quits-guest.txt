@@ -30,30 +30,30 @@
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
 190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
 207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
-232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
-257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
-269   press a-button 8        # main menu [0x6]: A on system link
+232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6 4/5]: A on system link
 294   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A signs it in: its own profile choice
 319   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the new profile (the first entry)
 344   pad 2 press start-button 8 # profile name keyboard [0xa7]: the second player's start (the offered name)
-369   pad 2 press b-button 8  # profile edit menu [0x26]: the second player's B closes its new profile's menu
+369   pad 2 press b-button 8  # profile edit menu [0x26 1/6]: the second player's B closes its new profile's menu
 394   press a-button 8        # sign-in [0x1e]: A goes on (two controllers signed in)
-445   tap dpad-down           # system link games [0xd]: focus down to the second entry (the hosting copy's game)
-446   tap a-button            # system link games [0xd]: A joins it (made after the move's release is read)
+445   tap dpad-down           # system link games [0xd 1/?]: focus down to the second entry (the hosting copy's game)
+446   tap a-button            # system link games [0xd 2/?]: A joins it (made after the move's release is read)
 540   press a-button 8        # system link lobby [0xe]: A on the start entry (this copy leads now, both others in): the countdown
 level mark                    # [any]: this copy's level begins (its tick 0)
 +90   tap start-button        # in the game [any]: the first player's start opens its pause screen
 +15   tap a-button            # pause screen [0xc3]: A on its first entry (quit): the leader's dialog
-+15   tap dpad-up             # dialog, quit [0x7]: focus to the first choice (it opens on the second)
-+1    tap a-button            # dialog, quit [0x7]: the first player's A: only that player goes (two on this copy); the second plays on and the copy leads on
++15   tap dpad-up             # dialog, quit [0x7 2/2]: focus to the first choice (it opens on the second)
++1    tap a-button            # dialog, quit [0x7 1/2]: the first player's A: only that player goes (two on this copy); the second plays on and the copy leads on
 +50   pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen
 +15   pad 2 tap a-button      # pause screen [0xc3]: the second player's A on its first entry (quit): the leader's dialog still
-+15   pad 2 tap b-button      # dialog, quit [0x7]: the second player's B closes it (no screen is left)
++15   pad 2 tap b-button      # dialog, quit [0x7 2/2]: the second player's B closes it (no screen is left)
 +70   pad 2 tap start-button  # in the game [any]: the second player's start opens its pause screen
 +15   pad 2 tap a-button      # pause screen [0xc3]: the second player's A on its first entry (quit): the leader's dialog
-+15   pad 2 tap dpad-up       # dialog, quit [0x7]: focus to the first choice (it opens on the second)
-+1    pad 2 tap a-button      # dialog, quit [0x7]: the second player's A leaves the game with the host and the third copy still in it (the leave task, the main menu)
-+60   pad 2 tap b-button      # main menu [0x6]: the second gamepad's B asks whether to sign out (a dialog)
-+25   pad 2 tap b-button      # dialog, sign out [0x7]: its B keeps the profile signed in
-+25   pad 2 tap b-button      # main menu [0x6]: its B asks again
-+25   pad 2 tap b-button      # dialog, sign out [0x7]: its B keeps the profile signed in
++15   pad 2 tap dpad-up       # dialog, quit [0x7 2/2]: focus to the first choice (it opens on the second)
++1    pad 2 tap a-button      # dialog, quit [0x7 1/2]: the second player's A leaves the game with the host and the third copy still in it (the leave task, the main menu)
++60   pad 2 tap b-button      # main menu [0x6 4/5]: the second gamepad's B asks whether to sign out (a dialog)
++25   pad 2 tap b-button      # dialog, sign out [0x7 2/2]: its B keeps the profile signed in
++25   pad 2 tap b-button      # main menu [0x6 4/5]: its B asks again
++25   pad 2 tap b-button      # dialog, sign out [0x7 2/2]: its B keeps the profile signed in

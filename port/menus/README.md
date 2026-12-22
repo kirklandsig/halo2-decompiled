@@ -139,14 +139,17 @@ reason, and the summary repeats the reasons as WRONG lines:
 - a d-pad press moved the focus more than once;
 - the newest picture before the next press is black (less than one pixel in
   300 lit), whatever screen the game's memory names;
+- a press came with the focus on another row than the one its comment
+  names, or in a list with more or fewer rows (round 272);
 - the run ended on another screen than the main menu, or than the one the
   script's `--ends SCREEN` gives: the last press's own result, which no later
   press names. Three scripts whose last presses go wherever the game left
-  them give `--ends any`.
+  them give `--ends any`, and one that leaves the game for the console's
+  dashboard gives `--ends dashboard:REASON` (`online-settings`, round 272).
 
-What it still does not judge: what a screen shows (a wrong row, text or
-picture that is not black passes; `--look` keeps the frames to look at), and
-which row has the focus, but by the screen its A opens next.
+What it still does not judge: what a screen shows beyond its list's length
+and the row in focus (a wrong text or picture that is not black passes;
+`--look` keeps the frames to look at).
 
 Each path runs as port/play's run `menus-NAME` (`build/play/menus-NAME/`,
 with port/play's own report), with port/play's defaults (Vulkan, the
@@ -253,6 +256,21 @@ read a process's memory), from the image's own addresses (`nm`):
   count is kept: making a profile or a variant adds one, deleting one
   takes one away, so the table shows whether a delete reached the host.
 
+- every tenth of a second and at each press since round 272, the row that
+  has the focus on the screen on top (`read_focus`). Each window keeps the
+  widget its input goes to (`c_window_channel::focus`), and a widget is in
+  the focus when that widget or one of its parents is it
+  (`c_class_1a2c81::is_in_window`). A list item holds the datum it shows
+  (`c_class_14750b::value70`) and the list its data
+  (`c_class_1474e8::data`, a record pool), so the row is the datum's place
+  among the pool's entries in use and the rows are how many there are: right
+  also for a list longer than its screen, where the items stay and the data
+  move under them. Buttons (the lobby's two) count among their siblings. A
+  screen with no list and no button (the sign-in screen) has no row. A
+  reading caught while the list is being built again (the pool no longer
+  holds the item's datum) is dropped and the next one, a tenth of a second
+  later, taken; a row that cannot be read for a second is no row.
+
 The ids are the game source's own: each screen class passes its id to the
 screen base in its constructor, and the runner names each id by that
 class (75 ids in the source). A class whose own constructor takes the id
@@ -278,6 +296,19 @@ game read it on that screen (the last reading before the game's read: a
 reading at the read itself often shows the screen the press opened, in
 the same frame), or, with no read, when that screen was on top as it came;
 `no` when another was; `not read` when the game never counted it down.
+
+Since round 272 the bracket can also name the row that should have the focus
+as the press comes, counted from 1, and the rows of its list: `[0x6 4/5]` is
+the main menu with its fourth entry in focus out of five. `?` stands for a
+number the script cannot know (the length of the system link games list when
+B leaves it hangs on the search's last answer), and `0/?` for a screen with
+no row in focus where a row would be wrong: the lobby of a member, whose
+start is the host's alone. A new profile's colours and emblems are picked at
+random (`src/player_profile_storage.cpp`), so the lists of those pages open
+on another row each time and a script gives only their lengths (`[0x32
+?/18]`). The row is held to the same reading in time as the screen, and the
+table's `focus:` line gives what the game had. A step that names only its
+screen has its row in the table too, but is not held to it.
 
 ## Taps: one d-pad press, one move
 
@@ -1245,7 +1276,11 @@ holds the list below to that). Of the rest:
   1; an analog button's count follows its state one read late), so a long
   hold never repeats; but a busy machine draws a menu frame every 3 to 7 s,
   and round 239 lost a 3 s start press that fell between two frames.
-  test.py asks for 6 s at least and 4 s up before the next press.
+  test.py asks for 6 s at least and 4 s up before the next press. 8 s is
+  not enough for every frame: round 272, with about 100 programs waiting
+  for 32 processors, had a menu frame of 11.3 s, and a start held 8 s was
+  never read. The runner says so (`not read`), and the path is played
+  again.
 - **A d-pad move is a tap** (`TIME tap dpad-...`; test.py refuses a held
   d-pad press or `down`): one read, one move. Its time is seconds after
   the script's start (no `+` and no reads: the runner appends it once the
@@ -1368,6 +1403,111 @@ holds the list below to that). Of the rest:
   loopback address) with a port base no other lane uses, 51300 (test.py
   checks it against port/play's files; round 243 found lane 3's running
   copies on 48300 and 48400, which no port/play file names).
+
+## What round 272 reached
+
+Round 271 left 90 paths that had not been played since the runner began to
+judge a whole path. This round played 35 of them, and gave the runner
+the row in focus and the rows of its list to judge ("How the runner reads
+the game", the last reading; "[0x6 4/5]" in a step's bracket). At most three
+copies ran at a time, on a machine busy with other work the whole round.
+
+| Path | Seconds | On the screen named | On the row named | Taps moved once | As written | Median / slowest frame | Machine's load |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `controller-pages` | 840 | 31 of 31 | 31 read | 7 of 7 | yes | 0.41 / 5.1 s | 69 to 74 |
+| `game-split-screen-two` | 2840 | 22 of 22 | 8 of 8 | 3 of 3 | yes, on its second run | 1.33 / 17.7 s | 87 to 119 |
+| `gamepad-unplug` | 560 | 11 of 11 | 5 of 5 | 2 of 2 | yes | 1.14 / 9.0 s | 109 to 122 |
+| `join-guest` | 690 | 17 of 17 | 14 read | 4 of 4 | yes | 0.93 / 5.5 s | 65 to 72 |
+| `join-guest-four` | 940 | 25 of 33 | 8 of 11 | 5 of 5 | NO, twice | 2.04 / 9.7 s | 82 to 97 |
+| `join-guest-join-in` | 790 | 24 of 24 | 17 read | 5 of 5 | yes | 0.32 / 2.2 s | 65 to 91 |
+| `join-guest-pick-saved` | 820 | 28 of 28 | 14 of 14 | 6 of 6 | yes, on its second run | 0.30 / 6.8 s | 57 to 82 |
+| `join-host` | 760 | 14 of 14 | 12 read | 2 of 2 | yes | 0.40 / 3.8 s | 65 to 72 |
+| `join-host-waits` | 980 | 14 of 14 | 12 of 12 | 2 of 2 | yes, five times | 0.11 / 6.9 s | 57 to 82 |
+| `lobby-hand-over` | 540 | 16 of 16 | 12 read | 4 of 4 | yes | 1.22 / 5.0 s | 70 to 74 |
+| `lobby-join-in` | 600 | 18 of 18 | 16 read | 3 of 3 | yes | 0.51 / 3.8 s | 71 to 77 |
+| `lobby-pick-saved` | 680 | 22 of 22 | 9 of 9 | 4 of 4 | yes, on its second run | 1.24 / 8.7 s | 122 to 127 |
+| `lobby-type-options` | 738 | 27 of 27 | 25 read | 8 of 8 | yes | 0.61 / 4.3 s | 63 to 76 |
+| `online-native` | 425 | 10 of 10 | 10 read | 2 of 2 | yes | 1.65 / 5.3 s | 70 to 77 |
+| `online-settings` | 375 | 7 of 7 | 6 of 6 | 2 of 2 | yes, on its second run | 1.53 / 9.3 s | 105 to 118 |
+| `player-pages` | 915 | 35 of 35 | 35 read | 9 of 9 | yes | 0.92 / 8.0 s | 85 to 121 |
+| `player-two-pages` | 940 | 36 of 36 | 33 read | 9 of 9 | yes | 0.84 / 4.8 s | 84 to 92 |
+| `profile-delete-signed-in` | 427 | 13 of 13 | 13 read | 3 of 3 | yes | 1.02 / 5.0 s | 75 to 84 |
+| `profile-pages` | 730 | 23 of 23 | 23 read | 7 of 7 | yes | 0.91 / 5.2 s | 85 to 96 |
+| `profile-pick` | 440 | 13 of 13 | 13 read | 6 of 6 | yes | 0.92 / 3.8 s | 71 to 78 |
+| `profiles` | 660 | 21 of 21 | 21 read | 6 of 6 | yes | 0.20 / 0.9 s | 72 to 78 |
+| `split-screen` | 463 | 12 of 12 | 9 read | 3 of 3 | yes | 0.81 / 5.7 s | 78 to 89 |
+| `split-screen-four` | 800 | 27 of 27 | 22 read | 3 of 3 | yes | 0.92 / 4.2 s | 84 to 99 |
+| `split-screen-pick` | 700 | 25 of 25 | 9 of 9 | 7 of 7 | yes | 1.23 / 6.5 s | 74 to 109 |
+| `split-screen-two` | 555 | 17 of 17 | 14 read | 3 of 3 | yes | 1.42 / 6.4 s | 76 to 80 |
+| `split-screen-unplug-two` | 600 | 16 of 16 | 7 of 7 | 4 of 4 | yes | 0.70 / 9.4 s | 79 to 99 |
+| `system-link` | 413 | 10 of 10 | 9 of 9 | 3 of 3 | yes, twice | 2.15 / 9.4 s | 117 to 185 |
+| `system-link-lobby` | 756 | 26 of 26 | 24 read | 7 of 7 | yes | 0.72 / 4.2 s | 82 to 84 |
+| `system-link-native` | 533 | 15 of 15 | 13 read | 3 of 3 | yes | 0.81 / 4.5 s | 77 to 84 |
+| `system-link-options` | 871 | 34 of 34 | 32 read | 12 of 12 | yes | 0.75 / 4.4 s | 63 to 82 |
+| `system-link-type-options` | 887 | 33 of 33 | 31 read | 10 of 10 | yes | 0.62 / 5.5 s | 69 to 124 |
+| `variant-options` | 1105 | 41 of 41 | 41 read | 12 of 12 | yes | 0.93 / 5.6 s | 76 to 121 |
+| `variant-types-a` | 1360 | 55 of 55 | 55 read | 15 of 15 | yes | 0.72 / 7.8 s | 91 to 124 |
+| `variant-types-b` | 1435 | 58 of 58 | 58 read | 18 of 18 | yes | 0.72 / 5.1 s | 91 to 92 |
+| `variants` | 660 | 21 of 21 | 21 read | 6 of 6 | yes | 0.42 / 3.9 s | 75 to 78 |
+
+- **One script was out of date.** `online-settings` still had two presses
+  after its seventh, which leaves the game for the console's network
+  settings: the program ends there (above), so the two never came, and the
+  runner as round 271 left it calls that wrong. The two are gone and the
+  script gives `--ends dashboard:6`; a run that ends any other way is wrong.
+- **The rows column.** "12 of 12" is a run held to the rows its script
+  named before it began. "12 read" is a run whose script named none yet: the
+  rows in it now are the ones that run read, and no second run has been held
+  to them.
+- **The rows are the game's own.** They agree with what else is known of the
+  same moment: the main menu's five wrap both ways; the profiles go from two
+  rows to three and back as a profile is made and deleted, and a game type's
+  variants from ten to eleven and back; a type's variants are as many as the
+  built-in ones the runner counts for its engine (with the new-variant row
+  before them in the settings), and a lobby's game options as many as the
+  settings `read_option_rows` finds; a member's lobby has no row in focus
+  where the host's has one of two. Three kept pictures were looked at beside
+  their readings (the main menu, and one type's variants before and after
+  one was made) and showed the same rows and the same one lit.
+- **A wrong row is seen.** With one row, or one list's length, changed in a
+  copy of a script, the same run's readings are called wrong with that line
+  named; and in the test the whole path check fails with either the reading
+  or the judging taken out of the runner.
+- **One press was lost to the machine.** `lobby-pick-saved`'s first run had
+  a menu frame of 11.3 s, and the second player's start, held 8 s, was never
+  read; every later press then came one screen early, and the runner said so
+  (12 presses, and the last screen). Its second run went as written.
+- **A game start on a new cache ran out of time.** The game copies its maps
+  1 MB every two frames ("The map copies are kept"), and at 1.1 s a frame
+  `game-split-screen-two`'s first run (1,340 s) ended with its lobby still
+  waiting for them. The second run, 2,840 s on the same cache, had them all
+  and its level began at 1,330 s; every step after it went as written. The
+  table gives the second. On a machine this busy a game start needs a cache
+  that already holds the maps, or about that long.
+- **A guest on slow frames loses the game it wants to join.** The games
+  list asks for games every 1.5 s and drops one it has not heard from for
+  2.0 s (`function_b2ea0`, src/unknown_0b3570.cpp; port/play/README.md has
+  the same of its own pairs), so with frames of 1 to 3 s the host's game
+  goes and comes back, and the focus goes with it. In
+  `join-guest-pick-saved`'s first run the A was read with no row in focus
+  in a list of one, which the screen alone called right; its second run, on
+  a quieter machine (0.30 s a frame), went as written. `join-guest-four`,
+  four players and among the slowest frames of all, failed twice: the host
+  dropped its first join after 11 s, and the second time the game left the
+  list as the A was read. It has gone as written in earlier rounds, waits
+  for a quieter machine and is not called a fault.
+- **Rows not yet seen.** The 63 scripts this round did not play name 657
+  rows too, on the lists whose length never changes (and on the games list
+  the row alone): worked out from the step before (a tap moves by one,
+  round the ends) or from the same words in a script that was played. In
+  the six scripts that had such rows before their first good run, all 52
+  were right. Where the two ways disagreed, or the list's length can
+  change, a step names only its screen until a run has read its row.
+- **Not played**: the 44 `game-link-...` scripts, the three copies of
+  `join-host-squad` with `join-guest-two` and `join-guest-third`, and eight
+  game starts on one copy (`game-split-screen-again`, `-type`, `-unplug`,
+  `game-team-two`, `-split`, `-four`, `-same-side`, `game-variant-edited`):
+  55 of the 90.
 
 ## What round 271 reached
 
@@ -2336,7 +2476,7 @@ doubled with the frame time.
 
 `python3 port/menus/test.py` (Python 3, standard library; clang for
 fourteen checks). It clears every `HALO2_PORT_DRIVE_*` setting first and
-needs no game data. 51 checks (seven new in round 271, four in round 257, two
+needs no game data. 55 checks (four new in round 272, seven in round 271, four in round 257, two
 in round 256, two in round 255, one in round 254, two in round 253, four in
 round 252, two in round 251), four at a time (`-j N` for another number),
 which pass with this tree's port/play reader (lane 3's, which knows taps
@@ -2390,11 +2530,25 @@ scratch tree (round 250):
   the start entry), and an A on the games list after the mark, the join
   of a copy that has left its own session, right after the move down to
   the game;
+- since round 272, the row in focus: from a stand-in memory laid out as the
+  game's (a list scrolled past its screen, entries of the pool not in use, an
+  empty list, buttons with a text between them, a widget inside an item, and
+  no reading for a focus left on another screen or an item whose datum the
+  pool no longer holds), its offsets with the window's under the console's
+  layout (clang), and the bracket's forms held to the last reading before the
+  game's read; in the whole path check below, a run on the right screens
+  with another row in focus and one with a row missing are both called
+  wrong; and every row a script names is one of its list's, with the rows
+  the game source makes that list with (`LISTS`), and follows a tap up or
+  down by one, round the list's ends, and none on the lists that open on a
+  row picked at random. A stand-in game that does not build is
+  a failure now, not a skipped check, where clang builds 32-bit programs; and
+  a row that stays unreadable is none, not the last one read;
 - since round 271, that a path is called good only when all of it went as
-  its script is written: eight stand-in runs side by side (a good one, a
+  its script is written: ten stand-in runs side by side (a good one, a
   press that never came, a last press the game did not read, a fault, a
   wrong last screen, a black picture, no report over an older good table,
-  half a report),
+  half a report, another row in focus, a row missing),
   of which one is good, status 1, then the good one alone, status 0; the
   `--ends` setting; a press that names no screen still held to being read;
   no game left running after an error of the runner's or

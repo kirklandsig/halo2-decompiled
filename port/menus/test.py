@@ -53,6 +53,7 @@ temporary folder under build/menus.
 """
 
 import argparse
+import glob
 import json
 import multiprocessing
 import os
@@ -195,6 +196,21 @@ class Skip(Exception):
     pass
 
 
+def not_built(clang, p):
+    """A stand-in clang could not build (P, its run): a reason to skip only
+    where it builds no 32-bit program at all; on a machine where it does, the
+    stand-in is wrong and its check fails (before round 272 it was skipped)."""
+    with tempfile.TemporaryDirectory() as d:
+        src = os.path.join(d, "least.c")
+        with open(src, "w") as f:
+            f.write("#include <unistd.h>\nint main(void) { return 0; }\n")
+        least = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", os.path.join(d, "least"), src],
+                               capture_output=True, text=True)
+    if least.returncode:
+        raise Skip("clang cannot build a 32-bit program here: %s" % least.stderr.strip()[-200:])
+    raise AssertionError("the stand-in does not build: %s" % p.stderr.strip()[-600:])
+
+
 def scripts():
     paths = menus.script_paths([])
     assert paths, "port/menus/scripts has no script"
@@ -240,6 +256,71 @@ def scripts_start_with_lane_3s_presses():
         ok = any(len(own) == 3 and own[1:] == p[1:] and own[0][1] == p[0][1] and p[0][0] <= own[0][0]
                  <= own[1][0] - 25 for p in prefixes)
         assert ok, "%s does not start with lane 3's presses to the main menu: %s" % (os.path.basename(path), own)
+
+
+# The lists the menus' screens show, by screen: the name the game source makes
+# the list with, the rows it has here, and what holds the rows below the room
+# it is made with (None: every place is used). A new profile's colours and
+# emblems are picked at random (src/player_profile_storage.cpp), so no script
+# can name the row those lists open on (RANDOM_ROWS)
+LISTS = {
+    0x6: ("main menu list", 5, None), 0x7: ("error ok/cancel list", 2, None), 0x13: ("settings list", 2, None),
+    0x17: ("squad setting list", 4, "a custom game's four of the ten"),
+    0x19: ("squad privacy setting list", 2, "two of three with no online service"),
+    0x26: ("player profile edit list", 6, None), 0x27: ("controller settings edit list", 6, None),
+    0x28: ("button settings edit list", 4, None), 0x29: ("thumbstick settings edit list", 4, None),
+    0x2a: ("look sensitivity settings edit list", 10, None), 0x2b: ("invert look settings edit list", 2, None),
+    0x2c: ("auto level settings edit list", 2, None), 0x2d: ("handicap settings edit list", 4, None),
+    0x2f: ("multiplayer settings edit list", 7, None), 0x31: ("choose emblem list", 64, None),
+    0x32: ("choose player color list", 18, None), 0x34: ("choose model list", 2, None),
+    0x36: ("voice mask list", 2, None), 0x37: ("voice through tv list", 4, None),
+    0x3a: ("xbox live appear offline list", 2, None), 0xb2: ("variant editing options list", 6, None),
+    0xb7: ("vibration settings edit list", 2, None), 0xc2: ("actions list", 3, None),
+    0xc8: ("mp controller settings game list", 6, None), 0xe9: ("choose emblem list", 32, "the second emblem's 32 of 64"),
+    0xf2: ("subtitle setting list", 3, None),
+    0x3c: ("game engine variant category list", 7, "seven of nine"),
+    0xcf: ("game engine variant category list", 7, "seven of nine")}
+
+RANDOM_ROWS = (0x31, 0x32, 0xe9)
+
+
+@check
+def rows_named_fit_the_lists():
+    """A step's row (round 272) is one of its list's; the lists of LISTS have
+    the rows the game source makes them with; and between two presses of one
+    pad on one of them the row follows a tap: up or down moves it by one and
+    wraps round the list's ends."""
+    made = {}
+    for path in glob.glob(os.path.join(ROOT, "src", "*.cpp")):
+        with open(path, encoding="latin-1") as f:
+            for name, room in re.findall(r'user_interface_data_new\("([^"]+)", (\w+),', f.read()):
+                made.setdefault(name, set()).add(room)
+    for screen, (name, rows, why) in LISTS.items():
+        assert name in made and len(made[name]) == 1, (hex(screen), name, made.get(name))
+        room = int(made[name].copy().pop(), 0)
+        assert room == rows if why is None else room > rows, (hex(screen), name, room, rows)
+    named = 0
+    for path in scripts():
+        before = {}
+        for s in presses(steps_of(path)):
+            where = "%s line %d" % (os.path.basename(path), s["line"])
+            screen, row = menus.expected_screen(s["note"]), menus.expected_row(s["note"])
+            pad, button = s.get("pad", 1), s["words"][0]
+            if row:
+                named += 1
+                assert screen not in RANDOM_ROWS or row[0] is None, "%s names a row picked at random" % where
+                assert row[0] is None or row[1] is None or 0 <= row[0] <= row[1], where
+                if screen in LISTS and row[1] is not None:
+                    assert row[1] == LISTS[screen][1], "%s: %s has %d rows, not %d" % (
+                        where, LISTS[screen][0], LISTS[screen][1], row[1])
+                last = before.get(pad)
+                if last and last[0] == screen and last[1] and None not in last[1] + row and last[1][1] == row[1] and \
+                        last[2] in ("dpad-up", "dpad-down") and screen in LISTS:
+                    want = (last[1][0] - 1 + (1 if last[2] == "dpad-down" else -1)) % row[1] + 1
+                    assert row[0] == want, "%s: %s from row %d of %d leads to row %d, not %d" % (
+                        where, last[2], last[1][0], row[1], want, row[0])
+            before[pad] = (screen, row, button)
+    assert named, "no script names a row"
 
 
 @check
@@ -1404,6 +1485,18 @@ def window_offsets_in_the_consoles_layout():
                  % menus.ANALOG_FRAMES)
     lines.append("typedef char i3[(offsetof(s_type_ff3a2a, button_frames_down) == 0x%x) ? 1 : -1];"
                  % menus.BUTTON_FRAMES)
+    # the row with the focus (read_focus): the widget, the list, the item and
+    # the record pool
+    lines += ['#include "data_array.h"', '#include "screen_widgets.h"']
+    for i, (record, field, off) in enumerate((
+            ("c_window_channel", "focus", menus.WINDOW_FOCUS + 0x8), ("c_window_channel", "current", 0x8),
+            ("c_class_1a2c81", "type", menus.WIDGET_TYPE), ("c_class_1a2c81", "parent", menus.WIDGET_PARENT),
+            ("c_class_1a2c81", "child", menus.WIDGET_CHILD), ("c_class_1a2c81", "next", menus.WIDGET_NEXT),
+            ("c_class_1474e8", "data", menus.LIST_DATA), ("c_class_14750b", "value70", menus.ITEM_DATUM),
+            ("s_record_pool", "maximum_count", menus.POOL_MAXIMUM), ("s_record_pool", "size", menus.POOL_SIZE),
+            ("s_record_pool", "high_water_index", menus.POOL_HIGH_WATER), ("s_record_pool", "data", menus.POOL_DATA),
+            ("s_record_pool", "bitmap", menus.POOL_BITMAP))):
+        lines.append("typedef char f%d[(offsetof(%s, %s) == 0x%x) ? 1 : -1];" % (i, record, field, off))
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         src = os.path.join(d, "offsets.cpp")
         with open(src, "w") as f:
@@ -1976,7 +2069,7 @@ def guard_stops_a_campaign_screen():
             f.write(GAME_C)
         p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
         if p.returncode:
-            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+            not_built(clang, p)
         fake = os.path.join(d, "guard_play.py")
         with open(fake, "w") as f:
             f.write(GUARD_PLAY)
@@ -2100,7 +2193,7 @@ def taps_appended_once_the_game_runs():
             f.write(GAME_C)
         p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
         if p.returncode:
-            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+            not_built(clang, p)
         fake = os.path.join(d, "tap_play.py")
         with open(fake, "w") as f:
             f.write(TAP_PLAY)
@@ -2302,7 +2395,7 @@ def stand_in_ends_with_its_runner():
             f.write(GAME_C)
         p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
         if p.returncode:
-            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+            not_built(clang, p)
         fake = os.path.join(d, "guard_play.py")
         with open(fake, "w") as f:
             f.write(GUARD_PLAY)
@@ -2459,7 +2552,7 @@ def image_symbols_come_from_one_nm():
                         "int main(void) { return before[0]; }\n" % (pad, menus.MANAGER, menus.INPUT))
             p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, source], capture_output=True, text=True)
             if p.returncode:
-                raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+                not_built(clang, p)
             return image
 
         def direct(image, name):
@@ -2755,6 +2848,100 @@ class FakeMemory(object):
 
 
 @check
+def the_row_with_the_focus_from_a_stand_in_memory():
+    """read_focus gives the row and the rows from the list's own data: the
+    datum the focused item shows, not the item's place on the screen (a list
+    longer than its screen moves its data under its items), with the pool's
+    unused entries left out; a button's place among the buttons; no row for
+    an empty list or a screen without one; and nothing (no reading) for a
+    focus that is on another screen or a datum the pool no longer holds."""
+    mem = FakeMemory()
+    base, screen, lst, pool, data, bits, other = 0x1000, 0x4000, 0x5000, 0x7000, 0x8000, 0x9000, 0xb000
+    window, off = next(w for w in menus.WINDOWS if w[0] == "5.4")
+    items = [0x6000 + i * 0x80 for i in range(3)]
+
+    def widget(at, kind, parent, child=0, following=0):
+        for place, value in ((menus.WIDGET_TYPE, kind), (menus.WIDGET_PARENT, parent), (menus.WIDGET_CHILD, child),
+                             (menus.WIDGET_NEXT, following)):
+            mem.put(at + place, value)
+
+    def focus(at):
+        mem.put(base + off + menus.WINDOW_FOCUS, at)
+        return menus.read_focus(mem, base)
+
+    assert menus.read_focus(mem, base) is None, "a row with no screen open"
+    mem.put(base + off, screen)
+    widget(screen, 0, 0, lst)
+    mem.put(screen + menus.SCREEN_ID, 0xce)
+    widget(lst, 1, screen, items[0])
+    mem.put(lst + menus.LIST_DATA, pool)
+    for i, item in enumerate(items):
+        widget(item, 2, lst, 0, items[i + 1] if i < 2 else 0)
+    # (the profiles' list has room for 0x1001 rows, the variants' for 0x1066)
+    # entries of 8 bytes, of which 3, 4, 9, 33, 34 and 36 are used, below a
+    # high water index of 37 (the bit of 38 is no entry's)
+    used = [3, 4, 9, 33, 34, 36]
+    for place, value in ((menus.POOL_MAXIMUM, 0x1066), (menus.POOL_SIZE, 8), (menus.POOL_HIGH_WATER, 37),
+                         (menus.POOL_DATA, data), (menus.POOL_BITMAP, bits)):
+        mem.put(pool + place, value)
+    word = sum(1 << i for i in used + [38])
+    mem.put(bits, word)
+    mem.put(bits + 4, word >> 32)
+    for i in used:
+        mem.put(data + 8 * i, 0x8100 + i, 2)
+    # the list scrolled to its end: the middle item shows its fifth row
+    for item, i in zip(items, (33, 34, 36)):
+        mem.put(item + menus.ITEM_DATUM, (0x8100 + i) << 16 | i)
+    assert focus(items[1]) == [window, 0xce, 5, 6], focus(items[1])
+    # a widget inside the item (a pane's text) is that item's row too
+    widget(other, 6, items[2])
+    assert focus(other) == [window, 0xce, 6, 6], focus(other)
+    # the datum's entry used again by another datum: a list being rebuilt
+    mem.put(data + 8 * 34, 0x8200, 2)
+    assert focus(items[1]) is None, focus(items[1])
+    mem.put(items[1] + menus.ITEM_DATUM, 0xffffffff)
+    assert focus(items[1]) == [window, 0xce, 0, 6], focus(items[1])
+    assert focus(lst) == focus(screen) == focus(0) == [window, 0xce, 0, None], (focus(lst), focus(screen), focus(0))
+    # buttons: the second of two, with a text between them
+    widget(items[0], 3, screen, 0, other)
+    widget(other, 6, screen, 0, items[2])
+    widget(items[2], 3, screen)
+    mem.put(screen + menus.WIDGET_CHILD, items[0])
+    assert focus(items[2]) == [window, 0xce, 2, 2], focus(items[2])
+    # a focus left on a screen that is no longer the window's
+    widget(items[2], 3, 0xa000)
+    assert focus(items[2]) is None, focus(items[2])
+    # a window over it takes the reading
+    mem.put(base + dict(menus.WINDOWS)["1.4"], 0xa000)
+    mem.put(0xa000 + menus.SCREEN_ID, 7)
+    assert menus.read_focus(mem, base) == ["1.4", 7, 0, None], menus.read_focus(mem, base)
+
+
+@check
+def a_step_names_its_row():
+    """The row and the rows after a step's screen id are held to the last
+    reading before the game's read of the press; '?' is not held, and a
+    reading of another screen than the one the press acted on is no row."""
+    for note, want in (("a [0x6 4/5]: b", [4, 5]), ("a [0x6 ?/5]", [None, 5]), ("a [0x6 2/?]", [2, None]),
+                       ("a [0x6]", None), ("a [any]", None), ("a [0x6 4 of 5]", None), ("none", None)):
+        assert menus.expected_row(note) == want, (note, menus.expected_row(note))
+        assert menus.expected_screen(note) == (6 if "[0x6" in note and " of " not in note else
+                                               "any" if "any" in note else None), note
+    report = {"summary": {"reached": {"seconds": 30.0}, "gamepad": [
+        {"line": 1, "run second": 10.0, "what": "a-button down", "note": ""}]}}
+    watch = [(0.0, {"5.4": 6}, {})]
+    # (the press's own reading, at 10.1 s, already shows the row it moved to)
+    reads = [{"button": "a-button", "gamepad": 0, "second": 10.1, "most": 1, "top": 6, "before": 10.05}]
+    focus = [[1.0, "5.4", 6, 1, 5], [9.0, "5.4", 6, 4, 5], [10.1, "5.4", 6, 5, 5]]
+    for row, readings, want in (("4/5", focus, "yes"), ("?/5", focus, "yes"), ("4/?", focus, "yes"),
+                                ("5/5", focus, "no"), ("4/6", focus, "no"), ("4/5", [], "no row read"),
+                                ("4/5", [[9.0, "5.4", 7, 4, 5]], "no row read")):
+        steps = [{"line": 1, "note": "main menu [0x6 %s]: A" % row}]
+        got = menus.press_rows(report, watch, {}, steps, reads, known=True, focus=readings)[0]
+        assert got["row as expected"] == want and got["as expected"] == "yes", (row, readings, got)
+
+
+@check
 def facts_from_a_stand_in_memory():
     """read_facts, read_option_rows and read_builtins read a stand-in
     memory laid out as the game's: the session variant's engine and team
@@ -3034,7 +3221,7 @@ def guard_stops_a_lobby_start():
             f.write(LOBBY_GAME_C)
         p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
         if p.returncode:
-            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+            not_built(clang, p)
         fake = os.path.join(d, "guard_play.py")
         with open(fake, "w") as f:
             f.write(GUARD_PLAY)
@@ -3398,7 +3585,7 @@ def guard_lets_a_game_start_go_on():
             f.write(GAME_START_C)
         p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
         if p.returncode:
-            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+            not_built(clang, p)
         fake = os.path.join(d, "guard_play.py")
         with open(fake, "w") as f:
             f.write(GUARD_PLAY)
@@ -3734,7 +3921,7 @@ def gate_moves_a_long_dpad_hold_once():
             f.write(GATE_GAME_C)
         p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
         if p.returncode:
-            raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+            not_built(clang, p)
         fake = os.path.join(d, "guard_play.py")
         with open(fake, "w") as f:
             f.write(GUARD_PLAY)
@@ -3780,32 +3967,65 @@ def gate_moves_a_long_dpad_hold_once():
 # counts each press down for a few of the runner's polls. MENUS_TEST_MODE
 # 'unread' leaves the last tap uncounted, 'ends' shows a dialog (8) after it
 WHOLE_GAME_C = textwrap.dedent("""\
-    /* a stand-in game for port/menus/test.py's whole path check */
+    /* a stand-in game for port/menus/test.py's whole path check: each screen
+       has a list, its widgets and record pool at the console's places */
     #include <stdlib.h>
     #include <string.h>
     #include <unistd.h>
-    struct screen { char before[0x70]; long id; };
-    static struct screen shown;
+    struct widget { long v, type, flags, value0c; struct widget *parent, *child, *next, *previous;
+                    char rest[0x70 - 0x20]; long at70; };
+    static struct widget shown, list, items[5];
+    static struct { char name[0x20]; long maximum, size; char gap[0x10]; long high; char gap2[8]; void *data;
+                    unsigned long *bitmap; } pool;
+    static short data[8][2];
+    static unsigned long bitmap[1];
     char g_54d598[0x1268];
     volatile unsigned char g_4e61b8[0x1b0];
-    static void press(int place, int screen)
+    /* the screen with a list of ROWS rows and the focus on row AT; the pool's
+       first entry is not in use */
+    static void menu(int screen, int rows, int at)
+    {
+        int i;
+        for (i = 0; i < 8; i++)
+            data[i][0] = (short)(0x7f00 + i);
+        pool.maximum = 8;
+        pool.size = sizeof(data[0]);
+        pool.high = rows + 1;
+        pool.data = data;
+        pool.bitmap = bitmap;
+        bitmap[0] = ((1ul << rows) - 1) << 1;
+        shown.child = &list;
+        list.type = 1;
+        list.parent = &shown;
+        list.child = items;
+        list.at70 = (long)&pool;
+        for (i = 0; i < 5; i++) {
+            items[i].type = 2;
+            items[i].parent = &list;
+            items[i].next = i < 4 ? &items[i + 1] : 0;
+            items[i].at70 = i < rows ? (data[i + 1][0] << 16) | (i + 1) : -1;
+        }
+        *(struct widget **)(g_54d598 + 0x19c + 0x2c) = &items[at - 1];
+        shown.at70 = screen;
+        *(struct widget **)(g_54d598 + 0x19c) = &shown;
+    }
+    static void press(int place, int screen, int rows, int at)
     {
         usleep(350000);
         g_4e61b8[place] = 1;
         usleep(150000);
         g_4e61b8[place] = 0;
-        shown.id = screen;
+        menu(screen, rows, at);
     }
     int main(void)
     {
         const char *mode = getenv("MENUS_TEST_MODE");
-        shown.id = 9;
-        *(struct screen **)(g_54d598 + 0x19c) = &shown;
+        menu(9, 1, 1);
         usleep(5500000); /* a busy machine's runner takes seconds to find its game */
-        press(START, 6);
-        press(A, 0x13);
-        press(B, 6);
-        press(strcmp(mode, "unread") ? UP : 0, strcmp(mode, "ends") ? 6 : 8);
+        press(START, 6, 5, 1);
+        press(A, 0x13, 3, 1);
+        press(B, 6, strcmp(mode, "rows") ? 5 : 4, strcmp(mode, "row") ? 1 : 2);
+        press(strcmp(mode, "unread") ? UP : 0, strcmp(mode, "ends") ? 6 : 8, 5, 5);
         usleep(600000);
         return 0;
     }
@@ -3847,9 +4067,9 @@ WHOLE_SCRIPT = textwrap.dedent("""\
     # a test path back to the main menu
     # menus: --seconds 9 --tag %s
     5.8   press start-button 0.1  # title screen [0x9]: start
-    6.3   press a-button 0.1      # main menu [0x6]: A
-    6.8   press b-button 0.1      # settings [0x13]: B
-    7.3   tap dpad-up             # main menu [0x6]: the menu still answers
+    6.3   press a-button 0.1      # main menu [0x6 1/5]: A
+    6.8   press b-button 0.1      # settings [0x13 ?/3]: B
+    7.3   tap dpad-up             # main menu [0x6 1/5]: the menu still answers
 """)
 
 
@@ -3867,7 +4087,7 @@ def build_game(d, text, tags=("menus",), defines=()):
     p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", images[0], src] + ["-D%s=%d" % x for x in defines],
                        capture_output=True, text=True)
     if p.returncode:
-        raise Skip("clang cannot build a 32-bit program here: %s" % p.stderr.strip()[-200:])
+        not_built(clang, p)
     for image in images[1:]:
         shutil.copy(images[0], image)
     return images[0]
@@ -3880,8 +4100,9 @@ def a_path_is_good_only_when_all_of_it_went_as_written():
     comment names, the run lasted to its time limit and it ended on the main
     menu (the last press's own result). A press that never came, a last
     press the game did not read, a run that ended by a fault, one that ended
-    on another screen, one that drew nothing after a press and one that left
-    nothing are each called wrong; the
+    on another screen, one that drew nothing after a press, one that left
+    nothing and (round 272) one that had the right screen with the focus on
+    another row or with a row missing are each called wrong; the
     last one's table takes the place of an older good one. A report the
     runner cannot read is that path's failure alone: the good path comes
     after it in the same thread. Half a table and an older runner's summary
@@ -3890,7 +4111,11 @@ def a_path_is_good_only_when_all_of_it_went_as_written():
              "unread": "1 press not read, or read on another screen, the first line 6",
              "fault": "the run did not last to its time limit: signal 11",
              "ends": "the run ended on another screen than 0x6: ",
-             "black": "1 press left a black picture, the first line 6", "silent": "the run left no report"}
+             "black": "1 press left a black picture, the first line 6", "silent": "the run left no report",
+             "row": "1 press on another row, or in a list of another length, the first line 6 (main menu [0x6 1/5]: the "
+                    "menu still answers): the script names row 1 of 5, the game had row 2 of 5",
+             "rows": "1 press on another row, or in a list of another length, the first line 6 (main menu [0x6 1/5]: the "
+                     "menu still answers): the script names row 1 of 5, the game had row 1 of 4"}
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         tags = ["menus-" + m for m in sorted(modes)]
         first = menus.INPUT_STATES
@@ -3920,7 +4145,7 @@ def a_path_is_good_only_when_all_of_it_went_as_written():
         p = run(paths, "--parallel")
         assert p.returncode == 1, "a pass with wrong paths ended with status %d: %s" % (
             p.returncode, p.stdout[-3000:] + p.stderr)
-        assert "this time 1 of 8 paths went as their scripts are written" in p.stdout, p.stdout[-3000:]
+        assert "this time 1 of 10 paths went as their scripts are written" in p.stdout, p.stdout[-3000:]
         assert "broken.txt: the runner failed" in p.stdout, p.stdout[-3000:]
         for mode, words in modes.items():
             with open(os.path.join(mout, mode + ".json")) as f:
@@ -3933,7 +4158,8 @@ def a_path_is_good_only_when_all_of_it_went_as_written():
         with open(os.path.join(mout, "summary.txt")) as f:
             summary = f.read()
         assert "good: 4 of 4 presses" in summary and "missed: 3 of 4 presses" in summary, summary
-        assert "1 of 7 paths went as their scripts are written" in summary, summary
+        assert "1 of 9 paths went as their scripts are written" in summary, summary
+        assert "rows: 4 of 4 presses on the screen named, 2 of 3 on the row named;" in summary, summary
         assert not [n for n in os.listdir(mout) if ".part-" in n], os.listdir(mout)
         p = run([os.path.join(d, "good.txt")])
         assert p.returncode == 0, "a good path ended with status %d: %s" % (p.returncode, p.stdout + p.stderr)
@@ -3960,11 +4186,22 @@ def ends_setting():
     ends on the main menu, so its last press must be able to lead there."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         path = os.path.join(d, "x.txt")
-        for value, good in (("0x10", True), ("any", True), ("lobby", False), ("", False)):
+        for value, good in (("0x10", True), ("any", True), ("lobby", False), ("", False), ("dashboard:6", True),
+                            ("dashboard:", False), ("dashboard", False)):
             with open(path, "w") as f:
                 f.write("# x\n# menus: --ends=%s\n60 press start-button 8 # title screen [0x9]: start\n" % value)
             problems = menus.check_script(PLAY, path)[1]
             assert (not problems) == good, (value, problems)
+    # a path that leaves the game is good when the game asked for the
+    # dashboard with the reason given, and only then
+    left = {"presses": [], "screens": [], "settings": {"ends": "dashboard:6"}, "reads known": True}
+    asked = "the run ended with exit 0 (run.log)"
+    for stop, dashboard, want in ((asked, {"reason": 6, "page": "x"}, []),
+                                  (asked, {"reason": 5, "page": "x"}, ["the run did not end by asking for"]),
+                                  ("signal 11", None, ["the run did not end by asking for"]),
+                                  (menus.STILL_GOING, None, ["the run did not end by asking for"])):
+        got = menus.path_faults(dict(left, stop=stop, dashboard=dashboard))
+        assert len(got) == len(want) and all(g.startswith(w) for g, w in zip(got, want)), (stop, dashboard, got)
     # a script that ends on presses naming no screen cannot say where it is
     for path in scripts():
         last = presses(steps_of(path))[-1]
@@ -4029,6 +4266,30 @@ def no_game_is_left_when_the_runner_fails():
             os.kill(pid, signal.SIGKILL)
         assert isinstance(got, RuntimeError), got
         assert not left, "left running after the runner's error: %s" % left
+
+
+@check
+def a_row_that_stays_unreadable_is_no_row():
+    """One reading of the row that fails leaves the last one standing (a list
+    being built again); when they go on failing, a mark takes its place, so
+    a press after it is not held to a row the game no longer shows."""
+    calls = []
+
+    def fading(mem, base):
+        calls.append(None)
+        return ["5.4", 6, 1 + (len(calls) > 3), 5] if len(calls) < 6 and len(calls) != 3 else None
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        image = build_game(d, GAME_C)
+        got, _ = watch_in_process(d, image, read_focus=fading)
+        rows = [row[1:] for row in got["focus"]]
+        assert rows == [["5.4", 6, 1, 5], ["5.4", 6, 2, 5], [None] * 4], (rows, len(calls))
+        assert got["focus"][2][0] - got["focus"][1][0] > menus.ROW_LOST_AFTER, got["focus"]
+    report = {"summary": {"reached": {"seconds": 30.0}, "gamepad": [
+        {"line": 1, "run second": 10.0, "what": "a-button down", "note": ""}]}}
+    row = menus.press_rows(report, [(0.0, {"5.4": 6}, {})], {}, [{"line": 1, "note": "main menu [0x6 2/5]: A"}],
+                           [{"button": "a-button", "gamepad": 0, "second": 10.1, "most": 1, "top": 6}], known=True,
+                           focus=[[1.0, "5.4", 6, 2, 5], [5.0] + [None] * 4])[0]
+    assert row["row as expected"] == "no row read", row
 
 
 @check

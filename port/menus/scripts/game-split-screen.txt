@@ -17,9 +17,9 @@
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   tap dpad-down           # main menu [0x6]: focus to the second entry
-235   tap dpad-down           # main menu [0x6]: focus to the third entry (split screen)
-247   press a-button 8        # main menu [0x6]: A on split screen
+210   tap dpad-down           # main menu [0x6 1/5]: focus to the second entry
+235   tap dpad-down           # main menu [0x6 2/5]: focus to the third entry (split screen)
+247   press a-button 8        # main menu [0x6 3/5]: A on split screen
 272   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
 297   press a-button 8        # split screen lobby [0xe]: A on the start entry (focused as it opens): the countdown
 level mark                    # [any]: the game's level begins (its tick 0)
@@ -39,11 +39,11 @@ level mark                    # [any]: the game's level begins (its tick 0)
 +15   tap start-button        # in the game [any]: start opens the pause screen
 +15   tap dpad-up             # pause screen [0xc3]: up from the first entry wraps to the last (end game)
 +1    tap a-button            # pause screen [0xc3]: A on end game: its dialog
-+15   tap dpad-up             # dialog, end game [0x7]: focus to the first choice (it opens on the second)
-+1    tap a-button            # dialog, end game [0x7]: A ends the game
++15   tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
++1    tap a-button            # dialog, end game [0x7 1/2]: A ends the game
 +60   tap b-button            # post-game statistics [0x10]: B, the host's way back to the lobby
 +40   tap b-button            # split screen lobby [0xe]: B leaves
 +25   tap b-button            # sign-in [0x1e]: B back to the main menu
-+25   tap b-button            # main menu [0x6]: B asks whether to sign out (a dialog)
-+25   tap b-button            # dialog, sign out [0x7]: B keeps the profile signed in
-+25   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
++25   tap b-button            # main menu [0x6 3/5]: B asks whether to sign out (a dialog)
++25   tap b-button            # dialog, sign out [0x7 2/2]: B keeps the profile signed in
++25   tap dpad-up             # main menu [0x6 3/5]: the menu still answers (focus moves up)

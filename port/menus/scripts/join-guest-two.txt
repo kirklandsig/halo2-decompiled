@@ -27,19 +27,19 @@
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
 190   pad 2 plug              # [any]: the second gamepad goes into port 2 (nothing on the screen answers it)
 207   press a-button 8        # online account choice [0x14]: A on its first entry (go on without signing in)
-232   tap dpad-up             # main menu [0x6]: focus up to the last entry (settings; the list wraps)
-257   tap dpad-up             # main menu [0x6]: focus up to the fourth entry (system link)
-269   press a-button 8        # main menu [0x6]: A on system link
+232   tap dpad-up             # main menu [0x6 1/5]: focus up to the last entry (settings; the list wraps)
+257   tap dpad-up             # main menu [0x6 5/5]: focus up to the fourth entry (system link)
+269   press a-button 8        # main menu [0x6 4/5]: A on system link
 294   pad 2 press a-button 8  # sign-in [0x1e]: the second gamepad's A signs it in: its own profile choice
 319   pad 2 press a-button 8  # choose profile [0xa]: the second player's A on the new profile (the first entry)
 344   pad 2 press start-button 8 # profile name keyboard [0xa7]: the second player's start (the offered name)
-369   pad 2 press b-button 8  # profile edit menu [0x26]: the second player's B closes its new profile's menu
+369   pad 2 press b-button 8  # profile edit menu [0x26 1/6]: the second player's B closes its new profile's menu
 394   press a-button 8        # sign-in [0x1e]: A goes on (two controllers signed in)
-495   tap dpad-down           # system link games [0xd]: focus down to the second entry (the hosting copy's game)
-496   tap a-button            # system link games [0xd]: A joins it (made after the move's release is read)
+495   tap dpad-down           # system link games [0xd 1/?]: focus down to the second entry (the hosting copy's game)
+496   tap a-button            # system link games [0xd 2/?]: A joins it (made after the move's release is read)
 700   pad 2 press b-button 8  # system link lobby [0xe]: the second player's B signs it out (the lobby stays)
 920   press b-button 8        # system link lobby [0xe]: B leaves (the only copy left: no choice dialog)
-945   press b-button 8        # system link games [0xd]: B back to the sign-in
+945   press b-button 8        # system link games [0xd 1/?]: B back to the sign-in
 970   press b-button 8        # sign-in [0x1e]: B back to the main menu
-995   press b-button 8        # main menu [0x6]: B asks whether to sign out (a dialog)
-1020  press b-button 8        # dialog, sign out [0x7]: B keeps the profile signed in
+995   press b-button 8        # main menu [0x6 4/5]: B asks whether to sign out (a dialog)
+1020  press b-button 8        # dialog, sign out [0x7 2/2]: B keeps the profile signed in

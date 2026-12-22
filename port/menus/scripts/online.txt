@@ -14,10 +14,10 @@
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   tap dpad-down           # main menu [0x6]: focus to the second entry (online)
-222   press a-button 8        # main menu [0x6]: A on the online entry
-247   press b-button 8        # dialog, network settings [0x7]: B declines
-272   tap dpad-down           # main menu [0x6]: the menu still answers (focus moves down)
-284   tap dpad-up             # main menu [0x6]: focus back to the online entry
-296   press a-button 8        # main menu [0x6]: A on the online entry again
-321   press b-button 8        # dialog, network settings [0x7]: B declines again
+210   tap dpad-down           # main menu [0x6 1/5]: focus to the second entry (online)
+222   press a-button 8        # main menu [0x6 2/5]: A on the online entry
+247   press b-button 8        # dialog, network settings [0x7 2/2]: B declines
+272   tap dpad-down           # main menu [0x6 2/5]: the menu still answers (focus moves down)
+284   tap dpad-up             # main menu [0x6 3/5]: focus back to the online entry
+296   press a-button 8        # main menu [0x6 2/5]: A on the online entry again
+321   press b-button 8        # dialog, network settings [0x7 2/2]: B declines again

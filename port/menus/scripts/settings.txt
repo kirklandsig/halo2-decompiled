@@ -13,12 +13,12 @@
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-207   tap dpad-up             # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
-219   press a-button 8        # main menu [0x6]: A on settings
-244   press a-button 8        # settings [0x13]: A on its first entry (the profiles)
+207   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+219   press a-button 8        # main menu [0x6 5/5]: A on settings
+244   press a-button 8        # settings [0x13 1/2]: A on its first entry (the profiles)
 269   press b-button 8        # settings, profiles [0xc1]: B back to the settings
 294   tap dpad-down           # settings [0x13]: focus to its second entry
 306   press a-button 8        # settings [0x13]: A on its second entry (the game variants)
 331   press b-button 8        # settings, game variants [0x3c]: B back to the settings
 356   press b-button 8        # settings [0x13]: B back to the main menu
-381   tap dpad-up             # main menu [0x6]: the menu still answers (focus moves up)
+381   tap dpad-up             # main menu [0x6 5/5]: the menu still answers (focus moves up)

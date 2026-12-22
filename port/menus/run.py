@@ -163,8 +163,11 @@ SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--gr
 # The screen on top when a path's run ends (--ends SCREEN, or any): what the
 # last press opened, which no later press names. Every path comes back to the
 # main menu, so only a script that ends elsewhere, or that cannot say where,
-# gives it.
+# gives it. A path that ends by leaving the game for the console's dashboard
+# gives --ends dashboard:REASON (round 272), the reason the game asks with:
+# the port has no dashboard, so its program ends there with status 0.
 ENDS = 0x6
+ENDS_DASHBOARD = "dashboard:"
 # A game start (round 251): a script whose settings line gives --game-start
 # starts a game from a lobby on purpose (split screen or system link, never
 # the campaign), so the guard there stops the run only at a campaign screen,
@@ -229,7 +232,44 @@ RUNTIME_SCRIPT = os.path.join(ROOT, "port", "runtime", "gamepad_script.c")
 RUNTIME_PAD_MARK = '"pad"'
 FOLLOW_ENV = "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1"
 
-NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)\]")
+# a step's comment names the screen that should be on top when it comes and,
+# since round 272, the row that should have the focus there and the rows of
+# its list ('[0x6 4/5]': row 4 of 5; '?' for one the script cannot know)
+NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)(?: (?P<row>\d+|\?)/(?P<rows>\d+|\?))?\]")
+
+# The row that has the focus (round 272), read with the screens: each window
+# keeps the widget its input goes to (c_window_channel::focus, 0x2c past its
+# current screen), and a widget is in the focus when that widget or one of its
+# parents is it (c_class_1a2c81::is_in_window). A menu's rows are the used
+# entries of its list's data (c_class_1474e8::data, a record pool: the bits
+# of its bitmap below its high water index), and a list item (widget type 2)
+# holds the datum it shows (c_class_14750b::value70), so the focused item's
+# datum says which row it is, also on a list longer than its screen, whose
+# items stay where they are while their data move. Buttons (type 3) have no
+# data: their row is their place among their sibling buttons. Offsets of the
+# console's layout (test.py checks them with clang).
+WINDOW_FOCUS = 0x2c
+WIDGET_TYPE = 0x4
+WIDGET_PARENT = 0x10
+WIDGET_CHILD = 0x14
+WIDGET_NEXT = 0x18
+WIDGET_ITEM = 2
+WIDGET_BUTTON = 3
+WIDGET_DEPTH = 16
+WIDGETS_MAX = 256
+LIST_DATA = 0x70
+ITEM_DATUM = 0x70
+POOL_MAXIMUM = 0x20
+POOL_SIZE = 0x24
+POOL_HIGH_WATER = 0x38
+POOL_DATA = 0x44
+POOL_BITMAP = 0x48
+# (the longest list a menu makes has room for 0x1066 rows, the variants';
+# the profiles' has 0x1001)
+POOL_ROWS_MAX = 0x2000
+# a list being built again cannot be read for a moment, which leaves the last
+# reading standing; one that cannot be read this many seconds has no row
+ROW_LOST_AFTER = 1.0
 
 # The campaign's screens (lane 3's path): the guard stops a run as soon as
 # one of them opens, so a d-pad move that lands on the main menu's campaign
@@ -633,6 +673,15 @@ def expected_screen(note):
     return int(m.group("id"), 0)
 
 
+def expected_row(note):
+    """The [row, rows] a step's comment names after the screen id, each None
+    for '?', or None when the comment names no row."""
+    m = NOTE_RE.search(note or "")
+    if not m or m.group("row") is None:
+        return None
+    return [None if m.group(g) == "?" else int(m.group(g)) for g in ("row", "rows")]
+
+
 def reader_knows(play, form):
     """Whether port/play/run.py's reader (PLAY) reads a line of FORM
     ('tap' or 'pad', FORMS) with no problem: such lines go to it as they
@@ -914,8 +963,8 @@ def check_script(play, path):
     if "--preferences" in own and "--cache" not in own:
         problems.append((0, "--preferences goes with --cache (a run without one has a fresh z:)"))
     for value in own.get("--ends", []):
-        if value != "any" and not NUMBER_RE.match(value):
-            problems.append((0, "--ends takes a screen id or any, not %s" % value))
+        if value != "any" and not NUMBER_RE.match(value) and not re.match(ENDS_DASHBOARD + r"\d+$", value):
+            problems.append((0, "--ends takes a screen id, any or %sREASON, not %s" % (ENDS_DASHBOARD, value)))
     return steps, problems
 
 
@@ -1449,7 +1498,14 @@ def tap_releases(report, line_map=None):
     return out
 
 
-def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), line_map=None, known=None):
+def row_words(row, rows):
+    """A focus reading (or an expected one) in words."""
+    def word(v):
+        return "?" if v is None else str(v)
+    return "no row" if row == 0 and rows is None else "row %s of %s" % (word(row), word(rows))
+
+
+def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), line_map=None, known=None, focus=()):
     """One row per press: what was on top when it came, when the game read
     it (the second, the frame, the screen on top then, the most frames the
     game counted it down, the moves a d-pad press made, the seconds the gate
@@ -1458,7 +1514,10 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
     before the next press (numbers only); with SAVES, the save folders
     counted then. KNOWN says that the runner read the button counts (by
     default when it saw any press read): a press it did not see read is
-    then "not read", whatever was on top."""
+    then "not read", whatever was on top. FOCUS is the readings of the row
+    that has the focus (read_focus, with their seconds): a press whose
+    comment names a row is held to it, by the same reading in time as the
+    screen."""
     known = bool(reads) if known is None else known
     notes = dict((s["line"], s["note"]) for s in steps)
     pad = pad_presses(report, line_map)
@@ -1517,6 +1576,18 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
             verdict = "no screen read"
         else:
             verdict = "yes" if on == expect else "no"
+        moment = read.get("before", read["second"] - 0.015) if read else at
+        held = state_at(focus, moment) if moment is not None else None
+        # (a reading of the row says which screen it was on: one from before
+        # the screen on top opened says nothing about it)
+        on_row = list(held[3:5]) if held and on is not None and held[2] == on else None
+        want = expected_row(notes.get(p["line"], p.get("note", "")))
+        if want is None or verdict == "not read":
+            on_the_row = "-"
+        elif on_row is None:
+            on_the_row = "no row read"
+        else:
+            on_the_row = "yes" if all(w is None or w == g for w, g in zip(want, on_row)) else "no"
         frame = None
         if at is not None:
             for fr in frames:
@@ -1532,7 +1603,7 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
                if saves and until is not None else None,
                "frame": None if frame is None else dict((k, frame[k]) for k in (
                    "number", "second", "lit", "pixels", "colours", "crc") if k in frame),
-               "read": None}
+               "read": None, "expected row": want, "row": on_row, "row as expected": on_the_row}
         if read:
             row["read"] = {"second": read["second"], "frame": frame_at(progress, read["second"]),
                            "on": read_on, "top": read.get("top"), "most": read["most"],
@@ -1675,6 +1746,7 @@ def table_text(name, settings, rows, order, report, extra=None):
     lines.append("")
     lines.append("presses (line, run second, step, expected screen, as expected (the screen the game read it on, "
                  "or on top when it came), on top when it came; the game's read; on top before the next press; "
+                 "the row with the focus, counted from 1, and its list's rows; "
                  "the newest kept frame then: number, second, pixels not black, colours, checksum):")
     for r in rows:
         exp = r["expected"]
@@ -1683,6 +1755,10 @@ def table_text(name, settings, rows, order, report, extra=None):
         lines.append("  line %-3s %7s  %-24s expected %-5s %-3s | before: %s" % (
             r["line"], "%.1f s" % r["run second"] if r["run second"] is not None else "?", r["step"], exp,
             r["as expected"], r["screen before"]))
+        if r.get("row") or r.get("expected row"):
+            lines.append("  %-47s focus: %s%s" % ("", row_words(*r["row"]) if r.get("row") else "no row read",
+                                                  "" if not r.get("expected row") else ", expected %s: %s" % (
+                                                      row_words(*r["expected row"]), r["row as expected"])))
         if extra.get("reads_known"):
             lines.append("  %-47s game: %s" % ("", read_words(r.get("read"), extra.get("names", {}))))
         lines.append("  %-47s after: %s%s" % ("", r["screen after"], "" if r.get("saves after") is None else
@@ -1762,7 +1838,8 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
     if dashboard is None and since is None:
         dashboard = watched.get("dashboard")
     known = watched.get("reads known")
-    rows = press_rows(report, watch, names, steps, reads, progress, saves, taps.get("lines"), known)
+    rows = press_rows(report, watch, names, steps, reads, progress, saves, taps.get("lines"), known,
+                      watched.get("focus") or ())
     # the script's presses that never came: the run ended before them
     came = set(r["line"] for r in rows)
     missed = [{"line": s["line"], "note": s["note"]} for s in steps
@@ -1797,13 +1874,13 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
             "reads": reads, "saves": [list(x) for x in saves], "sessions": [list(x) for x in sessions],
             "slots": slots, "paused": paused, "frame time": ft, "frames": watched.get("frames"), "every frame": every,
             "taps": taps or None, "runtime levels": levels_runtime or None, "mark": mark,
-            "facts": watched.get("facts"), "builtins": watched.get("builtins")}
+            "focus": watched.get("focus"), "facts": watched.get("facts"), "builtins": watched.get("builtins")}
     data["wrong"] = path_faults(data)
     write_whole(os.path.join(out_dir, name + ".json"), json.dumps(data, indent=1, sort_keys=True))
     with io.StringIO() as f:
         f.write("line\trun second\tstep\texpected\ttop before\tas expected\ttop after\tframe\tframe second\t"
                 "lit\tcolours\tchecksum\tread second\tread frame\tread on\tframes down\tmoves\tgate held\t"
-                "saves after\tnote\n")
+                "saves after\trow\trows\trow as expected\tnote\n")
         for r in rows:
             fr = r["frame"] or {}
             rd = r.get("read") or {}
@@ -1819,7 +1896,9 @@ def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watc
                 "" if rd.get("frame") is None else rd["frame"],
                 "" if rd.get("on") is None else "0x%x" % rd["on"], rd.get("most", ""), rd.get("moves", ""),
                 "" if not rd.get("paused") else "%.1f" % rd["paused"],
-                "" if r.get("saves after") is None else r["saves after"], r["note"])) + "\n")
+                "" if r.get("saves after") is None else r["saves after"],
+                "" if not r.get("row") else r["row"][0], "" if not r.get("row") or r["row"][1] is None else r["row"][1],
+                r.get("row as expected", "-"), r["note"])) + "\n")
         write_whole(os.path.join(out_dir, name + ".tsv"), f.getvalue())
     text = table_text(name, settings, rows, order, report, {"frame time": ft, "paused": paused,
                                                             "reads_known": bool(reads), "names": names,
@@ -1850,6 +1929,11 @@ def path_faults(d):
         out.append("the run left no report")
     elif d.get("guard"):
         out.append("the guard stopped the run at %.1f s: %s" % (d["guard"]["second"], guard_words(d["guard"])))
+    elif str(d["settings"].get("ends")).startswith(ENDS_DASHBOARD):
+        asked = (d.get("dashboard") or {}).get("reason")
+        if asked != int(d["settings"]["ends"][len(ENDS_DASHBOARD):]):
+            out.append("the run did not end by asking for the dashboard with reason %s: %s" % (
+                d["settings"]["ends"][len(ENDS_DASHBOARD):], d["stop"]))
     elif not d["stop"].startswith(STILL_GOING):
         out.append("the run did not last to its time limit: %s" % d["stop"])
     missed = d.get("not made") or []
@@ -1864,6 +1948,13 @@ def path_faults(d):
         out.append("%d press%s not read, or read on another screen, the first line %s (%s): %s; on top when it "
                    "came %s" % (len(bad), "" if len(bad) == 1 else "es", r["line"], r["note"], r["as expected"],
                                 r["screen before"]))
+    off = [r for r in d["presses"] if r.get("row as expected") in ("no", "no row read") and r not in bad]
+    if off:
+        r = off[0]
+        out.append("%d press%s on another row, or in a list of another length, the first line %s (%s): the script "
+                   "names %s, the game had %s" % (
+                       len(off), "" if len(off) == 1 else "es", r["line"], r["note"], row_words(*r["expected row"]),
+                       row_words(*r["row"]) if r.get("row") else "none that could be read"))
     twice = [r for r in d["presses"] if (r.get("read") or {}).get("moves", 1) > 1]
     if twice:
         out.append("%d d-pad press%s moved more than once, the first line %s (%s)" % (
@@ -1893,8 +1984,10 @@ def summary_text(results):
             if o["top"] is not None and (not tops or tops[-1] != o["top"]):
                 tops.append(o["top"])
         reached = d.get("reached", {})
-        lines.append("%s: %d of %d presses on the screen named; tops in order: %s; frames %s, the last at "
-                     "%.1f s; %s" % (d["name"], good, named,
+        held = [r for r in rows if r.get("expected row")]
+        lines.append("%s: %d of %d presses on the screen named%s; tops in order: %s; frames %s, the last at "
+                     "%.1f s; %s" % (d["name"], good, named, "" if not held else ", %d of %d on the row named" % (
+                                         sum(1 for r in held if r["row as expected"] == "yes"), len(held)),
                                      " > ".join("0x%x" % t for t in tops) or "none",
                                      reached.get("frames", "?"), reached.get("frames_last_changed") or 0,
                                      d["stop"]))
@@ -2033,6 +2126,80 @@ def read_screens(mem, base):
                     if detail is not None:
                         dialogs[window] = detail
     return screens, dialogs
+
+
+def read_pool_row(mem, pool, datum):
+    """The row DATUM is in a record pool and the pool's rows: (row counted
+    from 1 or 0 for no datum, rows), or None when the memory cannot be read
+    or the pool does not hold the datum (it is being rebuilt)."""
+    maximum = read_word(mem, pool + POOL_MAXIMUM)
+    high = read_word(mem, pool + POOL_HIGH_WATER)
+    bitmap = read_word(mem, pool + POOL_BITMAP)
+    if maximum is None or high is None or not bitmap or not 0 <= high <= maximum <= POOL_ROWS_MAX:
+        return None
+    used = 0
+    for i in range((high + 31) // 32):
+        word = read_word(mem, bitmap + 4 * i)
+        if word is None:
+            return None
+        used |= word << (32 * i)
+    used &= (1 << high) - 1
+    rows = bin(used).count("1")
+    if datum == 0xffffffff:
+        return 0, rows
+    index = datum & 0xffff
+    size = read_word(mem, pool + POOL_SIZE)
+    data = read_word(mem, pool + POOL_DATA)
+    if not size or not data or not used >> index & 1 or read_word(mem, data + size * index, 2) != datum >> 16:
+        return None
+    return bin(used & ((1 << index) - 1)).count("1") + 1, rows
+
+
+def read_focus(mem, base):
+    """The row that has the focus on the screen on top: [window, screen id,
+    row counted from 1, rows], with row 0 when the screen's focus is on no
+    row (the sign-in screen, a list with nothing in it) and rows None when it
+    is on no list; or None when the memory cannot be read or
+    was caught while the screen changed."""
+    for window, off in WINDOWS:
+        screen = read_word(mem, base + off)
+        if screen is None:
+            return None
+        if screen:
+            break
+    else:
+        return None
+    sid = read_word(mem, screen + SCREEN_ID)
+    widget = read_word(mem, base + off + WINDOW_FOCUS)
+    chain = []
+    while widget and widget != screen and len(chain) < WIDGET_DEPTH:
+        chain.append((widget, read_word(mem, widget + WIDGET_TYPE)))
+        widget = read_word(mem, widget + WIDGET_PARENT)
+    if sid is None or (chain and widget != screen):
+        return None
+    for i, (widget, kind) in enumerate(chain):
+        parent = chain[i + 1][0] if i + 1 < len(chain) else screen
+        if kind == WIDGET_ITEM:
+            pool = read_word(mem, parent + LIST_DATA) if parent != screen else None
+            datum = read_word(mem, widget + ITEM_DATUM)
+            if pool is None or datum is None:
+                return None
+            if pool:
+                got = read_pool_row(mem, pool, datum)
+                return None if got is None else [window, sid, got[0], got[1]]
+        if kind in (WIDGET_ITEM, WIDGET_BUTTON):
+            row = rows = 0
+            other = read_word(mem, parent + WIDGET_CHILD)
+            for _ in range(WIDGETS_MAX):
+                if not other:
+                    break
+                if read_word(mem, other + WIDGET_TYPE) == kind:
+                    rows += 1
+                    if other == widget:
+                        row = rows
+                other = read_word(mem, other + WIDGET_NEXT)
+            return [window, sid, row, rows] if row else None
+    return [window, sid, 0, None]
 
 
 def read_session(mem, base):
@@ -2568,7 +2735,7 @@ def kept_table(path):
 
 # the runner's own readings in a table, which --table-only writes again
 READINGS = ("guard", "reads", "reads known", "saves", "sessions", "slots", "frames", "taps", "dashboard",
-            "runtime levels", "mark", "facts", "builtins")
+            "runtime levels", "mark", "focus", "facts", "builtins")
 
 
 def kept_readings(table):
@@ -2697,6 +2864,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
     t0 = None
     seen, reads, stop, saves, sessions, slots = [], [], None, [], [], []
     facts, builtins, addrs, last_builtins = [], [], {}, 0.0
+    focus, row_at = [], 0.0
     last_saves = 0.0
     current = {}
     paused = None
@@ -2709,9 +2877,17 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
         return round(time.time() - t0, 2)
 
     def look():
+        nonlocal row_at
         got = read_screens(mem, base) if base is not None else None
         if got is not None and (not seen or seen[-1][1] != got[0] or seen[-1][2] != got[1]):
             seen.append((second(), got[0], got[1]))
+        row = read_focus(mem, base) if got is not None else None
+        if row is not None:
+            row_at = second()
+        elif second() - row_at > ROW_LOST_AFTER:
+            row = [None] * 4
+        if row is not None and (not focus or focus[-1][1:] != row):
+            focus.append([second()] + row)
         return got
 
     def resume():
@@ -2848,7 +3024,7 @@ def run_watched(cmd, image, holds=None, guard=True, gate=True, tick=0.01, screen
             "saves": saves,
             "sessions": sessions, "slots": slots, "paused": round(sum(ev.get("paused", 0.0) for ev in reads), 1),
             "frames": frames.frames if frames is not None else None, "taps": tapped,
-            "facts": [[at, f] for at, f in facts], "builtins": [[at, b] for at, b in builtins]}
+            "focus": focus, "facts": [[at, f] for at, f in facts], "builtins": [[at, b] for at, b in builtins]}
 
 
 # ---------------------------------------------------------------- the runs
@@ -3092,7 +3268,7 @@ def main(argv=None):
                 return None
         cmd, settings = play_command(args, copy, name, own, gated, follow=bool(tap_lines), play=play)
         ends = own.get("--ends", [ENDS])[-1]
-        settings["ends"] = ends if ends in ("any", ENDS) else int(ends, 0)
+        settings["ends"] = ends if ends in ("any", ENDS) or ends.startswith(ENDS_DASHBOARD) else int(ends, 0)
         plan = settings.pop("preferences plan", None)
         if plan and plan["problem"]:
             say("menus/run.py: %s: %s" % (name, plan["problem"]))

@@ -23,19 +23,19 @@
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)
-210   tap dpad-up             # main menu [0x6]: focus up, past the first entry to the last (settings; the list wraps)
-222   press a-button 8        # main menu [0x6]: A on settings
-247   tap dpad-down           # settings [0x13]: focus to its second entry (the game variants)
-259   press a-button 8        # settings [0x13]: A on the game variants
+210   tap dpad-up             # main menu [0x6 1/5]: focus up, past the first entry to the last (settings; the list wraps)
+222   press a-button 8        # main menu [0x6 5/5]: A on settings
+247   tap dpad-down           # settings [0x13 1/2]: focus to its second entry (the game variants)
+259   press a-button 8        # settings [0x13 2/2]: A on the game variants
 284   tap dpad-up             # game variants, the game types [0x3c]: focus up from the first type to the seventh (the list wraps)
 296   tap dpad-up             # game variants, the game types [0x3c]: focus up to the sixth
 308   tap dpad-up             # game variants, the game types [0x3c]: focus up to the fifth (engine 1: teams always on)
 320   press a-button 8        # game variants, the game types [0x3c]: A on it
 345   press a-button 8        # the game type's variants [0xf]: A on its first entry (a new variant)
 370   press start-button 8    # variant name keyboard [0xa7]: start (the offered name)
-395   tap dpad-down           # variant editing [0xb2]: focus to its second entry
-407   tap dpad-down           # variant editing [0xb2]: focus to its third entry (category 0x1f)
-419   press a-button 8        # variant editing [0xb2]: A on the third entry
+395   tap dpad-down           # variant editing [0xb2 1/6]: focus to its second entry
+407   tap dpad-down           # variant editing [0xb2 2/6]: focus to its third entry (category 0x1f)
+419   press a-button 8        # variant editing [0xb2 3/6]: A on the third entry
 444   press a-button 8        # variant settings, third category [0xdd]: A on its first setting (0x16, team changes)
 469   tap dpad-down           # the setting's values [0xdf]: focus down from the current value to the next
 481   press a-button 8        # the setting's values [0xdf]: A sets it (the values close)
@@ -44,14 +44,14 @@
 556   press b-button 8        # the game type's variants [0xf]: B back to the game types
 581   press b-button 8        # game variants, the game types [0x3c]: B back to the settings
 606   press b-button 8        # settings [0x13]: B back to the main menu (its focus on the settings, the last choice)
-631   tap dpad-up             # main menu [0x6]: focus up from the settings to the fourth entry
-643   tap dpad-up             # main menu [0x6]: focus up to the third entry (split screen)
-655   press a-button 8        # main menu [0x6]: A on split screen
+631   tap dpad-up             # main menu [0x6 5/5]: focus up from the settings to the fourth entry
+643   tap dpad-up             # main menu [0x6 4/5]: focus up to the third entry (split screen)
+655   press a-button 8        # main menu [0x6 3/5]: A on split screen
 680   press a-button 8        # sign-in [0x1e]: A goes on (the first controller is signed in)
 705   tap dpad-right          # split screen lobby [0xe]: focus right to its second entry (the squad settings)
 717   press a-button 8        # split screen lobby [0xe]: A on the second entry
-742   tap dpad-down           # squad settings [0x17]: focus to its second entry (the game type)
-754   press a-button 8        # squad settings [0x17]: A on the game type
+742   tap dpad-down           # squad settings [0x17 1/4]: focus to its second entry (the game type)
+754   press a-button 8        # squad settings [0x17 2/4]: A on the game type
 779   tap dpad-up             # game types [0xcf]: focus up from the first type to the seventh (the list wraps)
 791   tap dpad-up             # game types [0xcf]: focus up to the sixth
 803   tap dpad-up             # game types [0xcf]: focus up to the fifth (engine 1)
@@ -65,15 +65,15 @@ level mark                    # [any]: the game's level begins (its tick 0)
 +5    tap dpad-down           # pause screen [0xc3]: focus to the third entry (handicap)
 +5    tap dpad-down           # pause screen [0xc3]: focus to the fourth entry (end game: the edited variant allows no team changes, so the list has no change teams)
 +1    tap a-button            # pause screen [0xc3]: A on the fourth entry (end game): its dialog
-+20   tap b-button            # dialog, end game [0x7]: B closes it (no screen is left)
++20   tap b-button            # dialog, end game [0x7 2/2]: B closes it (no screen is left)
 +15   tap b-button            # in the game [any]: B with no screen open (nothing answers it)
 +15   tap start-button        # in the game [any]: start opens the pause screen
 +15   tap dpad-up             # pause screen [0xc3]: up from the first entry wraps to the last (end game)
 +1    tap a-button            # pause screen [0xc3]: A on end game: its dialog
-+15   tap dpad-up             # dialog, end game [0x7]: focus to the first choice (it opens on the second)
-+1    tap a-button            # dialog, end game [0x7]: A ends the game
++15   tap dpad-up             # dialog, end game [0x7 2/2]: focus to the first choice (it opens on the second)
++1    tap a-button            # dialog, end game [0x7 1/2]: A ends the game
 +60   tap b-button            # post-game statistics [0x10]: B, the host's way back to the lobby
 +40   tap b-button            # split screen lobby [0xe]: B leaves
 +25   tap b-button            # sign-in [0x1e]: B back to the main menu
-+25   tap b-button            # main menu [0x6]: B asks whether to sign out (a dialog)
-+25   tap b-button            # dialog, sign out [0x7]: B keeps the profile signed in
++25   tap b-button            # main menu [0x6 3/5]: B asks whether to sign out (a dialog)
++25   tap b-button            # dialog, sign out [0x7 2/2]: B keeps the profile signed in
