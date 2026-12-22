@@ -1191,7 +1191,7 @@ short function_263810(point3f const *origin, long actor_index, point3f const *po
 void function_2640c0(long object_index, s_object_motion_view *result);
 
 // @retail 0x25cb60
-short function_25cb60(long arg_0, long arg_1, short arg_2, void *arg_3, void *arg_4, long arg_5, short arg_6)
+short function_25cb60(long arg_0, long arg_1, short arg_2, void *arg_3, void *arg_4, s_location const *arg_5, short arg_6)
 {
 	s_actor_view *local_0 = actor_get(arg_0);
 	s_squad_datum *local_1 = local_0->unknown030 != NONE ? squad_get(local_0->unknown030) : NULL;
@@ -1220,7 +1220,7 @@ short function_25cb60(long arg_0, long arg_1, short arg_2, void *arg_3, void *ar
 		{
 			byte *local_4 = g_4e3b44[local_3->tag_index & 0xffff].bytes;
 			short local_5 = g_4e6948->state == 1 && g_4f55ea ? 2 : *(short *)(local_4 + 0xc2);
-			result = function_263ed0(arg_0, (s_perception_origin_view const *)arg_3, (point3f const *)arg_4, (s_location const *)arg_5, local_5, arg_6);
+			result = function_263ed0(arg_0, (s_perception_origin_view const *)arg_3, (point3f const *)arg_4, arg_5, local_5, arg_6);
 		}
 	}
 	return result;
