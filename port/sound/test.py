@@ -3396,6 +3396,69 @@ def impulse_problems(data, width, lines):
     return []
 
 
+# A flushed stream starts at its own level (2026-12-22, round 272). The game
+# flushes a channel's stream before the channel starts a sound
+# (function_21ec00, function_21f5d0), and a packet submitted at the device
+# frame of the flush found the gains of what was cut off still known, so the
+# start came at the old level and glided to its own over the time since the
+# old one's last move; with one frame rendered between the two calls it came
+# at its own. A stream whose voice starts afresh now forgets its gains
+# (stream.c).
+# "restart" (levels_test.c) plays four packets of the test's sound on one
+# stream, three of them submitted at the very frame the last one was cut off
+# or ended, 5 ms into a glide to other levels: after a flush and after a
+# timed flush with no release (another sound: its own level from its first
+# frame), and after a packet that ended there by itself (the same sound goes
+# on, and its glide with it). Every frame from a sound's start is checked:
+# at its levels for RESTART_WORK frames, then gliding for RESTART_GLIDE more
+# (the glide as long as the start is old), and the last one's glide on from
+# there into the next packet.
+RESTART_LEVELS = ((0, -600), (-1200, -300), (-300, -1500))
+RESTART_STARTS, RESTART_WORK, RESTART_GLIDE = 3, 2880, 240
+# each packet's levels at its start, and whether the glide before goes on through it
+RESTART_PACKETS = ((0, False), (2, False), (0, False), (1, True))
+
+
+def restart_problems(data, width, light, lines):
+    samples = array.array("h", data[:len(data) - len(data) % (2 * width)])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    if f"LEVELS restart {RESTART_STARTS}" not in lines:
+        return ["the starts were not made"]
+    starts = [tuple(map(int, line.split()[1:])) for line in lines if re.fullmatch(r"START \d+ \d+ \d+", line)]
+    length = RESTART_WORK + RESTART_GLIDE
+    if len(starts) != RESTART_STARTS or \
+            starts != [(n, starts[0][1] + (n - 1) * length, 0) for n in range(1, RESTART_STARTS + 1)]:
+        return [f"the starts said are {starts}"]
+    first = starts[0][1] - length
+    levels = [tuple(sound_level(v) for v in row) for row in RESTART_LEVELS]
+    if len(samples) // width < first + len(RESTART_PACKETS) * length - RESTART_GLIDE:
+        return [f"{len(samples) // width} frames, the last start at {starts[-1][1]}"]
+    for number, (row, goes_on) in enumerate(RESTART_PACKETS):
+        start = levels[row]
+        moved = levels[1]
+        for k in range(length if number < RESTART_STARTS else RESTART_WORK):
+            # frames into the glide: from the move, RESTART_WORK frames after the sound's start, or from the
+            # move before this packet
+            done = k + RESTART_GLIDE if goes_on else k - RESTART_WORK
+            begun = levels[RESTART_PACKETS[number - 1][0]] if goes_on else start
+            if done < 0:
+                gains = start
+            elif not light or done >= RESTART_WORK:
+                gains = moved
+            else:
+                back = PlacedVoice.back(done, RESTART_WORK, 1.0 / RESTART_WORK)
+                gains = tuple(moved[s] - (moved[s] - begun[s]) * back for s in (0, 1))
+            x = 3000 + (k * 7919) % 5000
+            want = tuple(round(g * (-x if k % 2 else x)) for g in gains) + (0,) * (width - 2)
+            at = first + number * length + k
+            frame = tuple(samples[width * at:width * at + width])
+            if frame != want:
+                what = f"start {number}" if number else "the first sound"
+                return [f"{what}, frame {k} from its packet: {frame}, not {want}"]
+    return []
+
+
 def sound_level(volume):
     """routing.c's sound_level: a volume in hundredths of a decibel as a gain."""
     if volume <= -6400:
@@ -3650,7 +3713,12 @@ def level_checks(host, nm, objects, device_objects, env, log):
                   "no frame between the calls, with a silent millisecond between the seek and the volume, and again "
                   "while sounding at -6 dB), six speakers", "6", "light", "impulse"),
                  ("the impulse's starts, the stereo pair", "2", "light", "impulse"),
-                 ("the impulse's starts, without the game's selection", "6", "plain", "impulse"))
+                 ("the impulse's starts, without the game's selection", "6", "plain", "impulse"),
+                 ("a stream given another packet at the frame a glide was cut off (after a flush and after a timed "
+                  "one: another sound, at its own level from its first frame; after a packet that ended there: the "
+                  "glide goes on), six speakers", "6", "light", "restart"),
+                 ("the stream's starts, the stereo pair", "2", "light", "restart"),
+                 ("the stream's starts, without the game's selection", "6", "plain", "restart"))
         for number, (label, channels, light, mode) in enumerate(cases, 1):
             wave = out / f"run{number}.wav"
             result = capture("levels_test", ["levels", mode, light], out,
@@ -3668,6 +3736,9 @@ def level_checks(host, nm, objects, device_objects, env, log):
             if mode == "impulse":
                 found, voice = impulse_problems(data[header:], int(channels), lines), None
                 note = f"{IMPULSE_STARTS} starts, {IMPULSE_WINDOW} frames from each seek, every channel"
+            elif mode == "restart":
+                found, voice = restart_problems(data[header:], int(channels), light == "light", lines), None
+                note = "every frame of the four packets, every channel"
             else:
                 found, voice = level_problems(data[header:], int(channels), light == "light", mode, lines)
                 note = "every frame of the sound, every channel"
