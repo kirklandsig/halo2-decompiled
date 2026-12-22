@@ -259,7 +259,9 @@ void port_raster_wait(int step)
 	uint64_t began = step == PORT_STEP_BACKEND ? 0 : port_time_clock(), took;
 	port_target_counts.raster_waits++;
 	port_step_counts.waits[step]++;
+	port_stop_begin();
 	port_raster_finish();
+	port_stop_end();
 	if (!began)
 		return;
 	took = port_time_clock() - began;
@@ -450,35 +452,78 @@ DWORD port_depth_of(float z)
    in later ones: at a cut between two scenes it keeps the old one's last
    picture and fades it into the new one. Passed over, the first frame
    drawn after the cut read memory nothing was ever drawn into, a band of
-   noise at the top of the screen (lane 3's report of its round 408). A
-   target not seen for so long is drawn until a drawn frame draws into it:
-   at a new scene, its own targets for one interval. */
+   noise at the top of the screen (lane 3's report of its round 408).
+
+   Round 375: but not in frame after frame. A target the game asks for in
+   every frame is one it draws anew before it reads it, and what frames
+   left out put there costs the host device as much as a drawn frame's
+   own: on the fourth level, with water in view, the sky's mirror in it
+   and its copy (512 x 256, 11 draws a frame), with enemies near, the
+   motion sensor's 64 x 64 (up to 34), all swizzled; and at a level's
+   start the new scene's own (31). So a
+   target in rows is made by the first alone of the frames that ask for it
+   in a row, and a swizzled one, a texture that may be kept, by the first
+   PORT_LATE_ROW of them; both again when neither of the two frames before
+   asked. A picture asked for longer than that and read after the game
+   stopped making it is the last drawn frame's, at most an interval old.
+   The runs show one: target 18, a copy of the scene's picture
+   (function_13b90), which a frame left out does not draw anyway. */
+#define PORT_LATE_ROW 32
 #define PORT_LATE_TARGETS 64
 static struct port_late_target
 {
 	DWORD low, bytes;       /* its memory */
 	unsigned long drawn;    /* the last drawn frame that drew into it, by the count of drawn frames; 0 none */
+	/* round 375: */
+	int swizzled;
+	unsigned long asked;    /* the last frame that asked for it, drawn or left out, by its present; 0 none */
+	unsigned row;           /* the frames in a row that asked for it before that one */
+	int made;               /* whether that frame makes it if it is left out */
 } port_late_targets[PORT_LATE_TARGETS];
 static unsigned port_late_count;
 
 /* the target's place in the list; a new one takes the place of the one
-   drawn longest ago when the list is full */
+   asked for longest ago when the list is full */
 static struct port_late_target *port_late_target_of(struct port_target const *target)
 {
 	DWORD const bytes = target->pitch * target->height;
 	unsigned i, oldest = 0;
 	for (i = 0; i < port_late_count; i++)
 	{
-		if (port_late_targets[i].low == target->physical && port_late_targets[i].bytes == bytes)
+		if (port_late_targets[i].low == target->physical && port_late_targets[i].bytes == bytes &&
+			port_late_targets[i].swizzled == target->swizzled)
 			return &port_late_targets[i];
-		if (port_late_targets[i].drawn < port_late_targets[oldest].drawn)
+		if (port_late_targets[i].asked < port_late_targets[oldest].asked)
 			oldest = i;
 	}
 	i = port_late_count < PORT_LATE_TARGETS ? port_late_count++ : oldest;
+	memset(&port_late_targets[i], 0, sizeof(port_late_targets[i]));
 	port_late_targets[i].low = target->physical;
 	port_late_targets[i].bytes = bytes;
-	port_late_targets[i].drawn = 0;
+	port_late_targets[i].swizzled = target->swizzled;
 	return &port_late_targets[i];
+}
+
+/* round 375: the frame the game is in asks for the target (DRAWN frames
+   were drawn so far): 1 when it makes it should it be left out. In rows:
+   neither of the last two drawn frames drew into it, and neither of the
+   two frames before this one asked for it. Swizzled: fewer than
+   PORT_LATE_ROW frames in a row did. The answer holds for the whole frame,
+   whose later draws add to the first */
+static int port_late_target_asked(struct port_target const *target, unsigned long drawn)
+{
+	struct port_late_target *late = port_late_target_of(target);
+	unsigned long const now = port_graphics.swaps + 1;
+	if (late->asked != now)
+	{
+		late->row = late->asked && now - late->asked <= 2 ? late->row + 1 : 0;
+		late->made = late->swizzled ? late->row < PORT_LATE_ROW :
+			(!late->drawn || drawn - late->drawn > 1) && !late->row;
+		late->asked = now;
+	}
+	if (!port_frame_left_out)
+		late->drawn = drawn;
+	return late->made;
 }
 
 /* the back or the front buffer's memory: a drawn frame begins with it
@@ -497,18 +542,11 @@ int port_target_passed(int clear)
 	struct port_frames_counts frames;
 	int kept;
 	port_frames_counts_of(&frames);
+	kept = (port_swizzled_describe(surface, &target) ||
+		(port_target_describe(surface, &target) && !port_target_is_the_frame(&target))) &&
+		port_late_target_asked(&target, frames.drawn);
 	if (!port_frame_left_out)
-	{
-		if (port_target_describe(surface, &target))
-			port_late_target_of(&target)->drawn = frames.drawn;
 		return 0;
-	}
-	kept = port_swizzled_describe(surface, &target);
-	if (!kept && port_target_describe(surface, &target) && !port_target_is_the_frame(&target))
-	{
-		unsigned long const drawn = port_late_target_of(&target)->drawn;
-		kept = !drawn || frames.drawn - drawn > 1;
-	}
 	port_frames_passed(kept ? 2 : clear != 0);
 	return !kept;
 }
@@ -755,7 +793,9 @@ static void port_target_draw_timed(D3DPRIMITIVETYPE primitive, struct port_verte
 void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count)
 {
 	port_time_enter(PORT_TIME_DRAW);
+	port_stop_begin();
 	port_target_draw_timed(primitive, vertices, count);
+	port_stop_end();
 	port_time_leave();
 }
 
@@ -1982,6 +2022,16 @@ static void port_frame_notes(struct port_notes *file, struct port_target const *
 				"let go to make room for another\t%llu, %llu, %llu, %llu\n", room[0], room[1], room[2], room[3]);
 		}
 		{
+			/* round 375: the blanks of a stop (graphics_device.c) */
+			struct port_stop_counts stops;
+			port_stop_counts_get(&stops);
+			PORT_NOTE(file, "frames in which the device's calls took longer than the vertical blanks the game is given "
+				"for them, the blanks held back\t%lu, %lu\n", stops.stops, stops.held);
+		}
+		/* round 375: what frames left out still draw (port_target_passed) */
+		PORT_NOTE(file, "frames left out whose draws went to the host device at their own present\t%lu\n",
+			port_vulkan_on() ? port_vulkan_given_left_out() : 0ul);
+		{
 			/* round 364: the texture table's hint */
 			unsigned long long hint[4] = {0, 0, 0, 0};
 			if (port_vulkan_on())
@@ -2422,15 +2472,27 @@ static void *port_frame_writer_run(void *unused)
 	return NULL;
 }
 
+/* round 375 (lane 12's request of its round 308): a wait up to a time of the
+   steady clock, which a change of the calendar's does not make longer or
+   shorter. The Windows runtime has the call from that round on; until it is
+   there for every build, the wait there is by the calendar, as before */
+#ifdef _WIN32
+#define PORT_FRAME_CLOCK CLOCK_REALTIME
+#define port_frame_wait(until) pthread_cond_timedwait(&port_frame_turn, &port_frame_lock, until)
+#else
+#define PORT_FRAME_CLOCK CLOCK_MONOTONIC
+#define port_frame_wait(until) pthread_cond_clockwait(&port_frame_turn, &port_frame_lock, CLOCK_MONOTONIC, until)
+#endif
+
 /* at exit: the frame the writer has is finished first (a few seconds at
    most), so no half-written temporary file is left behind */
 static void port_frame_writer_finish(void)
 {
 	struct timespec until;
-	clock_gettime(CLOCK_REALTIME, &until);
+	clock_gettime(PORT_FRAME_CLOCK, &until);
 	until.tv_sec += 5;
 	pthread_mutex_lock(&port_frame_lock);
-	while (port_frame_handed && pthread_cond_timedwait(&port_frame_turn, &port_frame_lock, &until) == 0)
+	while (port_frame_handed && port_frame_wait(&until) == 0)
 	{
 	}
 	pthread_mutex_unlock(&port_frame_lock);
@@ -2952,6 +3014,10 @@ static void port_target_present_left_out(void)
 {
 	struct port_target target;
 	port_presents_left_out++;
+	/* round 375: what this frame drew into the targets the game keeps
+	   goes to the host device now */
+	if (port_vulkan_on())
+		port_vulkan_give();
 	port_target_window_answer();
 	port_time_enter(PORT_TIME_FILE);
 	if (port_vulkan_on())

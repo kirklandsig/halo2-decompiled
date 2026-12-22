@@ -51,6 +51,54 @@ int port_vblank_fault_stack(void)
 	return port_vblank_stack;
 }
 
+/* round 375: the blanks of a stop. The game takes a frame's length from its
+   count of blanks (function_12b0e0, at most 10 seconds) and hands all of it
+   to what goes by seconds: the view turned by the stick, the fades. (Its
+   ticks have a limit of their own, two a frame: function_146660.) On the
+   console a frame is late by a blank or two; here the host's driver can
+   hold one draw for seconds (it makes shaders, or draws on a slow or busy
+   processor), and the frame after it turned the view by all of those
+   seconds at once. So while the game's thread is inside a call of the
+   device that draws, presents or waits for the host, the blanks reach the
+   game's callback up to a quarter of a second's worth from one present to
+   the next, and are held back past that. The game cannot be waiting for a
+   blank then. Outside such a call every blank is given, however long the
+   frame. The device's own count (port_blanks, D3DDevice_Swap's pace) goes
+   on by the clock. */
+static int port_stop_depth;                  /* calls of the device the game is in now */
+static unsigned long port_stop_given;        /* blanks given inside them since the last present */
+static struct port_stop_counts port_stop_counted;
+
+void port_stop_begin(void)
+{
+	__atomic_add_fetch(&port_stop_depth, 1, __ATOMIC_RELAXED);
+}
+
+void port_stop_end(void)
+{
+	__atomic_sub_fetch(&port_stop_depth, 1, __ATOMIC_RELAXED);
+}
+
+void port_stop_counts_get(struct port_stop_counts *out)
+{
+	*out = port_stop_counted;
+}
+
+/* whether this blank is the game's (the vertical blank's thread) */
+static int port_stop_blank(long period)
+{
+	unsigned long most = (unsigned long)(PORT_STOP_NANOSECONDS / period), given;
+	if (__atomic_load_n(&port_stop_depth, __ATOMIC_RELAXED) <= 0)
+		return 1;
+	given = __atomic_fetch_add(&port_stop_given, 1, __ATOMIC_RELAXED);
+	if (given < most)
+		return 1;
+	if (given == most)
+		port_stop_counted.stops++;
+	port_stop_counted.held++;
+	return 0;
+}
+
 /* the time from one blank to the next, in nanoseconds: the rate the game
    asked for (function_12490 and function_128c0 pass g_485ac0: 60, or 50 for
    a 50 Hz standard, function_123b0); 60 when none. Round 373: read at every
@@ -76,7 +124,9 @@ static void *port_vblank_main(void *unused)
 	while (!port_vblank_stopping)
 	{
 		port_d3dvblankcallback callback;
-		next.tv_nsec += port_vblank_period();
+		long period = port_vblank_period();
+		int given;
+		next.tv_nsec += period;
 		while (next.tv_nsec >= 1000000000L)
 		{
 			next.tv_nsec -= 1000000000L;
@@ -89,10 +139,11 @@ static void *port_vblank_main(void *unused)
 		port_blanks++;
 		pthread_cond_broadcast(&port_blank_signal);
 		pthread_mutex_unlock(&port_blank_lock);
+		given = port_stop_blank(period);
 		port_vblank_data.port_unused00++;
 		port_vblank_data.port_value04 = (DWORD)port_graphics.swaps;
 		callback = port_vblank_callback;
-		if (callback && !port_vblank_stopping)
+		if (callback && given && !port_vblank_stopping)
 			callback(&port_vblank_data);
 	}
 	return NULL;
@@ -480,7 +531,9 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	(void)flags;
 	port_push_run();
 	port_record_frame();
+	port_stop_begin();
 	port_target_present();
+	port_stop_end();
 	port_flip();
 	/* round 349: the wait for the interval is a part of its own, and the
 	   frame's time ends here (graphics_time.c) */
@@ -488,6 +541,8 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_present_wait();
 	port_time_leave();
 	port_graphics.swaps++;
+	/* round 375: the next frame's own blanks inside the device's calls */
+	__atomic_store_n(&port_stop_given, 0, __ATOMIC_RELAXED);
 	port_time_frame();
 	/* round 371: whether the frame that begins here is drawn
 	   (graphics_frames.c) */

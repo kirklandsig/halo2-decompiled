@@ -28,7 +28,12 @@
       finished test's count is there while the host draws on
    8  (round 374) a target in rows, not one of the frame's own: made in a
       frame left out while neither of the last two drawn frames drew into
-      it, passed over when one did */
+      it, passed over when one did; (round 375) and made by the first of
+      several frames in a row that ask for it alone
+   9  (round 375) with the drawing backend, what a frame left out draws goes
+      to the host device at its own present
+   10 (round 375) a swizzled target asked for in frame after frame is made
+      by the first 32 of them, and again after two that did not ask */
 
 #include "test.h"
 #include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
@@ -467,43 +472,120 @@ int main()
 		D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
 		D3DSurface *level = D3DTexture_GetSurfaceLevel2(texture, 0);
 		D3DVIEWPORT8 small_view = { 0, 0, 64, 64, 0.0f, 1.0f };
-		/* one frame in three is drawn, the first of these among them; the
-		   frames that draw into the target, and whether that is made: in a
-		   frame left out it is while neither of the last two drawn frames
-		   drew into it */
-		static char const steps[] = "-mmm.--p--m--";
+		/* one frame in three is drawn, then one in eleven, the first of each
+		   list among them; the frames that draw into the target, and
+		   whether that is made: in a frame left out it is while neither of
+		   the last two drawn frames drew into it and neither of the two
+		   frames before asked for it */
+		static struct { char const *every, *steps; DWORD made; } const lists[2] = {
+			{ "3", "-mpm.--p--m--", 4 },      /* (i3 is a drawn frame; a clear and a draw each) */
+			{ "11", "-------mppp-p--mp", 4 },   /* (i0 and i11 are drawn) */
+		};
+		for (int list = 0; list < 2; list++)
+		{
+			char const *const steps = lists[list].steps;
+			bool right = true;
+			DWORD shows = 0;
+			port_frames_choose(lists[list].every, -1);
+			port_frames_counts before = counts();
+			for (DWORD i = 0; steps[i]; i++)
+			{
+				D3DLOCKED_RECT locked;
+				begin_frame();
+				if (steps[i] != '-')
+				{
+					DWORD const color = 0xff102030u + i * 0x030201u;
+					D3DDevice_SetRenderTarget(level, NULL);
+					D3DDevice_SetViewport(&small_view);
+					D3DDevice_Clear(0, NULL, 0xf0, color + 0x505050u, 1.0f, 0);
+					quad(0, 0, 32, 64, color);
+					if (steps[i] == 'm')
+						shows = color;
+				}
+				if (shows)
+				{
+					D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+					for (DWORD y = 0; y < 64; y++)
+						for (DWORD x = 0; x < 64; x++)
+							right = right && ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x] ==
+								(x < 32 ? shows : shows + 0x505050u);
+					D3DTexture_UnlockRect(texture, 0);
+				}
+				present();
+			}
+			port_frames_counts after = counts();
+			printf("frames: list %d: kept %lu\n", list, after.kept - before.kept);
+			TEST_CHECK("frames", list ? "of several frames left out in a row that draw into a target the first alone makes "
+				"it, and again after two that did not" : "a target drawn into in a frame left out has its pixels when neither "
+				"of the last two drawn frames drew into it, and is passed over when one did",
+				right && after.kept - before.kept == lists[list].made);
+		}
+		D3DResource_Release(level);
+		D3DResource_Release(texture);
+	}
+	/* 9: a swizzled target drawn into in every frame left out: each goes to
+	   the host device at its own present, not at the next drawn frame's */
+	{
+		D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+		D3DSurface *level = D3DTexture_GetSurfaceLevel2(texture, 0);
+		D3DVIEWPORT8 small_view = { 0, 0, 64, 64, 0.0f, 1.0f };
+		unsigned long given;
+		port_frames_choose("9", -1);
+		begin_frame();
+		present();
+		given = port_vulkan_given_left_out();
+		for (DWORD i = 0; i < 6; i++)
+		{
+			begin_frame();   /* left out */
+			D3DDevice_SetRenderTarget(level, NULL);
+			D3DDevice_SetViewport(&small_view);
+			D3DDevice_Clear(0, NULL, 0xf0, 0xff112233, 1.0f, 0);
+			quad(0, 0, 32, 64, 0xff445566);
+			present();
+		}
+		given = port_vulkan_given_left_out() - given;
+		TEST_CHECK("frames", "what each frame left out draws goes to the host device at its own present",
+			given == (port_vulkan_on() ? 6u : 0u));
+		D3DResource_Release(level);
+		D3DResource_Release(texture);
+	}
+	/* 10: a swizzled target asked for in forty frames left out in a row,
+	   not in three, and in one more */
+	{
+		D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+		D3DSurface *level = D3DTexture_GetSurfaceLevel2(texture, 0);
+		D3DVIEWPORT8 small_view = { 0, 0, 64, 64, 0.0f, 1.0f };
 		bool right = true;
-		DWORD shows = 0;
-		port_frames_choose("3", -1);
+		port_frames_choose("99", -1);
+		/* (the texture may lie where the last part's did, asked for two
+		   frames ago) */
+		for (DWORD i = 0; i < 3; i++)
+		{
+			begin_frame();
+			present();
+		}
 		port_frames_counts before = counts();
-		for (DWORD i = 0; steps[i]; i++)
+		for (DWORD i = 0; i < 44; i++)
 		{
 			D3DLOCKED_RECT locked;
-			begin_frame();
-			if (steps[i] != '-')
+			DWORD const color = 0xff102030u + (i < 32 || i == 43 ? i : 31) * 0x030201u;
+			begin_frame();   /* left out */
+			if (i < 40 || i == 43)
 			{
-				DWORD const color = 0xff102030u + i * 0x030201u;
 				D3DDevice_SetRenderTarget(level, NULL);
 				D3DDevice_SetViewport(&small_view);
-				D3DDevice_Clear(0, NULL, 0xf0, color + 0x505050u, 1.0f, 0);
-				quad(0, 0, 32, 64, color);
-				if (steps[i] == 'm')
-					shows = color;
+				D3DDevice_Clear(0, NULL, 0xf0, 0xff102030u + i * 0x030201u, 1.0f, 0);
 			}
-			if (shows)
-			{
-				D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
-				for (DWORD y = 0; y < 64; y++)
-					for (DWORD x = 0; x < 64; x++)
-						right = right && ((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x] ==
-							(x < 32 ? shows : shows + 0x505050u);
-				D3DTexture_UnlockRect(texture, 0);
-			}
+			D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+			for (DWORD at = 0; at < 64 * 64; at++)
+				right = right && ((DWORD const *)locked.pBits)[at] == color;
+			D3DTexture_UnlockRect(texture, 0);
 			present();
 		}
 		port_frames_counts after = counts();
-		TEST_CHECK("frames", "a target drawn into in a frame left out has its pixels when neither of the last two drawn "
-			"frames drew into it, and is passed over when one did", right && after.kept - before.kept == 6);
+		printf("frames: swizzled in a row: kept %lu, pixels %d\n", after.kept - before.kept, right);
+		TEST_CHECK("frames", "a swizzled target asked for in frame after frame is made by the first 32 left out in a row, "
+			"and again after two that did not ask", right && after.kept - before.kept == 33);
 		D3DResource_Release(level);
 		D3DResource_Release(texture);
 	}

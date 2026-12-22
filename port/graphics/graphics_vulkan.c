@@ -1179,6 +1179,26 @@ void port_vulkan_state_counts(unsigned long long counts[2])
 	counts[1] = port_vk_state_counts[1];
 }
 
+/* round 375: the waits for the host device, which hold the game's vertical
+   blanks back when they are long (port_stop_begin, graphics_device.c) */
+static VkResult port_vk_wait_fence(int at)
+{
+	VkResult result;
+	port_stop_begin();
+	result = vkWaitForFences(port_vk_device, 1, &port_vk_fences[at], 1, UINT64_MAX);
+	port_stop_end();
+	return result;
+}
+
+static VkResult port_vk_wait_idle(void)
+{
+	VkResult result;
+	port_stop_begin();
+	result = vkQueueWaitIdle(port_vk_queue);
+	port_stop_end();
+	return result;
+}
+
 static int port_vk_begin(void)
 {
 	VkCommandBufferBeginInfo info;
@@ -1189,7 +1209,7 @@ static int port_vk_begin(void)
 	if (port_vk_pending[port_vk_current])
 	{
 		port_time_enter(PORT_TIME_WAIT);
-		if (vkWaitForFences(port_vk_device, 1, &port_vk_fences[port_vk_current], 1, UINT64_MAX) != VK_SUCCESS)
+		if (port_vk_wait_fence(port_vk_current) != VK_SUCCESS)
 		{
 			port_time_leave();
 			return port_vulkan_fail("the host device did not finish a frame's commands");
@@ -1616,7 +1636,7 @@ static int port_vk_flush(int why)
 		}
 		port_vk_submitted++;
 	}
-	if (vkQueueWaitIdle(port_vk_queue) != VK_SUCCESS)
+	if (port_vk_wait_idle() != VK_SUCCESS)
 	{
 		port_time_leave();
 		return port_vulkan_fail("the host device did not take the commands");
@@ -8626,7 +8646,7 @@ static int port_vk_wait_number(unsigned long number)
 	if (wait < 0)
 		return 0;   /* not given yet (still being recorded) */
 	port_time_enter(PORT_TIME_WAIT);
-	if (vkWaitForFences(port_vk_device, 1, &port_vk_fences[wait], 1, UINT64_MAX) != VK_SUCCESS)
+	if (port_vk_wait_fence(wait) != VK_SUCCESS)
 	{
 		port_time_leave();
 		return 0;
@@ -8756,6 +8776,31 @@ int port_vulkan_present(struct port_target const *target, int window, unsigned l
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
 	return settled;
+}
+
+/* round 375: the present of a frame left out: what the frame drew all the
+   same (graphics_target.c's port_target_passed) goes to the host device
+   now, without a wait, and the host device works on it while the game goes
+   on. Until round 375 it was kept until a frame was drawn or a ring was
+   used up: with one frame drawn every ten seconds, the work of hundreds
+   of frames was then waited for at once. 1 when there was something to
+   give */
+static unsigned long port_vk_given_left_out;
+
+int port_vulkan_give(void)
+{
+	int given = 0;
+	pthread_mutex_lock(&port_vulkan_lock);
+	if (port_vulkan_state > 0 && port_vk_recording)
+		given = port_vk_submit();
+	port_vk_given_left_out += given;
+	pthread_mutex_unlock(&port_vulkan_lock);
+	return given;
+}
+
+unsigned long port_vulkan_given_left_out(void)
+{
+	return port_vk_given_left_out;
 }
 
 int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,

@@ -27,6 +27,10 @@
              the backend goes on (fault 9: WATCH_MB)
      lost    draws, reads back, and ends; the watch says the device is lost on
              the way (fault 10: WATCH_FAIL)
+     stop    the vertical blanks the game is given while a call of the
+             device takes long (round 375): its own marks around a wait, and
+             a lock, a draw and a present on a host device whose waits or
+             pipelines take a second and more (WATCH_SLOW)
      work    random work on render targets that share memory: clears, draws,
              levels, cube faces and depth buffers read as textures, locks
              that read and write, visibility tests and presents, a line
@@ -499,7 +503,8 @@ static void room_part(void)
 
 /* ---- kill ---- */
 
-/* a quad across a texture whose left half has an alpha of 0 */
+/* a quad across a texture whose left half has an alpha of 0, but for its
+   upper rows, which have the least there is above it */
 static void half_clear(float z)
 {
 	float const xs[4] = { 100, 164, 164, 100 }, ys[4] = { 100, 100, 164, 164 };
@@ -517,11 +522,11 @@ static void kill_part(void)
 {
 	D3DTexture *t = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT r;
-	DWORD seen[2][2], behind[2][2], both[3];
+	DWORD seen[2][2], behind[2][2], both[3], least = 0;
 	D3DTexture_LockRect(t, 0, &r, NULL, 0);
 	for (int y = 0; y < 64; y++)
 		for (int x = 0; x < 64; x++)
-			((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] = x < 32 ? 0x00ff0000u : 0xff00ff00u;
+			((DWORD *)((BYTE *)r.pBits + y * r.Pitch))[x] = x >= 32 ? 0xff00ff00u : y < 8 ? 0x01ff0000u : 0x00ff0000u;
 	D3DTexture_UnlockRect(t, 0);
 	D3DDevice_SetTexture(0, t);
 	one_register(1, 8);
@@ -534,6 +539,7 @@ static void kill_part(void)
 		read_back();
 		seen[on][0] = g_pixels[130 * WIDTH + 110];
 		seen[on][1] = g_pixels[130 * WIDTH + 150];
+		least = g_pixels[104 * WIDTH + 110];
 		/* the depth alone, as the light passes draw their casters; then a
 		   draw behind it, which shows where no depth was written */
 		clear_all(0xff102030);
@@ -588,6 +594,7 @@ static void kill_part(void)
 	TEST_CHECK("kill", "off, both halves write their depth", behind[0][0] == 0xff102030 && behind[0][1] == 0xff102030);
 	TEST_CHECK("kill", "on, a texel of alpha 1 is drawn, with its depth", seen[1][1] == 0xff00ff00 && behind[1][1] == 0xff102030);
 	TEST_CHECK("kill", "on, a texel of alpha 0 leaves the pixel", seen[1][0] == 0xff102030);
+	TEST_CHECK("kill", "on, a texel of the least alpha above 0 is drawn", least == 0x01ff0000);
 	TEST_CHECK("kill", "on, a texel of alpha 0 leaves the depth", behind[1][0] == 0x00ff0000);
 	TEST_CHECK("kill", "on two stages, either texel's leaves the depth",
 		both[0] == 0x00ff0000 && both[1] == 0xff00ff00 && both[2] == 0xff102030);
@@ -659,6 +666,109 @@ static void lost_part(void)
 			read_back();
 		D3DDevice_Swap(0);
 	}
+}
+
+/* ---- stop ---- */
+
+/* the game's count of blanks (function_14280, main_vblank_callback's) */
+static volatile long blanks_given;
+static void __cdecl count_blank(D3DVBLANKDATA *)
+{
+	blanks_given++;
+}
+
+/* a rectangle of its own color, by a program no draw before it had where OTHER
+   is not 0 (a pipeline to make) */
+static void stop_draw(DWORD color, DWORD other)
+{
+	static float const xs[4] = { 10, 60, 60, 10 }, ys[4] = { 10, 10, 60, 60 };
+	one_register(0, 4);
+	g_def.PSFinalCombinerInputsEFG = 0x1400 + other;
+	D3DDevice_SetPixelShaderProgram(&g_def);
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int k = 0; k < 4; k++)
+	{
+		D3DDevice_SetVertexDataColor(9, color);
+		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[k] - 320.0f) / 320.0f, (240.0f - ys[k]) / 240.0f, 0.5f, 1.0f);
+	}
+	D3DDevice_End();
+}
+
+static void stop_lock(void)
+{
+	D3DLOCKED_RECT r;
+	D3DSurface_LockRect(back, &r, NULL, 0);
+	D3DSurface_UnlockRect(back);
+}
+
+/* WHAT: "marks" the marks alone; "lock", "fence" and "make" what takes long.
+   A quarter of a second is 15 blanks; the blanks' thread may be late on a
+   busy machine and give the few due before a stop inside it, or the few of
+   the stop's end after it */
+static void stop_part(char const *what)
+{
+	enum { MOST = 15, SPARE = 8 };
+	bool const marks = !strcmp(what, "marks"), lock = !strcmp(what, "lock"), fence = !strcmp(what, "fence");
+	struct port_stop_counts before, after;
+	long from, stopped, again, outside, next;
+	DWORD began, took;
+	D3DDevice_SetVerticalBlankCallback(count_blank);
+	clear_all(0xff000000);
+	stop_draw(0xff102030, 0);
+	D3DDevice_Swap(0);
+	D3DDevice_Swap(0);
+	port_stop_counts_get(&before);
+	began = GetTickCount();
+	from = blanks_given;
+	for (int i = 0; i < (fence ? 3 : 1); i++)
+	{
+		if (fence && i)
+			D3DDevice_Swap(0);
+		stop_draw(0xff405060 + i, what[0] == 'm' && !marks);
+		if (lock)
+			stop_lock();
+		if (marks)
+		{
+			port_stop_begin();
+			Sleep(1200);
+			port_stop_end();
+		}
+	}
+	took = GetTickCount() - began;
+	stopped = blanks_given - from;
+	port_stop_counts_get(&after);
+	printf("note %s: %ld blanks given of a stop of %lu ms, %lu held back in %lu frames\n", what, stopped, took,
+		after.held - before.held, after.stops - before.stops);
+	TEST_CHECK("stop", "a stop of a second and more inside the device's calls gives the game a quarter of a second of "
+		"blanks a frame, the others held back", took >= 1000 && stopped >= MOST - SPARE
+		&& stopped <= (fence ? 3 : 1) * MOST + SPARE && after.held - before.held >= took * 60 / 1000 - (fence ? 3 : 1) * MOST - SPARE);
+	if (!marks)
+		return;
+	/* a second stop in the same frame: no more */
+	from = blanks_given;
+	port_stop_begin();
+	Sleep(500);
+	port_stop_end();
+	again = blanks_given - from;
+	/* outside a stop every blank, however long the frame */
+	from = blanks_given;
+	Sleep(1000);
+	outside = blanks_given - from;
+	/* after a present the next frame has its own */
+	D3DDevice_Swap(0);
+	from = blanks_given;
+	port_stop_begin();
+	Sleep(150);
+	port_stop_begin();
+	port_stop_end();
+	Sleep(850);
+	port_stop_end();
+	next = blanks_given - from;
+	printf("note marks: %ld given in the frame's second stop, %ld in a second outside one, %ld in the next frame's\n", again,
+		outside, next);
+	TEST_CHECK("stop", "a frame's second stop gives none, a second outside a stop gives them all, and the next frame has "
+		"its own quarter of a second", again <= SPARE && outside >= 60 - SPARE && outside <= 60 + SPARE && next >= MOST - SPARE
+		&& next <= MOST + SPARE);
 }
 
 /* ---- work ---- */
@@ -916,6 +1026,8 @@ int main(int count, char **words)
 		full_part();
 	else if (!strcmp(part, "lost"))
 		lost_part();
+	else if (!strcmp(part, "stop"))
+		stop_part(count > 2 ? words[2] : "marks");
 	else if (!strcmp(part, "work"))
 		work_part(count > 2 ? atoi(words[2]) : 1, count > 3 ? atoi(words[3]) : 400);
 	else if (strcmp(part, "card"))

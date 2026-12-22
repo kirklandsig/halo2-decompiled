@@ -27,6 +27,9 @@
                              host's own first behind it
        WATCH_MB=n            device memory for n MB and no more
        WATCH_FAIL=call:first:count:result[,...]  those calls fail so
+       WATCH_SLOW=call:ms    vkQueueWaitIdle, vkWaitForFences or
+                             vkCreateGraphicsPipelines takes that much longer
+                             (round 375: a driver that stops the program)
    WATCH_LOG names the report, rewritten as it goes: a line for each kind of
    fault, REPORT, how many times and what it is, and a line of totals.
 
@@ -123,6 +126,21 @@ static int failing(char const *name, int *result)
 			}
 		}
 	return hit;
+}
+/* WATCH_SLOW's call, a rest before it (round 375) */
+static void slow(char const *name)
+{
+	char const *v = getenv("WATCH_SLOW");
+	size_t n = strlen(name);
+	struct timespec rest;
+	long ms;
+	if (!v || strncmp(v, name, n) || v[n] != ':')
+		return;
+	ms = atol(v + n + 1);
+	rest.tv_sec = ms / 1000;
+	rest.tv_nsec = ms % 1000 * 1000000;
+	while (nanosleep(&rest, &rest))
+		;
 }
 #define FAIL(name) do { int result_; if (failing(#name, &result_)) return result_; } while (0)
 
@@ -723,6 +741,7 @@ EXPORT VkResult vkQueueWaitIdle(VkQueue q)
 {
 	VkResult r;
 	FAIL(vkQueueWaitIdle);
+	slow("vkQueueWaitIdle");
 	IN(vkQueueWaitIdle);
 	r = let_go();
 	if (!r)
@@ -766,6 +785,7 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 	VkResult r;
 	uint32_t i;
 	FAIL(vkWaitForFences);
+	slow("vkWaitForFences");
 	pthread_mutex_lock(&lock);
 	let_go();
 	pthread_mutex_unlock(&lock);
@@ -1416,6 +1436,7 @@ EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_
 	struct object *o, *m;
 	uint32_t k;
 	FAIL(vkCreateGraphicsPipelines);
+	slow("vkCreateGraphicsPipelines");
 	r = r_vkCreateGraphicsPipelines(d, c, n, i, a, p);
 	if (r)
 		return r;

@@ -557,6 +557,22 @@ int port_raster_swizzled_close(struct port_target const *swizzled, struct port_t
    reported; what it gave each (1 an alternate signal stack, 0 none, -1
    the thread not run yet), for the tests */
 int port_vblank_fault_stack(void);
+
+/* round 375: around a call in which the game's thread may wait for the
+   host (a draw, a present, a wait for the drawing): the vertical blanks
+   that come meanwhile reach the game up to a quarter of a second's worth
+   from one present to the next, so that a stop of seconds in the host's
+   driver is not handed to the game's next frame whole (graphics_device.c).
+   They pair up and may be nested. */
+#define PORT_STOP_NANOSECONDS 250000000L
+void port_stop_begin(void);
+void port_stop_end(void);
+struct port_stop_counts
+{
+	unsigned long stops; /* frames with blanks held back */
+	unsigned long held;  /* the blanks held back */
+};
+void port_stop_counts_get(struct port_stop_counts *out);
 /* round 365: the window's answer within a long frame (port/window's
    port_window_answer) from the device's draws and push runs, made only
    while the window was wanted at the last present (graphics_target.c) */
@@ -1560,6 +1576,11 @@ unsigned long port_vulkan_clear_some_done(void);
    without a wait (with the check: waited for, and the image compared
    with the memory, as port_vulkan_settle); 1 when there is an image */
 int port_vulkan_present(struct port_target const *target, int window, unsigned long frame, int *copied);
+/* round 375: the commands recorded so far go to the host device without a
+   wait, at the present of a frame left out; 1 when there were any; and how
+   many such presents had some */
+int port_vulkan_give(void);
+unsigned long port_vulkan_given_left_out(void);
 /* round 350: the window's next frame among those copied after frame
    `after`: the newest before frame `now` (this present's), its commands
    waited for if need be; else this present's own if its commands were

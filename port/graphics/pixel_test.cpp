@@ -986,6 +986,54 @@ int main()
 		TEST_CHECK("pixel", "the pixel program: an inverted input, an output scaled by 2 and kept within 1, the final "
 			"combiner's mix between its two constants by an alpha of 0 or 1", same);
 	}
+	{
+		/* the general stages' constants set as states between draws of one
+		   program, as function_18ee0 sends those that changed (lane 7's
+		   round 351): 10 and the stage for the first constant, 18 and the
+		   stage for the second. R0 = C0 + C1 on stage 0, times stage 0's
+		   alpha plus C0 on stage 1, each with a byte of its own; then the
+		   last stage's second constant, which no stage here reads, and the
+		   state past the sixteen, which must not reach the word after them
+		   (stage 0's alpha would be 0). The program set again brings its own
+		   constants back */
+		static struct { DWORD state, value, color; } const steps[5] = {
+			{ 10, 0xff400000, 0xff401010 }, { 18, 0xff005000, 0xff405010 }, { 11, 0xff000060, 0xff405060 },
+			{ 25, 0xffffffff, 0xff405060 }, { 26, 0xc, 0xff405060 }
+		};
+		memset(&g_program, 0, sizeof(g_program));
+		g_program.PSCombinerCount = 0x11102;
+		g_program.PSConstant0[0] = 0xff100000u;
+		g_program.PSConstant1[0] = 0xff001000u;
+		g_program.PSConstant0[1] = 0xff000010u;
+		g_program.PSRGBInputs[0] = 0x01200220;
+		g_program.PSRGBOutputs[0] = 0xc00;
+		g_program.PSRGBInputs[1] = 0x0c1c0120;
+		g_program.PSRGBOutputs[1] = 0xc00;
+		g_program.PSAlphaInputs[0] = 0x11300000;
+		g_program.PSAlphaOutputs[0] = 0xc0;
+		g_program.PSAlphaInputs[1] = 0x1c300000;
+		g_program.PSAlphaOutputs[1] = 0xc0;
+		g_program.PSFinalCombinerInputsABCD = 0xc;
+		g_program.PSFinalCombinerInputsEFG = 0x1c00;
+		D3DDevice_SetPixelShaderProgram(&g_program);
+		solid(520, 100, 524, 110, 0xffffffff);
+		expect_rectangle(520, 100, 524, 110, 0x00ffffffu, 0xff101010);
+		for (int i = 0; i < 5; i++)
+		{
+			DWORD left = 524 + 4 * i;
+			D3DDevice_SetRenderState((D3DRENDERSTATETYPE)steps[i].state, steps[i].value);
+			solid(left, 100, left + 4, 110, 0xffffffff);
+			expect_rectangle(left, 100, left + 4, 110, 0x00ffffffu, steps[i].color);
+		}
+		D3DDevice_SetPixelShaderProgram(&g_program);
+		solid(544, 100, 548, 110, 0xffffffff);
+		expect_rectangle(544, 100, 548, 110, 0x00ffffffu, 0xff101010);
+		bool same = backend_holds_expected();
+		if (!same)
+			show_difference("constants as states");
+		TEST_CHECK("pixel", "a general stage's constants set as states after the program (function_18ee0) are the next "
+			"draw's, and the program set again brings its own back", same);
+	}
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)g_font);
 	D3DDevice_Swap(0);
 	g_frames++;
@@ -3871,6 +3919,22 @@ int main()
 			TEST_CHECK("pixel", "fog: the vertex program's fog output is the fog register's alpha; a final combiner that "
 				"mixes by it gives the pixel at 1, the fog colour at 0, a quarter of the pixel at 0.25, and keeps the "
 				"factor within 0 to 1", same);
+			/* round 375: a factor that is no finite number, the same on both
+			   paths: an infinite one is at its end of 0 to 1, one that is no
+			   number is 0; the largest finite one is 1, as 2 is */
+			static DWORD const ends[5] = { 0x7f800000, 0xff800000, 0x7fc00000, 0xffc00000, 0x7f7fffff };
+			for (int i = 0; i < 5; i++)
+			{
+				long x = 280 + 40 * (long)i;
+				D3DDevice_SetVertexData4f(13, *(float const *)&ends[i], 0.0f, 0.0f, 1.0f);
+				quad((float)x, 420, (float)x + 32, 440, 1000, 1000, 0xffffffff);
+				expect_rectangle(x, 420, x + 32, 440, 0xffffffffu, i == 0 || i == 4 ? 0xffffffff : 0xff2040c0);
+			}
+			same = backend_holds_expected();
+			if (!same)
+				show_difference("fog factors that are no finite number");
+			TEST_CHECK("pixel", "fog: an infinite factor is the end of 0 to 1 it lies past, and one that is no number is 0",
+				same);
 			/* the factor from 0 at the left edge (w 1000) to 1 at the right
 			   (w 9000) is weighed through 1/w as the colours are: a place a
 			   fraction t across is t / (9 - 8 t) along, so three quarters of

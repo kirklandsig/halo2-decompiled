@@ -26,7 +26,10 @@
    A picture the game makes in one frame and reads in a later one is made
    in a frame left out too (graphics_target.c's port_target_passed: the
    swizzled targets, and since round 374 any other but the frame's own that
-   the last two drawn frames did not draw into).
+   the last two drawn frames did not draw into; since round 375 neither in
+   frame after frame, as what the game asks for in every frame it draws
+   anew before it reads it). What such frames draw goes to the host device
+   at their own presents (round 375).
 
    The game's rules never see any of this. The one answer the game takes
    back from its drawing is a visibility test's pixel count, and that goes

@@ -170,6 +170,8 @@ WATCH_CARDS = (("software,integrated,discrete", "watch discrete"), ("software,in
                ("software,other", "watch other"), ("integrated,discrete,discrete", "watch discrete"),
                ("software", "watch software"))
 WATCH_FULL = (1.0, 8.0, 12.2, 12.7, 20.2, 20.7)     # the full part's room, in MB less than its textures and targets take
+# round 375: the stop part's waits that take long: a lock's, a present's two submissions back, a new pipeline's
+WATCH_STOPS = (("lock", "vkQueueWaitIdle:1200"), ("fence", "vkWaitForFences:1200"), ("make", "vkCreateGraphicsPipelines:1200"))
 WATCH_LOST = (2, 5, 9)           # the submission the device is lost at
 WATCH_AT_ONCE = 4
 # other tests' programs, run under the watch too (their own checks pass and it reports nothing)
@@ -190,7 +192,7 @@ FRAMES_TEST = "frames_test.cpp"
 FRAMES_EVERY = 5
 FRAMES_NUMBER = 9
 FRAMES_WINDOW = 11
-FRAMES_CHECKS = 22
+FRAMES_CHECKS = 25
 FRAMES_HEAVY = 7        # one in so many drawn, each far more than the host does in the presents between (frames_test.cpp)
 FRAMES_AT_ONCE = 3      # runs side by side
 
@@ -2336,6 +2338,8 @@ def run_watch_test(objs, log, report):
     jobs = [("inside", ["inside"], {}), ("carry", ["carry"], {}), ("two", ["two"], {}), ("hours", ["hours"], dict(ROOM_256)),
             ("kill", ["kill"], {}), ("kill-headless", ["kill"], None), ("full", ["full"], {}), ("room", ["room"], {}),
             ("room-256", ["room"], dict(ROOM_256))]
+    jobs += [("stop-headless", ["stop", "marks"], None)]
+    jobs += [("stop-%s" % what, ["stop", what], {"WATCH_SLOW": slow}) for what, slow in WATCH_STOPS]
     jobs += [("card-%d" % i, ["card"], {"WATCH_CARDS": cards}) for i, (cards, _) in enumerate(WATCH_CARDS)]
     jobs += [("lost-%d" % n, ["lost"], {"WATCH_LAZY": "1", "WATCH_FAIL": "vkQueueSubmit:%d:100000:-4" % n})
              for n in WATCH_LOST]

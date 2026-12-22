@@ -519,6 +519,16 @@ steps. With fewer frames drawn, a picture the game makes at a cut and reads
 in the next frames is drawn all the same. The tests: steps 45 and 54. The
 section on round 374, below.
 
+Since round 375 the constants the game sets for a pixel program as render
+states reach the program (lane 7's mend for two faults of the display). A
+stop in a call of the device gives the game at most a quarter of a second of
+vertical blanks, not the whole stop at once. With fewer frames drawn, what a
+frame left out still draws goes to the host device at its own present, and a
+target the game draws anew in every frame is no longer made in all of them:
+the stops of seconds in the campaign came from there. A fog factor that is
+no finite number draws alike on both paths. The tests: steps 45 and 55. The
+section on round 375, at the end.
+
 The software rasteriser shares a large draw (a rectangle of 16,384 pixels
 or more) between threads by rows, since round 337 (`graphics_raster.c`):
 since lane 2's round 239 the draw's rows are fixed bands (four for each
@@ -1190,7 +1200,8 @@ is described in the section on round 354, below.
    frame left out must answer the last drawn frame's count, and the clears
    and draws passed over must be counted. A texture drawn into in a frame
    left out must have its pixels (since round 374 a target in rows too,
-   unless one of the last two drawn frames drew into it), and a constant a vertex program writes
+   unless one of the last two drawn frames drew into it; since round 375
+   not in frame after frame, step 55), and a constant a vertex program writes
    there must be there in the next drawn frame, for vertices given one by
    one and for a draw from a stream. One frame every 0.15 seconds must be
    at least that far apart, and a setting that is neither must draw every
@@ -1307,6 +1318,19 @@ is described in the section on round 354, below.
    part on the alpha kill says so and is left out while the software path has
    no such rule (it is lane 2's round 260). The frame's notes have one more
    line, the textures the backend keeps.
+55. (round 375) `watch_test.cpp` has a part on the blanks of a stop, run
+   four times: the marks alone, a lock that waits for a queued draw on the
+   headless device, and a wait for the host device and a slow pipeline on
+   the backend (the watch makes one call as slow as `WATCH_SLOW` says), so
+   60 runs in all. The game is given 15 blanks of a stop of 1.2 s and no
+   more, and every blank of a frame that is only long. `pixel_test.cpp`
+   sets the pixel program's constants by render states, with a state beside
+   them that must not reach them, and draws with fog factors that are no
+   finite number. `frames_test.cpp` draws into a target in frame after frame
+   left out, in rows and swizzled, looks at which of them made it, and counts
+   what is given to the host device at their presents (25 checks). The
+   frame's notes have two more lines (137): the blanks held back, and the
+   frames left out whose draws went to the host device at their own present.
 
 The test follows the game's start-up in lane 7's run order (create, first
 frame, release, push buffer size, create again, palette, start-up states,
@@ -1383,7 +1407,7 @@ run: no Windows host ran the image this round.)
 | `behind_test.cpp` | frames handed on, and one resource's memory waited for, while the drawing thread is behind (round 370): whole-frame blended quads on one drawing thread, the frame file's and the window's frames compared with the same scenes read through a lock, a lock and a busy test that must not wait and a lock that must (step 43) |
 | `outside_test.cpp` | the triangles left out because they lie outside the draw's rectangle (round 370): random triangles in and around a small viewport, drawn with the leaving out and with every triangle, the pictures and the depth buffers compared, on both paths and with the backend's check (step 44) |
 | `stipple_test.cpp` | the 32 by 32 stipple pattern's holes (round 373): random patterns on random draws, on both paths and with the backend's check (step 50) |
-| `watch_test.cpp` | the faults of the backend lane 1's review found (round 374), a part for each, run through `host/vulkan_watch.c` (step 54) |
+| `watch_test.cpp` | the faults of the backend lane 1's review found (round 374), a part for each, run through `host/vulkan_watch.c` (step 54); since round 375 the blanks of a stop, on both paths (step 55) |
 | `draw_test.cpp` | the first geometry: immediate primitives (lines and points among them), push words and draws from vertex streams through the game's built-in vertex program, run as `frame_test.cpp` is; since round 352 the vertices a draw through indices reuses; since round 357 the count of the vertices run four at once at its end; since round 358 the counts of the scalar steps on all four lanes at once and of the stream draws whose reads were worked out once; since round 364 the fourth frame (the frame file's) presented straight after its draws and read after the present, and the list from the streams reading every other kind of part into registers the game's program does not read (step 37) |
 | `pixel_test.cpp` | the pixel stage: the game's font and pixel program, texture formats, filters, blend modes, the alpha test, the cull mode, the depth test, colours and texture coordinates weighed through 1/w, the stencil test and operations, cube maps and the dot-product texture modes, the mip levels (a cube map's and the dot-product reads' too), a cube map on a flat stage, a flat texture on a cube stage, volumes, a volume on a cube stage and a shadow map (round 344), the light passes' depth range and depth offset (round 345), slanted casters, the eye's plane with no depth test and a swizzled render target (round 346), a swizzled target drawn by the backend and read back as a texture (round 348), triangles far outside the window, border colours and fog, a point sprite, the backend's host shaders and its pixel stage draws, run as `frame_test.cpp` is; since round 351 two targets of different shapes over one block of memory, and a target read as a texture by a draw into it; since round 352 the depth buffer's memory read as a 32-bit colour texture, and a texture written again between two draws of a frame; since round 353 a shadow map drawn again and read in two draws with no lock between, and a depth target's image parked for a colour target over its memory; since round 355 the count of the shapes with the early depth test at its end; since round 357 the wait before the texture written again (as the game waits), and the epoch's counts at its end; since round 360 frame 11, every format of the game's bitmaps (random texels, swizzled and linear, the blocks and the palette) through the point and the linear filter, and the count of the images of bytes at its end; since round 361 the subgroup's lanes printed beside the first lane; since round 362 a busy test on a texture, its memory written, and the two textures drawn again (step 35); since round 365 the counts of the descriptor sets made, taken again and the pools' resets, and of the state commands recorded and left out, at its end (step 38); since round 367 the counts of the record's planes at its end (step 40); since round 369 the queued copies' counts at its end (step 42) |
 | `game_graphics_test.cpp` | the game's own graphics code (two `src/` files) on the device |
@@ -3056,9 +3080,10 @@ along an edge there; a triangle keeps the part where it lies from 0 to
 the largest depth times w, cut at each bound as the near plane's cut is
 made (a new corner from the same end of a shared edge, every output
 weighed there). Both bounds hold together only where w is not negative,
-so the parts at or behind the eye go too. Under the control's other
-values (0x10, 0) a depth outside the range is held at its end, as
-before. With the depth test on z and the solid offset on
+so the parts at or behind the eye go too. Under the control's value 0x10
+a depth outside the range is held at its end. (Until lane 2's round 260
+the value 0 held it too; since then 0 leaves out what lies outside the
+range, as the lowest bit does, and only 0x10 holds.) With the depth test on z and the solid offset on
 (`graphics_pixel.c`), each triangle's depth moves by the offset plus the
 slope times its depth's largest change across one pixel (in x or in y),
 in the depth word's steps, before it is tested and written: a caster is
@@ -3088,7 +3113,12 @@ the depth passes into the map ask for 1, and the colour pass into target
 OpenGL definition of a polygon offset: the slope times the depth's
 largest change across a pixel, plus the offset in steps of the depth (the
 depth here being in the 24-bit steps already). It applies with the depth
-test on z alone (no pass of the game's sets it on w). A draw with no
+test on z alone (no pass of the game's sets it on w). The depth bias is a
+rule of its own (lane 2's round 260): each step of it moves a triangle's
+depth towards the eye by one step of the depth word and by the change of its
+depth across one pixel. The game asks for 1 for what it lays on a surface
+drawn before, and for 8 in one other place. And a texture coordinate that is
+no number counts as a place far off the texture, on both paths. A draw with no
 depth test whose triangles reach behind the eye was drawn as before (no
 such draw found in the runs, whose prints looked for a w at or below 0;
 round 346 counted every w not above 0 and found millions, every one with
@@ -7459,10 +7489,14 @@ first frame is always drawn, and so is the one `HALO2_PORT_FRAME_NUMBER`
 names.
 
 What a frame left out still does:
-- it draws into swizzled targets: their pixels are textures the game
-  keeps. On the first level that is 2 draws of about 570 a frame;
+- it draws into swizzled targets: their pixels are textures the game may
+  keep. On the first level that is 2 draws of about 570 a frame. Since
+  round 375 only the first 32 of the frames that ask for one in a row do;
 - since round 374 it draws into any other target but the frame's own that
-  neither of the last two drawn frames drew into (below);
+  neither of the last two drawn frames drew into, and since round 375 only
+  the first of the frames that ask for it in a row does (the last section);
+- since round 375 it gives what it drew to the host device at its own
+  present, without a wait;
 - it runs the vertices of a program that writes constants, as a later
   draw may read them;
 - it answers the window's events, and hands the last drawn frame's copy
@@ -8236,3 +8270,202 @@ causes, and neither is in the backend:
 - Run s3's one pixel two steps apart was not traced.
 - No real card and no public validation layer has run any of this; the
   stand-in loader of step 54 knows only the rules written into it.
+
+### Constants set as states, the blanks of a stop, frames left out, and the water (round 375)
+
+**A pixel program's constants set as states.** The game gives a pixel
+program its constants in two ways: in the record it hands over with the
+program, and afterwards as render states, 10 to 17 for the first constant
+of the eight stages and 18 to 25 for the second (`function_18ee0`). The
+device kept the second kind as plain states that nothing read, so a draw
+used what the record had held. Lane 7 found it by two faults of the
+display, and its mend is in `graphics_state.c`: the two ranges go into the
+kept program. Counted by a scratch build over the menus and map E, the same
+two ways are used far beyond the display:
+
+| What draws so | Draws |
+| --- | --- |
+| opaque surfaces and objects with a cube map | 1,239 (114,677 triangles), and 675 more of like kinds |
+| see-through surfaces | 716 |
+| glows, added to the picture | 656 |
+| the display's flat pieces | 418 |
+| one of the sky's added layers | 79 |
+
+The alpha kill, the other setting of that patch (in the shaders since round
+374), is on for the 128 x 128 target of an object's shadow (1,540 draws,
+1,072,927 triangles) and for the display's shield bar (209 draws).
+
+**The blanks of a stop.** The game takes a frame's length from the vertical
+blanks counted since the last one, up to ten seconds. After a stop of ten
+seconds in a call of the device it had all of them at once. Its own rules
+do not run ahead (`function_146660` gives two ticks a frame at most), but
+what goes by the clock did: the view turned by the stick, and the fades.
+Now the blanks that fall while the game waits inside a call of the device
+are held back once a quarter of a second of them has been given since the
+last present (`PORT_STOP_NANOSECONDS`, `graphics_device.c`: 15 at 60 Hz).
+Blanks outside those calls are never held, nor is the pace of the presents
+changed. The waits marked so are those for the queued draws, for the host
+device and for a pipeline being made. The frame's notes count the frames
+that had blanks held and how many.
+
+**Why the stops were so long.** Lane 3's round 409 saw stops of 10 to 25
+seconds in the campaign with one frame drawn every ten seconds. Neither the
+disk nor the shapes were it. A scratch build timed every draw of the drawn
+frames on the fourth level, with the host device made idle before and after
+each: in frames of 2 to 5 seconds no draw took more than a tenth of a
+second. The time went before the first of them. A frame left out still
+draws into the targets whose pixels a later frame may read, and what it
+drew was given to the host device only when a frame was drawn or a buffer
+ran out. So a drawn frame first waited for the work of some 300 frames
+before it. These were the targets, over an interval of 260 frames:
+
+| Target | Made in | Draws and clears |
+| --- | --- | --- |
+| 512 x 256, swizzled: the sky mirrored in the water (`function_3bd00`) | 260 frames | 2,860 |
+| 512 x 256, swizzled: a copy of it for the water to read | 260 frames | 260 |
+| 64 x 64, swizzled: the motion sensor | 266 frames | 9,379 |
+| at a level's start, five targets in rows of the new scene | 230 frames | 7,572 |
+
+The water comes into view, or a group of enemies on the sensor, and the
+stops begin. Two changes:
+
+- what a frame left out draws goes to the host device at that frame's own
+  present, without a wait (`port_vulkan_give`), and is worked on while the
+  game goes on;
+- a target the game asks for in frame after frame is one it draws anew
+  before it reads it, so not every frame left out makes it: one in rows is
+  made by the first alone of the frames that ask in a row, a swizzled one
+  by the first 32, and both again once two frames have not asked
+  (`port_late_target_asked`).
+
+What could go wrong is a drawn frame that reads a target whose last picture
+was asked for in a frame that passed it over. A scratch build logged every
+such read, in the first level's opening and on the fourth level with its
+water: 88 of 11,217 reads of targets, all of one target, the 640 x 480
+picture `function_13b90` keeps for a cut. The game copies the scene's
+picture into it in every frame while a scene runs and reads it in the frames
+after the scene's end. What they read is the last drawn frame's, the same one
+as with round 374's rule: a frame left out does not draw the scene's
+picture, so a copy made in it would be no newer. The frames around the cut
+have no band of noise. With every frame drawn, the default, nothing of this
+applies.
+
+Measured on the fourth level from the same save, one run after another, the
+scratch build turning the two changes off for the old way; one frame drawn
+every ten seconds, four drawing threads for the host device, 32 processors
+with other work on them. The figures are from frame 4,000 on, once the
+fighting and the water have begun:
+
+| | Load (median) | Frames a second | Drawn frames | A drawn frame, mean | Longest | Longest wait for the host device | Draws made in frames left out |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| before | 21 | 25.6 | 14 | 1.56 s | 3.32 s | 3.15 s | 77,434 |
+| after | 19 | 29.4 | 20 | 0.14 s | 0.42 s | 0.20 s | 1,077 |
+| before, no shapes file | 28 | 20.6 | 14 | 3.23 s | 6.13 s | 6.10 s | 53,803 |
+| after, no shapes file | 29 | 29.0 | 15 | 0.27 s | 0.87 s | 0.27 s | 864 |
+
+Another run of the old way, beside a second copy of the game, had a drawn
+frame of 6.15 s, 6.02 s of it one wait. Lane 3's stops were longer still,
+on a busier machine (load 34 to 147). The shapes file has no part in the
+stops; without it a drawn frame takes about a tenth of a second more, for
+the pipelines. The first frame drawn of the level takes 1.2 s now (1.4
+without the file), where it took 2.6 to 2.8.
+
+**A fog factor that is no finite number.** Lane 1's review asked what a
+draw does whose fog factor is infinite or no number. The software path drew
+black and the backend the fog's colour. Now the vertex stage makes such a
+factor a number where it hands it on (`port_fog_end`,
+`graphics_program.c`): plus infinity is 1, minus infinity and no number are
+0. Both paths then draw the fog's colour. What the console does was not
+found in the game, so this is a choice.
+
+**Where the sky is right and where not yet.** With the sky's two mends of
+the last section in a scratch copy, three maps were looked at from the
+ground, on the backend and with the check. The sky's layers all
+go to the 640 x 480 target, tested against the depth on w (less or equal),
+with no depth written and the fog off:
+
+| Map | Blend | Draws | Triangles | What it is |
+| --- | --- | --- | --- | --- |
+| E | source alpha, one less source alpha | 651 | 11,067 | the sky's layers of cloud |
+| J | the same | 626 | 13,984 | cloud, the sun behind it |
+| K | one, one less source alpha | 550 | 5,578 | a night sky's layers |
+| K | source alpha, one less source alpha | 110 | 1,865 | |
+| K | one, one | 69 | 545 | an added layer, with an alpha test |
+
+| Run | Frames compared | Pixels one step apart | More than one step | Images of swizzled targets compared |
+| --- | --- | --- | --- | --- |
+| the title | 265 | 16 | 0 | none drawn |
+| the menus and map E | 710 | 203 | 0 | 283, none different |
+| the menus and maps J and K | 1,039 | 36 | 0 | 1,639, none different |
+
+No frame differed. On map J the sky is drawn a second time into the
+512 x 256 target, upside down, for the water. The sun's flares are drawn
+over it as they should be. Without the two mends the sky is still one flat
+colour on these maps: the first is the game source's (lane 5 has the
+patch), the second is one line of `graphics_pixel.c` (lane 2's).
+
+**What the water reads.** Four maps' water reads a texture of format code
+40 and has texture mode 6 on stages 1 to 3. Neither path has them yet: that
+is lane 2's rule to write, and this is what the game's own set-up says.
+
+- Format code 40 is what the game's table of formats (`g_450768`) gives for
+  its bitmap formats 22 and 23 when they are swizzled, 0x17 when they are
+  in rows. `g_453550` counts 16 bits a texel for both. So a texel is
+  two bytes.
+- `function_3c650` sets four states on each of the stages 1, 2 and 3 before
+  the water is drawn: a matrix of two by two. With h the heading of the
+  view plus the material's own angle (+0x8c), and k the material's number
+  at +0x68 for stage 1, minus the one at +0x6c for stage 2, and the one at
+  +0x70 for stage 3, it is
+
+  | State | Value |
+  | --- | --- |
+  | 00 | k cos h |
+  | 01 | k sin h |
+  | 10 | - k sin h |
+  | 11 | k cos h |
+
+- That is a turn about the up axis and a scale, which fits the public rule
+  of an offset texture read: with (du, dv) the two bytes of stage 0's
+  texel, each from -1 to 1, the coordinates of the stage become
+  u + M00 du + M10 dv and v + M01 du + M11 dv. That the mode is this one
+  is taken from the shape of the matrix and is not proved.
+- A material can set the same states itself, from the map's data: the table
+  `g_46703c` names states 22, 23, 25 and 24 for the matrix, and 26 and 27,
+  which look like a scale and an offset for the brightness (`function_1ab50`,
+  `function_18560`).
+- The water is drawn by `function_3c3c0`. `function_3d000` gives its vertex
+  program five constants, -75 to -71: a direction mapped to 0 to 1, the
+  scale and the offset of a depth range, a colour and other numbers, and
+  sets the fog colour. The pixel program comes from the map.
+- What it reflects is the 512 x 256 target above.
+
+**The checks.** `watch_test.cpp`, `pixel_test.cpp` and `frames_test.cpp`
+(step 55). Each mend was taken out again to see its check fail:
+
+| Taken out | Fails |
+| --- | --- |
+| the constants' first range not taken in; the second's from the wrong state; the range one state too long | `pixel_test.cpp` |
+| no limit on the blanks of a stop; the mark on the wait for the host device, or on a draw, left out; the count set back at a present only | `watch_test.cpp` |
+| the fog factor's rule, one vertex at a time; four at a time | `pixel_test.cpp`; the test of the vertex programs' own code (1,532 vertices differ) |
+| a frame left out gives nothing at its present | `frames_test.cpp` |
+| a target in rows made in every frame left out; a swizzled one so | `frames_test.cpp`, two checks; one check |
+
+The wait at exit for the last frame's file goes by the steady clock on
+Linux now, not the calendar's, which lane 12 asked for. On Windows it stays
+as it was until that lane's call is in every build. It passes the tests of
+the frame file, but no run changed the clock under it.
+
+**What is left.**
+
+- The sky's two mends, in the game source and in `graphics_pixel.c`.
+- The water: texture mode 6 and format code 40, above. The shader half waits
+  for the software path's rule.
+- A drawn frame at a level's start still takes longer than the others: the
+  host compiles each shader's code at its first use, 0.1 to 0.7 seconds of
+  processor time a draw. The shapes file saves the backend's part of that,
+  not the host's.
+- Two copies into one image in a row wait for each other, and nothing would
+  fail without that wait (round 374). One pixel two steps apart in round
+  374's run of map I was not traced.
+- No real card has run any of this.
