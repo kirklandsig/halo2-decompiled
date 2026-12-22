@@ -3735,6 +3735,30 @@ PRIVATE __forceinline point2f motion_project_point(point3f const *point)
 // the speed cap at both reads 529, with the bounded draws 539. rotate_axis_vector in place for
 // world, both projections or all three 546/520/566. With direct projection outputs 552 for both
 // projections and 505 for all three. Only 552 shares the old point at +0x3c. Frames 0x44/0x4c.
+// M3 lane GB r200 (25 clean + 5 diagnostic untried compiled fast trials across 3 batches with all 9 matched peers
+// 0x36f50, 0x37a60, 0x391f0, 0x398d0, 0x4b3d0, 0x259d0, 0x24590, 0x30bf0 and 0x142570 MATCH on every clean run,
+// 0x36b50=242 unless noted, 0 caveats; control 486 at 2036/2035 B, +0x2, fr=0x60; body unchanged): calling-convention
+// forms dropping `__stdcall`, using `__fastcall`, or using a member-function form all tie 486 (`0x36b50` stays 242;
+// `__cdecl` 485 at `2035 B` regresses `0x36b50` to 269); dropping `__stdcall` with `s_vector_perturbation` (or with
+// `for` and `0.0f > phase`) scores 503; `dot3f_kij` for `delta` (with or without non-compound velocity adds) 549
+// (`fr=0x5c`), from stored view position 569; retail entry store -> byte cycle -> `view` -> dword flags 522 (same
+// without `__stdcall`); inline double-precision `k, i, j` normalize with `tan(0.5f * g_485640)` 517; `for` + byte
+// cycle + `0.0f > phase` + `maximum < magnitude` 484 (`2035 B`, -2 under keep bar, NOT kept). Key structural leads on
+// HEAD: dropping the `velocity` local pointer (`((vector3f *)(state + 0x24))[i]`) alone stops forwarding into
+// `normalize_inline` (`495`, `2045 B`, `fr=0x64`), and adding existing `magnitude3d` on its address stops forwarding
+// into both x87 roots (`526`, `1995 B`, `fr=0x50`; same `526` with `normalize3d`, `556` with `vector3f_add`, `492`
+// at `fr=0x54` with indexed adds before the `velocity` pointer); combining that with retail's `[edi]` `state+0x18`
+// compare, direct `maximum` and `divisor`, `phase`-before-`fade` with `distance` per arm, and `size` `if/else`
+// (`544`, `1975 B`, `fr=0x4c`; keeping `velocity` pointer `488`/`494`/`495`/`502` at `fr=0x5c`) moves `state` into
+// `EDX` (`add edx, 0x2c`), puts all five loop pointers in registers, and matches the entire divisor/velocity/both-
+// roots/scale/size block instruction for instruction. Diagnostic `0x142570` trials (5, NOT kept: edits
+// `transform4x3f_apply_point` outside this lane): marking `0x142570` `inline` and calling it three times on that
+// combined base reaches retail's exact `0x38` frame at `505` (`+0x10`, `2011 B`), `483` (`+0x3`, `2014 B` with stored
+// delta, byte cycle and shared `previous`/`old`, matching `+0x3c..+0x44` and both projections' stack layout), `514`
+// with `function_36a40` (`0x36b50=250`), and `506`/`512` with indirect `(*matrix_reference)->scale`; all five break
+// the same five callers (`0x10b4d0` 30, `0xc2d00` 246, `0x1396c7` 48, `0x24e59f` 42 via lost register summaries on
+// calls to an `inline` callee, and `0x2907d0` 347 via expansion under our higher inline limit). Still BLOCKED-BY
+// `0x142570`'s `/Ob1` file flags and the 64-vs-71 inline limit on `0x2907d0`. Body unchanged at 486.
 // @retail 0x37260
 bool __stdcall function_37260(byte *state, real step, byte const *parameters)
 {
@@ -5006,6 +5030,21 @@ bool __stdcall function_391f0(void *state);
 // listings line up better, but no form scores below 242. Left in all of them: the zero kept in XMM4 from the entry
 // across the 0x398d0 call (retail makes it in each block), the structure pointer in a stack home in place of ESI, and
 // 0x38450's state on the stack. BLOCKED-BY 0x38450 and 0x37260. Body unchanged at 242.
+// M3 lane GB r200 (21 untried compiled fast trials across 2 batches with all 4 matched peers 0x37a60, 0x391f0,
+// 0x398d0 and 0x4b3d0 MATCH every run, 0x37260=486, 0x38450=822, 0 caveats; control 242 at 1016/1014 B, +0x2,
+// fr=0x74; body unchanged): clean trials on HEAD (12): inline on 0x37260, direct g_485618.position without camera
+// locals, existing s_motion_state_groups for definition, existing s_motion_material_map for count/entries,
+// point3f const *camera, continue in place of else on current cluster, and explicit long casts on portal/cluster
+// indices all tie 242 (1016 B); short visible loop counter 253; real dt = g_509418 ahead of loop 1 258 (1021 B);
+// direct clusters read inside visible loop 268; direct camera + direct visible indices 277; inline update/render
+// helpers taking dt and bool flags 386 (892 B, update stays a call). Diagnostic Fact-2 trials marking 0x398d0
+// inline (9, NOT kept: 0x398d0 is outside this round's two bodies in this file): 0x398d0 stays out of line and MATCH
+// at 420 B, immediately eliminating the hoisted entry xorps xmm4, xmm4 across call 0x398d0, matching the entire
+// timestamp block byte for byte, restoring retail's xorps xmm1, xmm1 and xmm2..xmm7 allocation inside the portal
+// loop, and dropping 242 -> 238 alone (same 238 with 0x4b3d0 inline; + direct camera/indices or plane_distance_to_point
+// 267; + long camera_cluster and direct camera 249, moving xmm3..xmm6 into retail's loop preheader; + update/render
+// helpers 382 at 894 B; + state pointers in all four phase loops and camera_z before camera_y 222 at 1016 B, + long
+// camera_cluster 250, + direct indices 248). BLOCKED-BY 0x38450, 0x37260 and inline on 0x398d0. Body unchanged at 242.
 // @retail 0x36b50
 void function_36b50()
 {

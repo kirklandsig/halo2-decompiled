@@ -1504,6 +1504,23 @@ int __stdcall function_1429d0(transform4x3f const *matrix, long count,
 // condition 390 (1787 B); the neighbour's direction transformed into its own local, as the primary hit's is, 392 (1792
 // B). Repeats: the excluded index set first and used to index the bounds 409, the published point and the center
 // assigned in one chain 363. Body unchanged.
+// M3 lane GB r200 (19 valid untried compiled fast trials across 2 batches with all 9 matched peers 0x17e490,
+// 0x17d9a0, 0x17d900, 0x17ed70, 0x17fd20, 0x17ee20, 0x22bbca, 0x17a8a0 and 0x23aad0 MATCH every run, 0 caveats on
+// 0x17e670; control 363 at 1787/1787 B, +0x1, fr=0x1178; body unchanged): retail's caller parameter order
+// `(tag_index, point, vector, radius, ..., source)` (updating both callers, both stay MATCH) ties 363 (`long`) or
+// scores 385 (`bool`, with or without `point3f *` output); `s_decal_placement const *` with `g_510c80 = center` and
+// `dword j` with `bound ==` left both tie 363 on HEAD; combining retail's caller parameter order (`long` or
+// `s_effect_source const *`), `s_decal_placement const *`, `dword j`, `bound ==` left, `point_offset_along_vector` in
+// axes, and `g_510c80 = center` on the selected-placement + `vector3f_scale` base all tie 353 (`1787 B`, NOT kept:
+// repeats lane AC's branch form without beating it; `0xc8` mesh record on that base 384, `bool` parameter 409). On
+// the held match-only scoped-collision + `bool` + `0xc8`-mesh + radius-first tail-guard base with retail's caller
+// parameter order (NOT kept: uses match-only forms): `bool found` post-seed with axes `point_offset_along_vector` +
+// `vector3f_scale` + `dword j` scores 251 (`1787/1787 B, +0x4e, fr=0x1170`, matching the entire axes loop except
+// `world.unknown24 = -1` placement), pre-seed chained `-1` with `word unknown24` scores 405 (`1792 B, +0x11`: `-1`
+// beats `deterministic` for `EBP`), and short-circuit `||` scores 387 post-seed / 383 pre-seed (same with `point3f *`)
+// / 346 pre-seed chained `-1` (`1787 B, +0x11`). Still BLOCKED-BY contributor-owned `0x17ed70` (`(in, out)` vs retail
+// `(out, in)` returning `out`), pre-seed `-1` spilling `deterministic`, and neighbour XMM register order. Body
+// unchanged at 363.
 // @retail 0x17e670
 void function_17e670(point3f const *point, s_effect_source *source, long tag_index,
     vector3f const *vector, real radius, long unknown0, long unknown1, long unknown2)
