@@ -2156,17 +2156,6 @@ struct s_physics_initial_state
 // the snap arm returning the global's rate 141 (same code), with the new cross through the existing cross3f_staged
 // 152, with the sine and cosine named 141 (same code), with the preset flag and the named sine and cosine 166.
 // Body unchanged at 75.
-// M3 lane GA r197 (10 untried compiled clean single-file fast trials with all 6 matched peers 0x1e5af0, 0x1e6360,
-// 0x1e6120, 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 every run; control 75 at 1385/1382 B,
-// +0x1f3; body unchanged): a file-local stepwise `(i+j)+k` dot helper on `moved_away` alone scores 74 (`1385 B,
-// +0x1f3`, -1 under keep bar and one-caller helper, NOT kept); existing `basis_dot_xzy` on `moved_away` alone,
-// explicit `state->flags = state->flags | 32` alone, and split `if`/`else if` snap arms all tie 75 (`1385 B, +0x1f3`);
-// `(double)rotation` trig casts alone 87 (`1385 B`); inline `moved_away` expression first in `||` 109 (`1375 B`);
-// `!(alignment <= 0.5f)` with `0.0f >=` side product 128 (`1389 B`); a `vector3f *` pointer to `state->forward`
-// keeping `state_up` and the single exit 133 (`1382 B`); a file-local separate-input/output rotation helper without
-// copying `state->forward` into `rotated` first 212 (`1399 B, +0x122`); and copying `movement` into `state->velocity`
-// followed by existing `scale_particle_vector_2b` 222 (`1361 B`). Rotation `j`/`k` products stay axis-first at
-// `+0x1f3`. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
