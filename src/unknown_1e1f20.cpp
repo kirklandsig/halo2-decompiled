@@ -2132,6 +2132,17 @@ void swarm_leader_detach(long actor_index);
 // jump as in retail, but the select is a branch. The calls that end the slot loop and the prop walk also count the
 // actor pool's global as a value of their blocks. NOT kept (no form below 59 but the listed match-only 4 form). Body
 // unchanged at 59.
+// F671. Main 59, rewrite best 4 at 980 bytes. At +0x40 the handler takes EDX so the slot
+// address must precede its load. The callback local leaves those four rows. NOT kept because
+// the comparison order and guarded definition flag need a match. Calling joint_decline 392,
+// existing cleanup with the handler named 297. slot_walk_advance 299 on either version
+// (bound reloaded). Unit presence before kind 299, kind then handle 22 (unit loaded early,
+// NOT kept), kind then presence or both presence tests 299. Unit arm first with the saved,
+// applicable or shared handle 113/298/308, separate unit processing 297. Array lengths for
+// memory, slots or both 297/100/100 (unsigned slot test), memory with callback 4. Motion
+// fields on the handler and callback versions 297/4, looked up after 0x26dc20 167/301.
+// Starting both scans after the last node release 280 with the handler, callback or
+// current-datum iterator (980 bytes, frame 0x24). Body unchanged.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
