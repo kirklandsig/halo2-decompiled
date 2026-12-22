@@ -849,7 +849,8 @@ layer's `snprintf` is made over
 `build/port/runtime/windows-ucrtbase`: 582 of 582 checks pass there too
 (2026-12-15). Round 299's count: 18 Windows programs, 1,021 checks in 156
 runs with each DLL. Round 300's: 19 programs, 1,170 checks in 157 runs
-(lane 8's `host_review_test.cpp` 73 of them, this round's own 76). The
+(lane 8's `host_review_test.cpp` 73 of them, this round's own 76). Round
+350's (lane 8): 19 programs, 1,189 checks in 157 runs. The
 runtime's Windows objects and the start-up
 import 73 host calls (70 before round 300's three, for a slim lock that is
 shared and for the system's own status of a failed call; 58 before round
@@ -1648,7 +1649,7 @@ as that file's own Windows lines, which lane 7 is writing in the same
 round, so an identical definition may stand in both; `openat` and `O_DIRECTORY` are
 not given, since the C library cannot open a folder: a path joined to the
 folder's, as that file's Windows form does, is the way),
-`rename`, `remove` (both by the wide calls since round 299), `atexit`, `strstr`, `memmove`, `strtol`, the time of
+`rename`, `remove` (`unlink` by its other name; both by the wide calls since round 299), `atexit`, `strstr`, `memmove`, `strtol`, the time of
 day, a stream print to any file (the text made whole, then written, so
 it needs no `vfprintf`, which the newer C library DLL does not export),
 `snprintf` with C99's rule (the whole length back; made over
@@ -1675,9 +1676,9 @@ through `host_memory.h` (above), whose Windows form is the host layer's
 written instructions run in comes through the same header
 (`port_host_code_memory`, round 297; the host layer has no `mmap`). Not
 given: a new process (port/README.md, "Linking", lists what each file of those
-folders needs). `windows/host_layer_test.c` has 122 checks as a Windows
-program, 133 over the strict Windows and 101 on Linux (round 299; 99 and
-83 before it), and `test.py` adds one more to each, below; it is plain
+folders needs). `windows/host_layer_test.c` has 152 checks as a Windows
+program, 177 over the strict Windows and 131 on Linux (round 350; 122, 133
+and 101 in round 299), and `test.py` adds one more to each, below; it is plain
 C that includes the ordinary headers, so the
 same file is checked against the host's own library on Linux (`test.py`,
 its own family) and against the host layer under Wine. One of the checks
@@ -1845,8 +1846,8 @@ Windows's documents and the old code, since Wine does not show it:
 | a path in the plain form ends at 260 characters, 248 for a folder that is made | a deep root failed at the first long name | a path of 240 characters or more goes in the longer form (`\\?\` in front), whole and in order |
 | `aux`, `nul`, `com1` and the like name a device, whatever ending they have; a dot or space at a name's end is dropped | a save or folder of that name opened a device, or was not found again | such a name goes in the longer form, which takes it as it is. A name alone, such as `NUL`, is left as it is |
 | the C library's open lets no one delete or replace the file meanwhile | a delete of an open file failed | the runtime's open (the game's `CreateFileA`) allows both, and a delete takes the name away at once where the file system can (NTFS). A stream from `fopen` allows both too (round 300; until then it kept the C library's rule: others may read and write, not delete) |
-| a file cannot take the name of a file that is open, with the plain call | the rename failed (seen) | the rename by POSIX's rule, where the system has it (Windows 10 or later, on NTFS). Elsewhere, and under Wine, the old file is moved aside in its folder first (`port~`, the thread's number, `.old`), the new one takes the name and the old one is deleted; when the second step fails the old file is put back. No thread of the program sees the name without a file meanwhile; another program may |
-| a deleted file that is still open elsewhere can keep its name for a while, and every call on it fails with "access denied" | a file that is as good as gone was reported as one the caller may not open | told apart by the system's own status: the file is not there. A new file or folder of that name is tried for again, four times in 71 ms at most |
+| a file cannot take the name of a file that is open, with the plain call | the rename failed (seen) | the rename by POSIX's rule, where the system has it (Windows 10 or later, on NTFS). Elsewhere, and under Wine, the old file is moved aside in its folder first (`port~`, eight digits made of the thread's number and a count, `.old`), the new one takes the name and the old one is deleted; when the second step fails the old file is put back. Both are tried again while another program holds the old file (round 350). No thread of the program sees the name without a file meanwhile; another program may, and a program stopped between the two steps leaves the old file under its other name. To another drive a rename fails (`EXDEV`), and a folder does not take a file's name (`ENOTDIR`), as on Linux |
+| a deleted file that is still open elsewhere can keep its name for a while, and every call on it fails with "access denied" | a file that is as good as gone was reported as one the caller may not open | told apart by the system's own status: the file is not there. A new file or folder of that name is tried for again, four times in 71 ms at most; after that `mkdir` says that the name is taken, so a new save goes on to the next folder's name (round 350) |
 | the C library has places for so many open files and no more (2,048 or 8,192, and 512 streams) | an open that found no place had already emptied the file, or made a new one (seen) | a file is emptied only once it has its place, and one that was made is taken away again. The error is `EMFILE` |
 | two threads that delete one file at once are both told they did it | both (seen) | one is; the other finds no file |
 | a sleep may end up to one timer tick early | it did (seen, under plain Wine too) | it goes on to its end by the steady clock |
@@ -1862,7 +1863,10 @@ Windows's documents and the old code, since Wine does not show it:
 | a call into memory that holds no code is refused | the crash report said "writing" | it says "running" |
 
 `stat` gives a link the size and the time of the file it names, now to
-100 ns as for any other file (before, whole seconds).
+100 ns as for any other file (before, whole seconds). `lstat` says of a link
+that it is one (round 350; before, it was `stat` on Windows, so a deleted
+save with a link to a folder in it would have taken that folder's files
+with it).
 
 **How it is tested.** Letters, reserved names and open files behave under
 Wine as they do on Windows, so the host layer's test checks them there and
@@ -1910,6 +1914,17 @@ open's undoing (7), emptying only once there is a place (6), the sleep to
 its end (1), a folder's name kept from a file (4), a second try for a
 folder (1), the read-only mark put back (1), the old file put back (2),
 the list of threads there are (1).
+
+Round 350 (lane 8) read round 300's code as its second reader. Its checks:
+two open files of one folder replaced one after the other, an old file that
+another program holds as it is put back or deleted, a folder given a file's
+name, a name that stays on its way out, a link's own entry; for the saves,
+see "Saved games". Before the fixes the second open file could not be
+replaced where the system lacks POSIX's rename, since the first one's old
+file still had the one name aside a thread had. The host layer of round 300
+fails 6 of them over the strict Windows and 1 as it is; the count, the
+second try at the delete and the one at putting back were each taken out in
+a scratch copy, and the test failed each time.
 
 In the whole game (headless, with the game's data) the drives were kept
 under a folder whose name has a space and a Cyrillic word, and a script
@@ -2726,6 +2741,24 @@ by position need the swap.
   could stay, or a second save of the same name be made beside one that
   could not be read just then. One save is made or deleted at a time, so
   two threads that ask for one new save get the same one.
+  Since round 350 the same holds for a program that ends in the middle and
+  for a file another program holds. A folder with no display name, or an
+  empty one, is no save, so a half-made one is not listed; it stays, does no
+  harm, and the next save takes the next number. The name is on the disk
+  before the call returns, as the game's own files are once it has flushed
+  them. When it does not get there (a full disk may say so only then), the
+  call fails and nothing of the save stays. A delete takes the display name
+  first: one that ends half way leaves no save and a free name (before, the
+  game's file could go first, and then the game did not list the save and
+  yet its name was taken), and one that cannot take the name away leaves the
+  save whole. While the display name of a save (a folder of 8 hex digits)
+  cannot be read, no new save is made that might have the same one. The
+  console test checks each, and a scratch program killed at 600 moments as
+  it made and deleted saves left no nameless and no half-deleted save in the
+  list (round 300's: 6,053 sightings and 41). Two copies of the port on one
+  drive's folder do not know of each other: asked for one new name at the
+  same instant, each makes a save of it (148 times of 200 with both held to
+  one instant). Give each copy a folder of its own.
 - **Downloaded content:** each folder in the drive's `content` folder
   (`t:\content`, `<root>/t/content` on the host) is one package: its
   directory is that folder's console path, with no backslash at the end
