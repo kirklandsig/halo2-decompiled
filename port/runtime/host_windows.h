@@ -491,6 +491,9 @@ uint64_t port_host_free_memory(void);
 /* the highest address the system gives this program: 0xfffeffff on a
    64-bit Windows, 0x7ffeffff on a 32-bit one */
 uintptr_t port_host_highest_address(void);
+/* the language the user's Windows speaks, as a locale's two letters; NULL
+   for one the console's settings do not have */
+const char *port_host_language(void);
 
 /* memory that can be seen at more than one address (for host_memory.h's
    twin views): a block of the page file's memory, size bytes, zero-filled

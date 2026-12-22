@@ -1006,6 +1006,9 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
    not have in two seconds, it ends with the shell's status for the
    signal, 130. With a handler of the program's own, that handler runs as
    at Ctrl+C, and the call returns. */
+/* files.c's; a weak name, null in a program without it */
+void port_files_finish(void) __attribute__((weak));
+
 void PORT_HOST_CALL port_host_interrupt(void)
 {
 	static const char line[] = "port runtime: an interrupt from the program (port_host_interrupt); the program "
@@ -1025,6 +1028,10 @@ void PORT_HOST_CALL port_host_interrupt(void)
 	/* the line is a courtesy: a failed write changes nothing */
 	if (write(2, line, sizeof(line) - 1) < 0)
 		;
+	/* the signal's default action runs no exit-time function, so a saved
+	   file being written is waited for here (files.c) */
+	if (!handled && port_files_finish)
+		port_files_finish();
 	sigemptyset(&interrupt);
 	sigaddset(&interrupt, SIGINT);
 	pthread_sigmask(SIG_UNBLOCK, &interrupt, NULL);

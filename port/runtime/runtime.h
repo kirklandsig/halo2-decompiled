@@ -162,6 +162,18 @@ int port_host_pages_given(const void *start, size_t length);
 void __cdecl port_windows_places(void);
 #endif
 
+/* ---- files being written when the program ends (files.c) ---- */
+
+/* waits, a few seconds at most, until the saves being written are whole,
+   and lets no other thread begin one: an exit-time function, and on Linux
+   called before the interrupt's signal */
+void port_files_finish(void);
+/* around each step the end must not cut; begun before any lock the call
+   takes, since it may not come back. save: a file or folder of a save,
+   whose next file may follow */
+void port_writing_begin(void);
+void port_writing_end(int save);
+
 /* ---- searches (files.c), shared with the saved-game search
    (console.c) ---- */
 

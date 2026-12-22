@@ -263,41 +263,75 @@ randomisation on, and the two together began again for ever (4,344 starts
 in six seconds, with something in the place each time; now 21, and the
 line).
 
-**What of this holds on Windows by its documents, and what was only
-seen under Wine.** No real Windows PC has run this yet. By Microsoft's
-documents:
+**What Microsoft's documents say of each call the new start makes, and what
+only a real PC can show** (round 310; read on 2026-12-22 on Microsoft's
+public pages, whose names stand in brackets, and in the public source of
+the text window's own program). No real Windows PC has run the new start
+yet.
 
-- a 32-bit program marked for large addresses has 4 GB on a 64-bit
-  Windows, so all three ranges are its own (Memory Limits for Windows and
-  Windows Server Releases);
-- a process made with `CREATE_SUSPENDED` does not run its first thread
-  until `ResumeThread` (Process Creation Flags);
-- `VirtualAllocEx` reserves a range in another process; no other
-  allocation gets a reserved range until it is released, and a range that
-  is in use is refused (VirtualAllocEx);
-- a job made with the rule to end its processes when its last handle is
-  closed does so (Job Objects), which is how the second process goes with
-  the first;
-- a view goes to an address asked for only where nothing is, and no
-  document promises an address (MapViewOfFileEx). So each reservation is
-  let go right before its view is mapped, in the program's start, while the
-  port has no other thread. Another program's thread in the process could
-  come between; the map is then refused, and said.
+| What it does | What the documents say | What only a real PC can show |
+| --- | --- | --- |
+| Has addresses above 0x80000000 at all | A 32-bit program marked for large addresses has 4 GB on a 64-bit Windows, 2 GB on a 32-bit one, where no start helps (Memory Limits for Windows and Windows Server Releases) | what the system's own parts, a scanner, an overlay or a recorder has put into the three places by then |
+| Makes the process stopped (`CreateProcessW`, `CREATE_SUSPENDED`) | Its first thread does not run until `ResumeThread` (Process Creation Flags). The call returns before the process is set up, and a library that is missing or does not start ends it later, with a status `GetExitCodeProcess` gives (CreateProcessW) | what is in a stopped process: no page says that only the system's own first library is there. A scanner may put its own in, or hold the process, before the call returns, and may dislike a program that does this at all |
+| Reserves memory in it (`VirtualAllocEx`) | A range is reserved in the process whose handle is given, with nothing behind it; one that is reserved already is refused (VirtualAllocEx) | that a reservation made before the process has set itself up is kept |
+| Asks what sits there (`VirtualQueryEx`, `NtQueryVirtualMemory`) | Needs the right to look at the process, which the handle has (Process Security and Access Rights). `kernel32.dll`'s own call for a file's name came with Windows 7 (GetMappedFileNameW), so since round 310 it is asked of `ntdll.dll`, whose page names only its plain information as supported (NtQueryVirtualMemory). Where it refuses, the words are "other memory of the program sits there" | the names of what sits there |
+| Hands on the standard handles | A handle goes on when it is marked so and the call says so, with the same value; for the three standard ones a flag has to say that they are given (Inheritance, STARTUPINFOW). `SetHandleInformation` marks a text window's handles too | a text window, a file and a pipe, each at both ends |
+| Hands on the C library's open files (two words of STARTUPINFOW) | Kept for the C library, and "must be zero" for everyone else. The port gives them as it got them, so they are the C library's own | that the second process has them. Without them it still has the three standard handles |
+| Gives the rest of STARTUPINFOW as it got it | A shortcut's key comes in the place of the standard input's handle, with a flag that cannot be used beside the one for the three handles. **Until round 310 both were given, so a game started by a shortcut's key could make no new start**; now the key stays with the first process | which window comes to the front at the key |
+| Puts the process into a job that ends it with the first one (`CreateJobObjectW`, `SetInformationJobObject`, `AssignProcessToJobObject`) | Closing the last handle ends every process in the job (Job Objects). Since Windows 8 a process that is in a job already, through what started it, goes into an empty one as well, except where the outer job limits the use of windows; before Windows 8 a process has one job only and the call fails (Nested Jobs, AssignProcessToJobObject). The program goes on without the job then | which jobs a PC's own parts put a program into (the text window's program, a game library, the compatibility helper) |
+| Lets it go on (`ResumeThread`) | The stops it had, 1, is the answer (ResumeThread) | |
+| Ends one that lacks a place (`TerminateProcess`) | Returns before the process is gone, so the end is waited for; no library is told (TerminateProcess) | |
+| Ctrl+C | Goes to every process of the text window (SetConsoleCtrlHandler) | that the second one's status comes through |
+| The text window is closed | Every process of the window is told and then ended, five seconds after it was told at the latest (HandlerRoutine). By the window's public source they are told one after another, the newest first, so the game before the process that waits for it. Another program of this kind, or an older one, may do it the other way round. **Until round 310 the first process then waited its five seconds and took the game along, maybe in the middle of a save**; now it lifts the job's rule and lets itself be ended at once | the order. Before the Windows 11 of late 2024 the window also stops at a process that is gone already, so it may need a second click |
+| A sign-out, a shutdown | A program that has loaded the system's window libraries hears of it only by its window (SetConsoleCtrlHandler), and the game's window does (`port/window/README.md`). Programs are ended by levels, the high ones first, and each starts at 0x280 (SetProcessShutdownParameters). So the first process now asks for 0x100, the range for the last ones | that the game is told before the first process is ended |
+| Maps the graphics memory's two views (`MapViewOfFileEx`) | A view goes to an address asked for only where nothing is, and no page promises an address (MapViewOfFileEx). So each reservation is let go right before its view is mapped, in the program's start, while the port has no other thread | whether another program's thread in the process ever comes between; the map is then refused, and said |
 
-Seen under Wine alone: that the new process has all three places free
-while it is stopped, how often a start is needed, and the names of what sits
-there. What a real PC's own parts and its scanners, overlays and
-recorders put there is the first thing `check-pc.exe` looks at, with the
-runtime's own code (`port/README.md`, "What only a Windows PC can show").
-A scanner may also dislike a program that makes a stopped process and
-reserves memory in it. That happens only where the plain start found a
-place taken.
+`check-pc.exe` makes ten such starts on the player's PC with the runtime's own
+code, and says how many needed a second one and what sat there
+(`port/README.md`, "What only a Windows PC can show"). A new start happens
+only where the plain one found a place taken.
 
 `places_test.cpp` puts something into a place before the program's first
 instruction and checks the starts on both hosts: each of the three places,
 three starts in a row, no leave to choose the layout, a stack of 200 MB, the
 program's words and status, a crash, Ctrl+C, the first process ended from
-outside, and a place taken in every start.
+outside, and a place taken in every start. Since round 310 also, on
+Windows: the text window closed with the first process told first, a start
+by a shortcut's key, and a Windows that takes a process into one job only.
+The strict Windows of the host layer's test refuses what the documents
+refuse there, and ends the test where the first process has not asked to be
+ended last. Each of the three mends was taken out in a scratch copy, and
+the test failed each time.
+
+## Memory the game asks for without an address
+
+`VirtualAlloc` with no address gives memory below 0x80000000 as long as there
+is room (round 310, lane 7's remedy from its round 352). On the console what
+lies above is the physical memory, and the game counts on it: the allocator of
+its caches (`function_13d370`, `src/unknown_13d170.cpp`) looks up a limit for
+each kind of request, and for the highest kind reads one place past its
+table, where the address of its blocks lies, and compares it as a signed
+number. An address above 0x80000000 is a negative one, and every such request
+was refused: no animation was ever loaded ahead of its use. Windows gives low
+addresses by itself. Linux gives high ones, so there `port_pages_low`
+(`memory.c`) picks the place: right under the last one, down to 0x10000000,
+then from the top once more, so that freed places come back into use. When
+nothing is left below, the host gives what it has.
+
+The whole game on Linux, three runs of 420 s at a load of about 90 to 130,
+with counters in a scratch copy of the allocator: with the host's own places
+it asked 484,135 times for the highest kind and was refused every time (it
+asks again as long as it has none). With the remedy it asked 126 times in one
+run and 217 in another, and was given every one. The first level began in all
+three: after 278 s without the remedy, 278 s and 207 s with it.
+The Windows program, whose system gives low addresses by itself, reached the
+level too (under Wine, 254 s).
+
+`memory_test.cpp` asks for a small, a large and a pool-sized block, 300 of
+many sizes with half of them freed and asked for again, and blocks of 64 MB
+until 0x80000000 is full (27 of them, then one above it), and one more once
+they are freed. With the memory put where the host likes, or with no second
+turn from the top, the test fails.
 
 ## One block at two addresses (the graphics memory)
 
@@ -2067,9 +2101,14 @@ the backend's own thread; the gamepad library comes from the system's
 folder alone; memory for written code is asked for as such; no exception
 table is needed in the image (`/SAFESEH:NO`).
 
-**What it needs:** Windows 8 or later (the precise time of day); Windows
-10 version 1903 or later for letters outside the system's code page; and a
-64-bit Windows, for the game's fixed memory at 0x80061000.
+**What it needs:** a 64-bit Windows, for the game's fixed memory at
+0x80061000, and Windows 10 version 1903 or later for letters outside the
+system's code page. Until round 310 it was refused by a Windows before 8, for
+two calls it can do without: the precise time of day, and the one that keeps
+the 1 ms timer while the window is hidden. Both are looked up by name now, so
+an older Windows has every call the runtime and the start-up import
+(`test.py` holds the list against the calls Windows 7 and later ones
+brought). Nobody has started the game on one.
 
 **What only a real PC can show** is a short list in
 [port/README.md](../README.md), "What only a Windows PC can show".
@@ -2212,6 +2251,69 @@ empty folder. And a folder that was there while the program ran and has gone
 is not made again: its disk was pulled out, and what the game writes would
 land in the folder under it.
 
+## The program's end
+
+Lane 1 read the runtime for a player on a PC nobody here knows (its round
+276). What it found about the end, and what happens since round 310:
+
+| What the player did | Before | Now |
+| --- | --- | --- |
+| closes the window, or presses Ctrl+C in the text window, while the game writes a save | the save was cut short: the game threw it away at the next start, and the progress with it | the end waits for it |
+| closes the window while a library of the PC's (a graphics card's, a sound card's, an overlay's) never comes back from its last call | the program stayed for ever, with no window; the next start found the drives' folder taken | no library is told of the end; the process just ends |
+| closes the window while one of the port's own functions for the end never comes back | the same | after 15 seconds the process ends, and says so |
+| looks for the reason of a crash | the reason was a line of numbers some way up in a log that the next start wrote over | the log's last line says it in words, `play.cmd` shows it, and the log of the game before is kept |
+| selects words in the text window, which holds every program that writes there | the game stood still at its next line | the line waits in a thread of its own, the game for half a second at most, once |
+
+**A save under way** (`files.c`, `port_files_finish`, an exit-time function
+since the first write). A save is several files, so the runtime notes when a
+call that makes, writes or deletes one begins and ends. The end waits until
+none is under way and none has ended in the last 250 ms, which is longer than
+the game takes from one file of a save to the next. After one second no other
+thread may begin a new one, so a game that saves without a pause ends too,
+with its last save whole. After three seconds the program ends whatever is
+under way: the system gives a program five after its text window was closed. A
+copy of a map, which the game makes again if it is not whole, is waited for
+only while a call writes it. A game that writes nothing ends as fast as
+before. On Linux the window's close waits in the same way; Ctrl+C at a Linux
+terminal does not, since that signal ends the program at once.
+
+**No library's last call** (`windows/start.c`, `port_end_process`). At
+`ExitProcess` the system stops every other thread and then calls each library
+once more. One that waits for a thread of its own waits for ever; the
+documents advise the other way out where a program does not know its threads
+(ExitProcess, "it is better to call TerminateProcess"). By then the
+exit-time functions have run and the streams are written, so nothing is
+lost. `_exit` ends the same way.
+
+**The crash in words.** Whatever way a crash is reported, the last line on the
+standard error is
+
+    port windows: the program crashed: WHAT; in WHERE, exception 0x... at 0x... (the line "port windows: crash:" further up has its callers)
+
+WHAT is a few plain words for each of the exceptions Windows documents, WHERE
+is the program itself, the name of the library whose code it was, or no
+library. The library's name is asked of the system without a lock, since the
+thread that crashed may hold one. `play.cmd` shows the line, and has words for
+the statuses with which Windows itself ends a program: a library missing or
+not starting, a Windows that is too old, a start that is not allowed, a
+damaged heap, a library that stops the program.
+
+**How it is tested.** `finish_test.cpp` ends the program in the middle of a
+save of two files with a pause between them (by the window's close and by
+`exit`), while one save follows the other without end, while a map is copied,
+while a write never ends, and with the first write of all begun by an
+exit-time function (Windows's C library lets no other thread register such a
+function while it runs them, so that is done outside the runtime's lock), on
+both hosts; `test.py` then looks at the files and at the time it took. The
+start-up's test has a library whose last call says that it came, functions for
+the end that never return, a crash in a library, a division by zero, and
+`play.cmd` with that test in the game's place: 16 starts, each with the words
+it must and must not say and the logs it must keep. Every part was taken out
+in a scratch copy, and a test failed each time.
+
+**What is left.** A power cut in the middle of a save. A process the player
+ends in the list of tasks.
+
 ## When a drive fails
 
 The console's drives are always there and the game's alone, so the game has
@@ -2266,7 +2368,7 @@ that run is left out and said.
 
 | Variable | Call | Default |
 | --- | --- | --- |
-| `HALO2_PORT_LANGUAGE` | XGetLanguage, 1-9 (function_11ca80's numbers) | the host's locale (`LC_ALL`, `LC_MESSAGES`, `LANG`: en, ja, de, fr, es, it, ko, zh, pt), else 1 (English) |
+| `HALO2_PORT_LANGUAGE` | XGetLanguage, 1-9 (function_11ca80's numbers) | the host's locale (`LC_ALL`, `LC_MESSAGES`, `LANG`: en, ja, de, fr, es, it, ko, zh, pt), else 1 (English). On Windows, which sets none of the three, the language Windows shows its own windows in (round 310; until then every PC's game was English) |
 | `HALO2_PORT_VIDEO_STANDARD` | XGetVideoStandard | 1 (any value but 3, the 50 Hz standard) |
 | `HALO2_PORT_VIDEO_FLAGS` | XGetVideoFlags (function_123b0 reads 1, 8, 0x10, 0x40) | 0 |
 | `HALO2_PORT_GAME_REGION` | XGetGameRegion (1, 2, 4, 0x80000000) | 1 (North America) |

@@ -39,6 +39,7 @@ FAMILIES = [
     ("clock and threads", "clock_threads_test.cpp"),
     ("files", "files_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
+    ("saves at the program's end", "finish_test.cpp"),
     ("the host layer's edges", "host_review_test.cpp"),
     ("times", "times_test.cpp"),
     ("memory", "memory_test.cpp"),
@@ -631,7 +632,7 @@ WRITTEN_CODE_LINE_RE = re.compile(r"^port windows: the crash is in written code:
 # the runtime's line where the game's fixed memory cannot be had for want
 # of addresses above 2 GB (memory.c; memory_test.cpp's "low" way)
 LOW_MEMORY_LINE_RE = re.compile(r"^port runtime: the game's memory \(0x80061000 to 0x83145000\) lies past the highest "
-                                r"address this system gives the program \(0x7ffeffff\): the game needs a 64-bit "
+                                r"address this system gives the program \(0x7ffeffff\): the game cannot run, it needs a 64-bit "
                                 r"Windows$")
 
 
@@ -691,6 +692,12 @@ PLACES_RUNS_WINDOWS = [
                                     "PORT_TEST_AGAIN": "1"}),
     ("the first process ended from outside", {"HALO2_PORT_TEST_MODE": "ended", "PORT_TEST_SITS": "f3800000 1000",
                                               "PORT_TEST_AGAIN": "1"}),
+    ("the text window closed, the first process asked first", {
+        "HALO2_PORT_TEST_MODE": "closed", "PORT_TEST_SITS": "f3800000 1000", "PORT_TEST_AGAIN": "1"}),
+    ("started by a shortcut's key", {"HALO2_PORT_TEST_MODE": "key", "PORT_TEST_SITS": "f3800000 1000", "PORT_TEST_KEY": "1",
+                                     "PORT_TEST_AGAIN": "1"}),
+    ("on a Windows that knows one job for a process", {"HALO2_PORT_TEST_MODE": "one-job", "PORT_TEST_SITS": "f3800000 1000",
+                                                       "PORT_TEST_ONE_JOB": "1", "PORT_TEST_AGAIN": "1"}),
     ("taken in three new processes from their making", {"HALO2_PORT_TEST_MODE": "stopped", "PORT_TEST_SITS": "f3800000 1000",
                                                         "PORT_TEST_STOPPED": "3", "PORT_TEST_AGAIN": "4"}),
     ("taken in every new process", {"HALO2_PORT_TEST_MODE": "lacking", "PORT_TEST_SITS": "f3800000 1000",
@@ -703,17 +710,17 @@ PLACES_RUNS_WINDOWS = [
 # the host's address randomisation off: the libraries then lie in the second
 # view's place every time, until the runtime lowers the limit
 PLACES_STACK = {"stack": 200 << 20}
-PLACES_STATUS = {"status": 37, "lacking": 2, "ended": 41}
+PLACES_STATUS = {"status": 37, "lacking": 2, "ended": 41, "closed": 42}
 # the runs whose standard error is read this many seconds after their end:
 # a second process that is still there says so on it
-PLACES_LATE = {"ended": 4}
+PLACES_LATE = {"ended": 4, "closed": 4}
 # the words a test is started with
 TEST_WORDS = {"places_test.cpp": ["a word", 'a "quoted\\ one\\', ""]}
 PLACES_HOLDER = r"\S.* sits there"
 PLACES_AGAIN_RE = re.compile(r"^port runtime: a fixed place of the program was taken as it started \((%s)\), so it started "
                              r"again by itself and has it now \((\d+) more starts?\)$" % PLACES_HOLDER, re.M)
 PLACES_TAKEN_RE = re.compile(r"^port runtime: the graphics memory's fixed place \(0xf314[05]000 to 0xf4000000\) is taken: "
-                             r"%s, after 20 more starts\. The game cannot run without it\. \S.*\.$" % PLACES_HOLDER, re.M)
+                             r"%s, after 20 more starts; the game cannot run without it\. \S.*\.$" % PLACES_HOLDER, re.M)
 
 
 def places_line_checks(output, errors, mode):
@@ -738,19 +745,89 @@ def places_line_checks(output, errors, mode):
     if mode == "ended":
         checks.append(("FAIL" if "the second process still runs" in errors else "PASS",
                        "port_host_places_again", "the second process ends with the first"))
+    if mode == "closed":
+        checks.append(("PASS" if "the second process goes on" in errors and "the first process did not answer" not in errors
+                       and "could not be made" not in errors else "FAIL", "port_host_places_again",
+                       "at the text window's closing the second process is not ended with the first"))
     if mode == "crash":
         checks.append(("PASS" if errors.count("port windows: crash: exception 0xc0000005") == 1 else "FAIL",
                        "port_host_places_again", "a crash is reported once"))
     return checks
 
 
+# finish_test.cpp's runs, on both hosts: the program ended in the middle of
+# a save, by what (HALO2_PORT_TEST_MODE), and how long the end may wait, in
+# milliseconds (files.c: 250 quiet after a save, no new one after 1,000,
+# 3,000 at most), with room for a busy host above and for the clocks'
+# rounding below
+FINISH_RUNS = [
+    ("the window closed in the middle of a save", {"HALO2_PORT_TEST_MODE": "window"}),
+    ("the program ended in the middle of a save", {"HALO2_PORT_TEST_MODE": "exit"}),
+    ("one save after another without end", {"HALO2_PORT_TEST_MODE": "again"}),
+    ("a map copied, no save", {"HALO2_PORT_TEST_MODE": "copy"}),
+    ("a save nobody goes on with", {"HALO2_PORT_TEST_MODE": "stuck"}),
+    ("the first write of all by an exit-time function", {"HALO2_PORT_TEST_MODE": "late"}),
+]
+FINISH_STATUS = {"window": 0xC000013A, "exit": 38, "again": 38, "copy": 38, "stuck": 38, "late": 38}
+FINISH_WAITS = {"exit": (240, 3000), "again": (990, 3000), "copy": (0, 990), "stuck": (2990, 9000)}
+FINISH_PIECES, FINISH_WORDS, FINISH_MARK = 16, 64, b"WHOLE SAVE\0"
+
+
+def finish_save(path):
+    """the number of a whole save finish_test.cpp wrote, or what is wrong"""
+    data = path.read_bytes()
+    body = FINISH_PIECES * FINISH_WORDS * 4
+    numbers = sorted({int.from_bytes(data[i:i + 4], "little") for i in range(0, min(len(data), body), 4)})
+    if len(data) != body + len(FINISH_MARK) or data[body:] != FINISH_MARK or len(numbers) != 1:
+        return "cut: %d bytes, of the saves %s" % (len(data), numbers)
+    return numbers[0]
+
+
+def finish_file_checks(root, output, mode):
+    """what the player finds after finish_test.cpp has ended: the save under
+    way is whole and the new one, the next has its file if it has its
+    folder, and the end waited as long as it had to and no longer"""
+    checks = []
+    drive = next((d for d in (root / "u", root / "U") if d.is_dir()), root / "u")
+    if mode in ("window", "exit", "again"):
+        found = finish_save(drive / "profile")
+        checks.append(("PASS" if found in (range(2, 10000) if mode == "again" else (2,)) else "FAIL", "WriteFile",
+                       "the save under way at the end is whole, and the new one%s" % (
+                           "" if isinstance(found, int) else " (%s)" % found)))
+    if mode in ("window", "exit"):
+        folders = [f for f in drive.iterdir() if f.is_dir() and (f / "SaveMeta.xbx").exists() or
+                   f.is_dir() and any(f.iterdir())]
+        files = [finish_save(f / "profile") if (f / "profile").exists() else "no file" for f in folders]
+        checks.append(("PASS" if files == [3] else "FAIL", "XCreateSaveGame",
+                       "a save made at the end has its folder and its whole file%s" % (
+                           "" if files == [3] else " (%s)" % files)))
+    if mode == "late":
+        said = "a save at the end is made" in output
+        found = finish_save(drive / "late") if (drive / "late").exists() else "no file"
+        checks.append(("PASS" if said and found == 4 else "FAIL", "port_writing_begin",
+                       "a file an exit-time function writes is whole, while another thread begins the first of "
+                       "all%s" % ("" if said and found == 4 else " (%s)" % found)))
+    if mode in FINISH_WAITS:
+        least, most = FINISH_WAITS[mode]
+        said = re.search(r"^the end waited (\d+) ms$", output, re.M)
+        checks.append(("PASS" if said and least <= int(said.group(1)) <= most else "FAIL", "port_files_finish",
+                       "the end waits %d to %d ms%s" % (least, most, "" if said and least <= int(said.group(1)) <= most else
+                                                       " (%s)" % (said.group(1) if said else "no line"))))
+    return checks
+
+
+# a test whose files are looked at after its end: a call that takes the
+# run's root, its output and its mode and gives checks as ERROR_CHECKS does
+FILE_CHECKS = {"finish_test.cpp": finish_file_checks}
+
 ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp": places_line_checks, "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks,
                 "drives_test.cpp": drives_line_checks, "gamepad_windows_test.cpp": overflow_report_checks}
 
 
 # the Linux tests that run more than once
-LINUX_TEST_RUNS = {"drives_test.cpp": DRIVES_RUNS, "places_test.cpp": PLACES_RUNS_LINUX}
-LINUX_TEST_STATUS = {**DRIVES_STATUS, **PLACES_STATUS}
+LINUX_TEST_RUNS = {"drives_test.cpp": DRIVES_RUNS, "finish_test.cpp": FINISH_RUNS, "places_test.cpp": PLACES_RUNS_LINUX}
+# (the window's close is the interrupt signal here)
+LINUX_TEST_STATUS = {**DRIVES_STATUS, **PLACES_STATUS, **FINISH_STATUS, "window": -2}
 # a system call of the host's a test puts its own in place of, for the
 # runtime's calls of it (the linker's --wrap)
 LINUX_TEST_WRAPS = {"places_test.cpp": ["personality"]}
@@ -866,6 +943,9 @@ def run_family(name, test, objs, log):
         if test in ERROR_CHECKS:
             for state, call, what in ERROR_CHECKS[test](output, errors, mode):
                 calls.setdefault(call, []).append((state, what))
+        if test in FILE_CHECKS:
+            for state, call, what in FILE_CHECKS[test](data, output, mode):
+                calls.setdefault(call, []).append((state, what))
         if code != LINUX_TEST_STATUS.get(mode, 0):
             status = code or "0 in the run '%s'" % shows
         done = done and "\ndone " in "\n" + output
@@ -896,7 +976,7 @@ WINDOWS_TEST = "namesakes_test.cpp"
 WINDOWS_MORE_TESTS = [("the scripted gamepad", "gamepad_script_test.cpp"), ("input", "input_test.cpp"),
                       ("times", "times_test.cpp"), ("clock and threads", "clock_threads_test.cpp"),
                       ("console", "console_test.cpp"), ("files", "files_test.cpp"),
-                      ("the drives' folders", "drives_test.cpp"),
+                      ("the drives' folders", "drives_test.cpp"), ("saves at the program's end", "finish_test.cpp"),
                       ("the host layer's edges", "host_review_test.cpp"),
                       ("memory", "memory_test.cpp"), ("the fixed places", "places_test.cpp"),
                       ("the game's file layer", "game_files_test.cpp"),
@@ -922,6 +1002,7 @@ WINDOWS_TEST_LIBRARIES = {
 # folder).
 WINDOWS_TEST_RUNS = {
     "drives_test.cpp": DRIVES_RUNS,
+    "finish_test.cpp": FINISH_RUNS,
     "places_test.cpp": PLACES_RUNS_WINDOWS,
     "gamepad_windows_test.cpp": [
         ("a stand-in library", {"HALO2_PORT_GAMEPAD_LIBRARY": "port_fake_gamepads.dll"}),
@@ -947,6 +1028,12 @@ WINDOWS_TEST_RUNS = {
     ],
     # the memory test, and a crash inside code written at run time, whose
     # block the start-up's crash report names (round 298)
+    # the console test, and once more on a Windows that speaks German (the
+    # host's locale is Wine's language)
+    "console_test.cpp": [
+        (None, {}),
+        ("on a German Windows", {"HALO2_PORT_TEST_MODE": "german", "LC_ALL": "de_DE.UTF-8"}),
+    ],
     "memory_test.cpp": [
         (None, {}),
         ("a crash in written code", {"HALO2_PORT_TEST_MODE": "crash"}),
@@ -971,8 +1058,9 @@ WINDOWS_TEST_RUNS = {
 # (WINDOWS_STRICT; Wine alone still maps a fixed address up there)
 WINDOWS_LOW_MODES = ("low",)
 # and the runs over that strict Windows with every address: a new process
-# with something in a place from its making (places_test.cpp)
-WINDOWS_STOPPED_MODES = ("stopped", "lacking")
+# with something in a place from its making, a start by a shortcut's key, and
+# a process that cannot be put into a second job (places_test.cpp)
+WINDOWS_STOPPED_MODES = ("stopped", "lacking", "key", "one-job")
 # a folder's name with a space and letters outside ASCII and outside the
 # old Western code page, for the runs that must not lose them. Wine reads
 # the names of the host's files by the host's locale, so those runs have
@@ -985,7 +1073,7 @@ WINDOWS_LETTERS_LOCALE = "C.UTF-8"
 # its time limit with 5, a console event with the system's 0xc000013a (the
 # host sees its lowest byte)
 WINDOWS_TEST_STATUS = {"low": 2, "interrupt": 0xC000013A, "crash": 3, "timed": 5, "overflow": 3, "overflow-thread": 3, "interrupt-twice": 0xC000013A,
-                       "close": 0xC000013A, **DRIVES_STATUS, **PLACES_STATUS}
+                       "close": 0xC000013A, **DRIVES_STATUS, **PLACES_STATUS, **FINISH_STATUS}
 # the Windows test runs test.py types Ctrl+C in, by mode, as
 # WINDOWS_START_PRESSES: the line it waits for and how many times
 WINDOWS_TEST_PRESSES = {"interrupt-twice": ("waiting for Ctrl+C", 2), "interrupt": ("waiting for Ctrl+C", 1)}
@@ -1175,6 +1263,21 @@ WINDOWS_START_RUNS = [
     # the lines themselves checked below, new_thread_problems
     ("new-threads", {"HALO2_PORT_WINDOWS_NEW_THREADS": "1"}, 0, ["ok a thread of the test's begins"], [],
      [WINDOWS_NEW_THREAD_LINE, WINDOWS_ENDED_THREAD_LINE]),
+    # an exit-time function that never finishes: 15 s, on every way out
+    ("exit-hang", {}, 15, ["exit-time function begins and does not finish"],
+     ["exit-time function done", "exit-time on_exit status 15 data ok"],
+     "port windows: the exit-time functions did not finish in 15 s; the process ends at once"),
+    ("window-hang", {}, WINDOWS_CONSOLE_EVENT_STATUS, ["exit-time function begins and does not finish"],
+     ["exit-time function done", "no end came"],
+     "port windows: the exit-time functions did not finish in 15 s; the process ends at once"),
+    # a library whose last call must not be waited for (WINDOWS_LAST_CALL)
+    ("library-exit", {}, 16, ["ok the library is loaded"], [], None),
+    ("library-end", {}, 17, ["ok the library is loaded", "exit-time end status 17 data ok"], [], None),
+    ("library-window", {}, WINDOWS_CONSOLE_EVENT_STATUS, ["ok the library is loaded"], ["no end came"], None),
+    ("library-crash", {}, 3, ["ok the library is loaded"], [], ["port windows: crash: exception 0xc0000005 at "]),
+    # a crash in a library's code, and one that is no bad address
+    ("crash-library", {}, 3, [], [], ["port windows: crash: exception 0xc0000005 at "]),
+    ("crash-divide", {}, 3, [], [], ["port windows: crash: exception 0xc0000094 at "]),
     ("two-exits", {}, 11,
      ["exit-time slow function begins", "exit-time slow function done", "exit-time on_exit status 11 data ok"],
      [], None),
@@ -1215,6 +1318,52 @@ WINDOWS_CRASH_NO_PLACES = {
     "crash-timed": ["port windows: the threads at ", "port windows: thread ", "port windows: still running"],
     "timed-crash": ["port windows: the threads at the crash"],
 }
+# the last line of the report after a crash, which the start file shows the
+# player: what it was and whose code it came in (LIBRARY: the C library DLL
+# the program is linked against), with the crash line's own exception and
+# address
+WINDOWS_CRASH_WORDS = {
+    **{mode: ("it wrote to memory it does not have, at 0x00000010", "the program itself")
+       for mode in ("crash", "crash-thread", "crash-threads", "crash-words", "crash-locked", "crash-timed",
+                    "timed-crash", "crash-deep", "library-crash")},
+    "crash-data": ("it ran memory that holds no code, at 0x[0-9a-f]{8}", "the program itself"),
+    "crash-library": ("it wrote to memory it does not have, at 0x000000[0-9a-f]{2}", "LIBRARY"),
+    "crash-divide": ("it divided a number by zero", "the program itself"),
+    "overflow": ("a thread's stack was full", "the program itself"),
+}
+
+
+def crash_words_problems(errors, mode, library):
+    """what is wrong with the crash report's last line"""
+    lines = [line for line in errors.splitlines() if line.strip()]
+    what, where = WINDOWS_CRASH_WORDS[mode]
+    crash = next((m for m in map(re.compile(r"^port windows: crash: exception (0x[0-9a-f]{8}) at (0x[0-9a-f]{8}) ").match,
+                                 lines) if m), None)
+    if not crash:
+        return ["no crash line"]
+    want = r"port windows: the program crashed: %s; in %s, exception %s at %s \(the line \"port windows: crash:\" further " \
+           r"up has its callers\)" % (what, where.replace("LIBRARY", re.escape(library + ".dll")), *crash.groups())
+    if not lines or not re.fullmatch(want, lines[-1]):
+        return ["the last line is '%s'" % (lines[-1] if lines else "")]
+    return [] if errors.count("port windows: the program crashed: ") == 1 else ["the crash's words more than once"]
+
+
+# the library of the start-up test's "library-" runs: the test's own source
+# built with a define, its entry point, and what its last call writes
+WINDOWS_START_LIBRARY_TEST = ("port_start_library.dll", "-DPORT_START_LIBRARY", "port_start_library_entry@12")
+WINDOWS_LAST_CALL = "the library's last call"
+# system calls Windows 7 or a later one brought, which the port asks for by
+# name and does without where there are none: a program that imports one is
+# refused by an older Windows before its first line
+WINDOWS_LATER_CALLS = ("GetSystemTimePreciseAsFileTime", "SetProcessInformation", "SetProcessMitigationPolicy",
+                       "WaitOnAddress", "WakeByAddressSingle", "WakeByAddressAll", "CreateFile2", "CreateFileMappingFromApp",
+                       "MapViewOfFileFromApp", "MapViewOfFile3", "VirtualAlloc2", "VirtualAllocFromApp", "GetSystemCpuSetInformation",
+                       "SetThreadInformation", "SetThreadDescription", "GetThreadDescription", "CopyFile2",
+                       "PrefetchVirtualMemory", "SetProcessDefaultCpuSets", "GetDpiForSystem",
+                       # Windows 7's
+                       "K32GetMappedFileNameW", "K32GetMappedFileNameA", "K32GetModuleFileNameExW", "K32EnumProcessModules",
+                       "TryAcquireSRWLockExclusive", "TryAcquireSRWLockShared", "SetWaitableTimerEx", "CreateRemoteThreadEx",
+                       "GetLogicalProcessorInformationEx", "QueryUnbiasedInterruptTime", "RaiseFailFastException")
 # the runs test.py types Ctrl+C in: the line of the program's output it
 # waits for, and how many times it types (0.3 s after the line, then 1 s
 # apart). Such a run has a terminal of its own for its standard input,
@@ -1246,6 +1395,41 @@ WINDOWS_ALONE_RUNS = [
     ("with the window set", "image-test.exe", True, "HALO2_PORT_WINDOW", True, None),
     ("by another program, no play.cmd", "image-test.exe", False, None, False, None),
     ("another program by a double click", "check-test.exe", True, None, True, None),
+]
+# the start-up test in the game's place behind the start file a Windows PC's
+# folder has (port/window/demo.py's play.cmd), run by Wine's command
+# interpreter, one after another in one folder up to a None and in the next
+# folder after it, the folders side by side: (the start, the mode, the
+# status the system ends the program with, the status play.cmd must end
+# with, the words it must say, words it must not say, whether a crash is in
+# log.txt afterwards, and in log-before.txt). Before WINDOWS_PLAY_CLOSED's
+# the folder is as a player leaves it who closed the text window while it
+# told them what is wrong with their files: that log is no game's, and the
+# crash's stays
+WINDOWS_PLAY_HELP = "To ask for help, send log.txt from this folder."
+WINDOWS_PLAY_CLOSED = "closed while it spoke"
+WINDOWS_PLAY_RUNS = [
+    ("a first game", "play-fine", 0, 0, ["Close the game's window to end", "not this text window", "The game ended by itself."],
+     [WINDOWS_PLAY_HELP, "the program crashed", "ended with status"], False, False),
+    ("a crash", "play-crash", 0, 3, ["The game stopped at a fault: the end of", "port windows: the program crashed: ",
+                                     "in the program itself, exception 0xc0000005", WINDOWS_PLAY_HELP], ["ended by itself"], True, False),
+    ("a start after the crash", "play-fine", 0, 0, ["The game ended by itself."], [WINDOWS_PLAY_HELP, "the program crashed"], False, True),
+    ("a second crash", "play-crash", 0, 3, ["port windows: the program crashed: "], [], True, False),
+    ("a start that was " + WINDOWS_PLAY_CLOSED, "play-fine", 0, 0, ["The game ended by itself."], [], False, True),
+    None,
+    ("no fixed place", "play-refused", 0, 2, ["The game cannot run on this PC as it is now:",
+                                              "port runtime: a place of the test's is taken", WINDOWS_PLAY_HELP], ["may say why"], False, False),
+    ("a library missing", "play-status", 0xc0000135, 0xc0000135, ["a library of Windows that it needs is missing"], ["may say why"], False, False),
+    ("an older Windows", "play-status", 0xc0000139, 0xc0000139, ["this Windows is older than"], ["may say why"], False, False),
+    ("a library that does not start", "play-status", 0xc0000142, 0xc0000142, ["a library it needs could not start"], [], False, False),
+    ("a start that is not allowed", "play-status", 0xc0000022, 0xc0000022, ["a virus scanner did not let it run"], [], False, False),
+    ("a fault with no report", "play-status", 0xc0000005, 0xc0000005, ["its own report did not catch"], [], False, False),
+    None,
+    ("a damaged heap", "play-status", 0xc0000374, 0xc0000374, ["its memory was damaged"], [], False, False),
+    ("a library that stops the program", "play-status", 0xc0000409, 0xc0000409, ["the graphics card's driver"], [], False, False),
+    ("a start refused", "play-status", 5, 5, ["Windows ended the game with status 5: Windows or a virus scanner"], [], False, False),
+    ("another status", "play-status", 77, 77, ["The game ended with status 77: the end of", WINDOWS_PLAY_HELP], ["Windows ended"], False, False),
+    ("the window's close", "play-status", 0xc000013a, 0xc000013a, ["ended by its window's close"], [WINDOWS_PLAY_HELP], False, False),
 ]
 # what the start-up test's own checks (no mode) print about the C library
 # DLL it is linked against, which each run names in HALO2_PORT_TEST_LIBRARY:
@@ -1288,6 +1472,8 @@ WINDOWS_START_TRACE = {
         ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{4}4000,00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
         ("NtProtectVirtualMemory", r"ffffffff,[0-9a-f]{8},[0-9a-f]{8},00000104,[0-9a-f]{8}", "00000000"),
         ("timeBeginPeriod", r"00000001", "00000000"),
+        ("LoadLibraryA", r'[0-9a-f]{8} "kernel32.dll"', None),
+        ("GetProcAddress", r'[0-9a-f]{8},[0-9a-f]{8} "SetProcessInformation"', None),
         ("SetProcessInformation", r"ffffffff,00000004,[0-9a-f]{8},0000000c", None),
         ("GetErrorMode", r"", None),
         ("SetErrorMode", r"0000000[13579bdf]", None),
@@ -1306,6 +1492,8 @@ WINDOWS_START_TRACE = {
         ("NtQueryVirtualMemory", r"ffffffff,[0-9a-f]{4}4000,00000000,[0-9a-f]{8},0000001c,00000000", "00000000"),
         ("NtProtectVirtualMemory", r"ffffffff,[0-9a-f]{8},[0-9a-f]{8},00000104,[0-9a-f]{8}", "00000000"),
         ("timeBeginPeriod", r"00000001", "00000000"),
+        ("LoadLibraryA", r'[0-9a-f]{8} "kernel32.dll"', None),
+        ("GetProcAddress", r'[0-9a-f]{8},[0-9a-f]{8} "SetProcessInformation"', None),
         ("SetProcessInformation", r"ffffffff,00000004,[0-9a-f]{8},0000000c", None),
         ("GetErrorMode", r"", None),
         ("SetErrorMode", r"0000000[13579bdf]", None),
@@ -1371,6 +1559,72 @@ def traced_calls(text, exe):
                     call[2] = m.group(3)
                     break
     return calls
+
+
+def start_file_problems(exe, library, wine, env):
+    """the start file port/window/demo.py puts in a Windows PC's folder,
+    with the start-up test as the game's program: WINDOWS_PLAY_RUNS, one
+    command file for each folder. (each run's name with what was wrong with
+    it, the log's text)"""
+    spec = importlib.util.spec_from_file_location("port_window_demo", ROOT / "port" / "window" / "demo.py")
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    start = demo.windows_texts({})[0].encode("ascii")
+    run_env = {key: value for key, value in env.items() if not key.startswith("HALO2_PORT_")}
+    run_env.update(HALO2_PORT_TEST_LIBRARY=library, LC_ALL="C.UTF-8")
+    groups = [[]]
+    for one in WINDOWS_PLAY_RUNS:
+        if one:
+            groups[-1].append(one)
+        else:
+            groups.append([])
+
+    def play(number, group):
+        top = exe.parent / ("%s.play-%d" % (exe.stem, number))
+        folder = top / "play (1) x86"
+        shutil.rmtree(top, ignore_errors=True)
+        (top / "data" / "maps").mkdir(parents=True)
+        folder.mkdir()
+        (folder / demo.WINDOWS_START).write_bytes(start)
+        shutil.copyfile(exe, folder / demo.WINDOWS_IMAGE)
+        lines = ["@echo off", "cd /d \"%~dp0" + folder.name + "\""]
+        for at, (name, mode, ends, _, _, _, _, _) in enumerate(group):
+            if name.endswith(WINDOWS_PLAY_CLOSED):
+                # the start before it moved the crash's log aside, looked at
+                # the player's files, spoke, and was closed
+                lines += ["move /y log.txt log-before.txt > nul", "echo port link: game data: a stand-in's> log.txt",
+                          "echo a look> log-look.txt"]
+            lines += ["set HALO2_PORT_TEST_MODE=" + mode, "set HALO2_PORT_TEST_STATUS=%d" % (ends - (1 << 32) if ends >> 31 else ends),
+                      "cmd /c %s \"%%~dp0data\" < nul > ..\\screen-%d.txt 2>&1" % (demo.WINDOWS_START, at),
+                      "(echo status %%errorlevel%%)> ..\\status-%d.txt" % at,
+                      "copy log.txt ..\\log-%d.txt > nul" % at,
+                      "if exist log-before.txt copy log-before.txt ..\\before-%d.txt > nul" % at]
+        (top / "all.cmd").write_bytes(("\r\n".join(lines) + "\r\n").encode("ascii"))
+        said, results = [], []
+        run_under_wine([wine, "cmd", "/c", "Z:" + str(top / "all.cmd").replace("/", "\\")], said, top / "all.out", env=run_env,
+                       timeout=300)
+
+        def text(name):
+            return (top / name).read_text(errors="replace").replace("\r", "") if (top / name).exists() else ""
+
+        for at, (name, mode, _, status, has, has_not, crash, crash_before) in enumerate(group):
+            screen, ended = text("screen-%d.txt" % at), re.search(r"status (-?\d+)", text("status-%d.txt" % at))
+            wrong = [] if ended and int(ended.group(1)) & 0xffffffff == status else \
+                ["%s, not status 0x%x" % (ended.group(0) if ended else "no status", status)]
+            wrong += ["no '%s'" % words for words in has if words not in screen]
+            wrong += ["it says '%s'" % words for words in has_not if words in screen]
+            for log, where, want in (("log-%d.txt", "log.txt", crash), ("before-%d.txt", "log-before.txt", crash_before)):
+                kept = "port windows: the program crashed: " in text(log % at)
+                if kept != want and (want or where == "log.txt"):
+                    wrong.append("the crash is %s %s" % ("in" if kept else "not in", where))
+            said.append("$ (under Wine) play.cmd, %s\n%s" % (name, screen))
+            results.append((name, wrong))
+        shutil.rmtree(top)
+        return results, said
+
+    with concurrent.futures.ThreadPoolExecutor(len(groups)) as pool:
+        played = list(pool.map(play, range(len(groups)), groups))
+    return [one for results, _ in played for one in results], "\n".join(line for _, said in played for line in said)
 
 
 def start_trace_problems(calls, library):
@@ -1746,6 +2000,16 @@ def run_windows(args):
                                                              "has warnings", p.stderr.strip()[-3000:]))
             return done(1)
 
+    # the library of the start-up test's "library-" runs
+    # (WINDOWS_START_LIBRARY_TEST)
+    library_name, define, library_entry = WINDOWS_START_LIBRARY_TEST
+    start_library_obj = out / (pathlib.Path(library_name).stem + ".obj")
+    p = run(WINDOWS_CC + [define, "-c", "port/runtime/" + WINDOWS_START_TEST, "-o", str(start_library_obj)], log)
+    if p.returncode != 0 or p.stderr.strip():
+        report.append("the start-up: its test's library %s:\n%s" % ("does not compile" if p.returncode else "has warnings",
+                                                                   p.stderr.strip()[-3000:]))
+        return done(1)
+
     # the namesakes and their argument bytes: what the runtime and the
     # online file define for the game (_Name@N)
     own = {}
@@ -1763,10 +2027,10 @@ def run_windows(args):
             m = re.match(r"^__imp__(\w+)@(\d+)$", s)
             if m:
                 imported[m.group(1)] = int(m.group(2))
-    # and what the strict Windows's stand-ins call themselves: for the
-    # import libraries only, the program has none of it
+    # and what the strict Windows's stand-ins and the test's library call
+    # themselves: for the import libraries only, the program has none of it
     strict_calls = {}
-    for obj in strict_objects:
+    for obj in strict_objects + [start_library_obj]:
         for s in coff_symbols(str(obj), False):
             m = re.match(r"^__imp__(\w+)@(\d+)$", s)
             if m:
@@ -1798,6 +2062,8 @@ def run_windows(args):
                                                 for lib_name in WINDOWS_SYSTEM
                                                 if any(v == lib_name for v in namesakes.values())),
                      len(imported), ", ".join(clash) if clash else "none"))
+    later = sorted(n for n in imported if n in WINDOWS_LATER_CALLS)
+    report.append("windows: calls among them that an older Windows (Vista, 7) lacks: %s" % (", ".join(later) or "none"))
     # no runtime file calls the C library with a file's name as bytes (the
     # start-up does, for the one file of its own setting: it is linked
     # without the host layer in its own test)
@@ -1814,7 +2080,7 @@ def run_windows(args):
                 [str(l) for l in libraries], log)
         return p
 
-    status = 0
+    status = 1 if later else 0
     image = out / "namesakes_test.exe"
     p = link([test_obj, online_obj] + runtime + start, image)
     if p.returncode != 0 or not image.exists():
@@ -1977,6 +2243,9 @@ def run_windows(args):
                 time.sleep(PLACES_LATE.get(mode, 0) if test == "places_test.cpp" else 0)
                 errors = err_path.read_text(errors="replace") if err_path.exists() else ""
                 for state, call, what in ERROR_CHECKS[test](output, errors, mode):
+                    results.setdefault(call, []).append((state, what))
+            if test in FILE_CHECKS:
+                for state, call, what in FILE_CHECKS[test](test_root, output, mode):
                     results.setdefault(call, []).append((state, what))
             good = sorted(n for n, checks in results.items() if all(s == "PASS" for s, _ in checks))
             bad = sorted(n for n, checks in results.items() if any(s == "FAIL" for s, _ in checks))
@@ -2251,6 +2520,10 @@ def run_windows(args):
                 problems += new_thread_problems(lines, errors.splitlines())
             elif "port windows: new thread" in errors or "port windows: ended thread" in errors:
                 problems.append("a thread's start or end on the standard error with the setting unset")
+            if mode in WINDOWS_CRASH_WORDS:
+                problems += crash_words_problems(errors, mode, library)
+            if WINDOWS_LAST_CALL in errors:
+                problems.append("the end waits for a library's last call")
             for text in WINDOWS_CRASH_NO_PLACES.get(mode, []):
                 if text in errors:
                     problems.append("'%s' on the standard error" % text)
@@ -2339,6 +2612,16 @@ def run_windows(args):
                     report.append("  FAIL the start-up, %s, started by itself, %s: %s" % (exe.stem, what, "; ".join(problems)))
                 else:
                     good += 1
+        # the program behind the start file (WINDOWS_PLAY_RUNS)
+        if not variant:
+            problems, said = start_file_problems(exe, library, wine, env)
+            log.append(said)
+            for run_name, wrong in problems:
+                runs += 1
+                if wrong:
+                    report.append("  FAIL the start-up, %s, behind play.cmd, %s: %s" % (exe.stem, run_name, "; ".join(wrong)))
+                else:
+                    good += 1
         # the "shell" run: the status as the system's command shell
         # reads it, through a batch file beside the program
         batch = out / ("%s.status.bat" % exe.stem)
@@ -2365,6 +2648,12 @@ def run_windows(args):
             good += 1
         return 1, runs, good, report, log
 
+    # the library of its "library-" runs, beside the programs
+    p = run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/ENTRY:" + library_entry, "/NODEFAULTLIB", "/SAFESEH:NO",
+             "/OUT:" + str(out / library_name), str(start_library_obj)] + [str(l) for l in libraries], log)
+    if p.returncode != 0 or not (out / library_name).exists():
+        report.append("the start-up: its test's library does not build:\n%s" % (p.stdout + p.stderr).strip()[-3000:])
+        status = 1
     start_built, start_runs, start_good, start_programs = 0, 0, 0, []
     for variant, defines in (("", []), ("_plain", ["-DPORT_TEST_PLAIN_MAIN"])):
         test_obj_s = out / ("start_test%s.obj" % variant)
@@ -2411,7 +2700,8 @@ def run_windows(args):
                   "%d programs, %d of %d runs as they must be (%s)"
                   % (WINDOWS_START, start_built, start_good, start_runs,
                      ", ".join([mode or "checks" for mode, _, _, _, _, _ in WINDOWS_START_RUNS] +
-                               ["trace", "shell"] + ["started by itself, " + run[0] for run in WINDOWS_ALONE_RUNS])))
+                               ["trace", "shell"] + ["started by itself, " + run[0] for run in WINDOWS_ALONE_RUNS] +
+                               ["behind play.cmd, " + run[0] for run in WINDOWS_PLAY_RUNS if run])))
     if start_built < 4:
         status = 1
 

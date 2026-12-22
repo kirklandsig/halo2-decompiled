@@ -603,9 +603,14 @@ def run_case(case, images, wine, out, before_start, first_port=FIRST_PORT):
     found = results(text)
     failed = [w for label, w in found if label == "DID NOT PASS"]
     expected_failures = 0
+    # item 17 is about more than one display, and how many there are is the
+    # host's affair: it is left out where the report lists a single one
+    single = sum(1 for label, w in found if label == "to know" and re.match(r"Display \d+:", w)) == 1
     for want in wanted:
         m = re.match(r"^(to know|not checked|passed|spared):(.*)$", want)
         label, words = (m.group(1), m.group(2)) if m else ("DID NOT PASS", want)
+        if label == "spared" and single:
+            words = ", ".join(str(n) for n in sorted([17] + [int(n) for n in words.split(",") if n.strip()]))
         expected_failures += label == "DID NOT PASS"
         if not any(l == label and (words == w if label == "spared" else words in w) for l, w in found):
             problems.append("no line \"%s: %s\"" % (label, words))

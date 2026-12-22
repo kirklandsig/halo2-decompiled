@@ -41,7 +41,6 @@ PORT_IMPORT void *__stdcall VirtualAllocEx(void *process, void *address, size_t 
 PORT_IMPORT int __stdcall VirtualFreeEx(void *process, void *address, size_t size, unsigned long type);
 PORT_IMPORT int __stdcall VirtualProtectEx(void *process, void *address, size_t size, unsigned long protection,
 	unsigned long *old_protection);
-PORT_IMPORT void __stdcall GetSystemTimePreciseAsFileTime(uint64_t *time);
 /* a thread's times (its creation, its end, its time in kernel mode and in
    user mode, the last two in units of 100 ns), for the processor-time
    clocks */
@@ -897,23 +896,60 @@ unsigned long port_host_process_id(void)
    the standard error does not go there already (a start file sends that to
    a log). The window takes 16-bit characters, whatever page it reads bytes
    in */
+struct port_console_line
+{
+	void *window;
+	unsigned long length;
+	volatile int done; /* written; whoever comes second frees the line */
+	unsigned short text[2 * PORT_HOST_WIDE_SIZE]; /* a folder's name and the words about it */
+};
+
+static void __cdecl port_console_line_write(void *data)
+{
+	struct port_console_line *line = (struct port_console_line *)data;
+	unsigned long written;
+	WriteConsoleW(line->window, line->text, line->length, &written, NULL);
+	NtClose(line->window);
+	if (__atomic_exchange_n(&line->done, 1, __ATOMIC_ACQ_REL))
+		free(line);
+}
+
+/* The line is written by a thread of its own, and waited for half a second:
+   a click in the text window begins a selection there, and Windows holds
+   every write to the window until the player ends it, for ever if they do
+   not know. The caller is a thread of the game's, whose files wait for it
+   (drives.c) */
 void port_host_console_say(const char *line)
 {
 	static const unsigned short name[] = {'C', 'O', 'N', 'O', 'U', 'T', '$', 0};
-	void *errors = (void *)_get_osfhandle(2), *window;
-	unsigned long mode, written;
-	unsigned short wide[2 * PORT_HOST_WIDE_SIZE]; /* a folder's name and the words about it */
-	int length;
+	void *errors = (void *)_get_osfhandle(2);
+	struct port_console_line *copy;
+	unsigned long mode;
+	int length, waited;
 	if (errors != PORT_INVALID_HANDLE && GetConsoleMode(errors, &mode))
 		return;
-	length = MultiByteToWideChar(0 /* the process's code page */, 0, line, -1, wide, 2 * PORT_HOST_WIDE_SIZE);
-	if (length <= 1)
+	copy = (struct port_console_line *)calloc(1, sizeof(*copy));
+	if (!copy)
 		return;
-	window = CreateFileW(name, PORT_ACCESS_READ | PORT_ACCESS_WRITE, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING, 0, NULL);
-	if (window == PORT_INVALID_HANDLE)
+	length = MultiByteToWideChar(0 /* the process's code page */, 0, line, -1, copy->text, 2 * PORT_HOST_WIDE_SIZE);
+	copy->length = (unsigned long)length - 1;
+	copy->window = length <= 1 ? PORT_INVALID_HANDLE :
+		CreateFileW(name, PORT_ACCESS_READ | PORT_ACCESS_WRITE, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING, 0, NULL);
+	if (copy->window == PORT_INVALID_HANDLE)
+	{
+		free(copy);
 		return;
-	WriteConsoleW(window, wide, (unsigned long)length - 1, &written, NULL);
-	NtClose(window);
+	}
+	if (_beginthread(port_console_line_write, 0, copy) == (uintptr_t)-1)
+	{
+		NtClose(copy->window);
+		free(copy);
+		return;
+	}
+	for (waited = 0; waited < 500 && !__atomic_load_n(&copy->done, __ATOMIC_ACQUIRE); waited++)
+		SleepEx(1, 0);
+	if (__atomic_exchange_n(&copy->done, 1, __ATOMIC_ACQ_REL))
+		free(copy);
 }
 
 int port_host_unlink(const char *path)
@@ -1361,6 +1397,30 @@ int port_host_closedir(DIR *directory)
 static int port_thread_clock_time(void *thread, struct timespec *now);
 static int port_thread_clock_of(clockid_t clock, struct timespec *now);
 
+/* the wall clock's call, looked up by name once: the exact one, or on a
+   Windows before 8, which has none, the usual one (its name is one the
+   game uses, so it is looked up too). A program that imports a call the
+   system lacks is refused before its first line */
+typedef void (__stdcall *port_wall_clock_call)(uint64_t *time);
+
+static port_wall_clock_call port_wall_clock(void)
+{
+	static port_wall_clock_call found;
+	port_wall_clock_call call = __atomic_load_n(&found, __ATOMIC_ACQUIRE);
+	if (!call)
+	{
+		void *library = LoadLibraryA("kernel32.dll");
+		if (library)
+		{
+			call = (port_wall_clock_call)GetProcAddress(library, "GetSystemTimePreciseAsFileTime");
+			if (!call)
+				call = (port_wall_clock_call)GetProcAddress(library, "GetSystemTimeAsFileTime");
+		}
+		__atomic_store_n(&found, call, __ATOMIC_RELEASE);
+	}
+	return call;
+}
+
 int port_host_clock_gettime(clockid_t clock, struct timespec *now)
 {
 	if (clock == CLOCK_THREAD_CPUTIME_ID)
@@ -1379,7 +1439,7 @@ int port_host_clock_gettime(clockid_t clock, struct timespec *now)
 	else
 	{
 		uint64_t units;
-		GetSystemTimePreciseAsFileTime(&units);
+		port_wall_clock()(&units);
 		units -= PORT_UNIX_EPOCH_UNITS;
 		now->tv_sec = (int64_t)(units / 10000000u);
 		now->tv_nsec = (long)(units % 10000000u) * 100;
@@ -2017,6 +2077,24 @@ uint64_t port_host_free_memory(void)
 	memset(&status, 0, sizeof(status));
 	status.length = sizeof(status);
 	return GlobalMemoryStatusEx(&status) ? status.available_physical : 0;
+}
+
+/* the low ten bits of a language's number are the language, the rest its
+   country */
+PORT_IMPORT unsigned short __stdcall GetUserDefaultUILanguage(void);
+
+const char *port_host_language(void)
+{
+	static const struct { unsigned short number; char letters[3]; } languages[] = {
+		{0x09, "en"}, {0x11, "ja"}, {0x07, "de"}, {0x0c, "fr"}, {0x0a, "es"}, {0x10, "it"}, {0x12, "ko"},
+		{0x04, "zh"}, {0x16, "pt"},
+	};
+	unsigned short number = GetUserDefaultUILanguage() & 0x3ff;
+	size_t i;
+	for (i = 0; i < sizeof(languages) / sizeof(languages[0]); i++)
+		if (languages[i].number == number)
+			return languages[i].letters;
+	return NULL;
 }
 
 /* SYSTEM_INFO's word at 12: the highest address a program may use */

@@ -1,0 +1,160 @@
+/* port/runtime/finish_test.cpp: tests of the program's end while files are
+   being written (files.c, port_files_finish): the player closes the window
+   in the middle of a save.
+
+   A thread writes a save the way the game does (signed_file_write_work,
+   unknown_2accd0.cpp): opened for writing alone over the old one, its
+   pieces in place, its mark last, then closed; then a new save, whose
+   folder comes first and whose file a moment later. When it is half way
+   through the first, the main thread ends the program.
+   HALO2_PORT_TEST_MODE says how, and what else is going on:
+
+   - window: through the program's own interrupt, as the window's close;
+   - exit: through exit;
+   - again: through exit, while the thread saves one file after another
+     without end;
+   - copy: through exit, while the thread writes a file that is open for
+     reading and writing, as the game's copies of its maps are, and no
+     save: nothing to wait for;
+   - stuck: through exit, while a save's file is open and nobody goes on
+     with it, as on a disk that hangs;
+   - late: through exit, and nothing was written before: an exit-time
+     function writes a file while another thread begins its first.
+
+   What the player finds is on the disk after the end: port/runtime/test.py
+   reads the files (finish_file_checks) and the end's own lines below. */
+
+#include "test.h"
+#include "host_faults.h"
+
+extern "C" int __cdecl fflush(void *stream);
+extern "C" char *__cdecl getenv(const char *name);
+extern "C" int __cdecl atexit(void (__cdecl *function)(void));
+extern "C" void __cdecl exit(int status);
+
+/* the save: PIECES pieces of the save's number, then its mark; test.py has
+   the same numbers */
+enum { PIECES = 16, WORDS = 64 };
+static const char save_mark[] = "WHOLE SAVE";
+
+static volatile bool g_half_way;
+static DWORD g_end_begins;
+
+static bool save(const char *path, DWORD number, DWORD pause)
+{
+	HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+	DWORD piece[WORDS], written = 0;
+	if (file == INVALID_HANDLE_VALUE)
+		return false;
+	for (int i = 0; i < WORDS; i++)
+		piece[i] = number;
+	for (int i = 0; i < PIECES; i++)
+	{
+		if (!WriteFile(file, piece, sizeof(piece), &written, NULL) || written != sizeof(piece))
+			return false;
+		if (i == PIECES / 2)
+			g_half_way = true;
+		Sleep(pause);
+	}
+	bool good = WriteFile(file, save_mark, sizeof(save_mark), &written, NULL) && written == sizeof(save_mark);
+	return CloseHandle(file) && good;
+}
+
+static bool mode_is(const char *mode)
+{
+	const char *now = getenv("HALO2_PORT_TEST_MODE");
+	return now && test_same(now, mode);
+}
+
+static DWORD WINAPI late_writer(void *)
+{
+	save("u:\\profile", 2, 0);
+	return 0;
+}
+
+/* (the thread's save may never be made: the C library may hold the thread
+   until the process ends) */
+static void __cdecl late(void)
+{
+	CreateThread(NULL, 0, late_writer, NULL, 0, NULL);
+	Sleep(300);
+	printf("a save at the end %s\n", save("u:\\late", 4, 0) ? "is made" : "fails");
+	fflush(NULL);
+}
+
+static DWORD WINAPI writer(void *)
+{
+	DWORD pause = 0, count;
+	if (mode_is("copy"))
+	{
+		HANDLE map = CreateFileA("z:\\copy.bin", GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+		static char bytes[0x1000];
+		for (;;)
+		{
+			SetFilePointer(map, 0, NULL, FILE_BEGIN);
+			WriteFile(map, bytes, sizeof(bytes), &count, NULL);
+			g_half_way = true;
+		}
+	}
+	if (mode_is("stuck"))
+	{
+		CreateFileA("u:\\stuck.bin", GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+		g_half_way = true;
+		return 0;
+	}
+	if (mode_is("again"))
+	{
+		for (DWORD number = 2;; number++)
+		{
+			save("u:\\profile", number, 5);
+			Sleep(20);
+		}
+	}
+	save("u:\\profile", 2, 20);
+	/* the new save, on a busy PC: its folder, and its file after a moment */
+	char path[256] = "";
+	if (XCreateSaveGame("u:\\", L"a new one", CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS)
+	{
+		Sleep(60);
+		test_copy(path + test_length(path), "profile");
+		save(path, 3, 5);
+	}
+	return pause;
+}
+
+/* registered before the first write, so it runs once the end has waited */
+static void __cdecl waited(void)
+{
+	printf("the end waited %lu ms\n", GetTickCount() - g_end_begins);
+	fflush(NULL);
+}
+
+int main()
+{
+	atexit(waited);
+	if (mode_is("late"))
+	{
+		atexit(late);
+		printf("done ok\n");
+		fflush(NULL);
+		g_end_begins = GetTickCount();
+		exit(38);
+	}
+	TEST_CHECK("CreateFileA", "the old save is there before the new one", save("u:\\profile", 1, 0));
+	/* the quiet after it is over, so that no run waits for its sake */
+	Sleep(400);
+	g_half_way = false;
+	TEST_CHECK("CreateThread", "a thread writes", CreateThread(NULL, 0, writer, NULL, 0, NULL) != NULL);
+	while (!g_half_way)
+		Sleep(1);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	fflush(NULL);
+	g_end_begins = GetTickCount();
+	if (mode_is("window"))
+	{
+		port_host_interrupt();
+		for (;;)
+			Sleep(1000);
+	}
+	exit(38);
+}

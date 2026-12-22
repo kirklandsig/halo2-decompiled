@@ -47,6 +47,16 @@
    - port_strict_early set: a timed wait or a sleep ends before its time, by
      half, as a Windows one may by up to one tick of its timer.
 
+   - port_strict_window set: the program has a text window (its name opens),
+     and while port_strict_selecting is set the player has a selection
+     there: a write to the window does not come back until it is cleared, or
+     ten seconds have passed.
+     port_strict_lines counts the lines written.
+   - port_strict_language, when not 0, is the number of the language the
+     user's Windows speaks.
+   - A Windows before 8: a call that one brought is not found by its name.
+     port_strict_lacked counts those asked for.
+
    port_strict_refused counts the names refused for their form, so the test
    sees that no call was given one. Built only for Windows, only by
    port/runtime/test.py. */
@@ -72,6 +82,12 @@ PORT_IMPORT int __stdcall SetFileInformationByHandle(void *file, int kind, const
 PORT_IMPORT void *__stdcall VirtualAllocEx(void *process, void *address, size_t size, unsigned long type,
 	unsigned long protection);
 PORT_IMPORT unsigned long __stdcall ResumeThread(void *thread);
+PORT_IMPORT void __stdcall GetStartupInfoW(void *start);
+PORT_IMPORT int __stdcall CreateProcessW(const unsigned short *program, unsigned short *line, void *process_rules,
+	void *thread_rules, int inherit, unsigned long flags, void *environment, const unsigned short *folder, void *start,
+	void *process);
+PORT_IMPORT int __stdcall AssignProcessToJobObject(void *job, void *process);
+PORT_IMPORT int __stdcall SetProcessShutdownParameters(unsigned long level, unsigned long flags);
 PORT_IMPORT __declspec(noreturn) void __stdcall ExitProcess(unsigned int status);
 PORT_IMPORT void *__stdcall MapViewOfFileEx(void *section, unsigned long access, unsigned long offset_high,
 	unsigned long offset_low, size_t size, void *address);
@@ -87,13 +103,17 @@ PORT_IMPORT unsigned long __stdcall SleepEx(unsigned long milliseconds, int aler
 /* an open file's whole name, in the longer form */
 PORT_IMPORT unsigned long __stdcall GetFinalPathNameByHandleW(void *file, unsigned short *path, unsigned long size,
 	unsigned long flags);
+PORT_IMPORT unsigned short __stdcall GetUserDefaultUILanguage(void);
+PORT_IMPORT void *__stdcall GetProcAddress(void *library, const char *name);
+char *__cdecl getenv(const char *name);
 intptr_t __cdecl _wfindfirst64(const unsigned short *pattern, void *data);
 int *__cdecl _errno(void);
 
 /* the test's settings and the count it reads (host_layer_test.c) */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
-int port_strict_stopped;
+int port_strict_stopped, port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
+volatile int port_strict_selecting;
 
 /* held alone by a rename by POSIX's rule, shared by the calls on names, so
    that the rename is one step to them */
@@ -159,6 +179,11 @@ void *__stdcall port_strict_CreateFileW(const unsigned short *path, unsigned lon
 	void *security, unsigned long disposition, unsigned long flags, void *template_file)
 {
 	void *file;
+	if (port_strict_window && path[0] == 'C' && path[1] == 'O' && path[2] == 'N' && path[6] == '$' && !path[7])
+	{
+		static const unsigned short nowhere[] = {'N', 'U', 'L', 0};
+		return CreateFileW(nowhere, access, share, security, disposition, flags, template_file);
+	}
 	if (!strict_name(path, 260) || strict_held(32) || strict_pending())
 		return PORT_BAD_FILE;
 	AcquireSRWLockShared(&strict_names);
@@ -306,11 +331,55 @@ void *__stdcall port_strict_VirtualAllocEx(void *process, void *address, size_t 
 	return strict_address(address, size) ? VirtualAllocEx(process, address, size, type, protection) : NULL;
 }
 
+/* a program started by a shortcut's key (PORT_TEST_KEY): the key stands in
+   the place of the standard input's handle, and a flag says so. STARTUPINFOW
+   is 68 bytes: its flags are at 44, the three handles at 56 */
+void __stdcall port_strict_GetStartupInfoW(void *start)
+{
+	GetStartupInfoW(start);
+	if (getenv("PORT_TEST_KEY"))
+	{
+		*(unsigned long *)((char *)start + 44) |= 0x200;
+		*(unsigned long *)((char *)start + 56) = 0x647; /* Ctrl+Alt+G */
+	}
+}
+
+/* that flag "cannot be used with" the one for the three handles, which
+   needs handles that go on to the new process */
+int __stdcall port_strict_CreateProcessW(const unsigned short *program, unsigned short *line, void *process_rules,
+	void *thread_rules, int inherit, unsigned long flags, void *environment, const unsigned short *folder, void *start,
+	void *process)
+{
+	const unsigned long has = *(const unsigned long *)((const char *)start + 44);
+	if ((has & 0x300) == 0x300 || ((has & 0x100) && !inherit))
+		return strict_refuse(87);
+	return CreateProcessW(program, line, process_rules, thread_rules, inherit, flags, environment, folder, start, process);
+}
+
+/* a Windows before 8, where the process that made this one is in a job
+   already (PORT_TEST_ONE_JOB) */
+int __stdcall port_strict_AssignProcessToJobObject(void *job, void *process)
+{
+	return getenv("PORT_TEST_ONE_JOB") ? strict_refuse(5) : AssignProcessToJobObject(job, process);
+}
+
+/* the process that waits is to be ended after the one it waits for at a
+   sign-out: in the range below the one each process starts with (0x280) */
+static unsigned long strict_level = 0x280;
+
+int __stdcall port_strict_SetProcessShutdownParameters(unsigned long level, unsigned long flags)
+{
+	strict_level = level;
+	return SetProcessShutdownParameters(level, flags);
+}
+
 unsigned long __stdcall port_strict_ResumeThread(void *thread)
 {
 	unsigned long before = ResumeThread(thread); /* the stops it had */
 	if (before != 1)
 		ExitProcess(90);
+	if (strict_level < 0x100 || strict_level >= 0x280)
+		ExitProcess(91);
 	return before;
 }
 
@@ -331,6 +400,40 @@ int __stdcall port_strict_SleepConditionVariableSRW(void **variable, void **lock
 unsigned long __stdcall port_strict_SleepEx(unsigned long milliseconds, int alertable)
 {
 	return SleepEx(port_strict_early && milliseconds > 1 ? milliseconds / 2 : milliseconds, alertable);
+}
+
+int __stdcall port_strict_WriteConsoleW(void *window, const unsigned short *text, unsigned long length,
+	unsigned long *written, void *reserved)
+{
+	int waited;
+	(void)window;
+	(void)text;
+	(void)reserved;
+	/* (the test clears it in a moment; a caller that waits here itself is
+	   let go after ten seconds, so that its check can fail) */
+	for (waited = 0; port_strict_selecting && waited < 10000; waited += 5)
+		SleepEx(5, 0);
+	__atomic_fetch_add(&port_strict_lines, 1, __ATOMIC_SEQ_CST);
+	*written = length;
+	return 1;
+}
+
+unsigned short __stdcall port_strict_GetUserDefaultUILanguage(void)
+{
+	return port_strict_language ? (unsigned short)port_strict_language : GetUserDefaultUILanguage();
+}
+
+void *__stdcall port_strict_GetProcAddress(void *library, const char *name)
+{
+	static const char later[] = "GetSystemTimePreciseAsFileTime";
+	int i = 0;
+	while (later[i] && later[i] == name[i])
+		i++;
+	if (later[i] || name[i])
+		return GetProcAddress(library, name);
+	port_strict_lacked++;
+	strict_refuse(127);
+	return NULL;
 }
 
 intptr_t __cdecl port_strict_wfindfirst64(const unsigned short *pattern, void *data)

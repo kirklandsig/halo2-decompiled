@@ -90,12 +90,14 @@ extern "C" __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, v
 	unsigned long type, unsigned long protection);
 extern "C" int __cdecl _write(int file, const void *data, unsigned int size);
 extern "C" __declspec(dllimport) int __stdcall TerminateProcess(void *process, unsigned int status);
+extern "C" __declspec(dllimport) long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable,
+	const long long *timeout);
 extern "C" void *__cdecl port_host_dlopen(const char *name, int flags);
 extern "C" void *__cdecl port_host_dlsym(void *library, const char *name);
 
-/* ends the process that started this one (the last of the six words of
-   PROCESS_BASIC_INFORMATION is its id), as a list of tasks does */
-static bool end_the_starter(unsigned int status)
+/* the process that started this one (the last of the six words of
+   PROCESS_BASIC_INFORMATION is its id), with the rights given */
+static void *the_starter(unsigned long rights)
 {
 	unsigned long words[6] = {0};
 	void *(__stdcall *open)(unsigned long rights, int inherit, unsigned long id);
@@ -103,9 +105,39 @@ static bool end_the_starter(unsigned int status)
 	*(void **)&open = port_host_dlsym(port_host_dlopen("kernel32.dll", 2), "OpenProcess");
 	*(void **)&look = port_host_dlsym(port_host_dlopen("ntdll.dll", 2), "NtQueryInformationProcess");
 	if (!open || !look || look(GetCurrentProcess(), 0, words, sizeof(words), NULL) < 0)
-		return false;
-	void *starter = open(1, 0, words[5]);
+		return NULL;
+	return open(rights, 0, words[5]);
+}
+
+/* ends it, as a list of tasks does */
+static bool end_the_starter(unsigned int status)
+{
+	void *starter = the_starter(1);
 	return starter && TerminateProcess(starter, status);
+}
+
+/* the text window's closing, for the process that started this one alone,
+   as if the system asked it first: the system's own routine for a console
+   event (kernel32.dll's or kernelbase.dll's, at the same address in every
+   process) on a thread made in it, and its end once that has returned, or
+   after two seconds. Whether it returned: 1, 0, or -1 where the test could
+   not do it */
+static int close_the_starter(unsigned int status)
+{
+	void *routine = NULL, *thread;
+	void *(__stdcall *make)(void *process, void *rules, unsigned long stack, void *begin, void *argument, unsigned long flags,
+		unsigned long *id);
+	const long long two_seconds = -20000000;
+	static const char *const libraries[] = {"kernel32.dll", "kernelbase.dll"};
+	void *starter = the_starter(0x43b); /* a thread made in it, its memory, a look at it, its end */
+	for (int i = 0; i < 2 && !routine; i++)
+		routine = port_host_dlsym(port_host_dlopen(libraries[i], 2), "CtrlRoutine");
+	*(void **)&make = port_host_dlsym(port_host_dlopen("kernel32.dll", 2), "CreateRemoteThread");
+	thread = starter && routine && make ? make(starter, NULL, 0, routine, (void *)2, 0, NULL) : NULL;
+	if (!thread)
+		return -1;
+	const long waited = NtWaitForSingleObject(thread, 0, &two_seconds);
+	return TerminateProcess(starter, status) ? waited == 0 : -1;
 }
 
 /* the strict system's (windows/strict_system.c): a weak name, null in a
@@ -242,6 +274,14 @@ int main(int count, char **words)
 		/* (whoever started the test may have read its output by now; the
 		   standard error is read later, test.py) */
 		_write(2, "the second process still runs\n", 30);
+	}
+	if (test_same(mode, "closed"))
+	{
+		const int returned = close_the_starter(42);
+		Sleep(500);
+		_write(2, "the second process goes on\n", 27);
+		if (returned != 1)
+			_write(2, returned ? "the event could not be made\n" : "the first process did not answer\n", returned ? 28 : 33);
 	}
 #endif
 	if (test_same(mode, "crash"))

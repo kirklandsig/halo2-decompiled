@@ -321,7 +321,60 @@ int main()
 		BYTE *small = (BYTE *)VirtualAlloc(NULL, 12, MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 		BYTE *pool = (BYTE *)VirtualAlloc(0, 0x23000, MEM_COMMIT, PAGE_READWRITE);
 		TEST_CHECK("VirtualAlloc", "small blocks and MEM_COMMIT alone", small != NULL && pool != NULL && small != pool);
+		/* the game's block allocator compares such an address as a signed number (function_13d370) */
+		TEST_CHECK("VirtualAlloc", "memory asked for without an address lies below 0x80000000",
+			(long)block > 0 && (long)small > 0 && (long)pool > 0);
 		TEST_CHECK("VirtualFree", "frees each", VirtualFree(small, 0, MEM_RELEASE) && VirtualFree(pool, 0, MEM_RELEASE));
+#ifdef __ELF__
+		/* the runtime picks these places itself on Linux: 300 blocks of
+		   many sizes, half of them freed and asked for again, each with
+		   its own bytes; then more than there is room for below */
+		{
+			enum { BLOCKS = 300, LARGE = 40, LARGE_SIZE = 0x4000000 };
+			static BYTE *blocks[BLOCKS], *large[LARGE];
+			bool low = true, own = true, again = true;
+			for (int turn = 0; turn < 2; turn++)
+				for (int i = 0; i < BLOCKS; i++)
+				{
+					DWORD size = 1 + (DWORD)i * 1237 % 90000;
+					if (turn && i % 2)
+						continue;
+					if (turn)
+						again = VirtualFree(blocks[i], 0, MEM_RELEASE) && again;
+					blocks[i] = (BYTE *)VirtualAlloc(NULL, size, MEM_COMMIT, PAGE_READWRITE);
+					low = low && (long)blocks[i] > 0;
+					if (!blocks[i])
+						continue;
+					own = own && blocks[i][0] == 0 && blocks[i][size - 1] == 0;
+					test_fill(blocks[i], i + 1, size);
+				}
+			for (int i = 0; i < BLOCKS; i++)
+			{
+				DWORD size = 1 + (DWORD)i * 1237 % 90000;
+				own = own && blocks[i] && blocks[i][0] == (BYTE)(i + 1) && blocks[i][size / 2] == (BYTE)(i + 1) &&
+					blocks[i][size - 1] == (BYTE)(i + 1);
+				again = VirtualFree(blocks[i], 0, MEM_RELEASE) && again;
+			}
+			TEST_CHECK("VirtualAlloc", "300 blocks of many sizes, all below 0x80000000", low);
+			TEST_CHECK("VirtualAlloc", "each zeroed and with its own bytes, places used again too", own);
+			TEST_CHECK("VirtualFree", "frees them all", again);
+			int below = 0, above = 0;
+			for (int i = 0; i < LARGE && !above; i++)
+			{
+				large[i] = (BYTE *)VirtualAlloc(NULL, LARGE_SIZE, MEM_COMMIT, PAGE_READWRITE);
+				(long)large[i] > 0 ? below++ : large[i] ? above++ : 0;
+			}
+			printf("NOTE VirtualAlloc: %d blocks of 64 MB below 0x80000000, then %d above it\n", below, above);
+			TEST_CHECK("VirtualAlloc", "1.5 GB below 0x80000000, and what is left above it once that is full", below >= 24 && above == 1);
+			for (int i = 0; i < LARGE; i++)
+				if (large[i])
+					VirtualFree(large[i], 0, MEM_RELEASE);
+			/* (none of this size fits under the last one: the runtime
+			   has to look from the top again) */
+			BYTE *last = (BYTE *)VirtualAlloc(NULL, LARGE_SIZE, MEM_COMMIT, PAGE_READWRITE);
+			TEST_CHECK("VirtualAlloc", "and below again once there is room", (long)last > 0 && VirtualFree(last, 0, MEM_RELEASE));
+		}
+#endif
 	}
 
 	/* the physical memory's range (0x80061000 to 0x83145000, function_12b400)

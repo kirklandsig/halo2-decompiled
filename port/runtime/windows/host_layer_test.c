@@ -112,6 +112,8 @@ int __cdecl _dup(int handle);
 #ifdef PORT_STRICT_SYSTEM
 extern int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 extern int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
+extern int port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
+extern volatile int port_strict_selecting;
 #endif
 
 static int test_failures;
@@ -1266,6 +1268,53 @@ static void test_wide_names(void)
 #endif
 
 #ifdef PORT_STRICT_SYSTEM
+/* seconds a line for the player takes */
+static double say_seconds(void)
+{
+	struct timespec from, to;
+	clock_gettime(CLOCK_MONOTONIC, &from);
+	port_host_console_say("a line for the player\n");
+	clock_gettime(CLOCK_MONOTONIC, &to);
+	return (double)(to.tv_sec - from.tv_sec) + (double)(to.tv_nsec - from.tv_nsec) * 1e-9;
+}
+
+/* a line in the text window, with and without a selection of the player's
+   there; the languages of a user's Windows; a Windows before 8 */
+static void test_strict_player(void)
+{
+	static const struct { int number; const char *letters; } windows[] = {
+		{0x0409, "en"}, {0x0809, "en"}, {0x0411, "ja"}, {0x0407, "de"}, {0x0c07, "de"}, {0x040c, "fr"}, {0x0c0c, "fr"},
+		{0x0c0a, "es"}, {0x080a, "es"}, {0x0410, "it"}, {0x0412, "ko"}, {0x0404, "zh"}, {0x0416, "pt"}, {0x0419, NULL},
+		{0x0415, NULL}};
+	const struct timespec moment = {0, 5000000L};
+	double held;
+	int i, good = 0, before;
+	port_strict_window = 1;
+	before = port_strict_lines;
+	say_seconds();
+	TEST_CHECK("port_host_console_say", "the line is in the text window when the call returns", port_strict_lines == before + 1);
+	port_strict_selecting = 1;
+	held = say_seconds();
+	printf("NOTE port_host_console_say: %.2f s with a selection in the window\n", held);
+	TEST_CHECK("port_host_console_say", "does not wait for a player who has a selection there",
+		held >= 0.4 && held < 8 && port_strict_lines == before + 1);
+	port_strict_selecting = 0;
+	for (i = 0; i < 1000 && port_strict_lines != before + 2; i++)
+		nanosleep(&moment, NULL);
+	TEST_CHECK("port_host_console_say", "and the line comes when the selection is gone", port_strict_lines == before + 2);
+	port_strict_window = 0;
+	for (i = 0; i < (int)(sizeof(windows) / sizeof(windows[0])); i++)
+	{
+		const char *letters;
+		port_strict_language = windows[i].number;
+		letters = port_host_language();
+		good += letters && windows[i].letters ? strcmp(letters, windows[i].letters) == 0 : letters == windows[i].letters;
+	}
+	port_strict_language = 0;
+	TEST_CHECK("port_host_language", "the language of the user's Windows, whatever its country (15 of them)", good == 15);
+	TEST_CHECK("clock_gettime", "a Windows before 8 lacks the exact clock's call and gets the older one", port_strict_lacked >= 1);
+}
+
 /* a file another program holds for a moment, a file system without
    POSIX's delete, and the names' forms so far */
 static void test_strict_system(const char *root)
@@ -1776,6 +1825,7 @@ int main(void)
 		TEST_CHECK("rmdir", "nothing is left of all these in their folder", count_names(first) == 0 && rmdir(first) == 0);
 #ifdef PORT_STRICT_SYSTEM
 		test_strict_system(root);
+		test_strict_player();
 #endif
 	}
 #ifdef _WIN32

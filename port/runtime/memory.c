@@ -10,6 +10,14 @@
      address, MEM_COMMIT alone (unknown_01cf50.cpp's pool) or with
      MEM_TOP_DOWN, and PAGE_READWRITE. VirtualFree(address, 0, MEM_RELEASE)
      frees a whole allocation and returns nonzero (the game tests it).
+   - Such memory lies below 0x80000000, as the console's does (its physical
+     memory is what lies above). The game's block allocator counts on it
+     (function_13d370, unknown_13d170.cpp): for every priority above seven
+     it reads one place past its table of limits, the pointer to its
+     blocks, and compares it as a signed number. Above 0x80000000 that is
+     negative and the request is refused: no animation was read ahead of
+     its use. Windows gives low addresses by itself; Linux gives high ones,
+     so there the runtime picks the place (port_pages_low).
    - The game keeps its own memory map of the console's physical memory
      (function_12b400): XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0,
      PAGE_READWRITE) once at startup, after which it uses physical address
@@ -314,9 +322,50 @@ static int port_protection(DWORD protection)
 	}
 }
 
+/* pages the caller has no address for, below 0x80000000: right under the
+   last such pages, at a multiple of 64 KB as on the console, or 1 MB
+   further down each time something is there; once more from the top when
+   the bottom is reached, so freed places come back into use. The program's
+   own image and the C library's heap after it lie below the range. NULL
+   when it has no room: the caller then takes what the host gives */
+#define PORT_VIRTUAL_START 0x10000000u
+#define PORT_VIRTUAL_END 0x80000000u
+
+static void *port_pages_low(size_t length, int protection)
+{
+	static uintptr_t last = PORT_VIRTUAL_END;
+	uintptr_t from = __atomic_load_n(&last, __ATOMIC_RELAXED);
+	int turn;
+	if (length < PORT_VIRTUAL_END - PORT_VIRTUAL_START)
+	{
+		for (turn = 0; turn < 2; turn++, from = PORT_VIRTUAL_END)
+		{
+			uintptr_t at = (from - length) & ~(uintptr_t)0xffff;
+			/* (at < from: the length may be more than is left below) */
+			for (; at >= PORT_VIRTUAL_START && at < from; at -= 0x100000)
+			{
+				void *result = mmap((void *)at, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+				if (result == (void *)at)
+				{
+					__atomic_store_n(&last, at, __ATOMIC_RELAXED);
+					return result;
+				}
+				if (result != MAP_FAILED)
+					munmap(result, length); /* a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
+				else if (errno != EEXIST)
+					return NULL;
+			}
+		}
+	}
+	return NULL;
+}
+
 static void *port_pages_new(void *address, size_t length, int protection)
 {
-	void *result = mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
+	void *result = address ? NULL : port_pages_low(length, protection);
+	if (result)
+		return result;
+	result = mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
 	if (result == MAP_FAILED)
 		return NULL;
 	if (address && result != address)
@@ -860,7 +909,7 @@ static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, siz
 		if (highest < high - 1)
 		{
 			snprintf(line, sizeof(line), "port runtime: the game's memory (0x%08lx to 0x%08lx) lies past the highest address "
-				"this system gives the program (0x%08lx): the game needs a 64-bit Windows\n", low, high, highest);
+				"this system gives the program (0x%08lx): the game cannot run, it needs a 64-bit Windows\n", low, high, highest);
 			port_place_say(line);
 			port_places_end();
 		}
@@ -1007,7 +1056,7 @@ static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 	port_host_place_holder((const void *)from, to - from, holder, sizeof(holder));
 	if (port_again_count)
 		snprintf(starts, sizeof(starts), ", after %d more start%s", port_again_count, port_again_count == 1 ? "" : "s");
-	snprintf(line, sizeof(line), "port runtime: the graphics memory's fixed place (0x%08lx to 0x%08lx) is taken: %s%s. The game "
+	snprintf(line, sizeof(line), "port runtime: the graphics memory's fixed place (0x%08lx to 0x%08lx) is taken: %s%s; the game "
 		"cannot run without it. "
 #ifdef _WIN32
 		"A program that puts itself into others may have put it there (an overlay, a screen recorder, a virus "

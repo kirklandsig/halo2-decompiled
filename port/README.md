@@ -1346,6 +1346,21 @@ the true one, and a second copy on the same drives ends with status 2
 grow when the clock is set back. What `link.py` ends with has a table
 ("Linking"). The Windows programs, 20 now, make 1,255 checks in 199 runs,
 every one passing with each DLL.
+Round 310 (2026-12-22): lane 1's review of the runtime for a player on an
+unknown PC (its round 276), each fault mended with a check that fails
+without the mend. A save under way when the window closes is finished
+first; a library or a function that never comes back no longer keeps a game
+without a window running; the log's last line has a crash's reason in words,
+`play.cmd` shows it and keeps the log of the game before; the game speaks
+Windows's own language; words selected in the text window no longer stop the
+game; the runtime imports no call that Windows Vista or 7 lacks
+(`runtime/README.md`, "The program's end"). On Linux the memory the game asks
+for lies below 0x80000000, as the console's does (lane 7's remedy), so it
+loads animations ahead of their use for the first time ("Memory the game asks
+for without an address"). Microsoft's documents were read for each call of
+round 309's new start, and three weak spots they showed are mended ("The
+fixed places"). The Windows programs, 22 now,
+make 1,528 checks in 284 runs, every one passing with each C library.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -2445,6 +2460,9 @@ its own now, and it names those of 9, 16, 17, 21 and 22 that have nothing
 to show on the PC it runs on. Round 308 made 23 shorter, since a second copy
 on the same folder now ends with a word, and added 26. Round 309 gave the
 program the runtime's own hold on the fixed memory (item 1), and added 27.
+Round 310 changed 7 and 20 and added 28 and 29. What the new start asks of
+Windows, call by call, with what no document says, is in `runtime/README.md`,
+"The fixed places".
 
     python3 port/runtime/pc_check.py FOLDER
 
@@ -2497,7 +2515,7 @@ to show on that PC, such as the one on two displays where only one is.
 - **4. A memory stick.** Play from a stick (FAT32 or exFAT) and start a second time. The second start is quicker than the first. Then run check-pc.exe from the stick: it finds no half-written file.
 - **5. The download check.** Start play.cmd after bringing the folder to the PC by a download. If Windows asks, "More info" and "Run anyway" start the game, and nothing asks at the next start.
 - **6. The window covered.** Cover the game's window with another one for a minute while it plays (Windows 11 above all). The sound goes on evenly, and the game has not slowed down.
-- **7. A click in the text window.** Click into the text window behind the game. The game may stand still, by Windows's own rule, and goes on when a key is pressed there.
+- **7. A click in the text window.** Click into the text window behind the game, so that words there are selected. The game goes on, and what it says there comes once a key is pressed in that window. (Until round 310 the game could stand still.)
 - **9. A real gamepad.** Play with it, let it rumble, and end the game while it does, once by closing the window and once with Ctrl+C; also pull it out and put it back. Every button does what it should, the motors stop each time, and the pad works again.
 - **10. A synced folder.** Give the game its files from a synced folder. It plays, with waits the first time a file is needed and none the second time.
 - **11. The headset pulled out.** While the game plays, pull the headset out and put it back, switch a wireless one off and on, change the default device in Windows's sound settings, and once start the game with no device at all. The sound comes back within about two seconds on the new device, without a restart.
@@ -2508,7 +2526,7 @@ to show on that PC, such as the one on two displays where only one is.
 - **17. Two displays.** With two, drag the window from one to the other, then unplug the second while the game is in full screen there, and leave full screen. The window keeps its size to the eye and stays sharp, and it is on the display that is left.
 - **18. The title bar held.** Hold the title bar with the mouse, drag a border, and leave the window's menu open, half a minute each, in a level, while one loads and in a system link game. The picture, the sound and the other players go on, and no key or button stays held. (If not, HALO2_PORT_WINDOW_THREAD=0 brings back the old way, in which the game stops until the button is up.)
 - **19. The screen locked, the PC asleep.** Lock and unlock the screen, then put the PC to sleep and wake it. The picture and the sound go on, the pointer is the window's again, and no key or button stays held.
-- **20. The PC shut down.** Shut the PC down while the game runs. Windows does not ask about a program that does not answer, and the last save is whole.
+- **20. The PC shut down.** Shut the PC down while the game runs, once right after a save. Windows does not ask about a program that does not answer, and the last save is whole.
 - **21. A remote desktop.** If you play through one, or in a virtual machine that shares the mouse: the mouse turns the view, as far as the pointer can go in the window.
 - **22. Other keyboards.** If the check names this item, press the right alt key of the German or French layout, or type with the Japanese, Chinese or Korean one. The left stick is not pressed, and no window for entering text opens over the game.
 - **23. Two copies on one folder.** While the game runs, start play.cmd of the same folder once more. The second one says that the game runs already and does not start, and the first goes on.
@@ -2516,6 +2534,8 @@ to show on that PC, such as the one on two displays where only one is.
 - **25. The way to the first menu.** Give the ZIP file to someone who has not seen the game's port, with nothing else said, and watch: unpacking, check-pc.exe, play.cmd, the title (Escape), a new profile and its name, the main menu. They get there with the folder's own words alone. Write down each place where they stopped or asked.
 - **26. The disk pulled out.** Put your copy of the game on a USB stick, start the game with it, pull the stick out at the main menu, then start a new campaign. The game says that it has problems reading the disc and goes back to its menu, and the text window behind it says the true reason: the folder is no longer there. Put the stick back and start the game again: the campaign starts.
 - **27. A program that draws over games.** If you use one (an overlay with the frame rate, a chat window over the game, a screen recorder), start the game five times with it running. The window opens each time. If it does not, the text window names what sits in the game's memory: write that name down.
+- **28. The end in the middle of a save.** Let the game save, and close its window at that moment; then the same with the text window's own close button. At the next start the save is there each time, and the game had gone within a few seconds.
+- **29. The game's language.** If Windows speaks French, German, Spanish, Italian, Japanese, Korean, Chinese or Portuguese to you, start the game. It speaks the same one, as far as your copy has it.
 
 ## The sort
 

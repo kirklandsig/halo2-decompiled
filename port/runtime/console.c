@@ -65,7 +65,8 @@ static DWORD port_setting(const char *name, DWORD fallback)
 }
 
 /* the language: $HALO2_PORT_LANGUAGE (1-9, function_11ca80's numbers), else
-   the host's locale, else English (1) */
+   the host's locale (on Windows the language of the system's own windows,
+   when no variable names one), else English (1) */
 PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
 DWORD WINAPI port_XGetLanguage(void)
 {
@@ -83,6 +84,11 @@ DWORD WINAPI port_XGetLanguage(void)
 		locale = getenv("LC_MESSAGES");
 	if (!locale || !*locale)
 		locale = getenv("LANG");
+#ifdef _WIN32
+	/* Windows sets none of the three: the language its own windows are in */
+	if (!locale || !*locale)
+		locale = port_host_language();
+#endif
 	for (i = 0; locale && i < sizeof(locales) / sizeof(locales[0]); i++)
 		if (strncmp(locale, locales[i].prefix, 2) == 0)
 			return locales[i].language;
@@ -548,12 +554,14 @@ DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD cre
 {
 	DWORD result;
 	(void)flags; /* the game passes 0 */
+	port_writing_begin();
 	port_save_begin(root);
 	errno = 0;
 	result = port_save_create(root, name, creation_disposition, path, path_size);
 	if (result != ERROR_SUCCESS && result != PORT_ERROR_ALREADY_EXISTS && result != ERROR_FILE_NOT_FOUND && errno)
 		port_drive_fault(port_path_drive(root), errno, PORT_DRIVE_WRITE); /* the game gives no reason, or a wrong one */
 	port_save_end();
+	port_writing_end(1); /* its files come next */
 	return result;
 }
 
@@ -591,6 +599,7 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	int found;
 	if (!name || port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return;
+	port_writing_begin();
 	port_save_begin(root);
 	found = port_save_find(host_root, name, folder_name, sizeof(folder_name));
 	if (found > 0)
@@ -608,6 +617,7 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	else
 		port_set_error(found < 0 ? port_error_from_errno(errno, 1) : ERROR_FILE_NOT_FOUND);
 	port_save_end();
+	port_writing_end(1);
 }
 
 /* a saved-game search: the root's folders that hold a display name, each
