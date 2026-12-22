@@ -2,6 +2,26 @@
 
 The newest entry comes first.
 
+## 2026-12-22: 11284 functions match
+
+```
+matched 11284 of 11326 game functions (2688042 of 2786206 bytes, 96.48%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+8 new matches, none lost:
+- @andrewnakas's #2265, #2266, #2267, #2268, #2269, #2270, #2271: Seven functions by andrewnakas, each written again from the listing: `0x2c0d60` (702 to 0), `0x1d96d0` (684), `0xf2360` (672), `0x2c41b0` (624), `0x259430` (399), `0xd37f0` (375) and `0x4f7e0` (239). `0x41640` matches again as well: it follows the layout of the image, not its source. Nothing lost.
+
+## 2026-12-22: 11276 functions match
+
+```
+matched 11276 of 11326 game functions (2667387 of 2786206 bytes, 95.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+21 new matches, `0x41640` and `0xc2d00` lost to the layout of the image, while `0x54590` and `0x185be0` came back the same way:
+- @andrewnakas's #2260, #2261, #2262, #2263, #2264: 19 functions that had resisted every earlier try match, each written again from the listing: `0x260670` (257 to 0), `0xcd7b0` (476), `0x74aa0` (633), `0x298370` (442), `0x1f0870` (110), `0xd4080` (204), `0x117dd0` (114), `0x1e5bb0` (75), `0x22c0d0` (125), `0xbd090` (18), `0x32350` (209), `0x29cbb0` (115), `0x18ae80` (302), `0xe01d0` (408), `0x16a8e0` (209), `0x1eb8a0` (567), `0x71730` (317), `0xda110` (420) and `0x1d24a0` (159). `0x2d140` no longer depends on the layout of the image. `0x54590` and `0x185be0` match again and `0x41640` and `0xc2d00` do not: all four follow the layout, not their source.
+
 ## 2026-12-22: 11257 functions match
 
 ```

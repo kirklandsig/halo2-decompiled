@@ -4,6 +4,7 @@
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "bit_vector.h"
 
 extern "C" void _ReadWriteBarrier(void);
 
@@ -243,7 +244,6 @@ long __stdcall function_18ae50(long a, long b, real const *values)
 	return 0;
 }
 
-#pragma intrinsic(_ReadWriteBarrier)
 // @retail 0x188f90
 long looping_sound_new_attached(long tag_index, long object_index, short marker_index, long value)
 {
@@ -254,18 +254,16 @@ long looping_sound_new_attached(long tag_index, long object_index, short marker_
 		datum_index = record_pool_allocate(g_4ed28c);
 		if (datum_index != NONE)
 		{
-			s_looping_sound *sound = looping_sound_get(datum_index);
+			s_looping_sound *const &sound = looping_sound_get(datum_index);
 
 			sound->tag_index = tag_index;
-			_ReadWriteBarrier();
 			sound->value2 = 3;
 			sound->flags = 0;
-			_ReadWriteBarrier();
-			sound->flag_bits.bit8 = true;
+			word_flags_set(&sound->flags, 8, true);
 			if (object_index != NONE)
 			{
-				*(char volatile *)&sound->type = 1;
-				*(long volatile *)&sound->value14 = value;
+				sound->type = 1;
+				sound->value14 = value;
 				sound->value10 = object_index;
 				sound->value6 = marker_index;
 			}
@@ -281,7 +279,6 @@ long looping_sound_new_attached(long tag_index, long object_index, short marker_
 	}
 	return datum_index;
 }
-#pragma function(_ReadWriteBarrier)
 
 #pragma auto_inline(off)
 // @retail 0x18a5a0

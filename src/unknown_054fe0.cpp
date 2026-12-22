@@ -334,7 +334,7 @@ bool network_session_interface_get_user_xuid(long index, XUID *xuid)
 }
 
 // @retail 0x647d0
-bool network_session_interface_get_user_properties(long index, long *unknown10, byte *properties, long *unknowna4)
+inline bool network_session_interface_get_user_properties(long index, long *unknown10, byte *properties, long *unknowna4)
 {
 	bool result = false;
 	if (g_4cd868.users[index].valid)

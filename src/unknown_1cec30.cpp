@@ -356,21 +356,6 @@ void s_havok_component::initialize(long object_index)
 	component->unknown9c = 0;
 }
 
-// @retail 0x1cfdf0
-bool havok_component_unknown10_recent(s_havok_component const *component)
-{
-	long game_time = g_510c54->game_time;
-	real seconds = g_510c54->field_2_3 * 0.35f;
-	long ticks;
-
-	__asm
-	{
-		fld seconds
-		fistp ticks
-	}
-	return game_time - component->unknown10 < ticks;
-}
-
 // @retail 0x1cfe30
 void havok_component_unknown10_expire(s_havok_component *component)
 {
@@ -786,7 +771,7 @@ real s_havok_component::rigid_body_mass_get(long rigid_body_index)
 }
 
 // @retail 0x1d0c00
-bool s_havok_component::rigid_body_keyframed(long rigid_body_index)
+inline bool s_havok_component::rigid_body_keyframed(long rigid_body_index)
 {
 	return havok_component_rigid_body_get(rigid_body_index, this)->m_motion->kind_code() == 6;
 }
@@ -3116,8 +3101,7 @@ void function_1cf520(s_1cf520 *arg_1, c_1cf520 *arg_0, bool arg_2, bool arg_3, l
  function_1cf529(&local_0->field_10, (real *)&arg_1->field_28);
  local_2->rigid_bodies.data[arg_5].rigid_body->m_motion->kind_code();
  hkRigidBody *body = local_2->rigid_bodies.data[arg_5].rigid_body;
- real local_3 = 1.0f > body->m_motion->getMass()
-  ? 1.0f : body->m_motion->getMass();
+ real local_3 = MAX(1.0f, body->m_motion->getMass());
  real local_4 = *(real *)local_1 >= 0.0f ? *(real *)local_1 : 0.0f - *(real *)local_1;
  if (!function_x41b793(local_4)) local_4 = 0.0f;
  arg_1->field_38 = local_4 / local_3;

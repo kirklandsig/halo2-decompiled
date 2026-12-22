@@ -215,14 +215,7 @@ real function_1f8940(long actor_index)
 	return length;
 }
 #pragma function(_ReadWriteBarrier)
-/* the parts of the actor's character block and of its vehicle's entry that
-   set the radius of the actor's path source */
-struct s_path_radius_block
-{
-	byte unknown00[4];
-	real radius;
-};
-
+/* the part of the vehicle's entry that sets the radius of the actor's path source */
 struct s_path_radius_element
 {
 	byte unknown00[0x14];
@@ -230,16 +223,6 @@ struct s_path_radius_element
 };
 
 long function_1e4a50(long index);
-
-static inline void path_source_initialize(s_path_source *source, real radius, byte unknown04, long object_index, real unknown4c)
-{
-	memset(source, 0, sizeof(*source));
-	source->radius = radius;
-	source->unknown04 = unknown04;
-	source->object_index = object_index;
-	source->unknown0c = NONE;
-	source->unknown4c = unknown4c;
-}
 
 static inline void path_source_set_point(s_path_source *source, s_path_point const *point, long unknown24)
 {
