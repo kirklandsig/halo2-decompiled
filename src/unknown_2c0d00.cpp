@@ -2407,6 +2407,12 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // test, s, u and o = the existing offset helper in the sphere loop, the unit test and the object test, r = the sphere
 // dot's arguments swapped: r 702, ks 705, u 706, kus 707, dus 707, eus 707, dusr 707, kt 850, kust 851, dust 851, k
 // 860, d 860, e 860, s 860, o 860, ku 860, kuso 860, duso 860. Body unchanged at 702.
+// M3 lane 16 r294 (fast screens with 0x2c0d00 MATCH and 0x29cbb0 and 0x2c41b0 unchanged each run; control 702 at 3727
+// B, +0x4a): the object's radius sum with the parameter first 702 (same code); the entry dot with the previous
+// direction first and the settings test with the object index first 704; the definition's tag index in a local 704;
+// the third marker loop through an element pointer like the other two 704; the first height guard with the 1.0f taken
+// from the position 706; the moving flag as a word joined after the cast 707 (3725 B); the vehicle index read inside
+// the direction test 884 (3742 B, +0x1); the unit pointer set by a ternary 888 (+0xb). Body unchanged.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

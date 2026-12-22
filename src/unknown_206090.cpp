@@ -2028,6 +2028,10 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // factors of the grip cap and of the mass product swapped 1507; all of these 1508. The contact normal through one
 // pointer in the loaded-contact block 1558 (6080 B), also in the slip projection 1558, with early returns 1553, with
 // the load factor last 1553. Body unchanged at 1291.
+// M3 lane 16 r294 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 MATCH each run; control 1291
+// at 6238 B, +0x2). One site at a time: the shared vector3f_scale for the wheel force 1356, for the push-down velocity
+// 1356 (6238 B each), for the normal force 1416 (6217 B); the unpowered slip through scaled_difference3f 1347 (6238
+// B); the powered slip through one vector3f_add_scaled 1380 (6249 B). Body unchanged.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
