@@ -911,6 +911,11 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // NOT kept: grouped starts 1010 retest state 1, wait first 1057 changes case
 // order, NONE guard on the final store 1091 changes test order. Single start
 // condition 1129. Cancel primary or secondary requests 1106/1096, both 1099.
+// M3 lane 16 r290 (1065, unchanged): the target-kind test inverted into nested ifs 1193 (5108 B). The facing
+// threshold as a ternary 1065. The ramp picked by an indexed ternary 1099 (5116 B). The blend clamped in place 1068
+// (5116 B). The blocked arm's timer first 1065. The projectile's data pointer named 1065. NOT kept: `fire =
+// special_pending` in the last arm 1055 (5120 B), because retail tests the flag there and sets a constant, so the
+// gain is only row alignment.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
