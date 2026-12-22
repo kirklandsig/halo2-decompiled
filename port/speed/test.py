@@ -395,6 +395,31 @@ def test_span_levels():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def test_wide_check():
+    """Round 256: the check of the pixels side by side read from a made-up
+    run log in the stage's own wording (the last counts, a described
+    difference), and none for a run without it."""
+    base = os.path.join(OUT, "wide-check")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(os.path.join(base, "with"))
+    os.makedirs(os.path.join(base, "without"))
+    with open(os.path.join(base, "with", "run.out"), "w") as f:
+        f.write("graphics: raster wide check: 65536 bands drawn both ways, 0 different, 1000 pixels written\n"
+                "graphics: raster wide check: band 3 of 64, 2 triangles, differs in colour (modes 1 0 0 0, kinds 1 0 0 "
+                "0, depth 1, blend 0 1 0, alpha test 0, reads 7, written 5 5)\n"
+                "other output\n"
+                "graphics: raster wide check: at the end, 70000 bands drawn both ways, 1 different, 5000000000 pixels "
+                "written\n")
+    with open(os.path.join(base, "without", "run.out"), "w") as f:
+        f.write("graphics: other lines only\n")
+    got = run.wide_check(os.path.join(base, "with"))
+    check("the check of the pixels side by side (round 256): the last counts and the differences reported",
+          got == {"bands": 70000, "different": 1, "pixels": 5000000000, "reported": 1}, str(got))
+    check("the check of the pixels side by side: none in a run without it",
+          run.wide_check(os.path.join(base, "without")) is None)
+    shutil.rmtree(base, ignore_errors=True)
+
+
 def test_setup_check():
     """Round 245: the triangles' setup check read from a made-up run log
     in the stage's own wording (the last counts of each of its two lines,
@@ -1030,6 +1055,7 @@ def main():
     test_compare()
     test_plan_check()
     test_code_check()
+    test_wide_check()
     test_span_levels()
     test_setup_check()
     test_band_check()

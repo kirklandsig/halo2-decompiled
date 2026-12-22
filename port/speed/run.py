@@ -578,6 +578,38 @@ def band_check(run_dir):
     return dict(zip(BAND_KEYS, (int(v) for v in last.groups())))
 
 
+WIDE_CHECK = re.compile(r"graphics: raster wide check: (?:at the end, )?(\d+) bands drawn both ways, (\d+) different, "
+                        r"(\d+) pixels written")
+
+
+def wide_check(run_dir):
+    """Round 256: the check of the spans whose pixels go side by side in a
+    run's log (a run with HALO2_PORT_PIXEL_WIDE=check or check4:
+    graphics_raster.c draws each band of such a draw both ways and
+    compares its bytes and its counts): the last counts the run printed
+    and how many differences it described, or None when the run had no
+    such check."""
+    last, reported = None, 0
+    for name in ("run.out", "run.txt"):
+        path = os.path.join(run_dir, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, errors="replace") as f:
+            for line in f:
+                if not line.startswith("graphics: raster wide check:"):
+                    continue
+                m = WIDE_CHECK.search(line)
+                if m:
+                    last = m
+                elif " differs in " in line:
+                    reported += 1
+    if not last:
+        return None
+    out = dict(zip(("bands", "different", "pixels"), (int(v) for v in last.groups())))
+    out["reported"] = reported
+    return out
+
+
 QUEUE_LINE = re.compile(r"raster queue: (\d+) draws queued, (\d+) waits, (\d+) of them for queued draws, (\d+) draws "
                         r"waited for a slot; check: (\d+) stages compared, (\d+) changed, (\d+) passed over")
 QUEUE_KEYS = ("draws queued", "waits", "waits for queued draws", "waits for a slot", "stages compared",
@@ -1606,6 +1638,17 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("| %d | %d | %d (%d, %d, %d) | %d | %d | %d |" % (
             checked["draws"], checked["shaded"], checked["different"], checked["colour"], checked["level of detail"],
             checked["alpha test and blend"], checked["bytes compared"], checked["bytes different"], checked["reported"]))
+        lines.append("")
+    wide = wide_check(run_dir)
+    if wide:
+        lines.append("## The check of the pixels side by side (HALO2_PORT_PIXEL_WIDE=check, round 256)")
+        lines.append("")
+        lines.append("Each band of a draw whose spans go side by side drawn that way and by the steps before it, its "
+                     "bytes, its pixels and its counts compared (the last counts the run printed):")
+        lines.append("")
+        lines.append("| Bands drawn both ways | Different | Pixels written | Differences reported |")
+        lines.append("| --- | --- | --- | --- |")
+        lines.append("| %d | %d | %d | %d |" % (wide["bands"], wide["different"], wide["pixels"], wide["reported"]))
         lines.append("")
     levels = span_levels(run_dir)
     if levels:
