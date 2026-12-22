@@ -1911,6 +1911,19 @@ void rotate_direction(vector3f *vector, vector3f const *axis, real sine, real co
 // staged cross, axis or input 132/147/184, vector3f_add_scaled on axis or input 146/168, three scaled vectors 151.
 // All cost matches. Same text in all four rotations, projection updated in place 140 (15 lost), paired cross products
 // around the dot 149 (18 lost), axial sum first 146 (16 lost), axis and input via vector3f_scale 147 (18 lost).
+// M3 lane GB r192 (18 valid untried compiled fast trials across 2 batches with all 8 matched peers 0x118140, 0x117c80,
+// 0x30bf0, 0x1462e0, 0x146320, 0x146650, 0x1ecf50 and 0x1eb640 MATCH on every non-pow run, 0 caveats; control 114 at
+// 884/880 B, +0x2, fr=0x1c, 209/209 insns; body unchanged): on HEAD (11 trials), existing `scale_vector_by_double`
+// (keeping `strength` or inlining its expression) ties 114 (`884 B`, same code); inline `wave` +
+// `scale_vector_by_double` 119 (`880 B`); `next` ternary clamp on `g_55ecd0` 139 (`891 B`); a file-local rotation
+// helper shaped like 0x194a10 (`i,k,j` dot, `j,k,i` dot, or written directly in the body) 140 each (`884 B`); a
+// file-local three-scalar incoming rotation helper with inline cross rows 156 (`880 B`); `pow(cos(time * 0.005f), 2)`
+// (HEAD, time-first, or single-expression draw) 253 (`921..922 B, fr=0x18`, emits a `pow` call and breaks `0x118140` at
+// 53). `short rate = g_510c54->field_2_3; real time = (real)g_510c54->game_time * rate;` ahead of `fraction` with
+// duplicated `cos(time * 0.005f)` reproduces the 103 verbatim opening (`884 B, fr=0x1c`, NOT kept: earlier time read +
+// repeated `cos`) without calling `function_146650()`. On that 103 opening (6 trials): the 0x194a10-shaped helper
+// (`i,k,j` dot, `j,k,i` dot, or inline `cross_i`) 129 each (`884 B`), with `vj`/`vk` copies 136 (`893 B, +0x118,
+// fr=0x20`), by-value `axis` 145 (`880 B`), and the three-scalar incoming helper 155 (`880 B`). Body unchanged at 114.
 // @retail 0x117dd0
 void function_117dd0(long index, vector3f *wind)
 {
