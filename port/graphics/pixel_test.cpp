@@ -4520,6 +4520,9 @@ int main()
 		unsigned long long counts[4] = {0, 0, 0, 0};
 		port_vulkan_texture_byte_counts(counts);
 		printf("texture bytes %llu %llu %llu %llu\n", counts[0], counts[1], counts[2], counts[3]);
+		/* round 372: images of fours made, their fillings */
+		port_vulkan_texture_four_counts(counts);
+		printf("texture fours %llu %llu\n", counts[0], counts[1]);
 	}
 	/* round 364: the texture table's entries found through its hint, the
 	   table's searches, and with the hint's check the hints compared with

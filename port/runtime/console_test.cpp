@@ -204,6 +204,29 @@ extern "C" int __cdecl _sopen(const char *path, int flags, int sharing, ...);
 extern "C" int __cdecl _close(int file);
 #endif
 
+/* a disk that cannot give a file's bytes: the test's own read fails, on
+   Linux (on Windows another program's lock on a file's bytes does it, but
+   Wine's reads pass over such a lock; the runtime's lines are the same) */
+#ifdef __ELF__
+static int read_error;
+struct read_piece
+{
+	void *data;
+	unsigned long size;
+};
+extern "C" long __cdecl readv(int file, const read_piece *pieces, int count);
+extern "C" long __cdecl read(int file, void *data, unsigned long size)
+{
+	read_piece piece = {data, size};
+	if (read_error)
+	{
+		*__errno_location() = read_error;
+		return -1;
+	}
+	return readv(file, &piece, 1);
+}
+#endif
+
 static bool hold_file(const char *folder, const char *name, bool from_reading)
 {
 	test_copy(held_path, getenv("HALO2_PORT_ROOT"));
@@ -254,6 +277,118 @@ static long count_saves(XGAME_FIND_DATA *data)
 	while (XFindNextSaveGame(find, data));
 	XFindClose(find);
 	return count;
+}
+
+/* another copy of the game in the middle of a save call on v:, for so many
+   milliseconds: the folder's lock, taken as the runtime takes it (Linux: a
+   lock on the folder itself; Windows: a file in it that nobody else may
+   open) */
+#ifdef __ELF__
+extern "C" int __cdecl open(const char *path, int flags, ...);
+extern "C" int __cdecl flock(int file, int how);
+extern "C" int __cdecl close(int file);
+#endif
+static int other_lock;
+
+static bool other_copy_begins()
+{
+	char path[1100];
+	test_copy(path, getenv("HALO2_PORT_ROOT"));
+	test_copy(path + test_length(path), "/v");
+#ifdef __ELF__
+	other_lock = open(path, 0x10000 /* a folder */);
+	return other_lock >= 0 && flock(other_lock, 2 | 4 /* alone, no wait */) == 0;
+#else
+	test_copy(path + test_length(path), "/port~saves.lock");
+	other_lock = _sopen(path, 0x8000 | 0x100 | 2 /* bytes, made, both ways */, 0x10 /* no one else */, 0600);
+	return other_lock >= 0;
+#endif
+}
+
+static void other_copy_ends()
+{
+#ifdef __ELF__
+	close(other_lock);
+#else
+	_close(other_lock);
+#endif
+}
+
+static unsigned long __stdcall other_copy_thread(void *parameter)
+{
+	Sleep((DWORD)parameter);
+	other_copy_ends();
+	return 0;
+}
+
+/* a call made while another copy is at its own, which ends after 300 ms:
+   how long it took */
+template <class call_type> static long beside_other_copy(const call_type &call)
+{
+	if (!other_copy_begins())
+		return -1;
+	HANDLE thread = CreateThread(NULL, 0, other_copy_thread, (void *)300, 0, NULL);
+	DWORD start = GetTickCount();
+	call();
+	long took = (long)(GetTickCount() - start);
+	WaitForSingleObject(thread, INFINITE);
+	CloseHandle(thread);
+	return took;
+}
+
+struct make_second { void operator()() const; };
+struct count_all { void operator()() const; };
+struct delete_second { void operator()() const; };
+static const WCHAR second_name[] = {'S', 'e', 'c', 'o', 'n', 'd', 0};
+static XGAME_FIND_DATA beside_data;
+static DWORD beside_result;
+static long beside_count;
+static char beside_path[64];
+void make_second::operator()() const { beside_result = XCreateSaveGame("v:\\", second_name, CREATE_NEW, 0, beside_path, sizeof(beside_path)); }
+void count_all::operator()() const { beside_count = count_saves(&beside_data); }
+void delete_second::operator()() const { XDeleteSaveGame("v:\\", second_name); }
+
+static bool waited(long took)
+{
+	return took >= 250 && took < 1900;
+}
+
+/* two copies of the game on one drive folder, and a disk that fails
+   (round 303) */
+static void saves_of_two_copies()
+{
+	char again[64];
+	DWORD start;
+	long before = count_names("v:\\*"), saves = count_saves(&beside_data), took;
+	bool held;
+	took = beside_other_copy(make_second());
+	TEST_CHECK("XCreateSaveGame", "waits while another copy of the game is at a save", waited(took) &&
+		beside_result == ERROR_SUCCESS && is_there(beside_path));
+	took = beside_other_copy(count_all());
+	TEST_CHECK("XFindFirstSaveGame", "waits too", waited(took) && beside_count == saves + 1);
+	took = beside_other_copy(delete_second());
+	TEST_CHECK("XDeleteSaveGame", "waits too", waited(took) && count_saves(&beside_data) == saves);
+	/* one that was stopped in the middle, and keeps its lock */
+	held = other_copy_begins();
+	start = GetTickCount();
+	make_second()();
+	took = (long)(GetTickCount() - start);
+	other_copy_ends();
+	TEST_CHECK("XCreateSaveGame", "goes on after two seconds beside a copy that has stopped", held && took >= 1900 && took < 10000 &&
+		beside_result == ERROR_SUCCESS && is_there(beside_path));
+	TEST_CHECK("XCreateSaveGame", "finds it again", XCreateSaveGame("v:\\", second_name, OPEN_EXISTING, 0, again, sizeof(again)) ==
+		ERROR_SUCCESS && test_same(again, beside_path));
+#ifdef __ELF__
+	saves = count_names("v:\\*");
+	read_error = 5; /* EIO */
+	TEST_CHECK("XCreateSaveGame", "makes no second save of a name when the disk does not give the first's",
+		XCreateSaveGame("v:\\", second_name, OPEN_ALWAYS, 0, again, sizeof(again)) != ERROR_SUCCESS &&
+		XCreateSaveGame("v:\\", second_name, CREATE_NEW, 0, again, sizeof(again)) != ERROR_SUCCESS &&
+		count_names("v:\\*") == saves);
+	read_error = 0;
+#endif
+	XDeleteSaveGame("v:\\", second_name);
+	TEST_CHECK("XDeleteSaveGame", "leaves nothing of it, nor of the lock", count_names("v:\\*") == before);
 }
 
 /* what a program that ended half way left, and files another program holds
@@ -608,6 +743,7 @@ int main()
 
 	saves_half_way();
 	saves_met_half_way();
+	saves_of_two_copies();
 
 	/* launching: a console program cannot run on the port, so the call
 	   returns; then the dashboard ends the program */
