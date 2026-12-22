@@ -1260,6 +1260,14 @@ either way. The Linux window needed no change. The two Linux sound outputs
 look again for a card or a sound server that goes while the game runs, as
 the Windows one has since round 301, in place of silence to the end
 (`sound/README.md`). The runtime is as round 300 left it.
+Round 303 (2026-12-22): on Windows a flood of a socket's notices (anyone
+on the network can send what causes them) no longer holds up a game's read
+or ends its send, and a socket whose way the host code has no place to keep
+is refused, so no read waits that must not (`online/README.md`; the
+socket's own test under Wine makes 61 checks, 51 before). `probe.py` reads
+the names of the game's objects 200 at a time (0.13 s for the Windows
+link's 457, 9.2 s before; the same names). The runtime is as round 300
+left it.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -1408,9 +1416,9 @@ round 250, lane 4's 364 and this lane's 293; 2026-12-20: #2216 lane 2's
 rounds 251 and 252, lane 4's 365 and 366 and this lane's 294 and 295;
 2026-12-21: #2225 lane 2's rounds 253 and 254, lane 4's 367 and 368 and
 this lane's 296, and #2237 lane 2's round 255 and lane 4's 369), but for
-the rows that name lane 4's round 370, lane 2's 256 or this lane's 302,
-whose port pull request was not merged when they were written; the test
-programs' own (`HALO2_PORT_TEST_*`) are left out. The list is checked
+the rows that name lane 4's rounds 370 and 371, lane 2's 256 or this
+lane's 302, whose port pull requests were not merged when they were
+written; the test programs' own (`HALO2_PORT_TEST_*`) are left out. The list is checked
 against the code: every `HALO2_PORT_` name a C or Python file under
 `port/` reads has a row (the window's by its one row, the tests' drive
 letters by the drives' row). One switch is retired:
@@ -1502,6 +1510,7 @@ reads it.
 | `HALO2_PORT_VULKAN_STATE_KEPT` | `graphics/` (lane 4, round 365) | unset or `1`: a draw records only the state commands that change what its command buffer holds; `0`: every one at every draw, as before |
 | `HALO2_PORT_VULKAN_RECORD_PLANES` | `graphics/` (lane 4, round 367) | unset or `1`: the new record of texture planes (the planes made for the stages a shader reads them on alone, the draw's stages worked out once a draw); `0`: the old; `check`: both, compared |
 | `HALO2_PORT_VULKAN_RECORD_WIDE` | `graphics/` (lane 4, round 368) | unset or `1`: a triangle weighed through 1/w has its three corners and its record written in one pass from the processor's SSE registers; `0`: one number at a time, as before; `check`: both, compared |
+| `HALO2_PORT_VULKAN_MERGE` | `graphics/` (lane 4, round 371) | unset or `1`: draws next to each other with the same state go to the host device as one; `0`: each draw its own command, as before (no pixel changes) |
 | `HALO2_PORT_VULKAN_WIDE_INTEGERS` | `graphics/` (lane 4) | `0`: the host device's 64-bit shader integers left off |
 | `HALO2_PORT_VULKAN_CLEAR_SOME` | `graphics/` (lane 4) | `0`: a clear of some of a pixel's channels (the back buffer's alpha alone) goes through the memory, as before (default: drawn on the host device's image) |
 | `HALO2_PORT_VULKAN_SHADOW_RAW` | `graphics/` (lane 4) | `0`: a shadow map's raw depths for the texel reader go through the memory, as before (default: made on the host device) |
@@ -1511,6 +1520,8 @@ reads it.
 | `HALO2_PORT_VULKAN_DEVICE` | `graphics/` | the host device to use, by name |
 | `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | `graphics/` | set to anything: the blend, and the weighing of colours and coordinates, left to the host device as before round 342 (default: the pixel stage's shaders do both) |
 | `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | `graphics/` | the backend's ways before rounds 350 and 351, and the rings' parts and size (for its tests) |
+| `HALO2_PORT_DRAW_FRAMES` | `graphics/` (lane 4, round 371) | unset or `1`: every frame is drawn; `N`: one frame in N (an even N is taken as N + 1); `10s`: one every ten seconds, any number of seconds so. The game itself runs on through the frames left out, so a long run nobody watches gets further |
+| `HALO2_PORT_VISIBILITY_WAIT` | `graphics/` (lane 4, round 371) | unset: a read of a visibility test waits for the host device only in a run with every frame drawn; `0`: never; `1`: always, for a drawn frame's test |
 | `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS` | `graphics/` | a presented frame written to a picture file with its notes: which frame, how often (`0` seconds: every frame the writer is free for) |
 | `HALO2_PORT_FRAME_FILE_QUEUE` | `graphics/` (lane 4, round 369) | unset or `1`: on the software path the frame file's frame is copied in the queue and handed to the writer at the next present; `0`: taken from the memory after a wait for every queued draw, as before; `check`: the queued copy compared with the memory after a wait |
 | `HALO2_PORT_FRAME_FILE_THREAD` | `graphics/` | `0`: every frame file written on the presenting thread (default: a writer thread of its own; the first and a numbered frame are written on the presenting thread either way) |
@@ -2316,7 +2327,7 @@ console build stays the judge of what the game's source may contain.
 ## What only a Windows PC can show
 
 The Windows build has run only under Wine. These need a real PC (rounds
-299 to 301); each says what to do and what should happen.
+299 to 303); each says what to do and what should happen.
 
 1. **The game's fixed memory.** Start the game ten times. It needs a
    64-bit Windows, and the addresses 0x80060000 to 0x83150000 and
@@ -2363,6 +2374,11 @@ The Windows build has run only under Wine. These need a real PC (rounds
     behind a full-screen window. Allowed on private networks, other
     copies see this one's game; refused, they do not, and the game must
     say nothing worse than that no game was found.
+    Then end one copy in the middle of a system link game (close its
+    window, and once more by pulling its network cable): the others' game
+    goes on, and they can find and join a new one without a restart. The
+    system tells a socket of every packet its peer no longer takes, and
+    Wine does not.
 15. **Two copies on one PC**: the second must say that the port is taken.
 16. **A PC with a virtual machine or a tunnel**, whose networks come first
     in the system's list: a system link game must still be found by a
