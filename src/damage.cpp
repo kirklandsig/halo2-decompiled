@@ -5069,6 +5069,11 @@ enum
 // scores `311` (`1889 B`). On the rebuilt held `229` lead (`1881/1880 B, +0x32, 534/533 insns`; 2 trials), combining
 // `tag`/`const` definition + `c_type_47f957` `unknownce` + `silent`, and combining `if/else` `max_body` + named
 // `event` with nested victim test both tie `229` (`1881 B`). Body unchanged at 309.
+// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 309 at 1885 B, +0x21): on the body itself,
+// the two hit bits or'ed in one at a time 309, `reported` declared ahead of the count 309, the top flag bit tested as
+// `(data->flags & 0x80) == 0` 309, the next object's falloff as `damage *=` on the accumulator's own value 309 (all
+// the same length and first difference); the model tag looked up at its use with no pointer local 384 (1887 B).
+// Repeats: `friendly` or the children flags renamed and the report at function scope 309 each. Body unchanged.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

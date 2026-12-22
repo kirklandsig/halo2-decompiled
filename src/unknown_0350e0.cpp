@@ -3030,6 +3030,14 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // step or compound sum 10/10. No repeat 372, capacity filter or break 357/357, prefix
 // check from zero 298. Populated count with shrinking upper bound 348/346 restores
 // EDX and EBP but leaves a compare. Relative creation ordinal 439/457.
+// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 245 at 1324 B, +0x33), all on the held
+// forms, NOT kept. On the 2 (hand-written gate; only pass 4's two reloads are the other way round, +0x205), an own
+// index for one or more of the six loops: loop 3, loop 5 or loops 3 and 4 2; loop 1, 2 or 4 224 each (1339 B); loop 6,
+// loops 5 and 6, loops 1 and 2 or all six 109 each (1335 B); loops 1 to 4 100 (1327 B). The swaps written out with one
+// temporary there: all four, the temporary declared first, passes 3 and 4 or pass 2 2; pass 1 or pass 4 alone 10. On
+// the 14 (the gate as a call): pass 2 14, passes 3 and 4 41, pass 4 65, all four 100. In all of them pass 4 still
+// reloads `first` before the state pointer, where retail reloads the state first; the index locals only move the
+// operand order of the decay sum. Body unchanged.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {

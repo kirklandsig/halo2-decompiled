@@ -4915,6 +4915,13 @@ void function_48010(real const *color);
 // order until an allowance is spent, and 0x222d0's own size decides where it stops; retail's binds do not count
 // against it, as `__forceinline` ones do not, and what is left on the member form is one expansion too many (the 4/5
 // arm's blend op) and the register of the constant 1. Body unchanged.
+// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 202 at 1392 B, +0x135): the texture modes
+// set in each program arm 204 (1392 B). On the match-only form with the copied default arms and the member bind, 184
+// (1347 B, +0x21e, 27 rows unpaired) with the unreachable default and 193 (1362 B) without it: the setter's index as a
+// long or its slot by pointer arithmetic 193 each, the texture modes by if/else or by a return per arm 193 each, case
+// 0 written last 185 (1373 B, 41 rows). What is left there is as before: the 4/5 arm's blend op is one expansion too
+// many, and retail keeps the constant 1 in EDX with the program's address as an immediate. NOT kept: identical arms.
+// Body unchanged.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
