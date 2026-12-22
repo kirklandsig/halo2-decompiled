@@ -7481,13 +7481,7 @@ bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long 
             long total = count - 1;
             for (; i < total; ++i)
             {
-                /* set in two arms: retail makes this flag again at every pass of the loop */
-                bool project;
-                if (perspective)
-                    project = true;
-                else
-                    project = false;
-                function_501e0(points + i, project, midpoints + i);
+                function_501e0(points + i, segments && perspective, midpoints + i);
                 vector3f direction;
                 vector3d_from_points3d(&points[i].field_0, &points[i + 1].field_0, &direction);
                 normalize_inline(&direction);

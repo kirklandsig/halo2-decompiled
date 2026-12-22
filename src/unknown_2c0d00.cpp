@@ -562,26 +562,26 @@ void __stdcall function_2c0d60(long actor_index, byte flags, s_path_settings con
                 (!local_4d3867 && (physics->spheres[s].flags & 2)))
                 continue;
             point3f center;
-            real sphere_radius;
+            real bounding_reach;
             if (physics->spheres[s].node != NONE)
             {
                 transform4x3f *matrix = function_b8bd0(object_index, physics->spheres[s].node);
                 transform4x3f_apply_point(matrix, &sphere->center, &center);
-                sphere_radius = sphere->radius * matrix->scale;
+                bounding_reach = sphere->radius * matrix->scale;
             }
             else
             {
                 transform4x3f_apply_point(&object_matrix, &sphere->center, &center);
-                sphere_radius = sphere->radius * object_matrix.scale;
+                bounding_reach = sphere->radius * object_matrix.scale;
             }
-            if (position->z > center.z + sphere_radius + g_45dbc0 && direction->k > -0.2f)
+            if (position->z > center.z + bounding_reach + g_45dbc0 && direction->k > -0.2f)
                 continue;
-            if (center.z - sphere_radius - g_45dbc0 > position->z && direction->k < 0.2f)
+            if (center.z - bounding_reach - g_45dbc0 > position->z && direction->k < 0.2f)
                 continue;
             vector3f difference;
             vector3d_from_points3d(position, &center, &difference);
             real squared = difference.i * difference.i + difference.j * difference.j + difference.k * difference.k * 4.0f;
-            if (!(squared <= (sphere_radius + radius) * (sphere_radius + radius)))
+            if (!(squared <= (bounding_reach + radius) * (bounding_reach + radius)))
                 continue;
             dword moving = 0;
             if (object->type == 0)
@@ -594,10 +594,10 @@ void __stdcall function_2c0d60(long actor_index, byte flags, s_path_settings con
             if (blocking)
             {
                 if (blocking_obstacles)
-                    obstacle_list_add(blocking_obstacles, (word)obstacle_flags, (point2f const *)&center, object_index, sphere_radius + inflation);
+                    obstacle_list_add(blocking_obstacles, (word)obstacle_flags, (point2f const *)&center, object_index, bounding_reach + inflation);
             }
             else
-                obstacle_list_add(obstacles, (word)moving, (point2f const *)&center, object_index, sphere_radius + inflation);
+                obstacle_list_add(obstacles, (word)moving, (point2f const *)&center, object_index, bounding_reach + inflation);
         }
     }
 }

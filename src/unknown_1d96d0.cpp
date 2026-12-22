@@ -45,7 +45,7 @@ struct s_collision_object_header
 	s_collision_object *object;
 };
 
-struct s_collision_model
+struct s_model_materials_view
 {
 	byte unknown00[0x60];
 	long material_count;
@@ -138,9 +138,9 @@ void function_1d96d0(long component_index)
 
 		vector_constructor_iterator(entries, sizeof(s_collision_damage_entry), MAXIMUM_COLLISIONS, function_1da540);
 
-		s_collision_object_header *object_header =
+		s_collision_object_header *object_entry =
 			&((s_collision_object_header *)g_4e0300->data)[object_index & 0xffff];
-		s_collision_object *object = object_header->object;
+		s_collision_object *object = object_entry->object;
 		long entry_count = 0;
 		long world_collision_count = 0;
 		long definition_index = collision_object_get(object_index)->definition_index;
@@ -281,7 +281,7 @@ void function_1d96d0(long component_index)
 		}
 		if ((world_impulse >= 0.001f || object_impulse >= 0.0f) && !TEST_FIELD_BIT(object->body_depleted) &&
 			definition->model_tag_index != NONE &&
-			((s_collision_model *)g_4e3b44[definition->model_tag_index & 0xffff].bytes)->material_count > 0)
+			((s_model_materials_view *)g_4e3b44[definition->model_tag_index & 0xffff].bytes)->material_count > 0)
 		{
 			long object_contact_index = NONE;
 			long contact_index = NONE;
