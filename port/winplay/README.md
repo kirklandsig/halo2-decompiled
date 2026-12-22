@@ -626,7 +626,9 @@ arguments in brackets, globals by index and constants by value).
 `--script-bodies` reads every script's body too, once a level. The rows
 go to the run's folder as link.py writes them (`scripts.tsv`,
 `samples.tsv`, `script-bodies.txt`), and while the run goes to
-`scripts-live.tsv` (a row when a thread first shows, changes or goes);
+`scripts-live.tsv` (a row when a thread first shows, changes or goes),
+beside it `level-live.tsv` with the level answer's rows as they come (the
+unit's body and shield and its weapons' rounds with each; round 348);
 the report gives each script thread's span, every thread at the last
 read, and each read whose game time fell 50 ticks or more below the one
 before (a level's start, the end of a scene that sets the time again, or
@@ -847,6 +849,20 @@ back was moved by it, not carried by the level: the walk begins again
 set back is an old one; one run of round 340 took the move for a ride
 and stood to its end).
 
+**Another level (round 348).** The game time falls as well when a level
+ends and the next begins. The answer now reads the level's count of trigger
+volumes with the game time: another count, with the time's fall or at two
+script reads in a row, is another level. It is told as that and not as a
+set back or a death, and what was kept of the level before is forgotten: the
+structures left, the scripts seen at a volume, the way file's being for
+another level, and that the run began from a save. The first run past the
+third campaign level's end had counted its two changes of level as deaths
+and would not go to the next level's first change of structure, by the rule
+for a run from a save (below). A new level's clock starts once more when its
+opening scene is over (from about 2,200 ticks to under 50 in the level after
+the third): back to 150 ticks or less with no wait passed, once a level, is
+told as the start of its play.
+
 **An exit status lost at the end (lane 12's round 294).** Under Wine a
 thread that is still ending while the main thread leaves can cost the
 program its exit status: the process then ends by signal 11 with no
@@ -1017,7 +1033,10 @@ a comment, and each line is one of:
 - `run V`: the way to volume V is run, not walked (round 345, below); a
   volume with no way in the file has a planned one (round 346) run;
 - `jump V  X Y Z`: the leg to this place of the way to volume V is a jump
-  from the place before it, crouched in the air (round 347, below).
+  from the place before it, crouched in the air (round 347, below);
+- `cover V X0 X1 Y0 Y1 [Z0 Z1]  X Y Z ...`: a retreat from inside the box
+  goes by these places to the last, out of the enemies' sight (round 348,
+  below).
 
 A way file that changes while a run goes on is read again before the next
 wait is gone for (round 345), so a way learnt from one run can be given to
@@ -1051,14 +1070,14 @@ what the globals read, how long, why it ended) and each stand place
 (how far it was, the pushes, how near the unit came).
 
 The kept file, `ways/level-way.txt`, is for that level (52 trigger
-volumes): since round 347, 335 places in 29 ways, to volumes 12,
+volumes): since round 348, 341 places in 29 ways, to volumes 12,
 13, 7, 8, 9, 10 and 0, then, once the structure has changed, 45, 16, 46
 and 2, past the change back 43, 42, 17, 41, 40, 39, 18, 24, 19, 20, 32,
 34, 35 and 4, and in the structure after that 29, 21 and 31, in the
 order the level asks for them, and 26, the lift after 31. Each leg to 29
 was walked by a real run with each C library (43 and 42 first in round
-345's batch B; 17, 41 and 40 in round 346; the rest in round 347), those
-to 21 and 31 by one with `msvcrt`; the places of 17's stair are
+345's batch B; 17, 41 and 40 in round 346; the rest in round 347), 31 by both in
+the same round, and 21 by `msvcrt` there and by `ucrtbase` in round 348; the places of 17's stair are
 port/play's round 405's. The ways from 39 on are the walked track of
 port/play's round 406, thinned to a place every 0.6 to 3.3, those to 29,
 21 and 31 by the places its round 407 kept of it (the
@@ -1172,8 +1191,8 @@ behind a wall), and the track is dropped where the unit fell more than
 0.6: nothing before a drop can be walked back to.
 
 **The fight (round 344).** Rounds 340 to 343 only walked. Now, with an
-enemy within 4.0 of the unit (or within 9.0 when it was hit in the last
-8 s), the level answer stops the walk, turns the view at the nearest one
+enemy within 4.0 of the unit (or within 6.5, 9.0 before round 348, when it
+was hit in the last 8 s), the level answer stops the walk, turns the view at the nearest one
 a push at a time, up or down where needed, and holds the right trigger
 for 6 of the game's reads once the view is within 6 degrees of it (more
 for a near one: the angle 0.3 makes at its distance; a turn takes up to
@@ -1189,9 +1208,9 @@ A fight ends with no enemy left to fight, with none within 4.0 and no hit
 for 8 s, after 60 s, or when the shield is low and
 no enemy within 3.0 (the retreat's turn); then the walk has 8 s before
 the next, 25 s when the fight told on nobody, cut short by a new hit.
-Since round 346 a burst lasts 0.9 s of the game's frames, 6 reads at the
-least and 14 at the most, since one read is one frame: 6 of them are 5 s
-at 1.2 frames a second and 0.5 s at 12.
+Since round 348 the trigger is held from one push to the next while the
+view stays near the enemy (below); before, each burst was a push of its
+own (0.9 s of the game's frames in rounds 346 and 347).
 There is no fight before the level's first wait is gone for: units stand
 at touching distance in its opening scene, their teams not yet set. The
 report gives each fight (when, where, the enemies in range, bursts, look
@@ -1215,7 +1234,12 @@ all, the unit goes to a weapon with more that lies free within 6.0 on
 its floor and holds the action button over it for 10 reads; one it does
 not get in 8 pushes or 2 holds is let be for 300 s. The report gives the
 weapons as they changed (slots and rounds in numbers), the changes, the
-blows and each weapon gone to. `--no-fight` leaves the using of it out;
+blows and each weapon gone to. (The 8 rounds are 40 since round 348, below,
+and the unit also goes to a weapon when one of the two it holds has 10
+rounds or fewer: in the last fight the one with rounds was taken up only
+once both were empty. A firing push pulls the trigger twice, for a weapon
+that fires a burst a pull.)
+`--no-fight` leaves the using of it out;
 the reads go on.
 
 **A way that is run (`run V`, round 345).** 14 of round 344's 31 set
@@ -1228,7 +1252,11 @@ then the furthest one the unit has come to; a push that failed is
 followed by plain ones until one gains. No retreat begins there, and a
 fight only while the walk is stuck with an enemy within 2.0. The run
 begins with a full shield: the unit stands at its first place until then,
-30 s at most, unless an enemy is within 9.0.
+30 s at most, unless an enemy is within 6.5 (9.0 before round 348). Since
+round 348 the ways to 34 and 35 are walked, not run: 34 is a lock that
+shuts, and an enemy with a shield in it kills with one stroke (runs X and Y
+from full health, run M of round 347 with it 0.3 away), and past it the way
+steps off an edge onto a floor that ends just beyond.
 
 **A wait it is too early for (`after V`, round 345).** From the structure
 change on script 344 waits for volume 16, while script 341 still has its
@@ -1345,6 +1373,15 @@ the floor is seen to move (two reads in a row that carry the unit up or
 down by 0.2 or more and twice as far as it moves flat; then for 45 s,
 within 8 of there) a place counts as reached by its flat distance.
 
+**A loose thing on a place of the way (round 348).** A place counted as
+reached within 0.6 up or down. On the way to volume 21 two units (runs Y and
+AA) stood right at a place, 0.03 to 0.14 from it, but 0.88 over it, on
+something that lay there and is not in the level's mesh. The way was given up
+after three pushes, no other could be planned ("no floor under the unit"), and both
+were killed as they searched. Now up to 1.0 over a place is at it, and
+on the leg; down it is 0.6 as before, so a jump that was not up is still
+seen.
+
 **A wait the save has passed already (round 347).** A run from a save
 stands where the game's checkpoint is, which can lie past a volume's wait.
 That wait is then never read, so nothing counted as passed and no line
@@ -1400,6 +1437,108 @@ happened to swing it north. The way now goes through the middle and turns
 south past it. The other stop of round 346, (17.5, -52.85) at the end of the
 west walkway, is a real door (object 317): its flag 1 is set, so only a
 script opens it.
+
+**The trigger held (round 348).** A burst of 0.9 s came every 2 to 5 s in
+round 347's last fights: the trigger was up while the view turned and while
+each push was judged. Now it stays down from one push to the next while the
+view is within 15 degrees of the enemy, the view being brought the last
+degrees meanwhile with the stick less far over the less is left, and a
+push of the fight is judged 0.1 s after its end (a frame at the least). A
+weapon whose magazine holds 40 rounds or fewer fires a few rounds a pull,
+so for it the trigger is pulled for 4 of the game's ticks in every 13. What
+the fire does is judged once a second of it; the report has it for each
+weapon and distance (seconds of fire, rounds, vitality taken). A grenade is
+no longer thrown with none held. In a stand a fight that tells goes on
+past its 60 s, since no walk waits for it.
+
+The view was allowed 6 degrees off when the trigger went down and was not
+corrected under 3, where a unit 5 away is some 3 wide: run J's 63 rounds at
+one 5.6 away took 0.57 of its vitality. It is corrected from 1 degree now,
+and a weapon fired pull by pull fires after no turn of more than 10; each
+burst's line says how far off the view was. The fight takes on enemies
+within 6.5 (9.0 before: in runs E and F 1.0 of vitality took 59 rounds from 6
+to 9 away and 38 from nearer). In a stand for a squad's end it begins from
+that whole range, and does not break off at 4.0: run D's unit stood 4.1
+from the last of volume 16's squad for minutes and fired nothing.
+
+**The weapons loaded between fights (round 348).** The first slot's weapon
+held no rounds loaded and 108 to spare in all of round 347's lives in the
+last fight: the fight changed weapons only once the one in hand had none
+at all, and nothing ever loaded one. Now, with no enemy within 4.0 and no
+hit for 2 s, a weapon with rounds to spare and less than half of the most
+it was read with is taken in hand (the Y button) and loaded (a tap of the X
+button, 45 ticks for each of 3 tries, then left alone for 60 s). In a fight
+a weapon in hand with nothing loaded is changed for one that has rounds.
+The unit goes to a weapon that lies near once it has 40 rounds or fewer in
+all (8 before), when that one has 8 more than the held one with least, which
+it takes in hand first, since the weapon in hand is the one given up.
+
+**An enemy whose shield is down (round 348)** goes first, whatever is
+nearer (but one within 1.1), when it is within 6.0; and it is finished
+before the step back, for 6 s a fight, while the unit's body is over 0.6:
+after a retreat's 40 s its shield would be whole again.
+
+**A blow that takes nothing (round 348).** An enemy within 1.1 is struck,
+with a burst after the blow in the same push. A blow that lands kills most:
+3 of them took 2 enemies in two fights. But at the foot of the jump before
+39 small enemies with no shield crowd round the unit, under its view, and
+run N gave 14 such pushes in two lives there: each took a second or more,
+the burst fired in one of them, and the unit was set back both times. Now
+after one blow that left the enemy as it was the rest of the fight fires at
+touching distance too, as long as the weapon in hand has rounds. There the
+view has to be right as well: run R fired 50 rounds at such an enemy 0.7
+away with the view 13 to 22 degrees over its middle and took nothing. The
+height the view may be off is now what 0.12 makes at the enemy's distance
+(8 degrees at the least), the side what 0.2 makes for one never seen with a
+shield, and the view is brought nearer for up to 3 reads of a firing push,
+not one. On a way that is run a fight begins only after two pushes in a row
+that failed, the second with a jump, over those that stand in the way.
+
+**A place out of sight (`cover V`, round 348).** A line `cover V X0 X1 Y0
+Y1 [Z0 Z1]  X Y Z ...` names a box and the places by which a retreat from
+inside it goes, in the start's frame, to the last of them, which the
+enemies of V's room do not see. Without heights the box reaches 1.5 over
+and under its first place. Such a retreat also begins with an enemy as near
+as 2.0 (3.0 for one back along the track), and each of its places has as
+many pushes as its distance takes and 2 more, but is left after 2 in a row
+that brought it no nearer. Any retreat ends on its way once the shield is
+whole and no enemy is within 6.5. In a stand the unit comes out
+again by the same places. On a way that is run a retreat begins from inside
+such a box only, and the unit fights and loads there as in a stand (the
+rule's first form left it no fight, and run V's unit stood there and fired
+at nobody until it was dead, 26 s later). The file has 5 such lines, for 21,
+31 and the last fight, port/play's round 407's, found on the level's
+collision mesh from the places the enemies had stood at. Its seven for 17
+and 39 were tried and left out: the enemies of the room before see 17's
+place, so runs V and X, which went there with the shield low, were shot at
+there and died, while run R's unit ran on from 17 and came through 40 three
+times.
+
+**Which enemies the unit can see (round 348).** An enemy counted as one to
+fight by its distance and height alone. Run D's unit fired some 80 bursts at
+five enemies 3.9 to 5.8 away, past volume 16's wait, and took nothing: they
+stood in the room before, a wall between, and it stood for that squad's end
+until it was stopped. With `--plan-ways` the answer now asks `plan.py`, every
+0.4 s, which of the 8 nearest enemies within 12 the straight line from the
+view's point reaches with no surface of the level's mesh in it, at the
+enemy's middle or 0.25 over it. One that is hidden is not fought, does not
+hold a retreat, a loading or a way up, and in a stand for a squad's end is
+walked to by a planned way at once and not by straight pushes first. An enemy
+within 1.5 and no more than 0.6 higher or lower, one seen in the last second,
+one not asked about yet and one whose answer is 5 s old count as seen (the
+enemy of run R's 50 rounds, above, stood 1.0 under the landing the unit was
+on); so does everything without the option.
+Doors and machines are no part of the mesh, so an enemy behind a shut door
+counts as seen. The report counts the questions and both answers.
+
+**A push's length in ticks (round 348).** The answers count a push or a
+press in the game's reads of the gamepad, one a frame. With every frame
+drawn a frame is 2 of the game's ticks or more; with one in eleven drawn it
+is about one. The second level's control was then pressed for 4 ticks at a
+time, too short for the game: two such runs pressed it 69 and 33 times and
+never set the device, where a run with every frame drawn set it at its
+first press. So while frames come faster than 2 ticks each, a push's reads
+are given to the script reader as 2 ticks a read.
 
 **A stand for the other script (round 346).** Two scripts wait for volume
 16. The answer goes for the wait of one, and once it has passed stood for
@@ -1490,7 +1629,9 @@ the game writes its newest checkpoint to the player's profile, and the
 menus lead back to it. `--keep-saves NAME` copies the profile's two drives
 to `build/winplay/saves/NAME-VOLUME` meanwhile. `--saves-from NAME-VOLUME`
 begins a run from such a copy: `starts/resume.txt` presses the menus, and
-the level answer begins as soon as the way file's level is there, its
+the level answer begins as soon as the way file's level is there (or, since
+round 348, once another level than the menus' own has been there 5 s: a
+save of the level after it), its
 places' frame from the file's `start` line. A file named `save-now` in a
 going run's folder asks for a save at once (kept as NAME-asked). A quit
 that does not leave the level in 120 s (a scene opens no pause) is tried
@@ -1498,7 +1639,12 @@ once more, then left. The step back to the checkpoint is no set back in
 the report's counts. Such a run has seen no change of the structure of its
 own, so a row of the table that leads back is left alone, as after a
 change it made itself, unless the unit is by the own places of the way to
-that row's volume already. A save the Linux build's run made (port/play's
+that row's volume already. A save asked for goes back to the game's
+newest checkpoint, which may lie far behind: from volume 17 to 18 there is
+none, and run R (round 348) lost its walk past 39 to a save before 18. After
+the load the answer waits until the game time has run for 3 s: run Q's first
+read of the unit was one of before it, 12 from where the unit stood, and the
+way chosen from there was the wrong one. A save the Linux build's run made (port/play's
 `--keep-saves`, the same main) loads in the Windows image too: copy its
 two folders to `build/winplay/saves/NAME-VOLUME`. `--clean` deletes the
 kept saves.
@@ -1920,7 +2066,8 @@ scratch folder, write what a build and a run write:
   nearer the unit all the while (nothing gone for until the hold ends,
   then the held wait first), and one ended at its most; avoided places
   no cells of the search and on no plan; the kept file of the folder
-  (29 ways since round 347, 18 of them run, two places jumped to, 19
+  (29 ways since round 347, 16 of them run, two places jumped to, 5
+  `cover` lines since round 348, 19
   `onward` lines, one hold on globals 21 and 19, one stand place, one avoided place, no leg longer than 3.5, the way to volume 0
   led to by the ways to 10, 9, 8, 7, 13 and 12, the way to volume 42 by
   those to 43, 2, 46, 16, 45 and 0, the way to volume 31 by those to 21, 29, 4, 35,
@@ -1979,7 +2126,8 @@ scratch folder, write what a build and a run write:
 - the weapons (`level_arms`, round 345): the fight's level with two
   weapons and their rounds, read through the stand-in object headers:
   the one in hand empty after 3 rounds and changed for the other; both
-  empty, the unit walks up to the enemy and strikes it; no enemy near, a
+  empty, the unit walks up to the enemy and strikes it; one that a blow
+  takes nothing from is struck once and then fired at (round 348); no enemy near, a
   weapon that lies 4.9 away gone to and taken; one that no hold takes let
   be after 2, and the walk goes on;
 - away from an enemy with a shield (`level_backing`, round 345): an enemy
@@ -2012,7 +2160,9 @@ scratch folder, write what a build and a run write:
 - a way that is run (`level_run`, round 345): the fight's level with an
   enemy nothing reaches beside the way: several places in one push, no
   fight and no retreat on it, every place reached; the same way walked
-  is not at its end in 300 s;
+  is not at its end in 300 s; and with a place out of sight beside it
+  (round 348) the unit goes there with its shield low, fights from there
+  and runs on once the shield is whole;
 - grenades (`level_throw`, round 346): thrown at an enemy with a shield in
   reach, not at a lone one without, none beside a unit at peace; the fight
   is over sooner by them;
@@ -2024,21 +2174,40 @@ scratch folder, write what a build and a run write:
   question only where there is none, a way to an enemy a stand waits for
   beyond the straight pushes' leash, only the part of a level round the
   unit and the goal laid out, and a plan that ends on a kept way followed
-  by the rest of it;
+  by the rest of it; and what `plan.py` says can be seen through a floor,
+  over it, through its gap and from an eye far from the last one;
+- an enemy behind a wall (`level_sight`, round 348): not fired at while the
+  planner says it is hidden, walked to by a planned way in a squad's stand,
+  fought once it is seen, and the wait passes; with no such planner it is
+  fired at from the start;
 - the game's own save (`level_saves`, round 346): saved before a volume's
   wait, the profile copied, gone on from with no set back counted; a quit
   that does nothing tried twice, then left; a save asked for by a file; a
-  run begun from one, which answers nothing in any other level;
+  run begun from one, and (round 348) one of another level than the way
+  file's, begun once that level has been there 5 s, where the menus alone
+  begin nothing;
 - a wait the save has passed (`level_saved_wait`, round 347): a run begun
   in the box of a volume no script waits for any more, while one waits for
   a count of the living: the volume counts as passed, the way of its
   `onward` line is walked to the door the squad is behind, the squad is
   fought there and the next volume passes; without the rule the unit
   stands to the end;
+- the level's last fight (`level_last_fight`, round 348): a weapon with
+  nothing loaded taken in hand and loaded between fights, one that no tap
+  loads left after its tries; a small magazine fired pull by pull and no
+  trigger held once the fight is over; a retreat by a `cover` line's places
+  to the last, and out again by them, with no death where the unit dies
+  without the line; an enemy whose shield is down finished before the step
+  back, for 6 s and not with the unit's body low; no grenade with none held;
+- a push's length (`steps_in_ticks`, round 348): reads given as 2 ticks each
+  while frames come faster than that, and left as they are else;
 - the run-up of a jump on a way (`level_leap`, round 347): a landing only
   a crouched jump begun within 0.2 of one place reaches: up from there at
   the first try; from a place 0.45 off every jump fails, each begun again
   at the run-up, and after 8 the way is left;
+- a loose thing on a place of the way (`level_thing`, round 348): the unit
+  0.88 over the place is at it and goes on with no failed push; by the
+  rule before, the way is given up there;
 - a shut door across a way (`level_door_wait`, round 347): one that opens
   only for a unit that stays beside it: waited for with no failed push
   and no longer push across it, and the way walked on; without the rule
@@ -2085,6 +2254,11 @@ scratch folder, write what a build and a run write:
   stands after set backs in a row to one save, longer each time up to
   their most, and a structure change made before the save kept (round
   344);
+- another level (`level_next`, round 348): the game time falls and the
+  count of trigger volumes is another's: told as another level, no set
+  back and no death, what was kept of the level before forgotten and the
+  new level's wait answered; the same when the new count is read before
+  the time's fall; the same count is a set back as before;
 - the campaign's difficulty (`difficulty_taps`, round 343): the run's
   copy of the campaign script keeps every line under its number, with
   easy's tap of the direction pad after them, 8 s before the difficulty
@@ -2184,7 +2358,7 @@ scratch folder, write what a build and a run write:
   and a run's stop line at the time limit (its own end, or a signal's
   after the runtime's lines).
 
-## How far a run gets (rounds 328 to 347, 2026-12-15 to 22)
+## How far a run gets (rounds 328 to 348, 2026-12-15 to 22)
 
 Wine 10.0 with no display, the Vulkan backend (through Wine to the host's
 software Vulkan driver), the image of `port/link.py --port-opt 3
@@ -4032,6 +4206,94 @@ the run second at which the unit was first in the box):
   before 24 was up at the third in both, from 0.96 and 1.05; the first two,
   from 1.16 to 1.40, gained 0.12 to 0.23 each. So its run-up place is about 0.2 too far off.
 
+**Round 348: the level's last fight won with both C libraries, its end
+seen, and the next level's first minutes, on main's own image.** Main's
+source is that of 61595cff5; the optimised images are 5,733,888 bytes with
+`ucrtbase` (no name missing) and 5,733,376 with `msvcrt` (one missing: a C
+maths call the compiler makes of a power of two in port/graphics, below).
+The scratch image of rounds 345 to 347 is gone: main's own start-up takes
+`HALO2_PORT_DRAW_FRAMES=N` now (one frame in N drawn), given with `--env`.
+"1 in 11" in the table is a run with it, about one game tick a frame, as a
+player's console runs; "all" is a run that drew every frame, 9 to 17 ticks
+a second here. Software runs on easy, load 45 to 105 on the 32 processors;
+each number is the run second the unit was first in the box.
+
+| Run | Drawn | Begun from | Volumes (run seconds) | Set back | Frames, end |
+| --- | --- | --- | --- | --- | --- |
+| D, `ucrtbase` (load 75) | all | start-up | 12 (1,160), 0 (2,611), 45 (2,691), 16 (3,102) | 0 | 25,269; 3,923 s |
+| K, `msvcrt` (85) | all | start-up | 12 (1,683), 0 (2,343), 45 (2,404), 16 (2,807) | 1 | 18,186; 3,632 s |
+| E, `ucrtbase` (92) | 1 in 11 | start-up | 12 (1,035), 0 (1,851) | 0 | 32,308; 1,988 s |
+| F, `msvcrt` (93) | 1 in 11 | start-up | 12 (1,168), 0 (2,140), 45 (2,287) | 3 | 36,422; 2,296 s |
+| N, `ucrtbase` (105) | 1 in 11 | past 16 | 46 (530), 2 (711), 43 (718), 42 (726), 17 (781), 41 (806), 40 (820), 39 (902) | 2 | 14,653; 1,301 s |
+| R, `ucrtbase` (73) | 1 in 11 | before 2 | 2 (301), 43 (305), 17 (364), 41 (378), 40 (388), 39 (662) | 1 | 11,716; 786 s |
+| X, `ucrtbase` (65) | 1 in 11 | past 17 | 41 (415), 40 (423), 39 (439), 18 (457), 24 (466), 32 (508), 34 (656), 35 (797), 4 (828), 29 (835), 21 (1,209), 31 (1,235), 26 (1,270), 22 (1,441), the last fight won (1,717), the next level (1,906) | 3, none after 34 | 41,449; 2,246 s |
+| Y, `msvcrt` (65) | 1 in 11 | past 17 | 41 (321), 40 (330), 39 (358), 18 (375), 24 (389), 35 (724), 4 (751), 29 (763) | 8, 7 of them in the room of 29 | 47,268; 2,320 s |
+| AA, `ucrtbase` (65) | 1 in 11 | start-up | 12 (969), 13 (1,069), 0 (1,450), 16 (1,612), 46 passed (1,853), 2 (2,070), 43 (2,075), 17 (2,117), 41 (2,134), 40 (2,143), 39 (2,368), 18 (2,390), 24 (2,405), 4 (2,604), 29 (2,619) | 5: one before 2, one past 40, three past 29 | 66,419; 3,350 s |
+| BB, `msvcrt` (65) | 1 in 11 | X's save in the next level | none: the answer did not begin there (mended) | 0 | 10,176; 465 s |
+| CC, `msvcrt` (61) | 1 in 11 | X's save, past 21 | 31 (286), 26 (310), 22 (319), the last fight won (930), the next level (939) | 3, all in the last fight | 20,131; 1,038 s |
+| DD, `msvcrt` (65) | all | X's save in the next level | none: 64 s of play there | 0 | 2,251; 373 s |
+| EE, `ucrtbase`, Vulkan (98) | 1 in 11 | the same | none: 148 s of play there | 0 | 3,719; 293 s |
+
+- **The last fight.** Run X (`ucrtbase`) came to volume 22 at 1,441 s and
+  had won at 1,717 s, in the first life it spent there; run CC (`msvcrt`),
+  begun past 21 on X's save, won at 930 s in its fourth life, after three
+  of 73, 150 and 250 s. (Ten lives in round 347 won nothing.) X went back
+  to the place out of sight 5 times and came out again with a full shield,
+  its body never under 0.55; the script's first wait there (no more than 4
+  left) passed 48 s after it came in. Of 13 parts of the fight 5 took an
+  enemy down, 6 in all, in 100 bursts. It loaded the first slot's weapon
+  and used it up, and twice took up a weapon with 180 to 240 rounds from
+  the floor. CC's first life went back along its own track, in the enemies'
+  sight, and was lost so.
+- **The level's end.** In X script 387 and the ending's scene ran from
+  1,731 to 1,905 s, 5,223 ticks at the 30 a second a console has. The scene
+  was drawn whole, with the bars of a wide picture. In CC the harness's own
+  press for a jump fell on the scene's first ticks and skipped it, as a
+  player's does: the state before the scene was restored, and the next
+  level began within 0.5 s. Either way the next level loaded with no pause
+  to be seen in the reads. It has 132 trigger volumes and a table of 4
+  changes of structure. Its own opening scene takes some 2,200 ticks, then
+  its clock starts again near 0 and the player's own view comes 12 s later.
+  The unit walked there, a save was asked for and written, and the menus
+  led back to it with both libraries. No crash, no line of the start-up's,
+  nothing missing: the end of a level asks nothing of the Windows build
+  that it lacks.
+- **A black floor in the next level (the software backend).** The first
+  room's floor is exactly black on the software backend, and things below
+  it show through: it is not drawn. In five runs with either C library,
+  with every frame drawn or one in 11, it was so in the player's own view
+  from the first seconds on, for as long as they stood there (BB: 200 s,
+  14% of the lower half of the picture); one frame of DD, as the scene
+  ended, had it right. The Vulkan backend draws the floor in every frame
+  looked at (EE, 17 of them in play), from the same save. With
+  the software path's own switches off, all eleven of the pixel stage and
+  the triangle walk, it is black as well, so it is none of the faster ways.
+  The unit stands at 8.9 -97.1 4.3 there. No other place was looked
+  at for it.
+- **Volume 21 with `ucrtbase`** (X, at 1,209 s) was the last volume of this
+  level that only one library had passed. The door before it opened as the
+  group of 29 fell to 0.35 of its strength, 156 s after X came to 29.
+- **Deaths.** 11 of round 348's set backs were looked at one by one: 6 came
+  from full health in one stroke, by an enemy with its shield whole at 0.4
+  to 0.9. The room of 29 is what still costs lives: X was through it in one
+  life, Y lost seven and never saw the door open.
+- **24's jump** came up from 1.07 before it or nearer in every life, and
+  never from 1.12 or further. A run-up place 0.2 nearer (17.92 -67.76) was
+  tried and put back: the unit stops 0.2 short of it, at the thing it jumps
+  onto, and spends up to 4 small pushes there. The tries themselves press
+  it closer; it was up at the 3rd to 6th. 39's was up at the first or
+  second try in most lives.
+- **From start-up.** Run AA (`ucrtbase`, one frame in 11 drawn) went from
+  the title to volume 29 in one run, at 2,619 s, with two set backs, one
+  before volume 2 and one past 40; round 347's best was 40 at 3,359 s. The
+  door before 21 opened for it in its first life there. It stood on a loose
+  thing over a place of the way, gave the way up (mended since, above) and
+  was killed at 3,010 s with every round spent, and twice more in the room
+  of 29, at 3,199 and 3,344 s, where I ended it. So no one run has gone
+  from start-up to the last fight yet. With one frame in 11 drawn a run
+  from start-up needs about 45 minutes to 29 here; D and K, with every
+  frame drawn, needed 52 and 47 to volume 16.
+
 **What does not work yet, and whose it is:**
 
 - *The scripts' fixed press times* (port/play's scripts; the scripted
@@ -4172,17 +4434,19 @@ the run second at which the unit was first in the box):
   last fight. The door before 21 opens once round 29's group is down to
   0.35 of its strength (P; O's and Q's units, on the scratch image, were set
   back there five times and never saw it open); 21, 31, 26 and 22 are walked,
-  the last three with both C libraries. Left there: 21 with `ucrtbase` (no
-  run of it had the door open), and the gun's arm, where units are shot at
-  from three sides (run R's was killed there three times).
-- *The level's last fight* (the harness). Script 387 waits, after 22, until no
+  all four with both C libraries since round 348. Left there: the room of
+  29, whose group comes again and again to touching distance (round 348's
+  run Y was set back there seven times), and the gun's arm, where units are
+  shot at from three sides (round 347's run R was killed there three times;
+  round 348's X crossed it twice of twice).
+- *The level's last fight* (the harness): won in round 348 (above), by the
+  first slot's weapon loaded, the trigger held, an enemy whose shield is
+  down finished first, the place out of sight by the lift's lower end, and
+  weapons taken up from the floor. Script 387 waits, after 22, until no
   more than 4 of the last group live, then until none does, and the level
   ends some steps later.
   Ten lives were spent on it in round 347, none won; the best brought the
-  group down to 4. What to try: more than one weapon (the one in the first
-  slot held 0 loaded and 108 spare rounds all the while, and was never
-  taken up), fights from the lift's door, and an enemy whose shield is down
-  finished before the step back.
+  group down to 4.
 - *A run from a save before volume 45* (the harness): done in round 347. It
   has not seen volume 15 pass, so the way on from there (`onward 15 45 40`)
   did not begin, and run U of round 346 stood for script 341's squad to its
@@ -4195,7 +4459,11 @@ the run second at which the unit was first in the box):
   a step to the side started that count again). Since round 345 an enemy
   that comes no nearer is let be, and after volume 15 the unit walks on to
   the door the squad is behind (`onward`): 3 stands ended 6 to 25 s after
-  that walk began, 2 to 5 places in.
+  that walk began, 2 to 5 places in. In round 348 two runs that drew every
+  frame, on the code of its start, stood for volume 16's squad without
+  end, the enemies left out of sight behind a wall and counted as near;
+  since the answer asks for a line of sight (above) the two stands there
+  ended by themselves after about 250 s.
 - *The game's read of a prop that is none* (the game source): the crash of
   round 344's batch B, above; it came again in round 346 (run P), at the
   same place and by the same callers. The game source tests for an actor
@@ -4295,8 +4563,11 @@ the box before it (round 346) they pass volumes 17 and 41 with both C
 libraries, and 40 with one; with the way through the opening past 17, the
 doors waited for and the ways run on to 4 (round 347) 40 and every volume
 after it to 29, with both, and from there 21, 31, 26 and 22 to the level's
-last fight. Left: that fight; the player's unit
-kept alive from volume 2 on; one run from start-up as far as that; the
+last fight. With the fight's rules of round 348 both C libraries win it,
+the level ends, and the next one loads and is walked in. Left: a way file
+for that next level (its first wait is a box on a floor above); the player's
+unit kept alive in the room of 29 and past volume 2; one run
+from start-up as far as the last fight (round 348's best came to 29); the
 search itself, which still does not find the stair from the platform;
 `--answer-revert` in a real revert; and the look tests' other branch
 should it come.

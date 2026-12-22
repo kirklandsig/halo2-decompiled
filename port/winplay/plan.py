@@ -26,6 +26,13 @@ requests:
     the furthest of its places that can be come to is ("via" in the answer:
     its number from 0)
 
+A third question asks what can be seen from a place (round 348):
+
+    {"id", "eye" [x, y, z], "at" [[x, y, z], ...]}
+
+answered by {"id", "sees" [true or false, ...]}: whether the straight line to
+each passes no surface of the mesh. A door or a machine is no part of it.
+
 Only the part of the level round the two points is laid out on the classes'
 grid (MARGINS, a wider part when the first has no way), each surface cut to
 it: a campaign level laid out whole took 10 GB in one of the class's four
@@ -60,6 +67,9 @@ MARGINS = (10.0, 28.0)  # how far beyond the unit and the goal the laid out part
 MARGIN_UP = 6.0         # and up and down
 VIA_HIGH = 0.5          # a kept way's place and the floor under it differ by no more in height
 MEMORY_MOST = 6 << 30   # bytes this process may take
+SIGHT_FAR = 16.0        # the surfaces this far from the eye are kept for the questions after it,
+SIGHT_MOVED = 4.0       # until it is this far from there
+SIGHT_ENDS = (0.05, 0.25)       # left out of a line at its eye and at its other end
 
 
 def load_source(path):
@@ -106,6 +116,7 @@ class Planner:
         self.source, self.memory = source, memory
         self.key, self.lots, self.ways, self.held = None, None, None, []
         self.corners, self.laid = None, 0
+        self.near, self.near_at = [], None      # the surfaces round the last eye
 
     def level(self):
         """Reads the loaded structure's surfaces, once for each structure:
@@ -135,6 +146,7 @@ class Planner:
         if src.Mesh.where(memory) != key:
             return "the level changed while its mesh was read"
         self.key, self.lots, self.held = key, [(p, m, self.bounds(p, m)) for p, m in lots if p], []
+        self.near_at = None
         return None
 
     @staticmethod
@@ -286,7 +298,71 @@ class Planner:
             i = j
         return out
 
+    def surfaces(self, eye):
+        """The surfaces near EYE: [(low corner, high corner, the plane's
+        normal and distance, points)], kept while the eye stays near."""
+        if self.near_at is not None and math.dist(eye, self.near_at) <= SIGHT_MOVED:
+            return self.near
+        low, high = [c - SIGHT_FAR for c in eye], [c + SIGHT_FAR for c in eye]
+        self.near, self.near_at = [], list(eye)
+        for polygons, matrix, (a, b) in self.lots:
+            if any(a[k] > high[k] or b[k] < low[k] for k in range(3)):
+                continue
+            for corners, _ in polygons:
+                p = self.moved(corners, matrix)
+                least, most = [min(c[k] for c in p) for k in range(3)], [max(c[k] for c in p) for k in range(3)]
+                if any(least[k] > high[k] or most[k] < low[k] for k in range(3)):
+                    continue
+                # (the normal over all its corners: a mesh's plane is not placed with its points)
+                n = [sum((c[(k + 1) % 3] - d[(k + 1) % 3]) * (c[(k + 2) % 3] + d[(k + 2) % 3])
+                         for c, d in zip(p, p[1:] + p[:1])) for k in range(3)]
+                size = math.sqrt(sum(x * x for x in n))
+                if size > 1e-9:
+                    n = [x / size for x in n]
+                    self.near.append((least, most, n, sum(n[k] * p[0][k] for k in range(3)), p))
+        return self.near
+
+    @staticmethod
+    def crosses(a, b, surface):
+        """Whether the line from A to B passes through the convex SURFACE."""
+        least, most, n, d, p = surface
+        for k in range(3):
+            if min(a[k], b[k]) > most[k] or max(a[k], b[k]) < least[k]:
+                return False
+        da, db = sum(n[k] * a[k] for k in range(3)) - d, sum(n[k] * b[k] for k in range(3)) - d
+        if da * db >= 0.0:
+            return False
+        q = [a[k] + da / (da - db) * (b[k] - a[k]) for k in range(3)]
+        k = max(range(3), key=lambda i: abs(n[i]))      # flat along its steepest axis
+        i, j, side = (k + 1) % 3, (k + 2) % 3, 0
+        for c, e in zip(p, p[1:] + p[:1]):
+            turn = (e[i] - c[i]) * (q[j] - c[j]) - (e[j] - c[j]) * (q[i] - c[i])
+            if abs(turn) > 1e-9:
+                if side and (turn > 0.0) != (side > 0):
+                    return False
+                side = 1 if turn > 0.0 else -1
+        return True
+
+    def sees(self, req):
+        """Which of the places AT can be seen from the EYE."""
+        why = self.level()
+        if why is not None:
+            return {"id": req.get("id"), "sees": None, "why": why}
+        eye, got = req["eye"], []
+        near = self.surfaces(eye)
+        for at in req["at"]:
+            far = math.dist(eye, at)
+            if far <= sum(SIGHT_ENDS):
+                got.append(True)
+                continue
+            a = [eye[k] + SIGHT_ENDS[0] / far * (at[k] - eye[k]) for k in range(3)]
+            b = [at[k] + SIGHT_ENDS[1] / far * (eye[k] - at[k]) for k in range(3)]
+            got.append(not any(self.crosses(a, b, surface) for surface in near))
+        return {"id": req.get("id"), "sees": got, "why": None}
+
     def answer(self, req):
+        if "eye" in req:
+            return self.sees(req)
         began = time.time()
         got = {"id": req.get("id"), "way": None, "whole": False, "left": None, "length": None, "why": None}
         got["why"] = self.level()

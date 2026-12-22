@@ -176,7 +176,11 @@ way 42  20.90 -41.80 -6.5  20.20 -41.75 -6.3  18.90 -42.10 -5.7  17.80 -42.90 -5
 way 17  17.80 -42.90 -5.5  18.30 -42.60 -5.5  18.35 -43.60 -5.5  18.40 -44.60 -5.5
 way 17  18.60 -45.90 -5.5  18.60 -47.30 -5.5  19.60 -48.00 -5.5  19.30 -48.80 -5.5
 way 17  17.20 -49.30 -4.5  15.90 -49.40 -4.0  16.00 -47.70 -4.0  16.70 -46.95 -4.0
-way 17  18.50 -46.25 -4.0  19.60 -45.40 -4.0  20.80 -44.50 -4.0
+# (round 348: by the second of two rows of weapon racks there, on the south
+# side of the way in, for its rounds: port/play's round 407 came by one with
+# 220. Before the opening, out of the next room's sight)
+way 17  18.60 -46.40 -4.0  19.20 -48.00 -4.0  19.65 -48.55 -4.0  19.20 -48.00 -4.0
+way 17  18.60 -46.40 -4.0  19.60 -45.40 -4.0  20.80 -44.50 -4.0
 
 # then on volume 41, along the same upper floor. When 17's wait has passed
 # its script asks for nothing for a while, and up to 15 enemies are within
@@ -204,17 +208,24 @@ onward 42 17 0
 # and thinned, round 347). 39 is on a platform 1.5 over 40's floor: the open
 # stair on its east side ends at a landing 1.0 over that floor, which only a
 # crouched jump from the north reaches, begun 1.2 to 1.45 before it (from
-# further off it comes down under the landing)
+# further off it comes down under the landing), and only on its east part:
+# something stands on the west one that the mesh does not have (port/play's
+# round 407: at x 31.70 and less 0 of 7 came up; from x 31.90 since round
+# 348)
 way 40  25.23 -52.57 -4.0  25.66 -54.50 -4.0  27.07 -55.64 -4.0  28.48 -56.77 -4.0
 way 40  30.16 -57.85 -4.0  30.22 -58.12 -4.0
-way 39  31.20 -58.65 -4.0  31.10 -60.00 -3.05  31.20 -61.20 -2.75  31.30 -61.90 -2.4
+way 39  31.90 -58.65 -4.0  31.90 -60.00 -3.05  31.50 -60.15 -3.0  31.20 -60.80 -2.95
+way 39  31.20 -61.20 -2.75  31.30 -61.90 -2.4
 way 39  31.40 -62.60 -2.07  31.00 -63.50 -2.04  29.40 -63.50 -2.04  28.70 -62.80 -2.3
 way 39  28.00 -62.00 -2.5
-jump 39  31.10 -60.00 -3.05
+jump 39  31.90 -60.00 -3.05
 way 18  27.10 -60.30 -2.5  24.85 -61.15 -2.5  25.25 -63.05 -2.5  25.40 -63.90 -2.05
 way 18  23.35 -65.30 -2.0  21.60 -66.30 -2.0  20.45 -67.15 -2.0  19.65 -66.85 -2.0
 # (round the wall south of 18 on its west side, and over something low that
-# is not in the mesh, by a jump onto it)
+# is not in the mesh, by a jump onto it, which came up from 1.07 and nearer
+# in every life and never from 1.12 or further off. A run-up place 0.2 nearer
+# did not help in round 348: the thing itself keeps the unit 0.2 short of
+# it. The tries press the unit up to it, 0.05 to 0.1 each: up at the 3rd to 6th)
 way 24  17.85 -66.95 -2.0  17.80 -67.60 -2.0  18.55 -68.60 -1.15
 way 24  19.30 -68.70 -2.0
 jump 24  18.55 -68.60 -1.15
@@ -299,8 +310,24 @@ run 24
 run 19
 run 20
 run 32
-run 34
-run 35
 run 4
 run 31
 run 26
+
+# places out of the enemies' sight (round 348), by which a retreat from
+# inside the box (x from, to, y from, to, and the heights where a ramp needs
+# them) goes, to the last of them. port/play's round 407 found them on the
+# level's collision mesh, from the places where the enemies had stood.
+# (Its five for 17's floor and two for 39's platform are left out: 17's place,
+# (17.75, -43.20), is seen from the room before it; runs V and X went there
+# with the shield low, were shot at from there and died, and three units of
+# run R that ran on from 17 came through 40.)
+# before the door to 21: up the ramp and round the corner at its head
+cover 21  3.5 12.6 -83.2 -70.5 -12.8 -3.4  11.10 -80.60 -4.0  13.20 -81.90 -4.0
+# before 31: the south corner of 21's room
+cover 31  -9.2 -6.0 -69.0 -65.6  -8.00 -67.60 -13.0  -8.30 -68.30 -13.0
+cover 31  -15.6 -9.2 -66.6 -62.6 -13.9 -12.6  -9.30 -66.20 -13.0  -8.00 -67.40 -13.0  -8.30 -68.30 -13.0
+# the last fight: the pocket on the west side of the hall's near end, from
+# the hall and from the lift's door
+cover 22  -41.0 -34.0 -51.6 -43.0  -39.40 -50.50 -27.0  -40.40 -50.00 -27.0  -41.70 -49.60 -27.5
+cover 22  -42.4 -38.4 -55.2 -51.6  -41.50 -53.20 -27.0  -43.00 -52.40 -27.5
