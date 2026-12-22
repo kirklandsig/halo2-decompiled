@@ -1454,6 +1454,19 @@ PRIVATE inline __int64 bink_read_tsc(void)
 // texture + `texture` before `unknown54` base (`fr=0x40`): `bink_update_memory_available(bool)` `280` (`1100 B, +0x15,
 // al=52, mk=45`); a file-local `{ long format; dword copy_flags; }` pair helper after width/height `283` (`1100 B,
 // +0x15, al=48, mk=26`), and declared at the top `305` (`1114 B, fr=0x48, al=46`). Body and flags unchanged at 245.
+// F659. Retail saves the full 0x100 mask at entry ESP minus 0x38 across retries, then
+// reuses it for stereo volumes and texture data. One store of the selected open result
+// with a Boolean, saved mask or direct bit test 249/289/278. Direct with function_80e13
+// 274 (frame 0x40), also clearing the block only on rejected size or pages 294.
+// With function_80e14 and the same three tests, local size 293/285/286, stored size
+// 293/283/294. The last gets size in EBP, block in ESI, low clock in EDI and the mask
+// at +0x18 for open. Still missing both entry zero stores at status +0x18 and loop pad.
+// One flags value raised at open with local size and Boolean or stored size and direct
+// test 287 each. Publishing the block directly leaves 294/287/283 for direct result,
+// raised flags or saved mask. With the 0x40 frame, common cleanup for the texture checks
+// alone or also open 295 each, separate protection and completion tests 308. Original
+// loop with common cleanup for open and both texture checks 231 (1104 B), selecting
+// the open result 258. NOT kept: 231 rearranges the branches and grows by six bytes.
 // @retail 0x156090
 void function_156090(char const *name, dword flags)
 {

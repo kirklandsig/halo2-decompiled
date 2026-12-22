@@ -4864,6 +4864,16 @@ void function_48010(real const *color);
 // +0x21e`, 13/18 state sites and 1/5 program bind); member program setter with per-arm `return` or with the interface
 // render-state wrapper both score 184 (`1347 B, +0x21e`, still merging all five binds before colouring). Body unchanged
 // at 202.
+// F659. At +0x135 the two offsets through function_1cbe0 give 229, typed tags through
+// function_1cbb0 248. With function_1cd90 and five binds, typed slots 204, function_1cc30
+// 238 (format load only agrees), function_1cbe0 229. One tag operand 243, through
+// function_1cbb0 273, one slot operand through function_1cbe0 242. Still five state calls.
+// Separate cull, color, depth and depth-write calls per value 321/318/427/289, all seven
+// state calls (both destination and operation for modes 4/5). Color loses 0x4fe20.
+// Common clear with shared or separate blend disables 261/242. With five binds, blend
+// row zero, ten or both 258/252/312. Three or four bind groups each 208 direct (five
+// exits), 268 via member (one exit but only one device update). With four groups and
+// common one-stage alpha output 211. No change to the shared setters.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
