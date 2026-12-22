@@ -149,6 +149,16 @@ neither, with nothing timed. The modes:
                counts lines give the waiting hand-overs' time while the
                wait is asked for, a hidden window waits for nothing, and
                the picture is right after it is shown again
+  made-up      no window library or system at all (made_up_runs):
+               window_test_library.c on a library made up in the test (the
+               mouse with and without the focus, the map's mark and files
+               without a keyboard line, the lines said once, hours of play,
+               each of the library's calls missing or failing, a library
+               that cannot be loaded; and three threads under the race
+               detector), window_test_system.c on a window system made up
+               there (full screen from a maximised window and back, the
+               pointer's room), also without its placement calls and with
+               them refused
   title        the game's frame rate in the title
                (HALO2_PORT_WINDOW_TITLE_RATE, README.md "The frame rate in
                the title"): 260 frames 10 ms apart, the last 110 hidden, on
@@ -358,6 +368,14 @@ TEST_VULKAN = "window_test_vulkan.c"
 # round 301 of the runtime's lane: the window library with a renderer that
 # can fail for a while (window_test_lost.c), on Linux
 TEST_LOST = "window_test_lost.c"
+# round 273 of lane 1: two programs with everything outside the window's own
+# files made up, so they run on any Linux host and a call can fail when a
+# check needs it (made_up_runs): the library backend and the common part, on
+# a made-up window library and clock; the Windows backend's file, on a
+# made-up window system. The calls the first takes from the window's objects
+TEST_LIBRARY = "window_test_library.c"
+TEST_SYSTEM = "window_test_system.c"
+TEST_LIBRARY_WRAPPED = ("clock_gettime", "dlopen", "dlsym", "dlclose", "dlerror")
 WINE_C_LIBRARY = "msvcrt"
 # round 347: how often a mode is run in all when a check failed while the
 # display Wine's programs share read no size, and the test program's line
@@ -3529,6 +3547,44 @@ def lost_run(exe, driver, log):
                  "one line says the renderer was given up, and none the frames it left out before (%d)" % len(said))]
 
 
+def made_up_runs(window_objs, log):
+    """the checks on a made-up window library and on a made-up window
+    system, and the first program's three threads under the compiler's race
+    detector (a 64-bit program; a note when this host has no detector)"""
+    names = {"library": TEST_LIBRARY, "system": TEST_SYSTEM, "threads": TEST_LIBRARY}
+    exes = {name: OUT / ("made_up_" + name) for name in names}
+    builds = {
+        "library": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_LIBRARY] + window_objs +
+        ["-Wl,--wrap=" + name for name in TEST_LIBRARY_WRAPPED],
+        "system": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_SYSTEM],
+        # the calls renamed by the compiler here: the linker would hand
+        # over the detector's own calls too
+        "threads": ["clang", "-std=gnu99", "-O1", "-g", "-w", "-fsanitize=thread", "-Iport/platform",
+                    "port/window/" + TEST_LIBRARY, "port/window/window.c", "port/window/window_library.c"] +
+        ["-D%s=__wrap_%s" % (name, name) for name in TEST_LIBRARY_WRAPPED]}
+    checks, notes = [], []
+    for name, command in builds.items():
+        exes[name].unlink(missing_ok=True)
+        p = run(command + ["-lpthread", "-ldl", "-o", str(exes[name])], log)
+        if p.returncode != 0 and name == "threads" and "tsan" in p.stderr:
+            notes.append("made-up library, threads: not run (the compiler has no race detector on this host)")
+        elif p.returncode != 0:
+            checks.append(("FAIL", "made-up", "%s did not build: %s" % (names[name], p.stderr.strip()[-600:])))
+    for label, name, args in (("made-up-library", "library", []), ("made-up-system", "system", []),
+                              ("made-up-system-no-placement", "system", ["no-placement"]),
+                              ("made-up-system-refused", "system", ["refused"]),
+                              ("made-up-threads", "threads", ["threads"])):
+        if exes[name].exists():
+            c, out, err = run_mode(exes[name], label, args, {}, log)
+            checks += [(state, part, "%s: %s" % (label, what)) if part != "run" else (state, part, what)
+                       for state, part, what in c]
+            if name == "threads":
+                races = err.count("WARNING: ThreadSanitizer: data race")
+                checks.append(("PASS" if not races else "FAIL", "threads", "%s: the race detector finds no two threads "
+                               "at one place of the window's memory (%d)" % (label, races)))
+    return checks, notes
+
+
 def host_library_link():
     """a link to the host's 32-bit window library (as the system's library
     list gives it) in a folder whose path is long, or None"""
@@ -3582,6 +3638,9 @@ def main():
     skipped = []
     notes = []
     if not problems:
+        c, n = made_up_runs(window_objs, log)
+        checks += c
+        notes += n
         p = run([str(exe), "library"], log, env=environment("library", {}))
         has_library = "LIBRARY yes" in p.stdout
         print("window library %s: %s" % (LIBRARY, "found" if has_library else "not on this host"))

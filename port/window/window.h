@@ -101,7 +101,10 @@ struct port_window_status
 	unsigned window_id;       /* the library's number for the window (0 with the system's own calls) */
 	/* the window's own cost: microseconds spent inside its calls so far
 	   (wall clock), by part, so a frame rate measurement can leave them
-	   out. The frames' two parts are inside port_window_present; the reads'
+	   out. This and every sum of microseconds below is kept modulo 2 to the
+	   32nd: it goes round after 71 minutes of its part, which a difference
+	   over less time than that does not mind (b - a in unsigned
+	   arithmetic). The frames' two parts are inside port_window_present; the reads'
 	   part is inside the game's own read of the port. */
 	unsigned long open_microseconds;        /* opening: the library loaded and started, the window, the map */
 	unsigned long show_microseconds;        /* every frame's copy into the window and its hand-over to the display */

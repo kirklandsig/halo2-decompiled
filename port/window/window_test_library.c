@@ -1,0 +1,1015 @@
+/* port/window/window_test_library.c: checks of the window's common part
+   (window.c) and of its library backend (window_library.c) on Linux with
+   the window library made up here: this program is linked with the port's
+   own objects of the two, and the linker hands it their calls of the
+   loader and of the clock (test.py). So any call of the library can be
+   missing or fail at the moment a check needs, the window can be without
+   the focus, hours pass at once, and every run is the same, on a host with
+   no window library too. The runtime's calls the window makes are answered
+   here as well: the gamepad's state is only kept. Each part runs in a
+   process of its own, as the window opens once in a program.
+
+   With no word every check is made, as "PASS <part> <what>" or "FAIL
+   <part> <what>". With the word threads (test.py builds the program a
+   second time for that, with the compiler's race detector and the calls
+   renamed by the compiler, as the linker would hand over the detector's
+   own too) the window is opened, drawn, read and answered from three
+   threads, and the detector says what it finds. */
+
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "window.h"
+#include "window_backend.h"
+#include "../runtime/host_input.h"
+#include "../runtime/host_faults.h"
+
+static int failures;
+
+static void check(const char *part, const char *what, int passed)
+{
+	printf("%s %s %s\n", passed ? "PASS" : "FAIL", part, what);
+	fflush(stdout);
+	failures += !passed;
+}
+
+/* ---- the clock: a microsecond passes at each reading, and what a check
+   says at once ---- */
+
+static long long clock_now = 1000000000000ll;
+
+static void pass(double seconds)
+{
+	__atomic_add_fetch(&clock_now, (long long)(seconds * 1e9), __ATOMIC_RELAXED);
+}
+
+int __wrap_clock_gettime(clockid_t clock, struct timespec *now);
+int __wrap_clock_gettime(clockid_t clock, struct timespec *now)
+{
+	long long at = __atomic_add_fetch(&clock_now, 1000, __ATOMIC_RELAXED);
+	now->tv_sec = at / 1000000000;
+	now->tv_nsec = at % 1000000000;
+	return 0;
+}
+
+/* ---- the runtime's side ---- */
+
+static pthread_mutex_t pad_lock = PTHREAD_MUTEX_INITIALIZER;
+static void (PORT_HOST_CALL *before_read)(int port);
+static struct
+{
+	unsigned char analog[8];
+	int left_x, left_y, right_x, right_y;
+	unsigned buttons;
+} pad;
+static unsigned long interrupts;
+
+int PORT_HOST_CALL port_gamepad_claim(void)
+{
+	return 0;
+}
+void PORT_HOST_CALL port_gamepad_connect(int port)
+{
+}
+int PORT_HOST_CALL port_gamepad_script_port(void)
+{
+	return -1;
+}
+void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8],
+	short left_x, short left_y, short right_x, short right_y)
+{
+	pthread_mutex_lock(&pad_lock);
+	memcpy(pad.analog, analog, sizeof(pad.analog));
+	pad.buttons = buttons;
+	pad.left_x = left_x;
+	pad.left_y = left_y;
+	pad.right_x = right_x;
+	pad.right_y = right_y;
+	pthread_mutex_unlock(&pad_lock);
+}
+void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before)(int port))
+{
+	pthread_mutex_lock(&pad_lock);
+	before_read = before;
+	pthread_mutex_unlock(&pad_lock);
+}
+void PORT_HOST_CALL port_host_interrupt(void)
+{
+	interrupts++;
+}
+
+/* the game's read of the window's port */
+static void read_pad(void)
+{
+	void (PORT_HOST_CALL *before)(int port);
+	pthread_mutex_lock(&pad_lock);
+	before = before_read;
+	pthread_mutex_unlock(&pad_lock);
+	if (before)
+		before(0);
+}
+
+static int nothing_held(void)
+{
+	int i, held = pad.buttons || pad.left_x || pad.left_y || pad.right_x || pad.right_y;
+	for (i = 0; i < 8; i++)
+		held |= pad.analog[i];
+	return !held;
+}
+
+/* ---- the made-up library: one window, its events a list, one renderer
+   that says what it was last told ---- */
+
+#define FLAG_SHOWN 0x4u
+#define FLAG_FOCUS 0x200u
+#define XRGB32 0x16161804u
+#define THE_LIBRARY ((void *)(uintptr_t)0x10)
+#define THE_WINDOW ((void *)(uintptr_t)0x20)
+#define THE_RENDERER ((void *)(uintptr_t)0x30)
+#define A_TEXTURE 0x40u /* and the ones after it */
+
+struct place
+{
+	int x, y, width, height;
+};
+struct format
+{
+	uint32_t format;
+	void *palette;
+	uint8_t bits, bytes;
+};
+struct surface
+{
+	uint32_t flags;
+	struct format *format;
+	int width, height, pitch;
+	void *pixels;
+};
+struct renderer_info
+{
+	const char *name;
+	uint32_t flags, format_count, formats[16];
+	int width, height;
+};
+
+static struct
+{
+	/* what a check sets */
+	const char *lacks, *fails; /* a call the library has not; one that fails */
+	long fails_after, fails_for; /* the uses before the first failure, and how many fail (-1: all) */
+	const char *loader_says; /* the library cannot be loaded: the loader's words */
+	int no_focus, no_renderer;
+	double show_takes; /* the seconds the display takes for a frame */
+	/* the state */
+	uint32_t events[64][14], flags;
+	unsigned first, last;
+	int width, height, textures;
+	struct { int width, height; } texture[256];
+	unsigned target;    /* the texture drawn into, 0: the window */
+	struct place drawn; /* the last copy into the window */
+	unsigned long handed; /* frames the display got */
+	long uses;
+	void *real;
+	intptr_t failure;
+} library = {.fails_for = -1};
+static unsigned char surface_pixels[1024 * 768 * 4];
+
+static int my_start(uint32_t parts)
+{
+	return 0;
+}
+static void my_stop(void)
+{
+}
+static const char *my_error(void)
+{
+	return "the made-up library's reason";
+}
+static int my_set(const char *name, const char *value)
+{
+	return 1;
+}
+static void *my_window(const char *title, int x, int y, int width, int height, uint32_t flags)
+{
+	library.width = width;
+	library.height = height;
+	library.flags = FLAG_SHOWN | (library.no_focus ? 0 : FLAG_FOCUS);
+	return THE_WINDOW;
+}
+static void my_set_size(void *window, int width, int height)
+{
+	library.width = width;
+	library.height = height;
+}
+static void my_get_size(void *window, int *width, int *height)
+{
+	*width = library.width;
+	*height = library.height;
+}
+static void my_minimum(void *window, int width, int height)
+{
+}
+static int my_fullscreen(void *window, uint32_t flags)
+{
+	return 0;
+}
+static struct surface *my_surface(void *window)
+{
+	static struct format format = {XRGB32, NULL, 32, 4};
+	static struct surface surface;
+	surface.format = &format;
+	surface.width = library.width;
+	surface.height = library.height;
+	surface.pitch = library.width * 4;
+	surface.pixels = surface_pixels;
+	return &surface;
+}
+static int my_update_surface(void *window)
+{
+	pass(library.show_takes);
+	library.handed++;
+	return 0;
+}
+static int my_event(uint32_t *event)
+{
+	if (library.first == library.last)
+		return 0;
+	memcpy(event, library.events[library.first++ % 64], 56);
+	return 1;
+}
+static int my_relative(int on)
+{
+	return 0;
+}
+static uint32_t my_flags(void *window)
+{
+	return library.flags;
+}
+static uint32_t my_number(void *window)
+{
+	return 1;
+}
+static const char *my_driver(void)
+{
+	return "made-up";
+}
+static int my_convert(int width, int height, uint32_t from, const void *pixels, int pitch, uint32_t to, void *out,
+	int out_pitch)
+{
+	return 0;
+}
+static void my_version(uint8_t *version)
+{
+	version[0] = 2;
+	version[1] = 30;
+	version[2] = 0;
+}
+static int my_usable(int display, struct place *place)
+{
+	const struct place all = {0, 0, 1024, 768};
+	*place = all;
+	return 0;
+}
+static void my_title(void *window, const char *title)
+{
+}
+static void my_hide(void *window)
+{
+	library.flags = (library.flags & ~FLAG_SHOWN) | 0x8u;
+}
+static void *my_renderer(void *window, int index, uint32_t kinds)
+{
+	return library.no_renderer ? NULL : THE_RENDERER;
+}
+static void my_let_go(void *renderer)
+{
+}
+static int my_renderer_info(void *renderer, struct renderer_info *info)
+{
+	info->name = "made-up";
+	info->flags = 0x2u | 0x8u; /* accelerated, and draws into textures */
+	return 0;
+}
+/* as the library documents it: the size of what is drawn into now */
+static int my_output_size(void *renderer, int *width, int *height)
+{
+	*width = library.target ? library.texture[library.target - A_TEXTURE].width : library.width;
+	*height = library.target ? library.texture[library.target - A_TEXTURE].height : library.height;
+	return 0;
+}
+static void *my_texture(void *renderer, uint32_t format, int access, int width, int height)
+{
+	int number = library.textures++ % 256;
+	library.texture[number].width = width;
+	library.texture[number].height = height;
+	return (void *)(uintptr_t)(A_TEXTURE + number);
+}
+static void my_texture_gone(void *texture)
+{
+}
+static int my_texture_set(void *texture, int value)
+{
+	return 0;
+}
+static int my_texture_update(void *texture, const void *place, const void *pixels, int pitch)
+{
+	return 0;
+}
+static int my_colour(void *renderer, int red, int green, int blue, int alpha)
+{
+	return 0;
+}
+static int my_viewport(void *renderer, const struct place *place)
+{
+	return 0;
+}
+static int my_clear(void *renderer)
+{
+	return 0;
+}
+static int my_copy(void *renderer, void *texture, const struct place *from, const struct place *to)
+{
+	if (!library.target && to)
+		library.drawn = *to;
+	return 0;
+}
+static int my_target(void *renderer, void *texture)
+{
+	library.target = (unsigned)(uintptr_t)texture;
+	return 0;
+}
+static void my_present(void *renderer)
+{
+	pass(library.show_takes);
+	/* what is drawn into a texture is on no display */
+	library.handed += !library.target;
+}
+static int my_read(void *renderer, const void *place, uint32_t format, void *pixels, int pitch)
+{
+	return 0;
+}
+static int my_refresh(void *renderer, int on)
+{
+	return 0;
+}
+static int my_mode(void *window, void *mode)
+{
+	return -1;
+}
+
+/* the calls by name, and what each gives when it fails (void: it only did
+   nothing) */
+static const struct
+{
+	const char *name;
+	void *call;
+	intptr_t failure;
+	int needed; /* 1: no window without it; 2: no renderer without it */
+} calls[] = {
+	{"SDL_Init", (void *)my_start, -1, 1}, {"SDL_Quit", (void *)my_stop, 0, 1},
+	{"SDL_GetError", (void *)my_error, (intptr_t)"", 1}, {"SDL_SetHint", (void *)my_set, 0, 1},
+	{"SDL_CreateWindow", (void *)my_window, 0, 1}, {"SDL_SetWindowSize", (void *)my_set_size, 0, 1},
+	{"SDL_GetWindowSize", (void *)my_get_size, 0, 1}, {"SDL_SetWindowMinimumSize", (void *)my_minimum, 0, 1},
+	{"SDL_SetWindowFullscreen", (void *)my_fullscreen, -1, 1}, {"SDL_GetWindowSurface", (void *)my_surface, 0, 1},
+	{"SDL_UpdateWindowSurface", (void *)my_update_surface, -1, 1}, {"SDL_PollEvent", (void *)my_event, 0, 1},
+	{"SDL_SetRelativeMouseMode", (void *)my_relative, -1, 1}, {"SDL_GetWindowFlags", (void *)my_flags, 0, 1},
+	{"SDL_GetWindowID", (void *)my_number, 0, 1}, {"SDL_GetCurrentVideoDriver", (void *)my_driver, 0, 1},
+	{"SDL_ConvertPixels", (void *)my_convert, -1, 1}, {"SDL_GetVersion", (void *)my_version, 0, 1},
+	{"SDL_StopTextInput", (void *)my_stop, 0, 0}, {"SDL_GetDisplayUsableBounds", (void *)my_usable, -1, 0},
+	{"SDL_SetWindowTitle", (void *)my_title, 0, 0}, {"SDL_HideWindow", (void *)my_hide, 0, 0},
+	{"SDL_CreateRenderer", (void *)my_renderer, 0, 2}, {"SDL_DestroyRenderer", (void *)my_let_go, 0, 2},
+	{"SDL_GetRendererInfo", (void *)my_renderer_info, -1, 2},
+	{"SDL_GetRendererOutputSize", (void *)my_output_size, -1, 2}, {"SDL_CreateTexture", (void *)my_texture, 0, 2},
+	{"SDL_DestroyTexture", (void *)my_texture_gone, 0, 2}, {"SDL_UpdateTexture", (void *)my_texture_update, -1, 2},
+	{"SDL_SetTextureBlendMode", (void *)my_texture_set, -1, 2}, {"SDL_SetRenderDrawColor", (void *)my_colour, -1, 2},
+	{"SDL_RenderSetViewport", (void *)my_viewport, -1, 2}, {"SDL_RenderClear", (void *)my_clear, -1, 2},
+	{"SDL_RenderCopy", (void *)my_copy, -1, 2}, {"SDL_RenderPresent", (void *)my_present, 0, 2},
+	{"SDL_RenderReadPixels", (void *)my_read, -1, 2}, {"SDL_SetTextureScaleMode", (void *)my_texture_set, -1, 0},
+	{"SDL_RenderSetVSync", (void *)my_refresh, -1, 0}, {"SDL_GetWindowDisplayMode", (void *)my_mode, -1, 0},
+	{"SDL_SetRenderTarget", (void *)my_target, -1, 0}};
+#define CALLS (sizeof(calls) / sizeof(calls[0]))
+
+/* the call that fails: through to the made-up one but for its failures
+   (none takes more words than eight) */
+typedef intptr_t (*any_call)(intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t);
+static intptr_t failing_call(intptr_t a, intptr_t b, intptr_t c, intptr_t d, intptr_t e, intptr_t f, intptr_t g,
+	intptr_t h)
+{
+	long use = library.uses++ - library.fails_after;
+	if (use >= 0 && (library.fails_for < 0 || use < library.fails_for))
+		return library.failure;
+	return ((any_call)library.real)(a, b, c, d, e, f, g, h);
+}
+
+void *__wrap_dlopen(const char *name, int flags);
+void *__wrap_dlsym(void *from, const char *name);
+int __wrap_dlclose(void *from);
+char *__wrap_dlerror(void);
+void *__wrap_dlopen(const char *name, int flags)
+{
+	return library.loader_says ? NULL : THE_LIBRARY;
+}
+void *__wrap_dlsym(void *from, const char *name)
+{
+	unsigned i;
+	for (i = 0; i < CALLS && strcmp(calls[i].name, name) != 0; i++)
+		;
+	if (i == CALLS || (library.lacks && strcmp(library.lacks, name) == 0))
+		return NULL;
+	if (library.fails && strcmp(library.fails, name) == 0)
+	{
+		library.real = calls[i].call;
+		library.failure = calls[i].failure;
+		return (void *)failing_call;
+	}
+	return calls[i].call;
+}
+int __wrap_dlclose(void *from)
+{
+	return 0;
+}
+char *__wrap_dlerror(void)
+{
+	return (char *)library.loader_says;
+}
+
+/* ---- events and frames ---- */
+
+static uint32_t *event_of(uint32_t kind)
+{
+	uint32_t *event = library.events[library.last++ % 64];
+	memset(event, 0, 56);
+	event[0] = kind;
+	return event;
+}
+static void push_window(int what)
+{
+	event_of(0x200)[3] = (uint32_t)what;
+}
+static void push_focus(int gained)
+{
+	library.flags = gained ? library.flags | FLAG_FOCUS : library.flags & ~FLAG_FOCUS;
+	push_window(gained ? 12 : 13);
+}
+static void push_key(unsigned position, int down)
+{
+	event_of(down ? 0x300 : 0x301)[4] = position;
+}
+static void push_button(int button, int down)
+{
+	event_of(down ? 0x401 : 0x402)[4] = (uint32_t)button;
+}
+static void push_motion(int x, int y)
+{
+	uint32_t *event = event_of(0x400);
+	event[7] = (uint32_t)x;
+	event[8] = (uint32_t)y;
+}
+static void push_wheel(int y)
+{
+	event_of(0x403)[5] = (uint32_t)y;
+}
+
+#define KEY_A 4
+#define KEY_D 7
+#define KEY_K 14
+#define KEY_SPACE 44
+
+/* a small frame, so the hundreds of runs below take seconds */
+#define WIDTH 64
+#define HEIGHT 48
+static unsigned char frame[WIDTH * HEIGHT * 4];
+
+/* a frame, a sixtieth of a second after the last */
+static int present(void)
+{
+	pass(1.0 / 60);
+	return port_window_present(frame, WIDTH, HEIGHT, WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+}
+
+/* ---- a part in its own process, its lines on the standard error kept ---- */
+
+static int said_file = -1;
+
+/* how many of the lines said so far have these words in them */
+static int said(const char *words)
+{
+	static char text[65536];
+	ssize_t length = pread(said_file, text, sizeof(text) - 1, 0);
+	int count = 0;
+	char *line, *rest = text;
+	text[length > 0 ? length : 0] = 0;
+	while ((line = strsep(&rest, "\n")) != NULL)
+		count += *line && strstr(line, words) != NULL;
+	return count;
+}
+
+static void run_part(void (*part)(void))
+{
+	int status = 0;
+	pid_t child;
+	fflush(stdout);
+	child = fork();
+	if (child == 0)
+	{
+		char name[] = "/tmp/window-test-XXXXXX", text[4096];
+		int own = dup(2);
+		ssize_t length;
+		off_t at = 0;
+		said_file = mkstemp(name);
+		unlink(name);
+		dup2(said_file, 2);
+		failures = 0;
+		setenv("HALO2_PORT_WINDOW", "1", 1);
+		part();
+		fflush(stdout);
+		while ((length = pread(said_file, text, sizeof(text), at)) > 0)
+		{
+			if (write(own, text, (size_t)length) != length)
+				break;
+			at += length;
+		}
+		_exit(failures > 100 ? 100 : failures);
+	}
+	if (child < 0 || waitpid(child, &status, 0) != child || !WIFEXITED(status))
+		check("run", "a part's process ends by itself", 0);
+	else
+		failures += WEXITSTATUS(status);
+}
+
+/* ---- the mouse and the focus ---- */
+
+static void part_focus(void)
+{
+	struct port_window_status status;
+	present();
+	port_window_read_status(&status);
+	check("focus", "the window opens with the focus", status.state == PORT_WINDOW_OPEN && status.focused);
+	push_motion(40, 0);
+	present();
+	read_pad();
+	check("focus", "with the focus the mouse's motion turns the right stick", pad.right_x > 0);
+	push_wheel(1);
+	push_button(1, 1);
+	read_pad();
+	check("focus", "and a notch of the wheel and the left button are held (Y and the right trigger)",
+		pad.analog[3] == 255 && pad.analog[7] == 255);
+	push_button(1, 0);
+	push_focus(0);
+	present();
+	read_pad();
+	read_pad();
+	read_pad();
+	present();
+	check("focus", "the focus lost: nothing held", nothing_held());
+	push_motion(40, 25);
+	present();
+	read_pad();
+	check("focus", "without the focus the motion of a pointer that crosses the window turns nothing", nothing_held());
+	push_wheel(1);
+	read_pad();
+	check("focus", "nor does the wheel press anything", nothing_held());
+	push_button(1, 1);
+	push_button(3, 1);
+	read_pad();
+	check("focus", "nor a button pressed there", nothing_held());
+	push_focus(1);
+	present();
+	read_pad();
+	check("focus", "the focus back: none of it was kept", nothing_held());
+	push_button(3, 0);
+	push_button(1, 0);
+	push_button(1, 1);
+	push_motion(-40, 0);
+	present();
+	read_pad();
+	check("focus", "and the mouse counts again", pad.right_x < 0 && pad.analog[7] == 255);
+}
+
+/* a file for a part, gone once it is read (the window reads it at its
+   opening) */
+static const char *file_of(const char *text)
+{
+	static char name[64];
+	int file;
+	snprintf(name, sizeof(name), "/tmp/window-test-file-XXXXXX");
+	file = mkstemp(name);
+	if (file < 0 || write(file, text, strlen(text)) != (ssize_t)strlen(text))
+		check("run", "a file for the part is written", 0);
+	close(file);
+	return name;
+}
+
+static void part_script(void)
+{
+	const char *name = file_of("0.1 mouse 600 0\n0.3 mouse 0 0\n0.5 down mouseleft\n0.6 up mouseleft\n0.8 wheel up\n");
+	int i, turned = 0, pressed = 0, notch = 0;
+	setenv("HALO2_PORT_WINDOW_KEY_SCRIPT", name, 1);
+	library.no_focus = 1;
+	for (i = 0; i < 90; i++)
+	{
+		present();
+		read_pad();
+		turned += pad.right_x > 0;
+		pressed += pad.analog[7] == 255;
+		notch += pad.analog[3] == 255;
+	}
+	unlink(name);
+	check("focus", "a scripted mouse still turns, presses and gives a notch in a window without the focus",
+		turned >= 8 && pressed >= 4 && notch >= 1);
+}
+
+/* ---- the map ---- */
+
+static int key_gives_a(unsigned key)
+{
+	int held;
+	push_key(key, 1);
+	read_pad();
+	held = pad.analog[0] == 255;
+	push_key(key, 0);
+	read_pad();
+	return held;
+}
+
+static void part_map_mark(void)
+{
+	const char *name = file_of("\xef\xbb\xbfkeyboard,Mine,a:k,platform:Linux,\n");
+	setenv("HALO2_PORT_WINDOW_MAP_FILE", name, 1);
+	present();
+	unlink(name);
+	check("map", "a map file saved with the mark some editors put first (UTF-8's) is read: K is A",
+		key_gives_a(KEY_K) && !key_gives_a(KEY_SPACE));
+	check("map", "and nothing is said against it", said("map: ") == 0);
+}
+
+static void part_map_none(void)
+{
+	const char *name = file_of("# my keys\nkeybord,Mine,a:k,\n");
+	setenv("HALO2_PORT_WINDOW_MAP_FILE", name, 1);
+	present();
+	unlink(name);
+	check("map", "a map file with no keyboard line: one line says so", said("has no keyboard line") == 1 &&
+		said("map: the file /tmp/") == 1);
+	check("map", "and the default map stands (space is A)", key_gives_a(KEY_SPACE));
+}
+
+static void part_map_lines_none(void)
+{
+	setenv("HALO2_PORT_WINDOW_MAP", "keybord,Mine,a:k,", 1);
+	present();
+	check("map", "the setting's own lines with no keyboard line: one line says so",
+		said("map: HALO2_PORT_WINDOW_MAP has no keyboard line") == 1);
+	check("map", "and the default map stands (space is A)", key_gives_a(KEY_SPACE));
+}
+
+/* ---- the lines, and hours of play ---- */
+
+static void part_notes(void)
+{
+	static char texts[40][24];
+	int i;
+	for (i = 0; i < 40; i++)
+	{
+		snprintf(texts[i], sizeof(texts[i]), "word %02d is unknown", i);
+		port_window_note(texts[i]);
+	}
+	for (i = 0; i < 100; i++)
+		port_window_note("said for each frame");
+	check("notes", "40 different lines are all said", said("is unknown") == 40);
+	check("notes", "and a line said for each of 100 frames after them is said once", said("said for each frame") == 1);
+}
+
+static void part_hours(void)
+{
+	struct port_window_status status;
+	unsigned expected, before;
+	library.no_renderer = 1;
+	present();
+	port_window_read_status(&status);
+	before = (unsigned)status.show_microseconds;
+	library.show_takes = 2000;
+	present();
+	port_window_read_status(&status);
+	check("hours", "2000 seconds of showing are counted in microseconds",
+		(unsigned)status.show_microseconds - before - 2000000000u < 1000u);
+	present();
+	present();
+	library.show_takes = 1;
+	port_window_read_status(&status);
+	expected = (unsigned)(6000000000ull & 0xffffffffu);
+	check("hours", "6000 seconds go round 2 to the 32nd as whole numbers do, and do not stand still at one number",
+		(unsigned)status.show_microseconds - before - expected < 1000u);
+	before = (unsigned)status.show_microseconds;
+	present();
+	port_window_read_status(&status);
+	check("hours", "so a second more is a second more", (unsigned)status.show_microseconds - before - 1000000u < 1000u);
+}
+
+/* ---- the picture ---- */
+
+static int shown_of(int frames)
+{
+	unsigned long before = library.handed;
+	while (frames-- > 0)
+		present();
+	return (int)(library.handed - before);
+}
+
+static void part_no_size(void)
+{
+	library.fails = "SDL_GetRendererOutputSize";
+	check("picture", "a renderer that never tells its size: the window's surface shows every frame",
+		shown_of(30) == 30 && port_window_library_renderer() == NULL);
+	check("picture", "and one line says so", said("could not tell the window's size") == 1);
+}
+
+static void part_no_size_later(void)
+{
+	library.fails = "SDL_GetRendererOutputSize";
+	library.fails_after = 20;
+	check("picture", "a renderer that stops telling its size is given up after some seconds, and the surface shows "
+		"every frame then", shown_of(20) == 20 && shown_of(60) == 0 && shown_of(300) > 100 && shown_of(30) == 30 &&
+		said("could not tell the window's size") == 1);
+}
+
+static void part_no_surface(void)
+{
+	library.no_renderer = 1;
+	library.fails = "SDL_UpdateWindowSurface";
+	library.fails_after = 5;
+	library.fails_for = 300;
+	check("picture", "a surface that takes no frame for half a second: nothing said yet",
+		shown_of(5) == 5 && shown_of(30) == 0 && said("has taken no frame") == 0);
+	check("picture", "for five seconds: one line says that the window shows none, and why",
+		shown_of(270) == 0 && said("has taken no frame for a second (the made-up library's reason)") == 1);
+	check("picture", "and it shows again when it can", shown_of(30) == 30 && said("has taken no frame") == 1);
+}
+
+static void part_sharp_half(void)
+{
+	struct place whole;
+	setenv("HALO2_PORT_WINDOW_FILTER", "sharp", 1);
+	setenv("HALO2_PORT_WINDOW_SCALE", "1", 1);
+	/* one copy in the first frame, at the frame's own size, then two a
+	   frame, the pass's and the picture's: the 42nd is a pass's */
+	library.fails = "SDL_RenderCopy";
+	library.fails_after = 41;
+	library.fails_for = 1;
+	present();
+	library.width = 160; /* the player's size: 2.5 times the frame */
+	library.height = 120;
+	push_window(6);
+	shown_of(10);
+	whole = library.drawn;
+	check("picture", "the sharp filter draws the frame over the window's 160 x 120", whole.width == 160 &&
+		whole.height == 120);
+	while (library.uses <= 41)
+		present();
+	memset(&library.drawn, 0, sizeof(library.drawn));
+	present();
+	check("picture", "its first pass failed once, half way: the next frame is drawn at its place in the window",
+		memcmp(&library.drawn, &whole, sizeof(whole)) == 0 && !library.target);
+	check("picture", "and every frame after it reaches the display", shown_of(30) == 30);
+}
+
+/* ---- the library's file ---- */
+
+static void part_needs_another(void)
+{
+	struct port_window_status status;
+	library.loader_says = "libmade-up-codec.so.4: cannot open shared object file: No such file or directory";
+	present();
+	port_window_read_status(&status);
+	check("loading", "a library whose own needed library is missing: the line names that one, and not that the "
+		"window library is not there", status.state == PORT_WINDOW_FAILED && said("no window (") == 1 &&
+		said("libmade-up-codec.so.4") == 1 && said("is not there)") == 0);
+}
+
+static void part_wrong_kind(void)
+{
+	library.loader_says = "libSDL2-2.0.so.0: wrong ELF class: ELFCLASS64";
+	present();
+	check("loading", "a library of another kind of program: the line gives the loader's reason",
+		said("no window (the window library cannot be loaded (") == 1 && said("wrong ELF class") == 1);
+}
+
+static void part_missing(void)
+{
+	library.loader_says = "libSDL2-2.0.so.0: cannot open shared object file: No such file or directory";
+	present();
+	check("loading", "no library at all: the line says it is not there",
+		said("no window (the window library libSDL2-2.0.so.0 is not there)") == 1);
+}
+
+static void part_system(void)
+{
+	setenv("HALO2_PORT_WINDOW_LIBRARY", "system", 1);
+	present();
+	check("loading", "the setting for Windows's own calls on this host: the line says it is for Windows",
+		said("no window (HALO2_PORT_WINDOW_LIBRARY=system is for Windows alone)") == 1);
+}
+
+/* ---- every call of the library missing, or failing ---- */
+
+static int every_call, every_way, every_surface;
+static const char *const every_ways[] = {"missing", "failing from the start", "failing from its 12th use",
+	"failing 40 times from its 12th use"};
+enum
+{
+	EVERY_NO_WINDOW = 1, EVERY_SILENT = 2, EVERY_KEY = 4, EVERY_CLOSE = 8
+};
+
+static int every_run(void)
+{
+	const int needed = calls[every_call].needed, no_events = strcmp(calls[every_call].name, "SDL_PollEvent") == 0;
+	struct port_window_status status;
+	int wrong = 0, late;
+	if (every_way == 0)
+		library.lacks = calls[every_call].name;
+	else
+	{
+		library.fails = calls[every_call].name;
+		library.fails_after = every_way == 1 ? 0 : 12;
+		library.fails_for = every_way == 3 ? 40 : -1;
+	}
+	if (every_surface)
+		setenv("HALO2_PORT_WINDOW_RENDERER", "surface", 1);
+	else
+		setenv("HALO2_PORT_WINDOW_FILTER", "sharp", 1);
+	setenv("HALO2_PORT_WINDOW_SCALE", "1", 1);
+	present();
+	library.width = 160;
+	library.height = 120;
+	push_window(6);
+	shown_of(400);
+	late = shown_of(30);
+	port_window_read_status(&status);
+	if (status.state != PORT_WINDOW_OPEN)
+		return (every_way == 0 && needed == 1) || every_way == 1 ?
+			(said("no window (") == 1 && said("no reason given") == 0 ? 0 : EVERY_NO_WINDOW) : EVERY_NO_WINDOW;
+	if (every_way == 0 && needed == 1)
+		return EVERY_NO_WINDOW;
+	/* the picture stays away: a line must have said so (the renderer's
+	   hand-over gives no answer, so its failure cannot be known) */
+	if (late != 30 && said("shows none until it does") == 0 && strcmp(calls[every_call].name, "SDL_RenderPresent") != 0)
+		wrong |= EVERY_SILENT;
+	push_key(KEY_D, 1);
+	read_pad();
+	if (pad.left_x != 32767 && !(no_events && every_way))
+		wrong |= EVERY_KEY;
+	push_window(14);
+	present();
+	port_window_read_status(&status);
+	if ((status.state != PORT_WINDOW_CLOSED || interrupts != 1) && !(no_events && every_way))
+		wrong |= EVERY_CLOSE;
+	return wrong;
+}
+
+static void part_every(void)
+{
+	_exit(every_run());
+}
+
+static void every(void)
+{
+	char list[1200] = "";
+	int runs = 0, wrong_runs = 0;
+	for (every_surface = 0; every_surface < 2; every_surface++)
+		for (every_way = 0; every_way < 4; every_way++)
+			for (every_call = 0; every_call < (int)CALLS; every_call++)
+			{
+				int status = 0;
+				pid_t child = fork();
+				if (child == 0)
+				{
+					char name[] = "/tmp/window-test-XXXXXX";
+					said_file = mkstemp(name);
+					unlink(name);
+					dup2(said_file, 2);
+					setenv("HALO2_PORT_WINDOW", "1", 1);
+					part_every();
+				}
+				runs++;
+				if (child > 0)
+					waitpid(child, &status, 0);
+				if (child < 0 || !WIFEXITED(status) || WEXITSTATUS(status))
+				{
+					size_t at = strlen(list);
+					int how = child < 0 || !WIFEXITED(status) ? 128 : WEXITSTATUS(status);
+					wrong_runs++;
+					snprintf(list + at, sizeof(list) - at, "; %s %s (%s)%s%s%s%s%s", calls[every_call].name,
+						every_ways[every_way], every_surface ? "surface" : "renderer", how & 128 ? ", died" : "",
+						how < 128 && how & EVERY_NO_WINDOW ? ", window or reason wrong" : "",
+						how < 128 && how & EVERY_SILENT ? ", no picture and nothing said" : "",
+						how < 128 && how & EVERY_KEY ? ", key lost" : "",
+						how < 128 && how & EVERY_CLOSE ? ", close lost" : "");
+				}
+			}
+	{
+		char line[1600];
+		snprintf(line, sizeof(line), "each of the library's %u calls missing or failing, drawn by the renderer and by "
+			"the surface (%d runs): the program lives, a window that does not open gives its reason, a picture that "
+			"stays away is said, a key arrives and the close ends the run (%d wrong%s)", (unsigned)CALLS, runs,
+			wrong_runs, list);
+		check("every-call", line, runs == (int)CALLS * 8 && wrong_runs == 0);
+	}
+}
+
+/* ---- three threads ---- */
+
+static int stop;
+
+static void *reader(void *unused)
+{
+	while (!__atomic_load_n(&stop, __ATOMIC_ACQUIRE))
+	{
+		read_pad();
+		usleep(50);
+	}
+	return NULL;
+}
+
+static void *asker(void *unused)
+{
+	struct port_window_status status;
+	while (!__atomic_load_n(&stop, __ATOMIC_ACQUIRE))
+	{
+		port_window_answer();
+		port_window_read_status(&status);
+		port_window_wanted();
+		usleep(30);
+	}
+	return NULL;
+}
+
+static int threads(void)
+{
+	struct port_window_status status;
+	pthread_t first, second;
+	unsigned seed = 1;
+	int i, k;
+	setenv("HALO2_PORT_WINDOW", "1", 1);
+	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
+	pthread_create(&first, NULL, reader, NULL);
+	pthread_create(&second, NULL, asker, NULL);
+	usleep(20000);
+	for (i = 0; i < 1500; i++)
+	{
+		present();
+		usleep(200);
+		for (k = 0; k < 6; k++)
+			switch (rand_r(&seed) % 6)
+			{
+			case 0:
+				push_key(rand_r(&seed) % 600, rand_r(&seed) & 1);
+				break;
+			case 1:
+				push_motion((int)(rand_r(&seed) % 100) - 50, (int)(rand_r(&seed) % 100) - 50);
+				break;
+			case 2:
+				push_button((int)(rand_r(&seed) % 10), rand_r(&seed) & 1);
+				break;
+			case 3:
+				push_wheel((int)(rand_r(&seed) % 9) - 4);
+				break;
+			case 4:
+				push_focus(rand_r(&seed) & 1);
+				break;
+			default:
+				push_window((int)(rand_r(&seed) % 14));
+				break;
+			}
+	}
+	__atomic_store_n(&stop, 1, __ATOMIC_RELEASE);
+	pthread_join(first, NULL);
+	pthread_join(second, NULL);
+	port_window_read_status(&status);
+	check("threads", "1500 frames drawn while another thread reads the gamepad and a third asks for answers and the "
+		"status", status.frames + status.undrawn == 1500 && status.reads > 500);
+	printf("done %d\n", failures);
+	return failures != 0;
+}
+
+int main(int argc, char **argv)
+{
+	static void (*const parts[])(void) = {part_focus, part_script, part_map_mark, part_map_none, part_map_lines_none,
+		part_notes, part_hours, part_no_size, part_no_size_later, part_no_surface, part_sharp_half, part_needs_another,
+		part_wrong_kind, part_missing, part_system};
+	unsigned i;
+	if (argc > 1 && strcmp(argv[1], "threads") == 0)
+		return threads();
+	for (i = 0; i < sizeof(parts) / sizeof(parts[0]); i++)
+		run_part(parts[i]);
+	every();
+	printf("done %d\n", failures);
+	return failures != 0;
+}
