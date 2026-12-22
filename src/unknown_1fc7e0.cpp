@@ -23,6 +23,7 @@
 #include <math.h>
 #include "vector_products.h"
 #include "units.h"
+#include "object_tag_definitions.h"
 
 /* the actor (0x888 bytes) as its combat update reads it */
 struct s_actor_combat_view
@@ -145,7 +146,8 @@ struct s_combat_unit_flags_134
 
 struct s_combat_unit_view
 {
-	byte unknown000[0x14];
+	long tag_index;
+	byte unknown004[0x14 - 0x4];
 	long parent_index;
 	byte unknown018[0xaa - 0x18];
 	byte type;
@@ -279,7 +281,9 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 	long arg_0, long arg_5, bool arg_6, bool arg_7, bool arg_8, long *arg_9);
 
 /* one tick of the actor's combat */
-// score 1101 (was 1547): M3 lane GD r26 kept calling existing matched function_1c8df0 (inlined at both visibility sites,
+// score 1065 (was 1101): Frame 0xac vs 0xa4. The first weapon tag call still expands,
+// the constant alert calls merge and the transition uses SI for the next state.
+// M3 lane GD r26 kept calling existing matched function_1c8df0 (inlined at both visibility sites,
 // replacing the local copy, 1547 -> 1129) and `if (weapon_tag_data->barrel_count <= 0) allowed = false;` in special_mode
 // case 1 (1129 -> 1101 plain, 5112/5128 B, 1277/1284 insns, 55/55 calls, all 48 matched peers/callees MATCH). Remaining:
 // 0x1fe0e0 inlines here where retail calls it, 0x1e4220 stays a call at three constant-bool sites where retail inlines it,
@@ -899,6 +903,14 @@ short __stdcall function_1c8df0(short arg_2, point3f const *arg_1, point3f const
 // transition, loading both on the state 4, skip and reset edges, where ours reads their homes; then the byte test of
 // 0x113da0's result, the length sum inside the expanded 0x1c8df0, and scratch registers in the aim block. Still BLOCKED-BY
 // 0x1fe0e0, 0x1e4220 (its file's /Ob1) and 0x200110 on main.
+// AC787. One function_1fe620 call for the state resolved by the delay and wait
+// cases 1065, also with the parent tag field and unit.seats.address (alone 1101).
+// Dispatch only on admission 1120, admission vs reset 1115. Continuity by new
+// or old kind 1184/1115, during selection 1184. Signed sample kind 1245,
+// uninitialized 1157 invalid on state 4. Blend failure resets directly 1108.
+// NOT kept: grouped starts 1010 retest state 1, wait first 1057 changes case
+// order, NONE guard on the final store 1091 changes test order. Single start
+// condition 1129. Cancel primary or secondary requests 1106/1096, both 1099.
 // @retail 0x1fc7e0
 void __stdcall function_1fc7e0(long actor_index)
 {
@@ -963,7 +975,9 @@ void __stdcall function_1fc7e0(long actor_index)
 		actor->value620--;
 
 	if (unit && unit->parent_index != NONE && unit->parent_seat_index != NONE &&
-		TEST_FIELD_BIT((*(s_unit_seat_definition * const *)(g_4e3b44[*(long const *)combat_unit_get(unit->parent_index) & 0xffff].bytes + 0x1cc))[unit->parent_seat_index].flags.bit12) &&
+		TEST_FIELD_BIT(((s_unit_seat_definition const *)((s_unit_definition const *)
+			g_4e3b44[combat_unit_get(unit->parent_index)->tag_index & 0xffff].bytes)->unit.seats.address)
+			[unit->parent_seat_index].flags.bit12) &&
 		TEST_FIELD_BIT(combat_unit_get(actor->unit_index)->flags_134.bit25))
 	{
 		actor->target_type = 0;
@@ -1250,18 +1264,14 @@ transition:
 			{
 			case 1:
 				if (!function_1fee20(actor_index, (s_combat_delay const *)entry) && !not_facing)
-				{
 					next_state = 2;
-					function_1fe620(actor_index, (byte const *)&blend, (byte const *)entry);
-				}
-				break;
-			case 2:
-				function_1fe620(actor_index, (byte const *)&blend, (byte const *)entry);
 				break;
 			case 3:
 				function_1fed70(actor_index, (s_combat_wait_range const *)&blend);
 				break;
 			}
+			if (next_state == 2)
+				function_1fe620(actor_index, (byte const *)&blend, (byte const *)entry);
 			actor->state = next_state;
 		}
 	}

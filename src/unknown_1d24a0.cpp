@@ -1881,6 +1881,18 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // conversions 555 (4237 B, first +0x9: retail reads the step global for each). Re-measured on this body: Block 4's
 // double dot velocity first 381, the four response updates as a larger-of ternary 381 (same code). Body unchanged at
 // 381.
+// M3 lane GA r190 (14 untried compiled fast trials with all 8 matched peers 0xbadc0, 0x142eb0, 0x1cf9f0, 0x1d2280,
+// 0x1d2070, 0x1d1e40, 0x1d1260 and 0x1eb550 MATCH every run, 0 caveats on 0x1d24a0; control 381 at 4262/4259 B,
+// +0x14, fr=0x1d4; body unchanged): on HEAD, passing `function_1d2280` directly into `function_1d24a2` in Blocks 2 and
+// 4, unary negation at all four inline abs sites, `vector3f::n[0..2]` in `function_1d24a1`/`a2`/`a3`/`a6`, a typed
+// object-header byte type keeping `local_27`, a three-use object-index local across the type lookup and
+// `function_def30`/`function_119250`, and hoisting Block 4's `component_time_step() * local_12->field_58` local ahead
+// of `local_59`/`local_68` all tie 381 (`4262 B`, same code); `(i+k)+j` and `(j+i)+k` `function_1d24a1` 386/388
+// (`4265 B`); `vector3f::n[0..2]` across `function_1d24a7` and Block 3 596 (`4278 B`); passing `function_1d2280`
+// directly into Block 3 `vector3f_add_scaled` or `vector3f_scale` 623 each (`4259`/`4260 B`); on the clean
+// shared-helper base, Block 3 direct `vector3f_add_scaled` 690 (`4247 B`) and with `transform4x3f const *` forward
+// helpers 698 (`4251 B`); a file-local value-returning point-difference helper in Block 1 and `function_1d24a7` 755
+// (`4358 B, +0x9`). Body unchanged at 381.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {
