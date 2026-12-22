@@ -1846,7 +1846,7 @@ Windows's documents and the old code, since Wine does not show it:
 | a path in the plain form ends at 260 characters, 248 for a folder that is made | a deep root failed at the first long name | a path of 240 characters or more goes in the longer form (`\\?\` in front), whole and in order |
 | `aux`, `nul`, `com1` and the like name a device, whatever ending they have; a dot or space at a name's end is dropped | a save or folder of that name opened a device, or was not found again | such a name goes in the longer form, which takes it as it is. A name alone, such as `NUL`, is left as it is |
 | the C library's open lets no one delete or replace the file meanwhile | a delete of an open file failed | the runtime's open (the game's `CreateFileA`) allows both, and a delete takes the name away at once where the file system can (NTFS). A stream from `fopen` allows both too (round 300; until then it kept the C library's rule: others may read and write, not delete) |
-| a file cannot take the name of a file that is open, with the plain call | the rename failed (seen) | the rename by POSIX's rule, where the system has it (Windows 10 or later, on NTFS). Elsewhere, and under Wine, the old file is moved aside in its folder first (`port~`, eight digits made of the thread's number and a count, `.old`), the new one takes the name and the old one is deleted; when the second step fails the old file is put back. Both are tried again while another program holds the old file (round 350). No thread of the program sees the name without a file meanwhile; another program may, and a program stopped between the two steps leaves the old file under its other name. To another drive a rename fails (`EXDEV`), and a folder does not take a file's name (`ENOTDIR`), as on Linux |
+| a file cannot take the name of a file that is open, with the plain call | the rename failed (seen) | the rename by POSIX's rule, where the system has it (Windows 10 or later, on NTFS). Elsewhere, and under Wine, the old file is moved aside in its folder first (`port~`, eight digits made of the thread's number and a count, `.old`), the new one takes the name and the old one is deleted; when the second step fails the old file is put back. Both are tried again while another program holds the old file (round 350). The count comes round after 256 renames of one thread, so a name whose old file is still open by then is passed over for the next (round 303; before, more such names in a row than a rename is tried again for made it fail). No thread of the program sees the name without a file meanwhile; another program may, and a program stopped between the two steps leaves the old file under its other name. To another drive a rename fails (`EXDEV`), and a folder does not take a file's name (`ENOTDIR`), as on Linux |
 | a deleted file that is still open elsewhere can keep its name for a while, and every call on it fails with "access denied" | a file that is as good as gone was reported as one the caller may not open | told apart by the system's own status: the file is not there. A new file or folder of that name is tried for again, four times in 71 ms at most; after that `mkdir` says that the name is taken, so a new save goes on to the next folder's name (round 350) |
 | the C library has places for so many open files and no more (2,048 or 8,192, and 512 streams) | an open that found no place had already emptied the file, or made a new one (seen) | a file is emptied only once it has its place, and one that was made is taken away again. The error is `EMFILE` |
 | two threads that delete one file at once are both told they did it | both (seen) | one is; the other finds no file |
@@ -2755,10 +2755,20 @@ by position need the swap.
   cannot be read, no new save is made that might have the same one. The
   console test checks each, and a scratch program killed at 600 moments as
   it made and deleted saves left no nameless and no half-deleted save in the
-  list (round 300's: 6,053 sightings and 41). Two copies of the port on one
-  drive's folder do not know of each other: asked for one new name at the
-  same instant, each makes a save of it (148 times of 200 with both held to
-  one instant). Give each copy a folder of its own.
+  list (round 300's: 6,053 sightings and 41).
+  Since round 303 the same holds between two copies of the port on one
+  drive's folder: each save call (make, delete, search) locks the root's
+  folder against other programs while it runs. On Linux the lock is on the
+  folder itself (`flock`), on Windows a hidden file in it
+  (`port~saves.lock`), opened so that no other program can open it and
+  gone with its handle. The system lets go the lock of a program that
+  ended. A lock held longer than 2 s (its program was stopped in the
+  middle of a call) is waited for that long, and then the call goes on
+  without it, as it does on a drive that cannot be locked. The game's own
+  files inside a save have no lock: two copies playing one profile still
+  write over each other's. A display name whose read fails (a bad disk)
+  now also stops a new save, as one that cannot be opened does; before, it
+  counted as no name.
 - **Downloaded content:** each folder in the drive's `content` folder
   (`t:\content`, `<root>/t/content` on the host) is one package: its
   directory is that folder's console path, with no backslash at the end

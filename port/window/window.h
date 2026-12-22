@@ -168,6 +168,17 @@ struct port_window_status
 	   (Whole numbers, not a double: the game's objects, which read this
 	   too, align a double otherwise than the window's own code does) */
 	unsigned long event_part_nanoseconds[3][6];
+	/* a thread of the window's own (round 302 of the runtime's lane, README.md
+	   "Held by its title bar"; Windows's own window calls only) */
+	int own_thread;                      /* 1 when the window has one: the takings above then take nothing */
+	unsigned long thread_messages[3];    /* the messages it took, by kind [PORT_WINDOW_MESSAGE_...] */
+	unsigned long thread_microseconds;   /* and the time their handling took, the system's own loops left out */
+	/* the system's own loops: the window held by its title bar or a border,
+	   or its menu open (with or without that thread) */
+	int looping;                         /* 1 while one runs */
+	unsigned long loops;                 /* those begun */
+	unsigned long loop_microseconds;     /* the time in those that have ended */
+	unsigned long loop_frames;           /* the frames shown while one ran */
 };
 
 /* where the events were taken: at a frame (port_window_present), at a

@@ -833,6 +833,44 @@ static int port_delete(const unsigned short *wide)
 	}
 }
 
+/* a file that nobody else may open while it is open, made new or not, and
+   that the system deletes as its one handle closes: 32 is another
+   program's, and 5 one on its way out */
+#define PORT_FILE_HIDDEN 0x2ul
+#define PORT_FILE_GOES_WITH_HANDLE 0x04000000ul /* FILE_FLAG_DELETE_ON_CLOSE */
+
+int port_host_folder_lock(const char *folder, intptr_t *lock)
+{
+	static const char name[] = "/port~saves.lock";
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	char path[PORT_HOST_WIDE_SIZE];
+	struct port_file_data data;
+	size_t length = strlen(folder);
+	unsigned long error;
+	void *file;
+	if (length + sizeof(name) > sizeof(path))
+		return -1;
+	memcpy(path, folder, length);
+	memcpy(path + length, name, sizeof(name));
+	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	file = CreateFileW(wide, PORT_ACCESS_WRITE | PORT_ACCESS_DELETE, 0, NULL, PORT_OPEN_ALWAYS,
+		PORT_FILE_HIDDEN | PORT_FILE_GOES_WITH_HANDLE, NULL);
+	if (file != PORT_INVALID_HANDLE)
+	{
+		*lock = (intptr_t)file;
+		return 1;
+	}
+	error = port_name_error();
+	/* 5 is also a folder this program may not write to: no lock file there */
+	return error == 32 || error == PORT_NAME_GOING || (error == 5 && GetFileAttributesExW(wide, 0, &data)) ? 0 : -1;
+}
+
+void port_host_folder_unlock(intptr_t lock)
+{
+	NtClose((void *)lock);
+}
+
 int port_host_unlink(const char *path)
 {
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
@@ -1049,15 +1087,17 @@ struct port_new_name
    and a program that is stopped between the two steps leaves the old file
    under its other name ("port~", 8 hex digits, ".old"). The digits are the
    thread's id and a count, so each rename has a name of its own: the last
-   one's old file keeps its name for as long as someone has it open. 0, or
-   the system's error */
+   one's old file keeps its name for as long as someone has it open. The
+   count comes round after 256 renames, so a name whose file is still open
+   by then is passed over for the next. 0, or the system's error */
 static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned short *from, const unsigned short *to)
 {
 	static const char digits[] = "0123456789abcdef", before[] = "port~", after[] = ".old";
 	static unsigned long count;
 	unsigned short aside[PORT_HOST_WIDE_SIZE + 24];
+	struct port_file_data data;
 	unsigned long number, error = 0;
-	int i, folder = 0, length, tries = 0;
+	int i, folder = 0, length, place, tries = 0, passed = 0;
 	for (i = 0; to[i]; i++)
 	{
 		aside[i] = to[i];
@@ -1065,18 +1105,30 @@ static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned 
 			folder = i + 1;
 	}
 	length = folder;
-	number = port_host_thread_id() << 8 | (__atomic_add_fetch(&count, 1, __ATOMIC_RELAXED) & 0xff);
 	for (i = 0; before[i]; i++)
 		aside[length++] = (unsigned char)before[i];
-	for (i = 28; i >= 0; i -= 4)
-		aside[length++] = (unsigned char)digits[(number >> i) & 15];
+	place = length;
+	length += 8;
 	for (i = 0; after[i]; i++)
 		aside[length++] = (unsigned char)after[i];
 	aside[length] = 0;
-	AcquireSRWLockExclusive(&port_names_lock);
-	if (!MoveFileExW(to, aside, PORT_MOVEFILE_REPLACE_EXISTING))
+	for (;;)
+	{
+		number = port_host_thread_id() << 8 | (__atomic_add_fetch(&count, 1, __ATOMIC_RELAXED) & 0xff);
+		for (i = 0; i < 8; i++)
+			aside[place + i] = (unsigned char)digits[(number >> (28 - 4 * i)) & 15];
+		AcquireSRWLockExclusive(&port_names_lock);
+		if (MoveFileExW(to, aside, PORT_MOVEFILE_REPLACE_EXISTING))
+			break;
 		error = RtlGetLastWin32Error();
-	else if (!MoveFileExW(from, to, 0))
+		ReleaseSRWLockExclusive(&port_names_lock);
+		/* the name is taken, or (2, no file there) it is the move itself
+		   that fails */
+		if (++passed == 256 || (!GetFileAttributesExW(aside, 0, &data) && RtlGetLastWin32Error() == 2))
+			return error;
+	}
+	error = 0;
+	if (!MoveFileExW(from, to, 0))
 	{
 		error = RtlGetLastWin32Error();
 		/* tried again while another program holds it: without this the

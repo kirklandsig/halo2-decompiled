@@ -369,6 +369,23 @@ WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscre
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
               "events", "keys", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
               "session-end", "wrong-library")
+# round 302 of the runtime's lane, the window's own thread (README.md, "Held
+# by its title bar"). The modes above post a message and look at the next
+# frame's or read's answer, so they run with the events taken there: once by
+# the presenting thread (HALO2_PORT_WINDOW_THREAD=0), and, named with OWN,
+# once by the window's own thread at a mark each taking waits for
+# (HALO2_PORT_WINDOW_THREAD=wait). The held modes run that thread as a player
+# has it, and once more without it, where the old stop must show
+OWN = "+own"
+WINE_MODES += tuple(mode + OWN for mode in WINE_MODES if mode not in ("no-display", "wrong-library", "answer"))
+# what a held mode is started with (None: nothing set, the thread is there)
+HELD_MODES = {"held": None, "held-old": "0", "held-pc": "yes", "close-held": None, "close-held-old": "0"}
+WINE_MODES += tuple(HELD_MODES)
+# the line of the window's own thread and the system's loops, under each
+# line of counts
+THREAD_RE = re.compile(r"^port window: (the window's own thread|no thread of the window's own): (\d+) messages since the "
+                       r"last line, ([\d.]+) ms in them; held by its title bar, a border or its menu (\d+) times so far, "
+                       r"([\d.]+) s, (\d+) frames shown meanwhile( \(held now\))?$")
 # round 301 of the runtime's lane, the pc modes: a map whose bindings show
 # the keys two of which share a code, one only European keyboards have,
 # the walk key and the wheel
@@ -2841,8 +2858,10 @@ def wine_checks(probe, win_objs, log, library_dll=None):
     def start(mode, where):
         """starts one mode of the Windows test under Wine; the program ends
         itself (its watchdog at the latest), it is waited for, never stopped"""
-        result, errors, status_file = out / (mode + ".out"), out / (mode + ".err"), out / (mode + ".status")
-        batch = out / (mode + ".bat")
+        given, own = mode, mode.endswith(OWN)
+        mode = mode[:-len(OWN)] if own else mode
+        result, errors, status_file = out / (given + ".out"), out / (given + ".err"), out / (given + ".status")
+        batch = out / (given + ".bat")
         # filter-linear and filter-sharp: the program's filter mode with
         # that word; vsync: its frames mode with the wait asked for
         # wrong-library: a 64-bit file in the window library's place
@@ -2856,6 +2875,9 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             more = " %d" % walk_value(0.25 if mode == "walk-quarter" else 0.5)
         elif mode == "keys-library":
             program_mode = "keys"
+        elif mode in HELD_MODES:
+            program_mode = "close" if mode.startswith("close") else "held"
+            more = " pc" if mode == "held-pc" else " held" if program_mode == "close" else ""
         batch.write_text('@echo off\r\n"%s" %s "%s"%s 2> "%s"\r\necho status %%errorlevel%% > "%s"\r\n' % (
             windows_path(exe), program_mode, windows_path(result), more, windows_path(errors),
             windows_path(status_file)))
@@ -2918,12 +2940,31 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             if state.exists():
                 state.unlink()
             mode_env = dict(mode_env, **{STATE_SETTING: windows_path(state)})
-        with open(out / (mode + ".wine.out"), "wb") as o, open(out / (mode + ".wine.err"), "wb") as e:
+        if mode in HELD_MODES:
+            mode_env = dict(env, HALO2_PORT_WINDOW_COUNTS="50")
+            if HELD_MODES[mode]:
+                mode_env["HALO2_PORT_WINDOW_THREAD"] = HELD_MODES[mode]
+        else:
+            mode_env = dict(mode_env, HALO2_PORT_WINDOW_THREAD="wait" if own else "0")
+        with open(out / (given + ".wine.out"), "wb") as o, open(out / (given + ".wine.err"), "wb") as e:
             process = subprocess.Popen(cmd, cwd=ROOT, env=mode_env, stdin=subprocess.DEVNULL, stdout=o, stderr=e)
-        return mode, cmd, process, result, errors, status_file
+        return given, cmd, process, result, errors, status_file
 
     def finish(started):
+        """one mode's checks, under the name it was started with"""
+        given, checks_before, notes_before = started[0], len(checks), len(notes)
+        if not given.endswith(OWN):
+            return finish_mode(started)
+        mode = given[:-len(OWN)]
+        text = finish_mode((mode,) + started[1:])
+        checks[checks_before:] = [(state, part, what.replace(mode + ": ", given + ": ", 1))
+                                  for state, part, what in checks[checks_before:]]
+        notes[notes_before:] = [what.replace(", %s: " % mode, ", %s: " % given, 1) for what in notes[notes_before:]]
+        return text
+
+    def finish_mode(started):
         mode, cmd, process, result, errors, status_file = started
+        closes = mode in ("close", "close-held", "close-held-old")
         waited = 0.0
         while not status_file.exists() and waited < 150:
             time.sleep(0.5)
@@ -2943,7 +2984,7 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             m = re.match(r"^(PASS|FAIL|NOTE) (\S+) (.*)$", line)
             if m and m.group(1) == "NOTE":
                 notes.append("windows under Wine, %s: %s" % (mode, m.group(3)))
-            elif m and not (mode == "close" and "the program ended at the close" in line) and \
+            elif m and not (closes and "the program ended at the close" in line) and \
                     not (mode == "session-end" and "the program ended before the answer" in line):
                 checks.append((m.group(1), "windows", "%s: %s" % (mode, m.group(3))))
         if mode == "session-end":
@@ -2954,20 +2995,21 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             checks.append(("PASS" if ended else "FAIL", "windows",
                            "session-end: the program ends within the message, its exit-time functions run, with the "
                            "close's status (status %s)" % ("0x%X" % status if status is not None else "none")))
-        elif mode == "close":
+        elif closes:
             closed = status == WINDOWS_CLOSE_STATUS and "the program ended at the close" not in text
             checks.append(("PASS" if closed else "FAIL", "windows",
-                           "close: the program ends with the status the system's Ctrl+C gives, 0x%X (status %s)"
-                           % (WINDOWS_CLOSE_STATUS, "0x%X" % status if status is not None else "none")))
+                           "%s: the program ends with the status the system's Ctrl+C gives, 0x%X (status %s)"
+                           % (mode, WINDOWS_CLOSE_STATUS, "0x%X" % status if status is not None else "none")))
             said = sum("the window was closed" in line for line in error_text.splitlines())
-            checks.append(("PASS" if said == 1 else "FAIL", "windows", "close: one line says the window was closed"))
+            checks.append(("PASS" if said == 1 else "FAIL", "windows",
+                           "%s: one line says the window was closed" % mode))
             # the test's exit-time checks (the window hidden, the mouse let
             # go, nothing held): made at the exit the close started, so they
             # must all be there
             at_exit = sum(bool(re.match(r"^(PASS|FAIL) close at the exit after the close: ", line))
                           for line in text.splitlines())
             checks.append(("PASS" if at_exit == 3 else "FAIL", "windows",
-                           "close: the test's three checks at the exit the close started were made (%d)" % at_exit))
+                           "%s: the test's three checks at the exit the close started were made (%d)" % (mode, at_exit)))
         else:
             checks.append(("PASS" if status == 0 and "\ndone 0" in "\n" + text else "FAIL", "windows",
                            "%s: the program ends by itself, every check passed (status %s)" % (mode, status)))
@@ -2991,6 +3033,25 @@ def wine_checks(probe, win_objs, log, library_dll=None):
                            "the test's frame (%s)" % (", ".join(
                                "frame %d at %.2f s: %d not black, %08x" % (line[0], line[1], line[4], line[6])
                                for line in frames) or "no line")))
+        if mode in HELD_MODES and not closes:
+            # the line of the window's thread and the system's loops under
+            # each line of counts; a word that is neither 0 nor 1 said so
+            told = [m for m in map(THREAD_RE.match, error_text.splitlines()) if m]
+            counts = sum(" frames shown (" in line for line in error_text.splitlines())
+            who = "no thread of the window's own" if mode == "held-old" else "the window's own thread"
+            loops = 4 if mode == "held-old" else 5
+            checks.append(("PASS" if told and (mode == "held-old" or len(told) == counts) and
+                           all(m.group(1) == who for m in told) and
+                           int(told[-1].group(4)) in (loops - 1, loops) and
+                           (sum(int(m.group(2)) for m in told) > 0) == (mode != "held-old") else "FAIL", "windows",
+                           "%s: with HALO2_PORT_WINDOW_COUNTS=50 a line under the counts names %s, its messages and the "
+                           "times the window was held (%d lines; the last: %s)" % (
+                               mode, who, len(told), told[-1].group(0)[len("port window: "):] if told else "none")))
+            said = sum("HALO2_PORT_WINDOW_THREAD is not 0 or 1; the window has a thread of its own" in line
+                       for line in error_text.splitlines())
+            checks.append(("PASS" if said == (mode == "held-pc") else "FAIL", "windows",
+                           "%s: %s" % (mode, "HALO2_PORT_WINDOW_THREAD=yes is told in one line" if mode == "held-pc"
+                                       else "no line about HALO2_PORT_WINDOW_THREAD")))
         if mode == "no-display":
             lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
             checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "windows",
@@ -3128,7 +3189,7 @@ def wine_checks(probe, win_objs, log, library_dll=None):
         # driver; no-display: Wine's ordinary desktop, which has no display here
         where = [] if mode == "no-display" else ["explorer", "/desktop=%s,800x600,null" % desktop]
         started = start(mode, where)
-        if mode == "fullscreen-display":
+        if mode.startswith("fullscreen-display"):
             # during its hold, another program of Wine's on another desktop
             # of another size: the moment a program starts in the same
             # prefix is when the display can read as another's (README.md,

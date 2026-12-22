@@ -235,13 +235,12 @@ unsigned sound_alsa_speakers(void)
 
 /* HALO2_PORT_SOUND_ALSA_DEVICE names a device other than the library's
    default. */
-const struct sound_sink *sound_alsa_open(void)
+static int alsa_open(void)
 {
-    static const struct sound_host host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve, alsa_holding};
     const char *device = getenv("HALO2_PORT_SOUND_ALSA_DEVICE");
     library = load();
     if (!library)
-        return NULL;
+        return 0;
     open_stream = dlsym(library, "snd_pcm_open");
     set_waiting = dlsym(library, "snd_pcm_nonblock");
     set_shape = dlsym(library, "snd_pcm_set_params");
@@ -264,13 +263,19 @@ const struct sound_sink *sound_alsa_open(void)
                       kernel_latency_us) >= 0) {
             if (sound_output_channels() == 6)
                 device_order();
-            return sound_host_start(&host);
+            return 1;
         }
         close_stream(stream);
         stream = NULL;
     }
     release();
-    return NULL;
+    return 0;
+}
+
+const struct sound_sink *sound_alsa_open(void)
+{
+    static const struct sound_host host = {"alsa", alsa_play, alsa_finish, 0, sound_host_reserve, alsa_holding};
+    return alsa_open() ? sound_host_start_reopening(&host, alsa_open) : NULL;
 }
 
 #endif
