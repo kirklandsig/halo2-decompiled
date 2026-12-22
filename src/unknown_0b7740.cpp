@@ -1724,6 +1724,15 @@ bool function_a9940(long index, vector3f *up, vector3f *forward);
 // arms expand; diagnostic, restored); defaults first with one parent-object local for the matrix and the flag 44
 // (1390 B); defaults first with the two object_get reads 20 (1399 B, re-measured). Still BLOCKED-BY 0xb8bd0 (a
 // per-site expansion); the held forms above stand.
+// M3 lane 16 r298 (fast screen with 0xb8bd0, 0xbdc40, 0xbc820, 0xbd020, 0xbee60, 0xbfa40 and 0xbdb60, all MATCH each
+// run; control 18 at 1394 B, the only rows left the no-model arm's parent block). Bit tests through the shared
+// field_bit_test: the no-model parent flag alone 18, both parent flags 18, the object's own flag at both 0xbdc40
+// calls 18, all four 18, those with bits 6 and 29 as well 18 (the same code each); all four with both defaults at
+// their declarations 20 (1399 B). The parent lookup as one inline step with the NONE test inside: index and node by
+// value, matrix returned, flag through a pointer 20 (1399 B, expanded: the by-value index leaves no copy); the object
+// passed, matrix returned, flag through a pointer 84 (1352 B); both through pointers, defaults first 116 (1359 B),
+// defaults in an else arm 424 (1358 B); the flag alone from an inline taking the index, the matrix under a second
+// NONE test 43 (1390 B). Body unchanged.
 // @retail 0xbd090
 void __stdcall function_bd090(long object_index)
 {
