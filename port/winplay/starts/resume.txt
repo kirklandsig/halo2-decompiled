@@ -1,0 +1,14 @@
+# port/winplay/starts/resume.txt: from start-up through the menus into the
+# campaign's saved game, for a run that begins from kept saves (run.py
+# --saves-from). The kept profile holds the campaign's state as the run that
+# kept it saved and quit; with one, the campaign screen's first entry goes on
+# from it (src/unknown_2b116a.cpp). The profile list opens on its first
+# entry, which makes a new profile; the kept one is the second. The times are
+# those port/play found for its own runs from a save (its round 405), in
+# seconds after the game's input start-up; run.py moves them all by its
+# script delay.
+30    press start-button 8    # title screen: start
+50    tap dpad-down           # choose profile: down to the kept profile (the second entry)
+57    press a-button 8        # choose profile: A on it
+82    press a-button 8        # main menu: A on its first entry (campaign)
+107   press a-button 8        # campaign options: A on the first entry (the saved game)
