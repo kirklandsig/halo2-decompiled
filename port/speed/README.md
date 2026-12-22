@@ -19,7 +19,8 @@ game file or another lane's file.
 | `host/sampler.c` | the sampler, built by run.py as a 32-bit shared object and given to the run through `LD_PRELOAD` (one folder down, so `port/link.py`, which links every C file one level under `port/`, never takes it) |
 | `host/places_test.c` | `test.py`'s: the corners' places against the assembly (round 257) |
 | `host/levels_test.c` | `test.py`'s: the bound on a triangle's levels against each pixel's (round 257) |
-| `host/reads_test.c` | `test.py`'s: a stage's eight reads of one level at once against the reads that take any lanes (round 258) |
+| `host/reads_test.c` | `test.py`'s: a stage's eight reads of one level at once against the reads that take any lanes (round 258), and the levels kept worked out (round 259) |
+| `host/stipple_test.c` | `test.py`'s: the stipple pattern's holes in the software path, each pixel against the same draw without the pattern (round 259) |
 | `test.py` | checks the harness with no game data |
 
 ## Running it
@@ -2359,3 +2360,123 @@ of seven faults put in on purpose, since its spans were too narrow to
 reach past a tile; wider ones find all of them, and two more in the read
 across two levels. A new test is worth nothing until it has caught a
 fault made for it.
+
+## What it found (round 259 of lane 2)
+
+**What the round gave, both side by side on a full machine** (load 79 to
+133 on 32 processors, the same priority, about 300 seconds of map C's
+steady scene in each of two pairs of runs). The scene takes 0.207
+processor-seconds a frame in place of 0.226, 8 to 9% less in both. The
+texture reads went from 77 to 52 ms a frame; about 2 of the 25 went to
+looking the kept levels up and comparing them, and some to the queue's
+threads and the device's. The menus take 1 to 12% less.
+
+**The rate does not show it, and nearly misled.** In the first two pairs
+the new form ran at 1.5 to 1.8 times the old one's frames a second, as
+its run was given that much more processor. In a third pair, the two
+started in the other order, both ran at the same rate, with the same 9%
+less work. Whether the order is the reason is not known. On a full machine
+take a second pair, the other way round, before a rate is believed, and
+go by the work a frame.
+
+Alone on a quiet machine the scene was not measured this round either:
+the load never fell under 40. Whether it holds 30 there, and whether
+bands of 16 rows cost frames there, is still open.
+
+**Levels kept worked out** (graphics_pixel.c, the part headed "round 259
+(speed): levels kept worked out"). A flat stage's eight pixels read
+compressed blocks through a tile each band has, which compared every
+block with the memory once a draw and band and worked it out again where
+the tile had lost it; a swizzled level's texels were read one by one, each
+at its place in the swizzled order. A level that draws keep reading is now
+worked out whole, once, as rows of 32-bit texels with the first column
+again after the last, and every band of every later draw reads the rows.
+With it go the bytes it was worked out from. Before a use at a new time
+the bytes are compared with the memory, once for all bands, and worked
+out again if they differ.
+
+*What moves the time on.* The game writes a texture's memory after a wait:
+a lock, a busy test, a block on a resource. A wait for some memory alone
+marks the levels over that memory; every other move of the memory's epoch
+(`port/graphics/graphics.h`) and every wait for all draws marks all of
+them; and the software path's own draws, clears and copies put the levels
+over the memory they write out of use, since that changes in the queue's
+order, with no wait. It is the rule the Vulkan backend's kept textures
+have gone by since round 357.
+
+*What it holds.* At most 128 MB of levels, each worked out only when it has
+been read at four times; one whose bytes keep changing is left alone, and
+one not read for 256 times is given up when room is short.
+`HALO2_PORT_PIXEL_KEPT=0` turns it off, and `=check` compares every level
+with the memory at each draw's first use, whatever the time says, and
+counts those found stale.
+
+*A limit that was too small, and only the counts showed it.* An earlier
+form held 96 MB and gave a level up after 2,048 times. The opening scene
+filled it, and in the steady scene not one ask found a kept level: all
+were refused for want of room. `HALO2_PORT_RASTER_QUEUE=notes` prints the
+counts; look at them before a kept thing is timed.
+
+`host/reads_test.c` holds the kept levels too: random textures whose bytes
+change between draws, read through the kept levels and by the reads that
+take any lanes, every kept level compared with the memory after each draw;
+and each of the six kinds of notice once, in a fixed order. Six faults put
+in on purpose are each found: a wait for some memory that marks no level, a
+time that stops, a draw's memory not put out of use, the first column not
+repeated, a palette not compared, and a wrong neighbour across a row's end.
+The first form of the test missed several; it needed textures at places of
+their own, writes to the texture read last, and the fixed order.
+
+**The stipple pattern's holes are drawn as holes** (graphics_raster.c, the
+part headed "round 259"). The game fades an object with a pattern of 32
+rows of 32 bits, and the software path drew it whole, since nothing read
+the pattern. A draw whose pattern has a hole now leaves those pixels out,
+before the depth and stencil tests, in the loop that goes a pixel at a
+time and in the one that goes eight or four at a time. The rule, how it is
+known and what is not known about it are in `port/graphics/README.md`
+("The stipple pattern: which bit goes with which pixel"). It is the one
+change of the round that is meant to change a picture, and it does so only
+where a pattern has a hole.
+
+`host/stipple_test.c` draws random triangles with random patterns, at once
+and through the queue, and compares every pixel, its depth and its stencil
+with the same draw without the pattern: a hole must keep what was there,
+any other pixel must be the draw's. With the stages as the round found
+them 336 of 400 draws were wrong. Five faults put in on purpose were each
+found: a group's columns that cross from one word's end to its start not
+turned round, a queued draw that keeps no pattern, the bytes of a word in
+the other order, the threads that share a draw not given its pattern, and
+the loop of one pixel at a time alone counting from the other end. The
+first shows only where the pixels go side by side and the last only where
+they go one at a time, so the test runs in six modes.
+
+**What was looked at and left.** A coarse depth test, a block of a triangle
+at a time: the depth test turns away 17% of the pixels the triangles cover
+(round 258's census), at under 5 ns each, so it could save about 1% of a
+frame before its own upkeep. Setting draws up and the rows' loop: by
+instruction neither has a single dear place left; the two largest are the
+first loads of the depth and of the colours, about 4 ms a frame together.
+The short look a drawing thread takes before it sleeps, 7 ms: it spares a
+wake-up, which takes milliseconds on a busy host.
+
+The processor's own gathering loads for the eight pixels' texels of a kept
+level: the same bits, and 12 to 27% dearer a pixel here than sixteen loads
+one after another.
+
+**Every frame the same, but for the holes.** The graphics test passes by
+default and under each of the two checks alone, and its test programs'
+frame files are the ones the round's starting files make (but for the few
+that hold whichever frame was newest). The whole game
+into the steady scene drew 2,162,688 bands both ways (2.2 billion pixels)
+with none different; a second run compared 1.3 billion bands' bits and 849
+million depth and stencil tests with none different; and in a third, under
+`HALO2_PORT_PIXEL_KEPT=check`, 18 million compares of a kept level with the
+memory, 103 GB, found none stale.
+Random draws and chains of passes gave the start's bytes and counts.
+
+One run in 90 of the random draws ended at its time limit and gave no
+answer. Repeated sixteen times beside the start's, each took the same 8.2
+seconds of processor time, and 45 to 85 by the clock: at a load of 170 a
+run at the lower priority waits ten times as long as it works. A time
+limit on a full machine needs the processor time beside it, or a slow
+run looks like a stall.

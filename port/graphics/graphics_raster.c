@@ -1944,6 +1944,61 @@ static int port_raster_band_rows_walk(long top, long bottom, unsigned band, unsi
 	return 0;
 }
 
+/* ---- round 259: the stipple pattern ----
+
+   The game fades an object in or out with a pattern of holes, not a blend:
+   it turns the stipple on (D3DRS_STIPPLEENABLE) and hands the device a
+   pattern of 32 rows of 32 pixels (17 of them made at the start,
+   function_1c1b0: none of 16 pixels in each four by four up to all of
+   them; function_1c290 picks one by the object's opacity). A pixel whose
+   bit is 0 is not drawn: it is out before the depth and stencil tests, so
+   it writes nothing and counts for nothing.
+
+   Which bit is whose: a pixel of the target at COLUMN and ROW has the word
+   ROW modulo 32 and in it bit 31 - COLUMN modulo 32, whatever triangle or
+   draw it is in (port/graphics/README.md says how that is known). The
+   words are kept here turned round, so a column's bit is its number.
+
+   A draw's pattern is read when the device draws or queues it, and only
+   one with a hole goes further; the thread that draws a band holds it the
+   way it holds the fog's colour. The pattern is applied to every triangle
+   the stage gets, those made from points and lines too (whether the
+   hardware does that is not known, and no draw of the game's of points or
+   lines with a hole was looked for). */
+struct port_raster_holes
+{
+	int on;
+	DWORD rows[32];
+};
+static __thread DWORD const *port_raster_holes_held;   /* the rows of the draw this thread draws, or none */
+
+static void port_raster_holes_of(struct port_raster_holes *holes, struct port_pixel_state const *pixel)
+{
+	DWORD const *pattern = port_graphics.stipple;
+	DWORD all = ~(DWORD)0, k;
+	holes->on = 0;
+	if (!pixel || !pattern || !D3D__RenderState[D3DRS_STIPPLEENABLE])
+		return;
+	for (k = 0; k < 32; k++)
+		all &= pattern[k];
+	if (all == ~(DWORD)0)
+		return;
+	holes->on = 1;
+	for (k = 0; k < 32; k++)
+	{
+		DWORD word = pattern[k];
+		word = (word >> 1 & 0x55555555u) | (word & 0x55555555u) << 1;
+		word = (word >> 2 & 0x33333333u) | (word & 0x33333333u) << 2;
+		word = (word >> 4 & 0x0f0f0f0fu) | (word & 0x0f0f0f0fu) << 4;
+		holes->rows[k] = __builtin_bswap32(word);
+	}
+}
+
+static inline __attribute__((always_inline)) DWORD const *port_raster_holes_rows(struct port_raster_holes const *holes)
+{
+	return holes->on ? holes->rows : NULL;
+}
+
 /* ---- round 246 (speed): the band walk's triangles and pixels ----
 
    1. The triangles' corners once a draw.
@@ -2440,6 +2495,7 @@ struct port_raster_wide
 	float const *fog_corner;
 	float fog_dx, fog_dy;
 	struct port_raster_carry *carry;
+	DWORD const *holes;   /* round 259: the stipple pattern's rows, or none */
 };
 
 /* round 256 (speed): the last pixels of the band's triangles, too few for
@@ -2675,6 +2731,8 @@ static unsigned long port_raster_band_walk(struct port_target const *target, str
 	/* round 257 (speed): the draw's stages go side by side, so only a
 	   triangle that does not needs its planes set out for the old way */
 	int beside;
+	/* round 259: the stipple pattern's rows, or none */
+	DWORD const *holes = pixel ? port_raster_holes_held : NULL;
 	/* round 246 (speed): the band walk's forms (HALO2_PORT_RASTER_BAND),
 	   and the depth and stencil functions as bits, once a band */
 	int band_mode = port_corners_mode();
@@ -3044,6 +3102,7 @@ static unsigned long port_raster_band_walk(struct port_target const *target, str
 			w.fog_dx = fog_dx;
 			w.fog_dy = fog_dy;
 			w.carry = &carry;
+			w.holes = holes;
 			/* round 258 (speed): the next triangle's too, while this one is
 			   drawn (its place in the list is here by now) */
 			if (after != ~0u && list[after].kind == PORT_CORNERS_DRAWN)
@@ -3190,6 +3249,9 @@ static unsigned long port_raster_band_walk(struct port_target const *target, str
 					if (!kept)
 						continue;
 				}
+				/* round 259: a hole of the stipple pattern */
+				if (holes && !(holes[row & 31] >> (column & 31) & 1))
+					continue;
 				/* the stencil and depth tests, before the pixel's colour is
 				   worked out (a pixel they keep out needs none); the depth's
 				   write and the stencil's pass operation after the alpha test */
@@ -3471,6 +3533,7 @@ struct port_raster_job
 	   draw's), which each band holds the same */
 	DWORD fog_word;
 	int fog_held;
+	DWORD const *holes;   /* round 259: the stipple pattern the drawing thread holds, which each band holds the same */
 	struct port_raster_state states[PORT_RASTER_BANDS];
 	struct port_raster_counts counts[PORT_RASTER_BANDS];
 	unsigned long written[PORT_RASTER_BANDS];
@@ -3507,9 +3570,11 @@ static void port_raster_work(unsigned band, int helper)
 	unsigned long long started = helper && port_census_on() ? port_census_thread_ns() : 0;
 	DWORD own_fog;
 	int own_held = port_pixel_fog_holding(&own_fog);
+	DWORD const *own_holes = port_raster_holes_held;
 	fesetenv(&job->environment);
 	_mm_setcsr(job->sse_control);
 	port_pixel_fog_hold(job->fog_held, job->fog_word);
+	port_raster_holes_held = job->holes;
 	/* round 239 (speed): the band's own copy of the draw's pixel state
 	   and its counts from 0, made by the thread that draws the band
 	   (before, the drawing thread made every band's copy before it woke
@@ -3524,6 +3589,7 @@ static void port_raster_work(unsigned band, int helper)
 		job->mask, job->pixel_on ? &job->states[band].s : NULL, job->pixel_on ? job->plan : NULL, band, job->bands,
 		job->list);
 	port_pixel_fog_hold(own_held, own_fog);
+	port_raster_holes_held = own_holes;
 	if (started)
 		__sync_fetch_and_add(&port_census_helper_ns, port_census_thread_ns() - started);
 }
@@ -3954,6 +4020,7 @@ static unsigned long port_raster_draw(struct port_target const *target, struct p
 	fegetenv(&job->environment);
 	job->sse_control = _mm_getcsr();
 	job->fog_held = port_pixel_fog_holding(&job->fog_word);
+	job->holes = port_raster_holes_held;
 	for (band = 0; band < job->bands; band++)
 		job->written[band] = 0;
 	pthread_mutex_lock(&port_raster_lock);
@@ -4350,6 +4417,7 @@ struct port_raster_queued
 	unsigned int sse_control;
 	/* round 248: the fog colour's word when the draw was queued */
 	DWORD fog_word;
+	struct port_raster_holes holes;   /* round 259: the stipple pattern then */
 	/* round 250: a clear in the queue's order (port_raster_clear, 1): no
 	   triangles and no pixel state, the rectangle x0, y0 to x1, y1 of the
 	   target, the mask's bits of each pixel set to the colour's; or a copy
@@ -5943,6 +6011,7 @@ static void port_pipe_draw_band(struct port_pipe_draw *d, unsigned band)
 	port_raster_environment(&q->environment);
 	_mm_setcsr(q->sse_control);
 	port_pixel_fog_hold(1, q->fog_word);
+	port_raster_holes_held = port_raster_holes_rows(&q->holes);
 	memset(&d->counts[band].c, 0, sizeof(d->counts[band].c));
 	if (q->pixel_on)
 	{
@@ -6601,6 +6670,7 @@ static void *port_raster_queue_thread(void *argument)
 		fesetenv(&q->environment);
 		_mm_setcsr(q->sse_control);
 		port_pixel_fog_hold(1, q->fog_word);
+		port_raster_holes_held = q->clear ? NULL : port_raster_holes_rows(&q->holes);
 		/* (round 250: a queued clear is every row's on this thread) */
 		if (q->clear)
 		{
@@ -6690,6 +6760,30 @@ static void port_raster_drain_until(unsigned long first, int all)
 	port_target_counts.pixels += written;
 }
 
+/* round 259 (speed): what graphics_pixel.c's kept levels are told (its part
+   headed "levels kept worked out"): the memory may have changed anywhere;
+   some memory may change; a draw writes some; how far the queue is */
+void port_pixel_kept_moved(void);
+void port_pixel_kept_changes(void const *bits, size_t bytes);
+void port_pixel_kept_written(void const *bits, size_t bytes);
+void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn);
+void port_pixel_kept_report(FILE *out);
+
+/* the memory's epoch (graphics.h) as this file's own draws, clears and
+   copies leave it: each moves it on by one after its call here. Anything
+   else that moved it since: the memory may have changed */
+static unsigned long port_raster_epoch;
+
+static void port_raster_epoch_own(void)
+{
+	if (port_memory_epoch != port_raster_epoch)
+	{
+		port_raster_epoch = port_memory_epoch;
+		port_pixel_kept_moved();
+	}
+	port_raster_epoch++;
+}
+
 /* round 257 (lane 4's request): the pixels of the queued draws already
    drawn that port_target_counts.pixels does not have yet (it takes them
    when every draw is waited for, and a frame is presented without that
@@ -6735,6 +6829,7 @@ static unsigned long port_raster_notes_at;
 static void port_raster_notes(void)
 {
 	port_raster_notes_at = port_raster_queued_count;
+	port_pixel_kept_report(stderr);
 	fprintf(stderr, "raster queue: %lu draws queued, %lu waits, %lu of them for queued draws, %lu draws waited "
 		"for a slot; check: %lu stages compared, %lu changed, %lu passed over (fed by a queued draw)\n",
 		port_raster_queued_count, port_raster_queue_finishes, port_raster_queue_waits, port_raster_queue_full,
@@ -6824,6 +6919,8 @@ void port_raster_finish(void)
 	if (port_raster_queue_mode == 2)
 		port_raster_queue_mode = 3;
 	port_raster_drain();
+	port_pixel_kept_moved();
+	port_pixel_kept_tidy(port_raster_queued_count, port_raster_queued_count);
 	if (port_raster_queue_notes && !(++port_raster_queue_finishes & 4095))
 		port_raster_notes();
 }
@@ -7046,6 +7143,7 @@ static int port_raster_enqueue(struct port_target const *target, struct port_tri
 	fegetenv(&q->environment);
 	q->sse_control = _mm_getcsr();
 	q->fog_word = port_pixel_fog_word();
+	port_raster_holes_of(&q->holes, pixel);
 	/* round 254: a visibility test's draw, its count to come */
 	if (port_raster_visibility_on && pixel)
 	{
@@ -7152,6 +7250,8 @@ int port_raster_clear(struct port_target const *target, DWORD x, DWORD y, DWORD 
 	q->pixel_on = 0;
 	q->visibility = 0;
 	q->clear = 1;
+	port_raster_epoch_own();
+	port_pixel_kept_written(target->bits, (size_t)target->pitch * target->height);
 	q->clear_color = color;
 	fegetenv(&q->environment);
 	q->sse_control = _mm_getcsr();
@@ -7201,6 +7301,9 @@ int port_raster_copy(struct port_target const *target, void *out, unsigned long 
 	/* the copy's number in the queue, plus one: drawn that far, it is whole */
 	*ticket = port_raster_queued_count + 1;
 	port_raster_queue_copies++;
+	/* round 259: a frame's end, waited for or not */
+	port_pixel_kept_moved();
+	port_pixel_kept_tidy(port_raster_queued_count, __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE));
 	port_raster_slot_filled();
 	return 1;
 }
@@ -7264,6 +7367,11 @@ static int port_raster_swizzled_queue(struct port_target const *swizzled, BYTE *
 	q->pixel_on = 0;
 	q->visibility = 0;
 	q->clear = back ? 4 : 3;
+	if (back)
+	{
+		port_raster_epoch_own();
+		port_pixel_kept_written(swizzled->bits, (size_t)swizzled->pitch * swizzled->height);
+	}
 	q->clear_color = 0;
 	q->copy_out = rows;
 	fegetenv(&q->environment);
@@ -7349,10 +7457,15 @@ void port_raster_wait_memory(void const *bits, size_t bytes)
 	if (!bits || !bytes)
 	{
 		port_raster_drain();
+		port_pixel_kept_moved();
+		port_pixel_kept_tidy(port_raster_queued_count, port_raster_queued_count);
 		return;
 	}
 	if (!port_raster_queue_thread_made)
+	{
+		port_pixel_kept_changes(bits, bytes);
 		return;
+	}
 	port_raster_queue_memory_asked++;
 	/* the queued draws not drawn yet, each slot as the device's thread
 	   (this one) left it */
@@ -7365,12 +7478,15 @@ void port_raster_wait_memory(void const *bits, size_t bytes)
 			found = 1;
 		}
 	if (!found)
-	{
 		port_raster_queue_memory_left += queued - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_RELAXED);
-		return;
+	else
+	{
+		port_raster_queue_memory_left += queued - (last + 1);
+		port_raster_drain_until(last + 1, 0);
 	}
-	port_raster_queue_memory_left += queued - (last + 1);
-	port_raster_drain_until(last + 1, 0);
+	/* round 259: after the wait: a draw still reading the memory could
+	   find a kept level right once more, and the game writes it next */
+	port_pixel_kept_changes(bits, bytes);
 }
 
 /* round 254: the check of a test's draw just queued: every queued draw
@@ -7381,8 +7497,12 @@ static void port_raster_visibility_compare(struct port_target const *target, str
 	struct port_raster_visibility const *v =
 		&port_raster_visibility_outs[(port_raster_visibility_asked - 1) % PORT_RASTER_VISIBILITY_OUT];
 	unsigned long now;
+	struct port_raster_holes holes;
 	port_raster_drain();
+	port_raster_holes_of(&holes, pixel);
+	port_raster_holes_held = port_raster_holes_rows(&holes);
 	now = port_raster_now(target, triangles, count, x0, y0, x1, y1, 0, pixel);
+	port_raster_holes_held = NULL;
 	port_raster_visibility_checked++;
 	if (!v->done || v->pixels != now)
 	{
@@ -7395,10 +7515,14 @@ static void port_raster_visibility_compare(struct port_target const *target, str
 unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
 {
+	port_raster_epoch_own();
 	/* a draw that changes nothing (port_raster_draw's first test) is not
 	   queued and waits for nothing */
 	if ((!mask && !pixel && !port_visibility_serial()) || x0 >= x1 || y0 >= y1)
 		return 0;
+	port_pixel_kept_written(target->bits, (size_t)target->pitch * target->height);
+	if (pixel)
+		port_pixel_kept_written(pixel->depth_bits, (size_t)pixel->depth_pitch * pixel->depth_height);
 	/* (round 254: a visibility test's draw too, where the device takes its
 	   count later and the counts not given back leave room) */
 	if (port_raster_queue_on() && !port_census_on() && !port_close_map && (!port_visibility_serial() ||
@@ -7412,7 +7536,18 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 		return 0;
 	}
 	port_raster_drain();
-	return port_raster_now(target, triangles, count, x0, y0, x1, y1, mask, pixel);
+	{
+		/* round 259: the draw's stipple pattern (a draw from inside a draw
+		   puts back the outer one's) */
+		DWORD const *outer = port_raster_holes_held;
+		struct port_raster_holes holes;
+		unsigned long written;
+		port_raster_holes_of(&holes, pixel);
+		port_raster_holes_held = port_raster_holes_rows(&holes);
+		written = port_raster_now(target, triangles, count, x0, y0, x1, y1, mask, pixel);
+		port_raster_holes_held = outer;
+		return written;
+	}
 }
 
 /* round 256: the band walk's rows at the two widths */
@@ -7960,7 +8095,7 @@ static __attribute__((noinline)) unsigned PORT_W(covered)(struct port_raster_cor
 
 /* a triangle's rows in this band: port_raster_band's row loop, a group of
    columns at a time; the pixels written */
-PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DWORD depth_kind, int stencil)
+PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DWORD depth_kind, int stencil, int holes)
 {
 	struct PORT_W(waiting) waits, whole;
 	struct port_pixel_state *pixel = w->pixel;
@@ -8179,6 +8314,13 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
 			wide_ivec depth = { 0 };
 			if (fits)
 				bits &= port_w_bits((at[0] > least[0]) & (at[1] > least[1]) & (at[2] > least[2]));
+			/* round 259: the stipple pattern's row, turned to the group's
+			   first column (columns start at 0) */
+			if (holes)
+			{
+				DWORD turned = w->holes[row & 31];
+				bits &= (int)(turned >> (column & 31) | turned << (-column & 31));
+			}
 			if (meets && bits)
 			{
 				/* the waiting pixels of this row among the group's columns:
@@ -8357,15 +8499,23 @@ PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DW
    rows with nothing else to ask at each group */
 static __attribute__((noinline)) unsigned long PORT_W(rows_w)(struct port_raster_wide const *w)
 {
-	return PORT_W(rows_of)(w, 2, 0);
+	return PORT_W(rows_of)(w, 2, 0, 0);
+}
+
+/* round 259: a draw with a pattern of holes */
+static __attribute__((noinline)) unsigned long PORT_W(rows_holes)(struct port_raster_wide const *w)
+{
+	return PORT_W(rows_of)(w, w->pixel->depth, w->pixel->stencil != 0, 1);
 }
 
 static __attribute__((noinline)) unsigned long PORT_W(rows)(struct port_raster_wide const *w)
 {
 	struct port_pixel_state const *pixel = w->pixel;
+	if (w->holes)
+		return PORT_W(rows_holes)(w);
 	if (pixel->depth == 2 && !pixel->stencil)
 		return PORT_W(rows_w)(w);
-	return PORT_W(rows_of)(w, pixel->depth, pixel->stencil != 0);
+	return PORT_W(rows_of)(w, pixel->depth, pixel->stencil != 0, 0);
 }
 
 #undef PORT_W

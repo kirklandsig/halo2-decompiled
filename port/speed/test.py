@@ -549,33 +549,84 @@ def test_levels():
     shutil.rmtree(base, ignore_errors=True)
 
 
+def host_test(name, source, stages, runs):
+    """A host C test of the stage files: SOURCE compiled as the port is
+    (32-bit, -O1), linked with STAGES (names of graphics/ files, none for a
+    test that takes one in whole), all at once, then each of RUNS (the
+    arguments and the environment of one run) side by side; the built
+    program's error text, or None, and each run's (exit code, last line)."""
+    base = os.path.join(OUT, name)
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base)
+    cc = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2", "-mfpmath=sse", "-w",
+          "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections", "-fdata-sections",
+          "-I" + os.path.join(ROOT, "port", "platform")]
+    sources = [os.path.join(HERE, "host", source)] + [os.path.join(ROOT, "port", "graphics", x) for x in stages]
+    objects = [os.path.join(base, os.path.basename(x)[:-2] + ".o") for x in sources]
+    exe = os.path.join(base, name)
+    steps = [subprocess.Popen(cc + ["-c", x, "-o", o], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+             for x, o in zip(sources, objects)]
+    log = "".join(p.communicate()[1] for p in steps)
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--gc-sections"] + objects +
+                       ["-lpthread", "-lm", "-o", exe], capture_output=True, text=True)
+    if not os.path.exists(exe):
+        shutil.rmtree(base, ignore_errors=True)
+        return (log + p.stderr)[-300:] or "no program", []
+    going = [subprocess.Popen([exe] + arguments, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                              env=dict(os.environ, **environment)) for arguments, environment in runs]
+    ended = []
+    for p in going:
+        lines = [x for x in p.communicate()[0].splitlines() if x.startswith(name + ":")]
+        ended.append((p.returncode, lines[-1] if lines else ""))
+    shutil.rmtree(base, ignore_errors=True)
+    return None, ended
+
+
 def test_reads():
     """Round 258: a stage's eight reads of one level at once
     (graphics_pixel.c's port_wide8_flat) against the reads that take any
-    lanes, on random textures some of whose bytes change between draws:
-    the C test host/reads_test.c, which takes the pixel stage in whole."""
-    base = os.path.join(OUT, "reads")
-    shutil.rmtree(base, ignore_errors=True)
-    os.makedirs(base)
-    exe = os.path.join(base, "reads_test")
-    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2",
-                        "-mfpmath=sse", "-w", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections",
-                        "-fdata-sections", "-I" + os.path.join(ROOT, "port", "platform"), "-no-pie",
-                        "-Wl,--gc-sections", os.path.join(HERE, "host", "reads_test.c"), "-lpthread", "-lm",
-                        "-o", exe], capture_output=True, text=True)
-    if not os.path.exists(exe):
-        check("the eight reads at once (round 258): the test builds", False, p.stderr[-300:])
+    lanes, on random textures some of whose bytes change between draws;
+    round 259: the levels kept worked out, which must have the memory's
+    bytes at every draw: the C test host/reads_test.c, which takes the
+    pixel stage in whole, in four parts of their own random draws."""
+    failed, ended = host_test("reads", "reads_test.c", [], [(["5000", str(k)], {}) for k in range(4)])
+    if failed:
+        check("the eight reads at once (round 258): the test builds", False, failed)
         return
-    p = subprocess.run([exe, "20000"], capture_output=True, text=True)
-    line = p.stdout.strip()
-    words = line.replace(",", "").split()
-    here = line != "reads: no eight lanes here"
+    lines = [line for _, line in ended]
+    here = lines[0] != "reads: no eight lanes here"
+    # draws, spans, in blocks, swizzled, in rows, of cube maps, of kept levels, worked out again, stale, wrong
+    numbers = [[int(x) for x in line.replace(",", "").split() if x.isdigit()] for line in lines] if here else []
+    total = [sum(x) for x in zip(*numbers)] if here else []
     check("the eight reads at once (round 258): the same bits and counts as the reads that take any lanes",
-          p.returncode == 0 and (not here or (line.startswith("reads: 20000 draws, ") and line.endswith(", 0 wrong"))),
-          line)
+          all(code == 0 for code, _ in ended) and (not here or (total[0] == 20000 and total[-1] == 0)), str(lines))
     check("the eight reads at once: blocks, swizzled texels, rows and cube maps each taken often",
-          not here or (len(words) > 14 and min(int(words[n]) for n in (5, 8, 10, 13)) > 5000), line)
-    shutil.rmtree(base, ignore_errors=True)
+          not here or min(total[2:6]) > 3000, str(total))
+    check("the kept levels (round 259): read often, worked out again when their bytes changed, never stale",
+          not here or (total[6] > 50000 and total[7] > 200 and total[8] == 0), str(total))
+
+
+def test_stipple():
+    """Round 259: the stipple pattern's holes in the software path: every
+    pixel of random draws against the same draw without the pattern, drawn
+    at once and queued, in each form of the band walk: the C test
+    host/stipple_test.c, linked with the two stage files alone."""
+    forms = [("eight or four columns at a time", {"HALO2_PORT_PIXEL_WIDE": "1"}),
+             ("four", {"HALO2_PORT_PIXEL_WIDE": "4"}), ("one", {"HALO2_PORT_PIXEL_WIDE": "0"}),
+             ("each band both ways", {"HALO2_PORT_PIXEL_WIDE": "check"}),
+             ("one thread", {"HALO2_PORT_RASTER_THREADS": "1"}), ("no queue", {"HALO2_PORT_RASTER_QUEUE": "0"})]
+    failed, ended = host_test("stipple", "stipple_test.c", ["graphics_raster.c", "graphics_pixel.c"],
+                              [(["400"], environment) for _, environment in forms])
+    if failed:
+        check("the stipple pattern (round 259): the test builds", False, failed)
+        return
+    bad = ["%s: %s" % (name, line) for (name, _), (code, line) in zip(forms, ended)
+           if code != 0 or not line.startswith("stipple: 100 draws at once, ") or not line.endswith("; 0 wrong")]
+    check("the stipple pattern (round 259): a hole keeps the target, the depth and the stencil, every other pixel is "
+          "the draw's, in six forms", not bad, "; ".join(bad))
+    words = [int(x) for x in ended[0][1].replace(",", "").replace(";", "").split() if x.isdigit()]
+    check("the stipple pattern: pixels and holes many, at once and queued",
+          len(words) == 7 and min(words[1:3] + words[4:6]) > 50000, ended[0][1])
 
 
 def test_queue_counts():
@@ -1150,6 +1201,7 @@ def main():
         test_places()
         test_levels()
         test_reads()
+        test_stipple()
     test_analysis()
     test_by_time()
     test_command()
