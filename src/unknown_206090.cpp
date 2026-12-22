@@ -2004,6 +2004,21 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // (`6238 B`); 3-use `component_index` local 1441 (`6217 B`); existing `basis_dot_xzy(&local_42, local_76)` only on
 // closing `local_77` 1454 (`6281 B`; 1405 combined with `vector3d_from_points3d` unpowered slip and `dot3f(&local_42,
 // local_76)`). Body unchanged at 1291.
+// M3 lane GB r193 (10 valid untried compiled fast trials across 2 batches with all 5 matched peers 0x2056e0,
+// 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0 MATCH every run, 0 caveats; control 1291 at 6238/6238 B, +0x2, fr=0x5cc;
+// body unchanged): on HEAD (6 trials): `use_planar_velocity` ahead of the three separate `field_82` ternaries in
+// `62/64/63` order flips the contact loop to retail's `imul=3` at 1704 (`6534 B, fr=0x5c4`); `local_68` `sqrt` ahead
+// of `function_206094(&local_99)` 1394 (`6238 B, fr=0x5d0`); explicit `projected_normal = *local_46` copy in `local_58`
+// plane projection 1427 (`6354 B, fr=0x5e0`); direct `g_51ec00->data` impact lookup without `local_81` with `if
+// (local_85) ... else` 1415 (`6259 B, fr=0x5cc`); `vector3d_from_points3d` unpowered slip + `dot3f(&local_42,
+// local_76)` + float closing `sqrt` 1329 (`6238 B, fr=0x5cc`); all five combined with `if (local_85) { ...; continue; }`
+// 1800 (`6608 B, fr=0x5d4, imul=3`). On the copy-free `function_206093` retail-shaped stack (4 trials, all `fr=0x588,
+// imul=3`): full retail body (`contact` ptr, direct `contact->field_4c`, direct `local_56`, copied `projected_normal`
+// in `local_58`, `use_planar_velocity` first + 3 ternaries, `local_68` first, `scale_vector_by_double` static friction,
+// `vector3f_add_scaled` wheel force, direct `g_51ec00` + `continue` tail) 1490 (`6157 B`), keeping `local_30` and
+// copied `local_56` 1467 (`6173 B`), adding `local_2`/`local_3`/`local_1` prologue order + single `return` +
+// `vector3d_from_points3d` slip + float closing `sqrt` 1450 (`6153 B`), and keeping indexed `field_b10[local_38]`
+// without `contact` ptr 1535 (`6365 B`). Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {

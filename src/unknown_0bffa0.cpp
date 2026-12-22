@@ -1769,6 +1769,26 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // output span 1176. Each leaves a loop. Perspective products through point2f_set 315, view
 // coordinates through real_point3d_set 499, numerator pair through point2f_set 508 or with
 // planar_scale 530. The 315 form still scales left.i from XMM5 instead of reloading it.
+// M3 lane 1 r269 (fast screens with 0xc1a80, 0x141590, 0x163db0, 0x11f5f0 and 0x30bf0, all MATCH each run; control
+// 290 at 2830 B; aligned / register-masked rows in brackets, control [297/108]). The forward cross through
+// cross_product_c1a80(up, left, forward) (re-measured 433 at 2821 B) crossed with the note's other levers, pairs not
+// listed before: + a plane pointer in the cone arm 400 (2830 B) [395/101], + round 84's three pieces on that 398
+// [369/87]; + the cone scale local dropped 583, with the plane pointer 436; + a named negative radius 599, with the
+// plane pointer 514; + the sphere test in a bool 510, with the plane pointer 390 (2829 B) [389/96]; plane pointer +
+// the parenthesised projection copy 545, + round 84's pieces 543; plane pointer + half extents in the edges 583;
+// plane pointer + width and height named 603; plane pointer + normalize_inline 516; scale dropped + half extents in
+// the edges 411 (2832 B) [350/105]; scale dropped + normalize_inline 499, + plane pointer 580. With the left
+// normalize on separate source and result pointers: + scale dropped 433, + bool 392, + round 84's pieces 394 (2840 B)
+// [376/93], + the parenthesised copy 539, + half extents in the edges 576, + plane pointer 513, + both 400.
+// Left normalize spellings not listed before, as one-caller copies: the square root through an inline wrapper 290, an
+// early return for the short vector 290 (same code; 433 each on the swapped forward cross, 400 for the early return
+// with the plane pointer), a double reciprocal through scale_vector_by_double 659 (2762 B, +0x2), the length through
+// dot3f_kij 598 (2777 B; its stepwise sum gives an exchange form of the x87 sum that retail does not have), through
+// basis_dot_xzy with the early return 583 (2794 B), with the swapped cross and plane pointer 599. dot3f_kij crossed:
+// swapped cross 539, + plane pointer 602; scale dropped 564; plane pointer 581; negative radius 547; half extents in
+// the edges 479 (2813 B) [278/139], on which round 84's pieces 477 [252/125] (the closest aligned rows of this set),
+// swapped cross 518, negative radius 509, swapped cross + plane pointer 529, scale dropped + negative radius 574,
+// parenthesised copy 516, scale dropped 579, plane pointer 564, bool 522. Nothing below 290. Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {

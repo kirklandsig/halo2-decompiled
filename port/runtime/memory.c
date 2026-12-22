@@ -788,9 +788,14 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
 /* ---- memory the host's own written code runs in (host_memory.h) ---- */
 
 /* the blocks given and not yet freed: each one's start (0: a free place)
-   and its length in whole pages, for the free. Under port_code_lock. */
+   and its length in whole pages, for the free, and the name it was given,
+   for port_host_code_memory_name. Changed under port_code_lock; that call
+   reads them without it, so a block's start is written last and cleared
+   first. */
 #define PORT_CODE_BLOCKS 32
+#define PORT_CODE_NAME_SIZE 80
 static struct port_region port_code_blocks[PORT_CODE_BLOCKS];
+static char port_code_names[PORT_CODE_BLOCKS][PORT_CODE_NAME_SIZE];
 static pthread_mutex_t port_code_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
@@ -815,8 +820,11 @@ void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
 		error = ENOMEM;
 	else if ((result = port_code_pages_new(size, name)) != NULL)
 	{
-		port_code_blocks[place].address = (uintptr_t)result;
+		for (i = 0; name && name[i] && i < PORT_CODE_NAME_SIZE - 1; i++)
+			port_code_names[place][i] = name[i];
+		port_code_names[place][name ? i : 0] = 0;
 		port_code_blocks[place].size = size;
+		__atomic_store_n(&port_code_blocks[place].address, (uintptr_t)result, __ATOMIC_RELEASE);
 	}
 	else
 		error = errno; /* the host's own word */
@@ -834,9 +842,9 @@ int PORT_HOST_CALL port_host_code_memory_free(void *address)
 	{
 		if (address && port_code_blocks[i].address == (uintptr_t)address)
 		{
+			__atomic_store_n(&port_code_blocks[i].address, 0, __ATOMIC_RELEASE);
 			result = port_code_pages_free(address, port_code_blocks[i].size);
 			error = errno; /* the host's, should it refuse */
-			port_code_blocks[i].address = 0;
 			port_code_blocks[i].size = 0;
 			break;
 		}
@@ -845,6 +853,22 @@ int PORT_HOST_CALL port_host_code_memory_free(void *address)
 	if (result != 0)
 		errno = error;
 	return result;
+}
+
+const char *PORT_HOST_CALL port_host_code_memory_name(const void *address, size_t *offset)
+{
+	int i;
+	for (i = 0; i < PORT_CODE_BLOCKS; i++)
+	{
+		uintptr_t start = __atomic_load_n(&port_code_blocks[i].address, __ATOMIC_ACQUIRE);
+		if (start && (uintptr_t)address - start < port_code_blocks[i].size)
+		{
+			if (offset)
+				*offset = (uintptr_t)address - start;
+			return port_code_names[i];
+		}
+	}
+	return NULL;
 }
 
 /* ---- status ---- */
