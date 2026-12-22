@@ -8,6 +8,7 @@
 #include <xonline.h>
 #include <string.h>
 #include "data_array.h"
+#include "data_slot_walk.h"
 #include "globals.h"
 #include "online_tasks.h"
 #include "online_message_entries.h"
@@ -89,7 +90,7 @@ static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
 	iterator->datum_index = NONE;
 }
 
-/* the data iterator as the task lookups (0x6b800, 0x6b890) inline it: retail
+/* the data iterator as the task lookup 0x6b800 inlines it: retail
    reads the pool's high water index again on every step of the bitmap scan
    (`mov reg, [data + 0x38]` inside the loop), hence the volatile read */
 PRIVATE __forceinline long function_6b892(s_record_pool *arg_0, long arg_1)
@@ -173,7 +174,7 @@ long online_task_exists(long type, long controller_index)
 	long result = 0;
 
 	online_task_iterator_new(&iterator);
-	while ((task = (s_type_9df9da *)function_6b891(&iterator)) != 0)
+	while ((task = (s_type_9df9da *)data_iterator_next_used(&iterator)) != 0)
 	{
 		long task_type = task->type;
 		long const &kept = task_type;
