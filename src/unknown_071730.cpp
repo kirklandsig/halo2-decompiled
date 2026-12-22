@@ -1320,6 +1320,11 @@ void function_71ff0(c_session_state_matchmaking *arg_0, long arg_1,
 // calls`); `function_5a680` + `if (!transition)` timeout / `else` mode-12 without `goto local_31` 478 (`1546 B, +0x10,
 // fr=0x3e4, 53 calls`). Still BLOCKED-BY 0x5b080's expansion at this site and 0x75890's `/Ob1` boundary. Body unchanged
 // at 317.
+// M3 lane 13 r258 (fast screens; control 317 at 1597/1589 B, first +0x7). Forms: the 0x49c8 value assigned inside
+// the 0x192e60 argument 317; the players-match result assigned inside its test 317; the first elapsed time as a
+// dword compared signed 317; the state-0 reset as two nested ifs 317 (the 317s the same code); the ratings gate
+// and the maximum-players gate joined under one `||` 437 (1563 B, first +0x32). Body unchanged at 317; still
+// BLOCKED-BY 0x5b080's expansion at this site.
 // @retail 0x71730
 bool __stdcall function_71730(c_session_state_matchmaking *arg_0)
 {

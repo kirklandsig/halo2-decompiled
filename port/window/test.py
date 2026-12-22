@@ -355,6 +355,9 @@ TEST_WRAPPED = ("clock_gettime", "pthread_mutex_lock")
 # round 347: a stand-in for the host's Vulkan loader, for demo.py's word on
 # what will draw the game (demo_cards)
 TEST_VULKAN = "window_test_vulkan.c"
+# round 301 of the runtime's lane: the window library with a renderer that
+# can fail for a while (window_test_lost.c), on Linux
+TEST_LOST = "window_test_lost.c"
 WINE_C_LIBRARY = "msvcrt"
 # round 347: how often a mode is run in all when a check failed while the
 # display Wine's programs share read no size, and the test program's line
@@ -364,7 +367,13 @@ MOMENT_RE = re.compile(r"^MOMENT display ", re.M)
 WINE_SYSTEM_LIBRARIES = ("kernel32", "ntdll", "winmm")
 WINE_MODES = ("no-display", "frames", "input", "resize", "scale-auto", "fullscreen-display", "display-fail",
               "display-none", "cut", "script", "filter-linear", "filter-sharp", "vsync", "title", "close", "answer",
-              "events", "keys", "walk", "walk-quarter")
+              "events", "keys", "walk", "walk-quarter", "pc", "pc-old", "pc-refused",
+              "session-end", "wrong-library")
+# round 301 of the runtime's lane, the pc modes: a map whose bindings show
+# the keys two of which share a code, one only European keyboards have,
+# the walk key and the wheel
+PC_MAP = ("keyboard,pc,a:pause,b:numlock,x:lctrl,y:wheelup,start:key100,dpup:up,-lefty:w,+lefty:s,walk:lshift,"
+          "rightx:mousex,righty:mousey,lefttrigger:mouseright,righttrigger:mouseleft,platform:Windows,")
 WINDOWS_CLOSE_STATUS = 0xC000013A
 
 # the map lines of the map mode: a gamepad's line (left alone), a first
@@ -2836,7 +2845,9 @@ def wine_checks(probe, win_objs, log, library_dll=None):
         batch = out / (mode + ".bat")
         # filter-linear and filter-sharp: the program's filter mode with
         # that word; vsync: its frames mode with the wait asked for
-        program_mode = "filter" if mode.startswith("filter-") else "frames" if mode == "vsync" else mode
+        # wrong-library: a 64-bit file in the window library's place
+        program_mode = "filter" if mode.startswith("filter-") else \
+            "frames" if mode in ("vsync", "wrong-library") else mode
         more = ""
         if mode.startswith("walk"):
             # round 344: the walk key at the default half, and at a quarter
@@ -2869,6 +2880,22 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             script = out / "gamepad-script.txt"
             script.write_text(SCRIPT_LINES)
             mode_env = dict(env, HALO2_PORT_GAMEPAD_SCRIPT=windows_path(script))
+        elif mode == "wrong-library":
+            # in a folder whose path is longer than the room the window
+            # keeps for a reason, as a player's own folder can be, and
+            # shorter than the 260 characters a path may have on Windows
+            wide = out / ("a-long-name-" * 20)[:max(1, 230 - len(windows_path(out / "x" / "wide-library.dll")))] / \
+                "wide-library"
+            wide.parent.mkdir(exist_ok=True)
+            wide.with_suffix(".c").write_text("int wide_library_call(void) { return 1; }\n")
+            for made in (["clang", "--target=x86_64-pc-windows-msvc", "-c", str(wide) + ".c", "-o", str(wide) + ".obj"],
+                         [tools["lld"], "/NOLOGO", "/MACHINE:X64", "/DLL", "/NOENTRY", "/NODEFAULTLIB",
+                          "/EXPORT:wide_library_call", "/OUT:" + str(wide) + ".dll", str(wide) + ".obj"]):
+                run(made, log)
+            assert pathlib.Path(str(wide) + ".dll").exists()
+            mode_env = dict(env, HALO2_PORT_WINDOW_LIBRARY=windows_path(str(wide) + ".dll"))
+        elif mode in ("pc", "pc-old", "pc-refused"):
+            mode_env = dict(env, HALO2_PORT_WINDOW_MAP=PC_MAP)
         elif mode == "walk-quarter":
             mode_env = dict(env, HALO2_PORT_WINDOW_WALK="0.25")
         elif mode == "keys-library":
@@ -2916,9 +2943,18 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             m = re.match(r"^(PASS|FAIL|NOTE) (\S+) (.*)$", line)
             if m and m.group(1) == "NOTE":
                 notes.append("windows under Wine, %s: %s" % (mode, m.group(3)))
-            elif m and not (mode == "close" and "the program ended at the close" in line):
+            elif m and not (mode == "close" and "the program ended at the close" in line) and \
+                    not (mode == "session-end" and "the program ended before the answer" in line):
                 checks.append((m.group(1), "windows", "%s: %s" % (mode, m.group(3))))
-        if mode == "close":
+        if mode == "session-end":
+            # the program's own end, as at the close; its exit-time check
+            # must be there
+            ended = status == WINDOWS_CLOSE_STATUS and "the program ended before the answer" not in text and \
+                "PASS session at the end of the session" in text
+            checks.append(("PASS" if ended else "FAIL", "windows",
+                           "session-end: the program ends within the message, its exit-time functions run, with the "
+                           "close's status (status %s)" % ("0x%X" % status if status is not None else "none")))
+        elif mode == "close":
             closed = status == WINDOWS_CLOSE_STATUS and "the program ended at the close" not in text
             checks.append(("PASS" if closed else "FAIL", "windows",
                            "close: the program ends with the status the system's Ctrl+C gives, 0x%X (status %s)"
@@ -2959,6 +2995,14 @@ def wine_checks(probe, win_objs, log, library_dll=None):
             lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
             checks.append(("PASS" if len(lines) == 1 and "no display" in lines[0] else "FAIL", "windows",
                            "no-display: one line on the standard error says so (%d)" % len(lines)))
+        if mode == "wrong-library":
+            lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
+            checks.append(("PASS" if sum("is there, but not one a 32-bit program can load; the system's own window "
+                                         "calls are used" in line for line in lines) == 1 and
+                           any("the system's own window calls" in line and "keyboard and mouse map" in line
+                               for line in lines) else "FAIL", "windows",
+                           "wrong-library: a 64-bit file in the window library's place: one line says it is not one a "
+                           "32-bit program can load, and the system's own calls open the window"))
         if mode in ("frames", "no-display"):
             lines = [line for line in error_text.splitlines() if line.startswith("port window: ")]
             ok, said = state_said(out / (mode + ".state"), lines, "open" if mode == "frames" else "none")
@@ -3469,6 +3513,22 @@ def rate_checks(out, err):
     return checks
 
 
+def lost_run(exe, driver, log):
+    """the renderer's device lost for a while (window_test.cpp's lost mode),
+    through the window library behind window_test_lost.c"""
+    stand_in = OUT / "libwindow_test_lost.so"
+    p = run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
+             "port/window/" + TEST_LOST, "-o", str(stand_in), "-Wl,--no-as-needed", "-l:" + LIBRARY, "-ldl"], log)
+    if p.returncode != 0:
+        return [("FAIL", "lost", "%s did not build: %s" % (TEST_LOST, p.stderr.strip()[-600:]))]
+    c, out, err = run_mode(exe, "lost", ["lost"], dict(driver("offscreen"), HALO2_PORT_WINDOW_LIBRARY=str(stand_in),
+                                                       HALO2_PORT_WINDOW_SCALE="2",
+                                                       HALO2_PORT_WINDOW_RENDERER="software"), log)
+    said = [line for line in window_lines(err) if "the window's surface draws the frames from now on" in line]
+    return c + [("PASS" if len(said) == 1 else "FAIL", "lost",
+                 "one line says the renderer was given up, and none the frames it left out before (%d)" % len(said))]
+
+
 def host_library_link():
     """a link to the host's 32-bit window library (as the system's library
     list gives it) in a folder whose path is long, or None"""
@@ -3843,6 +3903,7 @@ def main():
                 else:
                     checks.append(("PASS" if not [line for line in own if "render" in line] else "FAIL", "renderer",
                                    "%s: no line of the renderer's" % label))
+            checks += lost_run(exe, driver, log)
             # the picture's filter (README.md, "Sharp or smooth pixels"):
             # linear and sharp by each way to draw, sharp with another
             # shape, nearest by the renderer, an unknown word; the

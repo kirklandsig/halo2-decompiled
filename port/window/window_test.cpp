@@ -1248,6 +1248,68 @@ static void present_noise(unsigned int width, unsigned int height, unsigned int 
 	port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 
+/* the renderer's device lost for a while (round 301 of the runtime's lane;
+   the library behind window_test_lost.c, which makes it fail): the frames
+   it fails are left out, and it draws again; only one that fails for
+   seconds while the window has the focus is given up */
+extern "C" int __cdecl host_usleep(unsigned int microseconds) __asm__("usleep");
+static void mode_lost()
+{
+	struct port_window_status status;
+	int *lost, *failed;
+	unsigned int *without, *with;
+	const unsigned int focus = 0x200u;
+	port_window_library_keep_drawn(1);
+	start_input();
+	*(void **)&lost = host_dlsym(g_library, "window_test_lost_frames");
+	*(void **)&failed = host_dlsym(g_library, "window_test_lost_failed");
+	*(void **)&without = host_dlsym(g_library, "window_test_lost_flags");
+	*(void **)&with = host_dlsym(g_library, "window_test_lost_more_flags");
+	int shown = present(320, 240, 1);
+	TEST_CHECK("lost", "the renderer draws the first frame", lost && failed && without && with && shown == 1 &&
+		port_window_library_renderer() != 0 && shown_right(320, 240, 320 * 4, false));
+	if (!lost || !failed || !without || !with)
+		return;
+	*with = focus;
+	*lost = 5;
+	int left_out = 0;
+	for (int i = 0; i < 5; i++)
+		left_out += present(320, 240, 2 + i) == 0;
+	port_window_read_status(&status);
+	TEST_CHECK("lost", "its device lost for five frames: they are left out, and it is kept", left_out == 5 &&
+		status.undrawn == 5 && *failed == 5 && port_window_library_renderer() != 0);
+	shown = present(320, 240, 8);
+	TEST_CHECK("lost", "and the next is drawn by it, right", shown == 1 && port_window_library_renderer() != 0 &&
+		shown_right(320, 240, 320 * 4, false));
+	/* behind a locked screen: no focus, however long */
+	*with = 0;
+	*without = focus;
+	*lost = -1;
+	for (int i = 0; i < 80; i++)
+	{
+		present(320, 240, 9);
+		host_usleep(50000);
+	}
+	TEST_CHECK("lost", "lost for four seconds behind a locked screen: it is kept", port_window_library_renderer() != 0);
+	*lost = 0;
+	shown = present(320, 240, 10);
+	TEST_CHECK("lost", "and draws when the screen is back", shown == 1 && port_window_library_renderer() != 0 &&
+		shown_right(320, 240, 320 * 4, false));
+	*without = 0;
+	*with = focus;
+	*lost = -1;
+	int frames = 0;
+	for (shown = 0; !shown && frames < 400; frames++)
+	{
+		shown = present(320, 240, 11);
+		host_usleep(50000);
+	}
+	printf("NOTE lost: given up after %d frames 50 ms apart\n", frames);
+	TEST_CHECK("lost", "one that fails for three seconds in front of the player is given up, and the surface draws",
+		shown == 1 && frames >= 20 && frames < 400 && port_window_library_renderer() == 0 &&
+		shown_right(320, 240, 320 * 4, false));
+}
+
 static void mode_filter()
 {
 	struct port_window_status status;
@@ -3238,6 +3300,8 @@ int main(int argc, char **argv)
 			mode_identical();
 		else if (test_same(mode, "renderer"))
 			mode_renderer();
+		else if (test_same(mode, "lost"))
+			mode_lost();
 		else if (test_same(mode, "filter"))
 			mode_filter();
 		else if (test_same(mode, "vsync"))

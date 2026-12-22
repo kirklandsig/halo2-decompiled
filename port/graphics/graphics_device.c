@@ -425,6 +425,9 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_time_leave();
 	port_graphics.swaps++;
 	port_time_frame();
+	/* round 371: whether the frame that begins here is drawn
+	   (graphics_frames.c) */
+	port_frames_next();
 }
 
 PORT_GFX_EXPORT(D3DDevice_PersistDisplay, "_D3DDevice_PersistDisplay@0");

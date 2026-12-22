@@ -11,7 +11,8 @@
    - drive X: is <root>/x (the letter in lower case), or the folder
      $HALO2_PORT_DRIVE_X names (upper-case letter), so the game's disc
      (d:) can stay where it is;
-   - a path without a drive is on d:, the title's own drive;
+   - a path without a drive is on d:, the title's own drive; an empty
+     path names nothing, and fails as a path not found;
    - backslashes become slashes; "." is dropped and ".." goes up, never
      above the drive's folder;
    - each component is matched without regard to case when the exact name
@@ -137,6 +138,8 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 	size_t length, drive_length;
 	if (!console_path || !host_path || size == 0)
 		return port_path_fails(PORT_ERROR_INVALID_PARAMETER, EINVAL);
+	if (!*console_path)
+		return port_path_fails(ERROR_PATH_NOT_FOUND, ENOENT);
 	if (((rest[0] >= 'a' && rest[0] <= 'z') || (rest[0] >= 'A' && rest[0] <= 'Z')) && rest[1] == ':')
 	{
 		letter = (char)(rest[0] | 0x20);
