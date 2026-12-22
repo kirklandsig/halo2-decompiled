@@ -2028,6 +2028,33 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // factors of the grip cap and of the mass product swapped 1507; all of these 1508. The contact normal through one
 // pointer in the loaded-contact block 1558 (6080 B), also in the slip projection 1558, with early returns 1553, with
 // the load factor last 1553. Body unchanged at 1291.
+// AC798. First +0x2, still 0x5cc against 0x58c. Five input vectors occupy F+a0 through F+db.
+// Retail shares F+1c between wheel and contact ordinals. Here the wheel ordinal shares with the
+// query cursor. impact_array_get and impact_get on the cleanup pass 1311, also with typed material
+// equality or both shared impact views 1311 each. Both bounds and elements through the lookups 1405.
+// vector3f_scale result to the body call 1356, also with the shared body lookup 1356, to vector3f_add
+// at the ray hit or driven slip 1344/1356. Closing basis_dot_xzy into vector3f_scale 1386. Both
+// subtract_points3f results into the crosses 1418. copy_vector at the five inputs, kinetic and tangent
+// transfers or projection inputs 1353/1345/1358. Both projections via vector3f_assign 1495. Two integer
+// tangent copies with direct forward projection and staged squares 1679. Publish contact velocity or
+// both velocities via vector3f_add 1416/1438, both 0x5c0.
+// Copy-free diagnostics with typed impact walk and separate velocity plus early exits 1500, in-place
+// velocity with direct return 1470. Typed wheel, shared ray, both existing impact lookups and in-place
+// tangent 1389, direct impact fields and component subtraction 1358, with the local copy-free lengths
+// 1402. All three recover 0x58c and reach +0x62, saving definition at F+24 before object at F+30
+// versus object at F+50 then definition at F+20. Separate angular and point velocities plus early
+// exits 1346 at 6238 B but frame 0x598. On 1402, particle_direction_squared_2b at all five sites
+// 1373 restores k, j, i at all five. Direct wheel cross 1306, two angular outputs 1436, shared impact
+// views 1402, missing-list exit with one handle 1440.
+// Direct wheel cross plus five staged roots 1300 at 6220 B. Forward root is at row 698, but the
+// four vectors at F+60/6c/78/84 are planar, slip, kinetic and forward instead of slip, kinetic,
+// forward and planar. On the staged roots, both tangent inputs via copy_vector with vector3f_assign
+// or vector3f_add_scaled 1419/1408. Kinetic copy via copy_vector 1398, powered slip via returned
+// scale 1312. Direct cross and early exits with contact or both angular results 1385/1439.
+// Earlier list count and element accessors with impact_get on the copy-free diagnostic 1408, with
+// separate velocities and early returns 1299/1303. Direct wheel cross and five staged roots there
+// 1278 (6200 B, 0x58c, +0x62, release before search). NOT kept: one-caller list accessors, early
+// kinetic root and coefficient order. Existing shared lookups in their place give 1300.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
