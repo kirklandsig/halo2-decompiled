@@ -953,6 +953,28 @@ so a program icon, or the window's setting for screens of a high density,
 has to go into the same lines and not into a second object or `.res` file
 (from the linker's documented behaviour; not tried here).
 
+**Started by itself** (round 306). A player's folder
+(`port/window/demo.py --windows-folder`) holds the game's program and
+`play.cmd`, which starts it with the settings that name the player's files
+and open the window. Double-clicked instead, the program would run with no
+window and none of the game's files, behind a text window that says
+nothing. So a program whose file name begins with `image-`, started with
+none of the settings `play.cmd` always makes (`HALO2_PORT_DRIVE_D`,
+`HALO2_PORT_ROOT`, `HALO2_PORT_WINDOW`), says that `play.cmd` starts it and
+ends with status 2 before anything of it has run, in two cases:
+
+- `play.cmd` is beside it;
+- the text window is the program's alone, as after a double click. That
+  also holds inside a ZIP file, from which Windows takes the one file that
+  was clicked, so the words then say to unpack the whole file first.
+
+A text window that is the program's alone would close with the words
+unread, so it waits for Enter. With another name or one of the settings a
+program starts as ever, so no run of the link or of a test is touched.
+Nine runs of the start-up's test check it, by copies of its program with
+the names and files each case needs; for a double click the program gets a
+terminal of its own, and Enter is typed there.
+
 **`exit` and `on_exit`.** glibc's `on_exit` registers an exit-time function
 that gets the status `exit` was called with; `port/link/start.cpp` ends
 a run with it (at once, with that status, so the game's static
@@ -1985,10 +2007,12 @@ in the game, and the network's host part.
   game's files not one byte is read.
 
 `pc_check.py --test` runs it under Wine with no display, with both C
-libraries, as it is and with 23 faults put in: a folder of the game's files
-that is missing, has no maps folder, is a file, has a file that may not be
-opened, or was not given; a place that cannot be written to; the game's
-program gone or cut short; no sound device, one another program has, one
+libraries, as it is and with 29 faults put in: a folder of the game's files
+that is missing, has no maps folder, has it one folder further in, is a
+file, has a file that may not be opened, or was not given; a maps folder
+with no map file, with an empty one or with no fonts; a place that cannot
+be written to, or is a synced folder; the check opened inside a ZIP file;
+the game's program gone or cut short; no sound device, one another program has, one
 that plays nothing; no network, no socket, a port held by another program;
 no graphics loader, a software driver alone, a driver that crashes or does
 not come back; a card whose name holds the user's or the computer's name,
@@ -1996,7 +2020,11 @@ an address or a folder; no gamepad library. Each run is checked for the
 words that must come, the lines of every other part, the exit status, the
 form of the text file, that no made name and no byte of the made files is
 in it or on the screen, that the folder is as it was, and that no process
-of it still runs. 48 of 48 runs pass. No real Windows has run it yet.
+of it still runs. One case more has a synced folder elsewhere on the PC,
+which must change nothing. Runs side by side have seven ports of their own
+each; the two cases about the game's own ports go one after another beside
+them (with the same ports for all, two runs at once could each find the
+other's). 62 of 62 runs pass. No real Windows has run it yet.
 
 ## Handles
 

@@ -120,18 +120,21 @@ static pthread_mutex_t port_window_note_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void port_window_note(const char *text)
 {
-	/* each different text once (the first 32 kept) */
+	/* each different text once. The last 32 are kept: a map can bring any
+	   number of its own, and a text said for each frame must still be known
+	   after them */
 	static const char *said[32];
-	static int count;
-	int i, again = 0;
+	static unsigned count;
+	unsigned i;
+	int again = 0;
 	if (!text)
 		return;
 	pthread_mutex_lock(&port_window_note_lock);
-	for (i = 0; i < count; i++)
+	for (i = 0; i < 32 && said[i]; i++)
 		if (said[i] == text || strcmp(said[i], text) == 0)
 			again = 1;
-	if (!again && count < 32)
-		said[count++] = text;
+	if (!again)
+		said[count++ % 32] = text;
 	pthread_mutex_unlock(&port_window_note_lock);
 	if (!again)
 	{
@@ -314,6 +317,9 @@ static int port_window_parse_line(const char *line, struct port_window_binding *
 	const char *at = line, *end;
 	int field = 0, count = 0;
 	char note[200];
+	/* the mark some editors put at the start of a file (UTF-8's) */
+	if (strncmp(at, "\xef\xbb\xbf", 3) == 0)
+		at += 3;
 	while (*at == ' ' || *at == '\t')
 		at++;
 	if (*at == '#' || *at == 0)
@@ -929,13 +935,26 @@ void port_window_on_refit(void)
 
 static void port_window_capture(int on);
 
-void port_window_on_button(unsigned button, int down)
+/* whether the mouse is the window's now (lock held): only while the window
+   has the focus. A window system also sends the motion and the wheel of a
+   pointer that merely crosses a window in the background, and some presses
+   there; the player is then at another window, and the game must not turn
+   its view or change its weapon. (The keys come with the focus alone.)
+   scripted: a step of the key script, which counts with or without the
+   focus. It is told with the step and not kept beside it, as the player's
+   mouse may come on the window's own thread at the same moment */
+static int port_window_mouse_counts(int scripted)
+{
+	return port_window.state != PORT_WINDOW_CLOSED && (port_window.focused || scripted);
+}
+
+static void port_window_button(unsigned button, int down, int scripted)
 {
 	int again;
 	if (button >= 8)
 		return;
 	pthread_mutex_lock(&port_window_lock);
-	if (port_window.state == PORT_WINDOW_CLOSED)
+	if (port_window.state == PORT_WINDOW_CLOSED || (down && !port_window_mouse_counts(scripted)))
 	{
 		pthread_mutex_unlock(&port_window_lock);
 		return;
@@ -951,10 +970,15 @@ void port_window_on_button(unsigned button, int down)
 		port_window_capture(1);
 }
 
+void port_window_on_button(unsigned button, int down)
+{
+	port_window_button(button, down, 0);
+}
+
 void port_window_on_motion(int dx, int dy)
 {
 	pthread_mutex_lock(&port_window_lock);
-	if (port_window.state != PORT_WINDOW_CLOSED)
+	if (port_window_mouse_counts(0))
 	{
 		port_window.motion_x += dx;
 		port_window.motion_y += dy;
@@ -962,10 +986,10 @@ void port_window_on_motion(int dx, int dy)
 	pthread_mutex_unlock(&port_window_lock);
 }
 
-void port_window_on_wheel(int steps)
+static void port_window_wheel(int steps, int scripted)
 {
 	pthread_mutex_lock(&port_window_lock);
-	if (port_window.state == PORT_WINDOW_CLOSED)
+	if (!port_window_mouse_counts(scripted))
 		steps = 0;
 	port_window.wheel_waiting += steps;
 	if (port_window.wheel_waiting > 4)
@@ -973,6 +997,11 @@ void port_window_on_wheel(int steps)
 	if (port_window.wheel_waiting < -4)
 		port_window.wheel_waiting = -4;
 	pthread_mutex_unlock(&port_window_lock);
+}
+
+void port_window_on_wheel(int steps)
+{
+	port_window_wheel(steps, 0);
 }
 
 /* the capture follows the focus (HALO2_PORT_WINDOW_CAPTURE=0 never
@@ -1191,7 +1220,7 @@ static int port_window_script_time(const char *word, double *value, unsigned cha
 	*in_reads = 0;
 	if (word[used] == 'r' && word[used + 1] == 0)
 	{
-		if (*value != (double)(unsigned long)*value)
+		if (*value > 4294967295.0 || *value != (double)(unsigned long)*value)
 			return 0;
 		*in_reads = 1;
 		return 1;
@@ -1355,7 +1384,7 @@ static void port_window_script_input(int kind, unsigned code, int down)
 	if (kind == PORT_WINDOW_KEY)
 		port_window_on_key(code, down);
 	else
-		port_window_on_button(code, down);
+		port_window_button(code, down, 1);
 }
 
 static void port_window_script_said(const struct port_window_step *step, int line, const char *name,
@@ -1473,7 +1502,7 @@ static int port_window_key_script_run(double at)
 					}
 					break;
 				case PORT_WINDOW_STEP_WHEEL:
-					port_window_on_wheel(step->code == 1 ? 1 : -1);
+					port_window_wheel(step->code == 1 ? 1 : -1, 1);
 					port_window_script_said(step, step->line, "", step->code == 1 ? "the wheel up a notch" :
 						"the wheel down a notch", now, reads);
 					break;
@@ -2036,7 +2065,8 @@ static void port_window_switch(int on)
 
 /* the map's lines: HALO2_PORT_WINDOW_MAP_FILE (a file), then
    HALO2_PORT_WINDOW_MAP (lines); the last keyboard line wins, and with
-   none the default map stands */
+   none the default map stands (a file or lines without one are said, or a
+   word mistyped at a line's start would leave the player without a hint) */
 static void port_window_read_map(void)
 {
 	static char line[4096];
@@ -2067,11 +2097,17 @@ static void port_window_read_map(void)
 				}
 			}
 			fclose(file);
+			if (!found)
+			{
+				snprintf(note, sizeof(note), "map: the file %.100s has no keyboard line for this host", path);
+				port_window_note(strdup(note));
+			}
 		}
 	}
 	if (lines)
 	{
 		const char *at = lines;
+		int here = 0;
 		while (*at)
 		{
 			size_t length = port_window_until(at, "\n");
@@ -2085,12 +2121,14 @@ static void port_window_read_map(void)
 				memcpy(port_window.bindings, scratch, sizeof(scratch));
 				port_window.binding_count = count;
 				memcpy(port_window.map_name, name, sizeof(name));
-				found = 1;
+				found = here = 1;
 			}
 			at += length;
 			if (*at == '\n')
 				at++;
 		}
+		if (!here)
+			port_window_note("map: HALO2_PORT_WINDOW_MAP has no keyboard line for this host");
 	}
 	if (!found)
 	{
@@ -2321,11 +2359,16 @@ static int port_window_open(unsigned width, unsigned height)
 #endif
 	if (!opened)
 	{
+		if (!port_window.backend)
+			snprintf(why, sizeof(why), "HALO2_PORT_WINDOW_LIBRARY=system is for Windows alone");
 		snprintf(text, sizeof(text), "no window (%s); the run goes on without one", why[0] ? why : "no reason given");
 		port_window_note(strdup(text));
 		port_window_state_write("none", why[0] ? why : "no reason given");
 		return 0;
 	}
+	/* from here on with the lock: another thread may read the status, or
+	   the window's port as soon as that is taken */
+	pthread_mutex_lock(&port_window_lock);
 	port_window.frame_width = width;
 	port_window.frame_height = height;
 	port_window_natural(width, height, &window_width, &window_height);
@@ -2350,6 +2393,7 @@ static int port_window_open(unsigned width, unsigned height)
 	if (port_window.hook)
 		port_gamepad_port_calls(port_window.port, port_window_before_read);
 	port_window.sampled = port_window_now();
+	pthread_mutex_unlock(&port_window_lock);
 	room[0] = 0;
 	if (port_window.scale_auto && port_window.free_width && port_window.free_height)
 		snprintf(room, sizeof(room), ", the largest that fits the display's free %u x %u",
@@ -2558,9 +2602,11 @@ static void port_window_counts(const struct port_window_summary *summary)
    the title already reads is given without asking the system: the title
    is right as it is, and a title call is the slowest part of the events
    under Wine's own desktop (Wine draws the window's caption again, tens
-   of milliseconds on a busy machine) */
-static void port_window_title_rate(int presenting)
+   of milliseconds on a busy machine). source: where it is set
+   (PORT_WINDOW_AT_..., window.h), for the events' parts */
+static void port_window_title_rate(int source)
 {
+	const int presenting = source == PORT_WINDOW_AT_FRAME;
 	unsigned long handed = port_window.frames + port_window.undrawn + (presenting ? 1u : 0u);
 	double now = port_window_now(), since = now - port_window.title_at;
 	char text[sizeof(port_window.title)];
@@ -2573,18 +2619,19 @@ static void port_window_title_rate(int presenting)
 	same = strcmp(text, port_window.title) == 0;
 	pthread_mutex_unlock(&port_window_lock);
 	given = same || port_window.backend->title(text);
+	pthread_mutex_lock(&port_window_lock);
 	if (given)
 	{
-		pthread_mutex_lock(&port_window_lock);
 		memcpy(port_window.title, text, sizeof(text));
 		port_window.title_updates++;
 		port_window.title_same += same;
 		port_window.title_frames = handed - port_window.title_frames_at;
 		port_window.title_seconds = since;
-		pthread_mutex_unlock(&port_window_lock);
 	}
 	else
 		port_window.title_wanted = 0;
+	port_window.event_part[source][PORT_WINDOW_EVENT_TITLE] += port_window_now() - now;
+	pthread_mutex_unlock(&port_window_lock);
 	port_window.title_at = now;
 	port_window.title_frames_at = handed;
 }
@@ -2626,10 +2673,10 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 			port_window_on_focus(1);
 		if (port_window.fullscreen_at_start)
 			port_window_switch(1);
+		pthread_mutex_lock(&port_window_lock);
 		port_window.open_time = port_window_now() - began;
 		port_window.counted_at = port_window.opened_at = began + port_window.open_time;
 		port_window.title_at = port_window.opened_at;
-		pthread_mutex_lock(&port_window_lock);
 		snprintf(port_window.title, sizeof(port_window.title), "%s", PORT_WINDOW_TITLE);
 		pthread_mutex_unlock(&port_window_lock);
 	}
@@ -2665,11 +2712,7 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	closed = port_window.state == PORT_WINDOW_CLOSED;
 	pthread_mutex_unlock(&port_window_lock);
 	if (port_window.title_wanted && !closed)
-	{
-		double titling = port_window_now();
-		port_window_title_rate(1);
-		port_window.event_part[PORT_WINDOW_AT_FRAME][PORT_WINDOW_EVENT_TITLE] += port_window_now() - titling;
-	}
+		port_window_title_rate(PORT_WINDOW_AT_FRAME);
 	after_events = port_window_now();
 	/* the window's size changed in these events (the player, or the
 	   full-screen key), or a part of it was uncovered: the same frame
@@ -2736,17 +2779,23 @@ int PORT_WINDOW_CALL port_window_answer(void)
 	closed = port_window.state == PORT_WINDOW_CLOSED;
 	pthread_mutex_unlock(&port_window_lock);
 	if (port_window.title_wanted && !closed)
-	{
-		double titling = port_window_now();
-		port_window_title_rate(0);
-		port_window.event_part[PORT_WINDOW_AT_ANSWER][PORT_WINDOW_EVENT_TITLE] += port_window_now() - titling;
-	}
+		port_window_title_rate(PORT_WINDOW_AT_ANSWER);
 	ended = port_window_now();
 	pthread_mutex_lock(&port_window_lock);
 	port_window.answers++;
 	port_window.answer_time += ended - began;
 	pthread_mutex_unlock(&port_window_lock);
 	return 1;
+}
+
+/* a sum of seconds as a whole number of parts of a second (1e6, 1e9),
+   modulo 2 to the 32nd where a long holds no more: a sum of microseconds
+   passes that after 71 minutes of a part, and a conversion straight to the
+   status's 32 bits gives a number that has nothing to do with it from then
+   on (2 to the 31st, the same at every reading) */
+static unsigned long port_window_whole(double seconds, double parts)
+{
+	return (unsigned long)(unsigned long long)(seconds * parts);
 }
 
 void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
@@ -2784,23 +2833,23 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	status->frames = port_window.frames;
 	status->events = port_window.events;
 	status->reads = port_window.reads;
-	status->open_microseconds = (unsigned long)(port_window.open_time * 1e6);
-	status->show_microseconds = (unsigned long)(port_window.show_time * 1e6);
-	status->events_microseconds = (unsigned long)(port_window.events_time * 1e6);
-	status->read_microseconds = (unsigned long)(port_window.read_time * 1e6);
-	status->worst_frame_microseconds = (unsigned long)(port_window.worst_frame * 1e6);
+	status->open_microseconds = port_window_whole(port_window.open_time, 1e6);
+	status->show_microseconds = port_window_whole(port_window.show_time, 1e6);
+	status->events_microseconds = port_window_whole(port_window.events_time, 1e6);
+	status->read_microseconds = port_window_whole(port_window.read_time, 1e6);
+	status->worst_frame_microseconds = port_window_whole(port_window.worst_frame, 1e6);
 	memcpy(status->backend, port_window.describe, sizeof(status->backend));
 	status->backend[sizeof(status->backend) - 1] = 0;
 	status->hidden_at_close = port_window.hidden_at_close;
 	status->answers = port_window.answers;
-	status->answer_microseconds = (unsigned long)(port_window.answer_time * 1e6);
+	status->answer_microseconds = port_window_whole(port_window.answer_time, 1e6);
 	status->undrawn = port_window.undrawn;
 	status->refresh_wait = port_window.refresh_wait;
 	status->refresh_hertz = port_window.refresh_hertz;
-	status->wait_microseconds = (unsigned long)(port_window.wait_time * 1e6);
-	status->copy_microseconds = (unsigned long)(port_window.part_time[PORT_WINDOW_PART_COPY] * 1e6);
-	status->draw_microseconds = (unsigned long)(port_window.part_time[PORT_WINDOW_PART_DRAW] * 1e6);
-	status->handover_microseconds = (unsigned long)(port_window.part_time[PORT_WINDOW_PART_HANDOVER] * 1e6);
+	status->wait_microseconds = port_window_whole(port_window.wait_time, 1e6);
+	status->copy_microseconds = port_window_whole(port_window.part_time[PORT_WINDOW_PART_COPY], 1e6);
+	status->draw_microseconds = port_window_whole(port_window.part_time[PORT_WINDOW_PART_DRAW], 1e6);
+	status->handover_microseconds = port_window_whole(port_window.part_time[PORT_WINDOW_PART_HANDOVER], 1e6);
 	{
 		int source, part;
 		for (source = 0; source < PORT_WINDOW_SOURCES; source++)
@@ -2808,9 +2857,9 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 			for (part = 0; part < PORT_WINDOW_EVENT_PARTS; part++)
 			{
 				status->event_part_microseconds[source][part] =
-					(unsigned long)(port_window.event_part[source][part] * 1e6);
+					port_window_whole(port_window.event_part[source][part], 1e6);
 				status->event_part_nanoseconds[source][part] =
-					(unsigned long)(unsigned long long)(port_window.event_part[source][part] * 1e9);
+					port_window_whole(port_window.event_part[source][part], 1e9);
 			}
 			for (part = 0; part < PORT_WINDOW_MESSAGE_KINDS; part++)
 				status->messages[source][part] = port_window.messages[source][part];
@@ -2820,12 +2869,12 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	}
 	status->own_thread = port_window.own_thread;
 	memcpy(status->thread_messages, port_window.thread_messages, sizeof(status->thread_messages));
-	status->thread_microseconds = (unsigned long)(port_window.thread_time * 1e6);
+	status->thread_microseconds = port_window_whole(port_window.thread_time, 1e6);
 	status->looping = port_window.looping;
 	status->loops = port_window.loops;
-	status->loop_microseconds = (unsigned long)(port_window.loop_time * 1e6);
+	status->loop_microseconds = port_window_whole(port_window.loop_time, 1e6);
 	status->loop_frames = port_window.loop_frames;
-	status->unanswered_longest_microseconds = (unsigned long)(port_window.unanswered_longest * 1e6);
+	status->unanswered_longest_microseconds = port_window_whole(port_window.unanswered_longest, 1e6);
 	status->unanswered_half_seconds = port_window.unanswered_halves;
 	status->key_script_steps = port_window_key_script.state < 0 ? -1 : port_window_key_script.count;
 	status->key_script_made = port_window_key_script.made;
@@ -2834,7 +2883,7 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	status->title_updates = port_window.title_updates;
 	status->title_same = port_window.title_same;
 	status->title_frames = port_window.title_frames;
-	status->title_microseconds = (unsigned long)(port_window.title_seconds * 1e6);
+	status->title_microseconds = port_window_whole(port_window.title_seconds, 1e6);
 	memcpy(status->title, port_window.title, sizeof(status->title));
 	status->title[sizeof(status->title) - 1] = 0;
 	pthread_mutex_unlock(&port_window_lock);

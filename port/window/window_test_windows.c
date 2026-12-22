@@ -3988,9 +3988,13 @@ static int play_stand_in(const char *how, const char *self)
 	const char *state = getenv("HALO2_PORT_WINDOW_STATE_FILE");
 	FILE *file = state ? fopen(state, "w") : NULL;
 	unsigned i;
+	/* U with two dots, "karty" in Russian letters and "Japan" in Japanese
+	   ones, as the port writes every name: in UTF-8 */
+	const char *const letters = "\xc3\x9c" "bung \xd0\xba\xd0\xb0\xd1\x80\xd1\x82\xd1\x8b \xe6\x97\xa5\xe6\x9c\xac";
 	if (file)
 	{
-		fputs("open: a stand-in's window\n", file);
+		fprintf(file, "open: a stand-in's window%s%s\n", strstr(how, "page") ? " in " : "",
+			strstr(how, "page") ? letters : "");
 		fclose(file);
 	}
 	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
@@ -4002,6 +4006,8 @@ static int play_stand_in(const char *how, const char *self)
 	if (strstr(how, "data"))
 		fputs("port link: game data: a stand-in's file is cut short\n"
 			"port link: game data: a stand-in's folder is missing\n", stderr);
+	if (strstr(how, "page"))
+		fprintf(stderr, "port link: game data: there is no maps folder in \"%s\", a stand-in's\n", letters);
 	fflush(stderr);
 	if (strstr(how, "again") && strrchr(self, '\\'))
 	{

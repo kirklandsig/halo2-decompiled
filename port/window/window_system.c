@@ -139,6 +139,15 @@ struct port_system_monitor
 	uint32_t flags;
 };
 
+/* where a window goes when it is shown (3: maximised), minimised, maximised
+   and neither */
+struct port_system_placement
+{
+	uint32_t size, flags, show;
+	struct port_system_point minimised, maximised;
+	struct port_system_rect normal;
+};
+
 /* a device-independent bitmap's header; a negative height is rows top first */
 struct port_system_bitmap
 {
@@ -182,6 +191,7 @@ struct port_system_raw_input
 #define PORT_SYSTEM_KEY_MENU 0xf100u            /* the system command that opens the menu from the keyboard */
 #define PORT_SYSTEM_DEFAULT_PLACE ((int)0x80000000u)
 #define PORT_SYSTEM_SHOW 5
+#define PORT_SYSTEM_SHOWN_MAXIMISED 3u          /* a placement's word for a maximised window */
 #define PORT_SYSTEM_HIDE 0                     /* the show call's word for hidden (the player's close) */
 #define PORT_SYSTEM_WORK_AREA 0x30u             /* the system parameter: the main display's work area */
 #define PORT_SYSTEM_NO_ACTIVATE 0x0010u
@@ -244,6 +254,9 @@ static void *port_system_user, *port_system_graphics, *port_system_kernel;
 static void *port_system_window, *port_system_editor;
 static int port_system_hidden, port_system_full;
 static struct port_system_rect port_system_before_full;
+/* the window was maximised when it went to full screen, and its placement */
+static int port_system_was_maximised;
+static struct port_system_placement port_system_placement_before;
 /* full screen kept over its display: the display's size that differs from
    the window's, since when (the system's milliseconds), and a change of
    the display's settings told by the system */
@@ -362,6 +375,10 @@ static uintptr_t (PORT_SYSTEM_CALL *port_system_set_timer)(void *window, uintptr
 	void *routine);
 /* optional (round 342): the kinds of message the thread's queue holds now */
 static uint32_t (PORT_SYSTEM_CALL *port_system_queue_status)(uint32_t kinds);
+/* optional: a window's placement (without them a maximised window comes
+   back from full screen at its size and place, but not as maximised) */
+static int (PORT_SYSTEM_CALL *port_system_get_placement)(void *window, struct port_system_placement *placement);
+static int (PORT_SYSTEM_CALL *port_system_set_placement)(void *window, const struct port_system_placement *placement);
 /* optional (round 301 of the runtime's lane), the window does without
    each: the process aware of each display's density (Windows 10's), the
    density a window or the system has, and a frame's size at one; a
@@ -646,11 +663,12 @@ static void port_system_loop(int on)
 	port_window_on_loop(on);
 }
 
-/* The window's inside, on the desktop. */
+/* The window's inside, on the desktop; 0 when it has none (minimised, or
+   cut to its frame). */
 static int port_system_inside(struct port_system_rect *rect)
 {
 	struct port_system_point corner[2];
-	if (!port_system_client(port_system_window, rect))
+	if (!port_system_client(port_system_window, rect) || rect->right <= rect->left || rect->bottom <= rect->top)
 		return 0;
 	corner[0].x = rect->left;
 	corner[0].y = rect->top;
@@ -665,11 +683,12 @@ static int port_system_inside(struct port_system_rect *rect)
 	return 1;
 }
 
+/* a window with no inside gives the pointer the whole desktop: held in no
+   room at all it could not reach the window's frame to make it larger */
 static void port_system_clip_to_window(void)
 {
 	struct port_system_rect rect;
-	if (port_system_inside(&rect))
-		port_system_clip(&rect);
+	port_system_clip(port_system_inside(&rect) ? &rect : NULL);
 }
 
 /* The pointer has one room for all programs: another one's call, or the
@@ -1082,6 +1101,8 @@ static int port_system_open_here(char *why, size_t room)
 	*(void **)&port_system_send = dlsym(port_system_user, "SendMessageTimeoutA");
 	*(void **)&port_system_post = dlsym(port_system_user, "PostMessageA");
 	*(void **)&port_system_set_timer = dlsym(port_system_user, "SetTimer");
+	*(void **)&port_system_get_placement = dlsym(port_system_user, "GetWindowPlacement");
+	*(void **)&port_system_set_placement = dlsym(port_system_user, "SetWindowPlacement");
 	/* two calls the window does without when the system lacks them: the
 	   process marked aware of the display's density, before any size is
 	   read, so that sizes are the display's own pixels and the system
@@ -1609,7 +1630,7 @@ static void port_system_find_place(void)
 }
 
 /* full screen: the window without its frame over the whole display it
-   is on; off: the frame, size and place it had */
+   is on; off: the frame, size and place it had, maximised if it was */
 static int port_system_fullscreen(int on)
 {
 	if (port_system_elsewhere())
@@ -1621,6 +1642,11 @@ static int port_system_fullscreen(int on)
 			return 0;
 		if (!port_system_display(&whole))
 			return 0;
+		memset(&port_system_placement_before, 0, sizeof(port_system_placement_before));
+		port_system_placement_before.size = sizeof(port_system_placement_before);
+		port_system_was_maximised = port_system_get_placement && port_system_set_placement &&
+			port_system_get_placement(port_system_window, &port_system_placement_before) &&
+			port_system_placement_before.show == PORT_SYSTEM_SHOWN_MAXIMISED;
 		port_system_full = 1;
 		port_system_short = 0;
 		port_system_waiting = port_system_display_changed = 0;
@@ -1642,6 +1668,11 @@ static int port_system_fullscreen(int on)
 			port_system_before_full.right - port_system_before_full.left,
 			port_system_before_full.bottom - port_system_before_full.top,
 			PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
+		/* a maximised one is maximised again, and keeps the size and place
+		   it had before that for its restore button; either way it must
+		   be on a display that is still there */
+		if (port_system_was_maximised)
+			port_system_set_placement(port_system_window, &port_system_placement_before);
 		port_system_find_place();
 		port_system_asking = 0;
 		port_system_check_asked();

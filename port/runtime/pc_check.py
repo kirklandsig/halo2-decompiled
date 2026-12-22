@@ -214,8 +214,11 @@ GOOD = {
     "sound": "The sound device opened in",
     "ports": "A second copy of the game on this PC is told when the port is taken.",
     "packets": "Packets arrive inside this PC, also after another copy has gone.",
-    "free": "The game's ports (31000 to 31006) are free.",
+    "free": "The game's ports (%d to %d) are free.",
 }
+# lines that come only in the case that asks for them
+ONLY_WHEN_ASKED = ("This folder is in a synced one", "This program runs from Windows's temporary folder",
+                   "Windows has marked the game's program as downloaded")
 # what depends on the host the test runs on, not on the check: how evenly it
 # waits under load, and the kind of network it is on
 HOST_LINES = ("Short waits are short", "200 waits of a millisecond took", "This PC is on ", "200 small files were written, but")
@@ -232,13 +235,23 @@ CASES = [
      ["The folder given for the game's files holds no maps folder."], ["data", "executable"]),
     ("a file given for the folder", {"data": "a file"},
      ["What was given as the folder with the game's files is a file."], ["data", "executable"]),
+    ("the folder around the right one", {"data": "one further out"},
+     ["holds no maps folder, but a folder in it does. Give that one."], ["data", "executable"]),
+    ("a maps folder with no map file", {"folder": "other files"}, ["holds files, but no map file."], ["data"]),
+    ("a map file with nothing in it", {"folder": "empty map"}, ["1 of the map files are empty"], ["data"]),
+    ("no fonts folder", {"folder": "no fonts"}, ["The fonts folder is missing from the maps folder"], []),
     ("a file that may not be opened", {"folder": "shut file"},
      ["1 of the files in the maps folder may not be opened by this user"], ["data"]),
     ("no folder given", {"data": None}, ["not checked:No folder with the game's files was given."],
      ["data", "executable"]),
-    ("a folder that cannot be written to", {"folder": "read only", "own temp": True},
+    ("a folder that cannot be written to", {"folder": "read only", "temp": "own"},
      ["Windows does not let a program write here (as under Program Files)", "not checked:Two copies on one folder were not tried"],
      ["drives", "replaced", "files", "room", "lock"]),
+    ("opened inside a ZIP file", {"folder": "alone", "temp": "around", "data": None},
+     ["This program runs from Windows's temporary folder", "not checked:No folder with the game's files was given."],
+     ["program", "data", "executable"]),
+    ("in a synced folder", {"synced": "OneDrive"}, ["to know:This folder is in a synced one (OneDrive)."], []),
+    ("a synced folder elsewhere", {"synced elsewhere": "OneDrive"}, [], []),
     ("the game's program taken away", {"folder": "no image"}, ["play.cmd is here and the game's program is not"], ["program"]),
     ("the game's program cut short", {"folder": "empty image"}, ["The game's program cannot be opened"], ["program"]),
     ("no sound device", {"SOUND_STAND_IN_LOSE": SOUND_AWAY}, ["This PC has no sound device now."], ["sound"]),
@@ -295,8 +308,8 @@ def make_case(folder, images, changes):
     stand-in for the game's program, and a stand-in for the player's files"""
     # (the case started by a batch file has plain names: Wine's batch files
     # read no other letters)
-    own = folder / (FOLDER_WORD if changes.get("own temp") else FOLDER_WORD + " \u0418\u0433\u0440\u044b")
-    data = folder / (FOLDER_WORD + "data" if changes.get("own temp") else FOLDER_WORD + " data")
+    own = folder / (FOLDER_WORD if changes.get("temp") else FOLDER_WORD + " \u0418\u0433\u0440\u044b")
+    data = folder / (FOLDER_WORD + "data" if changes.get("temp") else FOLDER_WORD + " data")
     (own / "drives" / "u").mkdir(parents=True)
     (own / "drives" / "u" / "kept.bin").write_bytes(BYTES_WORD)
     (own / "play.cmd").write_text("@rem %s\r\n" % FILE_WORD)
@@ -308,7 +321,18 @@ def make_case(folder, images, changes):
         (data / "maps" / (FILE_WORD + name)).write_bytes(BYTES_WORD * 100)
     (data / "default.xbe").write_bytes(BYTES_WORD)
     change = changes.get("folder")
-    if change == "shut file":
+    if change == "alone":
+        shutil.rmtree(own / "drives")
+        for name in ("play.cmd", "image-msvcrt.exe"):
+            (own / name).unlink()
+    elif change == "other files":
+        for path in (data / "maps").glob("*.map"):
+            path.rename(path.with_suffix(".bin"))
+    elif change == "empty map":
+        (data / "maps" / (FILE_WORD + "b.map")).write_bytes(b"")
+    elif change == "no fonts":
+        (data / "maps" / "fonts").rmdir()
+    elif change == "shut file":
         (data / "maps" / (FILE_WORD + "b.map")).chmod(0)
     elif change == "no image":
         (own / "image-msvcrt.exe").unlink()
@@ -319,7 +343,7 @@ def make_case(folder, images, changes):
         own.chmod(0o555)
     given = changes.get("data", "whole")
     given = {"whole": data, "gone": folder / (FOLDER_WORD + " gone"), "maps itself": data / "maps",
-             "a file": data / "default.xbe", None: None}[given]
+             "a file": data / "default.xbe", "one further out": folder, None: None}[given]
     return own, given
 
 
@@ -339,10 +363,17 @@ def still_running(word):
     return found
 
 
-def run_case(case, images, wine, out, before_start):
+# the first of the seven ports the game uses, and how far it lies above the
+# setting that moves them
+FIRST_PORT, PORT_STEP = 31000, 1000
+
+
+def run_case(case, images, wine, out, before_start, first_port=FIRST_PORT):
     """one run; its problems, its seconds and its report. before_start: the
     host's address randomisation off, without which Wine's own host side
-    sits in the graphics memory's place in some starts (test.py)"""
+    sits in the graphics memory's place in some starts (test.py).
+    first_port: runs side by side take ports of their own, as each holds
+    its seven for a moment"""
     name, changes, wanted, unwanted = case
     folder = out / re.sub(r"\W+", "-", name)
     own, data = make_case(folder, images, changes)
@@ -355,17 +386,27 @@ def run_case(case, images, wine, out, before_start):
                "winecoreaudio.drv=d", PULSE_SERVER="unix:/nonexistent/port-pc-check",
                HALO2_PORT_SOUND_WINDOWS_LIBRARY="port_test_sound_wave.dll", PORT_PC_CHECK_GRAPHICS=CARD_LIBRARY,
                PORT_PC_CHECK_CARD="Test Card (one) 3060", SOUND_STAND_IN_RECORD=windows_path(folder / "sound.pcm"))
+    if first_port != FIRST_PORT:
+        env["PORT_ONLINE_PORT_BASE"] = str(first_port - PORT_STEP)
     for key, value in changes.items():
         if key.isupper() or key.startswith("HALO2"):
             env[key] = value.replace("@USER@", user).replace("@COMPUTER@", computer)
+    if "synced" in changes:
+        # (a small drive letter and a slash at the end: the same folder)
+        env[changes["synced"]] = windows_path(folder).replace("Z:", "z:") + "\\"
+    if "synced elsewhere" in changes:
+        # a folder whose name begins as this one's
+        (folder / FOLDER_WORD).mkdir()
+        env[changes["synced elsewhere"]] = windows_path(folder / FOLDER_WORD)
     command = [wine, str(own / PROGRAM)] + ([windows_path(data)] if data else [])
-    temporary = folder / "temp"
-    if changes.get("own temp"):
+    temporary = folder / "temp" if changes.get("temp") == "own" else folder
+    if changes.get("temp"):
         # Wine keeps the host's TEMP from its programs, so a batch file sets it
-        temporary.mkdir()
+        temporary.mkdir(exist_ok=True)
         start = folder / "start.cmd"
-        start.write_bytes(("@set \"TEMP=%s\"\r\n@\"%s\" \"%s\"\r\n@exit /b %%errorlevel%%\r\n" % (
-            windows_path(temporary), windows_path(own / PROGRAM), windows_path(data))).encode())
+        start.write_bytes(("@set \"TEMP=%s\"\r\n@\"%s\"%s\r\n@exit /b %%errorlevel%%\r\n" % (
+            windows_path(temporary), windows_path(own / PROGRAM),
+            ' "%s"' % windows_path(data) if data else "")).encode())
         command = [wine, "cmd", "/c", windows_path(start)]
     held = None
     if "hold port" in changes:
@@ -383,7 +424,7 @@ def run_case(case, images, wine, out, before_start):
     if held:
         held.close()
     own.chmod(0o755)
-    report = (temporary if changes.get("own temp") else own) / REPORT
+    report = (temporary if changes.get("temp") == "own" else own) / REPORT
     raw = report.read_bytes() if report.is_file() else b""
     if not raw:
         problems.append("no %s" % REPORT)
@@ -397,6 +438,9 @@ def run_case(case, images, wine, out, before_start):
             len(raw), max(map(len, text.splitlines()), default=0)))
     if not screen.startswith(text):
         problems.append("the screen and the text file differ")
+    # what to do next, where play.cmd is
+    if ("drag the folder that holds the game's own maps folder onto play.cmd" in screen) != (own / "play.cmd").is_file():
+        problems.append("what to do next is %s" % ("said with no play.cmd" if "onto play.cmd" in screen else "not said"))
     private = {"the user's name": user, "the computer's name": computer, "a made folder's name": FOLDER_WORD,
                "a made file's name": FILE_WORD, "a made file's bytes": BYTES_WORD.decode(), "the Wine user's folder": "users"}
     for source, words in (("text file", text), ("screen", screen)):
@@ -416,10 +460,15 @@ def run_case(case, images, wine, out, before_start):
         if not any(l == label and words in w for l, w in found):
             problems.append("no line \"%s: %s\"" % (label, words))
     for key, words in GOOD.items():
+        if key == "free":
+            words %= (first_port, first_port + 6)
         there = any(words in w and label == "passed" for label, w in found)
         slow = key == "files" and any("200 small files were written, but" in w for _, w in found)
         if there == (key in unwanted) and not slow:
             problems.append(("a line that should not come: %s" if there else "no line \"passed: %s\"") % words)
+    for words in ONLY_WHEN_ASKED:
+        if any(w.startswith(words) for _, w in found) and not any(words in want for want in wanted):
+            problems.append("a line that should not come: %s" % words)
     others = [w for w in failed if not any(want in w for want in wanted) and not w.startswith(HOST_LINES)]
     if others:
         problems.append("failed too: " + " | ".join(others))
@@ -474,17 +523,19 @@ def test(args):
         return status or 3
     runs = [(library, case) for case in CASES if not args.case or args.case in case[0] for library in libraries]
 
-    def one(run):
+    def one(run, first_port=FIRST_PORT):
         library, case = run
-        return run_case(case, built[library][1], wine, OUT / library, builder.runtime.no_randomisation)
+        return run_case(case, built[library][1], wine, OUT / library, builder.runtime.no_randomisation, first_port)
 
-    # a case that holds a port of the whole host runs by itself, after the
-    # others: their ports must be free
-    alone = [run for run in runs if "hold port" in run[1][1]]
+    # the game's own ports are the whole host's: the run with no fault and
+    # the case that holds one take them one after another; every other run
+    # has seven of its own, so they go on beside these
+    alone = [run for run in runs if "hold port" in run[1][1] or not run[1][1]]
     together = [run for run in runs if run not in alone]
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        ran = list(zip(together, pool.map(one, together)))
-    ran += [(run, one(run)) for run in alone]
+    with concurrent.futures.ThreadPoolExecutor(1) as chain, concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        after = chain.map(one, alone)
+        ran = list(zip(together, pool.map(one, together, range(21000, 31000, 10))))
+        ran += list(zip(alone, after))
     good = 0
     for (library, case), (problems, seconds, _) in ran:
         good += not problems

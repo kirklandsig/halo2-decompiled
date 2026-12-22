@@ -111,6 +111,8 @@ PORT_IMPORT int __stdcall GetVolumeInformationW(const port_wide *volume, port_wi
 	unsigned long *serial, unsigned long *longest, unsigned long *flags, port_wide *kind, unsigned long kind_size);
 PORT_IMPORT unsigned int __stdcall GetDriveTypeW(const port_wide *volume);
 PORT_IMPORT unsigned long __stdcall GetFileAttributesW(const port_wide *path);
+PORT_IMPORT unsigned long __stdcall GetEnvironmentVariableW(const port_wide *name, port_wide *value, unsigned long size);
+PORT_IMPORT unsigned long __stdcall GetLongPathNameW(const port_wide *path, port_wide *whole, unsigned long size);
 PORT_IMPORT unsigned int __stdcall GetACP(void);
 PORT_IMPORT int __stdcall IsWow64Process(void *process, int *answer);
 PORT_IMPORT int __stdcall GetComputerNameW(port_wide *name, unsigned long *size);
@@ -302,6 +304,37 @@ static int own_folder(char *folder, size_t size)
 	return 0;
 }
 
+static port_wide small_letter(port_wide letter)
+{
+	return letter == '/' ? '\\' : letter >= 'A' && letter <= 'Z' ? (port_wide)(letter + 32) : letter;
+}
+
+/* whether this program is somewhere inside the folder a variable of the
+   environment names. Both names are made whole first: the system may give
+   either with a short form of a long folder's name in it */
+static int inside_folder_of(const port_wide *variable)
+{
+	port_wide given[1024], outer[1024], program[1024];
+	unsigned long length = GetEnvironmentVariableW(variable, given, 1024), i;
+	if (!length || length >= 1024)
+		return 0;
+	length = GetLongPathNameW(given, outer, 1024);
+	if (!length || length >= 1024)
+		return 0;
+	i = GetModuleFileNameW(NULL, given, 1024);
+	if (!i || i >= 1024)
+		return 0;
+	i = GetLongPathNameW(given, program, 1024);
+	if (!i || i >= 1024)
+		return 0;
+	while (length && small_letter(outer[length - 1]) == '\\')
+		length--;
+	for (i = 0; i < length; i++)
+		if (small_letter(outer[i]) != small_letter(program[i]))
+			return 0;
+	return length && small_letter(program[length]) == '\\';
+}
+
 /* where play.cmd has the game's drives: HALO2_PORT_ROOT, else the folder
    drives beside the program */
 static int drives_folder(char *folder, size_t size)
@@ -475,6 +508,13 @@ static void part_program(void)
 	struct dirent *entry;
 	int file;
 	unsigned char start[2] = {0, 0};
+	if (inside_folder_of(L"TEMP"))
+	{
+		/* a program opened inside a ZIP file runs from there, alone */
+		result(FAILED, "This program runs from Windows's temporary folder, as one opened inside a ZIP file does. Unpack the "
+			"whole ZIP file into a folder of your own first, and start check-pc.exe there.");
+		return;
+	}
 	if (own_folder(own, sizeof(own)) != 0 || !(folder = opendir(own)))
 	{
 		result(FAILED, "This program's own folder cannot be listed (error %d).", errno);
@@ -514,13 +554,33 @@ static void part_program(void)
 		close(file);
 }
 
+/* whether one of a folder's own folders holds a maps folder: the player
+   gave the folder around the right one */
+static int maps_one_further_in(const char *folder)
+{
+	char path[PATH_ROOM + 800];
+	struct dirent *entry;
+	DIR *list = opendir(folder);
+	int found = 0, looked = 0;
+	while (list && !found && looked++ < 2000 && (entry = readdir(list)) != NULL)
+	{
+		if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+			continue;
+		snprintf(path, sizeof(path), "%s\\%s\\maps", folder, entry->d_name);
+		found = is_folder(path);
+	}
+	if (list)
+		closedir(list);
+	return found;
+}
+
 static void part_data(void)
 {
 	const char *set = getenv("HALO2_PORT_DRIVE_D");
 	char own[PATH_ROOM], folder[PATH_ROOM], path[PATH_ROOM + 800];
 	DIR *maps;
 	struct dirent *entry;
-	unsigned long away = 0, shut = 0, files = 0;
+	unsigned long away = 0, shut = 0, files = 0, map_files = 0, empty = 0;
 	size_t length;
 	if (set && *set)
 	{
@@ -547,14 +607,15 @@ static void part_data(void)
 	if (!is_folder(folder))
 	{
 		result(FAILED, is_file(folder) ? "What was given as the folder with the game's files is a file. Give the folder that "
-			"holds the maps folder." : "The folder given for the game's files is not there, or may not be opened.");
+			"holds the maps folder; a disc image has to be unpacked into a folder first." : "The folder given for the game's files is not there, or may not be opened.");
 		return;
 	}
 	snprintf(path, sizeof(path), "%s\\maps", folder);
 	maps = opendir(path);
 	if (!maps)
 	{
-		result(FAILED, is_folder(path) ? "The maps folder may not be opened by this user." :
+		result(FAILED, is_folder(path) ? "The maps folder may not be opened by this user." : maps_one_further_in(folder) ?
+			"The folder given for the game's files holds no maps folder, but a folder in it does. Give that one." :
 			"The folder given for the game's files holds no maps folder. Give the folder that holds it, not the maps folder "
 			"itself.");
 		return;
@@ -568,6 +629,13 @@ static void part_data(void)
 		if (!is_file(path))
 			continue;
 		files++;
+		length = strlen(entry->d_name);
+		if (length > 4 && strcasecmp(entry->d_name + length - 4, ".map") == 0)
+		{
+			struct stat status;
+			map_files++;
+			empty += stat(path, &status) == 0 && status.st_size == 0;
+		}
 		if (on_the_net(attributes(path)))
 		{
 			away++;
@@ -582,6 +650,11 @@ static void part_data(void)
 	closedir(maps);
 	if (!files)
 		result(FAILED, "The maps folder is empty.");
+	else if (!map_files)
+		result(FAILED, "The maps folder holds files, but no map file. Copy the game's own maps folder again, whole.");
+	else if (empty)
+		result(FAILED, "%lu of the map files are empty: a copy may have stopped half way. Copy the maps folder again, whole.",
+			empty);
 	else if (shut)
 		result(FAILED, "%lu of the files in the maps folder may not be opened by this user, or another program holds them.",
 			shut);
@@ -590,12 +663,16 @@ static void part_data(void)
 	if (away)
 		result(FAILED, "%lu of the files in the maps folder are on the net until they are opened (a synced folder): the game "
 			"would stand still while each is fetched. Copy the game's folder to a place that is not synced.", away);
+	snprintf(path, sizeof(path), "%s\\maps\\fonts", folder);
+	if (files && !is_folder(path))
+		result(FAILED, "The fonts folder is missing from the maps folder: the game would show no text. Copy the maps folder again, "
+			"whole.");
 	snprintf(path, sizeof(path), "%s\\default.xbe", folder);
 	if (is_file(path))
 		result(PASSED, "Your copy of the game's executable is beside the maps folder, for the first level.");
 	else if (!getenv("HALO2_PORT_XBE"))
 		result(TO_KNOW, "Your copy of the game's executable (default.xbe) is not beside the maps folder. The menus work without "
-			"it; the game stops as the first level begins.");
+			"it; the game stops as the first level begins. The game's files must be the console's, not another edition's.");
 }
 
 /* the letters of three languages and a space, in UTF-8 */
@@ -731,6 +808,11 @@ static void part_drives(void)
 			"nearer to the top of the drive, in a folder with plain letters.");
 		return;
 	}
+	if (!(getenv("HALO2_PORT_ROOT") && *getenv("HALO2_PORT_ROOT")) && (inside_folder_of(L"OneDrive") ||
+		inside_folder_of(L"OneDriveConsumer") || inside_folder_of(L"OneDriveCommercial")))
+		result(TO_KNOW, "This folder is in a synced one (OneDrive). The game writes up to 1.5 GB into \"drives\" beside play.cmd, "
+			"which would all be sent to the net, and it cannot write a file while the sync holds it. Better copy the game's "
+			"folder to a place that is not synced.");
 	was_there = is_folder(root);
 	if (!was_there && mkdir(root, 0777) != 0)
 	{
@@ -1699,6 +1781,13 @@ int __cdecl main(int count, char **words)
 			"written to): type %%TEMP%% in the Explorer's address line to get there. That is the file to send.\n" :
 		"\nThe text file could not be written, neither beside this program nor in the temporary folder.\n");
 	printf("What only a person can see is listed in by-hand.txt, a line for each.\n");
+	if (own_folder(folder, sizeof(folder)) == 0 && snprintf(path, sizeof(path), "%s\\play.cmd", folder) < (int)sizeof(path) &&
+		is_file(path))
+		printf("\n%s\ndrag the folder that holds the game's own maps folder onto play.cmd, beside this program.\n"
+			"At the game's title press Escape (the gamepad's start button). Then the arrow keys move,\n"
+			"Enter chooses (A) and Backspace goes back (B). A new profile's name is picked on the\n"
+			"screen's own keyboard; Escape there takes the name offered.\n", counts[1] ?
+			"To play, first put right what did not pass, where you can. Then" : "To play,");
 	fflush(stdout);
 	wait_for_enter();
 	return !where ? 2 : counts[1] ? 1 : 0;
