@@ -3030,6 +3030,14 @@ static void clamp_cached_input(s_cached_input_entry *entry)
 // step or compound sum 10/10. No repeat 372, capacity filter or break 357/357, prefix
 // check from zero 298. Populated count with shrinking upper bound 348/346 restores
 // EDX and EBP but leaves a compare. Relative creation ordinal 439/457.
+// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 245 at 1324 B, +0x33), all on the held
+// forms, NOT kept. On the 2 (hand-written gate; only pass 4's two reloads are the other way round, +0x205), an own
+// index for one or more of the six loops: loop 3, loop 5 or loops 3 and 4 2; loop 1, 2 or 4 224 each (1339 B); loop 6,
+// loops 5 and 6, loops 1 and 2 or all six 109 each (1335 B); loops 1 to 4 100 (1327 B). The swaps written out with one
+// temporary there: all four, the temporary declared first, passes 3 and 4 or pass 2 2; pass 1 or pass 4 alone 10. On
+// the 14 (the gate as a call): pass 2 14, passes 3 and 4 41, pass 4 65, all four 100. In all of them pass 4 still
+// reloads `first` before the state pointer, where retail reloads the state first; the index locals only move the
+// operand order of the decay sum. Body unchanged.
 // @retail 0x4ac30
 long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output, long limit, real step)
 {
@@ -4966,6 +4974,21 @@ bool __stdcall function_391f0(void *state);
 // 276. Per-material step 258. 0x37260 still takes three stack arguments but the
 // step reloads at each call. 0x38450 takes the state on the stack instead of
 // in EBX and ends with ret 8 versus ret 4.
+// M3 lane 16 r296 (fast screens with 0x37a60, 0x391f0, 0x398d0 and 0x4b3d0, MATCH each run; control 242 at 1016 B;
+// aligned rows unpaired raw/registers masked, 131/53 for the control). The whole body rewritten in one natural shape:
+// nested guards, one `long camera_cluster` for the guard, the row and the compare, the visible count and list read
+// where they are used, a counted portal loop, the plane test inside the side search with a break. With main's four
+// phase loops 249 (122/35); the state pointer named in each phase loop 251 (108/29), that with the step in a local 266
+// (1021 B, 108/30), with a `while` portal walk 257 (133/38), with the fog index read from the row 256 (108/28), with
+// the count and list in locals 266 (104/32). On the 249 form: the plane test after the search 247 (123/36), the plane
+// through plane_distance_to_point 249 (122/34), early returns for the guards 249, camera components in locals 251
+// (124/38), a `while` portal walk 256, the fog index from the row 257, the camera cluster read from its global 270,
+// the count, list and cluster table in locals 267, the portal list in a pointer 279 (1032 B). The phase loops in
+// one-caller update and render helpers 368 (904 B, the update stays a call), on main's own shape 386 (892 B), expanded
+// in place 251 (the named-pointer code). Main's body with the plane test inside the side search 274. NOT kept: the
+// listings line up better, but no form scores below 242. Left in all of them: the zero kept in XMM4 from the entry
+// across the 0x398d0 call (retail makes it in each block), the structure pointer in a stack home in place of ESI, and
+// 0x38450's state on the stack. BLOCKED-BY 0x38450 and 0x37260. Body unchanged at 242.
 // @retail 0x36b50
 void function_36b50()
 {
@@ -6046,7 +6069,7 @@ void function_4a780();
 // retail evaluates the sign test again in each place it uses the magnitude (four diamonds for |x| and |y|)
 #define ABSOLUTE_32350(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
-// score 237 (was 259): 1886 of 1896 bytes. 0x1320f0 declares its count after its projections, as retail's call loads
+// score 209 (was 237): 1886 of 1896 bytes. 0x1320f0 declares its count after its projections, as retail's call loads
 // position, count and projections in turn (see r269 below); the arms' cross products and the exits are what is left.
 // Earlier 261 (was 315): 1886 of 1896 bytes. Frame 0xb40 and both query slots match.
 // First +0x5d is a branch displacement. The two extent slots are reversed at 0x32454,
@@ -6304,6 +6327,22 @@ void function_4a780();
 // retail's box cross (diagnostic, 386 at 1819 B). Arms written out as assignments 132 at 1896 B but A 130 (the stores
 // spread through the arm, a chance fit), k first 375, j first 334; the dot i, k, j 376, i, j, k 302. Next: a plain
 // form in which this function names forward i, forward j and up i itself and leaves the other three to the inline products.
+// M3 lane 16 r296 (fast screens with 0x335e0, 0x1320f0, 0x3f2c0 and 0x30ca0, MATCH each run; A = aligned rows that do
+// not pair, 101 for the control at 237). KEPT: both plane distances stored first and then moved back by the axial
+// extent in place, with the dot through the existing dot3f_kij in place of its three products written out, 209 (1886
+// B, A 71; the plain full check agrees, nothing else moves). From the larger component to the dot's compare the code
+// is then retail's but for the two extent outputs' slots: `addss xmm1, xmm4; subss xmm1, xmm4` ahead of the second
+// store and the dot summed k, i, j. Each half alone is worse (the dot 329, the planes 308, as r269 has them), so they
+// stand together. NOT kept, on the 175 form of r269 (X P D C E, 1896 B, A 51): the scales 2.0 and 1.0 from named
+// constants 347 (1879 B), from file statics 223 (1901 B: loaded from memory, not folded), the endpoints as named
+// locals 332 (1877 B); the planes in place with constant scales 384 (1822 B, the two arms fold), with file statics
+// 329; the box cross through the staged helper 175 (same code). On main's body: named constants 358, file statics 245,
+// named endpoints with the dot helper 343. Numbering scans (diagnostic only, on the 175 form): one to twelve other
+// globals named ahead of the axis pointer 384 (one to five), 348, 358, 363, 343, 343, 363, 335; with forward and up
+// read straight from the frame 384, 384, 178, 374, 173 at one to five, 384 at six and seven, 283 to 331 at eight to
+// twenty-two, then the same cycle again at twenty-three to thirty-two; no count gives retail's rows, the best (173, A
+// 49) being the third component of the first arm, the order of the second arm's products and the box block away. Up i
+// named straight after forward i and j 386, with two to five other globals ahead of it 303 to 387.
 // @retail 0x32350
 bool __stdcall function_32350(long index, real input_alpha)
 {
@@ -6338,11 +6377,13 @@ bool __stdcall function_32350(long index, real input_alpha)
                 if (ABSOLUTE_32350(forward.i) > ABSOLUTE_32350(forward.j)) largest = ABSOLUTE_32350(forward.i);
                 else largest = ABSOLUTE_32350(forward.j);
                 real depth = axial * 2.0f + largest;
-                *(real *)(g_47fda0 + 0x2c) = depth - axial;
-                *(real *)(g_47fda0 + 0x30) = depth + axial - axial;
+                *(real *)(g_47fda0 + 0x2c) = depth;
+                *(real *)(g_47fda0 + 0x30) = depth + axial;
+                *(real *)(g_47fda0 + 0x2c) -= axial;
+                *(real *)(g_47fda0 + 0x30) -= axial;
                 *(real *)(g_47fda0 + 0x20) = radial * 2.0f;
                 vector3f &up = *(vector3f *)(g_47fd18 + 0x34);
-                if (fabs(forward.k * g_4687ac->k + forward.i * g_4687ac->i + forward.j * g_4687ac->j) < 0.8999999761581421f)
+                if (fabs(dot3f_kij(&forward, g_4687ac)) < 0.8999999761581421f)
                     cross3f_staged(&forward, g_4687ac, &up);
                 else
                     cross3f_staged(&forward, g_4687b4, &up);

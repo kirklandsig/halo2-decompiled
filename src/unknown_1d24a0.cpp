@@ -1935,6 +1935,26 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // in vector3f_assign for the forward velocity 607, also displacement 623, second in-plane subtraction alone
 // 531, both radial subtractions 354, all four velocity residuals and displacement 680. The forward products
 // still flip all three sides together. Block 3 sum in vector3f_assign 586, aggregate scale initializer 445.
+// M3 lane 13 r260 (reduced-image screens; the eight matched peers MATCH in every run that listed them; control 159 at
+// 4260 B). Best real-looking pair, 118 at 4261 B, NOT kept because it needs a wrapper that only drops an argument:
+// both marker reads through one file-local inline that leaves out the flag function_b8d30 takes last, and the
+// object's type in one long tested by a shift for each mask, in place of a pointer local and a mask local. The inline
+// alone 147, the type alone 510 (r258). With the inline the arguments of the fallback after the first marker call
+// and the zero vector's copy become retail's instruction for instruction, so look for what else gives them.
+// On 159: Block 4's dot through basis_dot_xzy 184, Block 2's velocity projection alone through
+// vector3f_assign with a named speed 555 (4245 B). On 118: Block 4's dot through dot3f, through function_1d24a6 or
+// with the velocity first 118 each, Block 3's dot through dot3f 118, both one-use absolute-value locals dropped 118;
+// the object index in a local for the first marker call and its fallback 889 (4251 B), Block 4's last sum as a
+// difference 287 (4241 B) or through vector3f_add_scaled 287; the position copy through real_point3d_set 120,
+// function_1d24a7's offset through vector3d_from_points3d 118, both 120; the displacement without its copy 826 (4219
+// B, +0x9); Block 3's sum through vector3f_add 118; function_1d24a7's dot with the height product written first 119,
+// NOT kept (an order picked by score), though 65 aligned rows differ there against 80. NOT kept (match-only order):
+// the bit-1 flag declared first 104; on that Block 4's dot through basis_dot_xzy 129, through dot3f_kij 130,
+// function_1d24a7's dot through dot3f 104 or its scale through function_1d24a2 104, Block 3's scale through
+// planar_scale 569 (4255 B), through vector3f_scale 590 (4253 B), also with dot3f and vector3f_add 590. On the 590
+// form a diagnostic sweep of 0 to 7 unused locals by 0 to 3 extra expression nodes ahead of the projections (32
+// builds, 576 to 590) moves none of forward's operands, so r258's reading stands: forward.i and forward.j are named
+// by the body and forward.k only through a pointer.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

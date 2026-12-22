@@ -1081,6 +1081,11 @@ static inline long bungienet_user_voice_setting(short kind)
 // as a long} with the test on the short cast 4 (98 B: a load that stays unfolded with no volatile, but the request
 // still takes EAX and the kind ECX). Reading: a value captured in a record is not folded into its compare, but the
 // request keeps its lead over the kind in each. Body unchanged.
+// M3 lane 16 r296 (fast screen with 0x8c5b0 and 0x8c660, both MATCH each run; control 4 at 98 B, +0x1). Value tests
+// that end in `__assume(0)`: a plain read with `if (kind < 0)` 32, with `if (kind == NONE)` 32, with `if (kind < 0 ||
+// kind > 7)` 32, with `if (kind == 0 || kind == 2)` 32 (95 B each: the compare folds into memory again); the existing
+// read with `if (kind < 0)` 4, with `if (!request)` ahead of it 4, with a range test on the controller index 4 (98 B,
+// same code). The request keeps EAX and the kind CX in each. Body unchanged.
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_voice_apply(s_bungienet_user_request *request)
 {
