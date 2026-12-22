@@ -2320,6 +2320,21 @@ void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_in
 // difference` `k, j, i` 3-statement `squared +=` nested or `continue` `295` (`mk=19`), `vector3f delta` + `(k+i)+j` +
 // `(k*k + j*j) + i*i` velocity dots `291` (`3745 B`); `position` local inside sphere `368` (`3731 B`, still reloads
 // `eax`); `dot3f` vehicle dot variants `368`..`476`. Body unchanged at 702.
+// M3 lane GA r193 (18 untried compiled fast trials across 2 batches on the 702 base with all 12 matched peers
+// 0x25d810, 0x29a190, 0x2c0d00, 0x2c1c00, 0x2c1c70, 0x2c1e70, 0x2c1fb0, 0x2c2060, 0x2c2740, 0x2c2910, 0x2c2a70 and
+// 0x2c3030 MATCH every run, 0x2c41b0=625; control 702 at 3727/3731 B, +0x4a; body unchanged): `dot3f(direction,
+// (vector3f const *)(object + 0x88))` in the vehicle block alone or at both velocity sites scores 699 (`3727 B`, NOT
+// kept: -3 under bar; `699` also with `dot3f(&offset, &marker->matrix.up)` and `moving | (sphere_flags |
+// obstacle_flags)`), and in the sphere loop alone scores 700 (`3727 B`); `bool enemy` set via `if` in `type == 0`
+// scores 701 (`3727 B`); `combined_radius` ahead of 1-expr `squared > combined_radius * combined_radius` scores 701
+// (`3727 B`); combining those with direction-first marker left dots and `!(distance_squared <= object_radius *
+// object_radius)` reaches 697 (`3727 B`, NOT kept: -5 under bar; + hoisted `enabled` 865 at `3711 B`, + in-place
+// `*(long *)(object + 0x248)` 861 at `3710 B`, same 861 with direction-first `vehicle_actor` dot); full typed object
+// struct replacing raw byte offsets, typed `type == 7` device definition struct, typed model physics-tag struct
+// (alone and all three combined), `dot3f(&offset, &marker->matrix.up)` alone, and single positive outer `if` for both
+// sphere Z-guards all tie 702 (`3727 B`); scoped `vehicle_actor` with a `moving_toward` bool scores 704 (`3727 B`);
+// `vector3d_from_points3d` on object bounding sphere with direction-first velocity dots scores 860 (`3715 B`). Body
+// unchanged at 702.
 // @retail 0x2c0d60
 void __stdcall function_2c0d60(vector3f const *previous_direction, long actor_index, byte flags,
     s_path_settings const *settings, s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles,

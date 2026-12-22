@@ -225,6 +225,17 @@ short __stdcall function_1bee40(long actor_index, long leader_index, long a, lon
 void __stdcall function_1bed40(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
 	s_actor_view *actor = actor_get(actor_index);
+#if GAME_BUILD
+	// Retail looks the prop up without this test. An actor with no prop then
+	// reads outside the arrays, which a PC does not always have mapped.
+	if (actor->prop_index == NONE)
+	{
+		actor->unknown41c = 3;
+		actor->unknown420 = 2;
+		actor->unknown4a1 = true;
+		return;
+	}
+#endif
 	s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_index));
 
 	if (view->unknown8c <= 0 && !view->unknown88)

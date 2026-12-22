@@ -294,13 +294,15 @@ game time, and the frame's picture (samples.tsv, scripts.tsv; a script
 thread's expression to --script-depth levels of calls); with --watch, values
 reached through pointers, offsets and indexes read from other watched
 values or from expressions of their own, as whole numbers, floats or
-doubles (watch.tsv); with --sample-command (round 338), a program of the
-caller's called after each sample, the run going on again, with the
-run's process id, the sample's seconds and number and the game time; with
---sample-module (round 339), a Python file of the caller's whose
+doubles (watch.tsv), and with --watch-file (round 341) those a file names,
+one a line, which may grow while the run goes; with --sample-command
+(round 338), a program of the caller's called after each sample, the run
+going on again, with the run's process id, the sample's seconds and number
+and the game time; with --sample-module (round 339), a Python file of the
+caller's whose
 sample(view) is called then with what the sample read (the watched
 values, the script threads, each thread's place) and the lines the run's
-two streams wrote since the last call. A
+two streams wrote since the last call, and which can add watches. A
 fault's report also follows the frame pointer chain from the faulting frame, so
 the callers above a function with a large frame are named (run.txt's
 frame rows). The fault handler runs on a thread's alternate signal stack
@@ -4390,6 +4392,9 @@ SAMPLE_MODULE_LOG = "sample-module.log"
 SAMPLE_MODULE_NAME = "port_link_sample_module"
 SAMPLE_MODULE_KEPT = 5
 SAMPLE_MODULE_EVERY = 100
+# the watches added while a run goes (WatchList.add_watches), each with the
+# seconds and whether it can be read, written as they come
+WATCH_ADDED_FILE = "watch-added.tsv"
 SAMPLE_CHAIN_LINKS = 128
 SAMPLE_STACK_SPAN = 0x400000      # how far above a frame its caller's frame may be
 
@@ -5036,9 +5041,28 @@ def watch_moved(addr, steps, delta):
     return (addr + delta) & 0xffffffff, moved
 
 
-def watch_globals(image, specs, names=None):
+def image_names(image, want=None):
+    """{plain name: address} of the image's data symbols (nm): every one's,
+    or only those in want. The first of two symbols with one plain name is
+    kept."""
+    addrs = {}
+    p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
+    for line in p.stdout.splitlines():
+        parts = line.split()
+        if len(parts) != 3 or parts[1] not in "BbDdGgSsRr":
+            continue
+        m = re.match(r"^\??(\w+?)(?:$|[^\w])", parts[2])
+        if m and (want is None or m.group(1) in want):
+            addrs.setdefault(m.group(1), int(parts[0], 16))
+    return addrs
+
+
+def watch_globals(image, specs, names=None, have=()):
     """--watch's specs resolved in the image: [(spec, address, steps,
     kind)] in the order given, the specs it cannot place, and {spec: why}.
+    have: the watches (this function's own rows) these ones join at the end
+    of the list, whose labels they may use as indexes (round 341: a list
+    that grows while the run goes).
     The globals' addresses are the image's symbol table's (nm), or names'
     ({plain name: address}; the Windows run's, from its map) when given.
     A spec is an optional LABEL=, a global's NAME (its name in the game's
@@ -5054,6 +5078,11 @@ def watch_globals(image, specs, names=None):
     (1 to 8, a whole number; 4 by default), :float (or :float2 to :float4,
     that many in a row) or :double."""
     got, bad, why, labels, parsed = [], [], {}, {}, []
+    base = len(have)
+    for i, w in enumerate(have):
+        m = WATCH_LABEL_RE.match(w[0])
+        if m:
+            labels[m.group(1)] = (i, w[3])
     for spec in specs:
         try:
             label, expr, kind = watch_parse(spec, labels)
@@ -5063,25 +5092,14 @@ def watch_globals(image, specs, names=None):
             continue
         parsed.append((spec, label, expr, kind))
         if label:
-            labels[label] = (len(parsed) - 1, kind)
+            labels[label] = (base + len(parsed) - 1, kind)
     if not parsed:
         return [], bad, why
     want = set(n for spec, label, expr, kind in parsed for n in watch_names(expr))
-    addrs = {}
-    if names is not None:
-        addrs = dict((n, names[n]) for n in want if n in names)
-    else:
-        p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
-        for line in p.stdout.splitlines():
-            parts = line.split()
-            if len(parts) != 3 or parts[1] not in "BbDdGgSsRr":
-                continue
-            m = re.match(r"^\??(\w+?)(?:$|[^\w])", parts[2])
-            if m and m.group(1) in want:
-                addrs.setdefault(m.group(1), int(parts[0], 16))
+    addrs = dict((n, names[n]) for n in want if n in names) if names is not None else image_names(image, want)
     # an index by label names the position in parsed; the watches kept are
     # renumbered, and one whose index's watch was left out is left out too
-    kept = {}
+    kept = dict((i, i) for i in range(base))
 
     def renumber(steps):
         """The steps with each index by label pointed at the kept watch's
@@ -5099,7 +5117,7 @@ def watch_globals(image, specs, names=None):
                 step = ("index", ("expression", (step[1][1][0], inner)), step[2], step[3])
             done.append(step)
         return done
-    for i, (spec, label, expr, kind) in enumerate(parsed):
+    for i, (spec, label, expr, kind) in enumerate(parsed, base):
         placed = watch_place(expr, addrs)
         steps = renumber(placed[1]) if placed is not None else None
         if steps is None:
@@ -5108,7 +5126,7 @@ def watch_globals(image, specs, names=None):
             why[spec] = "not in the image: %s" % ", ".join(missing) if missing else \
                 "the watch its index names was left out"
             continue
-        kept[i] = len(got)
+        kept[i] = base + len(got)
         got.append((spec.strip(), placed[0], steps, kind))
     return got, bad, why
 
@@ -5192,6 +5210,113 @@ def watch_text(value, kind):
     return "%.15g" % struct.unpack("<d", value)[0]
 
 
+class WatchFile(object):
+    """--watch-file (round 341, lane 3's round 404 request): a file of
+    watches, one a line in --watch's own form (what follows a # is a
+    comment), read again before a sample when it has changed, so a line
+    added while the run goes is watched from that sample on. A last line
+    without its line end may be half written: it counts once a second look
+    finds it the same. A line changed or taken out stops no watch."""
+
+    def __init__(self, path):
+        self.path, self.mark, self.tail = path, None, None
+
+    def look(self, whole=False):
+        """The file's specs, in order, when it has changed since the last
+        look (or a last line without its end has not), else none. whole: the
+        last line counts as it is."""
+        try:
+            st = os.stat(self.path)
+            mark = (st.st_mtime_ns, st.st_size, st.st_ino)
+            if mark == self.mark and self.tail is None:
+                return []
+            with open(self.path, encoding="utf-8", errors="replace") as f:
+                lines = f.read().split("\n")
+        except OSError:
+            return []
+        self.mark, last = mark, lines.pop()
+        if last.strip() and (whole or last == self.tail):
+            lines.append(last)
+            last = ""
+        self.tail = last if last.strip() else None
+        return [spec for spec in (line.split("#", 1)[0].strip() for line in lines) if spec]
+
+
+def watch_file_of(args):
+    """A run's own reader of --watch-file's file, or None (each run reads
+    the file from its start)."""
+    path = getattr(args, "watch_file", None)
+    return WatchFile(path) if path else None
+
+
+class WatchList(object):
+    """A sampler's watches (Sampler and WindowsSampler, whose samples read
+    them): those the run starts with, and those added while it goes
+    (add_watches: a --watch-file's new lines, a --sample-module file's
+    view.watch, or a caller that has the sampler). The list only grows, and
+    a watch keeps its place in it, so a sample's values stay in the order
+    of the watches it knew."""
+    watch_from, watch_addrs, watch_source, watch_log = None, None, None, None
+    watch_shift = 0             # how far the run has the image from its own addresses (WindowsSampler.at)
+
+    def start_watches(self, image, names, specs, source=None, log=None):
+        """The watches the run starts with. image: the file the globals'
+        addresses are read from, or names: {plain name: address}. source: a
+        WatchFile, or None. log: WATCH_ADDED_FILE's path, taken away here
+        and written when a watch is added."""
+        self.watch_from, self.watch_addrs, self.watch_source, self.watch_log = image, names, source, log
+        self.watches, self.watch_bad, self.watch_why = \
+            watch_globals(image, specs, names) if specs else ([], [], {})
+        self.watched, self.watch_lock = [], threading.Lock()
+        if log is not None and Path(log).exists():
+            os.unlink(log)
+
+    def add_watches(self, specs, seconds=None):
+        """More watches, read from the next sample on (each in --watch's
+        form; its index may name the label of any watch before it). One that
+        is watched already is passed over, so a caller can give its whole
+        list again. Returns {spec: why} for those that cannot be read, empty
+        when all can. seconds: the run's, for the log."""
+        with self.watch_lock:
+            have, new = set(w[0] for w in self.watches), []
+            for spec in (s.strip() for s in specs):
+                if spec and spec not in have:
+                    have.add(spec)
+                    new.append(spec)
+            if not new:
+                return {}
+            if self.watch_addrs is None:
+                self.watch_addrs = image_names(self.watch_from)      # once a run, not at each addition
+            got, bad, why = watch_globals(self.watch_from, new, self.watch_addrs, self.watches)
+            if self.watch_shift:
+                got = [(w[0],) + watch_moved(w[1], w[2], self.watch_shift) + (w[3],) for w in got]
+            # a new list, never the old one longer: a sample may be reading that one
+            self.watches = self.watches + got
+            taken, told = set(w[0] for w in got), dict(self.watch_why)
+            self.watch_bad = [b for b in self.watch_bad if b not in taken and b not in why] + bad
+            self.watch_why = dict((b, w) for b, w in list(self.watch_why.items()) + list(why.items())
+                                  if b not in taken)
+            if self.watch_log is not None:
+                first = not Path(self.watch_log).exists()
+                with open(self.watch_log, "a") as f:
+                    if first:
+                        f.write("seconds\twatch\tread\n")
+                    for spec in new:
+                        if spec in why and told.get(spec) == why[spec]:
+                            continue                    # said when it first came
+                        f.write("%s\t%s\t%s\n" % ("" if seconds is None else "%.2f" % seconds, spec,
+                                                 "no: " + why[spec] if spec in why else "from the next sample"))
+            return dict((b, why[b]) for b in bad)
+
+    def look_for_watches(self, seconds):
+        """--watch-file, looked at as a sample is due and before it is
+        taken: its new lines' watches are in that sample."""
+        if self.watch_source is not None:
+            specs = self.watch_source.look()
+            if specs:
+                self.add_watches(specs, seconds)
+
+
 def sleep_words(sleep, game_time):
     """A script thread's sleep_until in words."""
     if sleep == -1:
@@ -5225,8 +5350,10 @@ class SampleView(object):
     pixels not black, distinct colours) or None), output and errors (the lines
     the run's standard output and standard error wrote since the last
     call, without their line ends), streams (the run's two StreamLines,
-    output then error, whose chunks hold every line so far), and say(text),
-    which writes a line to the module's log."""
+    output then error, whose chunks hold every line so far), say(text),
+    which writes a line to the module's log, and watch(spec, ...), which
+    adds watches in --watch's form from the next sample on and returns
+    {spec: why} for those that cannot be read."""
 
 
 class OwnNames(object):
@@ -5277,7 +5404,7 @@ def load_sample_module(text):
     return mod, path, words[1:]
 
 
-class Sampler:
+class Sampler(WatchList):
     """Takes --sample's samples of a run (see SAMPLE_STACK_BYTES): each
     (seconds, [(thread id, is the main thread, system call number or None,
     stack pointer, instruction pointer, call chain)], (game time, script
@@ -5286,12 +5413,12 @@ class Sampler:
     also reads the scripts' bodies asked for."""
 
     def __init__(self, image, every, unlink=None, sym_obj=None, frame_file=None, watch=(), bodies=None,
-                 command=None, log=None, module=None, module_log=None):
+                 command=None, log=None, module=None, module_log=None, watch_file=None, watch_log=None):
         self.every, self.frame_file = every, frame_file
         self.code = ImageCode(image, unlink, sym_obj)
         self.script_addrs = script_globals(image)
-        self.watches, self.watch_bad, self.watch_why = watch_globals(image, watch) if watch else ([], [], {})
-        self.watched, self.bodies = [], bodies
+        self.start_watches(image, None, watch, watch_file, watch_log)
+        self.bodies = bodies
         self.samples, self.last, self.stops = [], 0.0, 0
         # --sample-command: the program (an argument list) and its log's
         # path, emptied for this run
@@ -5313,6 +5440,7 @@ class Sampler:
 
     def take(self, pid, seconds, may_stop):
         self.last = time.time()
+        self.look_for_watches(seconds)
         stopped = False
         if may_stop:
             try:
@@ -5416,6 +5544,7 @@ class Sampler:
         view.sampler, view.pid, view.seconds = self, pid, seconds
         view.number = len(self.samples) if sample else 0
         view.say = self.module_say
+        view.watch = lambda *specs: self.add_watches(specs, seconds)
         view.scripts, view.threads, view.picture = None, [], None
         view.reads, view.texts, view.labels = {}, {}, {}
         if sample and self.samples:
@@ -5490,6 +5619,23 @@ class Sampler:
             "each with status 0" if not bad else "%d not with status 0 (the first at %.1f s: %s)" % (
                 len(bad), bad[0][0], bad[0][1]),
             max([r[2] for r in runs] or [0.0]), SAMPLE_COMMAND_LOG)
+
+
+def watch_additions(sampler):
+    """The watches a sampler was given while its run went: [(the seconds of
+    the first sample that read them, or None when none did, how many)] in
+    the order they came. Those in the run's first sample are not among
+    them."""
+    first = sampler.samples[0][0] if sampler.samples else None
+    counts, known = [], 0
+    for seconds, vals in sampler.watched:
+        if len(vals) > known:
+            if seconds != first:
+                counts.append((seconds, len(vals) - known))
+            known = len(vals)
+    if sampler.samples and len(sampler.watches) > known:
+        counts.append((None, len(sampler.watches) - known))
+    return counts
 
 
 def write_script_bodies(out, bodies, code, addrs):
@@ -5706,12 +5852,18 @@ def write_samples(out, sampler, where, game_code):
                         for i, (a, b) in enumerate(zip(prev, vals)):
                             changes[i] += a != b
                     gt = gtimes.get(round(seconds, 3))
+                    # a sample from before a watch was added has no value of it
                     f.write("%.2f\t%s\t%s\n" % (seconds, "" if gt is None else gt, "\t".join(
-                        watch_text(v, w[3]) for v, w in zip(vals, sampler.watches))))
+                        [watch_text(v, w[3]) for v, w in zip(vals, sampler.watches)] +
+                        [""] * (len(sampler.watches) - len(vals)))))
                     prev = vals
         why = getattr(sampler, "watch_why", {})
-        wnote = "the watched values (watch.tsv): %s%s" % (", ".join(
+        added = watch_additions(sampler)
+        wnote = "the watched values (watch.tsv): %s%s%s" % (", ".join(
             "%s changed %d times" % (w[0], c) for w, c in zip(sampler.watches, changes)),
+            "; added while the run went: %s" % ", ".join(
+                "%d watch%s %s" % (n, "" if n == 1 else "es", "after the last sample, never read" if s is None
+                                   else "read from %.1f s" % s) for s, n in added) if added else "",
             "; not read: " + ", ".join("%s (%s)" % (b, why[b]) if b in why else b for b in sampler.watch_bad)
             if sampler.watch_bad else "")
         note += "; " + wnote
@@ -7588,14 +7740,17 @@ WINDOWS_STACK_WORDS_SETTING = "HALO2_PORT_WINDOWS_STACK_WORDS"   # the start-up'
 # requests from 1, and removes the file. --sample asks so at each sample of
 # a Windows run (WindowsPlaceRequests), which is how a sample there reads
 # the threads' places with no process stopped from here. A request is
-# waited for WINDOWS_REQUEST_WAIT seconds; after WINDOWS_REQUEST_TRIES
-# requests with no answer and none answered before, no more are made (a
-# start-up that reads no such setting).
+# waited for WINDOWS_REQUEST_WAIT seconds, and each one that gets no answer
+# in time doubles the next one's wait, up to WINDOWS_REQUEST_LONGEST (a busy
+# machine's start-up can take longer than the first wait: round 341); after
+# WINDOWS_REQUEST_TRIES requests with no answer, not even a late one, no
+# more are made (a start-up that reads no such setting).
 WINDOWS_PLACES_FILE_SETTING = "HALO2_PORT_WINDOWS_PLACES_FILE"
 WINDOWS_REQUEST_HEAD_RE = re.compile(r"^port windows: the threads at request (\d+): (\d+) .*?up to (\d+) stack words "
                                      r"each.*$", re.M)
 WINDOWS_REQUEST_FAILED_RE = re.compile(r"^port windows: the threads on request: .*$", re.M)
 WINDOWS_REQUEST_WAIT = 2.0
+WINDOWS_REQUEST_LONGEST = 10.0
 WINDOWS_REQUEST_TRIES = 3
 WINDOWS_IN_IMAGE, WINDOWS_OUTSIDE = "in the image's code", "outside the image"
 # the Windows image's objects that are not a game file's, by their names'
@@ -8738,15 +8893,18 @@ class WindowsPlaceRequests:
     once the start-up has removed the file (its answer is then whole on the
     program's standard error, read from errs_path from where the last
     answer ended), False when the wait is over with no answer (the file is
-    then taken away again, so a late look answers nothing). ask() does
-    both and waits. After WINDOWS_REQUEST_TRIES requests with no answer and
-    none before, no more are made: off says why (a start-up that reads no
-    such setting leaves the file where it is). Nothing is stopped from
+    then taken away again, so a late look answers nothing), and the next wait
+    is twice as long, up to WINDOWS_REQUEST_LONGEST. ask() does
+    both and waits. After WINDOWS_REQUEST_TRIES requests with no answer,
+    none before and none that came late, no more are made: off says why (a
+    start-up that reads no such setting leaves the file where it is; one
+    whose answers come late is only slow). Nothing is stopped from
     here: the start-up holds each thread still in turn for its own read.
     asked, answered and late (answers that came after their wait) count."""
 
     def __init__(self, request_file, errs_path, wait=WINDOWS_REQUEST_WAIT):
         self.file, self.errs_path, self.wait = Path(request_file), Path(errs_path), wait
+        self.first_wait = wait
         self.asked = self.answered = self.late = self.number = 0
         self.offset, self.off, self.said, self.until = 0, "", [], None
 
@@ -8811,9 +8969,10 @@ class WindowsPlaceRequests:
         # the file was still there (no list is this request's), or it went
         # with no list written
         self.late += len(lists)
+        self.wait = max(self.wait, min(2 * self.wait, WINDOWS_REQUEST_LONGEST))
         if self.said:
             self.off = "the start-up answers no more (%s)" % self.said[-1][len("port windows: "):]
-        elif not self.answered and self.asked >= WINDOWS_REQUEST_TRIES:
+        elif not self.answered and not self.late and self.asked >= WINDOWS_REQUEST_TRIES:
             self.off = "the start-up answered none of the first %d (one before lane 12's round 293 reads no %s)" % (
                 self.asked, WINDOWS_PLACES_FILE_SETTING)
         return False
@@ -8832,11 +8991,12 @@ class WindowsPlaceRequests:
         """The requests in a few words, for the samples' note."""
         return "%d request%s, %d answered%s%s" % (
             self.asked, "" if self.asked == 1 else "s", self.answered,
-            ", %d answers late and left out" % self.late if self.late else "",
+            ", %d answer%s late and left out (the wait grown from %g s to %g s)" % (
+                self.late, "" if self.late == 1 else "s", self.first_wait, self.wait) if self.late else "",
             "; no more were made: " + self.off if self.off else "")
 
 
-class WindowsSampler:
+class WindowsSampler(WatchList):
     """--sample for the Windows run (--windows-run): every SECONDS, what
     Sampler reads of a Linux run's memory, from the run's Wine process
     while it runs (WindowsProgressReader calls take once it has found the
@@ -8863,15 +9023,16 @@ class WindowsSampler:
     ran_words = "was in the image's code"
     unowned = "the image"
 
-    def __init__(self, map_file, every, frame_file=None, watch=(), bodies=None, requests=None):
+    def __init__(self, map_file, every, frame_file=None, watch=(), bodies=None, requests=None,
+                 watch_file=None, watch_log=None):
         self.every, self.frame_file = every, frame_file
         rows, owner = windows_map(map_file)
         names = windows_globals(map_file)
         self.code = WindowsCode(rows, 0, Path(map_file).with_suffix(".exe"), owner)
         self.script_addrs = dict((n, names[n]) for n in SCRIPT_GLOBALS + (SCENARIO_GLOBAL,) if n in names) \
             if all(n in names for n in SCRIPT_GLOBALS) else {}
-        self.watches, self.watch_bad, self.watch_why = watch_globals(None, watch, names) if watch else ([], [], {})
-        self.watched, self.samples, self.last, self.delta = [], [], 0.0, 0
+        self.start_watches(None, names, watch, watch_file, watch_log)
+        self.samples, self.last, self.delta = [], 0.0, 0
         self.bodies = bodies
         # out: the rows of the sample whose request is out, filled by poll
         self.requests, self.maps, self.out = requests, [], None
@@ -8906,14 +9067,17 @@ class WindowsSampler:
             return
         self.delta = self.code.delta = delta
         self.script_addrs = dict((n, (a + delta) & 0xffffffff) for n, a in self.script_addrs.items())
-        self.watches = [(spec,) + watch_moved(addr, steps, delta) + (kind,)
-                        for spec, addr, steps, kind in self.watches]
+        with self.watch_lock:
+            self.watch_shift = delta            # the watches added later are moved as they come
+            self.watches = [(spec,) + watch_moved(addr, steps, delta) + (kind,)
+                            for spec, addr, steps, kind in self.watches]
 
     def due(self, now):
         return now - self.last >= self.every
 
     def take(self, read_mem, seconds, pid=None):
         self.last = time.time()
+        self.look_for_watches(seconds)
         rows = []
         if self.requests is not None and self.requests.begin():
             self.out = rows
@@ -9211,7 +9375,8 @@ def windows_run(args, probe, rt, win, wrun, link, library, urows, elf_defined, e
     # --sample: the game time, the script threads, the --watch values and
     # the frame file's picture, read from the same process while it runs
     sampler = WindowsSampler(image.with_suffix(".map"), args.sample, frame_file, args.watch,
-                             script_bodies(args), requests) if getattr(args, "sample", None) else None
+                             script_bodies(args), requests, watch_file_of(args), win / WATCH_ADDED_FILE) \
+        if getattr(args, "sample", None) else None
     reaper = False
     t0 = time.time()
     reader = WindowsProgressReader(image, "HALO2_PORT_ROOT=" + env["HALO2_PORT_ROOT"], pfields, t0, sampler) \
@@ -10520,7 +10685,8 @@ def main():
                          "({LABEL: value}), game_time, scripts (the script threads), threads (each thread's "
                          "place and call chain), picture, the lines the run's two streams wrote since the "
                          "last call (output, errors; streams has them whole), pid, seconds, number, words "
-                         "(WORDS), folder, sampler, link (this program's own names) and say(text), which "
+                         "(WORDS), folder, sampler, link (this program's own names), watch(SPEC, ...), which "
+                         "adds watches from the next sample on (--watch-file), and say(text), which "
                          "writes to %s beside run.txt. Its begin(view) is called as the run starts and its "
                          "end(view) once it has ended, where the file has them. A call that raises is "
                          "written there and counted in run.txt's sample line, and the run goes on. Not for "
@@ -10537,6 +10703,14 @@ def main():
                          ":SIZE reads SIZE bytes as a whole number (default 4, at most 8), :float one "
                          "float (:float2 to :float4 that many in a row), :double one double; watch.tsv, "
                          "a row each time a value changes (repeatable)")
+    ap.add_argument("--watch-file", default=None, metavar="FILE",
+                    help="with --sample: more --watch values, one a line in FILE (what follows a # is a comment), "
+                         "which may grow while the run goes: it is read again before a sample when it has "
+                         "changed, and a line added is watched from that sample on, its index naming the label "
+                         "of any watch before it. In the Windows run too. %s (in windows/ for the Windows run) "
+                         "says as they come which can be read, and why the others cannot; watch.tsv has a column "
+                         "for each, empty before it was added. A --sample-module file adds watches with "
+                         "view.watch(SPEC, ...)" % WATCH_ADDED_FILE)
     ap.add_argument("--script-body", action="append", default=[], metavar="N[,N...]|all",
                     help="with --sample: also read the whole body of each script named by its index in the "
                          "scenario's script block (decimal, or hex with 0x; all: every script), at each "
@@ -10664,6 +10838,25 @@ def main():
             sys.exit("--watch %s: %s" % (spec, e))
         if label:
             labels[label] = (i, kind)
+    if args.watch_file is not None:
+        # the file's lines as they are now are held to the same; those that
+        # come later are answered in WATCH_ADDED_FILE
+        if not args.sample:
+            sys.exit("--watch-file goes with --sample: its values are read at the samples")
+        if not os.path.isfile(args.watch_file):
+            sys.exit("--watch-file: no such file: %s" % (args.watch_file or "none named"))
+        args.watch_file = os.path.abspath(args.watch_file)
+        given = set(spec.strip() for spec in args.watch)
+        for spec in WatchFile(args.watch_file).look(True):
+            if spec in given:
+                continue
+            given.add(spec)
+            try:
+                label, expr, kind = watch_parse(spec, labels)
+            except WatchError as e:
+                sys.exit("--watch-file %s: %s: %s" % (args.watch_file, spec, e))
+            if label:
+                labels[label] = (len(given), kind)
     if args.script_body:
         wrong = script_body_list(args.script_body)[1]
         if wrong:
@@ -11640,7 +11833,8 @@ def main():
             sampler = Sampler(rimage, args.sample, unlink, sym_obj, frame_file, args.watch, script_bodies(args),
                               shlex.split(args.sample_command) if args.sample_command else None,
                               out / SAMPLE_COMMAND_LOG, args.sample_module_loaded,
-                              out / SAMPLE_MODULE_LOG) if args.sample else None
+                              out / SAMPLE_MODULE_LOG, watch_file_of(args), out / WATCH_ADDED_FILE) \
+                if args.sample else None
             stamps = []
             if count_obj:
                 caddr = symbol_address(rimage, COUNT_TABLE)

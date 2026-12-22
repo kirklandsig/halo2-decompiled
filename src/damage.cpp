@@ -3507,6 +3507,11 @@ struct s_unit_event
 // `goto` on `g_4e6948->state != 1` `293` (`1868 B, al=24, mk=4, esi1=0`); two-arm destroy calling a file-local plain-inline
 // destroy helper `519` (`1852 B, +0x5a, al=66, mk=31, esi1=0`, confirming inlining still duplicates `object`/`accumulator`
 // uses in both arms). Body unchanged at 420.
+// M3 lane 16 r290 (420, unchanged): the known 28 form measures 28 again. Without its 0x10001 guard 293; on that,
+// the 0x10000 test as a shifted single bit, the vehicle flag tests shifted, both, or every single-bit test shifted
+// 293 each. On main's body every single-bit test shifted 420, the vehicle and 0x10000 tests alone 420. Still open
+// on the 28 form: the operand order of the two notification lookups, and the constant 1 that retail keeps in ESI
+// through the destroy block.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
@@ -5035,6 +5040,16 @@ enum
 // object_count - 1` 149 (`1880/1880 B`, `+0x32`, NOT kept: positional resync from dropping retail's `lea edx, [edi + 1]`
 // while keeping the post-kill `info` reload and shifting `accumulator` by -4 B, plus match-only base); 4-level nested
 // kill `if` with `silent` 271 (`1889 B`, `+0x2`); `word`-cast datum/tag indices 446 (`1900 B`). Body unchanged at 309.
+// M3 lane GB r192 (12 untried compiled fast trials with all 12 matched peers 0xd5b60, 0xd6800, 0xd6a70, 0xd82e0,
+// 0xd8cb0, 0xd9110, 0xd9490, 0xd9640, 0xd9b60, 0xdb210, 0xdc230 and 0x15cd90 MATCH every run, 0 caveats on 0xd7b80;
+// control 309 at 1885/1880 B, +0x21; body unchanged): on clean HEAD (10 trials), `s_damage_effect_definition const *`,
+// two-step `byte const *tag` + `const` definition, `c_type_47f957` for `s_damage_info::unknownce` and `entry + 0x10`,
+// flipped parent-walk `if/else`, block-local `bool silent` without nested kill `if`, top-scope `i` `while (i >= 0)`
+// loop, reused `info` across head and loop, `if/else` `max_body` in the reported block, and named `short event` with
+// nested `object->player_index != NONE` all tie `309` (`1885 B`); `if (object_count > 0)` guarding the pass loop
+// scores `311` (`1889 B`). On the rebuilt held `229` lead (`1881/1880 B, +0x32, 534/533 insns`; 2 trials), combining
+// `tag`/`const` definition + `c_type_47f957` `unknownce` + `silent`, and combining `if/else` `max_body` + named
+// `event` with nested victim test both tie `229` (`1881 B`). Body unchanged at 309.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)

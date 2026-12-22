@@ -2447,6 +2447,12 @@ struct s_actor_looking_structure_view
 // 151/152 (cursor on j). Starting the sum at candidate or forward i, scaling in place
 // and adding k then j gave 142/123 or 143/60. Loading i before the hit test gave
 // 116 or 52. The 52 moves the trace to +0x276 and still reverses the k and axis j pair.
+// M3 lane 1 r268 (fast screen with 0x146320, 0x296e60 and 0x2980d0, MATCH each run; control 4): forward built member by
+// member with its j ahead of its i and the k clear last, on a flat i, j, k score, 193 (924 B, first +0x55: the score's
+// products then come out i, k, j as retail's, each loading forward first, and the copy moves through XMM0); forward
+// built i, j, k clear with the score through dot3f 196 (924 B, +0x55); the hit fraction multiplied into the default
+// (`fraction *= trace.distance * 0.2f`) 135 (927 B, +0x55); the fraction's default set after the loop's trace 130 (924
+// B, +0x2); the score in two statements, `k + i` and then j added in front, 4 (same code). Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
@@ -3322,6 +3328,17 @@ struct s_actor_looking_turn_request
 // 602/488, reuse aiming validity with inherited success 574/454. Both 454 forms have 2020
 // bytes, frame 0xc8 and the combat call at +0x19a. The offset spills at +0x2c instead of
 // +0x30, state 6 keeps a separate copy and the two looking calls share only the last push.
+// AC793: The combat test still expands. Its sole caller supplies the full actor index.
+// Separate angle and marker queries, combined active marker or marker prepass 540 each,
+// pending mode decode 663. Validate the acquired marker separately 629, restoring the
+// combat call but merging normalizations. Looking trials below pair the original aim with
+// function_e70b0, marker admission, success-only aiming decodes and separate turn acceptance.
+// Conditional record copies 587/519, forward default on a record miss 654/478 or idle miss
+// 667/462. Complete the working direction in every arm 539/496. Use one aim decision for
+// state 6 and skipped idle, with inherited aim first 545/601 or as the fallback choice
+// 532/605. Merge the inherited vector before testing success 557/599. The 462 has the call,
+// 0xc8 frame and displacement at +0x30 but AX for the state. The 496 has ESI and DI but
+// spills at +0x2c. Both keep separate looking calls where retail shares one.
 // @retail 0x298370
 void function_298370(long actor_index)
 {

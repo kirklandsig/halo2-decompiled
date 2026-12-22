@@ -6,7 +6,8 @@
 #include "sphere_motion.h"
 
 // the identity transform: three unit axes and a zero position
-static __declspec(align(16)) const float g_identity_461ea0[16] = {
+#define g_identity_461ea0 g_461ea0
+extern __declspec(align(16)) const float g_461ea0[16] = {
 	1.0f, 0.0f, 0.0f, 0.0f,
 	0.0f, 1.0f, 0.0f, 0.0f,
 	0.0f, 0.0f, 1.0f, 0.0f,

@@ -4286,6 +4286,10 @@ real g_47ff30 = 2.5f;
 // `vector3f_assign` `737` (`3219 B`; + `real_point3d_set` on both positions and `MIN`/`MAX` bank `734` at `3223 B`);
 // pre-initialized `real boost = 1.0f` `759` (`3229 B`; combined with commuted rate, direct `normalize3d`, `MIN`/`MAX`
 // bank, and `static real const s_ticks` `763` at `3209 B`). Body unchanged at 672.
+// M3 lane 16 r290 (672, unchanged): MAX with its operands swapped 720 (3249 B). The 0x218 test as a one-case switch
+// 672. Both cleared positions copied from the zero point 730 (3250 B). Both slip magnitudes through fabs 746 (3207
+// B). The turn-rate product grouped 673. The bank clamp through MIN and MAX 672. The facing's k named 693 (3259 B).
+// Forward push with the mass first 672.
 // @retail 0xf2360
 void __stdcall function_f2360(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -8656,6 +8660,32 @@ PRIVATE inline void vehicle_transpose(matrix3x3 *matrix)
 // local 1110 at `mk=291`, keeping `torque_scale` 1110 at `mk=292`, late `speed`/direct pitch 1110, base slot-map 1119,
 // `vehicle_turn_toward`/`vehicle_turn_about` + nested bank merge 1147, `current` cross first + 2-step angular accel
 // 1176 at `mk=295`). Body unchanged at 948.
+// M3 lane GB r192 (32 valid untried compiled fast trials across 3 batches with all 11 matched peers 0xf44a0, 0xf4360,
+// 0xf42f0, 0xf4250, 0xf1380, 0x2056e0, 0x30bf0, 0xba1d0, 0xd1210, 0x141f60 and 0x142eb0 MATCH every run, 0 caveats;
+// control 948 at 5094/5094 B, +0x2, fr=0xf8, 1179/1179 insns; body unchanged): on HEAD (8 trials), `cross3f_staged`
+// on `current.left` with direct `vehicle->forward`, `point_offset_along_vector` on `desired.up`, and renaming the
+// same-size scalar and matrix locals all tie 948 (`5094 B`, same code); wind `vector3d_from_points3d` + angular accel
+// `vector3f_scale`/`vector3d_from_points3d`/`vector3f_scale` + `vector3f_rotate_into_axes`/`vector3f_scale` torque
+// 1010 (`5096 B`, flips `0.0f` to retail's `xmm4`); `PIN`/`MAX` `spin` delta 1013 (`5075 B`); `-along`
+// `vector3f_add_scaled` + `vector3f_add` strafe combine 1034 (`5094 B`); 3-step `vector3f_scale` +
+// `vector3d_from_points3d` + `vector3f_add` strafe combine 1060 (`5078 B, fr=0xd4`); `if (side_flip)` `flip_scale` +
+// `-(strafe / strafe_maximum)` 1068 (`5059 B`). On the `0xd8` stack (block-scoped `difference`, `bool boosting`,
+// `3 > i` ternary reversal with `bool negative`, `MAX`/`MIN` lift, `normalize_inline(&desired.up)`,
+// `normalize3d(&axis)`, `-(strafe / strafe_maximum)`, direct `vehicle->forward` + late `speed`, `drift` reusing
+// `target`, wind/angvel/torque helpers, 24 trials): keeping HEAD's inline strafe combine hits **925** (`5094/5094 B,
+// +0x33, fr=0xd8, idx=esi, flp=0xc4, 1179/1179 insns`, matching spin's load-first `addss` and 66/79 tail rows, same
+// 925 without moving `push`; NOT kept: match-only `3 > i` flipped loop bound + one-use `bool negative`, moved late
+// `speed`, and `drift` reusing `target`); swapping `function_2477b1` for `vector3f_rotate_into_axes` 954 (`5094 B`);
+// + `vector3f_scale` on targets/push + nested bank merge + `(PIN * dive)` 1008 (`5110 B`); adding 3-step strafe
+// combine 973..1045 (with `if (side_flip)` + recomputed spin + uninit `slip_bank` 973 at `5078 B, fr=0xd4, z=xmm4`;
+// ternary `flip_scale` + uninit `slip_bank` 976 at `5094 B, fr=0xd4, z=xmm4`; `fr=0xd8` variants 995..1005, same 1004
+// renamed; torque only 1042 at `z=xmm4`; separate block targets 1045; minimal `difference` + `3 > i` + lift 1157;
+// full base with `if (side_flip)` + recomputed spin 1091). Ablations of the 925 lead: without `drift` reusing `target`
+// 1020 (`5113 B`), without late `speed` 1001 (`5094 B`), `3 > i` plain `if` 1030 (`5062 B, idx=edi`; without `drift`
+// reuse and late push 1014), `for (short)` plain `if` 981 (`5063 B`), HEAD loop 1060 (`5063 B`); the pure real-form
+// subset alone (no `3 > i`, no `bool negative`, no late `speed`/push, no `drift` reuse) scores 1101 (`5094 B,
+// fr=0xd8` with block-scoped `difference`), 1103 (`fr=0xfc` without block), and 1111 (`for (short)` without block).
+// Body unchanged at 948.
 // @retail 0xf4800
 void __stdcall function_f4800(long vehicle_index, s_vehicle_physics_state *state)
 {
