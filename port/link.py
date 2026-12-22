@@ -175,6 +175,21 @@ unresolved symbols allowed, and write under build/port/<tag>/:
                                 each row held to port/link/reach_known.tsv,
                                 the variables read through and explained
                                 (new, reached farther, or listed and why)
+  signatures.tsv                with --reach: the functions a caller passes
+                                or is answered another way than the
+                                definition says (a structure two files
+                                define differently under one name, which a
+                                Microsoft name does not show), and the
+                                globals a file declares larger than they are
+                                defined; each row held to
+                                port/link/names_known.tsv
+  bodies.tsv                    the port's compiler, unoptimised: the inline
+                                functions and class tables two or more
+                                objects define, of which the linker keeps
+                                the first without a word, whose definitions
+                                do not hold the same; which one the link
+                                keeps; each row held to
+                                port/link/names_known.tsv
   globals.tsv, globals/         the missing globals: each one's size (the
                                 compiler's sizeof in a unit that includes a
                                 game file using it), how it was sized, and
@@ -1015,13 +1030,19 @@ def reach_commands(built, compile_cmd, port_built):
     return out
 
 
+NAMES_FOUND_FILE = "names-found.txt"         # port/link/reach.py --names, until signature_report reads it
+
+
 def reach_rows(commands, out, jobs):
     """port/link/reach.py over [(source, command)]: ([(kind, access, file,
     function, variable, size, reached, at, calls)], its count line), or
-    (None, why not)."""
+    (None, why not). The names the files disagree about are left in out's
+    NAMES_FOUND_FILE, for signature_report."""
     listed = out / "reach.cmds"
     listed.write_text("".join(json.dumps([s, c]) + "\n" for s, c in commands))
-    p = run([sys.executable, "port/link/reach.py", "--jobs", str(jobs), os.path.relpath(listed, ROOT)])
+    (out / NAMES_FOUND_FILE).unlink(missing_ok=True)
+    p = run([sys.executable, "port/link/reach.py", "--jobs", str(jobs), "--names",
+             os.path.relpath(out / NAMES_FOUND_FILE, ROOT), os.path.relpath(listed, ROOT)])
     listed.unlink()
     lines = p.stdout.splitlines()
     if not lines or not lines[0].startswith("kind\t"):
@@ -1518,6 +1539,98 @@ def kept_or_built(items, keep, build, jobs):
         built = ex.map(build, [x for x, g in zip(items, got) if g is None])
         for g in got:
             yield next(built) if g is None else g
+
+
+# the last line of the log of a file its compiler refuses for what the source
+# says, which --reuse then takes as the answer until the source, a header or
+# the command changes
+REFUSED_LINE = "# --reuse: refused for its source"
+PROBE_LINE = "\n# the probe (syntax only)\n"
+# a line that says the compiler, not the source, was at fault (killed, out of
+# memory or room, its own error), or that it stopped at a file it did not find
+NOT_THE_SOURCE_RE = re.compile(r"^(?:\S*/)?(?:g\+\+|gcc|clang(?:\+\+)?(?:-\d+)?|cc1(?:plus)?|collect2|as)(?:\.\w+)?: |"
+                               r"\bfatal error: |internal compiler error|PLEASE (?:submit|ATTACH)", re.M)
+
+
+def refused_for_source(codes, logs, root=None):
+    """Whether a file that did not compile will fail again until its source
+    changes: both compiles (codes, logs: the object's and the probe's) ended
+    as a compiler does that found errors (1), each names a place in a file of
+    the tree, and no line says that the compiler itself was at fault or that
+    a header is missing."""
+    root = Path(root) if root is not None else ROOT
+    for code, log in zip(codes, logs):
+        m = ERROR_RE.search(log)
+        if code != 1 or not m or NOT_THE_SOURCE_RE.search(log) or not (root / m.group("file")).is_file():
+            return False
+    return True
+
+
+def refused_before(text):
+    """The probe's output in a log an earlier link left for a file its
+    compiler refused (refused_for_source), or None."""
+    if not text.endswith("\n" + REFUSED_LINE + "\n") or PROBE_LINE not in text:
+        return None
+    said = text[:-len(REFUSED_LINE) - 1].split(PROBE_LINE, 1)[1]
+    return said.split("\n", 1)[1]
+
+
+def game_compile(objdir, syntax_cmd, compile_cmd, reuse):
+    """The two questions kept_or_built asks for a game file: (what an earlier
+    link left for it, or None; its compile now). Each gives {"file", "status":
+    built, codegen (the probe takes the file, the object's compile fails) or
+    probe (the probe refuses it too)} with the object, or the errors. With
+    reuse an object is kept while its command is the same and it is no older
+    than its source and every header, and by the same rule the log of a file
+    refused for its source."""
+    newest_header = newest_header_time() if reuse else 0.0
+
+    def places(src):
+        obj = objdir / (stem_of(src) + ".o")
+        return obj, objdir / (obj.stem + ".log"), compile_cmd + ["-c", "-o", os.path.relpath(obj, ROOT), src]
+
+    def keep_one(src):
+        obj, log, cmd = places(src)
+        if reuse and log.exists():
+            # the log's first line is the command that built the object; the
+            # object's own path is left out of the comparison (command_key),
+            # so a copy of another tag's obj/ counts. With no object, the log
+            # is the answer when it says the source was refused (REFUSED_LINE)
+            try:
+                text = log.read_text(errors="replace")
+                same = command_key(text.split("\n", 1)[0].split(" ")) == command_key(" ".join(cmd).split(" "))
+                refused = None if obj.exists() else refused_before(text)
+                fresh = (obj if refused is None else log).stat().st_mtime >= max(source_time(src), newest_header)
+            except OSError:
+                same = fresh = False
+            if same and fresh and refused is not None:
+                return {"file": src, "status": "probe", "log": refused, "reused": True}
+            if same and fresh:
+                return {"file": src, "status": "built", "object": os.path.relpath(obj, ROOT), "reused": True}
+        return None
+
+    def build_one(src):
+        obj, log, cmd = places(src)
+        p = run(cmd)
+        text = " ".join(cmd) + "\n" + p.stderr
+        res = {"file": src}
+        if p.returncode == 0:
+            res.update(status="built", object=os.path.relpath(obj, ROOT))
+        else:
+            if obj.exists():
+                obj.unlink()
+            q = run(syntax_cmd + [src])
+            text += PROBE_LINE + " ".join(syntax_cmd + [src]) + "\n" + q.stderr
+            if q.returncode == 0:
+                f, ln, msg = first_error(p.stderr)
+                res.update(status="codegen", error=msg, where="%s:%d" % (f, ln) if f else "")
+            else:
+                res.update(status="probe", log=q.stderr)
+                if refused_for_source((p.returncode, q.returncode), (p.stderr, q.stderr)):
+                    text += ("" if text.endswith("\n") else "\n") + REFUSED_LINE + "\n"
+        log.write_text(text)
+        return res
+    return keep_one, build_one
 
 
 def newest_header_time(root=None):
@@ -2925,6 +3038,249 @@ def elf_symbols(data):
         return None
 
 
+class ObjectBodies:
+    """What a 32-bit little-endian ELF object holds for the names it defines,
+    in a form that two objects can be compared by: a definition's bytes with
+    each reference taken out, and what each refers to (a name; a text or a
+    constant by its bytes; the file's own function or read-only table by what
+    it holds; the file's own variable as that file's, since each file has one
+    of its own)."""
+
+    def __init__(self, data, own):
+        self.data, self.own = data, own
+        shoff, = struct.unpack_from("<I", data, 32)
+        shnum, shstrndx = struct.unpack_from("<HH", data, 48)
+        self.heads = [struct.unpack_from("<10I", data, shoff + 40 * i) for i in range(shnum)]
+        self.names = [self.text(shstrndx, h[0]) for h in self.heads]
+        table = next(h for h in self.heads if h[1] == 2)
+        self.symbols = [(self.text(table[6], e[0]) if e[0] else "", e[1], e[2], e[3] >> 4, e[3] & 15, e[5])
+                        for e in struct.iter_unpack("<IIIBBH", data[table[4]:table[4] + table[5]])]
+        self.relocs, self.placed = collections.defaultdict(list), collections.defaultdict(list)
+        for h in self.heads:
+            if h[1] == 9:                                            # SHT_REL
+                self.relocs[h[7]] += [(at, info & 255, info >> 8) for at, info in struct.iter_unpack(
+                    "<II", data[h[4]:h[4] + h[5]])]
+        for v in self.relocs.values():
+            v.sort()
+        for name, value, size, bind, kind, shndx in self.symbols:
+            if kind in (1, 2) and size and 0 < shndx < shnum:
+                self.placed[shndx].append((value, size, name))
+
+    def text(self, table, off):
+        at = self.heads[table][4] + off
+        return self.data[at:self.data.index(b"\0", at)].decode("utf-8", "replace")
+
+    def bytes_at(self, shndx, at, size):
+        h = self.heads[shndx]
+        size = max(0, min(size, h[5] - at))
+        return b"\0" * size if h[1] == 8 else self.data[h[4] + at:h[4] + at + size]
+
+    def definition(self, name):
+        """(code or data, its size, a digest of what it holds)."""
+        for n, value, size, bind, kind, shndx in self.symbols:
+            if n == name and 0 < shndx < len(self.heads) and kind not in (3, 4):
+                size = size or self.heads[shndx][5] - value
+                held = self.holds(shndx, value, size, ((shndx, value),))
+                return ("code" if self.heads[shndx][2] & 4 else "data", size,
+                        hashlib.sha1(repr(held).encode()).hexdigest())
+        return None
+
+    def holds(self, shndx, at, size, way):
+        raw, refs = bytearray(self.bytes_at(shndx, at, size)), []
+        for place, kind, symbol in self.relocs.get(shndx, ()):
+            i = place - at
+            if 0 <= i <= len(raw) - 4:
+                addend = struct.unpack_from("<i", raw, i)[0]
+                raw[i:i + 4] = b"\0\0\0\0"
+                refs.append((i, kind, self.refers(symbol, addend, kind, shndx, at, size, way)))
+        if self.heads[shndx][2] & 4:
+            # a call within the file's own code: the assembler wrote its distance,
+            # which says where the two functions lie, not what is called
+            starts = dict((start, length) for start, length, _ in self.placed[shndx])
+            i = raw.find(b"\xe8")
+            while 0 <= i <= len(raw) - 5:
+                to = at + i + 5 + struct.unpack_from("<i", raw, i + 1)[0]
+                if to in starts and not any(i < r[0] + 4 and r[0] < i + 5 for r in refs):
+                    raw[i + 1:i + 5] = b"\0\0\0\0"
+                    refs.append((i + 1, "own", self.local(shndx, to, 0, way)))
+                i = raw.find(b"\xe8", i + 1)
+        return bytes(raw), refs
+
+    def local(self, shndx, start, off, way):
+        """The file's own function or table at start, by what it holds; off is
+        the place in it that is meant."""
+        if (shndx, start) in way or len(way) > 4:
+            return "again", off
+        length = max(n for at, n, _ in self.placed[shndx] if at == start)
+        return off, self.holds(shndx, start, length, way + ((shndx, start),))
+
+    def refers(self, symbol, addend, how, shndx, at, size, way):
+        name, value, _, bind, kind, target = self.symbols[symbol]
+        if how == 10:                       # R_386_GOTPC: how far the offset table lies from this very place
+            return "the offset table"
+        if bind != 0 or not 0 < target < len(self.heads):
+            return name, addend
+        # (a call's distance counts from the end of its four bytes)
+        to = value + addend + (4 if how in (2, 4) else 0)
+        if target == shndx and at <= to < at + size:
+            return "here", to - at
+        flags, called = self.heads[target][2], self.names[target]
+        if flags & 1:
+            return "its own variable", self.own, called, to
+        if called.startswith(".rodata.str"):
+            text = self.bytes_at(target, to, 1 << 20)
+            if called.startswith(".rodata.str2"):
+                end = next((i for i in range(0, len(text), 2) if text[i:i + 2] == b"\0\0"), len(text))
+                return "text", text[:end]
+            return "text", text.split(b"\0", 1)[0]
+        if called.startswith(".rodata.cst"):
+            width = int(re.match(r"\d+", called[11:]).group(0))
+            return "constant", to % width, self.bytes_at(target, to - to % width, width)
+        for start, length, _ in self.placed[target]:
+            if start <= to < start + length:
+                return self.local(target, start, to - start, way)
+        # a table with no name of its own (a switch's): its first words
+        return called.split("?")[0], self.holds(target, to, 16, way + ((target, to),)) if len(way) <= 4 else ""
+
+
+def body_rows(objects, tables, port_objects=()):
+    """The names two or more objects define weakly (an inline function, a
+    class table: the linker keeps the first and drops the others without a
+    word) or one strongly beside them, whose definitions do not hold the same:
+    ([(name, code or data, [(size, [objects])...], the object whose definition
+    the link keeps)], how many names have two or more definitions). objects:
+    [(key, path)] in the link's order. Not a weak definition only the port's
+    own files have beside a strong one: that is a fallback, meant to be
+    another. Nor one duplicates.tsv has: data of two sizes."""
+    homes, strong = collections.defaultdict(list), {}
+    for key, path in objects:
+        for name, t, size in tables[key]:
+            if t in WEAK_TYPES:
+                homes[name].append(key)
+            elif t in STRONG_TYPES:
+                strong.setdefault(name, key)
+    ask = collections.defaultdict(list)
+    shared = 0
+    for name, keys in homes.items():
+        if name in strong and not set(keys) <= set(port_objects):
+            keys = keys + [strong[name]]
+        if len(keys) > 1:
+            shared += 1
+            for key in keys:
+                ask[key].append(name)
+    forms = collections.defaultdict(lambda: collections.OrderedDict())
+    for key, path in objects:
+        if key in ask:
+            got = ObjectBodies(Path(path).read_bytes(), key)
+            for name in ask[key]:
+                d = got.definition(name)
+                if d is not None:
+                    forms[name].setdefault(d, []).append(key)
+    rows = []
+    for name, by in forms.items():
+        kinds = set(d[0] for d in by)
+        if len(by) > 1 and not (kinds == {"data"} and len(set(d[1] for d in by)) > 1):
+            rows.append((name, "code" if "code" in kinds else "data", [(d[1], keys) for d, keys in by.items()],
+                         strong.get(name) or homes[name][0]))
+    return sorted(rows), shared
+
+
+NAMES_KNOWN_FILE = "port/link/names_known.tsv"
+
+
+def read_names_known(kinds, path=None):
+    """NAMES_KNOWN_FILE's rows of these kinds: {(kind, name): (forms, why)},
+    or None when the tree has no list."""
+    p = ROOT / (path or NAMES_KNOWN_FILE)
+    if not p.exists():
+        return None
+    lines = [l for l in p.read_text().splitlines() if l.strip() and not l.startswith("#")]
+    cells = [l.split("\t") for l in lines[1:]]
+    return dict(((c[0], c[1]), (int(c[2]), c[3])) for c in cells if c[0] in kinds)
+
+
+def names_against_known(found, known, whole=True):
+    """{(kind, name): how many forms} held to the known list: ({(kind, name):
+    the row's word}, [the new names], [the listed names no longer found]). One
+    with more forms than listed is new. whole: every file of the program was
+    read (else a listed name may only be out of sight)."""
+    if known is None:
+        return {}, [], []
+    words, new = {}, []
+    for key, forms in sorted(found.items()):
+        listed = known.get(key)
+        if listed is None or forms > listed[0]:
+            new.append(key)
+            words[key] = "new: not in " + NAMES_KNOWN_FILE if listed is None else \
+                "new: %d forms, %d listed (%s)" % (forms, listed[0], listed[1])
+        else:
+            words[key] = "listed (%s)" % listed[1]
+    return words, new, [key for key in sorted(known) if key not in found] if whole else []
+
+
+def names_known_note(known, new, gone, dem):
+    """One line on a list held to the known list."""
+    if known is None:
+        return "no known list (%s) in this tree" % NAMES_KNOWN_FILE
+
+    def said(keys):
+        return "%d%s" % (len(keys), " (%s%s)" % ("; ".join(dem.get(n, n) for _, n in keys[:6]),
+                                                "; ..." if len(keys) > 6 else "") if keys else "")
+    return "held to %s (%d): %s new, %s gone" % (NAMES_KNOWN_FILE, len(known), said(new), said(gone))
+
+
+def body_report(args, out, objects, tables, obj_src, port_objects, ms_names, whole):
+    """Writes bodies.tsv; returns (its summary line, the new names)."""
+    path = out / "bodies.tsv"
+    head = "symbol\tmangled\tkind\tforms\teach form's size and files\tthe link keeps\tin the known list\n"
+    why = "" if objects and all(is_elf(p) for _, p in objects[:20]) else "the objects are not ELF"
+    if not why and not ms_names:
+        why = "a Linux-named object reaches its own copy of a class table another way than another file's"
+    if not why and args.game_opt:
+        why = "an optimised file's copy depends on what else the file holds; the unoptimised link lists them"
+    if why:
+        path.write_text(head)
+        return "one name, two bodies: not looked for (%s)" % why, []
+    rows, shared = body_rows(objects, tables, port_objects)
+    known = read_names_known(("body",))
+    words, new, gone = names_against_known(dict((("body", r[0]), len(r[2])) for r in rows), known, whole)
+    dem = demangle_all(sorted(set(r[0] for r in rows) | set(n for _, n in gone)))
+    with open(path, "w") as f:
+        f.write(head)
+        for name, kind, forms, keeps in rows:
+            f.write("\t".join((dem.get(name, name), name, kind, str(len(forms)), "; ".join(
+                "%d bytes in %d: %s" % (size, len(keys), ", ".join(obj_src.get(k, k) for k in keys[:4]) +
+                                        (" (+%d)" % (len(keys) - 4) if len(keys) > 4 else ""))
+                for size, keys in forms), obj_src.get(keeps, keeps), words.get(("body", name), ""))) + "\n")
+    return "one name, two bodies: of %d names two or more objects define for the linker to keep one, %d whose " \
+        "definitions differ (bodies.tsv); %s" % (shared, len(rows), names_known_note(known, new, gone, dem)), \
+        [n for _, n in new]
+
+
+def signature_report(out, whole):
+    """Writes signatures.tsv from what port/link/reach.py left (reach_rows);
+    returns (its summary line, the new names), or ("", []) when it left
+    nothing."""
+    listed = out / NAMES_FOUND_FILE
+    if not listed.exists():
+        return "", []
+    count, *lines = listed.read_text().splitlines()
+    listed.unlink()
+    rows = [l.split("\t") for l in lines]
+    found = collections.Counter((r[0], r[1]) for r in rows)
+    known = read_names_known(("signature", "global"))
+    words, new, gone = names_against_known(dict((k, n + 1) for k, n in found.items()), known, whole)
+    dem = demangle_all(sorted(set(r[1] for r in rows) | set(n for _, n in gone)))
+    with open(out / "signatures.tsv", "w") as f:
+        f.write("kind\tsymbol\tmangled\theld to\tit says\tothers say\tthose files\tin the known list\n")
+        for r in rows:
+            f.write("\t".join([r[0], dem.get(r[1], r[1])] + r[1:] + [words.get((r[0], r[1]), "")]) + "\n")
+    return "one name, two signatures: %s; %d passed another way by a caller than by the definition, %d globals " \
+        "declared larger than defined (signatures.tsv); %s" % (
+            count, sum(1 for r in rows if r[0] == "signature"), sum(1 for r in rows if r[0] == "global"),
+            names_known_note(known, new, gone, dem)), [n for _, n in new]
+
+
 def read_symbols(obj):
     """[(name, nm type, size)] for one object. A name that signs a COMDAT
     group (the linker keeps one copy of it) counts as a weak definition.
@@ -3167,6 +3523,46 @@ def dwarf_variables(dump):
             ln = 0
         out.append((sym, canon(t), size_of(t), f, ln, is_def))
     return out
+
+
+def debug_types(files, compile_cmd, dbgdir, tag_dir, dwarfdump, jobs, reuse):
+    """[(file, dwarf_variables' rows)]: each file compiled once more with its
+    debug information, which is read and deleted. The rows stay in dbgdir
+    beside a record of the command and of this file, which reads them (a
+    changed link.py reads them anew), and with reuse they are taken from there
+    by the objects' rule (reusable)."""
+    reader = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()
+    newest = newest_header_time() if reuse else 0.0
+
+    def places(src):
+        o = dbgdir / (stem_of(src) + ".o")
+        return o, o.with_suffix(".types"), compile_cmd + ["-g", "-c", "-o", os.path.relpath(o, ROOT), src]
+
+    def keep(src):
+        o, kept, cmd = places(src)
+        if not reuse or reusable(kept, [(cmd, reader)], max(newest, source_time(src)), tag_dir) is None:
+            return None
+        try:
+            return src, [tuple(v) for v in json.loads(kept.read_text())]
+        except (OSError, ValueError):
+            return None
+
+    def build(src):
+        o, kept, cmd = places(src)
+        for old in (kept, kept.with_suffix(".cmd")):
+            old.unlink(missing_ok=True)
+        p = run(cmd)
+        if p.returncode != 0:
+            return src, []
+        d = run([dwarfdump, "--debug-info", str(o)])
+        o.unlink()
+        found = dwarf_variables(d.stdout)
+        if d.returncode == 0:
+            kept.write_text(json.dumps(found))
+            kept.with_suffix(".cmd").write_text(reuse_record(cmd, tag_dir, "", reader))
+        return src, found
+
+    return kept_or_built(files, keep, build, jobs)
 
 
 def outer_bound_free(t):
@@ -11100,7 +11496,8 @@ def main():
                     help="clang only: list the variables that code reads or writes past the end of through their "
                          "address, also in functions other files define (reach.tsv, by port/link/reach.py; about "
                          "half a minute more), each held to port/link/reach_known.tsv (the summary names the "
-                         "variables it lacks)")
+                         "variables it lacks); and the functions and globals the files do not agree on "
+                         "(signatures.tsv, held to port/link/names_known.tsv)")
     ap.add_argument("--ms-native", action="store_true",
                     help="with a clang msvc target: leave out the forced port/compat/msvc.h, so "
                          "clang reads Microsoft's keywords itself and every name carries its "
@@ -11113,7 +11510,9 @@ def main():
                          "every header (quick re-runs; a new tag can start from a copy of another tag's "
                          "obj/); the port's own objects too, and with --windows the Windows objects (each has a "
                          "record of its command beside it, <object>.cmd), and what an earlier link of the tag "
-                         "read in each source file whose text is the same (source-index.json)")
+                         "read in each source file whose text is the same (source-index.json); a file the compiler "
+                         "refused for its source is not tried again until the source, a header or the command "
+                         "changes")
     ap.add_argument("--no-keep-inline", action="store_true",
                     help="do not compile the files that define inline functions other files "
                          "call through generated units that keep out-of-line copies "
@@ -11486,48 +11885,7 @@ def main():
         say("no files match"); return 1
     say("port link: %d files, %s (flags: %s), tag %s" % (len(files), args.compiler, flag_source, args.tag))
 
-    newest_header = newest_header_time() if args.reuse else 0.0
-
-    def places(src):
-        obj = objdir / (stem_of(src) + ".o")
-        return obj, objdir / (obj.stem + ".log"), compile_cmd + ["-c", "-o", os.path.relpath(obj, ROOT), src]
-
-    def keep_one(src):
-        obj, log, cmd = places(src)
-        if args.reuse and obj.exists() and log.exists():
-            # the log's first line is the command that built the object; the
-            # object's own path is left out of the comparison (command_key),
-            # so a copy of another tag's obj/ counts
-            try:
-                first = log.read_text(errors="replace").split("\n", 1)[0]
-                same = command_key(first.split(" ")) == command_key(" ".join(cmd).split(" "))
-                fresh = obj.stat().st_mtime >= max(source_time(src), newest_header)
-            except OSError:
-                same = fresh = False
-            if same and fresh:
-                return {"file": src, "status": "built", "object": os.path.relpath(obj, ROOT), "reused": True}
-        return None
-
-    def build_one(src):
-        obj, log, cmd = places(src)
-        p = run(cmd)
-        text = " ".join(cmd) + "\n" + p.stderr
-        res = {"file": src}
-        if p.returncode == 0:
-            res.update(status="built", object=os.path.relpath(obj, ROOT))
-        else:
-            if obj.exists():
-                obj.unlink()
-            q = run(syntax_cmd + [src])
-            text += "\n# the probe (syntax only)\n" + " ".join(syntax_cmd + [src]) + "\n" + q.stderr
-            if q.returncode == 0:
-                f, ln, msg = first_error(p.stderr)
-                res.update(status="codegen", error=msg, where="%s:%d" % (f, ln) if f else "")
-            else:
-                res.update(status="probe", log=q.stderr)
-        log.write_text(text)
-        return res
-
+    keep_one, build_one = game_compile(objdir, syntax_cmd, compile_cmd, args.reuse)
     results = []
     for i, r in enumerate(kept_or_built(files, keep_one, build_one, args.jobs), 1):
         results.append(r)
@@ -12744,21 +13102,10 @@ def main():
         dbgdir = out / "dbg"
         dbgdir.mkdir(exist_ok=True)
 
-        def types_one(r):
-            src = r["file"]
-            o = dbgdir / (stem_of(src) + ".o")
-            p = run(compile_cmd + ["-g", "-c", "-o", os.path.relpath(o, ROOT), src])
-            if p.returncode != 0:
-                return src, []
-            d = subprocess.run([dwarfdump, "--debug-info", str(o)], capture_output=True,
-                               text=True, env=ENV, errors="replace")
-            o.unlink()
-            return src, dwarf_variables(d.stdout)
-
-        with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as ex:
-            for src, vs in ex.map(types_one, built):
-                for sym, t, size, f, ln, is_def in vs:
-                    var_types[sym].append((t, size, f, ln, is_def, src))
+        for src, vs in debug_types([r["file"] for r in built], compile_cmd, dbgdir, out, dwarfdump, args.jobs,
+                                   args.reuse):
+            for sym, t, size, f, ln, is_def in vs:
+                var_types[sym].append((t, size, f, ln, is_def, src))
         types_note = "%d globals described" % len(var_types)
 
     clashes = []
@@ -12902,6 +13249,14 @@ def main():
                 ", ".join(str(s) for s in sorted(set(s for _, s in ds), key=lambda x: (x is None, x))),
                 "; ".join(sorted(set(def_sites(name, o) for o, _ in ds))), image_keeps(name, kind, ds)))
 
+    # the inline definitions the files do not agree on, and with --reach the
+    # functions and globals they do not
+    whole = set(expand_files(["src/*.cpp"])) <= built_files
+    body_line, bodies_new = body_report(
+        args, out, [(r["object"], ROOT / r["object"]) for r in built + port_built if r["object"] in tables],
+        tables, obj_src, port_objs, ms_names, whole)
+    signatures_new = []
+
     # the loops nothing inside them can end
     loop_lines, loops_found = [], None
     if args.loops or args.game_opt:
@@ -12924,6 +13279,9 @@ def main():
     # the variables code reaches past the end of through their address
     if args.reach:
         loop_lines.append(reach_report(args, built, compile_cmd, port_built, out, image, unlink))
+        line, signatures_new = signature_report(out, whole)
+        if line:
+            loop_lines.append(line)
 
     # comparison with an earlier run
     compare_lines = []
@@ -13069,7 +13427,10 @@ def main():
     lines.append("files: %d; the probe accepts %d; objects built %d; codegen failures %d%s"
                  % (len(results), len(built) + len(codegen), len(built), len(codegen),
                     "; objects kept from an earlier build (--reuse): %d" % sum(1 for r in built if r.get("reused"))
-                    if args.reuse else ""))
+                    if args.reuse else "") + (
+                        "; refused files not tried again (--reuse; the same source, headers and command): %d" % sum(
+                            1 for r in probe_fail if r.get("reused")) if any(r.get("reused") for r in probe_fail)
+                        else ""))
     if probe_fail:
         lines.append("probe failures by first error's kind:")
         for k in KINDS:
@@ -13148,6 +13509,7 @@ def main():
     else:
         lines.append("duplicate definitions: not checked (objects are not ELF; nm does not mark their "
                      "COMDAT sections); runtime groups need the host's object format too")
+    lines.append(body_line)
     lines.append("type check: %s; %d globals whose objects disagree (%s)" % (
         types_note, len(clashes), ", ".join("%s %d" % (k, v) for k, v in
                                             collections.Counter(c[1] for c in clashes).items()) or "none"))
@@ -13205,6 +13567,7 @@ def main():
                    "windows_missing": windows_missing, "windows_missing_fails": missing_fails,
                    "kept": sum(1 for r in keep_rows if r[3].startswith("kept")),
                    "shadows": shadows, "host_check": len(host_check),
+                   "names_new": bodies_new + signatures_new,
                    "replaced": [r[0] for r in replace_rows if r[5].startswith("replaced")],
                    "game_runtime": dict((r[0], {"defined by": r[4] or r[5], "game objects": len(r[2]),
                                                 "calls": counters["counts"][i] if counters and

@@ -1089,12 +1089,41 @@ a load of 90 to 160 on 32 processors:
 | the Linux image, two pairs | 40 and 28 s | 9 and 9 s |
 | with both Windows images, two pairs | 38 and 34 s | 17 and 13 s |
 
-GCC's link has 1,489 files it cannot compile, which every link tries
-again, so its relink takes as long as before. Everything the old and the
+GCC's link has 1,489 files it cannot compile, which every link tried
+again until round 345 (below). Everything the old and the
 new link.py write for one tag is the same, file for file (13,499 files
 with the Windows link), but for time stamps and the order of the "kept"
 lines in `windows/link.log`.
+**And GCC's relink (round 345).** Two things were done again at every
+relink of GCC's link:
 
+- *The files it cannot compile.* With `--reuse` a refused file is now
+  handled like an object: the log of its last try is the answer while the
+  source, every header and the command are the same (`game_compile`). The
+  summary counts them ("refused files not tried again"), and their errors
+  are listed as before. Only a refusal the source explains is kept: both
+  compiles ended with a compiler's own error status and named a place in a
+  file of the tree. A compiler that was killed, ran out of memory or room or
+  failed in itself, and a header that was not found, are tried again at the
+  next link.
+- *The debug information.* Each file that compiles was compiled once more
+  to read its globals' types. What was read stays in `dbg/` beside a record
+  of the command, kept by the same rule, and is read anew when link.py
+  changes.
+
+Relinks with nothing to compile (`--reuse`, 8 jobs, no run of the image), by
+round 344's link.py and this one in turn, under a load of 88 to 93 on 32
+processors:
+
+| Relink | Round 344 | Round 345 |
+| --- | --- | --- |
+| GCC's link, two pairs | 29 and 28 s | 9 and 9 s |
+| the port's compiler, two pairs | 8 and 9 s | 9 and 9 s |
+
+What the two write for one tag is the same, file for file, but for the new
+list, the new lines of the summary, the records' times and the last line of a
+refused file's log. The linkers' own time is 2 to 2.5 s of a relink.
+`link_test.py`'s `refused` check covers both.
 One fault came up in the reading and is mended: a function's `@retail`
 address, which the lists use for a missing name with no address in it, was
 the one of the function before it. Each mark now belongs to the first
@@ -1461,6 +1490,7 @@ What it writes under `build/port/<tag>/`:
 | `type-clashes.tsv` | globals (and, with Microsoft names, functions) whose objects disagree on the type |
 | `type-clashes-text.tsv` | the same question from the source text of every file, compiled or not |
 | `codegen-fail.txt` | files the probe accepts that do not compile to an object |
+| `bodies.tsv` | the port's compiler, unoptimised: the inline functions and class tables two or more objects define, of which the linker keeps the first without a word, whose definitions do not hold the same: each form's size and files, the file whose definition the link keeps, and the row held to `port/link/names_known.tsv` (below, "One name, two meanings"); another link writes the head line alone, and the summary says why |
 | `alignment.tsv` | every global at 16 bytes or more in its object, and any global whose image address does not keep its object's alignment (below, "Data alignment"), with its file, section and image address |
 | `port-resolved.tsv` | names the game needs that the port's own code defines |
 | `shadows.tsv` | names a game object or the port's code defines that the host's runtime also defines |
@@ -1485,6 +1515,8 @@ What it writes under `build/port/<tag>/`:
 | `files.tsv`, `files-trace.txt` | with `--run --trace-files`: every file the run opened by name in a console drive's folder (the root's, or one a `HALO2_PORT_DRIVE_<LETTER>` names), with its opens, failed opens and opens for writing, its size and whether it is a file or a folder; and strace's record (paths, flags and results; nothing a file holds) |
 | `loops.tsv` | with `--loops` or `--game-opt`: the loops of the game's objects, with no call in them, that only another thread's write can end (`wait`) or nothing can (`endless`) (below, "An optimised game build") |
 | `reach.tsv` | with `--reach`: the locals, by-value parameters and globals that code reads or writes past the end of through their address: size, last byte reached, where, the calls that lead there, for a global what the image keeps after it, and the row held to `port/link/reach_known.tsv` (listed and why, new, or reached farther; below, "Variables shorter than their use") |
+| `signatures.tsv` | with `--reach`: the functions a caller passes or is answered another way than the definition says, and the globals a file declares larger than they are defined, each row held to `port/link/names_known.tsv` (below, "One name, two meanings") |
+| `dbg/` | GCC's link: what the debug information of each file says of its globals' types (`type-clashes.tsv`'s source), with a record of the command, for the next link with `--reuse` (round 345) |
 | `compare.txt` | with `--compare`: files that now build or no longer build, names new and gone; with loop lists on both sides, the waits that are endless now and the endless loops that are gone |
 | `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output), `work-call/` (the counting entry in front of the game's sound work call and the copies of its callers, round 326); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log`, `run.txt`, `progress.tsv` (the devices' counters and the sound work calls while it ran) and `progress/` (the tables of the fields' offsets, compiled for Windows), `run/stdout.txt`, `run/stderr.txt` (the program's streams whole; `run.log` keeps each one's last 20,000 characters), `run/root/` (its console drives, unless `--port-root` names another folder; what the run made there is deleted after it unless `--keep-run-files`), with `--sample` `samples.tsv`, `scripts.tsv` and `watch.tsv` (round 327) and `script-bodies.txt` (`--script-body`, round 329), and with `--windows-desktop` `run/start.bat`, `run/status.txt` and Wine's own output (`run/wine-stdout.txt`, `run/wine-stderr.txt`) |
 | `port-left-out.tsv` | every port file a link of this run leaves out, the failing ones first: one that does not compile (the Linux link's, and with `--windows` the Windows link's), with the place and text of the compiler's first error and its log, which fails its link unless `--allow-left-out`; and the files left out by rule (tests, files outside the link's folders, the runtime's Linux-only files in a Windows link) |
@@ -3841,7 +3873,87 @@ alone. `--no-game-reach` leaves the check out, and the
 other compilers and targets skip it (the list is the port compiler's;
 clang's linux target builds four game files fewer).
 
-## Current numbers (2026-12-21, 1,828 game files)
+## One name, two meanings
+
+A linker joins two files by a name alone. The lists above say when a name
+has no definition or two strong ones, and when two pieces of data differ in
+size. Two ways the files can disagree passed all of them until round 345:
+
+- **An inline function or a class table, written differently in two files.**
+  Each object holds its own copy, the linker keeps the first and drops the
+  others without a word, and every caller gets that one. If the copies
+  differ, which one the program runs depends on the order of the files.
+- **A structure two files define differently under one name.** A Microsoft
+  name carries the structure's name and not its layout. A caller that makes
+  room for a result of 1 byte where the function writes 4, or takes a result
+  in a register where the function writes it through a pointer, links
+  without a word. So does a global that one file declares larger than the
+  file that defines it.
+
+`bodies.tsv` answers the first in every unoptimised link of the port's
+compiler (about 0.4 s). `ObjectBodies` in link.py reads each copy with what
+it refers to: a call by the name it calls, a text or a constant by its
+bytes, a file's own function by what that holds in turn. So copies that only
+lie elsewhere in their objects are the same, and copies that call two
+functions of one name are not. A strong definition beside inline ones is
+held to them too. Not listed: a port file's weak fallback that another port
+file replaces, which is meant to differ. An optimised copy depends on what
+else its file holds, and a Linux-named object reaches its class tables
+another way from file to file, so those links write no rows, and their
+summary line says so.
+
+`signatures.tsv` answers the second, with `--reach`: the compiler's text
+form of each file, which that step makes anyway, says how every parameter
+and result is passed and how large each global is
+(`port/link/reach.py --names`). A function is held to its definition. Not
+listed, since no caller can tell: a result in registers that the caller
+leaves there, a declaration of a type the file never completes, and a global
+declared smaller than it is.
+
+Round 345, on 1,828 game files and 73 of the port's:
+
+| Question | Names two or more files share | Differ | Faults |
+| --- | --- | --- | --- |
+| inline functions and class tables | 1,092 | 7 | 0 |
+| functions, as called and as defined | 9,506 | 1 | 0 |
+| globals, as declared and as defined | 1,924 | 0 | 0 |
+
+**The known list** (`port/link/names_known.tsv`) holds the eight with the
+reason each is no fault, read in the compiled code: two copies move the same
+bytes, end in the same release, or compute the same product. The one
+function is `function_305a60`: its definition writes one byte, and its
+caller leaves four and reads that one. Each link holds its rows to the list,
+and the summary names the new ones and the ones that are gone. A new row
+fails no link: read both files, then either correct the source or add the
+name with its reason. `link_test.py`'s `gamereach` check fails on a function
+or a global the list lacks, and its `names` check holds both lists to small
+files that disagree in each of these ways, and in ways that do not count.
+
+## Current numbers (2026-12-22, 1,828 game files)
+
+Round 345 (main 2bbe27f71, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 447 names
+undefined; 0 platform names; the one weak override; both Windows images
+with no name missing (9,098,752 bytes each). The runs end with **0 fix-up
+moves at 0 places**, and `--reach` lists 10 variables, 0 new and 0 gone.
+
+New: `bodies.tsv` and `signatures.tsv` list the names two files give
+different meanings, which no list showed: eight today, none of them a
+fault ("One name, two meanings", above). GCC's relink with nothing to
+compile takes 9 s where it took 28 and 29 ("And GCC's relink"). The
+program is the same: the start's and the end's images are the same bytes
+in each of the three builds but for the build ID. It is 10,519,920 bytes
+unoptimised, 6,461,740 with `--game-opt 2` and 6,579,652 with
+`--port-opt 3` as well.
+
+The longer runs went three at a time, under a load of 66 to 165: 700 and
+589 frames in the start's 240 s data runs, 998 and 988 in the end's, frame
+200 every pixel lit in all four. The level runs (420 s, 8 drawing threads)
+reached map C at 404.4 and 242.7 s, 743 and 2,187 frames. The census: 38
+threads in the runs with the software drawing, 23 in the level runs, every
+one with the runtime's alternate stack. The Windows runs: 30 s with
+samples, 1,771 and 1,774 frames, 15 of 16 requests answered in both; 60 s
+with the game's data, 248 and 380 frames, 12 of 13 and 12 of 13 answered.
 
 Round 344 (main 663c51d22, no define): every list the same at its start
 and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 447
