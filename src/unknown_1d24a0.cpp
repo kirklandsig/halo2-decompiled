@@ -1924,6 +1924,17 @@ PRIVATE __forceinline real function_1d24a7(point3f const *arg_0, point3f const *
 // flag declared first 145; the slot's index read again at the velocity change 448, with the long type 324, with both 312.
 // Left on a diagnostic form that scores 10: the second marker call loads the object index ahead of its count in retail,
 // and Block 4's dot adds i, then k, then j.
+// F667. Only the first function_b8d30 tests AX and calls function_ba160 on a miss. Matched callers with both
+// calls get the matrix first. All pass the flag explicitly. No shared fallback or default shown.
+// Both zero vectors through copy_vector 164, also reading one long header type for both shifts 438 (movzx
+// but swaps ESI and EDI), memcpy 159. Count != 1 scores 136, NOT kept: cmp ax,1 for test ax,ax, same fallback
+// and copy. Count <= 0 scores 160. Skipping the angular update with continue 159.
+// Final angular sum through vector3f_assign 156 (axis first, i,j,k, under the bar), with basis_dot_xzy 181
+// (x87 i,k,j but the first add precedes push ecx), with i,k,j in the shared double dot 160 (still i,j,k).
+// Both axis scales through vector3f_assign 161, direct transverse spin 178. Subtracting scaled components
+// in vector3f_assign for the forward velocity 607, also displacement 623, second in-plane subtraction alone
+// 531, both radial subtractions 354, all four velocity residuals and displacement 680. The forward products
+// still flip all three sides together. Block 3 sum in vector3f_assign 586, aggregate scale initializer 445.
 // @retail 0x1d24a0
 void __stdcall function_1d24a0(s_havok_component *arg_0, float arg_1)
 {

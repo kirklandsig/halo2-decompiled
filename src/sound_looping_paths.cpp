@@ -2169,6 +2169,17 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // ifs 771 (3302 B), through a result local 771, either with the squared fraction in a shared local 769; the helper
 // with early returns, or as a condition-first conditional, each with the shared square 302 (same code); the shared
 // square alone 305. Body unchanged at 302; still BLOCKED-BY 0x12aff0 and 0x188f90.
+// F667. Matched 0x188f90 sets bit 8 through a word bitfield. Both retail starts OR 1 at +5. Only the
+// target loop here uses BX at +4. The two matched callers of 0x188f90 pass no flag mask.
+// Conditional allocation result in loop_path_start 412. Carrying the found datum through the search 570
+// (NONE in EBP), resolving a datum on each path 546. Remembering the miss for the initial level 547
+// (NONE in EBX only after the search). Encoded floor with the conditional result 583 or saved miss 604.
+// Two pool iterators initialized as at 0x21a1e0 305. Skipping missing or unrelated entries together 302.
+// data_next_absolute_index_inlined and data_datum_iterator_set_current for collection or fade 302 each,
+// absolute fade scan with data_datum_index only at stop 538.
+// normalize on the quotient 1026, pinning only that arm 1023 (seven extra math calls). Conditional ratio
+// into loop_path_pin 738, pinning just the quotient 741, common pin with a shared distance 617 (XMM0
+// through division, then XMM2 and the cubic ahead of the repair). Still BLOCKED-BY 0x12aff0 and 0x188f90.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
