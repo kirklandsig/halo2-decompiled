@@ -1160,6 +1160,21 @@ static inline void actor_path_jump_pending(s_actor_view *actor, real i, real j, 
 // case 3 1608 at `7080 B, fr=0x1ac`; + all 6 vector helpers & tail `memcpy` 1611 at `7080 B, fr=0x1b0`); `default:`
 // case 3 facing switch 1687 (`7004 B, fr=0x1b0`) and single `switch (override_axis)` 1686 (`7016 B, fr=0x1b0`). Body
 // unchanged at 1320.
+// M3 lane GB r193 (12 genuinely untried compiled fast trials across 2 batches on the 1320 base checking all 10 matched
+// peers 0x1f38c0, 0x1c83c0, 0x1e2f50, 0x26c590, 0x26d100, 0x1f8660, 0x1f50e0, 0x146650, 0x1fa600 and 0xe70b0 MATCH
+// every run, 0 caveats; control 1320 at 7148/7132 B, +0x13, fr=0x1b0, 79/77 calls; body unchanged): tail jump copy as
+// two `point2f` assignments matches retail's pre-store load schedule (`ecx/edx/eax/pop edi/[ebp+0x624]/ecx/pop esi`)
+// verbatim at `1322` (`7148 B, +0x13, fr=0x1b0`), whereas `unknown622 = true` + 16-byte `s_type_c3b527` copy uses
+// base-pointer moves at `1331` (`7136 B, fr=0x1b0`); existing shared `vector3f_negate_ab` in `case 5` `1325` (`7144 B,
+// +0x13, fr=0x1b0`); `entry->type == NONE && action == 5` single call via a `long` request local (`0x27` default,
+// `0x28` when flag set) `1344` (`7136 B, +0x2, fr=0x1ac`), via a `short` request local `1520` (`7156 B, fr=0x1b0`);
+// setting `actor->unknown7fc = mode` inside the `0x4000089` arm + `else if (mode != NONE)` `1479` (`7156 B, +0x6,
+// fr=0x1b0`); pending-animation two-bool single-clear CFG reproduces retail's `0x1f67b7..0x1f67ef` block verbatim at
+// exact `7132/7132 B` (`1541, +0x13, fr=0x1b0`; identical `1541` with `0x27`-first `if/else`); dropping `current` +
+// inline ternary in `case 1/6` `1545` (`7132/7132 B, +0x2, fr=0x1ac`); `switch (axis)` in the facing override `1562`
+// (`7144 B, fr=0x1b0`); reading both `0x346` unit-action sites through a file-local action-block view still folds the
+// offset addition at `1577` (`7152 B, fr=0x1b0`); combining `short` request local, two-bool pending animation, 16-byte
+// tail copy and `0x4000089` `unknown7fc` `1657` (`7148 B, +0x6, fr=0x1b0`). Body unchanged at 1320.
 // @retail 0x1f6090
 void __stdcall function_1f6090(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *type_out, vector3f *movement_out, bool *turning, bool *reached)

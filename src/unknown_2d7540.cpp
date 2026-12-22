@@ -167,4 +167,10 @@ c_sized_reference_a9ef0 *__cdecl function_3724b0();
 extern scratch_31c100 *g_484b38;
 lane_a_registration g_466dd8 = { function_3724b0, 0, (c_sized_reference_a9ef0 **)&g_484b38 };
 static lane_a_registration_link g_466dd8_link(&g_466dd8);
+
+class record_storage_372800;
+record_storage_372800 *__cdecl allocate_record_storage_372790();
+record_storage_372800 *g_484b44;
+lane_a_registration g_466df0 = { (lane_a_create)allocate_record_storage_372790, 0, (c_sized_reference_a9ef0 **)&g_484b44 };
+static lane_a_registration_link g_466df0_link(&g_466df0);
 #endif

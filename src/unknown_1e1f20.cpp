@@ -2069,6 +2069,14 @@ void swarm_leader_detach(long actor_index);
 // a bool-returning inline memory-decline helper, aggregate `{ NONE, actor_get(actor_index)->first_prop_index }` prop
 // walk initialization, reading `actor->unknown054` at the top of the non-swarm arm, and a two-argument inline handler
 // getter taking `(actor, slot_index)` all tie 297 (`996 B, fr=0x24`). Body unchanged at 59.
+// F655. With actor first and the definition bit stored, testing the slot bound before the
+// handler lookup with a saved stop / named handler 4/297. NOT kept at 4 because the slot
+// address is still early and the comparison order and flag need a match. Clearing the
+// pointer on overflow 257/100, selecting into it 297/297. With the handler named,
+// binding the pool per step with record / datum iterators 297/178, carrying just the
+// index 288/283, advancing it on record success 297, rebinding on resumption 297/297.
+// Testing the original actor after selecting the owner or invitation 260 each, after
+// reading the actor pool / joint pool / joint data 297/297/297.
 // M3 lane GA r190 (12 untried compiled single-file fast trials with all 9 matched peers 0xf0fd0, 0x1fb360, 0x1e22d0,
 // 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats on 0x1e1a00; control 59 at
 // 974/980 B, +0x40, fr=0x20; body unchanged): on main, a typed counts record with `short i = 0` in the counts loop and
