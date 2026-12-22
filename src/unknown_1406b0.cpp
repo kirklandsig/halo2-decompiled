@@ -57,41 +57,6 @@ long function_122610(long size, void const *pixels, void *destination);
 extern c_data_allocator *g_468758;
 
 
-/* the header of a character in the font cache file */
-struct s_font_character_header
-{
-	word unknown00;
-	word pixels_size;
-	short width;
-	short height;
-	byte unknown08[4];
-	dword pixels_offset;
-};
-
-struct s_font_character_key
-{
-	long font_index;
-	long character;
-};
-
-/* a character (0x38 bytes) */
-struct s_font_character
-{
-	short salt;
-	word unknown02;
-	s_font_character_key key;
-	bool volatile header_offset_ready;
-	bool volatile header_ready;
-	byte unknown0e[2];
-	long state;
-	long task;
-	long header_offset;
-	s_font_character_header header;
-	long pixels_index;
-	long last_used_frame;
-	long render_index;
-};
-
 /* a predicted character (0xc bytes) */
 struct s_font_prediction
 {
@@ -112,16 +77,7 @@ struct s_font_pixels
 	long task;
 };
 
-#include "font_render_cache.h"
-
-enum
-{
-	_font_character_state_none,
-	_font_character_state_reading_header_offset,
-	_font_character_state_header_offset_ready,
-	_font_character_state_reading_header,
-	_font_character_state_ready,
-};
+#include "font_cache_characters.h"
 
 hash_table *g_54d570;
 s_record_pool *g_54d574;
@@ -132,21 +88,8 @@ byte *g_54d584;
 long g_54d588;
 
 
-#define FONT_CHARACTER(datum_index) (&((s_font_character *)g_54d574->data)[(datum_index) & 0xffff])
 #define FONT_PIXELS(datum_index) (&((s_font_pixels *)g_54d57c->data)[(datum_index) & 0xffff])
 #define PHYSICAL_BLOCK(datum_index) (&((s_physical_block *)g_54d580->blocks->data)[(datum_index) & 0xffff])
-
-static inline s_font_character_header *font_cache_character_get_header(long datum_index)
-{
-	s_font_character *character = FONT_CHARACTER(datum_index);
-	s_font_character_header *header = NULL;
-
-	if (character->state == _font_character_state_ready)
-	{
-		header = &character->header;
-	}
-	return header;
-}
 
 static __forceinline void async_wait(bool volatile *done)
 {
@@ -466,18 +409,8 @@ PRIVATE long font_cache_new_character(long font_index, long character)
 PRIVATE void font_cache_delete_character(long datum_index)
 {
 	s_font_character *character = FONT_CHARACTER(datum_index);
-	long render_index = character->render_index;
 
-	if (render_index != NONE)
-	{
-		long other_index = g_4b62b0[render_index].character_index;
-
-		if (other_index != NONE)
-		{
-			FONT_CHARACTER(other_index)->render_index = NONE;
-		}
-		g_4b62b0[render_index].character_index = NONE;
-	}
+	font_render_entry_clear(character->render_index);
 
 	if (character->pixels_index != NONE)
 	{
