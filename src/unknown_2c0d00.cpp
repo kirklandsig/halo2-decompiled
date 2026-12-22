@@ -188,8 +188,7 @@ void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *li
 // @retail 0x2c0d00
 bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius)
 {
-	real volatile const *radius_reference = &radius;
-    s_obstacle *obstacle;
+	s_obstacle *obstacle;
 
 	if (list->count == 64)
 	{
@@ -207,10 +206,8 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 	obstacle->flags = flags;
 	obstacle->group = NONE;
 	obstacle->object_index = object_index;
-	real y = *(real volatile const *)&center->y;
-	memcpy(&obstacle->center.x, &center->x, sizeof(real));
-	obstacle->center.y = y;
-    obstacle->radius = *radius_reference;
+	point2f_set(&obstacle->center, center->x, center->y);
+	obstacle->radius = radius;
 	return true;
 }
 
