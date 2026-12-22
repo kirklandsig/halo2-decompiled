@@ -951,6 +951,23 @@ PRIVATE inline bool object_definition_is_damageable(s_object_definition const *d
 // three together 10. What is left on it: the total's inverse and the impulse reload in the other order after the
 // virtual call, two reload pairs at the loop remainders, and the squares of the second speed. The order follows symbol
 // numbers: 7 to 13 unused locals (diagnostic) turn all but the search remainder's pair, none turns that one.
+// F668. Frame 0xc58 for 0xc5c. The raw impulse is read before the virtual call. After it
+// retail reloads the total's reciprocal then the scaled impulse, tests the original contact
+// at +0x44 and reads the index from the component at +8 for the damage call.
+// The MAX lead above with the existing component_object_index and two mass returns 79,
+// with 0x1da6d0's position first 16 (3691 B). NOT kept: the moved declarations and flag,
+// the accessor and the call order need a match. The shared change costs 0x1cf520 (24)
+// and raises 0x206090 to 1344. No exchange at 0x1da9e0, so its last two loads still differ.
+// On 16 the second speed via length_sq3f 16, grouped j and k squares 120 (retail's i,j,k
+// then j,k,i but different addressing), successive sums 125, 0x1da6d0's velocity copy 137,
+// dot3f_kij 446. Inner counts after the calls 61 (last remainder only gets EBP before EBX).
+// Indexed impulse and body 1573, separate inputs 741, indexed damage bit 704 (extra array
+// read), keyframe getter 785 (stays a call).
+// On 684 the reciprocal at each call 685, body array input 684, impulse by index with body
+// from the contact 886, scalar weight inputs 916, unrelated targets skipped after weighting
+// 684. Keyframe getter in the full test 1084, per component path 910, after a fixed
+// gate 1065. Mass member for the sum 1479, for the three contact walks 2428. Indexed damage
+// bit 933, second speed by successive squares 686. Body unchanged.
 // @retail 0x1d96d0
 void function_1d96d0(long havok_component_index)
 {

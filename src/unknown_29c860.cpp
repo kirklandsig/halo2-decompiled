@@ -730,6 +730,26 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // full left vector 8; the path entry as an indexed array 10, the +0x290 vector through one pointer 8, both 10;
 // 0x2c0d60's first parameter moved to ninth 2 (0x2c0d60 itself 702 -> 738). Reading: the two reloads flip if one
 // more value number is free, or one fewer split value is made, before the mode is split. Body unchanged at 115.
+// F668. Separate settings and avoidance scopes with one resulting speed 2. Only the
+// reloads before the mode test differ. Retail saves the mode on both heading paths,
+// reads +0x478 before storing the list address and reloads EDI before ESI after grouping.
+// NOT kept: arm and statement order, early threshold and named offset require a match.
+// On 2, typed vehicle, settings, actor or all three 2 each. Facing flag before the
+// threshold 2, direct or conditional facing result 437/432, vehicle status by result 661.
+// In-place rotation on the direction or movement 17/73, tilt in the movement slot 288.
+// copy_vector on both +0x290 fallbacks 8, on both facing inputs 399. Omit the second
+// +0x4d5 test 386 (retail reads twice). Mode before heading selection 453, control
+// history as turn and speed pairs 135, paired flag or height clears 2 each.
+// Clear the five words together 335 or in pairs 6. Settings beside the list 2, address
+// on enable 10. Validity from normalization 446, optional path heading 516, direct
+// angle store 26. Typed location 2, signed index into the actor points 2 or direct
+// subscript 10. Inactive arm first 95 (right reloads but swapped vector slots and EBX
+// at both final flag writes). Shared fallback 500 (one fewer call).
+// Request via length_sq3f 2, unit speed in its own arm 12, projected speed divided in
+// place or previous speed added in place 2 each. Step limit read once 29 or on positive
+// speed 28, prior speed once 30, dot3f in the speed expression 30.
+// On 115, one speed through drag, through drag and rate, or the typed path without
+// the named offset 115 each. Step limit read once 128. Body unchanged.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)
