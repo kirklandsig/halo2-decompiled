@@ -76,8 +76,6 @@ extern s_search_value_globals g_509450;
 #include "online_round_state.h"
 extern bool g_510554;
 extern dword g_510558;
-extern bool g_510580;
-extern long g_510584;
 
 bool network_link_initialize(c_class_93590 *link);
 bool network_observer_initialize(s_network_observer *observer, void *unknown04,

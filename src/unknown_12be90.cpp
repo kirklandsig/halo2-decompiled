@@ -258,7 +258,7 @@ extern dword g_51ebc8;
 #endif
 
 /* the name of the map being loaded (0x509344) */
-char g_509344[256];
+char g_509344[8];
 
 static inline bool main_bink_playback_active(void)
 {

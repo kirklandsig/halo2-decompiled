@@ -932,7 +932,32 @@ struct s_player_slot : s_player_slot_head, s_player_slot_flags
 	byte unknown479[0xc70 - 0x479];
 };
 
-extern s_player_slot g_54e8e0[16];
+/* the menu event the controllers send (0x147dbe) */
+struct s_controller_event
+{
+	long type;
+	long controller;
+	long value;
+	short amount;
+};
+
+/* One object in retail, 0x3208 bytes from 0x54e8e0: player_slots_initialize clears it whole. */
+struct s_player_slots_storage
+{
+	s_player_slot slots[4];
+	s_controller_event events[4];   /* 0x551aa0 */
+	bool reconnect[4];              /* 0x551ae0 */
+	bool unknown3204;               /* 0x551ae4 */
+};
+typedef char player_slots_storage_size[sizeof(s_player_slots_storage) == 0x3208 ? 1 : -1];
+
+/* The record keeps the name of its start, by which the port's tools and the checker find it; in the code
+   the name still means the slots. A file that defines the record has to #undef the name first. */
+extern s_player_slots_storage g_54e8e0;
+#define g_54e8e0 (g_54e8e0.slots)
+#define g_551aa0 (((s_player_slots_storage *)g_54e8e0)->events)
+#define g_551ae0 (((s_player_slots_storage *)g_54e8e0)->reconnect)
+#define g_551ae4 (((s_player_slots_storage *)g_54e8e0)->unknown3204)
 
 /* g_4e7408: the random seeds (146240). The game, the scripts
    (unknown_29f5b0) and the slot handlers draw from the first, the
