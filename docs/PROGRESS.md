@@ -2,6 +2,36 @@
 
 The newest entry comes first.
 
+## 2026-12-22: 11276 functions match
+
+```
+matched 11276 of 11326 game functions (2667387 of 2786206 bytes, 95.74%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+21 new matches, `0x41640` and `0xc2d00` lost to the layout of the image, while `0x54590` and `0x185be0` came back the same way:
+- @andrewnakas's #2260, #2261, #2262, #2263, #2264: 19 functions that had resisted every earlier try match, each written again from the listing: `0x260670` (257 to 0), `0xcd7b0` (476), `0x74aa0` (633), `0x298370` (442), `0x1f0870` (110), `0xd4080` (204), `0x117dd0` (114), `0x1e5bb0` (75), `0x22c0d0` (125), `0xbd090` (18), `0x32350` (209), `0x29cbb0` (115), `0x18ae80` (302), `0xe01d0` (408), `0x16a8e0` (209), `0x1eb8a0` (567), `0x71730` (317), `0xda110` (420) and `0x1d24a0` (159). `0x2d140` no longer depends on the layout of the image. `0x54590` and `0x185be0` match again and `0x41640` and `0xc2d00` do not: all four follow the layout, not their source.
+
+## 2026-12-22: 11257 functions match
+
+```
+matched 11257 of 11326 game functions (2621901 of 2786206 bytes, 94.10%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- @andrewnakas's #2258, #2259: `0x22cf0` (417 to 0) and `0x294380` (164 to 0) match. The first takes the light from the structure's samples as the listing does; the second steers the flock through the helpers its sibling functions already use.
+
+## 2026-12-22: 11255 functions match
+
+```
+matched 11255 of 11326 game functions (2616063 of 2786206 bytes, 93.89%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+3 new matches, only `0x185be0` lost, which flips with the layout:
+- @andrewnakas's #2244, #2252, #2253: `0x19c7e0`, `0x127400` and `0x24cf66` match. A shared inline walk over a data array's used slots (`include/data_slot_walk.h`) takes the place of eight hand-written copies, and `0x2d140` reads two of its values once, so it stays matched beside them. `0x185be0`, which flips with the layout, is lost again.
+
 ## 2026-12-22: 11253 functions match
 
 ```

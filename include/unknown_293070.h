@@ -62,4 +62,13 @@ PRIVATE __forceinline s_flock_object *function_2937a1(s_flock_member_iterator *a
 	return local_1;
 }
 
+/* the dot product summed k, then j, then i, as 0x293d30 and 0x294380 sum it */
+PRIVATE __forceinline real function_293d31(vector3f const *arg_0, vector3f const *arg_1)
+{
+	real local_0 = arg_0->k * arg_1->k;
+	local_0 += arg_0->j * arg_1->j;
+	local_0 += arg_0->i * arg_1->i;
+	return local_0;
+}
+
 #endif
