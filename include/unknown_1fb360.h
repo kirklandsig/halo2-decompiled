@@ -20,6 +20,20 @@ struct s_recorded_animation
 	byte unknown9e[2];
 };
 
+struct s_type_339e8b;
+struct playback_unit_control_view;
+
+struct s_recorded_animation_version
+{
+	void (__stdcall *initialize)(s_type_339e8b *controller,
+		playback_unit_control_view *control, byte const **cursor, byte version);
+	bool (__stdcall *apply)(s_type_339e8b *controller,
+		playback_unit_control_view *control, long *remaining_ticks, byte const **cursor);
+};
+
+extern s_recorded_animation_version const g_46fd4c;
+extern s_recorded_animation_version const g_46fd54;
+
 s_recorded_animation *recorded_animation_find(long *datum_index, long object_index);
 __declspec(noinline) long recorded_animation_get_frames(long object_index);
 /* plays a cutscene recording on a unit (cutscene_play: flags 0;

@@ -2333,6 +2333,21 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // paired with byte wait clear and `failed = true` switch hits `124` (`656/658 B, +0x38, al=58, mk=28`, snapping
 // `bitmap=EBP`, `result=ESI`, `g_4e6470=ECX`, `g_4e6474=EAX` without delayed stores or duplicated arms; `167` with
 // `!g_4e6468` guard, `224`/`230` with `else result = NULL` in `0x12c960`). Body unchanged at 153.
+// Claude lane 1 r270 (48 untried trials on the fast screen, all 11 matched peers above checked every run; control 153
+// at 661/658 B, +0x16). On main's body, the whole grid of s = the shared texture kept in its own local, t = the
+// throttle test split in two, x = a single exit, f = the fallback picked into its own local, w = the fallback path
+// setting the failed flag: s 191, t 211, x 205, f 153, w 169, st 192, sx 201, sf 191, sw 161 (658 B, retail's length),
+// tx 192, tf 211, tw 224, xf 205, xw 169, fw 165, stx 177, stf 192, sxf 201, sxw 161, sfw 165, txf 192, txw 224, tfw
+// 217, xfw 168, stxf 177, stxw 162 (658 B), stfw 166, sxfw 165, txfw 218, stxfw 166. With g = the getter storing its
+// result ahead of its build call: g 177, gs 210, gst 212, gx 192, gstx 202, gstxf 202, gtxfw 218, gsxfw 126 (654 B,
+// NOT kept: needs the result store moved after the throttle and the getter's store moved), gstxfw 76 (654 B, +0xcd,
+// the closest listed form, NOT kept for the same two moves). On that 76 form: 0x12c990's second arm reading the block
+// index at each use with a plain resident read 117 (653 B), its touch through a block pointer 76 (same code), through
+// a word cast 301 (loses 0x12c990 and 0x12c450), the loop's wait flag as `wait && !candidate` 238 (686 B), one shared
+// inline getter for a resident level in 0x12c990 and the loop or in the loop alone 323 (550 B, loses 0x12c450).
+// Compiler trace of the 76 form: the zero left after the load call is a candidate with 9 references and weighted cost
+// 1 that never gets a register, and none of 27 other colouring decisions tried for it brings the count down. Body
+// unchanged at 153.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
