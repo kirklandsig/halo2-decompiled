@@ -173,6 +173,60 @@ static void cached_adpcm(s_sound_stream *channel, unsigned channels, bool captur
         printf("CACHED %u %lu %lu\n", channels, begin, test_mix_frame());
 }
 
+/* Reuse two channels for 90000 game ticks. One drains its last packet and
+   the other receives a release while its second packet is still queued. */
+static bool repeated_stream_endings(s_sound_stream *channels)
+{
+    const unsigned ticks = 90000, period = 8, ticks_per_second = 30;
+    const unsigned first_frame = test_mix_frame();
+    s_sound_chunk natural = {0, 288, 0};
+    s_sound_chunk released[] = {{0, 3600, 1}, {0, 3600, 2}};
+    unsigned starts[2] = {}, stops[2] = {}, longest[2] = {};
+    for (unsigned base = 0; base < ticks; base += period) {
+        sound_stream_add_chunk(&channels[0], &natural);
+        sound_stream_set_envelope(&channels[1], 0.0f, 0.1f);
+        sound_stream_add_chunk(&channels[1], &released[0]);
+        sound_stream_add_chunk(&channels[1], &released[1]);
+        bool active[2] = {true, true};
+        for (unsigned i = 0; i < 2; ++i) {
+            sound_stream_update(&channels[i]);
+            if (!channels[i].state || channels[i].started_count != (i == 0 ? 1 : 2))
+                return false;
+            ++starts[i];
+        }
+        for (unsigned step = 0; step < period; ++step) {
+            if (step == 1) {
+                sound_stream_flush(&channels[1]);
+                if (!channels[1].flushing)
+                    return false;
+            }
+            unsigned tick = base + step;
+            test_advance((tick + 1) * 1000 / ticks_per_second - tick * 1000 / ticks_per_second);
+            function_21ec00();
+            for (unsigned i = 0; i < 2; ++i) {
+                const s_sound_stream &channel = channels[i];
+                if (active[i] && !channel.state && !channel.chunk_count &&
+                    !channel.started_count && !channel.flushing) {
+                    active[i] = false;
+                    ++stops[i];
+                    if (step + 1 > longest[i])
+                        longest[i] = step + 1;
+                }
+            }
+        }
+        if (active[0] || active[1])
+            return false;
+        for (unsigned i = 0; i < 3; ++i)
+            if (entries[i].lock_count || entries[i].reference_count)
+                return false;
+    }
+    unsigned frames = test_mix_frame() - first_frame;
+    printf("LIFETIMES ticks %u frames %u natural %u %u released %u %u longest %u %u\n",
+           ticks, frames, starts[0], stops[0], starts[1], stops[1], longest[0], longest[1]);
+    return frames == ticks * (48000 / ticks_per_second) && stops[0] == ticks / period && stops[1] == ticks / period &&
+           longest[0] == 1 && longest[1] == 4;
+}
+
 static void decoded_stream(s_sound_stream *channel)
 {
     const long base = 0x61000, bytes = 2 * 0x10000;
@@ -222,6 +276,8 @@ int main(int argc, char **)
     function_21ec00();
     cached_adpcm(&driver->channels[driver->unknown1a0c[1]], 2, argc > 1);
     cached_adpcm(&driver->channels[driver->unknown1a0c[0] + 1], 1, argc > 1);
+    if (argc == 1)
+        CHECK(test.long_lifetimes, repeated_stream_endings(driver->channels));
     function_21eae0();
     CHECK(test.shutdown, !driver->unknown0000 && !driver->direct_sound && !driver->channel_count &&
           !test_device_count() && !test_buffer_count() && !test_stream_count());

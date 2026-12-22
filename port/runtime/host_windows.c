@@ -51,6 +51,20 @@ PORT_IMPORT int __stdcall GetDiskFreeSpaceExW(const unsigned short *path, uint64
 PORT_IMPORT int __stdcall MultiByteToWideChar(unsigned int code_page, unsigned long flags, const char *text,
 	int length, unsigned short *wide, int wide_length);
 
+/* a file's attributes and times (WIN32_FILE_ATTRIBUTE_DATA, 36 bytes; the
+   times as two words each, since the block is 4-byte aligned), asked by
+   the wide name: the other form of the call is one of the runtime's own
+   names. And an open file's times, by its system handle */
+struct port_file_data
+{
+	unsigned long attributes;
+	unsigned long creation[2], access[2], write[2]; /* low word, high word */
+	unsigned long size_high, size_low;
+};
+PORT_IMPORT int __stdcall GetFileAttributesExW(const unsigned short *path, int level, struct port_file_data *data);
+PORT_IMPORT int __stdcall GetFileTime(void *file, uint64_t *creation, uint64_t *access, uint64_t *write);
+#define PORT_FILE_IS_LINK 0x400ul /* FILE_ATTRIBUTE_REPARSE_POINT */
+
 /* MEMORYSTATUSEX */
 struct port_memory_status
 {
@@ -122,6 +136,7 @@ struct port_stat64
 };
 int __cdecl _stat64(const char *path, struct port_stat64 *status);
 int __cdecl _fstat64(int handle, struct port_stat64 *status);
+intptr_t __cdecl _get_osfhandle(int handle);
 
 struct port_finddata64
 {
@@ -328,12 +343,41 @@ ssize_t port_host_pread(int handle, void *data, size_t size, off_t offset)
 	return got;
 }
 
-static void port_status_from(struct stat *status, const struct port_stat64 *host)
+/* 1970-01-01 in the system's file times: units of 100 ns since 1601 */
+#define PORT_UNIX_EPOCH_UNITS 116444736000000000LL
+
+/* the C library's status, with the last write time from the system itself
+   (units; 0: not known, and the C library's whole seconds stand). The C
+   library rounds the time down to a second; the game compares file times
+   exactly (its font table's with the one in its preferences), and the
+   Linux build gives them in units of 100 ns too, so one file has one time
+   to the game whichever build looks at it (round 298, lane 7's request of
+   its round 340). A time before 1970 has negative seconds and nanoseconds
+   from 0 up, as on Linux. */
+static void port_status_from(struct stat *status, const struct port_stat64 *host, uint64_t units)
 {
 	status->st_mode = host->st_mode;
 	status->st_size = host->st_size;
 	status->st_mtim.tv_sec = host->st_mtime;
 	status->st_mtim.tv_nsec = 0;
+	if (units)
+	{
+		status->st_mtim.tv_sec = (int64_t)(units / 10000000u) - PORT_UNIX_EPOCH_UNITS / 10000000;
+		status->st_mtim.tv_nsec = (long)(units % 10000000u) * 100;
+	}
+}
+
+/* a file's last write time from the system, or 0 when it does not say or
+   the name is a link's (whose own time this call gives, not that of the
+   file it names) */
+static uint64_t port_write_time(const char *path)
+{
+	unsigned short wide[1024];
+	struct port_file_data data;
+	if (!MultiByteToWideChar(0 /* the ANSI code page, as the C library reads the name */, 0, path, -1, wide, 1024) ||
+		!GetFileAttributesExW(wide, 0 /* the standard block */, &data) || (data.attributes & PORT_FILE_IS_LINK))
+		return 0;
+	return ((uint64_t)data.write[1] << 32) | data.write[0];
 }
 
 /* the C library refuses a folder's name with a separator at its end */
@@ -353,16 +397,19 @@ int port_host_stat(const char *path, struct stat *status)
 		trimmed[--length] = 0;
 	if (_stat64(trimmed, &host) != 0)
 		return -1;
-	port_status_from(status, &host);
+	port_status_from(status, &host, port_write_time(trimmed));
 	return 0;
 }
 
 int port_host_fstat(int handle, struct stat *status)
 {
 	struct port_stat64 host;
+	uint64_t units = 0;
 	if (_fstat64(handle, &host) != 0)
 		return -1;
-	port_status_from(status, &host);
+	if (!GetFileTime((void *)_get_osfhandle(handle), NULL, NULL, &units))
+		units = 0;
+	port_status_from(status, &host, units);
 	return 0;
 }
 
@@ -494,9 +541,6 @@ int port_host_fnmatch(const char *pattern, const char *name, int flags)
 }
 
 /* ---- time ---- */
-
-/* 100-nanosecond units from 1601 to 1970 */
-#define PORT_UNIX_EPOCH_UNITS 116444736000000000LL
 
 static int port_thread_clock_time(void *thread, struct timespec *now);
 static void *port_thread_clock_handle(clockid_t clock);

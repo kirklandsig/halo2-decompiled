@@ -4864,6 +4864,17 @@ void function_48010(real const *color);
 // +0x21e`, 13/18 state sites and 1/5 program bind); member program setter with per-arm `return` or with the interface
 // render-state wrapper both score 184 (`1347 B, +0x21e`, still merging all five binds before colouring). Body unchanged
 // at 202.
+// M3 lane GA r192 (16 valid untried compiled fast trials across 2 batches on HEAD with all 12 matched peers 0x4fe20,
+// 0x1f2b0, 0x1f490, 0x1ccf0, 0x1cc30, 0x1cd90, 0x1ccb0, 0x1c590, 0x1c710, 0x48010, 0x1c290 and 0x222d0 MATCH unless
+// noted, 0 caveats on 0x47930; control 202 at 1392/1392 B, +0x135; body unchanged): default-first RGB/alpha output
+// stores in the 3/5/8 arm 200 (`1392 B`, -2 under bar) and 198 on `switch (mode)` (`1392 B`, -4 under bar, NOT kept);
+// `const real` opacity local ties 202 (`1392 B`, same code); blend 6/7/8 first 202 (`1393 B`); combiner 3/5/8 first
+// 202 (`1394 B`); flat 4-way combiner `else if` 207 (`1392 B`); full shader-descriptor pointer for clear, stores and
+// C or member binds 208 each (`1392 B`); blend 4/5 first 210 (`1392 B`); `format == 0 || format == 2` 243 (`1407 B,
+// +0x139`); member or interface program setter with `if/else` texture modes 262 each on HEAD (`1324 B`) and 261 on
+// `switch (mode)` (`1325 B`, same with mixed C zero / member nonzero binds); shared blend enable/source/op with
+// `if/else` destination 283 (`1302 B`); cull/color-mask `if` locals 309 (`1392 B, +0x0`, loses `0x4fe20`). Body
+// unchanged at 202.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -7639,6 +7650,20 @@ void function_47ea0(short stage, byte flags);
 // (`1592 B, al=60, base +0xc`); `real width = field_c; if (!(width > field_10)) width = field_10;` recovers retail's
 // `add ebp, 0x10` base at exact `fr=0x20b8` (`318` at `1594 B, al=12, mk=11`, only loop-1 perspective normalization
 // and `ja` vs `jbe/jmp` remain, NOT kept). Body unchanged at 317.
+// M3 lane GA r192 (15 untried compiled fast trials across 2 batches checking 0x480a0, 0x484b0, 0x4fe20, 0x501e0,
+// 0x4f010 and 0x508d0 MATCH every run; control 317 at 1592/1592 B, +0x7f, fr=0x20b8, base +0xc; body unchanged): on
+// HEAD (8 trials): single-reference `width` initialized from `field_c` then ternary-raised 314 (`1592 B, base +0x10,
+// fr=0x20b8`, -3 under bar, NOT kept); separate `span` local feeding the `width` ternary 322 (`1583 B, base +0x10`);
+// split `if (perspective)` `function_501e0` call 321 (`1603 B, base +0xc`, emits `je/mov/jmp/xor` per iteration);
+// brace-initialized constants array, member vertex-shader constant upload, unary-minus depth/shift, `1.0f + ratio *
+// 0.0f` scale, and post-increment `i++` loops all tie 317 (`1592 B`). On the clean loop-2 + plain-inline ordered
+// normalizer base (7 trials, NOT kept: match-only): separate `span` local feeding the `width` ternary 316 (`1592/1592
+// B, base +0x10, fr=0x20b8, al=12, mk=11`, matching all 360 other instructions including `movss xmm2` before the
+// multiply and the ordinary-draw spill verbatim, leaving only loop-1 perspective, two `ja` vs `jbe/jmp` width
+// branches, and 4 `int3` pad bytes; + post-width `height` local 317 at `al=16`); `width` initialized from `field_c`
+// then ternary-raised 318 (`1594 B, al=12, mk=11`, same with post-width `height` local), with `if (width < field_10)`
+// 316 (`1598 B, al=17`); split `if (perspective)` call with `width` ternary 308 (`1593 B, al=18`, + post-width
+// `height` 314 at `1594 B, al=15`). Body unchanged at 317.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)

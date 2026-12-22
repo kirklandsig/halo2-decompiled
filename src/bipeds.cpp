@@ -3783,6 +3783,12 @@ void __stdcall function_1c3770(long object_index, dword flags);
 // through a const view of the component 2; the short declared at the function's top 2; the char declared at the
 // function's top and set after the lookup 2 (same code each). Re-run by mistake, scores as recorded: the reference
 // bound to the field 2, a `short const &` 50 (247 B), the reference after the short 2. Body unchanged.
+// With the count read through BIPED_GET at the call, biped_tick_length, word_flags_set before the call to
+// function_1c3770 and bit_vector_set on failure, reject negatives before handling overflow in the byte 58,
+// a byte selection 54, the widened subscript 50 (248 bytes) or the short 59. Normalize both failures in the
+// byte 50 (245 bytes, still saves EBP for the bound). Accumulate validity 99 or rejection 60 (compares in
+// memory but sets and tests two Booleans). Short validity 100, long rejection 99. NOT kept because the
+// second object lookup and different flag clears need a match.
 // @retail 0xe0c70
 void function_e0c70(long arg_159e6d)
 {

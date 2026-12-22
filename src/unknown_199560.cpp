@@ -137,6 +137,13 @@ bool __stdcall function_199740(byte *buffer, long size, byte *destination, long 
 // before a private count, publishing after credit, before credit or per status 37/78/84.
 // NOT kept: 49 needs a one-caller helper and exit order. The 37 adds a count copy,
 // merges the releases and grows to 410 bytes. Both held as patches.
+// AC791: the first stack argument of 0x2cb510 as a count reference 51/49,
+// callback slot scoped to that call 52/50, attempt-only result 162/165,
+// separate rejection after the credit test 89/88. Pointer count with status
+// used before and after release 146/146 (both callers lost), rejection with
+// its own release and early exit 78/71. Pairs use eight pushes then six.
+// NOT kept: 49 still pushes the source instead of loading EAX and stores
+// the callback slot at ESP+0x28 against +0x24. BLOCKED-BY 0x2cb510.
 // @retail 0x1995a0
 bool function_1995a0(byte const *source, dword source_size, byte *destination, long *compressed_size, dword capacity, long level)
 {

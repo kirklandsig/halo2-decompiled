@@ -111,6 +111,9 @@ avoid 0  20.7 -13.9 1.6
 # round 344's first), up it north to the landing beside the door, through it, a
 # few steps down the ramp beyond and off its east side to the floor
 # (port/play's round 404, run f), and east along the floor
+# (script 341's first squad can stay behind that door, its count never
+# falling, while the unit stands in volume 15: then on to the door)
+onward 15 45 40
 way 45  25.00 -12.45 -4.0  25.00 -11.40 -4.0  24.75 -10.65 -4.0  23.95 -10.55 -4.0  24.05 -11.30 -3.78
 way 45  24.20 -12.10 -3.39  24.45 -12.95 -3.0  25.45 -13.45 -3.0  25.62 -12.75 -2.86
 way 45  25.72 -11.60 -2.30  25.55 -10.85 -2.0  25.50 -10.20 -2.0  26.50 -9.85 -2.0
@@ -121,6 +124,11 @@ way 45  37.20 -9.70 -4.0
 # once that script's waves are over it opens the wall south of there and
 # waits for volume 16, as the next room's script does: south, west through
 # a dip in the floor, south again and back east (port/play's round 404)
+# (the wall at the 15th place goes only as script 341 ends, with a blast at
+# it that kills a unit beside it: the script sets global 31 just before.
+# Script 344 waits for volume 16 all along, so after a set back the answer
+# went for it while 341's waves were still on: 5 walks stood at the wall)
+after 16  global 31 not 0  most 900
 way 16  37.60 -10.80 -4.0  38.15 -12.30 -4.0  38.35 -14.00 -4.0  38.50 -16.00 -4.05
 way 16  38.35 -17.80 -4.0  38.10 -19.50 -4.0  37.60 -20.75 -4.0  36.40 -21.15 -4.0
 way 16  35.25 -21.25 -4.3  34.55 -22.00 -4.28  34.30 -23.10 -4.0  33.20 -23.65 -4.0
@@ -143,10 +151,31 @@ way 2  40.20 -37.45 -4.0  38.70 -37.70 -4.3  37.30 -37.95 -4.3  36.00 -38.35 -4.
 way 2  34.70 -38.60 -5.5  33.10 -38.75 -6.25  31.90 -39.00 -6.5  30.70 -39.00 -6.5
 way 2  29.50 -39.30 -6.5  28.00 -39.55 -6.5  26.40 -39.90 -6.5  24.90 -40.20 -6.5
 
-# past the door the scripts wait on volume 43: down off the floor's edge
-# to the strip beside it and west along that strip. Walked once by the
-# search, to the box's east edge at 22.16; the last place, over a low
-# face there, has not been walked yet (round 344)
-way 43  24.90 -40.20 -6.5  25.90 -40.15 -6.5  26.40 -41.50 -6.5  26.62 -42.55 -7.0
-way 43  25.92 -43.40 -7.0  24.82 -43.83 -7.0  23.74 -44.33 -7.0  22.55 -44.45 -7.0
-way 43  20.90 -44.80 -6.5
+# past the door the scripts wait on volume 43: west along the same floor,
+# where the level's own units walked in round 344's reads (212 of them
+# between 23.5 -41.0 and 21.0 -42.0, all at -6.5; round 344's own way went
+# down to the strip south of it, whose west end is a face 0.5 high)
+way 43  24.90 -40.20 -6.5  24.10 -41.00 -6.5  23.20 -41.45 -6.5  22.30 -41.75 -6.5
+way 43  21.50 -41.95 -6.5  20.90 -42.20 -6.5
+
+# then on volume 42, the landing 1.0 above that floor: up the slope at its
+# north end (walked by both C libraries in round 345's batch B)
+way 42  20.90 -42.20 -6.5  20.00 -42.10 -6.2  19.00 -42.30 -5.7  17.80 -42.90 -5.5
+
+# then on volume 17, on the grated walkway 1.5 above the landing. NOT WALKED
+# YET, but for its first place: a stair rises west along the landing's north
+# wall (and one like it along the south wall), seen in the kept frames of
+# round 345's batches A and B; its foot and top are worked out from the
+# view's turns there, 0.5 or more either way. The places on the walkway are
+# where the level's own units stood (over 100 reads, 14.8 -42.5 to 20 -46).
+way 17  17.80 -42.90 -5.5  17.30 -42.20 -5.5  16.60 -41.80 -5.2  15.60 -41.80 -4.6
+way 17  14.60 -41.90 -4.0  14.80 -42.50 -4.0  16.50 -43.10 -4.0  18.10 -44.00 -4.0
+way 17  19.30 -45.00 -4.0  20.20 -45.60 -4.0
+
+# the ways that are run (round 345): the unit was set back in the open on
+# the way to volume 16 (14 of round 344's 31 set backs) and just past
+# volume 2 (9), most while it stood for a fight or for its shield
+run 16
+run 43
+run 42
+run 17

@@ -1115,6 +1115,10 @@ bool g_47f05b;
 // M3 lane GA r180 (reduced-image screen with 16 peers, 15 MATCH; control 34). The start-up block typed as a fixed memory
 // followed by its own 0x15010-byte storage, the page pool placed at that type's size, and the allocator's reference
 // header made a member instead of a base: 35 (140 B, +0x25). Not kept. Body unchanged at 34.
+// F655. Locating embedded or external storage in the fixed base from a pair of pointers,
+// by trailing base / converted pointer / member size / remaining bytes, 54/51/54/54.
+// A relative start or both margins resolved in the base or outer constructor 34 each.
+// All eight lose 0x146b80. Still missing the abstract table store and the arm reload.
 // @retail 0x146a20
 void function_146a20(void)
 {
