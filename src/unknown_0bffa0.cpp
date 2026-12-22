@@ -1762,6 +1762,13 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // (2812 B); the first pair with the half extents written into the call 461 (2816 B), as `extent / origin_offset * 0.5f`
 // 588 (2793 B). The forward cross through cross_product_c1a80(up, left, forward) re-measured 433 (2821 B); with the two
 // box helpers 514 (2794 B), with the corners first 513 (2794 B). Body unchanged.
+// AC789. +0x33 is the exit distance. Four projections still fold different left-axis products.
+// Use the input directly at unit scale, otherwise vector3f_scale 660, with dot3f 671 or the
+// three axis products 673, alternate input via vector3f_assign 664. All grow the frame to 0x174.
+// Project with the point count as bound 1199 or cursor 1228, completed face span 1197 or
+// output span 1176. Each leaves a loop. Perspective products through point2f_set 315, view
+// coordinates through real_point3d_set 499, numerator pair through point2f_set 508 or with
+// planar_scale 530. The 315 form still scales left.i from XMM5 instead of reloading it.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
