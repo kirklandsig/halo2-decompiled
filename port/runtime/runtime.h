@@ -80,7 +80,8 @@ enum port_handle_kind
    then, as the last of them drops it. NULL when the table is full. */
 HANDLE port_handle_new(enum port_handle_kind kind, void *object, void (*close)(void *object));
 /* the object behind a handle of that kind, or NULL (last error set); only
-   for an object that no other thread can close meanwhile */
+   for one that no close frees (input.c's gamepads, whose object is their
+   port's number) */
 void *port_handle_object(HANDLE handle, enum port_handle_kind kind);
 /* the same, and the object stays until port_handle_drop is called with the
    handle, once for each hold that gave an object, whoever closes it */

@@ -36,7 +36,8 @@ lanes), nor is the C runtime (`port/compat/msvc_runtime.c`).
    Microsoft extensions, the fastcall default, `<xtl.h>` from
    `port/platform`), links it with the runtime (`-no-pie`, `-lpthread`) and
    runs it with `HALO2_PORT_ROOT` set to a fresh folder under
-   `build/port/runtime/root/`;
+   `build/port/runtime/root/`; the families are built and run eight at a
+   time, and reported in their order;
 4. counts, per call, the checks that pass; a call is done when every check of
    it passes. `build/port/runtime/summary.txt` holds the result.
 
@@ -66,7 +67,8 @@ code calls `_chkstk` for frames over 4 KB.
 
 async.cpp's `function_120ba0` and `function_120d50` are inline, and
 unknown_1a08d0.cpp calls them, so async.cpp's own object lacks them. test.py
-builds async.cpp from a generated unit (`build/port/runtime/keep_async.cpp`)
+builds async.cpp from a generated unit
+(`build/port/runtime/game_async_test_keep_async.cpp`)
 that includes it and takes their addresses, so the compiler emits them, as
 lane 7's link does for the whole game.
 
@@ -88,13 +90,17 @@ space (below).
 library also exports (below, "On Windows"); it links the online lane's
 `port/online/online_offline.cpp` as a game object for the five socket
 calls, and runs on Linux with the other families and as a Windows program
-with `--windows`. With `--windows` nine more families run as Windows
-programs too: every family but the two that feed the Linux event-device
-backend a pipe (`gamepad_test.cpp`, `game_input_test.cpp`); and two
+with `--windows`. With `--windows` eleven more families run as Windows
+programs too: every family but the three that feed the Linux event-device
+backend a pipe (`gamepad_test.cpp`, `gamepad_map_test.cpp`,
+`game_input_test.cpp`); and two
 programs only Windows has a use for, the Windows gamepad backend's test
 (`gamepad_windows_test.cpp`) and the host layer's
 (`windows/host_layer_test.c`, which also runs on Linux as a family of
-its own, against the host's own C library). The fix-up of aligned SSE
+its own, against the host's own C library). `host_review_test.cpp` (lane
+8's round 349) tests the runtime's edges, on both hosts: handles closed
+while a call is on them, a closed handle's value, an empty path and the
+like. The fix-up of aligned SSE
 moves' test (`sse_fixup_test.cpp`) runs on both, with a second Windows
 run in which a fault the fix-up leaves ends in the start-up's crash
 report (on Linux a child process of the test ends by SIGSEGV instead);
@@ -755,7 +761,7 @@ part, as every Windows program of the port does (round 276).
 - runs the test under Wine (`--wine`; only in a prefix that needs no
   update, as port/probe.py does), with `HALO2_PORT_ROOT` set to a fresh
   `Z:` folder under `build/port/runtime/windows/`;
-- then builds the nine other families' tests (`WINDOWS_MORE_TESTS`) the
+- then builds the eleven other families' tests (`WINDOWS_MORE_TESTS`) the
   same way, with the game files the game-layer tests link (and the
   compiler layer's runtime for Windows), and runs each under Wine with a
   fresh root of its own; the last line counts the runtime's calls that
@@ -781,9 +787,13 @@ part, as every Windows program of the port does (round 276).
   programs in each of its modes (`WINDOWS_START_RUNS`).
 
 The families' tests run four at a time, and so do the start-up's four
-programs (round 299: at a load of 180 the whole of it took 5 min 9 s one
-after another and 2 min 5 s so, both DLLs' and the Linux tests side by
-side each time); a program's own runs stay one after another.
+programs, each with two of its runs at a time (round 299: at a load of 180
+the whole of it took 5 min 9 s one after another and 2 min 5 s so, both
+DLLs' and the Linux tests side by side each time). Since round 300 those
+two parts and the host layer's two programs also run beside each other:
+59 s, where one after another took 118 s, both at a load of about 160 on
+32 processors with the same three suites side by side. A family's own runs
+stay one after another. The report keeps its order.
 
 Three things the harness does for Wine's sake. Every test runs with
 `HALO2_PORT_GAMEPADS=0` unless it is the gamepad test, so no test loads
@@ -838,8 +848,12 @@ layer's `snprintf` is made over
 `_vsnprintf`, which that DLL does not export), in
 `build/port/runtime/windows-ucrtbase`: 582 of 582 checks pass there too
 (2026-12-15). Round 299's count: 18 Windows programs, 1,021 checks in 156
-runs with each DLL. The runtime's Windows objects and the start-up
-import 70 host calls (58 before round 299's twelve: the wide file calls'
+runs with each DLL. Round 300's: 19 programs, 1,170 checks in 157 runs
+(lane 8's `host_review_test.cpp` 73 of them, this round's own 76). The
+runtime's Windows objects and the start-up
+import 73 host calls (70 before round 300's three, for a slim lock that is
+shared and for the system's own status of a failed call; 58 before round
+299's twelve: the wide file calls'
 and the system's rules for the program; 56 before round 298's two for a
 file's write time;
 54 at round 287's end, 49 before its five for a stack overflow:
@@ -1816,10 +1830,13 @@ the same answers on both hosts.
 
 The port's Windows build runs under Wine here, and Wine lets pass several
 things Windows does not. In round 299 every Windows call of the runtime
-was read against its documented behaviour. What was wrong, and what the
+was read against its documented behaviour, and in round 300 the new code
+was tried with several threads on one name, with calls that fail half way
+and with full tables. What was wrong, and what the
 host layer (`host_windows.c`, "names"), the start-up and `memory.c` do
 now. The column "before" was seen under Wine for the letters, the device
-names, the open and the read-only files; the rest of it follows from
+names, the open and the read-only files, and for the rows marked "seen";
+the rest of it follows from
 Windows's documents and the old code, since Wine does not show it:
 
 | on a Windows PC | before | now |
@@ -1827,7 +1844,14 @@ Windows's documents and the old code, since Wine does not show it:
 | a folder's name may have letters the system's code page lacks | such a root could not be opened at all | the program's code page is UTF-8 (the manifest), and names go to the system in its own 16-bit form |
 | a path in the plain form ends at 260 characters, 248 for a folder that is made | a deep root failed at the first long name | a path of 240 characters or more goes in the longer form (`\\?\` in front), whole and in order |
 | `aux`, `nul`, `com1` and the like name a device, whatever ending they have; a dot or space at a name's end is dropped | a save or folder of that name opened a device, or was not found again | such a name goes in the longer form, which takes it as it is. A name alone, such as `NUL`, is left as it is |
-| the C library's open lets no one delete or replace the file meanwhile | a delete of an open file failed | the runtime's open (the game's `CreateFileA`) allows both, and a delete takes the name away at once where the file system can (NTFS). A stream from `fopen` keeps the C library's rule: others may read and write, not delete |
+| the C library's open lets no one delete or replace the file meanwhile | a delete of an open file failed | the runtime's open (the game's `CreateFileA`) allows both, and a delete takes the name away at once where the file system can (NTFS). A stream from `fopen` allows both too (round 300; until then it kept the C library's rule: others may read and write, not delete) |
+| a file cannot take the name of a file that is open, with the plain call | the rename failed (seen) | the rename by POSIX's rule, where the system has it (Windows 10 or later, on NTFS). Elsewhere, and under Wine, the old file is moved aside in its folder first (`port~`, the thread's number, `.old`), the new one takes the name and the old one is deleted; when the second step fails the old file is put back. No thread of the program sees the name without a file meanwhile; another program may |
+| a deleted file that is still open elsewhere can keep its name for a while, and every call on it fails with "access denied" | a file that is as good as gone was reported as one the caller may not open | told apart by the system's own status: the file is not there. A new file or folder of that name is tried for again, four times in 71 ms at most |
+| the C library has places for so many open files and no more (2,048 or 8,192, and 512 streams) | an open that found no place had already emptied the file, or made a new one (seen) | a file is emptied only once it has its place, and one that was made is taken away again. The error is `EMFILE` |
+| two threads that delete one file at once are both told they did it | both (seen) | one is; the other finds no file |
+| a sleep may end up to one timer tick early | it did (seen, under plain Wine too) | it goes on to its end by the steady clock |
+| an empty drive's top folder has no "." entry, so a search there finds nothing at all | an empty folder could not be opened | it is listed as an empty folder |
+| the C library may end the program for a mode of `fopen` it does not know | the program ended (seen with `ucrtbase.dll`) | the host layer reads the mode itself; an unknown one fails (`EINVAL`) |
 | a virus scanner, an indexer or a backup holds a new file for a moment | a delete, a rename or an open failed now and then | tried again, four times in 71 ms at most |
 | a read-only file is not deleted | the delete failed | the mark is taken off first, as Linux needs none |
 | the C library lengthens a file by writing zeros | a map copy's whole length was written once before the copy itself | the system sets the length at once |
@@ -1852,8 +1876,12 @@ what Wine does not do, `windows/strict_system.c` stands between the host
 layer and the system: it refuses a plain path that is too long and a
 longer form that is not in order, holds a file for as many calls as the
 test says, has a file system without the new delete, ends timed waits
-early, shows every name as a link's and gives no memory above the address the system names as the
-highest. The host layer is compiled once more with
+early, shows every name as a link's and gives no memory above the address
+the system names as the highest. Since round 300 it also has the rename by
+POSIX's rule, which Wine lacks, and checks what it is asked in it; and it
+shows a name whose file is deleted and still open, an empty top folder, a
+disk that fills up between a rename's two steps, and sleeps that end
+early. The host layer is compiled once more with
 `windows/strict_system.h` in front, and the same test must pass over it.
 The memory test's program is linked over it too, without the header's word
 for large addresses, for the 32-bit case. `test.py` also stops when a
@@ -1868,12 +1896,32 @@ the old delete alone (3), no way without the new delete (4), the read-only
 mark kept (1), a link's own entry taken for its file's (1), no UTF-8 in
 the manifest (37).
 
+Round 300's checks: tables filled to the last place (4,096 handles; the C
+library's open files, 64 on Linux; its streams); a file replaced 200 times
+while three threads open, read and ask after it; one file deleted by two
+threads at once, 150 times; folders of one name made by several threads;
+200 threads one after another, every second one detached; a gone thread's
+clock; twelve short sleeps. The host layer of round 299 fails 18 of them
+as it is and 28 over the strict Windows (one more or less from run to run,
+since some are races; with `ucrtbase.dll` it ends at the unknown mode). Each part of the new code was taken out in a scratch
+copy, and the test failed each time: the names' lock (2 checks), the way
+by a name aside (10), a name on its way out told apart (3), a failed
+open's undoing (7), emptying only once there is a place (6), the sleep to
+its end (1), a folder's name kept from a file (4), a second try for a
+folder (1), the read-only mark put back (1), the old file put back (2),
+the list of threads there are (1).
+
 In the whole game (headless, with the game's data) the drives were kept
 under a folder whose name has a space and a Cyrillic word, and a script
 pressed through the title into the main menu. The first run, as a Windows
 program under Wine, made its caches, fonts, settings and a profile there;
 the second, and then the Linux build on the same drives, found them all
 and wrote none of them again.
+Round 300, over its new code and with the same kind of folder: a Windows
+and a Linux build side by side, each on blank drives, made the same twenty
+files; then each ran on the other's drives, found its profile, fonts and
+settings, and wrote none of them again (the two save buffers and the
+menu's cache are written at every start).
 
 **Read and found right already:** the 1 ms timer was asked for; no window
 comes up for a library that does not load; the compiler's stack probe is
@@ -1907,14 +1955,22 @@ either handle sees every byte a write has returned, with no flush in
 between (the host's page cache; `FlushFileBuffers` is `fsync`, for the
 disk only). `files_test.cpp` checks both, on Linux and under Wine
 (2026-12-14; lane 7 asked, for a cache file read back a millisecond
-after it was written). The one way two handles could meet: a handle
-closed while another thread is still in a call on it. The runtime then
-closes the descriptor at once, and a file opened meanwhile can get the
-same descriptor number, so the call still under way would read or write
-that file (Windows keeps a closed handle's file open until the calls on
-it are done). Whether any game path closes a file while another
-thread is in a call on it is not known; the runtime does not guard
-against it.
+after it was written).
+
+A handle may be closed while another thread is still in a call on it
+(lane 8's round 349). It is no handle from then on, but its object is held
+until the calls on it end, as Windows keeps a closed handle's file open:
+the call under way finishes on its own file, and the host file's number
+goes to no other file before that. A closed handle's value comes back only
+after the rest of the table, so a stale handle fails instead of reaching
+the object opened next. A call on an object takes it with
+`port_handle_hold` and gives it back with `port_handle_drop`; since round
+300 the save and content searches and the signatures do so too.
+
+When the table is full, or the host has no place for another open file,
+`CreateFileA` fails and leaves the disk as it was: it takes its memory and
+its handle first and opens the host's file last (round 300; before, a new
+file stayed behind, and an old one opened to be written anew was empty).
 
 ## Console paths
 
@@ -1929,6 +1985,9 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`,
 | `\` | `/` |
 | `.` and `..` | dropped and one level up, never above the drive's folder |
 | a component whose exact name is missing | the name in that folder that matches it without regard to case |
+
+An empty path names nothing: it fails as a path that is not found (round
+349; before, it was the title's own drive).
 
 A drive's folder is made the first time a path on it is mapped. So the game's
 disc can stay where it is (`HALO2_PORT_DRIVE_D=/path/to/disc`), and its
@@ -2661,6 +2720,12 @@ by position need the swap.
   in the reverse of their making, deletes the fifth, makes one more (it
   takes the freed folder) and checks the order: with round 295's search
   the host gave `0000000A` first.
+  A save is made whole or not at all (round 300): with no room for another
+  open file, a full disk or a buffer too short for its path, the call
+  fails and nothing of the save stays; before, a folder without a name
+  could stay, or a second save of the same name be made beside one that
+  could not be read just then. One save is made or deleted at a time, so
+  two threads that ask for one new save get the same one.
 - **Downloaded content:** each folder in the drive's `content` folder
   (`t:\content`, `<root>/t/content` on the host) is one package: its
   directory is that folder's console path, with no backslash at the end
