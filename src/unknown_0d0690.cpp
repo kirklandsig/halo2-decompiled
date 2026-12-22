@@ -2844,6 +2844,21 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 // without field pointers (4, NOT kept: order): plain scan + direct blend + `copy_vector` 390 (`2195 B, al=224`),
 // `count`-guarded `mask` with direct blend / reflected + struct normal / reflected + `copy_vector` 529 / 538 / 540
 // (`2206`/`2189`/`2189 B`). Body unchanged at 375.
+// AC795. The 0x28 frame and 566 rows agree. First +0x19 is the exit displacement. The second pins and scale1
+// spill differ. Earlier order with normalize3d on the copy, a color1 pointer, shared pin output and separate
+// luminance assignment 218 (2189 B, +0x2b), pin_real 250, both unchanged by one scale0 expression, pin in call 272.
+// NOT kept (order, pointer and reused pin). On 375 a default bitfield, paired angle and scale records,
+// interpolate_real on the remaps and vector3f_scale inside lighting_normalize_ordered all tie 375. vehicle_dot on
+// the normal 530. RGB vector3f_assign 578, copying then pin_real 624. particle_clamp_175430 on RGB / remaps /
+// luminance / direction0.k 587/375/375/437, control_pitch_pin on RGB / direction0.k / remaps 585/420/375.
+// The 587 gets TEST EAX,EBX but grows the frame to 0x2c. The 587, 585 and 624 lose 0x3db00 and 0x3dfe0.
+// Clamped argument to interpolate_real via lighting_pin / pinned_real 375/375, on 218 316/335 (the first scale
+// still spills before the header test). On 218 vector3f_scale in the normalizer 227, map-first products 236
+// (right pins but +0x18/1c). On 316 separate pin outputs and no color1 pointer 197 (2186 B plus 3 pad), original
+// normalizer 339, also copy_vector 484. NOT kept (normal and statement order).
+// On 197 original remap / function_13bb40 / map-first blend 287/282/330. The latter two together 232
+// (2193 B, map at +0x30/34 and both scale1 stores on the right paths, base red and green swapped registers),
+// restoring normal copy and normalization 519. NOT kept (order). Body unchanged at 375.
 // @retail 0xd37f0
 bool function_d37f0(long type, s_effect_color_query const *query, s_lighting_parameter_block *block,
 	s_lighting_record *record, color3f const *base, color3f const *lightmap)
