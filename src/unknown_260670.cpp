@@ -53,7 +53,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 	s_type_b36ac5 *entries = (s_type_b36ac5 *)entries_argument;
 	s_actor_view *actor = actor_get(actor_index);
 	s_reference result = g_470fa0;
-	bool in_range = false;
+	bool close_enough = false;
 	bool reachable = false;
 	short best_index = NONE;
 	real best_score = 0.0f;
@@ -135,7 +135,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 			long object_index = NONE;
 			if (request->prop_index != NONE)
 				object_index = prop_node_get(request->prop_index)->object_index;
-			function_2705c0(&source, &request->point, request->attractor_radius, object_index, request->attractor_weight, !request->unknown050);
+			function_2705c0(&source, &request->point, request->attractor_radius, object_index, request->pull_weight, !request->unknown050);
 		}
 		else if (actor->unknown358 > 0)
 		{
@@ -177,7 +177,7 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 		}
 		if (request->maximum_distance > entries[index].unknown18)
 		{
-			in_range = true;
+			close_enough = true;
 		}
 		else
 		{
@@ -188,13 +188,13 @@ s_reference __stdcall function_260670(long actor_index, s_2605d0_request const *
 		index++;
 	}
 
-	if (!in_range && !reachable && !request->unknown056 && !actor->unknown264 &&
+	if (!close_enough && !reachable && !request->unknown056 && !actor->unknown264 &&
 		(actor->unknown27c.unknown10 == NONE || (*path_found && count > 0 && ((s_type_f17a25 *)scratch)->unknownae < 8)))
 		actor->unknown5e8++;
 	else
 		actor->unknown5e8 = 0;
 
-	if (request->unknown015 && !in_range)
+	if (request->unknown015 && !close_enough)
 	{
 		best_index = random_index(&g_4e7408->unknown0, count);
 		*path_found = false;

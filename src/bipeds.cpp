@@ -98,7 +98,7 @@ struct s_biped
 	byte unknown0d8[0x10a - 0xd8];
 	byte flags_10a;
 	byte unknown10b;
-	s_biped_block original_orientations;
+	s_biped_block start_orientations;
 	s_biped_block orientations;
 	short node_matrices_size;
 	short node_matrices_offset;
@@ -4298,7 +4298,7 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 	s_biped_definition *definition = BIPED_DEFINITION(biped);
 	short state_offset = *(short *)((byte *)biped + 0x12a);
 	s_animation_state *state = (s_animation_state *)((byte *)biped + state_offset);
-	s_biped_struct_definition *biped_definition = &definition->biped;
+	s_biped_struct_definition *biped_data = &definition->biped;
 	bool result = false;
 	real sine;
 	real cosine;
@@ -4313,9 +4313,9 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 				if (biped->unknown3ec <= 0)
 				{
 					real rate = (biped->control_flags & 8) ? 0.99f :
-						biped_definition->cosine_stationary_turning_threshold;
+						biped_data->cosine_stationary_turning_threshold;
 
-					function_1faf80(arg_159e6d, &biped_definition->physics.flying_physics, &biped->facing_goal,
+					function_1faf80(arg_159e6d, &biped_data->physics.flying_physics, &biped->facing_goal,
 						&biped->control, rate, &biped->unknown3a0);
 				}
 				else
@@ -4335,7 +4335,7 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 						special = true;
 					}
 
-					bool aligned = field_bit_test(biped_definition->physics.flags, 3);
+					bool aligned = field_bit_test(biped_data->physics.flags, 3);
 					vector3f direction;
 					real side;
 					real facing;
@@ -4379,7 +4379,7 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 							right = false;
 						}
 					}
-					if (biped->unknown34a != 1 && !(biped_definition->flags & 1))
+					if (biped->unknown34a != 1 && !(biped_data->flags & 1))
 					{
 						if (biped->unknown34a == 0 && !special && !TEST_FIELD_BIT((biped->flags_134 >> 11) & 1))
 						{
@@ -4397,7 +4397,7 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 					}
 					else
 					{
-						real angle = biped_tick_length() * biped_definition->moving_turning_speed;
+						real angle = biped_tick_length() * biped_data->moving_turning_speed;
 						vector3f turned = biped->forward;
 						real overshoot;
 
@@ -4450,9 +4450,9 @@ bool __stdcall function_e01d0(long arg_159e6d, long *names)
 							real_quaternion_transform *current =
 								(real_quaternion_transform *)((byte *)biped + biped->orientations.offset);
 							real_quaternion_transform *original =
-								(real_quaternion_transform *)((byte *)biped + biped->original_orientations.offset);
+								(real_quaternion_transform *)((byte *)biped + biped->start_orientations.offset);
 
-							if ((long)((dword)biped->original_orientations.size / sizeof(rigid_transform_scaled)) > 0)
+							if ((long)((dword)biped->start_orientations.size / sizeof(rigid_transform_scaled)) > 0)
 							{
 								function_11dbb0((real_quaternion_transform *)&orientation, current, current);
 								function_11dbb0((real_quaternion_transform *)&orientation, original, original);

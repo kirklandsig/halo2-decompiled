@@ -37,7 +37,7 @@ struct s_2605d0_request
 	byte unknown020[0x46 - 0x20];
 	bool unknown046;
 	byte unknown047;
-	real attractor_weight;
+	real pull_weight;
 	real attractor_radius;
 	bool unknown050;
 	bool unknown051;

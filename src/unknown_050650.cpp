@@ -2632,7 +2632,7 @@ void function_298370(long actor_index)
 	bool turning_in_place = false;
 	bool has_target_point = false;
 	s_unit_action_state action(function_e70b0(actor->unit_index).value);
-	point3f target_point;
+	point3f aim_place;
 
 	function_297600(actor_index);
 	actor->field_xe66477 = actor->forward;
@@ -2743,7 +2743,7 @@ void function_298370(long actor_index)
 		else if (actor->override_timer > 0 && (actor->aiming_mode < 4 || actor->override_priority >= 1))
 		{
 			if (function_2967b0(actor_index, (s_type_952051 *)&actor->override_direction_type,
-				false, &direction, &has_target_point, &target_point))
+				false, &direction, &has_target_point, &aim_place))
 			{
 				looking = direction;
 				looked = true;
@@ -2771,7 +2771,7 @@ void function_298370(long actor_index)
 				break;
 			case 2:
 				if (function_2967b0(actor_index, (s_type_952051 *)&actor->looking_direction_type,
-					false, &direction, &has_target_point, &target_point))
+					false, &direction, &has_target_point, &aim_place))
 				{
 					looking = direction;
 					looked = true;
@@ -2857,7 +2857,7 @@ turn_done:
 	if (has_target_point)
 	{
 		actor->output_flags |= 0x8000;
-		actor->output_point = target_point;
+		actor->output_point = aim_place;
 	}
 	actor->output_mode = actor->alert_state < 2;
 }

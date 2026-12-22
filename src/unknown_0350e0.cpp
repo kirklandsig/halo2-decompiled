@@ -6087,7 +6087,7 @@ struct s_shadow_light_frame
 struct s_shadow_light_definition
 {
     byte unknown00[0x20];
-    real falloff_radius;
+    real shadow_fade_length;
     byte unknown24[0x2c - 0x24];
     real near_distance;
     real far_distance;
@@ -6165,8 +6165,8 @@ bool __stdcall function_32350(long index, real input_alpha)
                         real near_distance = (diameter + largest);
                         g_shadow_light_definition.far_distance = far_distance - axial;
                         g_shadow_light_definition.near_distance = near_distance - axial;
-                        real falloff_radius = radial * 2.0f;
-                        g_shadow_light_definition.falloff_radius = falloff_radius;
+                        real shadow_fade_length = radial * 2.0f;
+                        g_shadow_light_definition.shadow_fade_length = shadow_fade_length;
                         if (fabs(dot3f_kij(&g_shadow_light.forward, g_4687ac)) < 0.9f)
                             cross3f_staged(&g_shadow_light.forward, g_4687ac, &g_shadow_light.up);
                         else

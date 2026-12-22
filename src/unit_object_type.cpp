@@ -7535,9 +7535,9 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 		{
 			weapon_empty = true;
 		}
-		byte *flags_definition = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
-		dual_wieldable = bit_vector_test((dword const *)(flags_definition + 0x12c), 22) ||
-			bit_vector_test((dword const *)(flags_definition + 0x12c), 23);
+		byte *unit_flag_bytes = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+		dual_wieldable = bit_vector_test((dword const *)(unit_flag_bytes + 0x12c), 22) ||
+			bit_vector_test((dword const *)(unit_flag_bytes + 0x12c), 23);
 		byte *hand_definition = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
 		second_hand_only = bit_vector_test((dword const *)(hand_definition + 0x12c), 23);
 		for (long i = 0; i < 4; i++)
