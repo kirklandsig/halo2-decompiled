@@ -3073,18 +3073,16 @@ long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output
 		}
 		if (state->count > requested)
 		{
-			s_cached_input_entry *end = state->entries + state->count;
-			for (i = first; end > &state->entries[i]; ++i)
+			for (i = first; last >= i; ++i)
 			{
 				s_cached_input_entry *entry = &state->entries[i];
-				if (((byte *)&entry->input.data[0])[2] && entry->created == g_4ba034)
+				if (last >= i && ((byte *)&entry->input.data[0])[2] && entry->created == g_4ba034)
 				{
 					entry->initial = 0.0f;
-					swap_cached_input(entry, --end);
+					swap_cached_input(entry, &state->entries[last--]);
 					--i;
 				}
 			}
-			last = i - 1;
 		}
 		function_4b160(first, (s_4b160_entry *)state->entries, 1, last);
 		for (i = first; i <= last; ++i)
@@ -3102,21 +3100,23 @@ long __stdcall function_4ac30(s_cached_input_list *state, s_cached_input *output
 		{
 			for (i = state->count - 1; i >= limit; --i)
 			{
+				real *initial = &state->entries[i].initial;
 				if (!((byte *)&state->entries[i].input.data[0])[3] && state->entries[i].initial > 0.0f)
 				{
 					state->entries[i].elapsed -= step;
-					state->entries[i].initial += state->entries[i].elapsed;
-					clamp_cached_input(&state->entries[i]);
+					*initial = state->entries[i].elapsed + *initial;
+					state->entries[i].initial = PIN(state->entries[i].initial, 0.0f, *(real *)&state->entries[i].input.data[3]);
 				}
 				else state->entries[i].elapsed = 0.0f;
 			}
 		}
 		for (i = 0; i < limit; ++i)
 		{
+			s_cached_input_entry *entry = &state->entries[i];
 			if (*(real *)&state->entries[i].input.data[3] > state->entries[i].initial)
 			{
 				state->entries[i].elapsed += step;
-				state->entries[i].initial += state->entries[i].elapsed;
+				entry->initial = entry->initial + entry->elapsed;
 				clamp_cached_input(&state->entries[i]);
 			}
 			else state->entries[i].elapsed = 0.0f;
