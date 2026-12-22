@@ -4777,6 +4777,20 @@ PRIVATE inline void function_1275d8(quaternionf const *arg_0, vector3f const *ar
 // the base term first 336; the opening guard as two returns 336 (the 336s the same code); the listener's velocity
 // through a named pointer 485 (2329 B); the parent index bound by reference 551 (2317 B). Body unchanged at 336;
 // retail keeps the first 0x155760 result in EBX, where this body keeps NONE.
+// M3 lane GB r197 (12 untried compiled clean single-file fast trials with all 9 matched peers 0x125b40, 0x220790,
+// 0x11c120, 0x178c80, 0x16f3a0, 0x14ddc0, 0x14de70, 0x11d6a0 and 0x11d950 MATCH and 0 caveats on 0x127400 every run;
+// control 336 at 2297/2290 B, +0x12, fr=0xe8; body unchanged). On the 336 base: retail operand order inside
+// `function_1275d8` ties 336 (`2297 B, fr=0xe8`, identical code); reading `local_1->velocity_scale` directly at the
+// scale test 422 (`2312 B, fr=0xe8`); saving `local_1->active` ahead of `function_14ddc0` and restoring it in `else`
+// 431 (`2312 B, fr=0xe8`); copying `local_11` into `local_1` as one `s_location` struct 476 (`2299 B, fr=0xe8`);
+// hoisting `SOUND_SYSTEM->listeners` ahead of the loop 485 (`2329 B, fr=0xec`). On the second-`function_14ddc0`
+// ternary base: `local_0 != NONE && g_4686c4 != NONE` alone and retail operand order inside `function_1275d8` both
+// 438 (`2303 B, fr=0xec`); late `function_ba1d0` after the location lookup and fallback 431 (`2268 B, fr=0xe8`,
+// recovers `or esi, -1`, `test bx, bx`, and both memory `cmovne`s); retail-ordered scalar velocity locals 433 (`2281
+// B, fr=0xec`), + `local_0 != NONE` + `s_location` struct copy 436 (`2315 B, fr=0xf0`); scaling a copied `vector3f`
+// velocity local 459 (`2320 B, fr=0xf4`, also recovers `or esi, -1`, `test bx, bx`, and both memory `cmovne`s);
+// saving/restoring `local_1->active` 497 (`2323 B, fr=0xec`). Still BLOCKED-BY `local_4` spill / loop-head NONE
+// split, 0x16f3a0, 0x1420f0 and 0x1427f0. Body unchanged at 336.
 // @retail 0x127400
 void function_127400(bool arg_0)
 {
