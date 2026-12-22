@@ -9,7 +9,7 @@ Opening a movie returns a null handle. The game releases its temporary reservati
 
 | Call | Game caller | Native behavior |
 | --- | --- | --- |
-| Install memory callbacks | Lifecycle initialization at 0x155ea0 | Store the allocation and release pointers, replacing the pair on every call. A null pair clears them. Return 0. The caller ignores the return value and marks playback initialized. |
+| Install memory callbacks | Lifecycle initialization at 0x155ea0 | Take the allocation and release pointers and keep neither: no movie opens, so nothing is ever allocated through them. Return 0. The caller ignores the return value and marks playback initialized. |
 | Select movie audio (0x3e0450) | Playback setup at 0x156090, when its sound device is present | Accept the supplied opener and device. Return void. |
 | Open movie audio (0x3e3c90) | Address passed by setup at 0x156090 | Return null for a device. |
 | Open movie (0x3e0af0) | Setup at 0x156090 passes a name and either 0 or 0x08002000 | Return null for either flag value. The failing open makes no memory callback. |
@@ -32,6 +32,8 @@ The playback unit references all ten numeric calls. Lifecycle cleanup also calls
 | Update its checksum (0x2ce7b0) | Game stream setup at 0x2cc8d0 installs the callback for a wrapped stream. Block reset at 0x2ce8e0 calls it with a null buffer. The native reader calls it for emitted bytes | A null buffer yields 1. Otherwise resume the two sums from the supplied word. The low half holds the byte sum and the high half holds its running sum, both modulo 65521. A nonnull empty span preserves the seed. |
 
 The upload writer supplies level 3. The simulation view supplies level 9. Both use a 32 KiB history and fixed Huffman codes for literals and matches. The writer examines up to 16 candidate matches at level 3 and 256 at level 9. It selects stored blocks when they take fewer bytes or tie. Level 0 always stores. The native writer also accepts levels 1 through 9 and selects level 6 for -1. Its paired callbacks receive the game context and one 196,608-byte workspace. An omitted pair uses host memory. The reader handles stored, fixed and dynamic blocks and uses the window and table space the game already allocated. [Upload writer](../../src/unknown_0b3d30.cpp), [simulation view](../../src/unknown_085540.cpp), [outer writer](../../src/unknown_199560.cpp), [outer reader](../../src/unknown_199740.cpp), [decoder setup and reset](../../src/unknown_2cb5b0.cpp), [game stream loop](../../src/unknown_2cc9d0.cpp), [RFC 1950 container](https://www.rfc-editor.org/rfc/rfc1950), [RFC 1951 compressed format](https://www.rfc-editor.org/rfc/rfc1951).
+
+Fixed codes make the output larger than the original library's, which also writes dynamic ones (the usual library below is a host copy of the same kind). On made-up data at level 9 it was 1.12 to 1.35 times the usual library's size, and up to 6.5 times on zeros alone. The one caller with a limit is the simulation view, which packs the 0x3fe000-byte game state into 0x40000 bytes less four. Round 271 read the live state every 45 s through two loads of a split screen game: about 200,000 to 216,000 bytes of it were not zero, and it packed to 111,000 to 122,000 bytes here against 87,000 to 98,000 with the usual library, less than half of the room. That view type is not the one a system link game uses, so no run has reached the call itself. A state that the usual library packs to more than about 205,000 bytes would need dynamic codes here.
 
 ## Network pages
 

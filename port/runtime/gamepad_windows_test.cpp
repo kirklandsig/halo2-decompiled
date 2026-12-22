@@ -812,6 +812,31 @@ int main()
 	TEST_CHECK("XInputOpen", "four gamepads fill the four ports", four);
 	XInputClose(third);
 
+	/* two go together and one comes back alone: the port it had, not the
+	   other's (the library's number 1 is in the first port) */
+	DWORD third_port = 4;
+	g_fake[3].right_x = 31000;
+	for (DWORD port = 0; port < 4; port++)
+	{
+		HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
+		if (pad && read_state(pad) && g_state.Gamepad.sThumbRX == 31000)
+			third_port = port;
+		if (pad)
+			XInputClose(pad);
+	}
+	DWORD third_bit = third_port < 4 ? 1u << third_port : 0;
+	g_fake[1].plugged_in = 0;
+	g_fake[3].plugged_in = 0;
+	wait_for_changes(0, 1 | third_bit, 2000, &seen_in, &seen_out);
+	bool both_out = third_port != 0 && third_port < 4 && seen_out == (1 | third_bit);
+	g_fake[3].plugged_in = 1;
+	wait_for_changes(third_bit, 0, 3000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "a gamepad that comes back while another is away gets its own port, not the other's",
+		both_out && seen_in == third_bit);
+	g_fake[1].plugged_in = 1;
+	wait_for_changes(1, 0, 3000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "and the other its own", seen_in == 1);
+
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

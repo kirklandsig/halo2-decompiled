@@ -17,7 +17,10 @@
      above the drive's folder;
    - each component is matched without regard to case when the exact name
      is missing (the console's file system ignores case and the game's
-     paths mix it), so "d:\Maps\X.map" finds <root>/d/maps/x.map;
+     paths mix it), so "d:\Maps\X.map" finds <root>/d/maps/x.map; when
+     the host cannot list a folder for want of a descriptor or memory, or
+     the disk fails, the mapping fails with that error, since a name not
+     found then would tell the game a file is missing that is there;
    - a drive's folder is made the first time a path on it is mapped.
 
    port_host_path is also the port's C call for this mapping
@@ -101,14 +104,16 @@ static void port_make_folders(const char *folder)
 	mkdir(path, 0777);
 }
 
-/* the name in a folder that matches a component without regard to case */
+/* the name in a folder that matches a component without regard to case: 1
+   when there is one, 0 when there is none, -1 (errno set) when the host
+   could not tell */
 static int port_match_component(const char *folder, const char *component, char *match, size_t size)
 {
 	DIR *directory = opendir(folder);
 	struct dirent *entry;
 	int found = 0;
 	if (!directory)
-		return 0;
+		return errno == EMFILE || errno == ENFILE || errno == ENOMEM || errno == EIO ? -1 : 0;
 	while ((entry = readdir(directory)) != NULL)
 	{
 		if (strcasecmp(entry->d_name, component) == 0 && strlen(entry->d_name) < size)
@@ -181,8 +186,15 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 		if (lstat(host_path, &status) != 0)
 		{
 			char match[256];
+			int found;
 			host_path[length] = 0;
-			if (port_match_component(host_path, component, match, sizeof(match)))
+			found = port_match_component(host_path, component, match, sizeof(match));
+			if (found < 0)
+			{
+				int e = errno;
+				return port_path_fails(PORT_ERROR_HOST(e), e);
+			}
+			if (found)
 				strcpy(component, match);
 			host_path[length] = '/';
 			strcpy(host_path + length + 1, component);

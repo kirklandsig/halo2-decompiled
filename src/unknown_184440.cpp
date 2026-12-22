@@ -1479,6 +1479,14 @@ __forceinline bool function_184448(long arg_0)
 // more named constants in the body do that in the reduced image, but only by the count of data symbols, so the order
 // stays a lead. Unused locals (diagnostic) never give it: 0 to 32 at the top, 1 to 24 before the force section and 1
 // to 12 in the last block give 6 at best (every eighth or sixteenth count), otherwise 41 to 886.
+// F666. At +0x1d the surface still goes to ESI. EDI carries the instance across the join
+// where retail leaves it at +0x98. The plane rotation copies i,j,k through +0x120..128.
+// matrix_transform_vector with the original distance 987, with bsp3d_get_plane 1003. Only j spills
+// at +0x124 but the frame shrinks to 0x11c4. Three vector3f_scale column products 1007, with
+// the lookup 995 (0x11d4). Accumulating via vector3f_add_scaled 1034. Search through the
+// insertion slot 986, worklist bounded by its end pointer 1013. In-place matrix rotation and
+// both tangent planes built directly 1101. Both forces via vector3f_scale and vector3f_add 1023.
+// Vertex column products or running sum 1104/1004, both transforms that way 1071/989.
 // @retail 0x184440
 void __stdcall function_184440(long arg_0, long arg_1, s_18444a const *arg_2, long arg_3)
 {

@@ -1460,6 +1460,11 @@ void port_vulkan_record_triangles(struct port_pixel_state const *pixel, int shap
    target's own), the fillings of bytes, and the textures made again of
    four floats (a channel not a whole number over its divisor) */
 void port_vulkan_texture_byte_counts(unsigned long long counts[4]);
+/* round 372: the textures' images of fours (HALO2_PORT_VULKAN_TEXTURE_FOURS):
+   the images made, their fillings */
+void port_vulkan_texture_four_counts(unsigned long long counts[2]);
+/* and the four kinds of divisors (red first) their channels may have */
+extern unsigned char const port_four_divisors[4][4];
 /* round 364: the texture table's hint (HALO2_PORT_VULKAN_TEXTURE_HINT):
    the entries found through it, the searches made, and with the check
    the hints compared with the search and those different */
@@ -1586,7 +1591,33 @@ struct port_shader_key
 	   (llvmpipe), opened for Vulkan 1.1, unless
 	   HALO2_PORT_VULKAN_FIRST_LANE is 0 (graphics_vulkan.c sets it) */
 	DWORD first_lane;
+	/* round 372: what the draw settles of each stage's texel reads (its
+	   filters, its address modes, the kind of its image, whether it has
+	   levels: the PORT_FIXED_ bits), so that the shader holds them as
+	   constants and the host device's compiler leaves out every way the
+	   draw does not take. Before, the shader read them from the uniform
+	   buffer at each pixel and held every way behind branches, which
+	   llvmpipe works out all the same for eight pixels at a time. 0 for a
+	   stage that is not read, or with HALO2_PORT_VULKAN_FIXED_STATE=0: the
+	   uniform buffer's (graphics_vulkan.c sets it, port_vk_fixed_of) */
+	DWORD fixed[PORT_TEXTURE_STAGES];
 };
+#define PORT_FIXED_SET 1u             /* the stage's numbers below are the key's */
+#define PORT_FIXED_MAG_LINEAR 2u
+#define PORT_FIXED_MIN_LINEAR 4u
+#define PORT_FIXED_TEXELS 8u          /* coordinates in texels */
+#define PORT_FIXED_BYTES 0x10u        /* an image of bytes */
+#define PORT_FIXED_POWERS 0x20u       /* level 0's sizes are powers of two (port_level_ids' test) */
+#define PORT_FIXED_MIP_LINEAR 0x40u
+#define PORT_FIXED_MIP_READS 0x80u    /* port_stage_lod_numbers' sixth */
+#define PORT_FIXED_HELD 0x100u        /* and its seventh */
+#define PORT_FIXED_NO_BIAS 0x200u     /* no level bias */
+#define PORT_FIXED_ONE_LEVEL 0x400u   /* one level alone: no other is read */
+#define PORT_FIXED_FOURS 0x800u       /* an image of fours: each texel holds its own bytes and its three neighbours' */
+#define PORT_FIXED_ADDRESS_U 12       /* the address modes, four bits each from here (1 wrap, 2 mirror, 4 border, 3 clamp) */
+#define PORT_FIXED_ADDRESS_V 16
+#define PORT_FIXED_ADDRESS_W 20
+#define PORT_FIXED_DIVISORS 24        /* an image of fours' divisors, two bits (graphics_shader.c's port_four_divisors) */
 /* the steps a stored depth word read back may lie from its own value:
    1 where the host turns it into a fraction by a product with the
    nearest float to one over the largest word (every 24-bit value
@@ -1739,9 +1770,27 @@ void port_visibility_draw(int what, unsigned long triangles);
    its result */
 void port_visibility_query_made(unsigned long serial);
 void port_visibility_query_read(unsigned long serial, unsigned long pixels);
-/* the backend reads every query it has made, waiting for the host device
-   (graphics_vulkan.c; nothing when it is off or has none) */
-void port_vulkan_queries_settle(void);
+/* the backend reads the queries of the test with this serial, waiting for
+   the host device if it must (graphics_vulkan.c; nothing when it is off
+   or has none). Round 372: what is finished is read first, then only the
+   test's own commands are waited for */
+void port_vulkan_queries_settle(unsigned long serial);
+/* round 372, for the notes and the tests: how those reads went (0 the
+   count was there, 1 its submission alone was waited for, 2 everything
+   given was), the same for the textures let go to make room for others
+   (0 nothing read them any more; 3 those a draw not finished may still
+   read, of which there are none), and the waits for everything the host device was given, by
+   what asked: its name, how many, their time (0 where the times are not
+   read, graphics_time.c) */
+#define PORT_VULKAN_SETTLES 3
+#define PORT_VULKAN_DRAINS 11
+struct port_vulkan_waits
+{
+	unsigned long settles[PORT_VULKAN_SETTLES], lets[PORT_VULKAN_SETTLES + 1];
+	char const *names[PORT_VULKAN_DRAINS];
+	unsigned long drains[PORT_VULKAN_DRAINS], milliseconds[PORT_VULKAN_DRAINS];
+};
+void port_vulkan_waits_of(struct port_vulkan_waits *out);
 /* round 371: the same for the queries of the commands the host device has
    finished by now, with no wait */
 void port_vulkan_queries_look(void);
