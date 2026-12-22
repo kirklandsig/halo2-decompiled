@@ -2059,6 +2059,17 @@ PRIVATE __forceinline void function_206096(vector3f const *arg_0, real arg_1, ve
 // separate velocities and early returns 1299/1303. Direct wheel cross and five staged roots there
 // 1278 (6200 B, 0x58c, +0x62, release before search). NOT kept: one-caller list accessors, early
 // kinetic root and coefficient order. Existing shared lookups in their place give 1300.
+// M3 lane 13 r261 (fast screens with 0x2056e0, 0x2078f0, 0x2079f0, 0x207ab0 and 0x2277b0, all MATCH each run;
+// control 1291 at 6238/6238 B). The body's vector helpers written through vector3f_assign: the add helper's body
+// 1356 (6249 B); the scale helper's body in place of its component loop 1443 (6201 B); the normalise helper's
+// scaling with the reciprocal first 1291 and with the component first 1291 (the same code each); the magnitude
+// helper's input copy 1601 (5996 B: the copy is forwarded away, the same code as reading in place); add, scale and
+// normalise together 1454 (6185 B); the magnitude copy with the normalise scaling 1601 (5996 B); add and scale 1454
+// (6185 B). Reading: at retail's first magnitude site (0x206c5f on) the projected vector's members sit in XMM6, XMM7
+// and XMM1 and in their home, and the root reads the home in place; this body reaches retail's length only because
+// its five input copies stand in for other bytes retail has. Every form that removes the copies is closer once the
+// rows are lined up (1212 differing rows against 1455) but shorter, so the count rises. NOT kept (none below 1291).
+// Body unchanged at 1291.
 // @retail 0x206090
 bool __stdcall function_206090(s_vehicle_physics_state *arg_0, vector3f *arg_1, vector3f *arg_2)
 {
