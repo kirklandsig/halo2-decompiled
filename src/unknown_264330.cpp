@@ -1913,23 +1913,6 @@ s_node_view *function_26be30(s_iterator *iterator);
 // through a `point3f const *` 348 (1632 B), with the field tail 360 (1656 B), with the three exits 358 (1656 B, +0x69).
 // Marking the view lookup inline does not get it expanded in case 2, so that site is still the inliner's decision, as
 // are the two tail calls. Body unchanged.
-// M3 lane GB r197 (15 untried compiled single-file fast trials on the 338 base with all 12 matched peers 0x1e34e0,
-// 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210, 0x2641c0, 0x25c820, 0x25d700, 0x25d740, 0x25d970 and 0x25da00
-// MATCH unless noted and 0 caveats on 0x262ba0 every run; control 338 at 1624/1616 B, +0x11, fr=0xa0, c=33; body
-// unchanged): case 0 `(char)p[0x27] <= 0` 332 (`1628 B`, -6 under bar, retail uses `< 1`); case 2 `if/else` calling
-// `function_25c860` without inner `break`, case 3 nested `if (view) if (!view[0x88])`, and case 1 nested `if (!p[0x27])
-// if (function_25d610(node))` all tie 338 (`1624 B`, identical code); case 3 decrement testing `view[0x69]` outer 339
-// (`1624 B`); zeroing `*(short *)(p + 0xc)` ahead of `sample = true; update = true; sampled_one = true;` 341 (`1624 B`);
-// case 3 positive `if (function_25da40(node))` 342 (`1628 B`); case 2 `function_b9dd0` ahead of `function_25d740` 343
-// (`1624 B`); post-switch `old_state != ... && *(long *)(p + 0x14) != NONE` with `tracking_get` 343 (`1628 B`); single-
-// store `else if` tail with ternary `function_25d700` reading `*(long *)(actor + 0x338)` directly 344 (`1648 B, +0x69`,
-// removes `push ebp` shrink-wrapping, snaps `maximum`/`actor` to `+0x1c`/`+0x20` and keeps retail's second `!= NONE`
-// test without explicit `return`, while both tail 0x25d700 sites still expand) and with `long current` 361 (`1644 B`);
-// case 0 `!g_470f10[...].kind` first 350 (`1628 B`); three-use `bool is_current` 393 (`1616 B`); `for` loop with two
-// `function_26be30` fetches removing inner `if (node)` 504 (`1672 B, fr=0xa4, c=33`, `0x1e34e0` stays MATCH, case 2
-// 0x25d740 still stays a call); `while ((node = ...) != NULL)` 725 (`1864 B, c=53`, `0x1e34e0` 25). Still blocked by
-// the three inline boundaries (tail 0x25d700 x2, case 2 0x25d740) and the `motion`/`context` stack-slot tie. Body
-// unchanged at 338.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

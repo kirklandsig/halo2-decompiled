@@ -3368,23 +3368,6 @@ struct s_actor_looking_turn_request
 // the target point through the re-got output record 441; the turn side set inside `first == A || first == B` 483; the
 // looking modes as a range test 528 (2012 B); the aiming modes as if / else-if 529 (2026 B); the looking output by if /
 // else 576 (2076 B). Still BLOCKED-BY 0x1fdd90. Body unchanged.
-// M3 lane GB r197 (15 untried compiled single-file fast trials with all 20 matched peers 0x297600, 0x2973f0, 0xb8d30,
-// 0x30bf0, 0x1fdd90, 0x2967b0, 0x2982f0, 0x2980d0, 0x296d60, 0x110ab0, 0xe68c0, 0x297560, 0x1f8660, 0x10f630, 0x2b400,
-// 0x11cc90, 0xb9dd0, 0xe6900, 0x10e9f0 and 0xe70b0 MATCH and 0 caveats on 0x298370 every run; control 442 at
-// 2016/2020 B, +0x2, fr=0xcc, c=27; body unchanged): on clean HEAD (0x1fdd90 expanded, fr=0xcc, c=27): swapping
-// `unknown328 < 4` ahead of `aiming_mode < 4` in looking cases 0-1, De Morgan `!(actor->unrestricted_looking ||
-// forced)`, two-stage aiming publish bool, and naming the 0x30bf0 length in marker/combat arms all tie 442 (`2016 B`);
-// writing `output_mode` ahead of the three output vector copies 459 (`2016 B`); computing `current_side` after both
-// `normalize2d` tests 486 (`2020 B`); inline `(yaw > 0.f)` without `desired_side` 488 (`2024 B`); reference-vector
-// `<= 0.f` check 512 (`2012 B`); range `if/else-if` aiming modes 533 (`2009 B`). On the single-file out-of-line
-// 0x1fdd90 lead (`animation_state != 6 &&` + `function_e70b0` + `idle_cosines[2]` + file-local 4-arg 0xb8d30 and 1-arg
-// 0x110ab0 wrappers + turn-side switch; NOT kept: match-only repeated state test, one-caller wrappers and layout
-// switch; fr=0xc8, c=28, 0x1fdd90 out of line without touching its file): separate looking vector base 412 (`2020/2020
-// B, +0x4b`); shared looking specification pointer with completion flag 446 (`2016 B, +0x4b`, keeps `actor_index` in
-// ESI, merges state-6/else and shares the 0x2967b0 call, but jump-threads 0x2980d0 past `!idle`) and without flag 482
-// (`2048 B, +0x4b`); per-path stores with a single `!looking_valid` fallback 527 (`2016 B, +0x12, c=29`); tri-state
-// looking selector 552 (`1984 B, +0x12`); direct aiming/idle stores skipping the join 594 (`1948 B, +0x12`). Still
-// BLOCKED-BY 0x1fdd90. Body unchanged at 442.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
