@@ -1789,6 +1789,14 @@ PRIVATE inline void light_projection_point_ab(transform4x3f const *matrix, vecto
 // the edges 479 (2813 B) [278/139], on which round 84's pieces 477 [252/125] (the closest aligned rows of this set),
 // swapped cross 518, negative radius 509, swapped cross + plane pointer 529, scale dropped + negative radius 574,
 // parenthesised copy 516, scale dropped 579, plane pointer 564, bool 522. Nothing below 290. Body unchanged.
+// M3 lane 14 r270 (H2M_FAST with 0xc1a80/0x141590/0x163db0/0x11f5f0/0x30bf0, all MATCH; control 290 at 2830/2840 B,
+// +0x33): the reference axis chosen by a switch on the face index (cases 1 and 3) 651 (2776 B), chosen from the
+// face's direction instead of its index 549 (2823 B, +0x1e); the half extents as `0.5f * size * scale` 290; the three
+// tail flags stored after 0x141590's call 290; the cone's corners through a point2f cursor 487 (2806 B); the plane
+// offset stored ahead of the has-plane flag 554 (2803 B). On lane 1 r84's 288 lead (re-measured 288): the edges computed
+// x0, y0, x1, y1, the orthogonal flag as a conditional, the half height ahead of the half width or the tail flags in
+// address order 288 each; the plane distance written out in place of the dot helper 538 (2813 B); the cone depth in two
+// steps 590 (2785 B); a short loop index 660 (2808 B). Body unchanged.
 // @retail 0xc1d90
 void __stdcall function_c1d90(s_light_frame_ab const *frame, s_light_shape_ab const *shape, s_light_projection_ab *entries, short *count)
 {
