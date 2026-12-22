@@ -297,7 +297,7 @@ inline real flock_boundary_clip(real distance, real maximum)
 	return distance < 0.0f ? 0.0f : distance > maximum ? maximum : distance;
 }
 
-inline void flock_add_direction(vector3f *direction, vector3f const *axis, real scale)
+inline void flock_add_direction(vector3f const *axis, real scale, vector3f *direction)
 {
 	direction->i += axis->i * scale;
 	direction->j += axis->j * scale;
@@ -312,14 +312,6 @@ inline void flock_move_point(point3f *point, vector3f const *axis, real distance
 }
 
 real function_30bf0(vector3f *vector);
-
-PRIVATE __forceinline real function_293d31(vector3f const *arg_0, vector3f const *arg_1)
-{
-	real local_0 = arg_0->k * arg_1->k;
-	local_0 += arg_0->j * arg_1->j;
-	local_0 += arg_0->i * arg_1->i;
-	return local_0;
-}
 
 /* steers a flock member away from its volume's faces, optionally moving
    an outside point back into the volume */
@@ -355,7 +347,7 @@ void function_293d30(s_scenario_flock const *definition, point3f *point, real *s
 				if (boundary_range >= distance)
 				{
 					real value = flock_boundary_clip(boundary_range - distance, boundary_range) / boundary_range * 3.0f;
-					flock_add_direction(direction, axis, value);
+					flock_add_direction(axis, value, direction);
 					if (value > maximum_strength)
 						maximum_strength = value;
 					if (clamp_position && distance < 0.0f)
@@ -367,7 +359,7 @@ void function_293d30(s_scenario_flock const *definition, point3f *point, real *s
 				if (distance >= extents[(short)axis_index] - boundary_range)
 				{
 					real value = (1.0f - flock_boundary_clip(extents[(short)axis_index] - distance, boundary_range) / boundary_range) * 3.0f;
-					flock_add_direction(direction, axis, 0.0f - value);
+					flock_add_direction(axis, 0.0f - value, direction);
 					if (value > maximum_strength)
 						maximum_strength = value;
 					if (clamp_position && distance > extents[(short)axis_index])
