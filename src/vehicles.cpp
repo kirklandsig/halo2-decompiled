@@ -5004,6 +5004,39 @@ PRIVATE inline real vehicle_angle_fraction(real angle)
 // vehicle_sign with != 0.0f first 1095 (4714 B); airborne 3x vector3f_add_scaled + late damping 1107 (4714 B); combined
 // shape + MIN squared slopes 1113 (4723 B, fr=0x84); glide speed via basis_dot_xzy 1123 (4730 B) and dot3f_kij 1138
 // (4746 B). Still BLOCKED-BY 0xa75d0, 0x142640 and 0x1427f0 (call/inline split) and 0x78 vs 0x74 frame. Body unchanged.
+// M3 lane 16 r291 (reduced-image screens; control 942 at 4698 B; [n] is the aligned rows left with
+// registers and stack homes masked, main's body [267]). Body unchanged: the forms below line up with retail far better,
+// but none scores under 942 by position, since the entry's register choice and the frame still shift every row.
+// Readings of retail: (1) the head is 0x1427f0's inverse transform expanded into a local velocity vector of its own (its
+// third row is dead), and the drive arm's second transform is 0x142640's; both come out the same through small inline
+// helpers in this file, as matched 0x205be0 has for the inverse one, so the call/inline split needs no change to
+// 0x142640's or 0x1427f0's file. (2) The body never reads the linear velocity's members itself: the glide speed goes
+// through a dot helper summed j, k, i (rows 812-820 exact; it also makes rows 48-84 exact). (3) The rotated control is
+// written i then j. (4) The planar difference is named, then 1/dt, then the products with the inverse first (rows
+// 286-303 exact). (5) The slopes go through a small squared-and-clamped factor, each magnitude a step of its own ahead
+// of its direction test; the driven test is a named bool; the up pointer is read after the speed clamp and each glide
+// scale is computed at its add; both yaw rates are dot3f(&up, &angular_velocity), the yaw torque is
+// vector3f_add_scaled; the glide flag is a one-bit field test (`shr cl, 3; test cl, 1`).
+// Scores in the order the pieces were added: call set of retail 1182 [253]; dots, sign helper and glide sums through the
+// existing helpers 1130 [225]; error from the zero point, airborne torque through vector3f_add_scaled 1206 [195];
+// planar targets and axes as points 1210 [195]; slope factors and flag bits 1193 [180]; lean and rate as points 1123
+// [162]; own local velocity vector 1172 [151]; named difference 1171 [148]; magnitudes as steps 1113 [145]; named driven
+// test 1090 [144]; inverse step after the difference 1114 [138]; glide scales at their adds 1149 [129]; slope helper
+// 1190 [120]; i before j with the yaw torque helper, up-first yaw rates and `!= 0` damage flags 1179, 4755 B [99]; the
+// j, k, i glide dot 1161, 4739 B [95], the best.
+// On the [99] form: control pair through vector2f_assign 1183 [113], the two directions 1176 [106], both 1161 [101];
+// airborne targets accumulated in the target point 1161 [109]; that with the damping inside each statement 1255 [129],
+// where rows 681-762 are retail's; clamped sums named apart 1256 [129]; airborne torques computed at their adds 1176
+// [114]; glide flag as a mask test 1159 [96]. On the [95] form: glide cross through cross3f 1176 [101], both crosses 1198
+// [116] (the torque sums then finish in retail's order, the six airborne cross products turned), cross3f_staged for
+// both 1191 [127], airborne alone 1274 [133], glide alone 1176 [100].
+// Left: (a) EBX at entry. The saved row offset ranks -8 and the drive arm's flags word -9, so the offset takes EBX; retail
+// spills the offset and has the zero vector's pointer there. One integer candidate fewer in the last block, or one more
+// between the drive arm and it, turns the pair: 0xba690 without its named address (diagnostic, 0xba690 lost, 113 B)
+// gives retail's first rows, 1092 at 4730 B [82]. (b) The rotation loads throttle and steering as first factors where
+// retail multiplies from memory; the sides are retail's only while the transform's third row stays live, and move with
+// neither unread locals nor anything after the rotation. (c) The frame: the side speed maximum is spilled over the slope
+// arm, where retail keeps it in XMM7 and leaves the control's j in memory. (d) The airborne torque rows 763-796.
 // @retail 0xf3010
 void __stdcall function_f3010(long vehicle_index, s_vehicle_physics_state *state, real steering)
 {
@@ -7045,6 +7078,13 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // the switch on `(dword)name` 539; the blend's scale and bias commuted 534 (same code). Re-measured on this body:
 // `*active = forced || result > 0.0f` 534, `result` declared ahead of `forced` 534. Still BLOCKED-BY 0xf8070. Body
 // unchanged.
+// M3 lane 16 r291 (reduced-image screens; body unchanged). All eight on the 72 form of the r228 note above, which needs
+// 0xf8070 `inline` in a file of its own and so stays HELD (the owner's OK); rebuilt on today's body it is 72 at 2974 B,
+// one 11-row EBX/EBP swap in the 0xb000597 else arm. 0xf8070's two results as named bools 76; the velocity pointer as
+// a default then an override 75; 0xf8070 as a member of the flag word 72 and with the flag word by reference 72 (both
+// the same code). The selections through small getters taking the vehicle: the velocity 617 (2949 B), velocity and speed
+// 649 (2918 B), the flag test alone 605 (2955 B): the getters are not retail's. The velocity pointer still ranks 28
+// against 12 for the flags address and the reloaded index. BLOCKED-BY 0xf8070.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
