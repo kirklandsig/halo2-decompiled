@@ -226,6 +226,12 @@ int __cdecl _read(int handle, void *data, unsigned int size);
 long long __cdecl _lseeki64(int handle, long long offset, int origin);
 int __cdecl _commit(int handle);
 int port_host_ftruncate(int handle, long long size);
+/* a folder for this program alone, among programs that ask the same, until
+   it is let go: 1 with its lock, 0 when another has it now, -1 when it
+   cannot be locked. For as long as the lock is held the folder has one more
+   file, port~saves.lock, which goes with it, however the program ends */
+int port_host_folder_lock(const char *folder, intptr_t *lock);
+void port_host_folder_unlock(intptr_t lock);
 int port_host_unlink(const char *path);
 int port_host_mkdir(const char *path);
 int port_host_rmdir(const char *path);
@@ -563,7 +569,9 @@ static inline float port_host_floorf(float x) { return (float)floor(x); }
 static inline float port_host_ceilf(float x) { return (float)ceil(x); }
 static inline float port_host_fabsf(float x) { return __builtin_fabsf(x); }
 static inline float port_host_sqrtf(float x) { return (float)sqrt(x); }
-static inline float port_host_powf(float x, float y) { return (float)pow(x, y); }
+/* (not inline: with 2 for x the compiler would make a call of the C
+   library's exp2 of it, and msvcrt.dll has none; host_windows.c) */
+float port_host_powf(float x, float y);
 static inline float port_host_expf(float x) { return (float)exp(x); }
 static inline float port_host_logf(float x) { return (float)log(x); }
 static inline float port_host_sinf(float x) { return (float)sin(x); }

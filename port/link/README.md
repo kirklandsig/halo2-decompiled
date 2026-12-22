@@ -22,18 +22,24 @@ below from a fresh copy of the repository (the files a clone has, with no
 only the programs of the packages named here; the times are that check's,
 on a 32-thread machine other runs kept busy.
 
-What it gives today: the game starts, runs its whole start-up and, with
-the game's data, reaches the title screen. The picture goes to no window
-yet: the window (`port/window/`, `HALO2_PORT_WINDOW=1`) opens once the
-graphics device hands it its frames, a call that is lane 4's to add
-(`port/window/README.md`, "Requests"); until then a frame can be written
-to a file (`HALO2_PORT_FRAME_FILE`, below), and the keyboard and mouse,
-which come with the window, do not reach the game. A gamepad the host
-lets the user open is the game's controller one. Past the menus the
-first level's load passes stop 8 on the game's own record (on main since
-2026-12-16; round 332 retired the link's stand-in for it) and then needs
-the physics library's start-up values from the player's executable at
-stop 9 (step 5 below; "Where the run stops", below).
+What it gives today (checked again in round 346, "A player's steps, from
+a fresh copy", below): the game in a window with its menus, its campaign
+from the first level and its sound, played with a gamepad or with the
+keyboard and mouse. The first level needs the user's own copy of the
+disc's executable beside the data (step 5 below).
+
+**The short way**, once the tools of step 1 and the source of step 2 are
+there, is one command, from a terminal of a desktop session:
+
+    python3 port/window/demo.py --data /path/to/copy --sound
+
+It checks that the host has the 32-bit libraries the window and the
+graphics card need and says what to install when it has not, builds the
+game (optimised, as step 4 does), opens the window, says in the terminal
+what is wrong with the copy of the data when something is, and keeps the
+player's saves for the next start
+(`port/window/README.md`, "One command: the game in a window", has its
+options and the keys). The steps below are the same by hand.
 
 ### On Linux
 
@@ -50,12 +56,12 @@ stop 9 (step 5 below; "Where the run stops", below).
    keep by their demangled names (`llvm-undname`); in the first check,
    without it, none of the 63 was kept and the program stopped at once,
    at the first of them (link.py now stops before building, naming it).
-   Optional: `strace` (`--trace-files`). To run with the host's graphics
-   card (`HALO2_PORT_GRAPHICS=vulkan`) or its sound
-   (`HALO2_PORT_SOUND_OUTPUT=auto`), their 32-bit libraries too:
+   Optional: `strace` (`--trace-files`). To play, the 32-bit libraries of
+   the window, the graphics card (one of Nvidia's needs its driver's own
+   32-bit package in place of `mesa-vulkan-drivers`) and the sound:
 
        sudo dpkg --add-architecture i386 && sudo apt update
-       sudo apt install libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386
+       sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386
 
 2. **The source:**
 
@@ -71,13 +77,18 @@ stop 9 (step 5 below; "Where the run stops", below).
    build makes the same check first and, when a tool is missing, stops
    with one line for each, naming its package, before it builds anything.
 
-4. **Build** (every game file, 1,828, and the port's own code; 70 s here
+4. **Build** (every game file, 1,828, and the port's own code; 124 s here
    with 8 files at once; `--jobs` sets how many, default 8):
 
-       python3 port/link.py --compiler clang --tag play --jobs 8
+       python3 port/link.py --compiler clang --tag play --jobs 8 \
+           --game-opt 2 --port-opt 3
 
-   The program is `build/port/play/image-run.elf` (about 11 MB; 6.6 MB
-   with `--game-opt 2`). The file beside it, `image-run.elf.debug`, is for
+   The two options build the game's files and the port's own optimised.
+   Without `--game-opt 2` the game's own code takes about half as long
+   again for each frame ("What the optimised game is worth", below);
+   without `--port-opt 3` the port's drawing is slower. The program is
+   `build/port/play/image-run.elf` (6.6 MB; about 11 MB without
+   `--game-opt 2`). The file beside it, `image-run.elf.debug`, is for
    a debugger: the program does not need it ("The program's size and its
    start", below). The last lines printed say what was built: on main
    every file compiles, and the undefined names are only the host's
@@ -85,19 +96,24 @@ stop 9 (step 5 below; "Where the run stops", below).
    objects: 0").
 
 5. **The game's data**: a folder that holds the user's own copy of the
-   disc's `maps` folder. It is never part of this repository, and the
-   port only reads it. Since round 324's main the port also reads the
-   physics library's start-up values from the user's own copy of the
-   disc's executable, at the program's start (`port/library/README.md`,
-   "Physics start-up"): `default.xbe` in the same folder, beside `maps`,
-   or the file `HALO2_PORT_XBE` names. Without it the program prints one
-   line, "Physics library start-up values were not found. Set
-   HALO2_PORT_XBE.", and goes on with none; the title screen is reached
-   either way (every run of round 324 had none).
+   disc's `maps` folder, whole (its map files and its `fonts` folder). It
+   is never part of this repository, and the port only reads it. The
+   program looks at the folder when it starts and says in a line each
+   what is wrong with it ("What the program says of the game's data",
+   below): a file that is missing, or one a copy left half done. The
+   first level also needs the physics library's start-up values, which
+   the port reads from the user's own copy of the disc's executable
+   (`port/library/README.md`, "Physics start-up"): `default.xbe` in the
+   same folder, beside `maps`, or the file `HALO2_PORT_XBE` names.
+   Without it the program prints one line, "Physics library start-up
+   values were not found. Set HALO2_PORT_XBE.", the menus play as they
+   do with it, and the first level's load ends the game.
 
-6. **Run** it, from any folder:
+6. **Run** it, from any folder, in a terminal of a desktop session:
 
-       HALO2_PORT_DRIVE_D=/path/to/copy build/port/play/image-run.elf
+       HALO2_PORT_DRIVE_D=/path/to/copy HALO2_PORT_WINDOW=1 \
+           HALO2_PORT_GRAPHICS=vulkan HALO2_PORT_SOUND_OUTPUT=auto \
+           build/port/play/image-run.elf
 
    Ctrl+C ends it (since round 331 through `exit`, so the sound device
    closes, the frame writer writes its last frame and the Vulkan backend
@@ -109,20 +125,29 @@ stop 9 (step 5 below; "Where the run stops", below).
 
    | Setting | What it does |
    | --- | --- |
+   | `HALO2_PORT_WINDOW=1` | the game in a window, with the keyboard and mouse as a gamepad (`port/window/README.md`; it needs the 32-bit window library, `libsdl2-2.0-0:i386`); without it nothing is shown and only a gamepad plays |
    | `HALO2_PORT_GRAPHICS=vulkan` | draws with the host's graphics card (Vulkan); without it the port draws in software, much slower (a second or more for a frame of the menus) |
    | `HALO2_PORT_SOUND_OUTPUT=auto` | plays the sound through the host's sound server (silent by default; `port/sound/README.md`); on a busy machine a longer queue (`HALO2_PORT_SOUND_QUEUE_MS`, the same README) keeps the sound whole |
    | `HALO2_PORT_FRAME_FILE=FILE` | writes the newest frame to FILE (a bitmap picture), at most once a second; `HALO2_PORT_FRAME_NUMBER=N` writes frame N only |
    | `HALO2_PORT_GAMEPAD_SCRIPT=FILE` | a scripted gamepad (`port/play/scripts/`, `port/runtime/README.md`) |
    | `HALO2_PORT_LANGUAGE`, `HALO2_PORT_VIDEO_STANDARD` and the others | the console's settings (`port/runtime/README.md`, "Settings") |
 
-   `--port-opt 3` at the build makes the port's own code faster (the
-   software drawing takes nearly all of a run's time); `port/play/`
-   drives whole runs through the menus.
+   `port/play/` drives whole runs through the menus.
 
 ### On Windows
 
 The Windows program is built on Linux, from the same tree, by the same
 command with `--windows`, and then copied to the Windows PC.
+
+**The short way**, with the tools of step 1 below:
+
+    python3 port/window/demo.py --windows-folder DIR --sound
+
+builds the program (optimised) and puts it in DIR with a start file,
+`play.cmd`, and
+a page on how to play. Copy DIR to the PC and drag the folder that holds
+the game's `maps` folder onto `play.cmd` (`port/window/README.md`, "On a
+Windows PC"). The steps by hand:
 
 1. **Tools**, besides the Linux ones above: `lld-link` (package `lld`),
    `llvm-readobj` and `llvm-dlltool` (package `llvm`), and a folder of
@@ -136,14 +161,17 @@ command with `--windows`, and then copied to the Windows PC.
 
        python3 port/link.py --compiler clang --windows --check-tools
 
-2. **Build** (the Linux program as in step 4, then the Windows one: 112 s
-   here):
+2. **Build** (the Linux program as in step 4, then the Windows one, about
+   the same time again):
 
-       python3 port/link.py --compiler clang --tag play --windows --jobs 8
+       python3 port/link.py --compiler clang --tag play --windows --jobs 8 \
+           --game-opt 2 --port-opt 3
 
-   The programs are `build/port/play/windows/image-msvcrt.exe` and
-   `image-ucrtbase.exe` (about 8 MB each): the same game against either
-   C library of Windows. Each imports only that library, `kernel32.dll`,
+   The programs are `build/port/play/windows/image-msvcrt.exe` (5.4 MB)
+   and `image-ucrtbase.exe`: the same game against either C library of
+   Windows (9.1 MB each without `--game-opt 2`). Round 346 ran the first
+   under Wine with the game's data and Vulkan: 210 frames in 40 s on a
+   busy machine, the title's picture with every pixel lit. Each imports only that library, `kernel32.dll`,
    `ntdll.dll` and `winmm.dll`. If the step ends with "failed: 1 port
    file is left out of the Windows link: FILE (...)" and no program (exit
    status 3), a file of the port does not compile for Windows yet: the
@@ -155,12 +183,15 @@ command with `--windows`, and then copied to the Windows PC.
    copied to:
 
        set HALO2_PORT_DRIVE_D=C:\path\to\copy
+       set HALO2_PORT_WINDOW=1
+       set HALO2_PORT_GRAPHICS=vulkan
+       set HALO2_PORT_SOUND_OUTPUT=windows
        image-msvcrt.exe
 
    The writable drives go to `%LOCALAPPDATA%\halo2-port`
    (`HALO2_PORT_ROOT` names another folder). The settings are Linux's
-   (`HALO2_PORT_SOUND_OUTPUT=windows` for the system's sound; Vulkan
-   through the graphics driver's own `vulkan-1.dll`); Ctrl+C ends it.
+   (Vulkan through the graphics driver's own `vulkan-1.dll`); closing the
+   window or Ctrl+C ends it.
    The disc's executable is found as on Linux (step 5 there):
    `default.xbe` in the data folder, or `set HALO2_PORT_XBE=C:\path\to\file`;
    the Windows program prints the same line without it (round 324: the
@@ -180,6 +211,141 @@ up to date): `python3 port/link.py --compiler clang --tag play --windows
 (with the steps' `HALO2_PORT_DRIVE_D`); `--windows-desktop` runs it on a
 desktop of Wine's own with no display driver, so nothing shows even on a
 host with a display ("The Windows image", below).
+
+### What the program says of the game's data
+
+The console's disc is always there and whole, so the game has no words
+for a file that is not. Until round 346 the port had none either: with the
+wrong folder, or with none, the program ran on with a black picture, and
+the same with a copy of the data that lacks the main menu's map. Since
+then `port/link/data_folder.c` looks at the folder once, before the game's
+main, and writes one line on the standard error for each thing that is
+wrong, with what to do, on both hosts. Lane 12 then read it with fresh
+eyes and found cases with no word or with the wrong one; round 349 mended
+them (the rows marked *):
+
+| The folder | What the program says after "port link: game data:" |
+| --- | --- |
+| none named, and none in the drives' folder | none. Set HALO2_PORT_DRIVE_D to the folder that holds the maps folder of your own copy of the game. |
+| not there, or a file | there is no folder FOLDER, or that it is a file, and the same advice |
+| there, but for a quotation mark or a space at an end of the name * | which name has it, and that the folder is there without it |
+| one the account may not open, or a `maps` or `fonts` folder so * | that the account has no right to read it |
+| the `maps` folder itself, also one that lacks the menus' map * | FOLDER is the maps folder itself. Set HALO2_PORT_DRIVE_D to the folder it is in. |
+| without a `maps` folder, or with a file of that name * | there is no maps folder in FOLDER, or that it is a file |
+| no map file at all * | that there is none, and to copy the whole folder |
+| `mainmenu.map`, `shared.map` or `single_player_shared.map` missing | which one, and what needs it |
+| those three there and no level's map * | that the menus work and no game can start |
+| maps of another build of the game * | how many (or which one), their build, and the build this program loads, in one line |
+| a map file cut short, as by a copy that stopped | its name, how many of its bytes are there, and to copy it again |
+| a map file of its full length with an empty end, as a copy that broke off leaves it * | its name, and to copy it again |
+| a file of the same ending that is no map of this game, or whose header names a length, a type or a name no map has * | its name |
+| the `fonts` folder missing, empty or a file *; without its table | that the game has no text without it |
+| a font missing that a table names, or one that is not whole * | the font's name |
+| files that come slowly * | how many were looked at in 20 s, and to keep the folder on the PC |
+
+A map's build is the one its header names; the game loads only build
+02.09.27.09809 (`version_is_compatible`), and shows a black picture for
+another's with no word. A map file is cut short when it has fewer bytes
+than its own header says. Its last 4 KB are read too: in each of the 30
+maps of a whole copy the file ends with its tags, with at most 3 bytes of
+0 at the end, so an end that is all 0 was never written. A hole in the
+middle of a file with a good end is not found: only a comparison of the
+whole file would find it. The fonts are the ones the folder's own tables
+(`font_table*.txt`) name, each held to its version word. The whole look
+reads about 6 KB of each map and takes 2 to 5 milliseconds for a whole copy of the
+data. Past 20 s it ends and says so: a synced folder may fetch each file
+whole when its first byte is read. Eight files (and eight fonts) are
+named, then only counted; a hidden file is passed over. It changes
+nothing: the game goes on as before, also with no data at all, as the
+port's test runs do. A whole folder gets no line. Letters' case does not
+matter, as in the runtime's drive mapping. A line is written whole however
+long the folder's name (the Windows host layer cuts a printed line at
+1 KB).
+
+With `HALO2_PORT_DATA_CHECK=1` the program looks at the folder, writes its
+lines and ends, with status 1 when there was one and 0 when there was
+none; nothing of the game runs. `play.cmd` uses it (round 349): it says
+what is wrong **before** it starts the game, waits for a key, and says it
+again after the game. Before that a player who started from `play.cmd`
+saw the lines only once the game had ended.
+
+The program started by hand writes the lines in its own terminal. Under
+link.py, and so under `port/window/demo.py`, the program's standard error
+goes to a log; since round 347 link.py prints these lines as they come,
+for the Linux program and for the Windows one, and `demo.py` says them
+again after the run. `demo.py --data` itself refuses, before it builds
+anything, a folder that is none, may not be opened, is the maps folder
+itself or has none in it, each with its reason and with `--data` in the
+advice (round 349; it also takes a folder named `MAPS`, which it refused
+before). The lines are UTF-8, a folder's name in them too, and a Windows
+console reads what a program or a file gives it in the PC's own code
+page, so a name with letters outside plain ASCII came out as other signs.
+Since round 348 `play.cmd` has the console read UTF-8 where it shows them,
+and gives it its own page back after them.
+link.py's report has the lines too: in the summary ("the game's data:
+...") and as `data` rows in `run.txt` and `windows/run.txt`.
+`link_test.py`'s `data` check covers each row with files it makes up (50
+folders), and that the lines are printed while a run goes, and holds the
+build, the largest sizes and the versions to the game's source; its
+`windata` check does it again with a Windows program under Wine, and runs
+the start file with that program in the game's place; its `player` check
+holds `demo.py`, the start file it writes, link.py and the program to the
+same words, the start file to the change of page around the lines and to
+its order, and `demo.py` to its refusals.
+
+**Folders with other letters (round 348).** The Windows program was run
+from a data folder and a drives folder with Cyrillic names, under Wine
+with a UTF-8 locale: 45 s from empty drives (250 frames), 25 s on the
+drives it left (215), and the Linux program 25 s on the same drives
+(211), at a load of 87 to 97; all three went to their time limit.
+`play.cmd` was run by Wine's command interpreter the same way, with a
+console in code page 866 and a data folder without its fonts: before, the
+line on the fonts was in UTF-8 and the interpreter's own lines in 866;
+now every line is UTF-8, both folders' names whole, and the console is in
+866 again after it. (Wine 10.0's interpreter adds a letter to a full path
+that ends in a Cyrillic letter, and then says there is no maps folder; a
+folder whose name ends in a plain letter or a digit works. That is
+Wine's, not the start file's. Not checked on Windows itself.)
+
+### A player's steps, from a fresh copy
+
+Checked in round 346 (2026-12-22) as in round 320: a copy of the
+repository's files with no `build` folder, a home folder of its own, no
+setting in the environment, and a `PATH` with only the programs of the
+packages of step 1. The window library drew on its driver that shows
+nothing, the sound stayed off, and other lanes' work kept the machine busy
+(load 77 to 113):
+
+| Step | Result |
+| --- | --- |
+| `--check-tools` | every tool found, exit 0 |
+| the build by hand with `--game-opt 2 --port-opt 3`, 8 files at once | 124 s, 6.6 MB |
+| the one command's build, 6 files at once | 52 s, 10.6 MB |
+| `demo.py --data`, 40 s | the window opened (640 x 480), Vulkan drew, the title's picture was in the window after 2 s; the drives were kept |
+| the program by hand with the settings of step 6 (no sound), 30 s | the same; the drives in `~/.local/share/halo2-port`; Ctrl+C ended it through `exit` |
+| the program with no data named | the line "none. Set HALO2_PORT_DRIVE_D ..." and a black window |
+
+The one command was run there before it built the game optimised, which
+it does by itself since round 347. Both short ways above were then run in
+a copy of that round's tree ("The one command, optimised", next).
+
+**The one command, optimised.** Both short ways, run in round 347 (the
+objects kept from an earlier build, the window library's driver that shows
+nothing, the Windows program on a desktop of Wine's own with no display,
+load 70 to 105). The faulty copy had a made-up `shared.map` of 3,048
+bytes whose header names 5,000,000:
+
+| Run | What the terminal said |
+| --- | --- |
+| `demo.py --data`, a whole copy, 25 s | the window open 9.5 s after the start; nothing on the data |
+| the same, the faulty copy | at 8.6 s "shared.map is cut short: 3048 of its 5000000 bytes are there. Copy it again.", at 8.7 s the window open; the first line again after the run |
+| the same with `--unoptimised` | the same two lines, at 21.0 and 21.3 s (its first link) |
+| the Windows program (`-- --windows --windows-run 25`), the faulty copy | the window open, and the same line 0.1 s later |
+| `--windows-folder`, then its `play.cmd` by Wine's command interpreter, the faulty copy, 20 s | the 5.2 MB program; after the game what the window said, the same line, and what drew the game |
+
+Not checked here: the window on a real display, the sound by ear, a
+graphics card (this host draws Vulkan on the processor), and Windows
+itself.
 
 ## Running it
 
@@ -624,7 +790,17 @@ owner exposes them, so it follows the owners when they change:
   the reason (`windows/port-files.tsv`, `port-left-out.tsv`) and fails the
   Windows step unless `--allow-left-out` ("A port file left out fails its
   link", below); `--port-opt`, `--define` and
-  `--online-native` reach these files as they do on Linux;
+  `--online-native` reach these files as they do on Linux. The runtime's
+  files and the others get `-fno-builtin-pow` as well (round 348): clang
+  makes `pow(2, x)` a call of `exp2` wherever it can see the 2, and
+  `msvcrt.dll` has no `exp2`, so one such line in one file left the image
+  for that C library a name short. `link_test.py`'s `hostfp` check
+  compiles such a line with both commands at every level, and since round
+  349 its `winnames` check links the Windows image for each C library from
+  the port's own files alone, by this step's own code: the names it lacks
+  must be the game's own, so a name `msvcrt.dll` has not is found in the
+  round that brings it, in about 10 s and with no build of the game (with
+  round 348's flag taken out it names `exp2` and `graphics_pixel.c`);
 - the start-up is the port's Windows one (`port/runtime/test.py`'s
   `WINDOWS_START` and, for each C library DLL, `WINDOWS_START_LIBRARY`),
   and the entry point its `WINDOWS_ENTRY`;
@@ -1969,6 +2145,12 @@ game found none of its own files, which the port does not supply (below).
   its own: status 99, the 64 stack words, 64 frames of that function and
   those words; with no alternate stack the run still ends by signal 11
   with no report (the kernel has nowhere to put the handler's frame).
+  Since round 347 link.py also names one made by a push or a call with the
+  stack pointer at a page's first byte ("a missing page just below the
+  stack pointer"): the word is written in the page below before the stack
+  pointer moves. The report was whole, but link.py called it only a write
+  to an address: 56 of 1,500 runs of the check's program with GCC, 11 with
+  clang; the check now runs it until one falls so.
   Measured with lane 12's round 290 runtime (its `sse_fixup.c` built with
   its folder's command, the same function on the main thread, outside the
   tree):
@@ -3629,10 +3811,33 @@ this.
 The game's files are built unoptimised, as the probe's command says.
 Round 316 measured them optimised. The image is smaller (6.6 MB at -O2,
 10.5 MB at -O0), every file compiles, no name is missing, and without data
-every level reaches the frame loop. It is not faster in a way that
-matters yet: the title screen's time goes into the port's graphics (in
-120 s on a busy machine, 17,663 draws at -O2 and 13,429 at -O0 with the
-software pixel stage, 21,490 and 19,229 with Vulkan and `--port-opt 3`).
+every level reaches the frame loop. On this host it shows little: the
+title screen's time goes into the port's graphics (in 120 s on a busy
+machine, 17,663 draws at -O2 and 13,429 at -O0 with the software pixel
+stage, 21,490 and 19,229 with Vulkan and `--port-opt 3`).
+
+**What the optimised game is worth** (round 346). The graphics device can
+write what each frame's time went to (`HALO2_PORT_GRAPHICS_TIMES`,
+`port/graphics/README.md`); its first part is the game's own code. The
+regression level run was made with `--game-opt 2` and without, side by
+side, both with `--port-opt 3` and Vulkan, on a tree of main with the
+port lanes' rounds of the day (420 s, load 75 to 114):
+
+| Frames | The game's own time a frame, median (mean): optimised | Unoptimised |
+| --- | --- | --- |
+| the menus, from 20 s to 280 s (1,343 and 1,332 frames) | 1.7 ms (5.4) | 3.7 ms (8.5) |
+| the first level, from 300 s on (143 and 148 frames) | 22.1 ms (33.7) | 33.3 ms (50.7) |
+| a second pair, 75 s, the unoptimised game started first: the menus, from 20 s on (135 and 134 frames) | 5.7 ms (9.2) | 8.8 ms (13.8) |
+
+So the game's own code takes about two thirds of the time. On this host,
+which draws on the processor, that does not show: a level frame takes
+640 ms, and the two runs presented 1,728 and 1,729 frames. On a graphics
+card, where the wait for the drawing is short, the game's own time is a
+large part of the 33 ms a frame has at 30 a second; that was not measured
+(no host here has a card). The times are those of a busy machine, so
+their ratio says more than their size. The player's steps build it so
+since round 346, and `port/window/demo.py` by itself since round 347
+(`--unoptimised` builds it as link.py does with neither option).
 
 **Plain -O2 hangs** before the title screen, in `cache_copy_buffer_reclaim`
 (`src/unknown_213d20.cpp:224`). It waits for a flag the file thread sets.
@@ -3930,6 +4135,111 @@ or a global the list lacks, and its `names` check holds both lists to small
 files that disagree in each of these ways, and in ways that do not count.
 
 ## Current numbers (2026-12-22, 1,828 game files)
+
+Round 349 (main f78fce659, no define): every list the same at its start
+and end in each link but for one name in the GCC link, `__strcpy_chk`,
+the host C library's checked `strcpy`, which GCC calls for a line of
+`port/link/data_folder.c`: 1,828, 1,824 and 339 objects; 184, 223 and 449
+names undefined (448 at the start); 0 platform names; the one weak
+override; the "one name" lists and `--reach` 0 new and 0 gone; both
+Windows images with no name missing (9,354,752 and 9,355,264 bytes). The
+program is 10,752,864 bytes unoptimised. The runs end with **0 fix-up
+moves at 0 places**.
+
+New: the program tells more of what can be wrong with the game's data, and
+`play.cmd` says it before the game starts ("What the program says of the
+game's data", above); `link_test.py` links the Windows image for the older
+C library ("The Windows image", above).
+
+The longer runs went three at a time, under a load of 67 to 98 at the
+start and 69 to 111 at the end, with this round's test suites beside the
+end's. The data runs (150 s, for frame 200, which each passed with every
+pixel lit) presented 510 and 524 frames at the start, 487 and 1,907 at
+the end; the level runs (420 s, 8 drawing threads) reached map C by 328.5
+and 308.3 s, with 770 and 850 frames. The census: 38 threads in the runs
+with the software drawing, 23 in the level runs. The Windows runs: 30 s
+with samples, 1,244 and 1,336 frames, 15 of 16 requests answered in both;
+60 s with the game's data, 380 and 248 frames, 12 of 12 and 12 of 13
+answered.
+
+Round 348 (main 70ae8caa2, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 448
+names undefined (one fewer each than round 347: `fnmatch`, which the
+runtime no longer calls); 0 platform names; the one weak
+override; the "one name" lists and `--reach` 0 new and 0 gone. At its
+start the image for msvcrt was a name short (`exp2`, the Windows build's
+list above) and no Windows run was made; at its end both Windows images
+have no name missing (9,344,512 and 9,345,536 bytes). The program is
+10,744,208 bytes unoptimised. The runs end with **0 fix-up moves at 0
+places**.
+
+The longer runs went three at a time, under a load of 52 to 85 at the
+start and 80 to 113 at the end, with this round's test suites beside
+them. The 240 s data runs presented 1,788 and 3,044 frames at the start,
+714 and 480 at the end; the level runs (420 s, 8 drawing threads) reached
+map C at 199.1 and 328.2 s, with 1,892 and 817 frames, and the start's
+went on to the next level at 394.2 s. The round changed the vertex stage
+and the draws, so the difference was checked: the start's build and the
+end's, run side by side under one load (93 to 115), reached map C at
+368.8 and 348.5 s with 791 and 774 frames. The machine made the
+difference, not the change. The census: 38 threads in the runs with the
+software drawing, 23 in the level runs. The end's Windows runs: 30 s with
+samples, 1,610 frames, 16 of 17 requests answered; 60 s with the game's
+data, 258 frames, 13 of 13 answered.
+
+Round 347 (main accebb056, no define): every list the same at its start
+and end, and the same as at round 346's end, in each link: 1,828, 1,824
+and 339 objects; 185, 224 and 449 names undefined; 0 platform names; the
+one weak override; the "one name" lists 0 new and 0 gone; both Windows
+images with no name missing (9,101,312 bytes each). The runs end with **0
+fix-up moves at 0 places**, and `--reach` lists 0 new and 0 gone. The
+program's sizes are round 346's.
+
+New: `port/window/demo.py` builds the optimised game by itself, and what
+the program says of the game's data is printed while a run goes ("What
+the program says of the game's data", above). link.py names a stack
+overflow at a page's first byte too ("A stack overflow", above).
+
+The longer runs went three at a time, under a load of 72 to 130: 758 and
+737 frames in the start's 240 s data runs, 970 and 1,037 in the end's,
+frame 200 every pixel lit in three and 99.9% in the fourth (the end's
+first). The level runs (420 s, 8 drawing threads) reached map C at 318.3
+and 204.8 s, 1,774 and 1,765 frames, with the same program to the byte;
+the end's went on to the next level at 409.3 s (round 347 gave that time
+as map C's).
+The census: 38 threads in the runs with the software drawing, 23 in the
+level runs, every one with the runtime's alternate stack. The Windows runs: 30 s with
+samples, 1,766 and 1,658 frames, 15 of 16 requests answered in both; 60 s
+with the game's data, 283 and 302 frames, 12 of 12 and 12 of 13 answered.
+
+Round 346 (main accebb056, no define): every list the same at its start
+and end in each link but for one new port file, `port/link/data_folder.c`,
+and the library calls only it makes (`stat64`; with GCC also
+`__snprintf_chk`): 1,828, 1,824 and 339 objects; 184, 223 and 447 names
+undefined at the start, 185, 224 and 449 at the end, none of the new ones
+named by a game object; 0 platform names; the one weak override; the "one
+name" lists 0 new and 0 gone; both Windows images with no name missing
+(9,098,752 bytes each, now 9,101,312). The runs end with **0 fix-up moves
+at 0 places**, and `--reach` lists 10 variables, 0 new and 0 gone. The
+program is 10,527,892 bytes unoptimised, 6,465,600 with `--game-opt 2` and
+6,579,400 with `--port-opt 3` as well (10,519,612, 6,461,416 and 6,579,328
+at the start).
+
+New: the program says at its start what is wrong with the folder of the
+game's data ("What the program says of the game's data", above), and the
+player's steps are checked from a fresh copy and build the optimised game
+("What the optimised game is worth").
+
+The longer runs went three at a time, under a load of 59 to 112: 824 and
+785 frames in the start's 240 s data runs, 785 and 899 in the end's, frame
+200 every pixel lit in all four. The level runs (420 s, 8 drawing threads)
+reached map C at 207.2 and 207.6 s, 1,660 and 1,737 frames; both played it
+to tick 5,732, where its scripts end and the next load begins, which the
+end's run also finished (414.8 s). The census: 38 threads in the runs with
+the software drawing, 23 in the level runs, every one with the runtime's
+alternate stack. The Windows runs: 30 s with samples, 1,747 and 1,757
+frames, 15 of 16 requests answered in both; 60 s with the game's data, 312
+and 245 frames, 12 of 12 and 12 of 13 answered.
 
 Round 345 (main 2bbe27f71, no define): every list the same at its start
 and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 447 names
@@ -4963,9 +5273,12 @@ In order of what each brings in (the port's compiler):
    a listed one is gone (its row is then deleted from
    `port/link/reach_known.tsv`); run `--reach` after large merges for the
    port's own files too.
-8. An optimised game build, if one is wanted: `--game-opt 2` is ready for
-   the link and for the Windows image (both link with no name missing,
-   round 317); the probe's command would need the same flags. The
+8. (The player's steps build it since round 346.) An optimised game
+   build: `--game-opt 2` is ready for the link and for the Windows image
+   (both link with no name missing, round 317), and the game's own code
+   takes about two thirds of its time with it ("What the optimised game
+   is worth", above); `port/window/demo.py` builds it so by itself since
+   round 347. Left: the probe's command would need the same flags. The
    variable in `function_16eff0` has its full size on main since batch
    666 (the stop of the optimised Linux build and of lane 6's optimised
    Windows image under Wine, round 328); round 325's optimised walking run
@@ -5011,15 +5324,11 @@ In order of what each brings in (the port's compiler):
     `msvc_runtime.c` needs no change and no macro. Nothing is left here;
     GCC definitions of the four are still not wanted (the bridge serves
     GCC's link with none).
-11. The player's build ("Building and running the port", above): the
-    window waits on the graphics device's call (`port/window/README.md`,
-    "Requests", lane 4; not on main at round 323's start), and the Windows
-    steps are checked as far as the build, on Linux; a run on a Windows
-    PC, and a build in the Windows Subsystem for Linux, are not. With
-    that call in a scratch copy, the Windows program's window opens under
-    Wine on a desktop with no display driver (`--windows-desktop`, round
-    321), so once the call is on main the steps can say a window opens,
-    after one check from a fresh copy.
+11. (Answered on Linux, round 346.) The player's build ("Building and
+    running the port", above): the window's call is on main, the steps say
+    a window opens, and a fresh copy was built and started both ways ("A
+    player's steps, from a fresh copy", above). Left: a run on a Windows
+    PC, and a build in the Windows Subsystem for Linux.
 12. A stack overflow (round 334, "A stack overflow" above): reported
     whole in a level run, on the main thread, with the runtime's line
     first and its callers named in the optimised build too. Since round

@@ -4166,6 +4166,13 @@ void function_192ce0(point3f const *direction, real *gains, bool linear);
 // the tag block read through one pointer 631 (2522 B, the best of the round), also with the start flag through the
 // flag view 631, also without end flags, walk re-indexed and early return 722 (2546 B); without the block pointer but
 // with the early return and swapped stores 721 (2509 B); with the alternate test 751 (2546 B). Body unchanged at 495.
+// M3 lane 13 r260 (reduced-image screens with 0x18a7b0, 0x21d630, 0x21aeb0, 0x21b070, 0x21cf80, 0x21a050, 0x21a080,
+// 0x21bd00, 0x21be20 and 0x21b940 MATCH each run; control 495 at 2504/2518 B). The alternate bit read inside the
+// definition guard 656 (2488 B, +0x1c); the combine test and its key set by one if/else 691 (2487 B); both 680 (2488
+// B). The completed count reset ahead of the gain 495, the stop arm's fade duration written into its call 495 (same
+// code each); the old end's fade duration read in the conversion instead of a local 543 (2500 B), also with the stop
+// arm's 543. The release test stored as the result and then tested 632 (2518 B, retail's length, but the aligned
+// rows are no closer). Body unchanged at 495.
 // @retail 0x21a250
 bool function_21a250(long definition_index, dword sound_flags, long identifier, long controller_definition_index,
 	s_type_99c531 *source, long state, dword flags, real fade_duration)

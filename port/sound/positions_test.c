@@ -17,7 +17,9 @@
    went in), and each sound has 0.2 s of silence after it: what the rooms'
    bin took from each position is then in the capture by itself, 0.15 s
    after the sound's own start (ROOM names the effect and the delay in
-   frames). With "moving" one voice plays a sound of 0.4 s while it goes
+   frames). "lost" is the same after three sounds with an infinity each
+   (a place, a maximum distance, and the room's distance loss at no
+   distance), which must leave the others as they are. With "moving" one voice plays a sound of 0.4 s while it goes
    through the positions, a new one every second work call (every 40 ms);
    with "turning" it stays at one place while the listener turns to a new
    facing every fourth work call (MOVING names the work calls and the
@@ -43,6 +45,7 @@
 #define _GNU_SOURCE
 #include "checks.h"
 #include <float.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -123,12 +126,8 @@ static const float facings[][3] = {{0, 0, 1}, {1, 0, 0}, {0, 0, -1}, {-1, 0, 0},
 /* The first room, as the game programs its first listener environment
    (the effects image, then the effect's description): one reflection of
    the room's input at full level after room_delay frames. */
-static int room_on(void)
+static void room_set(float rolloff)
 {
-    DSEFFECTIMAGELOC location = {room_effect, 10};
-    LPDSEFFECTIMAGEDESC image = NULL;
-    if (XAudioDownloadEffectsImage("room", &location, XAUDIO_DOWNLOADFX_XBESECTION, &image) != S_OK || !image)
-        return 0;
     DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION room;
     memset(&room, 0, sizeof(room));
     room.effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
@@ -137,14 +136,25 @@ static int room_on(void)
     room.I3DL2Reverb.flReflectionsDelay = (float)room_delay / rate;
     room.I3DL2Reverb.lReverb = -10000;
     room.I3DL2Reverb.flHFReference = 5000;
+    room.I3DL2Reverb.flRoomRolloffFactor = rolloff;
     XAudioSetEffectData(room_effect, &room, NULL);
+}
+
+static int room_on(void)
+{
+    DSEFFECTIMAGELOC location = {room_effect, 10};
+    LPDSEFFECTIMAGEDESC image = NULL;
+    if (XAudioDownloadEffectsImage("room", &location, XAUDIO_DOWNLOADFX_XBESECTION, &image) != S_OK || !image)
+        return 0;
+    room_set(0);
     return 1;
 }
 
 /* One position: a 3D buffer as the game makes its voices, played once
    from its start, the device given its work call every step_ms of the
-   test clock until the sound and the GAP after it are rendered. */
-static int play_at(const float *at, unsigned gap)
+   test clock until the sound and the GAP after it are rendered. A
+   FARTHEST distance other than the game's has the distance count. */
+static int play_at(const float *at, unsigned gap, float farthest)
 {
     static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
     DSMIXBINVOLUMEPAIR pairs[5] = {{6, 0}, {8, 0}, {7, 0}, {9, 0}, {10, 0}};
@@ -155,9 +165,9 @@ static int play_at(const float *at, unsigned gap)
     if (!b)
         return 0;
     IDirectSoundBuffer_SetMixBins(b, &bins);
-    IDirectSoundBuffer_SetMaxDistance(b, FLT_MAX, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetMinDistance(b, FLT_MAX, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetRolloffFactor(b, 0, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetMaxDistance(b, farthest, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetMinDistance(b, farthest == FLT_MAX ? FLT_MAX : 1, DS3D_IMMEDIATE);
+    IDirectSoundBuffer_SetRolloffFactor(b, farthest != FLT_MAX, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetPosition(b, at[0], at[1], at[2], DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetBufferData(b, sound, sizeof(sound));
     IDirectSoundBuffer_Play(b, 0, 0, 0);
@@ -265,7 +275,7 @@ static int play_pacing(LPDIRECTSOUND device)
     return 1;
 }
 
-static int run(int light, int turned, int room, enum moving_kind moving, int pacing)
+static int run(int light, int turned, int room, int lost, enum moving_kind moving, int pacing)
 {
     for (unsigned i = 0; i < frames; ++i)
         sound[i] = sample(i);
@@ -308,9 +318,20 @@ static int run(int light, int turned, int room, enum moving_kind moving, int pac
         printf("FAIL no buffer\n");
         return 1;
     }
+    static const float nowhere[] = {HUGE_VALF, 0, 0}, near[] = {0, 0, 2}, here[] = {0, 0, 0};
+    if (lost) {
+        int played = play_at(nowhere, room_gap_ms, FLT_MAX) + play_at(near, room_gap_ms, HUGE_VALF);
+        room_set(HUGE_VALF);
+        played += play_at(here, room_gap_ms, FLT_MAX);
+        room_set(0);
+        if (played != 3) {
+            printf("FAIL no buffer\n");
+            return 1;
+        }
+    }
     for (unsigned i = 0; !moving && !pacing && i < sizeof(positions) / sizeof(positions[0]); ++i) {
         printf("POSITION %u %.9g %.9g %.9g\n", i, positions[i][0], positions[i][1], positions[i][2]);
-        if (!play_at(positions[i], room ? room_gap_ms : gap_ms)) {
+        if (!play_at(positions[i], room ? room_gap_ms : gap_ms, FLT_MAX)) {
             printf("FAIL no buffer %u\n", i);
             return 1;
         }
@@ -324,17 +345,18 @@ int main(int argc, char **argv)
     if ((argc != 4 && argc != 5) || strcmp(argv[1], "positions") ||
         (strcmp(argv[2], "light") && strcmp(argv[2], "plain")) ||
         (strcmp(argv[3], "ahead") && strcmp(argv[3], "turned")) ||
-        (argc == 5 && strcmp(argv[4], "room") && strcmp(argv[4], "moving") && strcmp(argv[4], "turning") &&
+        (argc == 5 && strcmp(argv[4], "room") && strcmp(argv[4], "lost") && strcmp(argv[4], "moving") && strcmp(argv[4], "turning") &&
          strcmp(argv[4], "restarting") && strcmp(argv[4], "stopping") && strcmp(argv[4], "pacing"))) {
         printf("usage: positions_test positions light|plain ahead|turned "
-               "[room|moving|turning|restarting|stopping|pacing]\n");
+               "[room|lost|moving|turning|restarting|stopping|pacing]\n");
         return 2;
     }
     const char *more = argc == 5 ? argv[4] : "";
     enum moving_kind moving = !strcmp(more, "moving") ? moving_source : !strcmp(more, "turning") ? turning_listener :
                               !strcmp(more, "restarting") ? restarting_sound :
                               !strcmp(more, "stopping") ? stopping_sound : not_moving;
-    int code = run(!strcmp(argv[2], "light"), !strcmp(argv[3], "turned"), !strcmp(more, "room"), moving,
+    int code = run(!strcmp(argv[2], "light"), !strcmp(argv[3], "turned"),
+                   !strcmp(more, "room") || !strcmp(more, "lost"), !strcmp(more, "lost"), moving,
                    !strcmp(more, "pacing"));
     printf("DONE\n");
     fflush(stdout);

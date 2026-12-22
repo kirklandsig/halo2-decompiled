@@ -41,7 +41,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -304,25 +306,95 @@ static size_t port_wide_length(const WCHAR *text)
 }
 
 /* one save made or deleted at a time: two threads that make a save of one
-   name at once would each find none and make one */
+   name at once would each find none and make one. The same goes for two
+   copies of the game on one drive folder, so the folder is locked against
+   other programs too for as long as one call takes: on Linux the folder
+   itself, on Windows by a file in it that goes with the lock
+   (host_windows.c). The system lets the lock of a program that ended go. A
+   lock that another program keeps longer than a save call takes (it was
+   stopped in the middle) is waited for this long, and then the call goes on
+   without it, as it does on a drive that cannot be locked */
+#define PORT_SAVE_PATIENCE_MS 2000
+
 static pthread_mutex_t port_save_lock = PTHREAD_MUTEX_INITIALIZER;
+static intptr_t port_save_folder; /* the folder's lock, -1 for none; under the mutex */
+
+#ifndef _WIN32
+/* a folder for this program alone: 1 with its lock, 0 when another program
+   has it now, -1 when it cannot be locked */
+static int port_host_folder_lock(const char *folder, intptr_t *lock)
+{
+	int file = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC), held;
+	if (file < 0)
+		return -1;
+	if (flock(file, LOCK_EX | LOCK_NB) == 0)
+	{
+		*lock = file;
+		return 1;
+	}
+	held = errno == EWOULDBLOCK || errno == EINTR;
+	close(file);
+	return held ? 0 : -1;
+}
+
+static void port_host_folder_unlock(intptr_t lock)
+{
+	close((int)lock);
+}
+#endif
+
+static int port_save_root(const char *root, char *host_root, size_t size);
+
+/* around each save call of a root; one whose folder is not there needs no
+   lock (the call itself says so) */
+static void port_save_begin(const char *root)
+{
+	char host_root[PORT_PATH_SIZE];
+	const struct timespec pause = {0, 1000000};
+	struct timespec start, now;
+	pthread_mutex_lock(&port_save_lock);
+	port_save_folder = -1;
+	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
+		return;
+	clock_gettime(CLOCK_MONOTONIC, &start);
+	while (port_host_folder_lock(host_root, &port_save_folder) == 0)
+	{
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		if ((now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000 >= PORT_SAVE_PATIENCE_MS)
+			return;
+		nanosleep(&pause, NULL);
+	}
+}
+
+static void port_save_end(void)
+{
+	if (port_save_folder != -1)
+		port_host_folder_unlock(port_save_folder);
+	pthread_mutex_unlock(&port_save_lock);
+}
 
 /* the display name stored in a save's folder: 1; 0 when it has none, as a
    save that was being made when the program ended; -1 (errno set) when it
-   could not be read just now (another program holds it, or there is no room
-   for another open file) */
+   could not be read just now (another program holds it, the disk failed, or
+   there is no room for another open file) */
 static int port_save_name(const char *folder, WCHAR *name, size_t count)
 {
 	char path[PORT_PATH_SIZE + 32];
-	int file;
+	int file, e;
 	ssize_t got;
 	snprintf(path, sizeof(path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
 	file = open(path, O_RDONLY | O_CLOEXEC);
 	if (file < 0)
 		return errno == ENOENT || errno == ENOTDIR ? 0 : -1;
 	got = read(file, name, (count - 1) * sizeof(WCHAR));
+	e = errno;
 	close(file);
 	name[got > 0 ? (size_t)got / sizeof(WCHAR) : 0] = 0;
+	if (got < 0 && e != EISDIR)
+	{
+		errno = e;
+		return -1;
+	}
 	return *name != 0;
 }
 
@@ -500,9 +572,9 @@ DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD cre
 {
 	DWORD result;
 	(void)flags; /* the game passes 0 */
-	pthread_mutex_lock(&port_save_lock);
+	port_save_begin(root);
 	result = port_save_create(root, name, creation_disposition, path, path_size);
-	pthread_mutex_unlock(&port_save_lock);
+	port_save_end();
 	return result;
 }
 
@@ -540,7 +612,7 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	int found;
 	if (!name || port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return;
-	pthread_mutex_lock(&port_save_lock);
+	port_save_begin(root);
 	found = port_save_find(host_root, name, folder_name, sizeof(folder_name));
 	if (found > 0)
 	{
@@ -556,7 +628,7 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 	}
 	else
 		port_set_error(found < 0 ? port_error_from_errno(errno, 1) : ERROR_FILE_NOT_FOUND);
-	pthread_mutex_unlock(&port_save_lock);
+	port_save_end();
 }
 
 /* a saved-game search: the root's folders that hold a display name, each
@@ -662,7 +734,9 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 	}
 	snprintf(pattern, sizeof(pattern), "%s%s*", root, root[strlen(root) - 1] == '\\' ? "" : "\\");
 	memset(data, 0, sizeof(*data));
+	port_save_begin(root);
 	listed = port_save_list(search, root, pattern);
+	port_save_end();
 	if (listed <= 0)
 	{
 		port_save_search_close(search);

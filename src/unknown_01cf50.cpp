@@ -4915,6 +4915,13 @@ void function_48010(real const *color);
 // order until an allowance is spent, and 0x222d0's own size decides where it stops; retail's binds do not count
 // against it, as `__forceinline` ones do not, and what is left on the member form is one expansion too many (the 4/5
 // arm's blend op) and the register of the constant 1. Body unchanged.
+// M3 lane 16 r295 (fast screens, every matched peer MATCH each run; control 202 at 1392 B, +0x135): the texture modes
+// set in each program arm 204 (1392 B). On the match-only form with the copied default arms and the member bind, 184
+// (1347 B, +0x21e, 27 rows unpaired) with the unreachable default and 193 (1362 B) without it: the setter's index as a
+// long or its slot by pointer arithmetic 193 each, the texture modes by if/else or by a return per arm 193 each, case
+// 0 written last 185 (1373 B, 41 rows). What is left there is as before: the 4/5 arm's blend op is one expansion too
+// many, and retail keeps the constant 1 in EDX with the program's address as an immediate. NOT kept: identical arms.
+// Body unchanged.
 // @retail 0x47930
 void function_47930(word flags, long format, long mode)
 {
@@ -5655,7 +5662,8 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
     byte const *shader = g_4e3b44[*(long const *)parameters & 0xffff].bytes;
     byte const *tables = *(byte **)(shader + 0x5c);
     byte const *shader_entry = *(byte **)(tables + 4);
-    long pass_count = *((word *)*(byte **)(tables + 0xc) + (*(word *)shader_entry & 0x1ff) + 15) >> 9;
+    word range = *((word *)*(byte **)(tables + 0xc) + (*(word *)shader_entry & 0x1ff) + 15);
+    long pass_count = range >> 9;
     long width0, height0, width1, height1, width2, height2, width3, height3;
     texture_surface_dimensions(1, &width0, &height0);
     texture_surface_dimensions(25, &width1, &height1);
@@ -5693,7 +5701,8 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
         }
         if (!function_16610(*(long const *)(definition + 0x44), 15, pass, variant, target, false)) continue;
         s_filter_coordinates const *coordinates = NULL;
-        if (*(long const *)(record + 0x58) > 0)
+        long coordinates_count = *(long const *)(record + 0x58);
+        if (coordinates_count > 0)
             coordinates = *(s_filter_coordinates **)(record + 0x5c);
         long row = 0;
         while (row < rows - 1)
@@ -7727,6 +7736,20 @@ void function_47ea0(short stage, byte flags);
 // (`1592 B, +0x97, fr=0x20b8, base +0xc, jbe/jmp`); pre-width `height` local feeding `width` 330 (`1599 B, fr=0x20bc,
 // base +0x10, al=29`) or keeping field ternary 309 (`1606 B, fr=0x20bc, base +0x10, jbe/jmp, al=14, mk=9`). Body
 // unchanged at 317.
+// M3 lane 16 r294 (fast screens with 0x480a0, 0x484b0, 0x4fe20, 0x501e0, 0x4f010 and 0x508d0 MATCH each run; control
+// 317 at 1592 B). Everything but the per-pass projection test is solved: the direction through the ordered normalizer
+// of the lighting code with basis_dot_xzy, the position copied ahead of the depth, the depth through basis_dot_xzy and
+// one radius local in both PINs 316 (25 rows unpaired); with the height also taken by const reference in both draws
+// (loop 2's base is then points + 0x10 and both width selections are retail's) 315 at 1592 B, 4 rows unpaired:
+// retail's `test al, al` / `setne dl` in loop 1 and one pad. NOT kept: 2 points, with one-use references. The test on
+// that form: explicit true and false calls, either arm first, 312 (1592 B, 5 unpaired: `je`, `mov dl, 1`, `jmp`, `xor
+// dl, dl` where retail has `setne dl`); `!perspective ? false : true`, `== true`, and (on the 316 form) `? 1 : 0`,
+// that `!= 0` and the parameter read through its address with `!= 0` 326 each (1595 B: the conversion moves out of the
+// loop to a stack byte, frame 0x20bc). On the body alone the parameter read through its address with `!= 0` or `? true
+// : false` 327. Diagnostic only, never kept: a flag started false and set under the test 89 (`xor` / `je` / `mov`), an
+// always-true second term 20 (`setne` in the loop; one multiply's operands left), that with the depth bounds on the
+// field in place of the radius local 58. So retail's conversion still had two arms when the loop's constants were
+// moved out and became `setne` later; a plain form that does this is what is missing. Body unchanged.
 // @retail 0x4f7e0
 bool __stdcall function_4f7e0(long tag, s_501e0 const *points, long count, long bitmap,
     real cosine, real sine, bool segments, bool perspective, bool filtered)

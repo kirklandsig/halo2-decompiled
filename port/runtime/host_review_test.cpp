@@ -604,6 +604,33 @@ static bool make(const char *path)
 	return file != INVALID_HANDLE_VALUE && CloseHandle(file);
 }
 
+#ifdef __ELF__
+extern "C" int __cdecl getrlimit(int which, unsigned long limits[2]);
+extern "C" int __cdecl setrlimit(int which, const unsigned long limits[2]);
+#define HOST_RLIMIT_NOFILE 7
+
+/* a host that can open nothing more cannot list a folder either, so a name
+   there in another case cannot be found: the game must hear of an error,
+   not that the file (a save, say) is not there */
+static void names_with_no_descriptor()
+{
+	unsigned long limits[2], none[2];
+	bool set = getrlimit(HOST_RLIMIT_NOFILE, limits) == 0;
+	none[0] = 0;
+	none[1] = limits[1];
+	SetLastError(0);
+	set = set && setrlimit(HOST_RLIMIT_NOFILE, none) == 0;
+	DWORD attributes = GetFileAttributesA("z:\\NAMES\\inner\\FILE.BIN"), error = GetLastError();
+	DWORD exact = GetFileAttributesA("z:\\kept.bin");
+	set = setrlimit(HOST_RLIMIT_NOFILE, limits) == 0 && set;
+	TEST_CHECK("GetFileAttributesA", "a name in another case, the host unable to list its folder: an error, not \"not found\"",
+		set && attributes == 0xFFFFFFFF && error != 0 && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND);
+	TEST_CHECK("GetFileAttributesA", "the exact name needs no list", set && exact == FILE_ATTRIBUTE_NORMAL);
+	TEST_CHECK("GetFileAttributesA", "and the other case is found again once the host can",
+		GetFileAttributesA("z:\\NAMES\\inner\\FILE.BIN") == FILE_ATTRIBUTE_NORMAL);
+}
+#endif
+
 static void names()
 {
 	WIN32_FILE_ATTRIBUTE_DATA data;
@@ -640,6 +667,9 @@ static void names()
 		GetFileAttributesA("z:\\Names\\.\\Other\\..\\Inner\\File.Bin") == FILE_ATTRIBUTE_NORMAL);
 	make("z:\\Names\\..\\..\\..\\kept.bin");
 	TEST_CHECK("CreateFileA", "\"..\" past the drive's root stays on the drive", GetFileAttributesA("z:\\kept.bin") == FILE_ATTRIBUTE_NORMAL);
+#ifdef __ELF__
+	names_with_no_descriptor();
+#endif
 	make("z:\\..\\d\\out.bin");
 	TEST_CHECK("CreateFileA", "\"..\" reaches no other drive's folder", GetFileAttributesA("d:\\out.bin") == 0xFFFFFFFF);
 
