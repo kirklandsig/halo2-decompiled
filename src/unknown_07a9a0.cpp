@@ -3018,6 +3018,20 @@ static inline long ratings_party_spread(s_surface_description *variant)
 // 859 (`2760 B, fr=0xcc`); `function_1934b0(variant)` + `if/else if` minimum in `add_mask` 860 (`2796 B`); nesting
 // `add_mask` inside `if (!adding_group)` 872 (`2784 B`); `player_count` local after `!summary` 874 (`2776 B`). Body
 // unchanged at 791.
+// M3 lane GA r192 (17 valid untried compiled fast trials across 2 batches on the 791 base with all 18 matched peers
+// 0x6d4c0, 0x73530, 0x63220, 0x631f0, 0x192e60, 0x193300, 0x1932c0, 0x1931a0, 0x193250, 0x193400, 0x193440, 0x193470,
+// 0x1934b0, 0x1934d0, 0x1933a0, 0x1933d0, 0x91e30 and 0x91f00 MATCH every run, 0 caveats on 0x7e210; control 791 at
+// 2808/2828 B, +0x2, fr=0xd0, ret 4; body unchanged): `{ result = false; return result; }` on excess alone or on both
+// opening and excess 799 (`2796 B, fr=0xd0`); `bool adding_group = false` set inside `if` 830 (`2812 B`); group loop
+// bounded by `summary->machine_count` 834 (`2808 B`); result-first `ratings_party_spread` 837 (`2808 B`); player loop
+// bounded by `summary->player_count` 843 (`2808 B`); inline `function_193470(variant)` in `balance_teams_by_count`
+// 848 (`2812 B`); `function_1934b0(variant)` in `add_mask` keeping ternary minimum 848 (`2816 B`); both histogram
+// loops bounded by `summary->machine_count` 850 (`2808 B`); `if/else if` `add_mask` minimum 865 (`2792 B`); scoped
+// `machine_ids` with `long histogram[16]` zero-init / `memset` 885 / 889 (`2760 B, fr=0xb0`, overlapping `machine_ids`
+// and cutting the frame by `0x20`), scoped `long histogram[16]` alone 887 (`2760 B, fr=0xb0`), combined with
+// `adding_group` in `if` + `{ result = false; return result; }` 887 (`2748 B, fr=0xb0`); calling existing matched
+// `session_summary_get_player_value` (`0x63220`) alone 972 (`2648 B, fr=0xc4`, stays out of line), with `long
+// histogram[16]` 972 (`2648 B, fr=0xa4`), combined 1085 (`2536 B, fr=0xa8`). Body unchanged at 791.
 // @retail 0x7e210
 bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {

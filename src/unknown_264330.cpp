@@ -1890,6 +1890,20 @@ s_node_view *function_26be30(s_iterator *iterator);
 // case 3 direct per-arm `-=` 350 (`1632 B`); inverted `if (!function_2641c0(...))` and sequential `if (sample && update
 // && ...)` 379 each (`1620 B`). Still blocked by the three inline boundaries (tail 0x25d700 x2, case 2 0x25d740) and
 // the `motion`/`context` stack-slot tie. Body unchanged at 338.
+// M3 lane GB r194 (16 untried compiled single-file fast trials on the 338 base with all 10 matched peers 0x1e34e0,
+// 0x263210, 0x264330, 0x265680, 0x264b50, 0x264210, 0x2641c0, 0x25c820, 0x25d700 and 0x25d740 MATCH and 0 caveats on
+// 0x262ba0 every run; control 338 at 1624/1616 B, +0x11, fr=0xa0, 33 calls; body unchanged): function-scope `motion`
+// and `context` together, `context` at function scope with `motion` in loop, `motion` at function scope with `context`
+// in loop, `iterator`/`node` declared at function top, case 2 early breaks without `else` (keeping `y`/`x`), case 3
+// `if/else` `short decrement`, case 1 early break, and `word` age `+= 25` with plain `short` `maximum` compare all tie
+// 338 (`1624 B`, identical code; `motion`/`context` stay swapped at `+0x40`/`+0x78`); case 2 `x` before `y`, case 3
+// flipped `< 2`, and loop-tail nested `if` with `> 0` tie 338 (`1624 B`, minor code diffs); case 0 and case 4 inverted
+// `!(*(real *)(p + 0x10) < 1.0f)` 316 (`1632 B`, NOT kept: match-only flipped compare, worse length `1632/1616 B`,
+// emits wrong `movss xmm1, [1.0f]; comiss xmm1, xmm0; ja` that only realigns the unaligned diff); case 4 inverted
+// `if (p[0x27])` 342 (`1628 B`); dropping `long current` for a 2-exit direct `*(long *)(actor + 0x338)` tail alone 349
+// (`1648 B, +0x31`, removes `push ebp` shrink-wrapping); case 0 `<= 0` first 355 (`1640 B`); single-exit `end_view`
+// tail keeping `long current` 361 (`1644 B`). Still blocked by the three inline boundaries (tail 0x25d700 x2, case 2
+// 0x25d740) and the `motion`/`context` stack-slot tie. Body unchanged at 338.
 // @retail 0x262ba0
 void function_262ba0(long actor_index)
 {

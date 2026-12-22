@@ -157,9 +157,9 @@ the game's own output goes to the link's log, which is read only after
 the run), and demo.py prints it at once: the window's opening line, or why
 there is no window. With no window, demo.py ends the run the way Ctrl+C
 does (the game would go on with nothing to see), and says why last of all,
-with what to do; it then ends with status 4. In a run of the Windows image
-(the link's --windows-run after --) the file is not set: the link hands the
-Windows program host paths only for the settings it knows.
+with what to do; it then ends with status 4. The Windows program's window
+(the link's --windows-run after --) is read the same way, before the Linux
+program's where both run.
 
 The console kept between runs (round 346; README.md, "Kept between
 runs"). The console's writable drives (HALO2_PORT_ROOT: the game's cache
@@ -173,9 +173,18 @@ before round 346 did). While a run goes it holds the system's advisory
 lock on the folder, and a second run on the same folder is refused before
 anything is built (exit 2). The start's lines and the dry run say what
 the folder holds (drives, files, bytes on disk), and so does a line after
-the run. A run of the Windows image (the link's --windows-run after --)
-keeps its drives in the link's own run folder: the link's Windows run
-takes no --port-root.
+the run. A game that still runs on the folder with no demo.py holding it
+(one that outlived its demo.py) is found by its settings, and a new run is
+refused the same way. The Windows program's run uses the same folder.
+
+The Windows program (round 348). With the link's --windows --windows-run N
+after --, the Windows program runs under Wine for N seconds, and the Linux
+one, built all the same, runs after it only when --seconds is given
+(README.md, "The Windows program under Wine"). --windows-folder DIR runs
+nothing: it builds the Windows program and puts it in DIR with a start file
+(play.cmd) that sets what demo.py would, and a guide, to copy to a Windows
+PC, where the data's folder is dragged onto the start file (README.md, "On
+a Windows PC").
 
 What draws the game (round 347; README.md, "Which graphics card draws").
 The game is a 32-bit x86 program, so it can draw on a graphics card only
@@ -278,10 +287,15 @@ WINDOW_STATE_SETTING = "HALO2_PORT_WINDOW_STATE_FILE"
 WINDOW_STATE_FILE = "window-state.txt"
 WINDOW_STATE_RE = re.compile(r"^(open|none): (.*)$")
 NO_WINDOW_STATUS = 4
-# the link's options that run the Windows image (the file's host path
-# would not reach it: the link hands the Windows program host paths only
-# for the settings it knows, port/link.py's WINDOWS_PATH_SETTINGS)
+# the link's options that run the Windows program under Wine (it runs before
+# the Linux one; since lane 7's rounds 339 and 340 the link hands it the
+# window's files and the console's drives as it hands them to the Linux
+# program, port/link.py's WINDOWS_PATH_SETTINGS and run_root), the seconds
+# it goes without a number, and whether it goes on a desktop of Wine's own
+# with no display
 WINDOWS_RUN_OPTION = "--windows-run"
+WINDOWS_RUN_SECONDS = 30.0
+WINDOWS_DESKTOP_OPTION = "--windows-desktop"
 # round 346 (README.md, "Kept between runs"): the console's writable drives
 # (the runtime's HALO2_PORT_ROOT: a folder for each drive the game writes,
 # with its cache partitions, the player's profile and settings, and saved
@@ -293,8 +307,145 @@ WINDOWS_RUN_OPTION = "--windows-run"
 # campaign's progress. Two runs on one folder at once would write the same
 # files, so a run holds the system's advisory lock on the folder itself
 # while it goes, and a second run that finds it held is refused before
-# anything is built (exit 2)
+# anything is built (exit 2). A game that outlived its demo.py (which was killed, or a
+# Windows program on a desktop of Wine's own, which no interrupt reaches)
+# holds no lock but still writes there: it is found by its settings
+# (games_on), and a new run is refused the same way
 KEPT_DRIVES = ROOT / "build" / "port" / "window-drives"
+ROOT_SETTING = "HALO2_PORT_ROOT"
+GAME_IMAGE_RE = re.compile(r"^image(?:-[\w-]+)?\.(?:elf|exe)$")
+# round 348 (README.md, "On a Windows PC"): demo.py --windows-folder DIR
+# builds the port's Windows program and puts it in DIR with a start file,
+# which a player copies to a Windows PC and starts there with the folder of
+# their data. The start file (a batch file: nothing to install) sets what
+# demo.py sets for a run here, leaves a setting the PC's own environment
+# has as it is, keeps the console's drives beside it, and says before the
+# game when the PC lacks the 32-bit form of the graphics cards' Vulkan
+# loader, and after it what the window and the graphics device said and how
+# the game ended. Its lines set no value inside parentheses, so a folder's
+# name with parentheses in it does not end a block early
+WINDOWS_LIBRARY = "msvcrt"
+WINDOWS_IMAGE = "image-%s.exe" % WINDOWS_LIBRARY
+WINDOWS_START, WINDOWS_GUIDE = "play.cmd", "how-to-play.txt"
+WINDOWS_START_TEXT = '''@echo off
+rem The game in its window on this PC: made by port/window/demo.py --windows-folder.
+rem Drag the folder that holds the game's own maps folder (your copy of the game's
+rem files) onto this file, or in a command prompt: play.cmd C:\\path\\to\\copy
+rem Without one it takes HALO2_PORT_DRIVE_D's folder, else the folder this file is
+rem in, when the maps folder is there. A setting made before this file is started
+rem is left as it is.
+setlocal
+for %%I in ("%~dp0.") do set "HERE=%%~fI"
+set "DATA=%~1"
+if not defined DATA set "DATA=%HALO2_PORT_DRIVE_D%"
+if not defined DATA if exist "%HERE%\\maps" set "DATA=%HERE%"
+if not defined DATA goto nodata
+for %%I in ("%DATA%") do set "DATA=%%~fI"
+if not exist "%DATA%\\maps" goto nomaps
+set "HALO2_PORT_DRIVE_D=%DATA%"
+set "HALO2_PORT_WINDOW=1"
+set "HALO2_PORT_WINDOW_STATE_FILE=%HERE%\\window.txt"
+if not defined HALO2_PORT_ROOT set "HALO2_PORT_ROOT=%HERE%\\drives"
+@SETTINGS@
+rem the log of a game that still runs from this folder cannot be opened again;
+rem that game's own window.txt stays
+2>nul (>>"%HERE%\\log.txt" echo off) || goto busy
+if exist "%HERE%\\window.txt" del "%HERE%\\window.txt"
+set "SYSTEM32=%SystemRoot%\\SysWOW64"
+if not exist "%SYSTEM32%" set "SYSTEM32=%SystemRoot%\\System32"
+if /i not "%HALO2_PORT_GRAPHICS%"=="vulkan" goto start
+if exist "%SYSTEM32%\\vulkan-1.dll" goto start
+echo This PC has no Vulkan loader for 32-bit programs, so no graphics card can draw
+echo the game: the processor will, many times slower. The graphics card's current
+echo driver, from the card's maker, brings the loader.
+echo.
+:start
+echo The game starts; its window opens in a moment. Close the window to end it.
+echo If no window has opened after a minute, press Ctrl+C here.
+echo.
+"%HERE%\\@IMAGE@" > "%HERE%\\output.txt" 2> "%HERE%\\log.txt"
+set "STATUS=%errorlevel%"
+echo What the window said when it opened:
+if exist "%HERE%\\window.txt" type "%HERE%\\window.txt"
+if not exist "%HERE%\\window.txt" echo nothing: the game ended before its first frame.
+echo What drew the game:
+"%SystemRoot%\\System32\\find.exe" "graphics: Vulkan backend" < "%HERE%\\log.txt"
+if errorlevel 1 echo the port's own drawing, on the processor.
+"%SystemRoot%\\System32\\find.exe" "graphics: Vulkan backend off" < "%HERE%\\log.txt" > nul
+if not errorlevel 1 echo So no graphics card drew it: the processor did, many times slower. The graphics card's current driver, from the card's maker, brings its 32-bit Vulkan driver.
+if "%STATUS%"=="0" echo The game ended by itself.
+if "%STATUS%"=="@CLOSED@" echo The game was ended by its window's close or by Ctrl+C.
+if "%STATUS%"=="3" echo The game stopped at a fault: the end of "%HERE%\\log.txt" says where.
+if not "%STATUS%"=="0" if not "%STATUS%"=="@CLOSED@" if not "%STATUS%"=="3" echo The game ended with status %STATUS%: the end of "%HERE%\\log.txt" may say why.
+if not "%STATUS%"=="3" goto done
+"%SystemRoot%\\System32\\find.exe" "@NOT_FOUND@" < "%HERE%\\log.txt" > nul
+if errorlevel 1 goto done
+echo The physics library's start-up values were not found, which the first level needs:
+echo put your copy of the game's executable, named @XBE@, beside the maps folder.
+goto done
+:nodata
+echo Drag the folder that holds the game's own maps folder (your copy of the game's
+echo files) onto this file, or start it in a command prompt with that folder:
+echo     play.cmd C:\\path\\to\\copy
+set "STATUS=2"
+goto done
+:nomaps
+echo There is no maps folder in "%DATA%": give the folder that holds it.
+set "STATUS=2"
+goto done
+:busy
+echo "%HERE%\\log.txt" cannot be written: a game started from this folder still runs,
+echo or the folder cannot be written to (copy it to a place of your own).
+set "STATUS=2"
+:done
+echo.
+pause
+exit /b %STATUS%
+'''
+# the status of a Windows program ended by its window's close or Ctrl+C
+# (0xC000013A, the system's own for Ctrl+C) as a batch file reads it
+WINDOWS_CLOSED = 0xC000013A - (1 << 32)
+WINDOWS_GUIDE_TEXT = '''The game in a window on this PC
+==============================
+
+This folder was made by the port's port/window/demo.py. It holds none of the
+game's data: you need your own copy of the game's files, a folder that holds
+the game's own "maps" folder.
+
+To play: drag that folder onto play.cmd. (Or put these files beside the maps
+folder and start play.cmd with a double click; or, in a command prompt,
+play.cmd C:\\path\\to\\copy.) A text window opens first, then the game's.
+Close the game's window to end it.
+
+The first campaign level also needs your copy of the game's executable, named
+@XBE@, beside the maps folder. It is only read. Without it the menus work,
+and the game stops as the first level begins.
+
+The game's profile, settings, saved games and its cache of the maps are kept
+in the folder "drives" beside play.cmd (up to about 1.5 GB). Delete that
+folder to start from nothing.
+
+The picture: the port is a 32-bit program and draws with the graphics card
+through its Vulkan driver, which the card's current driver from its maker
+brings. play.cmd says before the game when there is none, and after it which
+card drew. Without one the processor draws, many times slower.
+
+@SOUND@
+
+The controls (the keyboard and mouse stand for the game's gamepad; a gamepad
+plugged into the PC works beside them):
+
+@CONTROLS@
+
+Settings: any of the port's settings can be given before play.cmd starts, in a
+command prompt:
+
+    set HALO2_PORT_WINDOW_FULLSCREEN=1
+    play.cmd C:\\path\\to\\copy
+
+port/window/README.md lists the window's. If something goes wrong, log.txt
+beside play.cmd holds what the game said.
+'''
 # round 347 (README.md, "Which graphics card draws"): the program that
 # lists the graphics devices a 32-bit program gets, how it is built (the
 # port's clang command for the 32-bit Linux host), where, how long it may
@@ -870,6 +1021,104 @@ def own_answers(root):
     return found
 
 
+def window_choices(args, environment):
+    """the settings of demo.py's own options for the window's picture and
+    controls and the drawing path: {name: value}. environment: where a
+    choice not made here may stand already"""
+    settings = {"HALO2_PORT_WINDOW_SCALE": args.scale,
+                "HALO2_PORT_WINDOW_COUNTS": environment.get("HALO2_PORT_WINDOW_COUNTS", "100"),
+                # the frame rate in the title: on, unless --no-title-rate or
+                # the environment says otherwise
+                "HALO2_PORT_WINDOW_TITLE_RATE": "0" if args.no_title_rate else
+                environment.get("HALO2_PORT_WINDOW_TITLE_RATE", "1")}
+    if args.graphics == "vulkan":
+        settings["HALO2_PORT_GRAPHICS"] = "vulkan"
+    if args.mouse is not None:
+        settings["HALO2_PORT_WINDOW_MOUSE"] = "%g" % args.mouse
+    if args.walk is not None:
+        settings["HALO2_PORT_WINDOW_WALK"] = "%g" % args.walk
+    if args.fullscreen:
+        settings["HALO2_PORT_WINDOW_FULLSCREEN"] = "1"
+    if args.renderer:
+        settings["HALO2_PORT_WINDOW_RENDERER"] = args.renderer
+    if args.filter:
+        settings["HALO2_PORT_WINDOW_FILTER"] = args.filter
+    if args.vsync:
+        settings["HALO2_PORT_WINDOW_VSYNC"] = "1"
+    return settings
+
+
+def windows_texts(settings):
+    """the start file's and the guide's text for a Windows PC, with the
+    settings given (each set only where the PC's environment has none), the
+    lines' ends as Windows writes them"""
+    lines = ["if not defined %s set \"%s=%s\"" % (name, name, settings[name].replace("%", "%%"))
+             for name in sorted(settings)]
+    start = WINDOWS_START_TEXT.replace("@SETTINGS@", "\n".join(lines)).replace("@IMAGE@", WINDOWS_IMAGE)
+    start = start.replace("@CLOSED@", str(WINDOWS_CLOSED)).replace("@NOT_FOUND@", VALUES_NOT_FOUND)
+    sound = "The sound is on. To turn it off, take the line with HALO2_PORT_SOUND_OUTPUT\nout of play.cmd." \
+        if "HALO2_PORT_SOUND_OUTPUT" in settings else \
+        "The sound is off. To turn it on: set HALO2_PORT_SOUND_OUTPUT=windows before\nplay.cmd in a command prompt " \
+        "(or make this folder with demo.py's --sound)."
+    guide = WINDOWS_GUIDE_TEXT.replace("@SOUND@", sound)
+    guide = guide.replace("@CONTROLS@", "\n".join("    " + line for line in controls_table()).replace(
+        "(--walk for", "(HALO2_PORT_WINDOW_WALK for"))
+    return tuple(text.replace("@XBE@", XBE_NAME).replace("\n", "\r\n") for text in (start, guide))
+
+
+def make_windows_folder(args, sound):
+    """demo.py --windows-folder: the Windows program built by the link and
+    put in the folder with its start file and guide. sound: the sound's
+    settings. The exit status"""
+    folder = pathlib.Path(os.path.abspath(args.windows_folder))
+    if folder.exists() and not folder.is_dir():
+        print("demo.py: --windows-folder: %s is not a folder" % folder, file=sys.stderr)
+        return 2
+    settings = window_choices(args, {})
+    settings.update(sound)
+    if args.card:
+        settings[CARD_SETTING] = args.card
+    wrong = [name for name, value in settings.items() if '"' in value or not value.isascii() or not value.isprintable()]
+    if wrong:
+        print("demo.py: %s for the Windows PC's start file is plain text without a quotation mark" % ", ".join(wrong),
+              file=sys.stderr)
+        return 2
+    start, guide = windows_texts(settings)
+    out = ROOT / "build" / "port" / args.tag
+    image = out / "windows" / WINDOWS_IMAGE
+    command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse", "--port-opt", "3",
+               "--windows", "--windows-library", WINDOWS_LIBRARY] + args.link
+    print("port window demo: the game in a folder for a Windows PC, %s" % folder)
+    print("  its start file sets, where the PC's environment does not: " + ", ".join(
+        "%s=%s" % (name, settings[name]) for name in sorted(settings)))
+    print("  command: " + " ".join(command))
+    if args.dry_run:
+        return 0
+    sys.stdout.flush()
+    began = time.time()
+    status = run_link(command, ROOT, dict(os.environ), out, images=())
+    if status:
+        print("demo.py: the link ended with status %d, so nothing was put in %s" % (status, folder), file=sys.stderr)
+        return status if status > 0 else 128 - status
+    if not image.is_file() or image.stat().st_mtime < began - 1:
+        print("demo.py: the link made no Windows program (%s), so nothing was put in %s" % (image, folder),
+              file=sys.stderr)
+        return 1
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(str(image), str(folder / WINDOWS_IMAGE))
+        (folder / WINDOWS_START).write_bytes(start.encode("ascii"))
+        (folder / WINDOWS_GUIDE).write_bytes(guide.encode("ascii"))
+    except OSError as e:
+        print("demo.py: %s could not be written: %s" % (folder, e), file=sys.stderr)
+        return 1
+    print("demo.py: %s is ready: %s (%s), %s and %s" % (folder, WINDOWS_IMAGE, size_text(image.stat().st_size),
+                                                       WINDOWS_START, WINDOWS_GUIDE))
+    print("  copy the folder to the PC; there drag the folder that holds the game's own maps folder (your copy of the "
+          "game's files) onto %s. %s has the controls and the rest" % (WINDOWS_START, WINDOWS_GUIDE))
+    return 0
+
+
 def loader_in_tree(root):
     """whether the tree's port/library has the loader of the physics
     library's start-up values (it reads XBE_SETTING)"""
@@ -1169,9 +1418,14 @@ def window_state(path):
     return {"kind": m.group(1), "words": m.group(2)} if m else None
 
 
-def no_window_advice(words):
+def no_window_advice(words, program="linux"):
     """what a player can do about a window that did not open, by the
-    window's own words for it (window_library.c)"""
+    window's own words for it (window_library.c); for the Windows program
+    under Wine (program "windows"), whose words name both its ways to a
+    window, only the display can be the matter"""
+    if program == "windows":
+        return ["Under Wine the Windows program's window needs a display, or a desktop of Wine's own with none (%s "
+                "after --), where it opens and nothing shows." % WINDOWS_DESKTOP_OPTION]
     if "is not there" in words or "lacks a call" in words:
         return ["The window library could not be loaded into the game (its 32-bit form is not there, or a library "
                 "it needs in turn is not), or the file is not the library."] + WINDOW_LIBRARY_ADVICE
@@ -1227,6 +1481,11 @@ def drives_text(summary):
         drives, "" if drives == 1 else "s", files, "" if files == 1 else "s", size_text(disk), size_text(size))
 
 
+def processes_text(pids):
+    """process ids in words"""
+    return "process%s %s" % ("" if len(pids) == 1 else "es", ", ".join(str(pid) for pid in pids))
+
+
 def hold_drives(path):
     """the lock on the kept drives' folder for a run (the system's advisory
     lock on the folder itself, let go when demo.py ends): the folder's open
@@ -1246,8 +1505,8 @@ def hold_drives(path):
 
 
 def drives_in_use(path):
-    """whether another run holds the lock on the folder now (for the dry
-    run: the lock taken and let go at once)"""
+    """whether another run holds the lock on the folder now, or a game still
+    runs on it (for the dry run: the lock taken and let go at once)"""
     if not os.path.isdir(str(path)):
         return False
     fd = hold_drives(path)
@@ -1255,7 +1514,76 @@ def drives_in_use(path):
         return True
     if fd >= 0:
         os.close(fd)
-    return False
+    return bool(games_on(path))
+
+
+def games_on(path):
+    """the games that run now with the console's drives in path, [process
+    id]: each process of this user's whose settings name the folder
+    (ROOT_SETTING; a Windows program under Wine is given it on Wine's drive
+    Z:) and which runs, or under Wine maps, one of the link's programs
+    (GAME_IMAGE_RE). Wine's own processes started beside a game inherit its
+    settings and outlive it, so the settings alone do not tell"""
+    real = os.path.realpath(str(path))
+    prefix = os.fsencode(ROOT_SETTING + "=")
+    found = []
+    try:
+        entries = [int(name) for name in os.listdir("/proc") if name.isdigit()]
+    except OSError:
+        return found
+    for pid in sorted(entries):
+        try:
+            with open("/proc/%d/environ" % pid, "rb") as f:
+                values = [word[len(prefix):] for word in f.read().split(b"\0") if word.startswith(prefix)]
+            if not values:
+                continue
+            value = os.fsdecode(values[0])
+            if value[:2].upper() == "Z:":
+                value = value[2:].replace("\\", "/")
+            if not value.startswith("/") or os.path.realpath(value) != real:
+                continue
+            files = [os.readlink("/proc/%d/exe" % pid)]
+            with open("/proc/%d/maps" % pid) as f:
+                files += [line.split(None, 5)[5].rstrip("\n") for line in f if len(line.split(None, 5)) == 6]
+        except (OSError, ValueError):
+            continue
+        if any(GAME_IMAGE_RE.match(os.path.basename(name)) for name in files):
+            found.append(pid)
+    return found
+
+
+def windows_run_asked(link):
+    """the seconds the link's --windows-run after -- asks the Windows
+    program to run (WINDOWS_RUN_SECONDS where it names no number), or None
+    when it is not among the options"""
+    seconds = None
+    for i, word in enumerate(link):
+        if word == WINDOWS_RUN_OPTION or word.startswith(WINDOWS_RUN_OPTION + "="):
+            text = word[len(WINDOWS_RUN_OPTION) + 1:] if "=" in word else link[i + 1] if i + 1 < len(link) else ""
+            try:
+                seconds = float(text)
+            except ValueError:
+                seconds = WINDOWS_RUN_SECONDS
+    return seconds
+
+
+def windows_game(out):
+    """the Windows program the link runs under Wine, by the image's file its
+    memory maps (in the link's output folder's windows/), wherever Wine
+    started it: its process id, or None"""
+    folder = str(out / "windows") + os.sep
+    try:
+        entries = [name for name in os.listdir("/proc") if name.isdigit()]
+    except OSError:
+        return None
+    for name in entries:
+        try:
+            with open("/proc/%s/maps" % name) as f:
+                if any(folder in line and line.rstrip("\n").endswith(".exe") for line in f):
+                    return int(name)
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def running_game(link_pid, out):
@@ -1297,7 +1625,7 @@ def ignores_interrupt(pid):
     return False
 
 
-def run_link(command, tree, env, out, state=None, window=None):
+def run_link(command, tree, env, out, state=None, window=None, images=("linux",)):
     """runs the link in a session of its own and waits for it. An
     interrupt, hang-up or termination signal to this script ends the
     running game the way the link takes it: where the game ignores the
@@ -1305,19 +1633,29 @@ def run_link(command, tree, env, out, state=None, window=None):
     the link, which ends the run as at its time limit, and at a second
     signal ends it at once (the report is written either way); where the
     game does not, it goes to the game as an interrupt (the end the
-    window's close gives; the link then ends its run as usual). With no
-    game yet, or at a later signal, it goes to the link's whole session.
+    window's close gives; the link then ends its run as usual). While the
+    Windows program runs under Wine, it goes to the link's whole session,
+    which the program is in too: the link expects both to get it, waits for
+    the program and reports; a second one does the same (the program's
+    start-up then ends it at once). With no game yet, or at a later signal,
+    it goes to the link's whole session.
     state: the file the game's window writes its state to at the first
     frame (WINDOW_STATE_SETTING), read while the link goes; its line is
-    printed at once, put in window (a dict: window_state's), and a window
-    that could not open ends the run as a first interrupt would.
+    printed at once, put in window (a dict: window_state's, and the
+    program, as images names it), and a window
+    that could not open ends the run as a first interrupt would. images:
+    the programs the link runs, in its order ("windows", "linux"): each
+    window's state is read in its turn, the file taken away between them.
     Returns the link's exit status."""
     asked = []
     names = [signal.SIGINT, signal.SIGTERM] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else [])
     before = dict((number, signal.signal(number, lambda number, frame: asked.append(number))) for number in names)
+    began = time.time()
     link = subprocess.Popen(command, cwd=tree, env=env, start_new_session=True)
     handled = 0
     to_link = False             # the link ends the run itself at an interrupt
+    to_session = False          # the Windows program runs: the link and it both get the interrupt
+    waiting = list(images)      # the programs whose windows' states are still to come
     if window is None:
         window = {}
     try:
@@ -1326,15 +1664,27 @@ def run_link(command, tree, env, out, state=None, window=None):
                 return link.wait(timeout=0.2)
             except subprocess.TimeoutExpired:
                 pass
-            said = window_state(state) if state is not None and not window else None
+            said = window_state(state) if state is not None and waiting else None
             if said:
-                window.update(said)
+                if len(waiting) > 1 and run_reports(out, began):
+                    # the Windows program's run is over (its report is
+                    # written) and its window never said: this is the next
+                    waiting.pop(0)
+                program = waiting.pop(0)
+                whose = "the Windows program's" if program == "windows" else "the"
+                window.clear()
+                window.update(said, program=program)
+                if waiting:
+                    try:
+                        state.unlink()
+                    except OSError:
+                        pass
                 if said["kind"] == "open":
-                    print("demo.py: the window is open: " + said["words"])
+                    print("demo.py: %s window is open: %s" % (whose, said["words"]))
                 else:
                     # nothing to see: the run ends here, as at Ctrl+C
-                    print("demo.py: the window could not open (%s); ending the run, which would go on with nothing "
-                          "to see" % said["words"])
+                    print("demo.py: %s window could not open (%s); ending the run, which would go on with nothing "
+                          "to see" % (whose, said["words"]))
                     asked.append("no window")
                 sys.stdout.flush()
             if len(asked) == handled:
@@ -1343,6 +1693,8 @@ def run_link(command, tree, env, out, state=None, window=None):
             game = running_game(link.pid, out) if handled == 1 else None
             if game and ignores_interrupt(game):
                 to_link = True
+            elif handled == 1 and not game and "windows" in images and windows_game(out):
+                to_session = True
             try:
                 if to_link and handled <= 2:
                     print("demo.py: ending the run (the interrupt goes to the link, which ends the run as at its time "
@@ -1350,6 +1702,18 @@ def run_link(command, tree, env, out, state=None, window=None):
                           "demo.py: ending the run at once (a second interrupt to the link; it still writes its report)")
                     sys.stdout.flush()
                     os.kill(link.pid, signal.SIGINT)
+                elif to_session and handled <= 2:
+                    desktop = any(word == WINDOWS_DESKTOP_OPTION or word.startswith(WINDOWS_DESKTOP_OPTION + "=")
+                                  for word in command)
+                    print("demo.py: ending the run at once (a second interrupt to the link and the Windows program)"
+                          if handled == 2 else
+                          "demo.py: ending the run (the interrupt goes to the link; the Windows program, on a desktop of "
+                          "Wine's own, gets none: the link waits for it a little, writes its report, and the program "
+                          "goes on to its own time limit)" if desktop else
+                          "demo.py: ending the run (the interrupt goes to the link and the Windows program, which ends "
+                          "as at Ctrl+C in its console; the link then writes its report)")
+                    sys.stdout.flush()
+                    os.killpg(link.pid, signal.SIGINT)
                 elif game:
                     print("demo.py: ending the run (the interrupt goes to the game; the link then writes its report)")
                     sys.stdout.flush()
@@ -1483,7 +1847,10 @@ def main():
     ap.add_argument("--scale", default="auto", metavar="N",
                     help="the window is the frame's size times N, a whole number from 1 to 16 (default auto: the "
                          "largest that fits the display's free room)")
-    ap.add_argument("--seconds", type=float, default=3600.0, help="the run is stopped after this long (default 3600)")
+    ap.add_argument("--seconds", type=float, default=None, help="the run is stopped after this long (default 3600; "
+                    "with the link's %s after --, which runs the Windows program under Wine for its own time, the "
+                    "Linux program is built but run only when --seconds is given, after the Windows one)" %
+                    WINDOWS_RUN_OPTION)
     ap.add_argument("--graphics", choices=("vulkan", "software"), default="vulkan",
                     help="the graphics device's drawing path (default vulkan, the faster one)")
     ap.add_argument("--card", metavar="NAME", help="the graphics device to draw on, by a part of its name (--cards "
@@ -1533,6 +1900,9 @@ def main():
     ap.add_argument("--fresh", action="store_true", help="a blank console: the drives in a fresh folder of the link's, "
                                                          "emptied after the run (no profile, settings or saved games "
                                                          "kept; the game fills its cache again)")
+    ap.add_argument("--windows-folder", metavar="DIR", help="build the port's Windows program and put it in DIR with a "
+                    "start file and a guide, to copy to a Windows PC, and stop (the other options here go into the "
+                    "start file; README.md, \"On a Windows PC\")")
     ap.add_argument("--tag", default=TAG, help="the link's output folder under build/port (default %s)" % TAG)
     ap.add_argument("--controls", action="store_true", help="print the default controls and stop")
     ap.add_argument("--frames", nargs="+", metavar="LOG", help="print the frames' table, every row, and the "
@@ -1553,8 +1923,15 @@ def main():
         print("demo.py: --card takes a part of a graphics device's name, and goes with the default --graphics vulkan "
               "(the software path draws on no device)", file=sys.stderr)
         return 2
-    data = args.data or os.environ.get("HALO2_PORT_DRIVE_D")
-    if not data or not os.path.isdir(os.path.join(data, "maps")):
+    folder_only = args.windows_folder is not None
+    if folder_only and (not args.windows_folder or args.data or args.driver or args.map_file or args.root or args.fresh
+                        or args.xbe or args.sound in ("pulse", "alsa") or windows_run_asked(args.link) is not None):
+        print("demo.py: --windows-folder names a folder to make for a Windows PC, and goes with the picture's, the "
+              "controls' and the sound's options alone (not --data, --driver, --map-file, --root, --fresh, --xbe, a "
+              "Linux sound output or a run): the start file there is given the data's folder", file=sys.stderr)
+        return 2
+    data = None if folder_only else args.data or os.environ.get("HALO2_PORT_DRIVE_D")
+    if not folder_only and (not data or not os.path.isdir(os.path.join(data, "maps"))):
         print("demo.py: --data (or HALO2_PORT_DRIVE_D) must name the folder that holds the game's maps folder",
               file=sys.stderr)
         return 2
@@ -1571,6 +1948,12 @@ def main():
         print("demo.py: --fresh and --root do not go together (--root keeps the drives in a folder, --fresh asks for "
               "a blank console)", file=sys.stderr)
         return 2
+    # what runs: the Windows program under Wine when the link is asked for
+    # it, then the Linux one (alone by default; after the Windows one only
+    # with --seconds)
+    windows_seconds = windows_run_asked(args.link)
+    linux_seconds = args.seconds if args.seconds is not None else 3600.0 if windows_seconds is None else None
+    images = (["windows"] if windows_seconds is not None else []) + (["linux"] if linux_seconds is not None else [])
     # the console's drives: kept between runs (KEPT_DRIVES, or --root's
     # folder), or a blank console with --fresh
     drives = None if args.fresh else pathlib.Path(os.path.abspath(args.root)) if args.root else KEPT_DRIVES
@@ -1586,6 +1969,8 @@ def main():
     if isinstance(sound, str):
         print("demo.py: " + sound, file=sys.stderr)
         return 2
+    if args.windows_folder is not None:
+        return make_windows_folder(args, sound)
     values = start_up_values(args.xbe, os.environ, data, loader_in_tree(ROOT))
     if isinstance(values, str):
         print("demo.py: " + values, file=sys.stderr)
@@ -1613,29 +1998,10 @@ def main():
     env = dict(os.environ)
     for name in REMOVED:
         env.pop(name, None)
-    settings = {"HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_SCALE": args.scale,
-                "HALO2_PORT_DRIVE_D": os.path.abspath(data)}
-    settings.setdefault("HALO2_PORT_WINDOW_COUNTS", env.get("HALO2_PORT_WINDOW_COUNTS", "100"))
-    if args.graphics == "vulkan":
-        settings["HALO2_PORT_GRAPHICS"] = "vulkan"
-    else:
+    settings = {"HALO2_PORT_WINDOW": "1", "HALO2_PORT_DRIVE_D": os.path.abspath(data)}
+    settings.update(window_choices(args, env))
+    if args.graphics != "vulkan":
         env.pop("HALO2_PORT_GRAPHICS", None)
-    if args.mouse is not None:
-        settings["HALO2_PORT_WINDOW_MOUSE"] = "%g" % args.mouse
-    if args.walk is not None:
-        settings["HALO2_PORT_WINDOW_WALK"] = "%g" % args.walk
-    if args.fullscreen:
-        settings["HALO2_PORT_WINDOW_FULLSCREEN"] = "1"
-    if args.renderer:
-        settings["HALO2_PORT_WINDOW_RENDERER"] = args.renderer
-    if args.filter:
-        settings["HALO2_PORT_WINDOW_FILTER"] = args.filter
-    if args.vsync:
-        settings["HALO2_PORT_WINDOW_VSYNC"] = "1"
-    # the frame rate in the title: on, unless --no-title-rate or the
-    # environment says otherwise
-    settings["HALO2_PORT_WINDOW_TITLE_RATE"] = "0" if args.no_title_rate else \
-        env.get("HALO2_PORT_WINDOW_TITLE_RATE", "1")
     if args.map_file:
         settings["HALO2_PORT_WINDOW_MAP_FILE"] = os.path.abspath(args.map_file)
     settings.update(sound)
@@ -1650,16 +2016,17 @@ def main():
             for name in DISPLAY_NAMES:
                 if env.pop(name, None) is not None:
                     removed.append(name)
-    elif not any(env.get(name) for name in DISPLAY_NAMES):
+    elif not any(env.get(name) for name in DISPLAY_NAMES) and (linux_seconds is not None or not any(
+            word == WINDOWS_DESKTOP_OPTION or word.startswith(WINDOWS_DESKTOP_OPTION + "=") for word in args.link)):
         print("demo.py: no display in this environment (DISPLAY, WAYLAND_DISPLAY): the window could not open. Run it "
               "in a desktop session's terminal (or, for a check that shows nothing, with --driver dummy)",
               file=sys.stderr)
         return 2
-    # the window library's 32-bit form, before anything is built (the
-    # Linux image runs in every demo; the Windows image uses the system's
-    # own calls where it has no library of its own)
-    library, library_why = window_library(env)
-    if library is None and not args.dry_run:
+    # the window library's 32-bit form, before anything is built (for the
+    # Linux program; the Windows one uses its system's own calls where it
+    # has no library of its own)
+    library, library_why = window_library(env) if linux_seconds is not None else (None, None)
+    if library_why is not None and not args.dry_run:
         print("demo.py: the window could not open in this run, so nothing was built or started: %s." % library_why,
               file=sys.stderr)
         print("\n".join(WINDOW_LIBRARY_ADVICE), file=sys.stderr)
@@ -1667,7 +2034,13 @@ def main():
     # what will draw the game, asked of the host's Vulkan loader before
     # anything is built
     card_line, card_notes = "the port's own software path, on the processor (--graphics software)", []
-    if args.graphics == "vulkan":
+    if args.graphics == "vulkan" and linux_seconds is None:
+        # the Windows program alone: its system's own Vulkan loader decides
+        if args.card:
+            settings[CARD_SETTING] = args.card
+        card_line = "the Windows program asks its own system's Vulkan loader, which is not asked here%s; its own " \
+            "line on it is printed after the run" % (", for a device named %s" % args.card if args.card else "")
+    elif args.graphics == "vulkan":
         if args.card:
             settings[CARD_SETTING] = args.card
         wanted = settings.get(CARD_SETTING, env.get(CARD_SETTING, ""))
@@ -1699,14 +2072,19 @@ def main():
                   "nothing was built or started; wait for that run to end, or give --root DIR for another folder, or "
                   "--fresh for a blank console" % drives, file=sys.stderr)
             return 2
+        still = games_on(drives)
+        if still:
+            print("demo.py: a game of an earlier run still runs on the console's drives in %s (%s), so nothing was "
+                  "built or started: two games would write the same files. It ends by itself at its run's time limit; "
+                  "wait for that, or give --root DIR for another folder, or --fresh for a blank console" % (
+                      drives, processes_text(still)), file=sys.stderr)
+            return 2
     drives_before = drives_summary(drives) if drives is not None else None
-    # the window's state at the first frame, read while the run goes (not
-    # in a run of the Windows image, which would get the host's path)
+    # the window's state at the first frame, read while the run goes (the
+    # link gives the Windows program the same file as a path of Wine's)
     out = ROOT / "build" / "port" / args.tag
-    windows_run = any(word == WINDOWS_RUN_OPTION or word.startswith(WINDOWS_RUN_OPTION + "=") for word in args.link)
-    state = None if windows_run else out / WINDOW_STATE_FILE
-    if state is not None:
-        settings[WINDOW_STATE_SETTING] = str(state)
+    state = out / WINDOW_STATE_FILE
+    settings[WINDOW_STATE_SETTING] = str(state)
     env.update(settings)
 
     command = [sys.executable, "port/link.py", "--compiler", "clang", "--tag", args.tag, "--reuse", "--port-opt", "3"]
@@ -1714,7 +2092,9 @@ def main():
         command += ["--port-root", str(drives), "--keep-run-files"]
     for name, _ in standing:
         command += ["--stand-in", name]
-    command += ["--run", "%g" % args.seconds] + args.link
+    if linux_seconds is not None:
+        command += ["--run", "%g" % linux_seconds]
+    command += args.link
 
     print("port window demo: the whole game in a window, %s" % (
         "built in this tree" if in_tree else
@@ -1734,19 +2114,24 @@ def main():
     print("  what draws the game: " + card_line)
     for note in card_notes:
         print("    " + note)
-    if windows_run and args.graphics == "vulkan":
-        print("  note: that is the Linux image's; the Windows image asks its own system's Vulkan loader, which is not "
-              "asked here")
+    if len(images) > 1 and args.graphics == "vulkan":
+        print("  note: that is the Linux program's; the Windows program asks its own system's Vulkan loader, which is "
+              "not asked here")
     print("  the first level: " + "; ".join(level_said))
     for note in level_notes:
         print("  note: " + note)
     print("  the physics library's start-up values: " + values_said)
+    if windows_seconds is not None:
+        print("  what runs: the Windows program under Wine, for %g s%s" % (windows_seconds, (
+            "; then the Linux program, for %g s (--seconds)" % linux_seconds) if linux_seconds is not None else
+            "; the Linux program is built and not run (--seconds N runs it after)"))
     print("  the window library: " + ("%s (%s), loaded by the game at its first frame" % (library, ELF_32_X86)
                                       if library else "none found (%s): a run stops here, before the build"
-                                      % library_why))
-    print("  the window's state: " + ("written by the game at its first frame to %s; demo.py prints it at once, and "
-                                      "ends the run there if the window could not open" % state if state else
-                                      "not watched in a run of the Windows image (%s after --)" % WINDOWS_RUN_OPTION))
+                                      % library_why if library_why else
+                                      "the Windows program's own: the library's DLL where its system finds one, else "
+                                      "the system's own window calls"))
+    print("  the window's state: written by the game at its first frame to %s; demo.py prints it at once, and ends the "
+          "run there if the window could not open" % state)
     where = os.path.relpath(str(drives), str(ROOT)) if drives is not None and \
         str(drives).startswith(str(ROOT) + os.sep) else str(drives)
     print("  the console's drives: " + (
@@ -1755,9 +2140,9 @@ def main():
         "run (--fresh for a blank console%s)" % (
             where, drives_text(drives_before), "; in use by another run now, so a run would stop here" if
             args.dry_run and drives_in_use(drives) else "", "" if args.root else ", --root DIR for another folder")))
-    if drives is not None and windows_run:
-        print("  note: the Windows image's run keeps its drives in the link's own run folder, not there (the link's "
-              "Windows run takes no --port-root)")
+    if len(images) > 1:
+        print("  note: %s" % ("the two programs use the same drives, one after the other" if drives is not None else
+                              "each of the two programs has a blank console of its own"))
     print("  command: " + " ".join(command))
     print("the controls (the default map; closing the window or Ctrl+C here ends the run):")
     print("\n".join("  " + line for line in controls_table()))
@@ -1765,26 +2150,30 @@ def main():
         return 0
 
     sys.stdout.flush()
-    if state is not None:
-        try:
-            state.unlink()
-        except OSError:
-            pass
+    try:
+        state.unlink()
+    except OSError:
+        pass
     window = {}
     began = time.time()
-    status = run_link(command, ROOT, env, out, state, window)
+    status = run_link(command, ROOT, env, out, state, window, images)
     if status < 0:
         status = 128 - status       # the link ended by a signal: the shell's number for it
     if drives is not None:
         print("demo.py: the console's drives, kept for the next run in %s: %s" % (where,
                                                                                 drives_text(drives_summary(drives))))
+        still = games_on(drives)
+        if still:
+            # a Windows program on a desktop of Wine's own gets no interrupt
+            print("demo.py: the game still runs on them (%s) and ends by itself at its run's time limit; until then a "
+                  "new run on them is refused" % processes_text(still))
     if held is not None and held >= 0:
         os.close(held)
     report_run(out, began, sound)
     if window.get("kind") == "none":
         # last of all: why the run ended early, and what to do about it
         print("demo.py: ended the run, as at Ctrl+C, because the window could not open: " + window["words"])
-        print("\n".join(no_window_advice(window["words"])))
+        print("\n".join(no_window_advice(window["words"], window["program"])))
         return NO_WINDOW_STATUS
     return status
 

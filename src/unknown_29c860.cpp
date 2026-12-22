@@ -675,6 +675,32 @@ __forceinline real function_29cc7e(vector3f *arg_0)
 // path arm 229, rotation or correction there 480, explicit terminal and intermediate types 115.
 // Rotating on leaving path mode restores the second rotation 110. NOT kept: five gained and
 // the mode is tested just after the candidate can clear it. Both final setters still use EBX.
+// M3 lane 16 r290 (115, unchanged). NOT kept, a 2 form (2825 B, 0x29c860 and 0x29cb10 still match): it needs
+// statement order, swapped arms and one-use names, which stay only with a match. Steps: left vector stored ahead of
+// the forward copy, +0x44 read ahead of the flag, facing dot through dot_product2d, the path entry's byte offset
+// named, mode cleared ahead of the 0.9 rotation 88; on that the outer test as `+0x5d0 && !+0x5d2` with the main arm
+// first 36 (the tail is then retail's); the side test as dot_product2d of the left vector with the request 8; the
+// +0x60 rate limit applied to the speed itself, without its own local, 2. Left over: retail reloads the mode (EDI)
+// ahead of the obstacle pointer (ESI) before the `mode == 1 && +0x278` block, ours the reverse; a forced-ranking
+// search closes it with one tie at that block, so nothing else differs. The three parts that are no steering, on
+// main's body: rate limit 115, side dot 125, facing dot 117; rate and side 125, rate and facing 117, side and
+// facing 127, all three 127. On the 88 form: 0x1f9760's success arm last 431, both arm pairs swapped 461. On the 36
+// form: side test as left.i with forward.i 60. On the 8 form: no named path offset 10, +0x44 in place 18, facing
+// dot written out in five orders 6 each, arguments swapped or stepwise 8, side test named 276, angle first 26,
+// length after the velocity copy 8, avoidance pointer named 8, forward copy first 14, mode store late 13, scale
+// declared ahead of the drag call 318, mode arms swapped 97. On the 2 form, 2 each: mode, movement, obstacle
+// pointer or flag declared at the top or at the arm's top, other names for the mode and the obstacle pointer, the
+// bytes at +0x44d, +0x478, +0x4d5, +0x5d0, +0x5d2, +0x278 and +0x53a in other spellings, nested flag tests, the
+// speed sum split two ways, `x == NULL`, component stores, a const left vector. Higher on the 2 form: outer test
+// against `true` and `false` 481, status flag from `!= 0` 444, side dot written out 58, 58, 52, dot named 8, side
+// test as `!(x <= 0)` 270, flags in another order 5, direction local to each block 15, velocity pointer 8, +0x50
+// limit named 114, turning test named 8, +0x660 store as an if/else 20, the tilt test named and stored 506, mode
+// set first in its arm 624, the arm's fallback taken from the forward copy 81, the direction copied later 5, the
+// speed error named 8, path result as an if/else 45, path entry pointer 208, scaling through vector3f_scale 153,
+// scale and clamp in one statement 105, paired per component 99, counts cleared in one chain 6, `*arg_7` set ahead
+// of the call 487, first flags reversed 4, tag getter after the flags 8. Const reference to the mode or the
+// obstacle pointer, six forms, and one read of a parameter through its address, seven of eight forms, 8 each; the
+// eighth, the movement parameter, 23.
 // @retail 0x29cbb0
 void function_29cbb0(long arg_0, long arg_1, vector3f const *arg_2, vector3f *arg_3,
 	short *arg_4, vector3f *arg_5, bool *arg_6, bool *arg_7, short arg_8)

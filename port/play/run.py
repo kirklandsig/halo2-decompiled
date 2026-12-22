@@ -36,6 +36,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -191,7 +192,7 @@ def runtime_steps(steps):
     return sum(2 if s["action"] == "press" else 1 for s in steps)
 
 
-DRIVE_LINK = os.path.join(HERE, "drive_link.py")
+DRIVE = os.path.join(HERE, "drive.py")
 # a kept script's hand-over to the driver (run.py --drive): the lines from
 # HAND_OVER to GIVEN_BACK are the driver's to replace, the lines after it
 # are held until the driver gives them back; a run without --drive reads
@@ -266,7 +267,8 @@ def driver_lines(path):
     """The driver's log's milestones, for the report: the levels it saw, its hand-back, the waits passed,
     set-backs and stands."""
     keep = ("the second level (", "the held lines", "inside volume 5", "the play begins", ": goal ", "set back",
-            "no way to volume", "standing on the ramp", "to the door from", "did not load", "failed at")
+            "saving and quitting", "the save goes on", "no way to volume", "standing on the ramp",
+            "to the door from", "did not load", "failed at")
     out = []
     try:
         with open(path) as f:
@@ -964,6 +966,8 @@ def report_text(settings, summary, frames):
     if settings.get("env") or settings.get("link_args"):
         lines[-1] += "; run settings %s; link.py options %s" % (
             ", ".join(settings.get("env") or []) or "none", " ".join(settings.get("link_args") or []) or "none")
+    if settings.get("saves_from"):
+        lines[-1] += "; begun from a copy of the saved games kept as %s" % settings["saves_from"]
     if settings.get("cache"):
         lines[-1] += "; the cache drives z: and n: kept in build/play/cache/%s" % settings["cache"]
         how = settings.get("cache_preferences") or "kept"
@@ -1092,15 +1096,9 @@ DISPLAY_SETTINGS = ("DISPLAY", "WAYLAND_DISPLAY")
 
 
 def link_command(args, tag, script, port_root, use_frame_file, drive=None):
-    """link.py's command; with drive ({"script", "log", "held", "opts"}) drive_link.py's, which runs link.py
-    with the driver beside its sampler."""
-    head = [sys.executable, args.link]
-    if drive:
-        head = [sys.executable, DRIVE_LINK, "--drive-link", args.link, "--drive-script", drive["script"],
-                "--drive-log", drive["log"], "--drive-held", drive["held"]]
-        for o in drive["opts"]:
-            head += ["--drive-opt", o]
-    cmd = head + ["--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs),
+    """link.py's command; with drive ({"script", "log", "held", "opts"}) the driver goes beside the run as
+    its --sample-module (link.py's round 339), called with each sample."""
+    cmd = [sys.executable, args.link, "--compiler", "clang", "--tag", tag, "--jobs", str(args.jobs),
            "--reuse", "--port-opt", args.port_opt, "--run",
            "%g" % args.seconds if args.seconds else str(NO_LIMIT_SECONDS),
            "--port-root", port_root, "--stack-words", "256"]
@@ -1118,6 +1116,11 @@ def link_command(args, tag, script, port_root, use_frame_file, drive=None):
         cmd += ["--sample", str(args.sample)]
     for w in args.watch:
         cmd += ["--watch", w]
+    if drive:
+        words = [DRIVE, "--script", drive["script"], "--log", drive["log"], "--held", drive["held"]]
+        for o in drive["opts"]:
+            words += ["--opt", o]
+        cmd += ["--sample-module", " ".join(shlex.quote(w) for w in words)]
     cmd += args.link_arg
     return cmd
 
@@ -1207,6 +1210,33 @@ def cache_folder(args):
     """--cache NAME's folder, build/play/cache/NAME (None without it)."""
     name = getattr(args, "cache", None)
     return os.path.join(getattr(args, "out", PLAY_OUT), "cache", name) if name else None
+
+
+# the drives the game's saved games are on (the player's profile, which holds
+# the campaign's kept state once the player has saved and quit): a run has
+# its own, fresh, unless --saves-from puts a copy of kept ones there (round
+# 405: a run that begins from another run's save, not from a new profile)
+SAVES_DRIVES = ("u", "t")
+
+
+def saves_folder(args, name):
+    """The kept saves NAME's folder, build/play/saves/NAME."""
+    return os.path.join(getattr(args, "out", PLAY_OUT), "saves", name)
+
+
+def copy_saves(source, target):
+    """Copies the saves drives' folders found under source to target (replacing any there); returns how many
+    files. A folder being written is copied as it stands: --keep-saves copies once the run has ended."""
+    files = 0
+    for letter in SAVES_DRIVES:
+        a, b = os.path.join(source, letter), os.path.join(target, letter)
+        if not os.path.isdir(a):
+            continue
+        if os.path.isdir(b):
+            shutil.rmtree(b)
+        shutil.copytree(a, b)
+        files += sum(len(names) for _, _, names in os.walk(b))
+    return files
 
 
 def lock_holder(lock):
@@ -1483,9 +1513,13 @@ def clean(out_root=PLAY_OUT):
             gone += 1
         if not live_caches:
             shutil.rmtree(caches, ignore_errors=True)
+    if os.path.isdir(os.path.join(out_root, "saves")):
+        # the kept saves (--keep-saves): the game's own files, made from the user's maps
+        shutil.rmtree(os.path.join(out_root, "saves"))
+        gone += 1
     for name in sorted(os.listdir(out_root)):
         d = os.path.join(out_root, name)
-        if not os.path.isdir(d) or name in ("cache", LOCKS):
+        if not os.path.isdir(d) or name in ("cache", "saves", LOCKS):
             continue
         if run_is_live(out_root, name):
             print("run.py: --clean: the run %s is going now; its frames and scratch root kept" % name)
@@ -1556,6 +1590,13 @@ def main(argv=None):
                          "build/play/cache/NAME from run to run, so a later run finds the maps an earlier one "
                          "copied there (the lobbies' wait for the map copies); they hold copies of the user's "
                          "maps: --clean deletes them; two runs at once need names of their own")
+    ap.add_argument("--keep-saves", default=None, metavar="NAME",
+                    help="when the run ends, copy its saved games (the player's profile, with the campaign's state "
+                         "once the player has saved and quit) to build/play/saves/NAME; --clean deletes them")
+    ap.add_argument("--saves-from", default=None, metavar="NAME",
+                    help="begin with a copy of the saved games kept as NAME in the run's own scratch root "
+                         "(any number of runs at once can begin from one); with --cache, as if "
+                         "--forget-preferences were given too")
     ap.add_argument("--forget-preferences", action="store_true",
                     help="with --cache: delete the game's preferences file from the kept z: before the run, so "
                          "the run's lobbies open on the game's defaults, not on the last run's game type; the "
@@ -1570,7 +1611,7 @@ def main(argv=None):
                     help="the player's own executable, for port/library's loader of the physics library's "
                          "start-up values (default: %s from the environment); never named in a report" % XBE_SETTING)
     ap.add_argument("--drive", action="store_true",
-                    help="port/play/drive.py beside the run (drive_link.py in link.py's place): the script is "
+                    help="port/play/drive.py beside the run (link.py's --sample-module): the script is "
                          "followed from a copy in the run's folder, its hand-over cut out and held for the driver, "
                          "the driver's watches added and a sample every second unless --sample says otherwise")
     ap.add_argument("--drive-opt", action="append", default=[], metavar="NAME=VALUE",
@@ -1610,6 +1651,12 @@ def main(argv=None):
         raise SystemExit("run.py: a run's name is letters, digits, '.', '_' and '-'")
     if args.cache is not None and not re.match(r"^[\w-]+$", args.cache):
         raise SystemExit("run.py: a cache's name is letters, digits, '_' and '-'")
+    for name in (args.keep_saves, args.saves_from):
+        if name is not None and not re.match(r"^[\w-]+$", name):
+            raise SystemExit("run.py: a name of kept saves is letters, digits, '_' and '-'")
+    if args.saves_from and not args.report_only and not args.dry_run and \
+            not any(os.path.isdir(os.path.join(saves_folder(args, args.saves_from), l)) for l in SAVES_DRIVES):
+        raise SystemExit("run.py: --saves-from %s: no such kept saves (--keep-saves makes them)" % args.saves_from)
     if any(e.partition("=")[0] == XBE_SETTING for e in args.env):
         raise SystemExit("run.py: name the player's executable with --xbe, not --env (the report would name it)")
     if args.xbe == "":
@@ -1635,6 +1682,8 @@ def main(argv=None):
     use_frame_file = bool(args.frames or args.every or args.at)
     drive = None
     copy = None
+    if args.drive and any(a.partition("=")[0] == "--sample-module" for a in args.link_arg):
+        raise SystemExit("run.py: --drive is link.py's --sample-module already: only one can be given")
     if args.drive_opt and not args.drive:
         raise SystemExit("run.py: --drive-opt goes with --drive")
     if args.difficulty:
@@ -1660,6 +1709,9 @@ def main(argv=None):
         drive = {"script": os.path.join(run_dir, "followed.txt"), "log": os.path.join(run_dir, "drive.log"),
                  "held": os.path.join(run_dir, "held.txt"), "opts": list(args.drive_opt), "first": first,
                  "held_lines": held}
+        if args.keep_saves and not any(w.partition("=")[0] == "save_at" for w in args.drive_opt):
+            # saves worth keeping: the driver saves the game's state before its save goals
+            drive["opts"].append("save_at=" + mod.SAVE_GOALS)
         args.watch = args.watch + [w for w in mod.WATCHES if w not in args.watch]
         if not args.sample:
             args.sample = 1.0
@@ -1674,9 +1726,14 @@ def main(argv=None):
                 "data": bool(args.data), "stand_ins": args.stand_in, "defines": args.define,
                 "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at,
                 "env": args.env, "link_args": args.link_arg, "online_loopback": loopback, "steps": len(steps),
-                "cache": args.cache, "xbe": bool(args.xbe), "difficulty": args.difficulty or "normal"}
+                "cache": args.cache, "saves_from": args.saves_from, "xbe": bool(args.xbe),
+                "difficulty": args.difficulty or "normal"}
     if drive:
         settings["drive"] = {"opts": drive["opts"], "held": len(drive["held_lines"]), "replaced": replaced}
+    if args.saves_from and args.cache and not args.freeze_preferences:
+        # a kept cache's preferences may name the profile last played, where the profile list then begins, and
+        # not at its first entry as scripts/resume.txt expects (round 405: seen both ways)
+        args.forget_preferences = True
     if args.forget_preferences and not args.cache:
         raise SystemExit("run.py: --forget-preferences goes with --cache (a run without one has a fresh z:)")
     if args.freeze_preferences and not args.cache:
@@ -1744,6 +1801,12 @@ def main(argv=None):
                 if os.path.isdir(os.path.join(run_dir, sub)):
                     shutil.rmtree(os.path.join(run_dir, sub))
         os.makedirs(port_root)
+        if args.keep_saves:
+            # (made before the run: link.py deletes only the drive folders a run made itself)
+            for letter in SAVES_DRIVES:
+                os.makedirs(os.path.join(port_root, letter))
+        if args.saves_from:
+            copy_saves(saves_folder(args, args.saves_from), port_root)
         if drive:
             # the run's own copy: the driver appends to it, the kept script is never written
             with open(drive["script"], "w") as f:
@@ -1782,6 +1845,8 @@ def main(argv=None):
                 # frame file go now, as link.py would have deleted them after
                 # a whole run
                 stop_group(proc)
+                if args.keep_saves:
+                    copy_saves(port_root, saves_folder(args, args.keep_saves))
                 if os.path.isdir(port_root):
                     shutil.rmtree(port_root)
                 for leftover in ("frame.bmp", "frame.bmp.txt"):
@@ -1795,8 +1860,12 @@ def main(argv=None):
                 return 130
             finally:
                 signal.signal(signal.SIGTERM, previous)
-        # the scratch root: link.py deletes the drive folders the run made;
+        # the scratch root: link.py deletes the drive folders the run made (not
+        # those that were there before it: a copy --saves-from put there);
         # whatever is left of it goes too (it is this run's own)
+        if args.keep_saves:
+            print("run.py: %d saved game files kept as %s" % (
+                copy_saves(port_root, saves_folder(args, args.keep_saves)), args.keep_saves))
         if os.path.isdir(port_root):
             shutil.rmtree(port_root)
         # script-bodies.txt: lane 7's round 329 --script-body (with --sample)
