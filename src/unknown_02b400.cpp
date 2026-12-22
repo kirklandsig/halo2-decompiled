@@ -1968,6 +1968,58 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // direct `g_509418`, and `vector3f_add_scaled`), while direct `force.* / mass` divisions in `vector3f_assign` or
 // `i,k,j` still tail-merge (`825`, `3433 B`); a plain `inline` three-pointer jitter helper outlines (`1118`, `3136 B,
 // calls=4`). Still BLOCKED-BY 0x38390 (the link's inline limit). Body unchanged at 822.
+// M3 lane 1 r269 (fast screens with 0x38390, 0x391f0, 0x28580 and 0x12de70, all MATCH each run; control 822 at 3483
+// B, +0x17; aligned / register-masked rows in brackets, control [1285/421]). Everything here but the last three forms
+// sits on the match-only lead (volume-count guard around the gather, body under the geometry test, alpha arm first,
+// fade before camera), re-measured 760 [364/69], so it is NOT kept without a byte match.
+// Solved on the lead: the lifetime arms, the velocity update and the clamp. A scalar's operand rank follows the place
+// where it is FIRST set, not its declaration or name. Retail multiplies inverse first for all three products in the
+// live arm, but force.k first and inverse first for i and j in the other arm: the second arm's inverse has to live in
+// a scalar first set between force.j and force.k, and the live arm's in a new one. Written as `scale =
+// definition[0x98] * jitter_z; force.k = scale + definition[0x38];` with `scale = 1.0f / life;` reused in the second
+// arm, both arms come out as retail's and no longer merge: 575 (3467 B) on the vector form, 600 [362/66] (3467 B, 856
+// of 856 instructions) with the gather compared `distance < combined * combined`. With the products written per
+// member in each arm, gravity after the join and the time step read again into a local just ahead of the velocity
+// update (used there and for the position): 769 [316/54] at 3483 B, retail's registers down to the clamp, and the
+// live arm divides by the re-read lifetime as retail. With the jitter written in the body on two named values as
+// well: 776 [308/46], the closest rows yet: the clamp, both position updates and the whole second transform then have
+// retail's operand order.
+// Left on that form: retail reads the structure global into EAX ahead of the radius and again in the loop's preheader
+// (ours once, after the radius, then a copy); the first transform's y row (left.j and up.j loaded first in retail);
+// the extent tests' constant register; the wrap block's colours; the first spawn draw's subtraction order; `limit` in
+// the slot after `extent` where ours has it before; two alignment pads.
+// The first transform's y row: the back end numbers the distinct global addresses in reference order into a table
+// that ends at 64, and a member past the end is loaded first. left.j and up.j are its last two entries here.
+// Diagnostic, removed: 1 / 2 / 3 / 4 more distinct global addresses read ahead of the transform give one, then all
+// three products as retail (884 to 939 with the added stores); constant stores, field copies and a second read of the
+// same global do not count, a copy of the camera by component takes one away (728 [336/79]). So retail likely names
+// two to seven more global addresses ahead of it; not found.
+// Numbering forms, on the vector form with the scale helper in each arm (788 at 3451 B; through the shared 0x142570
+// with `inline` on its definition 832 at 3403 B): the inverse named in the second arm 788, after a named lifetime
+// 786, in both arms 788, one shared 786, the lifetime reused 786, the live arm only 788; the scalar declared ahead of
+// the force vector in six ways 786 each (declaration order is inert); set ahead of the vector as a dead 1.0f 748, as
+// the jitter's drift 748, as the first product 592 (3470 B), as the lifetime 753 (all three products then turn force
+// first); the vector declared before it 748, both vectors 748, the lifetime 753, both arms on it 787, gravity in each
+// arm 755, shared transform 792; first set after force.k 786 / 788; the lifetime read between force.j and force.k
+// 751; every component's product through it 754. On scalars: gravity in each arm 776 (lifetime stored late or early),
+// order i, k, j 759, with gravity after the join 797, the lifetime read between 776.
+// Earlier arm forms: count read through the structure at the guard and the loop with a three-pointer jitter helper
+// 760; x and z products per arm, y and gravity after the join 796; lifetime stored before the products 808; the
+// gather test as `<` on the shared transform 857, with 1 to 5 unused locals 857 / 857 / 857 / 857 / 855.
+// Time step: named 779, used for the position too 778, through an inline getter 600 and per member 600 (same code),
+// through a scaled step vector 768; on the per-member arms: position from the global 769 [374/64], a step vector 779
+// / 760, gravity in each arm 781. Clamp on the 769 form: scale in one expression, in the shared scalar, or through
+// vector3f_scale 769 each; the maximum named 771; one or two unused floats or longs 769 each. Jitter crosses: shared
+// transform 823 / 823, gather through the structure pointer 768 / 768, one named value per draw 794.
+// On the 776 form: nine transform helper texts: result returned, matrix array, in-place products, test reversed,
+// reference input 776 each, scale named 800, rows named 767, input copied 921, result walked 768; camera pointer in
+// the gather 768, point-difference helper there 772 / 773, in the exclusion 774, one matrix array pointer 823, camera
+// reference 793, camera local in the exclusion 780; volume count read ahead of the radius 724 / 724 (3501 B, the
+// count is spilled), block pointer with the list read from the global 768 / 768, the gather as an inline helper 816 /
+// 816; `limit` or `extent` renamed, fade ahead of extent 776 each (the slot does not move), limit computed ahead of
+// start 783.
+// On the kept body: the time step named at the velocity update instead of at the age 827 (3484 B); with two lifetime
+// arms 872 (3515 B); with the scalar order above 892 (3531 B). Body unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
