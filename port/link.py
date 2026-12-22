@@ -8892,6 +8892,13 @@ def windows_owners(probe):
     return (None if lacking else rt), lacking
 
 
+# clang makes pow(2, x) a call of exp2 wherever it can see the 2, and
+# msvcrt.dll has no exp2: one such line in one port file left the image for
+# that C library without a name (round 348, graphics_pixel.c). With this flag
+# a call of pow stays one, in every port C file of the Windows build.
+WINDOWS_C_LIBRARY_FLAGS = ["-fno-builtin-pow"]
+
+
 def windows_port_c_commands(args, probe, rt, layer_obj):
     """The Windows build's commands for the port's own C files (round 330),
     each with the port's floating point (with_host_fp: SSE2 unless the
@@ -8904,12 +8911,15 @@ def windows_port_c_commands(args, probe, rt, layer_obj):
     them. Before round 330 the first two were built on the x87 on main
     (clang's i686-pc-windows-msvc has no SSE unless asked); the third's
     files compile to the same instructions with or without the flags it
-    lacks (-mfpmath=sse beside its -msse2)."""
+    lacks (-mfpmath=sse beside its -msse2). The runtime's and the others',
+    which call the C library, also get WINDOWS_C_LIBRARY_FLAGS at their
+    end, whatever --host-fp says: those are about which names the image
+    needs, not about its arithmetic."""
     mode = getattr(args, "host_fp", "sse")
     layer = list(probe.windows_runtime_command(probe_namespace(args, probe), layer_obj))
     runtime = [f for f in rt.WINDOWS_CC if not f.startswith("-W")] + ["-w"]
-    return {"layer": with_host_fp(layer, mode), "runtime": with_host_fp(runtime, mode),
-            "port": with_host_fp(list(probe.WINDOWS_PORT_CC), mode)}
+    return {"layer": with_host_fp(layer, mode), "runtime": with_host_fp(runtime, mode) + WINDOWS_C_LIBRARY_FLAGS,
+            "port": with_host_fp(list(probe.WINDOWS_PORT_CC), mode) + WINDOWS_C_LIBRARY_FLAGS}
 
 
 def coff_lines(nm, objects, flags=(), step=200):

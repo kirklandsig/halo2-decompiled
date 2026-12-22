@@ -351,6 +351,7 @@ rem Without one it takes HALO2_PORT_DRIVE_D's folder, else the folder this file 
 rem in, when the maps folder is there. A setting made before this file is started
 rem is left as it is.
 setlocal
+set "PAGE="
 for %%I in ("%~dp0.") do set "HERE=%%~fI"
 set "DATA=%~1"
 if not defined DATA set "DATA=%HALO2_PORT_DRIVE_D%"
@@ -381,6 +382,10 @@ echo If no window has opened after a minute, press Ctrl+C here.
 echo.
 "%HERE%\\@IMAGE@" > "%HERE%\\output.txt" 2> "%HERE%\\log.txt"
 set "STATUS=%errorlevel%"
+rem the game's lines are UTF-8 (a folder's name may have any letters), so the
+rem console reads them so; the page it had is put back at the end
+for /f "tokens=2 delims=:." %%P in ('chcp') do set "PAGE=%%P"
+chcp 65001 > nul
 echo What the window said when it opened:
 if exist "%HERE%\\window.txt" type "%HERE%\\window.txt"
 if not exist "%HERE%\\window.txt" echo nothing: the game ended before its first frame.
@@ -419,6 +424,7 @@ echo "%HERE%\\log.txt" cannot be written: a game started from this folder still 
 echo or the folder cannot be written to (copy it to a place of your own).
 set "STATUS=2"
 :done
+if defined PAGE chcp %PAGE% > nul
 echo.
 pause
 exit /b %STATUS%

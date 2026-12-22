@@ -245,13 +245,32 @@ link.py, and so under `port/window/demo.py`, the program's standard error
 goes to a log; since round 347 link.py prints these lines as they come,
 for the Linux program and for the Windows one, and `demo.py` says them
 again after the run. On a Windows PC `play.cmd` prints them after the
-game.
+game. The lines are UTF-8, a folder's name in them too, and a Windows
+console reads what a program or a file gives it in the PC's own code
+page, so a name with letters outside plain ASCII came out as other signs.
+Since round 348 `play.cmd` has the console read UTF-8 from the game's end
+on, and gives it its own page back at its last line.
 link.py's report has the lines too: in the summary ("the game's data:
 ...") and as `data` rows in `run.txt` and `windows/run.txt`.
 `link_test.py`'s `data` check covers each row with files it makes up, and
 that the lines are printed while a run goes; its `player` check holds
 `demo.py`, the start file it writes, link.py and the program to the same
-words.
+words, and the start file to the change of page before the first of them
+and the page put back after the last.
+
+**Folders with other letters (round 348).** The Windows program was run
+from a data folder and a drives folder with Cyrillic names, under Wine
+with a UTF-8 locale: 45 s from empty drives (250 frames), 25 s on the
+drives it left (215), and the Linux program 25 s on the same drives
+(211), at a load of 87 to 97; all three went to their time limit.
+`play.cmd` was run by Wine's command interpreter the same way, with a
+console in code page 866 and a data folder without its fonts: before, the
+line on the fonts was in UTF-8 and the interpreter's own lines in 866;
+now every line is UTF-8, both folders' names whole, and the console is in
+866 again after it. (Wine 10.0's interpreter adds a letter to a full path
+that ends in a Cyrillic letter, and then says there is no maps folder; a
+folder whose name ends in a plain letter or a digit works. That is
+Wine's, not the start file's. Not checked on Windows itself.)
 
 ### A player's steps, from a fresh copy
 
@@ -736,7 +755,12 @@ owner exposes them, so it follows the owners when they change:
   the reason (`windows/port-files.tsv`, `port-left-out.tsv`) and fails the
   Windows step unless `--allow-left-out` ("A port file left out fails its
   link", below); `--port-opt`, `--define` and
-  `--online-native` reach these files as they do on Linux;
+  `--online-native` reach these files as they do on Linux. The runtime's
+  files and the others get `-fno-builtin-pow` as well (round 348): clang
+  makes `pow(2, x)` a call of `exp2` wherever it can see the 2, and
+  `msvcrt.dll` has no `exp2`, so one such line in one file left the image
+  for that C library a name short. `link_test.py`'s `hostfp` check
+  compiles such a line with both commands at every level;
 - the start-up is the port's Windows one (`port/runtime/test.py`'s
   `WINDOWS_START` and, for each C library DLL, `WINDOWS_START_LIBRARY`),
   and the entry point its `WINDOWS_ENTRY`;
@@ -4072,6 +4096,31 @@ files that disagree in each of these ways, and in ways that do not count.
 
 ## Current numbers (2026-12-22, 1,828 game files)
 
+Round 348 (main 70ae8caa2, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 448
+names undefined (one fewer each than round 347: `fnmatch`, which the
+runtime no longer calls); 0 platform names; the one weak
+override; the "one name" lists and `--reach` 0 new and 0 gone. At its
+start the image for msvcrt was a name short (`exp2`, the Windows build's
+list above) and no Windows run was made; at its end both Windows images
+have no name missing (9,344,512 and 9,345,536 bytes). The program is
+10,744,208 bytes unoptimised. The runs end with **0 fix-up moves at 0
+places**.
+
+The longer runs went three at a time, under a load of 52 to 85 at the
+start and 80 to 113 at the end, with this round's test suites beside
+them. The 240 s data runs presented 1,788 and 3,044 frames at the start,
+714 and 480 at the end; the level runs (420 s, 8 drawing threads) reached
+map C at 199.1 and 328.2 s, with 1,892 and 817 frames, and the start's
+went on to the next level at 394.2 s. The round changed the vertex stage
+and the draws, so the difference was checked: the start's build and the
+end's, run side by side under one load (93 to 115), reached map C at
+368.8 and 348.5 s with 791 and 774 frames. The machine made the
+difference, not the change. The census: 38 threads in the runs with the
+software drawing, 23 in the level runs. The end's Windows runs: 30 s with
+samples, 1,610 frames, 16 of 17 requests answered; 60 s with the game's
+data, 258 frames, 13 of 13 answered.
+
 Round 347 (main accebb056, no define): every list the same at its start
 and end, and the same as at round 346's end, in each link: 1,828, 1,824
 and 339 objects; 185, 224 and 449 names undefined; 0 platform names; the
@@ -4088,8 +4137,10 @@ overflow at a page's first byte too ("A stack overflow", above).
 The longer runs went three at a time, under a load of 72 to 130: 758 and
 737 frames in the start's 240 s data runs, 970 and 1,037 in the end's,
 frame 200 every pixel lit in three and 99.9% in the fourth (the end's
-first). The level runs (420 s, 8 drawing threads) reached map C at 318.4
-and 409.4 s, 1,774 and 1,765 frames, with the same program to the byte.
+first). The level runs (420 s, 8 drawing threads) reached map C at 318.3
+and 204.8 s, 1,774 and 1,765 frames, with the same program to the byte;
+the end's went on to the next level at 409.3 s (round 347 gave that time
+as map C's).
 The census: 38 threads in the runs with the software drawing, 23 in the
 level runs, every one with the runtime's alternate stack. The Windows runs: 30 s with
 samples, 1,766 and 1,658 frames, 15 of 16 requests answered in both; 60 s
