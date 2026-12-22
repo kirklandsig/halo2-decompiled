@@ -2133,6 +2133,16 @@ PRIVATE __forceinline bool batch_shape_pointer(c_batch_contact_shape const *shap
 // 233 (`1244 B`); `real_point3d_set` on `origin` alone 245 (`1257 B`); `word` `entry`/`surface` 297 (`1243/1243 B`);
 // `s_query_batch_result *result = &results[key]` in the publish block 399 (`1189 B`) or across the body 442 (`1145 B`).
 // Body unchanged at 238.
+// F671. Main 238, rewrite best 224. First +0x2, frame 0x40 against 0x44. Origin stays
+// together, retail shares y and z with first/material and friction. Common plane test
+// and normal vector 386, scalar normal 409, branching on kind 397. Per-arm plane tests
+// 328, one packed word 319, normal setter 346, whole inputs and both setters 238.
+// Direct bounds and a 16/13/3 key copied, read in place or decoded before kind 311/313/224,
+// signed metadata 313/224. NOT kept at 224, repeated views of one word for a register
+// change need a match. One key including presence or one word in the condition 233 each,
+// also on the original plane math, key alone 238. Keeping the shape for material 327,
+// with scalar origin 330, also whole hit publish 366. Separate transformed normal with
+// those inputs 337, keeping just the packed word 384. Second node still misses +0x20.
 // @retail 0x1822f0
 void c_query_batch_collector::collect(s_batch_contact const *contact)
 {
