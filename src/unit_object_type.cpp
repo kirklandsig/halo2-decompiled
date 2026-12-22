@@ -28,6 +28,7 @@ unknown_0cd660.cpp, unknown_0d0690.cpp, unknown_0d0e00.cpp). */
 #include "unknown_1e1f20.h"
 #include "vector_products.h"
 #include "vector2f_normalize.h"
+#include "unit_equipment.h"
 #include "axis_rotation.h"
 #include "object_tag_definitions.h"
 #include "unit_motion.h"
@@ -1031,19 +1032,6 @@ short function_cccd0(long unit_index, short grenade_type, short delta)
 	return unit->grenade_counts[grenade_type];
 }
 
-/* deletes the object +0x238 names */
-// @retail 0xccd20
-void function_ccd20(long unit_index)
-{
-	s_unit *unit = UNIT_GET(unit_index);
-
-	if (unit->unknown238 != NONE)
-	{
-		function_b8540(unit->unknown238);
-		unit->unknown238 = NONE;
-	}
-}
-
 /* the unit's first empty weapon slot, or NONE */
 // @retail 0xcd620
 short function_cd620(long unit_index)
@@ -1165,7 +1153,7 @@ void __stdcall function_c4880(long unit_index)
 	unit->current_weapon_index = NONE;
 	unit->next_weapon_index = NONE;
 	function_ccf20(unit_index);
-	function_ccd20(unit_index);
+	unit_delete_equipment(unit_index);
 }
 
 /* outside mode 4: steps the unit's 4-bit counter at +0x210 and marks the
@@ -2761,7 +2749,7 @@ void __stdcall function_c42e0(long unit_index, void const *placement)
 		function_d6800(unit_index, g_467420, false, false);
 		function_d6a70(unit_index);
 		function_ccff0(unit_index);
-		function_ccd20(unit_index);
+		unit_delete_equipment(unit_index);
 		*(word *)unit->grenade_counts = 0;
 		function_caa60(unit_index, NONE, 0, true, false);
 		function_bd020(unit_index);
