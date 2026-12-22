@@ -3322,6 +3322,17 @@ struct s_actor_looking_turn_request
 // 602/488, reuse aiming validity with inherited success 574/454. Both 454 forms have 2020
 // bytes, frame 0xc8 and the combat call at +0x19a. The offset spills at +0x2c instead of
 // +0x30, state 6 keeps a separate copy and the two looking calls share only the last push.
+// AC793: The combat test still expands. Its sole caller supplies the full actor index.
+// Separate angle and marker queries, combined active marker or marker prepass 540 each,
+// pending mode decode 663. Validate the acquired marker separately 629, restoring the
+// combat call but merging normalizations. Looking trials below pair the original aim with
+// function_e70b0, marker admission, success-only aiming decodes and separate turn acceptance.
+// Conditional record copies 587/519, forward default on a record miss 654/478 or idle miss
+// 667/462. Complete the working direction in every arm 539/496. Use one aim decision for
+// state 6 and skipped idle, with inherited aim first 545/601 or as the fallback choice
+// 532/605. Merge the inherited vector before testing success 557/599. The 462 has the call,
+// 0xc8 frame and displacement at +0x30 but AX for the state. The 496 has ESI and DI but
+// spills at +0x2c. Both keep separate looking calls where retail shares one.
 // @retail 0x298370
 void function_298370(long actor_index)
 {
