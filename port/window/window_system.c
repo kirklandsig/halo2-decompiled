@@ -48,6 +48,17 @@
    stand-ins (port_window_system_stand_in), which make one reading fail
    at a time, or name a display for the window, so each step of the
    display's rule is reached there too.
+   What a real PC does and Wine does not show (round 301 of the runtime's
+   lane; the test's pc mode hands the calls below to stand-ins that do
+   it): displays of different densities (the window drawn at each
+   display's own, and following the system's place for it when it moves to
+   another), a key message with no scan code, both shift keys at once, the
+   left control key the system makes up before the right alt key of many
+   layouts, a mouse whose raw reports are places and not motion (a remote
+   desktop, a virtual machine), wheels of fine steps, a button let go
+   outside the window, the pointer's hold taken off by another program, a
+   window made active by its title bar, a display unplugged during full
+   screen, the screen saver, and the end of the session.
    A size the window asks for itself (at its opening, at its own resize,
    on its way back from full screen) that the system cuts while the
    display reads no size (under Wine, for a moment while another program
@@ -62,6 +73,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "window_backend.h"
 
@@ -161,7 +173,26 @@ struct port_system_raw_input
 #define PORT_SYSTEM_SIZE_ONLY 0x16u              /* keep the place, the order and the activation */
 #define PORT_SYSTEM_RAW_INPUT_DATA 0x10000003u
 #define PORT_SYSTEM_RAW_MOUSE 0u
-#define PORT_SYSTEM_ABSOLUTE 1u
+#define PORT_SYSTEM_ABSOLUTE 1u                 /* the report is a place, 0 to 65535 across the main display */
+#define PORT_SYSTEM_WHOLE_DESKTOP 2u            /* or across all of them */
+#define PORT_SYSTEM_DISPLAY_WIDTH 0             /* the system's metrics: the main display, all the displays */
+#define PORT_SYSTEM_DISPLAY_HEIGHT 1
+#define PORT_SYSTEM_DESKTOP_WIDTH 78
+#define PORT_SYSTEM_DESKTOP_HEIGHT 79
+#define PORT_SYSTEM_SCREEN_SAVER 0xf140u        /* the system commands that start the saver and turn the display off */
+#define PORT_SYSTEM_DISPLAY_OFF 0xf170u
+#define PORT_SYSTEM_EACH_DISPLAY ((void *)(intptr_t)-4) /* aware of each display's density, the frame drawn for it */
+#define PORT_SYSTEM_SCAN_OF_KEY 4u              /* a virtual key to its scan code, 0xe0 above an extended one */
+#define PORT_SYSTEM_WHEEL_NOTCH 120
+#define PORT_SYSTEM_ASK_MS 1000u                /* the queue is asked at least this often */
+#define PORT_SYSTEM_HOLD_MS 250u                /* the pointer's hold is looked at this often */
+#define PORT_SYSTEM_END_MS 4000u                /* the end of the session waits this long for the program's own */
+/* virtual keys (by number: the key messages' first word) */
+enum
+{
+	PORT_SYSTEM_MOUSE_LEFT = 1, PORT_SYSTEM_MOUSE_RIGHT = 2, PORT_SYSTEM_PAUSE_KEY = 0x13, PORT_SYSTEM_ALT = 0x12,
+	PORT_SYSTEM_LEFT_SHIFT = 0xa0, PORT_SYSTEM_RIGHT_SHIFT = 0xa1, PORT_SYSTEM_TEXT_KEY = 0xe7
+};
 #define PORT_SYSTEM_COPY 0x00cc0020u
 #define PORT_SYSTEM_COLOUR_ON_COLOUR 3
 
@@ -173,13 +204,15 @@ enum
 	PORT_SYSTEM_ALT_KEY_DOWN = 0x104, PORT_SYSTEM_ALT_KEY_UP = 0x105, PORT_SYSTEM_LEFT_DOWN = 0x201,
 	PORT_SYSTEM_LEFT_UP = 0x202, PORT_SYSTEM_RIGHT_DOWN = 0x204, PORT_SYSTEM_RIGHT_UP = 0x205,
 	PORT_SYSTEM_MIDDLE_DOWN = 0x207, PORT_SYSTEM_MIDDLE_UP = 0x208, PORT_SYSTEM_WHEEL = 0x20a,
-	PORT_SYSTEM_SIDE_DOWN = 0x20b, PORT_SYSTEM_SIDE_UP = 0x20c, PORT_SYSTEM_DISPLAY_CHANGE = 0x7e
+	PORT_SYSTEM_SIDE_DOWN = 0x20b, PORT_SYSTEM_SIDE_UP = 0x20c, PORT_SYSTEM_DISPLAY_CHANGE = 0x7e,
+	PORT_SYSTEM_SESSION_END = 0x16, PORT_SYSTEM_MOUSE_ACTIVATE = 0x21, PORT_SYSTEM_DENSITY_CHANGE = 0x2e0,
+	PORT_SYSTEM_KEYS_FIRST = 0x100, PORT_SYSTEM_KEYS_LAST = 0x109
 };
 
 /* ---- the calls ---- */
 
 static void *port_system_user, *port_system_graphics, *port_system_kernel;
-static void *port_system_window;
+static void *port_system_window, *port_system_editor;
 static int port_system_hidden, port_system_full;
 static struct port_system_rect port_system_before_full;
 /* full screen kept over its display: the display's size that differs from
@@ -203,6 +236,21 @@ static unsigned port_system_asked_width, port_system_asked_height;
 static int port_system_asking, port_system_short, port_system_tries;
 static unsigned long port_system_asked_again;
 static void port_system_on_size(uintptr_t kind);
+/* round 301 of the runtime's lane, for what a real PC does: when the
+   queue was last asked and the pointer's hold last looked at (the
+   system's milliseconds); the time of the message in hand; the shift keys
+   the window has as held (left, right); the mouse's buttons it has as
+   held, a bit each; the part of a wheel's notch turned so far; the last
+   place an absolute mouse gave, in 65,535ths of a pixel, across which
+   displays, and whether there is one; and the window made active by a
+   press on its frame, whose hold of the pointer waits for the release */
+static uint32_t port_system_asked_at, port_system_hold_seen, port_system_message_time;
+static int port_system_shifts[2], port_system_wheel_part;
+static unsigned port_system_buttons;
+static int64_t port_system_place_x, port_system_place_y;
+static int port_system_place_known, port_system_place_desktop;
+static int port_system_frame_press, port_system_hold_waits;
+static int port_system_capture(int on);
 
 static void *(PORT_SYSTEM_CALL *port_system_module)(const char *name);
 static uint16_t (PORT_SYSTEM_CALL *port_system_register)(const struct port_system_class *window_class);
@@ -249,12 +297,32 @@ static uint32_t (PORT_SYSTEM_CALL *port_system_ticks)(void);
 static int (PORT_SYSTEM_CALL *port_system_set_text)(void *window, const char *text); /* optional: the title */
 /* optional (round 342): the kinds of message the thread's queue holds now */
 static uint32_t (PORT_SYSTEM_CALL *port_system_queue_status)(uint32_t kinds);
+/* optional (round 301 of the runtime's lane), the window does without
+   each: the process aware of each display's density (Windows 10's), the
+   density a window or the system has, and a frame's size at one; a
+   virtual key's scan code; whether a key is down now;
+   the pointer's room now; the mouse kept from a button's press to
+   its release; no picture of the system's own over a window that is slow
+   to answer; and the input method editor off for the thread */
+static int (PORT_SYSTEM_CALL *port_system_each_display)(void *context);
+static uint32_t (PORT_SYSTEM_CALL *port_system_window_density)(void *window);
+static uint32_t (PORT_SYSTEM_CALL *port_system_first_density)(void);
+static int (PORT_SYSTEM_CALL *port_system_adjust_for)(struct port_system_rect *rect, uint32_t style, int menu,
+	uint32_t extended, uint32_t density);
+static uint32_t (PORT_SYSTEM_CALL *port_system_map_key)(uint32_t code, uint32_t kind);
+static int16_t (PORT_SYSTEM_CALL *port_system_key_now)(int key);
+static int (PORT_SYSTEM_CALL *port_system_clip_now)(struct port_system_rect *rect);
+static void *(PORT_SYSTEM_CALL *port_system_take_mouse)(void *window);
+static int (PORT_SYSTEM_CALL *port_system_leave_mouse)(void);
+static void (PORT_SYSTEM_CALL *port_system_no_ghost)(void);
+static int (PORT_SYSTEM_CALL *port_system_no_editor)(uint32_t thread);
 
 /* the calls the display's place and the free room are read with, which a
    test may hand to stand-ins of its own (port_window_system_stand_in), so
    that one reading fails or gives a size of the test's; and the call that
    sets the title (round 342: a slow stand-in for the title's spacing,
-   README.md "Where the events' time goes"): their names in the system's
+   README.md "Where the events' time goes"); and the calls through which
+   a real PC does what Wine does not (above): their names in the system's
    library, the pointers they fill, and the stand-ins given (NULL: the
    system's own) */
 static struct
@@ -269,6 +337,23 @@ static struct
 	{"GetSystemMetrics", (void **)&port_system_metric, NULL},
 	{"SystemParametersInfoA", (void **)&port_system_parameter, NULL},
 	{"SetWindowTextA", (void **)&port_system_set_text, NULL},
+	{"SetProcessDPIAware", (void **)&port_system_density_aware, NULL},
+	{"SetProcessDpiAwarenessContext", (void **)&port_system_each_display, NULL},
+	{"GetDpiForWindow", (void **)&port_system_window_density, NULL},
+	{"GetDpiForSystem", (void **)&port_system_first_density, NULL},
+	{"AdjustWindowRectExForDpi", (void **)&port_system_adjust_for, NULL},
+	{"SetWindowPos", (void **)&port_system_place, NULL},
+	{"GetRawInputData", (void **)&port_system_raw_data, NULL},
+	{"MapVirtualKeyA", (void **)&port_system_map_key, NULL},
+	{"GetAsyncKeyState", (void **)&port_system_key_now, NULL},
+	{"ClipCursor", (void **)&port_system_clip, NULL},
+	{"GetClipCursor", (void **)&port_system_clip_now, NULL},
+	{"SetCapture", (void **)&port_system_take_mouse, NULL},
+	{"ReleaseCapture", (void **)&port_system_leave_mouse, NULL},
+	{"DisableProcessWindowsGhosting", (void **)&port_system_no_ghost, NULL},
+	{"GetTickCount", (void **)&port_system_ticks, NULL},
+	{"DefWindowProcA", (void **)&port_system_default, NULL},
+	{"PeekMessageA", (void **)&port_system_peek, NULL},
 };
 #define PORT_SYSTEM_DISPLAY_CALLS (sizeof(port_system_display_calls) / sizeof(port_system_display_calls[0]))
 
@@ -278,7 +363,8 @@ static void port_system_take_stand_ins(void)
 	size_t i;
 	for (i = 0; i < PORT_SYSTEM_DISPLAY_CALLS; i++)
 		if (port_system_display_calls[i].stand_in)
-			*port_system_display_calls[i].call = port_system_display_calls[i].stand_in;
+			*port_system_display_calls[i].call = port_system_display_calls[i].stand_in == PORT_WINDOW_SYSTEM_LACKS ?
+				NULL : port_system_display_calls[i].stand_in;
 }
 
 int port_window_system_stand_in(const char *name, void *call)
@@ -289,9 +375,12 @@ int port_window_system_stand_in(const char *name, void *call)
 		{
 			port_system_display_calls[i].stand_in = call;
 			if (call)
-				*port_system_display_calls[i].call = call;
+				*port_system_display_calls[i].call = call == PORT_WINDOW_SYSTEM_LACKS ? NULL : call;
 			else if (port_system_user)
-				*port_system_display_calls[i].call = dlsym(port_system_user, name);
+			{
+				void *own = dlsym(port_system_user, name);
+				*port_system_display_calls[i].call = own ? own : dlsym(port_system_kernel, name);
+			}
 			return 1;
 		}
 	return 0;
@@ -299,13 +388,13 @@ int port_window_system_stand_in(const char *name, void *call)
 
 /* a key's scan code (set 1, as the key messages give it) to its USB HID
    usage; extended codes (the extended bit set) in the second table */
-static const unsigned char port_system_keys[0x59] = {
+static const unsigned char port_system_keys[0x5a] = {
 	0, 41, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 42, 43,      /* 0x00: escape, 1-0, minus, equals, backspace, tab */
 	20, 26, 8, 21, 23, 28, 24, 12, 18, 19, 47, 48, 40, 224, 4, 22,      /* 0x10: q-p, brackets, enter, left control, a, s */
 	7, 9, 10, 11, 13, 14, 15, 51, 52, 53, 225, 49, 29, 27, 6, 25,       /* 0x20: d-l, semicolon, apostrophe, grave, left shift, backslash, z-v */
 	5, 17, 16, 54, 55, 56, 229, 85, 226, 44, 57, 58, 59, 60, 61, 62,    /* 0x30: b, n, m, comma, period, slash, right shift, keypad *, left alt, space, caps lock, f1-f5 */
-	63, 64, 65, 66, 67, 83, 71, 95, 96, 97, 86, 92, 93, 94, 87, 89,     /* 0x40: f6-f10, num lock, scroll lock, keypad 7-9, -, 4-6, +, 1 */
-	90, 91, 98, 99, 0, 0, 0, 68, 69};                                   /* 0x50: keypad 2, 3, 0, period, f11, f12 */
+	63, 64, 65, 66, 67, 72, 71, 95, 96, 97, 86, 92, 93, 94, 87, 89,     /* 0x40: f6-f10, pause, scroll lock, keypad 7-9, -, 4-6, +, 1 */
+	90, 91, 98, 99, 70, 0, 100, 68, 69, 103};                           /* 0x50: keypad 2, 3, 0, period, print screen with alt, the key by a short left shift, f11, f12, keypad = */
 
 static unsigned port_system_extended_key(unsigned code)
 {
@@ -314,7 +403,11 @@ static unsigned port_system_extended_key(unsigned code)
 	case 0x1c: return 88;  /* keypad enter */
 	case 0x1d: return 228; /* right control */
 	case 0x35: return 84;  /* keypad divide */
+	case 0x36: return 229; /* right shift, as some layouts send it */
+	case 0x37: return 70;  /* print screen */
 	case 0x38: return 230; /* right alt */
+	case 0x45: return 83;  /* num lock (its plain code is pause's) */
+	case 0x46: return 72;  /* pause with control */
 	case 0x47: return 74;  /* home */
 	case 0x48: return 82;  /* up */
 	case 0x49: return 75;  /* page up */
@@ -327,37 +420,202 @@ static unsigned port_system_extended_key(unsigned code)
 	case 0x53: return 76;  /* delete */
 	case 0x5b: return 227; /* left system key */
 	case 0x5c: return 231; /* right system key */
+	case 0x5d: return 101; /* menu key */
 	default: return 0;
 	}
 }
 
-static void port_system_key(intptr_t lparam, int down)
+/* whether a key is down now, whatever the messages said (0 without the
+   system's call) */
+static int port_system_is_down(int key)
+{
+	return port_system_key_now && (port_system_key_now(key) & 0x8000) != 0;
+}
+
+/* Many keyboard layouts have a right alt key that types third signs. The
+   system sends such a press as two: a left control key nobody pressed,
+   then the right alt key, of the same time. The first is left out, or the
+   key would press whatever the map gives the left control key. */
+static int port_system_made_up_control(void)
+{
+	struct port_system_message next;
+	return port_system_peek(&next, NULL, PORT_SYSTEM_KEYS_FIRST, PORT_SYSTEM_KEYS_LAST, 0) &&
+		(next.message == PORT_SYSTEM_KEY_DOWN || next.message == PORT_SYSTEM_KEY_UP ||
+			next.message == PORT_SYSTEM_ALT_KEY_DOWN || next.message == PORT_SYSTEM_ALT_KEY_UP) &&
+		next.wparam == PORT_SYSTEM_ALT && (next.lparam & (1 << 24)) && next.time == port_system_message_time;
+}
+
+/* The two shift keys held at once: the system sends no message for the
+   first of them let go, and one for the last. Once one of the two is up
+   (at each turn of the events), or a release came, the state of the keys
+   now decides. A release the keys' state does not show (a key made by
+   another program) is taken as its message says. */
+static void port_system_check_shifts(void)
+{
+	int left, right;
+	if (!port_system_shifts[0] || !port_system_shifts[1])
+		return;
+	left = port_system_is_down(PORT_SYSTEM_LEFT_SHIFT);
+	right = port_system_is_down(PORT_SYSTEM_RIGHT_SHIFT);
+	if (left == right)
+		return;
+	port_system_shifts[left ? 1 : 0] = 0;
+	port_window_on_event();
+	port_window_on_key(left ? 229 : 225, 0);
+}
+
+static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 {
 	unsigned code = (unsigned)(lparam >> 16) & 0xff, key;
+	int extended = (lparam & (1 << 24)) != 0;
 	if (down && (lparam & (1 << 30)))
 		return; /* held: a repeat */
-	key = (lparam & (1 << 24)) ? port_system_extended_key(code) : code < sizeof(port_system_keys) ? port_system_keys[code] : 0;
-	if (key)
-		port_window_on_key(key, down);
+	if (virtual_key == PORT_SYSTEM_TEXT_KEY)
+		return; /* a sign another program types: its code is the sign's */
+	if (!code && virtual_key && port_system_map_key)
+	{
+		/* a key made with no scan code (a keyboard on the screen, a
+		   remote desktop, a tool that gives a button a key) */
+		unsigned full = port_system_map_key((uint32_t)virtual_key, PORT_SYSTEM_SCAN_OF_KEY);
+		code = virtual_key == PORT_SYSTEM_PAUSE_KEY ? 0x45 : full & 0xff;
+		extended = virtual_key != PORT_SYSTEM_PAUSE_KEY && (full >> 8) == 0xe0;
+	}
+	if (code == 0x1d && !extended && port_system_made_up_control())
+		return;
+	key = extended ? port_system_extended_key(code) : code < sizeof(port_system_keys) ? port_system_keys[code] : 0;
+	if (!key)
+		return;
+	port_window_on_key(key, down);
+	if (key == 225 || key == 229)
+		port_system_shifts[key == 229] = down;
+}
+
+/* A mouse whose reports are places (a remote desktop, a virtual machine, a
+   tablet): the motion is the way from the last place to this one, in the
+   pixels of the displays they go across; what is less than a pixel waits
+   for the next. */
+static void port_system_absolute(const struct port_system_raw_input *input)
+{
+	int desktop = (input->flags & PORT_SYSTEM_WHOLE_DESKTOP) != 0, dx = 0, dy = 0;
+	int width = port_system_metric(desktop ? PORT_SYSTEM_DESKTOP_WIDTH : PORT_SYSTEM_DISPLAY_WIDTH);
+	int height = port_system_metric(desktop ? PORT_SYSTEM_DESKTOP_HEIGHT : PORT_SYSTEM_DISPLAY_HEIGHT);
+	int64_t x = (int64_t)input->dx * width, y = (int64_t)input->dy * height;
+	if (width <= 0 || height <= 0)
+		return;
+	if (port_system_place_known && desktop == port_system_place_desktop)
+	{
+		dx = (int)((x - port_system_place_x) / 65535);
+		dy = (int)((y - port_system_place_y) / 65535);
+		port_system_place_x += (int64_t)dx * 65535;
+		port_system_place_y += (int64_t)dy * 65535;
+	}
+	else
+	{
+		port_system_place_x = x;
+		port_system_place_y = y;
+		port_system_place_known = 1;
+		port_system_place_desktop = desktop;
+	}
+	if (dx || dy)
+	{
+		port_window_on_event();
+		port_window_on_motion(dx, dy);
+	}
+}
+
+/* A button of the mouse: while any is held the mouse's messages stay the
+   window's wherever the pointer goes, so a release outside it is not lost
+   (the pointer is not always held inside: HALO2_PORT_WINDOW_CAPTURE=0). */
+static void port_system_button(unsigned button, int down)
+{
+	unsigned before = port_system_buttons;
+	port_window_on_event();
+	if (down)
+		port_system_buttons |= 1u << button;
+	else
+		port_system_buttons &= ~(1u << button);
+	if (!before && port_system_buttons && port_system_take_mouse)
+		port_system_take_mouse(port_system_window);
+	else if (before && !port_system_buttons && port_system_leave_mouse)
+		port_system_leave_mouse();
+	port_window_on_button(button, down);
+}
+
+/* the focus gone: what was under way with it is over */
+static void port_system_let_input_go(void)
+{
+	if (port_system_buttons && port_system_leave_mouse)
+		port_system_leave_mouse();
+	port_system_buttons = 0;
+	port_system_shifts[0] = port_system_shifts[1] = 0;
+	port_system_wheel_part = 0;
+	port_system_place_known = 0;
+	port_system_frame_press = 0;
+}
+
+/* The window's inside, on the desktop. */
+static int port_system_inside(struct port_system_rect *rect)
+{
+	struct port_system_point corner[2];
+	if (!port_system_client(port_system_window, rect))
+		return 0;
+	corner[0].x = rect->left;
+	corner[0].y = rect->top;
+	corner[1].x = rect->right;
+	corner[1].y = rect->bottom;
+	port_system_to_screen(port_system_window, &corner[0]);
+	port_system_to_screen(port_system_window, &corner[1]);
+	rect->left = corner[0].x;
+	rect->top = corner[0].y;
+	rect->right = corner[1].x;
+	rect->bottom = corner[1].y;
+	return 1;
 }
 
 static void port_system_clip_to_window(void)
 {
 	struct port_system_rect rect;
-	struct port_system_point corner[2];
-	if (!port_system_client(port_system_window, &rect))
+	if (port_system_inside(&rect))
+		port_system_clip(&rect);
+}
+
+/* The pointer has one room for all programs: another one's call, or the
+   system's own when a window of its own came up, takes the window's hold
+   off without a word. Looked at a few times a second, and put back. */
+static void port_system_keep_hold(uint32_t now)
+{
+	struct port_system_rect held, wanted;
+	if (!port_system_hidden || !port_system_clip_now || now - port_system_hold_seen < PORT_SYSTEM_HOLD_MS)
 		return;
-	corner[0].x = rect.left;
-	corner[0].y = rect.top;
-	corner[1].x = rect.right;
-	corner[1].y = rect.bottom;
-	port_system_to_screen(port_system_window, &corner[0]);
-	port_system_to_screen(port_system_window, &corner[1]);
-	rect.left = corner[0].x;
-	rect.top = corner[0].y;
-	rect.right = corner[1].x;
-	rect.bottom = corner[1].y;
-	port_system_clip(&rect);
+	port_system_hold_seen = now;
+	if (port_system_inside(&wanted) && port_system_clip_now(&held) &&
+		(held.left != wanted.left || held.top != wanted.top || held.right != wanted.right ||
+			held.bottom != wanted.bottom))
+		port_system_clip(&wanted);
+}
+
+/* The end of a press on the window's frame that made it active: the
+   pointer held now, if it was asked for meanwhile. */
+static void port_system_end_frame_press(void)
+{
+	if (!port_system_frame_press || port_system_is_down(PORT_SYSTEM_MOUSE_LEFT) ||
+		port_system_is_down(PORT_SYSTEM_MOUSE_RIGHT))
+		return;
+	port_system_frame_press = 0;
+	if (port_system_hold_waits)
+		port_system_capture(1);
+}
+
+/* the window's outer size for an inside, at the density of the display it
+   is on (the main display's before it is open): the frame is thicker on a
+   denser one */
+static void port_system_outer(struct port_system_rect *rect)
+{
+	uint32_t density = port_system_window ? port_system_window_density ? port_system_window_density(port_system_window) : 0
+		: port_system_first_density ? port_system_first_density() : 0;
+	if (!density || !port_system_adjust_for ||
+		!port_system_adjust_for(rect, PORT_SYSTEM_STYLE, 0, 0, density))
+		port_system_adjust(rect, PORT_SYSTEM_STYLE, 0, 0);
 }
 
 static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t message, uintptr_t wparam,
@@ -372,7 +630,42 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 	case PORT_SYSTEM_SET_FOCUS:
 	case PORT_SYSTEM_KILL_FOCUS:
 		port_window_on_event();
+		if (message == PORT_SYSTEM_KILL_FOCUS)
+			port_system_let_input_go();
 		port_window_on_focus(message == PORT_SYSTEM_SET_FOCUS);
+		return 0;
+	case PORT_SYSTEM_MOUSE_ACTIVATE:
+		/* a press on the title bar or the frame: the pointer is the
+		   player's until the release (the window's inside is hit test 1) */
+		if ((lparam & 0xffff) != 1 && ((lparam >> 16) & 0xffff) != 0)
+			port_system_frame_press = 1;
+		break;
+	case PORT_SYSTEM_SESSION_END:
+		/* the session ends (a shutdown, a log off): the system may end
+		   the program once this returns, so it closes as at the player's
+		   close and is given a while to run its exit-time functions */
+		if (wparam)
+		{
+			uint32_t from = port_system_ticks();
+			port_window_on_event();
+			port_window_on_close();
+			while (port_system_ticks() - from < PORT_SYSTEM_END_MS)
+			{
+				const struct timespec pause = {0, 50000000};
+				nanosleep(&pause, NULL);
+			}
+		}
+		return 0;
+	case PORT_SYSTEM_DENSITY_CHANGE:
+		/* the window now on a display of another density: the place the
+		   system suggests keeps its size to the eye; full screen has its
+		   own place, and so does one the window is just asking for */
+		if (!port_system_full && !port_system_asking && lparam)
+		{
+			const struct port_system_rect *to = (const struct port_system_rect *)lparam;
+			port_system_place(window, NULL, to->left, to->top, to->right - to->left, to->bottom - to->top,
+				PORT_SYSTEM_KEEP_ORDER | PORT_SYSTEM_NO_ACTIVATE);
+		}
 		return 0;
 	case PORT_SYSTEM_MOVE:
 		if (port_system_hidden)
@@ -398,53 +691,64 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 	case PORT_SYSTEM_COMMAND:
 		if ((wparam & 0xfff0) == PORT_SYSTEM_KEY_MENU)
 			return 0;
+		/* a gamepad's player touches neither keyboard nor mouse */
+		if ((wparam & 0xfff0) == PORT_SYSTEM_SCREEN_SAVER || (wparam & 0xfff0) == PORT_SYSTEM_DISPLAY_OFF)
+			return 0;
 		break;
 	case PORT_SYSTEM_KEY_DOWN:
 	case PORT_SYSTEM_KEY_UP:
 		port_window_on_event();
-		port_system_key(lparam, message == PORT_SYSTEM_KEY_DOWN);
+		port_system_key(wparam, lparam, message == PORT_SYSTEM_KEY_DOWN);
 		return 0;
 	case PORT_SYSTEM_ALT_KEY_DOWN:
 	case PORT_SYSTEM_ALT_KEY_UP:
 		/* the key, then the system's own use of it (Alt+F4 closes) */
 		port_window_on_event();
-		port_system_key(lparam, message == PORT_SYSTEM_ALT_KEY_DOWN);
+		port_system_key(wparam, lparam, message == PORT_SYSTEM_ALT_KEY_DOWN);
 		break;
 	case PORT_SYSTEM_INPUT:
 	{
 		struct port_system_raw_input input;
 		uint32_t size = sizeof(input);
 		if (port_system_raw_data((void *)lparam, PORT_SYSTEM_RAW_INPUT_DATA, &input, &size, 16) != (uint32_t)-1 &&
-			input.type == PORT_SYSTEM_RAW_MOUSE && !(input.flags & PORT_SYSTEM_ABSOLUTE) && (input.dx || input.dy))
+			input.type == PORT_SYSTEM_RAW_MOUSE)
 		{
-			port_window_on_event();
-			port_window_on_motion(input.dx, input.dy);
+			if (input.flags & PORT_SYSTEM_ABSOLUTE)
+				port_system_absolute(&input);
+			else if (input.dx || input.dy)
+			{
+				port_window_on_event();
+				port_window_on_motion(input.dx, input.dy);
+			}
 		}
 		break;
 	}
 	case PORT_SYSTEM_LEFT_DOWN:
 	case PORT_SYSTEM_LEFT_UP:
-		port_window_on_event();
-		port_window_on_button(1, message == PORT_SYSTEM_LEFT_DOWN);
+		port_system_button(1, message == PORT_SYSTEM_LEFT_DOWN);
 		return 0;
 	case PORT_SYSTEM_MIDDLE_DOWN:
 	case PORT_SYSTEM_MIDDLE_UP:
-		port_window_on_event();
-		port_window_on_button(2, message == PORT_SYSTEM_MIDDLE_DOWN);
+		port_system_button(2, message == PORT_SYSTEM_MIDDLE_DOWN);
 		return 0;
 	case PORT_SYSTEM_RIGHT_DOWN:
 	case PORT_SYSTEM_RIGHT_UP:
-		port_window_on_event();
-		port_window_on_button(3, message == PORT_SYSTEM_RIGHT_DOWN);
+		port_system_button(3, message == PORT_SYSTEM_RIGHT_DOWN);
 		return 0;
 	case PORT_SYSTEM_SIDE_DOWN:
 	case PORT_SYSTEM_SIDE_UP:
-		port_window_on_event();
-		port_window_on_button(((wparam >> 16) & 0xffff) == 2 ? 5 : 4, message == PORT_SYSTEM_SIDE_DOWN);
+		port_system_button(((wparam >> 16) & 0xffff) == 2 ? 5 : 4, message == PORT_SYSTEM_SIDE_DOWN);
 		return 1;
 	case PORT_SYSTEM_WHEEL:
 	{
-		int steps = (int16_t)((wparam >> 16) & 0xffff) / 120;
+		/* a fine wheel or a touch pad gives parts of a notch, which add
+		   up; a turn the other way starts again */
+		int turned = (int16_t)((wparam >> 16) & 0xffff), steps;
+		if ((turned > 0) != (port_system_wheel_part > 0))
+			port_system_wheel_part = 0;
+		port_system_wheel_part += turned;
+		steps = port_system_wheel_part / PORT_SYSTEM_WHEEL_NOTCH;
+		port_system_wheel_part -= steps * PORT_SYSTEM_WHEEL_NOTCH;
 		port_window_on_event();
 		if (steps)
 			port_window_on_wheel(steps);
@@ -502,7 +806,7 @@ static void port_system_check_asked(void)
 	outer.left = outer.top = 0;
 	outer.right = (int32_t)port_system_asked_width;
 	outer.bottom = (int32_t)port_system_asked_height;
-	port_system_adjust(&outer, PORT_SYSTEM_STYLE, 0, 0);
+	port_system_outer(&outer);
 	if (port_system_main_display(&display) && (display.right - display.left < outer.right - outer.left ||
 			display.bottom - display.top < outer.bottom - outer.top))
 		return;
@@ -554,7 +858,7 @@ static void port_system_ask_again(void)
 	rect.left = rect.top = 0;
 	rect.right = (int32_t)port_system_asked_width;
 	rect.bottom = (int32_t)port_system_asked_height;
-	port_system_adjust(&rect, PORT_SYSTEM_STYLE, 0, 0);
+	port_system_outer(&rect);
 	port_system_asking = 1;
 	port_system_place(port_system_window, NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
 		PORT_SYSTEM_SIZE_ONLY);
@@ -596,6 +900,8 @@ static int port_system_same(const struct port_system_rect *a, const struct port_
 {
 	return a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
 }
+
+static void port_system_resize(unsigned width, unsigned height);
 
 static int port_system_open(char *why, size_t room)
 {
@@ -658,7 +964,6 @@ static int port_system_open(char *why, size_t room)
 	   frame's events are taken) */
 	*(void **)&port_system_set_text = dlsym(port_system_user, "SetWindowTextA");
 	*(void **)&port_system_queue_status = dlsym(port_system_user, "GetQueueStatus");
-	port_system_take_stand_ins();
 	/* two calls the window does without when the system lacks them: the
 	   process marked aware of the display's density, before any size is
 	   read, so that sizes are the display's own pixels and the system
@@ -667,8 +972,39 @@ static int port_system_open(char *why, size_t room)
 	   does not count as the user's for the display's idle time) */
 	*(void **)&port_system_density_aware = dlsym(port_system_user, "SetProcessDPIAware");
 	*(void **)&port_system_execution_state = dlsym(port_system_kernel, "SetThreadExecutionState");
-	if (port_system_density_aware)
+	/* and those of a newer Windows, or for a PC that is not as plain as
+	   the test's (each optional: window_system.c's top) */
+	*(void **)&port_system_each_display = dlsym(port_system_user, "SetProcessDpiAwarenessContext");
+	*(void **)&port_system_window_density = dlsym(port_system_user, "GetDpiForWindow");
+	*(void **)&port_system_first_density = dlsym(port_system_user, "GetDpiForSystem");
+	*(void **)&port_system_adjust_for = dlsym(port_system_user, "AdjustWindowRectExForDpi");
+	*(void **)&port_system_map_key = dlsym(port_system_user, "MapVirtualKeyA");
+	*(void **)&port_system_key_now = dlsym(port_system_user, "GetAsyncKeyState");
+	*(void **)&port_system_clip_now = dlsym(port_system_user, "GetClipCursor");
+	*(void **)&port_system_take_mouse = dlsym(port_system_user, "SetCapture");
+	*(void **)&port_system_leave_mouse = dlsym(port_system_user, "ReleaseCapture");
+	*(void **)&port_system_no_ghost = dlsym(port_system_user, "DisableProcessWindowsGhosting");
+	port_system_take_stand_ins();
+	/* aware of each display's own density where the system can (Windows
+	   10 from 2017), else of the main display's: a window on a second
+	   display of another density is then not stretched by the system */
+	if (!(port_system_each_display && port_system_each_display(PORT_SYSTEM_EACH_DISPLAY)) && port_system_density_aware)
 		port_system_density_aware();
+	/* a level's loading can keep the window from its messages for seconds;
+	   the system then puts a pale picture of its own, "not responding",
+	   over it, and full screen falls back to the desktop */
+	if (port_system_no_ghost)
+		port_system_no_ghost();
+	/* the input method editor of some languages would take the keys the
+	   game reads and open a window of its own over it */
+	if (!port_system_editor)
+		port_system_editor = dlopen("imm32.dll", RTLD_NOW);
+	if (port_system_editor)
+	{
+		*(void **)&port_system_no_editor = dlsym(port_system_editor, "ImmDisableIME");
+		if (port_system_no_editor)
+			port_system_no_editor(0);
+	}
 	instance = port_system_module(NULL);
 	memset(&window_class, 0, sizeof(window_class));
 	window_class.size = sizeof(window_class);
@@ -688,7 +1024,7 @@ static int port_system_open(char *why, size_t room)
 			work.bottom <= work.top) && !port_system_main_display(&work))
 		work.left = work.top = work.right = work.bottom = 0;
 	rect.left = rect.top = rect.right = rect.bottom = 0;
-	port_system_adjust(&rect, PORT_SYSTEM_STYLE, 0, 0);
+	port_system_outer(&rect);
 	free_width = (work.right - work.left) - (rect.right - rect.left);
 	free_height = (work.bottom - work.top) - (rect.bottom - rect.top);
 	port_window_first_size(free_width > 0 ? (unsigned)free_width : 0, free_height > 0 ? (unsigned)free_height : 0,
@@ -696,7 +1032,7 @@ static int port_system_open(char *why, size_t room)
 	rect.left = rect.top = 0;
 	rect.right = (int32_t)width;
 	rect.bottom = (int32_t)height;
-	port_system_adjust(&rect, PORT_SYSTEM_STYLE, 0, 0);
+	port_system_outer(&rect);
 	/* centred in the work area; at its top left when it does not fit, so
 	   the title bar can be reached; the system's own place when the work
 	   area is not known */
@@ -720,6 +1056,12 @@ static int port_system_open(char *why, size_t room)
 		port_system_let_go();
 		return 0;
 	}
+	port_system_asked_at = port_system_hold_seen = port_system_ticks();
+	/* a main display whose density is not the one the frame was worked out
+	   for (it was changed since the player logged on): the size again */
+	if (port_system_window_density && port_system_first_density &&
+		port_system_window_density(port_system_window) != port_system_first_density())
+		port_system_resize(width, height);
 	port_system_asking = 1;
 	port_system_show_window(port_system_window, PORT_SYSTEM_SHOW);
 	port_system_asking = 0;
@@ -752,7 +1094,7 @@ static void port_system_resize(unsigned width, unsigned height)
 	rect.left = rect.top = 0;
 	rect.right = (int32_t)width;
 	rect.bottom = (int32_t)height;
-	port_system_adjust(&rect, PORT_SYSTEM_STYLE, 0, 0);
+	port_system_outer(&rect);
 	port_system_ask(width, height);
 	port_system_asking = 1;
 	port_system_place(port_system_window, NULL, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
@@ -931,6 +1273,7 @@ static void port_system_pump(void)
 	struct port_system_message message;
 	int taken;
 	double asked, got;
+	port_system_asked_at = port_system_ticks();
 	for (taken = 0; taken < 4096; taken++)
 	{
 		int any;
@@ -941,6 +1284,7 @@ static void port_system_pump(void)
 		if (!any)
 			break;
 		port_window_on_message(port_system_kind(message.message));
+		port_system_message_time = message.time;
 		port_system_dispatch(&message);
 		port_window_on_event_part(PORT_WINDOW_EVENT_HANDLE, port_window_clock() - got);
 	}
@@ -949,6 +1293,9 @@ static void port_system_pump(void)
 		port_system_keep_full();
 	else
 		port_system_ask_again();
+	port_system_check_shifts();
+	port_system_end_frame_press();
+	port_system_keep_hold(port_system_asked_at);
 	port_window_on_event_part(PORT_WINDOW_EVENT_KEEP, port_window_clock() - asked);
 }
 
@@ -958,17 +1305,25 @@ static void port_system_pump(void)
    sent from other threads, the keys and the mouse, the raw input, a
    repaint, a timer, a hot key: every kind the pump's asks take), read
    without a turn of Wine's server, where an ask of the queue after a pause
-   takes one. 1 when it cannot be asked */
+   takes one. 1 when it cannot be asked, and once a second all the same:
+   only an ask of the queue tells the system the program still answers, and
+   the pointer's hold is looked at then */
 #define PORT_SYSTEM_ALL_KINDS 0x04ffu
 static int port_system_has_messages(void)
 {
-	if (!port_system_queue_status)
+	if (!port_system_queue_status || port_system_frame_press ||
+		port_system_ticks() - port_system_asked_at >= PORT_SYSTEM_ASK_MS)
 		return 1;
 	return (port_system_queue_status(PORT_SYSTEM_ALL_KINDS) >> 16) != 0;
 }
 
 static int port_system_capture(int on)
 {
+	/* the player has the window by its title bar or frame: the pointer
+	   held inside now would pull the window along with it */
+	port_system_hold_waits = on && port_system_frame_press;
+	if (port_system_hold_waits)
+		return 1;
 	if (on)
 	{
 		port_system_clip_to_window();
@@ -984,6 +1339,31 @@ static int port_system_capture(int on)
 		port_system_hidden = 0;
 	}
 	return 1;
+}
+
+/* the window back at the place it had before full screen, which no display
+   shows any more (one unplugged meanwhile): put in the middle of the
+   nearest that is there, its title bar in reach */
+static void port_system_find_place(void)
+{
+	struct port_system_monitor monitor;
+	struct port_system_rect at;
+	int32_t x, y;
+	void *display;
+	if (port_system_monitor_of(port_system_window, 0) || !port_system_window_rect(port_system_window, &at))
+		return;
+	display = port_system_monitor_of(port_system_window, PORT_SYSTEM_NEAREST_MONITOR);
+	memset(&monitor, 0, sizeof(monitor));
+	monitor.size = sizeof(monitor);
+	if (!display || !port_system_monitor_info(display, &monitor) || monitor.work.right <= monitor.work.left ||
+		monitor.work.bottom <= monitor.work.top)
+		return; /* no display named at all (Wine's desktop without a driver) */
+	x = monitor.work.left + (monitor.work.right - monitor.work.left - (at.right - at.left)) / 2;
+	y = monitor.work.top + (monitor.work.bottom - monitor.work.top - (at.bottom - at.top)) / 2;
+	x = x < monitor.work.left ? monitor.work.left : x;
+	y = y < monitor.work.top ? monitor.work.top : y;
+	port_system_place(port_system_window, NULL, x, y, at.right - at.left, at.bottom - at.top,
+		PORT_SYSTEM_KEEP_ORDER | PORT_SYSTEM_NO_ACTIVATE);
 }
 
 /* full screen: the window without its frame over the whole display it
@@ -1018,6 +1398,7 @@ static int port_system_fullscreen(int on)
 			port_system_before_full.right - port_system_before_full.left,
 			port_system_before_full.bottom - port_system_before_full.top,
 			PORT_SYSTEM_FRAME_CHANGED | PORT_SYSTEM_KEEP_ORDER);
+		port_system_find_place();
 		port_system_asking = 0;
 		port_system_check_asked();
 	}

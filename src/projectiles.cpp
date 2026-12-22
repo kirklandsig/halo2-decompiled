@@ -2414,7 +2414,8 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // the projectile index in EBX where retail keeps it in EDI; the range check's 0xfaa30 call is emitted at all five of our uses
 // where retail inlines it at two of them and calls it twice, and the merged inline on magnitude3d expands that helper at our
 // second use.
-// score 976 (was 1025): guidance basis crosses via existing cross3f_staged (plain-confirmed 4682/4682 B); frame 0x114 versus 0x118, input/working registers, action-setter expansion and x87/SSE scheduling remain (earlier 1013, was 1030; 946 noted earlier, was 1131).
+// score 975 (was 976): 0x1ca690 is given the collision's point, as retail passes it at 0xf9941 (a behaviour fix; plain-
+// confirmed 4682/4682 B). Earlier 976 (was 1025): guidance basis crosses via existing cross3f_staged (plain-confirmed 4682/4682 B); frame 0x114 versus 0x118, input/working registers, action-setter expansion and x87/SSE scheduling remain (earlier 1013, was 1030; 946 noted earlier, was 1131).
 // Shared guidance producers 1149; shared basis crosses 1152; point producers 1131; common forward/up 1050; plus crosses 1046;
 // role names 1131/1131; direct current field 1149; shared magnitude 1131; shared rotation crosses 1180; common left 1096;
 // common rotated output 1096; both common 1069; existing state helper 1050/1131; complete guidance/roll inputs 994,
@@ -2843,6 +2844,20 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // or spin 1005, 1039, 1035. Spin in place with cross3f_staged alone 1103. Four dots before scaling 1054.
 // Component loops for speed change, mean or both 1065, 1053, 1049 put velocity at +0x10 but expand both
 // magnitude3d calls. Aim and endpoint component loops 1030 and 978.
+// M3 lane 11 r273 (fast screens with 0xfaa30, 0x24590, 0x30bf0, 0xf8de0, 0xfa100, 0x1ca690, 0xfc330, 0xf87f0, 0xfc030,
+// 0xf8200, 0xfd7d0, 0xfd4c0 and 0xfd560 MATCH each run; control 976 at 4682/4682 B). KEPT, a behaviour fix: 0x1ca690
+// compares its second argument with stored positions and stores it as one, and retail 0xf9941 passes it esp+0xd8, the
+// collision record (+0xcc) plus 8, its point; the body passed the record itself. The fix alone 1025 (4663 B): rows 900
+// to 1000, in step with retail before it, move by a few instructions. With the aim difference
+// through the existing vector3d_from_points3d 980 (4682 B), and the target read through one pointer used at its three
+// reads, as 0xf87f0 reads it, 975 (4682 B): this form is the body now. Other forms, each with the fix: the target pointer
+// without the aim call 1025 (4663 B); 0xfaa60's collision count as `long` 1019 (4692 B), with the aim call 1034 (4704 B);
+// the movement crosses through cross3f_staged 1007 (4688 B), with the aim call 1000 (4683 B); the wake test through
+// length_sq3f 1025 (4663 B); on the aim call, the forward copy ahead of the clamp (retail's order) 980 (4682 B), the
+// clamp through projectile_pin_real 1023 (4690 B), both 1023 (4690 B); the kept form with projectile_pin_real 1023
+// (4690 B), and with the end point through point_offset_along_vector 1013 (4693 B). NOT kept: none is below 975.
+// Without the fix, 0xfaa60's count as `long` 1042 (4710 B). Left: the 0xfaa30 sites, 0x24590 expanded at the movement
+// distance where retail calls it, frame 0x114 against 0x118. Still BLOCKED-BY 0xfaa30 (file /Ob1).
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -2912,10 +2927,12 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 
 		collision.unknown24 = NONE;
 
-		if (projectile->target.object_index != NONE && function_badc0(projectile->target.object_index, NONE) &&
+		s_projectile_target const *aim_target = &projectile->target;
+
+		if (aim_target->object_index != NONE && function_badc0(aim_target->object_index, NONE) &&
 			projectile->unknown18c > 0.0f)
 		{
-			byte *target = (byte *)PROJECTILE_GET(projectile->target.object_index);
+			byte *target = (byte *)PROJECTILE_GET(aim_target->object_index);
 			real turn_rate = projectile->unknown18c;
 
 			if (((1 << target[0xaa]) & 3) && *(long *)(target + 0x13c) != NONE)
@@ -2927,9 +2944,7 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 			vector3f const *current = &projectile->linear_velocity;
 
 			function_f87f0(projectile_index, &aim_point);
-			to_aim.i = aim_point.x - projectile->position.x;
-			to_aim.j = aim_point.y - projectile->position.y;
-			to_aim.k = aim_point.z - projectile->position.z;
+			vector3d_from_points3d(&projectile->position, &aim_point, &to_aim);
 			axis.i = current->j * to_aim.k - current->k * to_aim.j;
 			axis.j = current->k * to_aim.i - to_aim.k * current->i;
 			axis.k = to_aim.j * current->i - current->j * to_aim.i;
@@ -3059,7 +3074,7 @@ void function_f8eb0(long projectile_index, vector3f *displacement)
 				collision_count++;
 				projectile->ignore_object_index = NONE;
 				function_faa60(&velocity, projectile_index, &collision, &end_point, displacement, collision_count);
-				function_1ca690(projectile_index, &collision, 2, definition->unknownc2, 1);
+				function_1ca690(projectile_index, &collision.point, 2, definition->unknownc2, 1);
 			}
 			else
 			{
@@ -3790,6 +3805,13 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // recover EDI through the first tag read, then reload the definition after 0xd6660. On that form, scoped
 // effect records 1231 (shared +0x5c against +0x60), direct vitality or object index 1189 each. Separate
 // component loops for falloff, parallel and velocity change 1403, 1349, 1268. All keep a backward branch.
+// M3 lane 11 r273 (fast screens with 0xfaa30, 0xfd7d0, 0xfd4c0, 0xfd560, 0xf8200 and 0xfc330 MATCH each run; control
+// 1112 at 4812/4828 B, +0x2). Forms: the collision count as `long` in the declaration and definition 1118 (4812 B, 0xf8eb0
+// 976 -> 1042); the two damage blocks' origin, position and normalised direction through one shared inline helper 1388
+// (4616 B, 196 B shorter than the control); the three impact effects through one inline helper that
+// fills the parameters and starts the effect 1112 (4812 B); both helpers 1388 (4616 B); the effect scale chosen by
+// `if`/`else if` in place of the switch 1151 (4808 B); the angle's half turn taken off in its own statement 1112
+// (4812 B). NOT kept: none is below 1112. Still BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 1112.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)
