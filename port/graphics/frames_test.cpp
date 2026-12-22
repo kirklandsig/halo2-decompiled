@@ -1,0 +1,586 @@
+/* port/graphics/frames_test.cpp: the frames left out (graphics_frames.c,
+   round 371) and the visibility tests answered without a wait.
+
+   With HALO2_PORT_DRAW_FRAMES in the environment (test.py's runs for the
+   frame file and the window) it presents plain frames, one colour each,
+   with nothing that waits, and prints each frame's checksum: the file left
+   must be a frame that was drawn. With HEAVY_EVERY there each drawn frame
+   is a great many blended quads and the frames left out come at once, so
+   the host is more than four presents behind when the next one is drawn:
+   the file must still get its frames. Without it the parts are:
+
+   1  one frame in N (N even: N + 1 apart): the drawn frames hold their
+      own pixels, the others leave the buffers alone, the front buffer
+      holds the last drawn frame whenever one is drawn, and a visibility
+      test of a frame left out answers the last drawn frame's count
+   2  a texture drawn into in a frame left out has its pixels
+   3  a vertex program that writes a constant runs in a frame left out,
+      for vertices given one by one and for a draw from a stream
+   4  one frame every so many seconds, an odd number of presents apart
+   5  a setting that is neither: every frame
+   6  a visibility test's result read at once: with the wait its own
+      count; without it the last one known, and its own a little later,
+      also where its index has gone to a later test */
+
+#include "test.h"
+#include "game_program.h"   /* g_43f2b0's words as game_program (test.py) */
+
+extern "C" char *__cdecl getenv(char const *name);
+/* the host C library's clock: seconds and nanoseconds, 32 bits each */
+struct host_time
+{
+	long seconds, nanoseconds;
+};
+extern "C" int __cdecl clock_gettime(int clock, host_time *out);
+
+static double now_ms(void)
+{
+	host_time t;
+	clock_gettime(1, &t);
+	return t.seconds * 1000.0 + t.nanoseconds / 1000000.0;
+}
+
+enum { WIDTH = 640, HEIGHT = 480, SLOT = 5, HEAVY_EVERY = 7 };
+
+static D3DPRESENT_PARAMETERS present_parameters(void)
+{
+	D3DPRESENT_PARAMETERS parameters;
+	unsigned char *bytes = (unsigned char *)&parameters;
+	for (unsigned i = 0; i < sizeof(parameters); i++)
+		bytes[i] = 0;
+	parameters.FullScreen_RefreshRateInHz = 60;
+	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
+	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
+	parameters.EnableAutoDepthStencil = true;
+	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
+	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
+	parameters.BackBufferWidth = WIDTH;
+	parameters.BackBufferHeight = HEIGHT;
+	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+	return parameters;
+}
+
+/* the window's registers (function_12fa0's scale and centre) */
+static void window_constants(void)
+{
+	float constants[48];
+	for (int i = 0; i < 48; i++)
+		constants[i] = 0.0f;
+	constants[40] = WIDTH * 0.5f;
+	constants[41] = HEIGHT * -0.5f;
+	constants[42] = 16777215.0f;
+	constants[44] = WIDTH * 0.5f + 0.5f;
+	constants[45] = HEIGHT * 0.5f + 0.5f;
+	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
+}
+
+/* the built-in program, as draw_test.cpp's */
+static void use_game_program(void)
+{
+	float rows[20];
+	D3DDevice_LoadVertexShaderProgram(game_program, 0);
+	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+	window_constants();
+	for (int i = 0; i < 20; i++)
+		rows[i] = (i % 5 == 0 && i < 16) ? 1.0f : 0.0f;
+	D3DDevice_SetVertexShaderConstant(81, rows, 5);
+}
+
+/* five instructions of the test's own (outside_test.cpp's four that end a
+   program as the game's do, and one before them): with WRITES the first
+   puts v9 into constant 20, and the colour is v9; without, the first is
+   the same move into temporary 2 and the colour is constant 20 */
+static void use_own_program(bool writes)
+{
+	static DWORD own[1 + 4 * 5];
+	DWORD *words = own + 1;
+	own[0] = 5u << 16;
+	words[0] = 0;
+	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
+	words[2] = 2u << 26;
+	words[3] = writes ? (0xfu << 12) | (20u << 3) : (0xfu << 24) | (2u << 20);
+	words += 4;
+	words[0] = 0;
+	words[1] = writes ? (1u << 21) | (9u << 9) | 0x1bu : (1u << 21) | (20u << 13) | 0x1bu;
+	words[2] = writes ? 2u << 26 : 3u << 26;
+	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
+	words += 4;
+	words[0] = 0;
+	words[1] = (1u << 21) | (0u << 9) | 0x1bu;
+	words[2] = 2u << 26;
+	words[3] = (0xfu << 24) | (12u << 20);
+	words[4] = 0;
+	words[5] = (3u << 25) | (2u << 21) | (10u << 13) | 0x1bu;
+	words[6] = (12u << 28) | (1u << 26) | (3u << 11) | (0x1bu << 17) | (0xffu << 2) | 3u;
+	words[7] = (1u << 28) | (1u << 16) | (0xeu << 12) | (1u << 11) | (0u << 3);
+	words[8] = 0;
+	words[9] = (4u << 21) | (11u << 13) | 0x1bu;
+	words[10] = (12u << 28) | (1u << 26) | (1u << 11) | (1u << 13) | (0xffu << 17) | (0x1bu << 2);
+	words[11] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
+	D3DDevice_LoadVertexShaderProgram(own, 0);
+	D3DDevice_SelectVertexShaderDirect(NULL, 0);
+	window_constants();
+}
+
+static void quad(float x0, float y0, float x1, float y1, DWORD color)
+{
+	float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int i = 0; i < 4; i++)
+	{
+		D3DDevice_SetVertexDataColor(9, color);
+		D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (xs[i] - 320.0f) / 320.0f, (240.0f - ys[i]) / 240.0f, 0.5f, 1.0f);
+	}
+	D3DDevice_End();
+}
+
+/* the same quad read from a stream, as draw_test.cpp's seventh frame
+   gives one: four floats of place and a colour word a vertex */
+static void stream_quad(float x0, float y0, float x1, float y1, DWORD color)
+{
+	struct stream_vertex { float place[4]; DWORD color; };
+	static stream_vertex *vertices;
+	static D3DResource header;
+	static struct { long stream, offset, format; unsigned char flags[2]; short unused; } table[16];
+	static DWORD streams[1][3];
+	float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };
+	if (!vertices)
+		vertices = (stream_vertex *)port_video_alloc(4096, 4096);
+	for (int i = 0; i < 4; i++)
+	{
+		vertices[i].place[0] = (xs[i] - 320.0f) / 320.0f;
+		vertices[i].place[1] = (240.0f - ys[i]) / 240.0f;
+		vertices[i].place[2] = 0.5f;
+		vertices[i].place[3] = 1.0f;
+		vertices[i].color = color;
+	}
+	header.Common = 1;
+	header.Data = (DWORD)port_video_physical(vertices);
+	header.Lock = 0;
+	for (int i = 0; i < 16; i++)
+		table[i].format = 2;
+	table[0].format = 0x42;
+	table[9].format = 0x40;
+	table[9].offset = 16;
+	streams[0][0] = (DWORD)&header;
+	streams[0][1] = sizeof(stream_vertex);
+	streams[0][2] = 0;
+	D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 1, (D3DSTREAM_INPUT *)streams);
+	D3DDevice_SetIndices(NULL, 0);
+	D3DDevice_DrawVertices(D3DPT_QUADLIST, 0, 4);
+}
+
+/* frames presented (and the frame the test is in: one more) */
+static DWORD presented;
+
+static DWORD color_of(DWORD frame)
+{
+	return 0xff000000u | (frame * 0x050b17u & 0xffffffu);
+}
+
+static UINT pixels_of(DWORD frame)
+{
+	return (frame % 40 + 1) * 10;
+}
+
+static void begin_frame(void)
+{
+	static D3DSurface *back, *depth;
+	D3DVIEWPORT8 viewport = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
+	if (!back)
+	{
+		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+		D3DDevice_GetDepthStencilSurface(&depth);
+	}
+	D3DDevice_SetRenderTarget(back, depth);
+	D3DDevice_SetViewport(&viewport);
+	D3DDevice_Clear(0, NULL, 0xf3, 0xff800000u, 1.0f, 0);
+	quad(0, 0, WIDTH, HEIGHT, color_of(presented + 1));
+}
+
+static void present(void)
+{
+	D3DDevice_Swap(0);
+	presented++;
+}
+
+/* a visibility test as function_20bb0 makes it (pixel_test.cpp), over a
+   row of ten pixels' height, none of them written */
+static bool visibility(DWORD index, UINT pixels)
+{
+	DWORD **device = (DWORD **)D3D__pDevice;
+	DWORD volatile *push = device[0];
+	bool ended;
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+	push = device[0];
+	if (push >= device[1])
+	{
+		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
+		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
+	}
+	push[0] = 0x817c8;
+	push[1] = 1;
+	push[2] = 1;
+	device[0] = (DWORD *)(push + 3);
+	quad(0, 0, (float)(pixels / 10), 10, 0xffffffff);
+	ended = D3DDevice_EndVisibilityTest(index) == S_OK;
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	return ended;
+}
+
+static UINT answer(DWORD index)
+{
+	UINT pixels = 0xffffffffu;
+	ULONGLONG timestamp = 0;
+	return D3DDevice_GetVisibilityTestResult(index, &pixels, &timestamp) == S_OK ? pixels : 0xfffffffeu;
+}
+
+/* two pixels of a frame buffer (0 the back one, -1 the front one), the
+   same where a frame's quad covers it all */
+static DWORD shown(int which)
+{
+	D3DSurface *surface = NULL;
+	D3DLOCKED_RECT locked;
+	DWORD a, b;
+	D3DDevice_GetBackBuffer(which, D3DBACKBUFFER_TYPE_MONO, &surface);
+	D3DSurface_LockRect(surface, &locked, NULL, 0);
+	a = ((DWORD const *)((BYTE const *)locked.pBits + 470 * locked.Pitch))[631];
+	b = ((DWORD const *)((BYTE const *)locked.pBits + 240 * locked.Pitch))[320];
+	D3DSurface_UnlockRect(surface);
+	D3DResource_Release(surface);
+	return a == b ? a : 0x00bad000u;
+}
+
+static port_frames_counts counts(void)
+{
+	port_frames_counts c;
+	port_frames_counts_of(&c);
+	return c;
+}
+
+static void blended(bool on)
+{
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, on);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 770);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, 771);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, 32774);
+}
+
+static DWORD sum_of(DWORD color)
+{
+	DWORD sum = 2166136261u;
+	for (int p = 0; p < WIDTH * HEIGHT; p++)
+		for (int k = 0; k < 4; k++)
+			sum = (sum ^ ((color >> (8 * k)) & 0xff)) * 16777619u;
+	return sum;
+}
+
+/* test.py's run with the host far behind: seven drawn frames of 200
+   blended quads under the frame's own, six frames left out after each */
+static int heavy_frames(void)
+{
+	unsigned long written[8];
+	int const frames = 6 * HEAVY_EVERY + 1;
+	for (int i = 0; i < frames; i++)
+	{
+		blended(true);
+		for (int q = 0; q < 200 && !port_frame_left_out; q++)
+			quad(0, 0, WIDTH, HEIGHT, 0x60123456u + q);
+		blended(false);
+		quad(0, 0, WIDTH, HEIGHT, color_of(presented + 1));
+		present();
+	}
+	port_backend_counts(written);
+	for (int i = 1; i <= frames; i += HEAVY_EVERY)
+		printf("frame %d %d %d %08lx\n", i, WIDTH, HEIGHT, (unsigned long)sum_of(color_of((DWORD)i)));
+	printf("frame files %lu\n", written[5]);
+	/* the first frame, then every other drawn one at least (the writer may
+	   still have the one before) */
+	TEST_CHECK("frames", "with the host far behind the frame file still gets the drawn frames", written[5] >= 3);
+	printf("done %d failures\n", test_failures);
+	return test_failures != 0;
+}
+
+/* test.py's runs with the setting in the environment: 23 plain frames */
+static int plain_frames(void)
+{
+	for (int i = 0; i < 23; i++)
+	{
+		DWORD const sum = sum_of(color_of(presented + 1));
+		begin_frame();
+		present();
+		printf("frame %lu %d %d %08lx\n", (unsigned long)presented, WIDTH, HEIGHT, (unsigned long)sum);
+		usleep(10000);
+	}
+	port_frames_counts c = counts();
+	printf("frames drawn %lu left out %lu\n", c.drawn, c.left_out);
+	TEST_CHECK("frames", "in the plain run some frames are drawn and more are left out", c.drawn >= 3 && c.left_out > c.drawn);
+	printf("done %d failures\n", test_failures);
+	return test_failures != 0;
+}
+
+int main()
+{
+	D3DPRESENT_PARAMETERS parameters = present_parameters();
+	void *device = NULL;
+	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
+		(D3DDevice **)&device);
+	if (!device)
+	{
+		printf("FAIL frames no device\n");
+		return 1;
+	}
+	printf("backend %s\n", port_backend_name());
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	use_game_program();
+	{
+		char const *every = getenv("HALO2_PORT_DRAW_FRAMES");
+		if (every)
+			return every[0] == '0' + HEAVY_EVERY ? begin_frame(), heavy_frames() : plain_frames();
+	}
+
+	/* 1: one in four, so five apart */
+	{
+		bool own = true, alone = true, last = true, told = true, every = true;
+		DWORD newest = presented + 1, first = newest;
+		port_frames_counts before = counts();
+		port_frames_choose("4", -1);
+		for (int i = 0; i < 24; i++)
+		{
+			DWORD const frame = presented + 1;
+			bool const drawn = (frame - first) % 5 == 0;
+			begin_frame();
+			if (drawn)
+			{
+				/* the memory shown is the last drawn frame's */
+				last = last && (frame == first || shown(-1) == color_of(newest));
+				newest = frame;
+			}
+			every = every && visibility(SLOT * 3 + frame % 3, pixels_of(frame));
+			own = own && (!drawn || shown(0) == color_of(frame));
+			alone = alone && (drawn || shown(0) != color_of(frame));
+			present();
+			/* a drawn frame's count comes once its draws are finished; from
+			   then on it is what each frame left out answers */
+			UINT got = answer(SLOT * 3 + frame % 3);
+			for (int k = 0; k < 2000 && drawn && got != pixels_of(frame); k++)
+			{
+				usleep(5000);
+				got = answer(SLOT * 3 + frame % 3);
+			}
+			if (got != pixels_of(newest))
+			{
+				printf("frame %lu: %u pixels, not %u\n", (unsigned long)(frame - first), got, pixels_of(newest));
+				told = false;
+			}
+		}
+		port_frames_counts after = counts();
+		TEST_CHECK("frames", "one in four: every fifth frame is drawn and holds its own pixels", own);
+		TEST_CHECK("frames", "a frame left out leaves the back buffer as it was", alone);
+		TEST_CHECK("frames", "when a frame is drawn the front buffer holds the last drawn frame", last);
+		TEST_CHECK("frames", "each visibility test ends with S_OK, and one of a frame left out answers the last drawn "
+			"frame's count", every && told);
+		/* of the 24 frames 5 are drawn (the first was counted before) and
+		   19 left out; the 25th, begun by the last present, is one more */
+		TEST_CHECK("frames", "the frames left out are counted, with their 19 clears and 38 draws",
+			after.left_out - before.left_out == 20 && after.drawn - before.drawn == 4 &&
+			after.clears - before.clears == 19 && after.draws - before.draws == 38);
+	}
+	/* 2 and 3: a texture drawn into, and a constant written, in frames
+	   left out */
+	{
+		D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
+		D3DSurface *level = D3DTexture_GetSurfaceLevel2(texture, 0);
+		D3DVIEWPORT8 small_view = { 0, 0, 64, 64, 0.0f, 1.0f };
+		D3DLOCKED_RECT locked;
+		bool kept = true;
+		port_frames_choose("9", -1);
+		begin_frame();
+		present();
+		port_frames_counts before = counts();
+		begin_frame();   /* left out */
+		D3DDevice_SetRenderTarget(level, NULL);
+		D3DDevice_SetViewport(&small_view);
+		D3DDevice_Clear(0, NULL, 0xf0, 0xff112233, 1.0f, 0);
+		quad(0, 0, 32, 64, 0xff445566);
+		D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+		for (DWORD y = 0; y < 64; y++)
+			for (DWORD x = 0; x < 64; x++)
+			{
+				DWORD at = 0;
+				for (DWORD bit = 0; bit < 6; bit++)
+					at |= (((x >> bit) & 1u) << (2 * bit)) | (((y >> bit) & 1u) << (2 * bit + 1));
+				kept = kept && ((DWORD const *)locked.pBits)[at] == (x < 32 ? 0xff445566u : 0xff112233u);
+			}
+		D3DTexture_UnlockRect(texture, 0);
+		present();
+		port_frames_counts after = counts();
+		TEST_CHECK("frames", "a swizzled texture cleared and drawn into in a frame left out has its pixels", kept &&
+			after.kept - before.kept == 2 && after.left_out - before.left_out == 1);
+		for (int stream = 0; stream < 2; stream++)
+		{
+			DWORD const color = stream ? 0xffcc6633u : 0xff3366ccu;
+			begin_frame();   /* left out: the constant written there */
+			use_own_program(true);
+			(stream ? stream_quad : quad)(10, 10, 20, 20, color);
+			use_game_program();
+			present();
+			before = counts();
+			while (counts().drawn == before.drawn)
+			{
+				begin_frame();
+				present();
+			}
+			/* drawn: the colour is the constant */
+			begin_frame();
+			use_own_program(false);
+			quad(0, 0, WIDTH, HEIGHT, 0xffffffff);
+			DWORD const got = shown(0);
+			TEST_CHECK("frames", stream ? "and one written by a draw from a stream" :
+				"a constant a vertex program writes in a frame left out is there in the next drawn one", got == color);
+			if (got != color)
+				printf("the constant's colour: %08lx\n", (unsigned long)got);
+			use_game_program();
+			present();
+		}
+		D3DResource_Release(level);
+		D3DResource_Release(texture);
+	}
+	/* 4: by the clock */
+	{
+		DWORD last = presented + 1, drawn = 0;
+		double at = now_ms();
+		bool odd = true, spaced = true;
+		port_frames_choose("0.15s", -1);
+		begin_frame();
+		present();
+		for (int i = 0; i < 200 && drawn < 3; i++)
+		{
+			/* the frame that begins now */
+			if (!port_frame_left_out)
+			{
+				double const now = now_ms();
+				odd = odd && ((presented + 1 - last) & 1);
+				spaced = spaced && now - at >= 140.0;
+				last = presented + 1;
+				at = now;
+				drawn++;
+			}
+			begin_frame();
+			present();
+			usleep(8000);
+		}
+		TEST_CHECK("frames", "one frame every 0.15 s: three drawn that far apart, an odd number of presents each",
+			drawn == 3 && odd && spaced);
+	}
+	/* 5: a setting that says neither */
+	{
+		static char const *const words[] = { "", "0", "1", "-3", "2.5", "x", "s", "10 s", "5sec" };
+		port_frames_counts before = counts();
+		for (unsigned i = 0; i < sizeof(words) / sizeof(words[0]); i++)
+		{
+			port_frames_choose(words[i], -1);
+			for (int k = 0; k < 3; k++)
+			{
+				begin_frame();
+				present();
+			}
+		}
+		TEST_CHECK("frames", "a setting that is neither a number of frames nor of seconds, or 1, draws every frame",
+			counts().left_out == before.left_out);
+	}
+	/* 6: the reads */
+	{
+		unsigned long before[PORT_VISIBILITY_COUNTS], after[PORT_VISIBILITY_COUNTS];
+		DWORD const index = SLOT * 3 + 1;
+		bool waited = true, known = true, came = true;
+		UINT last = 0;
+		port_visibility_counts(before);
+		blended(true);
+		for (int way = 1; way >= 0; way--)
+			for (int i = 0; i < 4; i++)
+			{
+				UINT const mine = 100 + 10 * (UINT)i + 1000 * (UINT)way;
+				port_frames_choose("1", way);
+				begin_frame();
+				for (int q = 0; q < 60; q++)
+					quad(0, 0, WIDTH, HEIGHT, 0x60123456u + q);
+				visibility(index, mine);
+				UINT got = answer(index);
+				if (way)
+					waited = waited && got == mine;
+				else
+				{
+					known = known && got == last;
+					present();
+					for (int k = 0; k < 1000 && got != mine; k++)
+					{
+						usleep(5000);
+						got = answer(index);
+					}
+					came = came && got == mine;
+				}
+				last = got;
+				if (way)
+					present();
+			}
+		TEST_CHECK("frames", "a visibility test's result read at once waits for its own count", waited);
+		TEST_CHECK("frames", "without the wait it answers the last count known", known);
+		TEST_CHECK("frames", "and its own once the draws are finished", came);
+		/* the same index again and again with no time to finish: the counts
+		   of tests whose index is gone still go to the slot */
+		for (int i = 0; i < 6; i++)
+		{
+			begin_frame();
+			for (int q = 0; q < 30; q++)
+				quad(0, 0, WIDTH, HEIGHT, 0x60123456u + q);
+			visibility(index, 200 + 10 * (UINT)i);
+			answer(index);
+			present();
+		}
+		begin_frame();
+		shown(-1);   /* every draw finished */
+		for (int q = 0; q < 60; q++)
+			quad(0, 0, WIDTH, HEIGHT, 0x60123456u + q);
+		visibility(index + 1, 300);   /* the same slot's next index: not finished */
+		TEST_CHECK("frames", "tests whose index went to a later one before their count came still give the slot its last "
+			"known count", answer(index) == 250 && answer(index + 1) == 250);
+		present();
+		/* a test in a frame given to the host, then one on the same index
+		   that the host is not given (Vulkan: its frame is not presented):
+		   the first one's count is what the slot comes to */
+		begin_frame();
+		shown(-1);
+		for (int q = 0; q < 60; q++)
+			quad(0, 0, WIDTH, HEIGHT, 0x60123456u + q);
+		visibility(index, 410);
+		present();
+		begin_frame();
+		visibility(index, 420);
+		{
+			UINT got = answer(index + 1);
+			for (int k = 0; k < 1000 && got != 410 && got != 420; k++)
+			{
+				usleep(5000);
+				got = answer(index);
+			}
+			printf("the slot's count with a test given and one not: %u\n", got);
+			TEST_CHECK("frames", "a count that comes after its index went to a later test, itself still out, is the slot's",
+				got == 410 || (got == 420 && port_backend_name()[0] != 'v'));
+		}
+		present();
+		port_visibility_counts(after);
+		TEST_CHECK("frames", "no count is lost", after[6] == before[6]);
+		printf("frames: %lu tests of frames left out, %lu reads answered with the last count known\n", after[8], after[9]);
+	}
+	{
+		unsigned long checked[8];
+		port_backend_counts(checked);
+		printf("frames checked %lu, different %lu\n", checked[6], checked[7]);
+	}
+	printf("done %d failures\n", test_failures);
+	return test_failures != 0;
+}

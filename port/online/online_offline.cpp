@@ -22,9 +22,9 @@
    natively (start-up and the link, the title address, the socket calls,
    the secure layer's keys, addresses and connections, the QoS probes
    between machines, the online service's start-up and clean-up, and the
-   voice engine) are left out here; the byte-order calls
-   and XNetRandom stay, being the same either way. Every other call still
-   answers offline. */
+   voice engine) are left out here; the byte-order calls stay, being the
+   same either way, and XNetRandom, which then asks the host for its
+   bytes. Every other call still answers offline. */
 
 #include "xhv.h"   /* xonline.h, xtl_net.h and xtl.h come with it */
 #include <time.h>
@@ -215,9 +215,18 @@ DWORD __stdcall XNetGetTitleXnAddr(XNADDR *address)
 #endif
 
 /* reached offline (transport_get_random_bytes): every byte random, since
-   function_07ad50 asks again while its 8 bytes are all zero */
+   function_07ad50 asks again while its 8 bytes are all zero. On a network
+   the game makes its session identifiers from these, so there they are
+   the host's own random bytes: two copies started in the same second
+   would draw the same ones from the generator, whose seed is the clock's
+   seconds and an address that is the same in every copy. It is left for a
+   host that has none */
 int __stdcall XNetRandom(BYTE *buffer, DWORD count)
 {
+#ifdef PORT_ONLINE_NATIVE
+	if (port_net_random(buffer, count) == 0)
+		return 0;
+#endif
 	for (DWORD i = 0; i < count; i++)
 		buffer[i] = port_random_byte();
 	return 0;

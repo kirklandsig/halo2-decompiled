@@ -14,7 +14,10 @@
    into it and runs them, on one thread while another writes more. As a
    Windows program it runs once more with HALO2_PORT_TEST_MODE=crash: a
    written function reads address 0x10, and test.py reads the start-up's
-   report of that crash, which names the block. */
+   report of that crash, which names the block; and once more with "low", in
+   a build of the program that gets no address above 2 GB, as a 32-bit
+   Windows gives none (windows/strict_system.c): the game's memory cannot be had there, and
+   the runtime says why, once. */
 
 #include "test.h"
 #include "host_memory.h"
@@ -261,6 +264,25 @@ static int crash_in_written_code()
 	((written_number)(code + 0x1230))();
 	return 1;
 }
+
+/* the highest address the system gives the program (host_windows.c) */
+extern "C" unsigned int __cdecl port_host_highest_address(void);
+
+/* the way without addresses above 2 GB: the game's block, asked for twice */
+static int below_two_gigabytes()
+{
+	TEST_CHECK("XPhysicalAlloc", "the program has no address above 2 GB in this run", port_host_highest_address() < 0x80000000);
+	SetLastError(0);
+	XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
+	bool refused = GetLastError() != 0;
+	SetLastError(0);
+	XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0, PAGE_READWRITE);
+	TEST_CHECK("XPhysicalAlloc", "fails, each time, where the system has no such address", refused && GetLastError() != 0);
+	BYTE *block = (BYTE *)VirtualAlloc(NULL, 0x4000000, MEM_COMMIT, PAGE_READWRITE);
+	TEST_CHECK("VirtualAlloc", "still gives memory there", block != NULL && VirtualFree(block, 0, MEM_RELEASE));
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
 #endif
 
 int main()
@@ -269,6 +291,8 @@ int main()
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	if (mode && test_same(mode, "crash"))
 		return crash_in_written_code();
+	if (mode && test_same(mode, "low"))
+		return below_two_gigabytes();
 #endif
 
 	/* virtual memory */
