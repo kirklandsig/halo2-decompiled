@@ -95,7 +95,7 @@ char *__cdecl strstr(const char *text, const char *part);
 int __cdecl atexit(void(__cdecl *routine)(void));
 /* rename replaces a file already at the new name, as POSIX's does (the
    graphics device writes its frame file under a temporary name and renames
-   it over the last one); the C library's refuses then */
+   it over the last one), open or not; the C library's refuses then */
 int port_host_rename(const char *from, const char *to);
 #define rename(from, to) port_host_rename(from, to)
 /* remove takes a file's name as every call here does (host_windows.c,
@@ -110,7 +110,9 @@ char *port_host_strtok_r(char *text, const char *separators, char **next);
 
 typedef struct port_host_stream FILE;
 #define EOF (-1)
-/* the C library's, by the wide name (host_windows.c, "names") */
+/* the C library's stream on a file opened as open does (below), so it may
+   be deleted or replaced while the stream is open (host_windows.c,
+   "names") */
 FILE *port_host_fopen(const char *path, const char *mode);
 #define fopen port_host_fopen
 int __cdecl fclose(FILE *file);
@@ -167,6 +169,7 @@ int *__cdecl _errno(void);
 #define ENOTDIR 20
 #define EISDIR 21
 #define EINVAL 22
+#define ENFILE 23
 #define EMFILE 24
 #define ENOSPC 28
 #define EROFS 30
@@ -216,7 +219,9 @@ typedef unsigned short mode_t;
 int port_host_wide_name(const char *path, unsigned short *wide, int size);
 
 /* open always in binary mode; the file may be deleted, or another put at
-   its name, while it is open, as on Linux */
+   its name, while it is open, as on Linux; an open that fails makes no
+   file and empties none. A file opened with O_TRUNC can be written to,
+   O_RDONLY or not */
 int port_host_open(const char *path, int flags, int mode);
 int __cdecl _close(int handle);
 int __cdecl _read(int handle, void *data, unsigned int size);
@@ -303,12 +308,6 @@ int port_host_closedir(DIR *directory);
 #define opendir port_host_opendir
 #define readdir port_host_readdir
 #define closedir port_host_closedir
-
-/* a name against a pattern of * and ?, without regard to case (the only
-   form the runtime asks for) */
-#define FNM_CASEFOLD 0x10
-int port_host_fnmatch(const char *pattern, const char *name, int flags);
-#define fnmatch port_host_fnmatch
 
 /* ---- time ---- */
 

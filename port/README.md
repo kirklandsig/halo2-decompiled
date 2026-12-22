@@ -1227,6 +1227,17 @@ paths, its caller's rights). The host layer's test runs a second time over
 stand-ins as strict as Windows's documents, so the 18 Windows programs
 make 1,021 checks in 156 runs, every one passing with each DLL. What is
 left for a real PC is under "What only a Windows PC can show", below.
+Round 300 (2026-12-22): lane 8's round 349 (a file or thread stays open
+until the calls on it end) and round 299's Windows calls tested together,
+and the new calls tried with several threads on one name, with calls that
+fail half way and with full tables. Put right: a file takes the name of
+one that is open on every file system; a file deleted and still open
+somewhere counts as gone; an open that finds no room leaves the disk as it
+was, in both builds; two threads cannot both delete one file, nor make one
+save twice; no half of a save stays; a sleep never ends early
+(`runtime/README.md`, "What a Windows PC does and Wine does not show",
+"Handles" and "Saved games"). The 19 Windows programs make 1,170 checks in
+157 runs, every one passing with each DLL.
 Earlier counts, of the thirteen alone: under Wine their 595 checks
 passed (582 before the
 host layer's `asinf`, `log10f`, `fputc` and `stdout`, round 276; 580 before the
@@ -2276,8 +2287,8 @@ console build stays the judge of what the game's source may contain.
 
 ## What only a Windows PC can show
 
-The Windows build has run only under Wine. These need a real PC (round
-299); each says what to do and what should happen.
+The Windows build has run only under Wine. These need a real PC (rounds
+299 and 300); each says what to do and what should happen.
 
 1. **The game's fixed memory.** Start the game ten times. It needs a
    64-bit Windows, and the addresses 0x80060000 to 0x83150000 and
@@ -2292,7 +2303,10 @@ The Windows build has run only under Wine. These need a real PC (round
    one the player may write to.
 4. **A memory stick.** With the drives' folder on FAT32 or exFAT, whose
    file times are coarser, the second start should not copy the fonts
-   again.
+   again. A file replaced while it is open goes through a second name there
+   (`port~`, eight digits, `.old`): after a normal end none of these should
+   be left. A drive (`HALO2_PORT_DRIVE_U` and the like) may also be the top
+   of an empty stick.
 5. **Virus scanners.** An unsigned program may be held back by the
    system's download check or its folder protection. A file held for up to
    71 ms at a time is tried again; one held longer fails the call.

@@ -13,16 +13,31 @@
      is above 0, each open, delete, rename or removal of a folder counts it
      down and fails (error 32, a sharing violation; 145, a folder not
      empty, for a folder).
-   - port_strict_old set: the file system has no delete by POSIX's rule
-     (error 87), as an older Windows or a memory stick has none.
+   - A disk may fill up between two steps: while port_strict_full is above
+     0, each move to a name it is not to take from another file counts it
+     down and fails (error 112).
+   - port_strict_old set: the file system has no delete and no rename by
+     POSIX's rule (error 87), as an older Windows or a memory stick has none.
+   - Otherwise the rename by POSIX's rule works, as on a Windows PC: the
+     words of the request are checked against their documents (an unknown
+     flag, a folder's handle, a length that is not the name's: error 87) and
+     the rename is made with Wine's plain calls, over an open file too, with
+     no moment at which another call here finds no file at the name. Wine
+     has no such rename. port_strict_renames counts them.
+   - A deleted file that is still open keeps its name, and every call on it
+     fails (error 5, with the status 0xc0000056): each call on a file's name
+     fails so while port_strict_pending is above 0, and counts it down. Wine
+     opens such a file.
+   - port_strict_empty set: a search finds nothing at all, as at the top of
+     an empty drive, where there is no "." either.
    - port_strict_link set: every name is a link's, whose own entry has
      another time and no size, as Windows gives it. Under Wine a link of the
      Linux host looks like the file it names.
    - Memory asked for at an address past the highest one the system says it
      gives the program (GetSystemInfo) is refused (error 487), as a 32-bit
      Windows refuses everything from 0x80000000 up. Wine maps it.
-   - port_strict_early set: a timed wait ends before its time, by half, as
-     a Windows wait may by up to one tick of its timer.
+   - port_strict_early set: a timed wait or a sleep ends before its time, by
+     half, as a Windows one may by up to one tick of its timer.
 
    port_strict_refused counts the names refused for their form, so the test
    sees that no call was given one. Built only for Windows, only by
@@ -51,14 +66,27 @@ PORT_IMPORT void *__stdcall VirtualAllocEx(void *process, void *address, size_t 
 PORT_IMPORT void *__stdcall MapViewOfFileEx(void *section, unsigned long access, unsigned long offset_high,
 	unsigned long offset_low, size_t size, void *address);
 PORT_IMPORT void __stdcall GetSystemInfo(void *information);
+PORT_IMPORT long __stdcall NtClose(void *handle);
 PORT_IMPORT int __stdcall SleepConditionVariableSRW(void **variable, void **lock, unsigned long milliseconds,
 	unsigned long flags);
-void *__cdecl _wfopen(const unsigned short *path, const unsigned short *mode);
+PORT_IMPORT void __stdcall AcquireSRWLockShared(void **lock);
+PORT_IMPORT void __stdcall ReleaseSRWLockShared(void **lock);
+PORT_IMPORT void __stdcall AcquireSRWLockExclusive(void **lock);
+PORT_IMPORT void __stdcall ReleaseSRWLockExclusive(void **lock);
+PORT_IMPORT unsigned long __stdcall SleepEx(unsigned long milliseconds, int alertable);
+/* an open file's whole name, in the longer form */
+PORT_IMPORT unsigned long __stdcall GetFinalPathNameByHandleW(void *file, unsigned short *path, unsigned long size,
+	unsigned long flags);
 intptr_t __cdecl _wfindfirst64(const unsigned short *pattern, void *data);
 int *__cdecl _errno(void);
 
 /* the test's settings and the count it reads (host_layer_test.c) */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
+int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full;
+
+/* held alone by a rename by POSIX's rule, shared by the calls on names, so
+   that the rename is one step to them */
+static void *strict_names; /* SRWLOCK */
 
 /* sets the thread's last error, which Windows keeps in its thread
    information block at 0x34 (the call for it has a name of the game's) */
@@ -104,38 +132,67 @@ static int strict_held(unsigned long error)
 	return !strict_refuse(error);
 }
 
+/* 1 when the name's file is deleted and still open for this call: access
+   denied, with a status of its own, which Windows keeps in the thread's
+   information block at 0xbf4 */
+static int strict_pending(void)
+{
+	if (port_strict_pending <= 0)
+		return 0;
+	port_strict_pending--;
+	__asm__ volatile("movl %0, %%fs:0xbf4" : : "r"(0xc0000056ul));
+	return !strict_refuse(5);
+}
+
 void *__stdcall port_strict_CreateFileW(const unsigned short *path, unsigned long access, unsigned long share,
 	void *security, unsigned long disposition, unsigned long flags, void *template_file)
 {
-	if (!strict_name(path, 260) || strict_held(32))
+	void *file;
+	if (!strict_name(path, 260) || strict_held(32) || strict_pending())
 		return PORT_BAD_FILE;
-	return CreateFileW(path, access, share, security, disposition, flags, template_file);
+	AcquireSRWLockShared(&strict_names);
+	file = CreateFileW(path, access, share, security, disposition, flags, template_file);
+	ReleaseSRWLockShared(&strict_names);
+	return file;
 }
 
 int __stdcall port_strict_DeleteFileW(const unsigned short *path)
 {
-	return strict_name(path, 260) && !strict_held(32) && DeleteFileW(path);
+	return strict_name(path, 260) && !strict_held(32) && !strict_pending() && DeleteFileW(path);
 }
 
 int __stdcall port_strict_MoveFileExW(const unsigned short *from, const unsigned short *to, unsigned long flags)
 {
-	return strict_name(from, 260) && strict_name(to, 260) && !strict_held(32) && MoveFileExW(from, to, flags);
+	if (!strict_name(from, 260) || !strict_name(to, 260) || strict_held(32))
+		return 0;
+	if (port_strict_full > 0 && !(flags & 1) /* no file's place to take */)
+	{
+		port_strict_full--;
+		return strict_refuse(112);
+	}
+	return MoveFileExW(from, to, flags);
 }
 
 int __stdcall port_strict_CreateDirectoryW(const unsigned short *path, void *security)
 {
-	return strict_name(path, 248) && CreateDirectoryW(path, security);
+	return strict_name(path, 248) && !strict_pending() && CreateDirectoryW(path, security);
 }
 
 int __stdcall port_strict_RemoveDirectoryW(const unsigned short *path)
 {
-	return strict_name(path, 260) && !strict_held(145) && RemoveDirectoryW(path);
+	return strict_name(path, 260) && !strict_held(145) && !strict_pending() && RemoveDirectoryW(path);
 }
 
 int __stdcall port_strict_GetFileAttributesExW(const unsigned short *path, int level, void *data)
 {
 	unsigned long *words = data;
-	if (!strict_name(path, 260) || !GetFileAttributesExW(path, level, data))
+	int good;
+	if (!strict_name(path, 260) || strict_pending())
+		return 0;
+	AcquireSRWLockShared(&strict_names);
+	good = GetFileAttributesExW(path, level, data);
+	ReleaseSRWLockShared(&strict_names);
+	if (!good)
 		return 0;
 	if (port_strict_link)
 	{
@@ -154,10 +211,64 @@ int __stdcall port_strict_GetDiskFreeSpaceExW(const unsigned short *path, uint64
 	return strict_name(path, 260) && GetDiskFreeSpaceExW(path, available, total, free_bytes);
 }
 
+/* FILE_RENAME_INFO as the documents lay it out for a 32-bit program */
+struct strict_rename
+{
+	unsigned long flags;
+	void *root;
+	unsigned long bytes; /* the name's, without its end */
+	unsigned short name[1];
+};
+
+/* the rename by POSIX's rule, made with the plain calls: the old file moved
+   aside, the new one in, the old one deleted, all behind the names' lock */
+static int strict_rename(void *file, const struct strict_rename *words, unsigned long size)
+{
+	static const unsigned char after[] = ".strict";
+	static unsigned short from[1200], aside[1200];
+	unsigned long length = 0, i, delete_words = 0x13;
+	unsigned long there_words[9];
+	int there, good = 0;
+	while (words->name[length] && length < 1100)
+		length++;
+	if ((words->flags & ~0x43ul) || !(words->flags & 2) || words->root || words->bytes != length * 2 ||
+		size < offsetof(struct strict_rename, name) + words->bytes || size < sizeof(*words))
+		return strict_refuse(87);
+	if (!strict_name(words->name, 260))
+		return 0;
+	if (GetFileAttributesExW(words->name, 0, there_words) && (there_words[0] & 0x10))
+		return strict_refuse(5); /* a folder is not replaced */
+	AcquireSRWLockExclusive(&strict_names);
+	for (i = 0; i < length; i++)
+		aside[i] = words->name[i];
+	for (i = 0; i < sizeof(after); i++)
+		aside[length + i] = after[i];
+	if (GetFinalPathNameByHandleW(file, from, 1200, 0) - 1 < 1199)
+	{
+		there = MoveFileExW(words->name, aside, 1);
+		good = MoveFileExW(from, words->name, 0);
+		if (there && good)
+		{
+			void *old = CreateFileW(aside, 0x10000, 7, NULL, 3, 0x200000, NULL);
+			SetFileInformationByHandle(old, 21, &delete_words, sizeof(delete_words));
+			NtClose(old);
+		}
+		else if (there)
+			MoveFileExW(aside, words->name, 0);
+	}
+	ReleaseSRWLockExclusive(&strict_names);
+	if (!good)
+		return strict_refuse(5);
+	port_strict_renames++;
+	return 1;
+}
+
 int __stdcall port_strict_SetFileInformationByHandle(void *file, int kind, const void *data, unsigned long size)
 {
-	if (kind == 21 /* the delete by POSIX's rule */ && port_strict_old)
+	if ((kind == 21 || kind == 22) /* the delete and the rename by POSIX's rule */ && port_strict_old)
 		return strict_refuse(87);
+	if (kind == 22)
+		return strict_rename(file, data, size);
 	return SetFileInformationByHandle(file, kind, data, size);
 }
 
@@ -190,17 +301,14 @@ int __stdcall port_strict_SleepConditionVariableSRW(void **variable, void **lock
 	return SleepConditionVariableSRW(variable, lock, milliseconds, flags);
 }
 
-void *__cdecl port_strict_wfopen(const unsigned short *path, const unsigned short *mode)
+unsigned long __stdcall port_strict_SleepEx(unsigned long milliseconds, int alertable)
 {
-	if (strict_name(path, 260))
-		return _wfopen(path, mode);
-	*_errno() = 2;
-	return NULL;
+	return SleepEx(port_strict_early && milliseconds > 1 ? milliseconds / 2 : milliseconds, alertable);
 }
 
 intptr_t __cdecl port_strict_wfindfirst64(const unsigned short *pattern, void *data)
 {
-	if (strict_name(pattern, 260))
+	if (!port_strict_empty && strict_name(pattern, 260))
 		return _wfindfirst64(pattern, data);
 	*_errno() = 2;
 	return -1;
