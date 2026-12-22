@@ -466,7 +466,7 @@ void port_resource_free(struct port_resource *resource)
 	   queued draw keeps only memory (its target's, the depth buffer's, each
 	   stage's texture and palette bytes), never a header, so the header
 	   freed below needs nothing more */
-	port_raster_wait();
+	port_raster_wait(PORT_STEP_FREE);
 	pthread_mutex_lock(&port_resource_lock);
 	for (link = &port_resources; *link; link = &(*link)->next)
 		if (*link == resource)

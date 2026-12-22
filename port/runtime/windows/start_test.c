@@ -17,7 +17,8 @@
      reported to the system (port_library_checks below); a thread-local
      variable has its initial value on the main thread and on a second
      thread, each thread its own copy (the start-up's thread-local
-     directory). Then main
+     directory); the plain calls' code page is UTF-8 (the manifest) and no
+     window comes up for a drive that is not ready. Then main
      registers an atexit function (as the game's static destructors are
      registered, before), an on_exit
      function and another atexit function (as the port's own are, after),
@@ -57,6 +58,8 @@
    - "timed-crash" (with HALO2_PORT_WINDOWS_SECONDS=1): an exit-time
      function crashes after the time limit's list: the crash line alone,
      no second list, status 3;
+   - "crash-data": main calls an address in its own data, which the system
+     lets no one run: the report says "running" and gives that address;
    - "crash-deep": the write four calls below main, each call with 20 KB
      of zeroed variables: the report names the five callers (the three
      functions above the one that crashed, main and the start-up), which
@@ -360,6 +363,20 @@ static void port_library_checks(void)
 	port_check((setting & 1) != 0, "ucrtbase.dll's abort still writes its message");
 }
 
+/* ---- what the system holds of the start-up's settings: the manifest's
+   code page and the error mode, asked of kernel32.dll by name ---- */
+
+static void port_system_checks(void)
+{
+	void *library = LoadLibraryA("kernel32.dll");
+	unsigned int (__stdcall *code_page)(void) = library ? (unsigned int (__stdcall *)(void))GetProcAddress(library,
+		"GetACP") : 0;
+	unsigned int (__stdcall *error_mode)(void) = library ? (unsigned int (__stdcall *)(void))GetProcAddress(library,
+		"GetErrorMode") : 0;
+	port_check(code_page && code_page() == 65001, "the plain calls' code page is UTF-8, as the manifest asks");
+	port_check(error_mode && (error_mode() & 1), "no window comes up for a drive that is not ready");
+}
+
 /* ---- thread-local variables ---- */
 
 static __thread volatile int port_local = 41;
@@ -456,6 +473,11 @@ static unsigned int __stdcall port_new_thread(void *argument)
 	port_new_word = (unsigned long)&word;
 	return word == 0x7e57c0deul ? 0 : 1;
 }
+
+/* ---- a call into data (crash-data) ---- */
+
+/* a function's bytes ("return") in memory that is only read and written */
+static volatile unsigned char port_no_code[16] = {0xc3, 0xc3, 0xc3, 0xc3};
 
 /* ---- a crash deep in calls with large frames ---- */
 
@@ -562,6 +584,15 @@ int __cdecl main(int argc, char **argv, char **environment)
 		_flushall();
 		SleepEx(30000, 0);
 		printf("the time limit did not come\n");
+		return 1;
+	}
+	if (strcmp(mode, "crash-data") == 0)
+	{
+		void (__cdecl *volatile call)(void) = (void (__cdecl *)(void))(unsigned long)port_no_code;
+		printf("the data is at 0x%08lx\n", (unsigned long)port_no_code);
+		_flushall();
+		call();
+		printf("the data ran\n");
 		return 1;
 	}
 	if (strcmp(mode, "crash-deep") == 0)
@@ -700,6 +731,7 @@ int __cdecl main(int argc, char **argv, char **environment)
 	port_check(found, "main's environment has the test's variable");
 	port_check(on_exit(0, 0) == -1, "on_exit refuses a null function");
 	port_library_checks();
+	port_system_checks();
 	port_local_checks();
 	atexit(port_before);
 	port_check(on_exit(port_on_exit, &port_marker) == 0, "on_exit takes a function");

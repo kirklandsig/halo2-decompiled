@@ -23,8 +23,8 @@ struct s_timed_effect_globals;
 void function_3d600(void);
 void function_441b0(s_planar_camera_source const *source, s_planar_camera *state, byte const *view);
 s_timed_effect_globals *function_01fd20(s_timed_effect_globals *result);
-s_bit_vector_pool *function_1320f0(long mode, long pass, bool enabled, long extra,
-	byte const *camera, byte const *plane, real distance, void *filter, real offset, long identifier);
+s_bit_vector_pool *function_1320f0(long mode, long extra, byte const *camera, long pass,
+	byte const *plane, real distance, void *filter, bool enabled, real offset, long identifier);
 void __stdcall function_2cbc0(bool enabled);
 void function_44720(void);
 
@@ -44,8 +44,8 @@ void function_3f2c0(s_planar_camera_source const *source, byte const *view, long
 		offset = *(real *)(effect + 0x40) - *(real *)(camera + 0x70);
 	}
 	function_3d600();
-	s_bit_vector_pool *data = function_1320f0(0, 1, enabled, 0, camera,
-		camera + 0x60, 1024.0f, NULL, offset, g_4b9ee4);
+	s_bit_vector_pool *data = function_1320f0(0, 0, camera, 1,
+		camera + 0x60, 1024.0f, NULL, enabled, offset, g_4b9ee4);
 	if (object_index != NONE)
 	{
 		struct s_entry_list_view

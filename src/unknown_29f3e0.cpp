@@ -2,6 +2,7 @@
 /* Legacy recorded animation streams. Existing field readers remain in
    unknown_29f180.cpp with their upstream definitions. */
 #include "unknown_11c920.h"
+#include "unknown_1fb360.h"
 
 struct s_type_339e8b;
 struct playback_unit_control_view;
@@ -86,16 +87,8 @@ bool __stdcall function_29f400(s_type_339e8b *controller,
     return result;
 }
 
-struct legacy_playback_functions
-{
-    void (__stdcall *initialize)(s_type_339e8b *, playback_unit_control_view *,
-        byte const **, byte);
-    bool (__stdcall *apply)(s_type_339e8b *, playback_unit_control_view *,
-        long *, byte const **);
-};
-
 // Retail's legacy codec pair; the newer format's pair is at 0x46fd4c.
-legacy_playback_functions const g_46fd54 =
+extern s_recorded_animation_version const g_46fd54 =
 {
     function_29f3e0,
     function_29f400

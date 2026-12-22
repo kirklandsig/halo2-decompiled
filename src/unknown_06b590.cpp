@@ -343,13 +343,14 @@ struct s_game_variant_globals
  word count;
  word state;
  /* the rest of the pending message request (include/pending_messages.h,
-    0x2c bytes in all) that the online file calls read and write */
+    0x2c-byte prefix) that the online file calls read and write */
  long unknown0c;
  long unknown10;
  long values[3];
  long pending_index;
  void *data;
  long size;
+ long capacity;
 };
 extern s_pending_message_header g_479780;
 extern s_game_variant_globals g_47d8f4;
