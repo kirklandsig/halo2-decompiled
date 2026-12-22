@@ -117,7 +117,9 @@ or 0x800. The numbers grow with each operation of the body and of everything exp
 - The same lookup written again at each use adds about 7 each time. The compiler folds it, and the code usually stays
   the same.
 - Calling the real function where retail expands it adds its operations.
-- Naming a value mostly adds nothing, because the load's temporary becomes the symbol. Named symbols do take
-  numbers in groups of 32, so a few names can tip a group.
+- Naming a value adds no operation, because the load's temporary becomes the symbol. But named symbols take numbers
+  in groups of 32, so enough new names tip a group.
 
-`0xcd7b0` went from 5 to 0 that way: its lookups are written at each use, as in the functions around it.
+Which of the two helps depends on the function, so measure both. `0xcd7b0` went from 5 to 0 with its lookups written
+at each use, as in the functions around it; naming values there moved nothing. `0xdc5c0` went from 1 to 0 with 83 more
+symbols, about 40 of them named values; writing its lookups again changed the code.
