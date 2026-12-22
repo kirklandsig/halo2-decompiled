@@ -4,6 +4,7 @@
 
 #include "unknown_11c920.h"
 #include "unknown_0259d0.h"
+#include "vector2f_products.h"
 #include "globals.h"
 #include <math.h>
 #include <stddef.h>
@@ -189,13 +190,6 @@ static __forceinline real widget_transform_value(s_widget_transform_function con
 	return function_13bb40(&transform->function, function_13b390(&transform->function, input, 1.0f));
 }
 
-static inline void rotate_widget_axis(point2f *axis, real sine, real cosine)
-{
-	real y = axis->x * sine + axis->y * cosine;
-	axis->x = cosine * axis->x - sine * axis->y;
-	axis->y = y;
-}
-
 static __forceinline void offset_widget_position(point2f *position, point2f const *axis, real distance)
 {
 	real x = axis->x * distance;
@@ -216,8 +210,8 @@ void function_22bcaf(s_widget_transform_block const *block, point2f *position,
 			real angle = widget_transform_value(&transform->rotation);
 			real sine = (real)sin(angle);
 			real cosine = (real)cos(angle);
-			rotate_widget_axis(axis_x, sine, cosine);
-			rotate_widget_axis(axis_y, sine, cosine);
+			rotate2d(axis_x, sine, cosine);
+			rotate2d(axis_y, sine, cosine);
 		}
 		if (transform->flags & 4)
 		{

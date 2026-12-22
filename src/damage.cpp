@@ -17,6 +17,7 @@
 #include "bit_vector.h"
 #include "unknown_1e1f20.h"
 #include "impacts.h"
+#include "unit_requests.h"
 #include <math.h>
 #include <string.h>
 
@@ -2354,1198 +2355,15 @@ extern s_unit_request_definition g_467644;
 
 s_unit_event_handler *g_467840 = (s_unit_event_handler *)&g_467644;
 
-/* a unit event (0x20 bytes) */
-struct s_unit_event
-{
-	long type;
-	byte unknown04[0x1c];
-};
-
 /* destroys a permutation of a region: hides it, starts its effects and
    area damage, and applies its side effects to the object (depletes the
    body, drops weapons, ejects riders, destroys attached children) */
-// score 420 (was 420; 513 earlier): The 0x38 frame and 1868-byte extent agree. EBX and EBP still exchange region and permutation roles, and the datum displacement is reloaded.
-// MiniMax I (11-17, run 103): no new form, no lower score (420): retail still holds the region index in EBP and the
-// permutation pointer in EBX, where this build holds them the other way round, and retail reads the info argument
-// after its first push where this build reads it before the pushes; reading the region index directly scores 510 and
-// dropping the region local 558, so the body stands.
-// MiniMax I (11-16): no new form, no lower score (513): the first difference is the schedule of the argument loads - retail pushes
-// the saved registers first and reads the arguments from the shifted slots, this build reads one argument
-// before the pushes.
-// MiniMax C (11-20): no new form, no lower score (420): a base-pointer local for the region-state update scores 523 (reverted),
-// retail keeps the permutation pointer in EBX and the region index in EBP where this build has EBP and EBX the other way round,
-// and retail's destroyed-permutation mask is a 32-bit shift in EDI where ours is a 16-bit shift in ESI.
-// MiniMax G (11-19): no new form tried this round, no lower score (420): the region index, the datum offset and the
-// permutation are still in a cycle against retail's EBP/EBX/ESI, the region index is still read through its own
-// address (the parameter stays on the stack as retail has it) and the first argument is still read before the pushes
-// where retail reads it after.
-// Earlier detail: Frame 0x38, permutation EAX and retail's 1868 bytes agree; first +0xc exchanges region EBX/
-// permutation EBP against retail EBP/EBX; the constant-one home and the drop blocks' datum offset (retail ESI, with
-// the pool global held in EDI) still differ. Earlier 513: 1884/1868 bytes and the constant-one home differed.
-// Earlier header detail: 513 at m3 lane 12 r125 and r128, 517 before m3 lane 12 r125's drop-block helper, 476 before m3 lane 7 r155's region read through its address, 472 before r94's walk; frame 0x38 agrees; permutation remains on the stack instead of EAX,
-// MiniMax G (11-12): no new form, no lower score (476); retail's prologue takes only the object index in
-// EAX and reads the other five arguments off the stack with a 0x38 frame, ours takes the region index
-// and the permutation pointer in registers, and that argument set comes from this function's own first
-// pass, so it cannot be changed from here without a new parameter order.
-// MiniMax A (11-14): no new form, no lower score (517): retail's entry takes only the permutation index in EAX
-// and reads the region index once into EBP off the stack (`ret 0x14`), while this build hands the region index
-// over in EBX and the permutation pointer in EBP; that register-argument set follows the parameter order.
-// MiniMax D (11-14): no new form, no lower score (517): reading the region index directly instead of through a pointer to the parameter gives 476 here but 67 for 0xdaaa0, so the pointer form stays; retail still takes the permutation in EAX and five arguments on the stack (ret 0x14), where this build takes the permutation from the stack.
-// Earlier 517 (was 517): 476 before m3 lane 7 r155's region read through its address, 472 before r94's walk; frame 0x38 agrees; permutation remains on the stack instead of EAX,
-// frame 0x38 agrees; permutation remains on the stack instead of EAX,
-// r101: unchanged at 472; frame 0x38 agrees; permutation remains on the stack instead of EAX,
-// with register homes/call setup and 1884/1868-byte length still differing.
-// MiniMax D (11-10): no new form, no lower score (472): the second lookup still reloads the table pointer where retail derives the array base from the pointer it kept in ECX into EDX.
-// MiniMax R (11-06): no new form, no lower score (472); the frame agrees, and the entry takes the argument first here and the global first in retail.
-// b5N walk (11-06, against retail block by block, fast 472 unchanged): no behaviour difference found. Every field, offset, test
-// direction, callee and argument agrees: region state word |= 1 << permutation (0xda1e8), the 0x22/0x20 NONE tests, the type&3 and
-// unknown20 >= 3 seat-eject scan (0xda23b-0xda2bf), d9d60 (al = flags bit 20, 0xda2d9-0xda2e8), d9e70 (info+0x11 & 0x3f), the four
-// flag-to-byte-0x19 stores, accumulator 0x400, the 0x60/0x300 weapon blocks, the six vehicle bits at +0x352, the db110 test (flags
-// & 1 -> (obj, 0, 0), else flags & 0x10000 with state != 1 destroying or (obj, 1, 0)), the mode-4 once-only block, the child walk
-// (bit 26), the section scan and kind > 2 split, the switch (jump table 0xda848, no default), the seat scan with the inlined
-// iterator and event, and the tail d9ff0. No float precision issue: the only reals are the 0.0f at body_vitality (xorps/movss) and
-// the 0.0f contrail time pushed as 0. The remaining differences are encoding only: the permutation (eax in retail, caller 0xd5f50
-// `mov eax, esi`), `or word [x+0x352], si` (retail keeps the 1 in esi, ours narrows to `or byte [x+0x352], 1`), the drop value
-// (retail `not eax; and eax, 1` as a long, it is function_100390/1003e0's barrel_index; as a long here 531), and the db110 result
-// test (retail one shared call, `test al, al`; ours `neg al; sbb; inc`). Nothing was added or kept.
-// Earlier 533 from 624: the body is statement for statement retail's (same size, same block order). What is left is
-// the calling convention and the register allocation that follows from it: retail takes only the permutation index
-// in eax and leaves `info` on the stack (`ret 0x14`, frame 0x38); ours passes the index in ecx and `info` in edx
-// (`ret 0x10`, frame 0x3c, one spill slot more), so every [esp + N] is 4 off and the registers rotate. Retail also
-// keeps the constant 1 in esi (`or word ptr [x + 0x352], si`, `cmp [state], esi`) where ours uses immediates, and
-// calls 0xd9d60 with the flag in al; ours keeps passing it on the stack, because 0xd9d60 only takes retail's
-// convention when this call is left out (then 0xd9d60 scores 8). Tried, no gain: `info` read through a volatile
-// cast at every use (567, convention unchanged), a local for the bytes passed to 0xda860/0xdaa50 (534), the
-// destroy test as a result variable (576), as `!(a ? b : c)` (542), as two || arms (559), permutation read before
-// the object (546), the datum looked up afresh in the weapon blocks (571), the flag as `!= 0` or a bit-test local
-// (546, 534). The destroy test also differs by retail's one shared call to 0xdb110 and our `neg al; sbb; inc` on its
-// result; every form of it scored worse, and 0xdb110 itself does not match (187), so that part may follow from it.
-// M272: native __stdcall declaration alone/with section, seat, both indexed scans 531/531/531/531;
-// each with both drop results bool 472/472/472/472; bool results on the original declaration 545.
-// Keep the native declaration plus both bool results; original cursor loops and every call role remain.
-// M315: entry region/permutation before object and native ejection/seat cursor lifetimes,
-// subsets 1/2/4/3/5/6/7 then all with entry event: 558/472/472/558/558/472/558/558.
-// Original body restored; permutation transport, register homes and sixteen-byte excess remain.
-// N321: One permutation-flag observation, shared resettable child iterator and direct nested
-// permutation receiver tie or regress, including read-only input. Permutation stack/EAX transport and
-// call-cycle homes remain. Scores 547/472/537/547/538/537/538/538.
-// Original executable source restored.
-// F335: uniform direct permutation/object/datum receivers, subsets 1/2/4/3/5/6/7, then
-// entry event declaration: 980/662/541/1165/1022/794/1204/1204. Original cached receivers and
-// body restored; incoming permutation transport and excess length remain.
-// P274: Native zero-then-type/type-in-value event initialization, crossed with actual
-// read-only info and existing inline declaration contracts: eight forms 477 at 1880 bytes.
-// Original body and both declarations restored; permutation stack/EAX ingress and call-cycle homes remain.
-// P281: Existing native-width writers for complete object, vehicle and accumulator flag groups:
-// seven subsets all 472; all with a plain vehicle-byte bit ordinal 604 at 1940/1868 bytes.
-// Original header, stores and full body restored; incoming permutation and first-word narrowing remain.
-// M322: Direct section/seat/child handle observations, seven subsets 472 each;
-// all with direct seat bound 503 at 1896 bytes. Original body restored;
-// permutation stack/EAX transport, register homes and sixteen-byte excess remain.
-// N328: Native section/seat/child last-consumer scopes, seven subsets, then one reset name carrier across
-// all phases: 472 each. Original body restored; permutation stack/EAX transport, call-cycle register
-// homes and sixteen excess bytes remain.
-// M328: Independent child/seat iterator and event role names, seven subsets then
-// all with the primary receiver renamed: eight 472s. Complete original body
-// restored; frame agrees but permutation ingress and call-cycle homes remain.
-// B383: Direct seat-ejection/current-state/child-bit consumers, seven subsets, then
-// the effect flag at its argument: 504/519/512/531/530/519/531/551. Original native bit values and
-// whole body restored; permutation ingress and call-cycle register homes remain.
-// M330: Independent object/region/permutation declaration ranks, six orders, then
-// both edge orders with uninitialized datum at entry: eight 472s. All producer
-// assignments stayed fixed; original declarations and body restored.
-// B386: Complete existing dispatcher orders 01234/02143/04213/01324/03124/02431/04231/03412:
-// 515/513/474/522/521/473/475/515. Original cases and body restored; permutation ingress remains.
-// Y560: Complete complementary body preservation, conditional/branch-owned
-// bool/byte/short/long outcomes: 536/536/530/518/536/536/530/518. NOT kept: no byte match;
-// original destruction expression and full body restored; permutation stack/EAX ingress remains.
-// Round 74 (m3 lane 1, fast; the plain body stays the 472 form): retail's merged 0xdb110 call comes from a kept flag (`kept = true; if
-// (flags & 1) kept = call; else if (flags & 0x10000) { if (state != 1) kept = false; else kept = call; } if (!kept) ...`) 565 at 1836;
-// that + the datum read at each use in the drop blocks (retail's pool in EDI) and a datum pointer for the vehicle block 406 at 1868,
-// masked 86; with long drops (`not eax; and eax, 1`) 500 at 1868, masked 75; NOT kept, the flag is set in the arms and tested after, the
-// direct ternary on it 541 at 1900. Object first and no region local 513 (masked 83, retail's EBX permutation and EBP region, but no dead
-// add); region spellings 500/500/474/515; long drop alone 531; `destroy` flag 570; nested kept 533; no `__stdcall` 545 (ECX/EDX, 1868).
-// Y610: Permutation-flag/paired state-key/accumulator lvalue identities,
-// subsets 1/2/4/3/5/6/7, then all with info-record identity:
-// 472/472/472/472/472/472/472/472 (fast control 472).
-// NOT kept: no exact identity-form match; original complete body restored.
-// Lane 3 r230 (plain 472 at 1884 bytes; ours `ret 0x18`, all six on the stack under the explicit __stdcall, retail
-// `ret 0x14` with the permutation in EAX): the whole function moved to the end of this file, plain 472 with `ret 0x18`
-// unchanged (0xd9d60 69, 0xdae60 82), so its order inside this file does not choose the cycle entry; still BLOCKED-BY
-// 0xb8540. The destroy block written in each arm (`if (flags & 1) { if (!db110(..)) destroy } else if (flags & 0x10000)
-// { if (state != 1 || !db110(..)) destroy }`) gives retail's one shared 0xdb110 call (`push 0; push 0; jmp` into
-// `push; call; test al, al; jne`) and keeps the constant 1 in a register as retail does, but 545 (1848 bytes); that
-// without `__stdcall` 588 (`ret 0x10`); with long drop values 533; with the second arm as one condition 545.
-// Round 101 (m3 lane 16): the walk. With function_d9d60's prototype moved ahead of function_dae60's and function_da110's (no
-// `__stdcall`), 0xda110 gets a custom convention, region index in EAX and permutation in ECX, `ret 0x10`, frame 0x40: 528 (plain,
-// 1868 bytes; dae60 83, daaa0 141, d5de0 394, db760 35). On that walk: no `region` local 555 (1852 bytes, still two register
-// arguments); permutation_index declared last (all six calls changed with it) 530: the permutation arrives in EAX as in retail
-// (`mov edi, eax`), the region index still in ECX (dae60 69, daaa0 64, d5de0 395); declared fifth 530 (same code); declared last
-// without the region local 555. All restored. Retail loads the region index once into EBP, which never becomes a register
-// argument, and keeps the permutation pointer in EBX; ours has them the other way. Retail also stores a constant 1 into the
-// region argument's dead stack home and reloads it for `1 << permutation`, and holds 1 in ESI for the vehicle word and the
-// state compare: a value 1 kept across the body (perhaps an inlined helper's parameter).
-// m3 lane 1 r94: with lane 16 r107's t7 walk kept (0xd9d60 now matches) this function takes the region index in EAX and the
-// permutation in ECX (`ret 0x10`, frame 0x40), 472 -> 476 by the walk alone; retail takes only the permutation in EAX and loads
-// the region index once into EBP (so it stays a stack argument), with the permutation pointer in EBX, where this build gives the
-// permutation pointer EBP. This build now keeps the constant 1 in EBX as retail keeps it in ESI. Plain full checks on that base
-// (476): no region local with the permutation pointer declared first 571 (region still EAX); the effect flag passed to 0xd9d60
-// without the `at_marker` local 476 (same code); the damage source passed to 0xd9e70 without its local 528; the seat-eject bit
-// tested without `seat_ejects` 538; the child bit tested without `is_child` 513; the destroy block written in each arm (round
-// 230's form, re-measured on this base) 553. Compile-only /Gd screen: the region-state update through word_flags_set gives the
-// same code. BLOCKED-BY its own register allocation: the register-argument set follows the first pass's homes for the region
-// index and the permutation pointer.
-// m3 lane 11 r88 (plain unless marked fast): ours is now `ret 0x18`, all six on the stack under the kept `__stdcall`. A
-// compile-only /Gd pass without it loads region_index and permutation_index once each (both become register arguments)
-// and info, object_index, owner and accumulator several times; retail holds region in EBP. The at-marker bit passed
-// straight to 0xd9d60 538 fast (1880 bytes); the destroy test as nested arms, `if (flags & 1) { if (!db110(o, false,
-// false)) destroy } else if (flags & 0x10000) { if (state != 1 || !db110(o, true, false)) destroy }`, 545 (1848 bytes,
-// masked 143 -> 130: retail's single cross-jumped 0xdb110 call, its 1 in a register and `or word ptr [x + 0x352], reg`,
-// but 20 bytes short); that without `__stdcall` 588 (`ret 0x10`, still two register arguments); that with the drop
-// blocks reading the datum through the pool at each use 546 (1900 bytes; 466 fast, where the reduced image keeps
-// g_4e0300 in a register across the drop calls as retail does); with both drops as `long barrel_index` 543 fast (1900).
-// m3 lane 16 r107: the t7 walk of 0xd9d60's note (function_dbfb0 ahead of function_dae60, function_d9640 after
-// function_dbc80, 0xd9d60's marker/object swapped; a full check there loses nothing, 10563 matched) gives this function a
-// custom convention, region in EAX and permutation in ECX, 476 at 1852 bytes (retail: permutation alone in EAX). Plain, on
-// that walk, all restored: no region local 568 (1848 bytes); region and permutation declared before the object 570; no
-// `__stdcall` 476 (same code); the region state pointer named at entry as in 0xdae60 572 (the permutation then arrives in
-// EAX as retail, the region in ECX; 0xdae60 42, 0xdaaa0 126); that without the region local 562. The region index stays a
-// register argument in every form.
-// MiniMax A (11-12, run 63): no new form, no lower score (476); the run 62 note's "callers in other files" is
-// wrong, all six call sites are in this file, and retail's prologue takes only the object index in EAX and reads
-// info, permutation, owner, region and accumulator off the stack with a 0x38 frame, so matching it needs the
-// declaration's parameter order changed, which is out of bounds.
-// MiniMax A (11-12, run 62): no new form, no lower score (476); the frame is 0x40 against retail's 0x38 and the
-// region index arrives in ECX where retail keeps it on the stack, so every stack home below the frame differs;
-// that register-argument set belongs to this function's callers in other files (BLOCKED-BY).
-// m3 lane 2 r76 (fast; with 0xd9d60's flag now last, this function 476): no region local 568; object declared after region and
-// permutation 570; no `__stdcall` 476 (same code); a named region-state array for the update 547; permutation_index declared
-// last 478 (the permutation arrives in EAX as retail, region in ECX; callers 0xdaaa0 67 -> 45, 0xdae60 48 -> 31; not kept: no
-// retail evidence for the declared position). Region stays a register argument in every form: retail loads it after the
-// pool, info and permutation loads have taken EAX/ECX/EDX, ours loads it first (into EBX).
-// m3 lane 7 r155 (plain unless marked fast): the region index read once through its address for the region pointer gives
-// retail's convention (`ret 0x14`, frame 0x38, the permutation alone in EAX, the region index a stack argument) and matches
-// 0xdae60 and 0xdb760 (0xdaaa0 67 -> 45, 0xd5de0 229 -> 194; full check: nothing lost), kept; this function 476 -> 517 (1852
-// bytes): the region index takes EBX and the permutation pointer EBP where retail has them the other way, and the constant 1
-// stays in EBX from the drop blocks on (retail: immediates there, ESI from the vehicle block). On it, fast: both drop values
-// as `long barrel_index` (the callees' parameter type, retail's `not eax; and eax, 1`) 511 at 1868 bytes (not kept, under 8);
-// on that, the address read moved to the 0xa8360 call, declared first, or at the region-state update 511 each (same code);
-// the drop blocks reading the datum through the pool at each use 523 (1900 bytes, the pool global reloaded per block); a local
-// copy of the pool for them 523 (masked 80: the global reloaded rather than kept, the offset in EBX); the destroy block
-// written in each arm of the destroy test 530 (masked 73, retail's shared 0xdb110 call shape).
-// MiniMax A (11-13): no new form, no lower score (517): taking the permutation pointer straight from the info's region array
-// (the one-use region pointer dropped) gives 557, so the region pointer stays; the first difference is still at +0xc, where
-// the region index takes EBX and the permutation pointer EBP where retail keeps them the other way round, and retail's
-// constant 1 travels through the region argument's dead stack home.
-// m3 lane 14 r92 (fast with 0xdaaa0, 0xdae60 and 0xdb760, control 517): both drop values as long 511 (1868 bytes,
-// re-measure); that with the drop and 0x20000 blocks reading the datum through a local copy of the pool at each use
-// 523 (1900 bytes); the pool form alone 543 (1896 bytes); the drop values written at each call with no local 512 (1868
-// bytes). Kept: the seat reads through the typed unit definition (unit.seats.count / unit.seats.address, the local named definition) 517 (same code).
-// MiniMax H (11-14): no new form, no lower score (517): the first difference is still at +0xc, where the region index takes EBX and the permutation pointer EBP where retail keeps them the other way round, and the region's stack home follows from the declaration's parameter order, which this lane may not change.
-// m3 lane 7 r160 (fast with 0xdaaa0, 0xdae60 and 0xdb760, control 517): both drop values as long 511 (1868 bytes, re-measure);
-// on that: the destroy block written in each arm of the destroy test 530 (1848 bytes); region and permutation pointers
-// `const` 511 (same code); the drop and 0x20000 blocks reading the pool at each use 523 (1900 bytes); a local copy of the
-// pool for them 523 (1900: the local is rematerialised from g_4e0300 after each drop call, and the datum offset then takes
-// EBX with the datum address CSE'd into EDI; retail keeps g_4e0300 in EDI, the offset in ESI and re-reads `data` per use).
-// m3 lane 12 r125 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0, 0xd9d60; control 517): kept, both drop blocks' unit
-// lookup through the existing unit_get_current_weapon (unknown_1e1f20.h) in place of its body written out 513 (plain;
-// the second block re-reads the pool's data after 0x100390 as retail). The region-state update through word_flags_set
-// 517 (same code); the drop and 0x20000 blocks reading the pool at each use re-measured 543 plain and fast (1896 bytes),
-// with the helper 543; `permutation` declared first and assigned after the region 517 (same code); the object looked
-// up after the region and permutation pointers 561. No address of g_4e0300 is taken in src/ and 0x100390 makes no
-// calls, so the pool global's reload after the drop calls is register choice, not LTCG mod/ref.
-// The seat block is 0xe68c0 (a zeroed request of type 0x1e through 0xe6900, then the player tail 0x1e77c0) inlined in
-// retail ([0x467840] is the request table's entry 0x1e): the call `function_e68c0(0x1e, unit)` 673 (1712 bytes, left
-// out of line here); its body written out (memset, type, 0xe6900) 531 (1884 bytes, inlined, the block then retail's
-// code but for registers; not kept, a helper's body written out).
-// m3 lane 12 r128 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0, 0xd9d60; control 513, `ret 0x14` as retail, first difference
-// +0xc where the region index takes EBX and the permutation pointer EBP): 0xa8360 given `*region_reference` 513 (same code); the
-// region-state update through a state pointer formed at the update 513 (same code); the destroy test as
-// `!(flags & 1 ? db110(..) : !(flags & 0x10000) || state == 1 && db110(..))` 522 (1880 bytes); a `survives` flag (true, set from
-// db110 in the flags-1 arm and `state == 1 && db110(..)` in the 0x10000 arm, tested once) 529 at 1852 bytes, which gives retail's
-// shared 0xdb110 call exactly (`push 0; push 0; jmp` into `push; call; test al, al; jne`), not kept (a flag set in the arms); the
-// second arm as a nested ternary ending `: false` 513 (same code). Retail spills a constant 1 into the region argument's dead
-// home ([esp + 0x58]) for the region-state shift and later holds 1 in ESI (`or word ptr [x + 0x352], si`, the state compare).
-// P579: Actual region/permutation/object receiver role names, seven subsets, then the
-// existing region-argument reference renamed as well: 513/513/513/513/513/513/513/513. NOT kept: no exact native
-// region/permutation register recovery; original complete body and all observations restored.
-// MiniMax D (11-16): no new form, no lower score (513).
-// m3 lane 8 r176 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0, 0xd9d60; control 513): retail gives the permutation pointer EBX
-// throughout, reloads object_index into EBP block by block and gives ESI to the datum offset (later the constant 1); ours holds
-// object_index in ESI and the permutation pointer in EBP. `(void)&region_index;` for the reference pointer 533 (the convention
-// changes: 0xdae60 48, 0xdb760 9, 0xdaaa0 67); object_index read once through its address 513 (same code); a named
-// `object_index & 0xffff` for all six lookups 571 (1896 B); all six vehicle bits as word ORs 513 (same code); region and
-// permutation declared ahead of the object 513.
-// m3 lane 1 r115 (fast with 0xdaaa0, 0xdae60, 0xdb760; kept form confirmed plain): kept together, 513 -> 420 at retail's 1868
-// bytes (register-masked 142 -> 49): both drop values as `long barrel_index` (the callees' parameter type), the destroy block
-// written in each arm of the destroy test (retail's one cross-jumped 0xdb110 call), and the drop, 0x20000 and vehicle blocks
-// reading the datum's type through the pool at each use (retail keeps the pool global in EDI and re-reads its data per
-// block; the vehicle through DAMAGE_OBJECT, the same code as a datum pointer there). Alone: long drops 544 (1896 B, masked
-// 87), per-use reads 543 (1896 B, masked 88); long drops + per arm 528 (1852 B, masked 64). Leave-one-out on 420: without
-// long drops 528 (1852 B), without the arms 523 (1900 B), without the per-use reads 528. Same score, not kept (lead): the
-// section and seat name scans index-based (`info->unknowne4 + i * 0x14 + 4`, `seats.address + seat_index * 0xb0 + 4`): each
-// scan becomes retail's code exactly (retail reads the array pointer after the count guard), 513 on the old body (masked 142
-// -> 140 each, 138 both) and 420 on the kept one (masked 51 -> 49).
-// Round 96 (m3 lane 2, fast with 0xdaaa0, 0xdae60 and 0xdb760; control 420, register/stack/global-masked aligned 58): the
-// section name read from the permutation at each use (no local) 420 (same code); the section kind read at each use 425;
-// the region-state update indexed through `*region_reference` 420, with 0xa8360 given it as well 420 (same code); both
-// name scans index-based with the reference-free section test 420 (masked 54). Reading: retail's ESI holds the datum
-// offset from the join after the mode-4 block (all four callee-saved registers busy, so the shift's 1 is spilled into
-// the region argument's dead home), ours holds object_index in ESI and leaves EDI free, so our constant 1 goes to EDI
-// from the 0x20000 test on (`push edi`, `or [x + 0x30], edi`) where retail uses immediates there and ESI = 1 only from
-// the vehicle block to the state compare.
-// One type byte per drop/effect 420; one shifted type mask 421; shared vehicle datum 420;
-// one datum per drop/effect 479; unsigned 16-bit slot for datum reads 549; shared weapon-slot
-// lookup 420; one attachment index per notification 420; one flags read per drop 420.
-// NOT kept: no gain and the region/permutation register assignments still differ.
-// Round 636: region and permutation receivers remain exchanged. Pool retained through drops 460, through
-// effects 460, through vehicle 481; retained from entry 451, from region update 513; pool and 16-bit
-// slot through drops and vehicle 555 or from entry 566; pool retained for both early notifications 420.
-// Round 640: region lvalue, permutation lvalue, both, or both read-only 420/420/420/420.
-// Region word mask/lvalue/shared setter 533/420/420. Typed seat label cursor and
-// index 419/420. NOT kept: the cursor gains one and the register assignments still differ.
-// Attachment index read once for each notification with a shared local 420.
-// Attachment observations using separate values 420.
-// Attachment observations using separate immutable values 420.
-// Attachment observations using references to each attachment field 494.
-// Attachment observations using separate read-only object pointers 416.
-// Attachment observations using separate read-only object references 416.
-// Loop over the two notification bits with a separate read for each guard and call 792.
-// Loop over the two notification bits with one attachment index per iteration 792.
-// NOT kept: the separate object pointers and references gain four points at 1868 bytes, below
-// the eight-point threshold. Both put the second notification's pool and pointer loads in retail's
-// order, but the region index and permutation receiver still use exchanged registers.
-// m3 lane 1 r130 (fast with 0xdaaa0, 0xdae60 and 0xdb760; control 420, aligned 200/200 instructions unmatched ours/retail,
-// 38/38 with registers and stack offsets masked; body unchanged). Reading: three values sit in a cycle against retail
-// (object_index ESI / datum offset EBX / permutation EBP here; EBP / ESI / EBX in retail), so the register freed when the
-// region index dies is EBX here and EBP there, and the constant 1 follows it. Tried: the seat-eject bit in its own `if`
-// ahead of the seat-name test 420 (same code); the first attachment notification read through `object` 540 (1852 B); the
-// region bit in a named word 533 (1852 B); the region-state update indexed through `*region_reference` 420 (same code);
-// the section scan index-based 420 (aligned 193/193, masked 37/37), the seat scan index-based 420 (199/199), both 420
-// (192/192, masked 36/36: each scan then reads its array after the count guard as retail, the score does not move); the
-// player block pointer named ahead of the controller read 420 (same code), with both scans 420; one to eight unused
-// locals 420 each (not a symbol-count tie).
-// m3 lane 12 r156 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0, 0xd9d60; control 420): the permutation pointer read
-// through a const reference bound to it 420 (same code); the object pointer the same way 420; the region pointer the
-// same way 420; the region index read once through its address into a const local used for the permutation lookup,
-// 0xa8360 and the region-state update (no region pointer) 558 (1852 B, the dead add gone); the region array named
-// before the region pointer 425. The cycle (region index EBX, permutation pointer EBP) does not move.
-// m3 lane 5 r217 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0, 0xd9d60, none moved; control 420, aligned 217 rows by
-// difflib, 54 with registers masked). LEAD, not kept (a one-use pointer local, and the positional score rises): the
-// object's region states named first, as lines 4524 to 4908 of this file do, `s_object_region_state *region_states =
-// (...)((byte *)object + object->region_states_offset); region_states[region_index].destroyed_permutations |= 1 <<
-// permutation_index;` 523 at 1852 B, but aligned 128 (masked 52) and first difference +0x5a for +0xc: the entry cycle
-// is gone (region index EBP, permutation pointer EBX as retail) and the update is retail's `or word [eax + ebp*8],
-// reg` in place of the `lea` and plain `or`. Left on it: ours keeps the object pointer in ESI from the update on and
-// reloads the datum offset into scratch registers, retail keeps the datum offset in ESI (first loaded at the second
-// attachment lookup) with the pool pointer in EDI and reloads the object pointer from its home into EDX or EAX at
-// each use, which is the 16 bytes; the shift's 1 then has no free register in retail and goes through the region
-// argument's dead home. On the lead: the object declared after the permutation pointer 565 (aligned 154, entry
-// exchanged again); a const object pointer 523 (same code); the bit named ahead of the update 521 (aligned 128).
-// Without the named states: the element address named (`&states[region_index]`, then `->destroyed |= bit`) 420
-// (same code as the body); the shifted bit cast to a word 420 (same code); no region local (one expression for
-// the permutation pointer) 558 (1852 B, aligned 210); the object declared after the permutation pointer 462 (1868
-// B, aligned 240, first difference +0x4).
-// m3 lane 4 r235 (fast; aligned by difflib / registers and frame offsets masked in brackets, control 420 [195 / 33]):
-// the region index as a four-byte wrapper aggregate passed by value, replacing the read through its address, 420, the
-// same code here (an aggregate parameter stays on the stack exactly as the address-taken long does), while the three
-// matched callers lose their matches to the conversion temporaries (0xdaaa0 135, 0xdae60 113, 0xdb760 32): restored.
-// What retail's middle shows: the datum offset (index * 12, home +0x14) holds ESI from the second attachment lookup on
-// and the pool pointer EDI from the first weapon block on, each use re-reading the pool's data (`mov r, [edi + 0x44]`
-// before every `[r + esi + 3]` / `[r + esi + 8]`), while the object pointer stays in its home and is loaded into EDX,
-// EAX or EBP per region; the shift's 1 then starts in ECX and is exchanged with the count through the region
-// argument's dead home, which the damage-source byte reuses later. Here the object pointer takes ESI and each weapon
-// block forms the header address in EDI. The two webs are near a tie (about 18 offset uses against 17 object uses), so
-// single uses flip it: on the named-region-states lead (re-measured 523 at 1852 B [109 / 34]) the four flag-byte
-// stores re-looked up through the pool 505 at 1884 B [87 / 32], the same without the lead 505 [87 / 33] (the offset
-// takes ESI, but retail reads the object's home there, 16 bytes over); the first vitality store re-looked up 461 at
-// 1868 B [113 / 35]; the section switch's four section words 565 at 1912 B [146 / 50]; the seat-name block's type and
-// tag 521 [144 / 42]; the child walk's start 481 at 1888 B [135 / 43]. None kept (positional rises, and retail reads
-// the home at each of those sites).
-// m3 lane 6 r221 (H2M fast with 0xdaaa0/0xdae60/0xdb760, all MATCH; control 420): both attachment notifications as a
-// file-local forceinline helper taking the object index and the mask 420; the mode block as a forceinline helper taking
-// the three indexes 420 (both the same code: the inlined parameter copies fold); per-notification named object pointers
-// 416 (listed), on the named-region-states lead 519 (1852 B; the lead re-measured 523). Reading: the notifications'
-// address operand order differs too (`[edx + ecx + 8]` here, `[ecx + edx + 8]` in retail): retail's offset there is an
-// allocated piece of its ESI web, ours a spill reload.
-// M3 lane 14 r138 (fast with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420, `ret 0x14` in both builds): on the
-// current body the region-state update through two DAMAGE_OBJECT lookups 478 (1852 B); both destroy arms' vitality
-// stores through DAMAGE_OBJECT 593 (1932 B); the child walk's start through DAMAGE_OBJECT 493 (1904 B); the damage-source
-// byte passed as the expression (no local) 464; the at-marker flag passed as the expression 420 (same code).
-// Shared short or long datum slot 549/571, existing weapon-in-slot helper 420, type mask once per drop 420,
-// helper with short or long slot 531/495, short slot with type mask 549, helper with type mask 420, and retained
-// pool with long slot and helper 526. NOT kept: the short slot restores the entry register assignment but
-// changes the index load and grows to 1880 bytes. The other forms tie or raise the score.
-// Conditional receiver test on the first drop, second drop, or both 536/537/519. Receiver selected before
-// its test on the first, second, or both 519/527/577. Named unit classification 602, supported-type guard 581.
-// NOT kept: The joined receivers can restore the entry register assignment through +0x5a, but change the
-// drop control flow and move the length away from 1868 bytes.
-// m3 lane 4 r248 (fast with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420, aligned 200): the region-state update as
-// pointer arithmetic (`(states + region_index)->`, as the file's other region-state users write it) 420; the two
-// notifications through a named attached index 420; the vehicle pointer through the pool cast 420 (all the same code);
-// the section-name search indexing the sections (`info->unknowne4 + i * 0x14 + 4`) with no cursor pointer 420 but
-// aligned 193: the search loop is then retail's (count ESI, cursor EDX set up after the guard) but for the EBX/EBP
-// exchange of the permutation and object pointers, which runs through the whole body; with the pointer-arithmetic
-// update or the named attached index 420 (aligned 193).
-// M3 lane 2 r138 (h2m fast with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420, aligned 195, registers masked 34):
-// main reads the region index through its address once and directly twice; all three uses through the pointer 420,
-// only the 0xa8360 argument through it 420, only the state update through it 420, the parameter bound to a
-// `long const &` for the lookup 420 and for all three uses 420 (all the same code). Body unchanged.
-// M3 lane 2 r140 (h2m fast with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; L = the named region-states lead, re-measured 523
-// at 1852 B, aligned 128): on L both notifications through one named attached index read again for the second 523;
-// the mode-4 block's `current` as the function's object pointer 539 (1836 B); the 0xa8360 argument through the region
-// reference 523; the region lookup reading the parameter directly 523 (0xdaaa0 stays matched on L); no region local
-// 560. Paren pairs around L's shifted bit 523 (inert). Retail's second notification lookup starts the datum offset's
-// ESI web (the mode-4 path loads it at the join) and its later blocks keep the constant 1 in a register. Body unchanged.
-// m3 lane 4 r251 (H2M_FAST with 0xdaaa0, 0xdae60 and 0xdb760, all MATCH; control 420): the region states named at entry
-// (after the permutation pointer) and indexed at the update 472 (1880 B); the child walk as a while loop 420 (same code);
-// the mode-4 block through `object` 424; the four flag-byte stores through a pointer to the byte 420 (same code); the
-// child-name test written name first as the section and seat tests are 421. Reading: retail loads the datum offset
-// into ESI at the second attachment lookup and keeps it (the shift's 1 then goes through the dead region home into
-// EDI); ours gives ESI to object_index from the 0xa8360 call on.
-// Object table before region selection 550; early named object slot 626;
-// both table bases before their rows 577; explicit dword slot after both
-// bases 625; complete datum type 577; dword or word slot through the
-// notifications 578/551; dword slot with one read per attachment 578.
-// NOT kept: the entry lookup variants still displace the native reads and
-// some change permutation ingress. Typed seat label, indexed scan 420.
-// Separate permutation-array read and record address at entry, with region or direct table 439/556.
-// Record address after notifications 627 in all three forms. Record address after the region-state
-// write, with region, direct or immutable array pointer 529/541/541. NOT kept: the first late form
-// loads the region index into EBP and keeps frame 0x38, but adds 12 bytes and raises the score.
-// M3 lane 8 r235 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420). Allocator reading: the permutation
-// pointer (priority 66) is coloured before the region index (58) and takes EBP, leaving EBX to the index; a forced
-// priority of 70 for the index gives retail's entry (first difference +0xc -> +0x59, semantic rows 110 -> 46), so the
-// index needs one more weighted reference in its range (entry to the region-state update) or the permutation fewer.
-// Forms: the index bound to a `long const &` for the lookup 420, for all three uses 420; the two notifications through
-// one attached index read again for the second 420 (all the same code); the region states named at the update 523
-// (1852 B); the vehicle block through the entry object pointer 528 (1884 B).
-// Round 479: Region ordinal and permutation record still exchange EBX/EBP.
-// Named section count with sentinel 420; bounded section index 450; bound-and-name section loop 450;
-// selecting the result after the loop 448; bound-and-label seat loop 420; both loop conditions 450;
-// word section kind 425; direct nonzero kind ranges 462. Body restored.
-// Byte displacement for the typed datum lookups 511; with the slot helper 419, retained pool 459,
-// or shared vehicle datum 511. Helper/pool 419, helper/vehicle 419, pool/vehicle 459, all 419.
-// NOT kept: the one-point gain leaves the exchanged region and permutation registers.
-// The region ordinal and permutation record still exchange EBX and EBP.
-// first drop flag snapshot 420; second drop flag snapshot 420.
-// independent drop flag snapshots 420; deferred destruction admission 391.
-// selected destruction result 499; positive preservation result 409.
-// shared vehicle flag setters 420; shared setters and deferred destruction admission 391.
-// NOT kept: the 391 form emits a combined mask and a dynamic stack argument. Retail tests two flag bits separately and pushes literal mode values.
-// Lane GA round 2 (fast with 0xdaaa0/0xdae60/0xdb760, all MATCH; control 420 at 1868 B, aligned 267, masked 57):
-// on the named region-states lead (L = 523 at 1852 B, +0x5a, aligned 126, masked 54): region-states returned by a
-// forceinline helper 420 (entry cycle returns), element-pointer helper 420, vehicle block through a datum pointer
-// 523 (aligned 107), notifications through a forceinline helper 523, drop blocks through a forceinline helper 521
-// (aligned 139), seat event block through an inline helper 706 (1680 B, outlined), unit weapon lookup through
-// DAMAGE_OBJECT 523, mark-region-destroyed inline helper 523; single-body destroy test on L via ternary 524 (1884 B),
-// via `||` 513 (1868 B, +0xc), ternary with vehicle datum and indexed scans 495 (1884 B), diagnostic `kept` flag
-// alone/with vehicle datum 521/523 (1852 B; without L 433 at 1868 B), byte_flags_set for the four +0x19 stores 523,
-// word_flags_set for the region-state update 523, entry datum local 523. Diagnostic type-mask (`!= 0`) and null-checked
-// vehicle-getter forceinline helpers on baseline/L: 374/463 at 1868 B (+0x5a, masked 72/71: the extra `shr/test 1` and
-// null check lengthen permutation's range enough to flip region_index into EBP and pad 1852 to 1868, not retail's code);
-// with `kept` and indexed scans 468. On every clean form `object` still beats `datum_offset` for ESI from 0xda1ca on,
-// keeping the 16-byte gap and preventing g_4e0300 from holding EDI across the drop blocks. Body restored.
-// m3 lane 6 r243 (allocator reading): the permutation pointer (priority 66) colours before the region index (58: one
-// reference each at the entry, the 0xa8360 push and the update) and avoids EBX, so the index takes EBX; the named
-// region states give the index a second reference at the update (74) and retail's entry. On that lead `object`'s later
-// web (32) takes ESI as the only register left, where retail keeps the datum offset there (each type read and each
-// inlined weapon lookup addresses the pool data plus the offset directly, the data pointer re-read from the pool global
-// held in EDI) and reloads `object` from its slot into EDX at the flag stores. Forms: the datum type read once per drop
-// block into a `long type` for both tests 419 (1868 B); the same on the region-states lead 521 (1852 B); the lead with
-// the seat block's type and tag read through the lookup 429 (1868 B, the entry exchange returns); diagnostic, the lead
-// with the four flag-byte stores through the lookup (a second path, match-only) 505 (1884 B, first +0x32): the datum
-// offset then takes ESI from the second notification on as in retail; left there: the pool global in EDI across the
-// drop blocks (ours still forms one data-plus-offset sum per block), the constant 1 spilled into the region slot at
-// the update, the vehicle block's constant 1 in ESI, the section scan's count/cursor pair, and scratch rotations in the
-// seat and event blocks.
-// M3 lane GB round 13 (24 trials, fast with 0xdaaa0/0xdae60/0xdb760 all MATCH; control 420 at 1868 B, al=216, mk=51):
-// on the named region-states lead (L = 523, 1852 B, +0x5a, al=126, mk=50), dropping the &region_index reference keeps
-// ret 0x14, frame 0x38, +0x5a, and all three matched callers MATCH (523, identical code — L needs no address-taken
-// hack); + existing function_e6900 inlined for the seat event 523 (al=119, mk=47; on baseline 442, mk=50), + indexed
-// section/seat scans 523 (al=109, mk=43: last 193 instructions structurally identical to retail; on baseline 442, mk=46),
-// + existing function_cbd50 (inlined via LTCG) and vehicle datum pointer 523 (al=90, mk=44; cbd50 alone on baseline/L
-// 420/523, via object->current_weapon_index on L 509 at 1868 B, +0x32, mk=59; via unit_weapon_view_get 523); L +
-// object_flags byte pointer 523, + inline damage_object_type 501 (1868 B, mk=74), + single || destroy body 513 (1868 B,
-// +0xc), + entry datum local 523, unified s_damage_object_datum on baseline/L 420/523, L + cbd50 + per-notification
-// const pointers 519 (al=124), diag pool local in drop blocks 523. On every clean form object still beats datum_offset
-// for ESI from 0xda1ca, keeping the 16-byte gap and lea [data+offset] in EDI across the drop blocks. Body unchanged.
-// The region and permutation registers remain exchanged. Short displacement,
-// long displacement, combined byte offset and staged byte offset score
-// 420/420/429/420. With a named full-width destruction bit, each scores 528.
-// NOT kept: the inline shifts tie or regress. The named bit shortens the
-// body by 16 bytes and leaves the same entry difference.
-// M3 lane 7 r231 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, all MATCH, and 0xd5de0; control 420). Allocator
-// reading of the first difference: the permutation pointer ranks 66 (four entry-block refs +136, -308 over 83 blocks it
-// is live but unused) and the region index 58 (entry +34, the 0xa8360 block +16, the state update +16, -8 over the four
-// call blocks between), so the pointer colours first and takes EBP; with the region index at 66 or more (it wins the
-// tie) it would take EBP and leave EBX to the pointer, as retail. Forced that way: 516 at semantic distance 48 (from
-// 110), next difference retail's datum offset held in ESI from the mode block's join. Forms: the attachment re-read
-// into a named two-use local in each 0xb58c0 block 420 (same code); the permutation pointer in one expression 558 (1852
-// B); the reference read moved to the 0xa8360 argument 420 (same code); the state update as `x = x | bit` 420 and OR-ing
-// `(word)(1 << permutation_index)` 420 (same code each). Body unchanged.
-// M3 lane 5 r250 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60; control 420): the permutation pointer defined after the
-// mode block 573 (first +0x3); the permutation pointer in one expression without the region pointer re-measured 558; the
-// two ejection tests in the other order 420 (same code); the mode block's attachment reads through `object` 559; the
-// marker flag passed as an expression instead of a named bool 420 (same code). Body unchanged.
-// M3 lane 6 r249 (fast with 0xdaaa0, 0xdae60, 0xdb760 MATCH unless said; control 420). Allocator ledger re-read: the
-// region index 58 = entry block +34 (one reference among 17 values, the owner and accumulator parameters and the
-// constants 0, NONE, 0xffff and 4 among them), the 0xa8360 block +16 (8 values), the state update +16 (8 values), -8;
-// the permutation pointer 66 = entry +136 (four references), +16 at the update, -308 over 83 blocks. The index passes
-// it (the tie goes to the index) with three more values referenced in the 0xa8360 block, or two fewer in the entry
-// block; the update block adds to both alike. Forms: the state update as pointer arithmetic (`+ region_index` then
-// `->`) 420; the region and permutation pointers as `+` arithmetic 420; the permutation pointer to const 420; the
-// update through the existing word_flags_set 420 (same code each); the parameter read directly for the region (no
-// pointer to it) 510 at 1868 B, with 0xdaaa0 49, 0xdae60 48, 0xdb760 9 (the convention changes). Body unchanged.
-// M3 lane 6 r261 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420). Allocator ledger: the entry block
-// references 17 candidates, four of them the object lookup (the index, the datum offset, the address and the pointer);
-// each candidate fewer there costs the permutation pointer 8 (four references) and the region index 2, so two fewer
-// would let the index win EBP. LEAD (a declaration move, match-only): the object pointer defined just ahead of the
-// region-state update instead of at entry 343 (1868 B, first +0x0: the entry block drops to 13 candidates, the index
-// ranks 63 against the pointer's 41 and both take retail's EBP/EBX through the tail; left: retail computes the object
-// and its datum offset at entry, and the scratch rotation of the later blocks). Forms: the update indexed through the
-// region reference 420; with the 0xa8360 argument through it too 420 (same code each); the first notification through
-// `object` 540 (1852 B); the second notification through `object` 533 (1852 B); the object pointer defined after the
-// region and permutation pointers at entry 462; on the 343 lead the permutation pointer in one expression 549 (1880 B),
-// the late object pointer declared `*const` 343 (same code); the object pointer defined just ahead of the mode block
-// 462. Body unchanged.
-// M3 lane 4 r280 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420). Register-masked reading: retail's
-// constant 1 for the destroyed-permutation bit is an uncoloured candidate (stored into the dead region-index home and
-// reloaded for the shift), so its later uses are immediates (`push 1`, `or [eax+0x30], 1`), where ours colours a
-// constant-1 web in EDI from the 0x20000 test on; the first child walk's head is also aligned here (a jump over a
-// filler) where retail falls through. Forms: the seat event zeroed by `= {}` 420; the first walk's seat pointer and
-// reads through const 420; the seat scan's seats pointer read ahead of the count 460 (1880 B); the child walk's unit
-// definition pointer to const 420; that walk's seat as the typed element address of the seat array 420 (same code
-// each but the third). Body unchanged.
-// GA r42 (17 fast trials with 0xdaaa0/0xdae60/0xdb760/0xd9d60/0xd9e70/0xd9ff0/0xd6800/0xdaa50/0xda860 MATCH; control
-// 420 at 1868/1868 B, +0xc, al 326, mk 32): on baseline, single-body destroy via `bool destroy = false;` 524 (1900 B)
-// or ternary if-chain 523 (1900 B); `*(dword *)object->unknown18 |= 0x100..0x800` 433 (1868 B); uniform word vehicle
-// flags 420, conditional barrel_index 420, local type_bit in 0x60/0x300 420, local attachment in notifications 420
-// (same code each); vehicle word pointer 480 (1848 B); mode-4 bit0 via TEST_FIELD_BIT 483 (1852 B). On named
-// region_states L (523, 1852 B, +0x5a, al 234, mk 33; object takes ESI through +0x19 then accumulator takes ESI through
-// the drop/destroy blocks): `bool destroy = false;` 495 (1884 B; + DAMAGE_OBJECT body_vitality 495), ternary if-chain
-// 524 (1884 B), local type_bit / local attachment 523 each; + dword +0x18 + indexed scans 571 (1900 B, fr 0x40, breaks
-// callers) and diag datum->type at unknown22 552 (1900 B, fr 0x40, breaks callers). Body unchanged.
-// M3 lane 13 r178 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, all MATCH each run; control 420). Ledger re-read: the
-// region index 58 = the entry block +34 (one reference, seventeen values), the 0xa8360 block +16 and the state
-// update +16 (eight values each), less 8; the permutation pointer 66 = the entry block +136 (four references) and
-// +258 over 37 later blocks, less 308 over 83 blocks it lives through unreferenced; the index wins a tie. Five of the
-// entry block's seventeen values carry no cost there: the constants 0xffff, 0 and NONE and two stack parameters
-// that are only live; the first twenty-five instructions are retail's but for the two registers, so the missing
-// difference is a value that is live there without an instruction. Forms: the two marker tests as nested ifs 420;
-// the walked seat index named once for its test and its scale 420; the marker flag written into its call 420; the
-// state update's bit narrowed to a word 420 (same code each); the damage source written into its call 464; the seat's
-// eject test written into the `if` with no bool 515 (retail stores that bool to the region index's dead home). Body
-// unchanged.
-// M3 lane 12 r212 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860, 0xdaa50, 0xdb110 and
-// 0xd6800, MATCH each run; control 420, masked 51): the late object pointer lead re-measured 343 (1868 B) but masked 87
-// (its entry moves away from retail's); the region pointer `const` 420; the region index bound to a `long const &` 420;
-// the region and permutation pointers both `const` 420; the object pointer `*const` 420 (same code each); the region
-// pointer from the parameter directly 510 (re-measured). Body unchanged.
-// M3 lane GA r54 (16 fast trials with all 10 matched damage.cpp peers MATCH; control 420 at 1868/1868 B, +0xc, al 220,
-// mk 51; body unchanged): indexed section/seat scans + player ptr 420 (al 211, mk 47; on L with byte type 523 at al 113,
-// mk 46); byte-indexed type reads in 0x60/0x300/0x20000/vehicle 420 (on L 523), byte object_type local per drop block 420
-// (on L 523), inline unit weapon lookup with byte type 420 (on L 523), region_state element ptr 420, word byte-offset
-// update 420, 2-use region_index copy 420, flags18 ptr on L 523 (all same code as base/L); region_base byte ptr triggers
-// L's exact 523 (+0x5a, 1852 B); L without region local 560; L with DAMAGE_OBJECT body_vitality 524 (mk 102); calling
-// 0xe68c0 directly 628 (1696 B, stays out of line due to /Ob1).
-// M3 lane 4 r291 (fast screen with 0xdaaa0, 0xdae60, 0xdb760; control 420): reference-bound pointers: the permutation
-// pointer as `*const &` 420, the region pointer 420, the region state reached through a reference for the destroyed
-// update 420 (same code each); the object pointer as `*const &` 554 (1916 B); the permutation pointer defined after the
-// mode block 573 (1896 B; 0xdaaa0 92, 0xdae60 69, 0xdb760 4). Body unchanged.
-// M3 lane GA r57 (14 fast trials with all 10 matched damage.cpp peers; control 420 at 1868/1868 B, +0xc, al 349,
-// mk 51; body unchanged): on L (named region_states, no &region_index): dword +0x18 stores 532, word +0x18 stores 548,
-// and region_state element pointer 510 all drop 0xdaaa0/0xdae60/0xdb760 (confirming only region_states[region_index]
-// keeps region_index on the stack without &region_index); two-use datum ptrs in 0x60/0x300/vehicle 529 (1884 B; on
-// HEAD 530 at 1852 B); function-scope shared child iterator 523 (on HEAD 420, same code each); region/permutation
-// before object 565 (+0x4); uninitialized destroy_body bool across both arms+else 495 (1884 B; on HEAD 524 at 1900 B);
-// datum type at seat-eject check 504 (1868 B, +0x5a, al 255, mk 53, object still ESI); mode-4 current = object 539
-// (1836 B); on HEAD: inline notify helper 420 (same code); numeric 0..4 switch case order 457 (1876 B).
-// M3 lane GA r59 (24 fast trials across 2 batches with all 10 matched damage.cpp peers MATCH; control 420 at
-// 1868/1868 B, +0xc, al 349, mk 51; body unchanged): on HEAD, single-body ternary destroy 523 (1900 B), unified
-// weapon_index drop 516 (1852 B, +0x5a, al 255), bitfield flags19 union 420 (same code), indexed section/seat scans
-// 420 (al 337, mk 47), inline barrel args 530 (1852 B), `(flags & 0x20/0x100) == 0` barrel 420 (same code). On named
-// region_states L (523, 1852 B, +0x5a, al 246, mk 50): single-body ternary destroy 524 (1884 B), unified drop 521
-// (1852 B), both 495 (1884 B), + indexed scans 495; indexed scans alone 523 (al 236, mk 46), + uniform word +0x352
-// stores 523 (same code); flags19 or accumulator flag_bits unions 523 each (same code); `word mask` local 521; inline
-// barrel args 537 (1836 B); `(flags & 0x20/0x100) == 0` barrel 523; `type_mask` before barrel 523 (al 244); `vehicle =
-// (byte *)object` 460 (1852 B, +0x32); diagnostic DAMAGE_OBJECT reloads: at seat-eject def 511 (1868 B), one +0x19 bit
-// 502 (1868 B, al 245, mk 50), all four +0x19 bits 505 (1884 B, +0x32, al 236, mk 49: flips ESI from object to
-// datum_offset at 2nd notify/mode-4 join and restores accumulator to EAX, confirming datum_offset sits only a few refs
-// behind object on L because 0x60/0x300 CSE `lea edi, [data+offset]` instead of holding g_4e0300 in EDI).
-// M3 lane 7 r261 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420; body unchanged). Retail and this
-// body reference the permutation pointer the same 44 times, so the ranking gap (66 against the region index's 58) is
-// in the blocks' candidate counts; retail also keeps the object pool global in EDI across the 0x60, 0x300 and 0x20000
-// blocks where this body reads it again in each (nothing takes that global's address, so it is allocation, not
-// aliasing). Forms: the region update's bit as `1u << permutation_index` 420 (same code); the seat-eject block's `&&`
-// as nested ifs 420; `byte at_marker` 467; the vehicle's first flag store through `short` 420; those with
-// `(flags & 0x10000) != 0` and a post-increment seat scan 467. A permuter run's best, 358, needs a local holding the
-// constant 8 at four sites (steering) and the 0x100390 call's two arguments swapped (wrong code): not a lead.
-// M3 lane 14 r192 (fast screen with 0xdaaa0/0xdae60/0xdb760, all MATCH; control 420; body unchanged). Allocator reading: the
-// permutation pointer ranks 66 above the region index's 58 (one reference in each of the entry block, the 0xa8360 block and the
-// destroyed-permutation block); the region index wins ties, so it needs eight points more (three more candidates referenced in
-// the 0xa8360 block would do it). A forced-ranking search: the region index ranked above the permutation gives retail's EBX/EBP
-// but 516 (first +0x59: retail then keeps the constant 1 of the destroyed-permutation shift in a stack home and the object
-// pointer in memory with the datum offset in ESI), so that flip alone is no gain. Forms: the permutation pointer straight from
-// `&info->regions[*region_reference].permutations[...]` 558 (1852 B); 0xa8360's region argument, the destroyed-permutation index
-// or both read through the same address 420 each; region and permutation by pointer arithmetic 420 (same code each).
-// M3 lane 14 r195 (fast with 0xdaaa0/0xdae60/0xdb760, all MATCH; plain at the kept step; control 420, aligned 216,
-// registers masked 51). Kept (cleanup, count unchanged): the section-name search indexes the sections block (`info->unknowne4
-// + i * 0x14 + 4`) instead of walking a cursor in the loop's increment, and the seat scan indexes the seat block from the
-// definition instead of a one-use copy of its address: 420 (aligned 206, masked 47; both loops now load the block address
-// after their guard as retail does). On it: the player datum address named ahead of the controller read 420 (same code);
-// the object pointer defined just ahead of the region-state update (lane 6 r261's 343 lead) 466 (1888 B).
-// M3 lane 11 r206 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, all MATCH; control 420, aligned 187 unmatched rows,
-// registers masked 31). The child walk's flag tested in the `if` with no bool 376 at 1868 B, but aligned 196 and
-// masked 38: retail stores that bool to a stack byte as this body does (`and dl, 1; mov [esp + 0x54], dl`), and the
-// lower count comes only from the loop pads moving, so not kept. Forms: the section name read from the permutation at
-// each use 420; one `barrel_index` declared ahead of both barrel blocks 420; the child walk as a `while` 420 (the
-// three the same code); the mode-4 flag tested with no bool 483 (1852 B: retail stores that bool too). Body
-// unchanged.
-// Taking the region ordinal from the selected record at both consumers, once before notification, at notification
-// alone or at the state update alone scores 625/571/584/560. The same four forms for the permutation score
-// 566/551/575/574, and for both ordinals 648/594/604/575. All remove the region-parameter address read
-// and change the call setup in all four matched callers. The lowest score has a 0x40 frame and returns with ret 0x10.
-// The player request recorder scored 450 with nested or guarded recipients, and 450 with a native request
-// and either callback type. Passing the native request alone scored 420 with either callback type. Clearing
-// just its arguments scored 439. Resolving the optional player, local-user ordinal or history pointer after
-// dispatch scored 690/690/692. These put the region in EBP and first differ at +0x5a, but inline the history
-// write and grow to 2016 bytes. The optional player with the shared recorder scored 677 (2004 bytes).
-// Resolving the occupant object scored 450 with the direct history write and 512 with the player recorder.
-// M3 lane GA r68 (17 compiled trials, fast with 0xdaaa0/0xdae60/0xdb760/0xd9d60/0xd9e70/0xd9ff0/0xd6800/0xdaa50/0xda860/0xdb110
-// all MATCH; control 420 at 1868/1868 B, fr=0x38, first +0xc): on named region_states lead without &region_index (L: 523 at
-// 1852 B, fr=0x38, first +0x5a, al=243, mk=65; matches entry +0x00..+0x59 and entire second half 0xda532..0xda848, all 10 peers
-// MATCH): vehicle datum ptr 523 (al=229, mk=62); inline type-mask helper 502 (1868 B, mk=145); type-test helper on L / HEAD
-// 521 / 512 (1868 B); notify/attach helper, weapon inline no-CSE, header-cast type lookups, region helper, accumulator flag
-// helper, and inline kill body all 523 (same code as L); inline +0x19 flag helper 530 (1836 B, mk=71); inline vehicle-flags
-// helper 619 (1756 B); inline 0x60/0x300/0x20000 helper 741 (1660 B, fr=0x40, callers shift); swapped mode!=4 in 0x80 536
-// (1892 B); single-if destroy (either vehicle form) 532 (1868 B, fr=0x40, breaks 0xdae60/0xdaaa0/0xdb760 convention). Remaining
-// blocker on L: object beats datum_offset for ESI at 0xda1ca, letting accumulator take ESI at 0x400000 and blocking ESI=1 at
-// vehicle/destroy (-16 B total). Body unchanged.
-// M3 lane GB r68 (30 compiled trials, fast with 11 matched damage peers all MATCH unless noted; control 420 at 1868/1868 B,
-// +0xc, al=211, mk=60, hunks=109; L = named region_states without &region_index: 523 at 1852 B, +0x5a, al=117, mk=57, hunks=43):
-// existing unit_weapon_in_slot(unit_weapon_view_get(object_index), unit_weapon_view_get(object_index)->current_weapon_index) in
-// 0x60/0x300 cuts HEAD to 462 (1868 B, al=163, mk=32, hunks=98) and L to 523 (1852 B, al=81, mk=41, hunks=36: kills lea edi CSE
-// and allocates datum_offset to EDI across 0x60/0x300/0x20000; single unit local passed twice gives L's 523/al=117/mk=57); existing
-// function_1e77c0(player_index, event.type, handled) matches 0xda7bb..0xda800 byte-for-byte at 450 HEAD (1872 B, al=195, mk=48) /
-// 523 L (al=127, mk=63); combined unit_weapon_in_slot + function_1e77c0 gives 469 HEAD (1872 B, al=152, mk=25, hunks=96) / 523 L
-// (al=91, mk=47); L + unit_weapon_in_slot + DAMAGE_OBJECT per vehicle store 560 (1932 B, al=111, mk=44); uniform word/byte/bit
-// flag helpers, bit_vector_test on the 4 bit reads, flags04.mode4_flag bitfield, player ptr local, nested seat-eject / unknown22
-// checks, iterator before definition, region_states pointer arithmetic, typed s_unit_seat_definition, and combined typed structs
-// all emit identical code (420 HEAD / 523 L); bit_vector_test on all permutation->flags 577/581 (7/11 peers), region_states at
-// entry on L 553 (7/11), states_offset local on L 510 (7/11), nested state!=1 destroy 550 (1900 B), separate if drops 599/608
-// (1948 B). Body unchanged.
-// m3 lane 13 r197 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70 MATCH; control 420; body unchanged):
-// a forced-ranking search over the region's priority and picks (12 single decisions) finds nothing below 420. Forms:
-// the vehicle block's type test and object through one datum pointer 420 (same code); the destroy-again test as
-// `!(state == 1 && ...)` 420 (same code); the region index read through its reference at the 0xa8360 call 420 (same
-// code), and at the region-state update 420 (same code); the section-name test with the NONE compare first 420.
-// m3 lane 13 r199 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70 MATCH each run; control 420,
-// aligned 186; body unchanged). A colouring trace: the permutation pointer (priority 66) is coloured first and takes
-// EBP because an uncoloured neighbour's cost lands on EBX as 1600; the region index (58) then takes EBX. Retail has
-// them the other way round (region EBP, permutation EBX), which then moves the object index to EBP and the datum
-// offset to ESI. Forms: the seat-name test's type check as an inner `if` 420; the object pointer defined between the
-// region and permutation pointers 437 (first +0x4); the section kind read once ahead of the section test and used by
-// the switch 495 (1904 B); the seat-eject loop's NONE seat as `continue` 420; the mode-4 bool read as a dword test
-// 420 (the three 420s are the same code).
-// m3 lane 13 r200 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70 MATCH each run; control 420,
-// aligned 186; body unchanged). Forms: the vehicle block's flags through the function's object pointer 529 (1884 B);
-// the two marker notifies through the object pointer (no reload after 0xa8360) 559 (1836 B); the seat-eject walk as
-// a `for` starting the iterator in its init clause 420; the damage-source call under nested mode and NONE tests 420;
-// the marker flag as `(flags & 0x100000) != 0` 420 (the 420s the same code).
-// M3 lane GC r14 (45 fast trials + 1 plain check across 6 batches with all 10 matched damage.cpp peers MATCH unless
-// noted; control 420 at 1868/1868 B, +0xc; body unchanged): on named `region_states` without `&region_index` (L),
-// combining existing `unit_weapon_in_slot(unit_weapon_view_get(object_index), ...->current_weapon_index)` and
-// existing `function_e6900` cuts aligned/masked diffs to 523 (1852 B, `al=64, mk=24`, entire second half 0xda532..0xda847
-// byte-exact; + two-use `s_record_pool *objects = g_4e0300` across `0x60`/`0x300`/`0x20000` 523 `al=93`, through
-// vehicle 514 `al=63, mk=21`, from entry 576, mixed with `unit_weapon_view_get` 523/498; on HEAD 420/442; + two-use
-// per-notification `const` pointers 519 `al=60, mk=21`; + 4-use `byte *flags_byte` 523; + inline datum/object getters
-// 520). Replacing the duplicated destroy body with a single body drops `object` below `datum_offset` for ESI and
-// automatically puts `g_4e0300` in EDI across `0x60`/`0x300`/`0x20000` (5x `[edi+0x44]` reloads, matching `0xda1ca..0xda472`
-// verbatim): clean single-body ternary (`!((flags & 1) ? db110 : ...)`) hits 380 (1900 B, `al=62, mk=19`) and 335 with
-// two-use notification pointers (`+0x76, al=40, mk=18`; direct ternary 381/336; `||` form 516 breaks 3 callers); with a
-// `survived`/`destroy_body` flag (`bool` or `long`, any `state == 1`/`!= 1` branch shape, held as a patch) hits 341
-// (`1868/1868 B, al=47, mk=5`) and **297** with two-use notification pointers (confirmed plain: `1868/1868 B, +0x76,
-// 552/553 insns, al=25, mk=4`, all 10 peers MATCH; `1e77c0` / orig seat block 297 `mk=7`; `DAMAGE_OBJECT` in
-// `unit_weapon_in_slot` 519; vehicle bitfield struct, `word *vf`, `word_flags_set` on all 6 bits, `survived` before
-// vehicle, and byte-ptr arithmetic all tie 297 `mk=4`; `goto` 321 `mk=12`; `veh_datum` 300 `mk=7`). NOT kept: `region_states`
-// and the `survived` flag are match-only; only `mov esi, 1` at `0xda475` (`or word [eax+0x352], si`, `cmp [edx+8], esi`)
-// and six `[base+offset]` SIB operand orders remain against retail.
-// M3 lane GA r80 (22 fast trials across 2 batches with all 10 matched damage.cpp peers MATCH unless noted; control 420 at
-// 1868/1868 B, +0xc; body unchanged): on the `297` (`1868 B, +0x76, al=24, mk=4`) near-match base, `goto skip_destroy`
-// (no `survived` bool, destroy body in-line; alone or with uniform `*(word *)` on all 6 vehicle bits), `bool destroy =
-// false` with inner `destroy = true` (combined or split `state != 1`), `mode4` dword bit-0, `bit_vector_set` on
-// accumulator/mode4, `s_damage_object_datum` or non-const ptr-arith on `n1`/`n2`, reversed `mask & (1 << type)`, and
-// `^ 1` barrel index all tie `297` (`mk=4`, still no `mov esi, 1` at `0xda475`); `state == 1 -> !db110` and `||` with
-// `!(flags & 1)` 322 (`1884 B, mk=15`); data-first / idx-first datum helpers 564 / 733 (7/10 peers), byte-ptr arithmetic
-// at `n1`/`n2`/`0x60`/`0x300` 519 (`1852 B`), `bit_vector_test` on vehicle+destroy 490 (7/10 peers); duplicated destroy
-// with `DAMAGE_OBJECT` on 2nd `body_vitality` or `0x80000` child start 515 / 535 (duplicated `accumulator |= 1` still
-// pulls `accumulator` into `ESI`). Clean on HEAD (`&region_index` kept): `n1`/`n2` + `unit_weapon_in_slot` + `e6900`
-// 463 (`1868 B, al=164, mk=19`, puts `datum_offset` in `ESI`, `g_4e0300` in `EBX`, and retail's exact `0xda4f3..0xda560`
-// scratch registers, still no `mov esi, 1`), + ternary destroy 504 (`1900 B`), + `||` with `!(flags & 1)` 488 (`1884 B`).
-// M3 lane GD r19 (21 fast trials across 2 batches with all 10 matched damage.cpp peers MATCH unless noted; control 420 at
-// 1868/1868 B, +0xc; body unchanged): on the `297` (`1868 B, +0x76, al=28, mk=5`) near-match base, `goto destroy_body` inside
-// `else if` 321 (`1884 B`), `bool destroy = true` with `else false` 336 (`1900 B`), `long destroy = 0`/`1` 297, inline kill
-// helper from both arms 519 (`1852 B`), `damage_try_verify_type(object_index, 2)` 113 (`1868 B`, extra `test eax, eax; je`
-// realigns tail pad), explicit `else survived = false` 297, `barrel_index` moved inside arms 548 (`1900 B`, promotes `1` to
-// `EDI` from `0x20000` through `push edi`/`or [eax+0x30], edi` unlike retail's `ESI=1` ending at `0xda4f9`), outer `flags &
-// 0x10001` 297, `__forceinline` `damage_object_type` 412 (`1900 B`, `0x60`/`0x300` SIB still `[offset+base+3]` while
-// `0x20000`/vehicle stay `[base+offset+3]`), reversed `idx[ptr]` on `n1`/`n2` 297, duplicated `body_vitality`/`0xd6800` with
-// single `accumulator |= 1` 297, inline `damage_should_destroy_body` predicate 297 (341 without `n1`/`n2`), inline vehicle
-// flags helper 468 (`1788 B`), unsigned `1u` shifts/stores/state 297, 3-way uninitialized `survived` 297, byte `vehicle[0x352]
-// |= 1` 297, word `unknown18` flags 324 (`7/10` peers), and uniform `s_damage_object_datum` across all lookups 297. On clean
-// HEAD: `goto destroy_body` + `unit_weapon_in_slot` + `function_e6900` + `n1`/`n2` 463; `goto destroy_body` alone 487.
-// M3 lane 13 r208 (fast screens with the ten matched damage.cpp peers; control 420 at 1868/1868 B, +0xc, aligned rows
-// 211; body unchanged). Lane GD r19's held lead rebuilt: 297 (1868 B, +0x76, aligned 28, all peers MATCH). What it
-// lacks, read from its listing and an allocation trace: retail loads the constant 1 into ESI ahead of the vehicle
-// block's type test and uses it for the shift (`mov edx, esi`), the first vehicle flag (`or word [eax+0x352], si`,
-// which is why that one store stays a word while the other five narrow to bytes) and the state compare
-// (`cmp [edx+8], esi`); the scratch registers of the destroy body and of the mode test follow from that, and six pool
-// lookups read `[data+offset]` where retail reads `[offset+data]`. In the trace the constant 1 is one candidate with
-// 25 references, of which only the stores and the compare cost anything (1 each); it is split by block range, and
-// the piece that covers the vehicle type test and the first flag store ends there (2 references, weighted cost 0, so
-// no register), the state compare being left out of it; retail's piece runs on to the state compare (cost 1) and takes
-// the ESI that the datum offset has just freed. Subsets of the lead, to see what could stand without its steering
-// forms: without the named region-states pointer 502 (1868 B, +0x2; the region index leaves the stack and 0xdae60,
-// 0xdaaa0 and 0xdb760 lose their matches); without it and with unit_get_current_weapon for the two weapon lookups 545
-// (1852 B, same three peers lost); that with the destroy test written as one condition in place of the survived
-// local 553 (1884 B), and without the two notification pointers as well 551 (1900 B); the lead with only
-// unit_get_current_weapon restored 519 (1852 B, +0x5a, aligned 113, all peers MATCH). So the lead needs both the
-// one-use region-states pointer and the doubled weapon getter, and stays held.
-// M3 lane GA r90 (21 compiled untried fast trials across 2 batches with all 10 matched damage.cpp peers MATCH unless
-// noted; control 420 at 1868/1868 B, +0xc; body unchanged): on the `297` (`1868 B, +0x76, al=27, mk=4`) held lead,
-// single-`0xdb110`-call rewrites (removing the `survived` flag and any pre-`state` call in IR): `flags & 0x10001` with
-// `players_only = !(flags & 1)` 298 (`1868 B, al=25, mk=15`, emits `test eax, 0x10001; not al`), `(flags & 1) ||
-// (flags & 0x10000)` with `players_only` 426 (`1884 B`, 7/10 peers; negated form 426), 3-bool form 318 (`1884 B,
-// al=64, mk=28`), `goto call_db110` 313 (`1884 B, al=62, mk=22`; + uniform `*(word *)` on all 6 vehicle bits 304 at
-// `1868 B, al=33, mk=18`), and no-local `&&` form 427 (7/10 peers; clean HEAD 416 at `1884 B`, 10/10 peers: promotes
-// `1` to `ESI` from `0xda4df` through `push esi`/`or [eax+0x30], esi`); clean HEAD + `n1`/`n2` + `unit_weapon_in_slot`
-// + `function_e6900` + single-call `(flags & 1) || (flags & 0x10000)` 415 (`1884 B`, positional, not kept). Also on
-// `297`: direct `function_e68c0(0x1e, iterator.unit_index)` 643 (`1696 B`, 7/10 peers: stays an out-of-line `/Ob1`
-// call); byte-ptr datum arithmetic, `(flags & 1) == 1` + `1 == state`, shared inline `damage_notify_update` helper,
-// and uniform `*(short *)` on all 6 vehicle bits all tie 297 (`al=27, mk=4`, 0/6 SIB fixed); `TEST_FIELD_BIT` on bits
-// 0/16 296 (`1868 B, al=35, mk=12`); `goto do_destroy` in first arm 321 (`1884 B`); single `unit_weapon_view_get` in
-// `unit_weapon_in_slot` 519 (`1852 B, al=119, mk=48`); vehicle `s_damage_object_datum *` local 300 (`al=44, mk=10`). On
-// clean HEAD: `damage_notify_update` + `goto do_destroy` 466 (`al=296`), + duplicated destroy 463 (`al=215`).
-// M3 lane 12 r240 (5 fast trials with all 10 peers MATCH; control 420 at 1868/1868 B, +0xc): the permutation pointer
-// ranks 66 (entry +136 at n17, -308 over 83 blocks) ahead of the region index 58 (+34/+16/+16, -8) and takes EBP (EBX
-// carries a 1600 penalty for it); four of the entry block's 17 counted values are constants or stack parameters that
-// are only live there, and two fewer would flip the pair. Trials: 0xa8360's last argument as the long `0` 420 (same
-// code); both notifications through a named object pointer fetched again before each test 416 (the second lookup's
-// scratch rotation only; not kept); seat-eject flag as `byte` 420; 0xa8360's argument and the state update both
-// through `region_reference` 420 (same code); damage-source byte as `long` 521 (1852 B). Body unchanged.
-// M3 lane GB r91 (40 compiled untried fast trials + 1 repro across 4 batches with all 10 matched damage.cpp peers
-// MATCH each run; control 420 at 1868/1868 B, +0xc, al=211, mk=53; body unchanged): on clean HEAD (`&region_index`
-// kept), existing `unit_action_pool_hand_weapon_get(g_4e0300, object_index, 0)` ties 420, existing `function_e6900`
-// 442 (with `pool_hand` 442; + `notf1` goto 459; + `ternary_if` 523), moving `region_reference` after `mode != 4` ties
-// 420, and dropping the `region` local 558 (`1852 B, al=200`; same with moved `region_reference`), while dropping
-// `region` + `function_e6900` (alone or with `pool_hand` / `unit_weapon_in_slot` / `n1`/`n2`) flips `region_index`
-// into `EBP` and `permutation` into `EBX` cleanly (`560`, `1852 B`, `al=87..123`, matching the entire second half
-// verbatim but 1 row short from the dropped dead `add`). On the rebuilt `297` near-match (`1868/1868 B, +0x76, al=28,
-// mk=4`): replacing `survived` with inverted `if (!(flags & 1))` + `goto skip_destroy` (putting `state == 1` ahead of
-// any `0xdb110` call with no extra `1`) recovers retail's exact `mov esi, 1`, `mov edx, esi`, `or word ptr [eax+0x352],
-// si`, and `cmp [eax+8], esi` (stopping before `push 1`), hitting a new record held lead of **`33`** (held as a patch;
-// match-only; `1868/1868 B, +0x76`, exact `554/554` insns, `al=36, mk=12`, identical `33` with uniform `*(word *)` on
-// all 6 vehicle bits or `data + offset` arithmetic; `datum_get_inlined` 1134); `flags & 1`-first `players_only` +
-// `goto` also triggers `mov esi, 1` + `or word [eax+0x352], si` + `cmp [eax+8], esi` at `285` (`1884 B`, adding
-// `players_only` stack stores). Also on `297`: `pool_hand` 519 (with nested pre-ifs 519, without `n1`/`n2` 521),
-// nested pre-ifs 297, `bool destroy` ternary 336, `!(flags & 1)` with `survived` / uninit `survived` / `*(dword *)`
-// vehicle 297 (`al=35`), `!(flags & 1)` with `destroy` / ternary `if` 322, dup `!(flags & 1)` 524, `switch (state)` 71
-// (`554/554`, `esi1=0`), `datums` local at `0x60`/`0x300` 299, `flags & 1`-first `goto skip` / nested `goto` / late
-// `call_false` 297, `goto kill` / flat `goto` 321, `do_call`+`players_only` 313, and zero-local ternary `if` / negated
-// / inline predicate 335..336.
-// M3 lane GA r97 (22 compiled untried fast trials + repro across 3 batches with all 10 matched damage.cpp peers MATCH
-// unless noted; control 420 at 1868/1868 B, +0xc; body unchanged): on the rebuilt `33` near-match (`1868/1868 B, +0x76,
-// 10/10` peers), `do { ... } while (0)` with inverted `!(flags & 1)` reproduces `33` without any `goto`, whereas every
-// `flags & 1`-first shape (`do-while(0)` plain/nested `else`, `dword destroy_flags`, `goto check_all` after `state == 1`,
-// and `__forceinline` survive predicate in either arm order) stays at `297` (`1868 B`, `call 0xdb110(0,0)` splits
-// `CON(1)` ahead of `state == 1` before post-regalloc tail-merging); `!(flags & 1)`-first ternaries (direct/negated)
-// 322 (`1884 B`), `bool`/`long destroy = 1` before calls 321 (`1884 B`), `destroy = !db110` 202 (`1868 B`, extra
-// `neg/sbb/inc`); on `33`: two-use `long notify1/2` 83 (`+0x5a`), byte-ptr `+ idx*12` 83, reversed `idx[ptr]` 33,
-// `__forceinline` datum helper 33 (none flips the 6 `[offset+data]` SIB orders), `DAMAGE_OBJECT` in `unit_weapon_in_slot`
-// 511 (`1852 B`), inline `barrel_index` 386 (`1852 B`), dropping `region_states` or replacing with `__forceinline`
-// accessor 500 (`7/10` peers, loses `ret 0x14`). Clean HEAD (`&region_index` kept): `do-while(0) !(flags&1)` + `notify`
-// longs + `unit_weapon_in_slot` + `function_e6900` 463 (`1868 B`); dropping `region` + `do-while(0) !(flags&1)` +
-// `unit_weapon_in_slot` + `function_e6900` 541 (`1868 B`). Body unchanged.
-// M3 lane GA r100 (15 compiled untried fast trials + 1 repro across 2 batches with all 11 matched damage.cpp peers
-// MATCH throughout; control 420 at 1868/1868 B, +0xc; body unchanged): rebuilt `33` near-match (`1868/1868 B, +0x76,
-// 554/554` insns, `mk=7`, 6 `[offset+data]` SIB orders + inverted `!(flags & 1)` branch and resulting `EAX`/`EDX`
-// scratch shift in `0xda4f3..0xda55e`). On that base, `flags & 1`-first 2-phase `bool check_all/check_players/kill`
-// triggers `mov esi, 1` + `or word [eax+0x352], si` + `cmp [eax+8], esi` without `goto` or `do-while(0)`: testing
-// `check_all` first hits `138` (`1884 B, 555/554`, moves `push 0; push 0; jmp` cold after `mode == 4`), testing
-// `check_players` first ties **`33`** (`1868/1868 B, 554/554`, `test al, 1; jne`); `check_all` ternary calls `270`
-// (`1884 B`), `long action`/`mode` 3-state/switch/ternary forms `312`/`325`/`313` (`1900 B`), `goto check_all` placed
-// after `call 0xdb110(1,0)` (two shapes) both `297` (`553/554`, loses `mov esi, 1`), `switch (flags & 0x10001)` `551`
-// (`1916 B`). SIB probes on `33`: `ptr + (idx & 0xffff)` and `(dword)(idx & 0xffff)` both tie `33` (0/6 SIB fixed);
-// `dword obj_slot` local `581` (`1900 B`). On clean HEAD (`&region_index` kept): 2-phase `check_all/check_players/kill`
-// + `function_e6900` `376` (`1868 B`, NOT kept: flags set inside a test and tested afterwards, match-only); `goto
-// check_all` + `function_e6900` `455` (`1868 B`); 4-use `s_game_options_view *options = g_4e6948` `462` (`1852 B`).
-// Body unchanged.
-// M3 lane GD r41 (24 compiled untried fast trials + 1 repro across 3 batches with all 11 matched damage.cpp peers
-// MATCH throughout, plus 0xcbd50 MATCH in batch 2, except as noted; control 420 at 1868/1868 B, +0xc, 554/554 insns,
-// al=337, mk=47; body unchanged): on the rebuilt `33` near-match (`1868/1868 B, +0x76, 554/554, mk=7`), SIB probes:
-// `(g_4e0300->data + 8) + idx * 12` / `+ 3` and `typedef byte t_datum12[12]` both tie `33` (0/6 SIB fixed), `(word)idx`
-// index 479 (`1900 B, +0x20`), one-read `byte type` in `0x60`/`0x300`/`0x20000` 58 (`1868 B, 554/554, mk=12`, still
-// 0/6 SIB fixed); `flags & 1`-first destroy probes on `33`: bitfield struct on bits 0/16 296 (`1868 B, mk=6`), inline
-// `damage_try_survive(obj, players_only)` 297 (`1868 B, mk=4`), reversed `||` without `do-while(0)` 290 (`1884 B,
-// mk=18`); replacing doubled `unit_weapon_in_slot` with existing LTCG-inlined `function_cbd50` (as in sibling `0xd9640`)
-// CSEs `&datum` across `type` and `weapon` and drops `33` to 511 (`1852 B, +0x5a`, same via `DAMAGE_OBJECT` or
-// `unit_weapon_view_get` or with `byte type`, 515 with `long attachment1/2` or no `n1`/`n2`, 519 on `297`). On clean
-// HEAD (`&region_index` kept): `function_cbd50` alone, one-read `byte type`, uniform `*(word *)` on all 6 vehicle bits,
-// and `dword destroy_flags` all tie 420 (same code); `do-while(0)` `!(flags & 1)` alone 437 (`1868 B`), `flags & 1`
-// alone 433 (`1868 B`), `function_cbd50` + `function_e6900` + `do-while(0)` `!(flags & 1)` 459 (`1868 B`), single `||`
-// destroy 503 (`1880 B`), shared `long kind` across section `if`/`else` 495 (`1904 B`), dropping the 3 one-use bool
-// locals (`seat_ejects`/`already_set`/`is_child`) + `while` child loop 539 (`1848 B`), and dropping `region` +
-// `function_cbd50` + `function_e6900` + `do-while(0)` 564 (`1852 B`, loses `ret 0x14` and all 4 callers). Body unchanged.
-// M3 lane 3 r368 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70, all MATCH unless noted; control 420).
-// Allocator ledger unchanged (the permutation pointer 66 ahead of the region index 58; the pointer avoids EBX, scored
-// 1600 there, and takes EBP). Forms: the permutation's flags read once into a `dword flags` local for every test 541
-// (1868 B: the pointer's references drop, but the tests stop reading memory as retail does); the three string handles
-// read where the permutation is formed 573 (1896 B); the region-state pointer formed with the entry pointers 467
-// (1880 B; 0xdaaa0 92, 0xdae60 69 and 0xdb760 4 lost); the mode read once into a bool for both tests 486 (1868 B); the
-// seat scan bounded by the count field at each test 420 (same code); the child walk reading the next index ahead of
-// the destroy call 449. Body unchanged.
-// M3 lane GD r48 (16 compiled untried fast trials + 1 repro across 2 batches with all 11 matched damage.cpp peers
-// MATCH throughout; control 420 at 1868/1868 B, +0xc; body unchanged): on the rebuilt `33` near-match (`1868/1868 B,
-// +0x76, 554/554, al=31, mk=7`), SIB probes: headers-first inline pool helpers on all lookups `565` (`1916 B, al=173,
-// mk=81`) / on the 6 failing sites only `525` (`1900 B, al=112, mk=54`; all 6 remain `[offset+data]`), `region`+`permutation`
-// before `object` `548` (`1868 B, +0x4, al=63, mk=30`), `type_bit` local ahead of `barrel_index` in `0x60`/`0x300` `522`
-// (`1884 B`), `damage_obj_type_mask` inline helper `372` (`1884 B, al=46, mk=21`), inline attachment-notify helper `33`
-// (same code), dropping `n1`/`n2` locals `83` (`1868 B, +0x5a, al=55, mk=9`); `flags & 1`-first destroy probes on `33`:
-// 2-phase `||` forms (`kill || (check_all && ...) || (check_players && ...)` `321`, `check_all`-first `290` with
-// `mov esi, 1` and `test al, 1; jne`, `check_players`-first `291`), `state != 1` + `!destroy` guard `317`, single
-// `check_all` bool with direct `else if` `db110(1,0)` `322` (`1884 B`) / `||` form `297` (`1868 B, mk=11`, loses
-// `mov esi, 1`). On clean HEAD (`&region_index` kept): inline attachment-notify helper `416` (`1868 B, al=208, mk=45`,
-// -4 under bar), `damage_obj_type_mask` inline helper `512` (`1868 B`), dropping `region` local (keeping `&region_index`)
-// + `unit_weapon_in_slot` + `function_e6900` `560` (`1852 B, al=83, mk=49`). Body unchanged.
-// M3 lane GD r50 (66 compiled untried fast trials across 6 batches with all 11 matched damage.cpp peers plus 0xa7a30
-// and 0xcbd50 MATCH throughout except the 3 structural diagnostics noted; control 420 at 1868/1868 B, +0xc; body
-// unchanged): on the rebuilt `33` near-match (`1868/1868 B, +0x76, 554/554`), SIB root cause and probes: moving
-// `0x20000` ahead of `0x60`/`0x300` `229` (`sib=6`, `0x20000` keeps `[data+off+3]` while `0x60`/`0x300` stay
-// `[off+data+3]`), removing `barrel_index` in `0x60` `491` (keeps `[esi+ecx+3]`), whereas removing `unit_weapon_view_get`
-// in `0x60` `546` (`1820 B`, 4 callers lost) flips `0x60` type to retail's `[ecx+esi+3]` while `0x300` stays
-// `[esi+ecx+3]`, and removing `n2` `556` (`1820 B`) flips `n1` to retail's `[ecx+edx+8]` (proving all 6 SIB swaps come
-// from global CSE on the 3 call/store-free `g_4e0300->data` pairs); `__forceinline` `off`-then-`data` accessors flip all
-// 6 SIBs (`525` on 6 sites; `305` with 1-read `byte type`, matching `0x60`/`0x300` type byte-for-byte with `EDI=g_4e0300`
-// but adding `mov ecx, edx` at doubled unit and rotating `n1`/`n2`; `63` on `n1`/`n2` only; `288` type-only + `a7a30`;
-// single-unit `200`/`470`/`483`, mixed unit `389`, 3-read weapon helper `377`); existing LTCG-inlined `function_a7a30`
-// for `n1`/`n2` `83` (`1868 B`, `sib=6`), + `function_cbd50` `414`; entry-only `off`-then-`data` `33`/`53` (`slot` local
-// `628`, 4 callers lost), inline `byte *data` `200`, `offset+data` / `idx+ptr` `511`, pool-param helper `412`, entry
-// datum local `549`, masked-index `headers[idx]` `660` (4 callers lost). `flags & 1`-first destroy root cause and probes
-// on `33`: `bool destroyed` + dup `body_vitality`/`0xd6800` + single `accumulator |= 1`, `bool destroy`, nested `state==1`,
-// vehicle bitfield struct, and `word_flags_set` all hit `297` (`1868 B`, `al=11..28, mk=4`, matching all 295 tail insns
-// `0xda4df..0xda858` except `cmp [edx+8], 1` vs `esi` and `mov esi, 1`/`or word [eax+0x352], si`); extra `|= 1` in vehicle
-// on `T06` `20` (`al=9, mk=3`) and on `do-while(0) flags&1` `273` both give `mov esi, 1` in vehicle while `state==1` stays
-// immediate `1`, whereas removing calls in `BB_f1` `75` unites `mov esi, 1`, `or word [eax+0x352], si`, `cmp [eax+8], esi`
-// and `test al, 1; je` (proving even `call 0xdb110(0,0)` alone in `BB_f1` splits `CON(1)` ahead of `state==1`); plain
-// duplicated destroy or inline kill helper `519` (`1852 B`, `accumulator` takes `ESI`), `goto acc` `117`, `state==1` split
-// `334`, dup `body_vitality` only `339`, split `goto` `321`, `bvt 0..16` `296`, `destroyed = !db110` `336`, `||` `322`,
-// 2-phase `T06` arms `383`/`351`, ternary call `83`, two separate `if`s `323`, `players_only + goto` ternary/`if-else`
-// `297`/`300`, `goto check_all` after destroy `635` (4 callers lost). On clean HEAD (`&region_index` kept):
-// `function_a7a30`, entry `off`, pointer-plus `region_states`, vehicle bitfield struct, and `word_flags_set` all tie
-// `420` (same code; pointer-plus without `&region_index` `510`, 4 callers lost); `function_a7a30` + `function_e6900` `442`;
-// `unit_weapon_in_slot` alone or with `function_a7a30` `462` (`al=168, mk=31`), + `function_e6900` `465`. Body unchanged.
-// M3 lane GB r113 (19 compiled untried fast trials + 1 repro across 3 batches with all 11 matched damage.cpp peers
-// MATCH throughout unless noted; control 420 at 1868/1868 B, +0xc; body unchanged): on the rebuilt `33` near-match
-// (`1868/1868 B, +0x76, 554/554, al=28, mk=7`), a 3-use `s_record_pool *objects = g_4e0300;` across the `0x60`/`0x300`/
-// `0x20000` type checks (leaving `unit_weapon_view_get` on `g_4e0300`) clears all 4 `0x60`/`0x300` SIB swaps cleanly with
-// zero extra insns for a new held lead of `29` (`1868/1868 B, +0x76, 554/554, al=24, mk=7`, `0xda1ca..0xda4e2` and
-// `0xda560..0xda858` verbatim; held as a patch, match-only mixed pool local/global + `33` base); the same pool local on
-// `T06` gives `293` (`1868 B, al=7, mk=4`, `sib=2`); `notify_pool` on `n1`/`n2` or `n1` alone stays `29` (`n1`/`n2` still
-// CSE `g_4e0300->data`), uniform `objects` on `unit` too `511` (`1852 B`, CSEs `lea edi`); `idx`-first helper on 6 sites
-// `676` / all sites `755` (3 peers lost, `sib=0`), `(idx, pool)` param helper and `(dword)` integer add `511`/`511`
-// (`1852 B`). Destroy probes on `33`: single `0xdb110` call with `bool call_all` `293` (`1884 B, esi1=1, cmpS=1, je1=0`),
-// `__forceinline check_survive` ternary / `if` `335`/`320` (`esi1=0, je1=1`), `do_kill = true` + `goto` and `long
-// kill_flag = 1` both `297` (`al=25, mk=4, esi1=0, je1=1`), flattened `else if (... && ...)` on `T06` `297` (`al=11,
-// mk=4`). Clean HEAD (`&region_index` kept): `s_damage_object_datum` entry + `const` pointers, nested `unknown22`/`seat`
-// `if`s, and `region_reference` moved to `region_states` all tie `420` (same code); flipped `mode != 4` in `0x80` `560`
-// (`1908 B`). Body unchanged.
-// M3 lane GD r55 (16 untried compiled fast trials + 1 repro across 2 batches with all 12 matched damage.cpp peers
-// 0xd6800/0xdaa50/0xda860/0xdb110/0xdae60/0xdaaa0/0xd8cb0/0xd9d60/0xd9e70/0xd9ff0/0xdb760/0xd5de0 MATCH throughout,
-// 0 caveats; control 420 at 1868/1868 B, +0xc; body unchanged): rebuilt the `29` held lead (`1868/1868 B, +0x76`,
-// leaving only `n1`/`n2` SIB swaps at `0xda184`/`0xda1aa` and the inverted `!(flags & 1)` destroy block + downstream
-// scratch rotation). On `29`: hoisting `objects = g_4e0300` to entry for `n1` or `n2` + `0x60`/`0x300`/`0x20000`
-// `570`/`570` (`1884 B, +0x2`), mixed byte-ptr vs `DAMAGE_OBJECT` on `n1`/`n2` `29`/`29`, mixed `s_damage_object_datum`
-// vs `s_damage_object_header` `29`, `n1` pointer + direct `n2` `34` (`1868 B`), `s_game_options_view *opts = g_4e6948`
-// `560` (`1884 B`); destroy probes: 2-phase `check_all`/`check_players` + `kill` bool `283` (`1900 B`, recovers
-// `mov esi, 1` + `or word [eax+0x352], si` + `cmp [eax+8], esi` with `neg/sbb/inc`), `skip_call` + ternary call `308`
-// (`1884 B`), 2-phase `do-while(0)` `308` (`1884 B`), `dword df` + duplicated kill `337` (`1900 B`), `dword df` +
-// `!(df & 1)` `kill` bool `318` (`1884 B`). On clean HEAD (`&region_index` kept): 3-use `objects` across `0x60`/`0x300`/
-// `0x20000` `462` (`1868 B`), + `function_e6900` `465`, + `n1`/`n2` `463`, `n1`/`n2` + `function_e6900` + 2-phase
-// `do-while(0)` `501` (`1884 B`). Body unchanged at 420.
-// M3 lane GD r58 (14 valid compiled untried fast trials with all 12 matched damage.cpp peers MATCH except the 3 caller-
-// convention regresses noted; control 420 at 1868/1868 B, +0xc; body unchanged): on the `29` held lead, single-
-// `function_db110`-call destroy forms (`instant` / `players_only` bools and `0x10001` mask `292` at `1868/1868 B`,
-// `esi1=0, cmpS=0, je1=0`; direct `!(flags & 1)` or positive `|| state == 1` `423` at `1884 B`, 4 callers lost,
-// `cmpS=1, esi1=0`; `goto` into one `function_db110` call `283` at `1884 B`, `je1=1, esi1=0` even with zero calls in
-// `BB_f1`; `if/else if/else goto after_destroy` `293` at `1868/1868 B, je1=1, esi1=0`, matching all 553 non-SIB insns
-// except `mov esi, 1`; `goto do_kill` `317` at `1884 B, je1=1, esi1=0`); `n2` local pool alone and distinct `n1`/`n2`
-// local pools both tie `29` (`n1`/`n2` still CSE `g_4e0300->data`). On clean HEAD (`&region_index` kept): `instant`
-// single-call `479` (`1868 B`), direct / positive single-call `508`/`508` (`1884 B`); clean `region_states` +
-// `unit_get_current_weapon` + `function_e6900` + direct single-call `523` (`1868 B`, 4 callers lost). Body unchanged at 420.
-// M3 lane 6 r307 (reduced-image screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70 and 0xe68c0's six callers
-// 0x14e970, 0x14e0f0, 0xa2e90, 0xa30b0, 0x1c7e70, 0xe6b00, all MATCH; control 420, aligned 206, masked 47). The
-// allocator still ranks the permutation pointer (66) over the region index (58), and the pointer avoids EBX because
-// the seat scan's index (cost 16, only EBX left to it) scores EBX at 1600. Forms: the seat event as
-// `function_e68c0(0x1e, iterator.unit_index)` 628 (1696 B, out of line); that with `inline` on 0xe68c0's definition
-// (diagnostic, a contributor's function) 442 (1868 B: it then expands with 0xe6900 inside, all six of its callers keep
-// their matches, the region/permutation registers stay swapped); the region index bound to a const reference in place
-// of the pointer 420 (same code); the seat test as `seat_index == iterator.seat_index` 420 (same code); the seat scan
-// as a `while` over the index 420 (same code). Body unchanged.
-// M3 lane 12 r249 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, all
-// MATCH; control 420). Reading: retail spills the shift's constant 1 into the region index's dead argument home
-// (`mov ecx, 1; mov [esp + 0x58], ecx; ...; mov edi, [esp + 0x58]; shl edi, cl`), and its seat scan keeps the name in
-// ESI and the index in EBP where ours has EDX and EBX. Forms: the seat scan bounded by the block's count read in its
-// test (no count local) 420; the seat event block reading the iterator's unit at each use (no unit local) 420; the
-// region states through a named state-array pointer 523 (1852 B); the child walk as a `while` 420 (the three 420s the
-// same code); the seat found test as `seat_index < seat_count` 453 (1876 B). Body unchanged.
-// M3 lane AO r13 (fast with 0xd9d60, 0xd9e70, 0xda860 and 0xdaa50, MATCH each run; control 420). Retail keeps the datum
-// offset in ESI after the mode block on both paths (the second unknownd4 lookup loads it into ESI, the mode-4 path sets
-// it) for the later header type reads, and with ESI taken spills the shift's constant 1 into the region index's dead
-// home. Forms: the already-set block through `object` 420 (same code); the section count read once 420 (same code); the
-// section kind read at each use 425; the damage-source call nested under the mode test 420 (same code); the vehicle
-// flags through `object` 529 (1884 B); the 0x60 block's two type tests as separate ifs 545 (1896 B); the 0x20000
-// block's tests as separate ifs 528 (1884 B); the section name read at each use 420 (same code). Body unchanged.
-// M3 lane 12 r251 (fast screen with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH
-// each run; control 420 at 1868 B, aligned 211, register-masked 53). Reading of the rider-ejection block: retail
-// reloads the object pointer into EAX for the type test, keeps it there over the two tests (the type goes to CL, the
-// shift's 1 to EDX) and starts the definition lookup with `mov ecx, eax; mov edx, [ecx]`, so its second reload is a
-// register copy; ours gives EAX to the shift's 1, reloads the pointer into ECX, loses it to the type byte and reloads
-// it from the frame again. Forms: the object's type read into a `byte` local right ahead of the ejection test 420
-// (aligned 203: the pointer then stays in EAX and the seat test's registers are retail's, but the lookup reads through
-// EAX with no copy, so the block is one row short); the same as a `long` 418 (aligned 198, masked 49, but `movzx ecx`
-// for retail's `mov cl`; a one-use local worth 2 points: NOT kept); the shifted type bit in a local 420 (main's code);
-// the unit test as a `bool` ahead of the `if` 490; the byte local with the lookup through a second pointer local or
-// through a file-local inline taking the object 420 each (the byte local's code: the copy is folded); a second
-// pointer local for the test and the lookup 420 (main's code); the lookup alone through a second pointer local, a
-// tag-index local or the inline (at this site or at both definition lookups) 420 each (main's code); the definition
-// fetched between the type test and the 0x20 compare 531 (1852 B). Body unchanged.
-// M3 lane 3 r375 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
-// run; control 420 at 1868 B). Forms: the permutation pointer as `region->permutations + permutation_index` 420; the
-// region pointer as `info->regions + *region_reference` 420; both 420; both pointers typed const 420 (all four the
-// same code); the seat test as `permutation->unknown22 == *(long *)(seat + 0xac)` 420 (only that compare's operands
-// swap, away from retail's order). Body unchanged.
-// M3 lane 3 r376 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
-// run; control 420). Forms: 0xa8360 given the index through its address and the region pointer the index directly
-// 420 (same code); the region update through a fresh object lookup for base and offset 479 (1852 B); the object
-// looked up after the mode block 466 (1888 B, first +0x0); the seat definition fetched after the iterator start 418
-// (a declaration move, 2 points: not kept); the seat flag as a mask test with no bool 515. Body unchanged.
-// M3 lane 6 r313 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
-// run; control 420 at 1868 B, +0xc). Reading: retail keeps g_4e0300 in EDI across both drop blocks' calls and reads
-// each block's type byte once for both of its tests. Forms: the damage source passed as the call's expression (no byte
-// local) 459; the marker flag passed as the call's expression 420; the drop and 0x20000 blocks' shifted type in a
-// `long type_bit` local 420; the barrel values as `~(flags >> n) & 1` 420; the vehicle block through a datum pointer
-// local for its type and object 420 (the four 420s the same code). Body unchanged.
-// M3 lane 3 r379 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
-// run; control 420). Reading: the region index / permutation pointer swap is colouring order. The pointer (66) colours
-// ahead of the index (58), takes EBP (EBX scores 1600 for it) and leaves EBX to the index; with the index first (the
-// pointer at 58 or the index at 66 is enough, equal priority goes to the index) the index would take EBP and the
-// pointer EBX, as retail, and the seat scan's index would get EBP after it. Forms: the controller read twice through a
-// player pointer, as 0xce520 writes it: retail's controller block row for row (`add eax, esi; mov ax, [eax + 0x28]` in
-// its registers) but 1872 B and 450, since ours runs 5-9 bytes short through the marker and flag blocks and 3 long at
-// the end, which the folded controller hid; that through the existing event_player_get and its local_index 450 (same
-// code); the controller local through event_player_get 420 (the body's code); the region state update indexed through
-// region_reference 420 (same code), and that with the player pointer 450. Body unchanged.
-// M3 lane 2 r225 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60 and 0xd9e70, all MATCH each run; control 420).
-// Reading: the permutation pointer (66) still colours ahead of the region index (58); with only EBX and EBP free the
-// index scores EBX higher, so the pointer takes EBP. Forms: the info parameter read once through its address for the
-// region pointer 420 (same code); the region index copied once into a named local for the region, the 0xa8360 call
-// and the update 420; the accumulator read once through its address into a local for the 0x400 store 420; the region
-// pointer from the parameter with only the update through the reference 420; the region pointer scoped in a block of
-// its own, the permutation assigned inside, 420; the object lookup moved after the region and permutation pointers,
-// ahead of the mode test, 451 (first difference +0x4). Body unchanged.
-// M3 lane 15 r222 (fast screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH
-// each run; control 420 at 1868 B, +0xc, 187 rows unaligned by difflib, 32 with registers masked). Forms: the
-// damage-source block's tests with the NONE test first 358 (1868 B), but retail reads the mode first and the aligned
-// count rises to 196 (masked 35), so the drop is positional only: not kept; the seat-eject bool as a `0x80000` mask
-// test `!= 0` 420 (same code); the region states offset read into a `long` local ahead of the update 420 (two of the
-// update's rows reordered); the seat definition indexed by `(word)object->tag_index` 531 (1852 B); the ejection
-// block's count test ahead of the type test 420 (the two tests swap, away from retail's order). Body unchanged.
-// M3 lane 16 r267 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
-// run; control 420 at 1868 B, +0xc). Reading: past the destroy block ours already cross-jumps the two 0xdb110 calls as
-// retail does; what is left is the EBX/EBP exchange (the permutation pointer and, later, the object pointer). Every
-// candidate coloured ahead of the permutation pointer carries an EBX score of 1100 to 1700, so the pointer takes EBP
-// as soon as it colours ahead of the region index. Forms: the ejection seat as a typed seat-definition pointer 420
-// (same code); the region state through a pointer to its element, `+ region_index`, 420 (same code); the damage
-// source passed as the call's argument with a `(byte)` cast 459; the body vitality cleared through a fresh object
-// lookup in both destroy arms 608 (1940 B); the region reference declared ahead of the object lookup 420 (same code).
-// Re-measured: both notifications through a named object pointer fetched again before each test 416 (lane 12 r240's
-// form). Body unchanged.
-// M3 lane 13 r230 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
-// run; control 420 at 1868 B, +0xc). Forms: the permutation pointer formed straight from the info's region array (no
-// region pointer) 558 (1852 B, first +0xe); the region states through a named states pointer 523 (1852 B, first
-// +0x5a); the region bit parenthesised 420 (same code); the region and permutation pointers as `+` offsets 420 (same
-// code); the marker bit passed straight to the 0xd9d60 call (no named bool) 420 (same code); the damage source passed
-// straight to the 0xd9e70 call (no named byte) 459. Body unchanged.
-// M3 lane GD r62 (22 compiled untried fast trials across 2 batches with all 17 matched peers 0xd6800, 0xdaa50, 0xda860,
-// 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xa7a30, 0xb9c60, 0xe68c0, 0x138880
-// and 0x138860 MATCH unless noted; control 420 at 1868/1868 B, +0xc; body unchanged): on clean HEAD: existing
-// `function_138880`, 5-case `switch (permutation->unknown02)` in `section_index != NONE`, and both with `function_138860`
-// plus uniform `*(word *)` vehicle bits all tie `420` (same code); existing `function_b9c60(object_index, true)` in the
-// `0x80` block (alone, with `function_a7a30` + `function_138880`, or with `function_138860`) `483` (`1852 B`, folds
-// `test byte ptr [esi+4], 1` vs retail's byte copy). On the held `29` lead (`1868/1868 B, +0x76`): `function_138880` and
-// `function_138860` both tie `29`; `function_b9c60(object_index, true)` (alone, with `function_138880`, or with 5-case
-// section switch) `251` (`1868 B, al=27`), + `function_a7a30` `292`; extending `objects` to the vehicle type check `458`
-// (`1868 B`, 4 callers lost); main's two-arm destroy (alone, with `function_b9c60`, or with `function_138880`) `519`
-// (`1852 B`, snaps `0xda4df..0xda594` registers and `[ecx+edx+8]` verbatim while `accumulator` steals `ESI` from
-// `datum_offset`), + `objects` in vehicle `525` (`1884 B`), + `word *` section masks `526` (`1844 B`), both `505`
-// (`1868 B`); on `if/else if/else goto after_destroy` (`293`): `function_b9c60` + `function_138880` `293`, a file-local
-// campaign-state helper + `function_138880` `293` (`al=24, mk=4`), `objects` in vehicle + uniform `*(word *)` `369` (4
-// callers lost). Body unchanged at 420.
-// M3 lane GD r64 (18 compiled untried fast trials + 2 repros across 2 batches with all 17 matched peers 0xd6800,
-// 0xdaa50, 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0x138880,
-// 0x138860, 0xa7a30, 0xb9c60 and 0xe68c0 MATCH throughout; control 420 at 1868/1868 B, +0xc; body unchanged): on clean
-// HEAD (`&region_index` kept): reading `accumulator` once through its address at `0x400000`, a file-local campaign-state
-// inline helper, and a 4-use `dword *` pointer to `accumulator->flags` all tie `420` (`1868 B`, same code); adding
-// `objects` across `0x60`/`0x300`/`0x20000` with `unit_weapon_in_slot` and `function_e6900` gives `465` (`1868 B`). On
-// main's two-arm destroy on the `29` base (repro `519` at `1852 B`, `accumulator` steals `ESI` from `datum_offset`):
-// reading `accumulator` through its address (at `0x400000`, all flag sites, section sites, without `objects`, or with
-// `unit_get_current_weapon`), `bit_vector_set` on `accumulator->flags`, the campaign-state inline helper, uniform
-// `s_damage_object_datum`, and the 4-use `dword *` pointer to `accumulator->flags` all tie `519` (`1852 B`; with
-// `function_a7a30` `523`); a `word *` section-mask pointer (alone or with the `dword *` flags pointer) gives `503`
-// (`1868 B`, `accumulator` still takes `ESI`). On the rebuilt `29` lead (`1868/1868 B, +0x76`): `function_a7a30` alone
-// `79` (`1868 B, +0x5a`); ternary `switch` destroy `289` (`1884 B`, triggers `mov esi, 1` and `cmp [eax+8], esi` with
-// `flags & 1` first, adding `shr/and/dec/dec`). Body unchanged at 420.
-// M3 lane GA r128 (16 valid compiled untried fast trials + 2 repros across 2 batches with all 17 matched peers 0xd6800,
-// 0xdaa50, 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0x138880, 0x138860,
-// 0xa7a30, 0xb9c60 and 0xe68c0 MATCH unless noted; control 420 at 1868/1868 B, +0xc; body unchanged): on clean HEAD
-// (`&region_index` kept): `s_tag_array const *seats` (alone or paired with `s_tag_array const *sections`) `447` (`1868 B`),
-// ternary destroy `523` (`1900 B`), `bit_vector_test` on `permutation->flags` `544` (`1884 B`), and direct `DAMAGE_OBJECT`
-// in vehicle and `0x80` blocks `599` (`1948 B`). On main's two-arm destroy over the `29` base (repro `519` at `1852 B`,
-// where duplicated `accumulator->flags |= 1` lets `accumulator` steal `ESI` from `datum_offset`): raising `datum_offset`
-// references via direct `DAMAGE_OBJECT` for notifications `523` (`1852 B`, same without `objects`), notifications + `0x80`
-// `518` (`1884 B`), vehicle `494` (`1916 B`), or all three `581` (`1948 B`), and `unit_action_pool_hand_weapon_get`
-// `519` (`1852 B`) all still let `accumulator` take `ESI`. On the rebuilt `29` lead (`1868/1868 B, +0x76`): `s_tag_array
-// const *seats` `35` (`1868 B`), `goto` to a single `accumulator->flags |= 1` `113` (`1868 B, 554/554`, clears the 4
-// `0x60`/`0x300` SIB swaps vs earlier `117`, still no `mov esi, 1`), `goto` into arm 2 `317` (`1884 B`), `goto` into
-// arm 1 `635` (`1704 B`, 4 callers lost), and ternary destroy `332` (`1900 B`). Body unchanged at 420.
-// M3 lane 1 r243 (fast screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50, MATCH each
-// run; control 420 at 1868 B, +0xc, aligned 206, masked 47). Ledger as before (the permutation pointer 66, the region
-// index 58). A forced-ranking search: the index raised just above the pointer (58 -> 67) gives 516 with the first
-// difference moved to +0x59 (the head is then retail's; what follows is the datum offset that retail holds in ESI
-// from the second notification on); raised to the top 543 (frame 4 short); no other single rank or register pick
-// among the entry block's values moves the pair. Diagnostics, each reverted at once (a volatile view of a parameter
-// at every use, only to take it out of the register candidates): the owner parameter 516 (1852 B, first +0x5a,
-// aligned 122: the pair takes retail's EBP/EBX, so one stack parameter fewer among the entry block's seventeen
-// values is enough); the accumulator parameter 503 (1868 B, first +0x32, aligned 123); both 546 (1900 B); the owner
-// with both notifications through two-use object pointers 512 (1852 B, first +0x5a, aligned 119: the second lookup
-// still keeps its offset in a scratch register where retail loads it into ESI). Forms: the effect index read into a
-// named long for its test and the 0xd9d60 argument 420 (same code); the two seat words read into short locals for
-// the 0xba6f0 call 489. Body unchanged.
-// M3 lane 5 r324 (reduced-image screens with 0xdaaa0, 0xd9d60, 0xd9e70 and 0xd9ff0, MATCH each run; control 420 at
-// +0xc). Allocator reading: the permutation pointer ranks 66 (entry block +136 over 17 values, -308 over 83 blocks where
-// it is live and unreferenced) above the region index 58 (+34, +16, +16, -8), so the pointer takes EBP and the index EBX.
-// Forms: the region-state element pointer formed at the top 561 (1852 B); `*region_reference` passed to 0xa8360 420; the
-// 0x60/0x300 blocks' type tests through a per-block datum pointer 420; the section test as `section_name != NONE &&
-// section_name` 420 (the 420s the same code); each notification's object fetched once into a named pointer in its own
-// block 416 (lead, under the keep bar); on that lead: with the per-block datum pointers 416, one pointer fetched again
-// before the second notification 416, the seat loop's unit object named 416, the 0x20000 block's tests through a datum
-// pointer 475; the top's object pointer fetched again for each notification 491. Body unchanged.
-// M3 lane GB r143 (20 compiled untried fast trials + 1 repro across 2 batches with all 17 matched peers 0xd6800, 0xdaa50,
-// 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0x138880, 0x138860, 0xa7a30,
-// 0xb9c60 and 0xe68c0 MATCH unless noted, 0 caveats on 0xda110; control 420 at 1868/1868 B, +0xc, al=204, mk=46; body
-// unchanged): on the two-arm destroy form over the held 29 base (repro 519 at 1852 B, 547/554, +0x5a, al=66, mk=34, where
-// `accumulator` takes ESI purely from the 3-use web across `0x400000` and the two destroy arms and already reads
-// `[esp+0x5c]` in `0x80` and `section`): 5-case section switch, section-block accumulator pointer, keeping the
-// `&region_index` read, a file-local accumulator-flag helper, a file-local seat-event helper, and word-bit vehicle tests
-// all tie 519 (1852 B, al=66, mk=34); `while`-style seat/weapon loops 635 (1704 B, 4 peers lost); `dword` flags local in
-// the 5-flag block 456 (1872 B, 554/554, +0x5a, al=178, mk=63). Replacing `do/while(0)` on the held 29 base with clean
-// `if` + `||` (explicit or un-negated) gives 318 (1884 B, 559/554, +0x76, al=35, mk=15: keeps ESI on `region_state` while
-// duplicating the 5-insn arm-2 destroy tail). On clean HEAD: `dword` flags local in the 5-flag block 536 (1836 B, +0x5a,
-// al=117, mk=56) or in the 4-flag object-type block 536 (1836 B, +0x5a, al=115, mk=52) or across all flag tests 506
-// (1868 B, +0x5a), and reading `region_states` without `state_ptr` while keeping `&region_index` 523 (1852 B, +0x5a,
-// al=110, mk=48) all flip EBP/EBX to retail's exact prologue (`+0x5a`) by dropping `permutation` refs below `region_index`;
-// `if/||` destroy 503 (1880 B, +0xc); 5-flag local + `0xe6900` form 520 (1880 B, +0x5a); `kind` local before `if` 495
-// (1904 B, +0xc; same with `effect_18` local; 514 at 1876 B, +0x5a with 4-flag local); `effect_18` local alone 420
-// (identical code). Body unchanged at 420.
-// M3 lane 13 r234 (fast screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0, 0xd9d60 and 0xd9e70, MATCH each run; control
-// 420 at 1868 B, +0xc). Forms: the parameters declared as 0xdae60's list with the permutation index between the region
-// index and the accumulator (info, object, owner, region, permutation, accumulator), at the definition, the declaration
-// and all six calls, 420 (same code: the permutation still arrives alone in EAX); the seat count read at each use 420;
-// the seat name read at each use 420; the section kind read at each use 425; the section name read at each use 420.
-// Body unchanged.
-// M3 lane 6 r322 (reduced-image screens with 0xdaaa0, 0xdae60, 0xdb760 and 0xd5de0; control 420 at 1868 B, +0xc). The
-// allocator still colours the permutation pointer (66: entry block +136 over 17 values) before the region index (58),
-// and with EBP and EBX both free the pointer takes EBP. Forms: the event handler read at the call (no handler local)
-// 456 (1876 B); the region reference declared ahead of the object pointer 420; the owner read through its address at
-// all five uses 420 and the accumulator likewise at its six flag sites 420 (same code each: both already stay on the
-// stack); the parameters as (info, object, owner, region, permutation, accumulator) at the definition, the
-// declaration and all six calls with the region index read directly 512 (first +0x2; 0xdaaa0 31, 0xdae60 31, 0xdb760
-// 9 and 0xd5de0 53 lost). Body unchanged.
-// M3 lane 8 r320 (reduced-image diff with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860 and 0xdaa50,
-// MATCH in a fast check; control 420 at 1868 B, +0xc; the earlier held lead rebuilt 33 at +0x74). Forms: the damage
-// source passed in place 459; the marker flag passed in place 420 (same code); the child walk as a while loop 420 (same
-// code); the section search shaped as the seat search (a count local, the index compared with the count) 450; the 0x80
-// block's test without its bool 483. Retail loads the pool global once ahead of the 0x60 test and keeps it in EDI over
-// the three drop blocks, rereading its data at each use with the datum offset in ESI; with every register then taken,
-// the constant 1 of the destroyed-permutation mask is spilled to the region argument's home. Body unchanged.
-// M3 lane GC r97 (32 compiled untried fast trials + 1 repro across 2 batches with all 20 matched peers 0xd6800,
-// 0xdaa50, 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0,
-// 0xe68c0, 0xe6900, 0xcbd50, 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B,
-// +0xc; body unchanged): on the rebuilt 29 held lead (1868/1868 B, +0x76), existing `unit_get_current_weapon`,
-// `function_cbd50`, `unit_action_pool_hand_weapon_get`, keeping `&region_index` (alone or combined with
-// `unit_get_current_weapon`), a file-local inline block-element helper, and pointer-arithmetic notification lookups all
-// tie `29` (`1868 B, +0x76`: doubled `unit_weapon_in_slot` and dropping `&region_index` are not needed once `objects` is
-// on the three drop type checks); ablating that clean `29` form proves each remaining piece is needed (no
-// `region_states` `461` at `+0xc`, no `n1`/`n2` `79` at `+0x5a`, no `objects` `511` at `1852 B`, no `function_e6900`
-// `83`, `goto` after destroy `293` with `unit_get_current_weapon` or `function_cbd50`, main's two-arm destroy `519` at
-// `1852 B`, entry-pool `n1` `564` at `1884 B`); mixed `function_a7a30` on `n1`/`n2` `57`/`34`; shared
-// `weapon_index = NONE` + single drop call `396` (`1900 B`), and on two-arm or `goto` destroy `402` (`1900 B, +0x76`:
-// restores `ESI` to `datum_offset` on two-arm destroy, still `esi1=0`, +32 B). On clean HEAD (`&region_index` kept):
-// shared `weapon_index = NONE` flips `EBP`/`EBX` cleanly to `+0x5a` (`516` at `1852 B`, same with a typed 20-byte
-// section struct + 5-case switch + direct seat count or with all five existing callees `function_138860`/`function_138880`
-// /`function_a7a30`/`function_cbd50`/`function_e6900`, `439` at `1884 B, +0x76` with `n1`/`n2`+`objects`+`function_e6900`,
-// `402` at `1900 B, +0x76` + `region_states`); file-local inline block-element and region-states helpers tie `420`; all
-// five existing callees `442`; `kind == 1 || kind == 2` section tests `482` (`1896 B`, + callees `521`); `dword` flags
-// local in vehicle `537` (`1836 B, +0x5a`). Body unchanged at 420.
-// M3 lane GB r163 (14 untried compiled fast trials + 1 repro + 1 diagnostic with all 20 matched peers 0xd6800, 0xdaa50,
-// 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0, 0xe68c0,
-// 0xe6900, 0xcbd50, 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B, +0xc; body
-// unchanged): on the rebuilt `29` held lead (`1868/1868 B, +0x76`), clean `bool destroyed` two-arm destroy with single
-// accumulator store scores `293` (`1868 B, +0x76`, matching 551/554 insns; diagnostic stack-forced accumulator on main's
-// two-arm destroy gives the exact same `293`, proving two-arm destroy still drops `mov esi, 1` even when `datum_offset`
-// keeps `ESI`), clean ternary / negated-ternary single-body destroy `332` / `331` (`1900 B, +0x76`), declaring `objects`
-// ahead of the mode test for `n2` + drop blocks `586` (`1900 B, +0x2`, or `567` at `1884 B` with `function_a7a30` on
-// `n1`); on main's two-arm destroy over `29`: `accumulator->flags |= 1` ahead of `function_d6800` `503` (`1868 B, +0x5a`),
-// `objects` on `0x60`/`0x300` only and a bitfield flag view on `accumulator->flags` both tie `519` (`1852 B, +0x5a`). On
-// clean HEAD (`&region_index` kept): ternary `barrel_index` and typed seat/section structs both tie `420` (`1868 B`, same
-// code); `if/else if/else goto` destroy `433` (`1868 B, +0xc`); combined `function_a7a30` + `function_cbd50` +
-// `function_e6900` + `function_138860`/`function_138880` `442` (`1868 B, +0xc`, same with uniform `*(word *)` vehicle
-// bits + `function_a7a30` + `function_e6900` + typed structs); `for`-header child increment `710` (`2032 B, +0x5a`). Body
-// unchanged at 420.
-// M3 lane 6 r327 (fast with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0 and one function of each callee file, all MATCH):
-// `seat_ejects`, `at_marker` and `already_set` through TEST_FIELD_BIT 420 each (same code); the section kind local as
-// `word` 425; the child-name test written `child_name && child_name != NONE` as the section and seat tests are 421.
-// Body unchanged at 420.
-// M3 lane 15 r233 (fast with 0xdaaa0, 0xdae60 and 0xdb760, all MATCH each run; control 420): a two-use type-mask
-// local in each drop block 420, `info->regions + *region_reference` 420 and `region->permutations + permutation_index`
-// 420 (the same code each); `kind >= 3` 420; `already_set` written into its test 483 (1852 B); `is_child` written
-// into its test 376 at 1868 B, positional only (aligned rows 187 -> 196: it drops retail's store of the bool into the
-// owner argument's dead home, `mov byte [esp+0x54], dl`), not kept. Reading: the allocator ranks the permutation
-// pointer 66 above the region index 58; the entry block counts 17 referenced values (five of them at no cost), and
-// two fewer there would give the index the tie it wins. Body unchanged at 420.
-// M3 lane 16 r278 (fast screens with 0xdaaa0, 0xdae60, 0xdb760 and 0xd5de0, MATCH each run; control 420 at 1868 B, +0xc).
-// Allocator view as before: the permutation pointer 66 (entry +136 at n17) colours ahead of the region index 58 (+34,
-// +16 in the mode block, +16 at the update); only the mode block raises the index alone (+2 per counted value there,
-// -1 for the pointer), so three more values counted there would flip the pair. Forms: a pool pointer local ahead of the
-// 0x60 test for the three drop blocks' type tests with the weapon lookups through unit_action_pool_hand_weapon_get on
-// that local 420 (same code), on the global 462, and the type tests alone through it 462; unit_get_current_weapon
-// declared `__forceinline` in its header 420 (same code: the weapon lookup still merges with the type test's datum
-// address, and 0x185be0 drops to 2 in the reduced image); the region pointer from the parameter with the 0xa8360
-// argument and the update both through the reference 420 (same code). Body unchanged.
-// M3 lane 15 r239 (fast screens with 0xdaaa0, 0xdae60 and 0xdb760, MATCH each run; control 420). Ledger as before
-// (the permutation pointer 66 ahead of the region index 58). The seat loop's player lookup: retail forms the record
-// address with a separate add (its data pointer in ESI) where ours folds it into the +0x28 load. Forms: the 0xd9e70
-// source byte passed as its expression (no local) 459; the 0xd9d60 marker flag passed as its expression 420; the player
-// record through a byte pointer ahead of the +0x28 read 420 and through the existing event_player_get(...)->local_index
-// 420 (the same code each: still folded); the mode test held in one bool for the mode block and the 0xd9e70 guard 486
-// (+0x2). Body unchanged at 420.
-// M3 lane 1 r259 (fast screens with 0xdaaa0, 0xdae60, 0xdb760, 0xd5de0 and 0xa7a30, MATCH each run; control 420).
-// Helper-shaped forms: the three mode tests through a file-local predicate 570 (1836
-// B, +0xe); the region states through a file-local getter writing an unused count 516 (1852 B, +0x5a); the region and
-// permutation through a file-local (base, index, size) element getter 621 (1928 B; 0xd5de0, 0xdaaa0, 0xdae60 and
-// 0xdb760 lose their matches); the object through a file-local getter taking an unused type mask 581 (1896 B, +0x2).
-// Kept: the two attached-object notifications through the existing function_a7a30 in place of its body written out
-// twice 420 (same code).
-// M3 lane GB r178 (12 untried compiled fast trials checking all 20 matched peers 0xd6800, 0xdaa50, 0xda860, 0xdb110,
-// 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0, 0xe68c0, 0xe6900, 0xcbd50,
-// 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B, +0xc, al=258, mk=57; body
-// unchanged): on clean HEAD (`&region_index` kept): two-arm `bool destroyed` with single `accumulator->flags |= 1` and
-// a `word *` region-destroyed pointer both tie `420` (`1868 B`); shared single-body `bool destroy` `433` (`1868 B`),
-// + existing `function_e6900` `455` (`1868 B`, same `455` with `function_138860`/`function_138880`/`function_cbd50`);
-// single-call `weapon_index = NONE` on `0x60` alone or `0x300` alone scores `359` each (`1868 B`, NOT kept: positional
-// realignment only, raising `al 258 -> 267/261` and `mk 57 -> 65`, and asymmetric across parallel blocks); existing
-// `function_1e77c0` + `function_138860`/`function_138880` + `function_cbd50` `450` (`1872 B`); `word *` section mask
-// pointer `462` (`1880 B`); two-arm `goto` into destroy body `487` (`1868 B`); hoisted `bool in_campaign =
-// g_4e6948->state == 1` `532` (`1900 B`). Diagnostic on the held `29` base: single-call `do_call`/`players_only`/`kill`
-// with positive `flags & 1` first scores `309` (`1884 B, +0x76`, still drops `mov esi, 1`). Body unchanged at 420.
-// M3 lane GB r182 (15 untried compiled fast trials + 1 base repro across 2 batches checking all 20 matched peers
-// 0xd6800, 0xdaa50, 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590,
-// 0xd05c0, 0xe68c0, 0xe6900, 0xcbd50, 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at
-// 1868/1868 B, +0xc, al=211, mk=54, esi1=1; body unchanged): on clean HEAD (9 trials): uniform byte vehicle bit-or
-// (`vehicle[0x352] |= 1`) and `!(state == 1 && function_db110(...))` arm-2 test both tie `420` (`1868 B, esi1=1`);
-// `if (permutation->flags & 0x10001)` outer guard around the destroy arms `425` (`1868 B`); seat search with
-// `seat_index = NONE` + `for (i)` `453` (`1876 B`); swapped `section_index == NONE` arm first `460` (`1880 B`); hoisted
-// seat-table base pointer before the ejection loop `521` (`1852 B`); inlined `barrel_index` expressions in `0x60`/`0x300`
-// `530` (`1852 B`); `0x80` block with `mode != 4` first `560` (`1908 B`); `else if` chain in `section_index == NONE`
-// `580` (`1826 B, +0x2`). On the `79` base (`region_states` + `objects` + `function_e6900` + `do/while(false)` destroy +
-// `long` notification locals, repro `79` at `1868 B, +0x5a, al=51, mk=9, esi1=1`; 6 trials): `if (permutation->flags &
-// 0x10001)` + positive `flags & 1` first inside `do/while(false)` scores `78` (`1868 B, +0x5a, al=48, mk=6, esi1=1`),
-// keeping `mov esi, 1` (`cmp [eax+8], esi`); without `0x10001`, positive `flags & 1` first inside `do/while(false)`
-// drops `mov esi, 1` to `337` (`1868 B, al=47, mk=5, esi1=0`, same `337` with `vehicle[0x352] |= 1` or `function_a7a30`
-// notifications); uniform byte `vehicle[0x352] |= 1` alone on the `79` base also drops `mov esi, 1` to `337` (`1868 B,
-// al=54, mk=12, esi1=0`), showing the 16-bit vehicle store (`or word ptr [eax + 0x352], si`) is needed to hold `1` in
-// `ESI`; `bool destroy = false;` assigned in both destroy arms `377` (`1900 B, al=74, mk=33, esi1=0`). Body unchanged at
-// 420.
-// M3 lane GB r187 (18 valid untried compiled fast trials across 3 batches checking all 20 matched peers 0xd6800, 0xdaa50,
-// 0xda860, 0xdb110, 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0, 0xe68c0,
-// 0xe6900, 0xcbd50, 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B, +0xc; body
-// unchanged): on clean HEAD (8 trials): existing `function_cbd50` for both weapon slots and `s_tag_block_of` for
-// region/permutation both tie `420` (`1868 B`); clean `region_states` local + existing `function_e6900` (`523` at `1852 B,
-// +0x5a, al=110, mk=47`), plus `function_138880`, `function_138860`, `function_cbd50`, or uniform `*(word *)` vehicle bits
-// all tie `523`, and plus two-use notification pointers `519` (`1852 B, +0x5a, al=109, mk=47`). On the `79` base (`long`
-// notification locals, 7 trials): `if (permutation->flags & 0x10001)` with either `bool destroyed = false` or positive
-// `flags & 1` `do/while(false)` scores `78` (`1868 B, +0x5a, al=57, mk=6, esi1=1, je1=1`), proving `bool destroyed` under
-// `0x10001` keeps `mov esi, 1` without `do/while(false)`; `0x10001` with two-arm destroy `523` (`1852 B, esi1=0`), with
-// `bool alive = false` `337` (`1868 B, esi1=0`); nested `if (state == 1)` `goto` `337` (`1868 B, esi1=0`); `s_tag_block_of`
-// and `function_138860` at the first mode test both tie `79` (`1868 B`, `n1`/`n2` SIB unchanged). On the `29` base
-// (two-use notification pointers, 3 trials): `if (permutation->flags & 0x10001)` + `bool destroyed = false` (or positive
-// `flags & 1` `do/while(false)`) sets a new held lead of `28` (`1868/1868 B, +0x76, al=29, mk=4, esi1=1, je1=1`, NOT kept:
-// match-only `objects` local, two-use notification pointers, `bool destroyed`, and `0x10001` guard); assigning `destroyed =
-// !function_db110(...)` / `(state != 1) || !function_db110(...)` without `0x10001` scores `332` (`1900 B, esi1=0`). Body
-// unchanged at 420.
-// M3 lane GB r189 (12 untried compiled fast trials checking all 20 matched peers 0xd6800, 0xdaa50, 0xda860, 0xdb110,
-// 0xdae60, 0xdaaa0, 0xd8cb0, 0xd9d60, 0xd9e70, 0xd9ff0, 0xdb760, 0xd5de0, 0xd0590, 0xd05c0, 0xe68c0, 0xe6900, 0xcbd50,
-// 0xa7a30, 0x138880 and 0x138860 MATCH every run, 0 caveats; control 420 at 1868/1868 B, +0xc; body unchanged): on clean
-// HEAD (6 trials): ordered `case 0..4` switch on `permutation->unknown02` `457` (`1876 B`, `al=241, mk=79`, same `457`
-// combined with `switch + __assume(0)` on `section_index != NONE`), while `switch + __assume(0)` on `section_index !=
-// NONE`, a `word *` vehicle flags pointer, and a `byte *` object flags pointer all tie `420` (`1868 B`, same code);
-// ternary-to-if destroy test `523` (`1900 B`). On the `28`/`29` held leads (6 trials): ordered `case 0..4` switch `193`
-// (`1880 B, al=58, mk=36`); `word *` vehicle flags pointer and byte-offset notification addition both tie `28` (`1868 B`,
-// same code); an `s_damage_object_header *` base pointer local in both notifications `58` (`1868 B, +0x5a, al=33, mk=5,
-// esi1=1`, shifting the notification SIB operands from `[edx+ecx+8]`/`[esi+ecx+8]` to `[ecx+eax+8]`/`[esi+eax+8]`);
-// `goto` on `g_4e6948->state != 1` `293` (`1868 B, al=24, mk=4, esi1=0`); two-arm destroy calling a file-local plain-inline
-// destroy helper `519` (`1852 B, +0x5a, al=66, mk=31, esi1=0`, confirming inlining still duplicates `object`/`accumulator`
-// uses in both arms). Body unchanged at 420.
-// M3 lane 16 r290 (420, unchanged): the known 28 form measures 28 again. Without its 0x10001 guard 293; on that,
-// the 0x10000 test as a shifted single bit, the vehicle flag tests shifted, both, or every single-bit test shifted
-// 293 each. On main's body every single-bit test shifted 420, the vehicle and 0x10000 tests alone 420. Still open
-// on the 28 form: the operand order of the two notification lookups, and the constant 1 that retail keeps in ESI
-// through the destroy block.
-// M3 F661 confirmed the 28 form keeps 1 in ESI through the state comparison. Its 0x10001 test comes before the
-// bit-0 test, replacing the later bit-16 test, so the state pointer takes EAX instead of EDX. The +0xd4 sends
-// still use [edx+ecx+8] and [esi+ecx+8] instead of ECX first. The native s_unit_request sent through function_e6900
-// alone 442, also with object_get and object_header_get throughout. On 28, named component fields and the native
-// request, the object view of function_a7a30, either shared getter at the sends or throughout all tie 28. Component
-// then object 56, object then component 33. Reading through each datum directly or via object_header_get 533
-// each (data first on the first load but an extra add), datum then object 511, component or object field address
-// 515/532. Short-circuit mask gate 287, named all-unit or player policy 284/283. State in the eligibility test
-// 289, common survival result 288, state inside the short-circuit or combined gate 308/283, disjoint mask 262.
-// Separate eligibility and scope with two literal calls 29 as branches or a conditional, assigning survival 293,
-// request selected before checking state 29. All three 29s keep ESI but invert the low-bit branch.
-// Selecting the all-unit call first in these forms 134 (zero pushes placed after the mode block). NOT kept at 28
-// or 29 because the region, pool and notification pointers and separate result flag require a byte match.
-// M3 lane 16 r296 (H2M_FAST with 0xdaaa0, 0xdae60, 0xdb760, 0xd9d60, 0xd9e70, 0xd9ff0, 0xda860, 0xdaa50, 0xd6800 and
-// 0xdb110, all MATCH each run; aligned rows unpaired raw/registers masked), all on the match-only 28 form (19/5), NOT
-// kept. One to eight, twelve, sixteen, twenty and twenty-four unused locals at the top 28 each (diagnostic, same
-// code): the operand order of the two notification lookups does not follow the count of locals. The destroy block
-// without the 0x10001 guard: the 0x10000 arm first 29 (21/7), a switch on the low bit with case 0 first 289 (1884 B,
-// 32/16), with case 1 first 268 (31/14), the three outcomes assigned in one chain 282 (1884 B, 42/25), the state
-// compare held in a bool declared ahead of the arms 113 (23/9: the arms in retail's order, but `sete` for the compare
-// and no 1 in ESI), survival held and cleared in the second arm 293 (21/7). With the guard and the 0x10000 test
-// repeated inside it 283 (1884 B, 26/12): the arms and the 1 in ESI are then retail's; what is left is the guard's own
-// `test eax, 0x10001; je`, the state pointer in EAX (retail EDX) with the scratch registers that follow it, and the
-// two notification operands. With both bits held in bools for the guard 453 (1884 B, +0xc). Reading (a guess from
-// these forms, not traced): the arms may have to weigh less than the vehicle block for the 1 to stay in ESI up to the
-// state compare, which retail gets with no test of its own. Body unchanged at 420.
 // @retail 0xda110
 void __stdcall function_da110(long permutation_index, s_damage_info *info, long object_index, s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
-	/* retail keeps the region index on the stack (`ret 0x14`, every caller pushes it): read once through its address */
-	long const *region_reference = &region_index;
-	s_damage_info_region *region = &info->regions[*region_reference];
+	s_damage_info_region *region = &info->regions[region_index];
 	s_damage_info_permutation *permutation = &region->permutations[permutation_index];
 
 	if (g_4e6948->mode != 4)
@@ -3555,8 +2373,8 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 		function_a7a30(object_index, 0x200);
 	}
 
-	((s_object_region_state *)((byte *)object + object->region_states_offset))[region_index].destroyed_permutations |=
-		1 << permutation_index;
+	s_object_region_state *region_states = (s_object_region_state *)((byte *)object + object->region_states_offset);
+	word_flags_set(&region_states[region_index].destroyed_permutations, permutation_index, true);
 
 	if (permutation->unknown22 != NONE && permutation->unknown20 != NONE)
 	{
@@ -3574,7 +2392,7 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 				{
 					byte *seat = (byte *)definition->unit.seats.address + iterator.seat_index * 0xb0;
 
-					bool seat_ejects = (*(dword *)seat >> 19) & 1;
+					bool seat_ejects = bit_vector_test((dword *)seat, 19);
 
 					if (seat_ejects && *(long *)(seat + 0xac) == permutation->unknown22)
 						function_b9c60(iterator.unit_index, false);
@@ -3585,7 +2403,7 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 
 	if (permutation->unknown10 != NONE)
 	{
-		bool at_marker = (permutation->flags >> 20) & 1;
+		bool at_marker = bit_vector_test(&permutation->flags, 20);
 
 		function_d9d60(object_index, permutation->unknown24, permutation->unknown10, owner, at_marker);
 	}
@@ -3597,15 +2415,15 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 	}
 
 	if (permutation->flags & 2)
-		object->unknown18[1] |= 1;
+		byte_flags_set(&object->unknown18[1], 0, true);
 	if (permutation->flags & 4)
-		object->unknown18[1] |= 2;
+		byte_flags_set(&object->unknown18[1], 1, true);
 	if (permutation->flags & 8)
-		object->unknown18[1] |= 4;
+		byte_flags_set(&object->unknown18[1], 2, true);
 	if (permutation->flags & 0x10)
-		object->unknown18[1] |= 8;
+		byte_flags_set(&object->unknown18[1], 3, true);
 	if (permutation->flags & 0x400000)
-		accumulator->flags |= 0x400;
+		bit_vector_set(&accumulator->flags, 10, true);
 
 	if (permutation->flags & 0x60)
 	{
@@ -3613,7 +2431,8 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 
 		if ((1 << ((s_damage_object_datum *)g_4e0300->data)[object_index & 0xffff].type) & 3)
 		{
-			long weapon_index = unit_get_current_weapon(object_index);
+			long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(object_index),
+				unit_weapon_view_get(object_index)->current_weapon_index);
 
 			if (weapon_index != NONE)
 				function_100390(weapon_index, barrel_index);
@@ -3629,7 +2448,8 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 
 		if ((1 << ((s_damage_object_datum *)g_4e0300->data)[object_index & 0xffff].type) & 3)
 		{
-			long weapon_index = unit_get_current_weapon(object_index);
+			long weapon_index = unit_weapon_in_slot(unit_weapon_view_get(object_index),
+				unit_weapon_view_get(object_index)->current_weapon_index);
 
 			if (weapon_index != NONE)
 				function_1003e0(weapon_index, barrel_index);
@@ -3652,37 +2472,49 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 		byte *vehicle = (byte *)DAMAGE_OBJECT(object_index);
 
 		if (permutation->flags & 0x400)
-			*(word *)(vehicle + 0x352) |= 1;
+			word_flags_set((word *)(vehicle + 0x352), 0, true);
 		if (permutation->flags & 0x800)
-			vehicle[0x352] |= 2;
+			word_flags_set((word *)(vehicle + 0x352), 1, true);
 		if (permutation->flags & 0x1000)
-			vehicle[0x352] |= 4;
+			word_flags_set((word *)(vehicle + 0x352), 2, true);
 		if (permutation->flags & 0x2000)
-			vehicle[0x352] |= 8;
+			word_flags_set((word *)(vehicle + 0x352), 3, true);
 		if (permutation->flags & 0x4000)
-			vehicle[0x352] |= 0x10;
+			word_flags_set((word *)(vehicle + 0x352), 4, true);
 		if (permutation->flags & 0x8000)
-			vehicle[0x352] |= 0x20;
+			word_flags_set((word *)(vehicle + 0x352), 5, true);
 	}
+
+	bool destroyed = false;
 
 	if (permutation->flags & 1)
 	{
-		if (!function_db110(object_index, false, false))
+		if (function_db110(object_index, false, false))
+		{
+			destroyed = false;
+		}
+		else
 		{
 			object->body_vitality = 0.0f;
 			function_d6800(object_index, owner, true, false);
-			accumulator->flags |= 1;
+			destroyed = true;
 		}
 	}
 	else if (permutation->flags & 0x10000)
 	{
-		if (g_4e6948->state != 1 || !function_db110(object_index, true, false))
+		if (g_4e6948->state == 1 && function_db110(object_index, true, false))
+		{
+			destroyed = false;
+		}
+		else
 		{
 			object->body_vitality = 0.0f;
 			function_d6800(object_index, owner, true, false);
-			accumulator->flags |= 1;
+			destroyed = true;
 		}
 	}
+	if (destroyed)
+		bit_vector_set(&accumulator->flags, 0, true);
 
 	if (permutation->flags & 0x80)
 	{
@@ -3690,19 +2522,19 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 		{
 			s_damage_object *current = DAMAGE_OBJECT(object_index);
 
-			bool already_set = current->unknown04[0] & 1;
+			bool already_set = bit_vector_test((dword *)current->unknown04, 0);
 
 			if (!already_set)
 			{
 				if (function_b9d20(object_index))
 					function_bef30(object_index, 1, 0, 0, false);
-				*(dword *)current->unknown04 |= 1;
+				bit_vector_set((dword *)current->unknown04, 0, true);
 				function_b8b70(object_index);
 			}
 		}
 		else
 		{
-			accumulator->flags |= 4;
+			bit_vector_set(&accumulator->flags, 2, true);
 		}
 	}
 
@@ -3712,7 +2544,7 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 		{
 			s_damage_object *child = DAMAGE_OBJECT(child_index);
 
-			bool is_child = TEST_FIELD_BIT(child->flags04.permutation_child);
+			bool is_child = bit_vector_test((dword *)child->unknown04, 26);
 
 			if (is_child)
 				function_d6800(child_index, owner, true, false);
@@ -3741,9 +2573,9 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 			if (kind)
 			{
 				if (kind > 2)
-					accumulator->unknown2e |= 1 << section_index;
+					word_flags_set((word *)&accumulator->unknown2e, section_index, true);
 				else
-					accumulator->unknown2c |= 1 << section_index;
+					word_flags_set((word *)&accumulator->unknown2c, section_index, true);
 			}
 		}
 		else
@@ -3792,31 +2624,11 @@ void __stdcall function_da110(long permutation_index, s_damage_info *info, long 
 			{
 				if (iterator.seat_index == seat_index)
 				{
-					long unit_index = iterator.unit_index;
-					s_unit_event_handler *handler = g_467840;
-					s_unit_event event;
+					s_unit_request request;
 
-					memset(&event, 0, sizeof(event));
-					event.type = 0x1e;
-					function_b7360(unit_index);
-
-					bool handled = handler->handle(unit_index, &event);
-
-					if (unit_index != NONE)
-					{
-						long player_index = DAMAGE_OBJECT(unit_index)->player_index;
-
-						if (player_index != NONE)
-						{
-							short controller = *(short *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x28);
-
-							if (controller != NONE)
-							{
-								function_1e6980((s_time_entry *)((byte *)g_51e9c0 + controller * 0x1b0 + 0x150),
-									(short)event.type, handled);
-							}
-						}
-					}
+					memset(&request, 0, sizeof(request));
+					request.type = 0x1e;
+					function_e6900(iterator.unit_index, &request);
 				}
 			}
 		}
