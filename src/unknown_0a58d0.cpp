@@ -254,9 +254,9 @@ void function_b58c0(long index, dword mask);
 // @retail 0xa7a30
 void function_a7a30(long index, dword mask)
 {
-	long identifier = ((s_object_header *)g_4e0300->data)[index & 0xffff].object->field_d4;
-	if (identifier != NONE)
-		function_b58c0(identifier, mask);
+	s_object_view *object = ((s_object_header *)g_4e0300->data)[index & 0xffff].object;
+	if (object->field_d4 != NONE)
+		function_b58c0(object->field_d4, mask);
 }
 
 
