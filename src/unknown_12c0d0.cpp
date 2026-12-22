@@ -2348,6 +2348,17 @@ extern D3DResource *g_485ae4, *g_485ae8, *g_485aec;
 // Compiler trace of the 76 form: the zero left after the load call is a candidate with 9 references and weighted cost
 // 1 that never gets a register, and none of 27 other colouring decisions tried for it brings the count down. Body
 // unchanged at 153.
+// F665. Still +0x16, bitmap in ESI, result at 0x18. At +0x18f retail clears EBX once for the pointer
+// and byte tests, the wait clear and the type switch. The first output marks a wait, the second a failed
+// allocation. A resident hit must keep that failure. Accepting a locked null 153, returning the primary
+// after a scaled search 157 or with common failure 194, lock in the loop guard 165. Cancelling wait on
+// a locked miss with that guard 146 (659 bytes, NOT kept, only seven better and repeats the lock test).
+// It clears EBX after the load, uses it for block time and clears it again. Carrying a return requirement
+// on a miss 289 or excluding a shared hit too 292. Primary and lock guarding all probes 279 (EBX stays
+// zero, time in EBP, still one mask). Policy at the join 160, locked return separate 179. Distinct
+// primary wait and default demand at priority 241 or shared lookup 207. Return requirement before
+// loading 239 or only without a shared result 253. Exclusive lock cancellation or search on a miss
+// 153, with common failure 169. Eleven peers matched throughout.
 // @retail 0x12ce00
 D3DTexture *function_12ce00(s_bitmap_data *bitmap, dword flags, real bias)
 {
