@@ -2020,6 +2020,15 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 // start 783.
 // On the kept body: the time step named at the velocity update instead of at the age 827 (3484 B); with two lifetime
 // arms 872 (3515 B); with the scalar order above 892 (3531 B). Body unchanged at 822.
+// M3 lane 14 r270 (H2M_FAST with 0x38390, 0x391f0, 0x28580 and 0x12de70, MATCH each run, 0x36b50 242; control 822 at
+// 3483/3483 B, +0x17): the three spawn speeds read through one `vector3f const *` 822; the fade's duration named once
+// with the fade as one conditional 827 (+0x8); the two horizontal wraps testing the high side first 849 (3499 B); the
+// exclusion offset as a vector3f with its squared length through length_sq3f 822; the live test with the exclusion ahead
+// of the count 834; the spawn colour stored after the age 822. The volume gather through a named element pointer
+// re-measured 821, with each jitter row's draw named 819 (lane 15 r240's form); on that the exclusion offset as a
+// vector3f, the definition's jitter and force triples through two `vector3f const *`, or the exclusion vector with the
+// spawn speeds through a pointer 819 each; the two definition pointers alone 822. Still BLOCKED-BY 0x38390. Body
+// unchanged at 822.
 // @retail 0x38450
 bool __stdcall function_38450(byte *state, byte const *definition, real remaining)
 {
