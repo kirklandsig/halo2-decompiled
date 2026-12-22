@@ -16,7 +16,7 @@
 # game's reads, so it moves the focus once at any frame rate (the runner
 # appends the taps to the followed script once the game runs;
 # port/menus/README.md).
-# menus: --seconds 700 --tag menus-d --online-loopback 51600,51500
+# menus: --seconds 700 --tag menus-d --online-loopback 51600,51500 --ends any
 60    press start-button 8    # title screen [0x9]: start
 105   press a-button 8        # choose profile [0xa]: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard [0xa7]: start (ends it with the offered name)

@@ -603,6 +603,58 @@ static int replace_two_open_files(const char *folder)
 	return good;
 }
 
+#ifdef PORT_STRICT_SYSTEM
+/* the first 20 old files kept open through more renames of their name than
+   there are names to put old files aside under: more in a row than a rename
+   is tried again for */
+static int replace_with_old_ones_open(const char *folder, int times)
+{
+	static char name[1100], fresh[1100];
+	char bytes[16];
+	int kept[20], count = 0, fd, i, good;
+	snprintf(name, sizeof(name), "%s/kept.bin", folder);
+	snprintf(fresh, sizeof(fresh), "%s/fresh.bin", folder);
+	good = make_file(name, "old");
+	for (i = 0; i < times && good; i++)
+	{
+		fd = open(name, O_RDONLY | O_CLOEXEC);
+		good = fd >= 0 && make_file(fresh, "new") && rename(fresh, name) == 0;
+		if (fd >= 0 && count < 20)
+			kept[count++] = fd;
+		else if (fd >= 0)
+			close(fd);
+	}
+	if (!good)
+		printf("NOTE rename %d of %d failed (error %d)\n", i, times, errno);
+	good = good && holds(name, "new") && read(kept[0], bytes, 16) == 3 && memcmp(bytes, "old", 3) == 0;
+	while (count)
+		close(kept[--count]);
+	unlink(fresh);
+	unlink(name);
+	return good;
+}
+
+/* a folder kept from the other programs that ask for it (the locks are the
+   system's own, so a second lock of this program is refused too) */
+static void test_folder_lock(const char *folder)
+{
+	static char missing[1100];
+	intptr_t lock = -1, other = -1;
+	int good, held;
+	good = count_names(folder) == 0 && port_host_folder_lock(folder, &lock) == 1;
+	held = port_host_folder_lock(folder, &other) == 0;
+	TEST_CHECK("port_host_folder_lock", "gives a folder to one at a time", good && held && other == -1);
+	port_host_folder_unlock(lock);
+	good = count_names(folder) == 0 && port_host_folder_lock(folder, &other) == 1;
+	port_host_folder_unlock(other);
+	TEST_CHECK("port_host_folder_unlock", "lets it go, and leaves nothing in it", good && count_names(folder) == 0);
+	snprintf(missing, sizeof(missing), "%s/no_such_folder", folder);
+	TEST_CHECK("port_host_folder_lock", "says that a folder that is not there cannot be locked",
+		port_host_folder_lock(missing, &lock) == -1);
+}
+
+#endif
+
 static void test_renames(const char *folder)
 {
 	static char name[1100], other[1100], inner[1100];
@@ -1269,6 +1321,11 @@ static void test_strict_system(const char *root)
 			good && count_names(folder) == 1);
 		unlink(path);
 		TEST_CHECK("rename", "replaces two open files of a folder there too", replace_two_open_files(folder));
+		TEST_CHECK("rename", "replaces an open file 300 times with the first 20 old ones still open",
+			replace_with_old_ones_open(folder, 300) && count_names(folder) == 0);
+		port_strict_old = 0;
+		test_folder_lock(folder);
+		port_strict_old = 1;
 		empty_folder(folder);
 		rmdir(folder);
 	}
@@ -1354,6 +1411,9 @@ int main(void)
 	TEST_CHECK("log2f", "is the power of 2", log2f(g_twof * 4.0f) == 3.0f && log2f(g_halff) == -1.0f);
 	TEST_CHECK("powf", "raises to a power", powf(g_twof, 10.0f) == 1024.0f &&
 		fabsf(powf(g_twof, g_halff) - 1.41421356f) < 2e-7f);
+	/* (2 written out: an optimising compiler makes exp2 of it, which one of
+	   the two C libraries lacks, so the program would not link) */
+	TEST_CHECK("powf", "raises a 2 that the compiler sees", powf(2.0f, g_twof * 5.0f) == 1024.0f);
 	{
 		/* within a float's last digit (the Windows forms go through
 		   double); stored as floats first, as sqrtf's are */
