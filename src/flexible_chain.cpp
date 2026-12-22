@@ -318,13 +318,3 @@ void function_116750(s_chain_record *record, s_chain_definition *definition, s_l
 	}
 	record->origin = *origin;
 }
-
-// Nine populated slots and three null slots in the retail callback table.
-void *g_4674a0[12] =
-{
-	(void *)function_115d10, (void *)function_115d50,
-	(void *)function_115d70, (void *)function_115d80,
-	(void *)function_115da0, (void *)function_115ff0,
-	(void *)function_1160c0, (void *)function_116010,
-	0, 0, 0, (void *)function_116080
-};
