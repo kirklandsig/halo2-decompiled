@@ -5793,13 +5793,15 @@ void function_2d140(long tag, real const *weights, long columns, long rows, s_fi
                 {
                     long target_width = 0, target_height = 0;
                     function_01dd60(target, &target_width, &target_height);
-                    long scaled_width = (long)(*(real const *)(entry + 0x58) * (real)target_width > 64.0f ? *(real const *)(entry + 0x58) * (real)target_width : 64.0f);
-                    long scaled_height = (long)(*(real const *)(entry + 0x58) * (real)target_height > 64.0f ? *(real const *)(entry + 0x58) * (real)target_height : 64.0f);
+                    real width_real = (real)target_width;
+                    long scaled_width = (long)(*(real const *)(entry + 0x58) * width_real > 64.0f ? *(real const *)(entry + 0x58) * width_real : 64.0f);
+                    real height_real = (real)target_height;
+                    long scaled_height = (long)(*(real const *)(entry + 0x58) * height_real > 64.0f ? *(real const *)(entry + 0x58) * height_real : 64.0f);
                     if (scaled_width * scaled_height > 76800)
                     {
                         real scale = sqrtf(76800.0f / (target_width * target_height));
-                        scaled_width = (long)((real)target_width * scale);
-                        scaled_height = (long)((real)target_height * scale);
+                        scaled_width = (long)(width_real * scale);
+                        scaled_height = (long)(height_real * scale);
                         if (scaled_width < 64 || scaled_height < 64)
                         {
                             if (!g_55e6c5) g_55e6c5 = true;

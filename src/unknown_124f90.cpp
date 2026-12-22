@@ -3954,7 +3954,7 @@ void function_127400(bool update_driver)
 			listener->active = true;
 			listener->unknown07 = location_point_in_cluster_zone(&location, &position);
 			matrix4x3_from_point_and_axes_inline(&listener->matrix, &position, &forward, &up);
-			matrix4x3_inverse_transform_vector_inline(&listener->matrix, &velocity, &listener->velocity);
+			world_vector_to_listener(&listener->matrix, &velocity, &listener->velocity);
 			listener->leaf_index = location.leaf_index;
 			listener->cluster_index = location.cluster_index;
 		}

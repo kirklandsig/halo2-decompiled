@@ -24,7 +24,7 @@ static inline void matrix4x3_from_point_and_axes_inline(transform4x3f *out, poin
 }
 
 /* the vector in the matrix's frame: scaled by 1 / scale and dotted with the axes (function_1427f0 is this out of line) */
-static inline void matrix4x3_inverse_transform_vector_inline(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
+static inline void world_vector_to_listener(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
 {
 	real x = vector->i;
 	real y = vector->j;
