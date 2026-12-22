@@ -2,6 +2,16 @@
 
 The newest entry comes first.
 
+## 2026-12-22: 11257 functions match
+
+```
+matched 11257 of 11326 game functions (2621901 of 2786206 bytes, 94.10%)
+matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
+```
+
+2 new matches, none lost:
+- @andrewnakas's #2258, #2259: `0x22cf0` (417 to 0) and `0x294380` (164 to 0) match. The first takes the light from the structure's samples as the listing does; the second steers the flock through the helpers its sibling functions already use.
+
 ## 2026-12-22: 11255 functions match
 
 ```
