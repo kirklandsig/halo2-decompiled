@@ -56,6 +56,8 @@ static uint64_t (*latency)(struct pa_simple *, int *);
 
 static int pulse_play(const int16_t *samples, unsigned frames)
 {
+    if (!connection)
+        return 0; /* no server yet: the queue looks for one */
     return write_bytes(connection, samples, frames * sound_output_channels() * sizeof(*samples), NULL) >= 0;
 }
 
@@ -69,6 +71,8 @@ static unsigned pulse_holding(void)
 
 static void pulse_finish(int played)
 {
+    if (!connection)
+        return;
     if (played && drain(connection, NULL) < 0)
         fputs("sound: could not drain host output\n", stderr);
     disconnect(connection);
@@ -190,13 +194,14 @@ unsigned sound_pulse_speakers(void)
     return answer.done ? answer.speakers : 0;
 }
 
-const struct sound_sink *sound_pulse_open(void)
+const struct sound_host sound_pulse_host = {"pulse", pulse_play, pulse_finish, sound_host_reserve, sound_host_reserve,
+                                            pulse_holding};
+
+int sound_pulse_open(void)
 {
-    static const struct sound_host host = {"pulse", pulse_play, pulse_finish, sound_host_reserve, sound_host_reserve,
-                                           pulse_holding};
     library = load();
     if (!library)
-        return NULL;
+        return -1;
     struct pa_simple *(*connect)(const char *, const char *, enum pulse_direction, const char *,
                                  const char *, const struct pulse_spec *, const struct pa_channel_map *,
                                  const struct pulse_buffer *, int *) = dlsym(library, "pa_simple_new");
@@ -204,7 +209,8 @@ const struct sound_sink *sound_pulse_open(void)
     drain = dlsym(library, "pa_simple_drain");
     disconnect = dlsym(library, "pa_simple_free");
     latency = dlsym(library, "pa_simple_get_latency");
-    if (connect && write_bytes && drain && disconnect) {
+    int usable = connect && write_bytes && drain && disconnect;
+    if (usable) {
         unsigned channels = sound_output_channels();
         const struct pulse_spec format = {pulse_s16le, sound_output_rate, (uint8_t)channels};
         const struct pulse_buffer buffer = {~0u, sound_host_reserve * channels * sizeof(int16_t), ~0u, ~0u, ~0u};
@@ -212,9 +218,9 @@ const struct sound_sink *sound_pulse_open(void)
         connection = connect(NULL, "Halo 2", pulse_playback, NULL, "Game sound", &format,
                              channels == 6 ? &speakers : NULL, &buffer, NULL);
         if (connection)
-            return sound_host_start(&host);
+            return 1;
     }
     dlclose(library);
     library = NULL;
-    return NULL;
+    return usable ? 0 : -1;
 }

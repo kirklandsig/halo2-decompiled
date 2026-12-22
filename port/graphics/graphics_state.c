@@ -137,11 +137,17 @@ void WINAPI port_D3DDevice_SetShaderConstantMode(DWORD mode)
 
 /* D3DDevice_SetPixelShader(handle): function_13cd0 clears the pixel
    shader with 0 (the game's shaders go through
-   D3DDevice_SetPixelShaderProgram). Kept. */
+   D3DDevice_SetPixelShaderProgram). Kept; lane 7's round 348: and 0 is no
+   pixel program from here on (before, the last program went on: a draw
+   after it would have read the textures and constants of a program the
+   game had taken away), once the words written so far are read. */
 PORT_GFX_EXPORT(D3DDevice_SetPixelShader, "_D3DDevice_SetPixelShader@4");
 void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
 {
+	port_push_run();
 	port_graphics.pixel_shader = handle;
+	if (!handle)
+		port_graphics.has_pixel_shader_program = 0;
 }
 
 /* D3DDevice_SetPixelShaderProgram(definition): function_15180,
@@ -273,13 +279,15 @@ void WINAPI port_D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *
    g_485adc and g_485ae0 (scaled for the first person view) with the
    vertex program flag. Stored where the game's build stores them, at the
    device's +0x1c10 and +0x1c14 with the flag ORed into +0x1c18
-   (function_13450's inline form). */
+   (function_13450's inline form), once the words written before are read
+   (lane 7's round 348: what they draw is cut by the planes before). */
 PORT_GFX_EXPORT(D3DDevice_SetDepthClipPlanes, "_D3DDevice_SetDepthClipPlanes@12");
 void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane, DWORD flags)
 {
 	unsigned char *device = port_graphics.device;
 	if (!device || !port_graphics.exists)
 		return;
+	port_push_run();
 	memcpy(device + PORT_DEVICE_CLIP_NEAR, &near_plane, sizeof(float));
 	memcpy(device + PORT_DEVICE_CLIP_FAR, &far_plane, sizeof(float));
 	*(DWORD *)(device + PORT_DEVICE_CLIP_FLAGS) |= flags;
@@ -289,23 +297,34 @@ void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane,
    palette): stages 0 to 3 (function_1cf50 and function_1cf80 set
    textures; function_12560 sets g_484dbc on all four palettes,
    function_015c90 and function_015b70 a map's); nothing read back. Kept,
-   without a reference (the game keeps its own); the pixel stage reads the
-   texture's level 0 at each pixel, and a palette texture through the
-   stage's palette (graphics_pixel.c). */
+   without a reference (the game keeps its own; one it releases while it
+   is set stays until the stage gets another, port_resource_unset of
+   graphics_resources.c); the pixel stage reads the texture's level 0 at
+   each pixel, and a palette texture through the stage's palette
+   (graphics_pixel.c). */
+void port_resource_unset(void *header);
 PORT_GFX_EXPORT(D3DDevice_SetTexture, "_D3DDevice_SetTexture@8");
 void WINAPI port_D3DDevice_SetTexture(DWORD stage, struct D3DBaseTexture *texture)
 {
 	port_push_run();
-	if (stage < PORT_TEXTURE_STAGES)
+	if (stage < PORT_TEXTURE_STAGES && port_graphics.textures[stage] != texture)
+	{
+		void *before = port_graphics.textures[stage];
 		port_graphics.textures[stage] = texture;
+		port_resource_unset(before);
+	}
 }
 
 PORT_GFX_EXPORT(D3DDevice_SetPalette, "_D3DDevice_SetPalette@8");
 void WINAPI port_D3DDevice_SetPalette(DWORD stage, struct D3DPalette *palette)
 {
 	port_push_run();
-	if (stage < PORT_TEXTURE_STAGES)
+	if (stage < PORT_TEXTURE_STAGES && port_graphics.palettes[stage] != palette)
+	{
+		void *before = port_graphics.palettes[stage];
 		port_graphics.palettes[stage] = palette;
+		port_resource_unset(before);
+	}
 }
 
 /* D3DDevice_SetIndices(indices, base): function_13cd0 clears them (0, 0). */

@@ -21,7 +21,8 @@
 
    Where Windows's sockets differ from a POSIX host's, and what is done:
    - a socket cannot be asked whether it waits, so the answer is kept here
-     for every socket this file opened;
+     for every socket this file opened, 256 at once; one more is refused,
+     as by a system that has no more sockets;
    - a read has no flag for not waiting: the socket is asked first whether
      something is there;
    - a datagram longer than the room for it is an error (with the room
@@ -31,7 +32,10 @@
      it was passed on too often). That is not what the game asked for: both
      notices are turned off for every datagram socket, one that comes all
      the same at a read is passed over, and a send that got one in place
-     of its own answer is made again;
+     of its own answer is made again. Anyone on the network can cause such
+     notices, so they never count as a failure of the socket: after 64 in
+     a row a read says that nothing is there now, and a send that it would
+     have to wait (a socket that waits goes on reading);
    - a send for which the system has no room for the moment has an error of
      its own; here it is a call that would have to wait, as on a POSIX
      host. A cable pulled out, a network adapter that is off after a sleep
@@ -121,6 +125,7 @@ struct port_ws_set
 #define PORT_WS_INTERRUPTED 10004
 #define PORT_WS_ACCESS 10013
 #define PORT_WS_INVALID 10022
+#define PORT_WS_NO_SOCKETS 10024                  /* no more sockets */
 #define PORT_WS_WOULD_BLOCK 10035
 #define PORT_WS_IN_PROGRESS 10036
 #define PORT_WS_ALREADY 10037
@@ -421,11 +426,22 @@ static int ws_place(port_ws_socket s, int add)
 	return free_place;
 }
 
-static void ws_note(port_ws_socket s, int no_wait)
+/* a new socket, which waits until it is told not to; 0 when there is no
+   place for it */
+static int ws_remember(port_ws_socket s)
 {
 	int place;
 	pthread_mutex_lock(&ws_lock);
 	place = ws_place(s, 1);
+	pthread_mutex_unlock(&ws_lock);
+	return place >= 0;
+}
+
+static void ws_note(port_ws_socket s, int no_wait)
+{
+	int place;
+	pthread_mutex_lock(&ws_lock);
+	place = ws_place(s, 0);
 	if (place >= 0)
 		ws_sockets[place].no_wait = no_wait;
 	pthread_mutex_unlock(&ws_lock);
@@ -481,6 +497,12 @@ int PORT_NET_CALL port_net_socket(int family, int kind)
 		ws_close(s);
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	}
+	if (!ws_remember(s))
+	{
+		/* one more than this file can keep the way of */
+		ws_close(s);
+		return port_net_record(PORT_NET_ERROR_OTHER, PORT_WS_NO_SOCKETS);
+	}
 	if (host_type == PORT_WS_DATAGRAM)
 	{
 		/* no notice of a datagram that could not be delivered (above); a
@@ -491,7 +513,6 @@ int PORT_NET_CALL port_net_socket(int family, int kind)
 		returned = 0;
 		ws_control_more(s, PORT_WS_EXPIRED_NOTICE, &off, sizeof(off), NULL, 0, &returned, NULL, NULL);
 	}
-	ws_note(s, 0);
 	return (int)s;
 }
 
@@ -585,11 +606,21 @@ int port_net_host_send_frame(int s, const struct port_net_frame *frame, const vo
 	{
 		/* a notice of an earlier datagram: this one has not gone yet */
 		int detail = ws_last_error();
-		if (!ws_is_notice(detail) || notices == WS_NOTICES)
+		if (!ws_is_notice(detail))
 			return ws_send_failed_with(detail);
+		if (notices == WS_NOTICES)
+			return ws_failed_with(PORT_WS_WOULD_BLOCK);
 		sent = 0;
 	}
 	return sent < PORT_NET_FRAME_SIZE ? 0 : (int)(sent - PORT_NET_FRAME_SIZE);
+}
+
+static void ws_pause(int milliseconds)
+{
+	struct timespec wait;
+	wait.tv_sec = milliseconds / 1000;
+	wait.tv_nsec = (long)(milliseconds % 1000) * 1000000L;
+	nanosleep(&wait, NULL);
 }
 
 /* whether a read of the socket would find something now (or fail: the
@@ -625,8 +656,17 @@ int port_net_host_read_frame(int s, struct port_net_frame *frame, void *buffer,
 		if (ws_receive_from(ws_of(s), pieces, length ? 2 : 1, &read, &flags, host.bytes, &host_length, NULL, NULL))
 		{
 			int detail = ws_last_error();
-			if (ws_is_notice(detail) && notices < WS_NOTICES)
-				continue;       /* the notice of a datagram not delivered: not a datagram */
+			if (ws_is_notice(detail))
+			{
+				/* the notice of a datagram not delivered: not a datagram */
+				if (notices < WS_NOTICES)
+					continue;
+				if (no_wait || port_net_host_is_nonblocking(s))
+					return ws_failed_with(PORT_WS_WOULD_BLOCK);
+				ws_pause(1);
+				notices = 0;
+				continue;
+			}
 			if (detail != PORT_WS_TOO_LONG)
 				return ws_failed_with(detail);
 			/* longer than the room: the room is full, the rest is cut off */
@@ -720,14 +760,6 @@ static int ws_in(const struct port_ws_set *set, port_ws_socket s)
 			return 1;
 	}
 	return 0;
-}
-
-static void ws_pause(int milliseconds)
-{
-	struct timespec wait;
-	wait.tv_sec = milliseconds / 1000;
-	wait.tv_nsec = (long)(milliseconds % 1000) * 1000000L;
-	nanosleep(&wait, NULL);
 }
 
 int port_net_host_wait(int count, const int *sockets, const unsigned char *wanted,
