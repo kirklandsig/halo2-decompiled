@@ -174,6 +174,27 @@ def scripts_resume():
 
 
 @check
+def scripts_level_list():
+    """The script for a run from the start of the last level a kept profile has come to (round 410): resume.txt's steps
+    to the campaign screen, one step down there to the level list (its first entry is the saved game), then A on the
+    entry, on the level the list opens on and on the difficulty; run.py's --difficulty finds its line."""
+    path = os.path.join(HERE, "scripts", "level-list.txt")
+    steps, resume = run.read_script(path)[0], run.read_script(os.path.join(HERE, "scripts", "resume.txt"))[0]
+    what = [(s["action"], s["words"][0], s["time"]) for s in steps]
+    assert what[:4] == [(s["action"], s["words"][0], s["time"]) for s in resume[:4]], what
+    assert [w[:2] for w in what[4:]] == [("tap", "dpad-down")] + [("press", "a-button")] * 3, what
+    held = [s for s in steps if s["action"] == "press"]
+    for a, b in zip(held, held[1:]):
+        assert b["time"] - a["time"] >= 20 and b["time"] - a["time"] - float(a["words"][1]) >= 12
+    assert held[2]["time"] + float(held[2]["words"][1]) + 6 <= steps[4]["time"] <= held[3]["time"] - 5, \
+        "the step down between the main menu's A and the campaign screen's"
+    with open(path) as f:
+        easy = run.with_difficulty(f.read(), "easy")
+    tap = [l for l in easy.split("\n") if "tap dpad-up" in l]
+    assert len(tap) == 1 and held[-2]["time"] + 12 <= float(tap[0].split()[0]) < held[-1]["time"], tap
+
+
+@check
 def scripts_tutorial():
     """Rounds 395 to 399: tutorial.txt has campaign.txt's presses at its
     times first; nothing in the second level before 600 s (its first look
@@ -2688,12 +2709,12 @@ def driver_toy_world():
         assert dg_.take(1000, door_, ahead) == goes_, (hit_, logg_)
         dg_.s = kept_
     ends_ = set()
-    for now_ in range(1000, 1007):
+    for now_ in range(1000, 1008):
         way_ = dg_.arms(now_, world_((28.4, -56.9, -4.0)))
         if way_:
             ends_.add(tuple(way_[-1]))
             assert math.dist(way_[0][:2], world_((27.0, -57.1, -4.0))[:2]) < 0.01, way_
-    assert len(ends_) == 6 and way_ is None, ends_
+    assert len(ends_) == 7 and way_ is None, ends_
     dg_.s.update({"arms": {}, "rounds": (100, 0)})
     assert dg_.arms(1010, world_((28.4, -56.9, -4.0))) is None and dg_.arms(1010, door_), "a long way with rounds left"
     dg_.s.update({"arms": {}, "rounds": (30, 0)})
@@ -2716,7 +2737,7 @@ def driver_toy_world():
     dg_.s["rounds"] = (20, 30)
     assert dg_.take(3000, rack_, ahead) and "+18.50 -41.50" in logg_[-1], logg_
     dg_.s.pop("take")
-    for now_ in range(3100, 3104):
+    for now_ in range(3100, 3105):
         assert dg_.arms(now_, rack_), dg_.s["arms"]
     assert not dg_.take(3110, rack_, ahead) and dg_.take(990, rack_, ahead), "again after a set back"
     # (the line back from the row's last rack is the whole of it, wherever the unit came to it from)
@@ -3570,6 +3591,54 @@ def driver_toy_world():
         if on_:                 # (no push more once it falls)
             du.approach(9, far_box, (0.0, 0.9, -0.7), ahead, 1030, 1.0)
             assert du.s.get("drops") == 1 and "pending" not in du.s and len(sentu) == 2, (du.s, sentu)
+    # and before it, from 0.45 to 1.5 off, the pushes at such a place are at half the pace and end 0.35 before it, with
+    # no jump; further off, or at a ramp's foot, they are the usual ones (round 410)
+    for from_, y_, z_, at_, slow_ in ((0.0, 0.0, 0.0, 0.3, True), (0.0, 0.0, 0.0, -0.4, True),
+                                      (0.0, 0.0, 0.0, -0.7, False), (0.0, -2.0, 0.0, 0.3, False)):
+        du, sentu, logu = fighter([], face=-1)
+        du.hints = {9: ((0.0, y_, from_), (0.0, 1.0, -2.0), (0.0, 4.0, -2.0))}
+        du.s.update({"goal": drive.GOALS.index(9), "moved_once": True, "hint_i": 1, "hint_fail": 0})
+        du.approach(9, far_box, (0.0, at_, z_), ahead, 1000, 1.0)
+        go_, stop_ = sentu[-2:]
+        n_ = int(stop_[1:].split("t ")[0])
+        assert go_.split()[3:] == (["-0.500", "0.000"] if slow_ else ["-1.000", "0.000"]), (at_, sentu)
+        assert not slow_ or 0.5 * drive.SPEED * n_ <= max(1.0 - at_ - 0.3, 0.2), (at_, sentu)
+    # in a run (where the process is known) every batch of lines begins with a mark of its own, on another clock than its
+    # first line's, so that it does not wait for the batch before it (round 410)
+    du, sentu, logu = fighter([], face=-1)
+    du.send(["+0 drop"])
+    du.pid = 1
+    du.send(["+0 stick left 0 1", "+66t stick left 0 0"])
+    du.send(["+0 drop", "+0 down right-trigger"])
+    du.send(["+30t press a-button 4t"])
+    du.send(["level5 mark"])
+    assert sentu == ["+0 drop", "0t mark", "+0 stick left 0 1", "+66t stick left 0 0", "0t mark", "+0 drop",
+                     "+0 down right-trigger", "0 mark", "+30t press a-button 4t", "level5 mark"], sentu
+    # a run that is on goes on over the goal passed, its time begun anew, but not to one that is fought for (round 410)
+    for goal_, on_ in ((1031, True), (1037, False)):
+        du, sentu, logu = fighter([], face=-1)
+        du.s.update({"fourth": True, "goal": drive.GOALS4.index(goal_), "rush": 400, "rush_for": 500,
+                     "passed": []})
+        du.passed(10.0, 800, (0.0, 0.0, 0.0), "test")
+        assert (du.s.get("rush") == 800) == on_ and ("rush_for" in du.s) == on_, (goal_, du.s)
+    assert drive.GOALS4[drive.GOALS4.index(1037) + 1] in drive.FIGHT_FOR
+    # a way given up as blocked, and the walk straight at the volume ended too: the way again from a later place of it
+    # within 3.0, twice a goal, and only then the search (round 410)
+    for after_, again_, taken_ in ((((0.0, 1.0, 0.0), (0.0, 2.5, 0.0), (0.0, 9.0, 0.0)), 0, 2),
+                                   (((0.0, 1.0, 0.0), (0.0, 6.5, 0.0)), 0, None),
+                                   (((0.0, 1.0, 0.0), (0.0, 2.5, 0.0)), 2, None)):
+        du, sentu, logu = fighter([], face=-1)
+        du.hints = {9: ((0.0, 0.0, 0.0),) + after_}
+        du.s.update({"goal": drive.GOALS.index(9), "moved_once": True, "hint_i": 1, "hint_fail": 3, "detours": 2,
+                     "straight_fail": 2, "again": {9: again_}})
+        for k in range(3):
+            du.approach(9, far_box, (0.0, 0.3, 0.0), ahead, 1000 + 100 * k, 1.0 + k)
+            if du.s["again"][9] > again_:
+                break
+        if taken_:
+            assert du.s["hint_i"] == taken_ and "search" not in du.s and "hint_off" not in du.s and not k, (du.s, logu)
+        else:
+            assert "search" in du.s and du.s["again"] == {9: again_}, (du.s, logu)
     # a second way onto a known way: from the save north of volume 2's room the line that begins there, from
     # the walk south of it the way's own
     for start_, line_, first_ in (((42.4, -28.4, -4.0), 1, (41.4, -28.9)), ((39.6, -41.1, -4.0), 0, None)):
@@ -4115,6 +4184,17 @@ def driver_fourth_level():
             assert hit.rush(1.0, 1000, at, 31, box31), (rounds, hit.s)
         assert bool(d.take(1000, at, (1.0, 0.0, 0.0))) == takes, (goal, rounds, logs)
         assert ("to the weapons kept" in "".join(logs)) == takes, logs
+    # a weapon that fires on with the trigger let go is ended by one pull, once; one whose rounds go down with the
+    # trigger's lines, by a change of weapon, or that stand, is not
+    for step, pulled, held, pulls in ((3, 900, False, True), (3, 995, False, False), (3, 900, True, False),
+                                      (0, 900, False, False), (60, 900, False, False)):
+        d, sent, logs = driver()
+        d.s.update(pulled_at=pulled, trigger=held, rounds=(240, 0))
+        for n in range(1, 6):
+            before, d.s["rounds"] = d.s["rounds"], (240 - step * n, 0)
+            d.s["prev_tick"] = 1000 + 6 * n
+            d.fires_on(1000 + 6 * n, before)
+        assert sent == (["+0 press right-trigger 3t"] if pulls else []), (step, pulled, held, sent)
     # an enemy of the yard's waves that stands off higher, or behind a wall, is gone to by a planned way (HUNTS4), from
     # the way's place nearest the unit; one near on its own floor, or a place no way comes near, by a straight walk
     d, sent, logs = driver()
@@ -4163,6 +4243,13 @@ def driver_fourth_level():
         d, sent, logs = at_goal(1052, at4(x, 257.0, -8.2), origin=drive.START4, fa=0.0, rounds=rounds,
                                 vit_now=(30.0, 70.0, 1.0, 1.0))
         assert bool(d.rush(1.0, 1000, at4(x, 257.0, -8.2), 1052, box52)) == runs, (rounds, x, logs)
+    # from every rack of volume 17's room, a goal behind or two, a line leads on through the doorway and not the wall
+    for way in drive.ROWS_17 + drive.ROWS_17S:
+        for goal in (41, 40):
+            lines = [drive.HINTS[goal]] + [lead for lead, j in drive.LEADS[goal]]
+            line = min(lines, key=lambda l: min(math.dist(q[:2], way[-1][:2]) for q in l))
+            assert min(math.dist(q[:2], way[-1][:2]) for q in line) < (1.0 if goal == 40 else 4.0), (goal, way[-1])
+            assert goal == 41 or drive.DOOR_17[0] in line, (goal, way[-1])
     # every kept weapon's way ends in reach of its box or in it, on a floor of its own height
     for goal, known in drive.ARMS.items():
         assert goal in drive.GOALS + drive.GOALS4, goal
@@ -4170,6 +4257,244 @@ def driver_fourth_level():
             assert x0 < x1 and y0 < y1 and all(len(q) == 3 for q in way), (goal, way)
             far = 20.0 if goal in (17, 41, 40) else 6.5     # (back through the doorway from the two rooms after it)
             assert x0 - far <= way[-1][0] <= x1 + far and y0 - far <= way[-1][1] <= y1 + far, (goal, way)
+
+
+class ToyRide:
+    """A made-up vehicle for drive.py, with no game: a unit on an open floor with a script followed as ToyAim's is, and a
+    pool of objects with a vehicle in it, which the action button, held beside it, takes the unit into. There the look
+    stick turns the view (at a share of the speed on foot), the vehicle turns to the view, and the move stick drives it.
+    A wall may stand across its way, and another vehicle (kind, place) that somebody drives."""
+
+    fps, KIND, SIDE, TAGS = 30.0, 2, 1.7, 0x100000                 # the vehicle's kind; how near the button takes it; a table's place
+
+    def __init__(self, drive, unit, vehicle, goal=1053, wall=None, share=0.6, taken=False, opts=(),
+                 other=None):
+        self.other, self.place_no = other, 0                    # (which of the vehicle's seats the button takes)
+        self.d, self.t, self.tick, self.wait, self.made, self.steps, self.logs = drive, 10.0, 5000.0, [], 0, [], []
+        self.pos, self.yaw, self.pitch = list(unit), 90.0, 0.0
+        self.at, self.head, self.speed, self.wall, self.share = list(vehicle), -100.0, 0.0, wall, share
+        self.seat, self.taken, self.feet, self.stick, self.trigger, self.hold = None, taken, (0, 0), (0, 0), False, None
+        self.boxes, self.fired = [], 0
+        self.driver = dr = drive.Driver(self.send, lambda: "", self.logs.append, [], drive.parse_opts(list(opts)))
+        dr.memory, dr.s["lvl"], dr.s["play"] = self.memory, 0.5, 1.0
+        dr.begin4(1.0, 4990, self.pos, goal, "a check")
+        dr.s["passed"] = [(g, 900) for g, _ in dr.s["passed"]]
+        self.look = drive.Look(ToyAim.CURVE, ToyAim.THRESHOLD, ToyAim.RAMPS, ToyAim.SPEED)
+        drive.Look.read = classmethod(lambda cls, reads: self.look)
+
+    def send(self, lines):
+        self.wait.extend(lines)
+
+    def memory(self, address, size):
+        """The pool at 0x1000 with the unit at 5 and the vehicle at 9, the types at TAGS, the objects from 0x200000."""
+        heads = bytearray(12 * self.d.POOL_SIZE)
+        struct.pack_into("<HBBII", heads, 60, 0x77, 1, 0, 0, 0x200000)
+        struct.pack_into("<HBBII", heads, 108, 0x99, 1, 1, 0, 0x201000)
+        none = 0xffffffff
+        unit, car, big = bytearray(0x400), bytearray(0x400), bytearray(0x400)
+        if self.other:
+            struct.pack_into("<HBBII", heads, 144, 0xaa, 1, 1, 0, 0x202000)
+            struct.pack_into("<IIIIIII", big, 0, 0xe0000 + self.other[0], 0, 0, none, none, none, 0)
+            struct.pack_into("<12f", big, 0x64, *self.other[1], 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+        struct.pack_into("<IIIII", unit, 0, 0xabc, 0, 0, none, none)
+        struct.pack_into("<h", unit, 0x1fc, 0 if self.seat or self.taken else -1)
+        struct.pack_into("<IIIII", car, 0, 0xe0000 + self.KIND, 0, 0, none,
+                         0x770005 if self.seat or self.taken else none)
+        struct.pack_into("<I", car, 0x14, none)
+        h = math.radians(self.head)
+        struct.pack_into("<12f", car, 0x64, *self.at, math.cos(h), math.sin(h), 0.0, 0.0, 0.0, 1.0,
+                         self.speed * math.cos(h), self.speed * math.sin(h), 0.0)
+        types = b"".join(struct.pack("<II", 0, 0xe0000 + k) + bytes(0x20) for k in range(8))
+        for base, data in ((0x1000, heads), (self.TAGS, types), (0x200000, unit), (0x201000, car),
+                           (0x202000, big)):
+            if base <= address and address + size <= base + len(data):
+                return bytes(data[address - base:address - base + size])
+        return None
+
+    def reads(self):
+        d, y, p, h = self.d, math.radians(self.yaw), math.radians(self.pitch), math.radians(self.head)
+        r = {d.VOLUMES: d.VOLUMES4, d.PLACE: struct.pack("<3f", *(self.pos if not self.seat else (0.0, 0.0, 0.3))),
+             d.FACING: struct.pack("<3f", math.cos(y) * math.cos(p), math.sin(y) * math.cos(p), math.sin(p)),
+             d.VITALITY: struct.pack("<4f", 30.0, 70.0, 1.0, 1.0), d.LOOK_VIEW: struct.pack("<2f", y, p),
+             d.POOL: 0x1000, d.VEHICLE_TYPES: self.TAGS, d.RIDE: 0x990009 if self.seat else 0xffffffff,
+             d.RIDE_SEAT: self.place_no if self.seat else 0xffff}
+        if self.seat:
+            r.update(zip(d.RIDE_READS[2:], (struct.pack("<3f", *v) for v in (
+                self.at, (math.cos(h), math.sin(h), 0.0), (0.0, 0.0, 1.0),
+                (self.speed * math.cos(h), self.speed * math.sin(h), 0.0)))))
+        for n, place, half in self.boxes:
+            for field, v in zip(d.BOX_FIELDS, ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), tuple(c - half for c in place),
+                                               (2 * half,) * 3)):
+                r[d.box_spec(n, field)] = struct.pack("<3f", *v)
+        return r
+
+    def run(self, seconds, until=None):
+        d, dt, end, sample, read = self.d, 1.0 / 30.0, self.t + seconds, self.t, self.t
+        while self.t < end:
+            self.t, self.tick = self.t + dt, self.tick + 1.0
+            if self.t >= read:
+                read = self.t + 0.05
+                ToyAim.lines(self, self.t)
+            for step in sorted(self.steps):
+                if step[0] > self.t or step not in self.steps:
+                    continue
+                self.steps.remove(step)
+                w = step[2]
+                if w[0] == "drop":
+                    self.steps = [q for q in self.steps if q[1] > step[1]]
+                elif w[:2] == ["stick", "right"]:
+                    self.stick = (float(w[2]), float(w[3]))
+                elif w[:2] == ["stick", "left"]:
+                    self.feet = (float(w[2]), float(w[3]))
+                elif w[1] == "right-trigger":
+                    self.trigger = w[0] == "down"
+                elif w[1] == "x-button":
+                    self.hold = self.tick + int(w[2][:-1])
+            for k, v in enumerate(ToyAim.stretched(d, *self.stick)):
+                turn = self.look.turn(k, v, dt, 0.0) * (1.0 if v > 0 else -1.0) * (self.share if self.seat else 1.0)
+                if k == 0:
+                    self.yaw -= turn
+                else:
+                    self.pitch = max(-85.0, min(85.0, self.pitch + turn))
+            y = math.radians(self.yaw)
+            if self.hold and self.tick >= self.hold - 10:           # (held long enough: into the seat, or out of it)
+                self.hold = None
+                if self.seat:
+                    self.seat, self.pos = None, [self.at[0] + 1.2, self.at[1], self.at[2]]
+                elif math.dist(self.pos, self.at) <= self.SIDE and not self.taken:
+                    self.seat = 1
+            if self.seat:
+                off = (self.yaw - self.head + 180.0) % 360.0 - 180.0
+                self.head += max(-4.0, min(4.0, off))
+                self.speed += max(-0.01, min(0.01, 0.25 * self.feet[1] - self.speed))
+                h = math.radians(self.head)
+                to = (self.at[0] + self.speed * math.cos(h), self.at[1] + self.speed * math.sin(h))
+                if self.wall and self.wall(to):
+                    self.speed = 0.0
+                else:
+                    self.at[:2] = to
+                    q = [a - b for a, b in zip(self.at, d.START4)]
+                    self.at[2] = d.START4[2] + min(d.ROAD4, key=lambda r: d.dxy(r, q) + abs(r[2] - q[2]))[2]
+                self.fired += self.trigger
+            else:
+                self.pos[0] += d.SPEED * (self.feet[1] * math.cos(y) + self.feet[0] * math.sin(y))
+                self.pos[1] += d.SPEED * (self.feet[1] * math.sin(y) - self.feet[0] * math.cos(y))
+            if self.t >= sample:
+                sample = self.t + 0.2
+                self.driver.sample(self.t, int(self.tick), self.reads())
+            if until and until(self):
+                return True
+        return until is None
+
+
+@check
+def driver_vehicle():
+    """A vehicle in the fourth level (round 410): one that nobody drives is found in the pool of objects, gone to, taken
+    by the action button from beside it and driven along the known road, the goals on the way passed; one that is driven,
+    far off, or on its side is left alone; one that a wall holds is backed out, and left if that does not help."""
+    drive = load_drive()
+    look_read = drive.Look.read
+    assert math.dist(drive.ROAD4[-1], (112.0, 957.1, -8.3)) < 1.0 and len(drive.ROAD4) > 100
+    for a, b in zip(drive.ROAD4, drive.ROAD4[1:]):
+        assert 0.5 < drive.dxy(a, b) < 40.0 and abs(a[2] - b[2]) < 0.75 * drive.dxy(a, b), (a, b)
+    o = drive.START4
+
+    def at(q):
+        return [a + b for a, b in zip(o, q)]
+    n = min(range(len(drive.ROAD4)), key=lambda k: drive.dxy(drive.ROAD4[k], (7.0, 272.7)))
+    first = drive.ROAD4[n]                                  # (by the two that squad 98 leaves)
+    try:
+        w = ToyRide(drive, at((first[0] + 1.0, first[1] - 6.0, first[2])), at((10.5, 273.0, -5.4)))
+        w.boxes = [(53, at(drive.ROAD4[n + 6]), 1.5), (55, at(drive.ROAD4[n + 13]), 1.5), (56, at(drive.ROAD4[n + 18]), 2.0)]
+        assert w.run(40.0, lambda w: w.seat), w.logs
+        assert w.run(120.0, lambda w: w.driver.goals[w.driver.s["goal"]] == 1057), w.logs
+        said = "\n".join(w.logs)
+        assert "that nobody drives" in said and "in the vehicle, seat 0" in said, said
+        assert "goal 1055 done" in said and "goal 1056 done" in said, said
+        # an enemy ahead of it is fired at
+        w.driver.actors = lambda *a: w.driver.s.update(actors=[(0, 60, 3, tuple(
+            c + 12.0 * v for c, v in zip(w.at, (math.cos(math.radians(w.head)), math.sin(math.radians(w.head)), 0.0))),
+            3, 1.0)], team=1)
+        w.run(8.0)
+        assert w.fired > 60, w.fired
+        # to the end of the road, and out there
+        w.driver.actors = lambda *a: w.driver.s.update(actors=[])
+        assert w.run(600.0, lambda w: not w.seat) and "the road's end" in "\n".join(w.logs), w.logs[-12:]
+        assert drive.dxy(w.at, at(drive.ROAD4[-1])) < 8.0, (w.at, w.logs[-5:])
+        # the ones left alone
+        for more, place in (({"taken": True}, (10.5, 273.0, -5.4)), ({}, (10.5, 300.0, -5.4)), ({}, (10.5, 273.0, -1.0)),
+                            ({"opts": ("ride=0",)}, (10.5, 273.0, -5.4)), ({"goal": 1041}, (10.5, 273.0, -5.4))):
+            w = ToyRide(drive, at((8.0, 266.7, -5.4)), at(place), **more)
+            w.run(12.0)
+            assert not w.seat and "to the vehicle" not in "\n".join(w.logs), (more, place, w.logs)
+        # a crate beside the road's middle holds it, and it goes round that on the road's side (round 410)
+        a_, b_ = at(drive.ROAD4[n + 2]), at(drive.ROAD4[n + 3])
+        side_ = math.atan2(b_[1] - a_[1], b_[0] - a_[0]) + math.pi / 2.0
+        for off_ in (0.6, -0.6):
+            crate = ((a_[0] + b_[0]) / 2.0 + off_ * math.cos(side_), (a_[1] + b_[1]) / 2.0 + off_ * math.sin(side_))
+            w = ToyRide(drive, at((8.0, 266.7, -5.4)), at((10.5, 273.0, -5.4)),
+                        wall=lambda p: math.dist(p, crate) < 1.6)
+            assert w.run(40.0, lambda w: w.seat), w.logs
+            assert w.run(90.0, lambda w: drive.dxy(w.at, at(drive.ROAD4[n + 4])) < 4.0) and w.seat, (off_, w.logs[-8:])
+            bumps_ = w.driver.s["ride"].get("bumps")
+            assert bumps_ and bumps_[0]["n"] <= 3, bumps_
+        # a big one that somebody drives stands across the road: round it, with no touch
+        big = tuple(c + e for c, e in zip(a_, (0.8 * math.cos(side_), 0.8 * math.sin(side_), 0.0)))
+        w = ToyRide(drive, at((8.0, 266.7, -5.4)), at((10.5, 273.0, -5.4)), other=(6, big),
+                    wall=lambda p: math.dist(p, big[:2]) < 3.0)
+        assert w.run(40.0, lambda w: w.seat), w.logs
+        assert w.run(90.0, lambda w: drive.dxy(w.at, at(drive.ROAD4[n + 4])) < 4.0) and w.seat, w.logs[-8:]
+        assert not w.driver.s["ride"].get("bumps") and "another vehicle, kind 6" in "\n".join(w.logs), w.logs[-8:]
+        # one left behind on the road, farther than it looks for one: back along the road for it, once
+        w = ToyRide(drive, at(drive.ROAD4[n + 3]), at(drive.ROAD4[n]))
+        far_ = sum(drive.dxy(drive.ROAD4[k - 1], drive.ROAD4[k]) for k in range(n + 1, n + 4))
+        assert w.driver.o["ride_near"] < far_ < drive.RIDE_BACK, far_
+        assert w.run(60.0, lambda w: w.seat), w.logs[-8:]
+        assert "back along the road for the vehicle of kind 2" in "\n".join(w.logs), w.logs
+        w.run(1.0)
+        assert len(w.driver.s["ridden"]) == 1, w.logs[-4:]
+        # one that stands still well beside the road is not steered round: the road is planned past it
+        beside_ = tuple(c + 4.5 * e for c, e in zip(a_, (math.cos(side_), math.sin(side_), 0.0)))
+        w = ToyRide(drive, at((8.0, 266.7, -5.4)), at((10.5, 273.0, -5.4)), other=(3, beside_))
+        assert w.run(40.0, lambda w: w.seat), w.logs
+        while drive.dxy(w.at, a_) > 3.0 and w.t < 200.0:
+            w.run(0.2)
+        assert w.seat and not w.driver.s["ride"]["others"], w.driver.s["ride"]
+        # the last volume, with the gap before it: the vehicle is stopped and left before it, and the rest is walked
+        last_ = min(range(len(drive.ROAD4)), key=lambda k: drive.dxy(drive.ROAD4[k], (22.0, 921.5)))
+        w = ToyRide(drive, at(drive.ROAD4[last_ - 2]), at(drive.ROAD4[last_ - 2]), goal=1065)
+        w.seat = 1
+        assert w.run(60.0, lambda w: not w.seat), w.logs[-5:]
+        assert drive.LAST_GAP < w.driver.frame(w.pos)[1] < 933.0, w.logs[-5:]
+        w.run(10.0)
+        said = "\n".join(w.logs)
+        assert not w.seat and said.count("the rest is walked") == 1 and "to the vehicle" not in said, w.logs[-9:]
+        assert drive.RUSH[1065] > drive.dxy(drive.ROAD4[last_], (119.4, 955.6)), "a run from there on, when both are dry"
+        w.pos = at((112.0, 957.1, -8.3))
+        w.boxes = [(65, w.pos, 3.0)]
+        w.run(3.0)
+        assert w.driver.goals[w.driver.s["goal"]] == "end4", w.logs[-5:]
+        reads_, w.reads = w.reads, lambda: dict(reads_(), **{drive.VOLUMES: 117})
+        w.run(2.0)
+        assert "after the fourth level: volumes 117" in "\n".join(w.logs), w.logs[-5:]
+        # a seat that is no driver's, or in another level: out of it by the action button, and it is walked on from there
+        for no, fourth in ((3, True), (0, False)):
+            w = ToyRide(drive, at((9.0, 272.0, -5.4)), at((10.5, 273.0, -5.4)))
+            w.seat, w.place_no, w.driver.s["fourth"] = 1, no, fourth
+            w.driver.s["take"], w.driver.o["ride"] = {"t0": 5000}, 0
+            assert w.run(8.0, lambda w: not w.seat), (no, w.logs)
+            w.run(8.0)
+            assert not w.seat and "take" not in w.driver.s and len(w.driver.s["seat_bad"]) == 1, (no, w.logs)
+            assert "not to be driven" in "\n".join(w.logs) and "out of the seat" in "\n".join(w.logs), (no, w.logs)
+        # a wall across the road holds it: back, again and again, then out of it and on by foot
+        far = at(drive.ROAD4[n + 4])
+        w = ToyRide(drive, at((8.0, 266.7, -5.4)), at((10.5, 273.0, -5.4)), wall=lambda p: p[1] > far[1])
+        assert w.run(40.0, lambda w: w.seat) and w.run(200.0, lambda w: not w.seat), w.logs
+        assert "held too long" in "\n".join(w.logs), w.logs
+        w.run(20.0)
+        assert not w.seat, w.logs[-5:]                      # (not back into it at once)
+    finally:
+        drive.Look.read = look_read
 
 
 @check
