@@ -1387,6 +1387,14 @@ static __forceinline void capsule_update_1e55d0(c_z_shape_view *shape, s_havok_c
 // (field reads / held request). Shifted movement flags 277, with held
 // request and segment maximum 275 (extra index spill at +0x1b7). All five
 // type calls remain. The movement tag's flags with the original mask 262.
+// M3 lane 11 r273 (control 262 at 1192/1164 B): the lead of the r172 note, rebuilt on this body with the typed movement
+// record, scores 2 at 1164/1164 B (+0x270) in the plain check. The reduced image reads it as a match when only this
+// function is asked for, so its result there is not evidence. Left are the two object table lookups' operand orders,
+// `[esi + eax + 8]` against retail's `[eax + esi + 8]` and `[esi + edx + 8]` against `[edx + esi + 8]`. On the lead, in
+// screens with 16 peers MATCH (caveats on 0x2901e0 and 0x118700): both flag tests through the existing bit_vector_test 2, only the 0x20 flag through it 2,
+// the position through point_offset_along_vector 4, both flag tests with the position 4. NOT kept: the lead's helpers
+// have one caller each or repeat 0xb77d0 and 0xb7430, and need a plain byte match. Still BLOCKED-BY 0xb7430 (file /Ob1).
+// Body unchanged at 262.
 // @retail 0x1e55d0
 void __stdcall function_1e55d0(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

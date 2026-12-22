@@ -2165,6 +2165,10 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 // re-reading the detail slot with swapped `&&` 418 (`3327 B`); preset `target->audible = false` with a single `if` 724
 // (`3302 B, +0x27`); dropping `definition` in `loop_path_fade_time` 773 (`3310 B, +0x27`). Still BLOCKED-BY 0x12aff0
 // and 0x188f90. Body unchanged at 302.
+// M3 lane 13 r258 (fast screens; control 302 at 3327 B, first +0x2a6). Forms: the file's pin helper with assigning
+// ifs 771 (3302 B), through a result local 771, either with the squared fraction in a shared local 769; the helper
+// with early returns, or as a condition-first conditional, each with the shared square 302 (same code); the shared
+// square alone 305. Body unchanged at 302; still BLOCKED-BY 0x12aff0 and 0x188f90.
 // @retail 0x18ae80
 void __stdcall function_18ae80(s_portal_path_bsp *bsp_data, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
