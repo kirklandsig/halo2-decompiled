@@ -4,6 +4,7 @@
    unknown_29ec30.cpp with their upstream definitions. */
 
 #include "unknown_11c920.h"
+#include "unknown_1fb360.h"
 #include "unknown_0259d0.h"
 
 struct s_type_f72fa2
@@ -261,16 +262,8 @@ bool __stdcall function_29f0c0(s_type_339e8b *controller,
     return true;
 }
 
-struct recorded_animation_playback_functions
-{
-    void (__stdcall *initialize)(s_type_339e8b *, playback_unit_control_view *,
-        byte const **, byte);
-    bool (__stdcall *apply)(s_type_339e8b *, playback_unit_control_view *,
-        long *, byte const **);
-};
-
 // Retail's current-format codec pair; the legacy pair starts at 0x46fd54.
-recorded_animation_playback_functions const g_46fd4c =
+extern s_recorded_animation_version const g_46fd4c =
 {
     function_29f080,
     function_29f0c0

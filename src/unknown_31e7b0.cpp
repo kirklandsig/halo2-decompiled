@@ -286,13 +286,8 @@ void __cdecl build_linear_range_31ee10(solver_linear_range_31ee10 const *input,
 	output->operations = (unsigned long *)(op + 1);
 }
 
-__declspec(align(16)) static float const solver_identity_axes[4][4] =
-{
-	{1.0f, 0.0f, 0.0f, 0.0f},
-	{0.0f, 1.0f, 0.0f, 0.0f},
-	{0.0f, 0.0f, 1.0f, 0.0f},
-	{0.0f, 0.0f, 0.0f, 1.0f}
-};
+extern __declspec(align(16)) const float g_461ea0[16];
+#define solver_identity_axes g_461ea0
 
 // Three Cartesian rows between world-space points.
 // score 0 (was 7): explicitly reload the first axis before storing the second,
