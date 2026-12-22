@@ -266,7 +266,6 @@ static inline __int64 pending_read_ticks(void)
 
 struct s_pending_message_storage : s_pending_message_header
 {
- long capacity;
 };
 
 // score 14 (was 14): the frame is 0x1c against retail's 0x18 and the stack-slot offsets

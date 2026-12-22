@@ -1281,8 +1281,8 @@ void __stdcall function_173130(long camera_count, byte *cameras, long cluster_in
 void function_1733e0(long cluster_index, s_view_collection_1733e0 *collection, byte const *camera);
 
 // @retail 0x1320f0
-s_bit_vector_pool *function_1320f0(long mode, long count, bool use_plane, long flags, byte const *frusta,
-	byte const *center, real radius, void *filter, real plane_offset, long cluster)
+s_bit_vector_pool *function_1320f0(long mode, long flags, byte const *frusta, long count,
+	byte const *center, real radius, void *filter, bool use_plane, real plane_offset, long cluster)
 {
 	s_bit_vector_pool *data = &g_547f88;
 	if (mode)
