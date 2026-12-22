@@ -252,7 +252,8 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
    port_net_send_frame and port_net_receive_frame writes one line on the
    standard error, and so does every one the native layer then drops
    (online_native.cpp's recvfrom: no port header, a key not registered
-   here, no room for the sender, an unknown kind):
+   here, no room for the sender, an unknown kind, nothing after the
+   header, a sender it cannot come from):
 
        port online: packet WHAT s=S KIND LENGTH bytes to|from A.B.C.D:PORT [HEAD] at MS ms
 
@@ -270,6 +271,8 @@ void PORT_NET_CALL port_net_trace(const char *name, const void *frame, unsigned 
 #define PORT_NET_TRACE_DROP_KEY 3         /* a secure datagram whose key is not registered here */
 #define PORT_NET_TRACE_DROP_ROOM 4        /* no room for the sender's association */
 #define PORT_NET_TRACE_DROP_KIND 5        /* a kind the receiving call does not take */
+#define PORT_NET_TRACE_DROP_EMPTY 6       /* a header with nothing after it */
+#define PORT_NET_TRACE_DROP_SENDER 7      /* a secure datagram whose sender is this machine, is no machine, or sends from elsewhere */
 void PORT_NET_CALL port_net_trace_packet(int what, int s, const struct port_net_frame *frame,
 	const void *buffer, int length, const struct port_net_address *peer, int result);
 
