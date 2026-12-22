@@ -8,8 +8,8 @@
 # table; port/play's round 401 for the hold and the place to avoid, its
 # round 403 for the ways to volumes 9, 10 and 0 and the door's sign, and
 # its round 404's runs for the ways past the door, to volumes 45, 16, 46
-# and 2), so each leg has been walked in this order, but for the ways to
-# 39, 18, 24, 19 and 20, which are planned and marked so. Round 344 moved the
+# and 2; its round 406's for the ways from 39 on), so each leg has been
+# walked in this order. Round 344 moved the
 # places where this harness's own walks had stopped, each to where its
 # walks that got past had stood.
 
@@ -176,20 +176,21 @@ way 42  20.90 -41.80 -6.5  20.20 -41.75 -6.3  18.90 -42.10 -5.7  17.80 -42.90 -5
 way 17  17.80 -42.90 -5.5  18.30 -42.60 -5.5  18.35 -43.60 -5.5  18.40 -44.60 -5.5
 way 17  18.60 -45.90 -5.5  18.60 -47.30 -5.5  19.60 -48.00 -5.5  19.30 -48.80 -5.5
 way 17  17.20 -49.30 -4.5  15.90 -49.40 -4.0  16.00 -47.70 -4.0  16.70 -46.95 -4.0
-way 17  18.50 -46.25 -4.0  19.60 -45.50 -4.0  21.10 -44.65 -4.0
+way 17  18.50 -46.25 -4.0  19.60 -45.40 -4.0  20.80 -44.50 -4.0
 
-# then on volume 41, along the same upper floor (planned over the level's
-# collision mesh by plan.py from volume 17's middle, round 346, and walked
-# to its end by two runs). When 17's wait has passed its script asks for
-# nothing for a while, and up to 12 enemies are within 9: a unit that stood
-# there to fight was killed 31 s later, so it walks on at once. A door that
-# is not in the mesh stands across this way at x 21.4: it was open to one
-# unit at once, let others through 6, 11 and 63 s after the wait, and held
-# one for 13 s, until it was dead. Two more ways end at such a stop, tried in
-# round 346: down the west walkway from 15.90 -49.40, held at 17.50 -52.85,
-# and from there east by 18.90 -51.30, held at 20.40 -50.70
-way 41  22.40 -45.80 -4.0  23.15 -47.65 -4.0  23.55 -49.60 -4.0  24.35 -51.30 -4.0
-way 41  24.60 -52.40 -4.0
+# then on volume 41, along the same upper floor. When 17's wait has passed
+# its script asks for nothing for a while, and up to 15 enemies are within
+# 10: a unit that stood there to fight was killed 31 s later, so it walks on
+# at once. The way leads through an opening at x 21.4 whose sides are at
+# about y -44.2 and -44.8 for the unit's centre (84 of 86 crossings read,
+# port/play's too): until round 347 this file's leg crossed it at -44.92,
+# behind its south side, and units stood there up to 63 s, or for good, until
+# a push to the side let them through (round 346 took it for a door). So: east through its middle, and only then south.
+# Two more ways end at a stop, tried in round 346: down the west walkway from
+# 15.90 -49.40, held at 17.50 -52.85 by a door only a script opens, and from
+# there east by 18.90 -51.30, held at 20.40 -50.70
+way 41  21.70 -44.50 -4.0  22.15 -45.15 -4.0  22.50 -46.20 -4.0  23.15 -47.65 -4.0
+way 41  23.55 -49.60 -4.0  24.35 -51.30 -4.0  24.60 -52.40 -4.0
 onward 17 41 0
 # likewise from volume 2 on to 43's box, whose room's squads cannot be killed
 # before the doors past 42 open, from there to 42's, and up the stair
@@ -197,22 +198,90 @@ onward 2 43 0
 onward 43 42 0
 onward 42 17 0
 
-# on over the volumes after 41 (planned like 41's way, from each box's middle
-# into the next one's box, round 346; 40's was walked to its end by one run,
-# 39's to its 5th place, the others not yet)
+# on over the volumes after 41, to the last one the level's scripts wait for
+# (40's planned like 41's, round 346, and walked to its end by one run; from
+# 39 on the places port/play's round 406 walked, taken from its unit's track
+# and thinned, round 347). 39 is on a platform 1.5 over 40's floor: the open
+# stair on its east side ends at a landing 1.0 over that floor, which only a
+# crouched jump from the north reaches, begun 1.2 to 1.45 before it (from
+# further off it comes down under the landing)
 way 40  25.23 -52.57 -4.0  25.66 -54.50 -4.0  27.07 -55.64 -4.0  28.48 -56.77 -4.0
 way 40  30.16 -57.85 -4.0  30.22 -58.12 -4.0
-way 39  31.14 -59.66 -4.0  31.57 -61.59 -4.0  31.92 -62.53 -4.0  32.20 -62.46 -3.8
-way 39  32.11 -60.75 -3.0  31.94 -60.64 -3.0  31.67 -60.70 -3.0  31.40 -61.48 -2.6
-way 39  31.66 -63.31 -2.0  31.17 -63.71 -2.0  30.90 -63.77 -2.0
-way 18  29.13 -64.30 -2.0  27.20 -64.73 -2.0  25.27 -65.16 -2.0  23.33 -65.59 -2.0
-way 18  21.40 -66.02 -2.0  19.91 -66.49 -2.0
-way 24  18.42 -66.97 -2.0  18.39 -68.13 -2.0  18.79 -68.62 -2.0  19.34 -68.50 -2.0
-way 19  21.17 -68.24 -2.0  22.99 -67.98 -2.0  24.93 -67.55 -2.0  25.76 -67.37 -2.0
-way 20  27.58 -67.11 -2.0  29.51 -66.68 -2.0  31.45 -66.25 -2.0  32.17 -66.24 -2.0
+way 39  31.20 -58.65 -4.0  31.10 -60.00 -3.05  31.20 -61.20 -2.75  31.30 -61.90 -2.4
+way 39  31.40 -62.60 -2.07  31.00 -63.50 -2.04  29.40 -63.50 -2.04  28.70 -62.80 -2.3
+way 39  28.00 -62.00 -2.5
+jump 39  31.10 -60.00 -3.05
+way 18  27.10 -60.30 -2.5  24.85 -61.15 -2.5  25.25 -63.05 -2.5  25.40 -63.90 -2.05
+way 18  23.35 -65.30 -2.0  21.60 -66.30 -2.0  20.45 -67.15 -2.0  19.65 -66.85 -2.0
+# (round the wall south of 18 on its west side, and over something low that
+# is not in the mesh, by a jump onto it)
+way 24  17.85 -66.95 -2.0  17.80 -67.60 -2.0  18.55 -68.60 -1.15
+way 24  19.30 -68.70 -2.0
+jump 24  18.55 -68.60 -1.15
+way 19  21.20 -68.55 -2.0  22.55 -68.70 -2.0  25.35 -68.35 -2.0  27.00 -68.15 -2.0
+way 20  27.95 -68.65 -2.0  28.90 -70.05 -2.0  29.70 -71.20 -2.0  30.15 -70.20 -2.0
+way 20  30.65 -68.75 -2.0  31.80 -67.15 -2.0  32.50 -66.30 -2.0
+way 32  33.65 -66.70 -2.0  34.75 -67.10 -2.0  35.65 -66.80 -2.0  35.75 -66.30 -2.0
+way 32  36.85 -66.00 -2.0  37.00 -65.20 -2.0  37.85 -65.15 -2.0  38.80 -66.60 -2.0
+way 32  39.35 -66.15 -2.0  41.00 -65.70 -2.0  41.25 -67.00 -2.0  41.65 -68.35 -2.0
+way 32  40.90 -69.35 -2.0  41.05 -70.70 -2.0
+way 34  41.60 -71.65 -1.95  41.70 -72.60 -1.95  43.10 -73.50 -1.95  44.45 -74.40 -1.95
+way 34  46.60 -75.85 -1.95  47.45 -76.10 -1.95  48.75 -77.55 -2.0  48.80 -78.10 -2.0
+# 34 is a lock: with the unit in, the door behind it shuts and the outer one
+# opens; the way goes over that door's edge to a floor 2.0 lower, back north
+# under the lock, and west along that floor into 35, whose box is tall (it
+# holds a part of 32's corridor too). The lower floor ends a little south of
+# the edge above it: a unit pushed on to (49.68, -80.90) slid off it and fell
+way 35  49.20 -78.95 -2.0  49.80 -80.50 -2.15  49.90 -80.60 -4.0  49.45 -79.50 -4.0  49.45 -78.55 -4.4
+way 35  48.10 -77.00 -4.4  47.05 -75.70 -4.35  46.85 -73.75 -4.4  46.60 -70.70 -4.4
+way 35  45.90 -69.85 -4.35  44.15 -69.10 -4.0  42.50 -69.65 -4.0  40.40 -69.85 -4.0
+way 4  38.60 -69.65 -4.0  37.50 -69.50 -4.0  35.45 -69.40 -4.0  34.85 -69.65 -4.0
+way 4  32.70 -70.45 -4.0  31.50 -70.80 -4.0  29.65 -71.65 -4.0  28.50 -72.90 -4.0
+way 4  26.65 -73.20 -4.0  25.80 -72.60 -4.0  23.35 -73.40 -4.0  23.40 -74.45 -4.0
+way 4  23.65 -76.30 -4.0  23.30 -78.00 -4.0  22.75 -78.30 -4.0  21.20 -77.25 -4.0
+way 4  19.70 -77.60 -4.0  19.65 -79.35 -4.0  20.75 -80.05 -4.0
+# past 4 the structure is another one; port/play's round 406 walked on to
+# the floor 13.0 below the start (its round 407's known ways): west round a
+# wall to 29, down to the door before 21, which opens once a group of the
+# squads there is down to about a third, and out of its other side
+way 29  20.60 -80.60 -4.0  19.00 -81.60 -4.0  18.20 -82.20 -4.0  16.90 -81.65 -4.0
+way 29  15.60 -81.20 -4.0
+way 21  15.00 -82.10 -4.0  13.40 -82.40 -4.0  12.00 -81.10 -4.0  11.10 -80.60 -4.0
+way 21  10.40 -78.95 -4.9  9.10 -77.35 -6.85  7.55 -75.85 -8.95  6.25 -74.50 -10.8
+way 21  5.25 -73.50 -12.2  3.95 -72.25 -13.0  1.60 -70.00 -13.0  -0.85 -68.50 -13.0
+way 21  -3.00 -67.20 -13.0  -5.60 -67.60 -13.0  -7.70 -67.10 -13.0
+way 31  -8.70 -66.60 -13.0  -9.65 -65.80 -13.0  -10.60 -65.10 -13.4  -12.70 -65.30 -13.4
+# 31's box begins only out over the hall: the way to it leads on over the gap
+# of 5 that no floor joins, by an arm of the big gun in its middle, which is
+# part of a machine and so not in the mesh (planned by port/play's round 407
+# with that shape added; walked by round 347's run P). The arm moves: a unit
+# out on it went down by 4.7 and came up again within 22 s, and one that
+# stays there is taken on. While the way ended after its first four places,
+# 23 from the box's middle, run P was killed there 3 times
+way 31  -13.80 -64.25 -13.4  -15.50 -63.40 -13.4  -16.70 -63.60 -12.8  -18.35 -62.65 -13.0
+way 31  -20.00 -61.70 -13.25  -21.75 -60.60 -12.7  -23.50 -59.50 -12.1  -25.25 -58.50 -11.55
+way 31  -27.00 -57.50 -11.0
+# on over the arm, down to the floor 12.0 below and through the last door to
+# the lift, 26
+way 26  -27.90 -56.75 -10.85  -28.90 -56.05 -10.65  -30.80 -54.60 -10.3  -32.60 -53.30 -10.2
+way 26  -34.40 -52.05 -10.15  -35.50 -52.15 -12.0  -38.20 -53.00 -12.0  -41.00 -53.80 -12.0
+way 26  -42.60 -56.20 -12.0
 onward 41 40 0
 onward 40 39 0
 onward 39 18 0
+onward 18 24 0
+onward 24 19 0
+onward 19 20 0
+onward 20 32 0
+onward 32 34 0
+onward 34 35 0
+onward 35 4 0
+onward 4 29 0
+onward 29 21 40
+# (once the door before 21 is open its script waits for a squad of its own in
+# 23, on the slope: from there down to 21)
+onward 23 21 0
+onward 31 26 0
 
 # the ways that are run (round 345): the unit was set back in the open on
 # the way to volume 16 (14 of round 344's 31 set backs) and just past
@@ -223,7 +292,6 @@ run 43
 run 42
 run 17
 run 41
-# (round 346: those from 32 on have no way here; the ways planned to them are run)
 run 40
 run 39
 run 18
@@ -234,3 +302,5 @@ run 32
 run 34
 run 35
 run 4
+run 31
+run 26
