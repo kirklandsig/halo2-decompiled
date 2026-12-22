@@ -1932,6 +1932,54 @@ long function_10f5f0(long object_index);
 // read at each use 579 (2276 B; retail keeps it in EBP); the child's header local dropped 561 (same code); the
 // steering value declared, then set to zero before its call 561 (same code); the kill-volume block's bsp pointer
 // read at each use 567; its damping after the velocity read 580 (2280 B). Still BLOCKED-BY 0xb77d0. Body unchanged.
+// M3 lane 16 r293 (reduced-image screen with 0xef4f0, 0xf06c0, 0x10f5f0, 0x113e40, 0xf1320, 0xefc30, 0xef870,
+// 0xefb60, 0xb77d0 and 0x2056e0, MATCH each run unless noted; control 561 at 2264 B, aligned 266, slots masked 234,
+// registers masked too 131; triples below are those three). LEAD, not kept: the kill-volume block's float code is
+// retail's, instruction for instruction and with the same registers (only its stack homes, which follow the frame,
+// and the scratch register of the last push differ), with the offset through the existing
+// vector3d_from_points3d(position, (point3f const *)(bsp + 0x1c4), &offset), its squared length through length_sq3f,
+// the push as `vector3f_scale(&offset, scale, &offset); linear_velocity.k *= damping; vector3f_add(&linear_velocity,
+// &offset, &linear_velocity);`. On this base: the falling, boost and light blocks inside the simulated arm (retail's
+// five early exits skip them; main still runs them on every path, a behaviour difference), a velocity declared in
+// each of the two blocks that fetch it, the 0x348 writes through four word_flags_set calls under a fresh bit-5 test,
+// `fast` as `fabs(...) >= ...`, every flag test through the file's bit views (no flags_c0 local; +0x349 bit 0 as bit
+// 8 of the word), the boost limits through MIN / MAX, the names zeroed by memset and then two stores, `result |=
+// changed; return result;`. That body: 569 (2256 B; 144/112/59). Left in it: the six stored flag tests, the frame,
+// the +0x2ac pointer held in EBX where retail forms it twice, the sum's `addss` side, `setne; test` on the light
+// comparison, the light loop's `jle` ahead of its pointer load, and the 0x113e40 / 0x10f5f0 split. Why it is not
+// kept: the count rises while the body is 8 bytes short. Lower counts rest on forms that are not allowed without a
+// match: the unattached flag started false and set by an `if` (retail's own `xor bl, bl` ahead of the tests) 539
+// (143/111/58), but written directly 569; the names zeroed by `= { 0 }` 549 (2252 B; 145/113/60), which drops one of
+// retail's three zero stores and needs the two moved velocity declarations: with main's one function-scope velocity
+// 554 (157/122/64), and with the memset 569 (157/121/63).
+// Steps on the way. Nesting, 0x348 writes, `>=`, zeroed names, result or-ed, views on the tests retail does not store
+// 632 (2200 B); the views on all tests 591 (2236 B); MIN / MAX too 576 (2244 B); the offset scaled in place, or
+// through vector3f_scale, with the memset 554 (2264 B; 199/168/67), its result not or-ed 565, with `= { 0 }` 560
+// (2256 B), the unattached flag by an `if` 556 (no word_flags_set 641; with the offset not scaled in place, the
+// result not or-ed 575, no MIN / MAX 587, plain tests where retail stores nothing 625). On the 554 form: the scale as
+// an expression, the velocity damped first by vector3f_add or member by member, the squared length through
+// length_sq3f, component_time_step() for the boost rates, a third velocity, the light comparison through the bool
+// view, the bit-8 reads through the view 554 each; the point difference 568 (2256 B), with the damped add 554. With
+// both helpers 583 (2244 B; 145/113/58), with the bit-8 views too 569 (2256 B; 146/114/59). On the 569 forms: a third
+// velocity, the scale as an expression, the offset scaled by hand, no squared-length local, the light comparison
+// through the bool view, the lit bit inside the comparison, the light count read after its pointer, the loop on the
+// definition's own count, the child header through a pool pointer, the call's result or-ed on the left 569 each; the
+// result not or-ed 565 (2264 B), with the damped add 577 (2248 B), or 565 without the bit-8 views; no MIN / MAX 587;
+// main's own name list 605; plain tests where retail stores the bit 611; plain `lit` bits 620; the falling block's
+// globals ahead of its block 608; component_time_step() at every rate 583; the light block read by index 608 (its
+// `jle` then agrees, `fast` leaves BL), with the loop on the definition's count 621. The door's requested bit through
+// the dword view 584 (112/73/46): NOT retail's (`test ch, 0x20`), it only moves the scratch rotation one step. On the
+// one-velocity 554 form: the sums member by member without damping first, the definition's own count, the bool view,
+// no squared-length local and the pool pointer 554 each, component_time_step() at every rate 587, the result not
+// or-ed 581.
+// Diagnostics (match-only parts, none kept): the two-definition checked test on the six stored tests, `changed` after
+// the flags word, on retail's nesting 491 (2256 B), with MIN / MAX 460 (2268 B; 163/138/62), with the unattached `if`
+// 454 (2268 B); 0x113e40's file at `/Ob1` with `inline` on 0x10f5f0 gives retail's exact call split 574 (2272 B),
+// with that kill-volume block 579 (2248 B). The frame: the 12 extra bytes are the kill-volume velocity, live to the
+// last read through a global pointer because 0xb77d0 reads its own parameter through its address; with bit 23 set by
+// an out-of-line call it ends sooner and the frame is retail's 0x1984 (510, first +0x128). 0xb77d0's address read in
+// five other places (into a local, or at the first call, the second call, the null test or every use) MATCH, 561 here
+// each; without it 558 here, but 0xb77d0 56 and 0x2056e0 lost. Still BLOCKED-BY 0xb77d0. Body unchanged.
 // @retail 0xefde0
 bool __stdcall function_efde0(long vehicle_index)
 {

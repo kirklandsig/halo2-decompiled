@@ -2453,6 +2453,22 @@ struct s_actor_looking_structure_view
 // built i, j, k clear with the score through dot3f 196 (924 B, +0x55); the hit fraction multiplied into the default
 // (`fraction *= trace.distance * 0.2f`) 135 (927 B, +0x55); the fraction's default set after the loop's trace 130 (924
 // B, +0x2); the score in two statements, `k + i` and then j added in front, 4 (same code). Body unchanged.
+// M3 lane 16 r293 (reduced-image screen with 0x296e60, 0x146320, 0x2980d0 and 0x297660, MATCH each run; control 4).
+// The two small inlines retail's code suggests, taken together with the late direction pointer and the two-statement
+// clamp of lane 6 r325's lead. Q: the pathfinding pointer through a file-local inline getter; W: both traces through
+// a file-local seven-argument inline forwarding to the eight-argument declaration; L: a `const` direction pointer
+// formed after the rotation for the trace and the score; T: the clamp and the fraction product as two statements; the
+// score grouped / dot3f / basis_dot_xzy. W 9 / 128 (928 B) / 55; WT 145 (925 B) / 20 (924 B) / 38; WL 144 / 128 / 55;
+// WLT 140 / 20 / 41; Q 126 / listed / 145; QT 31 / 122 / 77; QL 92 / 35 / not run; QLT 144 / 122 / not run; QW 127 /
+// 38 / 145; QWT 36 / 123 / 77; QWL 92 / 38 / not run; QWLT 144 / 123 / not run. LEAD, not kept: WT with dot3f, 20 at
+// 924 B (first +0x227), has every cross product of the rotation as retail's with no pointer local; left are one pair
+// of loads in the j row, the loop score's order (ours k, j, i, retail i, k, j) and the fraction in XMM1 for XMM2.
+// Retail's registers there are those of the one-statement clamp. On WT with dot3f: its arguments swapped 20, the
+// selected test's swapped 20, the angle ahead of the fraction 20, the clamp through an inline maximum 20, no `best`
+// pointer 28, the fraction set in an if / else 103 (first +0x2), dot3f_kij 144 (927 B). On W with dot3f: the maximum,
+// either dot swapped, the angle first or no `best` pointer 128 each, the if / else fraction 129. On W grouped: the
+// maximum, the selected test swapped, the angle first or no `best` pointer 9 each. QW with dot3f and the maximum 36,
+// with the selected test swapped 38; Q grouped with it swapped 126. Body unchanged.
 // @retail 0x297d30
 PRIVATE bool function_297d30(long actor_index, s_type_952051 *specification)
 {
