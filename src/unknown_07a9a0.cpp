@@ -3069,7 +3069,7 @@ bool function_7e210(c_class_58d20 *session, s_matchmaking_ratings *out)
 {
 	long variant_index = session->get_value_49c8();
 	s_surface_description *variant = function_192e60(variant_index);
-	const s_ratings_summary *summary = (const s_ratings_summary *)session->get_data_4a00();
+	const s_ratings_summary *summary = (const s_ratings_summary *)(session->state > 2 && session->state <= 8 && session->flag49fd ? session->data4a00 : NULL);
 	long capacity = network_session_get_maximum_players(session);
 	bool result = true;
 	memset(out, 0, sizeof(*out));

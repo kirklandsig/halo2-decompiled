@@ -466,13 +466,12 @@ real function_30bf0(vector3f *v);
 void function_c7840(transform4x3f const *frame, vector3f *current, vector3f const *desired, real rate,
     vector3f *velocity, real const *limits, real max_speed, real acceleration);
 
-/* facing comes second: both retail callers (0x1197b0, 0xe01d0) form the facing address only after the settings and
-   control addresses, the order a right-to-left evaluation of (object_index, facing, settings, control, ...) gives.
-   With facing that early its i component outranks the test's forward.i read unless two named values come ahead of
-   that read (speed_squared, limit_squared) and the cross product reads forward.i through the forward pointer, with
-   the up pointer the older symbol; the operand orders below are retail's only in that arrangement */
+/* facing comes third, after the settings: 0xe01d0 forms the facing address before it pushes the settings, and 0x1197b0
+   only after the control address, the order a right-to-left evaluation of (object_index, settings, facing, control, ...)
+   gives in both. The operand orders below are retail's with two named values ahead of the test (speed_squared,
+   limit_squared), forward.i read through the forward pointer and the up pointer the older symbol */
 // @retail 0x1faf80
-bool function_1faf80(long object_index, vector3f *facing, void const *settings_pointer, vector3f const *control,
+bool function_1faf80(long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
     real threshold, real *turn)
 {
     s_slot_object_view *object = object_get(object_index);

@@ -219,29 +219,15 @@ real function_1201a0(vector3f *v, vector3f const *fallback)
 	return 0.f;
 }
 
-struct s_120791
-{
-    real field_0;
-};
-
-static __forceinline s_120791 function_120791(real const *arg_0, real const *arg_1, short arg_2, short arg_3, short arg_4)
-{
-    s_120791 local_0;
-    local_0.field_0 = arg_0[3] - arg_0[arg_2] * arg_1[0] - arg_0[arg_3] * arg_1[1];
-    local_0.field_0 /= arg_0[arg_4];
-    return local_0;
-}
-
 // @retail 0x120790
 inline real *function_120790(real const *plane, real const *point, short axis, byte side, real *out)
 {
-	long local_0 = side + axis * 2;
-	short a = g_440b94[local_0][0];
-	short b = g_440b94[local_0][1];
+	short a = g_440b94[side + axis * 2][0];
+	short b = g_440b94[side + axis * 2][1];
 
 	out[a] = point[0];
 	out[b] = point[1];
-	out[axis] = fabs(plane[axis]) < k_real_epsilon ? 0.f : function_120791(plane, point, a, b, axis).field_0;
+	out[axis] = fabs(plane[axis]) < k_real_epsilon ? 0.f : (plane[3] - plane[a] * point[0] - plane[b] * point[1]) / plane[axis];
 	return out;
 }
 
