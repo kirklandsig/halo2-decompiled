@@ -3,7 +3,8 @@
    itself, on the host's sockets. It finds free loopback ports, plays the
    far end of a TCP connection (listen, accept, echo, close), since the
    game only ever connects out, and sends a datagram that is not the
-   port's. It also sets the port's settings in the environment and starts
+   port's, or comes from another loopback address. It also sets the
+   port's settings in the environment and starts
    and waits for the second process the peer checks need, and makes and
    compares the sound headset's files. Host code, built like
    online_host.c.
@@ -23,6 +24,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -35,6 +37,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#include "online_host.h"
+#include "voice_codec.h"
 
 #define PORT_TEST_CALL __attribute__((cdecl))
 
@@ -143,22 +148,65 @@ static int port_test_udp_free(unsigned int port)
 	return result;
 }
 
-/* a plain UDP datagram, with no header, to a port on the loopback
-   interface; 0 when sent */
-int PORT_TEST_CALL port_test_send_raw(unsigned short port, const void *data, int length)
+/* a UDP datagram of the test's own making to a port on the loopback
+   interface, from a loopback address (any of 127.x.y.z), so many times;
+   0 when all are sent */
+int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, const void *data, int length, int times)
 {
 	struct sockaddr_in address;
 	int s = socket(AF_INET, SOCK_DGRAM, 0);
-	ssize_t sent;
+	ssize_t sent = -1;
 	if (s < 0)
 		return -1;
 	memset(&address, 0, sizeof(address));
 	address.sin_family = AF_INET;
-	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-	address.sin_port = htons(port);
-	sent = sendto(s, data, (size_t)length, 0, (struct sockaddr *)&address, sizeof(address));
+	address.sin_addr.s_addr = htonl(host);
+	if (bind(s, (struct sockaddr *)&address, sizeof(address)) == 0)
+	{
+		address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+		address.sin_port = htons(port);
+		do
+			sent = sendto(s, data, (size_t)length, 0, (struct sockaddr *)&address, sizeof(address));
+		while (sent == length && --times > 0);
+	}
 	close(s);
 	return sent == length ? 0 : -1;
+}
+
+/* how long port_net_wait takes on a socket with nothing to read, in
+   milliseconds, while a signal comes every 20 for a second at most */
+static volatile sig_atomic_t port_test_signals;
+
+static void port_test_signal(int number)
+{
+	(void)number;
+	if (++port_test_signals >= 50)
+	{
+		struct itimerval none;
+		memset(&none, 0, sizeof(none));
+		setitimer(ITIMER_REAL, &none, NULL);
+	}
+}
+
+int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
+{
+	struct itimerval every, none;
+	struct sigaction action, before;
+	unsigned char wanted = PORT_NET_READ, ready = 0;
+	unsigned int start = port_net_milliseconds();
+	memset(&none, 0, sizeof(none));
+	memset(&every, 0, sizeof(every));
+	every.it_interval.tv_usec = every.it_value.tv_usec = 20000;
+	memset(&action, 0, sizeof(action));
+	action.sa_handler = port_test_signal;
+	port_test_signals = 0;
+	if (sigaction(SIGALRM, &action, &before) || setitimer(ITIMER_REAL, &every, NULL))
+		return -1;
+	if (port_net_wait(1, &s, &wanted, &ready, milliseconds) != 0)
+		start = 0;
+	setitimer(ITIMER_REAL, &none, NULL);
+	sigaction(SIGALRM, &before, NULL);
+	return (int)(port_net_milliseconds() - start);
 }
 
 /* sets (or, for NULL, removes) one of the port's settings */
@@ -426,22 +474,39 @@ static int port_test_udp_free(unsigned int port)
 	return result;
 }
 
-/* a plain UDP datagram, with no header, to a port on the loopback
-   interface; 0 when sent */
-int PORT_TEST_CALL port_test_send_raw(unsigned short port, const void *data, int length)
+/* a UDP datagram of the test's own making to a port on the loopback
+   interface, from a loopback address (any of 127.x.y.z), so many times;
+   0 when all are sent */
+int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, const void *data, int length, int times)
 {
 	unsigned char address[16];
 	port_test_socket s;
-	int sent;
+	int sent = -1;
 	if (!port_test_ready())
 		return -1;
 	s = test_socket(PORT_TEST_IPV4, PORT_TEST_DATAGRAM, 0);
 	if (s == PORT_TEST_NONE)
 		return -1;
-	port_test_address(address, 0x7f000001u, port);
-	sent = test_send_to(s, (const char *)data, length, 0, address, (int)sizeof(address));
+	port_test_address(address, host, 0);
+	if (test_bind(s, address, (int)sizeof(address)) == 0)
+	{
+		port_test_address(address, 0x7f000001u, port);
+		do
+			sent = test_send_to(s, (const char *)data, length, 0, address, (int)sizeof(address));
+		while (sent == length && --times > 0);
+	}
 	test_close(s);
 	return sent == length ? 0 : -1;
+}
+
+/* this host has no signals that cut a wait short: only the wait */
+int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
+{
+	unsigned char wanted = PORT_NET_READ, ready = 0;
+	unsigned int start = port_net_milliseconds();
+	if (port_net_wait(1, &s, &wanted, &ready, milliseconds) != 0)
+		start = 0;
+	return (int)(port_net_milliseconds() - start);
 }
 
 /* sets (or, for NULL, removes) one of the port's settings: in the C
@@ -572,6 +637,45 @@ int PORT_TEST_CALL port_test_free_base(unsigned int *base)
 		}
 	}
 	return -1;
+}
+
+/* a plain UDP datagram, with no header, to a port on the loopback
+   interface; 0 when sent */
+int PORT_TEST_CALL port_test_send_raw(unsigned short port, const void *data, int length)
+{
+	return port_test_send_from(0x7f000001u, port, data, length, 1);
+}
+
+/* a voice decoder given a minute of the same frame, the one that adds the
+   most to itself, then a tone as an encoder makes it, beside a decoder
+   that only gets the tone: 1 when the two end up about as loud */
+int PORT_TEST_CALL port_test_codec_recovers(void)
+{
+	static struct port_voice_encoder encoder;
+	static struct port_voice_decoder spoiled, fresh;
+	unsigned char frame[PORT_VOICE_CODEC_BYTES];
+	short speech[PORT_VOICE_CODEC_SAMPLES], heard[PORT_VOICE_CODEC_SAMPLES];
+	double after = 0, alone = 0;
+	int i, n;
+	port_voice_encoder_start(&encoder);
+	port_voice_decoder_start(&spoiled);
+	port_voice_decoder_start(&fresh);
+	memset(frame, 0xff, sizeof(frame));
+	for (n = 0; n < 3000; n++)
+		port_voice_decode(&spoiled, frame, heard);
+	for (n = 0; n < 100; n++)
+	{
+		for (i = 0; i < PORT_VOICE_CODEC_SAMPLES; i++)
+			speech[i] = (short)(8000 * sin((n * PORT_VOICE_CODEC_SAMPLES + i) * 6.28318530718 * 200 / PORT_VOICE_CODEC_RATE));
+		port_voice_encode(&encoder, speech, frame);
+		port_voice_decode(&spoiled, frame, heard);
+		for (i = 0; n >= 50 && i < PORT_VOICE_CODEC_SAMPLES; i++)
+			after += (double)heard[i] * heard[i];
+		port_voice_decode(&fresh, frame, heard);
+		for (i = 0; n >= 50 && i < PORT_VOICE_CODEC_SAMPLES; i++)
+			alone += (double)heard[i] * heard[i];
+	}
+	return alone > 0 && after > alone / 2 && after < alone * 2;
 }
 
 /* a pause, as a frame of the game's loop takes */

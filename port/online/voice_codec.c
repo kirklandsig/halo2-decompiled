@@ -20,6 +20,10 @@
       4  the second half's, counted from the first's
       8  each half's shape, 1 of 128, and its sign, twice
    Any nine bytes decode to some sound, so a damaged frame does no harm.
+   Frames made to do harm can still make the excitation grow from each to
+   the next without end (a share above 1 of a period ago, over and over),
+   past what a number holds; a decoder then gives no sound ever after. So
+   one far louder than any speech starts again (sound_of's result).
 
    Everything here (the steps, the ranges, the shapes) is the port's own
    choice, set by measuring; a message coded by another codec does not
@@ -505,9 +509,15 @@ void port_voice_decoder_start(struct port_voice_decoder *decoder)
 	decoder->post_gain = 1.0f;
 }
 
+/* the most a half's samples squared may add up to in a decoder: 1,000
+   times the loudest sample all through. Full-scale speech stays far below */
+static const float loudest = 8.0e16f;
+
 /* the sound of a half's excitation, with the peaks of its spectrum drawn
-   out a little, where the coder's noise would be heard between them */
-static void sound_of(struct port_voice_decoder *decoder, const float *a, const float *excitation, short *samples)
+   out a little, where the coder's noise would be heard between them; 0
+   when it is past any speech (or no number): the decoder has to start
+   again */
+static int sound_of(struct port_voice_decoder *decoder, const float *a, const float *excitation, short *samples)
 {
 	float plain[PART], drawn[PART], near_peaks[ORDER], far_peaks[ORDER], before, after, level;
 	int i;
@@ -524,6 +534,9 @@ static void sound_of(struct port_voice_decoder *decoder, const float *a, const f
 	}
 	before = dot(plain, plain, PART) + 1.0f;
 	after = dot(drawn, drawn, PART) + 1.0f;
+	/* not "or more than": a sum that is no number is not below it either */
+	if (!(before < loudest && after < loudest && dot(excitation, excitation, PART) < loudest))
+		return 0;
 	level = sqrtf(before / after);
 	for (i = 0; i < PART; i++)
 	{
@@ -532,6 +545,7 @@ static void sound_of(struct port_voice_decoder *decoder, const float *a, const f
 		value = drawn[i] * decoder->post_gain;
 		samples[i] = (short)(value > 32767.0f ? 32767.0f : value < -32768.0f ? -32768.0f : value);
 	}
+	return 1;
 }
 
 void port_voice_decode(struct port_voice_decoder *decoder, const unsigned char *frame, short *samples)
@@ -590,7 +604,11 @@ void port_voice_decode(struct port_voice_decoder *decoder, const unsigned char *
 		for (i = 0; i < PART; i++)
 			excitation[i] = pitch * part[i] + gain * shape[i];
 		push_history(decoder->excitation, excitation);
-		sound_of(decoder, a, excitation, samples + half * PART);
+		if (!sound_of(decoder, a, excitation, samples + half * PART))
+		{
+			port_voice_decoder_start(decoder);
+			memset(samples + half * PART, 0, sizeof(short) * PART);
+		}
 	}
 	memcpy(decoder->angles, coded, sizeof(coded));
 }
