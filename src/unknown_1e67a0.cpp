@@ -2137,6 +2137,17 @@ struct s_physics_initial_state
 // (`1386 B`); a file-local flag-word member struct on `s_physics_initial_state` with inline bit setter on bits 1..4+6
 // 304 (`1387 B, +0xbf`), on bits 0..4+6 353 (`1392 B, +0x3c`), and including bit 5 351 (`1392 B, +0x3c`). Rotation
 // `j`/`k` products stay axis-first at `+0x1f3`. Body unchanged at 75.
+// M3 lane GA r194 (12 untried compiled single-file fast trials with all 6 matched peers 0x1e5af0, 0x1e6360, 0x1e6120,
+// 0x1e54d0, 0x1eb640 and 0x1cd6c0 MATCH and 0 caveats on 0x1e5bb0 every run; control 75 at 1385/1382 B, +0x1f3; body
+// unchanged): a file-local stepwise `(j+i)+k` dot helper on `moved_away` alone scores 70 (`1385 B, +0x1f3`, matching
+// six `moved_away` dot instructions; -5 under keep bar and one-caller helper, NOT kept); a file-local stepwise
+// `(k+j)+i` dot helper on both side dots, a file-local non-staged `a`-first cross helper, and an early return on the
+// animation guard all tie 75 (`1385 B, +0x1f3`); explicit `state->flags = state->flags | 32` with `(double)rotation`
+// trig casts 87 (`1385 B`); a file-local non-staged `k,j,i`-storing cross helper 132 (`1373 B`); staged velocity
+// component locals 134 (`1382 B`); a file-local rotation helper capturing both `vector_i` and `vector_k` 170 (`1375
+// B`); stepwise `(k+j)+i` dot on all four tail dots 191 (`1347 B`); `!landing` first in the animation guard 229 (`1388
+// B, +0x0`); single combined flag `|=` 381 (`1357 B, +0x5`) and dropping `else &= ~bit` after `state->flags = 0` 396
+// (`1329 B, +0x3c`). Rotation `j`/`k` products stay axis-first at `+0x1f3`. Body unchanged at 75.
 // @retail 0x1e5bb0
 void function_1e5bb0(s_biped_physics_output *output, void *physics, void *animation_state, real speed_scale,
  long component_index, long object_index, void const *definition, long value, bool b, bool turning,
