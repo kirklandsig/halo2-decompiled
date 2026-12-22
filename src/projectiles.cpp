@@ -2837,6 +2837,12 @@ PRIVATE inline bool projectile_object_predicted(long object_index)
 // weighted collision velocity lerp scores `1029` (`4709 B`); movement `left`-only `cross3f_staged(&up, &forward,
 // &left)` scores `1031` (`4666 B`); cached `cosine`/`sine` in the rotating branch scores `1034` (`4647 B`). Still
 // BLOCKED-BY 0xfaa30 (file /Ob1). Body unchanged at 976.
+// F657. Still 0x114 against 0x118, index in EBX against EDI and six 0xfaa30 calls against four.
+// Post-switch flag word 1003, timer result for both store and test 1025, OBJECT_DATUM_GET target 976,
+// guidance flag word 1025. Staged cross with vector3f_scale and vector3f_add_scaled for guidance, roll
+// or spin 1005, 1039, 1035. Spin in place with cross3f_staged alone 1103. Four dots before scaling 1054.
+// Component loops for speed change, mean or both 1065, 1053, 1049 put velocity at +0x10 but expand both
+// magnitude3d calls. Aim and endpoint component loops 1030 and 978.
 // @retail 0xf8eb0
 void function_f8eb0(long projectile_index, vector3f *displacement)
 {
@@ -3779,6 +3785,11 @@ PRIVATE __forceinline void projectile_impact_effect_parameters(s_effect_paramete
 // `fr=0x21c` (`4756 B`); `0.0f - dot3f(&collision->normal, velocity)` on `impact_cosine` scores `1192` (`4844 B`).
 // Still BLOCKED-BY 0xfaa30 (/Ob1) and `projectile_effect_parameters_initialize` `flags = 0` (0xfcbc0). Body unchanged
 // at 1112.
+// F657. Frame 0x21c against 0x218. One definition word for falloff and drift 1112, plus direct damage tag
+// reads 1205. Vitality exclusion bitfield 1199, drift bitfield and bit_vector_set 1215. All four together 1188
+// recover EDI through the first tag read, then reload the definition after 0xd6660. On that form, scoped
+// effect records 1231 (shared +0x5c against +0x60), direct vitality or object index 1189 each. Separate
+// component loops for falloff, parallel and velocity change 1403, 1349, 1268. All keep a backward branch.
 // @retail 0xfaa60
 void function_faa60(vector3f *velocity, long projectile_index, s_collision_result_1697c0 const *collision,
 	point3f *end_point, vector3f *displacement, short collision_count)

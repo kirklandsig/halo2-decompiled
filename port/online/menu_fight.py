@@ -1,0 +1,926 @@
+"""port/online/menu_fight.py: a player that walks to the others and fights
+them, for menu_run.py's system link games that end by their score (round
+268).
+
+A copy's player is steered from outside, as a hand on the gamepad would:
+everything known comes from the copy's own memory (the players' units,
+their places and vitality, the view's angles, the scores, the map's
+collision mesh), and everything done is a line of the pad file
+(menu_pad.c's "steer": sticks, triggers and buttons for a few of the
+game's reads). Nothing is written to a copy's memory.
+
+- Mesh: the structure's collision mesh and its placed instances, as the
+  game's own code reads them, laid out on a grid of columns: where a player
+  can stand, and what is solid at each height.
+- Ways: the cheapest way over that grid from one place to another (steps,
+  drops, jumps), and whether a line between two points is clear.
+- Fighter: one copy's player. Each frame: the nearest living enemy; with a
+  clear line and in range, the view turned onto it and the trigger held
+  (a melee blow when close); otherwise along the way to it.
+
+No name, number or place of a map is kept here: a way is worked out from
+the map the copy has loaded.
+"""
+import heapq
+import math
+import os
+import pickle
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+# the game's globals this file reads (menu_run.py finds them in the image's
+# symbols by these names)
+SYMBOLS = ("g_4e0348", "g_4e0340", "g_4e8c24", "g_4e8c20", "g_4e0300", "g_4ed284", "g_4e9ae8", "g_4e6948",
+           "g_510c54", "g_render_view_storage", "menu_pad_reads")
+
+# the structure (g_4e0348): its instances' definitions and the instances
+# (src/unknown_1689b0.cpp's s_168ce0_bsp_view and s_168d60_instance)
+SECTIONS, SECTION_SIZE, SECTION_MESH = 0x13c, 0xc8, 0x70
+INSTANCES, INSTANCE_SIZE, INSTANCE_SECTION = 0x140, 0x58, 0x34
+# a collision mesh (g_4e0340, and a section's + 0x70): planes, surfaces of 8
+# bytes, edges of 12, vertices of 16 (src/unknown_17d9a0.cpp's
+# s_decal_mesh_view and its records)
+MESH_PLANES, MESH_FACES, MESH_EDGES, MESH_VERTICES = 0x08, 0x28, 0x30, 0x38
+# the data arrays (include/data_array.h), a player (include/player_queries.h)
+# and an object (src/damage.cpp, src/unknown_0b7740.cpp)
+POOL_HIGH, POOL_DATA = 0x38, 0x44
+PLAYER_SIZE, PLAYER_UNIT = 0x21c, 0x2c
+HEADER_SIZE, HEADER_OBJECT = 12, 8
+OBJECT_CENTRE, OBJECT_POSITION, OBJECT_VITALITY = 0x30, 0x64, 0xe4
+# a unit's weapons (src/units.cpp), and a weapon's first magazine: its
+# rounds not loaded and loaded (src/weapons.cpp)
+UNIT_WEAPONS, WEAPON_ROUNDS = 0x218, 0x22a
+# the first local player's control entry: its view's angles
+# (src/unknown_185b00.cpp's s_player_control_globals)
+CONTROL_ENTRY, CONTROL_FACING = 0x14, 0x10
+# the engine's globals: each player's score (include/unknown_157450.h), and
+# the game's options: its score and time limits (include/globals.h,
+# src/unknown_162060.cpp)
+SCORES, SCORE_SIZE, SCORE_PLAYERS = 0x304 + 4, 0x1c, 16
+OPTIONS_SCORE = 0x18c   # and the time limit, in seconds, behind it
+# the round's state: the first is 1 while it is played (src/unknown_157450.cpp's
+# function_15b7c0 gives no point in any other), and the second becomes 2 when a
+# player or the time ends the game (function_15b3a0); nothing is pressed after
+# either
+ROUND_STATE, ROUND_PLAYED = 0x6c, 1
+FINISH_STATE, FINISHED = 0xc04, 2
+
+CELL = 0.2              # the grid's columns are this wide
+LAYER = 0.1             # and their solid parts are marked in layers this high
+STEP = 0.28             # a floor this much higher is walked onto
+JUMP = 0.6              # and this much higher is jumped onto
+DROP = 4.0              # a floor this much lower is dropped onto
+HEAD = 0.68             # a player's height
+SLOPE = 0.7             # a floor's normal points up at least this much
+
+RANGE = 7.0             # an enemy this near, with a clear line, is fought
+FAR = 14.0              # one in sight this near is fired at on the way to it
+MELEE = 1.0             # and this near is struck
+EYE = 0.62              # the view's point above the feet, when the camera is not read
+AIM_UP = 0.05           # aimed this far above the target's centre
+# two players that each walk to where the other is can change places for ever
+# (over one another on two floors, say), so of two that have not fought for
+# WALK_FIRST ticks one waits for HOLD ticks, then walks again, and so on; with
+# the other in sight it waits at once
+WALK_FIRST, HOLD = 300, 600
+FEW_ROUNDS = 30         # with no more than these left, the player walks over the place its last enemy fell at
+                        # (the game takes a weapon's rounds when a player with the same one walks over it)
+
+
+def flat(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def distance(a, b):
+    return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
+
+
+def turn(a):
+    """An angle as the shortest turn, -pi to pi."""
+    return (a + math.pi) % (2.0 * math.pi) - math.pi
+
+
+class Memory:
+    """A copy's memory through /proc/PID/mem, with its globals' addresses."""
+
+    def __init__(self, pid, moved, symbols):
+        self.file = open("/proc/%d/mem" % pid, "rb", buffering=0)
+        self.symbols = dict((n, a + moved) for n, a in symbols.items())
+
+    def close(self):
+        self.file.close()
+
+    def bytes(self, address, size):
+        try:
+            self.file.seek(address)
+            data = self.file.read(size)
+        except (OSError, ValueError, OverflowError):
+            return None
+        return data if len(data) == size else None
+
+    def get(self, address, form):
+        data = self.bytes(address, struct.calcsize(form))
+        return None if data is None else struct.unpack(form, data)
+
+    def word(self, address):
+        data = self.bytes(address, 4)
+        return 0 if data is None else struct.unpack("<I", data)[0]
+
+    def pointer(self, name):
+        return self.word(self.symbols[name])
+
+
+class Mesh:
+    """The loaded structure's collision mesh on a grid: self.floors
+    {(column x, y): [heights a player can stand at]} and self.solid
+    {(column x, y): a bit for each layer something solid is in}."""
+
+    PARTS = 4           # processes that lay a map's surfaces out side by side
+
+    def __init__(self, memory=None):
+        self.floors, self.solid, self.low = {}, {}, -200.0
+        self.surfaces = self.instances = 0
+        if memory is None:
+            return
+        self.key = self.where(memory)
+        structure = memory.pointer("g_4e0348")
+        lots = [(self.polygons(memory, memory.pointer("g_4e0340")), None)]
+        count, data = memory.get(structure + INSTANCES, "<iI") or (0, 0)
+        sections = memory.word(structure + SECTIONS)
+        read = {}
+        for i in range(max(0, min(count, 4096))):
+            raw = memory.bytes(data + i * INSTANCE_SIZE, INSTANCE_SIZE)
+            if raw is None:
+                break
+            section, = struct.unpack_from("<h", raw, INSTANCE_SECTION)
+            if section < 0:
+                continue
+            if section not in read:
+                read[section] = self.polygons(memory, sections + section * SECTION_SIZE + SECTION_MESH)
+            self.instances += 1
+            lots.append((read[section], struct.unpack_from("<13f", raw)))
+        self.surfaces = sum(len(polygons) for polygons, _ in lots)
+        self.share(lots)
+        self.stand()
+
+    def share(self, lots):
+        """Lays LOTS ([(polygons, matrix)]) out in PARTS processes of this
+        file (--mesh-part), as the runner's threads share one interpreter."""
+        parts = [subprocess.Popen([sys.executable, os.path.abspath(__file__), "--mesh-part"],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE) for _ in range(self.PARTS)]
+        got = [None] * len(parts)
+
+        def run(i):
+            mine = [(polygons[i::len(parts)], matrix) for polygons, matrix in lots]
+            got[i] = parts[i].communicate(pickle.dumps(mine))[0]
+        threads = [threading.Thread(target=run, args=(i,)) for i in range(len(parts))]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        for part, data in zip(parts, got):
+            if part.returncode or not data:
+                raise RuntimeError("a part of the map's collision mesh was not laid out")
+            floors, solid = pickle.loads(data)
+            for key, heights in floors.items():
+                self.floors.setdefault(key, []).extend(heights)
+            for key, bits in solid.items():
+                self.solid[key] = self.solid.get(key, 0) | bits
+
+    @staticmethod
+    def where(memory):
+        """What tells one loaded map from another: the mesh's place and
+        the counts of its parts."""
+        mesh = memory.pointer("g_4e0340")
+        return (mesh, memory.pointer("g_4e0348"), memory.bytes(mesh, 0x40)) if mesh else None
+
+    @staticmethod
+    def polygons(memory, mesh):
+        """[(points, the way up of its plane)] of one mesh."""
+        blocks = {}
+        for name, at, size in (("planes", MESH_PLANES, 16), ("faces", MESH_FACES, 8), ("edges", MESH_EDGES, 12),
+                               ("vertices", MESH_VERTICES, 16)):
+            count, data = memory.get(mesh + at, "<iI") or (0, 0)
+            blocks[name] = (memory.bytes(data, count * size) if 0 < count < 200000 else b"") or b""
+        planes = list(struct.iter_unpack("<4f", blocks["planes"]))
+        faces = list(struct.iter_unpack("<hHBBh", blocks["faces"]))
+        edges = list(struct.iter_unpack("<4H2h", blocks["edges"]))
+        points = [v[:3] for v in struct.iter_unpack("<4f", blocks["vertices"])]
+        out = []
+        for index, (plane, first, _, _, _) in enumerate(faces):
+            up = planes[plane & 0x7fff]
+            normal = [-n for n in up[:3]] if plane & 0x8000 else list(up[:3])
+            corners, edge = [], first
+            for _ in range(64):
+                a, b, next_a, next_b, face_a, face_b = edges[edge]
+                reverse = (face_b & 0xffff) == index
+                corners.append(points[b if reverse else a])
+                edge = next_b if reverse else next_a
+                if edge == first:
+                    break
+            if len(corners) >= 3:
+                out.append((corners, normal))
+        return out
+
+    def lay(self, polygons, matrix):
+        for corners, normal in polygons:
+            if matrix is not None:
+                scale, f, l, u, p = matrix[0], matrix[1:4], matrix[4:7], matrix[7:10], matrix[10:13]
+                corners = [[p[k] + scale * (f[k] * c[0] + l[k] * c[1] + u[k] * c[2]) for k in range(3)]
+                           for c in corners]
+                normal = [f[k] * normal[0] + l[k] * normal[1] + u[k] * normal[2] for k in range(3)]
+            if abs(normal[2]) >= 0.35:
+                self.level(corners, normal)
+            if abs(normal[2]) < 0.95:
+                self.steep(corners)
+
+    def level(self, corners, normal):
+        """A flat or sloping surface (convex): its height at the middle of
+        each column it covers."""
+        nx, ny, nz = normal
+        d = nx * corners[0][0] + ny * corners[0][1] + nz * corners[0][2]
+        xs = [c[0] for c in corners]
+        floor, solid, floors, low = math.floor, self.solid, self.floors, self.low
+        for ix in range(int(floor(min(xs) / CELL)), int(floor(max(xs) / CELL)) + 1):
+            px = (ix + 0.5) * CELL
+            ys = []
+            for a, b in zip(corners, corners[1:] + corners[:1]):
+                if (a[0] <= px) != (b[0] <= px):
+                    ys.append(a[1] + (px - a[0]) * (b[1] - a[1]) / (b[0] - a[0]))
+            if not ys:
+                continue
+            for iy in range(int(math.ceil((min(ys) - 1e-4) / CELL - 0.5)),
+                            int(floor((max(ys) + 1e-4) / CELL - 0.5)) + 1):
+                z = (d - nx * px - ny * (iy + 0.5) * CELL) / nz
+                key = (ix, iy)
+                solid[key] = solid.get(key, 0) | 1 << max(0, int((z - low) / LAYER))
+                if nz >= SLOPE:
+                    floors.setdefault(key, []).append(z)
+
+    def steep(self, corners):
+        """A steep surface (convex): every layer it passes in each column
+        it touches, and the layer 0.06 lower."""
+        solid = self.solid
+        for ix, piece in self.cut(corners, 0):
+            for iy, part in self.cut(piece, 1):
+                zs = [c[2] for c in part]
+                solid[(ix, iy)] = solid.get((ix, iy), 0) | self.layers(min(zs) - 0.06, max(zs))
+
+    @staticmethod
+    def cut(points, k):
+        """[(column, the part of the convex POINTS in it)] along axis K."""
+        values = [p[k] for p in points]
+        first = int(math.floor((min(values) + 0.004) / CELL))
+        last = max(first, int(math.floor((max(values) - 0.004) / CELL)))
+        out = []
+        for column in range(first, last):
+            at = (column + 1) * CELL
+            under, over = [], []
+            a = points[-1]
+            for b in points:
+                if (a[k] < at) != (b[k] < at):
+                    s = (at - a[k]) / (b[k] - a[k])
+                    c = (a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1]), a[2] + s * (b[2] - a[2]))
+                    under.append(c)
+                    over.append(c)
+                (under if b[k] < at else over).append(b)
+                a = b
+            if under:
+                out.append((column, under))
+            if not over:
+                return out
+            points = over
+        out.append((last, points))
+        return out
+
+    def layers(self, low, high):
+        """The bits of the layers from height LOW to HIGH."""
+        a, b = max(0, int((low - self.low) / LAYER)), max(0, int((high - self.low) / LAYER))
+        return ((1 << (b - a + 1)) - 1) << a if b >= a else 0
+
+    def body(self, x, y, z):
+        """Whether a player standing at height Z in column X, Y touches
+        something solid (its own column and the four beside it)."""
+        bits = self.layers(z + STEP + 0.02, z + HEAD)
+        solid = self.solid
+        return bool((solid.get((x, y), 0) | solid.get((x + 1, y), 0) | solid.get((x - 1, y), 0) |
+                     solid.get((x, y + 1), 0) | solid.get((x, y - 1), 0)) & bits)
+
+    def stand(self):
+        """Each column's floors a player fits on, the ones close together
+        as one (the higher)."""
+        for (x, y), heights in list(self.floors.items()):
+            kept = []
+            for z in sorted(heights):
+                if kept and z - kept[-1] < 0.15:
+                    kept[-1] = z
+                else:
+                    kept.append(z)
+            kept = [z for z in kept if not self.body(x, y, z)]
+            if kept:
+                self.floors[(x, y)] = kept
+            else:
+                del self.floors[(x, y)]
+
+    def clear(self, a, b, ends=0.35):
+        """Whether the line from point A to B passes nothing solid (its
+        ends left out)."""
+        d = distance(a, b)
+        if d <= 2.0 * ends:
+            return True
+        n = int((d - 2.0 * ends) / (LAYER * 0.9)) + 1
+        for i in range(n + 1):
+            s = (ends + (d - 2.0 * ends) * i / n) / d
+            x, y, z = (a[k] + s * (b[k] - a[k]) for k in range(3))
+            if self.solid.get((int(math.floor(x / CELL)), int(math.floor(y / CELL))), 0) >> \
+                    max(0, int((z - self.low) / LAYER)) & 1:
+                return False
+        return True
+
+
+AROUND = [(dx, dy, math.hypot(dx, dy)) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+
+
+class Ways:
+    """Ways over a Mesh. A place is (column x, y, which of its floors). A
+    place that blocked a player costs more from then on (self.worse)."""
+
+    def __init__(self, mesh):
+        self.mesh = mesh
+        self.near = {}          # place -> [(place, cost, "walk", "drop" or "jump")]
+        self.tight = {}
+        self.worse = {}
+
+    def height(self, place):
+        return self.mesh.floors[place[:2]][place[2]]
+
+    def point(self, place):
+        return ((place[0] + 0.5) * CELL, (place[1] + 0.5) * CELL, self.height(place))
+
+    def place(self, point, reach=4):
+        """The place a player at POINT stands on: the nearest floor under
+        it, in its column or one near."""
+        x, y = int(math.floor(point[0] / CELL)), int(math.floor(point[1] / CELL))
+        best = None
+        for dx in range(-reach, reach + 1):
+            for dy in range(-reach, reach + 1):
+                for i, z in enumerate(self.mesh.floors.get((x + dx, y + dy), ())):
+                    down = point[2] - z
+                    if -0.5 <= down <= 3.0:
+                        cost = math.hypot(dx, dy) * CELL + abs(down) * (1.0 if down < 0.5 else 0.6)
+                        if best is None or cost < best[0]:
+                            best = (cost, (x + dx, y + dy, i))
+        return best[1] if best else None
+
+    def edge(self, place):
+        """1 for a place beside a column with no floor at its height."""
+        got = self.tight.get(place)
+        if got is None:
+            z, got = self.height(place), 0
+            for dx, dy, _ in AROUND:
+                if not any(abs(h - z) <= STEP for h in self.mesh.floors.get((place[0] + dx, place[1] + dy), ())):
+                    got += 1
+            self.tight[place] = got
+        return got
+
+    def steps(self, place):
+        got = self.near.get(place)
+        if got is not None:
+            return got
+        got = []
+        mesh, floors = self.mesh, self.mesh.floors
+        x, y, z = place[0], place[1], self.height(place)
+        for dx, dy, length in AROUND:
+            level = False
+            for i, h in enumerate(floors.get((x + dx, y + dy), ())):
+                if abs(h - z) <= STEP:
+                    got.append(((x + dx, y + dy, i), length * CELL, "walk"))
+                    level = True
+            if level:
+                continue
+            # over an edge: down, or up with a jump, within three columns
+            for k in (1, 2, 3):
+                column = (x + dx * k, y + dy * k)
+                for i, h in enumerate(floors.get(column, ())):
+                    if STEP < z - h <= DROP:
+                        free = mesh.layers(h + STEP, z + HEAD)
+                        if not mesh.solid.get(column, 0) & free and all(
+                                not mesh.solid.get((x + dx * j, y + dy * j), 0) & mesh.layers(z + 0.15, z + HEAD)
+                                for j in range(1, k)):
+                            got.append(((column[0], column[1], i), length * k * CELL + 0.3 + 0.2 * (z - h), "drop"))
+                    elif STEP < h - z <= JUMP:
+                        if all(not mesh.solid.get((x + dx * j, y + dy * j), 0) & mesh.layers(h + 0.17, h + HEAD)
+                               for j in range(0, k + 1)):
+                            got.append(((column[0], column[1], i), length * k * CELL + 1.5, "jump"))
+        self.near[place] = got
+        return got
+
+    def way(self, start, goal, most=60000):
+        """[(place, how it is reached)] from START to GOAL, or None."""
+        if start is None or goal is None:
+            return None
+        gx, gy, gz = self.point(goal)
+
+        def left(p):
+            q = self.point(p)
+            return math.hypot(q[0] - gx, q[1] - gy)
+        came = {start: (None, None)}
+        cost = {start: 0.0}
+        heap = [(left(start), start)]
+        done = set()
+        while heap and len(done) < most:
+            _, place = heapq.heappop(heap)
+            if place in done:
+                continue
+            if place == goal:
+                out = []
+                while place is not None:
+                    before, how = came[place]
+                    out.append((place, how))
+                    place = before
+                return out[::-1]
+            done.add(place)
+            for other, length, how in self.steps(place):
+                if other in done:
+                    continue
+                c = cost[place] + length * (1.0 + 0.12 * self.edge(other)) + self.worse.get(other, 0.0)
+                if c < cost.get(other, 1e9):
+                    cost[other] = c
+                    came[other] = (place, how)
+                    heapq.heappush(heap, (c + left(other), other))
+        return None
+
+    def straight(self, a, b):
+        """Whether the flat line from place A to B stays on floors, a step
+        apart at most."""
+        pa, pb = self.point(a), self.point(b)
+        n = int(flat(pa, pb) / (CELL * 0.5)) + 1
+        z = pa[2]
+        for i in range(1, n + 1):
+            x, y = (pa[k] + (pb[k] - pa[k]) * i / n for k in range(2))
+            on = [h for h in self.mesh.floors.get((int(math.floor(x / CELL)), int(math.floor(y / CELL))), ())
+                  if abs(h - z) <= STEP]
+            if not on:
+                return False
+            z = min(on, key=lambda h: abs(h - z))
+        return abs(z - pb[2]) <= STEP
+
+    def blocked(self, point, by=4.0, reach=1):
+        """The places round POINT cost BY more: a player was held there."""
+        at = self.place(point, 2)
+        if at is None:
+            return
+        z = self.height(at)
+        for dx in range(-reach, reach + 1):
+            for dy in range(-reach, reach + 1):
+                for i, h in enumerate(self.mesh.floors.get((at[0] + dx, at[1] + dy), ())):
+                    if abs(h - z) <= 0.5:
+                        key = (at[0] + dx, at[1] + dy, i)
+                        self.worse[key] = min(40.0, self.worse.get(key, 0.0) + by)
+
+
+# The view's turn a tick at each deflection of the right stick, across and
+# up (radians a game tick, a full stick 1.0), as measured in a run on two
+# copies: the stick held for six reads of the gamepad, about twelve ticks,
+# and the view read before and after. Fighter.look picks the deflection for
+# the turn it wants.
+LOOK_ACROSS = ((0.30, 0.0027), (0.45, 0.02), (0.60, 0.036), (0.75, 0.10), (0.90, 0.43), (1.0, 0.6))
+LOOK_UP = ((0.30, 0.001), (0.45, 0.0075), (0.60, 0.018), (0.75, 0.045), (0.90, 0.12), (1.0, 0.2))
+
+
+class Player:
+    """What a copy's memory says of one player now."""
+
+    def __init__(self, index, unit, at, centre, body, shield, parent):
+        self.index, self.unit, self.at, self.centre = index, unit, at, centre
+        self.body, self.shield, self.parent = body, shield, parent
+
+
+class Fighter:
+    """One copy's player, steered through its pad file. MESHES keeps the
+    Ways of each map already worked out, by Mesh.where's key: the copies of
+    a run hold the same map at the same places, so one does for all."""
+
+    MESHES = {}
+    MESH_LOCK = threading.Lock()
+    FIRING = []                     # the run's fighters that fire
+
+    def __init__(self, copy, symbols, pad_file, log=None, fires=True):
+        self.copy, self.symbols, self.pad_file, self.fires = copy, symbols, pad_file, fires
+        self.log = log or (lambda t, text: None)
+        self.memory = None
+        self.ways = None
+        self.reads = self.tick = None
+        self.ticks_a_read, self.reads_a_line = 2.0, 1.5
+        self.me = None              # the local player's index
+        self.players = {}
+        self.scores = {}            # player -> score
+        self.limits = None          # (the score to win, the time limit in seconds)
+        self.way = None             # the way under way: [places], and the place it leads to
+        self.way_at = 0
+        self.way_made = -1e9
+        self.track = []             # (tick, place) of the last ticks walked
+        self.jump_until = self.side_until = self.strike_after = -1
+        self.side = 1
+        self.shots = self.strikes = self.deaths = self.stuck = self.lines = 0
+        self.alive = False
+        self.why = None
+        self.rounds = None          # the rounds its weapons hold
+        self.target = None          # the enemy fought last: (its unit, where it stood)
+        self.fell = None            # where it fell, until this player has been there: (place, tick)
+        self.games = []             # a record of each game (begin)
+        self.active = False
+        self.quiet = 0              # the tick of the last fight, or of this life's begin
+        if fires:
+            Fighter.FIRING.append(self)
+
+    # ---- a game's begin and end
+
+    def begin(self, t):
+        """A game has begun: a new record, and the steering is on."""
+        self.games.append({"from": t, "limits": None, "events": [], "ended": None, "deaths": 0, "shots": 0,
+                           "strikes": 0, "stuck": 0, "lines": 0})
+        self.ways = self.way = self.reads = None
+        self.scores, self.track, self.alive = {}, [], False
+        self.shots = self.strikes = self.deaths = self.stuck = self.lines = 0
+        self.jump_until = self.side_until = self.strike_after = -1
+        self.target = self.fell = None
+        self.active = True
+
+    def stop(self, t):
+        self.active = False
+        if self.games:
+            self.games[-1]["to"] = t
+        if self.memory is not None:
+            self.memory.close()
+            self.memory = None
+
+    def run(self, start, proc, every=0.012):
+        """The copy's thread: a step each frame while a game is on. What
+        goes wrong in a step ends the steering, not the run."""
+        while proc.poll() is None:
+            if self.active:
+                try:
+                    self.step(time.time() - start)
+                except Exception as e:                  # noqa: the game goes on without it
+                    self.active = False
+                    self.note(time.time() - start, None, "the steering stopped: %s: %s" % (type(e).__name__, e))
+            time.sleep(every if self.active else 0.2)
+
+    def note(self, t, tick, text):
+        if self.games:
+            self.games[-1]["events"].append((t, tick, text))
+        self.log(t, text if tick is None else "tick %d: %s" % (tick, text))
+
+    def round_over(self, t, tick):
+        """The game's own state says the round is no longer played: why, by
+        the scores and the limits, and nothing is pressed from then on."""
+        game = self.games[-1]
+        if game["ended"] is None:
+            best = max(self.scores.values()) if self.scores else None
+            limit = self.limits[0] if self.limits else 0
+            game["ended"] = "the round over at tick %d, the scores %s: %s" % (
+                tick, self.score_text(), "a player has the %d to win" % limit
+                if limit and best is not None and best >= limit else "nobody has the %s to win" % (limit or "-"))
+            self.note(t, tick, game["ended"])
+
+    # ---- what the copy shows
+
+    def open(self):
+        where = self.copy.memory()
+        if where is None:
+            return False
+        if self.memory is None:
+            self.memory = Memory(where[0], where[1], self.symbols)
+        return True
+
+    def player(self, index, data):
+        m = self.memory
+        raw = m.bytes(data + index * PLAYER_SIZE, PLAYER_UNIT + 4)
+        if raw is None or raw[:2] == b"\0\0":
+            return None
+        unit, = struct.unpack_from("<i", raw, PLAYER_UNIT)
+        if unit == -1:
+            return Player(index, -1, None, None, 0.0, 0.0, -1)
+        headers = m.word(m.pointer("g_4e0300") + POOL_DATA)
+        obj = m.word(headers + HEADER_SIZE * (unit & 0xffff) + HEADER_OBJECT)
+        raw = m.bytes(obj, OBJECT_VITALITY + 16) if obj else None
+        if raw is None:
+            return Player(index, -1, None, None, 0.0, 0.0, -1)
+        body, shield = struct.unpack_from("<2f", raw, OBJECT_VITALITY + 8)
+        return Player(index, unit, struct.unpack_from("<3f", raw, OBJECT_POSITION),
+                      struct.unpack_from("<3f", raw, OBJECT_CENTRE), body, shield,
+                      struct.unpack_from("<i", raw, 0x14)[0])
+
+    def look_round(self):
+        """Reads the players, the scores and the view; False when the copy
+        is not in a map with its player."""
+        m = self.memory
+        pool = m.pointer("g_4e8c24")
+        if not pool:
+            return False
+        high, data = m.word(pool + POOL_HIGH), m.word(pool + POOL_DATA)
+        local = m.pointer("g_4e8c20")
+        me = m.word(local + 0xc) if local else 0xffffffff
+        if not data or high > 16 or me == 0xffffffff:
+            return False
+        self.me = me & 0xffff
+        self.players = dict((i, p) for i, p in ((i, self.player(i, data)) for i in range(high)) if p is not None)
+        engine, options = m.pointer("g_4e9ae8"), m.pointer("g_4e6948")
+        raw = m.bytes(engine + SCORES, SCORE_SIZE * SCORE_PLAYERS) if engine else None
+        if raw:
+            self.scores = dict((i, struct.unpack_from("<h", raw, i * SCORE_SIZE)[0]) for i in self.players)
+        self.limits = m.get(options + OPTIONS_SCORE, "<2i") if options else None
+        control = m.pointer("g_4ed284")
+        facing = m.get(control + CONTROL_ENTRY + CONTROL_FACING, "<2f") if control else None
+        if facing is None or not all(math.isfinite(a) for a in facing):
+            return False
+        self.yaw, self.pitch = facing
+        mine = self.players.get(self.me)
+        if mine is None or mine.at is None:
+            return True
+        eye = m.get(m.symbols["g_render_view_storage"], "<3f")
+        if eye is None or not all(math.isfinite(a) for a in eye) or distance(eye, mine.at) > 1.3:
+            eye = (mine.at[0], mine.at[1], mine.at[2] + EYE)
+        self.eye = eye
+        self.rounds = 0
+        headers = m.word(m.pointer("g_4e0300") + POOL_DATA)
+        for weapon in m.get(m.word(headers + HEADER_SIZE * (mine.unit & 0xffff) + HEADER_OBJECT) + UNIT_WEAPONS,
+                            "<4i") or ():
+            if weapon != -1:
+                held = m.get(m.word(headers + HEADER_SIZE * (weapon & 0xffff) + HEADER_OBJECT) + WEAPON_ROUNDS, "<2h")
+                self.rounds += sum(held) if held else 0
+        return True
+
+    def map_ways(self, t):
+        """The Ways of the loaded map, worked out once for all the copies."""
+        key = Mesh.where(self.memory)
+        if key is None:
+            return None
+        with Fighter.MESH_LOCK:
+            if key not in Fighter.MESHES:
+                began = time.time()
+                mesh = Mesh(self.memory)
+                Fighter.MESHES[key] = Ways(mesh)
+                self.note(t, None, "the map's collision mesh: %d surfaces (%d placed instances), %d places a player "
+                          "can stand at, worked out in %.1f s" % (
+                              mesh.surfaces, mesh.instances, sum(len(v) for v in mesh.floors.values()),
+                              time.time() - began))
+        return Fighter.MESHES[key]
+
+    # ---- what it does
+
+    def steer(self, reads, buttons=(), left=(0.0, 0.0), right=(0.0, 0.0)):
+        line = "steer %d" % reads + "".join(" " + b for b in buttons)
+        for name, (x, y) in (("left", left), ("right", right)):
+            if x or y:
+                line += " %s %.3f %.3f" % (name, max(-1.0, min(1.0, x)), max(-1.0, min(1.0, y)))
+        with open(self.pad_file, "a") as f:
+            f.write(line + "\n")
+        self.lines += 1
+
+    def look(self, yaw, pitch, hold=0.6):
+        """The right stick for the view to come HOLD of the way to YAW and
+        PITCH by the time the next line takes this one's place: so many of
+        the game's reads as the lines have lasted (self.reads_a_line). A
+        stick set for one frame and held for three swings past the aim."""
+        want_x, want_y = turn(yaw - self.yaw) * hold, (pitch - self.pitch) * hold
+        ticks = max(1.0, self.ticks_a_read * self.reads_a_line)
+
+        def deflection(want, curve):
+            rate = abs(want) / ticks
+            if rate < curve[0][1] * 0.5:
+                return 0.0
+            before = curve[0]
+            got = curve[0][0]
+            for point in curve[1:]:
+                if rate <= point[1]:
+                    got = before[0] + (point[0] - before[0]) * max(0.0, rate - before[1]) / (point[1] - before[1])
+                    break
+                before = point
+                got = 1.0
+            return math.copysign(got, want)
+        # (a turn to the left is a rise of the yaw)
+        return (-deflection(want_x, LOOK_ACROSS), deflection(want_y, LOOK_UP))
+
+    def walk(self, yaw, much=1.0):
+        """The left stick that walks towards YAW, whatever the view."""
+        d = turn(yaw - self.yaw)
+        return (-math.sin(d) * much, math.cos(d) * much)
+
+    def enemies(self):
+        mine = self.players[self.me]
+        out = [p for i, p in self.players.items() if i != self.me and p.at is not None and p.body > 0.0]
+        if not self.fires:          # one that does not fire walks to those that do (every copy has the same indexes)
+            firing = [f.me for f in Fighter.FIRING]
+            out = [p for p in out if p.index in firing]
+        return sorted(out, key=lambda p: distance(p.at, mine.at))
+
+    def step(self, t):
+        """One look, and one line of the pad file when the game has read
+        the pad since the last."""
+        if not self.open():
+            return
+        m = self.memory
+        reads = m.word(m.symbols["menu_pad_reads"])
+        if reads == self.reads:
+            return
+        clock = m.pointer("g_510c54")
+        tick = struct.unpack("<i", m.bytes(clock + 8, 4) or b"\0\0\0\0")[0] if clock else 0
+        if self.reads is not None and reads > self.reads and tick >= self.tick:
+            self.ticks_a_read += 0.2 * ((tick - self.tick) / float(reads - self.reads) - self.ticks_a_read)
+            self.reads_a_line += 0.2 * (min(3, reads - self.reads) - self.reads_a_line)
+        self.reads, self.tick = reads, tick
+        scores = dict(self.scores)
+        if not self.look_round():
+            return
+        game = self.games[-1] if self.games else None
+        engine = m.pointer("g_4e9ae8")
+        state, = (m.get(engine + ROUND_STATE, "<h") if engine else None) or (None,)
+        finish, = (m.get(engine + FINISH_STATE, "<i") if engine else None) or (None,)
+        if game is not None and game["ended"] is not None:
+            return                          # the round is over: the copy is on its way out of the map
+        if game is not None:
+            game.update(limits=self.limits, deaths=self.deaths, shots=self.shots, strikes=self.strikes,
+                        stuck=self.stuck, lines=self.lines)
+        if self.scores != scores and (any(self.scores.values()) or scores):
+            self.note(t, tick, "the scores (player: score): %s" % self.score_text())
+        if state != ROUND_PLAYED or finish == FINISHED:
+            if game is not None and game.get("seen"):
+                self.round_over(t, tick)
+            return
+        if game is not None:
+            game["seen"] = True
+        mine = self.players.get(self.me)
+        alive = mine is not None and mine.at is not None and mine.body > 0.0
+        if self.alive and not alive:
+            self.deaths += 1
+        if alive and not self.alive:
+            self.quiet = tick
+        self.alive = alive
+        if not alive:
+            self.way, self.track = None, []
+            return
+        if self.ways is None:
+            self.ways = self.map_ways(t)
+            if self.ways is None:
+                return
+        foes = self.enemies()
+        if self.target is not None and not any(p.unit == self.target[0] for p in foes):
+            self.fell, self.target = (self.target[1], tick), None
+        if self.fell is not None and (distance(self.fell[0], mine.at) < 0.4 or tick - self.fell[1] > 300 or
+                                      self.rounds > FEW_ROUNDS):
+            self.fell = None
+        if self.fell is not None and not (foes and self.sees(foes[0]) and distance(foes[0].at, mine.at) <= MELEE * 3):
+            self.go(self.fell[0])
+            return
+        if not foes:
+            self.stand("no living enemy")
+            return
+        foe = foes[0]
+        for other in foes:
+            if self.sees(other):
+                foe = other
+                break
+        if self.sees(foe) and distance(foe.at, mine.at) <= RANGE:
+            self.quiet = tick
+            self.fight(foe)
+        elif self.waits(foe):
+            self.fight(foe, stay=True)
+        else:
+            self.go(foe.at, foe)
+
+    def waits(self, foe):
+        """Whether this player is the one of the two that waits, and does
+        now: the one that fires, or the first of two that do."""
+        if not self.fires or (foe.index < self.me and foe.index in [f.me for f in Fighter.FIRING]):
+            return False
+        since = (self.tick - self.quiet) % (WALK_FIRST + HOLD)
+        return since < HOLD if self.sees(foe) else since >= WALK_FIRST
+
+    def score_text(self):
+        return ", ".join("%d: %d" % (i, s) for i, s in sorted(self.scores.items()))
+
+    def stand(self, why):
+        self.why = why
+        self.way = None
+        yaw = self.yaw + 0.4
+        self.steer(4, right=self.look(yaw, 0.0))
+
+    def sees(self, foe):
+        head = (foe.at[0], foe.at[1], foe.at[2] + 0.5)
+        return self.ways.mesh.clear(self.eye, head)
+
+    def aim(self, foe):
+        """(yaw, pitch, whether the view is on it) for the enemy FOE."""
+        at = (foe.centre[0], foe.centre[1], foe.centre[2] + AIM_UP)
+        d = max(0.05, flat(at, self.eye))
+        yaw = math.atan2(at[1] - self.eye[1], at[0] - self.eye[0])
+        pitch = math.atan2(at[2] - self.eye[2], d)
+        off = math.hypot(turn(yaw - self.yaw), pitch - self.pitch)
+        return yaw, pitch, self.fires and off < math.atan2(0.28, d) + 0.03 and self.sees(foe) and d <= FAR
+
+    def fight(self, foe, stay=False):
+        """The view on FOE and the trigger, and towards it (STAY: from
+        where the player stands)."""
+        self.why, self.way = "wait" if stay else "fight", None
+        mine = self.players[self.me]
+        away = distance(foe.at, mine.at)
+        yaw, pitch, on = self.aim(foe)
+        if not stay or on:
+            self.target = (foe.unit, foe.at)
+        buttons = []
+        if self.fires and away <= MELEE and abs(turn(yaw - self.yaw)) < 0.5 and self.tick >= self.strike_after:
+            buttons.append("b-button")
+            self.strikes += 1
+            self.strike_after = self.tick + 20
+        elif on:
+            buttons.append("right-trigger")
+            self.shots += 1
+        left = (0.0, 0.0)
+        if away > 0.8 and not stay:
+            left = self.walk(math.atan2(foe.at[1] - mine.at[1], foe.at[0] - mine.at[0]))
+        self.steer(3, buttons, left, self.look(yaw, pitch))
+
+    def go(self, there, foe=None):
+        """Along the way to THERE, made again as it moves; the view on FOE
+        when there is one in sight."""
+        mine, ways = self.players[self.me], self.ways
+        self.why = "go"
+        goal = ways.place(there)
+        start = ways.place(mine.at)
+        old = self.way
+        if old is None or self.tick - self.way_made > 45 or goal is None or \
+                flat(ways.point(old[-1][0]), there) > 2.5:
+            way = ways.way(start, goal)
+            self.way_made = self.tick
+            if way is None:
+                self.way = None
+                self.why = "no way"
+                yaw = math.atan2(there[1] - mine.at[1], there[0] - mine.at[0]) + 0.7 * self.side
+                if self.tick >= self.side_until:
+                    self.side, self.side_until = -self.side, self.tick + 60
+                self.steer(4, (), self.walk(yaw), self.look(yaw, 0.0))
+                return
+            self.way, self.way_at = way, 0
+        way = self.way
+        # where on the way it is now, and the farthest place ahead it can go straight to
+        best = None
+        for i in range(self.way_at, min(len(way), self.way_at + 25)):
+            p = ways.point(way[i][0])
+            d = flat(p, mine.at) + 0.7 * abs(p[2] - mine.at[2])
+            if best is None or d <= best[0]:
+                best = (d, i)
+        self.way_at = best[1]
+        if best[0] > 1.6:
+            self.way = None
+        ahead = min(self.way_at + 1, len(way) - 1)
+        jump = False
+        for i in range(self.way_at + 1, min(len(way), self.way_at + 14)):
+            if way[i][1] != "walk":
+                if i <= self.way_at + 2:
+                    ahead, jump = i, way[i][1] == "jump"
+                break
+            if i <= self.way_at + 2 or ways.straight(way[self.way_at][0], way[i][0]):
+                ahead = i
+        to = ways.point(way[ahead][0])
+        yaw = math.atan2(to[1] - mine.at[1], to[0] - mine.at[0])
+        # held in place? then a jump, and the places ahead cost more
+        self.track = [(k, p) for k, p in self.track if self.tick - k <= 30] + [(self.tick, mine.at)]
+        if self.tick - self.track[0][0] >= 20 and distance(self.track[0][1], mine.at) < 0.25:
+            self.stuck += 1
+            ahead_of = (mine.at[0] + 0.35 * math.cos(yaw), mine.at[1] + 0.35 * math.sin(yaw), mine.at[2] + 0.1)
+            ways.blocked(ahead_of)
+            self.jump_until = self.tick + 8
+            self.side_until = self.tick + 15
+            self.side = -self.side
+            self.track, self.way = [], None
+        buttons = []
+        if jump or self.tick < self.jump_until:
+            buttons.append("a-button")
+        push = yaw + (0.9 * self.side if self.tick < self.side_until and self.stuck % 3 == 2 else 0.0)
+        # the view: along the way, or on the enemy when it is in sight
+        view, tilt = yaw, 0.0
+        if foe is not None and self.sees(foe):
+            view, tilt, on = self.aim(foe)
+            if on:
+                self.target = (foe.unit, foe.at)
+                buttons.append("right-trigger")
+                self.shots += 1
+        self.steer(3, buttons, self.walk(push), self.look(view, tilt))
+
+
+def mesh_part():
+    """--mesh-part: lays out the surfaces its standard input holds and
+    gives the floors and the solid layers back (Mesh.share)."""
+    mesh = Mesh()
+    for polygons, matrix in pickle.load(sys.stdin.buffer):
+        mesh.lay(polygons, matrix)
+    pickle.dump((mesh.floors, mesh.solid), sys.stdout.buffer, pickle.HIGHEST_PROTOCOL)
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--mesh-part"]:
+    mesh_part()
