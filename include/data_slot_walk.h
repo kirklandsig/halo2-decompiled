@@ -1,7 +1,7 @@
 /* DATA_SLOT_WALK.H: the walk over a data array's used slots as retail inlines
    it where the scan reads the array's high water index again at every step
-   (0x6b800, 0x6b890, 0x123680, 0x12c530, 0x12d0a0, 0x12ddd0, 0x19c7e0,
-   0x1fb6f0, 0x1fb760); data_iterator_next_inlined (data_array.h) is the walk
+   (0x6b890, 0x123680, 0x12c530, 0x12d0a0, 0x12ddd0, 0x19c7e0, 0x1fb6f0,
+   0x1fb760); data_iterator_next_inlined (data_array.h) is the walk
    that keeps the bound in a register */
 
 #ifndef DATA_SLOT_WALK_H
