@@ -477,6 +477,75 @@ def test_band_check():
                   "columns inside": 600, "columns inside not kept": 4, "part planes": 700,
                   "part planes different": 5}, str(got))
     check("the band walk's check: none in a run without it", run.band_check(os.path.join(base, "without")) is None)
+    # round 257: the bands' bits at the line's end, where the run's image has them
+    with open(os.path.join(base, "with", "run.out"), "a") as f:
+        f.write("graphics: raster band check: at the end, 101 triangles (1 different), 200 bands' row tests (2 "
+                "different), 300 pixels' depth and stencil tests (3 different), 400 rows trimmed (500 columns left "
+                "out), 600 columns inside trimmed rows (4 not kept by the edges), 700 triangles' part planes (5 "
+                "different), 800 bands' bits (6 different)\n")
+    got = run.band_check(os.path.join(base, "with")) or {}
+    check("the band walk's check: the bands' bits (round 257)",
+          got.get("triangles") == 101 and got.get("part planes different") == 5 and got.get("bands' bits") == 800 and
+          got.get("bands' bits different") == 6, str(got))
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_places():
+    """Round 257: the corners' places (graphics_raster.c's
+    port_assemble_places) against the assembly, the device's cuts and its
+    cull on random draws, the C test host/places_test.c linked with the
+    raster stage alone (the functions it reaches)."""
+    base = os.path.join(OUT, "places")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base)
+    cc = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2", "-mfpmath=sse", "-w",
+          "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections", "-fdata-sections",
+          "-I" + os.path.join(ROOT, "port", "platform")]
+    parts = [(os.path.join(HERE, "host", "places_test.c"), os.path.join(base, "places_test.o")),
+             (os.path.join(ROOT, "port", "graphics", "graphics_raster.c"), os.path.join(base, "graphics_raster.o"))]
+    exe = os.path.join(base, "places_test")
+    log = ""
+    for source, out in parts:
+        p = subprocess.run(cc + ["-c", source, "-o", out], capture_output=True, text=True)
+        log += p.stderr
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--gc-sections"] + [o for _, o in parts] +
+                       ["-lpthread", "-lm", "-o", exe], capture_output=True, text=True)
+    log += p.stderr
+    if not os.path.exists(exe):
+        check("the corners' places (round 257): the test builds", False, log[-300:])
+        return
+    p = subprocess.run([exe, "200000"], capture_output=True, text=True)
+    line = p.stdout.strip()
+    words = line.split()
+    check("the corners' places (round 257): the assembly's triangles, cuts and cull, draw by draw",
+          p.returncode == 0 and line.startswith("places: 200000 draws, ") and line.endswith(", 0 wrong") and
+          int(words[3]) > 50000, line)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_levels():
+    """Round 257: the bound that gives a triangle's stage level 0 on a whole
+    band (graphics_pixel.c's port_pixel_plan_near) against the level at
+    each pixel, every case at the bound's edge: the C test
+    host/levels_test.c, which takes the pixel stage in whole."""
+    base = os.path.join(OUT, "levels")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base)
+    exe = os.path.join(base, "levels_test")
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2",
+                        "-mfpmath=sse", "-w", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-ffunction-sections",
+                        "-fdata-sections", "-I" + os.path.join(ROOT, "port", "platform"), "-no-pie",
+                        "-Wl,--gc-sections", os.path.join(HERE, "host", "levels_test.c"), "-lpthread", "-lm",
+                        "-o", exe], capture_output=True, text=True)
+    if not os.path.exists(exe):
+        check("the levels' bound (round 257): the test builds", False, p.stderr[-300:])
+        return
+    p = subprocess.run([exe, "40000"], capture_output=True, text=True)
+    line = p.stdout.strip()
+    words = line.split()
+    check("the levels' bound (round 257): level 0 at every pixel, each case at the bound's edge",
+          p.returncode == 0 and line.startswith("levels: 40000 cases, ") and line.endswith(", 0 wrong") and
+          int(words[3]) > 30000 and int(words[7]) > 25000, line)
     shutil.rmtree(base, ignore_errors=True)
 
 
@@ -1049,6 +1118,8 @@ def main():
         print("speed test: missing %s; the sampler's checks are skipped" % ", ".join(missing))
     else:
         test_sampler()
+        test_places()
+        test_levels()
     test_analysis()
     test_by_time()
     test_command()

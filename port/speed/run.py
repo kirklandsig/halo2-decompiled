@@ -548,10 +548,11 @@ def setup_check(run_dir):
 BAND_CHECK = re.compile(r"graphics: raster band check: (?:at the end, )?(\d+) triangles \((\d+) different\), (\d+) bands' "
                         r"row tests \((\d+) different\), (\d+) pixels' depth and stencil tests \((\d+) different\), "
                         r"(\d+) rows trimmed \((\d+) columns left out\), (\d+) columns inside trimmed rows \((\d+) not "
-                        r"kept by the edges\), (\d+) triangles' part planes \((\d+) different\)")
+                        r"kept by the edges\), (\d+) triangles' part planes \((\d+) different\)"
+                        r"(?:, (\d+) bands' bits \((\d+) different\))?")
 BAND_KEYS = ("triangles", "triangles different", "row tests", "row tests different", "pixel tests",
              "pixel tests different", "rows trimmed", "columns trimmed", "columns inside", "columns inside not kept",
-             "part planes", "part planes different")
+             "part planes", "part planes different", "bands' bits", "bands' bits different")
 
 
 def band_check(run_dir):
@@ -575,7 +576,8 @@ def band_check(run_dir):
                         last = m
     if not last:
         return None
-    return dict(zip(BAND_KEYS, (int(v) for v in last.groups())))
+    # (round 257's bits: none in an older run's log)
+    return dict((k, int(v)) for k, v in zip(BAND_KEYS, last.groups()) if v is not None)
 
 
 WIDE_CHECK = re.compile(r"graphics: raster wide check: (?:at the end, )?(\d+) bands drawn both ways, (\d+) different, "
@@ -1706,6 +1708,9 @@ def analyse(run_dir, image=None, top=25, out_name="table", span=None, every=30.0
         lines.append("| bands' tests of a triangle's rows | %d | %d |" % (band["row tests"], band["row tests different"]))
         lines.append("| pixels' depth and stencil tests | %d | %d |" % (band["pixel tests"], band["pixel tests different"]))
         lines.append("| triangles' part planes | %d | %d |" % (band["part planes"], band["part planes different"]))
+        if "bands' bits" in band:
+            lines.append("| bands' bits of a triangle, against the pixels its edges keep (round 257) | %d | %d |" %
+                         (band["bands' bits"], band["bands' bits different"]))
         lines.append("| columns inside trimmed rows (different: not kept by the edges; %d rows trimmed, %d columns left "
                      "out) | %d | %d |" % (band["rows trimmed"], band["columns trimmed"], band["columns inside"],
                                           band["columns inside not kept"]))
