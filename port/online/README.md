@@ -4388,15 +4388,19 @@ seven microphone calls and the six earpiece calls); with either set short
 it stays silent, as it does when the library is not there.
 
 `online_windows_test.c` checks what a real PC does here and Wine does not
-show (51 checks, run by `build_test.py --windows --wine`). Its stand-ins
+show (61 checks, run by `build_test.py --windows --wine`). Its stand-ins
 answer some of the socket library's calls as Windows's public description
 says it does: both notices at a read and a send, a full buffer, a network
 that is off, two programs on one port, the adapters of a PC with a virtual
-machine, no socket left. Six threads talk at once while every third call
+machine, no socket left, a flood of notices at a read (anyone on the
+network can cause them: the read says that nothing is there now, and the
+datagram behind them is read after it), and more sockets than the 256 whose
+way the host code keeps (one more is refused, so a game's read never waits
+by mistake). Six threads talk at once while every third call
 gets a notice. The headset's devices are pulled out, hang and come back,
 also with both of its threads running (`PORT_TEST_WAVE_GONE` in
-`online_native_test_server.c`). The host code as it was before fails 34 of
-the 51.
+`online_native_test_server.c`). The host code as it was before round 301
+failed 34 of the first 51.
 
 `build_test.py --native` checks the name rule on every build: it lists
 what each host object refers to (`host-names.txt`) and fails if one of

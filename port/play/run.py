@@ -199,22 +199,27 @@ DRIVE = os.path.join(HERE, "drive.py")
 # both markers as comments
 HAND_OVER = "# drive: hand over"
 GIVEN_BACK = "# drive: given back"
+# the seconds between a driven run's samples: its look pushes are aimed from one to the next (1 until round 407, whose
+# three runs that were started without --sample turned to an enemy for 200 ticks and hardly fired)
+DRIVE_SAMPLE = 0.12
 
-# The campaign's difficulty screen: four entries, opened on the second (round 389's frames); a script's line
-# that chooses there names the screen in its comment.
+# The campaign's difficulty screen: four entries, opened on the difficulty chosen last (c_difficulty_list::v1,
+# src/unknown_2c4e9c.cpp, steps to the one the preferences remember), which is the second, normal, for a game
+# with no preferences yet (round 389's frames); a script's line that chooses there names the screen in its comment.
 DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
+DIFFICULTY_DEFAULT = 1
 DIFFICULTY_LINE = "choose difficulty"
 DIFFICULTY_LEAD = 8.0
 
 
-def with_difficulty(text, name):
+def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
     """The script's text with the moves to the difficulty screen's entry NAME before its press: taps of the
-    direction pad (up for easy, down once for heroic and twice for legendary) DIFFICULTY_LEAD seconds and
-    one second later before the first line whose comment names the screen (a time in seconds; in every run
-    since round 399 the screen was up 15 s or more before that press). Normal adds nothing."""
+    direction pad, up or down from the entry OPENS_ON (remembered_difficulty's) where the screen opens, a second
+    apart from DIFFICULTY_LEAD seconds before the first line whose comment names the screen (a time in seconds;
+    in every run since round 399 the screen was up 15 s or more before that press). None when NAME is that entry."""
     if name not in DIFFICULTIES:
         raise ValueError("a difficulty is one of: %s" % ", ".join(DIFFICULTIES))
-    moves = DIFFICULTIES.index(name) - 1
+    moves = DIFFICULTIES.index(name) - opens_on
     if not moves:
         return text
     lines = text.split("\n")
@@ -278,6 +283,23 @@ def driver_lines(path):
     except OSError:
         pass
     return out
+
+
+def played_difficulty(path):
+    """The difficulty (0 easy to 3 legendary) the driver's log read last before a level's play began, or None:
+    the game's own, whatever was asked for (the menus read normal before a difficulty is chosen)."""
+    now = played = None
+    try:
+        with open(path) as f:
+            for line in f:
+                m = re.search(r"the game's difficulty reads (\d+)", line)
+                if m:
+                    now = int(m.group(1))
+                elif ("the second level (" in line or "the play begins" in line) and now is not None:
+                    played = now
+    except OSError:
+        pass
+    return played if played is not None and played < len(DIFFICULTIES) else None
 
 
 def find_script(name):
@@ -981,6 +1003,11 @@ def report_text(settings, summary, frames):
                       "raw fault words left out of the logs)" % XBE_SETTING)
     if settings.get("difficulty") not in (None, "normal"):
         lines[-1] += "; the campaign's difficulty %s (--difficulty)" % settings["difficulty"]
+    if settings.get("sample"):
+        lines[-1] += "; a sample asked for every %g s" % settings["sample"]
+    if settings.get("difficulty_opens") not in (None, DIFFICULTY_DEFAULT):
+        lines[-1] += "; the difficulty screen opens on %s, the one the kept cache remembers" % (
+            DIFFICULTIES[settings["difficulty_opens"]])
     lines.append("")
     if summary.get("failed"):
         lines += ["failed: the game's port could not be bound: %s" % summary["failed"], ""]
@@ -1040,6 +1067,12 @@ def report_text(settings, summary, frames):
         lines.append("the driver (port/play/drive.py; options %s; %d script lines replaced, %d held for it to "
                      "give back), from its log:" % (" ".join(d.get("opts") or []) or "none", d.get("replaced", 0),
                                                     d.get("held", 0)))
+        got = summary.get("difficulty_played")
+        if got is not None:
+            asked = settings.get("difficulty_asked")
+            lines.append("  the game's own difficulty in the play: %s%s" % (
+                DIFFICULTIES[got], "" if not asked or asked == DIFFICULTIES[got] else
+                " -- NOT the one asked for (%s): do not count this run as %s" % (asked, asked)))
         for l in summary.get("driver") or ["(nothing logged)"]:
             lines.append("  %s" % l)
     if frames:
@@ -1066,6 +1099,15 @@ class Stopped(Exception):
 
 def stop_signal(signum, frame):
     raise Stopped()
+
+
+def folder_time(path):
+    """A folder's time of change, or None where it is not there: read once, since link.py removes the run's folder
+    and makes it again while the harness looks (lane 13's round 257: the harness ended between two looks)."""
+    try:
+        return os.stat(path).st_mtime
+    except OSError:
+        return None
 
 
 def stop_group(proc):
@@ -1318,6 +1360,31 @@ def cache_unlock(lock):
 # the copies whatever is put back).
 CACHE_PREFERENCES = "preferences.dat"
 CACHE_PREFERENCES_KEPT = "preferences.kept"
+# the file's size and the place of the campaign difficulty chosen last (s_global_preferences,
+# include/unknown_120d80.h: 0 easy to 3 legendary)
+PREFERENCES_SIZE = 0x1fc
+PREFERENCES_DIFFICULTY = 0x174
+
+
+def remembered_difficulty(args):
+    """The difficulty screen's entry a run of these options opens on: the one chosen last in its kept cache, or
+    the game's default when the run begins with no preferences (no --cache, a new one, --forget-preferences, or
+    --saves-from, which implies it) or with a file the game would not take (another size)."""
+    folder = cache_folder(args)
+    if not folder or args.forget_preferences or (args.saves_from and not args.freeze_preferences):
+        return DIFFICULTY_DEFAULT
+    z = os.path.join(folder, "z")
+    files = [os.path.join(folder, CACHE_PREFERENCES_KEPT)] if args.freeze_preferences else []
+    if os.path.isdir(z):
+        files += [os.path.join(z, name) for name in sorted(os.listdir(z)) if name.lower() == CACHE_PREFERENCES]
+    for p in files:
+        if os.path.isfile(p) and not os.path.islink(p):
+            with open(p, "rb") as f:
+                data = f.read(PREFERENCES_SIZE + 1)
+            if len(data) != PREFERENCES_SIZE:
+                return DIFFICULTY_DEFAULT
+            return max(0, min(3, struct.unpack_from("<i", data, PREFERENCES_DIFFICULTY)[0]))
+    return DIFFICULTY_DEFAULT
 
 
 def forget_preferences(folder):
@@ -1613,13 +1680,14 @@ def main(argv=None):
     ap.add_argument("--drive", action="store_true",
                     help="port/play/drive.py beside the run (link.py's --sample-module): the script is "
                          "followed from a copy in the run's folder, its hand-over cut out and held for the driver, "
-                         "the driver's watches added and a sample every second unless --sample says otherwise")
+                         "the driver's watches added and a sample every 0.12 s unless --sample says otherwise")
     ap.add_argument("--drive-opt", action="append", default=[], metavar="NAME=VALUE",
                     help="a driver option (drive.py's DEFAULTS; repeatable)")
     ap.add_argument("--difficulty", choices=DIFFICULTIES,
                     help="the campaign's difficulty: taps of the direction pad on the difficulty screen before the "
-                         "script's press there (the screen opens on normal); the run follows a copy of the script "
-                         "in its folder (script.txt, or the driver's copy)")
+                         "script's press there, counted from the entry the screen opens on (the difficulty chosen "
+                         "last in the --cache, normal without one); the run follows a copy of the script in its "
+                         "folder (script.txt, or the driver's copy)")
     ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run (repeatable)")
     ap.add_argument("--link-arg", action="append", default=[], help="any other link.py option (repeatable)")
     ap.add_argument("--jobs", type=int, default=12)
@@ -1682,6 +1750,7 @@ def main(argv=None):
     use_frame_file = bool(args.frames or args.every or args.at)
     drive = None
     copy = None
+    opens_on = remembered_difficulty(args)
     if args.drive and any(a.partition("=")[0] == "--sample-module" for a in args.link_arg):
         raise SystemExit("run.py: --drive is link.py's --sample-module already: only one can be given")
     if args.drive_opt and not args.drive:
@@ -1691,7 +1760,7 @@ def main(argv=None):
             raise SystemExit("run.py: --difficulty needs a --script (its press on the difficulty screen)")
         try:
             with open(script) as f:
-                copy = with_difficulty(f.read(), args.difficulty)
+                copy = with_difficulty(f.read(), args.difficulty, opens_on)
         except ValueError as e:
             raise SystemExit("run.py: --difficulty: %s" % e)
     if args.drive:
@@ -1714,7 +1783,7 @@ def main(argv=None):
             drive["opts"].append("save_at=" + mod.SAVE_GOALS)
         args.watch = args.watch + [w for w in mod.WATCHES if w not in args.watch]
         if not args.sample:
-            args.sample = 1.0
+            args.sample = DRIVE_SAMPLE
         if not any(e.partition("=")[0] == "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW" for e in args.env):
             args.env = args.env + ["HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1"]
     plain_copy = os.path.join(run_dir, "script.txt") if copy is not None and not drive else None
@@ -1727,7 +1796,8 @@ def main(argv=None):
                 "trace": args.trace, "frames": args.frames, "every": args.every, "at": args.at,
                 "env": args.env, "link_args": args.link_arg, "online_loopback": loopback, "steps": len(steps),
                 "cache": args.cache, "saves_from": args.saves_from, "xbe": bool(args.xbe),
-                "difficulty": args.difficulty or "normal"}
+                "difficulty": args.difficulty or "normal", "difficulty_asked": args.difficulty,
+                "difficulty_opens": opens_on, "sample": args.sample}
     if drive:
         settings["drive"] = {"opts": drive["opts"], "held": len(drive["held_lines"]), "replaced": replaced}
     if args.saves_from and args.cache and not args.freeze_preferences:
@@ -1832,7 +1902,7 @@ def main(argv=None):
             try:
                 while proc.poll() is None:
                     time.sleep(0.25)
-                    if run_started is None and os.path.isdir(rdir) and os.stat(rdir).st_mtime >= launched:
+                    if run_started is None and (folder_time(rdir) or 0.0) >= launched:
                         run_started = time.time()
                     if run_started is not None and keeper.wanted():
                         keeper.poll(time.time() - run_started)
@@ -1858,6 +1928,12 @@ def main(argv=None):
                 for lock in [held_lock] + run_held:
                     cache_unlock(lock)
                 return 130
+            except BaseException:
+                # (a fault of the harness's own: link.py and the game do not go on without it; round 407)
+                stop_group(proc)
+                for lock in [held_lock] + run_held:
+                    cache_unlock(lock)
+                raise
             finally:
                 signal.signal(signal.SIGTERM, previous)
         # the scratch root: link.py deletes the drive folders the run made (not
@@ -1878,6 +1954,22 @@ def main(argv=None):
             elif os.path.exists(os.path.join(run_dir, name)):
                 os.unlink(os.path.join(run_dir, name))
         hide_executable(os.path.join(run_dir, "link.out"), args.xbe)
+        if not os.path.exists(os.path.join(run_dir, "run.txt")):
+            # no run was made (an option link.py refused, a link that failed): what an earlier run left in the
+            # tag's folder is not this one's outcome (round 407: one refused option gave the report of the run
+            # before, two and a half hours long, and took a minute to write it)
+            with open(os.path.join(run_dir, "link.out"), errors="replace") as f:
+                last = f.read().rstrip().split("\n")[-12:]
+            text = "port/play run: %s\n\nlink.py ended with status %s and made no run; its last lines:\n%s\n" % (
+                args.name, proc.returncode, "\n".join("    " + l for l in last))
+            with open(os.path.join(run_dir, "report.txt"), "w") as f:
+                f.write(text)
+            if os.path.exists(os.path.join(run_dir, "report.json")):
+                os.unlink(os.path.join(run_dir, "report.json"))
+            print(text, end="")
+            for lock in [held_lock] + run_held:
+                cache_unlock(lock)
+            return 1
     frames = []
     for number, second, path, why in keeper.kept:
         try:
@@ -1930,6 +2022,7 @@ def main(argv=None):
             summary["work per frame"] = work
     if settings.get("drive"):
         summary["driver"] = driver_lines(os.path.join(run_dir, "drive.log"))
+        summary["difficulty_played"] = played_difficulty(os.path.join(run_dir, "drive.log"))
     with open(os.path.join(run_dir, "report.json"), "w") as f:
         json.dump({"settings": settings, "summary": summary, "frames": frames}, f, indent=1, sort_keys=True)
     text = report_text(settings, summary, frames)

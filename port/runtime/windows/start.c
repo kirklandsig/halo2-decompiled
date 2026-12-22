@@ -244,6 +244,22 @@
    compiler layer's runtime test) links and has nothing to stop. After a
    stack overflow a fresh thread stops them (below).
 
+   Started by itself. A player's folder (port/window/demo.py) holds the
+   game's program, image-LIBRARY.exe, and play.cmd, which starts it with
+   the settings that name the player's files and open the window. A player
+   may double-click the program instead: it would run with no window and
+   none of the game's files, behind a text window that says nothing. So a
+   program whose file name begins with "image-", started with none of the
+   settings play.cmd always makes (HALO2_PORT_DRIVE_D, HALO2_PORT_ROOT and
+   HALO2_PORT_WINDOW), says that play.cmd starts it and ends with status 2,
+   before anything of the program has run, when play.cmd is beside it, or
+   when the text window is the program's alone, as after a double click.
+   The second also holds inside a ZIP file, from which the system takes the
+   one file that was clicked, so the words then say to unpack the whole
+   file. A text window that is the program's alone would close with the
+   words unread, so it waits for Enter. A program with another name, or one
+   of the settings, starts as ever.
+
    A stack overflow. The system raises it when a thread's stack reaches
    its last pages, and the crash filter then runs on what is left of that
    stack. Under Wine that was less than a page: Wine commits a thread's
@@ -290,6 +306,7 @@ int __cdecl _flushall(void);
 char *__cdecl getenv(const char *name);
 long __cdecl strtol(const char *text, char **end, int base);
 int __cdecl _write(int handle, const void *data, unsigned int size);
+int __cdecl _read(int handle, void *data, unsigned int size);
 /* the request file (above): whether it is there (mode 0), and its removal */
 int __cdecl _access(const char *path, int mode);
 int __cdecl _unlink(const char *path);
@@ -301,6 +318,8 @@ PORT_IMPORT __declspec(noreturn) void __stdcall ExitProcess(unsigned int status)
 PORT_IMPORT void *__stdcall SetUnhandledExceptionFilter(long (__stdcall *filter)(void *information));
 PORT_IMPORT unsigned long __stdcall SleepEx(unsigned long milliseconds, int alertable);
 PORT_IMPORT int __stdcall SetConsoleCtrlHandler(int (__stdcall *handler)(unsigned long event), int add);
+/* the programs that share this one's text window: how many there are */
+PORT_IMPORT unsigned long __stdcall GetConsoleProcessList(unsigned long *list, unsigned long size);
 PORT_IMPORT void *__stdcall OpenThread(unsigned long access, int inherit, unsigned long id);
 /* ntdll.dll's wait and close: the usual ones are names the game uses */
 PORT_IMPORT long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable, const long long *timeout);
@@ -1496,6 +1515,60 @@ static void port_system_rules(void)
 
 /* ---- the entry point ---- */
 
+/* ---- the game's program started by itself (above) ---- */
+
+/* the file name's beginning, and the file that starts it */
+#define PORT_GAME_NAME "image-"
+#define PORT_START_FILE "play.cmd"
+
+static void port_started_by_itself(const char *program)
+{
+	static const char *const settings[] = {"HALO2_PORT_DRIVE_D", "HALO2_PORT_ROOT", "HALO2_PORT_WINDOW"};
+	const char *name = program, *at;
+	unsigned long list[2];
+	char path[1024], key;
+	size_t i, folder;
+	int beside, alone;
+
+	for (at = program; *at; at++)
+		if (*at == '\\' || *at == '/' || *at == ':')
+			name = at + 1;
+	for (i = 0; PORT_GAME_NAME[i]; i++)
+		/* a capital letter counts as its small one */
+		if ((name[i] >= 'A' && name[i] <= 'Z' ? name[i] + 32 : name[i]) != PORT_GAME_NAME[i])
+			return;
+	for (i = 0; i < sizeof(settings) / sizeof(settings[0]); i++)
+	{
+		const char *value = getenv(settings[i]);
+		if (value && *value)
+			return;
+	}
+	folder = (size_t)(name - program);
+	if (folder + sizeof(PORT_START_FILE) > sizeof(path))
+		return;
+	for (i = 0; i < folder; i++)
+		path[i] = program[i];
+	*port_text(path + folder, PORT_START_FILE) = 0;
+	beside = _access(path, 0) == 0;
+	alone = GetConsoleProcessList(list, 2) == 1;
+	if (!beside && !alone)
+		return;
+	port_say(beside ?
+		"This is the game's program, and " PORT_START_FILE " starts it: drag the folder that holds the\n"
+		"game's own maps folder (your copy of the game's files) onto " PORT_START_FILE ", which is\n"
+		"beside this file.\n" :
+		"This is the game's program, and " PORT_START_FILE " starts it, which is not beside it here.\n"
+		"If you opened this file inside a ZIP file, unpack the whole ZIP file into a folder\n"
+		"first. Then drag the folder that holds the game's own maps folder (your copy of the\n"
+		"game's files) onto " PORT_START_FILE ".\n");
+	if (alone)
+	{
+		port_say("\nPress Enter to close this window.");
+		_read(0, &key, 1);
+	}
+	ExitProcess(2);
+}
+
 void __cdecl port_windows_start(void)
 {
 	const port_initializer *p;
@@ -1515,6 +1588,8 @@ void __cdecl port_windows_start(void)
 		ExitProcess(255);
 	}
 	SetConsoleCtrlHandler(port_console_event, 1);
+	if (argc > 0 && argv && argv[0])
+		port_started_by_itself(argv[0]);
 	/* the threads' lines (HALO2_PORT_WINDOWS_NEW_THREADS), before the
 	   start-up's own threads begin */
 	port_seen_threads_start();

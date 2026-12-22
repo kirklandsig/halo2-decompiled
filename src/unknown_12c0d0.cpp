@@ -7,6 +7,7 @@
 
 #include "unknown_11c920.h"
 #include "data_array.h"
+#include "data_slot_walk.h"
 #include "globals.h"
 #include "physical_memory.h"
 #include "unknown_12b400.h"
@@ -270,38 +271,6 @@ void texture_cache_update_locks(void)
 	}
 }
 
-static __forceinline byte *function_12c531(s_record_pool_iterator *arg_0)
-{
-	s_record_pool *local_0 = arg_0->data;
-	long local_1 = arg_0->index + 1;
-	long local_2 = NONE;
-	if (local_1 >= 0)
-	{
-		for (; local_1 < *(long volatile *)&local_0->high_water_index; local_1++)
-		{
-			if (local_0->bitmap[local_1 >> 5] & (1 << (local_1 & 0x1f)))
-			{
-				local_2 = local_1;
-				break;
-			}
-		}
-	}
-	byte *local_3;
-	if (local_2 != NONE)
-	{
-		local_3 = local_0->data + local_0->size * local_2;
-		arg_0->index = local_2;
-		arg_0->datum_index = (*(short *)local_3 << 16) | local_2;
-	}
-	else
-	{
-		arg_0->index = local_0->maximum_count;
-		arg_0->datum_index = NONE;
-		local_3 = NULL;
-	}
-	return local_3;
-}
-
 // @retail 0x12c530
 void function_12c530(void)
 {
@@ -313,7 +282,7 @@ void function_12c530(void)
 		iterator.data = g_4e6454;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
-		while ((entry = (s_texture_cache_entry *)function_12c531(&iterator)) != NULL)
+		while ((entry = (s_texture_cache_entry *)slot_walk_advance(&iterator)) != NULL)
 		{
 			if (entry->bitmap)
 			{
@@ -543,23 +512,6 @@ double timing_ticks_to_seconds(__int64 ticks);
 /* 0x12c600 (xbox_texture_cache_update.cpp): the cache's per-frame update */
 void function_12c600(void);
 
-static __forceinline long texture_cache_next_used_index(s_record_pool *data, long index)
-{
-	if (index >= 0 && index < *(long volatile *)&data->high_water_index)
-	{
-		do
-		{
-			if (data->bitmap[index >> 5] & (1 << (index & 0x1f)))
-			{
-				return index;
-			}
-			index++;
-		}
-		while (index < *(long volatile *)&data->high_water_index);
-	}
-	return NONE;
-}
-
 /* takes back every lent block, waits for the GPU, and forgets the predicted
    bitmaps */
 // @retail 0x12d0a0
@@ -577,7 +529,7 @@ void function_12d0a0(void)
 		s_record_pool *data = g_4e6458;
 		long index = NONE;
 
-		while ((index = texture_cache_next_used_index(data, index + 1)) != NONE)
+		while ((index = slot_walk_find_used(data, index + 1)) != NONE)
 		{
 			s_texture_cache_request *request = (s_texture_cache_request *)(data->data + data->size * index);
 

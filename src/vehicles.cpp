@@ -7151,6 +7151,15 @@ bool __stdcall function_f8070(long bit, word const *flags);
 // the same code). The selections through small getters taking the vehicle: the velocity 617 (2949 B), velocity and speed
 // 649 (2918 B), the flag test alone 605 (2955 B): the getters are not retail's. The velocity pointer still ranks 28
 // against 12 for the flags address and the reloaded index. BLOCKED-BY 0xf8070.
+// AC799 (fast, 534 at 2974 B, all eight callees matched). Both copy zero to XMM1. Ours keeps XMM4 zero
+// across all six blend calls. Retail clears XMM1 before the clamp and XMM2 after the sum. BLOCKED-BY 0xf8070.
+// vehicle_dot on selected velocity / both stored axes 535/534, vehicle_cross and vehicle_dot on the lateral
+// axis / all projections 534/534. interpolate_linear 534. clamp_2e9e0 on the blend alone or feeding
+// interpolate_linear 531 (recovers the upper jbe, NOT kept, gain three), at output / both clamps 848/848.
+// Weighting the two ratios in place 534, result from fraction / complement 535/534. Successive MAX and MIN
+// or a lower test then MIN 544/544. Reverse normalized in result / in the reverse component 556/539.
+// Speed first with velocity selected at vehicle_dot 596 (EBX reused for both addresses), choosing between
+// the two projections 646, selecting absolute speeds 570. Body unchanged.
 // @retail 0xf6d10
 bool __stdcall function_f6d10(long vehicle_index, long name, real *value, bool *active)
 {
