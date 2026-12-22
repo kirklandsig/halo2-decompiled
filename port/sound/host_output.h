@@ -9,8 +9,8 @@
    with at most sound_host_period frames (each of sound_output_channels()
    samples, in output.h's order) and may wait for the host; it
    returns 1 when the host took every frame, 0 on a failure that ends the
-   output. finish is called once at the end: with played set it first lets
-   the host play what it holds, then it releases the host. reserve is the
+   output. finish is called once for each open: with played set it first
+   lets the host play what it holds, then it releases the host. reserve is the
    most frames the host keeps ahead of what it plays: a queue that had
    nothing to give for longer than that has let the host run dry. A nonzero
    held (the same number) has the queue count that as an underrun itself;
@@ -18,7 +18,7 @@
    when the output has it, tells on the queue's thread how many frames the
    host has taken and not played yet (sound_host_unknown when it cannot
    say); the queue then follows the device's own clock with it (in
-   host_output.c). */
+   host_output.c). All are called on the queue's thread. */
 struct sound_host {
     const char *name;
     int (*play)(const int16_t *samples, unsigned frames);
@@ -35,16 +35,28 @@ struct sound_host {
    blocks of ten. */
 enum { sound_host_period = sound_output_rate / 100, sound_host_reserve = sound_output_rate / 20 };
 
-/* Starts the queue and its thread for an output whose host is open; NULL
-   when the thread cannot start (finish has then been called). */
+/* Makes a call into a host's library on the queue's thread, with NAME, and
+   waits for it, five seconds at most: 1 when it came back. A library can wait for ever
+   for a server that does not answer; its call is then left behind (0), and
+   until it comes back no other is made and no output starts. */
+int sound_host_call(void (*function)(const char *name), const char *name);
+
+/* Starts the queue for an output whose host is open; NULL when it cannot
+   (finish has then been called). */
 const struct sound_sink *sound_host_start(const struct sound_host *host);
+
+/* The same for an output that can be opened again after its host failed:
+   again does it, with the same channels, on the queue's thread, and
+   returns 1 when the host is open. Without it a failure ends the output. */
+const struct sound_sink *sound_host_start_reopening(const struct sound_host *host, int (*again)(void));
 
 /* Called from play when the host reports that its device ran dry. */
 void sound_host_underrun(void);
 
-/* The outputs (the output table in output.c names them). Each loads its
-   library at run time, opens the host's default device and starts the
-   queue, or returns NULL without a message. */
+/* The outputs (the output table in output.c names them, and opens them
+   through sound_host_call). Each loads its library at run time, opens the
+   host's default device and starts the queue, or returns NULL without a
+   message. */
 const struct sound_sink *sound_pulse_open(void);
 const struct sound_sink *sound_alsa_open(void);
 const struct sound_sink *sound_windows_open(void);

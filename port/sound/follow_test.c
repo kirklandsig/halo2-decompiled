@@ -1,0 +1,145 @@
+/* The queue's following of the device's own clock (host_output.c), for
+   test.py, counted in samples on a clock of the test's own: "follow_test
+   PPM SECONDS [off]" builds the queue in, gives it a clock that only this
+   program moves on, and a device that plays PPM parts in a million fast
+   (or slow, below 0) of that clock through a buffer of the usual reserve,
+   and brings it 480 frames every 10 ms of the clock for SECONDS. The clock
+   moves on only when the queue's thread is asleep until a later time or
+   waits for frames, so nothing here depends on how busy the machine is:
+   the same run gives the same counts every time. With "off" the queue does
+   not follow. It prints FOLLOW: the frames brought, taken by the device,
+   left out, repeated and dropped, and the times the device ran dry. */
+#define _POSIX_C_SOURCE 200809L
+#include <pthread.h>
+#include <sched.h>
+#include <time.h>
+
+static int own_clock(clockid_t which, struct timespec *now);
+static int own_sleep(const struct timespec *time, struct timespec *left);
+#define clock_gettime own_clock
+#define nanosleep own_sleep
+#include "host_output.c"
+
+/* The clock in microseconds, and when the queue's thread wakes (0: it is
+   not asleep). */
+static pthread_mutex_t clock_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
+static uint64_t now_us = 1000000, wakes;
+
+static int own_clock(clockid_t which, struct timespec *now)
+{
+    (void)which;
+    pthread_mutex_lock(&clock_lock);
+    now->tv_sec = (time_t)(now_us / 1000000);
+    now->tv_nsec = (long)(now_us % 1000000) * 1000;
+    pthread_mutex_unlock(&clock_lock);
+    return 0;
+}
+
+static void sleep_until(uint64_t when)
+{
+    pthread_mutex_lock(&clock_lock);
+    wakes = when;
+    while (now_us < when)
+        pthread_cond_wait(&moved, &clock_lock);
+    wakes = 0;
+    pthread_mutex_unlock(&clock_lock);
+}
+
+static int own_sleep(const struct timespec *time, struct timespec *left)
+{
+    (void)left;
+    sleep_until(now_us + (uint64_t)time->tv_sec * 1000000 + (unsigned long)time->tv_nsec / 1000);
+    return 0;
+}
+
+unsigned sound_output_channels(void)
+{
+    return 2;
+}
+
+/* The device: when all it holds will have played, on its own clock. All on
+   the queue's thread. */
+static double frame_us, play_end;
+static unsigned long taken, dry;
+
+static double unplayed(void)
+{
+    return play_end > now_us ? (play_end - now_us) / frame_us : 0;
+}
+
+static int play(const int16_t *samples, unsigned frames)
+{
+    (void)samples;
+    if (taken && play_end < now_us)
+        ++dry;
+    while (unplayed() && unplayed() + frames > sound_host_reserve)
+        sleep_until(now_us + 1 + (uint64_t)((unplayed() + frames - sound_host_reserve) * frame_us));
+    play_end = (play_end > now_us ? play_end : now_us) + frames * frame_us;
+    taken += frames;
+    return 1;
+}
+
+static unsigned holding(void)
+{
+    return (unsigned)unplayed();
+}
+
+static void finish(int played)
+{
+    (void)played;
+}
+
+/* Until the queue's thread is asleep past now, or has taken every frame
+   and waits for more; the time it then wakes (0: at the next frames). */
+static uint64_t settled(void)
+{
+    for (;;) {
+        pthread_mutex_lock(&lock);
+        int waits = starved && !count;
+        pthread_mutex_unlock(&lock);
+        pthread_mutex_lock(&clock_lock);
+        uint64_t when = wakes > now_us ? wakes : 0;
+        pthread_mutex_unlock(&clock_lock);
+        if (when || waits)
+            return when;
+        sched_yield();
+    }
+}
+
+int main(int argc, char **argv)
+{
+    static const struct sound_host device = {"test", play, finish, 0, sound_host_reserve, holding};
+    static const int16_t frames[2 * sound_host_period];
+    if (argc < 3) {
+        printf("usage: follow_test PPM SECONDS [off]\n");
+        return 2;
+    }
+    frame_us = 1e6 / (sound_output_rate * (1 + atof(argv[1]) * 1e-6));
+    setenv("HALO2_PORT_SOUND_FOLLOW", argc > 3 && !strcmp(argv[3], "off") ? "0" : "1", 1);
+    unsetenv("HALO2_PORT_SOUND_QUEUE_MS");
+    const struct sound_sink *sink = sound_host_start(&device);
+    if (!sink) {
+        printf("NO QUEUE\n");
+        return 2;
+    }
+    unsigned long passes = strtoul(argv[2], NULL, 10) * 100;
+    for (unsigned long pass = 0; pass < passes; ++pass) {
+        sink->write(frames, sound_host_period);
+        uint64_t next = now_us + 10000, when;
+        do {
+            when = settled();
+            pthread_mutex_lock(&clock_lock);
+            now_us = when && when < next ? when : next;
+            pthread_cond_broadcast(&moved);
+            pthread_mutex_unlock(&clock_lock);
+        } while (now_us < next);
+        settled();
+    }
+    pthread_mutex_lock(&lock);
+    printf("FOLLOW %lu %lu %lu %lu %lu %lu\nDONE\n", passes * sound_host_period, taken, left_out, repeated, dropped,
+           dry);
+    pthread_mutex_unlock(&lock);
+    fflush(stdout);
+    _Exit(0); /* the queue's thread stays asleep on a clock that has stopped */
+}

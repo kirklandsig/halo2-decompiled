@@ -28,7 +28,10 @@
    every write after the first N; SOUND_STAND_IN_HOLD=N:MS holds the
    write after the first N up for MS milliseconds before the device looks
    at it (the output's thread held up, as a busy machine does now and then,
-   at a known moment). A device that waits for room sleeps once until its
+   at a known moment); SOUND_STAND_IN_STALL=WHAT:MS has one of the Linux
+   libraries' calls take that much longer, as when a server does not answer:
+   the question about the speakers (ask), the device's opening (open) or
+   its last sound's wait (drain); more than one with commas between. A device that waits for room sleeps once until its
    buffer has it, as a real device's write sleeps in the kernel, rather than
    looking every millisecond (a minute of steady stream then costs the output's
    thread about 100 wakes a second, not 750). The wave device's own thread,
@@ -177,6 +180,22 @@ static void held_up(void)
         nanosleep(&pause, NULL);
     }
 }
+
+#ifndef STAND_IN_WAVE
+/* SOUND_STAND_IN_STALL: each call named there takes its time. */
+static void stall(const char *what)
+{
+    size_t length = strlen(what);
+    for (const char *at = getenv("SOUND_STAND_IN_STALL"); at; at = strchr(at, ',')) {
+        at += *at == ',';
+        if (!strncmp(at, what, length) && at[length] == ':') {
+            unsigned long ms = strtoul(at + length + 1, NULL, 10);
+            const struct timespec pause = {(time_t)(ms / 1000), (long)(ms % 1000) * 1000000};
+            nanosleep(&pause, NULL);
+        }
+    }
+}
+#endif
 
 static int refused(const char *kind)
 {
@@ -357,6 +376,7 @@ int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, 
         const char *setting = speakers_setting();
         snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
         asked(line);
+        stall("ask");
         if (refused("alsa") || (setting && !strcmp(setting, "fail")))
             return -EBUSY;
         *out = &asking;
@@ -365,6 +385,7 @@ int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, 
     setup();
     snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
     note(line);
+    stall("open");
     if (refused("alsa")) {
         finish("refused");
         return -EBUSY;
@@ -521,6 +542,7 @@ int snd_pcm_recover(struct stand_in_stream *s, int error, int silent)
 int snd_pcm_drain(struct stand_in_stream *s)
 {
     (void)s;
+    stall("drain");
     drained();
     note("drain");
     return 0;
@@ -572,6 +594,7 @@ struct stand_in_connection *pa_simple_new(const char *server, const char *name, 
     frame_bytes = 2 * (spec->channels ? spec->channels : 2);
     if (error)
         *error = 0;
+    stall("open");
     if (refused("pulse")) {
         finish("refused");
         return NULL;
@@ -608,6 +631,7 @@ int pa_simple_drain(struct stand_in_connection *c, int *error)
 {
     (void)c;
     (void)error;
+    stall("drain");
     drained();
     note("drain");
     return 0;
@@ -640,6 +664,7 @@ static struct { int state; stand_in_described answer; void *data; } context;
 void *pa_mainloop_new(void)
 {
     asked("loop new");
+    stall("ask");
     memset(&context, 0, sizeof(context));
     return &loop_token;
 }

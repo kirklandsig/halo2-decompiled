@@ -12,6 +12,17 @@
                           since the last pass on the real clock, at once (or
                           spread over SPREAD ms, as the mixer takes a while to
                           render a long pause); the pass lengths (ms) go round
+     steps STEP...        a host that fails, step by step: "open" and "close"
+                          the output, "write:MS" numbered frames every 10 ms
+                          for that long (the numbers go on from step to step
+                          and from device to device), "sleep:MS", and on Linux
+                          "set:NAME=VALUE" a setting of the stand-in, read by
+                          the calls it gets after that, and "wall:SECONDS" the
+                          wall clock that much ahead (so a wait until a time
+                          read from it lasts as it does when the user sets the
+                          clock back that much in the middle). Each open and
+                          close is printed with how long it took (ms), each
+                          open and sleep with the channels the device has
    A numbered frame i holds i's low 15 bits on the left, the rest on the right.
    Before the mode, "silent" writes zeros in place of every sample (the runs
    through a real host library, so nothing can be heard even if it plays),
@@ -82,6 +93,20 @@ static int start_limit(unsigned long seconds)
     pthread_mutex_unlock(&limit_lock);
     return 0;
 }
+
+#ifdef __linux__
+/* The wall clock's lead in seconds ("wall"): the program is linked so that
+   its own reads of a clock come here. */
+static long wall_ahead;
+int __real___clock_gettime64(clockid_t which, struct timespec *now);
+int __wrap___clock_gettime64(clockid_t which, struct timespec *now)
+{
+    int answer = __real___clock_gettime64(which, now);
+    if (!answer && which == CLOCK_REALTIME)
+        now->tv_sec += wall_ahead;
+    return answer;
+}
+#endif
 
 /* One write as the mixer makes it, timed. */
 static void put(const int16_t *stereo, unsigned frames)
@@ -202,6 +227,74 @@ static void passes(unsigned long total, const char *lengths, unsigned long sprea
     printf("SENT %lu\n", sent);
 }
 
+#ifdef __linux__
+/* "set:NAME=VALUE" (or with nothing for the value). Every name is in the
+   environment before the first device, so a later change is
+   made in its place, while the outputs' thread may be reading another. */
+static void set_name(const char *step, int only_name)
+{
+    char name[64];
+    const char *value = strchr(step, '=');
+    size_t length = value ? (size_t)(value - step) : 0;
+    if (!length || length >= sizeof(name))
+        return;
+    memcpy(name, step, length);
+    name[length] = 0;
+    if (only_name)
+        setenv(name, "", 0);
+    else
+        setenv(name, value + 1, 1);
+}
+#endif
+
+static int steps(int count, char **step)
+{
+    unsigned long sent = 0, device = 0;
+#ifdef __linux__
+    for (int i = 0; i < count; ++i)
+        if (!strncmp(step[i], "set:", 4))
+            set_name(step[i] + 4, 1);
+#endif
+    for (int i = 0; i < count; ++i) {
+        const char *value = strchr(step[i], ':');
+        unsigned long number = value ? strtoul(value + 1, NULL, 10) : 0;
+        uint64_t start = now_us();
+        if (!strcmp(step[i], "open")) {
+            stopped = 0;
+            sound_output_open();
+            printf("OPEN %lu %d %lu %u\n", ++device, sound_output_active(), (unsigned long)(now_us() - start) / 1000,
+                   sound_output_channels());
+        } else if (!strcmp(step[i], "close")) {
+            sound_output_close();
+            printf("CLOSE %lu %lu\n", device, (unsigned long)(now_us() - start) / 1000);
+        } else if (!strncmp(step[i], "write:", 6)) {
+            unsigned long first = sent;
+            for (unsigned long ms = 0; ms < number; ms += 10) {
+                uint64_t due = start + (uint64_t)ms * 1000, now = now_us();
+                if (due > now)
+                    sleep_us((unsigned long)(due - now));
+                numbered(sent, 480);
+                sent += 480;
+            }
+            printf("WROTE %lu %lu %lu %d\n", device, first, sent, sound_output_active());
+        } else if (!strncmp(step[i], "sleep:", 6)) {
+            sleep_us(number * 1000);
+            printf("SLEPT %lu %u\n", device, sound_output_channels());
+#ifdef __linux__
+        } else if (!strncmp(step[i], "set:", 4)) {
+            set_name(step[i] + 4, 0);
+        } else if (!strncmp(step[i], "wall:", 5)) {
+            wall_ahead = (long)number;
+#endif
+        } else {
+            printf("UNKNOWN STEP %s\n", step[i]);
+            return 0;
+        }
+        fflush(stdout);
+    }
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     unsigned long wait_ms = 0;
@@ -227,8 +320,13 @@ int main(int argc, char **argv)
     }
     if (argc < 2) {
         printf("usage: outputs_test [silent] [wait MS] [limit SECONDS] replay FILE [paced] | burst FRAMES | gap | "
-               "passes FRAMES MS,...\n");
+               "passes FRAMES MS,... | steps STEP...\n");
         return 2;
+    }
+    if (!strcmp(argv[1], "steps")) {
+        int ok = steps(argc - 2, argv + 2);
+        printf("WRITES %lu %lu %lu\nDONE\n", writes, longest_us, long_writes);
+        return ok ? 0 : 2;
     }
     sound_output_open();
     printf("ACTIVE %d\n", sound_output_active());
