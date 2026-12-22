@@ -2094,6 +2094,41 @@ static inline void rotation_matrix_transform(s_rotation_matrix const *m, vector3
 // four alias copies taken, both lose 0x170fd0). A pair transform taking forward and up by value / const
 // reference 802/884, both lose the two callers. A whole-view turn taking its axis by value / const reference
 // 1378/1427. All four shared operations stay out of line. Body unchanged.
+// M3 lane GA r199 (193 compiled fast trials across 13 batches checking 0x1726d0 and 0x170fd0 MATCH each run, 0
+// caveats on 0x171d90; control 172 at 1468/1464 B, +0x2a, fr=0x50, al=135, mk=118; permute --fast exited at 330
+// vs full 169): existing dot3f_jki (path.cpp / path_transitions.cpp) alone 171 (1468 B, al=123, mk=111, matching
+// the closing dot verbatim; swapped args or b*a tie 171; NOT kept: -1 under keep bar), + existing vector3f_scale
+// or scale_vector3d_bx in rotation_from_axis_sine_cosine 189 (fixes first-rotation movaps xmm2, xmm1; mulss xmm2,
+// [ecx], regresses second transform), + existing copy_vector 371, + inline 1.f/dot 274, + ternary clamp 349, + no
+// limit 315. Structural lead on the tail: scaling original in place before existing
+// vector3f_subtract(&original, &view->forward, &diff) (unknown_109a00.cpp) or vector3d_from_points3d with
+// dot3f_jki snaps the second rotation (61-63/65 insns: forward.i in xmm4, complement spilled to [esp+8], squares
+// at +0x28/+0x2c, sine_axis at +0xc/+0x10, left.i at +0x3c, up.j in xmm1), fourth transform (33/33) and tail
+// [eax+8]/[eax+4]/[eax] (41/43) verbatim: with inv 314 (1456 B, al=137; distance3d 342; in-place subtract 331;
+// direct diff without subtract helper still spills forward.i at 287), + vector3f_scale or scale_vector3d_bx in the
+// rotation helper 206 (1467 B, 358/359 insns, al=162, mk=111; dot3f_kij 218; dot3f 320; distance3d 334; ternary
+// clamp, point2f scale, cross_product_170c00, sqrt(length_sq3f) and opening moves all tie 206; first rotation
+// hoists [ecx+4]/[ecx+8] loads). Dropping the inv local (original.* *= 1.f / dot + vector3f_subtract +
+// vector3f_scale in the rotation helper) bridges both halves at exact 1464/1464 B (252, al=112, mk=108; k,j,i
+// scaling 265, al=103, mk=102; vector3d_from_points3d 252; distance3d 220; dot3f_kij 265; without vector3f_scale
+// 318; without limit 330/324), matching opening, first rotation, second transform, cross3f, second rotation and
+// fourth transform verbatim while dropping the up.j spill before the first transform (1-line shift in raw diff).
+// Using a three-parameter scale helper with inline 1.f/dot without limit (vector3f_scale or scale_vector3d_bx on
+// original or diff + vector3f_subtract or vector3d_from_points3d, or a void scale helper) reproduces retail's
+// entire 43-insn tail verbatim including movaps xmm0, inv; mulss xmm0, xmm3 (300, 1449 B, mk=92; with
+// vector3f_scale in rotation 339; with limit 332/313; with inv 319/296/308; ternary or < clamp 305/306; distance3d
+// 308/313; existing two-parameter vector_scale_in_place 303-343, 1446 B without movaps xmm0), but every
+// three-parameter scale call in the tail spills second-rotation forward.i and moves 1.0f from xmm5 to xmm4. Other
+// untried trials: non-mutating scaled diff + vector3f_subtract 286-360, a file-local scaled-subtract helper
+// 308-309; alias-safe cross3f (two-temp/one-temp) 449/450 (fr=0x5c, breaks 0x16ebf0, 0x1726d0, 0x170fd0), chained
+// cross3f 172, chained function_2477b1 into cross3f 338, inline cross3f 337 (breaks both callers); 0x39e50-style
+// copy-square 200/319/325 and split left.k 359/352; real t + (t*k) / t*=k 318-359; all off-diagonal accumulator
+// combos on baseline 172-278 and on scaled-subtract 324-354; rotation parameter orders on scaled-subtract 208-316,
+// angle-inside helper 322/327, axis_rotation_from_sine_cosine 283/338, 0x1544e0/0x1546f0 rotation forms 335/337,
+// two-step *= off-diagonals 245, squares orders 171-341; function_2477b1 copy=*out 279, param orders 293-332,
+// return-pointer binding 322/342, vector3f_rotate_into_axes 306/358; transform4x3f m 305/316 (fr=0x60), real
+// angles[2] 265/331, (real)sin/cos on scaled-subtract 344-364, double half / tan_half on scaled-subtract 367/307,
+// cross3f_staged on scaled-subtract 320/338, separate m2 on scaled-subtract 322. Body and header unchanged at 172.
 // @retail 0x171d90
 void function_171d90(s_view_setup *view)
 {
