@@ -1636,6 +1636,24 @@ extern "C" void _ReadWriteBarrier(void);
 // formed ahead of the actor 6; the final 0x450 value in a named `long const` 6; the 0x86 field read into a `short const`
 // ahead of the flags test 6; the point arm through a file-local inline taking the actor and the point's address 6 (the
 // four 6s the same code). The slot still loads after the busy branch. Body unchanged.
+// M3 lane 1 r271 (fast screen with 0x1ba3f0 and 0x1ba5c0, both MATCH each run; control 6 at 205 B). Records returned
+// by value from a file-local inline, no barrier unless said. An {index, slot} record with the lookup through
+// actor_get, filled either way round, 50 (210 B), with the barrier 29 (205 B). An {index, data, slot, slot again}
+// record with the flags read through one slot member and the point through the other: filled index, data, slot, slot
+// 45 (209 B), the members used the other way round 44, the second copied from the first 45, the data filled between
+// the two slots 44 (the two copies stay apart and ESI is pushed at entry). An {index, data, slot} record with the data
+// read again in the lookup 65 (221 B). The three-member record built from a first {index, slot} record: with the data
+// as an argument after it 2, ahead of it 2, from a named local 2, read inside the inline 2, read there ahead of the
+// index 2 (each first +0x5, the pool pointer in EDX, the held form's code); built from a first {index, data} record
+// and the slot 15. Two separate records, {index, data} then {index, slot}, 15 (205 B, first +0xb: retail's instruction
+// order with ECX and EDX swapped); {index, slot} then {index, data} 2. An {index, data} record with a plain state 7; a
+// {slot, data} record with the plain index 46 (206 B). The three-member record filled by its constructor 10, that
+// constructor called inside an inline 10; the state named from it 15; its data typed as the actor array and its index
+// masked at capture 15; an {actor, state} record whose actor comes from an inner {index, data} record 15; a second
+// record copied from the first for the flags 66 (222 B). Reading: whichever of the data and the slot is captured first
+// keeps the lead, so the slot ahead of the data gives ECX to the slot but EDX to the pool, and the data first gives
+// ECX to the data; retail has the pool and then the slot in ECX. The 2 is not kept: a one-caller record with no match.
+// Body unchanged.
 // @retail 0x1ba8c0
 void __stdcall function_1ba8c0(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -3510,6 +3528,19 @@ void function_1f86a0(long actor_index);
 // +0x2); the waiting arm's 0x26c compare negated with an empty then-arm 2; the default flags as `(flags & ~0x29) | 0x29`
 // 2 (both the lead's code); the near radius stored ahead of the object index, read through a pointer to the element's
 // field, 141 (861 B, first +0x51). Body unchanged.
+// M3 lane 1 r271 (53 trials; fast screen with the neighbours, MATCH each run; control 3): two changes together match
+// all 861 bytes with nothing lost in the full check, and the form is not kept. (1) The failed path sets the result to
+// the joint index first and clears it only where it releases the slot: alone 2, the result order already listed above.
+// (2) The default arm takes the element's object index and the address of the slot's selection from an inline with this
+// one caller, which returns both in a two-member record by value, and stores its five fields through that copy: alone
+// 1. The record is a copy of a pointer and an index made only so that the object index becomes a value of its own and
+// takes EAX, as retail has it, where the plain read is a scratch temporary and takes EDX; the matched callbacks that
+// write the same five fields (0x1b9640, 0x1b9890, 0x1b99d0) and 0x1ba5c0 stop matching when they use it, so nothing
+// else in the file backs it. Beside it: the pair built in place with no helper 7; its selection used for the near
+// radius only 2, for the flags or the far radius only 120; the slot state in place of the selection 37; the object
+// index alone 2; the object index with the seat index 128 (as a long 29), with the near radius 140, with the flags 123;
+// the five stores in an inline taking the pair 163, by reference 152. What is wanted is a plain form in which the
+// default arm's object index is held as a value before the first store. Body unchanged at 3.
 // @retail 0x1ba090
 long __stdcall function_1ba090(long actor_index, s_slot *slot)
 {

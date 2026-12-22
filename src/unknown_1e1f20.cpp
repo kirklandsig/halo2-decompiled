@@ -2088,6 +2088,18 @@ void swarm_leader_detach(long actor_index);
 // *handler`, `short i = 0` in the counts loop, and explicit `!= 0` on `unknown00a[0]` / `unknown007` / `unknown009` all
 // tie 297 (`996 B, fr=0x24`), and a pointer-walked counts loop alone scores 298 (`997 B, fr=0x24`). Body unchanged at
 // 59.
+// M3 lane GA r195 (12 untried compiled single-file fast trials with all 9 matched peers 0xf0fd0, 0x1fb360, 0x1e22d0,
+// 0x1e2150, 0x1e23c0, 0x1e1250, 0x1e4990, 0x26be00 and 0x26be30 MATCH every run, 0 caveats on 0x1e1a00; control 59 at
+// 974/980 B, +0x40, fr=0x20; body unchanged): on main, a 1-bit bool bitfield view on definition bit 3 (inline or nested
+// `if`) and combining that with typed counts/prop/unit/globals views and `for (short i = 0; i < 3; ++i)` each score 58
+// (`974 B, +0x40`, -1 under keep bar, fixing `+0x316`'s base/index order while keeping `test byte ptr [eax], 8`). On
+// the 4-form, array-indexed entry actor lookup and an entry-only `g_4f55f0` pool local both tie 4 (`980/980 B, +0x40`,
+// `lea` still ahead of handler loads); the 1-bit bool bitfield in `counted` scores 6 (`980 B, +0x40`, emitting byte
+// `mov al`/`shr al, 3` instead of retail's dword shift); `(unsigned short)slot_index < 4` scores 258 (`964 B, +0x31`,
+// `sbb`); `(word)actor_index` entry lookup scores 321 (`1012 B, +0x0`). On handler-named H, the 1-bit bool bitfield
+// with `short` counts `for` loop, loop-local `g_502424` pool ahead of the memory `if`, four-field-initialized
+// `s_data_datum_iterator` with `data_datum_iterator_next_inlined`, and `while (true)` `break` prop scan over
+// `data_iterator_next_inlined` all tie 297 (`996/980 B, fr=0x24`). Body unchanged at 59.
 // @retail 0x1e1a00
 void __stdcall function_1e1a00(long actor_index, bool value)
 {
