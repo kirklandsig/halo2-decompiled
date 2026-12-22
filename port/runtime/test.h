@@ -55,6 +55,26 @@ static inline void test_copy(char *destination, const char *source)
 		;
 }
 
+/* on Linux the process's own limit of open files set to a number a test can
+   reach (its first word is the current limit, the second the most it may
+   be; 7: open files); Windows's C library has a table of a fixed length */
+#ifdef __ELF__
+extern "C" int __cdecl getrlimit(int which, unsigned long *limits);
+extern "C" int __cdecl setrlimit(int which, const unsigned long *limits);
+static inline void test_few_files(bool few)
+{
+	static unsigned long before[2];
+	unsigned long limits[2];
+	if (few)
+		getrlimit(7, before);
+	limits[0] = few ? 64 : before[0];
+	limits[1] = before[1];
+	setrlimit(7, limits);
+}
+#else
+static inline void test_few_files(bool few) { (void)few; }
+#endif
+
 /* setting an environment variable: POSIX's setenv on Linux (ELF); a
    Windows build (port/runtime/test.py --windows) has the C library's
    _putenv instead (msvcrt.dll has no setenv), where an empty value removes

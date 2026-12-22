@@ -76,10 +76,13 @@ stop 9 (step 5 below; "Where the run stops", below).
 
        python3 port/link.py --compiler clang --tag play --jobs 8
 
-   The program is `build/port/play/image-run.elf` (about 11 MB). The last
-   lines printed say what was built: on main every file compiles, and the
-   undefined names are only the host's library functions the program
-   loads at its start ("named by the game's objects: 0").
+   The program is `build/port/play/image-run.elf` (about 11 MB; 6.6 MB
+   with `--game-opt 2`). The file beside it, `image-run.elf.debug`, is for
+   a debugger: the program does not need it ("The program's size and its
+   start", below). The last lines printed say what was built: on main
+   every file compiles, and the undefined names are only the host's
+   library functions the program loads at its start ("named by the game's
+   objects: 0").
 
 5. **The game's data**: a folder that holds the user's own copy of the
    disc's `maps` folder. It is never part of this repository, and the
@@ -98,8 +101,9 @@ stop 9 (step 5 below; "Where the run stops", below).
 
    Ctrl+C ends it (since round 331 through `exit`, so the sound device
    closes, the frame writer writes its last frame and the Vulkan backend
-   stops first; a second Ctrl+C ends it at once). The game's writable drives (its cache partitions,
-   saved games and settings: about 1.5 GB nominal, sparse) go to
+   stops first; a second Ctrl+C ends it at once). The game's writable
+   drives (its cache partitions, saved games and settings: about 1.5 GB
+   nominal, sparse) go to
    `~/.local/share/halo2-port` (`HALO2_PORT_ROOT` names another folder).
    Settings for a run:
 
@@ -345,7 +349,9 @@ debugger read another process's memory). Each sample has:
   return addresses are taken whose call goes to the function the frame
   before is in; a call through a register or memory cannot be checked
   so, and such an entry is marked `?` (it may be stale). So the chain
-  lists no stale entry the way the time limit's stack words do.
+  lists no stale entry the way the time limit's stack words do. The
+  chains are worked out once the run goes on again, from a copy of each
+  stack ("How long a sample holds the run", below).
   Since round 336 the same is done between two links of the chain, for a
   call by displacement alone: a port function built with optimisation
   that saves the frame pointer register beside its return address
@@ -477,6 +483,13 @@ debugger read another process's memory). Each sample has:
   does not call it. link_test.py's `samplecmd` check covers the arguments,
   the log, a failing status, a call past the limit and a program that is
   not there.
+- **`--sample-chains all|main|none`** (round 343, lane 3's request of its
+  round 405): whose call chains are worked out: every thread's (the
+  default), the main thread's alone (the thread the game's own code runs
+  on) or no thread's. A thread left out keeps its place in `samples.tsv`,
+  its calls empty, and the summary says so. The Windows run follows it
+  too. A `--sample-module` file sets the same between samples:
+  `view.sampler.chains = "main"`.
 - **`--sample-module 'FILE [WORDS]'`** (round 339, lane 3's request of its
   round 402): link.py loads the Python file FILE once, before anything is
   built (a file that is not there, does not load or has no `sample`
@@ -548,6 +561,37 @@ and last values and every step back (the game restarting or reverting a
 level); the script threads' changes; the pictures seen again. A traced
 run (`--trace-files`) is read without the stop (its tracer would take it),
 so a thread that is running then gives no place.
+
+**How long a sample holds the run (round 343, lane 3's request of its
+round 405).** The call chains used to be worked out while the run stood
+still, one after another, which on a loaded machine was most of the
+stop. Now the stop only copies: each thread's registers and its stack from
+the stack pointer to the stack's end (at most 1 MB), the script threads,
+the script bodies and the watches. The run goes on, and the chains are
+worked out from the copies. A thread whose place and stack are the last
+sample's, as a waiting one's are, keeps the chain it had. link.py also
+sees the stop complete sooner: the kernel tells the run's parent when the
+last thread has stopped, where every thread's state was read over and
+over before. The summary's sample line and `run.txt` say how long the
+run was held in all, the median stop and the longest. Measured with round
+342's sampler and this one, taking turns on one game run (the game's data,
+Vulkan drawing on the processor with 8 threads, 32 samples each), and in
+turn on a test program with 70 waiting threads and a busy one 300 calls
+deep, under a load of about 190 on 32 processors:
+
+| Run | Sampler | Held, median | Held, longest | link.py's whole sample, median |
+| --- | --- | --- | --- | --- |
+| the game, 23 threads | round 342 | 82 ms | 168 ms | 82 ms |
+| the game, 23 threads | round 343 | 27 ms | 105 ms | 58 ms |
+| the test program, 71 threads | round 342 | 88 ms | 124 ms | 88 ms |
+| the test program, 71 threads | round 343 | 9 ms | 20 ms | 12 ms |
+
+What is left of a stop is the kernel's: each thread has to be given a
+processor before it can stop, and that takes as long as the machine is
+busy (27 of the 28 ms in a game run whose stops were timed in parts).
+`link_test.py`'s `chains` check samples a program with 6 waiting threads
+and a busy one 300 calls deep: no chain is worked out while it stands
+still, and the deep thread's goes on past the 8 KB searched for its start.
 
 **The frame file (`--frame [N]`).** The graphics device writes presented
 frame N, or without N the newest at most once a second
@@ -677,9 +721,20 @@ first, and the Linux run then starts from the same folder: with
 drives alike (the same names, sizes and contents, one runtime's code), so
 either can go on from the other's (measured below). A `--port-root` that
 names a file, or nothing, is refused before anything is built. One folder
-serves one run at a time: link.py takes no lock on it (`port/window/demo.py` holds one while
-its run goes). `link_test.py`'s `windrives` check covers the rules with a
-stand-in for the Wine command.
+serves one run at a time: link.py takes no lock on it
+(`port/window/demo.py` holds one while its run goes). `link_test.py`'s
+`windrives` check covers the rules with a stand-in for the Wine command.
+
+**A folder named in another alphabet (round 343, lane 12's request).**
+`--port-root` may name a folder with letters outside ASCII. Wine turns a
+path's letters by the locale's character set, so the Windows run gives it
+a UTF-8 locale (`LC_ALL=C.UTF-8`; with `C` such a folder could not be
+opened). The Windows program itself opens such a folder with the runtime
+of lane 12's round 299 and later (`port/runtime/README.md`). link.py's
+own line in `run.log` is written in UTF-8, and what the run wrote stays
+as the bytes it wrote; before this, a Linux run in such a folder played
+to its end and link.py then stopped with an error, its report unwritten.
+`link_test.py`'s `output` check covers the log.
 
 Measured in round 340 on one kept folder, with the game's data, the
 software drawing and no executable (four runs one after the other, load 26
@@ -693,13 +748,25 @@ to 79; which files each run wrote, by their times before and after it):
 | 4 | Windows, 150 s | run 3's | as run 2 | the two buffers, the fonts and their table |
 
 So a second run, by either build, copies none of the game's cache again
-and has the first one's profile. The fonts are copied again when the other
-build ran last: the game keeps the font table's file time in its
-preferences and compares it exactly, and the Windows build reads a file's
-time in whole seconds (`port/runtime/host_windows.c`) where the Linux
-build reads the nanoseconds too. A run that ends before a main-menu item
-is chosen leaves the record of the cache unwritten, and the next one
-copies the cache again (lane 14's round 264, lane 8's round 346).
+and has the first one's profile. In round 340 the fonts were still copied
+again when the other build had run last: the game keeps the font table's
+file time in its preferences and compares it exactly, and the Windows
+build read a file's time in whole seconds where the Linux build read the
+nanoseconds too. Since lane 12's round 298 both builds give a file's last
+write time to 100 ns (`port/runtime/host_windows.c`), so neither copies
+the fonts again. The same four runs, made again in round 343 with that
+runtime (load 110 to 145 on 32 processors, so each was given longer):
+
+| Run | Image | What it wrote there |
+| --- | --- | --- |
+| 1 | Windows, 420 s | everything: 20 files, 645 MB on disk |
+| 2 | Windows, 180 s | the two save buffers |
+| 3 | Linux, 180 s | the two save buffers; no font, and not the preferences |
+| 4 | Windows, 180 s | the two save buffers; no font |
+
+A run that ends before a main-menu item is chosen leaves the record of
+the cache unwritten, and the next one copies the cache again (lane 14's
+round 264, lane 8's round 346).
 
 **The game's sound work call on Windows (round 326).** The Windows link
 puts the ELF links' counting entry ("While the run goes", below) in
@@ -903,9 +970,10 @@ Round 327 also wrote a long stream a second time beside `run.log`
 (`windows/run-stderr.txt`), at lane 8's request; lane 8 withdrew it (its
 round 333 reads the run folder's files), so round 328 took the second
 copy out: it doubled each long stream on disk and added nothing the run
-folder lacks. Each byte of the program's output is one character in
-`run.log` (read and written as latin-1, carriage returns taken out), so
-the part it keeps is the end of the run folder's file.
+folder lacks. `run.log` holds the program's output as the bytes it wrote
+(carriage returns taken out), so the part it keeps is the end of the run
+folder's file; a character of several bytes is never cut in two (round
+343).
 
 **Where `windows/run.log` cut a stream (round 331, lane 12's request).**
 A long standard error lost its first lines in `windows/run.log` (at 4,096
@@ -943,8 +1011,128 @@ includes by name and every header (with the source files a header
 includes by name: six of include/'s headers include a src/ `.cpp`, so a
 change there remakes what includes the header); the summary's first
 Windows line counts them ("objects kept from an earlier build (--reuse):
-N (game N, keep units N, port N)"). The start-up's two objects, the import libraries
-and the images are made again each time.
+N (game N, keep units N, port N)"). The start-up's two objects, the import
+libraries and the images are made again each time.
+
+**The image's resources (lane 12's round 299).** The start-up's object
+carries the program's manifest, and `lld-link` takes the resources of one
+object only. So link.py adds no resource object of its own: an icon or
+another setting of the image goes into `port/runtime/windows/start.c`.
+
+**And the Linux link's own objects (round 343).** Until then `--reuse`
+kept the game's objects alone in the Linux link: every link built the
+port's 73 files again, one after another (40 s of a 142 s link that had
+nothing to compile), and the 46 generated units (17 s), and wrote the
+renamed copy of each object (`link-objects/`, 12 s). Now the port's
+objects (`obj/port/`) and the units' (`keep/`) have the same record beside
+them and are kept by the same rule, so a change to a port file builds that
+file alone, and a change to a header builds what it built before; a
+renamed copy is kept while its object and the names it gets are the same.
+What has to be built is built `--jobs` at once. An object whose file no
+longer compiles is deleted with its record. The summary counts what was
+kept ("port sources: 73 built of 73, 73 of them kept from an earlier build
+(--reuse)").
+
+A link also reads every object's symbols two or three times. It started
+`nm` and `readelf` for each (some 7,600 processes, 21 s of the same link);
+link.py now reads the object files itself (`elf_symbols`), and leaves to
+the tools what it does not read as they do (a COFF object, and in GCC's
+link the 43 objects that name a constructor's group). Over the objects of
+the three links and the optimised build, 6,909 of them, every name, type
+and size is the tools' own.
+
+Relinks of the port's compiler with nothing to compile (`--reuse`, 8 jobs,
+no run of the image), by round 342's link.py and this one in turn, under
+a load of 160 to 180 on 32 processors:
+
+| Relink | Round 342 | Round 343 |
+| --- | --- | --- |
+| first pair | 124 s | 46 s |
+| second pair | 110 s | 38 s |
+
+The program is the same: what the loader takes from it is, byte for byte,
+that of one built with nothing kept, but for the build ID the linker gives
+each link.
+
+**What a relink reads and asks (round 344).** Two things took most of
+what was left:
+
+- *The threads waited for each other.* Whether an object can be kept is a
+  few reads and a comparison, and the questions went to the same pool of
+  threads as the compiles. Python runs one thread at a time, and a thread
+  that comes back from a read waits for its turn, so eight threads took
+  many times as long as one: 6.3 s and 1.1 s for the game's objects,
+  12.3 s and 0.8 s for the renamed copies. Now the questions are asked on
+  one thread, and only what has to be built goes to the pool
+  (`kept_or_built`). The objects' symbols are read the same way, each
+  object once a link. On Windows the names of the port's objects and the
+  keep units come from one start of the name reader, not one for each.
+- *The sources' text was read whole.* The lists say where each name is
+  defined and declared, which link.py reads from the text of 2,437 files
+  (7 to 13 s), and it read the headers again for every file that includes
+  them (3 to 6 s). What it found in each file now stays in the tag's
+  folder (`source-index.json`), and with `--reuse` a file whose text is
+  the same, by its hash and not by its time, is not read through again. A
+  changed link.py reads everything anew. Without `--reuse` the record is
+  written and not used.
+
+The compiler command a port folder names is also read once a folder; it
+was read once for each of the folder's files (4 to 6 s of every link,
+kept objects or not).
+
+Relinks of the port's compiler with nothing to compile (`--reuse`, 8 jobs,
+no run of the image), by round 343's link.py and this one in turn, under
+a load of 90 to 160 on 32 processors:
+
+| Relink | Round 343 | Round 344 |
+| --- | --- | --- |
+| the Linux image, two pairs | 40 and 28 s | 9 and 9 s |
+| with both Windows images, two pairs | 38 and 34 s | 17 and 13 s |
+
+GCC's link has 1,489 files it cannot compile, which every link tried
+again until round 345 (below). Everything the old and the
+new link.py write for one tag is the same, file for file (13,499 files
+with the Windows link), but for time stamps and the order of the "kept"
+lines in `windows/link.log`.
+**And GCC's relink (round 345).** Two things were done again at every
+relink of GCC's link:
+
+- *The files it cannot compile.* With `--reuse` a refused file is now
+  handled like an object: the log of its last try is the answer while the
+  source, every header and the command are the same (`game_compile`). The
+  summary counts them ("refused files not tried again"), and their errors
+  are listed as before. Only a refusal the source explains is kept: both
+  compiles ended with a compiler's own error status and named a place in a
+  file of the tree. A compiler that was killed, ran out of memory or room or
+  failed in itself, and a header that was not found, are tried again at the
+  next link.
+- *The debug information.* Each file that compiles was compiled once more
+  to read its globals' types. What was read stays in `dbg/` beside a record
+  of the command, kept by the same rule, and is read anew when link.py
+  changes.
+
+Relinks with nothing to compile (`--reuse`, 8 jobs, no run of the image), by
+round 344's link.py and this one in turn, under a load of 88 to 93 on 32
+processors:
+
+| Relink | Round 344 | Round 345 |
+| --- | --- | --- |
+| GCC's link, two pairs | 29 and 28 s | 9 and 9 s |
+| the port's compiler, two pairs | 8 and 9 s | 9 and 9 s |
+
+What the two write for one tag is the same, file for file, but for the new
+list, the new lines of the summary, the records' times and the last line of a
+refused file's log. The linkers' own time is 2 to 2.5 s of a relink.
+`link_test.py`'s `refused` check covers both.
+One fault came up in the reading and is mended: a function's `@retail`
+address, which the lists use for a missing name with no address in it, was
+the one of the function before it. Each mark now belongs to the first
+definition after it; all 7,527 functions named by their address agree with
+their mark, where 3 of 6,562 did. No list of the three links changed.
+
+`link_test.py`'s `reuse` check covers the port's objects, `symbols` the
+reader and the renamed copies, and `sources` the record of the text and
+the questions' order.
 
 **A port file left out fails its link (round 323, asked for by lane 6).**
 A port file that does not compile was left out of its link, and the link
@@ -1281,7 +1469,8 @@ measure what the bridge and the replaced tables of a Linux-named link fix,
 below), `--windows`, `--windows-library NAME`, `--windows-dlls DIR`,
 `--windows-source PORTFILE=FILE`, `--windows-run [SECONDS]`,
 `--allow-missing` and `--windows-desktop [WxH]` (the Windows image,
-below), `--sample-command 'PROGRAM [ARGUMENTS]'` (a program called
+below), `--sample-chains all|main|none` (whose call chains the samples
+work out, below), `--sample-command 'PROGRAM [ARGUMENTS]'` (a program called
 after each sample, below) and `--sample-module 'FILE [WORDS]'` (a Python
 file whose `sample` function is called then with what the sample read,
 below). Without
@@ -1301,6 +1490,7 @@ What it writes under `build/port/<tag>/`:
 | `type-clashes.tsv` | globals (and, with Microsoft names, functions) whose objects disagree on the type |
 | `type-clashes-text.tsv` | the same question from the source text of every file, compiled or not |
 | `codegen-fail.txt` | files the probe accepts that do not compile to an object |
+| `bodies.tsv` | the port's compiler, unoptimised: the inline functions and class tables two or more objects define, of which the linker keeps the first without a word, whose definitions do not hold the same: each form's size and files, the file whose definition the link keeps, and the row held to `port/link/names_known.tsv` (below, "One name, two meanings"); another link writes the head line alone, and the summary says why |
 | `alignment.tsv` | every global at 16 bytes or more in its object, and any global whose image address does not keep its object's alignment (below, "Data alignment"), with its file, section and image address |
 | `port-resolved.tsv` | names the game needs that the port's own code defines |
 | `shadows.tsv` | names a game object or the port's code defines that the host's runtime also defines |
@@ -1310,6 +1500,7 @@ What it writes under `build/port/<tag>/`:
 | `image.elf`, `link.log` | the image, objects only |
 | `image-host.elf`, `host-link.log`, `host-check.tsv` | the second link, with the host's start-up code and libraries, and where it disagrees with the groups |
 | `stand-ins.s`, `image-run.elf`, `run-link.log` | the third link (the second plus a stand-in for every missing function and global) |
+| `image-run.elf.debug` | the run image's debug information, which a debugger finds beside the image by itself (round 342; "The program's size and its start", below) |
 | `globals.tsv`, `globals/` | the missing globals: each one's size, how it was sized (and in which file, when the first file that uses it leaves its type incomplete), and the declaration a game file using it sees; the units that measured them |
 | `fake-objects.tsv` | with `--fake-objects`: the creating calls and where their pointer-to-pointer arguments are |
 | `run/`, `run/root/` | with `--run`: the run's folder, and the folder its console drives map to (each drive a folder named by its letter; the drive folders the run made are deleted once `run.txt` has their numbers, unless `--keep-run-files`) |
@@ -1324,9 +1515,12 @@ What it writes under `build/port/<tag>/`:
 | `files.tsv`, `files-trace.txt` | with `--run --trace-files`: every file the run opened by name in a console drive's folder (the root's, or one a `HALO2_PORT_DRIVE_<LETTER>` names), with its opens, failed opens and opens for writing, its size and whether it is a file or a folder; and strace's record (paths, flags and results; nothing a file holds) |
 | `loops.tsv` | with `--loops` or `--game-opt`: the loops of the game's objects, with no call in them, that only another thread's write can end (`wait`) or nothing can (`endless`) (below, "An optimised game build") |
 | `reach.tsv` | with `--reach`: the locals, by-value parameters and globals that code reads or writes past the end of through their address: size, last byte reached, where, the calls that lead there, for a global what the image keeps after it, and the row held to `port/link/reach_known.tsv` (listed and why, new, or reached farther; below, "Variables shorter than their use") |
+| `signatures.tsv` | with `--reach`: the functions a caller passes or is answered another way than the definition says, and the globals a file declares larger than they are defined, each row held to `port/link/names_known.tsv` (below, "One name, two meanings") |
+| `dbg/` | GCC's link: what the debug information of each file says of its globals' types (`type-clashes.tsv`'s source), with a record of the command, for the next link with `--reuse` (round 345) |
 | `compare.txt` | with `--compare`: files that now build or no longer build, names new and gone; with loop lists on both sides, the waits that are endless now and the endless loops that are gone |
 | `windows/` | with `--windows`: `obj/`, `keep/` and `port/` (the COFF objects of the game's files, the keep units and the port's own code), the import libraries and their definition files, `image-<library>.exe` with its map and `link-<library>.log` for each C library DLL, `undefined.tsv` (every name an image lacks, in the groups above, with the library it is missing with), `duplicates.tsv` (names defined twice and which definition the image kept), `port-files.tsv` (how each port file was built for Windows, or why not), `codegen-fail.txt`, `link.log` (every command and its output), `work-call/` (the counting entry in front of the game's sound work call and the copies of its callers, round 326); with `--windows-run` also `stand-ins.c`, `image-run-<library>.exe`, `run.log`, `run.txt`, `progress.tsv` (the devices' counters and the sound work calls while it ran) and `progress/` (the tables of the fields' offsets, compiled for Windows), `run/stdout.txt`, `run/stderr.txt` (the program's streams whole; `run.log` keeps each one's last 20,000 characters), `run/root/` (its console drives, unless `--port-root` names another folder; what the run made there is deleted after it unless `--keep-run-files`), with `--sample` `samples.tsv`, `scripts.tsv` and `watch.tsv` (round 327) and `script-bodies.txt` (`--script-body`, round 329), and with `--windows-desktop` `run/start.bat`, `run/status.txt` and Wine's own output (`run/wine-stdout.txt`, `run/wine-stderr.txt`) |
 | `port-left-out.tsv` | every port file a link of this run leaves out, the failing ones first: one that does not compile (the Linux link's, and with `--windows` the Windows link's), with the place and text of the compiler's first error and its log, which fails its link unless `--allow-left-out`; and the files left out by rule (tests, files outside the link's folders, the runtime's Linux-only files in a Windows link) |
+| `source-index.json` | what link.py read in the text of each source file and header, with the text's hash, for the next link with `--reuse` (round 344; "And the Linux link's own objects", above) |
 | `summary.txt`, `results.json` | what is printed, and every file's status |
 
 Groups, decided only by where each name is or is not defined:
@@ -3529,6 +3723,77 @@ cache, the saved games, the sound data) were read one by one at -O2 and
 all still read their flag. Loops over 40 instructions or with indirect
 jumps are left out too.
 
+## The program's size and its start
+
+Round 342 measured what the optimised program is made of and how long it
+takes to the game's main, to see what a player's build could do without.
+
+**The size.** With `--game-opt 2 --port-opt 3` the program was 9,124,872
+bytes:
+
+| Part | Bytes | Share |
+| --- | --- | --- |
+| code (the game's files about 3.6 MB, the port's 1.1 MB) | 4,689,371 | 51% |
+| debug information of the port's C files | 2,483,625 | 27% |
+| symbol names | 1,229,724 | 13% |
+| data and constants | 693,384 | 8% |
+
+The debug information came with the commands link.py takes from the port
+folders' tests, which build with `-g`. link.py now moves it to a file
+beside the program (`split_debug`: `image-run.elf.debug`), which the
+program names, so a debugger still finds it. What the loader takes from
+the program is the same byte for byte, and so are its symbol names, which
+the run reports read:
+
+| Program | Before | Now |
+| --- | --- | --- |
+| `--game-opt 2 --port-opt 3` | 9,124,872 | 6,574,996 |
+| unoptimised | 12,916,932 | 10,515,012 |
+
+The Windows programs carry no debug information, so nothing changes there.
+
+**Linked and never reached.** With each game function in a section of its
+own (`--flag=-ffunction-sections`) and the linker told to drop what nothing
+refers to, 1,712 functions go, 155,680 bytes of code. The unoptimised
+objects call 1,522 of them, so there the optimiser has expanded every call
+in place; 158 of the other 190 are the generated keep units' own helpers
+("Inline-only functions", above). The program is 246,116 bytes smaller,
+2.7%. link.py does not do it: the gain is small, and dropping a whole object's
+data moves the globals after it, and the game reads two of its globals on
+into the next ones ("Variables shorter than their use", below). The port's
+C files were not split this way, so their unreached functions are not in
+the count.
+
+**Memory.** 45.6 MB of the program is memory that starts as zero, 38.8 MB
+of it one table of the software drawing (`port_plan_pool`,
+`port/graphics/graphics_pixel.c`). It costs nothing until it is used: 5 s
+into a run without the game's data the whole program has 22 MB in memory.
+
+**The start.** The time from the program's start, on a machine at a load
+of 175 to 200 (medians; the processor time is the steadier figure):
+
+| Reached | Elapsed | Processor time |
+| --- | --- | --- |
+| the program's first instruction (the host's loader is done) | 6 ms | 3.1 ms |
+| the port's main, after every static constructor | 13 ms | 3.7 ms |
+| the game's main | 14 ms | 3.9 ms |
+| the game's frame loop, without the game's data | 42 ms | 15 ms |
+| the game's frame loop, with the game's data | 148 ms | 40 ms |
+
+So nothing before the game's main is worth making faster. What a player
+waits for comes later: the first draw call came 3.6 to 6.2 s into the runs
+with the game's data, some 138 frames of the game's own opening after the
+start.
+
+**No executable stack.** The stand-ins' object (`stand-ins.s`) was the one
+object of the link without the note that its code needs no executable
+stack, and the linker then gives the whole program one. In a run that was 38
+mappings both writable and executable, the main stack and the threads'
+stacks. The object carries the note now, and the same run has none.
+Memory the game writes code into is asked for by the runtime
+(`port/runtime/README.md`), as before. `link_test.py`'s `splitdebug` check
+holds both changes.
+
 ## Variables shorter than their use
 
 A function given the address of a 6 byte variable that writes 8 bytes
@@ -3608,7 +3873,177 @@ alone. `--no-game-reach` leaves the check out, and the
 other compilers and targets skip it (the list is the port compiler's;
 clang's linux target builds four game files fewer).
 
-## Current numbers (2026-12-21, 1,828 game files)
+## One name, two meanings
+
+A linker joins two files by a name alone. The lists above say when a name
+has no definition or two strong ones, and when two pieces of data differ in
+size. Two ways the files can disagree passed all of them until round 345:
+
+- **An inline function or a class table, written differently in two files.**
+  Each object holds its own copy, the linker keeps the first and drops the
+  others without a word, and every caller gets that one. If the copies
+  differ, which one the program runs depends on the order of the files.
+- **A structure two files define differently under one name.** A Microsoft
+  name carries the structure's name and not its layout. A caller that makes
+  room for a result of 1 byte where the function writes 4, or takes a result
+  in a register where the function writes it through a pointer, links
+  without a word. So does a global that one file declares larger than the
+  file that defines it.
+
+`bodies.tsv` answers the first in every unoptimised link of the port's
+compiler (about 0.4 s). `ObjectBodies` in link.py reads each copy with what
+it refers to: a call by the name it calls, a text or a constant by its
+bytes, a file's own function by what that holds in turn. So copies that only
+lie elsewhere in their objects are the same, and copies that call two
+functions of one name are not. A strong definition beside inline ones is
+held to them too. Not listed: a port file's weak fallback that another port
+file replaces, which is meant to differ. An optimised copy depends on what
+else its file holds, and a Linux-named object reaches its class tables
+another way from file to file, so those links write no rows, and their
+summary line says so.
+
+`signatures.tsv` answers the second, with `--reach`: the compiler's text
+form of each file, which that step makes anyway, says how every parameter
+and result is passed and how large each global is
+(`port/link/reach.py --names`). A function is held to its definition. Not
+listed, since no caller can tell: a result in registers that the caller
+leaves there, a declaration of a type the file never completes, and a global
+declared smaller than it is.
+
+Round 345, on 1,828 game files and 73 of the port's:
+
+| Question | Names two or more files share | Differ | Faults |
+| --- | --- | --- | --- |
+| inline functions and class tables | 1,092 | 7 | 0 |
+| functions, as called and as defined | 9,506 | 1 | 0 |
+| globals, as declared and as defined | 1,924 | 0 | 0 |
+
+**The known list** (`port/link/names_known.tsv`) holds the eight with the
+reason each is no fault, read in the compiled code: two copies move the same
+bytes, end in the same release, or compute the same product. The one
+function is `function_305a60`: its definition writes one byte, and its
+caller leaves four and reads that one. Each link holds its rows to the list,
+and the summary names the new ones and the ones that are gone. A new row
+fails no link: read both files, then either correct the source or add the
+name with its reason. `link_test.py`'s `gamereach` check fails on a function
+or a global the list lacks, and its `names` check holds both lists to small
+files that disagree in each of these ways, and in ways that do not count.
+
+## Current numbers (2026-12-22, 1,828 game files)
+
+Round 345 (main 2bbe27f71, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 447 names
+undefined; 0 platform names; the one weak override; both Windows images
+with no name missing (9,098,752 bytes each). The runs end with **0 fix-up
+moves at 0 places**, and `--reach` lists 10 variables, 0 new and 0 gone.
+
+New: `bodies.tsv` and `signatures.tsv` list the names two files give
+different meanings, which no list showed: eight today, none of them a
+fault ("One name, two meanings", above). GCC's relink with nothing to
+compile takes 9 s where it took 28 and 29 ("And GCC's relink"). The
+program is the same: the start's and the end's images are the same bytes
+in each of the three builds but for the build ID. It is 10,519,920 bytes
+unoptimised, 6,461,740 with `--game-opt 2` and 6,579,652 with
+`--port-opt 3` as well.
+
+The longer runs went three at a time, under a load of 66 to 165: 700 and
+589 frames in the start's 240 s data runs, 998 and 988 in the end's, frame
+200 every pixel lit in all four. The level runs (420 s, 8 drawing threads)
+reached map C at 404.4 and 242.7 s, 743 and 2,187 frames. The census: 38
+threads in the runs with the software drawing, 23 in the level runs, every
+one with the runtime's alternate stack. The Windows runs: 30 s with
+samples, 1,771 and 1,774 frames, 15 of 16 requests answered in both; 60 s
+with the game's data, 248 and 380 frames, 12 of 13 and 12 of 13 answered.
+
+Round 344 (main 663c51d22, no define): every list the same at its start
+and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 447
+names undefined; 0 platform names; the one weak override; both Windows
+images with no name missing (9,097,728 and 9,098,240 bytes). This is the
+first round on a tree with main's port files of 2026-12-21 (lane 12's
+round 298 among them), and its own runs end with **0 fix-up moves at 0
+places**, all eight of them; `--reach` lists 10 variables, 0 new and 0
+gone.
+
+New: a relink with nothing to compile takes 9 s where it took 28 to 40,
+and 13 to 17 s with both Windows images where it took 34 to 38 ("What a
+relink reads and asks", above). The program is the same: the start's and
+the end's images are the same bytes in each of the three builds but for
+the build ID. The program is 10,519,920 bytes unoptimised, 6,461,740 with
+`--game-opt 2` and 6,579,652 with `--port-opt 3` as well.
+
+The start's longer runs went one after another, the end's three at a time
+(load 37 to 95), so their frame counts do not compare: 543 and
+944 frames in the start's 240 s data runs, 610 and 1,973 in the end's.
+Frame 200 was lit in all but 275 of its 307,200 pixels in the end's
+unoptimised run and in every one in the other three; it is a moving
+scene, and the image was the same. The level runs (420 s, 8 drawing
+threads) reached map C at 267.8 and 196.9 s, 2,139 and 1,780 frames, and
+the end's the next level at 414.6 s. The census: 38 threads in the runs
+with the software drawing, 23 in the level runs, every one with the
+runtime's alternate stack. The Windows runs: 30 s with samples, 1,684 and
+1,798 frames, 16 of 17 and 15 of 15 requests answered; 60 s with the
+game's data, 300 and 301 frames, 11 of 13 (one more came late) and 12 of
+13 answered.
+
+Round 343 (main 54e1c3cf8, no define): every list the same at its start
+and end in each link, and the same as round 342's: 1,828, 1,824 and 339
+objects; 184, 223 and 447 names undefined; 0 platform names; the one weak
+override; both Windows images with no name missing (9,094,656 and
+9,095,680 bytes). The runs end with 0 fix-up moves at 0 places, and
+`--reach` lists 10 variables, 0 new and 0 gone.
+
+New: a sample holds the run a third as long or less, and
+`--sample-chains` says whose call chains are wanted ("How long a sample
+holds the run", above); a run's folder may be named in another alphabet
+("A folder named in another alphabet"); a relink with nothing to compile
+takes 38 to 46 s where it took 110 to 124 ("And the Linux link's own
+objects").
+
+The longer runs went one after another under a load of 130 to 205: 409
+and 380 frames in the start's 240 s data runs, 479 and 441 in the end's,
+frame 200 every pixel lit in all four. Both level runs (420 s, 8 drawing
+threads) reached map C, at 318.6 and 247.5 s, with 780 and 961 frames.
+The end's took 83 samples and stood still for 1.85 s of its 420 in all.
+The census: 38 threads in the runs with the software drawing, 23 in the
+level runs, every one with the runtime's alternate stack. The Windows
+runs: 30 s with samples, 1,593 and 1,671 frames, 13 of 15 and 15 of 16
+requests answered; 60 s with the game's data, 213 and 242 frames, the
+game time to 1,643 and 1,721 ticks, 12 of 13 answered in both.
+
+Main moved during the round (dcff5eefc, with lane 12's round 298), so its
+tree with this round's files over it was built and run in a scratch
+folder: 1,828 objects and the same 184 names undefined, both Windows
+images with no name missing (9,098,240 bytes each), and **0 fix-up moves
+at 0 places** in a 30 s run, a 240 s data run (508 frames, frame 200
+every pixel lit) and a level run (420 s, map C at 217.1 s, 1,593
+frames); `--reach` 0 new and 0 gone of its 10. Round 340's four runs on
+one kept folder were made again on it ("The Windows run's drives",
+above).
+
+Round 342 (main 54e1c3cf8, no define): every list the same at its start
+and end in each link, and the same as round 341's: 1,828, 1,824 and 339
+objects; 184, 223 and 447 names undefined; 0 platform names; the one weak
+override; both Windows images with no name missing (9,094,656 and
+9,095,680 bytes). The runs end with 0 fix-up moves at 0 places, and
+`--reach` lists 10 variables, 0 new and 0 gone.
+
+New: the program's debug information is in a file beside it, and it asks
+for no executable stack ("The program's size and its start", above). The
+program is 10,515,012 bytes unoptimised (12,916,932 before) and 6,574,996
+with `--game-opt 2 --port-opt 3` (9,124,872 before).
+
+The longer runs went one at a time, with the drawing library held to 4
+threads (8 in the end's level run) and the machine's load between 146
+and 224: 456 and 410 frames in the start's 240 s data runs, 459 and 496
+in the end's, frame 200 every pixel lit in all four. The start's level
+run, 260 s with 4 threads, made 381 frames and did not reach map C; the
+end's, 420 s with 8, reached it at 227.5 s and the next level at 419.2
+s, 2,295 frames. The census: 38 threads in the runs with the software
+drawing, 23 in the end's level run, every one with the runtime's
+alternate stack. The Windows runs: 30 s with samples, 879 and 1,590
+frames, 10 of 11 and 15 of 16 requests answered; 60 s with the game's
+data, 252 and 202 frames, the game time to 1,724 and 1,687 ticks, 12 of
+13 and 11 of 13 answered.
 
 Round 341 (main 54e1c3cf8, no define): every list the same at its start
 and end in each link: 1,828, 1,824 and 339 objects; 184, 223 and 447

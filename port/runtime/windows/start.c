@@ -21,7 +21,13 @@
       timeBeginPeriod): the runtime's sleeps are Windows sleeps, which
       otherwise end only on the timer's default period of about 15.6 ms,
       so a sleep to the next 60 Hz frame (16.7 ms) would take two periods,
-      31 ms. The system drops the request when the program ends;
+      31 ms. The system drops the request when the program ends. Windows 11
+      also stops honouring it while the program's window is hidden or
+      covered, unless the program says otherwise, so the start-up does
+      (SetProcessInformation; an older Windows does not know that rule and
+      refuses the call, which changes nothing there). It also asks for no
+      window when a drive is not ready (SetErrorMode): the call that met it
+      fails instead, as the runtime expects;
    3. has the C library DLL make the program's arguments and environment
       (the DLL's own file, port_windows_c_library_start);
    4. sets a handler for the console's events (Ctrl+C and the others,
@@ -41,6 +47,27 @@
       steps when the main thread calls exit can end there and then, before
       the C library has written anything (seen with the runtime's clock and
       threads test on a busy host, about one run in five).
+
+   The program's manifest. Windows reads a few settings of a program from
+   a text inside it, before its first instruction runs. This file carries
+   that text (a resource, made below by hand, so that a build needs no
+   resource compiler), with three settings:
+   - the code page of the plain calls is UTF-8 (Windows 10 version 1903 and
+     later). The port keeps paths, settings and arguments as bytes; in the
+     system's old code page a folder with a letter from another alphabet, a
+     user's own folder among them, comes to the program with "?" in its
+     place and nothing in it can be opened (host_windows.c, "names");
+   - paths longer than 260 characters are taken where the system's owner
+     has allowed them (the host layer needs no such leave for its own
+     calls; the C library's and other libraries' do);
+   - the program runs with its caller's rights. Without this line Windows
+     treats a 32-bit program as one from before it had such rules: what it
+     writes under a protected folder goes, unsaid, to a hidden copy
+     elsewhere, and a file name such as "setup" or "update" makes it ask
+     for the administrator's rights.
+   An image has one manifest: the linker (lld-link) refuses a second object
+   or .res file with resources, so an icon or another setting has to be
+   added here.
 
    exit and on_exit. glibc's on_exit registers an exit-time function that
    gets the status exit was called with; port/link/start.cpp registers the
@@ -292,6 +319,13 @@ PORT_IMPORT long __stdcall RtlCreateUserThread(void *process, void *security, un
 	long (__stdcall *routine)(void *argument), void *argument, void **thread, void *client_id);
 PORT_IMPORT long __stdcall NtTerminateProcess(void *process, long status);
 PORT_IMPORT unsigned int __stdcall timeBeginPeriod(unsigned int milliseconds);
+/* the system's rules for the program (kernel32.dll): kind 4 is its power
+   throttling, three words: the form's version (1), the rules the program
+   sets and their states */
+PORT_IMPORT void *__stdcall GetCurrentProcess(void);
+PORT_IMPORT int __stdcall SetProcessInformation(void *process, int kind, void *data, unsigned long size);
+PORT_IMPORT unsigned int __stdcall GetErrorMode(void);
+PORT_IMPORT unsigned int __stdcall SetErrorMode(unsigned int mode);
 /* the main thread held still while the time limit reads its place */
 PORT_IMPORT unsigned long __stdcall SuspendThread(void *thread);
 PORT_IMPORT unsigned long __stdcall ResumeThread(void *thread);
@@ -392,6 +426,39 @@ const struct
 /* where a thread's information block holds its array of thread-local
    blocks: a number, not a variable (the compiler's code reads %fs at it) */
 __asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
+
+/* ---- the program's manifest (above): a resource of type 24 with the
+   name 1, which is a program's own. The resource tree has three levels
+   (type, name, language 1033), each a directory of 16 bytes and one entry
+   of 8 (a number, and the next level's place from the tree's start with
+   the top bit set, or the data's); then the data's own entry: its address
+   from the image's base, its bytes, its code page and a zero. The linker
+   puts .rsrc$01 before .rsrc$02 and gives the image's header the tree's
+   place ---- */
+
+__asm__(
+	".section .rsrc$01,\"dr\"\n"
+	".p2align 2\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 24, 0x80000018\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000030\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x48\n"
+	".rva port_manifest_text\n"
+	".long port_manifest_end - port_manifest_text, 0, 0\n"
+	".section .rsrc$02,\"dr\"\n"
+	".p2align 2\n"
+	"port_manifest_text:\n"
+	".ascii \"<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\\n\"\n"
+	".ascii \"<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>\\n\"\n"
+	".ascii \"<trustInfo xmlns='urn:schemas-microsoft-com:asm.v3'><security><requestedPrivileges>\"\n"
+	".ascii \"<requestedExecutionLevel level='asInvoker' uiAccess='false'/>\"\n"
+	".ascii \"</requestedPrivileges></security></trustInfo>\\n\"\n"
+	".ascii \"<application xmlns='urn:schemas-microsoft-com:asm.v3'><windowsSettings>\"\n"
+	".ascii \"<activeCodePage xmlns='http://schemas.microsoft.com/SMI/2019/WindowsSettings'>UTF-8</activeCodePage>\"\n"
+	".ascii \"<longPathAware xmlns='http://schemas.microsoft.com/SMI/2016/WindowsSettings'>true</longPathAware>\"\n"
+	".ascii \"</windowsSettings></application>\\n</assembly>\\n\"\n"
+	"port_manifest_end:\n"
+	".p2align 2\n"
+	".text\n");
 
 /* ---- text to the standard error, without the C library's print calls
    (ucrtbase.dll exports none of the old ones; its own are inline in
@@ -554,8 +621,8 @@ static __attribute__((noinline)) void port_crash_line(void *information, unsigne
 	unsigned long stack_upper)
 {
 	/* EXCEPTION_POINTERS: the record (its code at offset 0, its address
-	   at 12, its word count at 16 and, for an access violation, whether
-	   it wrote at 20 and the address it reached for at 24) and the
+	   at 12, its word count at 16 and, for an access violation, what it
+	   did at 20 (0 read, 1 wrote, 8 ran) and the address at 24) and the
 	   context (x86: the stack pointer at 0xc4) */
 	unsigned long *record = ((unsigned long **)information)[0];
 	unsigned char *context = ((unsigned char **)information)[1];
@@ -571,7 +638,8 @@ static __attribute__((noinline)) void port_crash_line(void *information, unsigne
 	at = port_text(at, ")");
 	if (record[0] == 0xc0000005ul && record[4] >= 2)
 	{
-		at = port_text(at, record[5] ? "; writing " : "; reading ");
+		/* 8: an address run as code that the system lets no one run */
+		at = port_text(at, record[5] == 8 ? "; running " : record[5] ? "; writing " : "; reading ");
 		at = port_hex(at, record[6]);
 	}
 	/* the callers (above), most recent first */
@@ -1413,6 +1481,19 @@ static void __cdecl port_requests(void *path)
 		SleepEx(0xfffffffful, 0);
 }
 
+/* ---- the system's rules for the program (step 2, above) ---- */
+
+static void port_system_rules(void)
+{
+	/* the timer's period is kept while the window is hidden: the rule 4
+	   (ignore the timer's requests) set by the program, and off */
+	unsigned long throttling[3] = {1, 4, 0};
+	timeBeginPeriod(1);
+	SetProcessInformation(GetCurrentProcess(), 4, throttling, sizeof(throttling));
+	/* no window for a drive that is not ready (SEM_FAILCRITICALERRORS) */
+	SetErrorMode(GetErrorMode() | 1);
+}
+
 /* ---- the entry point ---- */
 
 void __cdecl port_windows_start(void)
@@ -1427,7 +1508,7 @@ void __cdecl port_windows_start(void)
 	port_main_thread_id = port_thread_id();
 	SetUnhandledExceptionFilter(port_crashed);
 	port_windows_stack_room();
-	timeBeginPeriod(1);
+	port_system_rules();
 	if (port_windows_c_library_start(&argc, &argv, &environment) != 0)
 	{
 		port_say("port windows: the C library could not make the program's arguments\n");
