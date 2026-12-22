@@ -1276,7 +1276,7 @@ long function_26a8d0(long prop_index)
 	{
 		s_prop_datum *node = prop_ref_get(index);
 		node->unknown10 = 0.0f;
-		*(short *)node->unknown0c = 0;
+		node->unknown0c = 0;
 		node->tracking_index = NONE;
 		node->unknown1c = NONE;
 		node->object_index = *(long *)((byte *)prop + 8);
