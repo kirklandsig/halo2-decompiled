@@ -11,6 +11,8 @@ unknown_0cd660.cpp, unknown_0d0690.cpp, unknown_0d0e00.cpp). */
 
 #include "unknown_11c920.h"
 #include "globals.h"
+#include "engine_peer.h"
+#include "unknown_157450.h"
 #include "data_array.h"
 #include "unknown_0259d0.h"
 #include "bit_vector.h"
@@ -616,7 +618,9 @@ struct s_weapon_control_flags
 };
 void function_100430(long weapon_index, s_weapon_control_flags value, real amount);
 bool function_106030(long weapon_index);
+long function_1008f0(long magazine_index, long weapon_index, bool weapon_only);
 bool function_159dd0(long player_index);
+bool function_15dea0(void);
 bool function_101d20(long weapon_index);
 void function_1509e0(long player_index, long weapon_index, bool *modes);
 void function_1060a0(long weapon_index, long unit_index);
@@ -7487,690 +7491,6 @@ public:
    counting a held weapon in a multiplayer engine mode 7 with option 0x20,
    for the dropped weapon of a player on a flagged team; retail expands both
    counts in place */
-// MiniMax A (11-20): no new form, no lower score (508): retail keeps the pool in ECX and the unit in EDX
-// MiniMax D (11-17): no new form, no lower score (492): the frame and the length agree, but the first block still loads the pool global into eax and the unit into ebp where retail loads the global into ecx and takes the first unit's row pointer in edx, and the slot loop's two induction registers and the frame slot layout follow that plan; the call to 0x106030 (src/weapons.cpp, another file) is expanded here where retail calls it out of line, and that file is not this lane's. BLOCKED-BY 0x106030.
-// MiniMax E (11-16): no new form, no lower score (492): the frame and the length agree, but the first block still loads the pool global into eax and the unit into ebp where retail loads the global into ecx and takes the first unit's row pointer in edx, and the rest of the body follows that plan; the forms recorded below (the held index through the existing function_cbd50, the modes stored before the lookup, the empty/loaded pair declared first) all tie or regress.
-// MiniMax E (11-15): no new form, no lower score (492): the call boundaries agree with retail's except that 0x106030 (src/weapons.cpp) is expanded here where retail calls it out of line, and that file is not this lane's. What is left in this file is the pool register, the base and index order of the first lookup and the frame slot layout.
-// MiniMax E (11-20): no new form, no lower score (508): the frame agrees (0x3c) and the body is 1799 bytes against retail's 1785, but the first block still loads the pool global into eax and the unit into ebp where retail loads the global into ecx and takes the first unit's row pointer in edx, so the frame homes differ (+0x38/+0x40/+0x14 against +0x28/+0x2c/+0x24); the call to 0x106030 (src/weapons.cpp, another file) is expanded here where retail calls it out of line: BLOCKED-BY 0x106030.
-// MiniMax A (11-20): no new form, no lower score (508): the head still loads the object pool into EAX and the table into ECX where retail loads the pool into ECX and keeps it in that register, the unit's pointer goes to EBP and a frame slot where retail keeps it in EDX, and the 0x106030 call boundary and the frame's flag bytes still differ.
-// score 476 (was 495): Early object and tag homes differ. Codex M455's 493 not kept at review, see below.
-// Early object/tag spills, magazine flags, later register/slot choices and the
-// expanded 0x106030 call remain. The ordinary whole-file check confirmed the
-// indexed pass and native countdown at 492 (530 before), then at retail length.
-// Earlier 530 from 1032: Round 2 of #1049. The draft's logic agreed; the drop came from
-// shape. Retail expands the round counts in place (the draft called a static helper): the slot loop's magazine loop
-// reloads the unit and the definition count each pass and calls 0x106030 per magazine, the held-weapon loop reads
-// the engine mode/team words each pass; the three flag tests
-// are TEST_FIELD_BIT (load, shift, test dl,1) and the second-hand bit is read from the definition again; `empty`
-// and `loaded` are declared with the other flags (registers DL/BL, as retail); the body sits in `if (0xcd6a0)` with
-// one `return result` so the early exit shares the epilogue (prologue now identical); the definition-match tests are
-// repeated, not a bool. Still differs: register and spill-slot choices only (retail keeps the weapon and definition
-// pointers in EDI/ESI until `push ebp`, spills them at 0x18/0x24 and the unit offset at 0x2c; ours spills early to
-// 0x14/0x18, so most later [esp+N] differ), the slot loop's two induction registers (retail EBP=0x5c step, EBX=0x10;
-// ours the reverse), the order of two loads in the match loop, the modes pointer in EBX versus ESI, and 0x106030,
-// which retail calls and ours inlines. A file-scope inline_depth(0) pair around this function keeps it a call
-// (482) but is not kept, as it doesn't give a match.
-// Tried: weapon looked up before the unit 510; first_slot or total declared elsewhere 483/482; state word as
-// short-array index, branch order swapped in the magazine loop, magazine pointer arithmetic 482 each; `break`
-// replaced by `return result` inside and `return false` after the loop 490 (separate early epilogue); helper static
-// function for both loops 780-1032.
-// Round 87: the first magazine pass uses its ordinary index for both real
-// strides, which compile to pointer steps and a countdown as in retail.
-// Body pointer steps 530; slot indexing 530; tag-pointer rename 530;
-// shared initial headers 512/1809 (NOT kept: mixed cached/direct pool reads);
-// indexed magazines 492/1785; per-arm held sums 510/1809; direct empty answer
-// 506/1767; library zero initialization 530. NOT kept: the per-arm held sums
-// and direct empty answer; the indexed pass is confirmed by the plain check.
-// Round 198 (m3 lane 4, fast; all restored): the held index through the existing function_cbd50 (retail's
-// NONE-first `or eax,-1; cmp si,-1; je` shape in the hand loop) 498 (aligned 344 -> 299); on it, modes[hand] and
-// modes[hand + 2] set before the lookup (retail stores them first) 511 (1799 B, aligned 283); the second hand
-// loop's written-out 0x106030 test as a call to function_106030 539 (ours then inlines both sites and calls
-// 0x159dd0 at the second, retail calls 0x106030 at the first and inlines both at the second); empty/loaded
-// declared first 498; the magazine count read at each use 496. A __declspec(noinline) on this file's
-// declaration of 0x106030 (diagnostic, reverted at once) leaves it inlined (498). Ours keeps
-// weapon->definition_index and the pool data pointer in frame slots across the slot loop because the inlined
-// 0x106030 writes no memory; retail's call to it forces the reloads it shows.
-// MiniMax E (11-14): no new form, no lower score (492): the pool read for the two header lookups still compiles to
-// `mov eax,[0x4f4eac]; mov ecx,[eax + 0x44]` where retail loads the pool into ECX and reuses that register for the
-// data pointer (`mov ecx,[0x4e0300]; mov ecx,[ecx + 0x44]`), so retail's first lookup is `mov edx,[ecx + eax + 8]`
-// (the data as the base) and ours is `mov ebp,[eax + ecx + 8]` (the offset as the base). Worse: the pool and the data
-// in locals (the file's matched pattern) 500 (the data then takes EBP and EBP is pushed, retail keeps the data in
-// ECX); the data as a local of g_4e0300->data 500; the headers array in a local 500; the pool local used at both
-// lookups 492 (no change); the data local for the unit only and the macro for the weapon 507; empty/loaded declared
-// before the other flags 492 (no change). Still differs: the pool register, the base/index order of the first
-// lookup, the unit in EBP (retail keeps it in EDX and stores it), the weapon definition in a frame slot (retail keeps
-// it in ESI), the empty flag in a frame byte (retail keeps it in DL), the slot loop's induction registers and the
-// frame slot layout.
-// P554: Scan-only outcome scope 492; complete matching-slot phase 493; uniform existing
-// object provider 507; both scan outcomes as bytes 492; incoming-weapon/tag storage names
-// 492/492; indexed slot pass on the native magazine baseline 492; complete ordered mode
-// admission 513. NOT kept: no permitted native spill repair; complete original body restored.
-// P576: Slot pointer body step, twice-used magazine receiver and paired scan names 492/492/492;
-// rounds-accumulation/first-slot lifetimes 511/492; actual modes/dual memset 492/492; eager final mode admission 521.
-// NOT kept: ties or regressions. Native early object/tag spills, scan flag homes and query-call boundary remain; whole body restored.
-// MiniMax R (11-17): no new form, no lower score (492): the slot pointer body step, the twice-used magazine receiver and the paired scan names measure 492 each, and the native early object and tag spills and the query-call boundary still differ.
-// b9K (11-17) walk against retail, fast build on r840: every statement, jcc sense, offset, local type and callee
-// argument agrees (magazine pass, slot loop, hand loop, dual/first-slot/empty blocks, 0x1509e0 with the player in eax,
-// the 0x40 call with (player, weapon)); no behaviour difference found. Floats agree: held > weapon at +0x184 is
-// comiss+ja (0xcdbad), the == 1.0f test ucomiss/lahf/test ah,0x44/jnp (0xcddfb-0xcde06, 1.0 at 0x45dbc0). One change,
-// retail's statement order: modes[hand] and modes[hand + 2] are stored (0xcda24, 0xcda28) before the held-weapon
-// lookup (0xcda2b-0xcda4a); the loop head then has retail's opcodes and registers (pool in ebp, tag table in ebx,
-// 0xcd9ed-0xcda20; slot numbers differ) but modes is reloaded into eax after the loop where retail uses ebx: 492 ->
-// 508, 1799 against 1785 bytes. Measured, not kept: the held index through function_cbd50 (0xcbd50; retail's
-// 0xcda3e-0xcda4a is its body inlined, NONE first, and this file calls it elsewhere) 498, with the stores first 511;
-// the engine answer as a ternary, the definition looked up before the compare (0xcdc4c) 508 (no change); rounds set to
-// 0 before the tests (retail's xor edi,edi at 0xcdca4) with an if in place of the ternary 509; empty/loaded swapped,
-// unit after weapon 498. The rest is 0x106030: retail calls it at 0xcd96e (its four other callers too) and expands it
-// with 0x159dd0 at 0xcdcaf-0xcdd24; ours inlines the first site (cached definition index, extra state slot, shifted
-// frame).
-// Y616: One indexed scan entry test 574, count at scan boundary 506, shared
-// header ordinals 510, capacity continue 508, nonzero rounds first 508,
-// scan outcome names and loaded-first declaration 508.
-// NOT kept: shared per-pass slot index 496 moves length to 1802/1785.
-// Signed short rounds 467 tests AX where retail tests EAX. Frame 0x3c
-// agrees, but early pointer homes and the refill query call remain.
-// MiniMax G (11-20): no new form, no lower score (508): the pool global is still loaded into EAX where retail loads
-// it into ECX, and the first unit's row pointer into EBP where retail uses EDX, so the frame homes and the two
-// induction registers follow; the call to 0x106030 is still expanded inline here while retail calls it out of line:
-// BLOCKED-BY src/weapons.cpp.
-// Tag-only cursor, state-only cursor, then equality latches 494/508/494/508.
-// Inclusive last tag or state ordinal 508/510; paired advancing cursors with
-// one remaining count 493; both indexed with equality latch 508. Kept the
-// paired cursors. One scan admission, both steps and the DL/BL flag roles
-// agree with retail. Early spills and the expanded refill query remain.
-// Review (m3, 11-20): the 493 not kept: a countdown with two cursors stepped by hand at the end of the body is
-// a comma loop in separate statements (match-only, as on 0x29e0f0 11-20). Code back to main's indexed loop.
-// Masked-index helper for unit, weapon, or both 506/508/506. Object-header
-// accessor 508 for each. Initial pool data shared 508, deferred unit lookup
-// 507 at retail length, and existing single-weapon rounds query 532.
-// NOT kept: masked unit gains two with a 0x40 frame, and the deferred lookup
-// gains one with an earlier difference. The refill call boundary remains.
-// Single magazine classification 515, capacity guard with loaded precedence 512, scan mask 526,
-// paired Boolean accumulation 526, provisional empty result 494, usable and empty counts 518,
-// loaded count 508, any usable and all empty 508. NOT kept: the provisional result reaches 1785
-// bytes but writes the final flag inside the scan, clears it afterwards and leaves the early spills.
-// The early EBP save and unit/tag spills remain. Typed magazine block reads for the pickup, matching slot
-// or held weapon and their four combinations all score 508. Using a reused pickup magazine block pointer
-// with all three typed lookups also scores 508. The frame stays 0x3c and the refill query remains expanded.
-// M3 lane 3 r332 (fast with its seven matched callers, all MATCH; control 508, aligned 331, masked 126): both entry
-// lookups sort index-first here (the index*12 temporaries rank above the pool data), where retail's unit lookup is
-// data-first and its weapon lookup index-first. Weapon looked up first 469 (aligned 376, masked 132: a positional gain
-// only, the head no closer, a declaration order picked by score, not kept); weapon and its definition before the unit
-// 470 (aligned 351); the second-hand flags read from the same weapon definition 537 (1735 B); the hand loop's held
-// index through the existing function_cbd50 with the weapon first 498 (aligned 292; the call alone is 511 on this
-// body); the hand loop reading the entry `unit` 533 (1825 B). Body unchanged.
-// M3 lane 11 r191 (H2M_FAST with its seven matched callers, all MATCH; control 508, aligned 331, masked 126): retail
-// looks the unit up first (data-first) and the weapon second, as here. Combinations: the unit looked up just ahead of
-// the slot loop with the weapon alone at the top 531 (1763 B), with the magazine count read at each use 531, with
-// empty/loaded declared beside the weapon too 531; the weapon looked up first with the count read at each use 467
-// (aligned 376, masked 133), with empty/loaded declared beside it 469 (aligned 376): positional gains only, the head
-// further from retail's, not kept. Body unchanged.
-// M3 lane 4 r290 (fast with its seven matched callers, all MATCH; control 508): the magazine pass without the outer
-// `magazine_count > 0` test (retail tests the count once, ours again at the loop) 577 (1863 B); the slot loop indexed with
-// the slot read at each use 508 (same code); `weapon_empty = empty && !loaded;` 508 (same code); the held definition index
-// compared at each use 508 (same code); the held weapon's state byte read at each use 526 (1815 B). Reading: the entry's 9
-// extra rows and the slot loop's 15 come from 0x106030's expansion at the slot loop (its `state == 2` read hoisted into a
-// frame cell, an extra guard and spills), where retail calls it out of line as its four callers in src/weapons.cpp do:
-// BLOCKED-BY 0x106030 (that file was another lane's this round). Body unchanged.
-// M3 lane 12 r219 (fast with 0xa3420, 0xcd0c0, 0xe5470, 0xe9000, 0x106030, 0x1008f0 and 0x100b40; control 508, aligned
-// 331): the slot loop's per-magazine body is matched 0x1008f0 with its own-weapon flag set (retail looks the weapon up
-// before the 0x106030 call and steps both magazine strides as 0x1008f0 does); written as that call 532 (1815 B, aligned
-// 321): the call is expanded and its 0x106030 is then expanded inside it, so the slot loop is no closer; the held-hand
-// loop through it as well 589, that loop alone 588 (both 1870 B, and 0x1008f0 itself goes 0 -> 26). A guard on the
-// magazine count around the slot loop's magazine loop (diagnostic) 526 (1815 B; 0x106030 stays expanded). The unit
-// lookup's index read into a named absolute index first, or both lookups through one header-array local, 508 each
-// (same code: the pool data temporary still ranks under both index temporaries, where retail's unit lookup is
-// data-first). Body unchanged.
-// M3 lane 3 r343 (fast with its seven matched neighbours, all MATCH; control 508, aligned 330, masked 319): retail's
-// pickup tail keeps the no-engine path on the join (`mov al, bl` before the engine test, `test al, al; mov bl, al`
-// after it) where ours threads it to the 0x1060a0 call: the engine answer in its own flag (`bool allowed = true; if
-// (engine) allowed = ...; result = allowed;`) 509 (aligned 324, masked 313; the same code with `allowed = result`),
-// declared ahead of the engine lookup 510 (1801 B; aligned 322, masked 311; the tail is then retail's instruction for
-// instruction, one row late), not kept as the count rises. Retail reads the held weapon's state byte after the
-// definition flag test (ours before it): with the flag, the state in an else arm 541 (1736 B, the frame changes),
-// through a const reference 528 (1816 B). The magazine pass as a do-while under its count test 495 (aligned 337, masked
-// 327: the countdown becomes an up-counter with a reloaded bound; a positional gain only, not kept). Body unchanged;
-// BLOCKED-BY 0x106030.
-// M3 lane 4 r298 (h2m fast with 0x106030, 0x1008f0, 0x100b40 and the matched callers; control 508): retail's two
-// refill sites both have 0x1008f0's own-weapon shape (rounds zeroed, then definition or magazine rounds). The slot
-// loop through `function_1008f0(m, *slot, true)` 532 (1815 B; 0x106030 still expanded in it), with the held loop's
-// refill test as a 0x106030 call as well 516 (1810 B, but matched 0x1008f0 0 -> 26); the slot loop's bound as the
-// entry's `magazine_count` 508 (same code); the entry definition read through a fresh `UNIT_GET(weapon_index)` 496
-// (positional only, a second path to the same data: match-only lead), with the 0x1008f0 slot loop 529; the slot's
-// weapon index read once ahead of the magazine loop 496 (1802 B, aligned 331 -> 321, but retail reloads it each pass:
-// a one-use local, match-only lead). Body unchanged; BLOCKED-BY 0x106030.
-// M3 lane 16 r228 (h2m fast with 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0x106030, 0x1008f0 and 0x100b40, all
-// MATCH; control 508, aligned 432, masked 331). Kept 508 -> 508: the held-weapon loop's written-out 0x159dd0 test as a
-// call to the existing function_159dd0 (the same code: LTCG inlines it). Measured, not kept: every lookup through the
-// inline unit_at_masked_index 506 (1767 B; 0x106030 still expanded at the slot loop); a count guard around the slot
-// loop's magazine loop 526 (1815 B); 0x106030 alone in its own /Ob1 file 515 (1751 B, aligned 316, masked 237: the slot
-// loop then calls it and is retail's but for the EBX/EBP roles, while the entry keeps the pool global in EBP across the
-// first magazine pass where retail re-reads it at each lookup and gives EBP to the pass's count; a flags move is
-// match-only); the hand loop's held index through function_cbd50 511 (masked 283), with the holder lookup in the
-// argument 511 (same code). BLOCKED-BY 0x106030.
-// M3 lane 7 r270 (fast screen with 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0x106030, 0x1008f0, 0x100b40 and
-// 0xcd6a0, all MATCH; control 508, aligned 331). Body unchanged, 508 -> 508; HELD lead 338 (1770 B, aligned 110, frame
-// 0x3c as retail, 0x106030 still MATCH, confirmed with the fast check). The BLOCKED-BY 0x106030 reading is superseded:
-// the callee's file flags are not the cause. Retail calls 0x106030 at the slot loop and expands it (0x159dd0 with it)
-// at the held loop because the inliner rates each call site by the tests and loops ahead of it. Measured here with
-// extra real tests around each site: every two-way test on the way halves the site's rating, wherever it sits in the
-// enclosing chain; `a || b` written in place rates its body 0.75 where the same test in an inline helper rates 0.5; a
-// `for` loop that only precedes the site raises the rating of everything after it, while a `while` or `do`/`while`
-// loop, or a loop inside a forced-inline helper, does not. Main's slot site is two halvings hotter than retail's (it
-// is expanded with one extra test and called with two: 494, 1785 B; one test of any kind 526-528), and the held site
-// rates 8x the slot site (0x106030 expanded there up to four extra tests, 0x159dd0 inside it up to two). The lead
-// gets both halvings from source: the first magazine pass as a plain `while` over the two flags without the count
-// guard, and the definition-match test of the three places through one forced-inline helper. With these the slot
-// loop is retail's to the byte and the entry and first pass differ by two frame homes 4 bytes off. The rest of the
-// lead: the slot's magazine rounds and the held weapon's total through the existing function_1008f0 (weapon only),
-// the held index through the existing function_cbd50, the first held weapon's two dual-wield flag bits through a
-// second forced-inline helper, the held loop's two lookups named once, and in 0x106030 a local for the player index
-// used as the 0x159dd0 argument only (a field read twice is narrowed at its second read once the callee is expanded
-// with its own callee, which costs a frame slot; the local keeps 0x106030 matched and gives retail's 0x3c frame).
-// HELD, not kept: two new one-caller helpers, a declaration order and a one-use local inside 0x106030, and no
-// helper-free subset is keepable (the existing-function calls only 600; with the `while` pass 575-644; function_cbd50
-// alone 511; the held total through function_1008f0 alone 560). Also measured: 0x106030's body written out at the slot
-// loop 467 (0x159dd0 still a call there; a helper's body written out by hand, not kept); the held site as a direct
-// 0x106030 call 495; no loop form without a helper (do/while, `while` without the guard, a switch, several nestings)
-// stops the slot site's expansion. Left on the lead (110 rows): the unit offset and unit pointer homes 4 bytes off;
-// the entry's flag block (retail looks the weapon up data-first, keeps the definition pointer beside the flags word
-// and reads the word again for the second-hand bit where ours shares the read: eleven forms without effect, the two
-// flag bytes in one aggregate 381); the first hand loop (retail holds the pool global and the definitions table
-// across it and reloads the unit offset from the frame); the held weapon's state byte read after the definition flag
-// test (a read at each use is worse); the modes pointer's register after the hand loop; the weapon-empty block's
-// separate `!has_rounds` store (ours merges it); the pickup tail's join.
-// M3 lane 5 r293 (reduced-image screens with 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0x106030, 0x1008f0, 0x100b40 and 0xcd6a0,
-// all MATCH; control 508 at 1799 B): the dual-wield pair as `bool dual[2] = { false, false };` 526 (1815 B); the pickup
-// loop's player index read from the unit at each use 508 (same code); the dual-wield pair stored second first 527
-// (1815 B); the hand loop's holder lookups through the entry's `unit` 533 (1825 B); the held weapon's state byte as
-// `byte` 508 (same code). Body unchanged.
-// M3 lane 13 r203 (fast screen with 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0x106030, 0x1008f0 and 0xcd6a0, all
-// MATCH; control 508). Measured 508 -> 494 (1785 B, retail's length; fast and plain), held by machine 3 (the batch
-// full check with this form and the 0xfc030 one lost the layout-sensitive 0x185be0): the first held weapon's NONE
-// test and its two dual-wield bits in one `||` condition over one copy of the two stores. Retail shares that block: the NONE
-// `je` and the failed bit tests both reach the one `mov ebx, [esp + 0x58]` / two byte stores block. On it: the
-// second-hand bit read through a fresh lookup 494 (same code); the weapon's own two bits read in place without the
-// flags local 494 (same code); the hand loop's held index through the existing function_cbd50 498 (aligned 222 ->
-// 202, positional rise); empty/loaded declared inside the first pass's count test 494 (same code); the held-total
-// block with the held weapon and its count named ahead of the definition compare (a nested if) 488 (1799 B, aligned
-// 253), with the definition pointer named there instead 492 (1799 B, aligned 247; retail forms the held definition
-// before that compare). Still BLOCKED-BY 0x106030 (expanded at the slot loop where retail calls it).
-// M3 lane 4 r314 (H2M_FAST with 0x106030, 0x1008f0, 0x100b40, 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0, 0xcd6a0
-// and 0xcbd50, all MATCH each run; control 508). Lane 7 r270's held lead rebuilt on this body without its change
-// inside 0x106030: 329 (1791 B, frame 0x40 against 0x3c; 0x106030 stays MATCH). On it, the dual-wield helper used
-// for the weapon's own test as well (two sites) 319 (1791 B, 53 differing rows when aligned; with the 0x106030
-// argument-only local 328 at 1770 B, frame 0x3c, 36 rows); the first magazine pass back as a `for` loop 554
-// (1839 B: the slot site expands again); the definition-match helper and the dual-wield helper written out 554;
-// the count guard ahead of the `while` 319 (same code); the slot loop through a slot pointer 321. HELD lead (held
-// as a patch): the `while` pass and the two forced-inline helpers are match-only forms, and the frame's last cell
-// needs the local inside 0x106030. Body unchanged.
-// M3 lane 16 r243 (H2M_FAST with the same ten neighbours, all MATCH each run unless noted; control 508, lane 4's
-// held lead re-measured 319). New cause: in retail the store into the held-index pair ends the pool data pointer's
-// value (the hand loop reads the pool's data twice per pass, keeps the pool global in EBP and the definitions table
-// in EBX, and reloads the unit's row offset from the frame), as a store into an escaped local does. On the 319 lead:
-// the pair passed to an undefined extern (diagnostic) 382 at 1805 B with that hand loop; the dual-wield pair filled
-// through an inline reader that reads its own pointer parameter through the parameter's address (`long const *const
-// *reference = &held; (*reference)[hand] != NONE`) 371 (1796 B, the same effect); a pointer to the element, a cursor
-// over the pair, the value read back, an empty inline call, a plain inline reader and a non-static reader 319 each
-// (same code); one cursor shared with the slot loop 321; the hand loop in a `__forceinline` helper 472 (1785 B), as a
-// plain static one 663. With the reader and the argument-only local inside 0x106030 (lane 4's 328 form) 237 at
-// 1785 B, retail's length and 0x3c frame. On that: the engine's answer through a small inline helper (`bool result =
-// true;` ahead of the engine lookup; the same in place) 236 with retail's pickup tail; the held weapon's state byte
-// read at each use 343 alone, 347 with the engine helper (1801 B, but 16 differing rows when aligned); the match
-// helper taking the other weapon's pointer (retail loads the weapon's own definition index first in the first-slot
-// loop) 347 (14 rows); the holder's slot as `long held_index = NONE; if (index != NONE) held_index = ...;` on a named
-// holder 345 (12 rows: the hand's sum is then formed first); and the dual-wield helper reading the flags word once
-// per test through a named definition pointer 4 at 1785 B (`check.py --fast` agrees, the ten neighbours MATCH): the
-// definitions table then outranks the unit's row offset by one for EBX. The four rows left are swapped address
-// operands (`[offset + data + 8]` twice, the weapon-empty loop's `[difference + address]` and the last loop's hand
-// sum); they follow the function's symbol count: the same body with 220 unused initialised locals at the top
-// (diagnostic) is a byte MATCH, 200 and 240 give 1, 260 gives 2, so retail's body carried about that many more
-// symbols ahead of the loops' temporaries. Did not move it: the file's masked-index getter at the held weapon, the
-// holder or inside the dual-wield helper (same code), the dual-wield helper taking the weapon pointer (345), the held
-// index read back from the pair (345), the pair's element written without a local 360, the first held weapon's two
-// tests as separate branches 343, main's ternary holder 361, main's hand-written held-total loop 416. Without the
-// local inside 0x106030 the 4 form measures 373 (1798 B). HELD lead (held as a patch, both files): 0x106030's file
-// was another lane's this round, the helpers and the own-parameter read are match-only forms, and the symbol count
-// is still open. BLOCKED-BY 0x106030 (the argument-only local). Body unchanged.
-// M3 lane 8 r288 (fast screen with 0x106030, MATCH; the held 4 form rebuilt on today's tree, 4 at 1785 B).
-// Diagnostics on it: 220 unused initialised locals at the if-block's top a byte match again; 28, 60 and 92 give 4, 5
-// and 5 (no 32-symbol period); the 220 placed ahead of the hand pair or after the last loop 454 (1793 B). Forms on
-// the 4 form: every unit lookup through the file's unit_at_masked_index 424; the first magazine pass as a plain
-// inline helper returning `empty && !loaded` 557 (1731 B, kept out of line), forced inline 6; the definition-match
-// helper taking the two weapon indices with its own lookups 643 (1913 B); the dual-wield pair as plain `!= NONE`
-// tests 326 (1772 B). Body unchanged.
-// M3 lane 14 r208 (fast screens with 0x106030, 0x1008f0, 0x100b40, 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0,
-// 0xcd6a0 and 0xcbd50, all MATCH; control 508). KEPT (first held at review because the full check lost 0xc2d00,
-// a layout-sensitive function, then landed by machine 3 once that loss was accepted): the held-total loop's
-// hand-written copy of 0x106030's body (the engine state, the item flag, the owner's player and the 0x159dd0 test)
-// replaced by a call of the existing function_106030 on the held weapon, 508 -> 495 (1815 B; the call pattern is
-// unchanged: 0x106030 is still expanded there and at the slot site); the plain check of the whole file agrees. On
-// main's body: `dual` cleared by two
-// byte stores 526 (1815 B); modes cleared by four byte stores 528; the slot loop indexed with a per-pass slot
-// pointer 508 (same code). On the kept form: dual's two stores 545; the slot rounds through the existing
-// function_1008f0 552; the held total through function_1008f0 574, both 612; the holder's slot as `held_index =
-// NONE; if (index != NONE) ...` 491 (aligned 352 -> 304; four points, a lead); the state byte read at each use 545;
-// the first magazine pass as a plain `for` with no count guard 597; the held-definition test nested inside the
-// dual test 505, with the if-form holder 515; the `hand_dual` copy dropped (`if (!dual[hand]) modes[hand] = false;`)
-// 495 (same code); the holder read through the entry's `unit` 553. Lane 8 r288's held 4 form rebuilt on today's
-// tree (both files): 4 at 1785 B with every neighbour matching; on it 1 to 8 or 16 unused initialised locals at the
-// if-block top 4 each and 220 a byte match (diagnostic), so the four swapped address sums need some 220 more symbols
-// ahead of the temporaries, which no small natural edit gives.
-// M3 lane 15 r206 (fast screens with the same ten neighbours, all MATCH; control 495, aligned 352). On today's body:
-// lane 13 r203's one `||` over the first held weapon's NONE test and dual-wield bits 510 (1799 B, aligned 348), with
-// the if-form holder 515 (aligned 299); the first pass's state test inverted 495, as a `while` under the count guard
-// 495, with `<= 0 continue` 495 (same code each); the magazine and state pointers ahead of the count guard 510; the
-// second-hand bit read first 510; the dual pair stored ahead of the second-hand test 495; the dual-wield if/else
-// swapped 487 (the not-dual stores move to the front where retail lays them out last: positional only, not kept);
-// `total += rounds` ahead of the flag store 488 (a memory add where retail loads, adds and stores around the flag
-// store: positional only, not kept); the first-slot store after the slot's magazine loop 495; the slot loop's count
-// test as if/else 495; `rounds <= 0 continue` 495; `continue` forms in the first-slot loop 508 (1793 B) and the last
-// loop 495. No existing helper does the definition-match test. Body unchanged; BLOCKED-BY 0x106030.
-// M3 lane GC r39 (31 untried fast trials across 2 batches with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
-// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0
-// MATCH each run; control 495 at 1815/1785 B, +0x2, fr 0x40, al 352; body unchanged). Tested existing matched weapon
-// flag queries never tried here before (`function_101640`, `function_101240`) and helper-free slot-site halvings:
-// `function_101240(held_index)` with `held_weapon` local matches retail's entire flag-before-state held-weapon check
-// verbatim (`509`, `1799 B`, al `352 -> 266`; in-place `UNIT_GET(held_index)` `545`); `function_101640(weapon_index)`
-// alone `510` (fresh `second_hand_only` raw or TEST_FIELD_BIT) / `495` (through `local_67e06b`); `function_101640` at
-// both sites `510` (combined `||` `1799 B`, al 314, mk 123; separate `510`); `function_101240` + `function_101640`
-// (held[0] or both) `509`/`510` (`1799 B`, al 266/265; with in-place state `525`, + `cbd50`/`if`-holder `515`, +
-// `function_1008f0` slot/both `512`/`590`); `function_101240` + `cbd50`/`if`-holder `545`/`545`; `function_101240` +
-// `function_101640(held[0])` + `if`-holder `487` (`1815 B`, al 240, mk 117; NOT kept: combination whose parts alone
-// regress). Helper-free `0x106030` call-site halving: plain `while` first pass (no count guard) + `function_101640`
-// keeps `0x101640` out of line (`495`/`496`, `1785 B`, + `1008f0`+`cbd50` `543`), while plain `while` + a count guard
-// around the slot magazine loop stops `0x106030` from expanding at the slot loop with zero new helpers while keeping
-// it expanded at the held loop (`magazine_count > 0` `486` at `1785 B`, al 259, mk 117, NOT kept: redundant guard
-// repeating the loop's own test; `*(long *)(def + 0x2c0) > 0` `516` at `1767 B`, + `101240` `503`, + `101640` `503`, +
-// `cbd50`/`if`-holder `513` al 244/243 mk 111, + `1008f0` slot/both `639`/`615`/`597`; `while` slot loop `511`).
-// Still BLOCKED-BY 0x106030 (frame cell in weapons.cpp) and the held-pair escape / symbol-order residuals.
-// M3 lane GA r106 (15 untried fast trials across 2 batches with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
-// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0
-// MATCH each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): existing
-// `unit_action_pool_hand_weapon_get(g_4e0300, unit_index, hand)` 491 (`1815 B`, matches retail `or eax,-1; cmp; je`,
-// under bar); `unit_weapon_in_slot` on one `unit_weapon_view_get` 491, on two lookups (`0x1509e0` idiom) 545 (`1831 B`),
-// + `function_101240` + `function_101640` 511 (`1799 B`). Helper-free `0x106030` slot-site halving: `while` magazine
-// pass inside `if (magazine_count > 0)` + `bool same_def` in slot loop keeps `0x106030` a call with zero new helpers
-// (`512` at `1767 B`, mk `124 -> 108`, one-use bool; without `if` guard `515`; each part alone `495` still expands
-// `0x106030`; + `101240`/`101640`/`uap`+`1008f0` `507`, + `101240`/`101640`/`uwi` `512`, both leave `0x101640` a call);
-// `while` magazine + `while` slot 511, + negated `&& continue` slot 511 (both still expand `0x106030`); nested first-slot
-// match without `continue` 499 (`1785 B`); `if (has_rounds) ... else` weapon-empty loop 495 (same code); direct engine
-// null check in pickup tail 514 (`1824 B`). Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals.
-// M3 lane GA r114 (16 untried single-file fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000, 0xcbd50,
-// 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH each
-// run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): helper-free slot-site inliner forms
-// (De Morgan `!(a != x && b != x)` 495, nested `if (a != x) { if (b != x) continue; }` alone 495, + `while` first
-// pass inside `if` 495, + `while` first pass without `if` 506 at 1799 B, + `do-while` first pass 498, `while` first
-// pass + `while` inner `m` loop 495) all keep `0x106030` expanded at both loops. On today's 495 body: `long rounds = 0;
-// if (count > m)` in slot loop, direct `unit->weapon_object_indices[i]` indexing, and `TEST_FIELD_BIT` on
-// `second_hand_only` tie 495 (same code); `do-while` first pass 498; direct `function_cbd50(unit_index,
-// (&UNIT_GET(unit_index)->current_weapon_index)[hand])` 491 (-4 under keep bar); `short i` first pass 544 (1831 B);
-// held-total `long rounds = 0; if (count > m)` 548 (1831 B, fr=0x44; + slot `rounds = 0` 548; + `held_def` ahead of
-// compare 547; + in-loop `UNIT_GET(held[hand])` 551 at fr=0x40). Still BLOCKED-BY 0x106030 and held-pair escape /
-// symbol-count residuals. Body unchanged.
-// M3 lane GA r119 (15 valid untried single-file fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
-// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
-// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): typed local weapon-definition and
-// magazine structs eliminate the `loaded` stack spill and match retail's `dl`/`bl` first-pass flags at 509 (1799 B);
-// reloading `*(long *)(local_67e06b + 0x2c0)` in the first `for` condition 493 (-2 under keep bar, 1815 B); `short m`
-// in slot and held loops 517 (1809 B, fr=0x3c, +0x1e); `short hand` in the four hand loops 519 (1823 B); held-loop
-// `continue` shape 501 (1785 B); pickup-tail ternary engine check (in-loop or split `if (result)`) 501 each (1819 B);
-// AI-block `for` loop clearing `modes` 511 (1802 B); per-branch `UNIT_GET(*slot)` in slot loop 545 (1831 B); `empty`/
-// `loaded` declared inside `if (magazine_count > 0)`, multi-use `slot_weapon_index`, `rounds = 0` before
-// `function_106030(*slot)`, `if`-assigned `dual`, `memset` for `modes`/`dual`, and multi-use `held_index` in the
-// weapon-empty loop all tie 495 (1815 B, same code). Every single-file trial still expands `0x106030` at both loops.
-// Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals. Body unchanged.
-// M3 lane GA r122 (15 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
-// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0
-// MATCH each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40, al=352, mk=197; body unchanged): combining
-// the first-pass `*(long *)(local_67e06b + 0x2c0)` loop bound with the `if`-form holder, with
-// `unit_action_pool_hand_weapon_get(g_4e0300, unit_index, hand)`, or with `function_cbd50` gives 489 each (-6 under
-// keep bar, 1815 B, al=305, mk=197); inline `bool can_pick_up = true;` in the pickup tail matches retail's entire
-// `mov al, bl; je; ...; test al, al; mov bl, al` engine-check sequence verbatim at 505 (1816 B, al=344, mk=194);
-// forming `held_weapon` and `held_def` before the weapon-empty definition compare 505 (1804 B); combining all four
-// (`if`-holder + `0x2c0` reload + early `held_def` + pickup `can_pick_up`) 497 (1816 B); slot-loop ternary `rounds`
-// (matching the held-total loop), that with a `while` first pass, and using `magazine_count` in the slot loop all
-// tie 495 (1815 B); inverting `if (!function_106030(...))` in the slot loop / both loops 495 / 494 (1815 / 1806 B);
-// multi-use `same` bool / nested `if` in the first-slot loop 525 / 501 (1813 / 1785 B); `held[0] != NONE` first 510
-// (1799 B, mk=191); early `return false` on `!function_cd6a0(...)` 570 (1837 B, fr=0x44). Every single-file trial
-// still expands `0x106030` at both loops. Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals.
-// Body unchanged at 495.
-// M3 lane 1 r228 (fast screens with 0x106030, 0x1008f0, 0x100b40, 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0,
-// 0xcd6a0 and 0xcbd50, all MATCH unless said; control 495 at 1815 B, frame 0x40). Diagnostics on the frame's extra
-// cell, each reverted at once (0x106030's file was another lane's this round): retail's own 0x106030 loads the
-// owner's player index once (`mov eax, [ecx + 0x13c]; cmp eax, -1; je; push eax`) and its expanded copy here does
-// the same in ECX, then shifts by CL. With the player index in a local of 0x106030 used for the test and the
-// argument 467 here (1799 B, frame 0x3c) but 0x106030 itself 2 (first difference +0x43); the local used for the
-// argument only 508 (1799 B, frame 0x3c, 0x106030 MATCH: lane 7's form re-measured on this body); the juggernaut
-// test taking a `long` (so that the argument is not narrowed) 508 with frame 0x3c, but that function then differs
-// by 13 and 0x159dd0 by 1: its 16-bit parameter is retail's and not the cause. Lane 16 r243's held lead rebuilt on
-// today's body (the `while` first pass, the two forced-inline helpers, the own-parameter reader, function_1008f0 at
-// both rounds sites, the if-form holder, the engine helper, the argument-only local in 0x106030): 4 at 1785 B, the
-// same four swapped address sums. New on the symbol count: 210 or 220 unused initialised locals at the if-block top
-// give a byte match, 200, 230 and 240 give 1; the same 220 locals at the function top match too, and so do 220
-// locals declared inside a forced-inline helper called once at the block top. So symbols that arrive with an
-// expanded callee count like the function's own, and the window is about 205 to 225 more symbols ahead of the
-// loops' temporaries: what lookups through inline functions with locals of their own would leave where this body
-// uses macros. Two such getters on the lead: every unit lookup through a new inline getter with a header-pointer
-// local 424 (1785 B; the sums' operand order moves at once, as with the file's masked-index getter), that plus the
-// definition lookups through a getter with an index local 502 (1769 B). Nothing kept: the lead still needs the
-// local inside 0x106030. Body unchanged at 495; BLOCKED-BY 0x106030 (the argument-only local) and the symbol count.
-// M3 lane 5 r311 (H2M_FAST with the fifteen peers listed above, all MATCH each run; control 495, aligned 352,
-// register-masked 136). The 4 lead was not rebuilt: 0x106030's file was another lane's this round. Plain forms:
-// `second_hand_only` from the `weapon_flags` local (one read for both tests) 495 (aligned 354); the weapon's own
-// definition pointer reused for the flags, no second lookup, 525 (1751 B, aligned 292, masked 142); the four mode
-// clears after the actor test as one dword store like the top 511 (1802 B); the slot weapon looked up once per slot,
-// ahead of its definition compare, 545 (1831 B); the hand loop reading the unit pointer already held 553 (1841 B).
-// Body unchanged; still BLOCKED-BY 0x106030 and the symbol count.
-// M3 lane 8 r300 (fast screens with the fifteen peers, all MATCH each run; control 495). The 4 lead rebuilt on today's
-// tree with 0x106030's argument-only local (its file was free this round): 4 at 1785 B. Diagnostic count of unused
-// initialised locals at the if-block top on it: 18 to 40 give 4, 64 to 128 give 5, 160 gives 3, 184 to 208 give 1,
-// 212 to 220 a byte match, 224 to 232 give 1, so the window does not repeat in 32-symbol steps and the last row needs
-// some 210 more symbols. Forms on the lead: every unit lookup through the file's masked-index getter 424 (all the
-// lookup sums flip); the held weapon index through the existing hand-weapon getter 6 (the window then opens at 210);
-// the engine through the existing engine getter 4 (same code); the unit lookups through the existing object header
-// getter 8. Body unchanged at 495.
-// M3 lane 6 r310 (H2M_FAST with the fifteen peers, all MATCH each run; control 495): the definition's +0x304 alternate
-// index named once for the three definition-match tests 501 (1785 B, 0x106030 still expanded at the slot loop);
-// `weapon_empty = empty && !loaded;` 495 (same code); the dual-wield flags as one mask test 505 (1799 B); the weapon's
-// definition index named once for its four compares 506 (1793 B); both names 502 (1785 B). Body unchanged.
-// M3 lane 5 r317 (H2M_FAST with 0x106030, 0x1008f0 and 0xcbd50, MATCH each run; control 495). The 4 lead rebuilt on
-// today's tree (with 0x106030's argument-only local): 4 at 1785 B, the same four address sums (retail adds the pool's
-// data pointer first, ours the shared offset temporary). Whether expression nodes ahead of the first sum move them
-// (they moved 0x4cbf0's key): the first pass's two zero tests as `!(a || b)` 4 (same code); its count test `>= 1` 6;
-// the second-hand bit as `(x & 0x800000) != 0` 4 (same code); `weapon_empty = empty && !loaded;` 503 (1801 B, the
-// helpers then change); the first pass as a `for` 563 (1849 B). The four sums follow symbols, not nodes. Body
-// unchanged at 495.
-// M3 lane 16 r262 (fast screen with the fifteen peers, all MATCH each run; control 495). Forms: the held-total loop's
-// infinite arm as the slot loop's `count <= m` continue 501 (1785 B by coincidence: 0x106030 is still expanded at both
-// sites); the slot weapon looked up once per slot after the definition compare, ahead of the magazine loop 523; the
-// held magazine count read in the loop condition with no count local 488 (-7, under the bar); `second_hand_only`
-// through TEST_FIELD_BIT 495 (same code); the dual pair cleared as `dual[0] = dual[1] = false;` 545 (1831 B); the
-// first and third together 501. Body unchanged; 0x106030's file was another lane's this round.
-// M3 lane 15 r220 (H2M_FAST with 0xcd6a0, 0x106030, 0x1008f0, 0x100b40, 0xcbd50, 0x1509e0, 0x101d20 and 0x1060a0, all
-// MATCH each run; control 495; 0x106030's file was another lane's this round, so the argument-only local lead was not
-// rebuilt). Register assignment on main: from +0x1a8 on retail's EAX/ECX are ours ECX/EAX, the first pass's `empty`
-// and `loaded` sit in DL/BL in retail and BL/a frame byte here. Forms: the first pass's test negated with its arms
-// swapped (`loaded` first) 495 (same code); `total` declared just ahead of the slot loop 529; `first_slot` declared
-// there 493; the slot cursor declared after `magazine_count` 514 (1799 B); `empty` and `loaded` in one declaration
-// 495. Body unchanged; still BLOCKED-BY 0x106030 and the symbol count.
-// M3 lane 13 r228 (H2M_FAST with 0x106030, 0x1008f0, 0x100b40, 0xcd0c0, 0xa3420, 0xe9000, 0xe5470, 0x159dd0 and
-// 0xcd6a0, all MATCH each run; control 495, 1815 B). Forms: the pickup loop's player index through the existing
-// unit_get_player_index 653 (1910 B); the slot loop's held definition index read at each of its two compares with no
-// local 495 (same code); the two mode sets of the hand loop as one chained assignment 495 (same code); the 0x1509e0
-// test and argument through unit_get_player_index 782 (2003 B); the first pass's state pair tested with `!` 495 (same
-// code). Body unchanged; still BLOCKED-BY 0x106030 (expanded at the slot loop where retail calls it) and the symbol
-// count.
-// M3 lane GA r125 (12 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
-// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
-// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40, al=352, mk=197; body unchanged): reading both loop
-// bounds directly from the +0x2c0 field (with or without dropping `magazine_count`) 486 (NOT kept: 1815 B, fr=0x40,
-// 0x106030 still expanded at both sites, positional tail shift only with aligned rising 352 -> 396); adding `if`-holder,
-// `unit_action_pool_hand_weapon_get`, or `function_cbd50` to either gives 528 (al=348; + `can_pick_up` 529 at 1816 B);
-// dropping `magazine_count` alone 493 (al=353); two `UNIT_GET(unit_index)` lookups with `if`-holder in the hand loop
-// 491 (al=304, -4 under bar); forming `held_weapon` and `held_def` before the weapon-empty compare with no `held_count`
-// local 533 (1820 B, mk=169); dropping both count locals plus `function_101240` 494 (1785 B, al=407, 0x106030 still
-// expanded at both loops). Still BLOCKED-BY 0x106030 and the held-pair escape / symbol-count residuals. Body unchanged.
-// M3 lane GB r123 (12 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
-// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
-// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): existing `unit_at_masked_index` at
-// the unit lookups 490 (-5 under keep bar, retail's 1785 B, dl/bl flags, fr=0x40); direct indexing in the first pass
-// inside `if (magazine_count > 0)` 508 (1799 B, dl/bl flags) and unshifted base pointers 509 (1799 B), plain `for` with
-// direct indexing and no count guard (with or without `magazine_count`) 597 (1879 B); `if (bit3) ... else { char state
-// = ...; }` in the hand loop 526 (1751 B, fr=0x38, loads state after bit 3); re-looking up the held weapon inside the
-// weapon-empty magazine loop 549 (1829 B, +0x1e, recovers retail's 0x3c frame); direct `held[hand]` assignment in the
-// hand loop (ternary / `if` without `held_index`) 495 / 515 (1815 / 1799 B); slot loop early-continue flattening and
-// first-slot direct `held_weapon->definition_index` with `modes[hand] = false` tie 495 (same code); early `return
-// result` inside the pickup loop 500 (1815 B). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY
-// 0x106030 and the held-pair escape / symbol-count residuals. Body unchanged.
-// M3 lane GC r68 (14 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
-// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
-// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): existing `unit_at_masked_index` at
-// all lookups combined with existing `function_101240` + `function_101640` (both sites) 488 (-7 under keep bar, 1785 B,
-// fr=0x40, dl/bl flags, masked 316 -> 263), with direct empty-loop count read (no `held_count`) 489 (-6, 1785 B,
-// masked 291), with existing `function_cbd50` 507 (1803 B, aligned 471 -> 424, masked 263), with `if`-form holder 507,
-// with both `function_cbd50` and no `held_count` 507; `unit_at_masked_index` on weapon/slot/held lookups only (keeping
-// `unit`/`holder` as `UNIT_GET`) 495 (1815 B); `function_cbd50` + no `held_count` (without `unit_at_masked_index`) 530;
-// bitwise OR `(state[i * 8 + 1] | state[i * 8]) == 0` in the first pass 523; unguarded `while` first pass + `while`
-// inner `m` loops 506 (1799 B); slot loop early `continue`s 495 (same code), + unguarded `while` first pass 511 (1799
-// B); combined `if (!has_rounds || !dual[hand])`, nested `if (unit->actor_index != NONE)`, and `if`-assigned
-// `dual_wieldable` all tie 495 (same code). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY
-// 0x106030 and the held-pair escape / symbol-count residuals. Body unchanged.
-// M3 lane GD r74 (14 untried single-file compiled fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
-// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
-// each run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40, al=503, mk=129; body unchanged): existing
-// `unit_at_masked_index` at all lookups with the first-pass `0x2c0` loop-bound reload or with `magazine_count` dropped
-// 488 each (-7 under keep bar, retail's 1785 B, `dl`/`bl` flags, `al=481, mk=125`); `unit_at_masked_index` with
-// existing `function_101240` alone 490 (`1785 B, mk=124`), with existing `function_101640` alone 494 (`1787 B`), with
-// existing `unit_action_pool_hand_weapon_get` or `function_cbd50` 507 each (`1803 B, al=421`), with `function_101640`
-// and `unit_action_pool_hand_weapon_get` 504, with all four plus `0x2c0` reload 492 (`al=415`), with typed weapon and
-// magazine structs plus `101240`/`101640` 498, with early `held_weapon` and definition lookup ahead of the weapon-empty
-// compare plus `101240`/`101640` 493; a three-site file-local force-inline definition-match helper alone ties 495
-// (still expanding `0x106030`), and with the unguarded `while` first pass keeps `0x106030` a call at the slot loop and
-// expanded at the held loop at 515 (`1767 B, al=421, mk=119`); `short i` in the 4-slot loop 546 (`fr=0x44`); indexed
-// `unit->weapon_object_indices[i]` local without the `slot` pointer ties 495. Still BLOCKED-BY 0x106030 and held-pair
-// escape / symbol-count residuals. Body unchanged at 495.
-// M3 lane 2 r230 (H2M_FAST with 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240,
-// 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH each run; control 495 at 1815/1785 B, +0x2,
-// al=352, mk=136): the existing `unit_at_masked_index` at every lookup 490 (1785 B, al=336, mk=129; re-measured, -5
-// under the bar); with the existing `function_101240` for the held weapon's bit-3 test 490 (same code); with the
-// existing `function_101640` for the first held weapon's dual-wield bits 499 (1803 B); with `function_101640` also for
-// the weapon's own `dual_wieldable` 565 (1843 B); `unit_at_masked_index` with the magazine count read from the field at
-// each use (no `magazine_count` local) 488 (1785 B, al=336, mk=130, -7 under the bar); on that 488 form the holder's
-// slot through the existing `unit_action_pool_hand_weapon_get` 505 (1803 B, al=306), as `held_index = NONE; if (index
-// != NONE) ...` 505 (same code), the held total's rounds as if/else 488 (same code), and the held loop's bound read
-// from the field at each use (no `held_count`) 487 (al=379: positional only, and retail keeps that count in a frame
-// cell). Body unchanged; still BLOCKED-BY 0x106030 (expanded at the slot loop, where retail calls it).
-// M3 lane 11 r241 (plain checks only: the reduced image builds this function and 0x159dd0 differently, 516 at 1810 B;
-// control 495). Existing calls where the body writes the callee out: the slot loop's per-magazine rounds through
-// `function_1008f0(m, *slot, true)` 552 (1831 B); the weapon's own dual-wield test through `function_101640` 545
-// (1831 B); both 551 (1831 B); both with the holder's slot through `function_cbd50` 599 (1868 B); the first held
-// weapon's NONE test and dual-wield test as one `held[0] == NONE || !function_101640(held[0])` over one copy of the
-// two stores 510 (1799 B). Body unchanged; still BLOCKED-BY 0x106030.
-// M3 lane GD r83 (14 untried compiled clean single-file fast trials with all 15 peers 0xcd6a0, 0xcd0c0, 0xa3420,
-// 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and
-// 0x1060a0 MATCH every run; control 495 at 1815/1785 B, +0x2, fr=0x40, al=503, mk=129; body unchanged): existing
-// `unit_at_masked_index` at all lookups with direct `unit->weapon_object_indices[i]` gives 490 (`1785 B, al=481,
-// mk=122`, -5 under keep bar); existing `unit_weapon_in_slot` directly on `holder` gives 491 (`1815 B`, -4 under bar);
-// bitfield `+0x12c` flags, existing `function_101640(held[0])` alone, `else if` in the first-slot loop, and moving the
-// pickup check after the mode-scan loop all tie 495 (`1815 B`, identical code); `unit_at_masked_index` with typed
-// magazine/definition structs 497 (`1785 B, al=479, mk=121`); nested `held_weapon` before the weapon-empty definition
-// compare 505 (`1804 B`); post-loop pickup check with `bool can_pick_up` 506 (`1817 B, mk=126`); first-pass typed
-// magazine structs alone 509 (`1799 B, mk=125`); `memset(modes, 0, 4)` in the AI block 511 (`1802 B`); `char index` with
-// `if`-form in the hand loop 519 (`1815 B`); all three loops rewritten as `while` (guarded or unguarded first pass)
-// 538 / 544 (`1749 / 1739 B`, still expanding `0x106030` at both sites while `0x159dd0` turns into a call at the held
-// site too). Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals. Body unchanged at 495.
-// M3 lane GC r87 (22 untried compiled clean single-file fast trials across 3 batches with all 15 peers 0xcd6a0,
-// 0xcd0c0, 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0,
-// 0x100b40 and 0x1060a0 MATCH every run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged):
-// `bool allowed = true` engine tail reproduces retail's `test ecx, ecx; mov al, bl; je; ...; test al, al; mov bl, al`
-// tail (`505` at `1816 B` alone on HEAD; ternary engine `501` at `1819 B` alone or with post-loop pickup); on
-// `unit_at_masked_index` + no `magazine_count`: `bool allowed` ties 488 (`1785/1785 B`, same with `function_101240`),
-// ternary engine 490 (`1787 B`), `unit_weapon_in_slot` 505 (`1803 B`), `function_101240` + `function_101640` (held or
-// both) 497 / 507 (`1803 B`; with inline double lookup 501 / 503, + ternary 507, + `unit_weapon_in_slot` 511),
-// `function_1008f0` at slot / both / with `while` first pass 523 / 583 / 594 (`1812 / 1860 / 1864 B`, `0x106030` still
-// expanded), unguarded `for` first pass on `unit_at_masked_index` 561 (`1847 B`); `unit_at_masked_index` + `bool
-// allowed` (alone or + `function_101240`) 490 (`1785 B`), + `function_101240` + both `function_101640` 510 (`1804 B`);
-// `unit_at_masked_index` + `function_101240` + `function_101640(held[0])` + `bool allowed` scores 483 (keeping
-// `magazine_count`) / 481 (dropping `magazine_count`, both `1804/1785 B` — NOT kept: moves length away from retail's
-// `1785 B` and combines parts that regress alone, `505`/`497`). Still BLOCKED-BY 0x106030 and held-pair escape /
-// symbol-count residuals. Body unchanged at 495.
-// F624. Frame 0x40 vs 0x3c. The slot query expands, and the held loop loads CL after testing
-// +0x13c in memory. Four slots via unit_weapon_in_slot 550, function_cbd50 570, the former for
-// slots and hands 569. Typed live items 498, typed tag and limits 509, both 509, both reserve
-// reads via function_1008f0 on those records 589. Share compatibility for first slot and reserve
-// count and for hand heat and modes 525, with guarded while scan 545, plus both reserve queries
-// 510 or both records 555, all four 434. Repeat the hand comparisons as retail does 430. Without
-// the outer count guard 434/430, direct slot indexing on the latter 431. The guarded 430 without
-// records or queries 512, without records 536, without queries 517, with the first for loop 589,
-// with the original slot condition 589. Resolve the held index and object once 505, with the
-// held reserve query 551, on guarded 430 still 430. Both unit rows via unit_at_masked_index on
-// guarded 430 give 486. NOT kept: combined forms only, held as a patch. The while scan and split
-// slot decisions are match-only here. The 430 forms call 0x106030 at +0x1be and agree from
-// +0x1a0 through +0x20a, then reload the tag from a different stack slot.
-// M3 lane 6 r323 (fast screens with the fifteen peers, all MATCH each run; control 495). The 4 lead rebuilt on today's
-// tree with 0x106030's argument-only local (its file was free): 4 at 1785 B. The four sums read with the compiler's
-// operand ranks: a temporary's rank is its symbol record's position modulo 0x10000, records come in blocks that move
-// late temporaries 0x800 at a time, and the retail order needs every later temporary exactly seven blocks further on
-// (+0x3800; six or eight blocks leave one row each), which is why 216 unused initialised locals match (diagnostic)
-// and 200 or 230 do not. What adds blocks: named locals and the named results of expanded inline functions; inline
-// functions that return their expression add none. Forms on the lead: unit and definition lookups through inline
-// getters with a named result 4 (two blocks), the same with a type-mask argument 4, returning the expression 499
-// (1769 B), through a named header pointer 426, in two levels 426, in two levels with named results 5, the unit
-// getter alone 456 (1794 B), the definition getter alone 456, with the masked index named too 484; the held weapon's
-// bit-3 test through the existing function_101240 4 (one block); `memset` for the mode and dual clears 4 (one block);
-// the hand's slot through the existing unit_weapon_in_slot 4, through function_cbd50 6; both dual-wield tests
-// through function_101640 494. Combined: function_101240, `memset` and unit_weapon_in_slot 4; the named-result
-// getters with any of `memset`, unit_weapon_in_slot and function_101240 4 (still two blocks, the steps do not add),
-// with function_101240 alone 456; the two-level getters with them 5; the named masked index with them 426. Nothing
-// natural reaches seven blocks. Body unchanged; the lead stays held (its inline twins and the argument-only local in
-// 0x106030 are match-only).
-// M3 lane GD r95 (14 untried compiled clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
-// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
-// and 0x1060a0 MATCH every run, 0 caveats; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): existing
-// `unit_at_masked_index` on only the entry `unit` and `weapon` lookups reaches the same 490 as using it everywhere
-// (`1785/1785 B`, -5 under keep bar, aligned 471 -> 450); chained false mode-clear assignments 490 (`1815 B`, -5 under
-// bar, aligned worsens 471 -> 483); `1.0f ==` age check ahead of `function_101d20` 502 (`1815 B`); combined `held[0]
-// == NONE || !dual_flags` without `else` 510 (`1799 B`); `for`-loop AI mode clear 511 (`1802 B`); direct
-// `g_55e4d0[g_4e9ae8->engine_index]` without `engine` local 514 (`1824 B`); `short hand` in all four hand loops 519
-// (`1823 B`); swapped `modes[hand + 2] || modes[hand]` with direct `unit->unknown13c` in the pickup loop 520 (`1811 B,
-// fr=0x38`); `short` counters in the first pass and both magazine loops 541 (`1841 B, +0x1e`, recovers `fr=0x3c`);
-// hoisting `!has_rounds` out of the `weapon_empty` hand loop 569 (`1847 B`); swapped `<` age compare, `state >= 1 &&
-// state <= 2`, stepping `state += 8` in the first-pass body, and `>= 1` magazine/rounds tests all tie 495 (`1815 B`).
-// Still BLOCKED-BY 0x106030 (expanded at the slot loop) and held-pair escape / symbol-count residuals. Body unchanged
-// at 495.
-// AC766. The 0x40 frame still exceeds 0x3c. The slot query expands, and the held loop compares
-// +0x13c in memory before a separate CL read. Walk slots to the end, saving distance or position
-// 567/551. End sentinel, minimum or first handle 545/547/545. Stop at a loaded record by break,
-// for or while condition 532/551/551. Test exhaustion 498, advance before testing each ordinal
-// 495, stop on the first loaded ordinal 533. Primary match then alternate on a miss 547, after
-// the advancing scan 499 with either acceptance or rejection. On that scan, include presence
-// in the match 495, select a matching handle 488 or an optional object 545. The fallback with
-// function_1008f0 for slots, hands or both gives 498/536/535. Slots alone recover the call to
-// 0x106030, both strides and the count reload. Handle alone 533, on the scan with the slot query
-// 487 or both queries 499. 488/487 held as patches for keeping the handle across the call.
-// Only the combination gains eight. Ordinal alone, after scan or with both queries 545/499/532.
-// Share the secondary clear 509, assign the pair directly 547, independent hand conditions 511,
-// choose heat or dual test 510. Final clears without rewriting the pair 493, local eligibility
-// 526, both frame 0x44. Default both handles to NONE 530. Publish presence or set only the occupied
-// mode 556/548, with unit_action_pool_hand_weapon_get 541/551. First or both modes from the tests
-// 546/510. One enabled fill 486 held as a patch for store order. Retail clears then sets each pair.
-// On the 498 slot query, unit_at_masked_index for unit, item or both 508/498/508. The unit
-// getter delays the EBP save but still spills a flag. Hand getter, function_101240 or function_101640
-// 499/497/513, all three 500 or 501 with both reserve queries. All keep the separate CL read.
-// M3 lane GB r163 (12 untried compiled fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000,
-// 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0 MATCH
-// every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): on HEAD (495),
-// `unit_at_masked_index(unit_index)` alone 490 (`1785/1785 B`, -5 under keep bar), `unit_at_masked_index(weapon_index)`
-// alone 495 (`1815 B`, identical), slot-loop ternary rounds without `continue`, nested `dual[hand]` guard in the
-// weapon-empty loop, and a `slot_mag_count` local all tie 495 (`1815 B`, identical); existing `function_101240` +
-// `function_101640` together on HEAD 496 (`1785/1785 B`); `weapon_empty`-first AI check 505 (`1815 B`); `same_weapon`
-// bool in the first-slot loop 525 (`1813 B`), and combined with masked entry lookups and the slot ternary 507 (`1767
-// B`); existing `function_1008f0` on the held-weapon loop alone 574 (`1850 B`), on both loops 612 (`1879 B`), and on
-// the slot loop with masked entry lookups 525 (`1812 B`). Still BLOCKED-BY `0x106030` (expanded at the slot loop) and
-// held-pair escape / symbol-count residuals. Body unchanged at 495.
-// M3 lane GA r162 (16 untried compiled single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0, 0xa3420,
-// 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and
-// 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged): swapped
-// first-pass `state[i * 8] == 0 && state[i * 8 + 1] == 0`, negated `!= 0 || != 0` first-pass swap, LHS
-// `held_definition_index` compares, direct `unit->unknown13c` in the pickup loop, literal `modes[hand] = false` under
-// `if (!hand_dual)`, `if/else` held-magazine rounds on HEAD, LHS `m` magazine-bound compares, and unsigned `byte state`
-// in the hand loop all tie 495 (`1815 B, fr=0x40`); hoisting `held_definition` outside the held magazine loop 498
-// (`1806 B`); `(held_flags & 0xc00000) == 0` 510 (`1799 B`); shifted bitwise-OR `dual_wieldable` 511 (`1799 B`);
-// stepping `magazine += 0x5c` in the first pass 512 (`1799 B`); hand-loop `& 8` bit-3 mask 527 (`1815 B`); hoisting
-// `slot_weapon` and `slot_definition` outside the slot magazine loop 529 (`1815 B, fr=0x44`); `!has_rounds` early
-// `continue` 534 (`1820 B`); `state == 1 || state == 2` ahead of bit 3 545 (`1831 B`). Still BLOCKED-BY `0x106030`
-// (expanded at the slot loop) and held-pair escape / symbol-count residuals. Body unchanged at 495.
-// M3 lane GA r165 (12 untried compiled clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
-// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
-// and 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40, ins=510/510, al=352,
-// mk=197; body unchanged): `memset(modes, 0, 4)` + `memset(dual, 0, 2)`, flipped `if (has_rounds)` in the weapon-empty
-// loop, `held[hand] != NONE && dual[hand]`, `state == 2 || state == 1` in the hand loop, and direct `weapon_empty =
-// empty && !loaded` all tie 495 (`1815 B, fr=0x40`); combining entry `unit_at_masked_index` with `memset` (`al=336,
-// mk=180`) or with chained AI mode clears (`al=342, mk=182`) both score 490 (`1785/1785 B`, -5 under keep bar, same as
-// entry `unit_at_masked_index` alone); all-lookups `unit_at_masked_index` + `memset` + existing `function_101240` +
-// `function_101640(held[0])` 499 (`1803 B, mk=187`); stepping both `magazine += 0x5c` and `state += 8` in the first
-// pass 512 (`1799 B`), and with entry `unit_at_masked_index` 500 (`1795 B, al=305`); reusing `local_67e06b` for
-// `weapon_flags` 525 (`1751 B, al=292, mk=174`); guarding the held magazine loop with `if (held_count > 0)` 545 (`1831
-// B`). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY `0x106030` and held-pair escape /
-// symbol-count residuals. Body unchanged at 495.
-// M3 lane 5 r335 (H2M_FAST with 0xcd6a0, 0xcd0c0, 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240,
-// 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40 and 0x1060a0, all MATCH each run; control 495 at 1815/1785 B, frame
-// 0x40 against 0x3c). Retail tests the magazine count once (`test ecx, ecx; jle`) and sets up the magazine and state
-// pointers after it; ours tests it twice (the guard, then the loop's own entry test). Forms: the entry unit through
-// unit_at_masked_index (U) with the dual-wield tests through function_101640 and the hand loop's bit 3 through
-// function_101240 510 (1767 B); U with the hand loop's holder the same way 490 (1785 B); U with the count read at its
-// uses (no local) 488 (1785 B, -7, under the bar); the first with the holder 510; the third with the helper calls 508
-// (1767 B); U with the magazine pass as a plain unguarded `for` (reads indexed in the loop, the empty test after it)
-// 572 (1863 B), with the bound read at the loop 572, with the two pointers ahead of the loop 561 (1847 B), with the
-// holder 572; the unguarded loop without U 597 (1879 B). Body unchanged.
-// M3 lane GA r171 (10 untried compiled clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
-// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
-// and 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40, al=363, mk=78; body
-// unchanged): existing `function_1008f0` on the slot loop with `magazine_count` dropped and indexed
-// `unit->weapon_object_indices[i]` scores 491 (`1815 B, fr=0x40, al=362, mk=77`, -4 under keep bar; with the `slot`
-// pointer 550 at `1831 B`, + `function_1008f0` on the held loop too 610 at `1879 B`, + unguarded `for` first pass 619
-// at `1895 B`, + unguarded `while` first pass 525 at `1815 B`, + `memset`/`function_101240`/`function_101640` 522 at
-// `1809 B` leaving `0x101640` out of line); early `held_definition` before the weapon-empty definition compare with
-// `function_1008f0` 574 (`1850 B`), combined with slot `function_1008f0`, no `magazine_count` and shared dual clear
-// 591 (`1866 B`); entry `unit_at_masked_index` + no `magazine_count` with early `held_definition` 497 (`1803 B`) or
-// with `memset` + `function_101240` 505 (`1767 B`). Every trial keeps `fr=0x40` and expands `0x106030` at both loops.
-// Still BLOCKED-BY `0x106030` and held-pair escape / symbol-count residuals. Body unchanged at 495.
-// M3 lane 15 r247 (plain checks only: the reduced image builds this function and 0x159dd0 differently; control 495
-// at 1815 B). Forms: the slot loop's 0x106030 answer named in a bool as 0x1008f0 names it 495 (same code); one
-// function-scope hand counter for the four hand loops 495; the two definition locals renamed 495 (same code); the
-// second-hand bit read at its test inside the dual-wield block with no local 527; the held and dual pairs declared at
-// the if-block top 495. Body unchanged; still BLOCKED-BY 0x106030 (expanded at the slot loop, so the weapon's
-// definition index stays in a frame cell across it where retail re-reads it after the call).
-// M3 lane GA r179 (12 compiled untried clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
-// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
-// and 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged):
-// `continue`-based pickup loop and existing `unit_at_masked_index(unit_index)` on `holder` only both tie 495 (`1815 B,
-// fr=0x40`); entry `unit_at_masked_index(unit_index)` + direct `held_total +=` without `rounds` 502 (`1795 B`); direct
-// `held_total +=` without `rounds` (alone or with `total == held_total`) 503 (`1787 B`); separate `dual[0] = false;
-// dual[1] = false;` 545 (`1831 B`); existing `bit_vector_test` on all weapon `+0x12c` flags, `bit_vector_test` on
-// dual-wield bits 22/23 only, and per-arm `short` rounds in the slot loop without `rounds` local all 547 (`1831 B`);
-// chained `modes[0] = modes[1] = modes[2] = modes[3] = false;` at top clear 548 (`1831 B`); `long state` in hand loop
-// 556 (`1841 B`); `short state` in hand loop 576 (`1857 B`). Every trial keeps `fr=0x40` and expands `0x106030` at
-// both loops. Still BLOCKED-BY 0x106030 and held-pair escape / symbol-count residuals. Body unchanged at 495.
-// M3 lane GA r184 (13 untried compiled clean single-file fast trials with all 15 matched peers 0xcd6a0, 0xcd0c0,
-// 0xa3420, 0xe9000, 0xcbd50, 0xe5470, 0x1509e0, 0x159dd0, 0x101240, 0x101640, 0x101d20, 0x106030, 0x1008f0, 0x100b40
-// and 0x1060a0 MATCH every run, 0 caveats on 0xcd7b0; control 495 at 1815/1785 B, +0x2, fr=0x40; body unchanged):
-// existing `s_tag_array` on the weapon magazine block (`+0x2c0`, no `magazine_count`) 493 (`1815 B, fr=0x40`, -2 under
-// keep bar), paired with existing `unit_at_masked_index` on entry `unit` or all lookups 488 each (`1785/1785 B,
-// fr=0x40`, -7 under keep bar), on all three magazine blocks 527 (`1815 B`); per-arm `long rounds` + `if (rounds > 0)`
-// in the slot loop 488 (`1815 B, fr=0x40`, NOT kept: -7 under bar and duplicates post-branch update across both arms);
-// direct `modes` clear in the `weapon_empty` loop without mutating `dual[hand]` 493 (`1815 B, fr=0x44`, -2 and larger
-// frame); named `held_weapon->unknown20c[0]` state read, looped `dual[hand] = held[1 - hand] != NONE`, combined single
-// `if` without `continue` in the first-slot loop, and breaking on denied engine check ahead of `function_1060a0` all
-// tie 495 (`1815 B, fr=0x40`, identical code); `if (player_index == NONE) ... else` ternary engine check 505 (`1817
-// B`); plain `!= 0`/`== 0` bit tests without `TEST_FIELD_BIT` 510 (`1767 B`); ternary `hand == 0` weapon slot read
-// 518 (`1758 B, fr=0x38`). Every trial still expands `0x106030` at both loops. Still BLOCKED-BY `0x106030` and
-// held-pair escape / symbol-count residuals. Body unchanged at 495.
-// AC787. Use compatibility for the first slot and as the magazine loop guard,
-// 476 with indexing or the old cursor. Frame 0x40 vs 0x3c, slot refill expanded,
-// held player tested in memory then read through CL. Conditional bound 530.
-// function_1008f0 for slots or both 549/617, both with conditional bound 632.
-// Single entry scan 511, with loop guard or bound 515/507. With scan and guard,
-// slot query 508 or both 540, both with bound 603. The 515 and 508 forms
-// recover the 0x106030 call. Presence in the flag 550 or 548 with slot query,
-// first ordinal test ahead of compatibility 506.
-// M3 lane 16 r290 (476, unchanged): slot loop with an early continue on the definition compare 495 (1815 B). The
-// four modes cleared with one word 495 (1786 B). Weapon flags read through the named weapon 522 (1751 B). The
-// hand's slot index as a long with the NONE test first 498. The held total counted down from the total 512 (1802
-// B). The pickup loop's result set after the player index 476. The first pass's state pair swapped 476. The dual
-// pair filled by a loop 476.
-// M3 lane 16 r292 (476, unchanged; fast screens with the fifteen peers MATCH each run). The unit looked up by its
-// masked index 500 (1767 B), with the weapon, the holder or all four lookups that way 500 each; with the four modes
-// cleared by memset 500. No local for the magazine count 473 (1799 B), and 473 with the magazines' count and
-// address as one typed pair; either with the unit lookup 497. NOT kept: three points. function_101240 for bit 3 497
-// (1785 B, retail's length), function_101640 for the held weapon 476; with the unit lookup 526 (1735 B) and 476
-// (1787 B), both 526, with the typed pair too 523.
-// M3 lane 13 r260 (476, unchanged; reduced-image screens with the fifteen peers MATCH each run). The definition
-// compare written once in the slot loop, around both the first slot and the magazine loop, with the rounds read in
-// each arm and a continue past the last magazine 495 (1815 B), the rounds as a ternary there 495, the loop bound
-// from the named count 495, the ternary without the count local 493. The ternary in main's own loop 476 (same code).
-// Every form still expands 0x106030, which retail calls. Still BLOCKED-BY 0x106030.
 // @retail 0xcd7b0
 bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 {
@@ -8180,7 +7500,8 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 	{
 		s_unit *unit = UNIT_GET(unit_index);
 		s_unit *weapon = UNIT_GET(weapon_index);
-		byte *local_67e06b = UNIT_DEFINITION_GET(weapon);
+		long definition_index = UNIT_GET(weapon_index)->definition_index;
+		byte *local_67e06b = g_4e3b44[definition_index & 0xffff].bytes;
 		long magazine_count = *(long *)(local_67e06b + 0x2c0);
 		long first_slot = NONE;
 		bool weapon_empty = false;
@@ -8188,95 +7509,79 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 		bool has_rounds = false;
 		bool dual_wieldable;
 		long total = 0;
-		bool empty = false;
+		long hand;
 		bool loaded = false;
+		bool empty = false;
+		long i = 0;
 
-		if (magazine_count > 0)
+		while (i < magazine_count)
 		{
-			byte *magazine = *(byte **)(local_67e06b + 0x2c4) + 8;
-			short *state = (short *)((byte *)weapon + 0x22a);
+			short rounds_total_maximum = *(short *)(*(byte **)(local_67e06b + 0x2c4) + i * 0x5c + 8);
 
-			for (long i = 0; i < magazine_count; i++)
+			if (rounds_total_maximum > 0)
 			{
-				if (*(short *)(magazine + i * 0x5c) > 0)
+				if (*(short *)((byte *)weapon + i * 0x10 + 0x22c) == 0 && *(short *)((byte *)weapon + i * 0x10 + 0x22a) == 0)
 				{
-					if (state[i * 8 + 1] == 0 && state[i * 8] == 0)
-					{
-						empty = true;
-					}
-					else
-					{
-						loaded = true;
-					}
+					empty = true;
+				}
+				else
+				{
+					loaded = true;
 				}
 			}
-			if (empty && !loaded)
-			{
-				weapon_empty = true;
-			}
+			i++;
 		}
-		byte *local_67e06b_4 = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
-		dword weapon_flags = *(dword *)(local_67e06b_4 + 0x12c);
-		dual_wieldable = TEST_FIELD_BIT((weapon_flags >> 22) & 1) || TEST_FIELD_BIT((weapon_flags >> 23) & 1);
-		second_hand_only = (*(dword *)(local_67e06b_4 + 0x12c) >> 23) & 1;
+		if (empty && !loaded)
+		{
+			weapon_empty = true;
+		}
+		byte *flags_definition = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+		dual_wieldable = bit_vector_test((dword const *)(flags_definition + 0x12c), 22) ||
+			bit_vector_test((dword const *)(flags_definition + 0x12c), 23);
+		byte *hand_definition = UNIT_DEFINITION_GET(UNIT_GET(weapon_index));
+		second_hand_only = bit_vector_test((dword const *)(hand_definition + 0x12c), 23);
 		for (long i = 0; i < 4; i++)
 		{
 			if (unit->weapon_object_indices[i] != NONE)
 			{
-				long held_definition_index = UNIT_GET(unit->weapon_object_indices[i])->definition_index;
+				bool matches = weapon->definition_index == UNIT_GET(unit->weapon_object_indices[i])->definition_index ||
+					*(long *)(local_67e06b + 0x304) == UNIT_GET(unit->weapon_object_indices[i])->definition_index;
 
-				bool compatible = weapon->definition_index == held_definition_index ||
-					*(long *)(local_67e06b + 0x304) == held_definition_index;
-
-				if (compatible && first_slot == NONE)
+				if (matches)
 				{
-					first_slot = i;
-				}
-				for (long m = 0; compatible && m < *(long *)(local_67e06b + 0x2c0); m++)
-				{
-					s_unit *slot_weapon = UNIT_GET(unit->weapon_object_indices[i]);
-					long rounds;
-
-					if (function_106030(unit->weapon_object_indices[i]))
+					if (first_slot == NONE)
 					{
-						byte *slot_definition = UNIT_DEFINITION_GET(slot_weapon);
+						first_slot = i;
+					}
+					for (long m = 0; m < *(long *)(local_67e06b + 0x2c0); m++)
+					{
+						long rounds = function_1008f0(m, unit->weapon_object_indices[i], true);
 
-						if (*(long *)(slot_definition + 0x2c0) <= m)
+						if (rounds > 0)
 						{
-							continue;
+							has_rounds = true;
+							total += rounds;
 						}
-						rounds = *(short *)(*(byte **)(slot_definition + 0x2c4) + m * 0x5c + 0xc);
-					}
-					else
-					{
-						rounds = *(short *)((byte *)slot_weapon + 0x22a + m * 0x10);
-					}
-					if (rounds > 0)
-					{
-						has_rounds = true;
-						total += rounds;
 					}
 				}
 			}
 		}
 		long held[2];
-		*(dword *)modes = 0;
-		for (long hand = 0; hand < 2; hand++)
+		memset(modes, 0, 4 * sizeof(bool));
+		for (hand = 0; hand < 2; hand++)
 		{
 			modes[hand] = true;
 			modes[hand + 2] = true;
 
-			s_unit *holder = UNIT_GET(unit_index);
-			short index = (&holder->current_weapon_index)[hand];
-			long held_index = index != NONE ? holder->weapon_object_indices[index] : NONE;
-
-			held[hand] = held_index;
-			if (held_index != NONE)
+			held[hand] = unit_action_pool_hand_weapon_get(g_4e0300, unit_index, hand);
+			if (held[hand] != NONE)
 			{
-				s_unit *held_weapon = UNIT_GET(held_index);
-				char state = *((char *)held_weapon + 0x20c);
+				s_unit *held_weapon = UNIT_GET(held[hand]);
 
-				if (TEST_FIELD_BIT((*(dword *)(UNIT_DEFINITION_GET(held_weapon) + 0x12c) >> 3) & 1) || state == 1 || state == 2)
+				byte *held_definition = UNIT_DEFINITION_GET(UNIT_GET(held[hand]));
+				bool held_flag = bit_vector_test((dword const *)(held_definition + 0x12c), 3);
+
+				if (held_flag || *((char *)held_weapon + 0x20c) == 1 || *((char *)held_weapon + 0x20c) == 2)
 				{
 					modes[hand] = false;
 				}
@@ -8287,30 +7592,32 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 			}
 		}
 		bool dual[2];
-		*(word *)dual = 0;
+		memset(dual, 0, sizeof(dual));
 		if (dual_wieldable)
 		{
-			if (held[0] == NONE)
+			bool first_dual_wieldable = false;
+
+			if (held[0] != NONE)
+			{
+				s_unit *first_weapon = UNIT_GET(held[0]);
+				byte *held_definition = UNIT_DEFINITION_GET(first_weapon);
+
+				first_dual_wieldable = bit_vector_test((dword const *)(held_definition + 0x12c), 22) ||
+					bit_vector_test((dword const *)(held_definition + 0x12c), 23);
+			}
+			if (!first_dual_wieldable)
 			{
 				modes[1] = false;
 				modes[3] = false;
-			}
-			else
-			{
-				dword held_flags = *(dword *)(UNIT_DEFINITION_GET(UNIT_GET(held[0])) + 0x12c);
-
-				if (!TEST_FIELD_BIT((held_flags >> 22) & 1) && !TEST_FIELD_BIT((held_flags >> 23) & 1))
-				{
-					modes[1] = false;
-					modes[3] = false;
-				}
 			}
 			if (second_hand_only)
 			{
 				modes[0] = false;
 				modes[2] = false;
 			}
-			dual[0] = held[1] != NONE;
+			bool second_held = held[1] != NONE;
+
+			dual[0] = second_held;
 			dual[1] = held[0] != NONE;
 		}
 		else
@@ -8320,7 +7627,7 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 		}
 		if (first_slot != NONE)
 		{
-			for (long hand = 0; hand < 2; hand++)
+			for (hand = 0; hand < 2; hand++)
 			{
 				bool hand_dual = dual[hand];
 
@@ -8330,17 +7637,14 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 				}
 				if (modes[hand + 2])
 				{
-					s_unit *held_weapon = UNIT_GET(held[hand]);
-					long held_definition_index = held_weapon->definition_index;
-
-					if ((weapon->definition_index == held_definition_index ||
-						*(long *)(local_67e06b + 0x304) == held_definition_index) &&
-						*(real *)((byte *)held_weapon + 0x184) > *(real *)((byte *)weapon + 0x184))
+					if ((weapon->definition_index == UNIT_GET(held[hand])->definition_index ||
+						*(long *)(local_67e06b + 0x304) == UNIT_GET(held[hand])->definition_index) &&
+						*(real *)((byte *)UNIT_GET(held[hand]) + 0x184) > *(real *)((byte *)weapon + 0x184))
 					{
 						continue;
 					}
-					if (weapon->definition_index == held_definition_index ||
-						*(long *)(local_67e06b + 0x304) == held_definition_index || !hand_dual)
+					if (weapon->definition_index == UNIT_GET(held[hand])->definition_index ||
+						*(long *)(local_67e06b + 0x304) == UNIT_GET(held[hand])->definition_index || !hand_dual)
 					{
 						modes[hand + 2] = false;
 						modes[hand] = false;
@@ -8350,38 +7654,32 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 		}
 		if (weapon_empty)
 		{
-			for (long hand = 0; hand < 2; hand++)
+			for (hand = 0; hand < 2; hand++)
 			{
 				if (!has_rounds)
 				{
 					dual[hand] = false;
 				}
-				else if (dual[hand] && held[hand] != NONE && UNIT_GET(held[hand])->definition_index == weapon->definition_index)
+				else if (dual[hand] && held[hand] != NONE)
 				{
-					s_unit *held_weapon = UNIT_GET(held[hand]);
-					long held_count = *(long *)(UNIT_DEFINITION_GET(held_weapon) + 0x2c0);
-					long held_total = 0;
+					long held_index = held[hand];
+					s_unit *held_weapon = UNIT_GET(held_index);
+					byte *held_definition = UNIT_DEFINITION_GET(held_weapon);
 
-					for (long m = 0; m < held_count; m++)
+					if (held_weapon->definition_index == weapon->definition_index)
 					{
-						long rounds;
+						long held_total = 0;
 
-						if (function_106030(held[hand]))
+						for (long m = 0; m < *(long *)(held_definition + 0x2c0); m++)
 						{
-							byte *held_definition = UNIT_DEFINITION_GET(held_weapon);
+							long rounds = function_1008f0(m, held[hand], true);
 
-							rounds = *(long *)(held_definition + 0x2c0) > m ?
-								*(short *)(*(byte **)(held_definition + 0x2c4) + m * 0x5c + 0xc) : 0;
+							held_total += rounds;
 						}
-						else
+						if (held_total == total)
 						{
-							rounds = *(short *)((byte *)held_weapon + 0x22a + m * 0x10);
+							dual[hand] = false;
 						}
-						held_total += rounds;
-					}
-					if (held_total == total)
-					{
-						dual[hand] = false;
 					}
 				}
 				if (!dual[hand])
@@ -8401,22 +7699,26 @@ bool __stdcall function_cd7b0(long unit_index, long weapon_index, bool *modes)
 		}
 		if (unit->unknown13c != NONE)
 		{
-			function_1509e0(unit->unknown13c, weapon_index, modes);
+			long owner_index = unit->unknown13c;
+
+			function_1509e0(owner_index, weapon_index, modes);
 		}
-		for (long hand = 0; hand < 2; hand++)
+		for (hand = 0; hand < 2; hand++)
 		{
 			if (modes[hand] || modes[hand + 2])
 			{
 				result = true;
 				long player_index = unit->unknown13c;
+
 				if (player_index != NONE)
 				{
-					c_unit_engine_view *engine = (c_unit_engine_view *)g_55e4d0[g_4e9ae8->engine_index];
+					bool can_pick_up = true;
 
-					if (engine)
+					if (function_15dea0())
 					{
-						result = engine->may_pick_up_weapon(player_index, weapon_index);
+						can_pick_up = ((c_unit_engine_view *)game_engine_get())->may_pick_up_weapon(player_index, weapon_index);
 					}
+					result = can_pick_up;
 				}
 				if (result)
 				{
