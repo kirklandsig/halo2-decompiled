@@ -9,6 +9,7 @@
 #include "unknown_11c920.h"
 #include "frame_storage.h"
 #include "depth_parameters_storage.h"
+#include "light_coefficients_storage.h"
 #include <string.h>
 #include <math.h>
 #include <xtl.h>
@@ -819,7 +820,7 @@ struct s_light_sample_source
 };
 
 bool g_5093f4;
-real g_4b8940[9], g_4b8964[9], g_4b8988[9];
+s_light_coefficients_storage g_light_coefficients_storage;
 bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, dword order, real red, real green, real blue,
     real *red_result, real *green_result, real *blue_result);
 
