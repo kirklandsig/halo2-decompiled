@@ -5035,6 +5035,12 @@ enum
 // object_count - 1` 149 (`1880/1880 B`, `+0x32`, NOT kept: positional resync from dropping retail's `lea edx, [edi + 1]`
 // while keeping the post-kill `info` reload and shifting `accumulator` by -4 B, plus match-only base); 4-level nested
 // kill `if` with `silent` 271 (`1889 B`, `+0x2`); `word`-cast datum/tag indices 446 (`1900 B`). Body unchanged at 309.
+// M3 AC794 (15 trials, 17 callees match throughout). First +0x21, child flag slot. Retail keeps info in ESI through
+// both kill calls. Here the object takes ESI. PIN already reads body vitality twice. Cancel a protected kill 309,
+// include depletion 312, mask in one or two steps 361/363. Resolve in the unprotected arm or set both result bits
+// separately 309. Lower test with CEILING 309, lower bound first 361 (four reads), upper limit as default 317.
+// Shared vitality result or final selection 304 each. Zero default across both arms 272 (1881 B, NOT kept: one-use
+// result merges the stores and clears XMM0 before the material choice). Three damage locals 309, explicit max 308.
 // @retail 0xd7b80
 void __stdcall function_d7b80(s_type_1e6529 *data, long object_index, short node_index, short unknown0c, short region_entry_index,
 	vector3f const *unknown14)
