@@ -99,6 +99,26 @@ HOST_TEST_LINES = {"host/program_test.c": ("program", "random programs ", "verte
 # presents: every byte value in every channel, and the game's pixels)
 FRAME_TESTS = ["frame_test.cpp", "draw_test.cpp", "pixel_test.cpp"]
 
+# round 370: the frames handed on while the drawing threads are behind
+# (behind_test.cpp), on the headless device with one drawing thread: once
+# with the frame file's frames (every one the writer can take: no interval)
+# and once with the window on (its driver that shows nothing) and the
+# window's frame BEHIND_WINDOW_FRAME written. The file left must be a frame
+# of the test's second pass (from BEHIND_FIRST on: drawn with no lock, each
+# present at once after the draws are queued), byte for byte: a copy
+# handed on before it is whole holds another frame's pixels. The test's own
+# checks say that a present did wait
+BEHIND_TEST = "behind_test.cpp"
+BEHIND_FIRST = 5
+BEHIND_WINDOW_FRAME = 5
+
+# round 370: the triangles left out because they lie outside the draw's
+# rectangle (outside_test.cpp): on the headless device, on the backend, and
+# there with the backend's check, whose memory's twin of each draw is made
+# with every triangle (a presented frame that differs is said so)
+OUTSIDE_TEST = "outside_test.cpp"
+OUTSIDE_MODES = ("headless", "vulkan", "vulkan-check")
+
 # the game's built-in vertex program, which draw_test.cpp runs: its words
 # are read from the game's source (the array function_1c2e0 hands out
 # when a shader has no program of its own) into a header in OUT
@@ -212,13 +232,19 @@ CODE_CHECK_MODE = "headless-vertex-code-check"
 # after a wait for every queued draw, on the device's thread. Its frames,
 # depth words and frame file must be the headless run's, where those steps
 # go into the software path's queue; its "queued copies" line must say
-# none, and its tests must end with their counts whole
+# none, and its tests must end with their counts whole. Round 370: a lock's
+# and a vertex block's busy test's wait is for every queued draw too
+# (HALO2_PORT_RESOURCE_WAITS=0): its "resource waits" line must say none
 WAITS_MODE = "headless-waits"
 # round 369: and once with the queued swizzled copies' check
 # (HALO2_PORT_SWIZZLED_QUEUE=check: after each copy into rows and each copy
 # back made in the queue the device waits and compares it with its own).
 # Its "queued copies" line must say none different, and its frames must be
-# the headless run's
+# the headless run's. Round 370: the same run has the check of the waits for
+# one resource's memory (HALO2_PORT_RESOURCE_WAITS=check: after each, a wait
+# for every queued draw, that memory read before and after it): its
+# "resource waits" line must say as many as the headless run's, each
+# compared, none different
 SWIZZLED_CHECK_MODE = "headless-swizzled-check"
 # round 369: and once with the copies into rows in the queue and the copies
 # back the device's own (HALO2_PORT_SWIZZLED_QUEUE=open), which is what the
@@ -861,6 +887,8 @@ def run_frame_tests(objs, log, report, require_vulkan):
         record_wides = {}
         # round 369
         queued_copies = {}
+        # round 370
+        resource_waits = {}
         visibility_out = {}
         stream_rows = {}
         codes = {}
@@ -918,7 +946,7 @@ def run_frame_tests(objs, log, report, require_vulkan):
                          "HALO2_PORT_VULKAN_TEXTURE_EPOCH", "HALO2_PORT_STREAM_PLAN", "HALO2_PORT_STREAM_ROWS",
                          "HALO2_PORT_VERTEX_CODE", "HALO2_PORT_VERTEX_WIDE", "HALO2_PORT_VERTEX_INDEXED",
                          "HALO2_PORT_RASTER_CLEAR", "HALO2_PORT_RASTER_VISIBILITY", "HALO2_PORT_FRAME_FILE_QUEUE",
-                         "HALO2_PORT_SWIZZLED_QUEUE",
+                         "HALO2_PORT_SWIZZLED_QUEUE", "HALO2_PORT_RESOURCE_WAITS", "HALO2_PORT_OUTSIDE",
                          "HALO2_PORT_VULKAN_FLAT_LODS", "HALO2_PORT_VULKAN_WHOLE_BITS",
                  "HALO2_PORT_VULKAN_TEXTURE_BYTES", "HALO2_PORT_VULKAN_FIRST_LANE", "HALO2_PORT_VULKAN_BUSY_OWN",
                  "HALO2_PORT_VULKAN_PRESENT_EPOCH", "HALO2_PORT_VULKAN_TEXTURE_HINT",
@@ -972,8 +1000,11 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 env["HALO2_PORT_RASTER_CLEAR"] = "0"
                 env["HALO2_PORT_RASTER_VISIBILITY"] = "0"
                 env["HALO2_PORT_FRAME_FILE_QUEUE"] = "0"
+                env["HALO2_PORT_RESOURCE_WAITS"] = "0"
+                env["HALO2_PORT_OUTSIDE"] = "0"
             if mode == SWIZZLED_CHECK_MODE:
                 env["HALO2_PORT_SWIZZLED_QUEUE"] = "check"
+                env["HALO2_PORT_RESOURCE_WAITS"] = "check"
             if mode == SWIZZLED_OPEN_MODE:
                 env["HALO2_PORT_SWIZZLED_QUEUE"] = "open"
             if mode == EVERY_CHECK_MODE:
@@ -1500,6 +1531,12 @@ def run_frame_tests(objs, log, report, require_vulkan):
                            if line.startswith("queued copies ")]
                 queued_copies[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 4 and \
                     all(x.isdigit() for x in counted[0]) else None
+                # round 370: the waits for one resource's memory alone, with
+                # the check compared and different
+                counted = [line.split()[2:] for line in result["output"].splitlines()
+                           if line.startswith("resource waits ")]
+                resource_waits[mode] = [int(x) for x in counted[0]] if counted and len(counted[0]) == 3 and \
+                    all(x.isdigit() for x in counted[0]) else None
             if mode in ("vulkan", RECORD_WIDE_CHECK_MODE) and stem == "pixel_test" and backend.startswith("vulkan"):
                 # round 368: the triangles' records written wide, one
                 # number at a time, with the check compared and different
@@ -1688,6 +1725,16 @@ def run_frame_tests(objs, log, report, require_vulkan):
                 "the copies back the device's own %d copies into rows queued" % (
                     plain[0], one[0] if one else "?", visibility_out.get("headless") or 0, checked[2], opened[0]))
                 if fine else "FAILS (%r, %r)" % (queued_copies, visibility_out)))
+            if not fine:
+                status = 1
+        if resource_waits:
+            plain, waits, checked = (resource_waits.get(mode) for mode in ("headless", WAITS_MODE, SWIZZLED_CHECK_MODE))
+            fine = plain is not None and plain[0] > 0 and plain[1:] == [0, 0] and waits == [0, 0, 0] and \
+                checked == [plain[0], plain[0], 0]
+            report.append("waits for one resource's memory (%s): %s" % (test, (
+                "%d locks and busy tests of the headless run waited for their own memory's queued draws alone; none "
+                "with the switch at 0; with the check each compared after a wait for every queued draw, none "
+                "different" % plain[0]) if fine else "FAILS (%r)" % resource_waits))
             if not fine:
                 status = 1
         if record_wides:
@@ -1919,6 +1966,118 @@ def run_frame_tests(objs, log, report, require_vulkan):
     return status
 
 
+def run_outside_test(objs, log, report):
+    """outside_test.cpp in each of OUTSIDE_MODES; returns 0 when its checks pass (and with the backend's check
+    every presented frame was compared and none differed)"""
+    status = 0
+    for mode in OUTSIDE_MODES:
+        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env["HALO2_PORT_RASTER_THREADS"] = "4"
+        if mode != "headless":
+            env["HALO2_PORT_GRAPHICS"] = "vulkan"
+            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+        if mode == "vulkan-check":
+            env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
+        result = run_test(OUTSIDE_TEST, objs, log, env=env, tag=mode)
+        if result is None:
+            report.append("%s: did not build" % OUTSIDE_TEST)
+            return 1
+        lines = result["output"].splitlines()
+        backend = next((line[len("backend "):] for line in lines if line.startswith("backend ")), "none")
+        if mode != "headless" and not backend.startswith("vulkan"):
+            report.append("triangles outside the draw's rectangle (%s, %s): NOT RUN: no Vulkan here" % (OUTSIDE_TEST, mode))
+            continue
+        checks = result["calls"].get("outside", [])
+        good = sum(1 for state, _ in checks if state == "PASS")
+        counts = [re.match(r"^outside \d: (\d+) triangles left out, (\d+) draws", line) for line in lines]
+        counts = [(int(m.group(1)), int(m.group(2))) for m in counts if m]
+        compared = next(([int(n) for n in re.findall(r"\d+", line)] for line in lines
+                         if line.startswith("frames checked ")), [0, 0])
+        held = compared[1] == 0 and (compared[0] >= 6 if mode == "vulkan-check" else True)
+        fine = good == len(checks) == 6 and held and result["status"] == 0 and result["done"]
+        report.append("triangles outside the draw's rectangle left out (%s, %s): %d triangles and %d whole draws; %d checks "
+                      "pass, %d fail%s" % (OUTSIDE_TEST, mode, sum(c[0] for c in counts), sum(c[1] for c in counts), good,
+                                           len(checks) - good, "; frames compared %d, different %d" % tuple(compared)
+                                           if mode == "vulkan-check" else ""))
+        for state, what in checks:
+            if state != "PASS":
+                report.append("  FAIL outside: %s" % what)
+        if not fine:
+            status = 1
+            if result["status"] != 0 or not result["done"]:
+                report.append("%s: stopped early or failed (exit %s)" % (OUTSIDE_TEST, result["status"]))
+    return status
+
+
+def run_behind_test(objs, log, report):
+    """behind_test.cpp twice (BEHIND_TEST above); returns 0 when its checks pass and the file each run leaves is
+    the frame it names, byte for byte"""
+    status = 0
+    if not write_game_program():
+        return 1  # (run_frame_tests has said so)
+    for mode in ("file", "window"):
+        frame_file = OUT / ("behind_test-%s.bmp" % mode)
+        for leftover in (frame_file, pathlib.Path(str(frame_file) + ".txt")):
+            if leftover.exists():
+                leftover.unlink()
+        env = dict((n, v) for n, v in os.environ.items() if not n.startswith("HALO2_PORT_"))
+        env["HALO2_PORT_RASTER_THREADS"] = "1"
+        if mode == "file":
+            env["HALO2_PORT_FRAME_FILE"] = str(frame_file)
+            env["HALO2_PORT_FRAME_FILE_SECONDS"] = "0"
+        else:
+            runtime_dir = OUT / "window-runtime" / "behind_test"
+            if runtime_dir.exists():
+                shutil.rmtree(runtime_dir)
+            runtime_dir.mkdir(parents=True, mode=0o700)
+            for name in WINDOW_CLEARED:
+                env.pop(name, None)
+            env.update(HALO2_PORT_WINDOW="1", HALO2_PORT_WINDOW_DRIVER=WINDOW_DRIVER, SDL_VIDEODRIVER=WINDOW_DRIVER,
+                       XDG_RUNTIME_DIR=str(runtime_dir), HALO2_PORT_GAMEPADS="0",
+                       HALO2_PORT_WINDOW_FRAME_FILE=str(frame_file),
+                       HALO2_PORT_FRAME_NUMBER=str(BEHIND_WINDOW_FRAME))
+        result = run_test(BEHIND_TEST, objs, log, env=env, tag=mode)
+        if result is None:
+            report.append("%s: did not build" % BEHIND_TEST)
+            return 1
+        lines = result["output"].splitlines()
+        if mode == "window" and any(line.startswith("stderr: port window") and "no window" in line for line in lines):
+            report.append("frames handed on while the drawing is behind (%s, window): NOT RUN: no window here" %
+                          BEHIND_TEST)
+            continue
+        frames = dict((int(f[1]), (int(f[2]), int(f[3]), int(f[4], 16))) for f in (line.split() for line in lines
+                      if re.match(r"^frame \d+ \d+ \d+ [0-9a-f]{8}$", line)))
+        picture = picture_rows(frame_file)
+        if mode == "file":
+            held, number, how = frame_file_known(frame_file, picture, frames, {})
+            held = held and number >= BEHIND_FIRST
+        else:
+            number = BEHIND_WINDOW_FRAME
+            held = picture is not None and number in frames and frames[number][:2] == picture[:2] and \
+                frames[number][2] == checksum(picture[2])
+            how = "" if held else "FAILS (%s)" % ("no file" if picture is None else "%08x, its frame line %08x" % (
+                checksum(picture[2]), frames.get(number, (0, 0, 0))[2]))
+        checks = result["calls"].get("behind", [])
+        good = sum(1 for state, _ in checks if state == "PASS")
+        waited = "; ".join([line for line in lines if re.match(r"^(behind \d|locks behind: )", line)] or ["no count"])
+        fine = held and good == len(checks) == 5 and result["status"] == 0 and result["done"]
+        report.append("frames handed on while the drawing is behind (%s, %s): %s; %d checks pass, %d fail (%s)" % (
+            BEHIND_TEST, "the frame file" if mode == "file" else "the window",
+            "the file left is frame %d, byte for byte" % number if held else
+            how if how.startswith("FAILS") else "FAILS (frame %d, before the second pass)" % number,
+            good, len(checks) - good, waited))
+        for state, what in checks:
+            if state != "PASS":
+                report.append("  FAIL behind: %s" % what)
+        if not fine:
+            status = 1
+            if result["status"] != 0 or not result["done"]:
+                report.append("%s (%s): stopped early or failed (exit %s)" % (BEHIND_TEST, mode, result["status"]))
+        if frame_file.exists():
+            frame_file.unlink()   # (its frame is compared; the game's pictures are not in it)
+    return status
+
+
 def frame_times_fine(path, mode, result):
     """round 349: the frame times' file (HALO2_PORT_GRAPHICS_TIMES) of a
     frame test's run: a header, then one row per presented frame numbered
@@ -2125,6 +2284,10 @@ def main():
             if result["status"] != 0 or not result["done"]:
                 report.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
     if run_frame_tests(objs, log, report, args.require_vulkan):
+        status = 1
+    if run_behind_test(objs, log, report):
+        status = 1
+    if run_outside_test(objs, log, report):
         status = 1
     for test, sources in GAME_TESTS.items():
         game_objs, error = build_game_sources(sources, log)

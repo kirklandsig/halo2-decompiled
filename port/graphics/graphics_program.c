@@ -940,6 +940,33 @@ static void port_four_scalar_wide(DWORD scalar_op, __m128 const c[4], __m128 sca
 	scalar[0] = scalar[1] = scalar[2] = scalar[3] = r;
 }
 
+/* round 366: a product and a sum whose machine instruction keeps the
+   first operand where both are NaNs. The host's multiply and add keep
+   the NaN of the operand their result register held; the compiler takes
+   these operations as commutative and chooses that register itself, so
+   the same C can keep either NaN depending on the code around it (the
+   rows' first build kept the second operand's in about 1% of the random
+   programs' vertices, all of them products and sums of two NaNs). Written
+   as the one instruction with the first operand in the result register,
+   the NaN kept is the one the source names first, which is the one the
+   words' interpreter keeps in these operations (and round 358's order of
+   the dot products' sums); the value is the same instruction's either
+   way. Round 370: round 365's runner takes them too: its own products and
+   sums, in plain C, kept the interpreter's NaN on the Linux build and
+   the other one in about 1% of the random programs' vertices built for
+   Windows (host/program_test.c, run there for the first time). */
+static inline __m128 port_row_mul(__m128 a, __m128 b)
+{
+	__asm__("mulps %1, %0" : "+x"(a) : "x"(b));
+	return a;
+}
+
+static inline __m128 port_row_add(__m128 a, __m128 b)
+{
+	__asm__("addps %1, %0" : "+x"(a) : "x"(b));
+	return a;
+}
+
 /* round 365: a block of up to PORT_PROGRAM_GROUPS groups of four vertices
    through the decoded instructions (lane l of group g reads
    inputs[4 * g + l] and fills outs[4 * g + l]); the caller has asked
@@ -1064,35 +1091,22 @@ static void port_program_run_steps_block(float const (*const inputs[])[4], struc
 			switch (vector_op)
 			{
 			case 1: for (i = 0; i < 4; i++) vector[i] = a[i]; break;
-			case 2: for (i = 0; i < 4; i++) vector[i] = _mm_mul_ps(a[i], b[i]); break;
-			case 3: for (i = 0; i < 4; i++) vector[i] = _mm_add_ps(a[i], c[i]); break;
-			case 4: for (i = 0; i < 4; i++) vector[i] = _mm_add_ps(_mm_mul_ps(a[i], b[i]), c[i]); break;
-			/* round 358: the dot products' sums in the operand order the
-			   one-vertex code's machine code has (the second product first
-			   in the first addition). The values are the same either way;
-			   where both operands of an addition are NaNs of different
-			   signs the host keeps the first one's, so only this order
-			   keeps the same NaN as the words' interpreter (round 358's
-			   scratch test of random programs found round 357's order
-			   keeping the other one in 0.1% of vertices, all of them in a
-			   dot product, and none in this order; the game's own check had
-			   found none) */
-			case 5:
-				vector[0] = _mm_add_ps(_mm_add_ps(_mm_mul_ps(a[1], b[1]), _mm_mul_ps(a[0], b[0])),
-					_mm_mul_ps(a[2], b[2]));
+			case 2: for (i = 0; i < 4; i++) vector[i] = port_row_mul(a[i], b[i]); break;
+			case 3: for (i = 0; i < 4; i++) vector[i] = port_row_add(a[i], c[i]); break;
+			case 4: for (i = 0; i < 4; i++) vector[i] = port_row_add(port_row_mul(a[i], b[i]), c[i]); break;
+			/* the dot products' sums in the rows' operand order, which
+			   keeps the words' interpreter's NaN (round 358 found the order
+			   by random programs) */
+			case 5: case 6: case 7:
+				vector[0] = port_row_add(port_row_mul(a[2], b[2]), port_row_add(port_row_mul(a[0], b[0]),
+					port_row_mul(a[1], b[1])));
+				if (vector_op == 6)
+					vector[0] = port_row_add(vector[0], b[3]);
+				else if (vector_op == 7)
+					vector[0] = port_row_add(port_row_mul(a[3], b[3]), vector[0]);
 				vector[1] = vector[2] = vector[3] = vector[0];
 				break;
-			case 6:
-				vector[0] = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(a[1], b[1]), _mm_mul_ps(a[0], b[0])),
-					_mm_mul_ps(a[2], b[2])), b[3]);
-				vector[1] = vector[2] = vector[3] = vector[0];
-				break;
-			case 7:
-				vector[0] = _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(a[1], b[1]), _mm_mul_ps(a[0], b[0])),
-					_mm_mul_ps(a[2], b[2])), _mm_mul_ps(a[3], b[3]));
-				vector[1] = vector[2] = vector[3] = vector[0];
-				break;
-			case 8: vector[0] = one; vector[1] = _mm_mul_ps(a[1], b[1]); vector[2] = a[2]; vector[3] = b[3]; break;
+			case 8: vector[0] = one; vector[1] = port_row_mul(a[1], b[1]); vector[2] = a[2]; vector[3] = b[3]; break;
 			case 9: for (i = 0; i < 4; i++) vector[i] = _mm_min_ps(a[i], b[i]); break;
 			case 10:
 				for (i = 0; i < 4; i++)
@@ -1229,7 +1243,10 @@ static void port_program_run_steps_block(float const (*const inputs[])[4], struc
    its own (port_row_code_write) */
 #define PORT_ROW_ADDRESS 201
 #define PORT_ROW_SCRATCH 202
-#define PORT_ROWS 206
+/* round 370: the address register's whole numbers, four a group, beside
+   its floats (port_rc_whole) */
+#define PORT_ROW_WHOLE 206
+#define PORT_ROWS 207
 /* a row's place in the block's rows, in bytes */
 #define PORT_ROW_PLACE(row) ((row) * PORT_PROGRAM_GROUPS * (int)sizeof(__m128))
 struct port_row_step
@@ -1440,30 +1457,6 @@ static void port_program_plan_rows(void)
 	port_row_shape.fog = fog;
 	port_row_shape.size = size;
 	port_row_at = port_program_start;
-}
-
-/* round 366: a product and a sum whose machine instruction keeps the
-   first operand where both are NaNs. The host's multiply and add keep
-   the NaN of the operand their result register held; the compiler takes
-   these operations as commutative and chooses that register itself, so
-   the same C can keep either NaN depending on the code around it (the
-   rows' first build kept the second operand's in about 1% of the random
-   programs' vertices, all of them products and sums of two NaNs). Written
-   as the one instruction with the first operand in the result register,
-   the NaN kept is the one the source names first, which is the one the
-   words' interpreter keeps in these operations (and round 358's order of
-   the dot products' sums); the value is the same instruction's either
-   way. */
-static inline __m128 port_row_mul(__m128 a, __m128 b)
-{
-	__asm__("mulps %1, %0" : "+x"(a) : "x"(b));
-	return a;
-}
-
-static inline __m128 port_row_add(__m128 a, __m128 b)
-{
-	__asm__("addps %1, %0" : "+x"(a) : "x"(b));
-	return a;
 }
 
 /* each group of the block (the loops below run over the block's groups) */
@@ -1839,12 +1832,13 @@ static int port_row_steps_planned;
 /* round 369: the memory the code is written into comes from the runtime
    (port/runtime/host_memory.h's port_host_code_memory, lane 12's round
    297, made at round 368's request), which gives it on both hosts; before,
-   this file asked Linux for the mapping itself. The Windows image still
-   runs the loops: round 369 changed the code (the indexed constants) and
-   ran it on the Linux host alone, so the Windows image's switch to the
-   code waits for a run of the check there (the test below is then the
-   processor's alone) */
-#if defined(__i386__) && !defined(_WIN32)
+   this file asked Linux for the mapping itself. Since round 370 the
+   Windows image runs the code too: host/program_test.c, built as a
+   Windows program with every file of the device and run under Wine, at
+   both levels the port is built at, had every block of its random
+   programs the same by the code and by the loops, bit for bit. So the
+   test is the processor's alone */
+#if defined(__i386__)
 #include "../runtime/host_memory.h"
 
 #define PORT_ROW_CODE_BYTES (2u << 20)      /* the mapping: each program's words and code in turn */
@@ -2154,8 +2148,10 @@ static void port_rc_call(struct port_row_writer *c, void (*to)(__m128 *group, in
    it the call's own coming and going). For each of the group's four
    lanes: the address row's number made a whole number not above it (the
    conversion that cuts towards 0, less 1 where that came out above the
-   number: port_floorf's value for every float the conversion can hold),
-   the step's own constant number added, and that constant's four floats
+   number: port_floorf's value for every float the conversion can hold;
+   since round 370 port_rc_whole does this once, where the address
+   register is written, and the lane reads its row), the step's own
+   constant number added, and that constant's four floats
    read into the lane's register, or zeros where the sum is no constant's
    number (compared as an unsigned number, so a negative one is none as
    well). A float the conversion cannot hold (a NaN, or 2^31 and above in
@@ -2164,9 +2160,9 @@ static void port_rc_call(struct port_row_writer *c, void (*to)(__m128 *group, in
    a number below -2^31, and with a constant number of 0 to 255 neither
    sum lies in 0 to 191. The four lanes are then turned into the four
    shared rows (first parts, second parts, ...), by moves alone, as the
-   call's transpose does. It uses registers 0 to 5 and 7, eax and ecx:
-   nothing of the step is in a register yet. HALO2_PORT_VERTEX_INDEXED=0
-   keeps the call. */
+   call's transpose does. It uses registers 0 to 5 and eax: nothing of the
+   step is in a register yet. HALO2_PORT_VERTEX_INDEXED=0 keeps the
+   call. */
 static int port_row_code_indexed_inline = -1;
 
 static void port_rc_pair(struct port_row_writer *c, unsigned op, unsigned xmm, unsigned from)
@@ -2174,9 +2170,29 @@ static void port_rc_pair(struct port_row_writer *c, unsigned op, unsigned xmm, u
 	port_rc_registers(c, op, xmm, from);
 }
 
+/* round 370: the address register's whole numbers, made where the step
+   that writes it stores its floats (register 0 holds them): each lane cut
+   towards 0, made a float again, and 1 taken where that float is above
+   the lane's own (the compare gives all ones there, which is -1 as a
+   whole number, and zeros for a NaN), as port_rc_indexed did for each
+   lane of each step that reads a constant through the register. Registers
+   0 to 2 are used */
+static void port_rc_whole(struct port_row_writer *c)
+{
+	port_rc_byte(c, 0xf3);                  /* cvttps2dq xmm1, xmm0 */
+	port_rc_registers(c, 0x5b, 1, 0);
+	port_rc_registers(c, 0x5b, 2, 1);       /* cvtdq2ps xmm2, xmm1 */
+	port_rc_registers(c, PORT_RC_COMPARE, 0, 2);
+	port_rc_byte(c, PORT_RC_LESS);
+	port_rc_byte(c, 0x66);                  /* paddd xmm1, xmm0 */
+	port_rc_registers(c, 0xfe, 1, 0);
+	port_rc_byte(c, 0x66);                  /* movdqa [ebx + whole], xmm1 */
+	port_rc_row(c, 0x7f, 1, PORT_ROW_WHOLE);
+}
+
 static void port_rc_indexed(struct port_row_writer *c, int constant)
 {
-	DWORD const address = (DWORD)PORT_ROW_PLACE(PORT_ROW_ADDRESS);
+	DWORD const whole = (DWORD)PORT_ROW_PLACE(PORT_ROW_WHOLE);
 	unsigned l;
 	if (port_row_code_indexed_inline < 0)
 	{
@@ -2190,27 +2206,9 @@ static void port_rc_indexed(struct port_row_writer *c, int constant)
 	}
 	for (l = 0; l < 4; l++)
 	{
-		port_rc_byte(c, 0xf3);              /* cvttss2si eax, [ebx + address + 4 l] */
-		port_rc_byte(c, 0x0f);
-		port_rc_byte(c, 0x2c);
+		port_rc_byte(c, 0x8b);              /* mov eax, [ebx + whole + 4 l] */
 		port_rc_byte(c, 0x83);
-		port_rc_word(c, address + 4 * l);
-		port_rc_byte(c, 0xf3);              /* cvtsi2ss xmm7, eax */
-		port_rc_byte(c, 0x0f);
-		port_rc_byte(c, 0x2a);
-		port_rc_byte(c, 0xf8);
-		port_rc_byte(c, 0x0f);              /* comiss xmm7, [ebx + address + 4 l] */
-		port_rc_byte(c, 0x2f);
-		port_rc_byte(c, 0xbb);
-		port_rc_word(c, address + 4 * l);
-		port_rc_byte(c, 0x0f);              /* seta cl: the cut number above the float (never so for a NaN) */
-		port_rc_byte(c, 0x97);
-		port_rc_byte(c, 0xc1);
-		port_rc_byte(c, 0x0f);              /* movzx ecx, cl */
-		port_rc_byte(c, 0xb6);
-		port_rc_byte(c, 0xc9);
-		port_rc_byte(c, 0x29);              /* sub eax, ecx */
-		port_rc_byte(c, 0xc8);
+		port_rc_word(c, whole + 4 * l);
 		port_rc_byte(c, 0x05);              /* add eax, the step's constant number */
 		port_rc_word(c, (DWORD)constant);
 		port_rc_byte(c, 0x3d);              /* cmp eax, the constants' count */
@@ -2347,6 +2345,7 @@ static void port_rc_step(struct port_row_writer *c)
 	{
 		port_rc_load(c, 0, 0, 0);
 		port_rc_row(c, PORT_RC_STORE, 0, PORT_ROW_ADDRESS);
+		port_rc_whole(c);
 	}
 	if (parts && s->vector_op >= 5 && s->vector_op <= 7)
 	{
@@ -2599,6 +2598,7 @@ static void port_program_run_rows(float const (*const inputs[])[4], port_program
 	{
 		address[g][0] = address[g][1] = address[g][2] = address[g][3] = 0.0f;
 		rows[PORT_ROW_ADDRESS][g] = zero;
+		rows[PORT_ROW_WHOLE][g] = zero;
 		for (i = 0; i < 4; i++)
 			rows[PORT_ROW_ZERO + i][g] = zero;
 	}
